@@ -14,7 +14,7 @@ import {
   connectionIdentityForProfile,
   localMigrationSeed,
 } from "./profile-creation";
-import { SshTunnelError } from "../bridge/ssh-tunnel";
+import { SshTunnelError } from "../terminal/ssh-tunnel";
 import { systemScheduler, type Scheduler } from "../service/ports";
 import type {
   CoreConnectionListItem,

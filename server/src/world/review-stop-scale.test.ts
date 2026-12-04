@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildShape, shapes } from "../../../scripts/scale/fixture";
 import { syntheticSources } from "../../../scripts/scale/source";
-import { HerdrClient } from "../bridge/herdr-client";
+import { HerdrClient } from "../terminal/herdr-client";
 import { terminalMarkStorageBytes } from "../storage/terminal-mark-budget";
 import {
   DESK_METADATA_MAX_BYTES,
@@ -50,21 +50,8 @@ test("scale sources-10: current stops, both browser consumers and SQLite retain 
       result: wire,
     });
     const sqliteBytes = terminalMarkStorageBytes(rows);
-    const acknowledgedListBytes = deskMetadataBytes(rows);
     expect(wireBytes).toBeLessThan(DESK_METADATA_MAX_BYTES);
     expect(sqliteBytes).toBeLessThan(DESK_METADATA_MAX_BYTES);
-    console.log(
-      JSON.stringify({
-        shape: shape.id,
-        currentRows: rows.length,
-        wireBytes,
-        sqliteBytes,
-        acknowledgedListBytes,
-        wireBytesPerRecord: wireBytes / rows.length,
-        sqliteBytesPerRecord: sqliteBytes / rows.length,
-        frameBytes: 1024 * 1024,
-      }),
-    );
   } finally {
     await f.close();
   }
@@ -88,22 +75,6 @@ test("scale dense-repair: existing 1 MiB native admission refuses oversize befor
     );
     expect(f.registries.desk.list().records).toEqual([]);
     expect(f.storage.terminalMarks.list()).toEqual([]);
-    console.log(
-      JSON.stringify({
-        shape: shape.id,
-        totalNativePanes: shape.panes,
-        sources: shape.sources,
-        nativePanesPerSource: sources.hosts[0]!.panes.length,
-        nativePaneFrameBytes,
-        admission: "Herdr response line is too large",
-        currentDeskRows: 0,
-        deskWireBytes: deskMetadataBytes(f.registries.desk.list()),
-        sqliteBytes: deskMetadataBytes(f.storage.terminalMarks.list()),
-        frameBytes: 1024 * 1024,
-        boundary:
-          "native admission; no composed-service/browser dense success claim",
-      }),
-    );
   } finally {
     native.close();
     await sources.close();

@@ -1,4 +1,4 @@
-import { EndpointClient } from "./bridge/endpoint-client";
+import { EndpointClient } from "./terminal/endpoint-client";
 
 // Live probe for the stable endpoint path (Herdr >= 0.9.0). Usage:
 //   bun run server/src/probe-endpoint.ts [client-socket-path]

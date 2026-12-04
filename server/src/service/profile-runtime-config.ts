@@ -1,4 +1,4 @@
-import type { SshTunnelConfig } from "../bridge/ssh-tunnel";
+import type { SshTunnelConfig } from "../terminal/ssh-tunnel";
 import type { StartupLocalProfile } from "../connections/profile-service";
 import type { TuiConnectionProfile } from "../connections/profiles";
 import { createSshProfileRuntimeConfig } from "../connections/ssh-profile-runtime";

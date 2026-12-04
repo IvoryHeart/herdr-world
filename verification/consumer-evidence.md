@@ -105,7 +105,7 @@ no removal feedback. This headless renderer probe checks presence, not responsiv
 geometry or focus. Partial removal, remount persistence, malformed saved values,
 deduplication and empty explicit scope have direct hook consumers. The service
 reply is synthetic: this does not prove transport parsing or browser rendering.
-`HostsFilter.test.ts` retains responsive controls, rendered scope/navigation and
+`HostsFilter.quick.browser.test.ts` retains responsive controls, rendered scope/navigation and
 feedback, focus and real terminal lifecycle, including every Town case. Existing
 store/Bridge and model consumers remain mandatory; the catalogue/filter
 composition adds direct finite evidence, not a new protocol/model claim.
@@ -126,7 +126,7 @@ healthy-host counts survive an unavailable peer; old/missing revisions stay
 pending, and an unavailable-only scope reports empty observed coverage without
 using hidden-host counts or sending mutations. A revision-advancing watchlist
 reply makes older observations pending at its named completion. These replace
-the pending-revision and offline-only assertions in `HostsFilter.actions.test.ts`.
+the pending-revision and offline-only assertions in `HostsFilter.actions.quick.browser.test.ts`.
 Desktop/phone browser cases still require the actual Actions menu to render the
 current counts and unavailable-host explanation; every other Actions/Town case
 stays. This does not prove service admission, topology production, transport or
@@ -173,7 +173,7 @@ Each moved scenario has a production-code negative control.
 
 The controlled receiver does not publish a real Inspector or prove RPC binding.
 The retained desktop/phone Files and Changes routes, rejection rendering/focus,
-native file input and download lifecycle stay in `HostsFilter.resources.test.ts`;
+native file input and download lifecycle stay in `HostsFilter.resources.quick.browser.test.ts`;
 existing store/lease consumers remain required. These finite component policies
 add direct evidence to the existing runtime/cache boundary without a new model
 or a claim about arbitrary concurrent workspace/transport schedules.
@@ -183,7 +183,7 @@ or a claim about arbitrary concurrent workspace/transport schedules.
 | Area | Selected evidence and reason | Limits |
 | --- | --- | --- |
 | Q08 Terminal composition/touch/clipboard | Real xterm/browser composition, touch and clipboard transitions are the executable subject; synthetic abstract key transitions would omit the shipped core duplication that the regression reproduces. | IME/browser/clipboard behavior depends on platform events; supported browser scenarios are exercised, not every device keyboard. |
-| Q09 Terminal composer and shortcuts | Pure command resolution/catalogue and qualified draft tests cover aliases, key normalization and owner identity. The real Chat wrapper DOM consumer activates production connection/runtime scopes, covers managed and legacy epochs, retirement, IME-safe Ctrl/Cmd+Enter send, multiline Enter, overflow command browsing, isolated drafts and transactional refusal restoration. The maintained AgentChat browser consumer covers qualified sends, attachment retries, pasted screenshots and sending their paths with secure-context-only APIs absent; source race tests cover native queued admission and unchecked slash-command receipts. Chat's ⋮ key controls reuse the configured Terminal shortcuts; `chatKeys.test.ts` maps every Terminal control to a Herdr key name or disables it, and `chatMenus.test.ts` sends them only to the shown session. | No abstract shell semantics or automatic command execution is claimed; terminal dispatch authority is covered separately. |
+| Q09 Terminal composer and shortcuts | Pure command resolution/catalogue and qualified draft tests cover aliases, key normalization and owner identity. The real Chat wrapper DOM consumer activates production connection/runtime scopes, covers managed and legacy epochs, retirement, IME-safe Ctrl/Cmd+Enter send, multiline Enter, overflow command browsing, isolated drafts and transactional refusal restoration. The maintained AgentChat browser consumer covers qualified sends, attachment retries, pasted screenshots and sending their paths with secure-context-only APIs absent; source race tests cover native queued admission and unchecked slash-command receipts. Chat's ⋮ key controls reuse the configured Terminal shortcuts; `chatKeys.test.ts` maps every Terminal control to a Herdr key name or disables it, and `chatMenus.quick.browser.test.ts` sends them only to the shown session. | No abstract shell semantics or automatic command execution is claimed; terminal dispatch authority is covered separately. |
 | Q10 Aggregate observation | Real snapshot tests exercise retirement during construction, expired catalogue scheduling, failed-host stale topology and healthy sibling publication with bounded synthetic transports. | Snapshot integration is the selected consumer evidence for manager authority; no exhaustive claim over arbitrary host topology or transport schedules. |
 | Q11 Observation scheduling | Real controlled scheduling tests exercise 32 hosts, three stalled priority owners, slot release, repeated invalidation rotation, overlapping priorities and cached hosts without refetch. | These are explicit adversarial scheduling scenarios, not a liveness proof. Eventual progress assumes completed transport turns; stalled-owner deadlines and capacity remain implementation tests. |
 | Q22 Tab/pane layout, pins and reorder | Direct pure layout/pin/reorder tests plus queued visible-layout retirement tests cover owner-keyed state; Q21 adds bounded window reducer exploration. | All tab cardinalities and asynchronous native layout responses are not exhausted; captured generation checks retain their implementation regressions. |
@@ -233,7 +233,7 @@ Group form properties require preserving reviewed intent across concurrent edits
 Add binds the Board revision when opened and retains it through confirmation;
 Add/Edit/Roles keep their drafts until a successful write, expose conflicts in
 the form, and accept a refreshed Board revision only through explicit review without retry.
-`GroupsWindow.test.ts` executes the real forms and Board store at desktop/phone
+`GroupsWindow.quick.browser.test.ts` executes the real forms and Board store at desktop/phone
 and reference viewports: another client's Team assignment is preserved by a stale
 Add, a pre-confirmation edit refuses transfer, and retained drafts save only on
 explicit resubmission. A replacement in the selected terminal cannot retarget a
@@ -345,7 +345,7 @@ snapshot coverage and asserts admission of its current connection before UI
 checks. It waits for rendered edit controls, inspects a qualified ambiguous match
 without resolving membership, and checks every member after a refused transfer.
 Synthetic roster/detail captures for phone, laptop, wide, half-width and portrait
-layouts live in [Groups evidence](../docs/evidence/groups-roster/README.md).
+layouts live in [Groups evidence](../docs/history.md#evidence).
 Final batch checks and independent acceptance remain required.
 
 The shared GroupOp move is type-only and has no contract impact. The optional
@@ -552,7 +552,7 @@ has no automatic navigation action.
 `WorldTerminalHandoff.*.test.ts` exercises the production React tree through
 incomplete catalogue, unavailable owner and reconnect sequences, retaining
 Inspector and split-renderer identities, and retiring only a replaced host.
-`mobileTerminal.test.ts` checks last-frame retention, retired push callbacks,
+`mobileTerminal.browser.test.ts` checks last-frame retention, retired push callbacks,
 one listener set after reconnect, input suppression, three no-frame failures
 and explicit local retry at both phone widths. `WorldInspectorWorktree.test.ts`
 preserves cached previews through an outage while still fencing same-path
@@ -632,7 +632,7 @@ installation offer. Maintained history and store tests cover repeated/manual
 checks, simulated page reinitialization, later versions, restricted storage,
 dismissal, disabled automatic checking, failed installation retry and successful
 installation clearing. `updateNotification.browser.tsx`, selected by
-`uiScale.test.ts`, exercises the real App/Toast/Menu at the five reference sizes,
+`uiScale.browser.test.ts`, exercises the real App/Toast/Menu at the five reference sizes,
 including accessible attention, visible Upgrade, a blocked channel and the
 existing explicit install request header. These bounded UI/storage transitions
 use direct tests rather than an OS update model. Fake update replies do not prove
@@ -820,7 +820,7 @@ owners remain unconfirmed without resending. Existing `conversation-answer.test.
 prompt/session/state admission and acknowledgement matrix after extraction of
 that implementation into `prompt-answer.ts`.
 
-`promptAnswers.test.ts` uses real Chrome at desktop and phone widths to check
+`promptAnswers.quick.browser.test.ts` uses real Chrome at desktop and phone widths to check
 selection without dispatch, exact typed text, editable-digit isolation, disabled
 in-flight controls and draft retirement when the question or owning host changes.
 The full Chat component also verifies that text reaches its answer RPC and that
@@ -874,7 +874,7 @@ source levels. `chatKeys.test.ts` maps every Terminal key control to Herdr's
 names and checks printable Shift/Alt combinations against the Terminal's own
 encoder; Herdr 0.9.3 was observed sending `shift+1` as `1`, so Chat sends
 the shifted character.
-`chatMenus.test.ts` uses real Chrome at desktop and phone widths to check the
+`chatMenus.quick.browser.test.ts` uses real Chrome at desktop and phone widths to check the
 whole Chat chain: menus requested only by Chat, the reread after a slash
 command, cursor marking, arrow-only options, the qualified press parameters,
 card keyboard keys across successive redrawn menus, focus back on the card
@@ -938,7 +938,7 @@ revision/resize replacement, hidden/unmounted owners and bounded coalesced resou
 work. Revision/deadline cancellation abandons obsolete waiters: replacement captures
 succeed without releasing an old image/font promise. `captureAssets.test.ts` checks
 that cancellation removes browser load listeners, and stale decode cannot complete
-a retired waiter. `BoardView.test.ts` registers the actual production Town/Board/Desk consumer
+a retired waiter. `BoardView.quick.browser.test.ts` registers the actual production Town/Board/Desk consumer
 in `testing/captureReadinessBrowser.ts`: held image/font responses, current-dimension
 receipts, valid empty views, missing/blank output, screenshot-time replacement and
 never-ready failure with an empty output directory, then same-user recovery after

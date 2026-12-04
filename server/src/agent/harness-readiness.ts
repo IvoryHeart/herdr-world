@@ -1,4 +1,4 @@
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { AGENT_KIND } from "../../../shared/agentProfile";
 import type { HerdrCall } from "./launch";
 import {

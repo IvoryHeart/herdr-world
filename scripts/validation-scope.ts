@@ -212,7 +212,7 @@ export function selectValidation(
   );
   // Production build calls do not import main.tsx into the Bun test process.
   // Keep the real-entry journey selected even across that build-tool seam.
-  const boot = "web/src/productionBoot.browser.test.ts";
+  const boot = "web/src/productionBoot.quick.browser.test.ts";
   const bootChanged =
     sourcePaths.some((path) => path.startsWith("web/src/")) &&
     graph.files.has(boot);

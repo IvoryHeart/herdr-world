@@ -33,7 +33,7 @@
 - `web/src/world/terminalComposerRequest.ts`, `web/src/world/terminalComposerRequest.test.ts`
 - `web/src/world/CoreTerminalComposer.tsx`, `web/src/components/TerminalView.tsx`
 - `web/src/components/TerminalComposer.css` (shared editor styles for explicit desktop recovery)
-- `web/src/world/AnswerDeliveries.browser.tsx`, `web/src/world/AnswerDeliveries.browser.test.ts`
+- `web/src/world/AnswerDeliveries.browser.tsx`, `web/src/world/AnswerDeliveries.quick.browser.test.ts`
 - `server/src/herdr-core/runtime.ts`
 - `server/src/herdr-core/connections.ts`, `server/src/herdr-core/testing/core-world.ts`
 - `server/src/herdr-core/recipient.ts`

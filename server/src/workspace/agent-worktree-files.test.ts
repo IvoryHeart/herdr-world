@@ -13,7 +13,7 @@ import { createWorktreeGit } from "../agent/worktree-git";
 import { agentCheckoutSessionFingerprint } from "../herdr/agent-checkout";
 import { workspaceFileParams } from "../http/workspace-file-params";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
-import type { HerdrClient } from "../bridge/herdr-client";
+import type { HerdrClient } from "../terminal/herdr-client";
 
 test("Inspector Files, Changes and HTTP downloads use the agent's linked checkout rather than the launch checkout", async () => {
   const directory = await mkdtemp(join(tmpdir(), "agent-worktree-fixture-"));

@@ -4,7 +4,7 @@ import {
   BinReader,
   BinWriter,
   encodeFrame,
-} from "../../server/src/bridge/bincode";
+} from "../../server/src/terminal/bincode";
 import { buildShape, type Shape } from "./fixture";
 import { deadline } from "./support";
 

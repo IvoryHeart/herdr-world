@@ -334,7 +334,6 @@ if (!order) {
         deliverObservers();
         deliverFrame();
       });
-      console.info(`${order}/${readTiming}: ${commits} Board commits`);
       // Every order commits the same work: scheduling adds no commit.
       expect(commits).toBe(5);
       expect(earlyFrameCommits).toBe(mountedCommits);

@@ -1,4 +1,4 @@
-import { ThinClient } from "./bridge/thin-client";
+import { ThinClient } from "./terminal/thin-client";
 
 const sock = process.env.HERDR_CLIENT_SOCK ?? "/tmp/herdr-client-remote.sock";
 const termId = process.argv[2] ?? "term_654d49b9d7537e";

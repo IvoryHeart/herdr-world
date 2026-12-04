@@ -39,14 +39,19 @@ export function useSystemBack(
   // that ask to stack, join the desktop's Back while such a layer holds it,
   // so a menu or Composer above an agent window still closes first.
   const desktop = options.desktop ?? (level === "popup" ? "stacked" : false);
+  // Only an open stacked layer follows the desktop's Back: a closed popup
+  // must not render again whenever an agent window opens or closes (#634).
+  const followsDesktop = open && desktop === "stacked";
+  const heldSnapshot = followsDesktop
+    ? desktopBackHeld
+    : desktopBackNotFollowed;
   const desktopHeld = useSyncExternalStore(
     subscribeDesktopBack,
-    desktopBackHeld,
-    desktopBackHeld,
+    heldSnapshot,
+    heldSnapshot,
   );
   const active =
-    open &&
-    (mobile || desktop === true || (desktop === "stacked" && desktopHeld));
+    open && (mobile || desktop === true || (followsDesktop && desktopHeld));
   const holdsDesktop = active && desktop === true;
   useEffect(() => {
     if (!mobile) {
@@ -96,6 +101,9 @@ let desktopHolders = 0;
 const desktopListeners = new Set<() => void>();
 function desktopBackHeld() {
   return desktopHolders > 0;
+}
+function desktopBackNotFollowed() {
+  return false;
 }
 function subscribeDesktopBack(listener: () => void) {
   desktopListeners.add(listener);

@@ -1,7 +1,7 @@
 import {
   SSH_NONINTERACTIVE_ARGS,
   validateSshDestination,
-} from "../bridge/ssh-command";
+} from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
 
 /**

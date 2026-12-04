@@ -12,8 +12,10 @@ import {
   qualifyPullRequestDetail,
 } from "../../../shared/pullRequestFreshness";
 import {
+  issueCoverageDetail,
   pullRequestBaysChangeAt,
   withPullRequestBays,
+  type IssueCoverage,
   type WorkItem,
   type WorkLink,
   type WorldSourceId,
@@ -24,6 +26,7 @@ import {
 import {
   DEFAULT_MERGED_DAYS,
   normalizeMergedDays,
+  normalizeWatchedRepos,
   refreshGitHub,
   type RunProcess,
   type SourceRefresh,
@@ -69,7 +72,7 @@ type WorkSourceId = Exclude<WorldSourceId, "weather">;
 
 export type StoredSourceSettings = {
   weather?: WeatherSettings;
-  github?: { enabled?: boolean; mergedDays?: number };
+  github?: { enabled?: boolean; mergedDays?: number; repos?: string[] };
   jira?: {
     enabled?: boolean;
     site?: string | null;
@@ -83,6 +86,8 @@ type SourceRuntime = {
   label: string;
   items: WorkItem[];
   pullRequestsComplete: boolean;
+  /** The last successful read's issues fell short of what GitHub matched. */
+  issueCoverage: IssueCoverage | null;
   state: WorldSourceState;
   detail: string;
   checkedAt: number;
@@ -192,6 +197,7 @@ export class SourcesService {
       label,
       items: [],
       pullRequestsComplete: false,
+      issueCoverage: null,
       state: "not_connected",
       detail: "Checking…",
       checkedAt: 0,
@@ -227,6 +233,14 @@ export class SourcesService {
     );
   }
 
+  /** Repositories whose open issues are listed, in the order given. */
+  watchedRepos() {
+    return safe(
+      () => normalizeWatchedRepos(this.#settings.github?.repos ?? []),
+      [],
+    );
+  }
+
   jiraConfig(): JiraConfig {
     const jira = this.#settings.jira ?? {};
     return {
@@ -251,9 +265,16 @@ export class SourcesService {
           checkedAt: source.checkedAt,
           lastSuccessAt: source.lastSuccessAt,
           itemCount: enabled ? source.items.length : 0,
+          ...(enabled && source.issueCoverage
+            ? { issueCoverage: { ...source.issueCoverage } }
+            : {}),
           config:
             id === "github"
-              ? { kind: "github", mergedDays: this.mergedDays() }
+              ? {
+                  kind: "github",
+                  mergedDays: this.mergedDays(),
+                  repos: this.watchedRepos(),
+                }
               : {
                   kind: "jira",
                   site: jira.site,
@@ -454,20 +475,26 @@ export class SourcesService {
     return task;
   }
 
-  async configureGitHub(patch: { enabled?: boolean; mergedDays?: number }) {
-    if (patch.mergedDays !== undefined)
-      try {
-        normalizeMergedDays(patch.mergedDays);
-      } catch (cause) {
-        throw new SourceSettingsError((cause as Error).message);
-      }
+  async configureGitHub(patch: {
+    enabled?: boolean;
+    mergedDays?: number;
+    repos?: string[];
+  }) {
+    try {
+      if (patch.mergedDays !== undefined) normalizeMergedDays(patch.mergedDays);
+      if (patch.repos !== undefined)
+        patch = { ...patch, repos: normalizeWatchedRepos(patch.repos) };
+    } catch (cause) {
+      throw new SourceSettingsError((cause as Error).message);
+    }
     const wasEnabled = this.enabled("github");
     await this.#save((current) => ({
       ...current,
       github: { ...current.github, ...patch },
     }));
-    // While it stays on, a new merged window is the same account: keep the
-    // current items until the new read completes, and keep them if it fails.
+    // While it stays on, a new merged window or repository list is the same
+    // account: keep the current items until the new read completes, and keep
+    // them if it fails. A removed repository's issues go with that read.
     this.#reset("github", wasEnabled && this.enabled("github"));
     return this.snapshot(true);
   }
@@ -557,6 +584,7 @@ export class SourcesService {
       this.#details = keepItems ? new Map(this.#details) : new Map();
     if (keepItems) return;
     source.items = [];
+    source.issueCoverage = null;
     source.state = "not_connected";
     source.detail = "Checking…";
     source.lastSuccessAt = null;
@@ -579,6 +607,15 @@ export class SourcesService {
       if (result.ok) {
         source.items = result.items;
         source.pullRequestsComplete = result.pullRequestsComplete === true;
+        source.issueCoverage = result.issueCoverage
+          ? {
+              ...result.issueCoverage,
+              detail: issueCoverageDetail(
+                result.issueCoverage.shown,
+                result.issueCoverage.total,
+              ),
+            }
+          : null;
         source.state = "connected";
         source.detail = connectedDetail(source.label, result.items.length);
         source.lastSuccessAt = now;
@@ -586,7 +623,10 @@ export class SourcesService {
         source.pullRequestsComplete = false;
         // A missing prerequisite clears what it showed; a failed request
         // keeps the last items until the next refresh.
-        if (result.state === "not_connected") source.items = [];
+        if (result.state === "not_connected") {
+          source.items = [];
+          source.issueCoverage = null;
+        }
         source.state = result.state;
         source.detail = result.detail;
       }
@@ -607,6 +647,7 @@ export class SourcesService {
         this.mergedDays(),
         Date.now,
         this.#details,
+        this.watchedRepos(),
       );
     return refreshJira(
       this.jiraConfig(),

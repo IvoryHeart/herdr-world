@@ -16,20 +16,20 @@
 - `web/src/visibleTabLayout.ts`
 - `web/src/visibleTabLayout.test.ts`
 - `web/src/components/WorkspaceInspectorHost.tsx`
-- `server/src/bridge/terminal-bridge.test.ts`
+- `server/src/terminal/terminal-bridge.test.ts`
 - `web/src/world/windows/windowManager.ts`
 - `web/src/world/terminalWindowArrangement.ts`
 - `web/src/world/useSpacesTabWindowArrangement.tsx`
 - `web/src/components/WindowArrangementMenu.tsx`
-- `server/src/bridge/terminal-bridge.ts`
+- `server/src/terminal/terminal-bridge.ts`
 
 **Tests:**
 
 - `web/src/world/windows/windowManager.test.ts`
-- `web/src/world/windows/WindowFrame.test.ts`, `WindowFrame.browser.tsx`: shared windows stay on screen when the navigator/top bar appear and reclaim the area when they hide.
+- `web/src/world/windows/WindowFrame.quick.browser.test.ts`, `WindowFrame.browser.tsx`: shared windows stay on screen when the navigator/top bar appear and reclaim the area when they hide.
 - `web/src/world/terminalWindowArrangement.test.ts`
 - `web/src/world/WorldTerminalHandoff.*.test.ts`
-- `web/src/world/useSpacesTabWindowArrangement.browser.test.ts`
+- `web/src/world/useSpacesTabWindowArrangement.quick.browser.test.ts`
 
 **Pitfalls:**
 

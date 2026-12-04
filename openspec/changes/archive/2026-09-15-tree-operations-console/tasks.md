@@ -51,7 +51,7 @@ export type ToolbarPrimaryView = 'spaces' | 'office' | 'tree' | 'graph';
 
 ### Task 2: Render the compact Operations Console
 
-**Files:** `web/src/world/tree/TreeTheme.tsx`, a focused Tree stylesheet imported by that component if separating the existing Tree style block improves clarity, `web/src/styles.css`, `TreeTheme.test.tsx`, and `tests/e2e/world-tree.spec.ts`. Update the current World surface spec, README/knowledge map if needed and Unreleased changelog with the observable result. Save synthetic desktop and phone captures under `docs/evidence/tree-operations-console/`.
+**Files:** `web/src/world/tree/TreeTheme.tsx`, a focused Tree stylesheet imported by that component if separating the existing Tree style block improves clarity, `web/src/styles.css`, `TreeTheme.test.tsx`, and `tests/e2e/world-tree.spec.ts`. Update the current World surface spec, README/knowledge map if needed and Unreleased changelog with the observable result. Save synthetic desktop and phone captures under [historical evidence](https://github.com/IvoryHeart/herdr-world/tree/147762cd5bd2e7adf3acdd32591ca2b0df1be231/docs/evidence/tree-operations-console).
 
 **Interfaces:** Consume unchanged `WorldThemeContext`, `WorldGraphNode`, `WorldGraphHost`, `WorldGraphSpace`; parent selection and activation callbacks stay authoritative. Existing `.tree-map` transform and viewport geometry remain compatible with camera checks. Task 1 provides the common sidebar and four-view picker.
 

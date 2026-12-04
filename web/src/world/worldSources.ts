@@ -323,7 +323,29 @@ function parseStatus(value: unknown): WorldSourceStatus | null {
                 (config.mergedDays as number) > 0
                   ? (config.mergedDays as number)
                   : 7,
+              repos: Array.isArray(config.repos)
+                ? config.repos.filter(
+                    (repo): repo is string => typeof repo === "string",
+                  )
+                : [],
             },
+    ...parseIssueCoverage(entry.issueCoverage),
+  };
+}
+
+/** The service's words for issues it read short; absent when complete. */
+function parseIssueCoverage(value: unknown) {
+  const coverage = record(value);
+  const detail = text(coverage.detail);
+  if (!detail || !Number.isSafeInteger(coverage.shown)) return {};
+  return {
+    issueCoverage: {
+      shown: coverage.shown as number,
+      total: Number.isSafeInteger(coverage.total)
+        ? (coverage.total as number)
+        : null,
+      detail,
+    },
   };
 }
 

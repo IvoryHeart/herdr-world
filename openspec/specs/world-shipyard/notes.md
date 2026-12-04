@@ -19,9 +19,9 @@
 - `web/src/world/town/TownShipyard.dom.test.ts`
 - `web/src/world/town/townHarbour.test.ts`
 - `web/src/world/town/townShipyardPierArt.test.ts`
-- `web/src/world/ShipyardLighthouse.browser.test.ts`
-- `web/src/world/ShipyardPier.phone.browser.test.ts`,
-  `web/src/world/ShipyardPier.desktop.browser.test.ts`
+- `web/src/world/ShipyardLighthouse.quick.browser.test.ts`
+- `web/src/world/ShipyardPier.phone.quick.browser.test.ts`,
+  `web/src/world/ShipyardPier.desktop.quick.browser.test.ts`
   (`web/src/world/testing/shipyardPierCases.ts`)
 - `web/src/world/town/TownWarehouse.dom.test.ts`
 - `server/src/shipyard/service.ts`

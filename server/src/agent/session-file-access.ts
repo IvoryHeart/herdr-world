@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { sshCommandArgv, sshReadCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv, sshReadCommandArgv } from "../terminal/ssh-command";
 import type { SessionFile } from "./session-types";
 import {
   type CensusFile,

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { validateSshDestination } from "../bridge/ssh-command";
+import { validateSshDestination } from "../terminal/ssh-command";
 import type { ConnectionProfile } from "./profiles";
 import { isCoreProfile } from "./profiles";
 import { validateConnectionId } from "./protocol";

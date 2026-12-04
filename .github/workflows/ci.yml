@@ -109,7 +109,11 @@ jobs:
                       printf 'Chrome executable: %s\n' "$HERDR_DIAGNOSTIC_CHROME" &&
                       export CHROME_BIN="$GITHUB_WORKSPACE/scripts/browser-diagnostics.ts" &&
                       "$CHROME_BIN" --version &&
-                      bun run test "web/src/world/$DIAGNOSTIC_SUITE.test.ts" --parallel=1 --max-concurrency=1
+                      suite_stem="$DIAGNOSTIC_SUITE" &&
+                      if [ ! -f "web/src/world/$suite_stem.test.ts" ]; then
+                        suite_stem="${suite_stem%.browser}.quick.browser"
+                      fi &&
+                      bun run test "web/src/world/$suite_stem.test.ts" --parallel=1 --max-concurrency=1
                     ) > "$HERDR_BROWSER_DIAGNOSTICS_DIR/tests.log" 2>&1; then
                       revision_result=0
                     else
@@ -284,10 +288,10 @@ jobs:
             - name: Run affected non-browser tests
               id: units
               run: bun scripts/ci-tests.ts unit ${{ matrix.shard }}/4
-            - name: Require twenty serial and parallel unit comparisons
+            - name: Require five of twenty serial and parallel unit comparisons
               id: comparison
-              if: needs.validation-scope.outputs.unit_comparison == 'true' && matrix.shard == 1 && !(github.event_name == 'workflow_dispatch' && inputs.unit_stress)
-              run: bun scripts/ci-unit-comparison.ts run boundaries
+              if: needs.validation-scope.outputs.unit_comparison == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.unit_stress)
+              run: bun scripts/ci-unit-comparison.ts run boundaries --partition=${{ matrix.shard }}/4
             - name: Run exhaustive manual unit stress
               id: stress
               if: github.event_name == 'workflow_dispatch' && inputs.unit_stress
@@ -296,7 +300,7 @@ jobs:
             # Daily/manual smoke still resolves latest independently of this pin.
             - name: Run all live suites against pinned herdr-core 0.1.22
               id: core-live
-              if: ${{ !cancelled() && matrix.shard == 1 && needs.validation-scope.outputs.core_live == 'true' }}
+              if: ${{ !cancelled() && matrix.shard == 3 && needs.validation-scope.outputs.core_live == 'true' }}
               env:
                   HERDR_CORE_SMOKE_REPORT: ${{ runner.temp }}/herdr-core-release.json
               shell: bash
@@ -305,7 +309,7 @@ jobs:
                   export HERDR_WORLD_PWSH="$(command -v pwsh)"
                   bun scripts/herdr-core-smoke.ts --version=0.1.22 2>&1 | tee "$RUNNER_TEMP/herdr-core-live.log"
             - name: Retain pinned core acceptance evidence
-              if: always() && matrix.shard == 1 && needs.validation-scope.outputs.core_live == 'true'
+              if: always() && matrix.shard == 3 && needs.validation-scope.outputs.core_live == 'true'
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: herdr-core-live-${{ github.run_id }}-${{ github.run_attempt }}

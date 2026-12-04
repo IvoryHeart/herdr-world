@@ -25,7 +25,7 @@ import {
   printHosts,
   runHostConnectionCommand,
 } from "./host-connections";
-import { HerdrClient } from "../bridge/herdr-client";
+import { HerdrClient } from "../terminal/herdr-client";
 import { detectHerdrSetup } from "../herdr/bootstrap";
 import {
   type CliCommand,

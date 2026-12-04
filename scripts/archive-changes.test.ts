@@ -8,6 +8,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -157,6 +158,10 @@ test("repository completed changes archive past the legacy already-synced baseli
   try {
     cpSync(join(import.meta.dir, "../openspec"), join(root, "openspec"), {
       recursive: true,
+      // The CLI consumes specs/configuration, not design screenshots. Copying
+      // those binaries also commits and backs them up for every archived delta.
+      filter: (source) =>
+        statSync(source).isDirectory() || /\.(?:md|ya?ml|json)$/.test(source),
     });
     const git = (...args: string[]) =>
       execFileSync("git", args, { cwd: root, stdio: "pipe" });

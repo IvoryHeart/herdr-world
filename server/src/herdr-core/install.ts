@@ -16,7 +16,7 @@ import windowsInstallScript from "../../../scripts/herdr-core-install.ps1" with 
 import installScript from "../../../scripts/herdr-core-install.sh" with {
   type: "text",
 };
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { CORE_FIXTURE_CONNECTION_ID } from "./fixture";
 import { windowsPowerShell } from "./windows";
 

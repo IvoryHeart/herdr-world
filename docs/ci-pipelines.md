@@ -59,7 +59,9 @@ Full CI fits sixteen runner jobs: Validation scope, four combined unit/static/we
 runners, six World browser runners, four model groups, and Delivery checks. The
 three static groups remain separate: `types` follows unit shard 2, `build` follows
 unit shard 3, and `repository` plus shipped dependency security follows unit shard
-4. Web browser partitions 1 and 2 follow unit shards 1 and 2. These steps run
+4. Web browser partitions 1 and 2 follow unit shards 1 and 2. Pinned real-core
+acceptance follows unit shard 3, alongside its build group, so it does not
+extend the first web runner. These steps run
 sequentially on each runner, preserving the unit and Chrome concurrency limits;
 static and browser checks still run after a unit failure but stop on cancellation.
 World's scene slots take pending case invocations from all logical queues, so a
@@ -235,7 +237,8 @@ Multiple observations use the median per file. Timing changes select full valida
 Every shard executes its ordinary selection once, including when scheduling
 changes. Changes to CI unit execution inputs, the test entry/runner, packing,
 timings or comparison executor additionally require **twenty serial/parallel
-pairs once on shard 1**, over the selected repaired logic boundaries named in
+pairs across the four existing unit runners**, five complete pairs per runner,
+over the selected repaired logic boundaries named in
 `unitBoundarySuites` in `scripts/ci-unit-comparison.ts`. These cover checker
 process/time, Chrome pinning, file-deadline aliases, quiet admission and budget
 wrappers, Chat completion, service registry isolation, usage timestamps, finite
@@ -243,12 +246,17 @@ input and Board/capture fixture ownership. Full-selection config edits cannot
 expand that list into the entire unit pool. Native sanity/browser cases retain
 their ordinary lanes and separate pressure evidence.
 
-Pair order alternates; each mode uses identical files and the existing retry
+`--partition=N/4` assigns whole pairs 1–5, 6–10, 11–15 and 16–20. Every
+pair retains all selected boundary files; the partitions never split a mode
+into smaller inventories. Without that option, the local command still runs all
+twenty pairs on one runner. Pair order alternates globally; each mode uses
+identical files and the existing retry
 policy. First-attempt JUnit retains every case and skip, rejecting new parallel
 failures even if retry recovers them. Ordinary and comparison verdicts are both
 required. `unit-evidence-*` retains JUnit, logs, inventories and elapsed times;
-the comparison summary reports wall seconds and runner minutes for its one
-runner, excluding setup and other lanes. The default job allowance remains
+each partition summary reports its pass IDs, wall seconds and runner minutes,
+excluding setup and other lanes. Overall comparison wall is the slowest
+partition; runner cost is the sum of all four, not their maximum. The default job allowance remains
 20 minutes and individual test deadlines are unchanged.
 
 Exhaustive twenty-pair comparison of every unit shard is available only through
@@ -260,6 +268,14 @@ another full run; a local measurement is not hosted feedback evidence.
 Retry-once verdicts remain required; `flaky-tests-*` accounting is informational.
 
 ## Scope and scheduling
+
+Reuse discovery first excludes candidates whose immutable local reusable-workflow
+references prove a different tree, using the existing tree-identity check. This
+avoids downloading unrelated job logs or expanding their historical intervals.
+Missing or ambiguous references still take the complete history path. Every
+possible same-tree candidate retains the unfiltered contiguous newer suffix,
+latest failed/cancelled verdict barrier and checkout/origin proof; exclusions
+never filter that suffix or establish a passing result.
 
 CI listens to PR open/synchronize/reopen and metadata edits. Privacy scans the
 introduced commits and current metadata before scope/reuse admission. Each PR has
@@ -633,6 +649,14 @@ file by default. Browser classification uses the existing web/World inventory.
 Unchanged legacy slow files do not fail unrelated PRs. A file absent from the
 observations is measured on its first PR run; missing current-run evidence for
 a selected changed file fails Delivery instead of silently exempting it.
+
+Cached and current observations use the same source identity: exact Git R100
+renames and static import/export path updates to byte-identical moved modules
+retain the original test's identity. All other source bytes must match. Copies,
+changed test bodies and imports of changed modules remain in the changed-file
+budget scope. Current JUnit is still required for selected renamed/import-updated
+files, and refreshed artifacts retain every observation, including legacy overruns.
+No budget or file deadline changes during an identity carry.
 
 The existing Delivery runner downloads unit/web/World JUnit from this run and
 uses the newest available attempt per shard. Failed-job reruns retain earlier

@@ -285,17 +285,6 @@ test("legacy count overflow evicts only oldest receipts while leaving Desk and w
   try {
     const archiveBytes = legacyReviewArchiveBytes(db);
     expect(archiveBytes).toBeLessThan(LEGACY_REVIEW_MAX_BYTES);
-    console.log(
-      JSON.stringify({
-        shape: "legacy-4096",
-        archiveRows: 4096,
-        archiveBytes,
-        archiveBytesPerRecord: archiveBytes / 4096,
-        archiveBudgetBytes: LEGACY_REVIEW_MAX_BYTES,
-        operationalRows: 2,
-        frameBytes: 1024 * 1024,
-      }),
-    );
     expect(
       db
         .query("SELECT id FROM retired_completion_reviews WHERE id=?")

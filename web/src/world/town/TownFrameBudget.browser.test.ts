@@ -34,7 +34,9 @@ import { connectCapture } from "../testing/connectCapture";
  * scripts/world-browser-timings.json, so the file stays within the test
  * runner's per-file limit (scripts/testing/file-deadline.ts). The in-place
  * case opens the synthetic test place (TownInPlaceFixture.tsx) over the
- * dimmed scale town and grows its second level (#1589).
+ * dimmed scale town and grows its second level (#1589); the observatory case
+ * opens the observatory itself onto Limits and grows This week, on the
+ * usage fixture's many harnesses (#1652).
  */
 
 const chrome =
@@ -162,7 +164,9 @@ async function budgetCase(phase: string) {
             ? "?clock=manual"
             : phase === "in-place"
               ? "?townInPlaceFixture"
-              : ""),
+              : phase === "observatory"
+                ? "?usageFixture=many"
+                : ""),
       ],
       { stdout: "ignore", stderr: Bun.file(log) },
       {
@@ -392,12 +396,15 @@ async function budgetCase(phase: string) {
       while (!closeups.at(-1)!.closeup && closeups.length < 16);
       closeups.push(await zoomKey("+"));
     }
-    /** Opens the test place or goes up, traced until it rests. */
-    const place = async (action: "open" | "up") => {
+    /**
+     * Opens a place or goes up (a `window.townScale` call), traced until it
+     * rests.
+     */
+    const place = async (call: string) => {
       const run = await trace(async () => {
         const before = await draws();
         const state = await evaluate(
-          `window.townScale.inPlace(${JSON.stringify(action)})`,
+          `window.townScale.${call}`,
           MEASURE_DEADLINE_MS,
         );
         return { ...state, draws: (await draws()) - before };
@@ -410,7 +417,14 @@ async function budgetCase(phase: string) {
       };
     };
     const places =
-      phase === "in-place" ? [await place("open"), await place("up")] : [];
+      phase === "in-place"
+        ? [await place('inPlace("open")'), await place('inPlace("up")')]
+        : phase === "observatory"
+          ? [
+              await place('observatory("limits")'),
+              await place('observatory("week")'),
+            ]
+          : [];
     let idleDraws = 0,
       typingDraws = 0,
       resumedDraws = 0,
@@ -546,7 +560,7 @@ async function budgetCase(phase: string) {
         closeups.some((zoom) => zoom.closeup && zoom.level === "desk"),
       ).toBe(true);
     }
-    if (phase === "in-place") {
+    if (phase === "in-place" || phase === "observatory") {
       expect(places.map((open) => open.level)).toEqual([1, 2]);
       for (const open of places) {
         // The camera flies and the place fades or grows, frame by frame.
@@ -560,11 +574,24 @@ async function budgetCase(phase: string) {
         expect(open.forced).toBe(0);
         // The inside layers are cached: painted once, not per frame, as
         // the camera settles and the second level grows.
-        expect(open.paints).toEqual({ hall: 1, floors: 1 });
+        expect(open.paints).toEqual(
+          phase === "observatory"
+            ? { hall: 1, agents: 1 }
+            : { hall: 1, floors: 1 },
+        );
         // A handful of rectangles dim the town around the place.
         expect(open.dims).toBeGreaterThan(0);
         expect(open.dims).toBeLessThanOrEqual(DIM_RECTANGLES);
       }
+    }
+    if (phase === "observatory") {
+      // It opened on the fixture's usage: Limits shows boards for the
+      // harnesses with limits and the Other harnesses board, This week
+      // its rows.
+      const [limits, week] = places;
+      expect(limits!.limitBoards).toBeGreaterThan(0);
+      expect(limits!.otherHarnesses).toBeGreaterThan(0);
+      expect(week!.weekRows).toBeGreaterThan(0);
     }
     if (phase === "composer") {
       // Ambient motion keeps its own pace, not the display's.
@@ -616,5 +643,17 @@ test.skipIf(!chrome)(
 test.skipIf(!chrome)(
   "Town frame budget (in-place): an open place fades, grows and dims Town without restyling it",
   () => budgetCase("in-place"),
+  120000 + BROWSER_STARTUP_TIMEOUT_MS,
+);
+
+/**
+ * The observatory itself over the dimmed scale town (#1652), from the whole
+ * town where the page starts: its sign opens Limits, with a board per harness
+ * and the Other harnesses board (`?usageFixture=many`), then its plaque grows
+ * This week, the week's chart and rows.
+ */
+test.skipIf(!chrome)(
+  "Town frame budget (observatory): the observatory opens on Limits and grows This week without restyling Town",
+  () => budgetCase("observatory"),
   120000 + BROWSER_STARTUP_TIMEOUT_MS,
 );
