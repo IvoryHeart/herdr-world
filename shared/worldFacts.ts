@@ -229,6 +229,22 @@ const defined = <T extends Row>(value: T): T =>
     Object.entries(value).filter(([, field]) => field !== undefined),
   ) as T;
 
+function agentLabelOf(pane: Row, metadata: Row | null) {
+  return boundedOptionalText(
+    pane.display_agent ?? metadata?.display_agent ?? pane.agent,
+    100,
+  );
+}
+
+/**
+ * An agent pane's harness as World publishes it (its `agent_label` fact),
+ * for the service's per-harness counts (shared/agentStatus.ts).
+ */
+export function leafAgentLabel(row: object, agents: readonly object[]) {
+  const pane = row as Row;
+  return agentLabelOf(pane, agentListRecord(agents as Row[], pane as never));
+}
+
 /**
  * One terminal's facts. `pane` carries its published name
  * (shared/worldNames.ts); `agents` is the host's agent list.
@@ -247,10 +263,7 @@ export function leafFacts(
   if (typeof pane.agent !== "string" || !pane.agent.trim())
     return defined({ kind: "terminal", title: name, watch_address });
   const metadata = agentListRecord(agents as Row[], pane as never);
-  const agent_label = boundedOptionalText(
-    pane.display_agent ?? metadata?.display_agent ?? pane.agent,
-    100,
-  );
+  const agent_label = agentLabelOf(pane, metadata);
   const session = admittedSession(pane, metadata);
   const activity = agentActivityAt(pane, metadata);
   return defined({
