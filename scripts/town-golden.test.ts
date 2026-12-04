@@ -28,11 +28,11 @@ test("goldens cover the five PR screenshot viewports at bounded size", () => {
   expect(
     townGoldenViewports.reduce((sum, v) => sum + v.width * v.height, 0),
   ).toBeLessThan(12_000_000);
-  expect(includesBrowserSuites(["scripts/town-golden.browser.test.ts"])).toBe(
-    true,
-  );
+  expect(
+    includesBrowserSuites(["scripts/town-golden.quick.browser.test.ts"]),
+  ).toBe(true);
   expect(worldBrowserSuites).not.toContain(
-    "scripts/town-golden.browser.test.ts",
+    "scripts/town-golden.quick.browser.test.ts",
   );
 });
 
@@ -135,7 +135,7 @@ test("the report runs automatically, stays advisory and retains diagnostics", as
   expect(workflow.jobs.report["timeout-minutes"]).toContain("&& 40 || 15");
   const steps = workflow.jobs.report.steps;
   expect(steps.find((s) => s.name === "Compare five viewports")!.run).toBe(
-    "bun run test scripts/town-golden.browser.test.ts",
+    "bun run test scripts/town-golden.quick.browser.test.ts",
   );
   expect(
     steps.find((s) => s.name === "Compare five viewports")!.env
@@ -146,10 +146,12 @@ test("the report runs automatically, stays advisory and retains diagnostics", as
   )!;
   expect(control.if).toContain("inputs.stability");
   expect(control.run).toBe(
-    "bun run test scripts/town-golden-negative.browser.test.ts",
+    "bun run test scripts/town-golden-negative.quick.browser.test.ts",
   );
   expect(
-    includesBrowserSuites(["scripts/town-golden-negative.browser.test.ts"]),
+    includesBrowserSuites([
+      "scripts/town-golden-negative.quick.browser.test.ts",
+    ]),
   ).toBe(true);
   expect(
     steps.find((s) => s.uses?.startsWith("actions/upload-artifact"))!.if,

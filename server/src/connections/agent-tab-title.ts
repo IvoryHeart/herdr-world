@@ -8,7 +8,7 @@ import {
   stringValue,
 } from "../agent/session-utils";
 import { antigravityHome } from "../agent/antigravity-session";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
 import { isGenericTerminalTitle } from "./tab-auto-rename";
 

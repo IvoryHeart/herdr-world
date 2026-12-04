@@ -2,7 +2,7 @@ import { LinkClaims } from "./link-claims";
 import { bindingPaneTerminals } from "../world/binding-pane-list";
 import { isAbsolute } from "node:path";
 import type { WorkItem, WorkLink } from "../../../shared/worldSources";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { agentCheckoutSessionFingerprint } from "../herdr/agent-checkout";
 import {
   agentSessionOf,

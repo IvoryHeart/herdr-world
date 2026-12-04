@@ -123,10 +123,6 @@ for (const compiled of [false, true]) {
             );
             const info = await reopened.inspect();
             expect(info.integrity).toBe("ok");
-            if (phase === "worker-ack")
-              console.info(
-                `Board native ${label}: SQLite ${info.sqlite}; journal ${info.journal_mode}; synchronous ${info.synchronous}`,
-              );
           } finally {
             await reopened.close();
           }

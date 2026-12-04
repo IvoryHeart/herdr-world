@@ -12,7 +12,7 @@ const BROAD =
 
 /**
  * Existing broad `:has()` compounds, each measured with the composer typing
- * trace (web/src/world/ComposerTypingStyle.browser.test.ts) to restyle at
+ * trace (web/src/world/ComposerTypingStyle.quick.browser.test.ts) to restyle at
  * most a few elements per key: their right-hand sides name specific classes.
  * Nothing new belongs here; flag the state from JavaScript instead.
  */

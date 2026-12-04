@@ -1,5 +1,5 @@
 import { isAbsolute } from "node:path";
-import { validateSshDestination } from "../bridge/ssh-command";
+import { validateSshDestination } from "../terminal/ssh-command";
 import {
   assertValidAuthPassword,
   assertValidAuthPin,

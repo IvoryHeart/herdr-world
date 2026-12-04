@@ -23,7 +23,7 @@
 - `shared/groups.test.ts`
 - `server/src/world/board-groups.test.ts`
 - `server/src/cli/world-groups.test.ts`
-- `web/src/world/groups/GroupsWindow.test.ts`
+- `web/src/world/groups/GroupsWindow.quick.browser.test.ts`
 
 **Pitfalls:**
 

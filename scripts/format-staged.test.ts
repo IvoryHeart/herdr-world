@@ -42,6 +42,7 @@ function withFixture(run: (root: string) => void) {
 function formatStaged(root: string) {
   execFileSync("bun", ["run", "format:staged"], {
     cwd: root,
+    stdio: "pipe",
     env: {
       ...process.env,
       PATH: `${join(projectRoot, "node_modules", ".bin")}:${process.env.PATH ?? ""}`,

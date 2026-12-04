@@ -45,7 +45,7 @@ function fixture() {
   const root = mkdtempSync(join(tmpdir(), "worktree-prune-"));
   roots.push(root);
   const run = (cwd: string, ...args: string[]) =>
-    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+    execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
   const origin = join(root, "origin.git");
   const primary = join(root, "primary");
   run(root, "init", "-q", "--bare", "-b", "main", origin);

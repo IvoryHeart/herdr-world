@@ -25,7 +25,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 
 - `scripts/check-delivery.ts`, `scripts/gate-commands.test.ts` (static file-budget command, retained command groups and failure propagation)
 
-- `scripts/test-file-budgets.ts`, `scripts/test-file-budgets.test.ts`, `scripts/check-test-budgets.ts`, `scripts/test-file-budgets.json`, `scripts/test-file-timings.json` (per-file CI observations, lane ceilings, owner approval ratchet and current-run JUnit enforcement using the newest available attempt per shard)
+- `scripts/test-file-budgets.ts`, `scripts/test-file-budgets.test.ts`, `scripts/check-test-budgets.ts`, `scripts/test-file-budgets.json`, `scripts/test-file-timings.json` (per-file CI observations, lane ceilings, owner approval ratchet and current-run JUnit enforcement using the newest available attempt per shard; `scripts/unchanged-renames.ts` preserves proven source identity across exact moves and imports of byte-identical moved modules for both cached and current observations)
 - `scripts/ci-wall-time-report.ts`, `scripts/ci-wall-time-report.test.ts`, `.github/workflows/ci-wall-time.yml` (daily advisory wall-time/job percentiles and one managed tracking issue)
 - `scripts/check-clock-ports.ts`, `scripts/check-clock-ports.test.ts`, `scripts/clock-ports-allowlist.json` (existing production timer guard and shrinking exact counts)
 - `scripts/web-asset-headroom.ts`, `scripts/web-asset-headroom.test.ts`, `scripts/check-web-assets.mjs`, `scripts/check-web-assets.test.js` (reviewable same-PR budget edits and growth summaries)
@@ -49,7 +49,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts` (shared pending World dispatch, exclusive-context cases first and alone, unchanged logical receipt identities and selectors; exhaustive four-task completion priorities, bounded scenes and crash drainage)
 - `scripts/ci-world-tests.ts`, `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts` (six timed case shards with one known case per invocation and an unknown-case owner, one Chrome with three isolated contexts, complete fallback selection)
 - `scripts/testing/browser-tls.ts` (job-only generated TLS pin and bounded per-context origin tunnel for native security fixtures)
-- `web/src/world/BoardView.test.ts`, `web/src/world/testing/BoardView.ts` (Board journeys use the common managed Chrome launcher; independent scenario cases from the flaky-test recovery retain every viewport and deadline)
+- `web/src/world/BoardView.quick.browser.test.ts`, `web/src/world/testing/BoardView.ts` (Board journeys use the common managed Chrome launcher; independent scenario cases from the flaky-test recovery retain every viewport and deadline)
 - `scripts/testing/browser-session.ts`, `scripts/run-browser-tests.ts` (one owned Chrome, isolated context routing/lifecycle, event readiness and phase receipts)
 - `scripts/town-golden.ts`, `scripts/town-scale.ts`, `scripts/site-screenshots.ts`, `scripts/help-pictures.ts`, `scripts/film-render.ts`, `scripts/scale/run.ts`, `scripts/scale/browser.ts`, `scripts/chrome-warmup.ts`, `web/src/world/testing/chromeRendering.ts` (managed tool contexts; scale/golden repeats share an owner; smoke, warm-up and probes stay in the helper)
 - `web/src/world/testing/sharedBrowserBuild.ts`, `web/src/world/testing/assertionPhases.ts`, `web/src/world/testing/browserEvents.ts` (immutable prepared bundles with shared Vite asset imports, retained assertions and event waits)
@@ -66,7 +66,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/ci-validation-proof.ts`, `scripts/ci-validation-proof.test.ts`, `scripts/ci-reuse-full-check.ts`, `scripts/ci-reuse-full-check.test.ts`, `scripts/ci-evidence-recovery.test.ts` (bounded complete machine records, run/attempt origins across base updates and squash-main, shared PR/main unfiltered candidate suffixes, unknown-tree failure barriers and exact-tree dispatch recovery)
 - `scripts/ci-run-history.ts`, `scripts/ci-run-history.test.ts` (immutable different-tree candidate exclusion before expanding bounded unfiltered newest-to-candidate and alias-to-origin intervals; same-second API rows normalize within pages, while missing endpoints, sequence gaps and shifting page boundaries refuse older proof)
 - `scripts/ci-tree-identity.ts`, `scripts/ci-tree-identity.test.ts` (immutable checkout parser and consistent local reusable-workflow resolutions; different-tree resolutions exclude unrelated failed runs without supplying passing evidence)
-- `web/src/annotations.browser.tsx`, `web/src/filePreviewNavigation.test.ts` (native layout delivery before injected terminal resize time and selection input; desktop and narrow journeys retain every deadline)
+- `web/src/annotations.browser.tsx`, `web/src/filePreviewNavigation.browser.test.ts` (native layout delivery before injected terminal resize time and selection input; desktop and narrow journeys retain every deadline)
 - `scripts/ci-run-timing.ts`, `scripts/ci-run-timing.test.ts` (expanded job count and start/end offsets; advisory snapshots identify the parent that includes Delivery)
 - `scripts/ci-model-parts.ts`, `scripts/ci-verification.ts`, `scripts/ci-verification.test.ts` (complete split-model evidence, all-attempt receipt uniqueness and canonical aggregation)
 - `quint/model-verification.ts`, `quint/model-verification.test.ts` (strict native positive exits and invariant-bearing negative controls shared with the model runner)
@@ -80,12 +80,13 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/pages-features.ts`
 - `scripts/openspec-notes.ts`
 - `scripts/openspec-check.test.ts` (strict requirement lengths and archived-task gate)
+- `scripts/unchanged-renames.ts` (byte-identical Git moves preserve ratchet identities and cached timing scope; current JUnit budgets stay enforced)
 - `scripts/check-knowledge-map.ts`
 - `scripts/check-pr-body.ts` (permits only lossless current-spec length repairs)
 - `web/src/features/FeatureHosts.tsx`
 - `quint/`
 - `docs/design/`
-- `docs/evidence/`
+- `docs/history.md` (commit-pinned access to historical specs and evidence)
 - `web/*.html`
 - `web/*.test.ts`
 - `web/vite.config.ts` (one `world-startup` chunk for app modules that Town's first load shares with lazy views; no public source maps, because they would exceed the asset budget and carry the builder's folders; `bun scripts/web-bundle-report.ts` builds hidden maps locally)
@@ -149,7 +150,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/run-tests-performance.test.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts`, `scripts/world-browser-suites.ts` (ordinary selector exclusions and dedicated native budget admission)
 - `scripts/wait-for-quiet.ts`, `scripts/wait-for-quiet.test.ts` (stable workload CPU affinity, visible unlimited cgroup ancestry and refusal of unverifiable capacity)
 - `server/src/service/testing/services.ts`, `server/src/service/testing/services.test.ts`, `server/src/service/world-ask-peers.test.ts` (private test discovery and explicitly shared scratch registries)
-- `web/src/world/ConcurrentContexts.test.ts`, `web/src/world/browserInput.worker.ts`, `web/src/world/testing/scriptedInput.ts`, `web/src/world/testing/scriptedInput.test.ts`, `web/src/world/testing/productionContextAcceptance.ts` (finite delivery-driven functional input; original timed producer retained for native latency)
+- `web/src/world/ConcurrentContexts.quick.browser.test.ts`, `web/src/world/browserInput.worker.ts`, `web/src/world/testing/scriptedInput.ts`, `web/src/world/testing/scriptedInput.test.ts`, `web/src/world/testing/productionContextAcceptance.ts` (finite delivery-driven functional input; original timed producer retained for native latency)
 - `server/src/agent/herdr-conversation.ts`, `server/src/agent/conversation-deadlines.ts`, `server/src/agent/conversation-send-race.test.ts`, `server/src/service/clock.ts` (local deadline clocks and observable delivery completion)
 - `server/src/usage/collector.test.ts` (deterministic inventory timestamps and mtimes)
 

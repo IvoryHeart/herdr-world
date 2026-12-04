@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
-import { HerdrClient } from "../bridge/herdr-client";
-import { assertSupportedHerdrProtocol } from "../bridge/protocol-compat";
+import { HerdrClient } from "../terminal/herdr-client";
+import { assertSupportedHerdrProtocol } from "../terminal/protocol-compat";
 import {
   systemClock,
   systemScheduler,

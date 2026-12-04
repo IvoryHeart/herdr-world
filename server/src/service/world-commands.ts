@@ -1,7 +1,7 @@
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { PullRequestWatch } from "../world/pull-request-watch";
 import { createWorldAgentCommands } from "./world-agent-commands";
-import { createUiSettingsRpcHandler } from "../bridge/settings-rpc";
+import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
 import type { ConnectionManager } from "../connections/manager";
 import type { LegacyConnectionRuntime } from "../connections/runtime";

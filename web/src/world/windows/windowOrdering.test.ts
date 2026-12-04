@@ -176,9 +176,6 @@ function explore(subject = transition) {
 }
 test("all bounded two-owner window command orderings retain visibility, ownership and restore contracts", () => {
   const result = explore();
-  console.info(
-    `Window bounded exploration: ${result.states} states, ${result.transitions} transitions, depth 5, 21 commands`,
-  );
   expect(result.states).toBeGreaterThan(100);
   expect(result.transitions).toBeGreaterThan(1000);
 });

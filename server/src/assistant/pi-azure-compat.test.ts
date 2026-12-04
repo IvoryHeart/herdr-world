@@ -1,5 +1,5 @@
 import type { EntryRecord } from "@earendil-works/pi-durable";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdtempSync,
@@ -138,7 +138,17 @@ async function fixture(response: (index: number) => Response = () => reply()) {
       },
     }),
   );
-  const pi = await import("@earendil-works/pi-coding-agent");
+  const notices = spyOn(console, "log").mockImplementation(() => {});
+  let pi: typeof import("@earendil-works/pi-coding-agent");
+  try {
+    pi = await import("@earendil-works/pi-coding-agent");
+    for (const [message] of notices.mock.calls)
+      expect(message).toMatch(
+        /^Deprecation \(warning\): Using file extension in specifier is deprecated, use "highlight\.js\/lib\/languages\//,
+      );
+  } finally {
+    notices.mockRestore();
+  }
   const drivers: AssistantDriver[] = [];
   const createDriver = (dataDirectory = directory) => {
     const driver = createPiDriver(

@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parse } from "@babel/parser";
+import { unchangedRenames } from "./unchanged-renames";
 
 export const BASELINE = "scripts/dead-code-baseline.json";
 export const KINDS = [
@@ -125,7 +126,18 @@ function baselineAtBase(root: string): Findings | undefined {
   const result = git(["show", entry]);
   if (result.exitCode !== 0)
     throw new Error("Cannot read dead-code baseline at base");
-  return parseBaseline(result.stdout.toString());
+  const baseline = parseBaseline(result.stdout.toString());
+  const moves = unchangedRenames(root, ref);
+  for (const kind of KINDS)
+    baseline[kind] = baseline[kind].map((entry) => {
+      const separator = entry.indexOf("#");
+      const path = separator < 0 ? entry : entry.slice(0, separator);
+      return (
+        (moves.get(path) ?? path) +
+        (separator < 0 ? "" : entry.slice(separator))
+      );
+    });
+  return baseline;
 }
 
 /** Line counts rank whole unused files and enclosing export declarations, not name lengths. */
