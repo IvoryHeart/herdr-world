@@ -1,8 +1,84 @@
 import { expect, test } from "bun:test";
-import { ciRunsBetween, ciRunsSince, cachedCiHistory } from "./ci-run-history";
+import {
+  ciRunsBetween,
+  ciRunsSince,
+  cachedCiHistory,
+  ciCandidateEvidence,
+} from "./ci-run-history";
+import { workflowTreeExclusion } from "./ci-tree-identity";
 
 const run = (id: number, run_number = id) => ({ id, run_number });
 const first = Array.from({ length: 100 }, (_, index) => run(119 - index));
+
+test("immutable unrelated candidate trees require no history or job/log reads", async () => {
+  const tree = "a".repeat(40);
+  const sha = "b".repeat(40);
+  const candidate = {
+    ...run(10),
+    path: ".github/workflows/ci.yml",
+    referenced_workflows: [
+      { path: `example/world/.github/workflows/browser.yml@${sha}`, sha },
+    ],
+  };
+  const exclude = workflowTreeExclusion(
+    "example/world",
+    "jobs:\n  browser:\n    uses: ./.github/workflows/browser.yml\n",
+    tree,
+    async () => ({ sha, tree: { sha: "c".repeat(40) } }),
+  );
+  const history = {
+    since: async () => {
+      throw new Error("Unrelated candidate expanded history");
+    },
+  };
+  expect(
+    await ciCandidateEvidence(
+      [candidate],
+      20,
+      history,
+      async () => {
+        throw new Error("Unrelated candidate read job/log proof");
+      },
+      exclude,
+    ),
+  ).toBeUndefined();
+});
+
+test("possible same-tree candidates retain the entire newer suffix and failure barrier", async () => {
+  const rows = [
+    { ...run(20, 2), conclusion: "failure" },
+    { ...run(10, 1), conclusion: "success" },
+  ];
+  const history = cachedCiHistory(async () => rows);
+  for (const exclude of [undefined, async () => false]) {
+    const observed: number[][] = [];
+    expect(
+      await ciCandidateEvidence(
+        [rows[1]!],
+        20,
+        history,
+        async (suffix) => {
+          observed.push(suffix.map(({ id }) => id));
+          return suffix[0]!.conclusion === "success" ? 10 : undefined;
+        },
+        exclude,
+      ),
+    ).toBeUndefined();
+    expect(observed).toEqual([[20, 10]]);
+  }
+  const observed: number[][] = [];
+  await ciCandidateEvidence(
+    rows,
+    20,
+    history,
+    async (suffix) => {
+      observed.push(suffix.map(({ id }) => id));
+      return undefined;
+    },
+    async (candidate) => candidate.id === 20,
+  );
+  expect(observed).toEqual([[20, 10]]);
+});
 
 test("CI history normalizes API row order while requiring the complete immutable sequence", async () => {
   const rows = [run(20, 3), run(10, 1), run(15, 2)];

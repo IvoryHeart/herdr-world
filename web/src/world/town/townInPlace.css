@@ -237,6 +237,31 @@
   align-items: center;
 }
 
+/* Close leaves the place at once; it ends the path on every place (#1665). */
+.town-in-place-path .town-in-place-close {
+  flex: none;
+  min-width: 32px;
+  margin-left: 2px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  border-left: 1px solid var(--border, #343a48);
+  border-radius: 0 4px 4px 0;
+}
+
+.town-in-place-path .town-in-place-close:hover,
+.town-in-place-path .town-in-place-close:focus-visible {
+  background: rgb(255 255 255 / 0.08);
+}
+
+/* A phone's finger target. */
+@media (max-width: 640px) {
+  .town-in-place-path .town-in-place-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* A hall (TownInPlacePlace.hall): the open place on screen over the dimmed
    Town, 18 px in from its edges up to 1360 x 900, the whole screen on a
    phone. The place brings everything inside it. */

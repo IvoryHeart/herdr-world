@@ -42,7 +42,7 @@ test("merge history and size fail before heavy fan-out; bounded comparisons supp
   );
   expect(comparison).toBeGreaterThan(ordinary);
   expect(job.steps[comparison]?.run).toBe(
-    "bun scripts/ci-unit-comparison.ts run boundaries",
+    "bun scripts/ci-unit-comparison.ts run boundaries --partition=${{ matrix.shard }}/4",
   );
   const selected = new Function(
     "matrix",
@@ -67,7 +67,7 @@ test("merge history and size fail before heavy fan-out; bounded comparisons supp
           ),
         ).toEqual(
           required === "true" && !(event_name === "workflow_dispatch" && stress)
-            ? [1]
+            ? [1, 2, 3, 4]
             : [],
         );
 });

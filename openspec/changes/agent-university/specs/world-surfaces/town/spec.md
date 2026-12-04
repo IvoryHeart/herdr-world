@@ -18,7 +18,12 @@ Town SHALL keep what their own requirement says.
   grow the building upward and fold back when the user leaves it. The rest of
   Town SHALL stay visible and dimmed, except an area the place keeps undimmed
   as part of itself. Back, Escape and the location path SHALL step out one
-  level at a time. Every action SHALL have a focusable control with an
+  level at a time, and a Close control (×) in the location path, with a
+  tooltip and an accessible name and at least a 24 px target (44 px on a
+  phone), SHALL leave the place at once. Zooming, panning or otherwise moving
+  the camera, and pressing Town around the place, SHALL NOT close the place
+  nor step it out a level; only Close, Escape, Back, the path or opening
+  another place do. Every action SHALL have a focusable control with an
   accessible name, pinned over its object. Under reduced motion the levels SHALL
   appear without animation. The level open, the camera and open cards SHALL be
   per-browser presentation.
@@ -37,6 +42,18 @@ Town SHALL keep what their own requirement says.
 - **WHEN** a place is open at its second level and the user presses Escape twice
 - **THEN** the first press folds the building back to its first level, and the
   second returns to Town with nothing dimmed
+
+#### Scenario: The camera moves freely while a place is open
+
+- **WHEN** a place is open at its second level and the user zooms out as far as
+  Town allows, pans Town or presses the dimmed Town around the place
+- **THEN** the place stays open at its second level with its controls, and the
+  camera stays where the user put it
+
+#### Scenario: Close a place
+
+- **WHEN** a place is open at either level and the user presses its Close (×)
+- **THEN** Town returns with nothing dimmed
 
 ### Requirement: Town University
 
