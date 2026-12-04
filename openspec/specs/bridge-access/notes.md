@@ -37,7 +37,7 @@
   `web/src/coreRecipient.ts`) apply to the action's own parameters; web fakes
   run actions as the route does through `web/src/testing/actingHost.ts`.
 - `server/src/service/world-service.test.ts`
-- `server/src/bridge/`
+- `server/src/terminal/`
 - `server/src/verbs/`
 - `server/src/http/`
 - `server/src/http/auth.ts`: per-World session cookie, legacy move, pruning, `safeReturnPath`

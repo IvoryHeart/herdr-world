@@ -105,7 +105,12 @@ export async function runTownVisualControl(directory: string) {
   process.on("exit", restore);
   const capture = async (state: string) => {
     child = Bun.spawn(
-      [process.execPath, "run", "test", "scripts/town-golden.browser.test.ts"],
+      [
+        process.execPath,
+        "run",
+        "test",
+        "scripts/town-golden.quick.browser.test.ts",
+      ],
       {
         stdout: Bun.file(join(output, state + ".log")),
         stderr: Bun.file(join(output, state + "-stderr.log")),

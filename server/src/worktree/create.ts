@@ -1,4 +1,4 @@
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { fetchOriginDefaultBranch } from "../workspace/default-branch";
 import { GIT_PULL_TIMEOUT_MS } from "../workspace/file-constants";
 import type { RunProcessWithCodeTimeout } from "../workspace/file-types";

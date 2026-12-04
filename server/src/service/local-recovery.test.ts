@@ -4,7 +4,7 @@ import * as net from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BinReader, BinWriter, encodeFrame } from "../bridge/bincode";
+import { BinReader, BinWriter, encodeFrame } from "../terminal/bincode";
 import { startTestService, login } from "./testing/services";
 async function deadline<T>(promise: Promise<T>, name: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;

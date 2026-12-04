@@ -11,7 +11,7 @@
     "server/src/workspace/auto-sync-storage.test.ts",
     "server/src/workspace/auto-sync.test.ts",
     "server/src/config/gui-settings.test.ts",
-    "server/src/bridge/settings-rpc.test.ts",
+    "server/src/terminal/settings-rpc.test.ts",
     "server/src/http/auth-process.test.ts",
     "server/src/workspace/auto-sync-clock.test.ts",
     "server/src/service/world-service.test.ts"
@@ -32,13 +32,13 @@
       "server/src/workspace/auto-sync-storage.test.ts",
       "server/src/workspace/auto-sync.test.ts",
       "server/src/config/gui-settings.test.ts",
-      "server/src/bridge/settings-rpc.test.ts",
+      "server/src/terminal/settings-rpc.test.ts",
       "server/src/http/auth-process.test.ts",
       "server/src/workspace/auto-sync-clock.test.ts",
       "server/src/service/world-service.test.ts"
     ],
     "checks": [
-      "bun run test server/src/service/runtime-status-storage.test.ts server/src/storage/runtime-status-writer.test.ts server/src/storage/runtime-status-crash.test.ts server/src/workspace/auto-sync-storage.test.ts server/src/workspace/auto-sync.test.ts server/src/config/gui-settings.test.ts server/src/bridge/settings-rpc.test.ts",
+      "bun run test server/src/service/runtime-status-storage.test.ts server/src/storage/runtime-status-writer.test.ts server/src/storage/runtime-status-crash.test.ts server/src/workspace/auto-sync-storage.test.ts server/src/workspace/auto-sync.test.ts server/src/config/gui-settings.test.ts server/src/terminal/settings-rpc.test.ts",
       "bun run verification:gate"
     ],
     "review": "The accepted delivery link records the approved identity/storage design, not acceptance of this migration. Independent implementation/mapping review and CI are pending."

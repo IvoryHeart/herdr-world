@@ -1,9 +1,9 @@
 import { open, lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sshCommandArgv } from "../bridge/ssh-command";
-import { trackSshProcess } from "../bridge/ssh-metrics";
-import { bindSshCommand, holdSshSession } from "../bridge/ssh-sessions";
+import { sshCommandArgv } from "../terminal/ssh-command";
+import { trackSshProcess } from "../terminal/ssh-metrics";
+import { bindSshCommand, holdSshSession } from "../terminal/ssh-sessions";
 import { worldEnv } from "../config/environment";
 import { shQuote } from "../utils/process-utils";
 import { terminalPathText } from "./terminal-path-text";

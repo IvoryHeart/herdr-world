@@ -402,7 +402,7 @@ window.confirm = (message) => {
   return confirmChange;
 };
 // World's own skill rows (world.integration.*) and IDE rows (world.ide.*,
-// web/src/world/code/CodeView.browser.test.ts) have focused DOM tests; here
+// web/src/world/code/CodeView.quick.browser.test.ts) have focused DOM tests; here
 // they answer empty so their alerts never mix with the agent rows'.
 let worldIntegrationLists = 0;
 const bridgeCall = bridge.call.bind(bridge);

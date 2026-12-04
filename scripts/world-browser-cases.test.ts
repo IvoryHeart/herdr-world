@@ -467,26 +467,29 @@ test("exclusive cases run first and alone, so no shared case waits behind them",
   const town = '{"view":"town","entry":"","width":390}';
   const queues = [
     [
-      { file: "web/src/world/HostsFilter.test.ts", names: ["s1"] },
       {
-        file: "web/src/world/ProductionContexts.town.test.ts",
+        file: "web/src/world/HostsFilter.quick.browser.test.ts",
+        names: ["s1"],
+      },
+      {
+        file: "web/src/world/ProductionContexts.town.quick.browser.test.ts",
         names: [`acceptance: ${town}`],
       },
     ],
     [
       {
-        file: "web/src/world/ProductionContexts.test.ts",
+        file: "web/src/world/ProductionContexts.quick.browser.test.ts",
         names: ['acceptance: {"view":"uncertain","entry":"popup","width":390}'],
       },
       {
-        file: "web/src/world/HostsFilter.test.ts",
+        file: "web/src/world/HostsFilter.quick.browser.test.ts",
         names: ['scope {"width":1440,"operation":"town-idle","view":"town"}'],
       },
     ],
     [
-      { file: "web/src/world/BoardView.test.ts", names: ["s2"] },
+      { file: "web/src/world/BoardView.quick.browser.test.ts", names: ["s2"] },
       {
-        file: "web/src/world/BoardView.test.ts",
+        file: "web/src/world/BoardView.quick.browser.test.ts",
         names: ["capture readiness (assets): fences"],
       },
     ],
@@ -549,7 +552,9 @@ test("the exclusive list names the cases whose fixtures ask for an exclusive con
       .filter((name) => name.startsWith("capture readiness")).length,
   );
   expect(
-    exclusive.some((entry) => entry.startsWith("ConcurrentContexts.test.ts")),
+    exclusive.some((entry) =>
+      entry.startsWith("ConcurrentContexts.quick.browser.test.ts"),
+    ),
   ).toBe(true);
   expect(
     exclusive.some((entry) => entry.startsWith("ComposerTypingStyle")),

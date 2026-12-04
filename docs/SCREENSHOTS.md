@@ -147,9 +147,9 @@ Install the pinned browser using the existing [development guidance](development
 then run through the browser queue:
 
 ```bash
-TOWN_GOLDEN=1 bun run test scripts/town-golden.browser.test.ts
+TOWN_GOLDEN=1 bun run test scripts/town-golden.quick.browser.test.ts
 TOWN_GOLDEN=1 TOWN_GOLDEN_RUNS=20 TOWN_GOLDEN_OUTPUT=.agents/town-golden-stability \
-  bun run test scripts/town-golden.browser.test.ts
+  bun run test scripts/town-golden.quick.browser.test.ts
 ```
 
 `CHROME_BIN` must name the pinned browser. A run uses a fresh Chrome profile;
@@ -164,7 +164,7 @@ for 14 days and puts the result in its job summary, including failures. Inspect
 the images and report rather than rerunning a mismatch to get green.
 
 For an intentional visual change, generate new images locally with
-`TOWN_GOLDEN=1 TOWN_GOLDEN_UPDATE=1 bun run test scripts/town-golden.browser.test.ts`,
+`TOWN_GOLDEN=1 TOWN_GOLDEN_UPDATE=1 bun run test scripts/town-golden.quick.browser.test.ts`,
 inspect all five images, then run the twenty comparisons without update mode.
 Updates are refused in CI. Commit reviewed PNGs under
 `web/src/world/testing/town-golden/images/`; do not commit the generated report
@@ -193,7 +193,7 @@ To reproduce the negative control locally with the pinned `CHROME_BIN`:
 
 ```bash
 TOWN_GOLDEN_NEGATIVE_CONTROL=1 \
-  bun run test scripts/town-golden-negative.browser.test.ts
+  bun run test scripts/town-golden-negative.quick.browser.test.ts
 ```
 
 The production CSS file must be clean before this command. A `finally` block and
@@ -208,7 +208,7 @@ review evidence can be tied to the exact candidate without refreshing goldens.
 
 ## Town at full scale
 
-`TOWN_SCALE=1 bun run test scripts/town-scale.browser.test.ts` captures the
+`TOWN_SCALE=1 bun run test scripts/town-scale.quick.browser.test.ts` captures the
 production Town canvas with the synthetic full-scale scene at each zoom step
 on a laptop and a phone, and measures frame time while panning. It starts no
 World or Herdr and compares no pixels. A running World shows the same scene at
@@ -234,7 +234,7 @@ the browser queue:
 
 ```bash
 SITE_SCREENSHOTS=1 CHROME_BIN=/path/to/chrome \
-  bun run test scripts/site-screenshots.browser.test.ts
+  bun run test scripts/site-screenshots.quick.browser.test.ts
 ```
 
 It rewrites the four files below in `docs/images/`, then draws

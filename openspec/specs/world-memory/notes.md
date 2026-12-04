@@ -17,7 +17,7 @@
 - `web/src/world/memory/`
 - `web/src/world/memory/memoryModel.ts` (an agent's label is its pane's published World `name`, else its pane ID), `web/src/world/memory/memoryTargets.ts`
 - `web/src/world/town/TownLibrary.tsx`
-- `web/src/world/memory/MemoryLibrary.browser.test.ts`
+- `web/src/world/memory/MemoryLibrary.quick.browser.test.ts`
 - `web/src/world/memory/memoryModel.test.ts`
 - `server/src/memory/adapters.test.ts`
 - `shared/memory.ts`
@@ -33,7 +33,7 @@
 - `server/src/memory/service.test.ts`
 - `server/src/memory/routing.test.ts`
 - `server/src/features/memory/cli.test.ts`
-- `web/src/world/memory/MemoryLibraryLifecycle.browser.test.ts`
+- `web/src/world/memory/MemoryLibraryLifecycle.quick.browser.test.ts`
 
 **Pitfalls:**
 

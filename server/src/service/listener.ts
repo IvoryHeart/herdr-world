@@ -5,14 +5,14 @@ import {
   handleConnectionsCliEndpoint,
 } from "../http/connections-cli";
 import type { Server, ServerWebSocket } from "bun";
-import { runInSshLane } from "../bridge/ssh-sessions";
+import { runInSshLane } from "../terminal/ssh-sessions";
 import { isHtmlPath } from "../../../shared/filePreview";
 import {
   flushCoalescedMessages,
   WS_PER_MESSAGE_DEFLATE,
-} from "../bridge/websocket-send";
+} from "../terminal/websocket-send";
 import { productionAdapterDescriptors } from "../adapters/registry";
-import type { WorldSnapshotAdmission } from "../bridge/world-snapshot-admission";
+import type { WorldSnapshotAdmission } from "../terminal/world-snapshot-admission";
 import type { GuiSettingsStore } from "../config/gui-settings";
 import type { ServerConfig } from "../config/server-config";
 import {

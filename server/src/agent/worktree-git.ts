@@ -1,4 +1,4 @@
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
 
 export type WorktreeGitRoot = {

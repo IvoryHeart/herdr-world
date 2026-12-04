@@ -60,9 +60,9 @@ test("case shards cover the complete World browser file inventory", async () => 
   const ignore = new Bun.Glob(worldBrowserIgnorePattern);
   for (const path of selected) expect(ignore.match(path)).toBe(true);
   for (const path of [
-    "web/src/uiScale.test.ts",
+    "web/src/uiScale.browser.test.ts",
     "web/src/world/runtimeStore.test.ts",
-    "server/src/workspace/html-preview.browser.test.ts",
+    "server/src/workspace/html-preview.quick.browser.test.ts",
   ])
     expect(ignore.match(path)).toBe(false);
 });
@@ -91,10 +91,10 @@ test("Bun excludes registered World browsers while retaining upstream and World 
   try {
     const passing =
       'import { test } from "bun:test"; test("retained", () => {});';
-    await Bun.write(join(root, "web/src/uiScale.test.ts"), passing);
+    await Bun.write(join(root, "web/src/uiScale.browser.test.ts"), passing);
     await Bun.write(join(root, "web/src/world/runtimeStore.test.ts"), passing);
     await Bun.write(
-      join(root, "web/src/world/HostsFilter.test.ts"),
+      join(root, "web/src/world/HostsFilter.quick.browser.test.ts"),
       'import { test } from "bun:test"; test("sharded separately", () => { throw new Error("World suite ran twice"); });',
     );
     const child = Bun.spawn(
@@ -164,15 +164,15 @@ test("Bun skips only the registered path, not an ordinary test with the same nam
     const excluded =
       'import { test } from "bun:test"; test("excluded", () => { throw new Error("browser suite ran in validation"); });';
     for (const path of [
-      "web/src/uiScale.test.ts",
-      "server/src/workspace/html-preview.browser.test.ts",
-      "web/src/world/HostsFilter.test.ts",
+      "web/src/uiScale.browser.test.ts",
+      "server/src/workspace/html-preview.quick.browser.test.ts",
+      "web/src/world/HostsFilter.quick.browser.test.ts",
     ])
       await Bun.write(join(root, path), excluded);
     for (const path of [
-      "web/src/components/uiScale.test.ts",
-      "server/src/html-preview.browser.test.ts",
-      "web/src/HostsFilter.test.ts",
+      "web/src/components/uiScale.browser.test.ts",
+      "server/src/html-preview.quick.browser.test.ts",
+      "web/src/HostsFilter.quick.browser.test.ts",
     ])
       await Bun.write(join(root, path), passing);
     const child = Bun.spawn(
@@ -224,15 +224,19 @@ test("an unassigned web browser suite fails inventory validation", async () => {
 test("a run that includes a Chrome-driven suite is recognised for the browser slot", async () => {
   const { includesBrowserSuites } = await import("./world-browser-suites");
   expect(includesBrowserSuites([])).toBe(true);
-  expect(includesBrowserSuites(["web/src/uiScale.test.ts"])).toBe(true);
-  expect(includesBrowserSuites(["uiScale.test.ts"])).toBe(true);
+  expect(includesBrowserSuites(["web/src/uiScale.browser.test.ts"])).toBe(true);
+  expect(includesBrowserSuites(["uiScale.browser.test.ts"])).toBe(true);
   expect(includesBrowserSuites(["web/src/world"])).toBe(true);
   expect(includesBrowserSuites(["web/src/world/"])).toBe(true);
   expect(includesBrowserSuites(["scripts/check-lock.test.ts"])).toBe(false);
   expect(includesBrowserSuites(["server/src/http"])).toBe(false);
-  expect(includesBrowserSuites(["./web/src/uiScale.test.ts"])).toBe(true);
+  expect(includesBrowserSuites(["./web/src/uiScale.browser.test.ts"])).toBe(
+    true,
+  );
   expect(
-    includesBrowserSuites([join(process.cwd(), "web/src/uiScale.test.ts")]),
+    includesBrowserSuites([
+      join(process.cwd(), "web/src/uiScale.browser.test.ts"),
+    ]),
   ).toBe(true);
   expect(includesBrowserSuites(["./web/src/world"])).toBe(true);
   expect(includesBrowserSuites(["."])).toBe(true);
@@ -245,4 +249,54 @@ test("a run that includes a Chrome-driven suite is recognised for the browser sl
     ]),
   ).toBe(true);
   expect(includesBrowserSuites(["./scripts/check-lock.test.ts"])).toBe(false);
+});
+
+test("quick browser naming excludes new suites and preserves explicitly quick suites", async () => {
+  const root = await mkdtemp(join(tmpdir(), "quick-browser-pattern-"));
+  try {
+    const pkg = await Bun.file(
+      new URL("../package.json", import.meta.url),
+    ).json();
+    expect(
+      pkg.scripts["test:quick"].startsWith("bun scripts/run-browser-tests.ts "),
+    ).toBe(true);
+    const pattern = pkg.scripts["test:quick"].match(
+      /--path-ignore-patterns '([^']+)'/,
+    )?.[1];
+    expect(pattern).toBeDefined();
+    const files = [
+      "unit.test.ts",
+      "new.browser.test.ts",
+      "existing.quick.browser.test.ts",
+    ];
+    for (const file of files)
+      await Bun.write(
+        join(root, file),
+        'import { test } from "bun:test"; test("selected", () => {});',
+      );
+    for (const [args, selected] of [
+      [[`--path-ignore-patterns=${pattern}`], [files[0]!, files[2]!]],
+      [[], files],
+    ] as const) {
+      const child = Bun.spawn([process.execPath, "test", ...args], {
+        cwd: root,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [code, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ]);
+      expect(code, stdout + stderr).toBe(0);
+      const output = stdout + stderr;
+      for (const file of files)
+        expect(output.includes(`${file}:`), file).toBe(selected.includes(file));
+    }
+    const browserName = /\.browser\.test\.tsx?$/;
+    for (const file of [...worldBrowserSuites, ...webBrowserSuites])
+      expect(browserName.test(file), file).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

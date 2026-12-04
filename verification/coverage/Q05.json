@@ -11,9 +11,9 @@
     "server/src/connections/session-link-routing.test.ts",
     "server/src/connections/http-routing.test.ts",
     "server/src/connections/runtime-process.test.ts",
-    "server/src/bridge/forward-rpc.test.ts",
+    "server/src/terminal/forward-rpc.test.ts",
     "server/src/service/forward-dispatch.test.ts",
-    "server/src/bridge/herdr-client.test.ts"
+    "server/src/terminal/herdr-client.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/145",
   "technique": "qualified-operation",
@@ -34,9 +34,9 @@
       "server/src/connections/session-link-routing.test.ts",
       "server/src/connections/http-routing.test.ts",
       "server/src/connections/runtime-process.test.ts",
-      "server/src/bridge/forward-rpc.test.ts",
+      "server/src/terminal/forward-rpc.test.ts",
       "server/src/service/forward-dispatch.test.ts",
-      "server/src/bridge/herdr-client.test.ts"
+      "server/src/terminal/herdr-client.test.ts"
     ],
     "checks": ["bun run check", "bun run verification:check"],
     "review": "Accepted within documented bounds by review 5516249164; existing consumer/platform checks and excluded claims remain mandatory."

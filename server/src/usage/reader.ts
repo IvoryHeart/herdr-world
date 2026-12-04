@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
 import type { CollectorOptions, HostUsage } from "./collector";
 import { usageHostProgram } from "./program";

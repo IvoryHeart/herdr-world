@@ -3,7 +3,7 @@ import {
   spaceAdmissionOrders,
   spaceAdmissionPart,
 } from "../quint/space-admission-parts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
   mkdir,
@@ -37,6 +37,7 @@ import checker from "../tools/quint/checker.json";
 
 test("cached groups survive unrelated revisions and aggregate with origin receipts; substituted artifacts fail", async () => {
   const root = await mkdtemp(resolve(tmpdir(), "model-cache-roundtrip-"));
+  const output = spyOn(console, "info").mockImplementation(() => {});
   const previousOutput = process.env.GITHUB_OUTPUT;
   const previousRun = process.env.GITHUB_RUN_ID;
   const previousAttempt = process.env.GITHUB_RUN_ATTEMPT;
@@ -206,6 +207,18 @@ test("cached groups survive unrelated revisions and aggregate with origin receip
     );
     // Delivery has Bun/Git only. Aggregation must validate the shard's tools,
     // rather than probing an absent or different Node/Java on its own runner.
+    expect(output.mock.calls).toHaveLength(verificationJobs.length + 1);
+    for (const [index, args] of output.mock.calls
+      .slice(0, verificationJobs.length)
+      .entries())
+      expect(args[0]).toMatch(
+        new RegExp(
+          `^Reused model group ${index + 1}: [a-f0-9]{64}; origin run old-run$`,
+        ),
+      );
+    expect(output.mock.calls.at(-1)?.[0]).toContain(
+      `All ${verificationModels.length} canonical cases accounted for`,
+    );
     const bin = resolve(root, "aggregate-bin");
     await mkdir(bin);
     await symlink(Bun.which("git")!, resolve(bin, "git"));
@@ -301,6 +314,7 @@ test("cached groups survive unrelated revisions and aggregate with origin receip
       "reused=false",
     );
   } finally {
+    output.mockRestore();
     for (const [name, value] of [
       ["GITHUB_OUTPUT", previousOutput],
       ["GITHUB_RUN_ID", previousRun],

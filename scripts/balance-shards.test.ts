@@ -34,7 +34,9 @@ test("every maintained model has a measured weight and each Town group is regist
   for (const group of Object.keys(townCanvasCases)) {
     const name =
       group === "baseline" ? "town/TownCanvas" : `town/TownCanvas.${group}`;
-    expect(worldBrowserSuites).toContain(`web/src/world/${name}.test.ts`);
+    expect(worldBrowserSuites).toContain(
+      `web/src/world/${name}.quick.browser.test.ts`,
+    );
   }
 });
 
@@ -121,7 +123,7 @@ test("Town timing rows follow every registered split without stale whole journey
   const timings = townTimings.cases as Record<string, Record<string, number>>;
   for (const [group, cases] of Object.entries(townCanvasCases)) {
     const suffix = group === "baseline" ? "" : `.${group}`;
-    const file = `web/src/world/town/TownCanvas${suffix}.test.ts`;
+    const file = `web/src/world/town/TownCanvas${suffix}.quick.browser.test.ts`;
     const names = cases.map(
       ([width, height, scale, delay]) =>
         `the Office town renders, queues blocked agents and zooms into rooms at ${width}px by ${height}px (${scale}, ${delay}ms zoom frames)`,

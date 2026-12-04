@@ -229,7 +229,7 @@ accepted, and a page that draws without adopting the announced grid. Credit,
 detach and the drop of an ended stream's frames are covered by the client and
 relay tests (`watch.test.ts`, `watches.test.ts`), the recorded 0.1.20 replay
 with a 4-byte character split across frames (`watch-replay.test.ts`), the
-browser suite (`CoreTerminalWatch.browser.test.ts`, including a paint that a
+browser suite (`CoreTerminalWatch.quick.browser.test.ts`, including a paint that a
 following grid must not overtake) and the live release check.
 
 ## Typing family (issues #872, #915)

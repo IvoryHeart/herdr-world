@@ -20,7 +20,7 @@ const BUILT = new Set(["web/vite.config.ts"]);
  * and the path-filtered, advisory Town golden images workflow. */
 const ASSET_AUTHORITIES = new Set([
   "scripts/help-check.ts",
-  "scripts/town-golden.browser.test.ts",
+  "scripts/town-golden.quick.browser.test.ts",
 ]);
 /** A test that drives Chrome, as World's browser inventory recognises one. */
 export const CHROME = /CHROME_BIN|--headless/;
@@ -97,7 +97,7 @@ export function checkAssetOwner(path: string, files: ReadonlySet<string>) {
   } else if (
     /^web\/src\/world\/testing\/town-golden\/images\/[^/]+\.png$/.test(path)
   ) {
-    owner = "scripts/town-golden.browser.test.ts";
+    owner = "scripts/town-golden.quick.browser.test.ts";
   } else if (
     /^web\/public\/help\/[^/]+\.webp$/.test(path) ||
     path === "web/src/help/pictures.json"

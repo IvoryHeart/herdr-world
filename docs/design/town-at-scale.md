@@ -58,9 +58,9 @@ hour.
   and measures frame time while panning:
 
   ```bash
-  TOWN_SCALE=1 bun run test scripts/town-scale.browser.test.ts
+  TOWN_SCALE=1 bun run test scripts/town-scale.quick.browser.test.ts
   HERDR_WORLD_TEST_GPU=1 TOWN_SCALE=1 TOWN_SCALE_OUTPUT=.agents/town-scale-gpu \
-    bun run test scripts/town-scale.browser.test.ts
+    bun run test scripts/town-scale.quick.browser.test.ts
   ```
 
   The captures show the working agents' thought bubbles with the scene's

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { unchangedMovedImports, unchangedRenames } from "./unchanged-renames";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { webBrowserSuites, worldBrowserSuites } from "./world-browser-suites";
@@ -136,7 +137,32 @@ if (import.meta.main) {
     "--refresh requires --reports <downloaded CI artifacts>",
   );
   // A refresh records observations even when they expose an over-budget changed file.
-  problems.push(...timingProblems(changed, times, policy, browser));
+  // A cached duration is not a new observation when only its file identity or
+  // imports of byte-identical moved modules changed. Current JUnit always checks
+  // every changed file, including those moves, against the unchanged budgets.
+  const moves = unchangedRenames(process.cwd(), base);
+  const originals = new Map([...moves].map(([from, to]) => [to, from]));
+  const timedChanges = directories.length
+    ? changed
+    : changed.filter((file) => {
+        if (times[file] === undefined || !existsSync(file)) return true;
+        const original = originals.get(file) ?? file;
+        const priorSource = Bun.spawnSync(
+          ["git", "show", `${base}:${original}`],
+          { stdout: "pipe", stderr: "pipe" },
+        );
+        return (
+          priorSource.exitCode !== 0 ||
+          !unchangedMovedImports(
+            priorSource.stdout.toString(),
+            readFileSync(file, "utf8"),
+            original,
+            moves,
+            file,
+          )
+        );
+      });
+  problems.push(...timingProblems(timedChanges, times, policy, browser));
   if (problems.length) {
     for (const problem of problems) console.error(problem);
     process.exitCode = 1;

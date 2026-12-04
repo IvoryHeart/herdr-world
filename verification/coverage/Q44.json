@@ -19,7 +19,7 @@
     "server/src/service/terminal-input.test.ts",
     "server/src/herdr-core/harness.test.ts",
     "web/src/world/terminalComposerRequest.test.ts",
-    "web/src/world/AnswerDeliveries.browser.test.ts"
+    "web/src/world/AnswerDeliveries.quick.browser.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/549",
   "technique": "direct-conformance",

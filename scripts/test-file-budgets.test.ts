@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { unchangedMovedImports } from "./unchanged-renames";
 import { expect, test } from "bun:test";
 import {
   existsSync,
@@ -575,4 +577,127 @@ test("owner bot approvals have the same authority as the owner's account", () =>
       21_000,
     ),
   ).toBe(true);
+});
+
+test("cached timing identity permits only imports of byte-identical moved modules", () => {
+  const moves = new Map([["server/old/module.ts", "server/new/module.ts"]]);
+  const before =
+    'import { value } from "./old/module";\nexpect(value()).toBe(1);\n';
+  const after = before.replace("./old/module", "./new/module");
+  expect(
+    unchangedMovedImports(before, after, "server/case.test.ts", moves),
+  ).toBe(true);
+  expect(
+    unchangedMovedImports(
+      before,
+      after.replace("toBe(1)", "toBe(2)"),
+      "server/case.test.ts",
+      moves,
+    ),
+  ).toBe(false);
+  expect(
+    unchangedMovedImports(before, after, "server/case.test.ts", new Map()),
+  ).toBe(false);
+  const fixture = "const text = 'import { value } from \"./old/module\";';";
+  expect(
+    unchangedMovedImports(
+      fixture,
+      fixture.replace("./old/module", "./new/module"),
+      "server/case.test.ts",
+      moves,
+    ),
+  ).toBe(false);
+  expect(
+    unchangedMovedImports(
+      "invalid source {{",
+      "invalid source {{",
+      "server/case.test.ts",
+      moves,
+    ),
+  ).toBe(false);
+  // Fresh measured timings still enforce every unchanged unit/browser ceiling.
+  expect(
+    timingProblems([unit], { [unit]: 20_001 }, policy(), browser),
+  ).toHaveLength(1);
+});
+
+test("CLI retains cached move identity but enforces fresh timings and changed test bodies", () => {
+  const root = mkdtempSync(join(tmpdir(), "timing-moves-"));
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      stdio: "pipe",
+    }).trim();
+  const file = "server/case.test.ts";
+  const before =
+    'import { value } from "./old/module";\nexpect(value).toBe(1);\n';
+  try {
+    mkdirSync(join(root, "scripts"));
+    mkdirSync(join(root, "server/old"), { recursive: true });
+    mkdirSync(join(root, "server/new"), { recursive: true });
+    writeFileSync(
+      join(root, "server/old/module.ts"),
+      "export const value = 1;\n",
+    );
+    writeFileSync(join(root, file), before);
+    writeFileSync(
+      join(root, "scripts/test-file-budgets.json"),
+      JSON.stringify(policy()),
+    );
+    writeFileSync(
+      join(root, "scripts/test-file-timings.json"),
+      JSON.stringify({
+        version: 1,
+        sourceRuns: [
+          "https://github.com/IvoryHeart/herdr-world/actions/runs/1",
+        ],
+        files: { [file]: 20_001 },
+      }),
+    );
+    git("init", "--quiet");
+    git("config", "user.name", "Fixture");
+    git("config", "user.email", "fixture@example.invalid");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "fixture base");
+    const base = git("rev-parse", "HEAD");
+    git("mv", "server/old/module.ts", "server/new/module.ts");
+    const after = before.replace("./old/module", "./new/module");
+    writeFileSync(join(root, file), after);
+    const run = (...args: string[]) =>
+      Bun.spawnSync(
+        [
+          process.execPath,
+          new URL("./check-test-budgets.ts", import.meta.url).pathname,
+          ...args,
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            HERDR_WORLD_RATCHET_TARGET: base,
+            HERDR_CI_SELECTION: "",
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+    const cached = run();
+    expect(cached.exitCode, cached.stderr.toString()).toBe(0);
+    mkdirSync(join(root, "reports"));
+    writeFileSync(join(root, "reports/unit-1-of-4.xml"), xml(file, 20.001));
+    const fresh = run("--reports", "reports");
+    expect(fresh.exitCode).toBe(1);
+    expect(fresh.stderr.toString()).toContain(
+      "20001 ms exceeds unit budget 20000 ms",
+    );
+    writeFileSync(join(root, file), after.replace("toBe(1)", "toBe(2)"));
+    const changed = run();
+    expect(changed.exitCode).toBe(1);
+    expect(changed.stderr.toString()).toContain(
+      "20001 ms exceeds unit budget 20000 ms",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

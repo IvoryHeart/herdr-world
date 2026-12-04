@@ -1,4 +1,4 @@
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { LIST_TIMEOUT_MS } from "./file-constants";
 
 type ProcessRunner = (

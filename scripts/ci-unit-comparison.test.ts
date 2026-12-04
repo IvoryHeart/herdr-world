@@ -266,8 +266,8 @@ test.each(["boundaries", "exhaustive"])(
       );
       writeFileSync(join(root, "scripts/ci-tests.ts"), ciTestsStandIn);
       writeFileSync(
-        join(root, "scripts/pages-film.test.ts"),
-        readFileSync(join(import.meta.dir, "pages-film.test.ts")),
+        join(root, "scripts/pages-film.quick.browser.test.ts"),
+        readFileSync(join(import.meta.dir, "pages-film.quick.browser.test.ts")),
       );
       for (const name of ["web", "server"])
         symlinkSync(join(import.meta.dir, "..", name), join(root, name));

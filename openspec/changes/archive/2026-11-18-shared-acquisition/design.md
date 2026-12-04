@@ -45,7 +45,7 @@ observed in a test; **inferred** is marked as such.
    bar and the pull-request lookup (`web/src/workspaceTreeBadges.ts:41`,
    `components/TabBar.tsx:211`, `useWorktreePullRequests.ts:60`). Endpoint
    availability changes when any browser attaches or releases a shared terminal
-   (`server/src/bridge/terminal-bridge.ts:1548-1557`). Navigation mode and
+   (`server/src/terminal/terminal-bridge.ts:1548-1557`). Navigation mode and
    tab-move support depend on the runtime's protocol, so they change only with a
    new generation (`terminal-bridge.ts:178-190`).
 4. **Changes whose event never arrived.** World does not subscribe to

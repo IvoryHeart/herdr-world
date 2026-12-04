@@ -114,7 +114,7 @@ it does not expand the numeric projection or platform claims.
   runtime ordering or authority transitions to the maintained Quint models.
 - `server/src/rpc/usage.test.ts`: real verb admission, window validation, socket
   revocation and absence of default-runtime routing.
-- `server/src/bridge/herdr-client.test.ts`: cancellation destroys the owned
+- `server/src/terminal/herdr-client.test.ts`: cancellation destroys the owned
   one-shot socket; a pre-aborted read opens none.
 
 Run the complete consumer set with:

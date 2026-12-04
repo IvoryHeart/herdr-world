@@ -74,7 +74,7 @@ One Bun service and same-origin React Web/PWA; Herdr TUI and herdr-core are exte
 
 - Browser: `web/src/`; RPC/state: `web/src/api.ts`, `web/src/store.ts`.
 - World views/store: `web/src/world/`.
-- Service: `server/src/`; TUI connections: `server/src/connections/`, `server/src/bridge/`; core: `server/src/herdr-core/`.
+- Service: `server/src/`; TUI connections: `server/src/connections/`; terminal transport/RPC: `server/src/terminal/`; core: `server/src/herdr-core/`.
 - Aggregate: `server/src/world/snapshot.ts`, `server/src/world/runtime-registry.ts`.
 - Distribution: `scripts/`, `herdr-plugin.toml`.
 
@@ -88,7 +88,8 @@ Start with OpenSpec (`bun run spec -- <arguments>` invokes this checkout's pinne
    including other views, CLI entry points and both runtimes.
 
 Contracts live only in OpenSpec; notes own navigation and usage. Do not use `-m` when searching docs.
-`docs/specs/` is history. Read relevant source/tests before editing.
+[Historical specs and evidence](docs/history.md) are available in Git history.
+Read relevant source/tests before editing.
 Feature PRs edit `openspec/changes/<slug>/` deltas, code and capability notes, never
 current `openspec/specs/**/spec.md` directly. Update the capability's `notes.md`
 Code list in the same feature PR, including new storage and rendering paths, even

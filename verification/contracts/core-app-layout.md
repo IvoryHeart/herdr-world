@@ -49,7 +49,7 @@ through the production adapter instead of adding a second design-only model:
   arrival joining Crew and a clashing tab ID refused without a write.
   `server/src/herdr-core/fixture-addresses.test.ts` drives the same upkeep from
   the preview's add/remove switches.
-- `web/src/world/CoreAppLayout.browser.test.ts` renders committed migration,
+- `web/src/world/CoreAppLayout.quick.browser.test.ts` renders committed migration,
   move and rename in production Town and Board from one published snapshot.
 - `server/src/herdr-core/app-layout.live.test.ts` checks two launched tabs in a
   space, two adopted Crew tabs, keep and labels, real conflict and restart under

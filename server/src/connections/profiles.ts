@@ -17,7 +17,7 @@ import {
 } from "node:fs";
 import { defaultDataFile, publishDataFile } from "../config/data-paths";
 import { dirname, isAbsolute, join, win32 } from "node:path";
-import { validateSshDestination } from "../bridge/ssh-command";
+import { validateSshDestination } from "../terminal/ssh-command";
 import { nativeSocketPath } from "../config/server-config";
 import { worldEnv } from "../config/environment";
 import { validateConnectionId } from "./protocol";

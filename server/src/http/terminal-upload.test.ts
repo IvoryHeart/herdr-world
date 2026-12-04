@@ -24,7 +24,7 @@ import {
   registerSshMaster,
   unregisterSshMaster,
   SSH_SESSION_LIMIT,
-} from "../bridge/ssh-sessions";
+} from "../terminal/ssh-sessions";
 
 const roots: string[] = [];
 

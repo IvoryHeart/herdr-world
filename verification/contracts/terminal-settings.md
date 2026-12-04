@@ -65,7 +65,7 @@ actual token normalization, key limit and move/restart behavior.
   lease, convergence, actual 32-key refusal, normalization and Herdr restart.
 - Launcher RPC evidence checks the refused settings error reaches the user.
   Browser helpers check the recorded name without claiming a local profile.
-  [Desktop/mobile captures](../../docs/evidence/terminal-settings/README.md)
+  [Desktop/mobile captures](../../docs/history.md#evidence)
   show the migrated known and unknown-profile looks and Inspector controls
   using production components with an explicitly synthetic service projection.
 

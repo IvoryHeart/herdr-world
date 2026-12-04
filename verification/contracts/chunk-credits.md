@@ -4,7 +4,7 @@
 
 Requirements: [runtime federation](../../openspec/specs/runtime-federation/spec.md)
 and [bridge access](../../openspec/specs/bridge-access/spec.md).
-Owner: `server/src/bridge/world-snapshot-admission.ts`; accepted source PR #186.
+Owner: `server/src/terminal/world-snapshot-admission.ts`; accepted source PR #186.
 
 Allowed: up to two concurrent aggregate transfers per socket; one expected batch
 credit per transfer; independent colliding IDs on other sockets; released capacity

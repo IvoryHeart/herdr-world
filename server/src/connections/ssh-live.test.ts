@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createSshTunnelManager } from "../bridge/ssh-tunnel";
+import { createSshTunnelManager } from "../terminal/ssh-tunnel";
 import { runProcess } from "../utils/process-utils";
 import { testConnectionSockets } from "./profile-service";
 import {
