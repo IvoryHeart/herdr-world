@@ -1,3 +1,4 @@
+import { beginTownStartup, releaseTownStartup } from "./townStartup";
 import { useAssistantShow } from "./useAssistantShow";
 import { useSpacesCore } from "./useSpacesCore";
 import { useWorldAsks } from "./worldAsks";
@@ -49,7 +50,7 @@ import {
 import { uploadLegacyPins } from "./worldPins";
 import { uploadLegacyAgentOrder } from "./worldAgentOrder";
 import { worldHosts } from "../worldHosts";
-import { WorldNavigator } from "./WorldNavigator";
+import { lazyWithReload } from "../lazyWithReload";
 import { useSpacesTabWindowArrangement } from "./useSpacesTabWindowArrangement";
 import { WorldTopbarStatus } from "../features/setup/WorldStatus";
 import {
@@ -115,9 +116,23 @@ import {
 } from "./windows/WorldPanel";
 import { EMPTY_VISUAL_ACTION_EXTENSION } from "./worldControlPlaneContract";
 
+const WorldNavigator = lazyWithReload("world-navigator", () =>
+  import("./deferredShell").then((module) => ({
+    default: module.WorldNavigator,
+  })),
+);
+
 export default function WorldFoundationApp() {
+  useState(() => {
+    if (initialView() === "town") beginTownStartup();
+    return null;
+  });
+
   useWorldAsks();
   const [view, setViewState] = useState<WorldView>(initialView);
+  useEffect(() => {
+    if (view !== "town") releaseTownStartup();
+  }, [view]);
   // The `?whatsNewSince=` testing switch leaves the address before anything
   // reads it (help/whatsNew.ts).
   useState(applyWhatsNewSwitch);
@@ -196,6 +211,7 @@ export default function WorldFoundationApp() {
     (snapshot) => snapshot.catalogueReady,
   );
   const hostsFilter = useHostsFilter(hosts, catalogueReady);
+
   // Every connected host's World; the finds search it whatever Hosts shows.
   const fullWorld = useMemo(
     () => readWorldObject(topbarRuntime.connections, topbarConnectionId),
@@ -205,6 +221,19 @@ export default function WorldFoundationApp() {
     () => worldObjectForHosts(fullWorld, hostsFilter.ids),
     [fullWorld, hostsFilter.ids],
   );
+  useEffect(() => {
+    if (
+      catalogueReady &&
+      (hosts.length === 0 ||
+        (topbarRuntime.revision > 0 && topbarWorld.hosts.length === 0))
+    )
+      releaseTownStartup();
+  }, [
+    catalogueReady,
+    hosts.length,
+    topbarRuntime.revision,
+    topbarWorld.hosts.length,
+  ]);
   // The strip of the shown core terminal's host (#1390), live from World.
   const spacesCoreGroups = useMemo(
     () => (spacesCore ? spacesCoreStrip(fullWorld, spacesCore) : []),

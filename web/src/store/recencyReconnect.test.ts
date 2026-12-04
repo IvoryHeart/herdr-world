@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { bridge } from "../api";
+import { RECONNECT_DELAY_MAX_MS } from "../bridgeHeartbeat";
 import { sortAgentPanes } from "../agentOrder";
 import { store } from "../store";
 import {
@@ -50,7 +51,7 @@ async function reconnect(generation: number) {
       store.get().panes.length > 0,
     "the restarted service admits its owner",
   );
-  await clock.advance(2000);
+  await clock.advance(RECONNECT_DELAY_MAX_MS);
   await clock.flushTimeouts();
   await ready;
   await observed;

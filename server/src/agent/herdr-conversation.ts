@@ -1,4 +1,6 @@
 import { createConversationDeadlines } from "./conversation-deadlines";
+import { createSessionLossLog } from "./session-loss-log";
+import { serverLogger, type Logger } from "../utils/logger";
 import type { Clock, Scheduler } from "../service/clock";
 import { systemClock, systemScheduler } from "../service/clock";
 import { AgentClaims } from "./agent-claims";
@@ -95,6 +97,7 @@ export function createHerdrConversationSource(args: {
   onCodexSessionsChanged?: () => void;
   /** A sent message's check ended without a read; recheck watched panes. */
   onDeliveriesChanged?: () => void;
+  logger?: Pick<Logger, "info">;
 }): ConversationSource & { dispose(): void } {
   const time = args.clock ?? systemClock;
   const scheduler = args.scheduler ?? systemScheduler;
@@ -137,6 +140,7 @@ export function createHerdrConversationSource(args: {
     args.onDeliveriesChanged?.();
   });
   const codexSessions = createCodexSessionWatch(args);
+  const sessionLoss = createSessionLossLog(args.logger ?? serverLogger);
 
   const agentInfo = async (paneId: string) => {
     let result: unknown;
@@ -148,7 +152,10 @@ export function createHerdrConversationSource(args: {
         return null;
       throw error;
     }
-    return isRecord(result) && isRecord(result.agent) ? result.agent : null;
+    const info =
+      isRecord(result) && isRecord(result.agent) ? result.agent : null;
+    sessionLoss(paneId, info);
+    return info;
   };
   const trustPrompts = createTrustPrompts({
     herdrCall: args.herdrCall,

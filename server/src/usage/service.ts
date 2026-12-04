@@ -1,5 +1,7 @@
+import { publishedAtWork } from "../../../shared/agentStatus";
 import {
   usageLimitExpired,
+  type UsageAtWork,
   type UsageContext,
   type UsageEntity,
   type UsageLimit,
@@ -161,6 +163,21 @@ const unavailable = (): RuntimeUsage => ({
     state: "unavailable",
   })),
 });
+
+/**
+ * Who is at work, by host: each host's count as World published it in its
+ * snapshot (`coverage.at_work`), never a count of the usage read's own; a
+ * stale host has none (#1691).
+ */
+export function usageAtWork(topology: WorldSnapshotResult): UsageAtWork[] {
+  return topology.connections.map((c) => ({
+    connection_id: c.connection_id,
+    connection_generation: c.generation,
+    at_work: publishedAtWork([
+      { atWork: c.snapshot?.coverage?.at_work, stale: c.stale },
+    ]),
+  }));
+}
 
 export class WorldUsageService {
   #cache = new Map<string, Cached>();
@@ -460,6 +477,7 @@ export class WorldUsageService {
       if (!scopes.has(scope)) this.#accounts.delete(scope);
     const topology = await this.options.topology();
     const selected = statuses.slice(0, 16);
+    const atWork = usageAtWork(topology);
     const agentsFor = (id: string, generation: number) => {
       const host = topology.connections.find(
         (c) =>
@@ -776,6 +794,7 @@ export class WorldUsageService {
         : {}),
       limits,
       contexts,
+      at_work: atWork,
       telemetry: {
         role: "comparison",
         included_in_totals: false,

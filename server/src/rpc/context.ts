@@ -38,6 +38,8 @@ export type RpcServices = {
   >;
   persistentMarks?: import("../world/persistent-terminal-marks").PersistentTerminalMarks;
   clock: import("../service/ports").Clock;
+  /** Deferred replies: only the `?latePing` testing switch (bridge.ts). */
+  scheduler?: import("../service/clock").Scheduler;
   bindings?: import("../storage/world-bindings").WorldBindings;
   serviceIncarnation?: string;
   bindBoardRecipients(

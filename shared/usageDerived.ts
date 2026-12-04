@@ -693,14 +693,6 @@ export function usageByItem(
     );
 }
 
-/** Runs on now per harness. */
-export function usageLiveByHarness(runs: readonly UsageRunRow[]) {
-  const live = new Map<string, number>();
-  for (const { run } of runs)
-    if (run.live) live.set(run.harness, (live.get(run.harness) ?? 0) + 1);
-  return live;
-}
-
 // ── How far back the logs were read ─────────────────────────────────────
 
 /**

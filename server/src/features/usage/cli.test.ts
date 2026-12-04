@@ -67,6 +67,8 @@ test("usage CLI sends one qualified query, refuses unsafe selectors and offers a
     expect(cli.output[0]).toContain(
       "Pace Codex 300 min on fixture: 100% used, even use 80%, reached: Limit reached; resets 2026-11-19T13:00Z",
     );
+    // World's published count at work, as the Observatory shows it (#1691).
+    expect(cli.output[0]).toContain("At work now: Claude Code 1\n");
     cli.output.length = 0;
     await runWorldCommand(
       "usage",

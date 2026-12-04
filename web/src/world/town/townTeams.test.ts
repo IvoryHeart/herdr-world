@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { terminalKey, type Relation } from "../../../../shared/relations";
 import type { TerminalPlace } from "../relations";
 import type { TownCell, TownLayout, TownPoint } from "./townLayout";
@@ -6,6 +8,7 @@ import type { TownModel } from "./townModel";
 import { teamsOf } from "../../../../shared/worldGroups";
 import { townTeams, townWallPath, type TownTeamWall } from "./townTeams";
 import { TOWN_TILE as T } from "./townLayout";
+import { TownTeamsLayer } from "./TownWorldLayer";
 
 /**
  * One room drawn as rows: `a` a desk of the team, `x` another desk, `.` an
@@ -188,4 +191,21 @@ test("an outline's path rounds each corner and closes each loop", () => {
   expect(path.match(/M/g)).toHaveLength(2);
   expect(path.match(/Q/g)).toHaveLength(8);
   expect(path.match(/Z/g)).toHaveLength(2);
+});
+
+test("Town draws a team around another desk as one outline, not a box per desk", () => {
+  for (const rows of [
+    ["aa", "xa"],
+    ["aa", "xa", ".a"],
+    ["aaa", "axa", "aaa"],
+  ]) {
+    const { teams } = room(rows);
+    const svg = renderToStaticMarkup(createElement(TownTeamsLayer, { teams }));
+    const walls = svg.match(/class="town-team-wall"/g) ?? [];
+    expect(walls).toHaveLength(1);
+    expect(svg).not.toContain("<rect");
+    expect(svg.match(/<path [^>]*data-shape="outline"/g)).toHaveLength(1);
+    const desks = rows.join("").split("a").length - 1;
+    expect(svg).toContain(`data-desks="${desks}"`);
+  }
 });

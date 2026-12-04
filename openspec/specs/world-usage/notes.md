@@ -1,7 +1,8 @@
 # world-usage notes
 
-[Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md)
-and [account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md).
+[Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md),
+[account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md)
+and [at-work count delta](../../changes/observatory-at-work-count/specs/world-usage/spec.md).
 Navigation and usage guidance; contracts live in OpenSpec.
 
 **Surfaces:**
@@ -41,6 +42,23 @@ Navigation and usage guidance; contracts live in OpenSpec.
   the read, from the same grouping as `group_by` reads, pull requests
   included) joined to the runs by `usageRunDimension`; a group without facts
   is unknown, never zero. `usageClipRows` keeps groups to the runs kept.
+- Who is at work: World's one count per harness, `publishedAtWork` in
+  `shared/agentStatus.ts`. The rule: an agent is at work when World publishes
+  its status `working`; a stale host's agents are `unknown`, so none is at
+  work. A usage run's `live` (answered in the last ten minutes) is not at
+  work: it would count an agent between turns. The service counts each host's
+  agents by the harness name it publishes (`coverage.at_work` in
+  `topologyCoverage`, `server/src/world/snapshot-records.ts`) in
+  `world.snapshot`. The browser reads it as the World object's
+  `coverage.atWork` (`web/src/world/worldObject.ts`, `worldFilters.ts`). The
+  usage read copies the same counts from the same topology (`usageAtWork`,
+  `server/src/usage/service.ts`) into `at_work`, which `usage` in the CLI
+  prints as "At work now". The observatory's lit windows
+  (`townObservatoryAtWork`, `townObservatoryModel.ts`) and its open boards'
+  "N at work" (`townLimitsHall`, `townObservatoryInsideModel.ts`) show this
+  count and never count by themselves. A board stands Town's own figures only
+  up to that count. Test: the "at work" case in
+  `server/src/world/world-cross-view.test.ts`.
 - Views: Town's observatory (`web/src/world/town/TownObservatoryInside.tsx`),
   agent cards and peeks (`web/src/world/usage/AgentUsageLine.tsx`) and
   Apartments residents (`web/src/world/usage/ResidentUsageLine.tsx`) only

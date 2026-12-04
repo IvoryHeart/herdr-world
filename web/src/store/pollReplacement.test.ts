@@ -17,6 +17,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { sortAgentPanes } from "../agentOrder";
 import { bridge } from "../api";
+import { RECONNECT_DELAY_MAX_MS } from "../bridgeHeartbeat";
 import type { BridgeControlMsg } from "../bridgeControl";
 import { set, store } from "../store";
 import {
@@ -372,7 +373,7 @@ test("after reconnecting to a service without the capability, the 5 s re-list an
     () => store.get().status === "connected",
     "the browser reconnects",
   );
-  await clock.advance(2_000);
+  await clock.advance(RECONNECT_DELAY_MAX_MS);
   await reconnected;
   await clock.flushTimeouts();
   const relist = relisted("alpha");
