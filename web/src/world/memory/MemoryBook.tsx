@@ -1,18 +1,18 @@
 import { memoryEntryEditable } from "../../../../shared/memory";
-import { ChevronLeft, Pencil, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   MemoryCatalog,
   MemoryEntry,
   MemorySource,
   MemoryTarget,
 } from "../../../../shared/memory";
+import { useLayer } from "../../layerStack";
+import { HallIcon, LoadBadge } from "../town/LibraryHallParts";
 import { memoryClient, memoryErrorCode, memoryErrorText } from "./memoryClient";
 import {
   formatAge,
   formatBytes,
   KIND_LABELS,
-  LOAD_LABELS,
   entryLoads,
   newEntryName,
   sharingList,
@@ -20,8 +20,9 @@ import {
 } from "./memoryModel";
 
 /**
- * One book open (#1027): a memory file's text, who reads it and how, and
- * its explicit actions. Nothing saves by itself: Edit, then Save; Delete,
+ * One book open (#1027), as the Library's hall shows it (Lamplight): a
+ * leather cover round a page with the file's numbered lines, who reads it
+ * and how, and its explicit actions. Nothing saves by itself: Edit, then Save; Delete,
  * then confirm. A save with an old revision conflicts and keeps your text;
  * an unknown outcome reads the file again before anything else.
  *
@@ -59,6 +60,9 @@ export function MemoryBook({
   onChanged,
   onDeleted,
   onCreated,
+  readBy,
+  colour,
+  query = "",
 }: {
   target: MemoryTarget;
   open: MemoryBookOpen;
@@ -70,6 +74,12 @@ export function MemoryBook({
   onDeleted(): void;
   /** A create landed: refresh and open the new file. */
   onCreated(path: string): void;
+  /** Who reads it, as the hall shows its readers. */
+  readBy: ReactNode;
+  /** The spine's colour: the file's kind. */
+  colour: string;
+  /** A settled search, marked in the lines. */
+  query?: string;
 }) {
   const { source } = open;
   const path = open.kind === "entry" ? open.entry.path : open.path;
@@ -256,214 +266,344 @@ export function MemoryBook({
   const title =
     open.kind === "new" ? (open.path ?? "New note") : open.entry.path;
   const editing = draft !== null;
+  const editable = memoryEntryEditable(path ?? "");
+  const dirty =
+    draft !== null &&
+    draft !== (open.kind === "new" ? "" : (loaded?.content ?? draft));
+  const [leaving, setLeaving] = useState(false);
+  const cancel = () => {
+    setNotice(null);
+    setLeaving(false);
+    if (open.kind === "new") onBack();
+    else {
+      setDraft(null);
+      setBase(null);
+    }
+  };
+
+  // Esc closes the top thing first: the confirm, then the edit (asking
+  // first when it would lose text), then the book (the hall's own layer).
+  // The book's layer opens in the hall's effects, after this one's, so
+  // these wait one commit to stack above it.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const layer = { element: () => null, anchors: () => [document.body] };
+  useLayer(
+    mounted && editing && !leaving,
+    () => (dirty ? setLeaving(true) : cancel()),
+    layer,
+  );
+  useLayer(mounted && leaving, () => setLeaving(false), layer);
+  useLayer(mounted && confirming, () => setConfirming(false), layer);
+  const leaveRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (leaving) leaveRef.current?.focus();
+  }, [leaving]);
+
+  // An open line shows in the middle of the page once the text is read.
+  const page = useRef<HTMLPreElement>(null);
+  const line = open.kind === "entry" ? open.line : undefined;
+  useEffect(() => {
+    page.current
+      ?.querySelector<HTMLElement>(".lamp-hl")
+      ?.scrollIntoView?.({ block: "center" });
+  }, [loaded, line]);
 
   return (
-    <div className="memory-book" aria-label={`Book ${title}`}>
-      <div className="memory-pane-head">
-        <button type="button" className="ghost memory-back" onClick={onBack}>
-          <ChevronLeft size={15} aria-hidden="true" /> Shelves
-        </button>
-        <h3
-          title={`${source.path}${source.shape === "directory" && path ? `/${path}` : ""}`}
-        >
-          {title}
-        </h3>
-      </div>
-      <div className="memory-book-meta">
-        <span className={`memory-kind is-${source.kind}`}>
-          {KIND_LABELS[source.kind]}
-        </span>
-        {open.kind === "entry" ? (
-          <>
-            <span>{formatBytes(loaded?.size ?? open.entry.size)}</span>
+    <div className="memory-book lamp-book" aria-label={`Book ${title}`}>
+      <div className="lamp-book-in">
+        <div className="lamp-book-h">
+          <span
+            className="lamp-spine"
+            style={{ background: colour }}
+            aria-hidden="true"
+          />
+          <div className="lamp-book-title">
+            <h3>{title}</h3>
+            <div className="lamp-book-path">
+              {source.path}
+              {source.shape === "directory" && path ? `/${path}` : ""}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="lamp-btn quiet lamp-x"
+            aria-label="Close the book"
+            onClick={onBack}
+          >
+            {HallIcon.x}
+          </button>
+        </div>
+        <div className="lamp-book-meta">
+          <span className={`lamp-kind k-${source.kind}`}>
+            {KIND_LABELS[source.kind]}
+          </span>
+          {open.kind === "entry" ? (
             <span className={open.entry.stale ? "memory-stale" : undefined}>
-              {open.entry.stale ? "Stale · " : "Changed "}
+              {formatBytes(loaded?.size ?? open.entry.size)} ·{" "}
+              {open.entry.stale ? "stale, " : "edited "}
               {formatAge(open.entry.age_ms)}
             </span>
-          </>
-        ) : (
-          <span>New file</span>
-        )}
-      </div>
-      <p className="memory-book-where" title={source.path}>
-        {source.description || source.path}
-      </p>
-      {open.kind === "entry" ? (
-        <ul className="memory-loads" aria-label="How agents load it">
-          {entryLoads(open.entry).map((load) => (
-            <li
-              key={load.harness}
-              className={`is-${load.mode}`}
-              title={load.reason}
-            >
-              <b>{load.label}</b> {LOAD_LABELS[load.mode]}
-              {load.reason ? <span> — {load.reason}</span> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <p className="memory-book-readers">
-        {sharing.agents.length
-          ? `Read by ${sharing.agents.join(", ")}`
-          : "No agent reads it now"}
-        {sharing.projects.length ? ` · in ${sharing.projects.join(", ")}` : ""}
-      </p>
-
-      {notice ? (
-        <div
-          className={`memory-notice is-${notice.tone}`}
-          role={notice.tone === "info" ? "status" : "alert"}
-        >
-          <span>{notice.text}</span>
-          {notice.reload ? (
-            <button
-              type="button"
-              onClick={() => {
-                setNotice(null);
-                read();
-              }}
-            >
-              Load latest
-            </button>
-          ) : null}
+          ) : (
+            <span>New file</span>
+          )}
+          {open.kind === "entry"
+            ? entryLoads(open.entry).map((load) => (
+                <LoadBadge
+                  key={load.harness}
+                  mode={load.mode}
+                  prefix={load.label}
+                  title={load.reason ?? undefined}
+                />
+              ))
+            : null}
         </div>
-      ) : null}
+        {source.description ? (
+          <p className="lamp-book-where">{source.description}</p>
+        ) : null}
+        <div className="lamp-readby">
+          <span className="lamp-lbl">Read by</span>
+          {readBy}
+        </div>
 
-      {refused ? (
-        <p className="memory-refused">
-          World won't open this file: {open.entry.reason ?? "it is refused"}.
-        </p>
-      ) : editing ? (
-        <div className="memory-editor">
-          {open.kind === "new" && !open.path ? (
-            <label className="memory-field">
-              <span>Name</span>
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="decisions.md"
-                aria-label="Note name"
-                autoFocus
-              />
-            </label>
-          ) : null}
-          <textarea
-            className="memory-text"
-            value={draft}
-            aria-label={`Text of ${title}`}
-            spellCheck={false}
-            onChange={(event) => setDraft(event.target.value)}
-            autoFocus={open.kind !== "new" || Boolean(open.path)}
-          />
-          <div className="memory-actions">
-            <button
-              type="button"
-              className="memory-primary"
-              onClick={save}
-              disabled={busy || (open.kind === "entry" && !base)}
-            >
-              {busy ? "Saving…" : open.kind === "new" ? "Create" : "Save"}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setNotice(null);
-                if (open.kind === "new") onBack();
-                else {
-                  setDraft(null);
-                  setBase(null);
-                }
-              }}
-            >
-              Cancel
-            </button>
-            {claudeIndex && open.kind === "new" ? (
-              <span className="memory-hint">
-                Add it to MEMORY.md too, so Claude finds it.
-              </span>
+        {notice ? (
+          <div
+            className={`memory-notice lamp-notice is-${notice.tone}`}
+            role={notice.tone === "info" ? "status" : "alert"}
+          >
+            <span>{notice.text}</span>
+            {notice.reload ? (
+              <button
+                type="button"
+                className="lamp-btn primary"
+                onClick={() => {
+                  setNotice(null);
+                  read();
+                }}
+              >
+                Load latest
+              </button>
             ) : null}
           </div>
-        </div>
-      ) : (
-        <>
-          {!memoryEntryEditable(path ?? "") ? (
-            <p className="memory-hint">
-              This rule is read-only in the Library.
-            </p>
-          ) : null}
-          <div className="memory-actions">
-            <button
-              type="button"
-              onClick={() => {
-                if (!loaded) return;
-                setDraft(loaded.content);
-                setBase(loaded.revision);
-              }}
-              disabled={!loaded || busy || !memoryEntryEditable(path ?? "")}
-            >
-              <Pencil size={14} aria-hidden="true" /> Edit
-            </button>
-            <button
-              type="button"
-              className="danger"
-              onClick={() => setConfirming(true)}
-              disabled={!loaded || busy || !memoryEntryEditable(path ?? "")}
-            >
-              <Trash2 size={14} aria-hidden="true" /> Delete
-            </button>
-          </div>
-          {confirming ? (
-            <div
-              className="memory-confirm"
-              role="alertdialog"
-              aria-label={`Delete ${title}?`}
-            >
-              <p>
-                <b>Delete {title}?</b> It goes from the host for good
-                {sharing.agents.length > 1
-                  ? `, for all ${sharing.agents.length} agents that read it`
-                  : ""}
-                .
-                {claudeIndex
-                  ? " MEMORY.md still lists it until you edit the index."
-                  : ""}
-              </p>
-              <div className="memory-actions">
-                <button
-                  ref={deleteRef}
-                  type="button"
-                  className="danger"
-                  onClick={remove}
-                  disabled={busy}
-                >
-                  {busy ? "Deleting…" : "Delete"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirming(false)}
-                  disabled={busy}
-                >
-                  Keep it
-                </button>
+        ) : null}
+
+        {refused ? (
+          <p className="memory-refused lamp-refuse">
+            World won't open this file: {open.entry.reason ?? "it is refused"}.
+          </p>
+        ) : editing ? (
+          <div className="memory-editor lamp-editor">
+            {open.kind === "new" && !open.path ? (
+              <label className="lamp-field">
+                <span>Name</span>
+                <input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="decisions.md"
+                  aria-label="Note name"
+                  autoFocus
+                />
+              </label>
+            ) : null}
+            <textarea
+              className="memory-text lamp-edit"
+              value={draft}
+              aria-label={`Text of ${title}`}
+              spellCheck={false}
+              onChange={(event) => setDraft(event.target.value)}
+              autoFocus={open.kind !== "new" || Boolean(open.path)}
+            />
+            {leaving ? (
+              <div
+                className="memory-confirm lamp-confirm"
+                role="alertdialog"
+                aria-label="Leave editing?"
+              >
+                <p>
+                  <b>Leave editing?</b> Your unsaved text is lost.
+                </p>
+                <div className="memory-actions">
+                  <button
+                    ref={leaveRef}
+                    type="button"
+                    className="lamp-btn danger"
+                    onClick={cancel}
+                  >
+                    Leave
+                  </button>
+                  <button
+                    type="button"
+                    className="lamp-btn"
+                    onClick={() => setLeaving(false)}
+                  >
+                    Keep editing
+                  </button>
+                </div>
               </div>
-            </div>
-          ) : null}
-          <pre
-            className="memory-content"
-            aria-busy={reading}
-            data-line={open.kind === "entry" ? open.line : undefined}
-          >
-            {loaded
-              ? loaded.content || (
+            ) : null}
+            {claudeIndex && open.kind === "new" ? (
+              <p className="memory-hint lamp-hint">
+                Add it to MEMORY.md too, so Claude finds it.
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            {confirming ? (
+              <div
+                className="memory-confirm lamp-confirm"
+                role="alertdialog"
+                aria-label={`Delete ${title}?`}
+              >
+                <p>
+                  <b>Delete {title}?</b> It goes from the host for good
+                  {sharing.agents.length > 1
+                    ? `, for all ${sharing.agents.length} agents that read it`
+                    : ""}
+                  .
+                  {claudeIndex
+                    ? " MEMORY.md still lists it until you edit the index."
+                    : ""}
+                </p>
+                <div className="memory-actions">
+                  <button
+                    ref={deleteRef}
+                    type="button"
+                    className="lamp-btn danger"
+                    onClick={remove}
+                    disabled={busy}
+                  >
+                    {busy ? "Deleting…" : "Delete"}
+                  </button>
+                  <button
+                    type="button"
+                    className="lamp-btn"
+                    onClick={() => setConfirming(false)}
+                    disabled={busy}
+                  >
+                    Keep it
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            <pre
+              ref={page}
+              className="memory-content lamp-text"
+              aria-busy={reading}
+              data-line={line}
+            >
+              {loaded ? (
+                loaded.content ? (
+                  <Lines text={loaded.content} line={line} query={query} />
+                ) : (
                   <span className="memory-empty">This file is empty.</span>
                 )
-              : reading
-                ? "Reading…"
-                : ""}
-          </pre>
-        </>
-      )}
+              ) : reading ? (
+                "Reading…"
+              ) : (
+                ""
+              )}
+            </pre>
+          </>
+        )}
+
+        <div className="memory-actions lamp-card-f">
+          {refused ? null : editing ? (
+            <>
+              <button
+                type="button"
+                className="lamp-btn quiet"
+                disabled={busy}
+                onClick={cancel}
+              >
+                Cancel
+              </button>
+              <span className="lamp-grow" />
+              <button
+                type="button"
+                className="lamp-btn primary"
+                onClick={save}
+                disabled={busy || (open.kind === "entry" && !base)}
+              >
+                {busy ? "Saving…" : open.kind === "new" ? "Create" : "Save"}
+              </button>
+            </>
+          ) : editable ? (
+            <>
+              <button
+                type="button"
+                className="lamp-btn danger"
+                onClick={() => setConfirming(true)}
+                disabled={!loaded || busy}
+              >
+                Delete
+              </button>
+              <span className="lamp-grow" />
+              <button
+                type="button"
+                className="lamp-btn primary"
+                onClick={() => {
+                  if (!loaded) return;
+                  setDraft(loaded.content);
+                  setBase(loaded.revision);
+                }}
+                disabled={!loaded || busy}
+              >
+                Edit
+              </button>
+            </>
+          ) : (
+            <p className="memory-hint lamp-hint">
+              This rule is read-only in the Library.
+            </p>
+          )}
+        </div>
+      </div>
     </div>
   );
+}
+
+/**
+ * The page's numbered lines: the open line lit, a settled search's words
+ * marked (literal, ignoring case, as the service matched them).
+ */
+function Lines({
+  text,
+  line,
+  query,
+}: {
+  text: string;
+  line: number | undefined;
+  query: string;
+}) {
+  const needle = query.trim().toLowerCase();
+  return text.split("\n").map((one, index) => (
+    <div
+      // Lines have no identity but their place.
+      // biome-ignore lint/suspicious/noArrayIndexKey: a line is its number
+      key={index}
+      className={line === index + 1 ? "lamp-hl" : undefined}
+    >
+      <span className="lamp-w">
+        {needle.length >= 2 ? marked(one, needle) : one || " "}
+      </span>
+    </div>
+  ));
+}
+
+function marked(line: string, needle: string): ReactNode {
+  const lower = line.toLowerCase();
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (
+    let hit = lower.indexOf(needle);
+    hit >= 0;
+    hit = lower.indexOf(needle, at)
+  ) {
+    if (hit > at) parts.push(line.slice(at, hit));
+    parts.push(<mark key={hit}>{line.slice(hit, hit + needle.length)}</mark>);
+    at = hit + needle.length;
+  }
+  if (at < line.length) parts.push(line.slice(at));
+  return parts.length ? parts : " ";
 }

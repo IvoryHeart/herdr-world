@@ -167,6 +167,13 @@ export type TownInPlacePlace = {
    * on (agentStarts.ts `door`).
    */
   overlay?: ReactNode;
+  /**
+   * A hall: the open place on screen, over the dimmed Town, in place of
+   * the location path (the Library's reading hall). It brings its own
+   * header and Close; it stays open until closed, never folding on a zoom,
+   * and no press around it closes it (#1665).
+   */
+  hall?: ReactNode;
 };
 
 const reducedMotion = () =>
@@ -392,6 +399,8 @@ export class TownInPlaceController {
     const open = this.state.open;
     const settled = this.settledZ;
     if (!open || settled === null || camera.flying) return;
+    // A hall stays open until closed.
+    if (this.place(open.place.key)?.hall) return;
     const refused = camera.refusedOut !== this.refused;
     if (!refused && camera.z >= settled * TOWN_IN_PLACE_FOLD) return;
     this.state.stepTo(open.level === 2 ? 1 : 0);
@@ -768,7 +777,12 @@ export function TownInPlaceChrome({
   const sheet = useRef<HTMLDivElement | null>(null);
   const element = () => controller.stage;
   const anchors = () => [ref.current];
-  useLayer(!!open, () => controller.stepTo(0), { element, anchors });
+  const hall = open ? controller.place(open.place.key)?.hall : undefined;
+  useLayer(!!open, () => controller.stepTo(0), {
+    element: () => (hall ? ref.current : controller.stage),
+    // No press closes a hall: only its Close, Esc or Back do.
+    anchors: () => (hall ? [document.body] : anchors()),
+  });
   useLayer(open?.level === 2, () => controller.stepTo(1), { element, anchors });
   useLayer(!!open?.card, () => controller.showCard(null), { element, anchors });
   useLayoutEffect(() => {
@@ -777,15 +791,33 @@ export function TownInPlaceChrome({
   });
   // Each level starts at its first control, so Tab and Enter work at once.
   const level = open ? `${open.place.key}:${open.level}` : "";
+  // A hall focuses its own first field.
   useEffect(() => {
-    if (!level) return;
+    if (!level || hall) return;
     controller.stage
       ?.querySelector<HTMLElement>(
         '.town-in-place-control:not([tabindex="-1"])',
       )
       ?.focus({ preventScroll: true });
+    // `hall` is read when the level changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controller, level]);
   if (!open || !place) return null;
+  if (place.hall)
+    return (
+      <TownInPlaceContext.Provider value={controller}>
+        <div ref={ref} className="town-in-place-chrome" data-hall="">
+          <section
+            className="town-in-place-hall"
+            role="dialog"
+            aria-label={place.name}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            {place.hall}
+          </section>
+        </div>
+      </TownInPlaceContext.Provider>
+    );
   const path = townInPlacePath(
     place.name,
     place.steps(open.level, open.target),
