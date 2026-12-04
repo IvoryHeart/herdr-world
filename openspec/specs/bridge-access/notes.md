@@ -54,7 +54,8 @@
   a resume after a freeze (`probeConnectionNow`) keeps the 6 s deadline. Each
   page reconnects after 1.5 s plus its own share of 2 s, so after a service
   restart the tabs' catch-up reads arrive spread out. A reconnect keeps the
-  World, Desk and Chat it shows until the new reads land.
+  World, Desk and Chat it shows until the new reads land. Contract:
+  `openspec/changes/world-busy-service-recovery/`.
 - `web/src/latePing.ts`, `server/src/rpc/bridge.ts`: the `?latePing=<seconds>`
   testing switch (default 8, at most 30). The service answers the page's next
   heartbeat ping that much late, on its scheduler: over 6 s shows World is

@@ -26,7 +26,7 @@ import { AgentMessageDialog } from "./AgentMessageDialog";
 import type { HistoryEntry } from "./agentHistory";
 import { groupHistoryChatItems } from "./agentHistoryView";
 import { useAgentHistoryWindow } from "./useAgentHistoryWindow";
-import { useSessionRecheck } from "./chat/sessionRecheck";
+import { SESSION_LOST_NOTE, useSessionRecheck } from "./chat/sessionRecheck";
 import { ChatUnavailable } from "./chat/ChatUnavailable";
 import { matchedTurns, placedSends } from "./chat/pendingSends";
 import { QuestLog } from "./QuestLog";
@@ -133,11 +133,12 @@ export function AgentChat({
   // or re-rendered whole. A burst of change pushes runs at most one more read.
   const inFlightRef = useRef(false);
   const againRef = useRef(false);
+  // Bound evidence: World's leaf fingerprint or this Chat's own answer.
   const recheck = useSessionRecheck(
     connectionClient.connectionId,
+    connectionClient.serverRuntimeGeneration,
     pane.pane_id,
     workSessionFingerprint,
-    pane.agent_session?.value,
   );
   const { admit } = recheck;
   const load = useCallback(() => {
@@ -166,7 +167,7 @@ export function AgentChat({
           return;
         }
         // A bound pane's brief "no session" keeps what is shown.
-        const shown = admit(next, shownRef.current);
+        const shown = admit(next);
         if (!shown) return;
         shownRef.current = shown;
         setConversation(shown);
@@ -589,7 +590,12 @@ export function AgentChat({
     ["no_session", "codex_unlinked", "no_messages_yet"].includes(
       conversation.unavailable?.reason ?? "",
     );
-  const unavailable = noRecord ? null : conversation?.unavailable;
+  const sessionLost =
+    recheck.lost ||
+    (conversation?.unavailable?.reason === "session_lost" &&
+      history.messages.length > 0);
+  const unavailable =
+    noRecord || sessionLost ? null : conversation?.unavailable;
   // "No messages yet" only once a read said so, never while one is due.
   const emptyRead =
     history.settled && !recheck.rechecking && (noRecord || !!history.history);
@@ -777,6 +783,11 @@ export function AgentChat({
       {recheck.rechecking ? (
         <p className="agent-chat-stale" role="status">
           Re-checking this agent&apos;s session with Herdr…
+        </p>
+      ) : null}
+      {sessionLost ? (
+        <p className="agent-chat-stale" role="status">
+          {SESSION_LOST_NOTE}
         </p>
       ) : null}
       {stale ? (

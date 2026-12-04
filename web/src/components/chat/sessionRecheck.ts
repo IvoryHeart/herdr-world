@@ -13,42 +13,48 @@ import type { Conversation } from "./types";
 export const SESSION_RECHECK_DELAYS_MS = [1500, 3000, 6000, 12000] as const;
 
 /** @internal Exported for tests. */
-export const SESSION_LOST_DETAIL =
-  "Herdr stopped reporting this agent's session. It reported one before, so its integration is installed; Chat reads the conversation again when the agent changes. Refresh checks now.";
-
-// Panes this page saw bound, so a Chat opened after a reconnect still knows.
-const PANE_LIMIT = 256;
-const seenBound = new Set<string>();
-const paneKey = (connectionId: string, paneId: string) =>
-  JSON.stringify([connectionId, paneId]);
-
-function bound(conversation: Conversation | null | undefined) {
-  return !!(
-    conversation &&
-    (conversation.session_binding || conversation.session_fingerprint)
-  );
-}
+export const SESSION_LOST_NOTE =
+  "Herdr still reports no session for this agent, so this is the last conversation read. Chat reads it again when the agent changes; Refresh checks now.";
 
 /** @internal Exported for tests. */
-export type SessionWitness = {
+export const SESSION_LOST_DETAIL =
+  "Herdr stopped reporting this agent's session, which it reported before. Chat reads the conversation again when the agent changes; Refresh checks now.";
+
+function bound(conversation: Conversation) {
+  return !!(conversation.session_binding || conversation.session_fingerprint);
+}
+
+/**
+ * The bound answer Chat shows, qualified by the connection, runtime
+ * generation, pane and agent it was read from: a runtime restart that reuses
+ * the pane ID, or another agent in the pane, is not the same occupant.
+ * @internal Exported for tests.
+ */
+export type ShownBinding = {
   connectionId: string;
+  runtimeGeneration: number | null;
   paneId: string;
-  /** The conversation Chat shows now, if any. */
-  shown: Conversation | null;
-  /** The session fingerprint World's leaf or the work item carries. */
-  leafFingerprint?: string | null;
-  /** The session Herdr reported for the pane in World's last read. */
-  paneSession?: string | null;
+  agent: string | null;
 };
 
-/** World saw this pane bound: in the shown conversation, its leaf or before. */
-function sawBound(witness: SessionWitness): boolean {
+/** @internal Exported for tests. */
+export type SessionWitness = Omit<ShownBinding, "agent"> & {
+  /** The bound conversation Chat shows now, if any. */
+  shown: ShownBinding | null;
+  /** The session fingerprint World publishes on the pane's leaf. */
+  leafFingerprint?: string | null;
+};
+
+/** Chat shows a bound answer from this same occupant. */
+function shownBound(next: Conversation, witness: SessionWitness): boolean {
+  const shown = witness.shown;
   return (
-    // Chat may still hold the previous pane's answer when its pane changes.
-    (witness.shown?.pane_id === witness.paneId && bound(witness.shown)) ||
-    !!witness.leafFingerprint ||
-    !!witness.paneSession ||
-    seenBound.has(paneKey(witness.connectionId, witness.paneId))
+    !!shown &&
+    shown.connectionId === witness.connectionId &&
+    shown.runtimeGeneration === witness.runtimeGeneration &&
+    shown.paneId === witness.paneId &&
+    shown.paneId === next.pane_id &&
+    shown.agent === next.agent
   );
 }
 
@@ -56,7 +62,9 @@ export type ConversationAdmission =
   /** Show this answer. */
   | { kind: "show"; conversation: Conversation }
   /** Keep what is shown, say it is re-checking, read again after a delay. */
-  | { kind: "recheck"; delayMs: number };
+  | { kind: "recheck"; delayMs: number }
+  /** Re-checks are spent: keep what is shown and say it is the last read. */
+  | { kind: "keep" };
 
 /**
  * What Chat does with a conversation answer. `attempt` counts the re-checks
@@ -68,25 +76,22 @@ export function admitConversation(
   witness: SessionWitness,
   attempt: number,
 ): ConversationAdmission {
-  if (bound(next) && next.status === "ok") {
-    const key = paneKey(witness.connectionId, witness.paneId);
-    seenBound.delete(key);
-    seenBound.add(key);
-    if (seenBound.size > PANE_LIMIT)
-      seenBound.delete(seenBound.values().next().value!);
-  }
+  const kept = shownBound(next, witness);
   if (
     next.status !== "unavailable" ||
     next.unavailable?.reason !== "no_session" ||
     // A named binding without its record is a real error, shown as is.
     bound(next) ||
-    !sawBound(witness)
+    // World saw this pane bound: its published leaf, or the answer shown.
+    !(witness.leafFingerprint || kept)
   )
     return { kind: "show", conversation: next };
   const delayMs = SESSION_RECHECK_DELAYS_MS[attempt];
   if (delayMs !== undefined) return { kind: "recheck", delayMs };
-  // Still none after every re-check: say so, without the install advice
-  // meant for a pane that never reported a session.
+  // Still none after every re-check. A conversation still shown stays shown;
+  // with none, say so without the install advice meant for a pane that never
+  // reported a session.
+  if (kept) return { kind: "keep" };
   return {
     kind: "show",
     conversation: {
@@ -97,36 +102,51 @@ export function admitConversation(
 }
 
 /**
- * Chat's admission of conversation answers for one connection and pane:
- * `admit` returns the conversation to show, or null while it re-checks a
- * transient `no_session`; `reread` (set by the caller) runs each re-check.
+ * Chat's admission of conversation answers for one connection, runtime
+ * generation and pane: `admit` returns the conversation to show, or null
+ * while it keeps what is shown; `reread` (set by the caller) runs each
+ * re-check. The evidence is this Chat's own shown answer and World's
+ * published leaf fingerprint; nothing outlives the Chat.
  */
 export function useSessionRecheck(
   connectionId: string,
+  runtimeGeneration: number | null,
   paneId: string,
   leafFingerprint: string | null | undefined,
-  paneSession: string | null | undefined,
 ) {
   const [rechecking, setRechecking] = useState(false);
-  const state = useRef({ attempt: 0, timer: undefined as number | undefined });
-  const witness = useRef({ leafFingerprint, paneSession });
-  witness.current = { leafFingerprint, paneSession };
+  const [lost, setLost] = useState(false);
+  const state = useRef({
+    attempt: 0,
+    timer: undefined as number | undefined,
+    shown: null as ShownBinding | null,
+  });
+  const leaf = useRef(leafFingerprint);
+  leaf.current = leafFingerprint;
   const reread = useRef<() => void>(() => undefined);
   useEffect(() => {
     const current = state.current;
     current.attempt = 0;
+    current.shown = null;
     setRechecking(false);
+    setLost(false);
     return () => {
       clock.clearTimeout(current.timer);
       current.timer = undefined;
     };
-  }, [connectionId, paneId]);
+  }, [connectionId, runtimeGeneration, paneId]);
   const admit = useCallback(
-    (next: Conversation, shown: Conversation | null) => {
+    (next: Conversation) => {
       const current = state.current;
       const admitted = admitConversation(
         next,
-        { connectionId, paneId, shown, ...witness.current },
+        {
+          connectionId,
+          runtimeGeneration,
+          paneId,
+          shown: current.shown,
+          leafFingerprint: leaf.current,
+        },
         current.attempt,
       );
       clock.clearTimeout(current.timer);
@@ -140,16 +160,21 @@ export function useSessionRecheck(
         }, admitted.delayMs);
         return null;
       }
-      current.attempt = 0;
       setRechecking(false);
-      return admitted.conversation;
+      if (admitted.kind === "keep") {
+        setLost(true);
+        return null;
+      }
+      const shown = admitted.conversation;
+      current.attempt = 0;
+      current.shown =
+        shown.status === "ok" && bound(shown) && shown.pane_id === paneId
+          ? { connectionId, runtimeGeneration, paneId, agent: shown.agent }
+          : null;
+      setLost(false);
+      return shown;
     },
-    [connectionId, paneId],
+    [connectionId, runtimeGeneration, paneId],
   );
-  return { admit, rechecking, reread };
-}
-
-/** @internal Forget the panes this page saw bound (tests). */
-export function forgetSeenBound() {
-  seenBound.clear();
+  return { admit, rechecking, lost, reread };
 }

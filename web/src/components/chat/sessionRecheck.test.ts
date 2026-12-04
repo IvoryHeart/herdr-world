@@ -1,14 +1,12 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import {
   admitConversation,
-  forgetSeenBound,
   SESSION_LOST_DETAIL,
   SESSION_RECHECK_DELAYS_MS,
   type SessionWitness,
+  type ShownBinding,
 } from "./sessionRecheck";
 import type { Conversation } from "./types";
-
-afterEach(forgetSeenBound);
 
 const INSTALL = "herdr-world integration install claude";
 
@@ -39,22 +37,34 @@ const noSession = conversation({
   },
 });
 
-const witness = (shown: Conversation | null): SessionWitness => ({
+const BOUND: ShownBinding = {
   connectionId: "conn-a",
+  runtimeGeneration: 7,
+  paneId: "p1",
+  agent: "claude",
+};
+
+const witness = (
+  shown: ShownBinding | null,
+  extra: Partial<SessionWitness> = {},
+): SessionWitness => ({
+  connectionId: "conn-a",
+  runtimeGeneration: 7,
   paneId: "p1",
   shown,
+  ...extra,
 });
 
 test("a bound pane answering no_session once is re-checked, keeping what is shown", () => {
-  const shown = conversation();
-  expect(admitConversation(noSession, witness(shown), 0)).toEqual({
+  expect(admitConversation(noSession, witness(BOUND), 0)).toEqual({
     kind: "recheck",
     delayMs: SESSION_RECHECK_DELAYS_MS[0],
   });
   // The re-check finds the session again: it is shown.
-  expect(admitConversation(shown, witness(shown), 1)).toEqual({
+  const found = conversation();
+  expect(admitConversation(found, witness(BOUND), 1)).toEqual({
     kind: "show",
-    conversation: shown,
+    conversation: found,
   });
 });
 
@@ -65,47 +75,57 @@ test("a pane never bound still shows the install advice", () => {
   });
 });
 
-test("a pane this page saw bound is re-checked in a Chat opened later", () => {
-  admitConversation(conversation(), witness(null), 0);
-  expect(admitConversation(noSession, witness(null), 0).kind).toBe("recheck");
-  // Another connection's pane with the same id was never seen bound.
+test("World's published leaf fingerprint counts as seen bound", () => {
   expect(
-    admitConversation(
-      noSession,
-      { connectionId: "conn-b", paneId: "p1", shown: null },
-      0,
-    ).kind,
-  ).toBe("show");
-});
-
-test("World's leaf or pane session counts as seen bound", () => {
-  expect(
-    admitConversation(
-      noSession,
-      { ...witness(null), leafFingerprint: "fp-1" },
-      0,
-    ).kind,
-  ).toBe("recheck");
-  expect(
-    admitConversation(noSession, { ...witness(null), paneSession: "s-1" }, 0)
+    admitConversation(noSession, witness(null, { leafFingerprint: "fp-1" }), 0)
       .kind,
   ).toBe("recheck");
 });
 
-test("still no session after every re-check says so without the install command", () => {
-  const shown = conversation();
+test("a new occupant of a reused pane ID is not the bound one shown", () => {
+  // The runtime restarted and reused the pane ID.
+  expect(
+    admitConversation(noSession, witness(BOUND, { runtimeGeneration: 8 }), 0),
+  ).toEqual({ kind: "show", conversation: noSession });
+  // Another connection's pane with the same ID.
+  expect(
+    admitConversation(noSession, witness(BOUND, { connectionId: "conn-b" }), 0)
+      .kind,
+  ).toBe("show");
+  // Another agent now occupies the pane.
+  expect(
+    admitConversation({ ...noSession, agent: "codex" }, witness(BOUND), 0).kind,
+  ).toBe("show");
+  // Chat still holds another pane's answer while its pane changes.
+  expect(
+    admitConversation(noSession, witness({ ...BOUND, paneId: "p2" }), 0).kind,
+  ).toBe("show");
+});
+
+test("re-checks spent on a shown bound conversation keep it shown", () => {
   const delays = SESSION_RECHECK_DELAYS_MS.map((_, attempt) =>
-    admitConversation(noSession, witness(shown), attempt),
+    admitConversation(noSession, witness(BOUND), attempt),
   );
   expect(delays.map((admitted) => admitted.kind)).toEqual(
     SESSION_RECHECK_DELAYS_MS.map(() => "recheck"),
   );
-  const last = admitConversation(
-    noSession,
-    witness(shown),
-    SESSION_RECHECK_DELAYS_MS.length,
-  );
-  expect(last).toEqual({
+  expect(
+    admitConversation(
+      noSession,
+      witness(BOUND),
+      SESSION_RECHECK_DELAYS_MS.length,
+    ),
+  ).toEqual({ kind: "keep" });
+});
+
+test("re-checks spent with nothing shown say so without the install command", () => {
+  expect(
+    admitConversation(
+      noSession,
+      witness(null, { leafFingerprint: "fp-1" }),
+      SESSION_RECHECK_DELAYS_MS.length,
+    ),
+  ).toEqual({
     kind: "show",
     conversation: {
       ...noSession,
@@ -114,22 +134,12 @@ test("still no session after every re-check says so without the install command"
   });
 });
 
-test("another pane's shown conversation does not count as seen bound", () => {
-  const otherPane = conversation({ pane_id: "p2" });
-  expect(admitConversation(noSession, witness(otherPane), 0)).toEqual({
-    kind: "show",
-    conversation: noSession,
-  });
-});
-
 test("a named binding without its record keeps its error", () => {
   const named = { ...noSession, session_binding: "reported" as const };
-  expect(admitConversation(named, witness(conversation()), 0)).toEqual({
+  expect(admitConversation(named, witness(BOUND), 0)).toEqual({
     kind: "show",
     conversation: named,
   });
-  // Nor does that answer mark the pane bound for later answers.
-  expect(admitConversation(noSession, witness(null), 0).kind).toBe("show");
 });
 
 test("other unavailable reasons are shown as they are", () => {
@@ -137,7 +147,7 @@ test("other unavailable reasons are shown as they are", () => {
     status: "unavailable",
     unavailable: { reason: "codex_unlinked", detail: "Link the session." },
   });
-  expect(admitConversation(unlinked, witness(conversation()), 0)).toEqual({
+  expect(admitConversation(unlinked, witness(BOUND), 0)).toEqual({
     kind: "show",
     conversation: unlinked,
   });

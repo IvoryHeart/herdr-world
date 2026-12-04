@@ -2871,10 +2871,13 @@ async function run() {
     // "No messages yet", and the finished answer arrives in place.
     {
       const paneId = "bound-reconnect";
-      reply = conversation([
-        message("r1", "user", "Summarise the change"),
-        message("r2", "assistant", "Working on the summary"),
-      ]);
+      reply = {
+        ...conversation([
+          message("r1", "user", "Summarise the change"),
+          message("r2", "assistant", "Working on the summary"),
+        ]),
+        pane_id: paneId,
+      };
       root.render(
         <AgentChat
           key={paneId}
@@ -2891,6 +2894,7 @@ async function run() {
       );
       reply = {
         ...conversation([]),
+        pane_id: paneId,
         status: "unavailable",
         session_binding: null,
         session_fingerprint: null,
@@ -2923,11 +2927,14 @@ async function run() {
         shown.includes("Re-checking this agent"),
         "Chat says it is re-checking a bound pane's missing session",
       );
-      reply = conversation([
-        message("r1", "user", "Summarise the change"),
-        message("r2", "assistant", "Working on the summary"),
-        message("r3", "assistant", "Summary finished"),
-      ]);
+      reply = {
+        ...conversation([
+          message("r1", "user", "Summarise the change"),
+          message("r2", "assistant", "Working on the summary"),
+          message("r3", "assistant", "Summary finished"),
+        ]),
+        pane_id: paneId,
+      };
       historyAnswer = null;
       await fixtureTime.advance(SESSION_RECHECK_DELAYS_MS[0]);
       await settleUntil(
@@ -2937,6 +2944,69 @@ async function run() {
         container.textContent?.includes("Summary finished") === true &&
           !container.textContent.includes("Re-checking this agent"),
         "The re-check shows the finished answer in place",
+      );
+      historyAnswer = null;
+    }
+    // Herdr keeps answering no_session through every re-check: the bound
+    // pane's messages stay shown with a note, never "Conversation unavailable".
+    {
+      const paneId = "bound-session-lost";
+      reply = {
+        ...conversation([
+          message("l1", "user", "Check the release"),
+          message("l2", "assistant", "Release checked"),
+        ]),
+        pane_id: paneId,
+      };
+      root.render(
+        <AgentChat
+          key={paneId}
+          pane={{ ...pane("working"), pane_id: paneId }}
+          active
+          onClose={() => {}}
+        />,
+      );
+      await advance();
+      await advance();
+      reply = {
+        ...conversation([]),
+        pane_id: paneId,
+        status: "unavailable",
+        session_binding: null,
+        session_fingerprint: null,
+        session_label: null,
+        unavailable: {
+          reason: "no_session",
+          detail: "Fixture no_session",
+          command: "herdr integration install claude",
+        },
+      };
+      historyAnswer = () => ({
+        ...historyOf([]),
+        status: "missing_session",
+        cursor: { epoch: "missing", revision: 1 },
+      });
+      const status = bridge as unknown as { setStatus(value: string): void };
+      status.setStatus("disconnected");
+      status.setStatus("connected");
+      await advance();
+      await advance();
+      for (const delay of SESSION_RECHECK_DELAYS_MS) {
+        await fixtureTime.advance(delay);
+        await advance();
+      }
+      await settleUntil(
+        () =>
+          container.textContent?.includes("still reports no session") === true,
+      );
+      const shown = container.textContent ?? "";
+      check(
+        shown.includes("Release checked") &&
+          shown.includes("still reports no session") &&
+          !shown.includes("Re-checking this agent") &&
+          !container.querySelector(".agent-chat-unavailable") &&
+          !shown.includes("herdr integration install"),
+        "Spent re-checks keep a bound pane's messages with a note",
       );
       historyAnswer = null;
     }
