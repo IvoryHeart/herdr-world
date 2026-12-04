@@ -9,7 +9,8 @@ test("Now status has a title and hidden word, with a circle for every agent stat
     ["blocked", "Needs you"],
     ["done", "Done"],
     ["idle", "Idle"],
-    ["unknown", "unknown"],
+    // A stale host's agents, in the shared marks' word Town shows.
+    ["unknown", "No signal"],
   ]) {
     const html = renderToStaticMarkup(
       createElement(ChatStatusBadge, { status: status! }),

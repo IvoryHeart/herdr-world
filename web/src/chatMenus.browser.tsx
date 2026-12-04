@@ -135,6 +135,7 @@ const pane: Pane = {
   focused: true,
   agent: "claude",
   agent_status: "idle",
+  status: "idle",
   revision: 1,
 };
 const chat = (key = "chat") =>

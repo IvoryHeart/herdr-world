@@ -932,7 +932,6 @@ function InspectorResources({
                     conversation={conversation}
                     tabs={tabs}
                     panes={panes}
-                    workspace={workspace}
                     onSelect={onSelectPane}
                   />
                 }

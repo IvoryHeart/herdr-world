@@ -221,6 +221,7 @@ const pane = (id: string): Pane => ({
   focused: true,
   agent: "claude",
   agent_status: "blocked",
+  status: "blocked",
   revision: 1,
 });
 
