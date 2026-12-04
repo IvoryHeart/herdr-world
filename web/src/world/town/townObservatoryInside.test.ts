@@ -134,6 +134,7 @@ test("a window's level, reset, pace and even-use line are one host's reading", (
     state: "available",
     source: "claude-status-line",
     reason: null,
+    needs_sign_in: false,
     observed_at: NOW - 60_000,
     reached: null,
     windows: [
