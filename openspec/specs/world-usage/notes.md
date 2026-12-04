@@ -85,7 +85,9 @@ Navigation and usage guidance; contracts live in OpenSpec.
 - Reported cost (the harness's) and estimated cost (list prices) stay
   apart: `reported_cost_usd` and `estimated_cost_usd`, never summed.
 
-The collector progresses across refreshes; a large week can initially be partial.
+The collector progresses across refreshes, and one refresh runs up to eight
+passes while each reads further back (`server/src/usage/service.ts`); a large
+week can initially be partial. Discovery lists up to 32,768 entries per harness.
 The private cache holds up to 8,192 files within 32 MiB. Daily verification,
 runtime replacement and restart rebuild it. Read and response bounds still apply;
 see [usage bounds and the offline fixture](../../../docs/usage.md#privacy-limits-and-lifetime).
