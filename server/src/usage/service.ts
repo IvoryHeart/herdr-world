@@ -23,6 +23,52 @@ import { boundUsageDetails, summarizeUsage } from "./summary";
 import { contextWindowTokens } from "./context-window";
 
 import type { RuntimeReader } from "../adapters/runtime-ports";
+import {
+  USAGE_ACCOUNT_HARNESSES,
+  type AccountLimitRead,
+  type UsageAccountHarness,
+} from "./account";
+import type { LimitObservation } from "./projection";
+
+/**
+ * A harness's own login is asked for its limits at most this often per
+ * connection, and only while a view or the CLI reads usage.
+ */
+const USAGE_ACCOUNT_READ_MS = 5 * 60_000;
+/** After a refusal, a missing login or a failure, wait this long instead. */
+const USAGE_ACCOUNT_RETRY_MS = 15 * 60_000;
+/**
+ * Why a host has no current reading when its harness's login cannot be used.
+ * A `signed-out` or `sign-in` answer also sets the limit's `needs_sign_in`;
+ * the words "Needs a sign-in" come from that flag (`usageLimitReason`).
+ */
+const ACCOUNT_REASONS: Record<
+  UsageAccountHarness,
+  Partial<Record<"signed-out" | "sign-in" | "store", string>>
+> = {
+  claude: {
+    "signed-out":
+      "Claude Code is not signed in to a subscription on this host.",
+    "sign-in":
+      "Claude Code's sign-in on this host has expired; sign in again, or start Claude Code once to renew it.",
+  },
+  codex: {
+    "signed-out": "Codex is not signed in with ChatGPT on this host.",
+    "sign-in":
+      "Codex's sign-in on this host was refused; sign in again, or start Codex once to renew it.",
+    store:
+      "Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.",
+  },
+};
+type AccountEntry = {
+  /** When this host last asked; the schedule survives reconnects. */
+  asked: number;
+  /** The last answer, and when it was asked for (null before the first). */
+  state: AccountLimitRead["state"] | null;
+  settled: number;
+  /** The newest numbers read, for the generation that read them. */
+  reading: { generation: number; limit: LimitObservation } | null;
+};
 
 type UsageRuntime = {
   operations: RuntimeReader;
@@ -31,6 +77,7 @@ type UsageRuntime = {
     now: number,
     isCurrent: () => boolean,
     signal: AbortSignal,
+    accounts?: UsageAccountHarness[],
   ): Promise<RuntimeUsage>;
 };
 type Lease = {
@@ -117,6 +164,7 @@ const unavailable = (): RuntimeUsage => ({
 
 export class WorldUsageService {
   #cache = new Map<string, Cached>();
+  #accounts = new Map<string, Map<UsageAccountHarness, AccountEntry>>();
   #pending = new Map<
     string,
     { generation: number; abort(): void; task: Promise<void> }
@@ -143,6 +191,10 @@ export class WorldUsageService {
       pending.abort();
   }
 
+  #accountScope(id: string) {
+    return this.options.hostScope?.(id) ?? id;
+  }
+
   async #host(
     id: string,
     lease: Lease,
@@ -167,6 +219,33 @@ export class WorldUsageService {
       return;
     }
     existing?.abort();
+    // Which harnesses' own logins this refresh asks, marked asked up front so
+    // a failed or abandoned read still counts against the schedule. Only the
+    // first backfill pass asks them. Connections known to read the same host
+    // share one schedule and one reading.
+    const scope = this.#accountScope(id);
+    const schedule =
+      this.#accounts.get(scope) ?? new Map<UsageAccountHarness, AccountEntry>();
+    this.#accounts.set(scope, schedule);
+    const accounts = USAGE_ACCOUNT_HARNESSES.filter((harness) => {
+      const entry = schedule.get(harness);
+      if (
+        entry &&
+        now - entry.asked <
+          (entry.state === "read"
+            ? USAGE_ACCOUNT_READ_MS
+            : USAGE_ACCOUNT_RETRY_MS) &&
+        now >= entry.asked
+      )
+        return false;
+      schedule.set(harness, {
+        asked: now,
+        state: entry?.state ?? null,
+        settled: entry?.settled ?? now,
+        reading: entry?.reading ?? null,
+      });
+      return true;
+    });
     // One refresh keeps reading while it makes progress through the week: a
     // pass that leaves the window's logs unread but read more of them than
     // the last starts another bounded pass, at most BACKFILL_PASSES, so a
@@ -189,6 +268,7 @@ export class WorldUsageService {
             pass === 1 ? now : this.options.now(),
             previous,
             owner.signal,
+            pass === 1 ? accounts : [],
           );
         } finally {
           owner.dispose();
@@ -221,7 +301,11 @@ export class WorldUsageService {
     now: number,
     old: Cached | undefined,
     signal: AbortSignal,
+    accounts: UsageAccountHarness[],
   ): Promise<Cached | null> {
+    const scope = this.#accountScope(id);
+    const schedule =
+      this.#accounts.get(scope) ?? new Map<UsageAccountHarness, AccountEntry>();
     let value: RuntimeUsage;
     try {
       value = await lease.runtime.usage(
@@ -229,6 +313,7 @@ export class WorldUsageService {
         now,
         () => !this.#closed && lease.isCurrent(),
         signal,
+        accounts,
       );
       if (value.bindings.length) {
         // One native post-read inventory checks all claims, including new or
@@ -277,9 +362,42 @@ export class WorldUsageService {
     }
     // Retention and admission limits bound the service cache as well as replies.
     value.rows = value.rows.slice(0, 1024);
+    // Account reads: record each asked harness's answer (an unanswered one
+    // failed), then let its newest numbers compete with the host's own
+    // observations on every read until a newer reading replaces them.
+    for (const harness of accounts) {
+      const entry = schedule.get(harness);
+      if (!entry) continue;
+      const answer = value.accounts?.find((a) => a.harness === harness);
+      entry.state = answer?.state ?? "failed";
+      entry.settled = now;
+      if (answer?.state === "read")
+        entry.reading = { generation: lease.generation, limit: answer.limit };
+      // A login that must sign in again no longer vouches for its numbers.
+      if (answer?.state === "signed-out" || answer?.state === "sign-in")
+        entry.reading = null;
+    }
+    // Numbers kept from an earlier account reading whose latest refresh did
+    // not read are stale until a newer observation supersedes them.
+    const limitsStale = new Set<string>();
+    for (const [harness, entry] of schedule) {
+      // A connection of its own scope may have reconnected elsewhere.
+      if (
+        !entry.reading ||
+        (scope === id && entry.reading.generation !== lease.generation)
+      )
+        continue;
+      const reading = entry.reading.limit;
+      const current = value.limits?.find((l) => l.harness === harness);
+      if (current && current.at >= reading.at) continue;
+      value.limits = [
+        ...(value.limits ?? []).filter((l) => l.harness !== harness),
+        { harness, ...reading },
+      ];
+      if (entry.state !== "read") limitsStale.add(harness);
+    }
     // A failed or partial read cannot establish a newer observation, so it
     // keeps the newer cached limits as stale rather than older numbers.
-    const limitsStale = new Set<string>();
     for (const harness of ["codex", "claude"]) {
       const cachedLimit = old?.value.limits?.find((l) => l.harness === harness);
       const readLimit = value.limits?.find((l) => l.harness === harness);
@@ -337,6 +455,9 @@ export class WorldUsageService {
       if (!keep.has(id)) pending.abort();
     for (const id of this.#cache.keys())
       if (!keep.has(id)) this.#cache.delete(id);
+    const scopes = new Set([...keep].map((id) => this.#accountScope(id)));
+    for (const scope of this.#accounts.keys())
+      if (!scopes.has(scope)) this.#accounts.delete(scope);
     const topology = await this.options.topology();
     const selected = statuses.slice(0, 16);
     const agentsFor = (id: string, generation: number) => {
@@ -425,25 +546,46 @@ export class WorldUsageService {
       const generation = cached?.generation ?? status.generation;
       for (const harness of ["codex", "claude"] as const) {
         const limit = value.limits?.find((l) => l.harness === harness);
+        // A login World cannot use explains a reading that is not current.
+        // A sign-in the login asked for outranks every observation made
+        // before it, whatever its source; a newer one shows the harness
+        // itself read its limits since.
+        const login = this.#accounts
+          .get(this.#accountScope(status.id))
+          ?.get(harness);
+        const outcome =
+          login?.state === "signed-out" ||
+          login?.state === "sign-in" ||
+          login?.state === "store"
+            ? login.state
+            : null;
+        const reason = outcome
+          ? (ACCOUNT_REASONS[harness][outcome] ?? null)
+          : null;
+        const needsSignIn = outcome === "signed-out" || outcome === "sign-in";
+        // Only a reading observed before the answer needs that sign-in; a
+        // newer one that goes stale later (host offline, expired) does not
+        // revive it.
+        const signIn = !!limit && needsSignIn && limit.at <= login!.settled;
+        const state =
+          limit &&
+          (!fresh ||
+          signIn ||
+          cached.limitsStale.has(harness) ||
+          usageLimitExpired(limit.at, limit.windows, now, limit.reached ?? null)
+            ? "stale"
+            : "available");
         limits.push(
           limit
             ? {
                 connection_id: status.id,
                 connection_generation: generation,
                 harness,
-                state:
-                  !fresh ||
-                  cached.limitsStale.has(harness) ||
-                  usageLimitExpired(
-                    limit.at,
-                    limit.windows,
-                    now,
-                    limit.reached ?? null,
-                  )
-                    ? "stale"
-                    : "available",
+                state: state as "stale" | "available",
                 source: limit.source,
-                reason: null,
+                reason:
+                  state !== "stale" || (needsSignIn && !signIn) ? null : reason,
+                needs_sign_in: signIn,
                 observed_at: limit.at,
                 windows: limit.windows.map((w) => ({ ...w })),
                 reached: limit.reached ? { ...limit.reached } : null,
@@ -452,9 +594,11 @@ export class WorldUsageService {
                 connection_id: status.id,
                 connection_generation: generation,
                 harness,
-                state: "missing",
+                // A login kept where World does not read it has no reader.
+                state: outcome === "store" ? "unsupported" : "missing",
                 source: null,
-                reason: null,
+                reason,
+                needs_sign_in: needsSignIn,
                 observed_at: null,
                 windows: [],
                 reached: null,

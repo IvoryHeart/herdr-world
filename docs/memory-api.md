@@ -22,6 +22,10 @@ starts no server and needs no connected agent. Expect `shared_agents:["p1","p2"]
 `entry_count:512` and `cleaned_up:true`. `opencode_sources` lists the project and
 user `AGENTS.md` with descriptions and `startup-candidate` timing;
 `unsupported_sources:0` proves the unsupported-only project contributes nothing.
+`reading_counts` gives each supported agent's Instructions, Rules and Memory
+counts (the unsupported `p4` has none, never zeros), and `past_readers` lists
+the Codex resident `porter` with its live project while the stopped `letta`
+resident is omitted. `fixes:["old"]` lists the To fix kinds: the old note.
 The directory is removed even on error.
 
 For real, read-only inspection against a running World service:
@@ -199,7 +203,16 @@ source, including missing sources that can be created):
     "age_ms":1000, "stale":false, "state":"available", "load":"on-demand",
     "harness_loads":{"codex":{"mode":"on-demand"}}
   }],
-  "unsupported":[], "warnings":["Candidates are not loaded-context receipts"],
+  "unsupported":[],
+  "readers":[{"agent_id":"p1","harness":"codex",
+    "counts":{"instructions":0,"rules":0,"memory":1},
+    "files":[{"entry_id":"222222222222222222222222","kind":"memory","mode":"on-demand"}],
+    "missing_source_ids":[]}],
+  "fixes":[],
+  "past_readers":[{"id":"r1","name":"porter","harness":"codex","project_id":"w1",
+    "project_label":"Example","moved_out_at":1799990000000,
+    "source_ids":["111111111111111111111111"]}],
+  "warnings":["Candidates are not loaded-context receipts"],
   "truncated":false,
   "limits":{"projects":32,"agents":128,"sources":256,"entries":512,"depth":4,
     "file_bytes":262144,"search_bytes":2097152,"search_results":100,"query_chars":200,
@@ -213,6 +226,31 @@ source, including missing sources that can be created):
 `harness_loads[HARNESS].mode` is `startup-candidate`, `on-demand`, `shadowed` or
 `empty`; a shadowed entry supplies a reason. `project_ids` and `agent_ids` are
 the current sharing edges; do not invent edges across connections.
+
+`readers` (read-only) is each observed agent whose harness has an adapter, in
+`agents` order: `counts` of instruction, rule and memory files its harness would
+load next (at start or when needed) and `files`, every entry of the sources it
+reads with its `mode` for that harness. A hidden (`shadowed`), `empty` or
+`refused` file is listed and not counted; an empty file of any kind is `empty`.
+Unsupported agents have no reading list, never zero counts. Views show these
+counts; none counts files itself. `missing_source_ids` names the sources the
+agent's harness would read that hold no file yet (`state` `missing`).
+
+`fixes` (read-only, at most 64) is the Library's To fix list, derived from the
+same catalog: what changes what the agents start with, each with the live
+`agent_ids` it affects. `kind` is `no-instructions` (a project whose agents
+read no project instructions; `source_id` is the missing file to create, when
+known), `hidden` (an entry `harness` does not load; `reason` says what wins),
+`empty` (an empty entry its readers skip) or `old` (every loaded entry unchanged
+in 30 days, by date only). `project_id`, `source_id` and `entry_ids` locate it.
+
+`past_readers` (read-only) lists this connection's Apartments residents whose
+harness has an adapter, newest first, at most 50. A past reader adds no
+sources: `source_ids` are the user-scope sources of its harness the catalog
+already holds and, while live agents keep its project in the catalog
+(`project_id`), that project's (its subagent memory included). `project_label`
+is the live project's label, else the room it sat in. With Apartments off the
+list is empty.
 
 Search request/result example; each match carries the complete entry metadata
 from list (abbreviated here):

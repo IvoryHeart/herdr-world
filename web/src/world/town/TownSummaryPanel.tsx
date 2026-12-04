@@ -48,6 +48,7 @@ import {
   type TownUsageState,
 } from "./townPlaceUsage";
 import type { UsageLimit } from "../../../../shared/usage";
+import { usageLimitReason } from "../../../../shared/usageLimitText";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import "./townSummaryPanel.css";
 
@@ -246,8 +247,8 @@ function HostLimit({ limit, now }: { limit: UsageLimit; now: number }) {
         <span>{name}</span>
         <small>
           {limit.state === "unsupported"
-            ? `Limits not available: ${limit.reason ?? "no source"}`
-            : "No reading yet on this host"}
+            ? `Limits not available: ${usageLimitReason(limit) ?? "no source"}`
+            : (usageLimitReason(limit) ?? "No reading yet on this host")}
         </small>
         {limit.state === "unsupported" ? null : (
           <small>{townFuelRefreshText(limit.harness)}</small>
@@ -259,6 +260,7 @@ function HostLimit({ limit, now }: { limit: UsageLimit; now: number }) {
       <span>
         {name}
         {gauge.stale ? <em> · stale</em> : null}
+        {gauge.signIn ? <em> · needs sign-in</em> : null}
         {gauge.aged ? (
           <em> · as of {townFuelClock(gauge.observedAt)}</em>
         ) : null}
@@ -283,6 +285,7 @@ function HostLimit({ limit, now }: { limit: UsageLimit; now: number }) {
           </small>
         );
       })}
+      {gauge.signIn ? <small>{gauge.signIn}</small> : null}
       <small>
         {gauge.source} · seen {townSeenAge(gauge.observedAt, now)}
       </small>

@@ -14,6 +14,10 @@ import {
   type MemorySource,
   type MemoryTarget,
 } from "../../../shared/memory";
+import {
+  memoryReadings,
+  type MemoryResident,
+} from "../../../shared/memoryReaders";
 import type { RuntimeOperations } from "../adapters/runtime-ports";
 import { harnessName, harnessOfArgv } from "../herdr-core/harness";
 import {
@@ -88,6 +92,8 @@ export class MemoryService {
     private readonly deps: {
       lease(id: string): MemoryLease | null;
       now?(): number;
+      /** Apartments residents (past readers); none when Apartments is off. */
+      residents?(): readonly MemoryResident[];
     },
   ) {}
 
@@ -309,16 +315,30 @@ export class MemoryService {
         stale: now - entry.modified_at >= MEMORY_LIMITS.stale_ms,
       }));
       memoryLoadEvidence(entries, selected);
+      const sources = selected.map((source) => ({
+        ...source,
+        ...listed.states.find((state) => state.id === source.id),
+      }));
+      let residents: readonly MemoryResident[] = [];
+      try {
+        residents = this.deps.residents?.() ?? [];
+      } catch {
+        // Apartments unavailable: no past readers, the catalog still lists.
+      }
+      const supported = (harness: string) =>
+        MEMORY_ADAPTERS.some((adapter) => adapter.harness === harness);
       const catalog: MemoryCatalog = {
         ...where,
         observed_at: now,
         projects,
         agents,
-        sources: selected.map((source) => ({
-          ...source,
-          ...listed.states.find((state) => state.id === source.id),
-        })),
+        sources,
         entries,
+        ...memoryReadings(
+          { ...where, agents, projects, sources, entries },
+          residents,
+          supported,
+        ),
         unsupported: agents
           .filter(
             (agent) =>

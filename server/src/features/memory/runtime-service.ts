@@ -1,4 +1,5 @@
 import type { FeatureKernel } from "../contract";
+import type { MemoryResident } from "../../../../shared/memoryReaders";
 import { MemoryService } from "../../memory/service";
 
 export function createRuntimeMemoryService(
@@ -6,9 +7,11 @@ export function createRuntimeMemoryService(
     FeatureKernel,
     "connections" | "core" | "coreHostRuntime" | "clock"
   >,
+  residents?: () => readonly MemoryResident[],
 ) {
   return new MemoryService({
     now: () => args.clock.now(),
+    residents,
     lease(id) {
       if (args.connections().has(id))
         return args.connections().readyRuntimeLease(id);

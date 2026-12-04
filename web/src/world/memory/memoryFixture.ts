@@ -6,6 +6,10 @@ import {
   type MemorySource,
   type MemoryTarget,
 } from "../../../../shared/memory";
+import {
+  memoryReadings,
+  type MemoryResident,
+} from "../../../../shared/memoryReaders";
 import type { MemoryClient } from "./memoryClient";
 
 /**
@@ -15,12 +19,17 @@ import type { MemoryClient } from "./memoryClient";
  * at once; a reload ends it. It has every state worth seeing: shared and
  * stale files, a file another hides, an empty one, a refused one, a missing
  * file to create, a missing memory folder whose first note creates it and
- * an agent whose harness has no reader. Edits, adds and
+ * an agent whose harness has no reader, and past readers (Apartments
+ * residents) whose project is live, whose project is gone and whose harness
+ * has no reader. Edits, adds and
  * deletes work and conflicts can be forced (`memoryFixtureTouch`); saving
  * text with `[uncertain]` in it acts out a lost, uncertain write. Paths
  * are synthetic and nothing reaches a host. `?memoryFixture=gone` is the
  * same host after every agent on it stopped (#1342): no memory to read,
  * and everything on its "Made by agents" shelf made by agents now gone.
+ * `?memoryFixture=crowd` is the same host with fifty-six more Claude
+ * agents reading in web-app and docs-site: sixty readers in the reading
+ * room, enough that it scrolls.
  */
 
 const PARAM = "memoryFixture";
@@ -32,6 +41,7 @@ export const UNCERTAIN_MARK = "[uncertain]";
 let on: boolean | undefined;
 let unsupportedOnly = false;
 let goneOnly = false;
+let crowd = false;
 
 export function memoryFixtureHasMemory() {
   return !unsupportedOnly && !goneOnly;
@@ -52,6 +62,7 @@ export function memoryFixtureOn(): boolean {
   on = true;
   unsupportedOnly = url.searchParams.get(PARAM) === "unsupported";
   goneOnly = url.searchParams.get(PARAM) === "gone";
+  crowd = url.searchParams.get(PARAM) === "crowd";
   url.searchParams.delete(PARAM);
   history.replaceState(history.state, "", url);
   return on;
@@ -62,9 +73,11 @@ export function setMemoryFixtureForTests(
   value: boolean | undefined,
   unsupported = false,
   gone = false,
+  many = false,
 ) {
   unsupportedOnly = unsupported;
   goneOnly = gone;
+  crowd = many;
   on = value;
   library = null;
 }
@@ -75,13 +88,24 @@ export const MEMORY_FIXTURE_TARGET: MemoryTarget & { label: string } = {
   label: "Example host",
 };
 
+/**
+ * The `=crowd` switch's extra agents: Claude in web-app (reading as
+ * web-builder does) and docs-site (as docs-writer does), in turn.
+ */
+const CROWD = Array.from({ length: 56 }, (_, index) => ({
+  id: `c${index + 1}`,
+  name: `reader-${String(index + 1).padStart(2, "0")}`,
+  like: index % 2 ? "p3" : "w1:p1",
+}));
+
 /** Names World would show for the synthetic agents. */
 export const MEMORY_FIXTURE_AGENT_NAMES: Record<string, string> = {
-  p1: "web-builder",
+  "w1:p1": "web-builder",
   p2: "web-reviewer",
   p3: "docs-writer",
   p4: "helper",
   p5: "opencode-builder",
+  ...Object.fromEntries(CROWD.map((one) => [one.id, one.name])),
 };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -152,7 +176,7 @@ function seed(now: number): FixtureLibrary {
       load: "startup-candidate",
       description: "Your Claude instructions for every project",
       project_ids: ["w1", "w2"],
-      agent_ids: ["p1", "p3"],
+      agent_ids: ["w1:p1", "p3"],
     }),
     source({
       id: "fx-codex-user",
@@ -194,7 +218,7 @@ function seed(now: number): FixtureLibrary {
         claude: "Claude reads it only when the folder has no CLAUDE.md",
       },
       project_ids: ["w1"],
-      agent_ids: ["p1", "p2"],
+      agent_ids: ["w1:p1", "p2"],
       modes: {
         "AGENTS.md": {
           claude: {
@@ -214,7 +238,7 @@ function seed(now: number): FixtureLibrary {
       load: "startup-candidate",
       description: "The project's Claude instructions",
       project_ids: ["w1"],
-      agent_ids: ["p1"],
+      agent_ids: ["w1:p1"],
     }),
     source({
       id: "fx-web-rules",
@@ -226,7 +250,7 @@ function seed(now: number): FixtureLibrary {
       load: "startup-candidate",
       description: "The project's Claude rules",
       project_ids: ["w1"],
-      agent_ids: ["p1"],
+      agent_ids: ["w1:p1"],
     }),
     source({
       id: "fx-web-memory",
@@ -239,7 +263,7 @@ function seed(now: number): FixtureLibrary {
       description: "Claude's auto memory for this project",
       details: { claude: "MEMORY.md loads at start; topic files when needed" },
       project_ids: ["w1"],
-      agent_ids: ["p1"],
+      agent_ids: ["w1:p1"],
     }),
     source({
       id: "fx-docs-agents",
@@ -277,7 +301,7 @@ function seed(now: number): FixtureLibrary {
       load: "on-demand",
       description: "The reviewer subagent's own memory",
       project_ids: ["w1"],
-      agent_ids: ["p1"],
+      agent_ids: ["w1:p1"],
       refused: "The folder is a link that leaves its home",
     }),
   ];
@@ -339,6 +363,18 @@ function seed(now: number): FixtureLibrary {
   );
   put(
     "fx-web-memory",
+    "decisions.md",
+    "# Decisions\n\n- Keep one origin for the browser.\n- Release from merged, verified commits only.\n",
+    2 * DAY,
+  );
+  put(
+    "fx-web-rules",
+    "privacy.md",
+    "Privacy: use synthetic data and reserved example domains.\n",
+    5 * DAY,
+  );
+  put(
+    "fx-web-memory",
     "testing.md",
     "# Testing\n\nBrowser tests need a local Chrome. Unit tests sit beside the code.\n",
     4 * DAY,
@@ -383,6 +419,56 @@ export function memoryFixtureTouch(
   file.content = content;
   file.modified = Date.now();
   file.revision += 1;
+}
+
+/**
+ * The synthetic host's Apartments residents: Porter ran in web-app (still
+ * live), Archivist in a project no agent runs in now, and Scribe's harness
+ * has no memory reader.
+ */
+function residents(now: number): MemoryResident[] {
+  const resident = (
+    id: string,
+    name: string,
+    harness: string,
+    cwd: string,
+    room: string,
+    ago: number,
+  ): MemoryResident => ({
+    id,
+    name,
+    harness,
+    cwd,
+    room,
+    connection_id: MEMORY_FIXTURE_TARGET.connection_id,
+    moved_out_at: now - ago,
+  });
+  return [
+    resident(
+      "r-archivist",
+      "archivist",
+      "claude",
+      "/workspace/old-site",
+      "old-site",
+      3 * DAY,
+    ),
+    resident(
+      "r-porter",
+      "porter",
+      "claude",
+      "/workspace/web-app/src",
+      "web-app",
+      2 * 60 * 60 * 1000,
+    ),
+    resident(
+      "r-scribe",
+      "scribe",
+      "letta",
+      "/workspace/web-app",
+      "web-app",
+      DAY,
+    ),
+  ];
 }
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -451,7 +537,7 @@ function catalog(target: MemoryTarget): MemoryCatalog {
     ],
     agents: [
       {
-        id: "p1",
+        id: "w1:p1",
         project_id: "w1",
         harness: "claude",
         path: "/workspace/web-app",
@@ -496,14 +582,38 @@ function catalog(target: MemoryTarget): MemoryCatalog {
     ],
     truncated: false,
     limits: MEMORY_LIMITS,
+    readers: [],
+    past_readers: [],
+    fixes: [],
   };
-  return unsupportedOnly
+  if (crowd && !unsupportedOnly) {
+    // Each extra agent reads what the agent it stands beside reads.
+    for (const one of CROWD) {
+      const like = result.agents.find((agent) => agent.id === one.like)!;
+      result.agents.push({ ...like, id: one.id });
+    }
+    result.sources = result.sources.map((source) => ({
+      ...source,
+      agent_ids: [
+        ...source.agent_ids,
+        ...CROWD.filter((one) => source.agent_ids.includes(one.like)).map(
+          (one) => one.id,
+        ),
+      ],
+    }));
+  }
+  const shown = unsupportedOnly
     ? {
         ...result,
         projects: result.projects.filter((project) => project.id === "w4"),
         agents: result.agents.filter((agent) => agent.id === "p4"),
       }
     : result;
+  // Stands in for the service: the same derivation (shared/memoryReaders.ts).
+  return {
+    ...shown,
+    ...memoryReadings(shown, residents(now), () => true),
+  };
 }
 
 function owned(sourceId: string) {

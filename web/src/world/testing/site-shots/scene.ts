@@ -384,6 +384,7 @@ export function siteUsage(now: number): WorldUsageSnapshot {
     state: "available",
     source: harness === "claude" ? "claude-status-line" : "codex-session-log",
     reason: null,
+    needs_sign_in: false,
     observed_at: now - 4 * 60_000,
     reached: null,
     windows: windows.map(([minutes, used, resetsIn]) => ({

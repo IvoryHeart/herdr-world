@@ -312,8 +312,11 @@ describe("conversation availability", () => {
   test("a transcript that cannot be read says so", async () => {
     const files = {
       ...localAgentSessionFiles,
-      statFile: async (path: string) => ({ path, mtimeMs: 1 }),
+      statFile: async (path: string) => ({ path, mtimeMs: 1, size: 10 }),
       readText: async () => {
+        throw new Error("permission denied");
+      },
+      readRange: async () => {
         throw new Error("permission denied");
       },
     };
@@ -780,8 +783,11 @@ describe("quests", () => {
   test("a quest that cannot be read is marked, not reported as none", async () => {
     const files = {
       ...localAgentSessionFiles,
-      statFile: async (path: string) => ({ path, mtimeMs: 1 }),
+      statFile: async (path: string) => ({ path, mtimeMs: 1, size: 10 }),
       readText: async () => {
+        throw new Error("changed while reading");
+      },
+      readRange: async () => {
         throw new Error("changed while reading");
       },
     };

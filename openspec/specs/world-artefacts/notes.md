@@ -4,11 +4,11 @@
 
 **Surfaces:**
 
-- The Library is the home: its **Made by agents** tab (beside Memory) lists one host's artefacts, newest first, filtered by the Library's reader (everything, a project, an agent). Each row shows kind, title, maker, project and age, with "deleted" and "guess" marks; a gone maker reads "name (gone)".
-- The Library's search box finds artefacts by title, kind, maker, project and path or link ("Made by agents N found", above memory results).
-- Picking one opens it in the Library's reader: Markdown, text, images and PDFs; **Open in Files** (a file, opened in a live agent's Inspector, Files view) and **Open link** (a new tab).
+- The Library is the home: its **Made by agents** board in the Reading room (on a phone, which draws no board, the bar's **Made by agents** button) opens a card listing one host's artefacts, newest first, filtered by the Library's reader (everything, a project, an agent). Each row shows kind, title, maker, project and age, with "deleted" and "guess" marks; a gone maker reads "name (gone)".
+- The Library's search bar finds artefacts as you type by title, kind, maker, project and path or link ("Made by agents N found", above memory results).
+- Picking one opens it in the Library's card: Markdown, text, images and PDFs; **Open in Files** (a file, opened in a live agent's Inspector, Files view) and **Open link** (a new tab).
 - Town's Library sign adds "N made". Settings and Cmd+K find the Library by "made", "artefacts" or "reports".
-- Desk cards, Town peeks and Chat show a **Made N** summary with the latest one or two titles; it opens the Library on that agent. Desk rows show "N made".
+- Desk cards, Town peeks and Chat show a **Made N** summary with the latest one or two titles; it switches to Town and opens the Library on that agent. Desk rows show "N made".
 - Chat shows each artefact as a small card (kind, title, Open) at the time it was made; Open opens it in the Library.
 - herdr-core agents show artefacts too: core answers `agent_quest.list`.
 - A host whose agents have all stopped keeps its Library while they made something: Town's sign reads "N made", the town center, Board, Settings and Cmd+K open it, and it shows only **Made by agents** (a note says memory shows again when an agent with memory starts; search looks through the made things only). A file is read through its maker's room, else any room World shows on that host.
@@ -18,17 +18,17 @@
 
 - `shared/agentArtefacts.ts` (record, kinds, wire check, shelf)
 - `server/src/agent/artefacts.ts` (discovery and presence)
-- `server/src/agent/session-projection-cache.ts` (derived with the quest; creator room)
+- `server/src/agent/session-projection-cache.ts` (derived with the quest; creator room), `server/src/agent/artefacts.ts` (a fold that a long transcript's retired records extend: `server/src/agent/session-tail.ts`)
 - `server/src/agent/herdr-conversation.ts` (`agent_quest.list` rows)
 - `shared/coreHostMethods.ts`, `server/src/rpc/core-host.ts` (core desk read)
 - `server/src/world/artefact-shelf.ts` (one host's shelf: running and gone makers; a gone maker's room label resolved to the host's room)
 - `server/src/world/apartment-history.ts` (`resolveResidentSession`, shared with Apartments' history)
 - `server/src/features/artefacts/` (`world.artefacts.list`)
-- `web/src/world/agentQuests.ts` (`useAgentDeskReads`, refresh while shown)
+- `web/src/world/agentQuests.ts` (`useAgentDeskReads`: one `AgentDeskReader` per page shared by Town, Desk and Board; asks only about agents whose pane, session or status changed, and refreshes working agents and makers while shown)
 - `web/src/world/memory/artefactShelfClient.ts` (browser shelf store, one read a minute per host generation)
 - `web/src/world/memory/artefactShelfModel.ts` (readers, search, maker, summary, readable kinds)
 - `web/src/world/memory/LibraryArtefacts.tsx`, `libraryArtefacts.css` (rows and reader)
-- `web/src/world/memory/MemoryLibrary.tsx` (the tab, search and reader wiring)
+- `web/src/world/town/TownLibraryHall.tsx` (the notice board's place on the desk, the Made tab and the narrow board button), `web/src/world/town/LibraryHallSide.tsx` (the notice board and the Made by agents results), `web/src/world/memory/useLibrary.ts` (search and reader wiring)
 - `web/src/world/memory/MemoryLibraryHost.tsx` (`artefactRoute`: room to read, Open in Files)
 - `web/src/world/memory/memoryTargets.ts` (`memoryHostsOf`: hosts without memory marked `memory: false`; their shelves read by the publisher; `libraryAvailable`)
 - `web/src/world/memory/memoryClient.ts` (`libraryHosts`, `noteHostMade`: which hosts the Library offers)

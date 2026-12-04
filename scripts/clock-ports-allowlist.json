@@ -1253,13 +1253,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/world/agentQuests.ts": {
-      "counts": {
-        "Date.now": 2,
-        "setTimeout": 2
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "web/src/world/agentStarts.ts": {
       "counts": {
         "performance.now": 1
@@ -1467,12 +1460,6 @@
       "counts": {
         "Date.now": 5,
         "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/world/memory/MemoryLibrary.tsx": {
-      "counts": {
-        "Date.now": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },

@@ -7,6 +7,10 @@ import {
   type UsageLimitWindow,
 } from "../../../../shared/usage";
 import {
+  usageLimitReason,
+  usageLimitSourceName,
+} from "../../../../shared/usageLimitText";
+import {
   townUsageStore,
   useTownUsage,
   type TownUsageStore,
@@ -58,6 +62,8 @@ export type TownFuelGauge = {
   source: string;
   /** One plain line on what refreshes this reading. */
   refresh: string;
+  /** Why a stale reading is not current when the harness must sign in again. */
+  signIn: string | null;
   windows: TownFuelWindow[];
   /** Windows the harness has that this reading left out: "not reported". */
   missing: { label: string; minutes: number }[];
@@ -68,11 +74,6 @@ export type TownFuelGauge = {
 const HARNESS_NAMES: Record<UsageLimit["harness"], string> = {
   codex: "Codex",
   claude: "Claude",
-};
-const SOURCE_NAMES: Record<NonNullable<UsageLimit["source"]>, string> = {
-  "codex-session-log": "Codex session log",
-  "claude-status-line": "Claude status line",
-  "claude-transcript": "Claude transcript",
 };
 
 export const townHarnessName = (harness: UsageLimit["harness"]) =>
@@ -91,8 +92,9 @@ const HARNESS_WINDOWS: Record<UsageLimit["harness"], readonly number[]> = {
 /** What refreshes each harness's reading, in one plain line. */
 const HARNESS_REFRESH: Record<UsageLimit["harness"], string> = {
   claude:
-    "Updates when a Claude Code agent started from World draws its status line.",
-  codex: "Updates when a Codex agent answers and writes its session log.",
+    "Updates from Claude Code's sign-in on the host every few minutes while limits are shown, and when a Claude Code agent started from World draws its status line.",
+  codex:
+    "Updates from Codex's sign-in on the host every few minutes while limits are shown, and when a Codex agent answers and writes its session log.",
 };
 
 export const townFuelRefreshText = (harness: UsageLimit["harness"]) =>
@@ -110,10 +112,11 @@ export const TOWN_FUEL_AGED_MS: Record<
   "claude-status-line": 30 * 60_000,
   "claude-transcript": 30 * 60_000,
   "codex-session-log": 30 * 60_000,
+  "claude-account": 30 * 60_000,
+  "codex-account": 30 * 60_000,
 };
 const TOWN_FUEL_AGED_DEFAULT_MS = 30 * 60_000;
-export const townLimitSourceName = (source: UsageLimit["source"]) =>
-  source ? (SOURCE_NAMES[source] ?? source) : "";
+export const townLimitSourceName = usageLimitSourceName;
 
 /** @internal A window's length in words: 300 minutes is "5 h", 10,080 is "week". */
 export function townWindowLabel(minutes: number) {
@@ -195,6 +198,8 @@ export function townFuelGauge(
     observedAt: limit.observed_at,
     source: townLimitSourceName(limit.source),
     refresh: townFuelRefreshText(limit.harness),
+    // The service flags a login that must sign in again; never its words.
+    signIn: limit.needs_sign_in ? usageLimitReason(limit) : null,
     windows,
     missing,
     lowest: windows.reduce((low, w) => (w.left < low.left ? w : low)),
@@ -256,21 +261,32 @@ export function townFuelGauges(
 
 /**
  * A harness the sign names rather than leaving out: one that keeps no
- * readable limits ("not available", with the reason), or one with agents in
- * Town and no reading from any host yet ("no reading yet", with what
- * refreshes it).
+ * readable limits ("not available", with the reason), one whose login on a
+ * host must sign in again ("needs sign-in", with the reason), or one with
+ * agents in Town and no reading from any host yet ("no reading yet", with
+ * what refreshes it).
  */
 export type TownFuelNote = {
   harness: UsageLimit["harness"];
   name: string;
-  kind: "unavailable" | "no-reading";
-  /** Why it is not available, or what will bring a reading. */
+  kind: "unavailable" | "sign-in" | "no-reading";
+  /** Why it is not available, what to sign in to, or what brings a reading. */
   reason: string;
 };
 
+/** A note in one sentence, for labels and text views. */
+export function townFuelNoteText(note: TownFuelNote) {
+  return note.kind === "no-reading"
+    ? `${note.name} limits: no reading yet. ${note.reason}`
+    : note.kind === "sign-in"
+      ? `${note.name} limits: ${note.reason}`
+      : `${note.name} limits not available: ${note.reason}`;
+}
+
 /**
  * Harnesses with no gauge from any host. Unsupported ones show as "not
- * available" with the service's one-line reason; ones with agents in Town
+ * available" with the service's one-line reason; ones whose login must sign
+ * in again show as "needs sign-in" with the reason; ones with agents in Town
  * (`harnesses`, as Herdr names them) and only missing readings show as "no
  * reading yet". Neither is ever an empty or full gauge.
  */
@@ -292,6 +308,20 @@ export function townFuelNotes(
         name: townHarnessName(limit.harness),
         kind: "unavailable",
         reason: limit.reason ?? "no source",
+      });
+  // The service flags a login that must sign in again on a missing reading.
+  for (const limit of limits)
+    if (
+      limit.state === "missing" &&
+      limit.needs_sign_in &&
+      !gauged(limit.harness) &&
+      !notes.has(limit.harness)
+    )
+      notes.set(limit.harness, {
+        harness: limit.harness,
+        name: townHarnessName(limit.harness),
+        kind: "sign-in",
+        reason: usageLimitReason(limit)!,
       });
   for (const limit of limits)
     if (

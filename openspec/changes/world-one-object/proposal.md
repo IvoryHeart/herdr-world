@@ -18,7 +18,7 @@ This change is a design. It adds no product code.
 - A new `world-model` capability states the rule as a contract: the sources of record
   World reads, one World object derived on the service, views that only display it,
   and one write path back through World to the source of record.
-- [sources.md](sources.md) lists every source of record and the facts it owns.
+- [sources.md](/openspec/specs/world-model/sources.md) lists every source of record and the facts it owns.
 - [design.md](design.md) gives the target: where World is derived, how views receive
   it, the write path and what a view shows between a write and its observation,
   refusals, offline hosts, and history and undo. It also says how this fits the agent
