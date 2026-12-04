@@ -1,9 +1,10 @@
 {
-  "bytes": 16777216,
+  "bytes": 16785408,
   "files": 320,
   "history": [
     "2026-11-22: Seed at the owner-approved 16.5 MiB interim ceiling from #1220; retain the 212-file limit. Startup and help-picture limits stay separate.",
     "2026-11-22: Lower to 14.0 MiB after #1230 dropped unused Shiki/Pierre themes, Shiki's JavaScript regex engine and the oversized Herdr icon (measured 14,492,051 B, 208 files).",
-    "2026-11-29: Roamgate bf3879f sync (#1072) measured 15,703,073 B and 296 files with main; the owner approved 16 MiB and 320 files inside the sync PR."
+    "2026-11-29: Roamgate bf3879f sync (#1072) measured 15,703,073 B and 296 files with main; the owner approved 16 MiB and 320 files inside the sync PR.",
+    "2026-12-04: #1699 (busy-service recovery: heartbeat busy grace, busy note, Chat session re-check) measured +4,253 B, +0 files over its base (16,836,230 B, 317 files with #1678's current base); with #1678's planned Town startup shrink to 16,776,573 B the stack needs about 16,780,826 B, so raise to 16 MiB + 8 KiB. File limit unchanged."
   ]
 }
