@@ -32,6 +32,7 @@ Commands:
   ask          agents: ask the owner or list your questions in World
   result       agents: report a task result
   spawned-by   agents: record the pane that spawned this one
+  open         agents: show the owner a part of World, or print its link
   whoami       agents: show who World thinks is calling
   ls           agents: list hosts, rooms, desks and agents
   colleges     agents: list each host's harness skills and MCP servers
@@ -427,6 +428,20 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
     "flags": [
       "--json",
       "--connection",
+      "--chat",
+      "--terminal",
+      "--files",
+      "--all",
+      "--print",
+    ],
+    "name": "open",
+    "summary": "agents: show the owner a part of World, or print its link",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+      "--connection",
     ],
     "name": "whoami",
     "summary": "agents: show who World thinks is calling",
@@ -502,6 +517,7 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
   "whoami",
   "ls",
   "colleges",
+  "open",
   "usage",
   "history",
   "undo",
@@ -981,26 +997,55 @@ exports[`every command retains its full help bytes and help-topic route 17`] = `
   "eQpzeW5jLiBFZGl0IHRocm91Z2ggdGhlIENMSTsgbmV2ZXIgcmVpbXBvcnQgdG8gdXBkYXRlIGV4aXN0aW5nIFBvZHMuCgpUaGUg",
   "Q0xJIG5ldmVyIG1lcmdlcyBQUnMgb3IgZXhwb3NlcyBQUiBhY3Rpb25zLiBJdCBkb2VzIG5vdCBkaXJlY3RseSBkZWxldGUKSGVy",
   "ZHIgcGFuZXMsIHRhYnMgb3Igd29ya3NwYWNlczsgbW92aW5nIHRoZSBsYXN0IHBhbmUgY2FuIGNsb3NlIGFuIGVtcHR5IHRhYgpv",
-  "ciwgd2l0aCBleHBsaWNpdCBjb25zZW50LCBpdHMgcm9vbS4KCiMjIFJlYWNoaW5nIHRoZSBvd25lcgoKVXNlIGhlcmRyLXdvcmxk",
-  "IGFzayBmcm9tIHlvdXIgb3duIHBhbmU7IG5vIG90aGVyIGNoYW5uZWwuIEFzaywgdGhlbiBtb3ZlIG9uCm9yIC0td2FpdC4gRG8g",
-  "bm90IHByb21wdCB0aGUgb3duZXIncyBzZWF0LCBzZW5kIEhlcmRyIGN1c3RvbSBub3RpZmljYXRpb25zLAplZGl0IHNoYXJlZCBy",
-  "dW5ib29rcy9jb25maWd1cmF0aW9uLCBvciBzdWJzdGl0dXRlIGlzc3VlIGNvbW1lbnRzIGZvciBhc2tpbmcuCllvdXIgcXVlc3Rp",
-  "b24gd2FpdHMgYXQgcmVjZXB0aW9uIHdpdGggPywgZmlyc3QgaW4gVG93bidzIE5lZWRzIHlvdSBsaXN0LgpUaGUgb3duZXIgYW5z",
-  "d2VycyB0aGVyZSwgb3IgZGlzbWlzc2VzIGl0IHdpdGhvdXQgYW4gYW5zd2VyOyAtLXdhaXQgaGFuZHMKZWl0aGVyIGJhY2sgdG8g",
-  "eW91ciBwcm9jZXNzLiBBc2sgdGhyb3VnaCB0aGUgc2VydmljZSdzIG93biBwb3J0LCBuZXZlciBhCmRldiBwcm94eSwgb3IgV29y",
-  "bGQgY2Fubm90IHZlcmlmeSB5b3VyIHBhbmUuCldpdGhkcmF3IHlvdXIgb3duIG9wZW4gYXNrIG9uY2UgaXRzIGNhdXNlIGNsZWFy",
-  "cy4KCiMjIE91dHB1dCBhbmQgZXhpdCBjb2RlcwoKSlNPTiB3aGVuIHN0ZG91dCBpcyBub3QgYSB0ZXJtaW5hbCwgb3Igd2l0aCAt",
-  "LWpzb246CiAgeyJvayI6dHJ1ZSwiYWN0b3IiOnsuLi59LCJyZXN1bHQiOi4uLn0KICB7Im9rIjpmYWxzZSwiY29kZSI6InJlZnVz",
-  "ZWQiLCJlcnJvciI6Ii4uLiJ9CkV4aXQgMCBvaywgMSBmYWlsdXJlIG9yIHNlcnZpY2UgdW5hdmFpbGFibGUsIDIgdXNhZ2UsIDMg",
-  "cmVmdXNlZCwgNCBub3QKZm91bmQsIDUgLS13YWl0IHRpbWVkIG91dCwgNiBhc2sgcmVjb3JkZWQgYnV0IG5vIG9uZSB3YXMgYWxl",
-  "cnRlZC4KClRoZSBDTEkgdGFsa3Mgb25seSB0byBhIFdvcmxkIHNlcnZpY2Ugb24gdGhpcyBtYWNoaW5lIChsb29wYmFjayksIHdo",
-  "aWNoIGl0CmZpbmRzIGZyb20gaXRzIHNlcnZpY2Ugc2V0dGluZ3MsIHdpdGggYSBDTEkgdG9rZW4gZGVyaXZlZCBmcm9tIHRoZSBz",
-  "ZXJ2aWNlJ3MKc2lnbmluZyBzZWNyZXQ7IHRoYXQgdG9rZW4gY2Fubm90IGxvZyBhIGJyb3dzZXIgaW4uIEhFUkRSX1dPUkxEX1VS",
-  "TCAoYQpsb29wYmFjayBVUkwpIGFuZCBIRVJEUl9XT1JMRF9UT0tFTiByZWFjaCBhbm90aGVyIGxvY2FsIGluc3RhbmNlLgo=",
+  "ciwgd2l0aCBleHBsaWNpdCBjb25zZW50LCBpdHMgcm9vbS4KCiMjIFBvaW50IHRoZSBvd25lciBhdCBzb21ldGhpbmcKCmhlcmRy",
+  "LXdvcmxkIG9wZW4gPGtpbmQ+IDxpZD4gc2hvd3MgdGhlIG93bmVyIG9uZSBwYXJ0IG9mIFdvcmxkIGluIHRoZSBXb3JsZApwYWdl",
+  "IHRoZXkgdXNlZCBsYXN0ICgtLWFsbDogZXZlcnkgcGFnZSkgYW5kIHByaW50cyBhIGxpbmsgdGhhdCBkb2VzIHRoZQpzYW1lOyAt",
+  "LXByaW50IHByaW50cyBvbmx5IHRoZSBsaW5rLiBJdCBuZXZlciBjaGFuZ2VzIGFueXRoaW5nLiBLaW5kczogYWdlbnQKKC0tY2hh",
+  "dCwgLS10ZXJtaW5hbCBvciAtLWZpbGVzKSwgcm9vbSwgcXVlc3Rpb24sIGxpYnJhcnksIHZpZXcuIE5hbWUgdGhlCmVsZW1lbnQg",
+  "YXMgV29ybGQgZG9lcywgb3IgYnkgcGFuZTpJRCwgdGFiOklELCB3b3Jrc3BhY2U6SUQsIGFuIGFzayBJRCBvciBhCkxpYnJhcnkg",
+  "ZW50cnkgSUQ7IGFuIGFtYmlndW91cyBuYW1lIGlzIHJlZnVzZWQgd2l0aCBpdHMgbWF0Y2hlcy4KCiAgICBoZXJkci13b3JsZCBv",
+  "cGVuIGFnZW50IFJvd2FuIC0tY2hhdAogICAgaGVyZHItd29ybGQgb3BlbiBxdWVzdGlvbiBxLWV4YW1wbGUKICAgIGhlcmRyLXdv",
+  "cmxkIG9wZW4gbGlicmFyeSBtYWRlLWV4YW1wbGUgLS1wcmludAoKIyMgUmVhY2hpbmcgdGhlIG93bmVyCgpVc2UgaGVyZHItd29y",
+  "bGQgYXNrIGZyb20geW91ciBvd24gcGFuZTsgbm8gb3RoZXIgY2hhbm5lbC4gQXNrLCB0aGVuIG1vdmUgb24Kb3IgLS13YWl0LiBE",
+  "byBub3QgcHJvbXB0IHRoZSBvd25lcidzIHNlYXQsIHNlbmQgSGVyZHIgY3VzdG9tIG5vdGlmaWNhdGlvbnMsCmVkaXQgc2hhcmVk",
+  "IHJ1bmJvb2tzL2NvbmZpZ3VyYXRpb24sIG9yIHN1YnN0aXR1dGUgaXNzdWUgY29tbWVudHMgZm9yIGFza2luZy4KWW91ciBxdWVz",
+  "dGlvbiB3YWl0cyBhdCByZWNlcHRpb24gd2l0aCA/LCBmaXJzdCBpbiBUb3duJ3MgTmVlZHMgeW91IGxpc3QuClRoZSBvd25lciBh",
+  "bnN3ZXJzIHRoZXJlLCBvciBkaXNtaXNzZXMgaXQgd2l0aG91dCBhbiBhbnN3ZXI7IC0td2FpdCBoYW5kcwplaXRoZXIgYmFjayB0",
+  "byB5b3VyIHByb2Nlc3MuIEFzayB0aHJvdWdoIHRoZSBzZXJ2aWNlJ3Mgb3duIHBvcnQsIG5ldmVyIGEKZGV2IHByb3h5LCBvciBX",
+  "b3JsZCBjYW5ub3QgdmVyaWZ5IHlvdXIgcGFuZS4KV2l0aGRyYXcgeW91ciBvd24gb3BlbiBhc2sgb25jZSBpdHMgY2F1c2UgY2xl",
+  "YXJzLgoKIyMgT3V0cHV0IGFuZCBleGl0IGNvZGVzCgpKU09OIHdoZW4gc3Rkb3V0IGlzIG5vdCBhIHRlcm1pbmFsLCBvciB3aXRo",
+  "IC0tanNvbjoKICB7Im9rIjp0cnVlLCJhY3RvciI6ey4uLn0sInJlc3VsdCI6Li4ufQogIHsib2siOmZhbHNlLCJjb2RlIjoicmVm",
+  "dXNlZCIsImVycm9yIjoiLi4uIn0KRXhpdCAwIG9rLCAxIGZhaWx1cmUgb3Igc2VydmljZSB1bmF2YWlsYWJsZSwgMiB1c2FnZSwg",
+  "MyByZWZ1c2VkLCA0IG5vdApmb3VuZCwgNSAtLXdhaXQgdGltZWQgb3V0LCA2IGFzayByZWNvcmRlZCBidXQgbm8gb25lIHdhcyBh",
+  "bGVydGVkLgoKVGhlIENMSSB0YWxrcyBvbmx5IHRvIGEgV29ybGQgc2VydmljZSBvbiB0aGlzIG1hY2hpbmUgKGxvb3BiYWNrKSwg",
+  "d2hpY2ggaXQKZmluZHMgZnJvbSBpdHMgc2VydmljZSBzZXR0aW5ncywgd2l0aCBhIENMSSB0b2tlbiBkZXJpdmVkIGZyb20gdGhl",
+  "IHNlcnZpY2UncwpzaWduaW5nIHNlY3JldDsgdGhhdCB0b2tlbiBjYW5ub3QgbG9nIGEgYnJvd3NlciBpbi4gSEVSRFJfV09STERf",
+  "VVJMIChhCmxvb3BiYWNrIFVSTCkgYW5kIEhFUkRSX1dPUkxEX1RPS0VOIHJlYWNoIGFub3RoZXIgbG9jYWwgaW5zdGFuY2UuCg==",
 ]
 `;
 
 exports[`every command retains its full help bytes and help-topic route 18`] = `
+[
+  "VXNhZ2U6IGhlcmRyLXdvcmxkIG9wZW4gPGtpbmQ+IDxpZD4gWy0tY2hhdHwtLXRlcm1pbmFsfC0tZmlsZXNdIFstLWFsbF0gWy0t",
+  "cHJpbnRdCiAgWy0tY29ubmVjdGlvbiBJRF0gWy0tanNvbl0KClNob3cgdGhlIG93bmVyIG9uZSBwYXJ0IG9mIFdvcmxkOiBXb3Js",
+  "ZCByZXNvbHZlcyB0aGUgaWQsIHRoZW4gb3BlbnMgdGhlCmVsZW1lbnQgaW4gdGhlIFdvcmxkIGJyb3dzZXIgcGFnZSB0aGUgb3du",
+  "ZXIgdXNlZCBsYXN0ICgtLWFsbDogZXZlcnkgb3BlbgpwYWdlKSwgaW4gdGhhdCB2aWV3J3Mgb3duIGZvcm0sIHdoZXJlIGNob29z",
+  "aW5nIGl0IGluIHNlYXJjaCBsYW5kcy4gSXQgYWxzbwpwcmludHMgYSBsaW5rIHRoYXQgZG9lcyB0aGUgc2FtZTsgLS1wcmludCBw",
+  "cmludHMgb25seSB0aGUgbGluay4gb3BlbiBuZXZlcgpjaGFuZ2VzIGFueXRoaW5nLiBBIGNhbGxlciBXb3JsZCBjYW5ub3QgdmVy",
+  "aWZ5IGdldHMgdGhlIGxpbmsgb25seS4KCktpbmRzOgogIGFnZW50ICAgIGFuIGFnZW50IG9yIHRlcm1pbmFsOiBpdHMgd2luZG93",
+  "IG9uIENoYXQsIFRlcm1pbmFsIG9yIEZpbGVzCiAgICAgICAgICAgaWQ6IGl0cyBXb3JsZCBuYW1lLCBwYW5lOjxwYW5lIElEPiwg",
+  "dGFiOjx0YWIgSUQ+IG9yIGl0cyBhZ2VudCBJRAogIHJvb20gICAgIGEgcm9vbSAoSGVyZHIgd29ya3NwYWNlKTogaXRzIEluc3Bl",
+  "Y3RvcgogICAgICAgICAgIGlkOiBpdHMgbmFtZSBvciB3b3Jrc3BhY2U6PHdvcmtzcGFjZSBJRD4KICBxdWVzdGlvbiBhIHF1ZXN0",
+  "aW9uIGFuIGFnZW50IGFza2VkOiBOZWVkcyB5b3UgYXQgdGhhdCBxdWVzdGlvbgogICAgICAgICAgIGlkOiBpdHMgYXNrIElECiAg",
+  "bGlicmFyeSAgYSBMaWJyYXJ5IGVudHJ5OiBhIG1lbW9yeSBmaWxlIG9yIHNvbWV0aGluZyBhbiBhZ2VudCBtYWRlCiAgICAgICAg",
+  "ICAgaWQ6IGl0cyBtZW1vcnkgZW50cnkgSUQsIGFydGVmYWN0IElEIG9yIG1lbW9yeSBmaWxlIHBhdGgKICB2aWV3ICAgICBvbmUg",
+  "b2YgV29ybGQncyB2aWV3cwogICAgICAgICAgIGlkOiB0b3duLCBib2FyZCwgZGVzaywgY29kZSwgc3BhY2VzCgpOb3QgZm91bmQg",
+  "ZXhpdHMgNDsgYW4gYW1iaWd1b3VzIGlkIChpdHMgbWF0Y2hlcyBsaXN0ZWQpIG9yIGFuIG9mZmxpbmUgaG9zdApleGl0cyAzOyBh",
+  "IG1hbGZvcm1lZCBjb21tYW5kIGV4aXRzIDIu",
+]
+`;
+
+exports[`every command retains its full help bytes and help-topic route 19`] = `
 [
   "UHJpbnQgYSBzaGVsbCBjb21wbGV0aW9uIHNjcmlwdC4KClVzYWdlOgogIGhlcmRyLXdvcmxkIGNvbXBsZXRpb24gPGJhc2h8enNo",
   "fGZpc2g+CgpJbnN0YWxsIGl0IHdpdGggb25lIG9mOgogIGJhc2g6IGhlcmRyLXdvcmxkIGNvbXBsZXRpb24gYmFzaCA+IH4vLmxv",
@@ -1011,7 +1056,7 @@ exports[`every command retains its full help bytes and help-topic route 18`] = `
 ]
 `;
 
-exports[`every command retains its full help bytes and help-topic route 19`] = `
+exports[`every command retains its full help bytes and help-topic route 20`] = `
 [
   [
     "service",
@@ -1114,6 +1159,10 @@ exports[`every command retains its full help bytes and help-topic route 19`] = `
     16,
   ],
   [
+    "open",
+    17,
+  ],
+  [
     "whoami",
     16,
   ],
@@ -1135,7 +1184,7 @@ exports[`every command retains its full help bytes and help-topic route 19`] = `
   ],
   [
     "completion",
-    17,
+    18,
   ],
 ]
 `;
