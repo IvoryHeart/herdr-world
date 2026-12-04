@@ -17,8 +17,10 @@
 - `web/src/world/places/shipyard/shipyardInPlace.css`
 - `web/src/world/town/TownShipyardPier.tsx`
 - `web/src/world/town/townShipyardPierArt.ts`
-- `web/src/world/isles/islesShipyard.ts` (the World view's notice wall and
-  walked pier; `web/src/world/isles/islesShipyard.test.ts`)
+- `web/src/world/isles/islesShipyard.ts` (the World view's harbour: on a
+  desktop a look down over the piers, each pier's board beside its
+  lighthouse; on a phone a notice wall of boards; and the walked pier;
+  `web/src/world/isles/islesShipyard.test.ts`)
 - `web/src/world/town/TownWarehouse.tsx`
 - `web/src/world/shipyard/shipyardModel.test.ts`
 - `web/src/world/town/TownShipyard.dom.test.ts`
