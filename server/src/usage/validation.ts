@@ -1,6 +1,6 @@
 import type { HostUsage } from "./collector";
 import type { LimitObservation } from "./projection";
-import type { AccountLimitRead } from "./account";
+import { ACCOUNT_LIMIT_STATES, type AccountLimitRead } from "./account";
 import { USAGE_RUN_ROLES, type UsageRunRole } from "../../../shared/usage";
 import { USAGE_TOKEN_HARNESSES } from "../../../shared/usageHarnesses";
 import { validUsageSpans } from "../../../shared/usageSpans";
@@ -245,9 +245,7 @@ export function validateHostUsage(raw: any): HostUsage {
     if (
       (harness !== "claude" && harness !== "codex") ||
       accountHarnesses.has(harness) ||
-      !["read", "signed-out", "sign-in", "none", "failed"].includes(
-        account.state,
-      ) ||
+      !ACCOUNT_LIMIT_STATES.includes(account.state) ||
       (account.state === "read") !== (account.limit !== undefined) ||
       Object.keys(account).length !== (account.state === "read" ? 3 : 2)
     )

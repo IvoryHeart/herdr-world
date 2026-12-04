@@ -25,6 +25,24 @@ observation time.
 - **THEN** World SHALL NOT write the harness's login or settings files or
   refresh or rotate its token
 - **AND** the harness's limit SHALL say it needs a sign-in, never zero or full
+- **AND** every reading for that host and harness observed before that answer,
+  from any source, SHALL be stale with that reason until a newer observation
+  arrives
+
+#### Scenario: A failed refresh keeps old account numbers stale
+
+- **WHEN** an account read succeeded and a later account read for the same
+  host and harness fails (a refused rate, the network, or the host read)
+- **THEN** the kept account numbers SHALL be reported stale until a newer
+  observation from any source supersedes them
+
+#### Scenario: A login World does not read is not a sign-out
+
+- **WHEN** the harness keeps its login where World does not read it (Codex set
+  to its system keyring or to memory only)
+- **THEN** World SHALL NOT read that store or claim the harness is signed out
+- **AND** the limit SHALL carry a fixed reason, and be `unsupported` when no
+  other source has a reading
 
 #### Scenario: A bounded schedule
 

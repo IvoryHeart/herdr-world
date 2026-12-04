@@ -40,7 +40,7 @@ const USAGE_ACCOUNT_RETRY_MS = 15 * 60_000;
 /** Why a host has no current reading when its harness's login cannot be used. */
 const ACCOUNT_REASONS: Record<
   UsageAccountHarness,
-  Record<"signed-out" | "sign-in", string>
+  Partial<Record<"signed-out" | "sign-in" | "store", string>>
 > = {
   claude: {
     "signed-out":
@@ -53,12 +53,16 @@ const ACCOUNT_REASONS: Record<
       "Needs a sign-in: Codex is not signed in with ChatGPT on this host.",
     "sign-in":
       "Needs a sign-in: Codex's sign-in on this host was refused; sign in again, or start Codex once to renew it.",
+    store:
+      "Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.",
   },
 };
 type AccountEntry = {
   /** When this host last asked; the schedule survives reconnects. */
   asked: number;
+  /** The last answer, and when it was asked for (null before the first). */
   state: AccountLimitRead["state"] | null;
+  settled: number;
   /** The newest numbers read, for the generation that read them. */
   reading: { generation: number; limit: LimitObservation } | null;
 };
@@ -216,6 +220,7 @@ export class WorldUsageService {
       schedule.set(harness, {
         asked: now,
         state: entry?.state ?? null,
+        settled: entry?.settled ?? now,
         reading: entry?.reading ?? null,
       });
       return true;
@@ -284,12 +289,16 @@ export class WorldUsageService {
         const entry = schedule.get(harness)!;
         const answer = value.accounts?.find((a) => a.harness === harness);
         entry.state = answer?.state ?? "failed";
+        entry.settled = now;
         if (answer?.state === "read")
           entry.reading = { generation: lease.generation, limit: answer.limit };
         // A login that must sign in again no longer vouches for its numbers.
         if (answer?.state === "signed-out" || answer?.state === "sign-in")
           entry.reading = null;
       }
+      // Numbers kept from an earlier account reading whose latest refresh did
+      // not read are stale until a newer observation supersedes them.
+      const limitsStale = new Set<string>();
       for (const [harness, entry] of schedule) {
         // A connection of its own scope may have reconnected elsewhere.
         if (
@@ -299,15 +308,15 @@ export class WorldUsageService {
           continue;
         const reading = entry.reading.limit;
         const current = value.limits?.find((l) => l.harness === harness);
-        if (!current || current.at < reading.at)
-          value.limits = [
-            ...(value.limits ?? []).filter((l) => l.harness !== harness),
-            { harness, ...reading },
-          ];
+        if (current && current.at >= reading.at) continue;
+        value.limits = [
+          ...(value.limits ?? []).filter((l) => l.harness !== harness),
+          { harness, ...reading },
+        ];
+        if (entry.state !== "read") limitsStale.add(harness);
       }
       // A failed or partial read cannot establish a newer observation, so it
       // keeps the newer cached limits as stale rather than older numbers.
-      const limitsStale = new Set<string>();
       for (const harness of ["codex", "claude"]) {
         const cachedLimit = old?.value.limits?.find(
           (l) => l.harness === harness,
@@ -474,16 +483,29 @@ export class WorldUsageService {
       for (const harness of ["codex", "claude"] as const) {
         const limit = value.limits?.find((l) => l.harness === harness);
         // A login World cannot use explains a reading that is not current.
+        // A sign-in the login asked for outranks every observation made
+        // before it, whatever its source; a newer one shows the harness
+        // itself read its limits since.
         const login = this.#accounts
           .get(this.#accountScope(status.id))
-          ?.get(harness)?.state;
-        const reason =
-          login === "signed-out" || login === "sign-in"
-            ? ACCOUNT_REASONS[harness][login]
+          ?.get(harness);
+        const outcome =
+          login?.state === "signed-out" ||
+          login?.state === "sign-in" ||
+          login?.state === "store"
+            ? login.state
             : null;
+        const reason = outcome
+          ? (ACCOUNT_REASONS[harness][outcome] ?? null)
+          : null;
+        const signIn =
+          !!limit &&
+          (outcome === "signed-out" || outcome === "sign-in") &&
+          limit.at <= login!.settled;
         const state =
           limit &&
           (!fresh ||
+          signIn ||
           cached.limitsStale.has(harness) ||
           usageLimitExpired(limit.at, limit.windows, now, limit.reached ?? null)
             ? "stale"
@@ -505,7 +527,8 @@ export class WorldUsageService {
                 connection_id: status.id,
                 connection_generation: generation,
                 harness,
-                state: "missing",
+                // A login kept where World does not read it has no reader.
+                state: outcome === "store" ? "unsupported" : "missing",
                 source: null,
                 reason,
                 observed_at: null,

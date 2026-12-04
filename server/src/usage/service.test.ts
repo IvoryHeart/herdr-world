@@ -1206,3 +1206,173 @@ test("a login that must sign in again drops its account reading and says so", as
     await s.service.close();
   }
 });
+
+test("account numbers kept after a failed refresh read stale until a reading succeeds", async () => {
+  const s = setup();
+  let answer: "read" | "failed" | "throw" = "read";
+  s.read(async (_signal, accounts, readAt) => {
+    if (answer === "throw") throw new Error("host collector failed");
+    return structuredClone({
+      ...value(),
+      accounts: accounts.map((harness) =>
+        harness === "claude" && answer === "read"
+          ? {
+              harness,
+              state: "read" as const,
+              limit: {
+                at: readAt,
+                source: "claude-account" as const,
+                windows: accountWindows(20, readAt),
+              },
+            }
+          : { harness, state: harness === "claude" ? answer : "none" },
+      ) as RuntimeUsage["accounts"],
+    });
+  });
+  const claude = async () =>
+    (await s.service.get()).limits.find((l) => l.harness === "claude")!;
+  try {
+    expect(await claude()).toMatchObject({
+      state: "available",
+      source: "claude-account",
+      observed_at: at,
+    });
+    // The endpoint answers 429 or the network fails: same numbers, stale.
+    answer = "failed";
+    s.advance(5 * 60_000);
+    expect(await claude()).toMatchObject({
+      state: "stale",
+      source: "claude-account",
+      observed_at: at,
+      reason: null,
+    });
+    // Later reads that do not ask again keep it stale.
+    s.advance(31_000);
+    expect(await claude()).toMatchObject({ state: "stale", observed_at: at });
+    // A successful reading supersedes it.
+    answer = "read";
+    s.advance(15 * 60_000);
+    const renewed = await claude();
+    expect(renewed).toMatchObject({ state: "available" });
+    expect(renewed.observed_at).toBeGreaterThan(at);
+    // The whole host collector fails while it asks: stale again, and after.
+    answer = "throw";
+    s.advance(5 * 60_000);
+    expect(await claude()).toMatchObject({
+      state: "stale",
+      observed_at: renewed.observed_at,
+    });
+    s.advance(31_000);
+    expect(await claude()).toMatchObject({
+      state: "stale",
+      observed_at: renewed.observed_at,
+    });
+  } finally {
+    await s.service.close();
+  }
+});
+
+test("a login that must sign in again marks older readings from any source as needing a sign-in", async () => {
+  const s = setup();
+  let state: "read" | "sign-in" = "read";
+  let tapAt = at - 60_000;
+  s.read(async (_signal, accounts, readAt) =>
+    structuredClone({
+      ...value(),
+      limits: [
+        {
+          harness: "claude" as const,
+          at: tapAt,
+          source: "claude-status-line" as const,
+          windows: accountWindows(50, tapAt),
+        },
+      ],
+      accounts: accounts.map((harness) =>
+        harness === "claude" && state === "read"
+          ? {
+              harness,
+              state: "read" as const,
+              limit: {
+                at: readAt,
+                source: "claude-account" as const,
+                windows: accountWindows(20, readAt),
+              },
+            }
+          : { harness, state: harness === "claude" ? state : "none" },
+      ) as RuntimeUsage["accounts"],
+    }),
+  );
+  const claude = async () =>
+    (await s.service.get()).limits.find((l) => l.harness === "claude")!;
+  try {
+    expect(await claude()).toMatchObject({
+      state: "available",
+      source: "claude-account",
+    });
+    // The endpoint refuses the login; only an older tap reading is left.
+    state = "sign-in";
+    s.advance(5 * 60_000);
+    const refused = await claude();
+    expect(refused).toMatchObject({
+      state: "stale",
+      source: "claude-status-line",
+      observed_at: at - 60_000,
+    });
+    expect(refused.reason).toContain("Needs a sign-in");
+    // Claude Code draws its status line after the refusal: current again.
+    s.advance(60_000);
+    tapAt = at + 5 * 60_000 + 30_000;
+    expect(await claude()).toMatchObject({
+      state: "available",
+      source: "claude-status-line",
+      observed_at: tapAt,
+      reason: null,
+    });
+  } finally {
+    await s.service.close();
+  }
+});
+
+test("a Codex login kept where World does not read it is unsupported with its reason, not a sign-out", async () => {
+  const s = setup();
+  let logged = false;
+  s.read(async (_signal, accounts) =>
+    structuredClone({
+      ...value(),
+      limits: logged
+        ? [
+            {
+              harness: "codex" as const,
+              at,
+              source: "codex-session-log" as const,
+              windows: accountWindows(10, at),
+            },
+          ]
+        : [],
+      accounts: accounts.map((harness) => ({
+        harness,
+        state: harness === "codex" ? ("store" as const) : ("none" as const),
+      })),
+    }),
+  );
+  try {
+    const codex = (await s.service.get()).limits.find(
+      (l) => l.harness === "codex",
+    )!;
+    expect(codex).toMatchObject({ state: "unsupported", windows: [] });
+    expect(codex.reason).toContain("keyring");
+    expect(codex.reason).not.toContain("Needs a sign-in");
+    // Its session log still gives a current reading.
+    logged = true;
+    s.advance(31_000);
+    expect(
+      (await s.service.get()).limits.find((l) => l.harness === "codex"),
+    ).toMatchObject({
+      state: "available",
+      source: "codex-session-log",
+      reason: null,
+    });
+  } finally {
+    await s.service.close();
+  }
+});

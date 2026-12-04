@@ -6,7 +6,10 @@ import {
   type UsageLimitReached,
   type UsageLimitWindow,
 } from "../../../../shared/usage";
-import { usageLimitSourceName } from "../../../../shared/usageLimitText";
+import {
+  usageLimitNeedsSignIn,
+  usageLimitSourceName,
+} from "../../../../shared/usageLimitText";
 import {
   townUsageStore,
   useTownUsage,
@@ -195,7 +198,7 @@ export function townFuelGauge(
     observedAt: limit.observed_at,
     source: townLimitSourceName(limit.source),
     refresh: townFuelRefreshText(limit.harness),
-    signIn: stale ? limit.reason : null,
+    signIn: stale && usageLimitNeedsSignIn(limit.reason) ? limit.reason : null,
     windows,
     missing,
     lowest: windows.reduce((low, w) => (w.left < low.left ? w : low)),

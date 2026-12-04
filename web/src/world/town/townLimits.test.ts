@@ -575,6 +575,19 @@ test("a login that must sign in again reads needs sign-in, never a level", () =>
   expect(
     townFuelGauge({ ...old, state: "available", reason: null }, now)!.signIn,
   ).toBeNull();
+  // A login World does not read is no sign-in: a stale reading stays stale.
+  const KEYRING =
+    "Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.";
+  expect(townFuelGauge({ ...old, reason: KEYRING }, now)!.signIn).toBeNull();
+  // With no reading at all, it is not available, with that reason.
+  expect(
+    townFuelNotes(
+      [{ ...missing("alpha"), state: "unsupported", reason: KEYRING }],
+      [],
+    ),
+  ).toEqual([
+    { harness: "codex", name: "Codex", kind: "unavailable", reason: KEYRING },
+  ]);
 });
 
 test("a reading through the harness's own login names its account source", () => {

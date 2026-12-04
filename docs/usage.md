@@ -168,9 +168,11 @@ last numbers were kept. `missing` means a successful read found no observation
 on that host. No state is a measured zero or a full tank. For each harness the
 newest observation from any of its sources wins (for Claude: account read, tap
 reading or refusal); a refusal is stale once its reset passes. When a
-harness's login on that host must sign in again (see below) and there is no
-current reading, `reason` says so: "Needs a sign-in: …". Pi and Gemini do not
-appear.
+harness's login on that host must sign in again (see below), every reading
+observed before that answer, from any source, is `stale` and `reason` says so:
+"Needs a sign-in: …"; with no reading at all the state is `missing` with that
+reason. A reading observed after the answer (the harness itself read its
+limits since) is current again. Pi and Gemini do not appear.
 
 Limits come from the same collector, cache and SSH program as token usage and
 share their bounds. The collector reads the tap's file only if it is a small
@@ -191,7 +193,10 @@ SSH in the same bounded `bun`/`node` program) and returns only numbers.
   the observatory's Limits, `herdr-world usage`), at most once every 5 minutes
   per host and harness after a reading, and once every 15 minutes after a
   refused, missing or failed one. Connections known to reach the same host
-  share one schedule. Nothing runs in the background.
+  share one schedule. Nothing runs in the background. Numbers kept from an
+  earlier account reading whose latest refresh failed (a rate limit, the
+  network, or the whole host read) are `stale` until a newer observation
+  replaces them.
 - Credential: read from the harness's own file (a small regular file, never a
   link) or macOS keychain item into memory for that one request, sent only in
   its headers to that harness's own endpoint (redirects refused, 8-second
@@ -206,6 +211,12 @@ SSH in the same bounded `bun`/`node` program) and returns only numbers.
   dropped there; an unexpected answer is a failed read with no detail.
 - A harness not set up on a host, or a host runtime without `fetch`, simply
   has no account reading; the other sources still count.
+- Codex's credential store: World follows the top-level
+  `cli_auth_credentials_store` in Codex's `config.toml` (default `file`). With
+  `keyring` or `ephemeral`, or `auto` without an `auth.json` (Codex then keeps
+  its login in the system keyring), World does not read the login: the limit
+  says so with a fixed reason, never "Needs a sign-in", and its Codex session
+  logs still count. With no reading at all its state is `unsupported`.
 
 Separately from these host-level limits, each agent's own session can end
 with a usage-limit stop: Codex's `rate_limit_reached_type` or usage-limit

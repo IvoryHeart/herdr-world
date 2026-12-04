@@ -275,6 +275,69 @@ test("a missing, expired or refused login reads as a sign-in, never as a level",
   });
 });
 
+test("Codex's chosen credential store: keyring and memory logins are not read, never called a sign-out", async () => {
+  const never = () => {
+    throw new Error("no request expected");
+  };
+  const config = async (root: string, text: string) => {
+    await fs.writeFile(join(root, "config.toml"), text);
+    return root;
+  };
+  // Keyring or memory only: no auth.json, and World does not read the keyring.
+  for (const store of ["keyring", "ephemeral", "auto"])
+    expect(
+      await read(
+        "codex",
+        await config(
+          await folder(),
+          `model = "m"\ncli_auth_credentials_store = "${store}" # where\n`,
+        ),
+        ports(never).ports,
+      ),
+    ).toEqual({ harness: "codex", state: "store" });
+  // Keyring even with a leftover auth.json: Codex itself ignores that file.
+  const leftover = await config(
+    await login("auth.json", codexLogin()),
+    "cli_auth_credentials_store = 'keyring'\n",
+  );
+  const leftoverPorts = ports(never);
+  expect(await read("codex", leftover, leftoverPorts.ports)).toEqual({
+    harness: "codex",
+    state: "store",
+  });
+  expect(leftoverPorts.calls).toEqual([]);
+  // Auto keeps auth.json only when its keyring failed: then the file is read.
+  const fallback = await config(
+    await login("auth.json", codexLogin()),
+    'cli_auth_credentials_store = "auto"\n',
+  );
+  const fallbackPorts = ports(() => respond(200, codexBody));
+  expect((await read("codex", fallback, fallbackPorts.ports)).state).toBe(
+    "read",
+  );
+  expect(fallbackPorts.calls).toHaveLength(1);
+  // The file store (the default, explicit, or a key inside a table that is
+  // not top level) without auth.json is a sign-out.
+  for (const text of [
+    'cli_auth_credentials_store = "file"\n',
+    '[profiles.x]\ncli_auth_credentials_store = "keyring"\n',
+  ])
+    expect(
+      await read(
+        "codex",
+        await config(await folder(), text),
+        ports(never).ports,
+      ),
+    ).toEqual({ harness: "codex", state: "signed-out" });
+  // Both outcomes cross the wire as a state only.
+  expect(
+    validateHostUsage({
+      ...projection(),
+      accounts: [{ harness: "codex", state: "store" }],
+    }).accounts,
+  ).toEqual([{ harness: "codex", state: "store" }]);
+});
+
 test("unexpected answers, oversized bodies, network errors and odd files fail closed", async () => {
   const claude = await login(".credentials.json", claudeLogin());
   const codex = await login("auth.json", codexLogin());

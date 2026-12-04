@@ -113,7 +113,10 @@
     harness with agents on that host but no reading from it.
     A harness whose login on the host must sign in again reads **needs
     sign-in** with the reason ("Needs a sign-in: …"), never zero or full; a
-    stale reading adds it to the gauge's details (#1087).
+    stale reading adds it to the gauge's details (#1087). Only a "Needs a
+    sign-in" reason makes a gauge say so; Codex keeping its login in the
+    system keyring reads **not available** with its reason when there is no
+    reading.
     Claude gets its own gauge within about a minute of the first answer from an
     agent started from World's launcher: its status line passes Claude Code's 5 h and week windows to
     World, and the agent's status line looks as before. World shows Claude Code's

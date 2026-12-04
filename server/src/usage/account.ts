@@ -13,14 +13,32 @@ export type UsageAccountHarness = (typeof USAGE_ACCOUNT_HARNESSES)[number];
  *   harness must sign in again (World never refreshes a token);
  * - `none`: the harness is not set up here, or uses an API key without
  *   subscription limits, or this host's runtime cannot make the request;
+ * - `store`: the harness keeps its login where World does not read it (Codex
+ *   set to its system keyring or to memory only), so World cannot ask and
+ *   says so rather than claiming a sign-out;
  * - `failed`: anything else (network, rate limit, unexpected answer).
  */
 export type AccountLimitRead =
   | { harness: UsageAccountHarness; state: "read"; limit: LimitObservation }
   | {
       harness: UsageAccountHarness;
-      state: "signed-out" | "sign-in" | "none" | "failed";
+      state: AccountLimitOutcome;
     };
+type AccountLimitOutcome =
+  | "signed-out"
+  | "sign-in"
+  | "none"
+  | "store"
+  | "failed";
+/** Every outcome a host may report, as the wire validator accepts them. */
+export const ACCOUNT_LIMIT_STATES: readonly AccountLimitRead["state"][] = [
+  "read",
+  "signed-out",
+  "sign-in",
+  "none",
+  "store",
+  "failed",
+];
 
 /** @internal The response shape the account read needs; tests build it. */
 export type AccountResponse = {
@@ -74,7 +92,7 @@ export async function readAccountLimits(
   ports: AccountPorts,
   now: number,
 ): Promise<AccountLimitRead> {
-  const outcome = (state: "signed-out" | "sign-in" | "none" | "failed") => ({
+  const outcome = (state: AccountLimitOutcome) => ({
     harness,
     state,
   });
@@ -219,9 +237,33 @@ export async function readAccountLimits(
       }
       return answered(response, windows);
     }
+    // Codex's `cli_auth_credentials_store` (config.toml, top level; default
+    // `file`) says where its login lives. `keyring` and `ephemeral` never
+    // keep auth.json, and `auto` keeps it only when the keyring failed, so a
+    // missing file there is not a sign-out. World does not read the keyring.
+    const config = ports.join(root, "config.toml");
+    let store = "file";
+    if (await isFile(config))
+      for (const line of (await ports.fs.readFile(config, "utf8")).split(
+        "\n",
+      )) {
+        if (/^\s*\[/.test(line)) break;
+        const match =
+          /^\s*cli_auth_credentials_store\s*=\s*["']?([a-z]+)["']?\s*(?:#.*)?$/.exec(
+            line,
+          );
+        if (match) store = match[1]!;
+      }
+    if (store === "keyring" || store === "ephemeral") return outcome("store");
     const file = ports.join(root, "auth.json");
     if (!(await isFile(file)))
-      return outcome((await isDirectory(root)) ? "signed-out" : "none");
+      return outcome(
+        store === "auto"
+          ? "store"
+          : (await isDirectory(root))
+            ? "signed-out"
+            : "none",
+      );
     const tokens = parse(await ports.fs.readFile(file, "utf8"))?.tokens;
     let token: string | null =
       typeof tokens?.access_token === "string" && tokens.access_token.length

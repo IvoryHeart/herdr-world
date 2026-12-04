@@ -78,7 +78,9 @@ Navigation and usage guidance; contracts live in OpenSpec.
   under Bun and Node)
 - `server/src/usage/service.ts` (account schedule per host scope and harness:
   five minutes after a reading, fifteen after an answer without one; newest
-  source wins; "Needs a sign-in" reason on missing or stale limits)
+  source wins; account numbers after a failed refresh are stale; a sign-in
+  answer makes every older reading stale with "Needs a sign-in"; a Codex
+  keyring or memory login is `unsupported` with a fixed reason)
 - `shared/usageLimitText.ts` (source names and the CLI's limit line)
 - `web/src/world/usage/usageFixture.ts` (testing-only `?usageFixture=signin`:
   Claude needs a sign-in, Codex from its account read)
@@ -106,4 +108,7 @@ distinguished from a new reading. Window rollover protection remains in place.
 Account reads run only inside a usage read (fuel gauge, observatory, CLI), so
 an idle World never asks. A Claude login that has expired reads "needs a
 sign-in" without a request; World never refreshes it. On macOS without
-`CLAUDE_CONFIG_DIR`, Claude's login comes from its keychain item.
+`CLAUDE_CONFIG_DIR`, Claude's login comes from its keychain item. Codex's
+`cli_auth_credentials_store` decides whether `auth.json` is its login: World
+does not read Codex's keyring, so a keyring, memory-only or keyring-backed
+`auto` login reads "not available" with that reason, never "needs a sign-in".
