@@ -20,4 +20,4 @@ None.
 
 ## Impact
 
-Browser shell, shared read stores, Town rendering and browser CI. No source authority, write path, persisted state, visible UI, protocol or bundle-budget change. PR is stacked on crew/634 and preserves its view isolation.
+Browser shell, shared read stores, Town rendering and browser CI. No source authority, write path, persisted state, visible UI, protocol or bundle-budget change. The change preserves the view-isolation behavior from #1675, now on main.

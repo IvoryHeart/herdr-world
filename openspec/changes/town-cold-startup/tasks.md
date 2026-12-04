@@ -11,3 +11,8 @@
 - [x] Record five cold loads at normal and 4x CPU for main, stacked base and candidate using one recipe.
 - [x] Run focused gate/appearance/store regressions and native pixel/startup/parent isolation cases; verify quick/static constraints.
 - [x] Update capability notes and prepare the ready-PR handoff for independent review and CI.
+
+## 3. Asset headroom repair
+
+- [x] Replace the atlas with cached tile pixel copying; retain exact raster and reuse checks, and pass the unchanged asset budget.
+- [x] Repeat the five-load main/candidate recipe at normal and 4x CPU and record the final implementation's results.

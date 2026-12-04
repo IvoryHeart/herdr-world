@@ -15,6 +15,7 @@ test("fixed Town ground images match every painter pixel and are reused", async 
   const result = Promise.withResolvers<{
     mismatches: string[];
     reused: boolean;
+    tileDraws: { native: number; copied: number }[];
     error?: string;
     exported?: Record<string, string>;
   }>();
@@ -63,6 +64,9 @@ test("fixed Town ground images match every painter pixel and are reused", async 
     expect(report.error).toBeUndefined();
     expect(report.mismatches).toEqual([]);
     expect(report.reused).toBe(true);
+    expect(report.tileDraws).toHaveLength(3);
+    for (const draws of report.tileDraws)
+      expect(draws.copied).toBeLessThan(draws.native);
   } finally {
     server.stop(true);
     await stopChrome(browser);
