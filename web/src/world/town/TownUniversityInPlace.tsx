@@ -20,7 +20,7 @@ import {
   hireWarning,
   type WorldHostColleges,
 } from "../../../../shared/harnessColleges";
-import { lazyWithReload } from "../../lazyWithReload";
+import { importWithReload, lazyWithReload } from "../../lazyWithReload";
 import {
   takeProfileEditorInTown,
   townLookOf,
@@ -66,7 +66,6 @@ import { TOWN_COLLEGE_COLOURS } from "./townCollegeColours";
 import type { TownUniversityLot } from "./townUniversityLot";
 import { TownWorldObjectContext } from "./townWorldObject";
 import { useTownWalker } from "./useTownWalker";
-import "./townUniversity.css";
 
 /**
  * The University opened in place (openspec agent-university D1, D3, D4,
@@ -77,6 +76,43 @@ import "./townUniversity.css";
  * and hiring is `world.launch`; the open level, page, host choice and open
  * card are this browser's presentation.
  */
+
+/**
+ * The open University's look (townUniversity.css) loads just after Town's
+ * first frame, not with it: Town is World's first view, so its stylesheet
+ * counts against the startup CSS budget (scripts/check-web-assets.mjs). The
+ * University joins Town's places once its look has loaded, so a request
+ * from another view waits for it and nothing opens unstyled; a look that
+ * fails to load asks for a reload like any lazy part.
+ */
+let look: Promise<unknown> | null = null;
+let lookLoaded = false;
+function useTownUniversityLook() {
+  const [loaded, setLoaded] = useState(lookLoaded);
+  useEffect(() => {
+    if (loaded) return;
+    let live = true;
+    look ??= importWithReload(
+      "town-university-look",
+      () => import("./townUniversity.css"),
+      null,
+    ).then(
+      () => {
+        lookLoaded = true;
+      },
+      () => {
+        look = null;
+      },
+    );
+    void look.then(() => {
+      if (live && lookLoaded) setLoaded(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [loaded]);
+  return loaded;
+}
 
 // The cards load when the first opens, not with Town's first frame.
 const cards = () => import("./TownUniversityCards");
@@ -230,6 +266,7 @@ type Spot = { kind: "profile"; profile: AgentProfile } | { kind: "new" };
  * it, or null outside Town.
  */
 export function useTownUniversityInPlace(lot: TownUniversityLot) {
+  const styled = useTownUniversityLook();
   const controller = useContext(TownInPlaceContext);
   const world = useContext(TownWorldObjectContext);
   const subscribe = controller?.state.subscribe ?? noSubscribe;
@@ -862,7 +899,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
     missingKey,
     statesKey,
   ]);
-  return useTownInPlace(place);
+  return useTownInPlace(styled ? place : null);
 }
 
 const NO_PROFILES: readonly AgentProfile[] = [];
