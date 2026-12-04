@@ -262,6 +262,43 @@
   }
 }
 
+/* A hall (TownInPlacePlace.hall): the open place on screen over the dimmed
+   Town, 18 px in from its edges up to 1360 x 900, the whole screen on a
+   phone. The place brings everything inside it. */
+.town-in-place-hall {
+  position: absolute;
+  inset: 18px;
+  max-width: 1360px;
+  max-height: 900px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  pointer-events: auto;
+  animation: town-in-place-hall-rise 0.19s ease-out;
+}
+
+@keyframes town-in-place-hall-rise {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@media (max-width: 719px) {
+  .town-in-place-hall {
+    inset: 0;
+    max-width: none;
+    max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-in-place-hall {
+    animation: none;
+  }
+}
+
 /* ...and a bottom sheet with the place above it on a phone. */
 .town-in-place-sheet {
   position: absolute;

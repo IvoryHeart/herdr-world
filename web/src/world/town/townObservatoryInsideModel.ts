@@ -16,6 +16,7 @@ import {
   usageTokenText,
 } from "../../../../shared/usageDerived";
 import { usageReader } from "../../../../shared/usageHarnesses";
+import { usageLimitNeedsSignIn } from "../../../../shared/usageLimitText";
 import { usageHarnessOrder } from "../../../../shared/usageRunGroups";
 import {
   TOWN_IN_PLACE_DENSITY as D,
@@ -528,7 +529,7 @@ export function townLimitsHall<A>(
 /** A harness row's line on the Other harnesses board. */
 export function townOtherLine(h: TownLimitHarness<unknown>) {
   if (h.kind === "tokens")
-    return `${usageTokenText(h.week!.tokens.value)} tokens this week · no limits reader`;
+    return `${usageTokenText(h.week!.tokens.value)} tokens this week · ${usageLimitNeedsSignIn(h.why) ? "needs a sign-in" : "no limits reader"}`;
   if (h.kind === "time")
     return h.week?.time.value != null
       ? `${townHours(h.week.time.value)} at work · tokens not read`

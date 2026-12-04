@@ -122,6 +122,7 @@ export const TownLibrary = memo(function TownLibrary({
       type="button"
       className="town-library-sign"
       data-town-place="library"
+      data-help-opens="town.library"
       data-quiet={counts.status !== "ready" || undefined}
       data-hangs={at.hangs || undefined}
       style={{ left: at.x, top: at.y }}

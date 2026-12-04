@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { collectHarnessUsage } from "./collector";
 import { createUsageProjection } from "./projection";
 import { createRuntimeUsage } from "./host";
+import type { UsageAccountHarness } from "./account";
 
 const at = Date.parse("2026-11-01T12:00:00Z");
 const row = (session = "session-a", day = "2026-11-01") => ({
@@ -70,20 +71,26 @@ function setup(
     agents = [agent],
     calls = 0;
   let inventory: Record<string, unknown>[] | undefined;
-  let read: (signal: AbortSignal) => Promise<RuntimeUsage> = async () =>
-    structuredClone(data);
+  let read: (
+    signal: AbortSignal,
+    accounts: UsageAccountHarness[],
+    now: number,
+  ) => Promise<RuntimeUsage> = async () => structuredClone(data);
+  const asked: UsageAccountHarness[][] = [];
   const runtime = {
     ...herdrRuntimeFixture({
       call: async () => ({ agents: inventory ?? agents }),
     }),
     usage: async (
       _agents: unknown,
-      _now: number,
+      readAt: number,
       _isCurrent: () => boolean,
       signal: AbortSignal,
+      accounts: UsageAccountHarness[] = [],
     ) => {
       calls++;
-      return read(signal);
+      asked.push(accounts);
+      return read(signal, accounts, readAt);
     },
   };
   const options: ConstructorParameters<typeof WorldUsageService>[0] & {
@@ -150,6 +157,8 @@ function setup(
   return {
     service,
     calls: () => calls,
+    /** The harness logins each read asked, in order. */
+    asked: () => asked,
     idsIssued: () => serial,
     data: (v: RuntimeUsage) => {
       data = v;
@@ -1107,4 +1116,351 @@ test("a pane's context bar needs a fresh, unique current-session match", async (
   s.offline();
   expect((await s.service.get()).contexts).toEqual([]);
   await s.service.close();
+});
+
+const accountWindows = (used: number, readAt: number) => [
+  { window_minutes: 300, used_percent: used, resets_at: readAt + 3_600_000 },
+  {
+    window_minutes: 10080,
+    used_percent: used + 10,
+    resets_at: readAt + 86_400_000,
+  },
+];
+
+test("a harness's own login is asked at most every 5 minutes per host, 15 after a refusal, and only while usage is read", async () => {
+  // Two connections known to read the same host share one schedule.
+  const s = setup(["tui", "core"], 20_000, () => "same-host");
+  s.read(async (_signal, accounts, readAt) =>
+    structuredClone({
+      ...value(),
+      accounts: accounts.map((harness) =>
+        harness === "codex"
+          ? {
+              harness,
+              state: "read" as const,
+              limit: {
+                at: readAt,
+                source: "codex-account" as const,
+                windows: accountWindows(30, readAt),
+              },
+            }
+          : { harness, state: "sign-in" as const },
+      ),
+    }),
+  );
+  try {
+    const first = await s.service.get();
+    const asked = () => s.asked().flat();
+    expect(asked().sort()).toEqual(["claude", "codex"]);
+    // Both connections show the one reading; neither asked twice.
+    for (const id of ["tui", "core"]) {
+      expect(
+        first.limits.find(
+          (l) => l.connection_id === id && l.harness === "codex",
+        ),
+      ).toMatchObject({ state: "available", source: "codex-account" });
+      expect(
+        first.limits.find(
+          (l) => l.connection_id === id && l.harness === "claude",
+        ),
+      ).toMatchObject({
+        state: "missing",
+        windows: [],
+        reason: expect.stringContaining("Needs a sign-in"),
+      });
+    }
+    // Further reads within 5 minutes ask nothing and keep the reading.
+    for (let i = 0; i < 9; i++) {
+      s.advance(31_000);
+      const later = await s.service.get();
+      expect(later.limits[0]).toMatchObject({ source: "codex-account" });
+    }
+    expect(asked()).toHaveLength(2);
+    // Five minutes after the reading (past the host's 30 s read throttle),
+    // only Codex is asked again.
+    s.advance(5 * 60_000 - 9 * 31_000 + 10_000);
+    await s.service.get();
+    expect(asked().slice(2)).toEqual(["codex"]);
+    // Fifteen minutes after the refusal, Claude is asked again.
+    s.advance(10 * 60_000);
+    await s.service.get();
+    expect(asked().slice(3).sort()).toEqual(["claude", "codex"]);
+    // Without a usage read nothing is asked, however long it is.
+    const before = asked().length;
+    s.advance(60 * 60_000);
+    expect(asked()).toHaveLength(before);
+  } finally {
+    await s.service.close();
+  }
+});
+
+test("the newest limit reading wins between a harness's own login and its session log", async () => {
+  const s = setup();
+  let logAt = at - 60_000;
+  s.read(async (_signal, accounts, readAt) =>
+    structuredClone({
+      ...value(),
+      limits: [
+        {
+          harness: "codex" as const,
+          at: logAt,
+          source: "codex-session-log" as const,
+          windows: accountWindows(70, logAt),
+        },
+      ],
+      accounts: accounts.map((harness) =>
+        harness === "codex"
+          ? {
+              harness,
+              state: "read" as const,
+              limit: {
+                at: readAt,
+                source: "codex-account" as const,
+                windows: accountWindows(30, readAt),
+              },
+            }
+          : { harness, state: "none" as const },
+      ),
+    }),
+  );
+  try {
+    const first = (await s.service.get()).limits[0]!;
+    expect(first).toMatchObject({ source: "codex-account", observed_at: at });
+    expect(first.windows[0]!.used_percent).toBe(30);
+    // A session log written after the account read replaces it.
+    s.advance(60_000);
+    logAt = at + 30_000;
+    const newer = (await s.service.get()).limits[0]!;
+    expect(newer).toMatchObject({
+      source: "codex-session-log",
+      observed_at: at + 30_000,
+    });
+    expect(newer.windows[0]!.used_percent).toBe(70);
+    // Claude answered "none": no sign-in reason, just missing.
+    expect((await s.service.get()).limits[1]).toMatchObject({
+      harness: "claude",
+      state: "missing",
+      reason: null,
+    });
+  } finally {
+    await s.service.close();
+  }
+});
+
+test("a login that must sign in again drops its account reading and says so", async () => {
+  const s = setup();
+  let state: "read" | "signed-out" = "read";
+  s.read(async (_signal, accounts, readAt) =>
+    structuredClone({
+      ...value(),
+      accounts: accounts.map((harness) =>
+        state === "read"
+          ? {
+              harness,
+              state,
+              limit: {
+                at: readAt,
+                source:
+                  harness === "codex"
+                    ? ("codex-account" as const)
+                    : ("claude-account" as const),
+                windows: accountWindows(20, readAt),
+              },
+            }
+          : { harness, state },
+      ),
+    }),
+  );
+  try {
+    const first = await s.service.get();
+    expect(first.limits.map((l) => [l.harness, l.state, l.source])).toEqual([
+      ["codex", "available", "codex-account"],
+      ["claude", "available", "claude-account"],
+    ]);
+    state = "signed-out";
+    s.advance(5 * 60_000);
+    const signedOut = await s.service.get();
+    for (const limit of signedOut.limits) {
+      expect(limit).toMatchObject({ state: "missing", windows: [] });
+      expect(limit.reason).toContain("Needs a sign-in");
+    }
+    // A reconnect keeps the schedule: it does not ask again early.
+    s.replace();
+    s.advance(31_000);
+    const asked = s.asked().length;
+    await s.service.get();
+    expect(s.asked().slice(asked).flat()).toEqual([]);
+  } finally {
+    await s.service.close();
+  }
+});
+
+test("account numbers kept after a failed refresh read stale until a reading succeeds", async () => {
+  const s = setup();
+  let answer: "read" | "failed" | "throw" = "read";
+  s.read(async (_signal, accounts, readAt) => {
+    if (answer === "throw") throw new Error("host collector failed");
+    return structuredClone({
+      ...value(),
+      accounts: accounts.map((harness) =>
+        harness === "claude" && answer === "read"
+          ? {
+              harness,
+              state: "read" as const,
+              limit: {
+                at: readAt,
+                source: "claude-account" as const,
+                windows: accountWindows(20, readAt),
+              },
+            }
+          : { harness, state: harness === "claude" ? answer : "none" },
+      ) as RuntimeUsage["accounts"],
+    });
+  });
+  const claude = async () =>
+    (await s.service.get()).limits.find((l) => l.harness === "claude")!;
+  try {
+    expect(await claude()).toMatchObject({
+      state: "available",
+      source: "claude-account",
+      observed_at: at,
+    });
+    // The endpoint answers 429 or the network fails: same numbers, stale.
+    answer = "failed";
+    s.advance(5 * 60_000);
+    expect(await claude()).toMatchObject({
+      state: "stale",
+      source: "claude-account",
+      observed_at: at,
+      reason: null,
+    });
+    // Later reads that do not ask again keep it stale.
+    s.advance(31_000);
+    expect(await claude()).toMatchObject({ state: "stale", observed_at: at });
+    // A successful reading supersedes it.
+    answer = "read";
+    s.advance(15 * 60_000);
+    const renewed = await claude();
+    expect(renewed).toMatchObject({ state: "available" });
+    expect(renewed.observed_at).toBeGreaterThan(at);
+    // The whole host collector fails while it asks: stale again, and after.
+    answer = "throw";
+    s.advance(5 * 60_000);
+    expect(await claude()).toMatchObject({
+      state: "stale",
+      observed_at: renewed.observed_at,
+    });
+    s.advance(31_000);
+    expect(await claude()).toMatchObject({
+      state: "stale",
+      observed_at: renewed.observed_at,
+    });
+  } finally {
+    await s.service.close();
+  }
+});
+
+test("a login that must sign in again marks older readings from any source as needing a sign-in", async () => {
+  const s = setup();
+  let state: "read" | "sign-in" = "read";
+  let tapAt = at - 60_000;
+  s.read(async (_signal, accounts, readAt) =>
+    structuredClone({
+      ...value(),
+      limits: [
+        {
+          harness: "claude" as const,
+          at: tapAt,
+          source: "claude-status-line" as const,
+          windows: accountWindows(50, tapAt),
+        },
+      ],
+      accounts: accounts.map((harness) =>
+        harness === "claude" && state === "read"
+          ? {
+              harness,
+              state: "read" as const,
+              limit: {
+                at: readAt,
+                source: "claude-account" as const,
+                windows: accountWindows(20, readAt),
+              },
+            }
+          : { harness, state: harness === "claude" ? state : "none" },
+      ) as RuntimeUsage["accounts"],
+    }),
+  );
+  const claude = async () =>
+    (await s.service.get()).limits.find((l) => l.harness === "claude")!;
+  try {
+    expect(await claude()).toMatchObject({
+      state: "available",
+      source: "claude-account",
+    });
+    // The endpoint refuses the login; only an older tap reading is left.
+    state = "sign-in";
+    s.advance(5 * 60_000);
+    const refused = await claude();
+    expect(refused).toMatchObject({
+      state: "stale",
+      source: "claude-status-line",
+      observed_at: at - 60_000,
+    });
+    expect(refused.reason).toContain("Needs a sign-in");
+    // Claude Code draws its status line after the refusal: current again.
+    s.advance(60_000);
+    tapAt = at + 5 * 60_000 + 30_000;
+    expect(await claude()).toMatchObject({
+      state: "available",
+      source: "claude-status-line",
+      observed_at: tapAt,
+      reason: null,
+    });
+  } finally {
+    await s.service.close();
+  }
+});
+
+test("a Codex login kept where World does not read it is unsupported with its reason, not a sign-out", async () => {
+  const s = setup();
+  let logged = false;
+  s.read(async (_signal, accounts) =>
+    structuredClone({
+      ...value(),
+      limits: logged
+        ? [
+            {
+              harness: "codex" as const,
+              at,
+              source: "codex-session-log" as const,
+              windows: accountWindows(10, at),
+            },
+          ]
+        : [],
+      accounts: accounts.map((harness) => ({
+        harness,
+        state: harness === "codex" ? ("store" as const) : ("none" as const),
+      })),
+    }),
+  );
+  try {
+    const codex = (await s.service.get()).limits.find(
+      (l) => l.harness === "codex",
+    )!;
+    expect(codex).toMatchObject({ state: "unsupported", windows: [] });
+    expect(codex.reason).toContain("keyring");
+    expect(codex.reason).not.toContain("Needs a sign-in");
+    // Its session log still gives a current reading.
+    logged = true;
+    s.advance(31_000);
+    expect(
+      (await s.service.get()).limits.find((l) => l.harness === "codex"),
+    ).toMatchObject({
+      state: "available",
+      source: "codex-session-log",
+      reason: null,
+    });
+  } finally {
+    await s.service.close();
+  }
 });

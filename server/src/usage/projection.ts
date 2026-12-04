@@ -24,7 +24,12 @@ export type NumericUsageRow = {
 /** A harness's own subscription-limit report: numbers and times only. */
 export type LimitObservation = {
   at: number;
-  source: "codex-session-log" | "claude-status-line" | "claude-transcript";
+  source:
+    | "codex-session-log"
+    | "codex-account"
+    | "claude-status-line"
+    | "claude-transcript"
+    | "claude-account";
   windows: {
     window_minutes: number;
     used_percent: number;

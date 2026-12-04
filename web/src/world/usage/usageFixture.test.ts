@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { usageRunForPane, usageRunList } from "../../../../shared/usageDerived";
+import { townFuelGauges, townFuelNotes } from "../town/townLimits";
 import { type UsageFixturePane, usageFixture } from "./usageFixture";
 
 const NOW = Date.UTC(2026, 10, 18, 12);
@@ -49,4 +50,18 @@ test("with no agent panes the fixture keeps its synthetic panes", () => {
       paneId: "p-codex",
     }),
   ).toBeNull();
+});
+
+test("the sign-in switch shows Claude needing a sign-in and Codex from its account read", () => {
+  const limits = usageFixture(NOW, "signin", {
+    group_by: "run",
+    window: "7d",
+  }).limits;
+  const gauges = townFuelGauges(limits, NOW);
+  // Neither zero nor full: Claude has no gauge, only the sign-in note.
+  expect(gauges.map((gauge) => gauge.harness)).toEqual(["codex"]);
+  expect(gauges[0]?.source).toBe("Codex account");
+  expect(townFuelNotes(limits, gauges)).toEqual([
+    expect.objectContaining({ harness: "claude", kind: "sign-in" }),
+  ]);
 });
