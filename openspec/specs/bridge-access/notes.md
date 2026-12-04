@@ -46,6 +46,17 @@
   precompressed variants (`shared/precompressedAssets.ts`, written by
   `scripts/precompress-assets.ts` from `web/vite.config.ts`)
 - `server/src/index.ts`
+- `web/src/bridgeHeartbeat.ts`, `web/src/serviceBusy.ts`: the page's
+  heartbeat (one `bridge.ping` every 10 s). A ping unanswered for 6 s on an open
+  socket marks World busy: the top bar says "World is busy" and the page keeps
+  its socket, reads in flight and what it shows. Only a socket silent for 20 s,
+  or no longer open, is reconnected (close 4000 "bridge heartbeat timed out");
+  a resume after a freeze (`probeConnectionNow`) keeps the 6 s deadline. Each
+  page reconnects after 1.5 s plus its own share of 2 s, so after a service
+  restart the tabs' catch-up reads arrive spread out. A reconnect keeps the
+  World, Desk and Chat it shows until the new reads land.
+- `server/src/service/clients.ts`: each page socket's open and close log at
+  info with its client id, and the close with its code and reason.
 
 **Pitfalls:**
 
