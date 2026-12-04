@@ -47,6 +47,12 @@ Navigation and usage guidance; contracts live in OpenSpec.
   (`web/src/world/usage/usageOpener.ts`). The Usage lens is retired.
 - One read across views and the CLI: the usage case in
   `server/src/world/world-cross-view.test.ts`.
+- Frame budget: the observatory case in
+  `web/src/world/town/TownFrameBudget.browser.test.ts` (performance lane,
+  `bun run test:performance`) opens the observatory from its sign onto Limits
+  and grows This week over the Town scale page
+  (`web/src/world/testing/town-scale/TownScale.browser.tsx`) with
+  `?usageFixture=many`.
 - `server/src/usage/activity.ts`
 - `shared/usageHarnesses.ts`
 - `server/src/service/usage-analytics.ts`
