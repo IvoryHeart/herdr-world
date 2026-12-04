@@ -10,6 +10,12 @@ export const HEARTBEAT_TIMEOUT_MS = 6000;
  * everything on a service that is already behind (#1669).
  */
 export const HEARTBEAT_GRACE_MS = 2 * HEARTBEAT_INTERVAL_MS;
+/**
+ * When the service drops every page's socket at once (a restart), each page
+ * reconnects after 1.5 s plus its own share of 2 s, so the tabs' catch-up
+ * reads (World, Desk, Chat) reach the service spread out, not together.
+ */
+export const RECONNECT_DELAY_MS = 1500 + Math.floor(Math.random() * 2000);
 
 /** What the heartbeat needs from the bridge's current socket. */
 export type HeartbeatLink = {

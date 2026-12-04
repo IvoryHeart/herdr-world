@@ -31,6 +31,7 @@ import {
   BridgeHeartbeat,
   HEARTBEAT_GRACE_MS,
   HEARTBEAT_TIMEOUT_MS,
+  RECONNECT_DELAY_MS,
 } from "./bridgeHeartbeat";
 import { type CoreTerminalPush, parseCoreTerminalPush } from "./coreWatch";
 import { yieldWorldAdmissionTask } from "./world/worldObject";
@@ -231,7 +232,7 @@ export class Bridge {
 
   constructor(
     private readonly connectTimeoutMs = CONNECT_TIMEOUT_MS,
-    private readonly reconnectDelayMs = 1500,
+    private readonly reconnectDelayMs = RECONNECT_DELAY_MS,
     private readonly decodeSnapshot = decodeWorldSnapshot,
     heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
     heartbeatGraceMs = HEARTBEAT_GRACE_MS,
