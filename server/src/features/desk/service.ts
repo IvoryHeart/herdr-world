@@ -5,11 +5,18 @@ import { DeskWatches } from "../../world/desk-watches";
 import { readDeskWatch } from "../../world/desk-watch-read";
 
 export function createDesk(
-  kernel: Pick<FeatureKernel, "clients" | "scheduler" | "send" | "connections">,
+  kernel: Pick<
+    FeatureKernel,
+    "clients" | "scheduler" | "send" | "connections"
+  > & {
+    /** Desk's records changed; every browser has been told. */
+    changed?: () => void;
+  },
 ) {
   const service = createWorldDeskService((line) => {
     for (const socket of kernel.clients)
       kernel.send(socket, line, "world-desk");
+    kernel.changed?.();
   });
   const watches = new DeskWatches<ServerWebSocket<unknown>>({
     scheduler: kernel.scheduler,

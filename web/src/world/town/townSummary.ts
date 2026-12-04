@@ -1,3 +1,4 @@
+import { clock } from "../../clock";
 import type {
   HerdrOfficeProjection,
   OfficeAgent,
@@ -201,6 +202,44 @@ export type TownCall = {
   roomKey: string;
   roomLabel: string;
 };
+
+/**
+ * The call rail's entries, in World's reception order (town/townWaiting.ts):
+ * blocked agents oldest first, then finished, unreviewed ones, each since
+ * World says it began waiting or finished.
+ */
+export function townCalls(
+  roster: readonly OfficeRosterEntry[],
+  /** When this list is made: an agent World gave no time waits from now. */
+  now: number = clock.now(),
+): TownCall[] {
+  const blocked: TownCall[] = [];
+  const finished: TownCall[] = [];
+  for (const entry of roster) {
+    const { agent } = entry;
+    const kind =
+      agent.semanticStatus === "blocked" && !agent.stale
+        ? "blocked"
+        : agent.semanticStatus === "done" && agent.deskKey !== null
+          ? "done"
+          : null;
+    if (!kind) continue;
+    (kind === "blocked" ? blocked : finished).push({
+      agent,
+      kind,
+      since: agent.waitingSince ?? now,
+      hostKey: entry.hostKey,
+      hostLabel: entry.hostLabel,
+      roomKey: entry.roomKey,
+      roomLabel: entry.roomLabel,
+    });
+  }
+  const order = (call: TownCall) =>
+    call.agent.receptionOrder ?? Number.MAX_SAFE_INTEGER;
+  const byOrder = (a: TownCall, b: TownCall) =>
+    order(a) - order(b) || a.agent.key.localeCompare(b.agent.key);
+  return [...blocked.sort(byOrder), ...finished.sort(byOrder)];
+}
 
 /**
  * World's needs-you count as Town shows it (shared/needsYou.ts): every open

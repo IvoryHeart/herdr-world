@@ -8,6 +8,7 @@ import { publishNeedsYouForFixture } from "../useWorldNeedsYou";
 import { askClosed, type WorldAsk } from "../worldAsks";
 import { sha256 } from "../../../../shared/worldDigest";
 import type { WorldLeafObject } from "../worldObject";
+import type { WorldFinished } from "../worldFinished";
 import { parseWorldNeedsYou, type WorldNeedsYou } from "../worldNeedsYou";
 import { publishedNames } from "./publishedNames";
 
@@ -109,4 +110,21 @@ export function publishFixtureNeedsYou(
   const value = needsYouFor(connections, asks);
   publishNeedsYouForFixture(value);
   return value;
+}
+
+/**
+ * The finished, unreviewed agents as World published them
+ * (shared/worldFinished.ts), written out by a test in World's order.
+ */
+export function publishedFinished(
+  finished: readonly (WorldLeafObject | readonly [WorldLeafObject, number])[],
+): WorldFinished {
+  return {
+    entries: finished.map((entry) => {
+      const [leaf, at] = Array.isArray(entry)
+        ? (entry as readonly [WorldLeafObject, number])
+        : [entry as WorldLeafObject, undefined];
+      return { pane: paneOf(leaf), ...(at === undefined ? {} : { at }) };
+    }),
+  };
 }

@@ -17,9 +17,8 @@ import { publishedWorldObject as readWorldObject } from "../testing/publishedNam
 import type { TownRoomActions } from "./TownCanvas";
 import { TownBoard, TownPlaceSummaryCard } from "./TownBoard";
 import { TownDeskTitle } from "./TownDeskTitle";
-import { townCalls } from "./TownRail";
 import { TownRoomPlaque } from "./TownRoomPlaque";
-import { townPlaceSummary, townSummary } from "./townSummary";
+import { townCalls, townPlaceSummary, townSummary } from "./townSummary";
 import {
   TownUsageStore,
   townPlaceEconomy,
@@ -103,13 +102,7 @@ async function twoBuildings() {
     1,
     null,
   );
-  const calls = townCalls(
-    office.roster,
-    new Map(),
-    [],
-    (key) => office.roster.find(({ agent }) => agent.key === key),
-    500,
-  );
+  const calls = townCalls(office.roster, 500);
   // World's needs-you set: the studio's blocked agent (shared/needsYou.ts).
   const published = publishedNeedsYou({
     blocked: world.leaves.filter((leaf) => leaf.status === "blocked"),

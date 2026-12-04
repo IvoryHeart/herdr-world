@@ -219,6 +219,25 @@ count; no view SHALL decide who needs you or count it itself.
 - **WHEN** the host a question was asked from goes offline or returns with a new generation
 - **THEN** the question stays in the set, unplaced, and that host's blocked agents leave it until it answers
 
+### Requirement: One reception order and one finished set
+
+The service SHALL publish when each blocked agent started waiting and one set
+of finished, unreviewed agents, oldest finish first. Town and Board SHALL rank
+reception by this order and show this set, and the CLI SHALL mark these
+agents; no view SHALL keep its own waiting times or record of who finished.
+
+#### Scenario: Two browsers and a reload
+- **WHEN** two agents block one after the other and a third finishes its turn
+- **THEN** every browser, a reloaded one and the CLI show the same queue order and the same finished agent
+
+#### Scenario: Which agents are finished
+- **WHEN** an agent on a live host is reported done by its runtime, or is idle after a turn World saw end
+- **THEN** World publishes it finished until its current stop is marked reviewed or it works again
+
+#### Scenario: A finish is reviewed
+- **WHEN** Desk marks the finished agent's current stop reviewed
+- **THEN** World republishes and every view and the CLI show the agent quiet
+
 ### Requirement: One pin per tab and room
 
 Each tab and room SHALL have one pin, published by World. A herdr-core tab's pin

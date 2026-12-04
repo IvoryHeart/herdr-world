@@ -17,7 +17,7 @@ import { useOutOfFuelTrial } from "./town/townOutOfFuelTrial";
 import { useCreationProgress } from "../creationRequests";
 import { isMobileLayout } from "../layoutPreferences";
 import { useSystemBack } from "../systemBack";
-import { useTownFinished, withTownFinished } from "./town/townFinished";
+import { useTownWaiting, withTownWaiting } from "./town/townWaiting";
 import { DEVTOOLS, NO_TRACE } from "./devtools/flag";
 import { openTrace, rememberTrace, TRACE_TOGGLE_EVENT } from "./devtools/trace";
 import { TraceOverlay } from "./devtools/TraceOverlay";
@@ -56,12 +56,8 @@ import { TownChooser } from "./town/TownChooser";
 import { TownPeek, townStatusText } from "./town/TownPeek";
 import { useTownQuiet } from "./town/useTownQuiet";
 import { useTownSummoned } from "./town/useTownSummoned";
-import {
-  nextTownCall,
-  townCalls,
-  townLocation,
-  unseenTownCompletions,
-} from "./town/TownRail";
+import { nextTownCall, townLocation } from "./town/TownRail";
+import { townCalls } from "./town/townSummary";
 import { useNow } from "./handoffs";
 import type {
   WorldCanvasAnchor,
@@ -94,11 +90,7 @@ import type { WorldObject } from "./worldObject";
 import { WorldViewToolbar } from "./WorldViewToolbar";
 import { useTownSearch } from "./town/useTownSearch";
 import { officeRoomKeyForSelection } from "./officeRoomActions";
-import {
-  awaitsReviewNow,
-  reviewedAgentKeys,
-  useReviewedWork,
-} from "./useReviewedWork";
+import { awaitsReviewNow, useReviewedWork } from "./useReviewedWork";
 import { useShownReport } from "./shownReport";
 import {
   needsYouItems,
@@ -110,6 +102,12 @@ import { preferredOfficeConnectorAnchor } from "./worldConnectorGeometry";
 import { officeCreationInputsEqual } from "./officeCreationInputs";
 
 const TOWN_CHROME = { left: 0, right: 0 };
+
+/**
+ * World publishes only unreviewed finishes as done (#1694), so Town's
+ * renderer has no finished agent to dim as already seen.
+ */
+const NO_SEEN: ReadonlySet<string> = new Set();
 
 export default function TownView({
   world,
@@ -154,7 +152,8 @@ export default function TownView({
     roomFocus,
     focusRoom,
   } = useTownOffice(world, selectedId);
-  const townFinished = useTownFinished(observedOffice);
+  // World's reception order and finished agents (town/townWaiting.ts).
+  const waiting = useTownWaiting(world);
   // Terminal frames and unrelated store updates must not reconcile the scene.
   // These are exactly the inputs read by endpointCreationReason below.
   const creationProgress = useCreationProgress();
@@ -192,23 +191,8 @@ export default function TownView({
       );
   }, []);
 
-  // Town's reviewed agents: recomputed only when the roster, Town's finishes
-  // or the reviewed record change, and the same set while its keys are.
   const latestWorld = useRef(world);
   latestWorld.current = world;
-  const checkedKeys = useRef<ReadonlySet<string>>(new Set());
-  const reviewedLeaf = work.reviewed;
-  const completionSeenKeys = useMemo(
-    () =>
-      (checkedKeys.current = reviewedAgentKeys(
-        observedOffice.roster,
-        townFinished.finished,
-        (nodeId) => townLeaf(latestWorld.current, nodeId),
-        reviewedLeaf,
-        checkedKeys.current,
-      )),
-    [observedOffice, townFinished.finished, reviewedLeaf],
-  );
   // Each agent's quest and usage-limit stop, read from its own session.
   const deskReads = useAgentDeskReads(world.leaves);
   const usageStops = useCurrentUsageStops(
@@ -216,21 +200,10 @@ export default function TownView({
   );
   const office = useMemo(
     () =>
-      withTownOutOfFuel(
-        withTownFinished(
-          observedOffice,
-          townFinished.finished,
-          completionSeenKeys,
-        ),
-        usageStops,
-      ),
-    [observedOffice, townFinished.finished, completionSeenKeys, usageStops],
+      withTownOutOfFuel(withTownWaiting(observedOffice, waiting), usageStops),
+    [observedOffice, waiting, usageStops],
   );
   const selectedKey = officePresentationKey(office, selectedId);
-  const unseenCompletions = useMemo(
-    () => unseenTownCompletions(office.roster, completionSeenKeys),
-    [completionSeenKeys, office.roster],
-  );
   const selectedRoomKey = officeRoomKeyForSelection(world, selectedId);
   const conversationTargets = useMemo(
     () =>
@@ -308,7 +281,6 @@ export default function TownView({
 
   /* ---------- Town attention, peek, replies and toasts ---------- */
   const now = useNow(5_000);
-  const blockedSince = useRef(new Map<string, number>());
   // Built on first use: a dense town's roster is large, and these lookups are
   // only needed by taps, hovers and an open peek.
   const agentByKey = useMemo(
@@ -339,13 +311,7 @@ export default function TownView({
       townLeaf(world, agent.nodeId)?.lastActivityAt,
     [world],
   );
-  const calls = useMemo(
-    () =>
-      townCalls(office.roster, blockedSince.current, unseenCompletions, (key) =>
-        agentByKey.get(key),
-      ),
-    [office.roster, unseenCompletions, agentByKey],
-  );
+  const calls = useMemo(() => townCalls(office.roster), [office.roster]);
   const townSummary = useTownSummary({
     world,
     office,
@@ -427,14 +393,19 @@ export default function TownView({
   }, [trace]);
   const { toast, view: toastsView } = useTownToasts(trace);
 
-  // A finished agent announces itself once; the rail keeps it until inspected.
+  // A finished agent announces itself once; the rail keeps it until reviewed.
+  const finishedAgents = useMemo(
+    () =>
+      calls.filter((call) => call.kind === "done").map((call) => call.agent),
+    [calls],
+  );
   const announced = useRef<Set<string> | null>(null);
   useEffect(() => {
-    const done = new Set(unseenCompletions.map((agent) => agent.key));
+    const done = new Set(finishedAgents.map((agent) => agent.key));
     const previous = announced.current;
     announced.current = done;
     if (!previous) return;
-    const fresh = unseenCompletions.filter((agent) => !previous.has(agent.key));
+    const fresh = finishedAgents.filter((agent) => !previous.has(agent.key));
     for (const agent of fresh.slice(0, 2))
       toast(
         "ok",
@@ -442,9 +413,9 @@ export default function TownView({
       );
     if (fresh.length > 2)
       toast("ok", `${fresh.length - 2} more agents finished`);
-    // whereOfAgent reads the same roster as unseenCompletions.
+    // whereOfAgent reads the same roster as the calls.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unseenCompletions, toast]);
+  }, [finishedAgents, toast]);
 
   /** The desk whose panes are listed, for a desk with more panes than seats. */
   const [chooser, setChooser] = useState<string | null>(null);
@@ -856,7 +827,7 @@ export default function TownView({
               roomPins={roomPins}
               foldRevision={foldRevision}
               selectedKey={peek?.key ?? selectedKey}
-              completionSeenKeys={completionSeenKeys}
+              completionSeenKeys={NO_SEEN}
               summonedKeys={summonedKeys}
               askingKeys={askingKeys}
               receptionHeldKeys={reception.held}

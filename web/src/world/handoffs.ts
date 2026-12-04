@@ -8,6 +8,7 @@ import {
 } from "./worldObject";
 import { useDeskWatch } from "./useDeskWatch";
 import type { DeskReadNotice } from "../../../shared/deskAcquisition";
+import { deskReviewStop } from "../../../shared/deskState";
 
 /** Aggregate reads resolve the immutable owner of each observed leaf. */
 export type DeskClients =
@@ -185,7 +186,7 @@ export function handoffId(
   // the stop; later service stops or native activity must need a fresh mark.
   return JSON.stringify([
     receiptIdentity(leaf),
-    `stop:${JSON.stringify([stopId ?? stoppedAt ?? null, leaf.lastActivityAt ?? null])}`,
+    deskReviewStop(stopId ?? stoppedAt, leaf.lastActivityAt),
   ]);
 }
 

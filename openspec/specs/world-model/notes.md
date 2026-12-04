@@ -83,6 +83,16 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   replica's set), `web/src/world/worldAskTargets.ts` (`useAsksForWorld`,
   `useNeedsYouLeafIds` for Board's Next); fixtures state a published set with
   `web/src/world/testing/needsYouFixture.ts`
+- `shared/worldFinished.ts` (one finished, unreviewed set: done agents and idle
+  agents whose turn ended, from Desk's records and the service's own reads in
+  `server/src/world/world-finishes.ts`, minus reviewed stops; `world-commands.ts`
+  publishes it as `finished` and republishes on a Desk review mark through
+  `deskChanged`); browser side `web/src/world/worldFinished.ts` (parse),
+  `web/src/world/useWorldFinished.ts` (the replica's set) and
+  `web/src/world/town/townWaiting.ts` (Town's and Board's reception order and
+  finished agents over the office projection); `ls --json` marks
+  `finished: true`; fixtures state it with `publishedFinished` in
+  `web/src/world/testing/needsYouFixture.ts`
 - `shared/worldPins.ts` (one pin per tab and room, as card keys: World's own in
   Board `layout.desk_pins` for Herdr TUI tabs and every room, a core tab's from its
   shared `herdr.pinned` label; parsed and bounded), `server/src/service/world-pins.ts`

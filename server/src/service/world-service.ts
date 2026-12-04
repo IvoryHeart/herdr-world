@@ -86,6 +86,7 @@ import { listen } from "./listener";
 import type { WorldServiceDeps } from "./ports";
 import { createRpcDispatcher } from "./rpc-dispatch";
 import type { WorldStorage } from "./storage";
+import { WorldFinishes } from "../world/world-finishes";
 
 export type { WorldServiceDeps } from "./ports";
 
@@ -320,7 +321,11 @@ async function compose(
     clients,
     send: safeSend,
     connections: () => connectionManager,
+    // A review mark or stop can change who World publishes as finished.
+    changed: () => late.world?.deskChanged(),
   });
+  // The turn ends the service saw, on both runtimes (shared/worldFinished.ts).
+  const finishes = new WorldFinishes();
   const {
     observe: observeHost,
     retire: retireTerminalMarks,
@@ -443,6 +448,7 @@ async function compose(
       apartments().fresh((id, generation, panes, at, agents) => {
         if (connectionManager.has(id))
           observeHost(id, generation, panes, at, agents);
+        finishes.observe(id, generation, panes, at, agents);
         worldUsage?.activity.observeFresh(id, generation, panes, at, agents);
       })(...args),
     (...args) => {
@@ -474,6 +480,10 @@ async function compose(
     agents: agentRecords,
     pullRequests: watch.now.pullRequests,
     asks: () => worldCli.openAsks(),
+    finishes: {
+      records: () => desk.service.registry.list().records,
+      seen: finishes.finishedAt,
+    },
     settings,
     broadcast,
     now: () => clock.now(),

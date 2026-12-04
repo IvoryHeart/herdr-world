@@ -17,7 +17,6 @@ import type { WorldRuntimeConnection } from "../runtimeStore";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import type { TownRoomActions } from "./TownCanvas";
 import { TownBoard, TownPlaceSummaryCard } from "./TownBoard";
-import { townCalls } from "./TownRail";
 import { TownRoomPlaque } from "./TownRoomPlaque";
 import { townBubbleKind } from "./townBubbleKind";
 import { townModelFromProjection, townRoomCounts } from "./townModel";
@@ -26,7 +25,7 @@ import {
   nextUsageStopReset,
   withTownOutOfFuel,
 } from "./townOutOfFuel";
-import { townPlaceSummary, townSummary } from "./townSummary";
+import { townCalls, townPlaceSummary, townSummary } from "./townSummary";
 
 const NO_METRICS: OfficeObservability = {
   ...EMPTY_OFFICE_OBSERVABILITY,
@@ -111,13 +110,7 @@ test("an agent stopped on its usage limit is quiet, out of fuel and never waitin
     true,
   ]);
   // Nothing goes to reception or the call rail.
-  const calls = townCalls(
-    office.roster,
-    new Map(),
-    [],
-    (key) => office.roster.find(({ agent }) => agent.key === key),
-    500,
-  );
+  const calls = townCalls(office.roster, 500);
   expect(calls).toEqual([]);
 
   // The room plate and the Town summary count them apart.

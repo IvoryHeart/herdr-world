@@ -78,11 +78,11 @@ export type WorldNeedsYou = {
   by_connection: Record<string, { asks: number; blocked: number }>;
 };
 
-const isAgent = (pane: Row) =>
+export const isAgentPane = (pane: Row) =>
   typeof pane.agent === "string" && pane.agent.trim().length > 0;
 
 /** A host World reads now, at the generation it read. */
-function live(connection: NeedsYouConnection) {
+export function liveConnection(connection: NeedsYouConnection) {
   return (
     connection.state === "ready" &&
     connection.actionable &&
@@ -98,7 +98,9 @@ function sessionFingerprint(
   agents: readonly Row[],
   fingerprint: SessionFingerprint,
 ) {
-  const current = isAgent(pane) ? fingerprint(pane.agent_session) : undefined;
+  const current = isAgentPane(pane)
+    ? fingerprint(pane.agent_session)
+    : undefined;
   if (!current) return undefined;
   const metadata = agentListRecord(agents, pane as never);
   const observed = metadata?.agent_session;
@@ -145,7 +147,7 @@ export function needsYou(
 ): WorldNeedsYou {
   const reads = new Map(
     connections
-      .filter(live)
+      .filter(liveConnection)
       .map((connection) => [connection.connection_id, connection] as const),
   );
   const byConnection: WorldNeedsYou["by_connection"] = {};
@@ -173,7 +175,7 @@ export function needsYou(
   for (const connection of reads.values()) {
     const agents = connection.snapshot?.agents ?? [];
     for (const pane of connection.snapshot?.panes ?? []) {
-      if (!isAgent(pane) || pane.status !== "blocked") continue;
+      if (!isAgentPane(pane) || pane.status !== "blocked") continue;
       const at = agentActivityAt(pane, agentListRecord(agents, pane as never));
       blocked.push({
         kind: "blocked",
