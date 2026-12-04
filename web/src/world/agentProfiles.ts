@@ -1,13 +1,10 @@
+import { harnessName } from "../../../shared/harnessLabels";
 import { worldAct } from "../../../shared/worldActions";
 import { useEffect, useSyncExternalStore } from "react";
 import type { WorldCreated } from "../../../shared/worldCreated";
 import { bridge } from "../api";
 import { coreCatalog } from "./coreControl";
-import {
-  HARNESS_CHOICES,
-  type AgentLook,
-  type AgentProfile,
-} from "../../../shared/agentProfile";
+import type { AgentLook, AgentProfile } from "../../../shared/agentProfile";
 import {
   parseHarnessReadiness,
   type HarnessReadiness,
@@ -339,8 +336,8 @@ export function townLookOf(look: AgentLook): TownLook {
   };
 }
 
-export const harnessLabel = (kind: string) =>
-  HARNESS_CHOICES[kind]?.label ?? kind.charAt(0).toUpperCase() + kind.slice(1);
+/** A harness's one display name (shared/harnessLabels.ts), as every view shows it. */
+export const harnessLabel = harnessName;
 
 /** What the user needs to know before starting a harness on this host. */
 export function readinessNote(

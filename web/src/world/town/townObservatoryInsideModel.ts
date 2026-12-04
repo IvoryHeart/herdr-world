@@ -1,4 +1,4 @@
-import { harnessColour } from "../../../../shared/harnessLabels";
+import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
 import type {
   UsageAnalyticsIdentity,
   UsageHarnessTokens,
@@ -9,7 +9,6 @@ import type {
 } from "../../../../shared/usageAnalytics";
 import {
   usageEvenPercent,
-  usageHarnessName,
   usagePaceAt,
   usagePaceVerdict,
   usageResetText,
@@ -79,7 +78,7 @@ function townDomeCoveredWhy(harness: string, note: string | null) {
   if (note) return note;
   return usageReader(harness).limits
     ? "No reading seen on this host yet."
-    : `World has no limits reader for ${usageHarnessName(harness)}.`;
+    : `World has no limits reader for ${harnessName(harness)}.`;
 }
 
 function ring(
@@ -477,7 +476,7 @@ export function townLimitsHall<A>(
     const tokens = weekOf.get(harness)?.tokens.value ?? null;
     return {
       harness,
-      name: usageHarnessName(harness),
+      name: harnessName(harness),
       colour: harnessColour(harness),
       kind: read ? "limits" : tokens !== null ? "tokens" : "time",
       windows,
@@ -493,7 +492,7 @@ export function townLimitsHall<A>(
         : (gauge?.why ??
           (usageReader(harness).limits
             ? "No reading seen on this host yet."
-            : `World has no limits reader for ${usageHarnessName(harness)}.`)),
+            : `World has no limits reader for ${harnessName(harness)}.`)),
       signIn: !read && (gauge?.signIn ?? false),
       hosts: gauge?.hosts ?? [],
       agents: [...(atWork.get(harness) ?? [])],
@@ -624,7 +623,7 @@ export function townWeekSeries(
   const rest = read.slice(top.length);
   const series: TownWeekSeries[] = top.map((h) => ({
     key: h.harness,
-    name: usageHarnessName(h.harness),
+    name: harnessName(h.harness),
     colour: harnessColour(h.harness),
     value: measureOf(h, measure)!,
     share: share(h),

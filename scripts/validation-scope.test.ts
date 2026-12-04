@@ -925,3 +925,18 @@ describe("full-mode inventory", () => {
     );
   });
 });
+
+test("publication shape and cross-view cases always select the coverage guard", () => {
+  const guard = "server/src/world/world-cross-view-coverage.test.ts";
+  for (const input of [
+    "server/src/world/snapshot-types.ts",
+    "server/src/world/world-cross-view.test.ts",
+  ]) {
+    const synthetic: Graph = {
+      files: new Set([guard, input]),
+      gone: new Set(),
+      deps: new Map(),
+    };
+    expect(selectValidation(synthetic, [input]).unit).toContain(guard);
+  }
+});

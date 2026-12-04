@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Download, Eye, Info, ListTree } from "lucide-react";
 import type { ConnectionClient } from "../api";
 import type { Pane } from "../types";
-import { useStoreSelector } from "../store";
+import { useWorldRoomName } from "../world/runtimeHooks";
 import { AgentHistoryCard } from "./AgentHistoryCard";
 import { AgentHistoryFilters } from "./AgentHistoryFilters";
 import { AgentSessionPreviewDialog } from "./AgentSessionPreviewDialog";
@@ -33,12 +33,9 @@ export function ChatSessionTools({
   onOpen(entry: HistoryEntry): void;
   renderToolbar(tools: ReactNode): ReactNode;
 }) {
-  const workspaceLabel = useStoreSelector(
-    (state) =>
-      state.workspaces.find(
-        (workspace) => workspace.workspace_id === pane.workspace_id,
-      )?.label ?? pane.workspace_id,
-  );
+  // The room's name as World publishes it, as Town shows it.
+  const workspaceLabel =
+    useWorldRoomName(client.connectionId, pane.workspace_id) ?? "Workspace";
   const [panel, setPanel] = useState<"timeline" | "stats" | null>(null);
   const [filters, setFilters] = useState<HistoryFilters>(ALL_HISTORY_FILTERS);
   const [query, setQuery] = useState("");

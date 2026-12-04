@@ -24,6 +24,13 @@ import type {
 import type { TownModel } from "../town/townModel";
 import type { TownPlaceEconomy, TownUsagePlace } from "../places/usage";
 import type { TownQuestMark } from "../town/townQuestPennant";
+import {
+  TOWN_HARNESS_SWATCHES,
+  TOWN_HARNESSES as HARNESSES,
+  townHarnessName,
+  townHarnessOf,
+  type TownHarness,
+} from "../town/townLensHarness";
 
 /** The lenses, in the order ‹ › and `L` step through them. */
 export const TOWN_LENSES = [
@@ -379,32 +386,6 @@ function questMark(quest: TownQuestMark): TownLensMark {
 
 /* ---------- Harness ---------- */
 
-export type TownHarness = "claude" | "codex" | "pi" | "other" | "shell";
-const HARNESSES: readonly TownHarness[] = [
-  "claude",
-  "codex",
-  "pi",
-  "other",
-  "shell",
-];
-const HARNESS_NAMES: Record<TownHarness, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  pi: "Pi",
-  other: "Other agent",
-  shell: "Plain shell",
-};
-const HARNESS_SWATCHES: readonly TownLensSwatch[] = HARNESSES.map(
-  (harness) => ({ label: HARNESS_NAMES[harness], color: v(`h-${harness}`) }),
-);
-
-export function townHarnessOf(agent: Pick<OfficeAgent, "harness">) {
-  const name = agent.harness?.toLowerCase() ?? "";
-  return name === "claude" || name === "codex" || name === "pi"
-    ? name
-    : "other";
-}
-
 /** Counts in words, most first: "8 Claude · 3 Codex". */
 function tally<T extends string>(
   values: readonly T[],
@@ -690,29 +671,25 @@ export function lensView(
           const harness = townHarnessOf(agent);
           agentMarks.set(agent.key, {
             swatch: HARNESSES.indexOf(harness),
-            words: HARNESS_NAMES[harness],
+            words: townHarnessName(harness),
           });
         }
       // A room or desk can hold several harnesses: one harness gets its
       // colour; several get a stripe each, by share, never the majority's.
       const mixed = (harnesses: TownHarness[]): TownLensMark => {
-        const { ranked, words } = tally(
-          harnesses,
-          HARNESSES,
-          (h) => HARNESS_NAMES[h],
-        );
+        const { ranked, words } = tally(harnesses, HARNESSES, townHarnessName);
         if (ranked.length === 1)
           return {
             swatch: HARNESSES.indexOf(ranked[0]![0]),
             words,
-            short: HARNESS_NAMES[ranked[0]![0]],
+            short: townHarnessName(ranked[0]![0]),
           };
         return {
           swatch: null,
           words,
           short:
             ranked.length === 2
-              ? ranked.map(([h]) => HARNESS_NAMES[h]).join(" + ")
+              ? ranked.map(([h]) => townHarnessName(h)).join(" + ")
               : `${ranked.length} harnesses`,
           mix: ranked.map(([h, count]) => ({
             swatch: HARNESSES.indexOf(h),
@@ -725,7 +702,7 @@ export function lensView(
           if (desks.get(deskKey)?.panes)
             deskMarks.set(deskKey, {
               swatch: HARNESSES.indexOf("shell"),
-              words: HARNESS_NAMES.shell,
+              words: townHarnessName("shell"),
             });
           continue;
         }
@@ -743,7 +720,7 @@ export function lensView(
           });
       }
       return view(
-        HARNESS_SWATCHES,
+        TOWN_HARNESS_SWATCHES,
         "A room or desk with several harnesses is striped by each one's share.",
       );
     }

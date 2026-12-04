@@ -19,7 +19,7 @@ import {
   apartmentDay,
   apartmentResumeArgs,
 } from "./apartments";
-import { HARNESS_LABELS } from "./harnessLabels";
+import { harnessName } from "./harnessLabels";
 
 /** How many residents a list shows at most: the window's rows, a day's list. */
 export const APARTMENT_ROWS_SHOWN = 200;
@@ -36,10 +36,10 @@ export const APARTMENT_DIRECTORY_PAGES = 20;
 /** Harnesses' block order (D2): these first, then the others by name. */
 const FIRST = ["claude", "codex", "pi", "omp"];
 
-/** A block's name: the harness's product name, its ID, or Other. */
+/** A block's name: the harness's one display name (harnessLabels.ts), or Other. */
 export function apartmentBlockName(harness: string | null): string {
   if (harness === null) return "Other";
-  return HARNESS_LABELS[harness] ?? harness;
+  return harnessName(harness);
 }
 
 /**

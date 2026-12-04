@@ -10,7 +10,6 @@ import type { TownCenterAction } from "../spatial/center/CenterRing";
 import { townLensReadout, townLensTargets, withLensAction } from "./TownLenses";
 import {
   TOWN_LENSES,
-  townHarnessOf,
   townIdleSwatch,
   townIdleWords,
   townLensStep,
@@ -23,6 +22,7 @@ import {
   type TownLensFacts,
   type TownLensId,
 } from "../spatial/lens";
+import { townHarnessOf } from "./townLensHarness";
 import { townModelFromProjection } from "./townModel";
 import type { TownPlaceEconomy } from "../places/usage";
 import { townScaleLensFacts } from "./townScaleLens";

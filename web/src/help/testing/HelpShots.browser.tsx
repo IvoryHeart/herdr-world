@@ -222,6 +222,7 @@ const chatPane: Pane = {
   focused: true,
   agent: "claude",
   agent_status: "idle",
+  status: "idle",
   revision: 1,
 };
 

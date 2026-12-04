@@ -14,6 +14,7 @@ import { ChatComposer, chatComposerDraftKey } from "./chat/ChatComposer";
 import { copyTextWithFeedback } from "../copyText";
 import type { Pane } from "../types";
 import { useConnectionClient } from "../useConnectionClient";
+import { useWorldPaneStatus } from "../world/runtimeHooks";
 import { CORE_STOP_REASON, chatClient } from "../coreRecipient";
 import { useStoreSelector } from "../store/react";
 import { relayNames } from "./chat/chatSenders";
@@ -452,10 +453,11 @@ export function AgentChat({
     // Only a new question resets the receipt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prompt?.fingerprint]);
-  // The Now bar: Herdr's status (newer than the last read), the task in the
-  // terminal title, and time since this view saw the status change. A
-  // display clock ticks only while something is running; nothing is polled.
-  const liveStatus = pane.agent_status || conversation?.agent_status || "";
+  // The Now bar: World's published status (`unknown` on a stale host, as
+  // Town shows it), the task in the terminal title, and time since this
+  // view saw the status change. A display clock ticks only while something
+  // is running; nothing is polled.
+  const liveStatus = useWorldPaneStatus(connectionClient.connectionId, pane);
   const [statusSince, setStatusSince] = useState<number | null>(null);
   const seenStatus = useRef(liveStatus);
   useEffect(() => {
