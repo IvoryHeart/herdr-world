@@ -47,6 +47,7 @@ jobs:
                   HERDR_CI_SELECTION: ${{ inputs.selection }}
                   HERDR_WORLD_TEST_LABEL: shard-${{ matrix.shard }}-of-6
                   HERDR_CI_WORLD_RUNS: ${{ inputs.stability && '3' || '1' }}
+                  HERDR_BROWSER_EVIDENCE_DIR: .agents/delivery/browser-failures
               run: bun scripts/ci-world-tests.ts ${{ matrix.shard }}
             - name: Summarize retry evidence
               if: always()
@@ -61,6 +62,17 @@ jobs:
                   path: .agents/delivery/flaky/flaky.json
                   include-hidden-files: true
                   if-no-files-found: error
+                  retention-days: 7
+            - name: Retain browser failure evidence
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: browser-failures-world-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+                  path: |
+                      .agents/delivery/browser-failures/
+                      !.agents/delivery/browser-failures/.staging-*
+                  include-hidden-files: true
+                  if-no-files-found: ignore
                   retention-days: 7
             - name: Upload World test results and timings
               if: always()

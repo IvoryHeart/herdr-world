@@ -76,6 +76,8 @@ export async function retryTests(options: {
   command: string[];
   run: (command: string[]) => Promise<number>;
   healthy: () => boolean;
+  /** Keep a failed file's browser evidence before anything reruns it. */
+  keepEvidence?: (file: string, cases: string[]) => Promise<unknown>;
 }): Promise<number> {
   const namedFiles = options.command
     .filter((arg) =>
@@ -106,8 +108,13 @@ export async function retryTests(options: {
   save();
   if (!options.healthy()) return 1;
   if (code === 0) return 0;
-  if (code !== 1) return code;
   const failed = cases.filter((item) => item.status === "fail");
+  for (const file of new Set(failed.map((item) => item.file)))
+    await options.keepEvidence?.(
+      file,
+      failed.filter((item) => item.file === file).map((item) => item.name),
+    );
+  if (code !== 1) return code;
   if (!failed.length) return code;
   if (
     options.kind === "browser" &&

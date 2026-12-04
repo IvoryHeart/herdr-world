@@ -63,6 +63,8 @@ test("case teardown disposes its context once and waits for acknowledgement", as
     expect(requests).toContainEqual({
       args: ["chrome", "about:blank"],
       exclusive: true,
+      // Names the test file, so a failure keeps that file's evidence.
+      file: "scripts/testing/browser-session.test.ts",
     });
     expect(requests).toContainEqual({ watch: "case-a" });
     expect(requests).toContainEqual({ start: "case-a" });
@@ -134,6 +136,8 @@ test("tools use their explicit session and dispose once without changing the run
     expect(requests).toContainEqual({
       args: ["synthetic-chrome", "about:blank"],
       exclusive: true,
+      // Names the test file, so a failure keeps that file's evidence.
+      file: "scripts/testing/browser-session.test.ts",
     });
   } finally {
     closed.resolve();

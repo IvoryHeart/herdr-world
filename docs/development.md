@@ -198,6 +198,15 @@ eight contexts locally, bounded by available cores; the separate latency-trend
 workflow measures delays on a quiet runner. Pointer
 fixtures use native per-page touch emulation, retaining actual CSS media queries.
 
+Browser failures leave evidence in CI. With `HERDR_BROWSER_EVIDENCE_DIR` set (CI
+sets `.agents/delivery/browser-failures`), the shared test Chrome stages each
+case's console, a screenshot and the page's state as its context closes. A case
+that fails its first attempt keeps its file's entries before the retry; the rest
+are deleted. Entries and the folder are bounded (`EVIDENCE_LIMITS` in
+`scripts/testing/browser-evidence.ts`). Each browser job uploads the folder as a
+`browser-failures-…` artifact kept for seven days. Locally, set the variable to
+keep the same evidence.
+
 Run `bun run test:timings` for isolated sequential static, unit, World browser,
 web browser and verification measurements. It acquires the machine check slot
 before `/usr/bin/time`, so queue delay is reported separately from lane work.

@@ -356,6 +356,7 @@ jobs:
                   HERDR_TEST_EXCLUDE_WORLD_BROWSER: "0"
                   HERDR_TEST_MAX_CONCURRENCY: "2"
                   HERDR_CI_SELECTION: ${{ needs.validation-scope.outputs.selection }}
+                  HERDR_BROWSER_EVIDENCE_DIR: .agents/delivery/browser-failures
               run: bun scripts/run-browser-tests.ts --ci-web=${{ matrix.web }}/2
             - name: Upload web browser test results
               if: always() && matrix.web != 0 && needs.validation-scope.outputs.world == 'true' && toJSON(fromJSON(needs.validation-scope.outputs.selection).web) != '[]'
@@ -365,6 +366,17 @@ jobs:
                   path: .agents/delivery/web-browser-*.xml
                   include-hidden-files: true
                   if-no-files-found: warn
+                  retention-days: 7
+            - name: Retain browser failure evidence
+              if: always() && matrix.web != 0 && needs.validation-scope.outputs.world == 'true' && toJSON(fromJSON(needs.validation-scope.outputs.selection).web) != '[]'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: browser-failures-web-${{ matrix.web }}-attempt-${{ github.run_attempt }}
+                  path: |
+                      .agents/delivery/browser-failures/
+                      !.agents/delivery/browser-failures/.staging-*
+                  include-hidden-files: true
+                  if-no-files-found: ignore
                   retention-days: 7
 
             - name: Record independent lane results

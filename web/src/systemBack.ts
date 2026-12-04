@@ -145,11 +145,25 @@ let ownBackTimer: ReturnType<typeof clock.setTimeout> | undefined;
 // this long, so later routes and guards are not held back forever.
 const OWN_BACK_TIMEOUT_MS = 1_000;
 
+// Where our own Back was heading when we stopped waiting for it. A slow
+// traversal still lands after that: routes no longer wait for it, but the
+// current entry stays stale until it lands, so guards are not reconciled
+// from it (a second Back would traverse twice), and its popstate is ours,
+// not the user's Back closing a layer opened meanwhile.
+let lateOwnBack: { base: string; depth: number } | null = null;
+
 function goOwnBack(delta: number) {
+  const from: unknown = window.history.state;
+  const base = baseId(from);
+  const depth = guardDepth(from) + delta;
+  const target = base !== undefined && depth >= 0 ? { base, depth } : null;
   backPending = true;
+  lateOwnBack = null;
   clock.clearTimeout(ownBackTimer);
   ownBackTimer = clock.setTimeout(() => {
-    if (backPending) landOwnBack();
+    if (!backPending) return;
+    lateOwnBack = target;
+    landOwnBack();
   }, OWN_BACK_TIMEOUT_MS);
   window.history.go(delta);
 }
@@ -205,7 +219,7 @@ function scheduleReconcile() {
 
 function reconcile() {
   reconcileScheduled = false;
-  if (backPending || leaving) return;
+  if (backPending || lateOwnBack || leaving) return;
   const depth = guardDepth(window.history.state);
   if (layers.size > 0) forwardBase = undefined;
   if (layers.size > depth) {
@@ -239,6 +253,8 @@ if (typeof window !== "undefined") {
   });
   window.addEventListener("pageshow", () => {
     leaving = false;
+    // Back from another page: a late Back of ours no longer lands here.
+    lateOwnBack = null;
     closedOnScreen = true;
     scheduleReconcile();
   });
@@ -248,6 +264,18 @@ if (typeof window !== "undefined") {
     if (backPending) {
       // Pushed before other popstate listeners read the location.
       landOwnBack();
+      return;
+    }
+    // Only the first popstate after we stopped waiting can be our own Back.
+    const late = lateOwnBack;
+    lateOwnBack = null;
+    if (
+      late &&
+      baseId(event.state) === late.base &&
+      guardDepth(event.state) === late.depth
+    ) {
+      // Our own Back landed late: guards follow the layers open now.
+      reconcile();
       return;
     }
     // Direction within one guard run: a higher guard of the same pair means
@@ -329,6 +357,8 @@ export function pushRoute(state: Record<string, unknown>, url: URL) {
   if (isGuard(window.history.state))
     window.history.replaceState(state, "", url);
   else window.history.pushState(state, "", url);
+  // A late Back of our own can no longer land where it was heading.
+  lateOwnBack = null;
   previousState = window.history.state;
   // A route replaces any leftover guard the user had moved Forward onto.
   forwardBase = undefined;
