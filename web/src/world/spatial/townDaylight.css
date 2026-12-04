@@ -8,7 +8,8 @@
   justify-content: center;
 }
 
-:is(.town-zoom, .isles-sky) .town-zoom-daylight[aria-expanded="true"] {
+.town-zoom .town-zoom-daylight[aria-expanded="true"],
+.isles-sky .town-zoom-daylight[aria-expanded="true"] {
   background: var(--town-glass-fill-hover);
 }
 
@@ -46,7 +47,8 @@
   gap: 4px;
 }
 
-:is(.town-zoom, .isles-sky) .town-sky button {
+.town-zoom .town-sky button,
+.isles-sky .town-sky button {
   width: auto;
   height: auto;
   min-height: 44px;
@@ -60,13 +62,15 @@
   text-align: center;
 }
 
-:is(.town-zoom, .isles-sky) .town-sky button[aria-checked="true"] {
+.town-zoom .town-sky button[aria-checked="true"],
+.isles-sky .town-sky button[aria-checked="true"] {
   background: var(--town-glass-fill-hover);
   border-color: var(--town-glass-text);
 }
 
 /* Real weather spans the row, with what it is doing now. */
-:is(.town-zoom, .isles-sky) .town-sky .town-sky-option[data-value="real"] {
+.town-zoom .town-sky .town-sky-option[data-value="real"],
+.isles-sky .town-sky .town-sky-option[data-value="real"] {
   grid-column: 1 / -1;
   flex-direction: row;
   justify-content: flex-start;
@@ -85,7 +89,8 @@
   min-width: 0;
 }
 
-:is(.town-zoom, .isles-sky) .town-sky .town-sky-settings {
+.town-zoom .town-sky .town-sky-settings,
+.isles-sky .town-sky .town-sky-settings {
   flex-direction: row;
   justify-content: flex-start;
   gap: 8px;

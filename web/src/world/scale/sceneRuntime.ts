@@ -23,9 +23,9 @@ import {
 import type { Pane, Tab, Workspace } from "../../types";
 import {
   type WorldRuntimeConnection,
-  type WorldScenePublication,
   worldRuntimeStore,
 } from "../runtimeStore";
+import type { WorldScenePublication } from "../worldScene";
 import {
   publishSceneSnapshot,
   type SyntheticScene,
@@ -251,7 +251,7 @@ export class TownScaleRuntime {
 
   /**
    * What the scene publishes in World's place, read through World's replica
-   * (runtimeStore.ts `presentSceneFrom`): the preview's machines, groups,
+   * (worldScene.ts): the preview's machines, groups,
    * rooms' colours and who needs you. The same object until one changes.
    */
   publication(): WorldScenePublication {
@@ -688,4 +688,4 @@ export function townScaleRuntime(): TownScaleRuntime | null {
 }
 
 // The page's scene, if any, publishes through World's one replica.
-worldRuntimeStore.presentSceneFrom(townScaleRuntime);
+worldRuntimeStore.scene.from(townScaleRuntime);

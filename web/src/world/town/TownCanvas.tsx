@@ -878,7 +878,7 @@ export function TownCanvas({
         onKeyDown={keyboard}
       />
       <div
-        className="town-world"
+        className="town-world place-world"
         ref={worldRef}
         data-level="overview"
         data-lens={lens.view?.lens}

@@ -129,7 +129,7 @@ export function IslesInPlaceStage({
   const cardBox = card ? screenBox(stage, card.rect) : null;
   return (
     <div
-      className="isles-in-place"
+      className="isles-in-place place-world"
       data-place={place.key}
       data-level={open.level}
     >

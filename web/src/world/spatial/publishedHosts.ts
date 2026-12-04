@@ -100,7 +100,7 @@ export function readPublishedHosts(
 const NONE: readonly unknown[] = [];
 /**
  * World's records; while the preview scene shows, the replica publishes the
- * scene's machines instead (runtimeStore.ts `presentSceneFrom`), so a scene
+ * scene's machines instead (worldScene.ts), so a scene
  * screen never shows a real machine.
  */
 const publishedRecords = () => worldRuntimeStore.get().hosts ?? NONE;

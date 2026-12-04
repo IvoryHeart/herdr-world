@@ -61,7 +61,7 @@ test("a synthetic scene publishes its machines, groups, colours and Needs you th
   await runtime.refresh();
   const world = runtime.get();
   const scene = new TownScaleRuntime(() => 5_000, 1, "world-preview");
-  runtime.presentSceneFrom(() => scene);
+  runtime.scene.from(() => scene);
   const shown = runtime.get();
   // The scene's machines and grouping stand in for World's.
   expect(shown.hosts).toEqual(scene.hostRecords as Record<string, unknown>[]);
@@ -92,6 +92,6 @@ test("a synthetic scene publishes its machines, groups, colours and Needs you th
   expect(asks(runtime.get().needsYou)).toBe(asked - 1);
   stop();
   // An ordinary page shows World's own publication, unchanged.
-  runtime.presentSceneFrom(() => null);
+  runtime.scene.from(() => null);
   expect(runtime.get()).toBe(world);
 });

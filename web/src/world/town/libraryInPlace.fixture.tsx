@@ -50,7 +50,7 @@ export function LibraryInPlaceFixture({
   };
   return (
     <div
-      className="town-world"
+      className="town-world place-world"
       style={
         {
           position: "fixed",
