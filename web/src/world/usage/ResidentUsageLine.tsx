@@ -5,8 +5,8 @@ import {
   usageAgentFacts,
   usageAgentRows,
   usageSumRows,
-} from "./usageModel";
-import type { OpenUsage } from "./usageOpener";
+} from "../../../../shared/usageDerived";
+import { openUsage, usageAgentCard } from "./usageOpener";
 import type { UsageReadState } from "./usageStore";
 import "./agentUsageLine.css";
 
@@ -17,9 +17,8 @@ import "./agentUsageLine.css";
  * counted under; with none this week it says "usage unknown" and why
  * (residentUsageGap). Numbers other residents share (runs in one shell
  * terminal, residentUsageSharing) say so. While the read is not in it says
- * nothing. With `onOpen` (Town is shown) every resident
- * opens Usage's Breakdown on that agent, even one with no usage this week:
- * Breakdown then says nothing was measured for it.
+ * nothing. With `onOpen` every resident is a button to the observatory's
+ * This week by agent (#1591), its agent card open when it ran this week.
  */
 export function ResidentUsageLine({
   resident,
@@ -35,31 +34,38 @@ export function ResidentUsageLine({
   usage: UsageReadState;
   /** Other residents counted under one of its usage agent IDs. */
   shared?: number;
-  onOpen?: OpenUsage | null;
+  /** Called before the observatory opens, as Apartments closes itself. */
+  onOpen?: (() => void) | null;
 }) {
   const ids = resident.usage_agent_ids;
-  const metrics = useMemo(() => {
+  const read = useMemo(() => {
     if (usage.status !== "ready" || !ids?.length) return null;
     const rows = usageAgentRows(usage.data, ids);
-    return rows.length ? usageSumRows(rows) : null;
+    if (!rows.length) return null;
+    // Its constellation is the ID it spent the most tokens under.
+    const main = rows.reduce((a, b) =>
+      (b.total_tokens.value ?? 0) > (a.total_tokens.value ?? 0) ? b : a,
+    );
+    return { metrics: usageSumRows(rows), agent: main.dimension };
   }, [usage, ids]);
   if (usage.status !== "ready") return null;
-  const why = metrics ? null : residentUsageGap(resident);
-  const facts = usageAgentFacts(metrics, resident.harness, why, shared);
+  const why = read ? null : residentUsageGap(resident);
+  const facts = usageAgentFacts(
+    read?.metrics ?? null,
+    resident.harness,
+    why,
+    shared,
+  );
   return onOpen ? (
     <button
       type="button"
       className="agent-usage apartments-usage"
-      title="Open in Usage"
-      aria-label={`${facts}. Open ${resident.name} in Usage`}
-      onClick={() =>
-        onOpen("breakdown", {
-          ids: ids ?? [],
-          label: resident.name,
-          // Breakdown says itself when counted usage aged out of the week.
-          why: ids?.length ? null : why,
-        })
-      }
+      title="Open in the observatory"
+      aria-label={`${facts}. Open ${resident.name} in the observatory`}
+      onClick={() => {
+        onOpen();
+        openUsage(read?.agent ? usageAgentCard(read.agent) : null);
+      }}
     >
       <span className="agent-usage-facts">{facts}</span>
     </button>

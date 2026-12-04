@@ -356,6 +356,7 @@ export class WorldUsageService {
           checked_at: cached?.checked ?? now,
           last_success_at: cached?.success.get(source.harness) ?? null,
           refreshing: this.#pending.has(status.id),
+          ...(source.logs ? { logs: { ...source.logs } } : {}),
         });
       for (const harness of value.unsupported.slice(0, 16))
         sources.push({

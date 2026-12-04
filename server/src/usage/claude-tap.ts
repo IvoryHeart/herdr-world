@@ -24,6 +24,7 @@ export type ClaudeTapPorts = {
   cwd: string;
   /** The effective user ID, or null where the platform has none (Windows). */
   uid: number | null;
+  /** Receive time, captured before waiting for the file lock. */
   now: number;
   pid: number;
   /** Signal 0 probes existence only; injectable for deterministic recovery tests. */
@@ -154,50 +155,57 @@ export function claudeStatusLineTap(
         Atomics.wait(pause, 0, 0, 5);
       }
       // Still held after the wait: skip this reading rather than risk
-      // replacing a higher one; the next status line update records it.
+      // replacing a newer one; the next status line update records it.
       if (held) {
-        // Within a window (same resets_at) usage only rises until the reset:
-        // keep the highest reading, and a stored later window over an
-        // earlier one.
         let saved: Record<string, any> = {};
         try {
           saved = object(JSON.parse(fs.readFileSync(file, "utf8")));
         } catch {
           // No earlier reading, or a damaged one: this reading stands.
         }
-        for (const [i, w] of windows.entries()) {
-          const old = object(
-            (Array.isArray(saved.windows) && saved.version === 1
-              ? saved.windows
-              : []
-            ).find((o: any) => object(o).window_minutes === w.window_minutes),
-          );
-          if (
-            typeof old.used_percent === "number" &&
-            Number.isFinite(old.used_percent) &&
-            old.used_percent >= 0 &&
-            old.used_percent <= 100 &&
-            Number.isSafeInteger(old.resets_at) &&
-            w.resets_at !== null &&
-            (old.resets_at > w.resets_at ||
-              (old.resets_at === w.resets_at &&
-                old.used_percent > w.used_percent))
+        // Claude supplies no per-reading time. Compare receive times under the
+        // lock: an older tap may acquire last, but must not overwrite a newer
+        // reading or its freshness. Equal times follow lock order. Percentages
+        // can fall even within one window after a manual reset or credits.
+        if (
+          !(
+            saved.version === 1 &&
+            Number.isSafeInteger(saved.at) &&
+            saved.at > now
           )
-            windows[i] = {
-              window_minutes: w.window_minutes,
-              used_percent: old.used_percent,
-              resets_at: old.resets_at,
-            };
+        ) {
+          for (const [i, w] of windows.entries()) {
+            const old = object(
+              (Array.isArray(saved.windows) && saved.version === 1
+                ? saved.windows
+                : []
+              ).find((o: any) => object(o).window_minutes === w.window_minutes),
+            );
+            if (
+              typeof old.used_percent === "number" &&
+              Number.isFinite(old.used_percent) &&
+              old.used_percent >= 0 &&
+              old.used_percent <= 100 &&
+              Number.isSafeInteger(old.resets_at) &&
+              w.resets_at !== null &&
+              old.resets_at > w.resets_at
+            )
+              windows[i] = {
+                window_minutes: w.window_minutes,
+                used_percent: old.used_percent,
+                resets_at: old.resets_at,
+              };
+          }
+          fs.writeFileSync(
+            temporary,
+            JSON.stringify({ version: 1, at: now, windows }),
+            { mode: 0o600 },
+          );
+          // A live owner cannot be reclaimed between this check and rename.
+          // A confirmed-dead owner cannot resume publication.
+          if (mine()) fs.renameSync(temporary, file);
+          else fs.unlinkSync(temporary);
         }
-        fs.writeFileSync(
-          temporary,
-          JSON.stringify({ version: 1, at: now, windows }),
-          { mode: 0o600 },
-        );
-        // A live owner cannot be reclaimed between this check and rename.
-        // A confirmed-dead owner cannot resume publication.
-        if (mine()) fs.renameSync(temporary, file);
-        else fs.unlinkSync(temporary);
       }
     } catch {
       // A reading is optional; the user's status line is not.

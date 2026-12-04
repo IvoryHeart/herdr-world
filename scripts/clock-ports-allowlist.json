@@ -1623,13 +1623,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/world/usage/UsageLens.tsx": {
-      "counts": {
-        "Date.now": 2,
-        "setInterval": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "web/src/world/usage/usageStore.ts": {
       "counts": {
         "setInterval": 1

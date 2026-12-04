@@ -5206,6 +5206,124 @@ test("reads never write: a spawn is recorded by World's observation and by the l
   expect(replica.get().relations).toHaveLength(2);
 });
 
+test("one usage read: the observatory's limit boards, This week and the CLI's usage say the same paces, harnesses, days and runs", async () => {
+  const { usageFixture } = await import(
+    "../../../web/src/world/usage/usageFixture"
+  );
+  const {
+    townLimitsHall,
+    townWeekDays,
+    townWeekPlaque,
+    townWeekRows,
+    townWeekSeries,
+  } = await import("../../../web/src/world/town/townObservatoryInsideModel");
+  const { usageHarnessName, usageRunList } = await import(
+    "../../../shared/usageDerived"
+  );
+  // The service's derived read, as the browser replica and the CLI get it.
+  const now = Date.UTC(2026, 10, 18, 12);
+  const data = usageFixture(now, "many", { group_by: "run", window: "7d" });
+  const out: string[] = [];
+  const context = {
+    version: "0.0.0-test",
+    runtime: { env: {} },
+    log: (line: string) => out.push(line),
+    error: (line: string) => out.push(line),
+  } as unknown as CliContext;
+  await runWorldCommand(
+    "usage",
+    ["--window", "7d", "--group-by", "run"],
+    context,
+    async () => ({ ok: true, result: data }),
+    true,
+  );
+  const printed = out.join("\n");
+  const lines = printed.split("\n");
+  // Each limit board's windows carry the CLI's pace for that harness.
+  const hall = townLimitsHall(data, new Map(), now);
+  const boards = [
+    ...hall.full,
+    ...(hall.other ?? []).filter((h) => h.kind === "limits"),
+  ];
+  expect(boards.length).toBeGreaterThan(1);
+  for (const board of boards)
+    for (const w of board.windows) {
+      if (!w.pace) continue;
+      const minutes = w.label === "5 h" ? 300 : 10080;
+      expect(printed).toMatch(
+        new RegExp(
+          `Pace ${usageHarnessName(board.harness)} ${minutes} min on [^:]+: [^\\n]*, ${w.pace.verdict}: `,
+        ),
+      );
+    }
+  // Every harness shown in the hall without a limits reading is a harness
+  // line of the CLI: tokens not read stay not read.
+  for (const h of (hall.other ?? []).filter((h) => h.kind !== "limits")) {
+    const line = lines.find((l) =>
+      l.startsWith(`Harness ${usageHarnessName(h.harness)} this window: `),
+    )!;
+    expect(line).toBeDefined();
+    if (h.kind === "time") expect(line).toContain("tokens not read");
+  }
+  expect(printed).toContain(
+    `Not used this window: ${hall.unused.map(usageHarnessName).join(", ") || "none"}`,
+  );
+  // This week's split: each harness's tokens and share are the CLI's.
+  const week = data.runs!.week;
+  const { series } = townWeekSeries(week, "tokens");
+  for (const s of series.filter((s) => s.key !== "other")) {
+    const h = week.harnesses.find((h) => h.harness === s.key)!;
+    expect(s.value).toBe(h.tokens.value!);
+    expect(
+      lines.some(
+        (l) =>
+          l.startsWith(
+            `Harness ${usageHarnessName(s.key)} this window: tokens ${s.value}`,
+          ) && l.includes(`share ${Math.round(s.share! * 100)}%`),
+      ),
+    ).toBe(true);
+  }
+  // Each day's bar is the CLI's day total, in tokens and in time at work.
+  for (const measure of ["tokens", "time"] as const) {
+    const days = townWeekDays(
+      week,
+      measure,
+      townWeekSeries(week, measure).series,
+      now,
+    );
+    const heading =
+      measure === "tokens"
+        ? "Tokens per day (UTC day, by the day each run began):"
+        : "Time at work per day (UTC day, ms):";
+    const at = lines.indexOf(heading);
+    expect(at).toBeGreaterThan(-1);
+    for (const [i, day] of days.entries())
+      expect(lines[at + 1 + i]).toStartWith(
+        `  ${day.day}: ${day.total.value ?? "unknown"}`,
+      );
+  }
+  // What used the most by work: each row is the CLI's work line.
+  const rows = townWeekRows(data, "work", "tokens", series, {
+    agent: () => null,
+    room: () => null,
+  });
+  for (const item of data.runs!.by_item) {
+    const row = rows.find((r) => r.key === `work:${item.item.key}`)!;
+    expect(row.runs).toBe(item.runs);
+    expect(printed).toContain(
+      `Work ${item.item.label}: ${item.runs} runs, tokens ${item.tokens ?? "unknown"}`,
+    );
+  }
+  expect(new Set(rows.flatMap((r) => r.runKeys))).toEqual(
+    new Set(usageRunList(data.rows).map((r) => r.key)),
+  );
+  // The plaque and the CLI print the same runs and tokens.
+  expect(townWeekPlaque(data).line).toContain("harnesses used");
+  expect(printed).toContain(
+    `Runs this window: ${data.runs!.count}, tokens ${data.runs!.total_tokens.value ?? "unknown"}`,
+  );
+});
+
 // The warehouse (town-warehouse-inside task 2.3): World sorts each open pull
 // request into one bay and reads its author once; the warehouse's yard, its
 // sign, its loading floor and the Shipyard's count read that bay in every

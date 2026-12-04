@@ -8,6 +8,8 @@ import {
   townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlacePath,
+  townInPlaceScrollDrag,
+  townInPlaceScrollThumb,
   townInPlaceUpper,
   TownInPlaceMotion,
   TownInPlaceState,
@@ -84,6 +86,21 @@ test("the second level grows upward by the place's rise; the frame grows with it
   // A place without a second level never grows.
   expect(townInPlaceUpper(shape({ rise: 0 }))).toBeNull();
   expect(townInPlaceFrame(shape({ rise: 0 }), 2)).toEqual(box);
+  // A second level wider than its building reaches over both sides, and the
+  // frame takes it in.
+  const wide = shape({ spread: 2 * T });
+  expect(townInPlaceUpper(wide)).toEqual({
+    x0: box.x0 - 2 * T,
+    y0: box.y0 - 6 * T,
+    x1: box.x1 + 2 * T,
+    y1: box.y0,
+  });
+  expect(townInPlaceFrame(wide, 2)).toEqual({
+    x0: box.x0 - 2 * T,
+    y0: box.y0 - 6 * T,
+    x1: box.x1 + 2 * T,
+    y1: box.y1,
+  });
 });
 
 test("a place with a focus frames that part of its whole growth at the second level", () => {
@@ -342,4 +359,22 @@ test("a place that opens in place wins over its window, and hears where it was o
     "window",
   ]);
   expect(places.open("post")).toBe(false);
+});
+
+test("a place's scroll bar: no thumb when the content fits, a thumb its share of the track, a drag that moves the content in step and stops at the ends", () => {
+  expect(townInPlaceScrollThumb(0, 100, 100)).toBeNull();
+  expect(townInPlaceScrollThumb(0, 0, 400)).toBeNull();
+  expect(townInPlaceScrollThumb(0, 100, 400)).toEqual({ start: 0, size: 0.25 });
+  expect(townInPlaceScrollThumb(300, 100, 400)).toEqual({
+    start: 0.75,
+    size: 0.25,
+  });
+  // A long list keeps a thumb large enough to grab.
+  expect(townInPlaceScrollThumb(0, 100, 10_000)!.size).toBe(0.12);
+  // Dragging the thumb the track's free length scrolls the whole range.
+  expect(townInPlaceScrollDrag(0, 75, 100, 100, 400)).toBe(300);
+  expect(townInPlaceScrollDrag(0, 25, 100, 100, 400)).toBe(100);
+  expect(townInPlaceScrollDrag(100, 500, 100, 100, 400)).toBe(300);
+  expect(townInPlaceScrollDrag(100, -500, 100, 100, 400)).toBe(0);
+  expect(townInPlaceScrollDrag(40, 10, 100, 100, 100)).toBe(40);
 });

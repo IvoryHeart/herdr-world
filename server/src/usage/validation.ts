@@ -30,9 +30,34 @@ export function validateHostUsage(raw: any): HostUsage {
     )
       throw new Error("Invalid usage source");
     seenSources.add(s.harness);
+    const logs = s.logs;
+    if (
+      logs !== undefined &&
+      (!logs ||
+        typeof logs !== "object" ||
+        !count(logs.read) ||
+        !count(logs.skipped) ||
+        logs.read + logs.skipped > 1e6 ||
+        typeof logs.listed !== "boolean" ||
+        !(
+          logs.since === null ||
+          (Number.isFinite(logs.since) && logs.since > 0)
+        ))
+    )
+      throw new Error("Invalid usage source");
     return {
       harness: s.harness as string,
       state: s.state as HostUsage["sources"][number]["state"],
+      ...(logs
+        ? {
+            logs: {
+              read: logs.read as number,
+              skipped: logs.skipped as number,
+              since: logs.since as number | null,
+              listed: logs.listed as boolean,
+            },
+          }
+        : {}),
     };
   });
   const rows = raw.rows.map((r: any) => {

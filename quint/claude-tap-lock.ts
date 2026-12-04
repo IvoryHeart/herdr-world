@@ -20,6 +20,7 @@ export function replayTapLockSchedule(
   boundary: TapBoundary = "commit",
   stopped = false,
   tap = claudeStatusLineTap,
+  reset = false,
 ) {
   const home = fs.mkdtempSync(path.join(tmpdir(), "world-tap-lock-model-"));
   const file = path.join(
@@ -53,11 +54,15 @@ export function replayTapLockSchedule(
   const used = () =>
     JSON.parse(fs.readFileSync(file, "utf8")).windows[0].used_percent as number;
   const commits: number[] = [];
+  const times: number[] = [];
   const logged = {
     ...fs,
     renameSync(from: fs.PathLike, to: fs.PathLike) {
       fs.renameSync(from, to);
-      if (String(to) === file) commits.push(used());
+      if (String(to) === file) {
+        commits.push(used());
+        times.push(JSON.parse(fs.readFileSync(file, "utf8")).at - ports.now);
+      }
     },
   };
   ports.fs = logged;
@@ -70,12 +75,13 @@ export function replayTapLockSchedule(
       // Aged locks do not prove death. The separate dead probe is explicit.
       if (fs.existsSync(lock)) fs.utimesSync(lock, new Date(0), new Date(0));
       dead = stopped;
-      tap(input(23), { ...ports, pid: 2 });
+      tap(input(reset ? 11 : 23), { ...ports, now: ports.now + 2, pid: 2 });
       // A confirmed-dead process cannot resume. Abort at the injected boundary.
       if (stopped) throw new Error("simulated process exit");
     };
-    tap(input(22), {
+    tap(input(reset ? 100 : 22), {
       ...ports,
+      now: ports.now + 1,
       fs: {
         ...logged,
         renameSync(from, to) {
@@ -96,8 +102,8 @@ export function replayTapLockSchedule(
     });
     assert(interleaved, `tap schedule did not cross ${boundary}`);
     // The optional reading retries on the next status line update.
-    tap(input(23), { ...ports, pid: 2 });
-    return { commits };
+    tap(input(reset ? 11 : 23), { ...ports, now: ports.now + 3, pid: 2 });
+    return { commits, times };
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

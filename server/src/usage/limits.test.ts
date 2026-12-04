@@ -1,11 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
+import * as syncFs from "node:fs";
+import * as path from "node:path";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectHarnessUsage } from "./collector";
 import { createUsageProjection } from "./projection";
 import { usageDigest, usageHostProgram, validateHostUsage } from "./host";
 import { usageLimitExpired } from "../../../shared/usage";
+import { claudeStatusLineTap } from "./claude-tap";
 
 /** Synthetic Codex subscription-limit records; no real account data. */
 const now = Date.now() + 1000;
@@ -348,6 +351,54 @@ async function tapReading(home: string, value: unknown) {
   );
 }
 
+test("the shared host collector observes a real tap's same-window reset", async () => {
+  const home = await fs.mkdtemp(join(tmpdir(), "usage-tap-reset-"));
+  roots.push(home);
+  for (const [index, used] of [100, 11].entries()) {
+    const at = now - 2000 + index * 1000;
+    claudeStatusLineTap(
+      JSON.stringify({
+        rate_limits: {
+          five_hour: { used_percentage: used, resets_at: resets },
+          seven_day: { used_percentage: used, resets_at: resets + 86_400 },
+        },
+      }),
+      {
+        fs: syncFs,
+        path,
+        home,
+        env: {},
+        cwd: home,
+        uid: null,
+        now: at,
+        pid: 1,
+      },
+    );
+    const result = await collectHarnessUsage({ now }, createUsageProjection, {
+      fs,
+      home,
+      env: {},
+      join,
+      hash: usageDigest,
+    });
+    expect(validateHostUsage(result).limits).toEqual([
+      {
+        harness: "claude",
+        at,
+        source: "claude-status-line",
+        windows: [
+          { window_minutes: 300, used_percent: used, resets_at: resets * 1000 },
+          {
+            window_minutes: 10080,
+            used_percent: used,
+            resets_at: (resets + 86_400) * 1000,
+          },
+        ],
+      },
+    ]);
+  }
+});
+
 test("the host collector takes the newest of the status line tap and a refusal, also over SSH", async () => {
   const home = await fs.mkdtemp(join(tmpdir(), "usage-claude-limits-"));
   roots.push(home);
@@ -428,6 +479,8 @@ test("the host collector takes the newest of the status line tap and a refusal, 
     expect(read.sources).toContainEqual({
       harness: "claude",
       state: "partial",
+      // No transcript in the window: nothing read, nothing left unread.
+      logs: { read: 0, skipped: 0, since: null, listed: true },
     });
   }
   // A symlinked reading is not followed.
@@ -443,11 +496,11 @@ test("the host collector takes the newest of the status line tap and a refusal, 
   expect(linked.sources).toContainEqual({
     harness: "claude",
     state: "partial",
+    logs: { read: 0, skipped: 0, since: null, listed: true },
   });
   // No reading at all is not a failure.
   await fs.rm(join(home, ".cache", "herdr-world", "claude-status-line.json"));
-  expect((await collect()).sources).not.toContainEqual({
-    harness: "claude",
-    state: "partial",
-  });
+  expect(
+    (await collect()).sources.find((s) => s.harness === "claude")?.state,
+  ).not.toBe("partial");
 });

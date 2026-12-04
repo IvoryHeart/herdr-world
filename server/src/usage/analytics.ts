@@ -1,15 +1,21 @@
 import type { WorldUsageSnapshot } from "../../../shared/usage";
 import {
   USAGE_ANALYTICS_GROUPS,
+  USAGE_RUN_GROUPINGS,
+  type UsageAnalyticsGroup,
   type UsageAnalyticsIdentity,
   type UsageAnalyticsMetrics,
   type UsageAnalyticsQuery,
-  type UsageAnalyticsRow,
-  type UsageAnalyticsRun,
+  type UsageAnalyticsReadRow,
+  type UsageAnalyticsRunRead,
   type UsageMetric,
   type UsageProject,
+  type UsageRunGrouping,
   type WorldUsageAnalytics,
+  type WorldUsageAnalyticsRead,
 } from "../../../shared/usageAnalytics";
+import { usageDerive } from "../../../shared/usageDerived";
+import { usageClipRows } from "../../../shared/usageRunGroups";
 import type { WorldSourcesSnapshot } from "../../../shared/worldSources";
 import type { WorldSnapshotResult } from "../world/snapshot";
 import {
@@ -405,101 +411,101 @@ export class WorldUsageAnalyticsService {
         (query.project_id === undefined || i.project_id === query.project_id),
     );
     const group = query.group_by ?? "day";
-    const groups = new Map<
-      string,
-      {
-        dimension: string | null;
-        identity: UsageAnalyticsIdentity | null;
-        facts: Fact[];
+    // One grouping of the selected facts, as `group_by` reads give it.
+    const grouped = (by: UsageAnalyticsGroup) => {
+      const groups = new Map<
+        string,
+        {
+          dimension: string | null;
+          identity: UsageAnalyticsIdentity | null;
+          facts: Fact[];
+        }
+      >();
+      for (const fact of selected) {
+        const i = fact.identity;
+        const dimension =
+          by === "run"
+            ? (fact.usage?.run_id ??
+              (fact.activity && i.agent_id
+                ? (this.options.activity.runOf(i.agent_id) ??
+                  `world:${i.agent_id}`)
+                : null))
+            : by === "day"
+              ? fact.day
+              : by === "agent"
+                ? i.agent_id
+                : by === "project"
+                  ? i.project_id
+                  : i.workspace_id
+                    ? JSON.stringify([
+                        i.connection_id,
+                        i.connection_generation,
+                        i.workspace_id,
+                      ])
+                    : null;
+        const key = dimension ?? "unattributed";
+        const bucket = groups.get(key) ?? {
+          dimension,
+          identity:
+            by === "agent"
+              ? { ...i, workspace_id: null, project_id: null }
+              : by === "run" && dimension
+                ? i
+                : by === "room" && i.workspace_id
+                  ? { ...i, agent_id: null, pane_id: null, project_id: null }
+                  : null,
+          facts: [],
+        };
+        bucket.facts.push(fact);
+        // A run's attributed fact names its pane, even if an older day's not.
+        if (by === "run" && dimension && i.pane_id && !bucket.identity?.pane_id)
+          bucket.identity = i;
+        groups.set(key, bucket);
       }
-    >();
-    for (const fact of selected) {
-      const i = fact.identity;
-      const dimension =
-        group === "run"
-          ? (fact.usage?.run_id ??
-            (fact.activity && i.agent_id
-              ? (this.options.activity.runOf(i.agent_id) ??
-                `world:${i.agent_id}`)
-              : null))
-          : group === "day"
-            ? fact.day
-            : group === "agent"
-              ? i.agent_id
-              : group === "project"
-                ? i.project_id
-                : i.workspace_id
-                  ? JSON.stringify([
-                      i.connection_id,
-                      i.connection_generation,
-                      i.workspace_id,
-                    ])
-                  : null;
-      const key = dimension ?? "unattributed";
-      const bucket = groups.get(key) ?? {
-        dimension,
-        identity:
-          group === "agent"
-            ? { ...i, workspace_id: null, project_id: null }
-            : group === "run" && dimension
-              ? i
-              : group === "room" && i.workspace_id
-                ? { ...i, agent_id: null, pane_id: null, project_id: null }
-                : null,
-        facts: [],
-      };
-      bucket.facts.push(fact);
-      // A run's attributed fact names its pane, even if an older day's not.
-      if (
-        group === "run" &&
-        dimension &&
-        i.pane_id &&
-        !bucket.identity?.pane_id
-      )
-        bucket.identity = i;
-      groups.set(key, bucket);
-    }
-    const rows: UsageAnalyticsRow[] = [...groups.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, b]) => ({
-        key,
-        dimension: b.dimension,
-        identity: b.identity,
-        ...metrics(b.facts),
-        ...(group === "run" && b.dimension
-          ? {
-              run: runDetail(
-                b.facts,
-                b.identity,
-                usage,
-                work,
-                this.options.activity.itemOf(b.dimension),
-              ),
-            }
-          : {}),
-      }));
-    // Empty UTC buckets are unknown, never fabricated measured zeros.
-    if (group === "day")
-      for (let time = from; time < until; time += 86_400_000) {
-        const day = new Date(time).toISOString().slice(0, 10);
-        if (!groups.has(day))
-          rows.push({
-            key: day,
-            dimension: day,
-            identity: null,
-            ...metrics([]),
-          });
-      }
-    // Heaviest runs first, so clipping keeps the ones worth looking at.
-    if (group === "run")
-      rows.sort(
-        (a, b) =>
-          (b.total_tokens.value ?? -1) - (a.total_tokens.value ?? -1) ||
-          a.key.localeCompare(b.key),
-      );
-    else rows.sort((a, b) => a.key.localeCompare(b.key));
+      const rows: UsageAnalyticsReadRow[] = [...groups.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, b]) => ({
+          key,
+          dimension: b.dimension,
+          identity: b.identity,
+          ...metrics(b.facts),
+          ...(by === "run" && b.dimension
+            ? {
+                run: runDetail(
+                  b.facts,
+                  b.identity,
+                  usage,
+                  work,
+                  this.options.activity.itemOf(b.dimension),
+                ),
+              }
+            : {}),
+        }));
+      // Empty UTC buckets are unknown, never fabricated measured zeros.
+      if (by === "day")
+        for (let time = from; time < until; time += 86_400_000) {
+          const day = new Date(time).toISOString().slice(0, 10);
+          if (!groups.has(day))
+            rows.push({
+              key: day,
+              dimension: day,
+              identity: null,
+              ...metrics([]),
+            });
+        }
+      // Heaviest runs first, so clipping keeps the ones worth looking at.
+      if (by === "run")
+        rows.sort(
+          (a, b) =>
+            (b.total_tokens.value ?? -1) - (a.total_tokens.value ?? -1) ||
+            a.key.localeCompare(b.key),
+        );
+      else rows.sort((a, b) => a.key.localeCompare(b.key));
+      return rows;
+    };
+    const rows = grouped(group);
     const github = work.sources.find((s) => s.id === "github");
-    const response: WorldUsageAnalytics = {
+    const read: WorldUsageAnalyticsRead = {
       version: 1,
       incarnation: usage.incarnation,
       observed_at: now,
@@ -507,7 +513,16 @@ export class WorldUsageAnalyticsService {
       retention_days: 7,
       group_by: group,
       total: metrics(selected),
-      rows: rows.slice(0, 512),
+      rows,
+      // A run read's runs join these groups (shared/usageDerived.ts), whose
+      // metrics count every fact of the group, pull requests included.
+      ...(group === "run"
+        ? {
+            groups: Object.fromEntries(
+              USAGE_RUN_GROUPINGS.map((by) => [by, grouped(by)]),
+            ) as Record<UsageRunGrouping, UsageAnalyticsReadRow[]>,
+          }
+        : {}),
       projects: [...projects.values()].filter(
         (p) =>
           (query.project_id === undefined || p.id === query.project_id) &&
@@ -549,11 +564,15 @@ export class WorldUsageAnalyticsService {
         time_basis: "observed-runtime-status",
       },
     };
+    // Derived over every run before clipping, so runs at once, rounds and
+    // flags count the clipped runs too.
+    const response: WorldUsageAnalytics = usageDerive(read);
+    usageClipRows(response, 512);
     while (
       Buffer.byteLength(JSON.stringify(response)) > 768 * 1024 &&
       response.rows.length
     ) {
-      response.rows.length = Math.floor(response.rows.length / 2);
+      usageClipRows(response, Math.floor(response.rows.length / 2));
       response.coverage.truncated = true;
     }
     this.options.activity.save(now);
@@ -578,7 +597,7 @@ function runDetail(
   usage: WorldUsageSnapshot,
   work: WorldSourcesSnapshot,
   linkedItem: string | null,
-): UsageAnalyticsRun {
+): UsageAnalyticsRunRead {
   const rows = facts.flatMap((f) => (f.usage ? [f.usage] : []));
   const activity = facts.flatMap((f) => (f.activity ? [f.activity] : []));
   const models = new Map<string, number>();
