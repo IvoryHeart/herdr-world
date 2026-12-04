@@ -15,6 +15,7 @@ import {
   UNIT_COMPARISON_RUNS,
   unitBoundarySuites,
   unitComparisonFiles,
+  unitComparisonPasses,
 } from "./ci-unit-comparison";
 import type { ValidationSelection } from "./validation-scope";
 
@@ -93,6 +94,21 @@ test("a truncated report, loader error, mismatched totals or empty inventory can
     junit([]),
   ])
     expect(() => assertUnitComparison(good, bad)).toThrow();
+});
+
+test("four pair partitions retain all twenty complete comparisons exactly once", () => {
+  const partitions = [1, 2, 3, 4].map((shard) =>
+    unitComparisonPasses(`${shard}/4`),
+  );
+  expect(partitions.map((passes) => passes.length)).toEqual([5, 5, 5, 5]);
+  expect(partitions.flat()).toEqual(unitComparisonPasses());
+  expect(partitions.flat()).toEqual(
+    Array.from({ length: 20 }, (_, index) => index + 1),
+  );
+  for (const invalid of ["", "0/4", "5/4", "1/3", "1/2", "1/4extra"])
+    expect(() => unitComparisonPasses(invalid)).toThrow(
+      "Invalid comparison partition",
+    );
 });
 
 test("scheduler inputs require twenty comparisons; ordinary test and product changes do not", () => {
@@ -248,9 +264,22 @@ writeFileSync(
 console.info(\`[stand-in] \${run}: \${files.join(" ")}\`);
 `;
 
-test.each(["boundaries", "exhaustive"])(
-  "the real %s comparison completes all twenty pairs and retains separate first-pass and retry evidence",
+test.each([
+  "boundaries",
+  "exhaustive",
+  "partition-1",
+  "partition-2",
+  "partition-3",
+  "partition-4",
+])(
+  "the real %s comparison completes every assigned pair and retains separate first-pass and retry evidence",
   async (scope) => {
+    const bounded = scope !== "exhaustive";
+    const partition = scope.startsWith("partition-")
+      ? `${scope.at(-1)}/4`
+      : undefined;
+    const passes = unitComparisonPasses(partition);
+    const lastPass = passes.at(-1)!;
     const root = mkdtempSync(join(tmpdir(), "unit-comparison-"));
     try {
       mkdirSync(join(root, "scripts"));
@@ -276,12 +305,12 @@ test.each(["boundaries", "exhaustive"])(
         'import {expect,test} from "bun:test"; test("kept", () => expect(1).toBe(1));',
       );
       const unit = ["scripts/verification-process.test.ts"];
-      if (scope === "boundaries")
+      if (bounded)
         writeFileSync(
           join(root, "scripts/unrelated.test.ts"),
           'throw new Error("Unrelated unit escaped bounded selection");',
         );
-      if (scope === "boundaries") unit.push("scripts/unrelated.test.ts");
+      if (bounded) unit.push("scripts/unrelated.test.ts");
       else
         for (const name of ["a", "b", "c", "d"]) {
           const file = `scripts/ordinary-${name}.test.ts`;
@@ -293,14 +322,13 @@ test.each(["boundaries", "exhaustive"])(
         }
       // Shard 1 owns two files. Re-sharding its already narrowed selection would
       // silently discard one, even though serial and parallel inventories agree.
-      const expectedFiles =
-        scope === "boundaries"
-          ? ["scripts/verification-process.test.ts"]
-          : [
-              "scripts/ordinary-a.test.ts",
-              "scripts/verification-process.test.ts",
-            ];
-      const shard = scope === "boundaries" ? "all" : "1-of-4";
+      const expectedFiles = bounded
+        ? ["scripts/verification-process.test.ts"]
+        : [
+            "scripts/ordinary-a.test.ts",
+            "scripts/verification-process.test.ts",
+          ];
+      const shard = bounded ? "all" : "1-of-4";
       const environment = {
         ...process.env,
         HERDR_CI_SELECTION: JSON.stringify({
@@ -327,8 +355,8 @@ test.each(["boundaries", "exhaustive"])(
         [
           "scripts/ci-unit-comparison.ts",
           "run",
-          ...(scope === "boundaries"
-            ? ["boundaries"]
+          ...(bounded
+            ? ["boundaries", ...(partition ? [`--partition=${partition}`] : [])]
             : ["1/4", "--exhaustive"]),
         ],
         environment,
@@ -337,23 +365,29 @@ test.each(["boundaries", "exhaustive"])(
       const directory = join(root, ".agents/delivery");
       const result = JSON.parse(
         readFileSync(
-          join(directory, `unit-comparison/unit-${shard}.json`),
+          join(
+            directory,
+            `unit-comparison/unit-${shard}${partition ? `-part-${partition[0]}` : ""}.json`,
+          ),
           "utf8",
         ),
       );
       expect(result.files).toEqual(expectedFiles);
+      expect(result.partition).toBe(partition);
       expect(result.wallSeconds).toBeGreaterThan(0);
       expect(result.runnerSeconds).toBeGreaterThan(0);
-      expect(result.results).toHaveLength(20);
+      expect(result.results.map((item: { pass: number }) => item.pass)).toEqual(
+        passes,
+      );
       expect(
         result.results.every(
           (item: { cases: number }) => item.cases === expectedFiles.length,
         ),
       ).toBe(true);
       expect(readFileSync(join(root, "summary.md"), "utf8")).toContain(
-        "20 paired passes",
+        `${passes.length} paired passes`,
       );
-      // Twenty serial/parallel pairs, alternating which mode goes first.
+      // Whole pairs retain the global alternating mode order across partitions.
       const calls = readFileSync(join(root, "calls.jsonl"), "utf8")
         .trim()
         .split("\n")
@@ -361,27 +395,30 @@ test.each(["boundaries", "exhaustive"])(
           (line) => JSON.parse(line) as { args: string[]; selection: string },
         );
       expect(calls.map((call) => call.args.at(-1))).toEqual(
-        Array.from({ length: UNIT_COMPARISON_RUNS }, (_, index) =>
-          (index % 2 ? ["parallel", "serial"] : ["serial", "parallel"]).map(
-            (mode) => `--unit-run=comparison-${index + 1}-${mode}`,
-          ),
-        ).flat(),
+        passes
+          .map((pass) =>
+            (pass % 2 ? ["serial", "parallel"] : ["parallel", "serial"]).map(
+              (mode) => `--unit-run=comparison-${pass}-${mode}`,
+            ),
+          )
+          .flat(),
       );
       // The real chain runs the final pair exactly as the comparison invoked it.
       const final = new Map<string, string>();
       for (const mode of ["serial", "parallel"]) {
         const call = calls.find(
-          (call) => call.args.at(-1) === `--unit-run=comparison-20-${mode}`,
+          (call) =>
+            call.args.at(-1) === `--unit-run=comparison-${lastPass}-${mode}`,
         )!;
         expect(
           readFileSync(
             join(
               directory,
-              `unit-comparison/unit-${shard}-comparison-20-${mode}.log`,
+              `unit-comparison/unit-${shard}-comparison-${lastPass}-${mode}.log`,
             ),
             "utf8",
           ),
-        ).toContain(`[stand-in] comparison-20-${mode}: `);
+        ).toContain(`[stand-in] comparison-${lastPass}-${mode}: `);
         const real = await spawn(["scripts/real-ci-tests.ts", ...call.args], {
           ...environment,
           HERDR_CI_SELECTION: call.selection,
@@ -393,7 +430,7 @@ test.each(["boundaries", "exhaustive"])(
         final.set(
           mode,
           readFileSync(
-            join(directory, `unit-${shard}-comparison-20-${mode}.xml`),
+            join(directory, `unit-${shard}-comparison-${lastPass}-${mode}.xml`),
             "utf8",
           ),
         );
@@ -403,7 +440,7 @@ test.each(["boundaries", "exhaustive"])(
             readFileSync(
               join(
                 directory,
-                `flakes-unit-${shard}-1-${mode === "serial" ? 1 : 4}-${process.env.GITHUB_RUN_ATTEMPT || "local"}-comparison-20-${mode}.json`,
+                `flakes-unit-${shard}-1-${mode === "serial" ? 1 : 4}-${process.env.GITHUB_RUN_ATTEMPT || "local"}-comparison-${lastPass}-${mode}.json`,
               ),
               "utf8",
             ),
