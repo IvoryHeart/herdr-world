@@ -223,6 +223,19 @@ The CLI never merges PRs or exposes PR actions. It does not directly delete
 Herdr panes, tabs or workspaces; moving the last pane can close an empty tab
 or, with explicit consent, its room.
 
+## Point the owner at something
+
+herdr-world open <kind> <id> shows the owner one part of World in the World
+page they used last (--all: every page) and prints a link that does the
+same; --print prints only the link. It never changes anything. Kinds: agent
+(--chat, --terminal or --files), room, question, library, view. Name the
+element as World does, or by pane:ID, tab:ID, workspace:ID, an ask ID or a
+Library entry ID; an ambiguous name is refused with its matches.
+
+    herdr-world open agent Rowan --chat
+    herdr-world open question q-example
+    herdr-world open library made-example --print
+
 ## Reaching the owner
 
 Use herdr-world ask from your own pane; no other channel. Ask, then move on

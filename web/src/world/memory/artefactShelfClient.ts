@@ -113,7 +113,8 @@ const emit = () => {
   version += 1;
   for (const listener of listeners) listener();
 };
-const subscribe = (listener: () => void) => {
+/** Calls back on any shelf change, without re-rendering anything. */
+export const subscribeArtefactShelves = (listener: () => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -208,5 +209,5 @@ function readLater(target: MemoryTarget, key: string, wait: number) {
 
 /** Re-renders on any shelf change. */
 export function useArtefactShelves() {
-  return useSyncExternalStore(subscribe, () => version);
+  return useSyncExternalStore(subscribeArtefactShelves, () => version);
 }

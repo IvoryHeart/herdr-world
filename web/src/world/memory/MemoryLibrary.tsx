@@ -297,6 +297,18 @@ export function MemoryLibrary({
     setBook({ kind: "entry", source, entry, line });
     setPane("book");
   };
+  // The memory entry asked for (`herdr-world open library`, #1383) opens
+  // once the host's catalog lists it.
+  const [wantedEntry, setWantedEntry] = useState(request.entryId ?? null);
+  useEffect(() => {
+    const entry =
+      wantedEntry && catalog?.entries.find((one) => one.id === wantedEntry);
+    const source =
+      entry && catalog?.sources.find((one) => one.id === entry.source_id);
+    if (!entry || !source) return;
+    setWantedEntry(null);
+    openEntry(source, entry);
+  }, [wantedEntry, catalog]);
   const banner = useMemo(() => townLibraryBanner(), []);
   const madeReader =
     host && made ? (

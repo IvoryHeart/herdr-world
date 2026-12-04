@@ -354,9 +354,12 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     const React = await import("react");
     const { act } = React;
     const { createRoot } = await import("react-dom/client");
-    const { useMemoryHostPublisher, libraryAvailable } = await import(
-      "./memoryTargets"
-    );
+    const {
+      useMemoryHostPublisher,
+      libraryAvailable,
+      libraryDecided,
+      subscribeLibrary,
+    } = await import("./memoryTargets");
     const { libraryHosts, publishMemoryHosts } = await import("./memoryClient");
     const { setArtefactShelfClientForTests } = await import(
       "./artefactShelfClient"
@@ -411,17 +414,32 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
           await new Promise((resolve) => setTimeout(resolve, 0));
         });
     };
+    // `herdr-world open library` (#1383) waits for the shelf it names; a
+    // host World has not heard from is not known yet either.
+    let changes = 0;
+    const stopChanges = subscribeLibrary(() => {
+      changes += 1;
+    });
+    expect(libraryDecided(world, { connectionId: "c5" })).toBe(false);
+    expect(libraryDecided(world, { connectionId: "c9" })).toBe(false);
     // A few at a time: the first reads wait for an answer, the rest queue.
     await until(() => read.length >= 4);
     expect(read).toHaveLength(4);
+    expect(libraryDecided(world, { connectionId: "c5" })).toBe(false);
     gates.shift()!();
     await until(() => read.length === 5);
+    expect(libraryDecided(world, { connectionId: "c1" })).toBe(true);
+    expect(libraryAvailable(world, { connectionId: "c1" })).toBe(false);
+    expect(libraryDecided(world, { connectionId: "c5" })).toBe(false);
     while (gates.length) gates.shift()!();
     await until(() => libraryHosts().length === 1);
     expect(read.sort()).toEqual(["c1", "c2", "c3", "c4", "c5"]);
     expect(most).toBeLessThanOrEqual(4);
     expect(libraryHosts().map((one) => one.connection_id)).toEqual(["c5"]);
     expect(libraryAvailable(world, { connectionId: "c5" })).toBe(true);
+    expect(libraryDecided(world, { connectionId: "c5" })).toBe(true);
+    expect(changes).toBeGreaterThan(0);
+    stopChanges();
 
     await act(async () => root.unmount());
     publishMemoryHosts([]);

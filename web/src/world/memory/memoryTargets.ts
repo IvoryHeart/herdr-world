@@ -10,9 +10,14 @@ import {
   memoryHosts,
   memoryTargetKey,
   publishMemoryHosts,
+  subscribeMemory,
   type MemoryHostTarget,
 } from "./memoryClient";
-import { requestArtefactShelf } from "./artefactShelfClient";
+import {
+  artefactShelfState,
+  requestArtefactShelf,
+  subscribeArtefactShelves,
+} from "./artefactShelfClient";
 
 /** Shelves of memory-less hosts read at once; the rest wait their turn. */
 const SHELF_READS = 4;
@@ -134,4 +139,43 @@ export function libraryAvailable(
         (!request.connectionId || host.connection_id === request.connectionId),
     )
   );
+}
+
+/**
+ * Whether the Library knows yet if it opens on `request` (#1383): World has
+ * heard from its host, and a host with no memory agent has had its first
+ * shelf read (useMemoryHostPublisher reads it), so a printed link to what a
+ * stopped agent made opens once that count arrives. An unreadable host
+ * (stale or offline) is decided: the Library has nothing to show there.
+ */
+export function libraryDecided(
+  world: Pick<WorldObject, "leaves" | "hosts">,
+  request: MemoryLibraryRequest = {},
+) {
+  if (memoryFixtureOn() || libraryAvailable(world, request)) return true;
+  const named = (connectionId: string) =>
+    !request.connectionId || connectionId === request.connectionId;
+  const hosts = world.hosts.filter((host) => named(host.connectionId));
+  if (!hosts.length) return false;
+  if (
+    hosts.every((host) => host.stale || !(host.actionable || host.coreControl))
+  )
+    return true;
+  const published = memoryHosts().filter((host) => named(host.connection_id));
+  // Not yet published, or published before its last memory agent stopped.
+  if (!published.length || published.some(hostHasMemory)) return false;
+  return published.every((host) => {
+    const status = artefactShelfState(host)?.status;
+    return status === "ready" || status === "failed";
+  });
+}
+
+/** Calls back whenever what libraryDecided and libraryAvailable see may change. */
+export function subscribeLibrary(listener: () => void) {
+  const stopMemory = subscribeMemory(listener);
+  const stopShelves = subscribeArtefactShelves(listener);
+  return () => {
+    stopMemory();
+    stopShelves();
+  };
 }

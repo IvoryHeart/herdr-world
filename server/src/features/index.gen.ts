@@ -5,6 +5,7 @@ export * as feature_artefacts from "./artefacts/register";
 export * as feature_desk from "./desk/register";
 export * as feature_integrations from "./integrations/register";
 export * as feature_memory from "./memory/register";
+export * as feature_open from "./open/register";
 export * as feature_presence from "./presence/register";
 export * as feature_testing_probe from "./testing/probe/register";
 export * as feature_usage from "./usage/register";
