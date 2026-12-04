@@ -722,37 +722,40 @@ async function candidateTreeEvidence(
   const history = ciHistoryReader(repo, token);
   const jobs = jobsReader(repo, token);
   const source = testedSourceReader(repo, token);
-  return ciCandidateEvidence(candidates, currentRunId, history, (runs) =>
-    treeEvidence(
-      runs,
-      currentRunId,
-      tree,
-      jobName,
-      fullStepName,
-      jobs,
-      source,
-      {
-        requireFull: false,
-        otherTree: workflowTreeExclusion(
-          repo,
-          execFileSync("git", ["show", `${tree}:.github/workflows/ci.yml`], {
-            encoding: "utf8",
-          }),
-          tree,
-          (sha) => githubJson(`/repos/${repo}/git/commits/${sha}`, token),
-        ),
-        ...options,
-        runForId: (id) => ciRun(repo, token, id),
-        runsBetween: history.between,
-      },
-    ),
+  const otherTree = workflowTreeExclusion(
+    repo,
+    execFileSync("git", ["show", `${tree}:.github/workflows/ci.yml`], {
+      encoding: "utf8",
+    }),
+    tree,
+    (sha) => githubJson(`/repos/${repo}/git/commits/${sha}`, token),
+  );
+  return ciCandidateEvidence(
+    candidates,
+    currentRunId,
+    history,
+    (runs) =>
+      treeEvidence(
+        runs,
+        currentRunId,
+        tree,
+        jobName,
+        fullStepName,
+        jobs,
+        source,
+        {
+          requireFull: false,
+          otherTree,
+          ...options,
+          runForId: (id) => ciRun(repo, token, id),
+          runsBetween: history.between,
+        },
+      ),
+    otherTree,
   );
 }
 
-/**
- * A main commit consumes exact-tree PR proof (including a verified alias), or
- * an explicit full main dispatch that supplied recovery evidence.
- */
+/** Main consumes exact-tree PR proof (including aliases) or full-dispatch recovery. */
 async function mainPushEvidence(
   repo: string,
   token: string,
