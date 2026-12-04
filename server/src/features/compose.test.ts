@@ -199,6 +199,7 @@ test("every discovered feature implements exactly its registered RPC declaration
     "desk",
     "integrations",
     "memory",
+    "open",
     "presence",
     "usage",
   ]);

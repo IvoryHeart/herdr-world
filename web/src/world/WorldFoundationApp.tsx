@@ -33,7 +33,11 @@ import {
 } from "../workspaceResource";
 import { coreAuthorityFrom, provideFloatShellAuthority } from "./floatShell";
 import { useWorldRuntime, worldRuntimeStore } from "./runtimeStore";
-import { readWorldObject, type WorldObject } from "./worldObject";
+import {
+  readWorldObject,
+  type WorldObject,
+  type WorldObjectNode,
+} from "./worldObject";
 import { worldObjectForHosts } from "./worldFilters";
 import { useHostsFilter } from "./hostsFilter";
 import { HostsControl, selectedHostCount } from "./HostsControl";
@@ -92,7 +96,14 @@ import type { WorldSearchResult } from "./worldSearch";
 import { townLandmarkResults } from "./town/townSearch";
 import { terminalColor } from "./terminalColor";
 import { NeedsYouCounter } from "./NeedsYouTab";
-import { needsYouInTopbar } from "./needsYou";
+import { needsYouAskKey, needsYouInTopbar, openNeedsYou } from "./needsYou";
+import { useWorldOpen } from "./worldOpen";
+import { openMemoryLibrary } from "./memory/memoryEvents";
+import {
+  libraryAvailable,
+  libraryDecided,
+  subscribeLibrary,
+} from "./memory/memoryTargets";
 import { WorldControlPlane } from "./WorldControlPlane";
 import { SpacesCoreTerminal } from "./SpacesCoreTerminal";
 import { spacesCoreStrip, spacesCoreStripStep } from "./spacesCore";
@@ -384,47 +395,69 @@ export default function WorldFoundationApp() {
     const running = worldFinder.get();
     return running?.view === view && running.chosen?.result.id === result.id;
   };
+  // Choosing a find in search and `herdr-world open` (#1383) land in the
+  // same place: both open a node through this one path.
+  const openFound = (node: WorldObjectNode, opens?: InspectorView) =>
+    view !== "spaces"
+      ? openWorldFindHere(
+          node,
+          {
+            openWindow: async (target, inspector) =>
+              (await workspaceSurfaceSelectionRef.current?.({
+                connectionId: target.connectionId,
+                runtimeGeneration: target.runtimeGeneration,
+                workspaceId: target.workspaceId,
+                ...(target.paneId ? { paneId: target.paneId } : {}),
+                ...(inspector ? { view: inspector } : {}),
+              })) ?? false,
+            notify: (message, detail) =>
+              store.notify({ kind: "error", message, detail }),
+          },
+          opens,
+        )
+      : openWorldFind(node, {
+          activateSpacesTarget: async (target) => {
+            const opened = await store.activateQualifiedSpacesTarget(target);
+            if (opened) closeSpacesCore();
+            return opened;
+          },
+          activateHost: async (host) => {
+            await activateWorldNodeHost(host);
+            closeSpacesCore();
+          },
+          openCoreInSpaces: (leaf) => {
+            showCoreInSpaces(leaf);
+            return true;
+          },
+          goToSpaces: () => {
+            setView("spaces");
+            revealSpacesTerminal();
+          },
+          notify: (message, detail) =>
+            store.notify({ kind: "error", message, detail }),
+        });
+  // `herdr-world open` and its links (#1383) show one part of World here.
+  useWorldOpen({
+    view,
+    world: fullWorld,
+    setView,
+    openFound,
+    openQuestion: (askId) => openNeedsYou(needsYouAskKey(askId)),
+    openLibrary: (request) => {
+      if (!libraryAvailable(fullWorld, request)) return false;
+      openMemoryLibrary(request);
+      return true;
+    },
+    libraryReady: (request) => libraryDecided(fullWorld, request),
+    onLibraryChange: subscribeLibrary,
+    notify: (kind, message, detail) => store.notify({ kind, message, detail }),
+  });
   const worldFind = (search: string, from: number) =>
     worldFindGroup(
       fullWorld,
       search,
       {
-        open: (node) =>
-          void (view !== "spaces"
-            ? openWorldFindHere(node, {
-                openWindow: async (target, opens) =>
-                  (await workspaceSurfaceSelectionRef.current?.({
-                    connectionId: target.connectionId,
-                    runtimeGeneration: target.runtimeGeneration,
-                    workspaceId: target.workspaceId,
-                    ...(target.paneId ? { paneId: target.paneId } : {}),
-                    ...(opens ? { view: opens } : {}),
-                  })) ?? false,
-                notify: (message, detail) =>
-                  store.notify({ kind: "error", message, detail }),
-              })
-            : openWorldFind(node, {
-                activateSpacesTarget: async (target) => {
-                  const opened =
-                    await store.activateQualifiedSpacesTarget(target);
-                  if (opened) closeSpacesCore();
-                  return opened;
-                },
-                activateHost: async (host) => {
-                  await activateWorldNodeHost(host);
-                  closeSpacesCore();
-                },
-                openCoreInSpaces: (leaf) => {
-                  showCoreInSpaces(leaf);
-                  return true;
-                },
-                goToSpaces: () => {
-                  setView("spaces");
-                  revealSpacesTerminal();
-                },
-                notify: (message, detail) =>
-                  store.notify({ kind: "error", message, detail }),
-              })),
+        open: (node) => void openFound(node),
         opensHere: view !== "spaces",
         ...(showNode
           ? {

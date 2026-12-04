@@ -127,12 +127,15 @@ const notShown = () => false;
 type HallWant = {
   seq: number;
   agentId: string | null;
+  /** A memory entry to open (`herdr-world open library`, #1383). */
+  entryId: string | null;
   made: boolean;
 };
 
 const wantOf = (request: MemoryLibraryRequest, seq: number): HallWant => ({
   seq,
   agentId: request.agentId ?? null,
+  entryId: request.entryId ?? null,
   made: request.wing === "artefacts" || !!request.artefactId,
 });
 
@@ -353,7 +356,7 @@ function HallBody({
   const [handled, setHandled] = useState(0);
   useEffect(() => {
     if (!want || want.seq === handled) return;
-    if (want.agentId && lib.hasMemory && !catalog) return;
+    if ((want.agentId || want.entryId) && lib.hasMemory && !catalog) return;
     setHandled(want.seq);
     if (want.made) {
       if (phone) setSeg("board");
@@ -363,6 +366,11 @@ function HallBody({
       ? readers.find((one) => one.id === want.agentId)
       : undefined;
     if (reader) choose(reader);
+    const entry =
+      want.entryId && catalog?.entries.find((one) => one.id === want.entryId);
+    const source =
+      entry && catalog?.sources.find((one) => one.id === entry.source_id);
+    if (entry && source) openEntry(source, entry);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [want, handled, catalog, lib.hasMemory]);
   // A host with nothing but what agents made opens on its board.

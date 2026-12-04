@@ -1,0 +1,156 @@
+import { parseCommandArgs, UsageError } from "../../cli/command";
+import {
+  WORLD_OPEN_KIND_NAMES,
+  WORLD_OPEN_KINDS,
+  WORLD_OPEN_SHOWS,
+  type WorldOpenTarget,
+} from "../../../../shared/worldOpen";
+import type { FeatureCli } from "../cli-contract";
+import { openKey } from "./register";
+import { openRequest, resolveOpen } from "./resolve";
+
+const OPEN_HELP = `Usage: herdr-world open <kind> <id> [--chat|--terminal|--files] [--all] [--print]
+  [--connection ID] [--json]
+
+Show the owner one part of World: World resolves the id, then opens the
+element in the World browser page the owner used last (--all: every open
+page), in that view's own form, where choosing it in search lands. It also
+prints a link that does the same; --print prints only the link. open never
+changes anything. A caller World cannot verify gets the link only.
+
+Kinds:
+${WORLD_OPEN_KIND_NAMES.map((kind) => `  ${kind.padEnd(9)}${WORLD_OPEN_KINDS[kind].summary}\n           id: ${WORLD_OPEN_KINDS[kind].ids}`).join("\n")}
+
+Not found exits 4; an ambiguous id (its matches listed) or an offline host
+exits 3; a malformed command exits 2.`;
+
+function parseOpenArgs(args: string[]) {
+  const { values, positionals } = parseCommandArgs(
+    args,
+    {
+      json: { type: "boolean" },
+      connection: { type: "string" },
+      chat: { type: "boolean" },
+      terminal: { type: "boolean" },
+      files: { type: "boolean" },
+      all: { type: "boolean" },
+      print: { type: "boolean" },
+    },
+    2,
+  );
+  const [kind, ...rest] = positionals;
+  const shows = WORLD_OPEN_SHOWS.filter((show) => values[show]);
+  if (shows.length > 1)
+    throw new UsageError("choose one of --chat, --terminal and --files");
+  if (values.all && values.print)
+    throw new UsageError("--print only prints the link; drop --all");
+  const params: Record<string, unknown> = {
+    kind: kind ?? "",
+    id: rest.join(" "),
+    ...(shows[0] ? { show: shows[0] } : {}),
+    ...(values.connection !== undefined
+      ? { connection_id: values.connection }
+      : {}),
+    ...(values.all ? { all: true } : {}),
+    ...(values.print ? { print: true } : {}),
+  };
+  try {
+    openRequest(params);
+  } catch (error) {
+    throw new UsageError((error as Error).message);
+  }
+  return {
+    command: "open",
+    params,
+    json: values.json as boolean,
+    // --print prints the bare link, wherever its output goes.
+    ...(values.print && !values.json ? { plain: true } : {}),
+  };
+}
+
+export type OpenResult = {
+  target: WorldOpenTarget;
+  link: string;
+  /** Browser pages it opened in; 0 with --print or for an unverified caller. */
+  opened: number;
+  /** World browser pages open. */
+  pages: number;
+  print_only?: "requested" | "unverified caller";
+};
+
+const pagesWord = ({ opened, pages }: OpenResult) =>
+  opened === pages
+    ? pages === 1
+      ? "the World page"
+      : `all ${pages} World pages`
+    : opened === 1
+      ? `the World page used last (${pages} open)`
+      : `${opened} of ${pages} World pages`;
+
+function openHuman(result: unknown) {
+  const open = result as OpenResult;
+  if (open.print_only === "requested") return open.link;
+  const what = `${open.target.kind} ${open.target.label}`;
+  const first =
+    open.print_only === "unverified caller"
+      ? `World could not verify the caller, so it did not open ${what}; the owner can open this link:`
+      : open.opened
+        ? `Opened ${what} in ${pagesWord(open)}. Link:`
+        : `No World page is open, so nothing opened; the owner can open ${what} with this link:`;
+  return `${first}\n${open.link}`;
+}
+
+export const cli: readonly FeatureCli[] = [
+  {
+    before: "whoami",
+    endpointBefore: "history",
+    command: {
+      name: "open",
+      summary: "agents: show the owner a part of World, or print its link",
+      flags: [
+        "--json",
+        "--connection",
+        "--chat",
+        "--terminal",
+        "--files",
+        "--all",
+        "--print",
+      ],
+      help: () => OPEN_HELP,
+      run: async (args, context) =>
+        (await import("../../cli/world")).runWorldCommand(
+          "open",
+          args,
+          context,
+        ),
+    },
+    agent: { parse: parseOpenArgs, human: openHuman },
+    handlers: {
+      open: async ({ params, actor, get }): Promise<OpenResult> => {
+        const open = get(openKey);
+        const target = await resolveOpen(
+          openRequest(params),
+          actor,
+          open.sources,
+        );
+        const link = open.link(target);
+        const printOnly =
+          params.print === true
+            ? "requested"
+            : actor.verified
+              ? null
+              : "unverified caller";
+        const delivered = printOnly
+          ? { sessions: 0, of: open.pages() }
+          : open.deliver(target, params.all === true);
+        return {
+          target,
+          link,
+          opened: delivered.sessions,
+          pages: delivered.of,
+          ...(printOnly ? { print_only: printOnly } : {}),
+        };
+      },
+    },
+  },
+];
