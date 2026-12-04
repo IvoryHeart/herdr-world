@@ -5,10 +5,13 @@ import type { WorldObject } from "../../world/worldObject";
 
 export function WorldTopbarStatus({
   runtime,
+  busy = false,
   world,
   selectedHostLabel,
 }: {
   runtime: WorldRuntimeState;
+  /** A ping is late on the open socket: shown as busy, never as a reload. */
+  busy?: boolean;
   world: WorldObject;
   selectedHostLabel: string;
 }) {
@@ -20,7 +23,7 @@ export function WorldTopbarStatus({
   const unknown = world.hosts.filter(
     (host) => !host.connection.snapshot,
   ).length;
-  const summary = `${selectedHostLabel} · ${ready} ready · ${world.coverage.spaces} observed spaces · ${world.coverage.agents} observed agents${stale ? ` · ${stale} stale` : ""}${unknown ? ` · ${unknown} hosts unobserved; counts unknown` : ""}${runtime.error ? " · World error" : ""}`;
+  const summary = `${selectedHostLabel} · ${ready} ready · ${world.coverage.spaces} observed spaces · ${world.coverage.agents} observed agents${stale ? ` · ${stale} stale` : ""}${unknown ? ` · ${unknown} hosts unobserved; counts unknown` : ""}${busy ? " · World is busy" : ""}${runtime.error ? " · World error" : ""}`;
   return (
     <div
       className="world-topbar-status"
@@ -28,7 +31,18 @@ export function WorldTopbarStatus({
       aria-live="polite"
       title={summary}
     >
-      <span className="world-live-dot" data-status={runtime.status} />
+      <span
+        className="world-live-dot"
+        data-status={busy ? "loading" : runtime.status}
+      />
+      {busy ? (
+        <span
+          className="world-runtime-busy"
+          title="World is busy. This page keeps what it shows and catches up when World answers."
+        >
+          World is busy
+        </span>
+      ) : null}
       {runtime.error ? (
         <span className="world-runtime-error" title={runtime.error}>
           World error

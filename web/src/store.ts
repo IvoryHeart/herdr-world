@@ -176,6 +176,7 @@ const HERDR_UPGRADE_TIMEOUT_MS = 15 * 60_000;
 const initialSession = emptyServerSessionState();
 const initial: State = {
   status: "disconnected",
+  serviceBusy: false,
   connectionPaused:
     typeof localStorage !== "undefined" &&
     worldLocalStorage.getItem("connectionPaused") === "true",
@@ -977,6 +978,7 @@ export const store = {
     void store.restoreTaskNotifications();
     subscribeLocalStorage(handlePreferenceStorageChange);
     bridge.onHello(handleBridgeHello);
+    bridge.onBusy((serviceBusy) => set({ serviceBusy }));
     bridge.onStatus((s) => {
       if (s !== "connected") {
         catalogReadyForConnection = false;

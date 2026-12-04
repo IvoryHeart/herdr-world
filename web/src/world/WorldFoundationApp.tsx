@@ -240,6 +240,7 @@ export default function WorldFoundationApp() {
     [fullWorld, spacesCore],
   );
   const conversationStatus = useStoreSelector((snapshot) => snapshot.status);
+  const serviceBusy = useStoreSelector((snapshot) => snapshot.serviceBusy);
   const workspaceSurfaceInspectorConversation = inspectorConversations.find(
     (conversation) =>
       worldInspectorWindowId(conversation) === activeInspectorWindowId,
@@ -795,6 +796,7 @@ export default function WorldFoundationApp() {
                 <>
                   <WorldTopbarStatus
                     runtime={topbarRuntime}
+                    busy={serviceBusy}
                     world={presentedStatusWorld ?? topbarWorld}
                     selectedHostLabel={
                       hostsFilter.ids === null

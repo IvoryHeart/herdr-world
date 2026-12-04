@@ -61,6 +61,8 @@ export type WorkspaceSourceTarget = Omit<TaskNotificationTarget, "paneId"> & {
 
 export interface State extends ServerSessionState {
   status: ConnectionStatus;
+  /** A ping is late on the open socket: World is busy, the page keeps all. */
+  serviceBusy: boolean;
   connectionPaused: boolean;
   bridgeStatus: BridgeStatus | null;
   connections: ConnectionSummary[];
