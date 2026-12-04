@@ -205,7 +205,8 @@ test("Linux test jobs delegate scoped recovery; models never retry and main runs
   ).toHaveLength(1);
   const comparisons = unit.steps.filter(
     (step: any) =>
-      step.run === "bun scripts/ci-unit-comparison.ts run boundaries",
+      step.run ===
+      "bun scripts/ci-unit-comparison.ts run boundaries --partition=${{ matrix.shard }}/4",
   );
   expect(comparisons).toHaveLength(1);
   expect(comparisons[0]["continue-on-error"]).toBeUndefined();
