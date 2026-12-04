@@ -391,6 +391,8 @@ describe("Apartments hold every agent not running now", () => {
     // size. Record its writes at the storage boundary instead of running the
     // SQL writer and rereading all agent facts after each 100-row batch. The
     // other cases below retain the real store for dedupe, updates and evictions.
+    // storage/apartments.test.ts keeps the 5,001-resident real-store round trip
+    // separately, using the port's full found-write batches.
     const recorded: ApartmentResident[] = [];
     const port = createApartmentsPort(
       [],
