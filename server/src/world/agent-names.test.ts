@@ -7,6 +7,11 @@ import type { StorageRequest } from "../storage/world-protocol";
 import { openWorldWriter } from "../storage/world-writer";
 import { createAgentRecords } from "./agent-records";
 import type { WorldConnectionSnapshot } from "./snapshot-types";
+import { withNames } from "../../../shared/worldNames";
+import { createWorldRenames } from "../service/world-rename";
+import { moveSide } from "./agent-move-sides";
+import { moveAgentAcross, type MoveSide } from "./agent-move";
+import { BoardStore, emptyBoardDocument } from "./board-store";
 
 /**
  * Agent names both ways (world-one-object 5.2, world-agent-identity 8.2):
@@ -100,6 +105,138 @@ const connection = (
     snapshot_generation: 1,
     snapshot: { rooms: [], tabs, panes, agents: [] },
   }) as unknown as WorldConnectionSnapshot;
+
+test("a move carries World's stored name after its runtime rename mirror failed", async () => {
+  const w = world();
+  try {
+    let panes = [
+      {
+        ...herdrPane,
+        workspace_id: "w1",
+        agent_status: "idle",
+        agent_session: { kind: "id", value: "session-1" },
+      },
+    ];
+    const tabs = [herdrTab("Old name")];
+    const named = () => withNames({ panes, tabs, agents: [] });
+    await w.observe(panes, tabs);
+    const lease = {
+      generation: 1,
+      isCurrent: () => true,
+      runtime: {
+        sshHost: () => null,
+        tabAutoRenamer: { markManualRename: () => {} },
+        operations: {
+          listWorkspaces: async () => ({
+            workspaces: [{ workspace_id: "w1" }],
+          }),
+          listTabs: async () => ({ tabs }),
+          listTerminals: async () => ({ panes }),
+          listAgents: async () => ({
+            agents: [{ ...herdrPane, name: "Old name" }],
+          }),
+          getAgent: async () => ({ agent: undefined }),
+        },
+        tui: {
+          async call(method: string) {
+            if (method === "tab.rename")
+              throw new Error("synthetic mirror failure");
+            if (method === "pane.close") panes = [];
+            return {};
+          },
+        },
+      },
+    };
+    const board = new BoardStore({
+      read: emptyBoardDocument,
+      commit: () => {},
+    });
+    const services = {
+      connectionManager: {
+        has: (id: string) => id === "studio",
+        readyRuntimeLease: () => lease,
+      },
+      board: () => board,
+      worldSnapshots: {
+        topology: () => ({ rooms: [], ...named() }),
+        snapshot: async () => {
+          const rows = named();
+          return w.records.publish([connection(rows.panes, rows.tabs)]);
+        },
+      },
+    } as unknown as Parameters<typeof moveSide>[0];
+    const logs: string[] = [];
+    const renames = createWorldRenames({
+      connectionManager: services.connectionManager,
+      core: () => undefined,
+      snapshots: services.worldSnapshots!,
+      agents: () => w.port,
+      log: (message) => logs.push(message),
+    });
+    expect(
+      await renames.send({
+        id: "rename-before-move",
+        entity: {
+          kind: "tab",
+          connection_id: "studio",
+          generation: 1,
+          tab_id: "tab1",
+        },
+        field: "name",
+        expected: "Old name",
+        value: "Reviewer",
+      }),
+    ).toBe("stored");
+    expect(logs).toEqual([
+      "World rename did not reach the runtime: Error: synthetic mirror failure",
+    ]);
+    expect(tabs[0]!.label).toBe("Old name");
+    const labels: string[] = [];
+    const destination: MoveSide = {
+      machine: "",
+      rows: async () => ({ workspaces: ["w2"], panes: [], names: new Map() }),
+      admit: async () => ({ admitted: null }),
+      session: async () => "session-1",
+      shellBusy: async () => false,
+      pinned: () => false,
+      start: async (request) => {
+        labels.push(request.label);
+        return { tab_id: "tab2", pane_id: "p2", terminal_id: "t2" };
+      },
+      close: async () => ({}),
+      pin: async () => [],
+    };
+    const outcome = await moveAgentAcross(
+      {
+        side: (id) =>
+          id === "studio" ? moveSide(services, id, 1) : destination,
+        board: () => board,
+        publishBoardChanged: () => {},
+        publishWorldInvalidation: () => {},
+      },
+      {
+        source: {
+          connection_id: "studio",
+          generation: 1,
+          workspace_id: "w1",
+          tab_id: "tab1",
+          pane_id: "p1",
+          terminal_id: "t1",
+          color_key: "studio:tab1",
+        },
+        destination: {
+          connection_id: "core",
+          generation: 2,
+          workspace_id: "w2",
+        },
+      },
+    );
+    expect(outcome.status).toBe("moved");
+    expect(labels).toEqual(["Reviewer"]);
+  } finally {
+    w.close();
+  }
+});
 
 test("a stored name wins over the runtime's until the runtime renames the seat", async () => {
   const w = world();

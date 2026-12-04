@@ -186,11 +186,26 @@ export function paintTownGround(
   return paintTownGroundPlan(townGroundPlan(layout, region));
 }
 
-/** Paint a ground plan (townGroundPlan.ts); it reads nothing else. */
-export function paintTownGroundPlan(plan: TownGroundPlan) {
+/**
+ * Paint a ground plan; it reads nothing else. Fixed opaque land periods can
+ * copy cached tile pixels and upload once instead of issuing a draw per tile.
+ * Other plans retain native drawing, including clipping and road edge shadows.
+ */
+export function paintTownGroundPlan(plan: TownGroundPlan, copyTiles = false) {
   const { region, tx0, ty0, cols, rows, tiles } = plan;
   const [canvas, g] = townCanvas(Math.max(1, region.w), Math.max(1, region.h));
   g.translate(-region.x, -region.y);
+  const frame =
+    copyTiles &&
+    region.x === 0 &&
+    region.y === 0 &&
+    region.w % T === 0 &&
+    region.h % T === 0 &&
+    tiles.every((type) => type >= TOWN_GROUND_LAND)
+      ? g.createImageData(region.w, region.h)
+      : undefined;
+  const pixels = frame && new Uint32Array(frame.data.buffer);
+  const cached = new Map<TownCanvas, Uint32Array>();
   const at = (tx: number, ty: number) => tiles[(ty - ty0) * cols + tx - tx0]!;
   for (let ty = ty0 + 1; ty < ty0 + rows - 1; ty += 1)
     for (let tx = tx0 + 1; tx < tx0 + cols - 1; tx += 1) {
@@ -219,12 +234,26 @@ export function paintTownGroundPlan(plan: TownGroundPlan) {
             : type === TownGround.plaza
               ? plazaTile(ty % 2)
               : walkTile();
-      g.drawImage(tile, x, y);
+      if (pixels) {
+        let source = cached.get(tile);
+        if (!source) {
+          source = new Uint32Array(
+            tile.getContext("2d")!.getImageData(0, 0, T, T).data.buffer,
+          );
+          cached.set(tile, source);
+        }
+        for (let dy = 0; dy < T; dy++) {
+          const target = (y + dy) * region.w + x;
+          for (let dx = 0; dx < T; dx++)
+            pixels[target + dx] = source[dy * T + dx]!;
+        }
+      } else g.drawImage(tile, x, y);
       if (type < TOWN_GROUND_LAND && at(tx, ty - 1) >= TOWN_GROUND_LAND) {
         g.fillStyle = "rgba(30,50,20,.35)";
         g.fillRect(x, y, T, 2);
       }
     }
+  if (frame) g.putImageData(frame, 0, 0);
   for (const mark of plan.marks) {
     g.fillStyle = mark.fill;
     g.fillRect(mark.x, mark.y, mark.w, mark.h);

@@ -8,6 +8,12 @@
     "web/src/world/ApartmentsAvatars.quick.browser.test.ts": {
       "every Apartments resident shows an avatar, kept or nearest, on a phone and a desktop": 2.156933
     },
+    "web/src/world/BoardView.capture-recovery.quick.browser.test.ts": {
+      "capture readiness (recovery): controlled assets, resize/view fences and negative controls": 21.209829
+    },
+    "web/src/world/BoardView.capture-views.quick.browser.test.ts": {
+      "capture readiness (views): controlled assets, resize/view fences and negative controls": 21.209829
+    },
     "web/src/world/BoardView.quick.browser.test.ts": {
       "Board renders, settles, folds, tidies and zooms at 1280x1440px controls": 1.604537,
       "Board renders, settles, folds, tidies and zooms at 1440x2560px controls": 1.63332,
@@ -21,9 +27,7 @@
       "Board renders, settles, folds, tidies and zooms at 390x844px": 9.42162,
       "Board renders, settles, folds, tidies and zooms at 430x900px controls": 1.664906,
       "Board renders, settles, folds, tidies and zooms at 800x900px with the bin's dock": 1.48311,
-      "capture readiness (assets): controlled assets, resize/view fences and negative controls": 21.209829,
-      "capture readiness (recovery): controlled assets, resize/view fences and negative controls": 21.209829,
-      "capture readiness (views): controlled assets, resize/view fences and negative controls": 21.209829
+      "capture readiness (assets): controlled assets, resize/view fences and negative controls": 21.209829
     },
     "web/src/world/ComposerTypingStyle.quick.browser.test.ts": {
       "typing in a World-sized chat composer restyles only the composer": 2.528776
@@ -519,10 +523,14 @@
   },
   "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3\u20138 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates. Activation and nighttime lighting estimates use passing local two-CPU pressure file seconds plus 10%, rounded up; these are not hosted budget evidence. Queue-free cases (#1576): exclusive contexts now run first, alone, so ProductionContexts and SharedViewCreation chat/retention rows are PR #1573's hosted CI case seconds (https://github.com/IvoryHeart/herdr-world/actions/runs/46544957585) minus that case's measured admission wait (load phase beyond 0.4 s of page load). Other rows still include admission waits until refreshed from this PR's CI JUnit. The TownFrameBudget close-up cases (#1588) and in-place case (#1589) and observatory case (#1652) are passing local loaded-machine seconds plus 10%, rounded up; listing them gives each its own process within the per-file limit. The World view scale cases (world-view checkpoint 2) are their CI JUnit times from run 46951748920, one file per case.",
   "estimatedCases": {
-    "web/src/world/BoardView.quick.browser.test.ts": [
-      "capture readiness (assets): controlled assets, resize/view fences and negative controls",
-      "capture readiness (views): controlled assets, resize/view fences and negative controls",
+    "web/src/world/BoardView.capture-recovery.quick.browser.test.ts": [
       "capture readiness (recovery): controlled assets, resize/view fences and negative controls"
+    ],
+    "web/src/world/BoardView.capture-views.quick.browser.test.ts": [
+      "capture readiness (views): controlled assets, resize/view fences and negative controls"
+    ],
+    "web/src/world/BoardView.quick.browser.test.ts": [
+      "capture readiness (assets): controlled assets, resize/view fences and negative controls"
     ],
     "web/src/world/TownOwnerTopology.machine1.quick.browser.test.ts": [
       "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start"

@@ -1,3 +1,4 @@
+import { afterTownStartup } from "../../townStartup";
 import type { BridgeControlMsg, ConnectionStatus } from "../../../api";
 import {
   APARTMENT_MOVE_OUTS,
@@ -243,6 +244,7 @@ export class WorldApartmentsStore {
   };
   private listeners = new Set<() => void>();
   private users = 0;
+  private cancelStartup: (() => void) | undefined;
   private generation = 0;
   private unlisten: (() => void)[] = [];
 
@@ -260,22 +262,29 @@ export class WorldApartmentsStore {
   start() {
     this.users += 1;
     if (this.users > 1) return;
-    this.unlisten = [
-      this.client.onControl((control) => {
-        if (control.type === "world_apartments_changed") void this.refresh();
-      }),
-      this.client.onStatus((status) => {
-        if (status === "connected") void this.refresh();
-        if (status === "disconnected")
-          this.set({ ...this.state, verified: false });
-      }),
-    ];
-    void this.refresh();
+    this.cancelStartup = afterTownStartup(() => {
+      let initialRead = false;
+      this.unlisten = [
+        this.client.onControl((control) => {
+          if (control.type === "world_apartments_changed") void this.refresh();
+        }),
+        this.client.onStatus((status) => {
+          if (status === "connected") {
+            initialRead = true;
+            void this.refresh();
+          }
+          if (status === "disconnected")
+            this.set({ ...this.state, verified: false });
+        }),
+      ];
+      if (!initialRead) void this.refresh();
+    });
   }
 
   stop() {
     this.users = Math.max(0, this.users - 1);
     if (this.users) return;
+    this.cancelStartup?.();
     this.generation += 1;
     for (const unlisten of this.unlisten) unlisten();
     this.unlisten = [];

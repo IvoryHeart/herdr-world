@@ -28,7 +28,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { worldLocalStorage } from "../browserStorage";
 import { useStoreSelector } from "../store";
-import { WORLD_OBSERVABILITY_UPDATED_EVENT } from "../workspaceResource";
 import { useTownSummary } from "./town/TownSummaryPanel";
 import { offerTownSummary } from "./town/townSummaryRequest";
 import { useTownOffice } from "./town/useTownOffice";
@@ -61,11 +60,7 @@ import type {
 } from "./worldConnectorGeometry";
 import { OfficeCanvasCallout } from "./OfficeCanvasCallout";
 import type { OfficeAgent } from "./herdrOfficeProjection";
-import {
-  EMPTY_OFFICE_OBSERVABILITY,
-  fetchOfficeObservability,
-  type OfficeObservability,
-} from "./officeObservability";
+import { useTownObservability } from "./town/useTownObservability";
 import { officeCalloutForKey, officePresentationKey } from "./officeSelection";
 import {
   readOfficePreferences,
@@ -175,36 +170,8 @@ export default function TownView({
   // records, so the service's stop notices do not re-render a busy Town.
   const work = useReviewedWork(undefined, false);
   const [sceneHover, setSceneHover] = useState<WorldCanvasHover | null>(null);
-  const [observability, setObservability] = useState<OfficeObservability>(
-    EMPTY_OFFICE_OBSERVABILITY,
-  );
-  const [observabilityRevision, setObservabilityRevision] = useState(0);
+  const observability = useTownObservability();
   preferencesRef.current = preferences;
-
-  useEffect(() => {
-    let disposed = false;
-    const refresh = async () => {
-      const next = await fetchOfficeObservability().catch(() => ({
-        ...EMPTY_OFFICE_OBSERVABILITY,
-        health: "degraded" as const,
-        observedAt: Date.now(),
-      }));
-      if (!disposed) setObservability(next);
-    };
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), 30_000);
-    return () => {
-      disposed = true;
-      window.clearInterval(timer);
-    };
-  }, [observabilityRevision]);
-
-  useEffect(() => {
-    const refresh = () => setObservabilityRevision((value) => value + 1);
-    window.addEventListener(WORLD_OBSERVABILITY_UPDATED_EVENT, refresh);
-    return () =>
-      window.removeEventListener(WORLD_OBSERVABILITY_UPDATED_EVENT, refresh);
-  }, []);
 
   useEffect(() => {
     const refresh = (event: Event) => {

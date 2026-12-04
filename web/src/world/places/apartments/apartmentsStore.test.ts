@@ -132,6 +132,24 @@ describe("Apartments in the browser", () => {
     ).toBeNull();
   });
 
+  test("an already connected client makes one initial list read", async () => {
+    const io = client([state(2)]);
+    const status = io.fake.onStatus;
+    io.fake.onStatus = (callback) => {
+      callback("connected");
+      return status(callback);
+    };
+    const store = new WorldApartmentsStore(io.fake);
+    const loaded = Promise.withResolvers<void>();
+    store.subscribe(() => {
+      if (store.get().verified) loaded.resolve();
+    });
+    store.start();
+    await loaded.promise;
+    expect(io.calls).toEqual(["world.apartments.list"]);
+    store.stop();
+  });
+
   test("the last viewer to leave ends the subscription", () => {
     const io = client([state(1), state(1)]);
     const store = new WorldApartmentsStore(io.fake);

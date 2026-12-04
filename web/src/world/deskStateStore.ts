@@ -46,9 +46,12 @@ export class WorldDeskStore {
       this.client.onStatus((status) => {
         if (status === "disconnected" || status === "connected") {
           this.epoch++;
+          // A reconnect keeps the records shown, unverified, until the new
+          // read lands (#1669). Revision 0 admits a restarted service's
+          // first answer; nothing writes until that answer verifies it.
           this.set(
             status === "connected"
-              ? { revision: 0, records: [], verified: false, error: null }
+              ? { ...this.state, revision: 0, verified: false, error: null }
               : { ...this.state, verified: false },
           );
         }

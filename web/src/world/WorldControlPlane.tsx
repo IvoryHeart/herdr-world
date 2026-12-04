@@ -37,7 +37,6 @@ import { useTerminalColorChoices } from "./useTerminalColors";
 import { dockedWidthAfterPlace } from "./windows/windowManager";
 import { useWorldInspectorController } from "./useWorldInspectorController";
 import { useWorldVisualActions } from "./useWorldVisualActions";
-import WorldInspectorConversationView from "./WorldInspectorConversation";
 import {
   NeedsYouHost,
   NeedsYouTabBadge,
@@ -74,6 +73,12 @@ import {
   coreInspectorTerminal,
   useCoreTerminalDrafts,
 } from "./coreInspectorTerminal";
+
+const WorldInspectorConversationView = lazyWithReload(
+  "world-inspector-conversation",
+  () =>
+    import("./deferredShell").then((module) => ({ default: module.Inspector })),
+);
 
 const AgentLauncherDialog = lazyWithReload("world-agent-launcher", () =>
   import("./AgentLauncherDialog").then((module) => ({
@@ -476,35 +481,39 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
         onOpenTerminal={(id) => void openTerminalById(id)}
         pinned={aggregatePinned}
       />
-      <CreateWorkspaceDialog
-        open={workspaceCreationOpen}
-        initialDestination={workspaceCreationDestination}
-        onClose={() => setWorkspaceCreationOpen(false)}
-      />
-      <ConfirmDialog
-        open={inspectorClose !== null}
-        title={`Close Inspector ${inspectorClose?.target.type ?? "tab"}`}
-        message={`Close this ${inspectorClose?.target.type ?? "tab"} on ${inspectorClose?.conversation.hostLabel ?? "the captured host"}?`}
-        confirmLabel="Close"
-        danger
-        onClose={() => setInspectorClose(null)}
-        onConfirm={() => {
-          const captured = inspectorClose;
-          setInspectorClose(null);
-          if (captured)
-            void (
-              captured.target.type === "pane"
-                ? captured.operations.closePane(captured.target.id)
-                : captured.operations.closeTab(captured.target.id)
-            ).catch((error) =>
-              store.notify({
-                kind: "error",
-                message: "Tab close failed",
-                detail: String(error),
-              }),
-            );
-        }}
-      />
+      {workspaceCreationOpen ? (
+        <CreateWorkspaceDialog
+          open
+          initialDestination={workspaceCreationDestination}
+          onClose={() => setWorkspaceCreationOpen(false)}
+        />
+      ) : null}
+      {inspectorClose !== null ? (
+        <ConfirmDialog
+          open
+          title={`Close Inspector ${inspectorClose?.target.type ?? "tab"}`}
+          message={`Close this ${inspectorClose?.target.type ?? "tab"} on ${inspectorClose?.conversation.hostLabel ?? "the captured host"}?`}
+          confirmLabel="Close"
+          danger
+          onClose={() => setInspectorClose(null)}
+          onConfirm={() => {
+            const captured = inspectorClose;
+            setInspectorClose(null);
+            if (captured)
+              void (
+                captured.target.type === "pane"
+                  ? captured.operations.closePane(captured.target.id)
+                  : captured.operations.closeTab(captured.target.id)
+              ).catch((error) =>
+                store.notify({
+                  kind: "error",
+                  message: "Tab close failed",
+                  detail: String(error),
+                }),
+              );
+          }}
+        />
+      ) : null}
       {/* The browser tab and app icon count what Needs you lists, in every
           view (Spaces too) and in preview scenes. */}
       <NeedsYouTabBadge />

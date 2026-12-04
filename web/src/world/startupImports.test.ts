@@ -9,6 +9,10 @@ import { fileURLToPath } from "node:url";
 // them back into startup.
 const LOADED_ON_FIRST_OPEN = [
   "world/DeskView.tsx",
+  "world/WorldNavigator.tsx",
+  "components/WorkspaceTree.tsx",
+  "world/WorldInspectorConversation.tsx",
+  "features/town-master/TownMasterCard.tsx",
   "world/groups/GroupsBody.tsx",
   "world/places/apartments/ApartmentsDialog.tsx",
   "components/AgentHistoryChat.tsx",

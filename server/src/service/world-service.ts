@@ -715,6 +715,7 @@ async function compose(
   }));
   const rpcServices: RpcServices = {
     clock,
+    scheduler,
     bindings: storage.bindings,
     agents: () => storage.agents,
     serviceIncarnation,
@@ -759,7 +760,12 @@ async function compose(
       storage,
       rpcServices,
       () => worldSources,
-      { observedConnections, worldSnapshots, officeObservability },
+      {
+        observedConnections,
+        worldSnapshots,
+        officeObservability,
+        conversations: conversations.port,
+      },
       composeWorldUsage,
       republishingApartmentsService(() => republishWorld()),
       desk,

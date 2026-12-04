@@ -1,3 +1,4 @@
+import { prepareTownGroundImages } from "./townGroundImages";
 import { holdPixiSystemTicker } from "./pixiSystemTicker";
 import type { TownRendererHandle } from "./townRendererHandle";
 export type { TownRendererHandle } from "./townRendererHandle";
@@ -128,25 +129,34 @@ export async function createTownRenderer(
   holdPixiSystemTicker();
   const app = new Application();
   try {
-    await app.init({
-      width: Math.max(1, element.clientWidth),
-      height: Math.max(1, element.clientHeight),
-      autoStart: false,
-      backgroundAlpha: 0,
-      antialias: false,
-      autoDensity: true,
-      resolution: Math.min(2, window.devicePixelRatio || 1),
-      roundPixels: false,
-      preference: "webgl",
-      eventFeatures: {
-        move: false,
-        globalMove: false,
-        click: false,
-        wheel: false,
-      },
-      accessibilityOptions: { activateOnTab: false },
-    });
+    const setup = await Promise.allSettled([
+      prepareTownGroundImages(),
+      app.init({
+        width: Math.max(1, element.clientWidth),
+        height: Math.max(1, element.clientHeight),
+        autoStart: false,
+        backgroundAlpha: 0,
+        antialias: false,
+        autoDensity: true,
+        resolution: Math.min(2, window.devicePixelRatio || 1),
+        roundPixels: false,
+        preference: "webgl",
+        eventFeatures: {
+          move: false,
+          globalMove: false,
+          click: false,
+          wheel: false,
+        },
+        accessibilityOptions: { activateOnTab: false },
+      }),
+    ]);
+    for (const result of setup)
+      if (result.status === "rejected") throw result.reason;
   } catch (error) {
+    if (app.renderer) {
+      app.destroy(true, { children: true, texture: false });
+      stats.destroys += 1;
+    }
     stats.activeApplications = Math.max(0, stats.activeApplications - 1);
     stats.activeTickers = Math.max(0, stats.activeTickers - 1);
     throw error;
