@@ -18,15 +18,17 @@ const chrome =
     ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     : Bun.which("google-chrome") || Bun.which("chromium"));
 
-// The Library (#1027) on its synthetic host, as MemoryLibrary.browser.tsx
-// drives it: a laptop shows readers, shelves and the book side by side; a
-// phone shows one pane at a time with Back.
+// Town's Library opened in place (#1593) on its synthetic host, as
+// MemoryLibrary.browser.tsx drives it: a laptop shows cards beside the
+// building, a phone shows them as bottom sheets with short count chips; with
+// reduced motion only search and its still glow are checked.
 test.skipIf(!chrome).each([
-  ["a laptop", 1300, 800],
-  ["a phone", 390, 844],
+  ["a laptop", 1300, 800, false],
+  ["a phone", 390, 844, false],
+  ["a laptop with reduced motion", 1300, 800, true],
 ] as const)(
   "the Library browses, edits, conflicts, deletes, adds and searches on %s",
-  async (_, width, height) => {
+  async (_, width, height, reduced) => {
     const dir = await mkdtemp(join(tmpdir(), "memory-library-test-"));
     const { promise, resolve } = Promise.withResolvers<unknown>();
     const assets = new Map<string, Blob>();
@@ -71,6 +73,7 @@ test.skipIf(!chrome).each([
           "--headless",
           "--disable-gpu",
           `--window-size=${width},${height}`,
+          ...(reduced ? ["--force-prefers-reduced-motion"] : []),
           "--no-first-run",
           "--no-default-browser-check",
           `--user-data-dir=${join(dir, "profile")}`,

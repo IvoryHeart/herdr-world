@@ -49,6 +49,6 @@ exactly the part of World they mean (#1383).
   - `web/src/world/worldOpen.ts` and `web/src/world/WorldFoundationApp.tsx`
     (one `openFound` path for search and open);
   - `web/src/taskNotifications.ts` (link hash and worker messages);
-  - `web/src/world/memory/MemoryLibrary.tsx` (opens a memory entry).
+  - `web/src/world/town/TownLibraryHall.tsx` (opens a memory entry).
 - No new persisted data: the last sighting is held in memory per browser
   socket.

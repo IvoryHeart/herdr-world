@@ -82,6 +82,18 @@ function portraitAt(look: TownLook, scale: number): TownPortrait {
   return { src: townPortraitOf(look, closeup), closeup };
 }
 
+/**
+ * A terminal's Town look as World published it now (the Library's readers):
+ * read under usePublishedLooks, so a new look draws again.
+ */
+export function townTerminalLookNow(
+  connectionId: string,
+  terminalId: string | null | undefined,
+  key: string,
+): TownLook {
+  return townTerminalLook(publishedLooks(), connectionId, terminalId, key);
+}
+
 const portraitLooks = createTownLookResolver();
 /**
  * An agent's (or a terminal's) portrait, from the look World published for
