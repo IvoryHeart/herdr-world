@@ -44,17 +44,19 @@ export type IslandInput = {
 export const ISLES_CIVIC_PLACES = [
   "town-centre",
   "library",
+  "observatory",
+  "apartments",
+  "university",
   "post-office",
   "warehouse",
-  "observatory",
-  "university",
-  "apartments",
 ] as const;
 
 /**
  * Civic places that cover more than one plot along x: the Apartments' long
  * block, the longest building in town as in the prototype, covers two
- * (spiral cells 6 and 7, side by side at the back).
+ * (spiral cells 3 and 4, side by side in the front row, so nothing stands
+ * between it and the camera when it opens). The Warehouse stands behind the
+ * Town centre's low plaza, for the same reason.
  */
 const CIVIC_SPAN: Partial<Record<(typeof ISLES_CIVIC_PLACES)[number], number>> =
   { apartments: 2 };
