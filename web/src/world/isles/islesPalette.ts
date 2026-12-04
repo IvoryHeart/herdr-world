@@ -45,8 +45,6 @@ export const ISLES_PALETTE = {
   lampDark: 0x2b2a28,
   /** Window glass with no light behind it. */
   glass: 0x46525c,
-  sea: 0x3f86a0,
-  seaDeep: 0x24566e,
   skyZenith: 0x6ea6da,
   skyHorizon: 0xdde8ee,
   skyZenithNight: 0x0f1733,

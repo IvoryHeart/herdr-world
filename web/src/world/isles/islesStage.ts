@@ -852,6 +852,7 @@ class IslesStage {
       distance: this.pose?.distance ?? 200,
       place: this.placeMotion.open,
     });
+    this.sea.light(sky.lights, this.sky.horizon, this.sun.color);
   }
 
   private count() {

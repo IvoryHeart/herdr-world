@@ -2,7 +2,7 @@ import type { IslandLayout } from "../spatial/islands";
 import { shoreWobble } from "./islesPlaces";
 
 /** How far out from a shore the shallows reach, in metres. */
-export const ISLES_SHALLOWS_REACH = 6;
+export const ISLES_SHALLOWS_REACH = 8;
 /** The field's finest texel, in metres, and its largest side, in texels. */
 const TEXEL = 0.5;
 const MAX_SIDE = 512;

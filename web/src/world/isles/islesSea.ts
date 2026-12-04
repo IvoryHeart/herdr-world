@@ -3,34 +3,82 @@ import {
   DataTexture,
   LinearFilter,
   Mesh,
-  MeshStandardMaterial,
+  MeshBasicMaterial,
   PlaneGeometry,
   RedFormat,
   Vector4,
   type WebGLProgramParametersWithUniforms,
 } from "three";
 import type { IslandLayout } from "../spatial/islands";
-import { ISLES_PALETTE } from "./islesPalette";
 import { ISLES_SHALLOWS_REACH, islesShallowsField } from "./islesShallows";
 
+/** How far out the shallows fade into the deep, in metres. */
+const SHALLOWS_WIDTH = 7;
+
 /**
- * Lighter shallows over the sand shelf around each island and a rim of foam
- * at its shore (D8), from the distance to the nearest shore the stage
- * computes once per layout (islesShallows.ts): one texel a pixel, so they
- * cost no draw call and nothing per island.
+ * The prototype's water (docs/design/world-view/prototype.html, "water",
+ * at a third of its scale): the shallows' colour at each shore fading into
+ * the deep across a wide pale halo, a gentle shimmer, the sky's colour at a
+ * grazing angle, bands of foam rolling in to a foam line at the shore, and
+ * the odd glint near the camera. The distance to the nearest shore comes
+ * from the texture the stage builds once per layout (islesShallows.ts), so
+ * the sea is one draw call and nothing per island.
  */
-const SHALLOWS = `
+const WATER = `
 vec2 islesUv = (vIslesWorld.xz - uIslesShallowBox.xy) * uIslesShallowBox.z;
-float islesShore = ${ISLES_SHALLOWS_REACH.toFixed(1)};
+float islesD = ${ISLES_SHALLOWS_REACH.toFixed(1)};
 if (uIslesShallowBox.w > 0.5 && all(greaterThanEqual(islesUv, vec2(0.0)))
   && all(lessThanEqual(islesUv, vec2(1.0))))
-  islesShore = texture2D(uIslesShallowMap, islesUv).r * ${ISLES_SHALLOWS_REACH.toFixed(1)};
-float islesShallow = 1.0 - smoothstep(0.0, 4.5, islesShore);
-diffuseColor.rgb = mix(diffuseColor.rgb, uIslesShallow, 0.55 * islesShallow);
-float islesFoam = 1.0 - smoothstep(0.08, 0.6,
-  abs(islesShore - 0.25 - 0.08 * sin(uIslesTime * 1.1 + islesShore * 6.0)));
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.98, 0.97), 0.7 * islesFoam);
+  islesD = texture2D(uIslesShallowMap, islesUv).r * ${ISLES_SHALLOWS_REACH.toFixed(1)};
+vec2 islesP = vIslesWorld.xz * 3.0;
+float islesT = uIslesTime;
+vec3 islesCol = mix(uIslesShallow, uIslesDeep,
+  smoothstep(0.0, ${SHALLOWS_WIDTH.toFixed(1)}, islesD));
+float islesSw = islesNoise(islesP * 0.16 + vec2(islesT * 0.04, islesT * 0.025)) * 0.6
+  + islesNoise(islesP * 0.45 - vec2(islesT * 0.07, 0.0)) * 0.4;
+islesCol *= 0.94 + islesSw * 0.12;
+vec3 islesV = normalize(cameraPosition - vIslesWorld);
+float islesFr = pow(1.0 - clamp(islesV.y, 0.0, 1.0), 4.0);
+islesCol = mix(islesCol, uIslesSky, islesFr * 0.45);
+float islesWob = (islesNoise(islesP * 0.5 + islesT * 0.2) - 0.5) * 1.6;
+float islesBand = sin(islesD * 6.3 - islesT * 1.3 + islesWob);
+float islesFoam = smoothstep(0.82, 1.0, islesBand)
+  * (1.0 - smoothstep(0.2, 1.7, islesD)) * 0.5;
+islesFoam += (1.0 - smoothstep(0.0, 0.3,
+  islesD + (islesNoise(islesP * 1.7 + islesT * 0.35) - 0.5) * 0.23)) * 0.9;
+islesCol = mix(islesCol, uIslesFoam, clamp(islesFoam, 0.0, 1.0));
+vec2 islesGp = islesP * 1.1 + vec2(islesT * 0.05, 0.0);
+vec2 islesCell = floor(islesGp);
+float islesG = islesHash(islesCell);
+float islesTw = 0.5 + 0.5 * sin(islesT * (2.0 + islesG * 3.0) + islesG * 60.0);
+float islesDot = smoothstep(0.16, 0.02, length(fract(islesGp) - 0.5
+  - (vec2(islesHash(islesCell + 3.7), islesHash(islesCell + 9.1)) - 0.5) * 0.5));
+float islesGlint = step(0.985, islesG) * islesDot * islesTw
+  * smoothstep(0.7, 2.7, islesD)
+  * (1.0 - smoothstep(17.0, 53.0, length(cameraPosition - vIslesWorld)));
+islesCol += islesGlint * mix(uIslesSun * 0.6, vec3(0.9, 0.95, 1.0), uIslesNight);
+diffuseColor.rgb = islesCol;
 `;
+
+const NOISE = `
+float islesHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float islesNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(islesHash(i), islesHash(i + vec2(1.0, 0.0)), f.x),
+    mix(islesHash(i + vec2(0.0, 1.0)), islesHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`;
+
+/**
+ * The prototype's water colours (its sky keys' deep, shallow and foam) at
+ * day, at the dusk the sky menu holds, and at night, by how far the sky's
+ * lights have come on (spatial/daylight.ts `lights`).
+ */
+const SEA_KEYS = [
+  { lights: 0, deep: 0x3a86a6, shallow: 0x7ccbcf, foam: 0xf6f9f6 },
+  { lights: 0.575, deep: 0x376789, shallow: 0x85aab2, foam: 0xfbe3d6 },
+  { lights: 1, deep: 0x10263b, shallow: 0x1f4a5e, foam: 0x7f9bbd },
+] as const;
 
 /** A field's texture: its distances, filtered between texels. */
 function fieldTexture(data: Uint8Array, side: number) {
@@ -41,74 +89,107 @@ function fieldTexture(data: Uint8Array, side: number) {
   return texture;
 }
 
+const lerpKey = (
+  out: Color,
+  key: "deep" | "shallow" | "foam",
+  lights: number,
+) => {
+  const n = Math.min(1, Math.max(0, lights));
+  const [a, b] = n <= SEA_KEYS[1].lights ? [0, 1] : [1, 2];
+  const from = SEA_KEYS[a]!;
+  const to = SEA_KEYS[b]!;
+  const t = (n - from.lights) / (to.lights - from.lights);
+  return out.setHex(from[key]).lerp(new Color(to[key]), t);
+};
+
 /**
- * The stylised sea (design D8): one faceted plane whose gentle swell moves
- * only on ambient frames (D10); under calm, reduced motion or Low quality
- * it holds still. Flat shading lights each facet from its own slope, which
- * gives the glints; shallows and foam ring each island (SHALLOWS).
+ * The stylised sea (design D8): one unlit plane drawn as the prototype's
+ * water. It moves only on ambient frames (D10); under calm, reduced motion
+ * or Low quality it holds still.
  */
 export function createIslesSea(size: number) {
   const time = { value: 0 };
-  const swell = { value: 1 };
   // No field yet: open water everywhere (w = 0).
   const map = { value: fieldTexture(new Uint8Array([255]), 1) };
   const box = { value: new Vector4(0, 0, 0, 0) };
-  const shallow = new Color(0x7cc6c8);
-  const material = new MeshStandardMaterial({
-    color: ISLES_PALETTE.sea,
-    roughness: 0.42,
-    metalness: 0.08,
-    flatShading: true,
-  });
+  const deep = { value: lerpKey(new Color(), "deep", 0) };
+  const shallow = { value: lerpKey(new Color(), "shallow", 0) };
+  const foam = { value: lerpKey(new Color(), "foam", 0) };
+  const sky = { value: new Color(0xd9eaf1) };
+  const sun = { value: new Color(0xfff6e8) };
+  const night = { value: 0 };
+  let seconds = 0;
+  let swell = 1;
+  const material = new MeshBasicMaterial({ color: 0xffffff });
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    shader.uniforms.uIslesTime = time;
-    shader.uniforms.uIslesSwell = swell;
-    shader.uniforms.uIslesShallowMap = map;
-    shader.uniforms.uIslesShallowBox = box;
-    shader.uniforms.uIslesShallow = { value: shallow };
+    Object.assign(shader.uniforms, {
+      uIslesTime: time,
+      uIslesShallowMap: map,
+      uIslesShallowBox: box,
+      uIslesDeep: deep,
+      uIslesShallow: shallow,
+      uIslesFoam: foam,
+      uIslesSky: sky,
+      uIslesSun: sun,
+      uIslesNight: night,
+    });
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
 uniform float uIslesTime;
+uniform float uIslesNight;
 uniform sampler2D uIslesShallowMap;
 uniform vec4 uIslesShallowBox;
+uniform vec3 uIslesDeep;
 uniform vec3 uIslesShallow;
-varying vec3 vIslesWorld;`,
+uniform vec3 uIslesFoam;
+uniform vec3 uIslesSky;
+uniform vec3 uIslesSun;
+varying vec3 vIslesWorld;${NOISE}`,
       )
       .replace(
         "#include <color_fragment>",
-        `#include <color_fragment>${SHALLOWS}`,
+        `#include <color_fragment>${WATER}`,
       );
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uIslesTime;\nuniform float uIslesSwell;\nvarying vec3 vIslesWorld;",
+        "#include <common>\nvarying vec3 vIslesWorld;",
       )
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-transformed.z += uIslesSwell * (0.14 * sin(position.x * 0.31 + uIslesTime * 0.7)
-  + 0.1 * sin(position.y * 0.47 - uIslesTime * 0.55)
-  + 0.05 * sin((position.x + position.y) * 0.9 + uIslesTime * 1.3));
 vIslesWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       );
   };
-  const geometry = new PlaneGeometry(size, size, 128, 128);
-  const mesh = new Mesh(geometry, material);
+  const mesh = new Mesh(new PlaneGeometry(size, size), material);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = 0;
-  mesh.receiveShadow = true;
   mesh.name = "isles-sea";
   return {
     mesh,
-    /** Seconds of ambient time; the swell's phase. */
-    set time(seconds: number) {
-      time.value = seconds;
+    /** Seconds of ambient time: the shimmer's, foam's and glints' phase. */
+    set time(value: number) {
+      seconds = value;
+      time.value = seconds * swell;
     },
-    /** The swell's height: 0 for a still sea. */
+    /** How much the water moves: 0 for a still sea. */
     set swell(amount: number) {
-      swell.value = amount;
+      swell = amount;
+      time.value = seconds * swell;
+    },
+    /**
+     * The water's colours for the sky: the prototype's by how far its
+     * lights have come on, its grazing reflection the dome's horizon.
+     */
+    light(lights: number, horizon: Color, sunColor: Color) {
+      lerpKey(deep.value, "deep", lights);
+      lerpKey(shallow.value, "shallow", lights);
+      lerpKey(foam.value, "foam", lights);
+      sky.value.copy(horizon);
+      sun.value.copy(sunColor);
+      night.value = Math.min(1, Math.max(0, lights));
     },
     /** The islands whose shallows and foam it draws. */
     setShores(islands: readonly IslandLayout[]) {
@@ -129,7 +210,7 @@ vIslesWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       const current = (mesh.geometry as PlaneGeometry).parameters.width;
       if (Math.abs(current - next) < 1) return;
       mesh.geometry.dispose();
-      mesh.geometry = new PlaneGeometry(next, next, 128, 128);
+      mesh.geometry = new PlaneGeometry(next, next);
     },
     dispose() {
       mesh.geometry.dispose();
