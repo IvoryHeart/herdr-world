@@ -335,12 +335,11 @@ describe("world.core.* answers only the core connection it names", () => {
         }),
       ]),
     });
-    // One readiness probe through the login shell, and one read of the
-    // host's colleges (an unreadable college lists none).
-    expect(scripts).toHaveLength(2);
+    // One readiness probe through the login shell; colleges are World's
+    // published fact (world.snapshot), never part of the catalog.
+    expect(scripts).toHaveLength(1);
     expect(scripts[0]).toContain("shell=${SHELL:-/bin/sh}");
-    expect(scripts[1]).toContain("--no-env-file");
-    expect(result.reply?.result).toMatchObject({ colleges: [] });
+    expect(result.reply?.result).not.toHaveProperty("colleges");
   });
 
   test.each([1, 20])(

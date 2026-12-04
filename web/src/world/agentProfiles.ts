@@ -14,12 +14,7 @@ import {
 } from "../../../shared/harnessReadiness";
 export type { HarnessReadiness } from "../../../shared/harnessReadiness";
 import type { ChimeSettings } from "../../../shared/chimes";
-import {
-  COLLEGE_HARNESSES,
-  type CollegeServer,
-  type CollegeSkill,
-  sanitizeHostCollege,
-} from "../../../shared/harnessColleges";
+import type { WorldHostColleges } from "../../../shared/harnessColleges";
 import type { TownLook } from "./town/townSprites";
 import type { AgentStartFrom } from "./agentStarts";
 
@@ -186,21 +181,12 @@ export const retainedOutcome = (
   ...(result.command ? { command: result.command } : {}),
 });
 
-/** One harness's skills and servers where the launch would start. */
-type CatalogCollege = {
-  harness: string;
-  skills: CollegeSkill[];
-  servers: CollegeServer[];
-};
-
 export type LauncherCatalog = {
   kinds: string[];
-  /** Each harness's own skills and MCP servers (agent-university D5). */
-  colleges: CatalogCollege[];
   readiness: HarnessReadiness[];
 };
 
-/** Kinds, skills and harness readiness on a host (for a workspace's folder). */
+/** Kinds and harness readiness on a host. */
 export async function launcherCatalog(
   target: Pick<LaunchTarget, "connectionId" | "generation" | "runtime"> & {
     workspaceId?: string;
@@ -232,16 +218,6 @@ export function parseLauncherCatalog(value: unknown): LauncherCatalog {
   const rows = Array.isArray(result?.readiness) ? result.readiness : [];
   return {
     kinds,
-    colleges: (Array.isArray(result?.colleges) ? result.colleges : [])
-      .filter(
-        (row): row is CatalogCollege =>
-          Boolean(row) &&
-          typeof row === "object" &&
-          (COLLEGE_HARNESSES as readonly string[]).includes(
-            (row as { harness?: unknown }).harness as string,
-          ),
-      )
-      .map((row) => ({ harness: row.harness, ...sanitizeHostCollege(row) })),
     readiness: kinds.map((kind) => {
       const matches = rows.filter(
         (row) => row && typeof row === "object" && row.kind === kind,

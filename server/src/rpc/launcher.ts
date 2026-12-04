@@ -61,7 +61,7 @@ async function dispatchLauncherRpc(
     publishWorldInvalidation,
   } = rpc.services;
   const { tui, sshHost } = connection;
-  // The launcher: kinds and skills on this host, and a new agent in a new
+  // The launcher: kinds and readiness on this host, and a new agent in a new
   // tab, from a profile or a quick pick of a kind (agent/launch.ts).
   // Installed and logged in, per supported harness, from each harness's own
   // status command (agent/harness-readiness.ts). Onboarding uses it too.
@@ -69,7 +69,6 @@ async function dispatchLauncherRpc(
     try {
       const { readiness } = await probeLauncher(
         rpc,
-        false,
         rpc.connection.runProcessWithCodeTimeout,
       );
       sendReply({ id, result: { readiness } }, method);
@@ -105,7 +104,6 @@ async function dispatchLauncherRpc(
     try {
       const result = await probeLauncher(
         rpc,
-        true,
         rpc.connection.runProcessWithCodeTimeout,
       );
       sendReply({ id, result }, method);

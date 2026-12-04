@@ -8,7 +8,7 @@ import {
   launchFileOwner,
   resolveLaunchAttach,
 } from "../agent/profile-attach";
-import { coreCollegeRunner, readHostColleges } from "../agent/colleges";
+import { coreCollegeRunner } from "../agent/colleges";
 import { coreHarnessNames } from "../herdr-core/harness";
 import type { ConnectionManager } from "../connections/manager";
 import type { CoreHost } from "../herdr-core/host";
@@ -181,20 +181,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
           throw new CoreOperationRefused("World cannot reach that host");
         const kinds = coreHarnessNames();
         const readiness = await coreHarnessReadiness(host, kinds);
-        // The host's colleges; repository items are read again at launch.
-        const colleges = await readHostColleges(
-          coreCollegeRunner(host),
-          async () => readiness,
-        ).catch(() => []);
-        return reply({
-          kinds,
-          readiness,
-          colleges: colleges.map(({ harness, skills, servers }) => ({
-            harness,
-            skills,
-            servers,
-          })),
-        });
+        return reply({ kinds, readiness });
       }
       case "world.core.launch": {
         const profileId = typeof p.profile_id === "string" ? p.profile_id : "";

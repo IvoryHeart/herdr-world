@@ -75,7 +75,7 @@ test("probe uses the captured host across manifest discovery", async () => {
   const manifests = Promise.withResolvers<unknown>();
   f.rpc.connection.herdr.call = async () => manifests.promise;
   const argv: string[][] = [];
-  const pending = probeLauncher(f.rpc, false, async (args) => {
+  const pending = probeLauncher(f.rpc, async (args) => {
     argv.push(args);
     return found;
   });
@@ -97,7 +97,7 @@ test("retirement during discovery prevents process work", async () => {
   };
   let ran = false;
   await expect(
-    probeLauncher(f.rpc, false, async () => {
+    probeLauncher(f.rpc, async () => {
       ran = true;
       return found;
     }),
@@ -109,7 +109,7 @@ test("retirement during the process rejects the completed observation", async ()
   const f = fixture();
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<typeof found>();
-  const pending = probeLauncher(f.rpc, false, async () => {
+  const pending = probeLauncher(f.rpc, async () => {
     entered.resolve();
     return finish.promise;
   });
@@ -163,23 +163,4 @@ test("actual RPC rejects a retired result with its original envelope", async () 
       },
     ]);
   }
-});
-
-test("catalog retirement during pane discovery prevents both process probes", async () => {
-  const f = fixture();
-  f.rpc.params = { workspace_id: "example-workspace" };
-  f.rpc.connection.herdr.call = async (method: string) => {
-    if (method === "server.agent_manifests")
-      return { manifests: [{ agent: "codex" }] };
-    f.retire();
-    return { panes: [] };
-  };
-  let ran = false;
-  await expect(
-    probeLauncher(f.rpc, true, async () => {
-      ran = true;
-      return found;
-    }),
-  ).rejects.toThrow(CONNECTION_CHANGED_DURING_REQUEST);
-  expect(ran).toBe(false);
 });
