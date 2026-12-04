@@ -1,3 +1,4 @@
+import { afterTownStartup } from "../townStartup";
 import { useSyncExternalStore } from "react";
 import { worldLocalStorage } from "../../browserStorage";
 import {
@@ -88,12 +89,17 @@ class ShipyardStore {
   #laneAsked = new Map<string, number>();
   #inFlight: Promise<void> | null = null;
 
+  #cancelStartup: (() => void) | undefined;
   subscribe = (listener: Listener) => {
     this.#listeners.add(listener);
-    if (this.#listeners.size === 1) this.#start();
+    if (this.#listeners.size === 1)
+      this.#cancelStartup = afterTownStartup(() => this.#start());
     return () => {
       this.#listeners.delete(listener);
-      if (!this.#listeners.size) this.#stop();
+      if (!this.#listeners.size) {
+        this.#cancelStartup?.();
+        this.#stop();
+      }
     };
   };
 
