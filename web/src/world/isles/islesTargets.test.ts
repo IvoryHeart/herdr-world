@@ -5,6 +5,7 @@ import { placeFigures } from "./islesActors";
 import { applyIslesPose, ISLES_FOV } from "./islesCamera";
 import {
   ISLES_LABEL_CAP,
+  type IslesLabelFit,
   type IslesLabelSpot,
   islesVisibleLabels,
 } from "./islesLabels";
@@ -364,8 +365,8 @@ describe("labels", () => {
     expect(visible(walled).has("place:c")).toBe(false);
   });
 
-  test("a pin outranks a name it would overlap, and off-screen or behind labels never show", () => {
-    const shown = visible([
+  test("a pin outranks a name it would overlap: the name steps one label aside; off-screen or behind labels never show", () => {
+    const items = [
       at("island", "island", 400, 300),
       at("pin", "agent", 402, 302),
       at("off", "island", 900, 300),
@@ -373,8 +374,21 @@ describe("labels", () => {
         ...at("behind", "island", 100, 100),
         spot: { key: "behind", x: 100, y: 100, front: false },
       },
-    ]);
-    expect([...shown]).toEqual(["pin"]);
+    ];
+    const fits = new Map<string, IslesLabelFit>();
+    const shown = islesVisibleLabels(
+      items.map(({ target }) => target),
+      new Map(items.map(({ spot }) => [spot.key, spot])),
+      { width: 800, height: 600, distance: 50 },
+      null,
+      undefined,
+      fits,
+    );
+    expect([...shown]).toEqual(["pin", "island"]);
+    expect(fits.get("pin")).toEqual({ dx: 0, dy: 0, signed: false });
+    const moved = fits.get("island")!;
+    expect(Math.abs(moved.dx) + Math.abs(moved.dy)).toBeGreaterThan(0);
+    expect(Math.abs(moved.dy)).toBeLessThanOrEqual(26);
   });
 
   test("names give way to the zoom: houses read only near, islands from anywhere", () => {

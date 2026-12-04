@@ -69,6 +69,11 @@
   cursor: pointer;
 }
 
+/* A label with its sign may be wider, so a short sign shows whole. */
+.isles-label[data-signed="true"] {
+  max-width: 280px;
+}
+
 /* A label without room for its sign shows its name alone (islesLabels.ts). */
 .isles-label[data-signed="false"] .isles-label-sign {
   display: none;

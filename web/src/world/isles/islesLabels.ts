@@ -32,19 +32,25 @@ const READS_TO: Record<IslesTargetKind, number> = {
   rider: 60,
 };
 
-/** A label's size on screen, in CSS pixels, from its text. */
-function islesLabelSize(kind: IslesTargetKind, text: string) {
+/**
+ * A label's size on screen, in CSS pixels, from its text; one with its sign
+ * may be wider (isles.css).
+ */
+function islesLabelSize(kind: IslesTargetKind, text: string, signed = false) {
   if (kind === "agent") return { width: 26, height: 26 };
-  return { width: Math.min(220, 18 + text.length * 7), height: 22 };
+  return {
+    width: Math.min(signed ? 280 : 220, 18 + text.length * 7),
+    height: 22,
+  };
 }
 
 /** How a shown label fits: moved aside, up or down, with its sign or without. */
 export type IslesLabelFit = { dx: number; dy: number; signed: boolean };
 
 /**
- * Where a place's label may move to clear another, in CSS pixels: one
- * label up or down, or beside its building (`dx` in half label widths).
- * Never further: a label that would stand away from its building hides.
+ * Where a place's or island's label may move to clear another, in CSS
+ * pixels: one label up or down, or aside (`dx` in half label widths).
+ * Never further: a label that would stand away from its anchor hides.
  */
 const PLACE_NUDGES: readonly [number, number][] = [
   [0, -26],
@@ -55,14 +61,14 @@ const PLACE_NUDGES: readonly [number, number][] = [
 
 /**
  * The ways a label may stand, tried in order: with its sign, then without,
- * then (a place, which is always named at island distance) nudged up or
- * down beside its building.
+ * then (a place, always named at island distance, or an island, named from
+ * anywhere) nudged one label up, down or aside.
  */
 function fitsOf(target: IslesTarget): IslesLabelFit[] {
   const fits: IslesLabelFit[] = [];
   if (target.sign) fits.push({ dx: 0, dy: 0, signed: true });
   fits.push({ dx: 0, dy: 0, signed: false });
-  if (target.kind === "place") {
+  if (target.kind === "place" || target.kind === "island") {
     const half = islesLabelSize(target.kind, target.text).width / 2 + 4;
     for (const [dx, dy] of PLACE_NUDGES)
       fits.push({ dx: dx * half, dy, signed: false });
@@ -114,7 +120,7 @@ export function islesVisibleLabels(
     if (!spot?.front) continue;
     for (const fit of fitsOf(target)) {
       const text = fit.signed ? `${target.text} · ${target.sign}` : target.text;
-      const { width, height } = islesLabelSize(target.kind, text);
+      const { width, height } = islesLabelSize(target.kind, text, fit.signed);
       // Labels stand above their anchor, centred on it.
       const x = spot.x + fit.dx;
       const box = {
