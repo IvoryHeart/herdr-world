@@ -147,6 +147,9 @@ export function registerBoardJourney(part: keyof typeof boardJourneyParts) {
       });
       let browser: TestBrowser | undefined;
       let socket: WebSocket | undefined;
+      let fixtureUrl: string | undefined;
+      const navigations: string[] = [];
+      const lateBlank = part === "followups" && width === 390;
       let cdp:
         | ((
             method: string,
@@ -219,6 +222,20 @@ export function registerBoardJourney(part: keyof typeof boardJourneyParts) {
           >();
           socket.onmessage = (event) => {
             const response = JSON.parse(String(event.data));
+            if (response.method === "Page.frameNavigated") {
+              const { frame } = response.params;
+              if (!frame.parentId) {
+                navigations.push(frame.url);
+                // Chrome's startup page can commit after our navigation and
+                // replace the fixture. Restore it on that event, as the
+                // render-isolation fixture does; never retry a failed journey.
+                if (frame.url === "about:blank" && fixtureUrl)
+                  void cdp!("Page.navigate", { url: fixtureUrl }).catch(
+                    result.reject,
+                  );
+              }
+              return;
+            }
             const request = pending.get(response.id);
             if (!request) return;
             pending.delete(response.id);
@@ -248,10 +265,13 @@ export function registerBoardJourney(part: keyof typeof boardJourneyParts) {
             });
           // BOARD_SCENARIO="<name>[|<name>…]" selects focused diagnostics.
           const chosen = Bun.env.BOARD_SCENARIO || scenario;
-          await cdp("Page.navigate", {
-            url: `${server.url.href}?mode=test&width=${width}&height=${height}${chosen ? `&scenario=${encodeURIComponent(chosen)}` : ""}`,
-          });
+          fixtureUrl = `${server.url.href}?mode=test&width=${width}&height=${height}${chosen ? `&scenario=${encodeURIComponent(chosen)}` : ""}`;
+          await cdp("Page.enable");
+          await cdp("Page.navigate", { url: fixtureUrl });
           await pageRequested.promise;
+          // Reproduce the startup-page race while retaining the complete
+          // phone follow-ups journey and its original deadline/assertions.
+          if (lateBlank) await cdp("Page.navigate", { url: "about:blank" });
         })();
         const { failures, completed } = await waitForBrowserFixture(
           requested,
@@ -270,6 +290,7 @@ export function registerBoardJourney(part: keyof typeof boardJourneyParts) {
         expect(completed).toEqual(
           (Bun.env.BOARD_SCENARIO || scenario).split("|"),
         );
+        if (lateBlank) expect(navigations).toContain("about:blank");
         if (cdp) {
           const command = cdp;
           const writeCapture = async (filename: string) => {
@@ -316,11 +337,12 @@ export function registerBoardJourney(part: keyof typeof boardJourneyParts) {
         }
       } catch (error) {
         const detail = await cdp?.("Runtime.evaluate", {
-          expression: "JSON.stringify(window.__boardTestProgress)",
+          expression:
+            "JSON.stringify({progress: window.__boardTestProgress, url: location.href, ready: document.readyState})",
           returnByValue: true,
         }).catch(() => undefined);
         throw new Error(
-          `${error}; progress=${JSON.stringify(detail?.result)}`,
+          `${error}; state=${JSON.stringify(detail?.result)}; navigations=${JSON.stringify(navigations)}`,
           { cause: error },
         );
       } finally {

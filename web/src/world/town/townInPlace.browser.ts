@@ -313,9 +313,19 @@ export async function checkTownInPlace(
   );
 
   // The path steps out to the first level: the building folds back.
-  [...host.querySelectorAll<HTMLButtonElement>(".town-in-place-path li button")]
-    .find((button) => button.textContent === "Test place")
-    ?.click();
+  // A layer paint does not establish that React has committed its chrome.
+  // Require the actual control instead of silently skipping a missing click.
+  const placeStep = () =>
+    [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        ".town-in-place-path li button",
+      ),
+    ].find((button) => button.textContent === "Test place");
+  await waitFor(
+    () => placeStep() !== undefined,
+    "the path has no Test place control after the host changed",
+  );
+  placeStep()!.click();
   await waitFor(() => level() === "1", "the path did not step out a level");
   if (!reduced) {
     await clock.advance(GROW / 2);
