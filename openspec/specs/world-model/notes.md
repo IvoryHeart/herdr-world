@@ -8,8 +8,10 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 
 - World as one object: sources of record, derivation on the service, display-only
   views, the write path, offline hosts, history and undo.
-- Sources and the facts they own: `openspec/changes/world-one-object/sources.md`.
-- Known breaks by fact: `openspec/changes/world-one-object/audit.md`.
+- Sources and the facts they own: [sources.md](sources.md) (kept here, beside these
+  notes, so it outlives the change).
+- Known breaks by fact, as found: [audit.md](../../changes/world-one-object/audit.md)
+  (moves with the change when it is archived; update this link then).
 
 **Code:**
 
