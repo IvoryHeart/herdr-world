@@ -3,8 +3,8 @@ import {
   launchTestBrowser,
   type TestBrowser,
 } from "../../../../scripts/testing/browser-session";
-import { sendWorldSnapshotReply } from "../../../../server/src/bridge/world-snapshot-reply";
-import { WorldSnapshotAdmission } from "../../../../server/src/bridge/world-snapshot-admission";
+import { sendWorldSnapshotReply } from "../../../../server/src/terminal/world-snapshot-reply";
+import { WorldSnapshotAdmission } from "../../../../server/src/terminal/world-snapshot-admission";
 import { serveStatic } from "../../../../server/src/http/static-files";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -14,7 +14,7 @@ import {
   WS_PER_MESSAGE_DEFLATE,
   sendWebSocketMessage,
   flushCoalescedMessages,
-} from "../../../../server/src/bridge/websocket-send";
+} from "../../../../server/src/terminal/websocket-send";
 import { createDenseSnapshotFixture } from "../browserAcceptanceFixture";
 import { SnapshotClock } from "./snapshotClock";
 

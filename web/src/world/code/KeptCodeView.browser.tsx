@@ -13,7 +13,7 @@ import { KeptCodeView } from "./KeptCodeView";
 // The Code view keeps VS Code's state (#1262): a workbench with an unsaved
 // edit and an open webview stays loaded, unchanged, while Town or Spaces is
 // in front and when Code comes back; it never loads again. The fake
-// workbench (KeptCodeView.browser.test.ts) counts its loads on the server,
+// workbench (KeptCodeView.quick.browser.test.ts) counts its loads on the server,
 // and its webview comes from another origin, as VS Code's do.
 
 const failures: string[] = [];

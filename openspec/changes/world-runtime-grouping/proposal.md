@@ -35,7 +35,7 @@ Town and two places everywhere else, and each browser could disagree.
 ## Impact
 
 Web settings (`web/src/world/runtimeGrouping*.ts*`, `web/src/store/uiSettings.ts`),
-the UI settings RPC (`server/src/bridge/settings-rpc.ts`: commit revisions and
+the UI settings RPC (`server/src/terminal/settings-rpc.ts`: commit revisions and
 `only_if_absent`), the host catalogue (`web/src/worldHosts.ts`), Town
 buildings, the navigator, Desk and Board. Storage: `ui.runtimeGrouping` in the service's settings and the
 `runtimeGrouping.v1` browser cache, both listed in the storage catalog.

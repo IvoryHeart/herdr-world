@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
-import { sshReadCommandArgv } from "../bridge/ssh-command";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
 import { assertInsideRoot, relativePreviewPath } from "./file-paths";
 import type { RunProcessWithCodeTimeout } from "./file-types";
 import { PREVIEW_TIMEOUT_MS } from "./file-constants";

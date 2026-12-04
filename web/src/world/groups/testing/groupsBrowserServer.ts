@@ -151,7 +151,7 @@ export async function groupsBrowserServer(directory: string) {
         checkedAt: Date.now(),
         lastSuccessAt: Date.now(),
         itemCount: 3,
-        config: { kind: "github", mergedDays: 7 },
+        config: { kind: "github", mergedDays: 7, repos: [] },
       },
     ],
     items: [1, 2, 3].map((number) => ({

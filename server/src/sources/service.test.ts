@@ -65,7 +65,7 @@ const graphql = {
     reviewing: { nodes: [] },
     assigned: { nodes: [] },
     merged: { nodes: [] },
-    issues: { nodes: [] },
+    issues: { issueCount: 0, nodes: [], pageInfo: { hasNextPage: false } },
   },
 };
 
@@ -387,10 +387,15 @@ describe("World sources service", () => {
     expect((await service.snapshot()).sources[0]!.config).toEqual({
       kind: "github",
       mergedDays: 7,
+      repos: [],
     });
     const response = await handle(put(path, { mergedDays: 30 }), path);
     const body = await response!.json();
-    expect(body.sources[0].config).toEqual({ kind: "github", mergedDays: 30 });
+    expect(body.sources[0].config).toEqual({
+      kind: "github",
+      mergedDays: 30,
+      repos: [],
+    });
     expect(saved.at(-1)).toEqual({ github: { mergedDays: 30 } });
     // 1,000 (setup's clock) minus 30 days.
     expect(queries.at(-1)).toContain(
@@ -406,6 +411,103 @@ describe("World sources service", () => {
       expect(refused!.status).toBe(400);
     }
     expect(saved).toHaveLength(1);
+  });
+
+  test("listed repositories are saved in order, used, published with their coverage and refused when wrong", async () => {
+    const queries: string[] = [];
+    const run: RunProcess = async (argv) => {
+      if (argv[0] !== "gh") return { code: 0, stdout: "", stderr: "" };
+      if (argv[1] === "auth") return { code: 0, stdout: "", stderr: "" };
+      const query = argv.at(-1)!;
+      queries.push(query);
+      if (!query.includes("watched: search"))
+        return { code: 0, stdout: JSON.stringify(graphql), stderr: "" };
+      // 260 open issues in a synthetic repository, fifty per page.
+      const page = Number(/after: "c-(\d+)"/u.exec(query)?.[1] ?? 0);
+      const watched = {
+        issueCount: 260,
+        pageInfo: { hasNextPage: true, endCursor: `c-${page + 1}` },
+        nodes: Array.from({ length: 50 }, (_, index) => ({
+          number: page * 50 + index + 1,
+          title: "Synthetic issue",
+          url: `https://github.com/example-org/web-app/issues/${page * 50 + index + 1}`,
+          state: "OPEN",
+          updatedAt: "2026-01-01T00:00:00Z",
+          repository: { nameWithOwner: "example-org/web-app" },
+        })),
+      };
+      return {
+        code: 0,
+        stdout: JSON.stringify({ data: { watched } }),
+        stderr: "",
+      };
+    };
+    const { handle, saved } = setup({ run });
+    const path = `${WORLD_SOURCES_PATH}/github`;
+    const repos = ["example-org/web-app", "example-org/api"];
+    const response = await handle(put(path, { repos }), path);
+    const body = await response!.json();
+    expect(body.sources[0].config).toEqual({
+      kind: "github",
+      mergedDays: 7,
+      repos,
+    });
+    expect(saved.at(-1)).toEqual({ github: { repos } });
+    expect(
+      queries.filter((query) => query.includes("watched: search")),
+    ).toHaveLength(4);
+    expect(queries.at(-1)).toContain(
+      "repo:example-org/web-app repo:example-org/api",
+    );
+    // Every view reads the one published fact and its words.
+    expect(body.sources[0].issueCoverage).toEqual({
+      shown: 200,
+      total: 260,
+      detail: "Showing 200 of 260 GitHub issues.",
+    });
+    expect(body.sources[0].itemCount).toBe(201);
+    // A restarted service keeps the list.
+    const settings = storedSourceSettings(
+      withSourceSettings(
+        {
+          version: 1,
+          repositories: {},
+          workspace_auto_sync: {},
+          custom: {},
+          ui: {},
+        },
+        saved.at(-1)!,
+      ),
+    );
+    expect(setup({ settings }).service.watchedRepos()).toEqual(repos);
+    for (const [bad, message] of [
+      [["web-app"], '"web-app" is not a repository: write it as owner/name'],
+      [
+        ["example-org/web-app", "example-org/web-app"],
+        "example-org/web-app is listed twice",
+      ],
+      [
+        Array.from({ length: 21 }, (_, index) => `example-org/repo-${index}`),
+        "List at most 20 repositories",
+      ],
+      [
+        "example-org/web-app",
+        "GitHub settings take enabled, mergedDays and repos",
+      ],
+    ] as const) {
+      const refused = await handle(put(path, { repos: bad }), path);
+      expect(refused!.status).toBe(400);
+      expect((await refused!.json()).error).toBe(message);
+    }
+    expect(saved).toHaveLength(1);
+    // Removing every repository removes their issues and the shortfall.
+    const cleared = await (await handle(
+      put(path, { repos: [] }),
+      path,
+    ))!.json();
+    expect(cleared.sources[0].config.repos).toEqual([]);
+    expect(cleared.sources[0].issueCoverage).toBeUndefined();
+    expect(cleared.sources[0].itemCount).toBe(1);
   });
 
   test("a new merged window keeps the current items if its read fails", async () => {

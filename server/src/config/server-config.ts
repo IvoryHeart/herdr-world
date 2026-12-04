@@ -4,8 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { createSecureContext } from "node:tls";
 import { parseArgs } from "node:util";
 import { createHash } from "node:crypto";
-import { validateSshDestination } from "../bridge/ssh-command";
-import { assertSshTunnelPlatformSupported } from "../bridge/ssh-tunnel";
+import { validateSshDestination } from "../terminal/ssh-command";
+import { assertSshTunnelPlatformSupported } from "../terminal/ssh-tunnel";
 import {
   MIN_PASSWORD_LENGTH,
   MAX_PASSWORD_LENGTH,

@@ -11,10 +11,10 @@ import { CHROME } from "./affected";
  * time on quiet runners, to record timing (scripts/latency-trend.ts).
  */
 export const worldLatencyTrendSuites = [
-  "ProductionContexts.board",
-  "ProductionContexts.town",
-  "ProductionContexts.animated",
-  "ConcurrentContexts",
+  "ProductionContexts.board.quick.browser",
+  "ProductionContexts.town.quick.browser",
+  "ProductionContexts.animated.quick.browser",
+  "ConcurrentContexts.quick.browser",
 ].map((name) => `web/src/world/${name}.test.ts`);
 
 /** Native frame/raster budgets run repeatedly on a quiet pinned setup. */
@@ -27,8 +27,8 @@ export const worldPerformanceIgnorePattern = ignorePattern(
 
 // Opt-in report suites share the browser queue but never join protected shards.
 export const reportBrowserSuites = [
-  "scripts/town-golden.browser.test.ts",
-  "scripts/town-golden-negative.browser.test.ts",
+  "scripts/town-golden.quick.browser.test.ts",
+  "scripts/town-golden-negative.quick.browser.test.ts",
 ];
 
 /**
@@ -38,7 +38,7 @@ export const reportBrowserSuites = [
  */
 export const worldRuntimeSuites = [
   ...worldLatencyTrendSuites,
-  "web/src/world/ProductionContexts.test.ts",
+  "web/src/world/ProductionContexts.quick.browser.test.ts",
   ...[
     "shell",
     "windows",
@@ -47,7 +47,10 @@ export const worldRuntimeSuites = [
     "resume",
     "authority",
     "shared-inspector",
-  ].map((scenario) => `web/src/world/WorldTerminalHandoff.${scenario}.test.ts`),
+  ].map(
+    (scenario) =>
+      `web/src/world/WorldTerminalHandoff.${scenario}.quick.browser.test.ts`,
+  ),
 ];
 
 /** Discover tests from source; timing entries never add or remove suites. @internal */
@@ -79,17 +82,17 @@ export const worldBrowserShards = worldBrowserCasePlan.map((workers) => [
 // Preserve lightweight batches and their artifact namespace. Sharded batches
 // both use isolated case workers; unsharded runs retain file parallelism.
 export const worldBrowserParallelSuites = [
-  "AnswerDeliveries.browser",
-  "CoreControl.browser",
-  "CoreTerminalWatch.browser",
-  "CoreViewOnly.browser",
-  "NeedsYouCard.browser",
-  "WorldNavigatorWorktree",
-  "WorldViewErrorBoundary",
-  "groups/GroupsWindow",
-  "useSpacesTabWindowArrangement.browser",
-  "windows/WindowFrame",
-  "windows/WorldPanel",
+  "AnswerDeliveries.quick.browser",
+  "CoreControl.quick.browser",
+  "CoreTerminalWatch.quick.browser",
+  "CoreViewOnly.quick.browser",
+  "NeedsYouCard.quick.browser",
+  "WorldNavigatorWorktree.quick.browser",
+  "WorldViewErrorBoundary.quick.browser",
+  "groups/GroupsWindow.quick.browser",
+  "useSpacesTabWindowArrangement.quick.browser",
+  "windows/WindowFrame.quick.browser",
+  "windows/WorldPanel.quick.browser",
 ].map((name) => `web/src/world/${name}.test.ts`);
 export const worldBrowserIgnorePattern = ignorePattern([
   ...worldBrowserSuites,
@@ -102,29 +105,29 @@ export const worldBrowserIgnorePattern = ignorePattern([
  * validation, where they took about half of the unit-test time.
  */
 export const webBrowserSuites = [
-  "scripts/pages-film.test.ts",
-  "web/src/features/index.browser.test.ts",
-  "web/src/appStartup.browser.test.ts",
-  "web/src/productionBoot.browser.test.ts",
-  "server/src/world/appearance.browser.test.ts",
-  "server/src/world/core-shared-state.browser.test.ts",
-  "web/src/uiScale.test.ts",
-  "web/src/filePreviewNavigation.test.ts",
-  "server/src/herdr-core/source-links.browser.test.ts",
-  "web/src/promptAnswers.test.ts",
-  "web/src/chatMenus.test.ts",
-  "web/src/mobileTerminal.test.ts",
-  "web/src/layerStack.browser.test.ts",
-  "web/src/components/VisualPreview.test.ts",
-  "web/src/components/TerminalThemeDialog.test.ts",
-  "web/src/components/HerdrSetupCard.test.ts",
+  "scripts/pages-film.quick.browser.test.ts",
+  "web/src/features/index.quick.browser.test.ts",
+  "web/src/appStartup.quick.browser.test.ts",
+  "web/src/productionBoot.quick.browser.test.ts",
+  "server/src/world/appearance.quick.browser.test.ts",
+  "server/src/world/core-shared-state.quick.browser.test.ts",
+  "web/src/uiScale.browser.test.ts",
+  "web/src/filePreviewNavigation.browser.test.ts",
+  "server/src/herdr-core/source-links.quick.browser.test.ts",
+  "web/src/promptAnswers.quick.browser.test.ts",
+  "web/src/chatMenus.quick.browser.test.ts",
+  "web/src/mobileTerminal.browser.test.ts",
+  "web/src/layerStack.quick.browser.test.ts",
+  "web/src/components/VisualPreview.browser.test.ts",
+  "web/src/components/TerminalThemeDialog.browser.test.ts",
+  "web/src/components/HerdrSetupCard.browser.test.ts",
   "web/src/components/ThemedSelect.browser.test.ts",
-  "web/src/components/WindowArrangementMenu.test.ts",
-  "web/src/components/MobileTabSheet.test.ts",
-  "web/src/components/WorkspaceInspectorPortal.test.ts",
-  "server/src/workspace/html-preview.browser.test.ts",
-  "server/src/herdr-core/files.browser.test.ts",
-  "server/src/ide/webview-origin.browser.test.ts",
+  "web/src/components/WindowArrangementMenu.quick.browser.test.ts",
+  "web/src/components/MobileTabSheet.quick.browser.test.ts",
+  "web/src/components/WorkspaceInspectorPortal.quick.browser.test.ts",
+  "server/src/workspace/html-preview.quick.browser.test.ts",
+  "server/src/herdr-core/files.quick.browser.test.ts",
+  "server/src/ide/webview-origin.quick.browser.test.ts",
 ];
 /** Everything the browser workflow runs, for repository validation to skip. */
 export const browserWorkflowIgnorePattern = ignorePattern([

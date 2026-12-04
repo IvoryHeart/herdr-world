@@ -1,7 +1,7 @@
 import { createHerdrControlPorts } from "../adapters/herdr-runtime";
 import { createHash } from "node:crypto";
-import { HerdrClient } from "../bridge/herdr-client";
-import { createSshTunnelManager } from "../bridge/ssh-tunnel";
+import { HerdrClient } from "../terminal/herdr-client";
+import { createSshTunnelManager } from "../terminal/ssh-tunnel";
 import { loadServerConfig, type ServerConfig } from "../config/server-config";
 import { runProcess } from "../utils/process-utils";
 import {

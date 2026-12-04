@@ -1,13 +1,13 @@
 {
   "id": "Q40",
   "area": "Binary/control protocol parsing",
-  "owner": "server/src/bridge/endpoint-client.ts",
+  "owner": "server/src/terminal/endpoint-client.ts",
   "requirement": "openspec/specs/world-surfaces/spec.md",
   "properties": "Framing and negotiation reject unsupported states; partial messages never dispatch prematurely",
   "existingTests": [
-    "server/src/bridge/endpoint-client.test.ts",
-    "server/src/bridge/thin-client.test.ts",
-    "server/src/bridge/herdr-client.test.ts"
+    "server/src/terminal/endpoint-client.test.ts",
+    "server/src/terminal/thin-client.test.ts",
+    "server/src/terminal/herdr-client.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/186",
   "technique": "alternative",
@@ -20,9 +20,9 @@
     "models": [],
     "contracts": ["verification/consumer-evidence.md"],
     "tests": [
-      "server/src/bridge/endpoint-client.test.ts",
-      "server/src/bridge/thin-client.test.ts",
-      "server/src/bridge/herdr-client.test.ts"
+      "server/src/terminal/endpoint-client.test.ts",
+      "server/src/terminal/thin-client.test.ts",
+      "server/src/terminal/herdr-client.test.ts"
     ],
     "checks": ["bun run check"],
     "review": "Accepted within documented bounds by review 5516249164; existing consumer/platform checks and excluded claims remain mandatory."

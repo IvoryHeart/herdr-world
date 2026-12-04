@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { sshReadCommandArgv } from "../bridge/ssh-command";
-import { runInSshLane } from "../bridge/ssh-sessions";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
+import { runInSshLane } from "../terminal/ssh-sessions";
 import {
   type GuiSettings,
   workspaceRepoSettingsKey,

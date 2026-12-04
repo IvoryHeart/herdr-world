@@ -74,7 +74,7 @@ test("Pages installs the shared reviewed Chrome before browser tests and film re
     steps.findIndex((step) => step.run === "bun install --frozen-lockfile"),
   );
   for (const command of [
-    "bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-workflow.test.ts scripts/pages-film.test.ts",
+    "bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-workflow.test.ts scripts/pages-film.quick.browser.test.ts",
     "bun run film:render",
   ]) {
     expect(steps.findIndex((step) => step.run === command)).toBeGreaterThan(
@@ -100,7 +100,7 @@ test("Pages installs locked dependencies before testing, building and rendering 
   expect(installIndex).toBeGreaterThan(setupIndex);
   for (const command of [
     "bun run security:check",
-    "bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-workflow.test.ts scripts/pages-film.test.ts",
+    "bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-workflow.test.ts scripts/pages-film.quick.browser.test.ts",
     "bun run build:site",
     "bun run film:render",
   ]) {

@@ -25,7 +25,7 @@ flowchart TB
 
   subgraph tuiSide["Herdr TUI provider, server/src/"]
     tuiManager["Connection manager<br/>connections/manager.ts"]
-    tuiConn["Herdr connections, local and OpenSSH<br/>connections/runtime.ts, bridge/ssh-*.ts<br/>terminal bridge: bridge/terminal-bridge.ts"]
+    tuiConn["Herdr connections, local and OpenSSH<br/>connections/runtime.ts, terminal/ssh-*.ts<br/>terminal bridge: terminal/terminal-bridge.ts"]
   end
 
   subgraph coreSide["herdr-core provider, server/src/herdr-core/"]
@@ -341,13 +341,13 @@ limits, the provider-neutral admission boundary, conformance and production
 exclusion of the test-only synthetic source.
 
 Browsers cannot open Unix domain sockets or Windows named pipes directly. A
-Bun bridge serves the frontend, authenticates browsers, and connects to Herdr:
+The World service serves the frontend, authenticates browsers, and connects to Herdr:
 
 ```text
 Browser (React + Vite)
    |  same-origin HTTP / WebSocket
    v
-Bridge (Bun + TypeScript) -- Bun.connect / node:net --> Herdr sockets
+World service (Bun + TypeScript) -- Bun.connect / node:net --> Herdr sockets
 ```
 
 `herdr.sock` carries NDJSON control requests; `herdr-client.sock` carries binary
@@ -364,11 +364,11 @@ dispatch is `sent` on its captured runtime. The registry preserves existing owne
 confirmation and target validation; [the verb guide](world-verbs.md#result-evidence)
 describes conservative legacy evidence and the remaining browser challenge gap.
 
-The bridge owns socket access, local/SSH runtimes, file/Git/worktree/hook/session
+The World service owns socket access, local/SSH runtimes, file/Git/worktree/hook/session
 operations, terminal and clipboard relay, optional observability-provider access,
 authentication, health, and updates.
 React owns presentation and browser-local preferences. xterm displays Herdr's
-server-rendered output rather than reconstructing a PTY in the bridge.
+server-rendered output rather than reconstructing a PTY in the World service.
 
 Spaces keeps one focused qualified workspace; visual Inspectors retain independent
 operational contexts across ready connections. The bridge-global

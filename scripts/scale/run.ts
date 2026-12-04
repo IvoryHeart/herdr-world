@@ -18,7 +18,7 @@ import { startService, snapshotCounts } from "./service";
 import { observationCase } from "./observation";
 import { browserCase, devices } from "./browser";
 import { distribution, processSample } from "./support";
-import { HerdrClient } from "../../server/src/bridge/herdr-client";
+import { HerdrClient } from "../../server/src/terminal/herdr-client";
 import { largeBoardSaves } from "./persistence";
 
 const args = process.argv.slice(2);

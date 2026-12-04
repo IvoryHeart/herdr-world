@@ -20,7 +20,7 @@
 - In place: `web/src/world/town/TownLibraryHall.tsx` (the place on the shared in-place mechanism, search keys, light, compare, phone tabs and `Esc` order, the open request from other views), `web/src/world/town/LibraryHallDesk.tsx` (the header band with host picker and Close, the circulation desk's search and project chips), `web/src/world/town/LibraryHallPanes.tsx` (Reading room, Visitors' book, Stacks, reader's card), `web/src/world/town/LibraryHallSide.tsx` (notice board, results, open book), `web/src/world/town/LibraryHallParts.tsx` (name tags, counts, spines, icons), `web/src/world/town/townLibraryHallModel.ts` (seats, tables, counts, lighting, compare, cases and spines from the service's lists), `web/src/world/town/townLibraryHallPaint.ts` (the pixel art: tables, lamps, readers and cases, day and night), `web/src/world/town/townLibraryHall.css` with `townLibraryHallStacks.css` and `townLibraryHallBook.css` (imported in that order)
 - `web/src/world/memory/useLibrary.ts` (host, reader, catalog, live search: two characters and a pause), `web/src/world/memory/MemoryBook.tsx` (the open book: Read by, Edit, Save, Delete, Load latest), `web/src/world/memory/libraryRequest.ts` (switch to Town and hand it the request), `web/src/world/memory/MemoryLibraryHost.tsx` (`openMemoryLibrary` from every view)
 - `shared/memoryReaders.ts` (per-agent reading lists by kind with missing sources, things to fix and past readers, derived on the service)
-- `web/src/world/memory/MemoryLibrary.browser.test.ts`
+- `web/src/world/memory/MemoryLibrary.quick.browser.test.ts`
 - `web/src/world/memory/memoryModel.test.ts`
 - `server/src/memory/adapters.test.ts`
 - `shared/memory.ts`
@@ -35,7 +35,7 @@
 - `server/src/memory/service.test.ts`
 - `server/src/memory/routing.test.ts`
 - `server/src/features/memory/cli.test.ts`
-- `web/src/world/memory/MemoryLibraryLifecycle.browser.test.ts`
+- `web/src/world/memory/MemoryLibraryLifecycle.quick.browser.test.ts`
 - `web/src/world/town/townLibraryHallModel.test.ts`, `web/src/world/memory/libraryRequest.test.ts`, `web/src/world/memory/libraryArtefactReader.dom.test.tsx`; another view opening it in Town: `web/src/world/FeatureHosts.browser.tsx`
 - Testing fixture: `web/src/world/town/libraryInPlace.fixture.tsx`
 

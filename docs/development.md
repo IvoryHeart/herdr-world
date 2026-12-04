@@ -377,10 +377,18 @@ in [the handover](../openspec/changes/archive/2026-11-17-herdr-core-runtime/deli
 
 ## Verification
 
+Browser suites use `*.browser.test.ts` (or `.tsx`). `test:quick` excludes
+that pattern unless the name ends in `*.quick.browser.test.ts`: those existing
+suites were already selected by the quick lane and keep its compatibility set.
+New browser suites use the ordinary `.browser.test.ts` suffix and stay out of
+quick discovery automatically. The full lane runs both forms. Both lanes enter through the browser wrapper so
+selected browser cases receive their required shared session. The isolated
+ThemedSelect DOM suite is `ThemedSelect.dom.browser.test.ts` and remains full-only.
+
 ```bash
 bun run typecheck:quick       # source types without regenerating embedded assets
 bun run test <path>           # focused Bun test
-bun run test:quick            # non-Chromium suite
+bun run test:quick            # quick selection, including retained browser cases
 CHROME_BIN=/path/to/chromium bun run test:browser
 bun run test:world            # all World browser acceptance suites
 bun run test:world --shard=1/6 --parallel=2 # case shard with two isolated Chrome processes
@@ -452,7 +460,7 @@ Each sorted line exports one module namespace; colliding export names are refuse
 `bun run features:check` checks membership (ignoring order) in the static lane.
 The `testing/probe` features are inert fixtures: the server probe is invoked only
 by tests, and the web probe declares no `Host`, so the shell never renders it. The
-proof in `scripts/features.test.ts` and `web/src/features/index.browser.test.ts`
+proof in `scripts/features.test.ts` and `web/src/features/index.quick.browser.test.ts`
 runs them through every build path, including a compiled probe after deleting sources.
 
 A web feature's `mount.tsx` holds wiring only and exports `id`, `slot`, `order`
@@ -535,7 +543,7 @@ through nested runners, so CI's Chrome adapter can launch and write its artifact
 For a targeted hosted comparison, dispatch the `CI` workflow on the candidate
 branch with `browser_diagnostics=true`, `diagnostics_baseline=main`,
 `diagnostics_suite=TownCanvas` and `diagnostics_mode=lifecycle`. `TownCanvas` is
-the artifact label for `web/src/world/town/TownCanvas.test.ts`; both revision
+the artifact label for `web/src/world/town/TownCanvas.quick.browser.test.ts`; both revision
 orders run and retain their test logs, Chrome lifecycle records and per-case
 phase JSON, with phase tables in the job summary. Use a branch/tag name or commit
 for the baseline (`main`, rather than `origin/main`). The `default` suite choice
@@ -674,12 +682,12 @@ or visual comparison. For example, `useWorldCreatedTerminal.test.ts` mounts the
 production creation hook and the Inspector selection-lease effect on the test
 clock to check admission retries, deadline cancellation and stale observations.
 `WorldTerminalHandoff.*.test.ts` and
-`SharedViewCreation.test.ts` retain launcher wiring, focus, rendered Inspectors and
+`SharedViewCreation.quick.browser.test.ts` retain launcher wiring, focus, rendered Inspectors and
 real terminal ownership. Controlled opener tests do not replace browser evidence
 that the actual opener honors cancellation.
 `useHostsFilter.test.ts` runs the real Hosts hook and catalogue refresh on the
 test clock, including delayed/empty admission and saved-scope reconciliation.
-`HostsFilter.test.ts` retains responsive geometry, rendered navigation and removal
+`HostsFilter.quick.browser.test.ts` retains responsive geometry, rendered navigation and removal
 feedback, Inspector focus and terminal lifecycle. Town cases stay in the browser.
 The handoff browser probe holds the real browser-local focus request, then uses
 controlled admission time and named opener completion for its cancellation
@@ -722,10 +730,14 @@ installer loads a profile like the Chrome package's for the pinned binary, and
 then starts it headless once, so a browser that cannot start fails installation
 rather than every test. Local `test:world` and `check:delivery` use the same
 checksum-verified Linux x64 pin unless `CHROME_BIN` explicitly selects another
-browser. On restricted Ubuntu hosts with the packaged `chrome` AppArmor profile,
-they launch through `aa-exec -p chrome`, keeping the sandbox enabled without
-changing host policy. Without that existing profile, the installer prints the
-two setup commands. Other platforms retain their explicit/system browser.
+browser (which must still report the pinned version). On restricted Ubuntu hosts
+with the packaged `chrome` AppArmor profile, the cached pin and an explicit local
+`CHROME_BIN` both launch through `aa-exec -p chrome` (a `world-chrome` launcher
+beside the binary), keeping the sandbox enabled without changing host policy.
+Without `aa-exec`, that profile or a writable launcher folder, local browser
+sessions start Chrome with `--no-sandbox`, as other local browser suites do; CI
+never does. The installer also prints the two commands that load a profile for
+the pinned binary. Other platforms retain their explicit/system browser.
 The concurrent-context work budget was calibrated on the pin: Chrome 157 mounts
 1,312 desktop cards where pinned Chrome 156 mounts 1,248 (budget 1,280). Pinning
 preserves every work assertion and the fixture's viewport. Failed unit files and

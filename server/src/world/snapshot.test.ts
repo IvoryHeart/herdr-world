@@ -247,7 +247,6 @@ describe("WorldSnapshotService", () => {
         agent_status: "idle",
       })),
     );
-    const began = performance.now();
     const service = new WorldSnapshotService<Runtime>({
       list: () => ids.map((id) => status(id)),
       readyRuntimeLease: (id) => ({
@@ -325,9 +324,6 @@ describe("WorldSnapshotService", () => {
         agent_panes: 8738,
       });
     }
-    console.info(
-      `Synthetic 32-host dense observation: ${Math.round(performance.now() - began)}ms, ${Buffer.byteLength(JSON.stringify(result))} UTF-8 bytes, peak ${maximumActive} hosts; 29 healthy owners completed before releasing three stalls.`,
-    );
   });
   test("completion of the open owner releases the fourth slot to healthy background work", async () => {
     const ids = ["open", "stalled-0", "stalled-1", "stalled-2", "healthy"];

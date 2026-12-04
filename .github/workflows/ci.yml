@@ -109,7 +109,11 @@ jobs:
                       printf 'Chrome executable: %s\n' "$HERDR_DIAGNOSTIC_CHROME" &&
                       export CHROME_BIN="$GITHUB_WORKSPACE/scripts/browser-diagnostics.ts" &&
                       "$CHROME_BIN" --version &&
-                      bun run test "web/src/world/$DIAGNOSTIC_SUITE.test.ts" --parallel=1 --max-concurrency=1
+                      suite_stem="$DIAGNOSTIC_SUITE" &&
+                      if [ ! -f "web/src/world/$suite_stem.test.ts" ]; then
+                        suite_stem="${suite_stem%.browser}.quick.browser"
+                      fi &&
+                      bun run test "web/src/world/$suite_stem.test.ts" --parallel=1 --max-concurrency=1
                     ) > "$HERDR_BROWSER_DIAGNOSTICS_DIR/tests.log" 2>&1; then
                       revision_result=0
                     else

@@ -20,7 +20,7 @@ import "./world.css";
 // The feature slots as AgentDialogs mounts them, real CSS in real Chrome:
 // Apartments and profiles retain their events and handoffs, and the Memory
 // Library's request switches to Town, where it opens in place (its own
-// suite, memory/MemoryLibrary.browser.test.ts, covers that).
+// suite, memory/MemoryLibrary.quick.browser.test.ts, covers that).
 // Synthetic residents, starter profiles and the memory fixture.
 
 const failures: string[] = [];

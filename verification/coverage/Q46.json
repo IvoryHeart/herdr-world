@@ -7,7 +7,7 @@
   "existingTests": [
     "server/src/world/world-cli-authorization.test.ts",
     "server/src/verbs/recovery.test.ts",
-    "server/src/bridge/endpoint-terminal-session.test.ts",
+    "server/src/terminal/endpoint-terminal-session.test.ts",
     "server/src/verbs/policy.test.ts",
     "server/src/verbs/compatibility.test.ts",
     "server/src/verbs/admission.test.ts",
@@ -22,8 +22,8 @@
     "server/src/world/world-cli.test.ts",
     "server/src/world/world-cli-groups.test.ts",
     "server/src/world/group-move.test.ts",
-    "server/src/bridge/settings-rpc.test.ts",
-    "server/src/bridge/terminal-bridge.test.ts",
+    "server/src/terminal/settings-rpc.test.ts",
+    "server/src/terminal/terminal-bridge.test.ts",
     "server/src/sources/actions.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/549",
@@ -43,7 +43,7 @@
     "tests": [
       "server/src/world/world-cli-authorization.test.ts",
       "server/src/verbs/recovery.test.ts",
-      "server/src/bridge/endpoint-terminal-session.test.ts",
+      "server/src/terminal/endpoint-terminal-session.test.ts",
       "server/src/verbs/policy.test.ts",
       "server/src/verbs/compatibility.test.ts",
       "server/src/verbs/admission.test.ts",

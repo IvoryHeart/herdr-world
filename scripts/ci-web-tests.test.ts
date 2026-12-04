@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { webTestBatches, webShardBatches } from "./ci-web-tests";
 
 test("web batches bound uiScale without losing, duplicating or filtering another file's cases", () => {
-  const file = "web/src/uiScale.test.ts";
-  const other = "web/src/productionBoot.browser.test.ts";
+  const file = "web/src/uiScale.browser.test.ts";
+  const other = "web/src/productionBoot.quick.browser.test.ts";
   const batches = webTestBatches([file, other]);
   expect(batches[0]).toEqual({ files: [other] });
   const patterns = batches.slice(1).map((batch) => {
@@ -33,7 +33,7 @@ test("web batches bound uiScale without losing, duplicating or filtering another
 });
 
 test("both web runners retain every table batch and ordinary file exactly once, including table-only scope", () => {
-  const table = "web/src/uiScale.test.ts";
+  const table = "web/src/uiScale.browser.test.ts";
   const ordinary = [
     "web/src/a.test.ts",
     "web/src/b.test.ts",

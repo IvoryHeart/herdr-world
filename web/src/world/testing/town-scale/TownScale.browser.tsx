@@ -2,7 +2,8 @@
  * The Town scale scene in the production TownCanvas, for the legibility
  * report's captures and pan frame-time measurement (scripts/town-scale.ts).
  * Real time, real motion: this page measures, it does not compare pixels.
- * `?townInPlaceFixture` adds the synthetic test place (TownInPlaceFixture.tsx).
+ * `?townInPlaceFixture` adds the synthetic test place (TownInPlaceFixture.tsx);
+ * `?usageFixture=many` fills the observatory's usage read (usage/usageFixture.ts).
  */
 window.__HERDR_WORLD_RENDERER_DEBUG__ = "counters";
 
@@ -279,18 +280,15 @@ async function zoomKey(key: "+" | "-", limit = 10_000) {
 }
 
 /**
- * With `?townInPlaceFixture`: opens the synthetic test place from its sign
- * ("open") or goes up to its second level ("up") over the dimmed scale town,
- * and waits until the camera and the place rest. Returns the open level, how
- * often each inside layer has painted and how many dim rectangles there are.
+ * Clicks `target` and waits until the camera and the open place rest.
+ * Returns the open level, how often each inside layer has painted and how
+ * many dim rectangles there are.
  */
-async function inPlace(action: "open" | "up", limit = 10_000) {
-  const target = document.querySelector<HTMLElement>(
-    action === "open"
-      ? ".town-in-place-fixture-sign"
-      : '.town-in-place-control[data-control="up"]',
-  );
-  if (!target) throw new Error(`Nothing to ${action} the test place with`);
+async function openInPlace(
+  target: HTMLElement,
+  layers: readonly string[],
+  limit: number,
+) {
   target.click();
   const stage = () => document.querySelector<HTMLElement>(".town-in-place");
   const pose = () =>
@@ -312,8 +310,60 @@ async function inPlace(action: "open" | "up", limit = 10_000) {
   return {
     level: Number(stage()?.dataset.level ?? 0),
     zoom: stats().zoom,
-    paints: { hall: paints("hall"), floors: paints("floors") },
+    paints: Object.fromEntries(layers.map((layer) => [layer, paints(layer)])),
     dims: document.querySelectorAll(".town-in-place-dim > div").length,
+  };
+}
+
+/**
+ * With `?townInPlaceFixture`: opens the synthetic test place from its sign
+ * ("open") or goes up to its second level ("up") over the dimmed scale town,
+ * and waits until the camera and the place rest.
+ */
+async function inPlace(action: "open" | "up", limit = 10_000) {
+  const target = document.querySelector<HTMLElement>(
+    action === "open"
+      ? ".town-in-place-fixture-sign"
+      : '.town-in-place-control[data-control="up"]',
+  );
+  if (!target) throw new Error(`Nothing to ${action} the test place with`);
+  return openInPlace(target, ["hall", "floors"], limit);
+}
+
+/**
+ * With `?usageFixture=many`: opens the observatory itself (#1652) from its
+ * sign onto Limits ("limits"), or goes up from its This week plaque to
+ * This week ("week"), over the dimmed scale town, and waits until the
+ * camera and the place rest. Opening waits until the usage read has filled
+ * the sign, so the observatory opens on the fixture's boards.
+ */
+async function observatory(level: "limits" | "week", limit = 10_000) {
+  if (level === "limits") {
+    const began = performance.now();
+    while (
+      !document.querySelector(".town-observatory-sign .town-observatory-dials")
+    ) {
+      if (performance.now() - began > limit)
+        throw new Error("The observatory's sign never filled in");
+      await frame();
+    }
+  }
+  const target = document.querySelector<HTMLElement>(
+    level === "limits"
+      ? ".town-observatory-sign"
+      : '.town-in-place-control[data-control="week"]',
+  );
+  if (!target) throw new Error(`Nothing opens the observatory's ${level}`);
+  const open = await openInPlace(target, ["hall", "agents"], limit);
+  const count = (selector: string) =>
+    document.querySelectorAll(`.town-in-place ${selector}`).length;
+  return {
+    ...open,
+    // What it opened on: a board per harness with limits and the Other
+    // harnesses board's rows, and This week's rows.
+    limitBoards: count('.town-limit-body:not([data-other=""])'),
+    otherHarnesses: count(".town-other-row"),
+    weekRows: count(".town-week-rows > li"),
   };
 }
 
@@ -331,6 +381,7 @@ Object.assign(window, {
     idle,
     zoomKey,
     inPlace,
+    observatory,
     ready: fixtureClock
       ? withTestClock(fixtureClock, scale.ready)
       : scale.ready,

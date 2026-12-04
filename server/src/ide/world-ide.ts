@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { sshReadCommandArgv } from "../bridge/ssh-command";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
 import { runProcessWithCodeTimeout } from "../utils/process-utils";
 import {

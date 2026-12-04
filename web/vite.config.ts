@@ -40,7 +40,7 @@ export function onlyBundledDiffThemes(): Plugin {
 export const WORLD_FOUNDATION_APP = fileURLToPath(
   new URL("./src/world/WorldFoundationApp.tsx", import.meta.url),
 );
-export function worldStartupSharedChunk() {
+export function worldStartupSharedChunk(app = WORLD_FOUNDATION_APP) {
   let startup: Set<string> | undefined;
   return (
     id: string,
@@ -52,7 +52,8 @@ export function worldStartupSharedChunk() {
   ) => {
     if (!startup) {
       startup = new Set();
-      const pending = [WORLD_FOUNDATION_APP];
+      // fileURLToPath uses native separators; Vite's module IDs always use '/'.
+      const pending = [app.replace(/\\/g, "/")];
       for (let next = pending.pop(); next; next = pending.pop()) {
         if (startup.has(next)) continue;
         startup.add(next);

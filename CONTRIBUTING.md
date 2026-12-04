@@ -484,7 +484,7 @@ most of the page on each typed key or streamed line. Set the state as an
 `<html>` attribute from JavaScript instead (as
 `web/src/terminalInputFocus.ts` does). `bun run lint` refuses new ones
 ([check](scripts/check-has-selectors.ts)), and
-`web/src/world/ComposerTypingStyle.browser.test.ts` traces how many elements
+`web/src/world/ComposerTypingStyle.quick.browser.test.ts` traces how many elements
 each composer key restyles.
 
 App shell and Suspense fallback styles must load before the lazy content they
@@ -583,7 +583,7 @@ The film at `site/film/` draws its Town with the app's own Town code:
 `web/src/world/town/`, and the build bundles it into `film/town-art.js`, so open the
 film from `.pages-dist/`, not from `site/`. Changes to Town's art reach the film on the
 next site build, and the Pages workflow redeploys when Town's art changes.
-`scripts/pages-film.test.ts` renders every frame in headless Chrome, with and without
+`scripts/pages-film.quick.browser.test.ts` renders every frame in headless Chrome, with and without
 reduced motion, so a Town change that breaks the film fails the gate.
 `/film/` plays a video recorded from the live film; `?live` draws it in the browser,
 and the page falls back to drawing it live when the video is missing (a plain

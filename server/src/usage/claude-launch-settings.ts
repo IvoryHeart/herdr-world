@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
 import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
 import { claudeTapArgs, type ClaudeTapRuntime } from "./claude-tap";

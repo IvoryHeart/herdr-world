@@ -16,7 +16,7 @@ test.skipIf(process.platform === "win32").each([false, true])(
     const marker = join(root, "chrome-started");
     const chrome = join(root, "chrome");
     const file = browser
-      ? "web/src/uiScale.test.ts"
+      ? "web/src/uiScale.browser.test.ts"
       : "scripts/verification-resources.live.test.ts";
     try {
       mkdirSync(join(root, file, ".."), { recursive: true });

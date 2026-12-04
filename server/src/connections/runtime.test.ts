@@ -603,7 +603,7 @@ test("a failed tab.move probe retries instead of dropping tab.moved", async () =
 
 test("herdr notification source relays SemanticNotification and silences the status tracker", async () => {
   const { BinReader, BinWriter, encodeFrame } = await import(
-    "../bridge/bincode"
+    "../terminal/bincode"
   );
   const net = await import("node:net");
   const { tmpdir } = await import("node:os");

@@ -138,7 +138,7 @@ finish();
       );
       mkdirSync(join(directory, "web/src"), { recursive: true });
       writeFileSync(
-        join(directory, "web/src/uiScale.test.ts"),
+        join(directory, "web/src/uiScale.browser.test.ts"),
         "// " + ["CHROME", "BIN"].join("_") + " browser fixture\n",
       );
       git("add", ".");
@@ -475,7 +475,7 @@ test("pre-push keeps all non-browser units for gate changes and leaves heavy sui
   ]);
   expect(full.status).toBe(0);
   expect(full.commands).toContain(
-    "scripts/run-browser-tests.ts web/src/uiScale.test.ts --parallel=4 --max-concurrency=12 --reporter=junit --reporter-outfile=.agents/delivery/timing-quiet.xml",
+    "scripts/run-browser-tests.ts web/src/uiScale.browser.test.ts --parallel=4 --max-concurrency=12 --reporter=junit --reporter-outfile=.agents/delivery/timing-quiet.xml",
   );
   expect(full.commands).toContain("run verification:gate");
   expect(
@@ -536,7 +536,7 @@ test("Chrome lanes share the browser slot while unit and verification work hold 
     );
     expect(result.status).toBe(0);
     expect(result.commands).toContain(
-      "scripts/run-browser-tests.ts web/src/uiScale.test.ts --parallel=4 --max-concurrency=12 --reporter=junit --reporter-outfile=.agents/delivery/timing-quiet.xml",
+      "scripts/run-browser-tests.ts web/src/uiScale.browser.test.ts --parallel=4 --max-concurrency=12 --reporter=junit --reporter-outfile=.agents/delivery/timing-quiet.xml",
     );
     expect(
       result.commands.some((cmd) => /verification:gate|^run /.test(cmd)),

@@ -1,6 +1,6 @@
-import { sshReadCommandArgv } from "../bridge/ssh-command";
-import { trackSshProcess } from "../bridge/ssh-metrics";
-import { holdSshSession } from "../bridge/ssh-sessions";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
+import { trackSshProcess } from "../terminal/ssh-metrics";
+import { holdSshSession } from "../terminal/ssh-sessions";
 
 export type FileSearchResult = {
   path: string;

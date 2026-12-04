@@ -2,7 +2,7 @@ import type { ServerWebSocket } from "bun";
 import {
   sendWebSocketMessage,
   WebSocketCleanupTracker,
-} from "../bridge/websocket-send";
+} from "../terminal/websocket-send";
 import { sanitizeConnectionError } from "../connections/manager";
 import { serializeHerdrEventEnvelope } from "../connections/protocol";
 import type { LegacyConnectionRuntime } from "../connections/runtime";

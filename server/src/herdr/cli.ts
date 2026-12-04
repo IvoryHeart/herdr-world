@@ -1,4 +1,4 @@
-import { HerdrClient } from "../bridge/herdr-client";
+import { HerdrClient } from "../terminal/herdr-client";
 import { loadServerConfig } from "../config/server-config";
 import {
   type LocalCoreSetup,

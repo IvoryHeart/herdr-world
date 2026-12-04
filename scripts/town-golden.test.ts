@@ -16,6 +16,7 @@ import {
 } from "../web/src/world/testing/testClock";
 import { resolve } from "node:path";
 import {
+  controlChildEnv,
   townVisualMutant,
   verifyVisualControl,
 } from "./town-golden-negative-control";
@@ -27,11 +28,11 @@ test("goldens cover the five PR screenshot viewports at bounded size", () => {
   expect(
     townGoldenViewports.reduce((sum, v) => sum + v.width * v.height, 0),
   ).toBeLessThan(12_000_000);
-  expect(includesBrowserSuites(["scripts/town-golden.browser.test.ts"])).toBe(
-    true,
-  );
+  expect(
+    includesBrowserSuites(["scripts/town-golden.quick.browser.test.ts"]),
+  ).toBe(true);
   expect(worldBrowserSuites).not.toContain(
-    "scripts/town-golden.browser.test.ts",
+    "scripts/town-golden.quick.browser.test.ts",
   );
 });
 
@@ -134,7 +135,7 @@ test("the report runs automatically, stays advisory and retains diagnostics", as
   expect(workflow.jobs.report["timeout-minutes"]).toContain("&& 40 || 15");
   const steps = workflow.jobs.report.steps;
   expect(steps.find((s) => s.name === "Compare five viewports")!.run).toBe(
-    "bun run test scripts/town-golden.browser.test.ts",
+    "bun run test scripts/town-golden.quick.browser.test.ts",
   );
   expect(
     steps.find((s) => s.name === "Compare five viewports")!.env
@@ -145,10 +146,12 @@ test("the report runs automatically, stays advisory and retains diagnostics", as
   )!;
   expect(control.if).toContain("inputs.stability");
   expect(control.run).toBe(
-    "bun run test scripts/town-golden-negative.browser.test.ts",
+    "bun run test scripts/town-golden-negative.quick.browser.test.ts",
   );
   expect(
-    includesBrowserSuites(["scripts/town-golden-negative.browser.test.ts"]),
+    includesBrowserSuites([
+      "scripts/town-golden-negative.quick.browser.test.ts",
+    ]),
   ).toBe(true);
   expect(
     steps.find((s) => s.uses?.startsWith("actions/upload-artifact"))!.if,
@@ -212,4 +215,37 @@ test("the full-path negative control rejects startup errors and false positive r
   expect(() => verifyVisualControl(mutant, 1, mutant, 0)).toThrow(
     "Restored production",
   );
+});
+
+test("each negative-control child starts its own browser session", () => {
+  // An inherited session serves bundles by build configuration, so the
+  // restored child would reuse the mutant's bundle.
+  const env = controlChildEnv(
+    {
+      PATH: "/usr/bin",
+      CHROME_BIN: "/opt/chrome",
+      HERDR_WORLD_CHECK_LOCK: "browser",
+      HERDR_TEST_BROWSER: "http://127.0.0.1:1234/",
+      HERDR_TEST_BROWSER_TOKEN: "synthetic-browser-token",
+      HERDR_TEST_BROWSER_RENDERING: "gpu",
+      HERDR_WORLD_TEST_ASSETS: "/tmp/outer-assets",
+      TOWN_GOLDEN_NEGATIVE_CONTROL: "1",
+    },
+    "/tmp/control/restored",
+  );
+  expect(env.HERDR_TEST_BROWSER).toBeUndefined();
+  expect(env.HERDR_TEST_BROWSER_TOKEN).toBeUndefined();
+  expect(env.HERDR_WORLD_TEST_ASSETS).toBeUndefined();
+  expect(env).toMatchObject({
+    PATH: "/usr/bin",
+    CHROME_BIN: "/opt/chrome",
+    // The parent holds the browser slot; the child must not queue behind it.
+    HERDR_WORLD_CHECK_LOCK: "browser",
+    HERDR_TEST_BROWSER_RENDERING: "swiftshader",
+    TOWN_GOLDEN: "1",
+    TOWN_GOLDEN_RUNS: "1",
+    TOWN_GOLDEN_UPDATE: "0",
+    TOWN_GOLDEN_NEGATIVE_CONTROL: "0",
+    TOWN_GOLDEN_OUTPUT: "/tmp/control/restored",
+  });
 });
