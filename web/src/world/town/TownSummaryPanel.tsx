@@ -1,3 +1,4 @@
+import { harnessName } from "../../../../shared/harnessLabels";
 import { answerRecipientView } from "./answerOutbox";
 import { requestTerminalComposer } from "../terminalComposerRequest";
 import { ConnectedAnswerDeliveries } from "./AnswerDeliveries";
@@ -36,7 +37,6 @@ import {
   townFuelGauge,
   townFuelRefreshText,
   townFuelRows,
-  townHarnessName,
   townLimits,
   townReachedText,
   townResetTime,
@@ -239,7 +239,7 @@ export function HostLimits({
 }
 
 function HostLimit({ limit, now }: { limit: UsageLimit; now: number }) {
-  const name = townHarnessName(limit.harness);
+  const name = harnessName(limit.harness);
   const gauge = townFuelGauge(limit, now);
   if (!gauge)
     return (

@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
 import type { UsageLimit } from "../../../../shared/usage";
 import { usagePaces, usageRunList } from "../../../../shared/usageDerived";
 import { usageClipRows } from "../../../../shared/usageRunGroups";
@@ -494,4 +497,34 @@ test("Other harnesses lists every row (they scroll on the board), each opening i
     for (const h of hall.other!)
       expect(list.map((c) => c.id)).toContain(`other:${h.harness}`);
   }
+});
+
+test("This week's Other card keeps each member harness's own name and colour (#1690)", () => {
+  const { layout } = town();
+  const data = read("many");
+  const { series } = townWeekSeries(data.runs!.week, "time");
+  const other = series.find((s) => s.key === "other")!;
+  expect(other.members.length).toBeGreaterThan(1);
+  const card = townObservatoryPlace({
+    layout,
+    agents: new Map(),
+    rooms: new Map<string, OfficeRoom>(),
+    state: { status: "ready", data, receivedAt: NOW } as UsageReadState,
+    now: NOW,
+    target: "harness",
+    measure: "time",
+    setMeasure: () => {},
+    lookOf: () => ({}) as TownLook,
+    phone: false,
+  })
+    .controls(2, "harness")
+    .find((c) => c.id === "other-series")!.card!;
+  const html = renderToStaticMarkup(card.body as ReactElement);
+  // Crossing the top-four threshold never changes a harness's colour.
+  for (const member of other.members) {
+    expect(html).toContain(
+      `--harness:${harnessColour(member)}"></i>${harnessName(member)} `,
+    );
+  }
+  expect(html).not.toContain("transparent");
 });

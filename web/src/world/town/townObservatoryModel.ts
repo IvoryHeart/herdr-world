@@ -1,6 +1,6 @@
+import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import {
-  usageHarnessName,
   usageLiveByHarness,
   usageRunList,
 } from "../../../../shared/usageDerived";
@@ -51,6 +51,8 @@ export type TownObservatoryCell =
 export type TownObservatoryDial = {
   harness: string;
   name: string;
+  /** Its one colour (shared/harnessLabels.ts): the at-work badge's. */
+  colour: string;
   /** The 5 h window, then the week, each as read or "none". */
   cells: TownObservatoryCell[];
   stale: boolean;
@@ -161,6 +163,7 @@ export function townObservatoryFrom(
     return {
       harness: gauge.harness,
       name: gauge.name,
+      colour: harnessColour(gauge.harness),
       cells: WINDOWS.map(({ label }) =>
         cell(
           reached && (reached.label === label || reached.label === "limit")
@@ -203,7 +206,8 @@ function noReading(
 ): TownObservatoryDial {
   return {
     harness,
-    name: usageHarnessName(harness),
+    name: harnessName(harness),
+    colour: harnessColour(harness),
     cells: WINDOWS.map(({ label }) => ({ kind: "none", label })),
     stale: false,
     reading: null,

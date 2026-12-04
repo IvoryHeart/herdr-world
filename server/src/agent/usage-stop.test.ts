@@ -281,7 +281,7 @@ test("a stop holds until its reset and reads the same words everywhere", () => {
       },
       new Date(2026, 10, 7, 12).getTime(),
     ),
-  ).toBe("Usage limit reached · resets Tue 09:05 (Claude)");
+  ).toBe("Usage limit reached · resets Tue 09:05 (Claude Code)");
   expect(usageStopText({ ...stop, resets_at: null }, 0)).toBe(
     "Usage limit reached (Codex)",
   );

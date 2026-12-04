@@ -1,3 +1,4 @@
+import { harnessName } from "../../../../shared/harnessLabels";
 import type {
   MemoryAgent,
   MemoryCatalog,
@@ -25,31 +26,9 @@ export const ALL_READERS: MemoryReader = { kind: "all" };
 export type { MemoryLoadMode } from "../../../../shared/memory";
 import type { MemoryLoadMode } from "../../../../shared/memory";
 
-const HARNESS_LABELS: Record<string, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  pi: "Pi",
-  opencode: "OpenCode",
-  copilot: "GitHub Copilot CLI",
-  cursor: "Cursor",
-  qwen: "Qwen Code",
-  droid: "Droid",
-  kimi: "Kimi",
-  omp: "oh-my-pi",
-  kilo: "Kilo",
-  hermes: "Hermes",
-  qodercli: "Qoder CLI",
-  "antigravity-cli": "Antigravity CLI",
-  grok: "Grok",
-  devin: "Devin",
-  mastracode: "Mastra Code",
-};
-
 export function harnessLabel(harness: string | null | undefined) {
   if (!harness) return "Unknown agent";
-  return (
-    HARNESS_LABELS[harness] ?? harness[0]!.toUpperCase() + harness.slice(1)
-  );
+  return harnessName(harness);
 }
 
 export const LOAD_LABELS: Record<MemoryLoadMode, string> = {

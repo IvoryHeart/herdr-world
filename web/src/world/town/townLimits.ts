@@ -1,3 +1,4 @@
+import { harnessName } from "../../../../shared/harnessLabels";
 import { clock } from "../../clock";
 import { useEffect } from "react";
 import {
@@ -70,14 +71,6 @@ export type TownFuelGauge = {
   /** The least left across its windows, for the phone chip. */
   lowest: TownFuelWindow;
 };
-
-const HARNESS_NAMES: Record<UsageLimit["harness"], string> = {
-  codex: "Codex",
-  claude: "Claude",
-};
-
-export const townHarnessName = (harness: UsageLimit["harness"]) =>
-  HARNESS_NAMES[harness] ?? harness;
 
 /**
  * The windows each harness's subscription has: Claude Code's status line
@@ -190,7 +183,7 @@ export function townFuelGauge(
         .map((minutes) => ({ label: townWindowLabel(minutes), minutes }));
   return {
     harness: limit.harness,
-    name: townHarnessName(limit.harness),
+    name: harnessName(limit.harness),
     connectionId: limit.connection_id,
     connectionGeneration: limit.connection_generation,
     stale,
@@ -305,7 +298,7 @@ export function townFuelNotes(
     )
       notes.set(limit.harness, {
         harness: limit.harness,
-        name: townHarnessName(limit.harness),
+        name: harnessName(limit.harness),
         kind: "unavailable",
         reason: limit.reason ?? "no source",
       });
@@ -319,7 +312,7 @@ export function townFuelNotes(
     )
       notes.set(limit.harness, {
         harness: limit.harness,
-        name: townHarnessName(limit.harness),
+        name: harnessName(limit.harness),
         kind: "sign-in",
         reason: usageLimitReason(limit)!,
       });
@@ -331,7 +324,7 @@ export function townFuelNotes(
     )
       notes.set(limit.harness, {
         harness: limit.harness,
-        name: townHarnessName(limit.harness),
+        name: harnessName(limit.harness),
         kind: "no-reading",
         reason: townFuelRefreshText(limit.harness),
       });

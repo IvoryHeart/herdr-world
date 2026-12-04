@@ -294,8 +294,8 @@ test("Limits per host carry the reading's age", () => {
     },
   ] as unknown as Parameters<typeof boardHostGauges>[0];
   const gauges = boardHostGauges(limits, "studio", now);
-  expect(gauges.map((gauge) => gauge.name)).toEqual(["Claude"]);
+  expect(gauges.map((gauge) => gauge.name)).toEqual(["Claude Code"]);
   expect(boardFuelText(gauges[0]!, now)).toBe(
-    "Claude 5 h 60% left · week 10% left (low) · seen 3 min ago",
+    "Claude Code 5 h 60% left · week 10% left (low) · seen 3 min ago",
   );
 });

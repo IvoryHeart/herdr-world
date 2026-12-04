@@ -12,6 +12,7 @@ import { WorldAskMark } from "./WorldAskMark";
 import { boardObservation } from "./board/boardObservation";
 import { ConnectionRecoveryBanner } from "./ConnectionRecoveryBanner";
 import { bridge } from "../api";
+import { harnessTabName } from "../../../shared/harnessLabels";
 import {
   ChevronDown,
   ChevronUp,
@@ -3274,7 +3275,13 @@ export default function BoardView({
     const label = startLabel(kind);
     setToast({ text: `Starting ${label} in ${space.label}…` });
     try {
-      const outcome = await startAgent(space, kind, name || label, "");
+      const outcome = await startAgent(
+        space,
+        kind,
+        name ||
+          (kind.startsWith(PROFILE_CHOICE) ? label : harnessTabName(kind)),
+        "",
+      );
       setToast({
         text:
           outcome.status === "started"

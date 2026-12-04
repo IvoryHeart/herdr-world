@@ -88,14 +88,12 @@ const ITEM = /^[A-Za-z0-9][A-Za-z0-9 ._:()*/-]{0,63}$/;
 export const HARNESS_CHOICES: Record<
   string,
   {
-    label: string;
     models: string[];
     efforts: string[];
     permissions: [string, string][];
   }
 > = {
   claude: {
-    label: "Claude",
     models: ["opus", "sonnet", "haiku"],
     efforts: [],
     permissions: [
@@ -106,7 +104,6 @@ export const HARNESS_CHOICES: Record<
     ],
   },
   codex: {
-    label: "Codex",
     models: [],
     efforts: ["low", "medium", "high"],
     permissions: [
