@@ -61,11 +61,14 @@ export function InPlaceCardBody({
 
 /**
  * The open place's screen part, the same in every spatial view: the
- * location path (Back, `root` › place › steps, and the place's slot) and, on
- * a phone, the card as a bottom sheet with the place framed above it. Back,
- * Escape and the path step out one level at a time (layerStack.ts): the
- * card, then the second level, then the place. Each level starts at its
- * first control, so Tab and Enter work at once.
+ * location path (Back, `root` › place › steps, the place's slot and Close)
+ * and, on a phone, the card as a bottom sheet with the place framed above
+ * it. Back, Escape and the path step out one level at a time (layerStack.ts):
+ * the card, then the second level, then the place; Close leaves the place at
+ * once. An open place stays open until the user closes it (#1665): a press
+ * outside closes only the card, never a level, so the user can pan and zoom
+ * around it. Each level starts at its first control, so Tab and Enter work
+ * at once.
  */
 export function InPlaceChrome({
   driver,
@@ -84,8 +87,13 @@ export function InPlaceChrome({
   const sheet = useRef<HTMLDivElement | null>(null);
   const element = () => driver.stage;
   const anchors = () => [ref.current];
-  useLayer(!!open, () => driver.stepTo(0), { element, anchors });
-  useLayer(open?.level === 2, () => driver.stepTo(1), { element, anchors });
+  const stays = true;
+  useLayer(!!open, () => driver.stepTo(0), { element, anchors, stays });
+  useLayer(open?.level === 2, () => driver.stepTo(1), {
+    element,
+    anchors,
+    stays,
+  });
   useLayer(!!open?.card, () => driver.showCard(null), { element, anchors });
   useLayoutEffect(() => {
     driver.chrome = ref.current;
@@ -153,6 +161,15 @@ export function InPlaceChrome({
         {place.slot ? (
           <div className="town-in-place-slot">{place.slot}</div>
         ) : null}
+        <button
+          type="button"
+          className="town-in-place-close"
+          aria-label={`Close ${place.name}`}
+          title={`Close ${place.name}`}
+          onClick={() => driver.stepTo(0)}
+        >
+          ×
+        </button>
       </nav>
       {card ? (
         <div

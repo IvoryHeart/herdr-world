@@ -302,12 +302,6 @@ export class TownCamera {
    * (townRendererCloseup.ts); null when no place is open.
    */
   place: { artPixel: number; fit: number } | null = null;
-  /**
-   * Zoom-out requests the minimum zoom refused, counted: a place open in
-   * place steps out on one although the zoom cannot drop further
-   * (TownInPlaceController.foldOnZoom).
-   */
-  refusedOut = 0;
 
   configure(layout: TownLayout, viewport: TownViewport) {
     this.viewport = viewport;
@@ -324,13 +318,6 @@ export class TownCamera {
   clampZoom(z: number) {
     const limits = this.limits;
     return limits ? Math.min(limits.max, Math.max(limits.min, z)) : z;
-  }
-
-  /** A requested zoom, clamped; counted when it asks below the minimum the zoom is already at. */
-  private requestZoom(z: number) {
-    const min = this.limits?.min;
-    if (min !== undefined && z < min && this.targetZ <= min) this.refusedOut++;
-    return this.clampZoom(z);
   }
 
   private clampPosition() {
@@ -596,7 +583,7 @@ export class TownCamera {
   /** Multiply zoom by `factor`, keeping screen point (sx, sy) fixed. */
   zoomAt(factor: number, sx: number, sy: number, smooth = true) {
     this.flight = null;
-    this.targetZ = this.requestZoom(this.targetZ * factor);
+    this.targetZ = this.clampZoom(this.targetZ * factor);
     this.anchor = { x: sx, y: sy };
     if (!smooth || this.reducedMotion) this.applyZoom(this.targetZ);
   }
@@ -604,7 +591,7 @@ export class TownCamera {
   setZoom(z: number, sx: number, sy: number) {
     this.flight = null;
     this.anchor = { x: sx, y: sy };
-    this.targetZ = this.requestZoom(z);
+    this.targetZ = this.clampZoom(z);
     this.applyZoom(this.targetZ);
   }
 

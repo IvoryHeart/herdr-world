@@ -154,12 +154,6 @@ const reducedMotion = () =>
   typeof matchMedia === "function" &&
   matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/**
- * Zooming out below this share of the open level's zoom steps out a level
- * (TownInPlaceController.foldOnZoom).
- */
-const TOWN_IN_PLACE_FOLD = 0.75;
-
 /** One Town's places that open in place, and the one that is open. */
 export class TownInPlaceController implements InPlaceDriver {
   readonly state = new TownInPlaceState<TownInPlacePlace>(
@@ -173,15 +167,8 @@ export class TownInPlaceController implements InPlaceDriver {
   private readonly places = new Map<TownPlaceKey, TownInPlacePlace>();
   /** Screen pixels a phone's sheet covers at the bottom. */
   private below = 0;
-  /** The open level the camera last settled on (or was left at). */
+  /** The open level the camera last settled on. */
   private aimed = "";
-  /**
-   * The zoom the open level was settled at, or the user zoomed out to when
-   * the place folded: zooming out past TOWN_IN_PLACE_FOLD of it steps out.
-   */
-  private settledZ: number | null = null;
-  /** The camera's refused zoom-outs (TownCamera.refusedOut) when it settled. */
-  private refused = 0;
   private frame: (() => void) | null = null;
   private crisp = false;
 
@@ -270,21 +257,10 @@ export class TownInPlaceController implements InPlaceDriver {
     this.moved();
   }
 
-  /**
-   * After the open level changed: aim the motion and settle the camera.
-   * `follow`: the user's zoom stepped out, so the camera stays where they
-   * put it.
-   */
-  private moved(follow?: TownCamera) {
-    const open = this.state.open;
-    this.motion.to(open?.level ?? 0, clock.monotonic());
-    if (follow) {
-      this.aimed = this.aim();
-      this.settledZ = open ? follow.z : null;
-      this.refused = follow.refusedOut;
-      if (!open) follow.settleBack();
-      this.renderer.current?.invalidate("place");
-    } else this.settle();
+  /** After the open level changed: aim the motion and settle the camera. */
+  private moved() {
+    this.motion.to(this.state.open?.level ?? 0, clock.monotonic());
+    this.settle();
     this.step();
   }
 
@@ -325,20 +301,16 @@ export class TownInPlaceController implements InPlaceDriver {
     this.aimed = aim;
     const { camera } = renderer;
     const open = this.state.open;
-    this.refused = camera.refusedOut;
     const aimed = this.shape();
     if (open && aimed) {
       const { shape } = aimed;
-      this.settledZ = camera.settleOn(
+      camera.settleOn(
         townInPlaceFrame(shape, open.level, aimed.part),
         shape.artPixel,
         devicePixelRatio || 1,
         this.below,
       );
-    } else {
-      this.settledZ = null;
-      camera.settleBack();
-    }
+    } else camera.settleBack();
     renderer.invalidate("place");
   }
 
@@ -365,35 +337,18 @@ export class TownInPlaceController implements InPlaceDriver {
    * Once per drawn frame: the inside layers are sampled crisp only at rest,
    * by the close-up art's rule (`townArtSharp`: two or more canvas pixels,
    * or a whole number, under each art pixel), and smoothed while they
-   * shrink or move.
+   * shrink or move. The camera moves freely while a place is open: zooming,
+   * panning and moving never close it nor step it out a level (#1665); only
+   * Close, Escape, Back, the path or opening another place do.
    */
   drew(camera: TownCamera) {
     this.settle();
-    this.foldOnZoom(camera);
     if (!this.state.shown) return;
     const crisp =
       !camera.moving && townArtSharp((camera.z * (devicePixelRatio || 1)) / D);
     if (crisp === this.crisp) return;
     this.crisp = crisp;
     this.write();
-  }
-
-  /**
-   * Zooming out steps out one level at a time (design D1): past
-   * TOWN_IN_PLACE_FOLD of the open level's zoom, the second level folds to
-   * the first, and the first returns to Town. A zoom-out the minimum zoom
-   * refuses steps out too, so a level folded at the minimum still steps out.
-   * The camera stays where the user's zoom put it; its own flights never
-   * step out.
-   */
-  private foldOnZoom(camera: TownCamera) {
-    const open = this.state.open;
-    const settled = this.settledZ;
-    if (!open || settled === null || camera.flying) return;
-    const refused = camera.refusedOut !== this.refused;
-    if (!refused && camera.z >= settled * TOWN_IN_PLACE_FOLD) return;
-    this.state.stepTo(open.level === 2 ? 1 : 0);
-    this.moved(camera);
   }
 }
 
