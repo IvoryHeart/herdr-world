@@ -14,6 +14,35 @@ it.
 | p95 frame time within budget on a real GPU (D2) | Passes | Measured on the preview host: AMD Radeon RX 6700 XT through ANGLE Vulkan, Chrome 158, 1440×900, 60 Hz. At rest p50 and p95 16.7 ms; with Apartments, the Warehouse or the Shipyard open p95 16.7–16.8 ms (vsync jitter), no frame over 20 ms. The scale page's two fixtures: p50 16.7 ms, p95 16.7 ms (Town) and 16.8 ms (thirty hosts). The owner's own machine, if it is another, is measured at checkpoint 8. |
 | After 20 view switches: one context and stable `renderer.info` counts | Passes | The scale lane's switch step (`testing/isles-scale/islesScaleCase.ts`) asserts one context and the same geometry and texture counts after the first and the last switch. The JavaScript heap is recorded only, without a forced garbage collection, so it is not evidence either way. |
 
+## Visual parity (task 8.5)
+
+The checks above prove behaviour, not the look. Before the default switch
+the design's ten screens (design, Screens) are retaken from the branch,
+side by side with the prototype's, and reviewed by the owner.
+
+- **Branch:** open `/world?scene=world-preview&townWarehouseFixture&shipyardFixture&apartments-preview=blocks&usageFixture&memoryFixture`
+  on a preview. The scene and every switch stay in the page; all data is
+  synthetic.
+- **Prototype:** `docs/design/world-view/prototype.html` with its deep links
+  (`docs/design/world-view/README.md`).
+- **The ten screens**, branch framing first:
+  1. Archipelago at dusk: the overview.
+  2. An island: Buildbox from the island chooser, zoomed in once.
+  3. The home island: the overview zoomed in twice.
+  4. Desk close-ups: Studio's api house, zoomed in three times.
+  5. Library at night: the Library.
+  6. Apartments, level 1.
+  7. Warehouse loading floor.
+  8. The harbour (`inside=shipyard`).
+  9. The Observatory (`inside=observatory&level=2`).
+  10. Phone, the Post office.
+- **When:** after each fidelity commit and before checkpoint 8. The PR
+  posts the pairs; a pair passes when the owner says it does.
+
+| Screen | Status |
+| --- | --- |
+| 1–10 | First pairs posted with fidelity commit 1; the art, interiors and phone fixes (fidelity commits 2–5) come next |
+
 ## The switch itself (task 8.2)
 
 Built: the root, unknown paths and invalid view values open the World view

@@ -1,0 +1,577 @@
+/**
+ * The World view's preview scene (`?scene=world-preview`): a synthetic
+ * World shaped like the design's prototype (docs/design/world-view/
+ * prototype.html), so every island, bridge, room, agent state and lens can
+ * be seen and compared with it. Four hosts: Studio, Buildbox and Atlas
+ * ready, the Pi lab stale, and Edge with nothing installed; ten rooms in their chosen colours, Evals a tower
+ * of nine desks; agents working, asking, blocked, out of fuel, finished,
+ * quiet and idle, shells beside some of them; two agents in the bin.
+ *
+ * It runs on the same page-local runtime as the Town scale scene
+ * (sceneRuntime.ts): nothing reaches the World service or Herdr, and a
+ * reload starts it afresh. Every name, path and identifier is synthetic.
+ * With `&townWarehouseFixture&shipyardFixture&apartments-preview=blocks
+ * &usageFixture&memoryFixture` the Warehouse, harbour, Apartments,
+ * Observatory and Library fill too (their own testing switches, all in the
+ * page).
+ */
+
+import type { UsageLimit } from "../../../../shared/usage";
+import type { Pane, Tab, Workspace } from "../../types";
+import type { WorldRuntimeConnection } from "../runtimeStore";
+import type { TerminalColor } from "../terminalColor";
+import { hostAuthority } from "../../../../shared/worldFacts";
+import { workspaceColorKey } from "../../../../shared/terminalColor";
+import { publishSceneSnapshot } from "./scaleScene";
+
+/** An agent's state in the preview, and what Herdr reports for it. */
+type PreviewState =
+  | "working"
+  | "asking"
+  | "blocked"
+  | "fuel"
+  | "done"
+  | "quiet"
+  | "idle";
+const STATUS: Record<PreviewState, string> = {
+  working: "working",
+  asking: "blocked",
+  blocked: "blocked",
+  fuel: "blocked",
+  done: "done",
+  quiet: "working",
+  idle: "idle",
+};
+
+type PreviewDesk = {
+  name: string;
+  harness?: "claude" | "codex" | "pi";
+  state?: PreviewState;
+  task?: string;
+  /** Shells beside the agent. */
+  shells?: number;
+};
+type PreviewRoom = {
+  name: string;
+  colour: TerminalColor | null;
+  desks: PreviewDesk[];
+};
+type PreviewHost = {
+  name: string;
+  stale?: boolean;
+  rooms: PreviewRoom[];
+};
+
+const HOSTS: readonly PreviewHost[] = [
+  {
+    name: "studio",
+    rooms: [
+      {
+        name: "storefront",
+        colour: "red",
+        desks: [
+          {
+            name: "checkout",
+            harness: "claude",
+            state: "working",
+            task: "Validate the shipping address before payment",
+            shells: 1,
+          },
+          {
+            name: "search",
+            harness: "codex",
+            state: "done",
+            task: "Fixed the flaky search snapshot tests",
+          },
+          {
+            name: "a11y",
+            harness: "claude",
+            state: "quiet",
+            task: "Audit focus order on the cart page",
+          },
+          {
+            name: "images",
+            harness: "claude",
+            state: "working",
+            task: "Serve hero images as AVIF",
+          },
+        ],
+      },
+      {
+        name: "api",
+        colour: "blue",
+        desks: [
+          {
+            name: "auth",
+            harness: "claude",
+            state: "asking",
+            task: "Asks: rotate refresh tokens now?",
+          },
+          {
+            name: "billing",
+            harness: "codex",
+            state: "working",
+            task: "Prorate invoices on a plan change",
+            shells: 2,
+          },
+          {
+            name: "rate-limit",
+            harness: "claude",
+            state: "working",
+            task: "Add per-key rate limits",
+          },
+        ],
+      },
+      {
+        name: "design-system",
+        colour: "yellow",
+        desks: [
+          {
+            name: "tokens",
+            harness: "claude",
+            state: "quiet",
+            task: "Rename colour tokens to the new scale",
+          },
+          {
+            name: "icons",
+            harness: "codex",
+            state: "working",
+            task: "Redraw the icon set on a 16 px grid",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: "buildbox",
+    rooms: [
+      {
+        name: "mobile",
+        colour: "green",
+        desks: [
+          {
+            name: "onboarding",
+            harness: "claude",
+            state: "asking",
+            task: "Asks: which welcome copy ships?",
+          },
+          {
+            name: "push",
+            harness: "codex",
+            state: "done",
+            task: "Kept APNs tokens fresh",
+          },
+          {
+            name: "release",
+            harness: "claude",
+            state: "working",
+            task: "Ship build 2.4 to TestFlight",
+          },
+        ],
+      },
+      {
+        name: "docs",
+        colour: "pink",
+        desks: [
+          {
+            name: "examples",
+            harness: "claude",
+            state: "working",
+            task: "Write a five-minute quick start",
+          },
+          {
+            name: "changelog",
+            harness: "claude",
+            state: "done",
+            task: "Drafted the changelog",
+          },
+          {
+            name: "guide",
+            harness: "codex",
+            state: "working",
+            task: "Replace links to the retired Office view",
+          },
+          { name: "notes", harness: "pi", state: "idle" },
+        ],
+      },
+      {
+        name: "infra",
+        colour: "teal",
+        desks: [
+          {
+            name: "terraform",
+            harness: "claude",
+            state: "blocked",
+            task: "Blocked: the staging plan needs a database resize",
+          },
+          { name: "shell" },
+        ],
+      },
+      {
+        name: "evals",
+        colour: "purple",
+        desks: [
+          {
+            name: "grader",
+            harness: "claude",
+            state: "working",
+            task: "Grade the support-reply eval set",
+          },
+          {
+            name: "judge",
+            harness: "codex",
+            state: "working",
+            task: "Pairwise-judge ranker v7 against v6",
+          },
+          {
+            name: "sampler",
+            harness: "claude",
+            state: "quiet",
+            task: "Sample fresh queries for the golden set",
+          },
+          {
+            name: "scorer",
+            harness: "claude",
+            state: "working",
+            task: "Recompute BLEU for the translations eval",
+          },
+          {
+            name: "regress",
+            harness: "codex",
+            state: "done",
+            task: "Found regressions between v6 and v7",
+          },
+          {
+            name: "golden",
+            harness: "claude",
+            state: "working",
+            task: "Refresh golden answers for billing",
+          },
+          {
+            name: "drift",
+            harness: "claude",
+            state: "working",
+            task: "Watch for prompt drift",
+          },
+          { name: "reports", harness: "pi", state: "idle" },
+          { name: "shell" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "atlas",
+    rooms: [
+      {
+        name: "ml-pipeline",
+        colour: "purple",
+        desks: [
+          {
+            name: "trainer",
+            harness: "claude",
+            state: "working",
+            task: "Tune the learning-rate schedule",
+          },
+          {
+            name: "eval",
+            harness: "codex",
+            state: "fuel",
+            task: "Out of fuel: Codex's weekly limit",
+          },
+          { name: "notebook", harness: "claude", state: "idle" },
+        ],
+      },
+      {
+        name: "data-jobs",
+        colour: "orange",
+        desks: [
+          {
+            name: "backfill",
+            harness: "claude",
+            state: "quiet",
+            task: "Backfill October order events",
+          },
+          { name: "export", harness: "codex", state: "idle" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "pi-lab",
+    stale: true,
+    rooms: [
+      {
+        name: "sensors",
+        colour: null,
+        desks: [
+          { name: "probe", harness: "pi", state: "idle" },
+          { name: "shell" },
+        ],
+      },
+    ],
+  },
+];
+
+/** The desks the preview puts in the bin: their agents wait for the bus. */
+const BINNED = ["studio-storefront-images", "buildbox-docs-notes"] as const;
+
+/** A quiet agent's session last moved this long before the page loaded. */
+const QUIET_MS = 25 * 60_000;
+
+const connectionId = (host: PreviewHost) => `scene-${host.name}`;
+const workspaceId = (host: PreviewHost, room: PreviewRoom) =>
+  `${host.name}-${room.name}`;
+
+function connection(
+  host: PreviewHost,
+  index: number,
+  loadedAt: number | undefined,
+): WorldRuntimeConnection {
+  const workspaces: Workspace[] = [];
+  const tabs: Tab[] = [];
+  const panes: Pane[] = [];
+  host.rooms.forEach((room, r) => {
+    const workspace = workspaceId(host, room);
+    let roomPanes = 0;
+    room.desks.forEach((desk, d) => {
+      const tabId = `${workspace}-${desk.name}`;
+      const seats =
+        (desk.state ? 1 : 0) + (desk.shells ?? (desk.state ? 0 : 1));
+      for (let p = 0; p < seats; p++) {
+        const agent = p === 0 && desk.state;
+        panes.push({
+          pane_id: `${tabId}-p${p}`,
+          terminal_id: `${tabId}-term${p}`,
+          workspace_id: workspace,
+          tab_id: tabId,
+          focused: p === 0,
+          cwd: `/synthetic/${room.name}`,
+          agent: agent ? (desk.harness ?? "claude") : "",
+          agent_status: agent ? STATUS[desk.state!] : "unknown",
+          task_summary: agent ? desk.task : undefined,
+          ...(agent && desk.state === "quiet" && loadedAt !== undefined
+            ? { last_activity_at: loadedAt - QUIET_MS }
+            : {}),
+          revision: 1,
+        });
+      }
+      roomPanes += seats;
+      tabs.push({
+        tab_id: tabId,
+        workspace_id: workspace,
+        number: d + 1,
+        label: desk.name,
+        focused: d === 0,
+        pane_count: seats,
+        agent_status: desk.state ? STATUS[desk.state] : "unknown",
+      });
+    });
+    workspaces.push({
+      workspace_id: workspace,
+      number: r + 1,
+      label: room.name,
+      focused: r === 0,
+      pane_count: roomPanes,
+      tab_count: room.desks.length,
+      active_tab_id: `${workspace}-${room.desks[0]!.name}`,
+      cwd: `/synthetic/${room.name}`,
+      agent_status: "working",
+    });
+  });
+  const stale = host.stale === true;
+  return {
+    connectionId: connectionId(host),
+    label: host.name,
+    source: "saved-profile",
+    isDefault: index === 0,
+    state: "ready",
+    generation: 1,
+    snapshotGeneration: 1,
+    stale,
+    actionable: !stale,
+    authority: hostAuthority({
+      state: "ready",
+      actionable: !stale,
+      stale,
+      generation: 1,
+      snapshot_generation: 1,
+    }),
+    snapshot: publishSceneSnapshot({ workspaces, tabs, panes }),
+  };
+}
+
+/** The preview's hosts, identical on every call. */
+export function worldPreviewConnections(
+  loadedAt?: number,
+): WorldRuntimeConnection[] {
+  return HOSTS.map((host, index) => connection(host, index, loadedAt));
+}
+
+const MINUTE = 60_000;
+
+/**
+ * The machines the preview publishes beside its topology, as the service's
+ * `world.snapshot` `hosts` (server/src/world/host-snapshots.ts): Studio is
+ * this machine; Buildbox's herdr-core is still connecting, so its bridge
+ * shows both runtimes' lanes; the Pi lab is out of reach; and Edge, a
+ * machine with no runtime installed, is an island with no rooms whose gate
+ * offers Herdr.
+ */
+export function worldPreviewHostRecords(): unknown[] {
+  const runtime = (
+    host: string,
+    fields: {
+      kind?: string;
+      state?: string;
+      stale?: boolean;
+      id?: string;
+    } = {},
+  ) => ({
+    connection_id: fields.id ?? `scene-${host}`,
+    kind: fields.kind ?? "herdr",
+    version: "0.9.3",
+    installed: true,
+    state: fields.state ?? "ready",
+    generation: 1,
+    stale: fields.stale ?? false,
+    actionable: (fields.state ?? "ready") === "ready" && !fields.stale,
+  });
+  const machine = (
+    name: string,
+    state: string,
+    runtimes: unknown[],
+    extra: Record<string, unknown> = {},
+  ) => ({
+    host_id: `host-${name}`,
+    label: name,
+    type: name === "studio" ? "local" : "ssh",
+    state,
+    connection_ids: runtimes.map(
+      (each) => (each as { connection_id: string }).connection_id,
+    ),
+    runtimes,
+    installable_runtimes: [],
+    ...extra,
+  });
+  return [
+    machine("studio", "ready", [runtime("studio")]),
+    machine("buildbox", "degraded", [
+      runtime("buildbox"),
+      runtime("buildbox", {
+        id: "scene-buildbox-core",
+        kind: "herdr-core",
+        state: "connecting",
+      }),
+    ]),
+    machine("atlas", "ready", [runtime("atlas")]),
+    machine("pi-lab", "unavailable", [
+      runtime("pi-lab", { state: "reconnecting", stale: true }),
+    ]),
+    machine("edge", "empty", [], {
+      installable_runtimes: [{ kind: "herdr", label: "Herdr" }],
+    }),
+  ];
+}
+
+/**
+ * The prototype's fuel readings: Claude at 62% of its five hours and 39% of
+ * its week, Codex at 28% and 56%, and Codex on Atlas out of fuel until its
+ * week resets. Hosts with no reading say so.
+ */
+export function worldPreviewLimits(now: number): UsageLimit[] {
+  const window = (minutes: number, used: number, resetsIn: number) => ({
+    window_minutes: minutes,
+    used_percent: used,
+    resets_at: now + resetsIn * MINUTE,
+  });
+  const reading = (
+    host: string,
+    harness: UsageLimit["harness"],
+    fields: Partial<UsageLimit>,
+  ): UsageLimit => ({
+    connection_id: `scene-${host}`,
+    connection_generation: 1,
+    harness,
+    state: "available",
+    source: harness === "claude" ? "claude-status-line" : "codex-session-log",
+    reason: null,
+    observed_at: now - 3 * MINUTE,
+    windows: [],
+    reached: null,
+    ...fields,
+  });
+  const claude = [window(300, 62, 110), window(10_080, 39, 4 * 1_440)];
+  const codex = [window(300, 28, 190), window(10_080, 56, 2 * 1_440)];
+  return [
+    reading("studio", "claude", { windows: claude }),
+    reading("studio", "codex", { windows: codex }),
+    reading("buildbox", "claude", { windows: claude }),
+    reading("buildbox", "codex", { windows: codex }),
+    reading("atlas", "claude", { windows: claude }),
+    reading("atlas", "codex", {
+      reached: { window_minutes: 10_080, resets_at: now + 2 * 1_440 * MINUTE },
+    }),
+    reading("pi-lab", "claude", {
+      state: "missing",
+      source: null,
+      observed_at: null,
+    }),
+  ];
+}
+
+/** The rooms' chosen colours, as World's colour store keys them. */
+export function worldPreviewColours(): Record<string, TerminalColor> {
+  const colours: Record<string, TerminalColor> = {};
+  for (const host of HOSTS)
+    for (const room of host.rooms)
+      if (room.colour)
+        colours[
+          workspaceColorKey(connectionId(host), workspaceId(host, room))
+        ] = room.colour;
+  return colours;
+}
+
+/**
+ * The preview's bin as World's bin service lists it: two agents waiting at
+ * their island's stop, and the bus between trips.
+ */
+export function worldPreviewBin(epoch: string) {
+  const entries = BINNED.flatMap((tabId) => {
+    const host = HOSTS.find((each) => tabId.startsWith(`${each.name}-`))!;
+    const room = host.rooms.find((each) =>
+      tabId.startsWith(`${workspaceId(host, each)}-`),
+    )!;
+    return [
+      {
+        id: `bin-${tabId}`,
+        connection_id: connectionId(host),
+        connection_generation: 1,
+        workspace_id: workspaceId(host, room),
+        tab_id: tabId,
+        pane_id: `${tabId}-p0`,
+        terminal_id: `${tabId}-term0`,
+        label: tabId.slice(workspaceId(host, room).length + 1),
+        view: "world",
+        riding: false,
+        preserve_tab: false,
+      },
+    ];
+  });
+  return {
+    epoch,
+    revision: 1,
+    entries,
+    closing: [],
+    outcomes: [],
+    bus: {
+      speed_kmh: 18,
+      route_m: 0,
+      trip_ms: 0,
+      elapsed_ms: null,
+      next_ms: 45_000,
+      next_route_m: 1_200,
+      next_trip_ms: 240_000,
+      stopped: false,
+    },
+  };
+}

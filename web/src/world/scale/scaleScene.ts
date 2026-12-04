@@ -283,9 +283,22 @@ export function townScaleConnections(
   return HOSTS.map((_, index) => host(index, random, loadedAt));
 }
 
-/** Whether this page asked for the scale scene (`?scene=town-scale`). */
+/** The page-local synthetic scenes: Town's scale and the World preview. */
+export type SyntheticScene = typeof TOWN_SCALE_SCENE | "world-preview";
+
+/** The synthetic scene this page asked for (`?scene=`), or null. */
+export function syntheticScene(search: string): SyntheticScene | null {
+  const scene = new URLSearchParams(search).get("scene");
+  return scene === TOWN_SCALE_SCENE || scene === "world-preview" ? scene : null;
+}
+
+/**
+ * Whether this page runs a synthetic scene (`?scene=town-scale`, or the
+ * World view's `?scene=world-preview`, scale/previewScene.ts): its hosts,
+ * steps, lens facts and usage are the scene's.
+ */
 export function townScaleSceneRequested(search: string) {
-  return new URLSearchParams(search).get("scene") === TOWN_SCALE_SCENE;
+  return syntheticScene(search) !== null;
 }
 
 /** Whether a connection is one of the scale scene's synthetic hosts. */

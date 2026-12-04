@@ -12,6 +12,7 @@ import {
 } from "./terminalColor";
 import { worldRuntimeStore, type WorldRuntimeState } from "./runtimeStore";
 import { colourThroughWorld, type ColourPlace } from "./worldCommands";
+import { townScaleRuntime } from "./scale/sceneRuntime";
 
 const NONE: TerminalColors = Object.freeze({});
 
@@ -33,8 +34,26 @@ export type ColorSource = {
 export function useTerminalColors(
   runtime: ColorSource = worldRuntimeStore,
 ): TerminalColors {
-  const snapshot = () => runtime.get().appearance?.colours ?? NONE;
+  const snapshot = () => {
+    const colours = runtime.get().appearance?.colours ?? NONE;
+    return runtime === worldRuntimeStore ? withSceneColours(colours) : colours;
+  };
   return useSyncExternalStore(runtime.subscribe, snapshot, snapshot);
+}
+
+let sceneColours: { base: TerminalColors; merged: TerminalColors } | null =
+  null;
+
+/**
+ * The preview scene's rooms keep their chosen colours beside World's
+ * (scale/previewScene.ts); the same object while World's do not change.
+ */
+function withSceneColours(base: TerminalColors): TerminalColors {
+  const scene = townScaleRuntime()?.colours;
+  if (!scene || !Object.keys(scene).length) return base;
+  if (sceneColours?.base !== base)
+    sceneColours = { base, merged: { ...scene, ...base } };
+  return sceneColours.merged;
 }
 
 /**

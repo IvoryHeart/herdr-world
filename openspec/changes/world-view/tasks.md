@@ -81,6 +81,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
   - A view feature claims the default (`opensFirst`, `features/world/mount.tsx`); `worldViewRouting.ts` asks once per load. The PWA's `start_url` is the root, so it follows. The delta matches main (2026-12-03).
 - [ ] 8.3 Startup budget (`STARTUP_SOURCES`) and the web asset budget reviewed with the owner.
 - [ ] 8.4 Docs: `world-surfaces/town` notes, World view section (code paths, controls, shortcuts, edge cases), `shell-navigation` notes, `docs/TUTORIAL.md` step 4, README first run and Help.
-- [ ] 8.5 Browser tests: switching views, each adopted place at both levels and stepping out, keyboard journeys; the scale lane green at both fixtures; published names, appearance and grouping checked with `web/src/world/testing/` helpers.
+- [ ] 8.5 Browser tests: switching views, each adopted place at both levels and stepping out, keyboard journeys; the scale lane green at both fixtures; published names, appearance and grouping checked with `web/src/world/testing/` helpers. Visual parity: the design's ten screens retaken from `?scene=world-preview` side by side with the prototype's and reviewed by the owner ([parity.md](parity.md#visual-parity-task-85)).
+  - The preview scene and the step are in (fidelity commit 1); the pairs are posted on the PR.
 - [ ] 8.6 Final review and squash merge of `feature/world-3d` to `main` with a `feat:` title and the owner's word.
 - [ ] 8.7 File the D17 follow-ups (drag gestures, Idle time, Quests and Harness lenses, phone entry) as issues on main.

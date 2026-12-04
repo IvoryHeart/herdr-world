@@ -4,9 +4,14 @@ import type { UsageLimit, WorldUsageSnapshot } from "../../../../shared/usage";
 // adding a separate asset for these testing-only reads.
 import { usageFixture } from "../testing/usageFixture";
 import {
+  syntheticScene,
   townScaleConnections,
   townScaleSceneRequested,
 } from "../scale/scaleScene";
+import {
+  worldPreviewConnections,
+  worldPreviewLimits,
+} from "../scale/previewScene";
 import {
   townScaleDeskTokens,
   TOWN_SCALE_NO_USAGE_HOST,
@@ -26,12 +31,17 @@ export function townScaleUsageClient(
   return {
     call: (method, params) =>
       method === "world.usage.get"
-        ? townScaleUsage(clock())
+        ? townScaleUsage(clock(), syntheticScene(search) === "world-preview")
         : client.call(method, params),
   };
 }
-async function townScaleUsage(observedAt: number): Promise<WorldUsageSnapshot> {
-  const hosts = townScaleConnections();
+async function townScaleUsage(
+  observedAt: number,
+  preview = false,
+): Promise<WorldUsageSnapshot> {
+  const hosts = (
+    preview ? worldPreviewConnections() : townScaleConnections()
+  ).filter((host) => host.snapshot);
   const rows = hosts.flatMap((host) =>
     host.connectionId === `scene-${TOWN_SCALE_NO_USAGE_HOST}`
       ? []
@@ -96,7 +106,9 @@ async function townScaleUsage(observedAt: number): Promise<WorldUsageSnapshot> {
   return {
     ...week,
     incarnation: "town-scale",
-    limits: townScaleLimits(hosts, observedAt),
+    limits: preview
+      ? worldPreviewLimits(observedAt)
+      : townScaleLimits(hosts, observedAt),
     today: {
       total: today.total,
       unattributed: today.unattributed,

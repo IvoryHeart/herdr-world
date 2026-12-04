@@ -24,10 +24,17 @@ import type { Pane, Tab, Workspace } from "../../types";
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import {
   publishSceneSnapshot,
+  type SyntheticScene,
+  syntheticScene,
   townScaleConnections,
-  townScaleSceneConnection,
-  townScaleSceneRequested,
 } from "./scaleScene";
+import {
+  worldPreviewBin,
+  worldPreviewColours,
+  worldPreviewConnections,
+  worldPreviewHostRecords,
+} from "./previewScene";
+import type { TerminalColors } from "../terminalColor";
 
 /** How long an answered agent works before it finishes (idle, unreviewed). */
 export const SCENE_ANSWER_WORK_MS = 4_000;
@@ -90,17 +97,30 @@ export class TownScaleRuntime {
   private answered = new Set<string>();
   private messageAt = new Map<string, number>();
 
+  /** The rooms' chosen colours: the preview's; the scale scene has none. */
+  readonly colours: TerminalColors;
+  /** The machines the preview publishes; the scale scene publishes none. */
+  readonly hostRecords: readonly unknown[];
+  private bin: ReturnType<typeof worldPreviewBin> | null;
+
   constructor(
     private readonly now = () => clock.now(),
     private readonly answerWorkMs = SCENE_ANSWER_WORK_MS,
+    scene: SyntheticScene = "town-scale",
   ) {
     const loaded = this.now();
-    this.connections = townScaleConnections(loaded);
+    const preview = scene === "world-preview";
+    this.connections = preview
+      ? worldPreviewConnections(loaded)
+      : townScaleConnections(loaded);
+    this.colours = preview ? worldPreviewColours() : {};
+    this.hostRecords = preview ? worldPreviewHostRecords() : [];
+    this.bin = preview ? worldPreviewBin(`scene-${loaded}`) : null;
     // Every finished agent has a stop the service saw, so Mark reviewed can
     // name it; each finished a few minutes apart.
     let n = 0;
     for (const connection of this.connections)
-      for (const pane of connection.snapshot!.panes)
+      for (const pane of connection.snapshot?.panes ?? [])
         if (pane.agent_status === "done")
           this.recordStop(connection, pane, loaded - (++n % 50) * 60_000);
   }
@@ -114,7 +134,8 @@ export class TownScaleRuntime {
 
   /** The scene's client for one of its hosts; null for any other host. */
   client(connectionId: string): ConnectionClient | null {
-    if (!townScaleSceneConnection(connectionId)) return null;
+    if (!this.connections.some((c) => c.connectionId === connectionId))
+      return null;
     const connection = () =>
       this.connections.find((c) => c.connectionId === connectionId) ?? null;
     const generation = connection()?.generation ?? 1;
@@ -153,6 +174,33 @@ export class TownScaleRuntime {
       tab_id: tabId,
       insert_index: insertIndex,
     });
+  }
+
+  /**
+   * The preview's bin, answered as World's bin service answers: Put back and
+   * Close now take agents out of it; the bus keeps its timetable. Null in
+   * the scale scene, whose page reads World's own bin.
+   */
+  get binClient() {
+    const bin = this.bin;
+    if (!bin) return null;
+    return {
+      call: async (method: string, params: Record<string, unknown> = {}) => {
+        const gone =
+          method === "world.bin.restore"
+            ? [params.id]
+            : method === "world.bin.close_now" && Array.isArray(params.ids)
+              ? params.ids
+              : [];
+        if (gone.length) {
+          bin.entries = bin.entries.filter((entry) => !gone.includes(entry.id));
+          bin.revision += 1;
+        }
+        return structuredClone(bin);
+      },
+      onControl: () => () => {},
+      onStatus: () => () => {},
+    };
   }
 
   /** The reviewed record, as the service's Desk state client is called. */
@@ -465,9 +513,12 @@ let runtime: TownScaleRuntime | null | undefined;
 export function townScaleRuntime(): TownScaleRuntime | null {
   if (runtime !== undefined) return runtime;
   runtime =
-    typeof window !== "undefined" &&
-    townScaleSceneRequested(window.location.search)
-      ? new TownScaleRuntime()
+    typeof window !== "undefined" && syntheticScene(window.location.search)
+      ? new TownScaleRuntime(
+          undefined,
+          undefined,
+          syntheticScene(window.location.search)!,
+        )
       : null;
   if (runtime) {
     const scene = runtime;

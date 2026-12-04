@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { HostRuntime, WorldHost } from "../../../../shared/hosts";
 import { worldRuntimeStore } from "../runtimeStore";
+import { townScaleRuntime } from "../scale/sceneRuntime";
 
 /**
  * The machines World publishes beside topology (`world.snapshot` `hosts`,
@@ -98,7 +99,22 @@ export function readPublishedHosts(
 }
 
 const NONE: readonly unknown[] = [];
-const publishedRecords = () => worldRuntimeStore.get().hosts ?? NONE;
+let sceneRecords: {
+  base: readonly unknown[];
+  merged: readonly unknown[];
+} | null = null;
+/**
+ * World's records, and the preview scene's machines after them
+ * (scale/previewScene.ts); the same array while World's do not change.
+ */
+const publishedRecords = () => {
+  const base = worldRuntimeStore.get().hosts ?? NONE;
+  const scene = townScaleRuntime()?.hostRecords;
+  if (!scene?.length) return base;
+  if (sceneRecords?.base !== base)
+    sceneRecords = { base, merged: [...base, ...scene] };
+  return sceneRecords.merged;
+};
 
 /** The published host records; a new array only with a new publication. */
 export function usePublishedHostRecords(): readonly unknown[] {
