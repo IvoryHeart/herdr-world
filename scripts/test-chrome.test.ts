@@ -14,11 +14,13 @@ import {
   appArmorProfile,
   installTestChrome,
   localTestChrome,
-  chromeProfileLauncher,
   smokeTestChrome,
-  userNamespacesRestricted,
   verifyArchive,
 } from "./test-chrome";
+import {
+  chromeProfileLauncher,
+  userNamespacesRestricted,
+} from "./testing/chrome-sandbox";
 
 test("local Linux browser gates use CI's pin, including explicitly selected paths", async () => {
   const installs: string[] = [];
@@ -48,6 +50,37 @@ test("local Linux browser gates use CI's pin, including explicitly selected path
   ).toBe("/synthetic/override");
   expect(await localTestChrome({}, "darwin", "arm64", install)).toBeUndefined();
   expect(installs).toHaveLength(1);
+});
+
+test("a local explicit pin starts through the sandbox launcher; CI keeps its profiled binary", async () => {
+  const sandboxed: string[] = [];
+  const sandbox = (chrome: string) => {
+    sandboxed.push(chrome);
+    return "/synthetic/world-chrome";
+  };
+  const version = () => `Google Chrome for Testing ${pin.version}`;
+  const install = async () => "/synthetic/unused";
+  expect(
+    await localTestChrome(
+      { CHROME_BIN: "/synthetic/pin/chrome" },
+      "linux",
+      "x64",
+      install,
+      sandbox,
+      version,
+    ),
+  ).toBe("/synthetic/world-chrome");
+  expect(
+    await localTestChrome(
+      { CHROME_BIN: "/synthetic/pin/chrome", CI: "true" },
+      "linux",
+      "x64",
+      install,
+      sandbox,
+      version,
+    ),
+  ).toBe("/synthetic/pin/chrome");
+  expect(sandboxed).toEqual(["/synthetic/pin/chrome"]);
 });
 
 test("the existing-profile launcher quotes executable paths and keeps every Chrome argument", () => {

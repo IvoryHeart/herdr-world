@@ -56,6 +56,32 @@ export function verifyVisualControl(
     throw new Error("Both visual controls must use SwiftShader");
 }
 
+/**
+ * @internal Environment for one child golden run. The child starts its own
+ * browser session: an inherited session's shared build map is keyed by build
+ * configuration, not source content, so the restored run would otherwise be
+ * served the mutant's bundle. The held check slot stays, so the child does not
+ * queue behind its own parent.
+ */
+export function controlChildEnv(
+  inherited: NodeJS.ProcessEnv,
+  output: string,
+): NodeJS.ProcessEnv {
+  const env = { ...inherited };
+  delete env.HERDR_TEST_BROWSER;
+  delete env.HERDR_TEST_BROWSER_TOKEN;
+  delete env.HERDR_WORLD_TEST_ASSETS;
+  return {
+    ...env,
+    HERDR_TEST_BROWSER_RENDERING: "swiftshader",
+    TOWN_GOLDEN: "1",
+    TOWN_GOLDEN_RUNS: "1",
+    TOWN_GOLDEN_UPDATE: "0",
+    TOWN_GOLDEN_NEGATIVE_CONTROL: "0",
+    TOWN_GOLDEN_OUTPUT: output,
+  };
+}
+
 /** Full child test exits, reports and mismatch artifacts are retained for review. */
 export async function runTownVisualControl(directory: string) {
   const output = resolve(directory);
@@ -109,14 +135,7 @@ export async function runTownVisualControl(directory: string) {
       {
         stdout: Bun.file(join(output, state + ".log")),
         stderr: Bun.file(join(output, state + "-stderr.log")),
-        env: {
-          ...process.env,
-          TOWN_GOLDEN: "1",
-          TOWN_GOLDEN_RUNS: "1",
-          TOWN_GOLDEN_UPDATE: "0",
-          TOWN_GOLDEN_NEGATIVE_CONTROL: "0",
-          TOWN_GOLDEN_OUTPUT: join(output, state),
-        },
+        env: controlChildEnv(process.env, join(output, state)),
       },
     );
     const exit = await child.exited;

@@ -19,6 +19,11 @@ export type MemoryLibraryRequest = {
   wing?: "memory" | "artefacts";
   /** One made thing to open in the reader (its artefact ID). */
   artefactId?: string;
+  /**
+   * One memory entry to open in the reader (its connection-local ID), as
+   * `herdr-world open library` names it (#1383).
+   */
+  entryId?: string;
 };
 
 export function openMemoryLibrary(request: MemoryLibraryRequest = {}) {
