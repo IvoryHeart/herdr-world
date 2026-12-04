@@ -1028,9 +1028,9 @@ exports[`every command retains its full help bytes and help-topic route 18`] = `
   "aW9uIGFuIGFnZW50IGFza2VkOiBOZWVkcyB5b3UgYXQgdGhhdCBxdWVzdGlvbgogICAgICAgICAgIGlkOiBpdHMgYXNrIElECiAg",
   "bGlicmFyeSAgYSBMaWJyYXJ5IGVudHJ5OiBhIG1lbW9yeSBmaWxlIG9yIHNvbWV0aGluZyBhbiBhZ2VudCBtYWRlCiAgICAgICAg",
   "ICAgaWQ6IGl0cyBtZW1vcnkgZW50cnkgSUQsIGFydGVmYWN0IElEIG9yIG1lbW9yeSBmaWxlIHBhdGgKICB2aWV3ICAgICBvbmUg",
-  "b2YgV29ybGQncyB2aWV3cwogICAgICAgICAgIGlkOiB0b3duLCBib2FyZCwgZGVzaywgY29kZSwgc3BhY2VzCgpOb3QgZm91bmQg",
-  "ZXhpdHMgNDsgYW4gYW1iaWd1b3VzIGlkIChpdHMgbWF0Y2hlcyBsaXN0ZWQpIG9yIGFuIG9mZmxpbmUgaG9zdApleGl0cyAzOyBh",
-  "IG1hbGZvcm1lZCBjb21tYW5kIGV4aXRzIDIu",
+  "b2YgV29ybGQncyB2aWV3cwogICAgICAgICAgIGlkOiB0b3duLCBib2FyZCwgZGVzaywgY29kZSwgc3BhY2VzLCB3b3JsZAoKTm90",
+  "IGZvdW5kIGV4aXRzIDQ7IGFuIGFtYmlndW91cyBpZCAoaXRzIG1hdGNoZXMgbGlzdGVkKSBvciBhbiBvZmZsaW5lIGhvc3QKZXhp",
+  "dHMgMzsgYSBtYWxmb3JtZWQgY29tbWFuZCBleGl0cyAyLg==",
 ]
 `;
 
