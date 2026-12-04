@@ -5,7 +5,8 @@
 - Documentation impact: <list relevant guides updated, or explain why existing instructions remain accurate; changelog alone is insufficient>
 - Release notes: use a `fix:` or `feat:` PR title for user-facing changes; release-please owns the changelog.
 - Help: <changed *.help.ts declaration, or none — explain why an added feature needs no help entry>
-- Knowledge map impact: <updated, or unchanged — explain why navigation did not change>
+- Notes impact: <capability notes.md files updated, or unchanged — why navigation did not change>
+- World object: <published facts this reads, or the fact it adds to World (its shared/… module and source of record), or n/a — reason>
 
 Spec impact: <updated spec path or OpenSpec change name, or none — reason>
 Verification impact: <updated model, adapter, coverage owner or named check path, or none — reason>

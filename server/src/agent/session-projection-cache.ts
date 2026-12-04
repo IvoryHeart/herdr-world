@@ -1,36 +1,37 @@
-import { sessionWorktreeMetadata } from "./worktree-session";
 import { reportedSessionClaim } from "./agent-claims";
 import { taskSummarySessionFingerprint } from "../herdr/task-summary";
 import {
-  callWorkingDirectories,
   localArtefactStat,
   ownedArtefacts,
-  sessionArtefacts,
   withArtefactPresence,
 } from "./artefacts";
 import { createHash, randomUUID } from "node:crypto";
-import { parseSessionTitle } from "./session-title";
-import { parseSessionCommands } from "./session-commands";
-import { parseSessionArtifacts } from "./session-artifacts";
-import { parseSessionImages } from "./session-images";
 import type { AgentSessionFileAccess } from "./session-file-access";
 import type { AgentSessionResolved, SessionFile } from "./session-types";
-import { conversationMessagesFromTrajectory } from "./session-messages";
-import { projectAgentTrajectory } from "./session-trajectory";
 import {
   allHistoryEntriesFromTrajectory,
   historyEntriesBefore,
-  historyEntriesFromTrajectory,
   historyUpdate,
   type HistoryEntry,
 } from "./session-history";
 import { isRecord } from "./session-utils";
-import { summarizeTokenUsage } from "./token-usage";
 import { readAntigravitySessionRecords } from "./antigravity-session";
-import { questFromSession, type Quest } from "./quest";
-import { usageStopFromRecords } from "./usage-stop";
+import type { Quest } from "./quest";
 import type { AgentUsageStop } from "../../../shared/usageStop";
-import { type Clock, systemClock } from "../service/clock";
+import {
+  type Clock,
+  systemClock,
+  systemTaskTurn,
+  type TaskTurn,
+} from "../service/clock";
+import {
+  isPartialTrajectory,
+  liveTailBytes,
+  projectSessionRecords,
+  readLiveTail,
+  TAIL_LIMITS,
+  type LiveTail,
+} from "./session-tail";
 
 function parseJsonl(text: string) {
   const records: Record<string, unknown>[] = [];
@@ -52,44 +53,20 @@ export async function readSessionProjection(
   files: AgentSessionFileAccess,
   fallbackTime = file.createdAtMs ?? file.mtimeMs,
   text?: string,
+  turn: TaskTurn = systemTaskTurn,
 ) {
   const records =
     agent === "agy"
       ? await readAntigravitySessionRecords(file.path)
       : parseJsonl(text ?? (await files.readText(file.path)));
-  const projectionFile = { ...file, mtimeMs: fallbackTime };
-  const trajectory = projectAgentTrajectory(agent, projectionFile, records);
-  const messages = conversationMessagesFromTrajectory(
-    projectionFile,
-    trajectory,
-  );
-  return {
+  return projectSessionRecords(
+    agent,
     file,
-    trajectory,
-    messages,
-    entries: historyEntriesFromTrajectory(projectionFile, trajectory),
-    quest: questFromSession(agent, trajectory, records),
-    usage_stop: usageStopFromRecords(agent, records),
-    worktree: sessionWorktreeMetadata(agent, records),
-    /** What a Claude session is about (session-title.ts). */
-    title: agent === "claude" ? parseSessionTitle(records) : null,
-    /** The pages a Claude session published with its Artifact tool. */
-    artifacts: agent === "claude" ? parseSessionArtifacts(records) : [],
-    /** The skills and custom commands a Claude session offers as /name. */
-    commands: agent === "claude" ? parseSessionCommands(records) : [],
-    /** The data of the images recent messages carried (session-images.ts). */
-    images: agent === "claude" ? parseSessionImages(records) : {},
-    // Relative paths resolve against the cwd recorded for their own call.
-    artefacts: sessionArtefacts(
-      trajectory,
-      callWorkingDirectories(agent, records),
-    ),
-    stats: {
-      turns: messages.filter((message) => message.role === "user").length,
-      records: records.length,
-      token_usage: summarizeTokenUsage(records),
-    },
-  };
+    records,
+    fallbackTime,
+    undefined,
+    turn,
+  );
 }
 
 type Projection = Awaited<ReturnType<typeof readSessionProjection>>;
@@ -183,20 +160,81 @@ function sessionKey(resolved: AgentSessionResolved) {
   ]);
 }
 
+/**
+ * What live transcript tails (session-tail.ts) may hold in memory together,
+ * by liveTailBytes plus their projections; past it the least recently read
+ * drop their parsed records and keep their checkpoint and desk record.
+ * @internal
+ */
+export const LIVE_TAIL_BYTES = 160 * 1024 * 1024;
+
+/** The descriptor fields a projection depends on besides the content. */
+function described(file: SessionFile) {
+  return JSON.stringify([
+    file.sessionId,
+    file.createdAtMs,
+    file.modelName,
+    file.agentVersion,
+    file.cwd,
+  ]);
+}
+
 // One instance per connection. Pending work coalesces, while completed payloads
-// are LRU bounded (including the small revision history). Oversize sessions are
-// served but not retained. Changed files still require a full provider projection.
+// are LRU bounded (including the small revision history). A local plain JSONL
+// transcript is read as a live tail: an append reads and parses only the new
+// bytes, and a long transcript keeps only its recent records parsed. Other
+// transcripts are read whole on change; oversize ones are served but not retained.
 export function createSessionProjectionCache(
   files: AgentSessionFileAccess,
-  limits: { entries: number; bytes: number; quests?: number } = {
+  limits: {
+    entries: number;
+    bytes: number;
+    quests?: number;
+    /** Live tails' memory budget (LIVE_TAIL_BYTES). */
+    tails?: number;
+    /** How much of a live transcript stays parsed (TAIL_LIMITS). */
+    tail?: typeof TAIL_LIMITS;
+  } = {
     entries: 16,
     bytes: 32 * 1024 * 1024,
   },
   /** The immutable connection these sessions are read through. */
   connectionId = "",
   clock: Pick<Clock, "now"> = systemClock,
+  /** Yields between the chunks a long transcript is parsed in. */
+  turn: TaskTurn = systemTaskTurn,
 ) {
   const cache = new Map<string, Cached>();
+  type Desk = {
+    quest: Quest | null;
+    usage_stop: AgentUsageStop | null;
+    artefacts: Projection["artefacts"];
+  };
+  /**
+   * Live tails by session and path, least recently read first. A tail
+   * without parsed records (dropped for memory) keeps its checkpoint, its
+   * desk record and its paging identity.
+   */
+  type Live = Omit<Cached, "projection"> & {
+    projection: Projection | null;
+    tail: LiveTail;
+    /** The stat last read, and whether it was old enough to vouch for it. */
+    stat: string;
+    settled: boolean;
+    described: string;
+    /** The tail generation the epoch's entry IDs were counted from. */
+    generation: number;
+    desk: Desk;
+  };
+  const tails = new Map<string, Live>();
+  let tailBytes = 0;
+  /**
+   * Tails being read now. Their records are in use until the read ends, so
+   * another key's read never evicts them; the budget is enforced again when
+   * they are kept.
+   */
+  const reading = new Set<string>();
+  const readRange = files.readRange?.bind(files);
   // The room each artefact's maker session was in when World first saw it,
   // so a later move does not reassign where it was made, and another agent
   // recreating the same path keeps its own (bounded, references only).
@@ -266,8 +304,210 @@ export function createSessionProjectionCache(
     if (old) retainedBytes -= old.bytes;
     cache.delete(key);
   }
+  function dropTail(key: string) {
+    const live = tails.get(key);
+    if (live) tailBytes -= live.bytes;
+    tails.delete(key);
+  }
+  function keepTail(key: string, live: Live) {
+    dropTail(key);
+    tails.set(key, live);
+    tailBytes += live.bytes;
+    const budget = limits.tails ?? LIVE_TAIL_BYTES;
+    for (const [other, each] of tails) {
+      if (tailBytes <= budget) break;
+      if (other === key || !each.projection || reading.has(other)) continue;
+      // Keep what a desk read and paging need; parse again when read again.
+      tailBytes -= each.bytes;
+      each.tail.records = null;
+      each.tail.ends = [];
+      each.projection = null;
+      each.versions = new Map();
+      each.bytes = 0;
+    }
+    for (const other of [...tails.keys()]) {
+      if (tails.size <= (limits.quests ?? 256)) break;
+      if (other !== key && !reading.has(other)) dropTail(other);
+    }
+  }
+  /** A local plain JSONL transcript, which can be read from an offset. */
+  function liveEligible(resolved: AgentSessionResolved, file: SessionFile) {
+    return (
+      !!readRange &&
+      !files.remote &&
+      resolved.agent !== "agy" &&
+      file.path.endsWith(".jsonl")
+    );
+  }
+  /**
+   * Reads a live tail: nothing when its settled stat is unchanged, the head
+   * and read end (8 KiB) when the stat changed or is too recent to vouch,
+   * and the appended bytes when it grew. `desk` reads accept a tail whose
+   * parsed records were dropped while its bytes are unchanged.
+   */
+  async function loadLive(
+    resolved: AgentSessionResolved,
+    key: string,
+    current: SessionFile,
+    readAt: number,
+    desk = false,
+  ): Promise<Live> {
+    const live = tails.get(key);
+    const stat = signature(current);
+    if (
+      live &&
+      live.stat === stat &&
+      live.settled &&
+      (live.projection || desk)
+    ) {
+      tails.delete(key);
+      tails.set(key, live);
+      return live;
+    }
+    const sameFile =
+      live &&
+      live.tail.identity === current.identity &&
+      live.tail.path === current.path &&
+      live.described === described(current);
+    const fallbackTime = sameFile
+      ? live.fallbackTime
+      : (current.createdAtMs ?? current.mtimeMs);
+    const read = await readLiveTail(
+      resolved.agent,
+      current,
+      { readRange: readRange! },
+      sameFile ? live.tail : undefined,
+      fallbackTime,
+      turn,
+      limits.tail,
+    );
+    const settled = settledBefore(current, readAt);
+    if (live && !read.reset && !read.grew && live.projection) {
+      live.stat = stat;
+      live.settled = settled;
+      keepTail(key, live);
+      return live;
+    }
+    const tail = read.tail;
+    const projection = await projectSessionRecords(
+      resolved.agent,
+      current,
+      tail.records!,
+      fallbackTime,
+      tail.checkpoint,
+      turn,
+    );
+    // Entry IDs count from the tail's start: retiring records starts a new epoch.
+    const reset =
+      !live || read.reset || !sameFile || live.generation !== tail.generation;
+    const revision = reset ? 1 : live.revision + 1;
+    const versions = reset
+      ? new Map<number, HistoryEntry[]>()
+      : new Map(live.versions);
+    versions.set(revision, projection.entries);
+    while (versions.size > 4) versions.delete(versions.keys().next().value!);
+    const value: Live = {
+      projection,
+      signature: `${stat}:${tail.edge}`,
+      epoch: reset ? randomUUID() : live.epoch,
+      revision,
+      versions,
+      // Parsed records, their projection (about their size again) and the
+      // windows kept for history updates.
+      bytes:
+        liveTailBytes(tail) +
+        (tail.end - tail.base) +
+        estimateRetainedBytes([...versions.values()], Infinity),
+      fallbackTime,
+      tail,
+      stat,
+      settled,
+      described: described(current),
+      generation: tail.generation,
+      desk: {
+        quest: projection.quest,
+        usage_stop: projection.usage_stop,
+        artefacts: projection.artefacts,
+      },
+    };
+    keepTail(key, value);
+    return value;
+  }
+  // One read of a live tail at a time: later reads wait, then find it read.
+  const locks = new Map<string, Promise<unknown>>();
+  /**
+   * What one read of a live tail returns: its fields as they were when the
+   * read ended. Eviction replaces a kept tail's projection and versions
+   * (and empties its records), so callers never hold the shared tail itself:
+   * another session's read can evict it as soon as this read is unpinned.
+   */
+  type LiveView = Omit<Cached, "projection"> & {
+    projection: Projection | null;
+    desk: Desk;
+  };
+  function view(live: Live): LiveView {
+    return {
+      projection: live.projection,
+      signature: live.signature,
+      epoch: live.epoch,
+      revision: live.revision,
+      versions: live.versions,
+      bytes: live.bytes,
+      fallbackTime: live.fallbackTime,
+      desk: live.desk,
+    };
+  }
+  /**
+   * The live tail of a local plain JSONL transcript, read as `loadLive`
+   * says; null for other transcripts, which are read whole.
+   */
+  async function liveRead(
+    resolved: AgentSessionResolved,
+    key: string,
+    desk = false,
+  ): Promise<LiveView | null> {
+    if (
+      !readRange ||
+      files.remote ||
+      resolved.agent === "agy" ||
+      !resolved.file
+    )
+      return null;
+    const path = resolved.file.path;
+    const before = locks.get(key);
+    const run = (async () => {
+      await before?.catch(() => undefined);
+      const readAt = clock.now();
+      const stat = await files.statFile(path);
+      if (!stat)
+        throw new Error(
+          "Session file disappeared; refresh to resolve it again",
+        );
+      const current = { ...resolved.file!, ...stat };
+      if (!liveEligible(resolved, current)) return null;
+      reading.add(key);
+      try {
+        // Taken while the tail is still pinned against eviction.
+        return view(await loadLive(resolved, key, current, readAt, desk));
+      } catch (error) {
+        // A failed read may have left the tail half read: read it anew.
+        dropTail(key);
+        throw error;
+      } finally {
+        reading.delete(key);
+      }
+    })();
+    locks.set(key, run);
+    try {
+      return await run;
+    } finally {
+      if (locks.get(key) === run) locks.delete(key);
+    }
+  }
   function invalidate(resolved: AgentSessionResolved) {
     const prefix = `${sessionKey(resolved)}:`;
+    for (const key of [...tails.keys()])
+      if (key.startsWith(prefix)) dropTail(key);
     for (const key of cache.keys()) if (key.startsWith(prefix)) remove(key);
     for (const key of quests.keys())
       if (key.startsWith(prefix)) quests.delete(key);
@@ -285,6 +525,10 @@ export function createSessionProjectionCache(
     const file = resolved.file;
     if (!file) throw new Error("Session file unavailable");
     const key = `${sessionKey(resolved)}:${file.path}`;
+    if (!initial) {
+      const live = await liveRead(resolved, key);
+      if (live) return live as Cached;
+    }
     const running = pending.get(key);
     if (running) return running;
     const isCurrent = () => pending.get(key) === task;
@@ -435,6 +679,8 @@ export function createSessionProjectionCache(
     const file = resolved.file;
     if (!file) throw new Error("Session file unavailable");
     const key = `${sessionKey(resolved)}:${file.path}`;
+    const live = await liveRead(resolved, key, true);
+    if (live) return live.desk;
     const known = quests.get(key);
     const snapshot = known ? await readSnapshot(resolved) : undefined;
     if (known && snapshot && known.signature === snapshot.signature)
@@ -454,6 +700,33 @@ export function createSessionProjectionCache(
     invalidate,
     async get(resolved: AgentSessionResolved) {
       return (await load(resolved)).projection;
+    },
+    /**
+     * The projection with every step, for a whole-session download: a long
+     * live transcript's cached projection starts at its tail, so it is read
+     * whole once more, in chunks, and not retained.
+     */
+    async whole(resolved: AgentSessionResolved) {
+      const projection = (await load(resolved)).projection;
+      if (!isPartialTrajectory(projection.trajectory) || !readRange)
+        return projection;
+      const read = await readLiveTail(
+        resolved.agent,
+        projection.file,
+        { readRange },
+        undefined,
+        projection.file.createdAtMs ?? projection.file.mtimeMs,
+        turn,
+        { ...(limits.tail ?? TAIL_LIMITS), max: Infinity },
+      );
+      return projectSessionRecords(
+        resolved.agent,
+        projection.file,
+        read.tail.records!,
+        projection.file.createdAtMs ?? projection.file.mtimeMs,
+        undefined,
+        turn,
+      );
     },
     /**
      * The desk record with each file artefact's presence checked on every

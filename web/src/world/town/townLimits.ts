@@ -8,7 +8,7 @@ import {
   type UsageLimitWindow,
 } from "../../../../shared/usage";
 import {
-  usageLimitNeedsSignIn,
+  usageLimitReason,
   usageLimitSourceName,
 } from "../../../../shared/usageLimitText";
 import {
@@ -191,7 +191,8 @@ export function townFuelGauge(
     observedAt: limit.observed_at,
     source: townLimitSourceName(limit.source),
     refresh: townFuelRefreshText(limit.harness),
-    signIn: stale && usageLimitNeedsSignIn(limit.reason) ? limit.reason : null,
+    // The service flags a login that must sign in again; never its words.
+    signIn: limit.needs_sign_in ? usageLimitReason(limit) : null,
     windows,
     missing,
     lowest: windows.reduce((low, w) => (w.left < low.left ? w : low)),
@@ -301,11 +302,11 @@ export function townFuelNotes(
         kind: "unavailable",
         reason: limit.reason ?? "no source",
       });
-  // The service names a login that must sign in again on a missing reading.
+  // The service flags a login that must sign in again on a missing reading.
   for (const limit of limits)
     if (
       limit.state === "missing" &&
-      limit.reason &&
+      limit.needs_sign_in &&
       !gauged(limit.harness) &&
       !notes.has(limit.harness)
     )
@@ -313,7 +314,7 @@ export function townFuelNotes(
         harness: limit.harness,
         name: harnessName(limit.harness),
         kind: "sign-in",
-        reason: limit.reason,
+        reason: usageLimitReason(limit)!,
       });
   for (const limit of limits)
     if (

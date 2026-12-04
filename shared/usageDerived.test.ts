@@ -147,6 +147,7 @@ const limit = (
   state: "available",
   source: harness === "claude" ? "claude-status-line" : "codex-session-log",
   reason: null,
+  needs_sign_in: false,
   observed_at: now - 60_000,
   windows,
   reached: null,
