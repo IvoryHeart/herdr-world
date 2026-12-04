@@ -318,4 +318,84 @@ describe("work links", () => {
     await linkWorkItems(topology, [pullRequest(1, "agent/fix")], resolver);
     expect(calls).toHaveLength(64);
   });
+
+  test("a branch names a listed GitHub issue only in a repository the checkout is a remote of", async () => {
+    const issue = (repo: string, number: number): WorkItem => ({
+      key: `github:issue:${repo}#${number}`,
+      source: "github",
+      kind: "issue",
+      ref: `${repo}#${number}`,
+      title: `Synthetic issue ${number}`,
+      url: `https://github.com/${repo}/issues/${number}`,
+      lane: "todo",
+      status: "open",
+      roles: ["watcher"],
+      updatedAt: number,
+      number,
+      repo,
+    });
+    const items = [
+      issue("example-org/web-app", 123),
+      // The same number elsewhere is another issue.
+      issue("example-org/gadgets", 123),
+      // A number inside a word is not a reference.
+      issue("example-org/web-app", 2),
+      pullRequest(7, "fix-123-thing", {
+        key: "github:pr:example-org/web-app#7",
+        url: "https://github.com/example-org/web-app/pull/7",
+        repo: "example-org/web-app",
+        headRepo: "example-org/web-app",
+      }),
+    ];
+    const link = async (branch: string, reported?: string) => {
+      const { run } = fakeGit({
+        "/work/web-app": gitOutput(
+          branch,
+          "https://github.com/example-org/web-app.git",
+        ),
+      });
+      return (
+        await linkWorkItems(
+          [
+            connection("local-1", [
+              {
+                pane_id: "p1",
+                agent: "claude",
+                agent_session: session,
+                cwd: "/work/web-app",
+                ...(reported
+                  ? {
+                      tokens: agentCheckoutTokens(
+                        session,
+                        "/work/web-app",
+                        reported,
+                      ),
+                    }
+                  : {}),
+              },
+            ]),
+          ],
+          items,
+          new CheckoutResolver(run, () => ({ kind: "local" })),
+        )
+      ).map((entry) => [entry.itemKey, entry.via]);
+    };
+    expect(await link("fix-123-thing")).toEqual([
+      ["github:pr:example-org/web-app#7", "branch"],
+      ["github:issue:example-org/web-app#123", "branch"],
+    ]);
+    expect(await link("v2-fix")).toEqual([]);
+    expect(await link("feature/1234")).toEqual([]);
+    // A reported issue links directly and keeps the branch's pull request.
+    expect(
+      await link(
+        "fix-123-thing",
+        "https://github.com/example-org/gadgets/issues/123",
+      ),
+    ).toEqual([
+      ["github:issue:example-org/gadgets#123", "reported"],
+      ["github:pr:example-org/web-app#7", "branch"],
+      ["github:issue:example-org/web-app#123", "branch"],
+    ]);
+  });
 });

@@ -193,7 +193,7 @@ const worldSources = [
     checkedAt: 1,
     lastSuccessAt: 1,
     itemCount: 2,
-    config: { kind: "github", mergedDays: 7 },
+    config: { kind: "github", mergedDays: 7, repos: [] },
   },
   {
     id: "jira",

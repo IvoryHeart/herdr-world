@@ -52,7 +52,7 @@ const github = (patch: Partial<WorldSourceStatus> = {}): WorldSourceStatus => ({
   checkedAt: 1,
   lastSuccessAt: 1,
   itemCount: 2,
-  config: { kind: "github", mergedDays: 7 },
+  config: { kind: "github", mergedDays: 7, repos: [] },
   ...patch,
 });
 
@@ -171,6 +171,30 @@ describe("source rows", () => {
       sourceEntry(github({ state: "not_connected", detail: "Sign in" })).state,
     ).toBe("needs_connect");
     expect(sourceEntry(github({ state: "error" })).state).toBe("error");
+    // Integrations shows the published shortfall as it is, and the list.
+    const short = sourceEntry(
+      github({
+        detail: "GitHub: 201 items.",
+        config: {
+          kind: "github",
+          mergedDays: 7,
+          repos: ["example-org/web-app", "example-org/api"],
+        },
+        issueCoverage: {
+          shown: 200,
+          total: 260,
+          detail: "Showing 200 of 260 GitHub issues.",
+        },
+      }),
+    );
+    expect(short.detail).toBe(
+      "GitHub: 201 items. Showing 200 of 260 GitHub issues.",
+    );
+    expect(short.settings).toContainEqual({
+      key: "repos",
+      label: "Issues from repositories",
+      value: "example-org/web-app, example-org/api",
+    });
     expect(sourceEntry(jira()).state).toBe("needs_connect");
     const ready = sourceEntry(
       jira(

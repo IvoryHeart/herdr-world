@@ -99,7 +99,7 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       checkedAt: Date.now(),
       lastSuccessAt: state === "not_connected" ? null : Date.now(),
       itemCount: 0,
-      config: { kind: "github" as const, mergedDays: 7 },
+      config: { kind: "github" as const, mergedDays: 7, repos: [] },
     };
   }
 
@@ -676,6 +676,48 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     await act(async () => sign.click());
     expect(office.level()).toBe("0");
     await office.close();
+  });
+
+  test("Town's Work lens says how many GitHub issues it shows of how many, in World's words", async () => {
+    await act(async () => {
+      const now = Date.now();
+      worldSourcesStore.publishSettled({
+        observedAt: now,
+        refreshing: false,
+        sources: [
+          {
+            ...source("connected"),
+            issueCoverage: {
+              shown: 200,
+              total: 260,
+              detail: "Showing 200 of 260 GitHub issues.",
+            },
+          },
+        ],
+        items: [],
+        links: [],
+        actions: [],
+      } satisfies Snapshot);
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () =>
+      root.render(
+        createElement(TownWorkLens, {
+          world: fixtureWorld([]),
+          tab: "tickets",
+          onSelectAgent: () => {},
+          onClose: () => {},
+        }),
+      ),
+    );
+    const note = document.querySelector<HTMLElement>(
+      ".work-lens.town-work [data-issue-coverage]",
+    );
+    expect(note?.textContent).toBe("Showing 200 of 260 GitHub issues.");
+    await act(async () => root.unmount());
+    host.remove();
   });
 
   test("Town's Work lens is Board's kanban, over the warehouse's pull requests", async () => {
