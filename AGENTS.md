@@ -4,7 +4,7 @@
 
 World is one object. The service derives it from the sources of record, every view only displays it, and every change goes back through it to its source. Design: [`openspec/changes/world-one-object/`](openspec/changes/world-one-object/design.md); code map: [world-model notes](openspec/specs/world-model/notes.md).
 
-**Sources of record.** Each fact has one owner, and the owner wins when World disagrees; [sources.md](openspec/changes/world-one-object/sources.md) lists every fact. Every external system is an integration. Some are available by default, others are connected when needed:
+**Sources of record.** Each fact has one owner, and the owner wins when World disagrees; [sources.md](openspec/specs/world-model/sources.md) lists every fact. Every external system is an integration. Some are available by default, others are connected when needed:
 
 - Available by default:
   - Runtimes. Each runtime (today the Herdr TUI and herdr-core; more may come) is its own integration and owns its own entities; never assume a fixed set. The Herdr TUI owns its workspaces (rooms), tabs and panes with their names, order and cwd, plus agent kind and status; herdr-core owns its terminals and their labels; rooms, tabs, names and membership come from Herdr's shared `herdr-app` document. World's `core_topology` retains legacy import, migration/provenance and checkout metadata only.

@@ -12,7 +12,7 @@ import {
   type ArtefactMaker,
 } from "../../../shared/agentArtefacts";
 import { isConversationStep } from "./session-messages";
-import type { AtifTrajectory } from "./session-types";
+import type { AtifStep, AtifTrajectory } from "./session-types";
 import { isRecord, stringValue } from "./session-utils";
 
 /**
@@ -168,20 +168,50 @@ function linkCandidates(
   return found;
 }
 
-/** Newest first, one record per place, at most ARTEFACT_LIMIT. */
+/**
+ * Newest first, one record per place, at most ARTEFACT_LIMIT: the fold over
+ * one whole trajectory.
+ * @internal
+ */
 export function sessionArtefacts(
   trajectory: AtifTrajectory,
   cwdOf?: string | CallWorkingDirectory,
 ): Candidate[] {
+  return artefactResult(
+    advanceArtefacts(newArtefactFold(), trajectory.steps, cwdOf),
+  );
+}
+
+/**
+ * The artefacts a transcript read in stretches has shown so far
+ * (session-tail.ts), latest mention last. Plain data: structuredClone
+ * copies it.
+ */
+export type ArtefactFold = {
+  byId: Map<string, Candidate>;
+  publishing: Set<string>;
+};
+
+export function newArtefactFold(): ArtefactFold {
+  return { byId: new Map(), publishing: new Set() };
+}
+
+const STRENGTH: Record<ArtefactEvidence, number> = {
+  agent_message: 0,
+  publish_command: 1,
+  patch_add: 2,
+  file_write: 3,
+};
+
+/** Reads further steps of the same transcript into `fold`. */
+export function advanceArtefacts(
+  fold: ArtefactFold,
+  steps: readonly AtifStep[],
+  cwdOf?: string | CallWorkingDirectory,
+): ArtefactFold {
   const callCwd: CallWorkingDirectory =
     typeof cwdOf === "function" ? cwdOf : () => cwdOf;
-  const byId = new Map<string, Candidate>();
-  const strength: Record<ArtefactEvidence, number> = {
-    agent_message: 0,
-    publish_command: 1,
-    patch_add: 2,
-    file_write: 3,
-  };
+  const { byId, publishing } = fold;
   const add = (candidate: Candidate | null) => {
     if (!candidate) return;
     const known = byId.get(candidate.key);
@@ -189,13 +219,12 @@ export function sessionArtefacts(
     if (known) byId.delete(candidate.key);
     byId.set(
       candidate.key,
-      known && strength[known.evidence] > strength[candidate.evidence]
+      known && STRENGTH[known.evidence] > STRENGTH[candidate.evidence]
         ? { ...candidate, evidence: known.evidence }
         : candidate,
     );
   };
-  const publishing = new Set<string>();
-  for (const step of trajectory.steps) {
+  for (const step of steps) {
     const made_at = step.timestamp ?? null;
     for (const call of step.tool_calls ?? []) {
       const args = call.arguments ?? {};
@@ -227,7 +256,27 @@ export function sessionArtefacts(
       for (const link of linkCandidates(step.message, made_at, "agent_message"))
         add(link);
   }
-  return [...byId.values()].reverse().slice(0, ARTEFACT_LIMIT);
+  return fold;
+}
+
+/**
+ * Forgets all but the `keep` latest artefacts and publish calls, so a long
+ * transcript's fold stays small; only the latest ARTEFACT_LIMIT are shown.
+ */
+export function trimArtefacts(fold: ArtefactFold, keep = 4 * ARTEFACT_LIMIT) {
+  for (const key of fold.byId.keys()) {
+    if (fold.byId.size <= keep) break;
+    fold.byId.delete(key);
+  }
+  for (const id of fold.publishing) {
+    if (fold.publishing.size <= keep) break;
+    fold.publishing.delete(id);
+  }
+  return fold;
+}
+
+export function artefactResult(fold: ArtefactFold): Candidate[] {
+  return [...fold.byId.values()].reverse().slice(0, ARTEFACT_LIMIT);
 }
 
 /**

@@ -20,8 +20,9 @@ and explain it. Never weaken tests, checks or access policy to obtain a pass.
 Write an integration report to .agents/upstream/report.md. State adopted changes,
 retained downstream divergences, conflicts resolved, affected coverage/ IDs,
 focused checks actually run, and unresolved decisions or risks. Include a specific
-"Knowledge map impact: unchanged — <reason>" line only if source ownership and
-navigation truly remain unchanged; otherwise update docs/knowledge-map.md.
+"Notes impact: unchanged — <reason>" line only if source ownership and navigation
+truly remain unchanged; otherwise update the affected capability notes
+(openspec/specs/<capability>/notes.md, including their Code lists).
 
 Follow docs/upstream-policy.md. Read .agents/upstream/changes.json and the base
 upstream/dispositions.json. Classify every supplied upstream commit (including

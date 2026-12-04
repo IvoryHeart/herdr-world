@@ -1,6 +1,6 @@
 import type { AgentArtefact } from "../../../shared/agentArtefacts";
 import type { AgentUsageStop } from "../../../shared/usageStop";
-import type { AtifTrajectory } from "./session-types";
+import type { AtifStep, AtifTrajectory } from "./session-types";
 import { isRecord, stringValue } from "./session-utils";
 
 // The quest read model: what an agent is working through, read from its own
@@ -199,23 +199,65 @@ const INJECTED_PROMPT =
 /**
  * The agent's current quest, or null when its transcript records none.
  * `records` are the transcript's raw records, for what the trajectory does
- * not keep (Codex goals and plan items).
+ * not keep (Codex goals and plan items). The fold over one whole session.
+ * @internal
  */
 export function questFromSession(
   agent: string,
   trajectory: AtifTrajectory,
   records: readonly Record<string, unknown>[] = [],
 ): Quest | null {
-  let prompt = "";
-  let prompts = 0;
-  let checklist = null as Checklist | null;
-  let plan = null as Plan | null;
-  let loop = null as Loop | null;
-  let helpers = 0;
+  return questResult(
+    advanceQuest(newQuestState(), agent, trajectory.steps, records),
+  );
+}
+
+/**
+ * What the quest read carries from one stretch of a transcript to the next,
+ * so a long transcript's quest can be read on from where an earlier read
+ * stopped (session-tail.ts). Plain data: structuredClone copies it.
+ */
+export type QuestState = {
+  prompt: string;
+  prompts: number;
+  checklist: Checklist | null;
+  plan: Plan | null;
+  loop: Loop | null;
+  helpers: number;
   // Claude Code numbers tasks across the session, not per list.
-  let nextTask = 1;
+  nextTask: number;
   // TaskCreate call IDs, so a result naming the harness's task ID renames it.
-  const created = new Map<string, string>();
+  created: Map<string, string>;
+  goal: Goal | null;
+  /** The last step read, which tells whether a woken loop's turn ended. */
+  last: Pick<AtifStep, "source" | "tool_calls"> | null;
+};
+
+export function newQuestState(): QuestState {
+  return {
+    prompt: "",
+    prompts: 0,
+    checklist: null,
+    plan: null,
+    loop: null,
+    helpers: 0,
+    nextTask: 1,
+    created: new Map(),
+    goal: null,
+    last: null,
+  };
+}
+
+/** Reads further steps and records of the same transcript into `state`. */
+export function advanceQuest(
+  state: QuestState,
+  agent: string,
+  steps: readonly AtifStep[],
+  records: readonly Record<string, unknown>[] = [],
+): QuestState {
+  let { prompt, prompts, checklist, plan, loop, helpers, nextTask, goal } =
+    state;
+  const created = state.created;
   /** Replace one step's key in place, keeping the steps' order. */
   const rekey = (list: Checklist, from: string, to: string) => {
     list.steps = new Map(
@@ -238,7 +280,7 @@ export function questFromSession(
     return checklist;
   };
 
-  for (const step of trajectory.steps) {
+  for (const step of steps) {
     const at = step.timestamp ?? "";
     if (step.source === "user" && !step.tool_calls?.length) {
       const current = loop as Loop | null;
@@ -404,7 +446,6 @@ export function questFromSession(
     }
   }
 
-  let goal = null as Goal | null;
   if (agent === "codex")
     for (const record of records) {
       const payload = isRecord(record.payload) ? record.payload : null;
@@ -444,6 +485,26 @@ export function questFromSession(
       }
     }
 
+  const last = steps[steps.length - 1];
+  Object.assign(state, {
+    prompt,
+    prompts,
+    checklist,
+    plan,
+    loop,
+    helpers,
+    nextTask,
+    goal,
+    last: last
+      ? { source: last.source, tool_calls: last.tool_calls }
+      : state.last,
+  });
+  return state;
+}
+
+/** The quest `state` shows, or null when it holds none. */
+export function questResult(state: QuestState): Quest | null {
+  const { checklist, plan, loop, helpers, goal } = state;
   const finish = (
     quest: Omit<Quest, "quest_version" | "status" | "progress" | "helpers">,
     status?: Quest["status"],
@@ -585,7 +646,7 @@ export function questFromSession(
   if (!running) return null;
   // A wake-up that arrived and was not scheduled again ended the loop once
   // that turn finished: a final answer, or another prompt after it.
-  const last = trajectory.steps[trajectory.steps.length - 1];
+  const last = state.last;
   const ended =
     running.woke &&
     (running.after > 0 ||
