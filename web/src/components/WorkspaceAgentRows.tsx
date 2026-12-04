@@ -12,7 +12,12 @@ import {
   useOperationalStore,
   useStoreSelector,
 } from "../store";
-import { useWorldPanes, worldPaneName } from "../world/runtimeHooks";
+import {
+  useWorldPanes,
+  useWorldPublishedHost,
+  worldPaneName,
+} from "../world/runtimeHooks";
+import { publishedPaneStatus } from "../world/publishedRows";
 import type { Pane } from "../types";
 import { publishedStatus } from "../../../shared/agentStatus";
 import { agentClass, basename, shortId } from "../utils";
@@ -69,16 +74,19 @@ function meaningfulTabLabel(label: string): string {
  * Spaces never names a pane itself; until World has, it reads "Agent" or
  * "Terminal".
  */
-export function usePublishedPaneName(
-  connectionId?: string,
-): (pane: Pane) => string {
+/** The connection whose World publication a Spaces row reads. */
+function useRowConnectionId(connectionId?: string): string | null {
   const operational = useContext(OperationalContext);
   const activeConnectionId = useStoreSelector(
     (state) => state.activeConnectionId,
   );
-  const worldPanes = useWorldPanes(
-    connectionId ?? operational?.connectionId ?? activeConnectionId,
-  );
+  return connectionId ?? operational?.connectionId ?? activeConnectionId;
+}
+
+export function usePublishedPaneName(
+  connectionId?: string,
+): (pane: Pane) => string {
+  const worldPanes = useWorldPanes(useRowConnectionId(connectionId));
   return (pane) =>
     worldPaneName(worldPanes, pane) || (pane.agent ? "Agent" : "Terminal");
 }
@@ -380,6 +388,10 @@ export function AgentContextMenu({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const nameOf = usePublishedPaneName(state?.source?.connectionId);
+  // The menu keeps the row it opened on; its status is World's current one.
+  const host = useWorldPublishedHost(
+    useRowConnectionId(state?.source?.connectionId),
+  );
 
   useLayer(state !== null, onClose, { element: () => ref.current });
   useEffect(() => {
@@ -474,6 +486,7 @@ export function AgentContextMenu({
     top: state.y,
     zIndex: 1000,
   };
+  const status = publishedPaneStatus(host, state.pane);
   const agentName = agentTitle(nameOf(state.pane), state.pane.agent) || "Agent";
   const locationName = agentLocationName(state.pane);
 
@@ -483,7 +496,7 @@ export function AgentContextMenu({
         <span>Agent</span>
         <strong title={agentName}>{agentName}</strong>
         <small>
-          {publishedStatus(state.pane.status)}
+          {status}
           {locationName ? ` · ${locationName}` : ""}
         </small>
       </div>

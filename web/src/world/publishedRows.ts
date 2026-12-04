@@ -66,18 +66,18 @@ export function publishedTabName(
 }
 
 /**
- * A pane's published status: its own row's, else World's row for its
- * terminal; `unknown` when World published none or the host is stale.
+ * A pane's published status: World's current row for its terminal, else the
+ * row the view holds (a menu or window may keep a row from an earlier
+ * revision); `unknown` when World published none or the host is stale.
  */
 export function publishedPaneStatus(
   host: PublishedHost | undefined,
   pane: Pick<Pane, "terminal_id" | "status">,
 ): WorldAgentStatus {
-  const status =
-    pane.status ??
-    host?.snapshot?.panes.find((row) => row.terminal_id === pane.terminal_id)
-      ?.status;
-  return publishedStatus(status, host?.stale === true);
+  const current = host?.snapshot?.panes.find(
+    (row) => row.terminal_id === pane.terminal_id,
+  );
+  return publishedStatus(current?.status ?? pane.status, host?.stale === true);
 }
 
 /**

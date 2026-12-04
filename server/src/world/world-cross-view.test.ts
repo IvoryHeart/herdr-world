@@ -2921,10 +2921,12 @@ test("status: one snapshot shows the same status in every view and the CLI, and 
 });
 
 // A stale host's agents (#1710): Spaces' store shows World's rows with its
-// stale rule (store/refresh.ts), so its tab rows, tab chips, notifications,
-// Chat and the command box read what Town reads, never the runtime's last
-// word, and going stale never reads as a finished task.
-test("status: a stale host's working agent reads the same in Town, Spaces' tab rows, notifications, Chat and the command box", async () => {
+// stale rule (store/refresh.ts) and World's object carries the same status on
+// each leaf's pane row (the navigator's tree reads it), so tab rows, tab chips,
+// an open agent menu, notifications, Chat and the command box read what Town
+// reads, never the runtime's last word, and going stale never reads as a
+// finished task.
+test("status: a stale host's working agent reads the same in Town, Spaces' tab rows and navigator, its agent menu, notifications, Chat and the command box", async () => {
   const world = service({
     ...twoMachines,
     statuses: { tui: "busy", core: "busy", box: "busy" },
@@ -2932,6 +2934,9 @@ test("status: a stale host's working agent reads the same in Town, Spaces' tab r
   const replica = browser(world.reply);
   const tracker = new TaskCompletionTracker();
   const finished: string[] = [];
+  // An agent menu opened while every agent works keeps the rows it opened on
+  // (WorkspaceTree's agentMenu state).
+  const menuRows = new Map<string, Pane>();
   const seen = async () => {
     await replica.refresh();
     const { town } = await statusesInEveryView(world, replica);
@@ -2940,10 +2945,31 @@ test("status: a stale host's working agent reads the same in Town, Spaces' tab r
       town,
       rows: {},
       chips: {},
+      navigatorRows: {},
+      navigatorChips: {},
+      menu: {},
       notifications: {},
       chat: {},
       command: {},
     };
+    // The navigator's tree (WorldNavigator) hands WorkspaceTree each leaf's
+    // pane row from World's object, not the store's rows.
+    for (const host of projectWorldTree(
+      readWorldObject(replica.get().connections),
+    ).hosts) {
+      const key = (paneId: string) => `${host.source.connectionId}/${paneId}`;
+      const panes = host.spaces.flatMap(({ children }) =>
+        children.map((leaf) => leaf.pane),
+      );
+      const agents = panes.filter((pane) => pane.agent);
+      for (const pane of agents)
+        views.navigatorRows![key(pane.pane_id)] = publishedStatus(pane.status);
+      const tabs = host.spaces.flatMap(({ source }) => source.tabs);
+      for (const chips of workspaceTabChips(tabs, panes).values())
+        for (const chip of chips)
+          if (agents.some((pane) => pane.pane_id === chip.paneId))
+            views.navigatorChips![key(chip.paneId!)] = chip.status;
+    }
     for (const host of connections) {
       const snapshot = host.snapshot;
       if (!snapshot) continue;
@@ -2954,6 +2980,13 @@ test("status: a stale host's working agent reads the same in Town, Spaces' tab r
       for (const pane of agents) {
         // The tab row (WorkspaceAgentRows) shows its row's status.
         views.rows![key(pane.pane_id)] = publishedStatus(pane.status);
+        if (!menuRows.has(key(pane.pane_id)))
+          menuRows.set(key(pane.pane_id), pane);
+        // The open menu reads World's current status for its retained row.
+        views.menu![key(pane.pane_id)] = publishedPaneStatus(
+          publishedHost(connections, host.connectionId),
+          menuRows.get(key(pane.pane_id))!,
+        );
         views.chat![key(pane.pane_id)] = publishedPaneStatus(
           publishedHost(connections, host.connectionId),
           pane,
