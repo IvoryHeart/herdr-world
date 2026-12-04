@@ -73,7 +73,7 @@ committed write is the observation: World's value changes when the store commits
 | `world.sqlite` | Board document (notes, strings, shapes, layout, card placement), colours and appearance, pins of Herdr TUI tabs and of rooms, desk rank, interest, groups, spawn claims, profiles and assignments, Town Master, chimes, asks and results, outbox and effects, identities and bindings, terminal marks, apartments, `core_topology` import/provenance/checkout metadata, and the agent and place records of #1315 |
 | `settings.json` | Repository and worktree settings, auto-sync, terminal transport, UI settings such as `ui.runtimeGrouping` |
 | `connections.json` | Connection and host profiles |
-| Browser keys | Listed in the catalog. Some hold World facts today (agent order, PR summaries); the old pin keys are uploaded through World once and removed; [audit.md](audit.md) lists them and [tasks.md](tasks.md) moves them |
+| Browser keys | Listed in the catalog. Some hold World facts today (agent order, PR summaries); the old pin keys are uploaded through World once and removed; the `world-one-object` change's audit lists them |
 
 ## 7. Other files and processes
 

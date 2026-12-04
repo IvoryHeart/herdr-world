@@ -29,6 +29,15 @@ observation time.
   from any source, SHALL be stale with that reason until a newer observation
   arrives
 
+#### Scenario: Needs a sign-in is a published flag
+
+- **WHEN** the usage read reports a host's limit for any harness
+- **THEN** the limit SHALL carry `needs_sign_in`, true exactly when that
+  harness's login on that host must sign in again and the reading is stale or
+  missing because of it
+- **AND** Town, Board and the CLI SHALL decide "needs a sign-in" from that flag
+  alone, never from the words of `reason`
+
 #### Scenario: A failed refresh keeps old account numbers stale
 
 - **WHEN** an account read succeeded and a later account read for the same

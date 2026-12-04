@@ -8,8 +8,10 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 
 - World as one object: sources of record, derivation on the service, display-only
   views, the write path, offline hosts, history and undo.
-- Sources and the facts they own: `openspec/changes/world-one-object/sources.md`.
-- Known breaks by fact: `openspec/changes/world-one-object/audit.md`.
+- Sources and the facts they own: [sources.md](sources.md) (kept here, beside these
+  notes, so it outlives the change).
+- Known breaks by fact, as found: [audit.md](../../changes/world-one-object/audit.md)
+  (moves with the change when it is archived; update this link then).
 
 **Code:**
 
@@ -70,8 +72,9 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   and `task_summary`)
 - `shared/agentStatus.ts` (one status: `withStatuses` adds `status` to every pane
   row; the stale rule in `publishedStatus`/`publishedCounts`, applied by
-  `worldObject.ts` and `world-cli-ls.ts`; `STATUS_ORDER`, `compareStatus` and
-  `mostUrgentStatus` for every list and roll-up)
+  `worldObject.ts`, `web/src/world/publishedRows.ts` and `world-cli-ls.ts`;
+  `STATUS_ORDER`, `compareStatus` and `mostUrgentStatus` for every list and
+  roll-up)
 - `shared/needsYou.ts` (one needs-you set: open questions oldest first, placed only
   while the pane's occupant and generation match, then blocked agents on live hosts;
   `world-commands.ts` publishes it as `needs_you` and `world-service.ts` republishes
@@ -205,6 +208,13 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   pending values; today also the browser builder; `useWorldPanes` and
   `worldPaneName` give Spaces' terminal, tree rows, mobile controls and Inspector
   the published pane names)
+- `web/src/world/publishedRows.ts` (React-free reads of one connection's published
+  rows for components that hold a pane: room `name`, tab `name`, pane name and
+  `status` through `publishedStatus`, `unknown` on a stale host; hooks
+  `useWorldRoomName`, `useWorldPaneStatus` and `useWorldPublishedHost` in
+  `web/src/world/runtimeHooks.ts`. Chat's Now bar, session tools, History, the
+  session preview, the Inspector's agent context and its pane map read these,
+  never a runtime label or `agent_status`)
 - `web/src/world/runtimeDecode.ts` (decodes one published connection)
 - `web/src/world/worldReplica.ts` (published World and pending values in the replica)
 - `web/src/world/worldCommands.ts` (browser side of World commands; room and tab

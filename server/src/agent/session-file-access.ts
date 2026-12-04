@@ -60,6 +60,12 @@ export type AgentSessionFileAccess = {
   statFile(path: string): Promise<SessionFile | null>;
   readText(path: string): Promise<string>;
   readPrefix(path: string, byteLimit: number): Promise<Uint8Array>;
+  /**
+   * Bytes [start, end) of a plain local transcript as stored, fewer when it
+   * is shorter. Lets a growing transcript be read from where the last read
+   * stopped (session-tail.ts); absent where only whole reads are possible.
+   */
+  readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
   readDownloadBody(path: string): Promise<BodyInit>;
   findPiSessionById(id: string): Promise<SessionFile | null>;
   /** Optional host-local discovery for a Herdr-reported Claude UUID. */
@@ -227,7 +233,8 @@ type CompleteAgentSessionFileAccess = AgentSessionFileAccess &
     >
   >;
 
-export const localAgentSessionFiles: CompleteAgentSessionFileAccess = {
+export const localAgentSessionFiles: CompleteAgentSessionFileAccess &
+  Required<Pick<AgentSessionFileAccess, "readRange">> = {
   remote: false,
   statFile: localSessionFile,
   async readText(path) {
@@ -237,6 +244,11 @@ export const localAgentSessionFiles: CompleteAgentSessionFileAccess = {
   async readPrefix(path, byteLimit) {
     const file = await localReadFile(path);
     return transcriptPrefix(file.name!, file.stream(), byteLimit);
+  },
+  async readRange(path, start, end) {
+    return new Uint8Array(
+      await Bun.file(path).slice(start, Math.max(start, end)).arrayBuffer(),
+    );
   },
   async readDownloadBody(path) {
     return Bun.file(path);

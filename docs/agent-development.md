@@ -5,7 +5,16 @@ OpenSpec contracts and ordinary project checks. Agent work is dispatched by the 
 
 ## Find a feature
 
-Start with `openspec list --specs --json` for capabilities and
+First, for any fact a view shows (a name, colour, room, grouping, count or
+status), start at the [world-model notes](../openspec/specs/world-model/notes.md):
+they name the `shared/…` module that derives each fact and the `world.snapshot`
+field that publishes it. Read the published field. A missing fact joins World
+(derived on the service, published, written through `world.command`, listed in
+`server/src/storage/catalog.ts` if stored, covered by
+`server/src/world/world-cross-view.test.ts`), never one view. See
+[How World works](../AGENTS.md#how-world-works).
+
+Then use `openspec list --specs --json` for capabilities and
 `openspec list --json` for work in progress. Use `openspec show <id>` to inspect
 one. For example, read `world-surfaces/town`'s `spec.md` and `notes.md`, plus any
 relevant active change, to find quiet-agent contracts, preference storage and

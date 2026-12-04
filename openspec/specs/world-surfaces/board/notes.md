@@ -1,6 +1,6 @@
 # Board notes
 
-[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file.
+[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file. **World facts:** this view only displays World's publication and derives no fact. Read each fact from the browser replica ([world-model notes](../../world-model/notes.md), [`web/src/world/worldObject.ts`](../../../../web/src/world/worldObject.ts)); send every change through [`web/src/world/worldCommands.ts`](../../../../web/src/world/worldCommands.ts) (`world.command`), `world.act`, `world.launch` or `world.create`. A missing fact joins World, not this view. Board reads: names `shared/worldNames.ts`; status `shared/agentStatus.ts`; colour and look `shared/worldAppearance.ts`; host zones `shared/hostGrouping.ts`; Next `shared/needsYou.ts`; pins `shared/worldPins.ts`; room, terminal and host facts `shared/worldFacts.ts`.
 
 **Surfaces:**
 

@@ -406,8 +406,9 @@ const MANY_RUNS: Run[] = [
   ),
 ];
 
+/** The service's reason; "Needs a sign-in" comes from `needs_sign_in`. */
 const SIGN_IN =
-  "Needs a sign-in: Claude Code's sign-in on this host has expired; sign in again, or start Claude Code once to renew it.";
+  "Claude Code's sign-in on this host has expired; sign in again, or start Claude Code once to renew it.";
 
 function limits(now: number, mode: UsageFixtureMode): UsageLimit[] {
   if (mode === "empty") return [];
@@ -415,6 +416,7 @@ function limits(now: number, mode: UsageFixtureMode): UsageLimit[] {
     connection_id: CONNECTION,
     connection_generation: 1,
     reason: null,
+    needs_sign_in: false,
     observed_at: now - (mode === "stale" ? 4 * HOUR : 2 * 60_000),
   };
   return [
@@ -426,6 +428,7 @@ function limits(now: number, mode: UsageFixtureMode): UsageLimit[] {
           source: null,
           observed_at: null,
           reason: SIGN_IN,
+          needs_sign_in: true,
           windows: [],
           reached: null,
         }

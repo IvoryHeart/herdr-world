@@ -94,6 +94,13 @@ import {
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
 import { readWorldObject } from "../../../web/src/world/worldObject";
+import {
+  publishedHost,
+  publishedPaneStatus,
+  publishedRoomName,
+  publishedTabName,
+  worldPaneName,
+} from "../../../web/src/world/publishedRows";
 import { publishedStatus } from "../../../shared/agentStatus";
 import { needsYouItems } from "../../../web/src/world/needsYou";
 import { townAskers } from "../../../web/src/world/town/townAskers";
@@ -1654,7 +1661,18 @@ async function namesInEveryView(
             tab.name,
             tab.panes.map((pane) => pane.name),
           ];
-  const views = { published, town, board, spaces, desk, cli };
+  // Chat and the Inspector: the pane map's tab and pane names, read from
+  // the replica's published rows (web/src/world/publishedRows.ts).
+  const inspector: Names = {};
+  for (const host of state.connections)
+    for (const tab of host.snapshot?.tabs ?? [])
+      inspector[`${host.connectionId}/${tab.tab_id}`] = [
+        publishedTabName(host.snapshot?.tabs, tab.tab_id)!,
+        (host.snapshot?.panes ?? [])
+          .filter((pane) => pane.tab_id === tab.tab_id)
+          .map((pane) => worldPaneName(host.snapshot?.panes, pane)!),
+      ];
+  const views = { published, town, board, spaces, desk, inspector, cli };
   return {
     views: Object.fromEntries(
       Object.entries(views).map(([view, names]) => [view, sortedNames(names)]),
@@ -1809,6 +1827,20 @@ test("published facts: room names, terminal titles and host state agree in every
         ]),
       );
 
+    // Chat's session tools, History, the session preview and the
+    // Inspector: each pane's room, by its connection (publishedRows.ts).
+    const connections = replica.get().connections;
+    const chat = Object.fromEntries(
+      connections.flatMap((host) =>
+        (host.snapshot?.workspaces ?? []).map((room) => [
+          `${host.connectionId}/${room.workspace_id}`,
+          publishedRoomName(
+            publishedHost(connections, host.connectionId),
+            room.workspace_id,
+          ),
+        ]),
+      ),
+    );
     const town = Object.fromEntries(
       projectWorldOffice(worldObject, 0).rooms.map((room) => [
         `${room.workspaceRef.connectionId}/${room.workspaceRef.nativeId}`,
@@ -1863,6 +1895,7 @@ test("published facts: room names, terminal titles and host state agree in every
       published,
       cli,
       town,
+      chat,
       spaces: {
         hosts: hostStates(spaces.map((host) => host.source)),
         rooms: Object.fromEntries(
@@ -1906,6 +1939,7 @@ test("published facts: room names, terminal titles and host state agree in every
     expect(Object.keys(published.titles).length).toBeGreaterThan(3);
     expect(seen.cli).toEqual(published);
     expect<unknown>(seen.town).toEqual(published.rooms);
+    expect<unknown>(seen.chat).toEqual(published.rooms);
     expect<unknown>(seen.spaces).toEqual(published);
     expect<unknown>(seen.desk).toEqual({
       hosts: published.hosts,
@@ -2820,7 +2854,18 @@ async function statusesInEveryView(
           for (const pane of tab.panes)
             if (pane.agent)
               cli[`${runtime.connection_id}/${pane.pane_id}`] = pane.status;
-  return { published, town, board, spaces, desk, cli };
+  // Chat's Now bar and the Inspector's pane map read each pane's status
+  // from its connection's published rows (publishedRows.ts).
+  const connections = replica.get().connections;
+  const chat: Record<string, string> = {};
+  for (const host of connections)
+    for (const pane of host.snapshot?.panes ?? [])
+      if (pane.agent)
+        chat[`${host.connectionId}/${pane.pane_id}`] = publishedPaneStatus(
+          publishedHost(connections, host.connectionId),
+          pane,
+        );
+  return { published, town, board, spaces, desk, chat, cli };
 }
 
 // Fact 5. status (world-one-object task 7.1): the service maps each
@@ -5208,6 +5253,126 @@ test("one usage read: the observatory's limit boards, This week and the CLI's us
   expect(printed).toContain(
     `Runs this window: ${data.runs!.count}, tokens ${data.runs!.total_tokens.value ?? "unknown"}`,
   );
+});
+
+test("one usage read: a login that must sign in again reads needs a sign-in in Town, the observatory, Board and the CLI from the service's flag alone", async () => {
+  const { usageFixture } = await import(
+    "../../../web/src/world/usage/usageFixture"
+  );
+  const { townFuelGauge, townFuelGauges, townFuelNotes, townFuelNoteText } =
+    await import("../../../web/src/world/town/townLimits");
+  const { townObservatoryFrom } = await import(
+    "../../../web/src/world/town/townObservatoryModel"
+  );
+  const { townLimitsHall } = await import(
+    "../../../web/src/world/town/townObservatoryInsideModel"
+  );
+  const { usageLimitReason } = await import("../../../shared/usageLimitText");
+  const { usageHarnessName } = await import("../../../shared/usageDerived");
+  const now = Date.UTC(2026, 10, 18, 12);
+  const cli = async (data: unknown) => {
+    const out: string[] = [];
+    const context = {
+      version: "0.0.0-test",
+      runtime: { env: {} },
+      log: (line: string) => out.push(line),
+      error: (line: string) => out.push(line),
+    } as unknown as CliContext;
+    await runWorldCommand(
+      "usage",
+      [],
+      context,
+      async () => ({ ok: true, result: data }),
+      true,
+    );
+    return out.join("\n").split("\n");
+  };
+  // Every view and the CLI on one read: which harnesses each says needs a
+  // sign-in, and in what words.
+  const signIns = async (
+    data: ReturnType<typeof usageFixture>,
+  ): Promise<Record<string, string[]>> => {
+    const gauges = townFuelGauges(data.limits, now);
+    const notes = townFuelNotes(data.limits, gauges);
+    const observatory = townObservatoryFrom(data, new Map(), now);
+    if (observatory.status !== "ready") throw new Error("expected a reading");
+    const hall = townLimitsHall(data, new Map([["claude", [1]]]), now);
+    // Board's facts dock reads these same gauges and notes
+    // (boardFuelText, boardFuelNoteText; worded in townLimits.test.ts).
+    return {
+      town: [
+        ...gauges.filter((g) => g.signIn).map((g) => g.harness),
+        ...notes.filter((n) => n.kind === "sign-in").map((n) => n.harness),
+      ],
+      observatory: observatory.dials
+        .filter((d) => d.signIn)
+        .map((d) => d.harness),
+      hall: [...hall.full, ...(hall.other ?? [])]
+        .filter((h) => h.signIn)
+        .map((h) => h.harness),
+      // The CLI prints the service's reason; it says "Needs a sign-in" by
+      // putting those words before that reason.
+      cli: await cli(data).then((lines) =>
+        data.limits
+          .filter((l) =>
+            lines.some(
+              (line) =>
+                line.startsWith(
+                  `Limits ${usageHarnessName(l.harness)} on ${l.connection_id}: `,
+                ) && line.includes(`Needs a sign-in: ${l.reason}`),
+            ),
+          )
+          .map((l) => l.harness),
+      ),
+    };
+  };
+  // The service flags Claude's login on this host: every view and the CLI
+  // say so, with the same words.
+  const data = usageFixture(now, "signin", { group_by: "run", window: "7d" });
+  const flagged = data.limits.filter((l) => l.needs_sign_in);
+  expect(flagged.map((l) => l.harness)).toEqual(["claude"]);
+  expect(flagged[0]!.reason).not.toContain("Needs a sign-in");
+  const said = usageLimitReason(flagged[0]!)!;
+  expect(said).toStartWith("Needs a sign-in: ");
+  expect(await signIns(data)).toEqual({
+    town: ["claude"],
+    observatory: ["claude"],
+    hall: ["claude"],
+    cli: ["claude"],
+  });
+  const notes = townFuelNotes(data.limits, townFuelGauges(data.limits, now));
+  expect(townFuelNoteText(notes.find((n) => n.harness === "claude")!)).toBe(
+    `Claude limits: ${said}`,
+  );
+  expect(await cli(data)).toContain(
+    `Limits Claude on ${flagged[0]!.connection_id}: ${said}`,
+  );
+  // Older numbers turned stale by the sign-in say it beside their levels.
+  const stale = {
+    ...data.limits.find((l) => l.harness === "codex")!,
+    state: "stale" as const,
+    reason: flagged[0]!.reason,
+    needs_sign_in: true,
+  };
+  expect(townFuelGauge(stale, now)!.signIn).toBe(usageLimitReason(stale));
+  expect((await cli({ ...data, limits: [stale] })).join("\n")).toContain(
+    `; ${usageLimitReason(stale)}`,
+  );
+  // Without the flag, a reason worded like a sign-in is no sign-in anywhere.
+  const lookalike = {
+    ...data,
+    limits: data.limits.map((l) => ({
+      ...l,
+      reason: l.reason && `Needs a sign-in: ${l.reason}`,
+      needs_sign_in: false,
+    })),
+  };
+  expect(await signIns(lookalike)).toEqual({
+    town: [],
+    observatory: [],
+    hall: [],
+    cli: [],
+  });
 });
 
 // The warehouse (town-warehouse-inside task 2.3): World sorts each open pull
