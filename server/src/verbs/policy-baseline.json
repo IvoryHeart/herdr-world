@@ -36,6 +36,7 @@
   "cli:memory read": "deny allow allow deny deny deny",
   "cli:memory search": "deny allow allow deny deny deny",
   "cli:memory update": "deny acknowledge acknowledge deny deny deny",
+  "cli:open": "deny allow allow deny deny deny",
   "cli:result": "deny allow allow deny deny deny",
   "cli:result ls": "deny allow allow deny deny deny",
   "cli:spawned-by": "deny allow deny deny deny deny",

@@ -286,7 +286,12 @@ const pair = (value: string | undefined, what: string) => {
 export function parseWorldArgs(
   word: string,
   args: string[],
-): { command: string; params: Record<string, unknown>; json?: boolean } {
+): {
+  command: string;
+  params: Record<string, unknown>;
+  json?: boolean;
+  plain?: boolean;
+} {
   if (word === "group" || word === "pod" || word === "team")
     return parseGroupArgs(word, args);
   const agent = featureCli.find((entry) => entry.command.name === word)?.agent;
@@ -637,7 +642,7 @@ export async function runWorldCommand(
   const agent = featureCli.find((entry) => entry.command.name === word)?.agent;
   const local = agent?.local ? await agent.local(args, context) : undefined;
   if (local !== undefined) return local;
-  const { command, params, json } = parseWorldArgs(word, args);
+  const { command, params, json, plain } = parseWorldArgs(word, args);
   const fixture = params.fixture_output === true;
   delete params.fixture_output;
   const markdown = params.markdown_output === true;
@@ -654,7 +659,7 @@ export async function runWorldCommand(
     if (String(params.markdown).length > 48_000)
       throw new UsageError("Pod import is limited to 48000 characters");
   }
-  const asJson = json === true || !isTty;
+  const asJson = json === true || (!isTty && plain !== true);
   const wait = params.wait === true;
   const timeoutMs = Math.max(0, Number(params.timeout) || 0) * 1000;
   delete params.wait;
