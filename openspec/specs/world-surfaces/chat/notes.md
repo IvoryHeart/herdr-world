@@ -11,7 +11,7 @@
 
 Chat keeps the conversation and one composer mounted. **Timeline** and **Session** sit beside **Refresh** on desktop and phone. Timeline expands loaded entries, search/type filters and full tool arguments/output. Session expands the shared statistics (tokens, session file, records); **Open transcript** retains raw/trajectory inspection and **Export raw session** captures the exact session and runtime. Expanded panels scroll above the conversation and keep the message box visible. Close a panel with its button. The separate Details conversation is removed.
 
-The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600 px of conversation width, a horizontal rail below it on phones. Selecting a mark jumps to that message in the bounded loaded window; older history remains explicitly loaded.
+The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600 px of conversation width, a horizontal rail below it on phones. Selecting a mark jumps to that message in the bounded loaded window; older history remains explicitly loaded. A long local JSONL transcript is read as it grows (#1668): World reads only the bytes appended since the last read and keeps the last 6–10 MiB parsed; older records are folded into a small summary, so the quest, artefacts, title, commands, statistics and token totals still cover the whole session. Chat's older history therefore reaches back to the start of that kept window. The ATIF download and a summary with the trajectory read the whole file once more, in chunks. Remote, `.zst` and Antigravity transcripts are still read whole. For testing, `HERDR_WORLD_TEST_TAIL_KIB=<n>` keeps about n KiB (at least 64) so an ordinary session crosses the kept window.
 
 **Code:**
 
@@ -26,7 +26,8 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 - `web/src/components/InspectorChat.tsx`
 - `server/src/agent/trajectory-common.ts`, `server/src/agent/session-trajectory.ts`, `server/src/agent/claude-trajectory.ts` (native message folders)
 - `server/src/agent/grok-session.ts`, `server/src/agent/antigravity-session.ts`, `server/src/agent/session-types.ts` (native session folder descriptors)
-- `server/src/agent/session-projection-cache.ts` (folder evidence refresh and transcript projection cache; an unchanged settled local transcript costs one stat, not a full read, so desk reads never delay Chat: #1603)
+- `server/src/agent/session-projection-cache.ts` (folder evidence refresh and transcript projection cache; an unchanged settled local transcript costs one stat, not a full read, so desk reads never delay Chat: #1603; live tails within a memory budget: #1668)
+- `server/src/agent/session-tail.ts` (append-aware reads of a local JSONL transcript: head/edge probes, chunked parsing with yields, the kept window and the folded summary), `server/src/agent/session-file-access.ts` (`readRange`)
 - `server/src/agent/session-history.ts`, `server/src/agent/session-messages.ts` (paged and full messages)
 - `web/src/sourceFileLinks.ts` (`sourceFileFromMessage` resolves native cwd), `web/src/components/InspectorSourceFiles.tsx` (qualified navigation and failure-specific chooser)
 - `web/src/components/HistoryChatBubbles.tsx`, `web/src/components/AgentMessageContent.tsx`, `web/src/world/AgentHoverCard.tsx` (shared consumers)
@@ -38,7 +39,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 
 - `web/src/world/InspectorInstantOpen.browser.test.ts` and `web/src/world/testing/inspectorChatAcceptance.tsx` — desktop/phone rail, Refresh-row controls, visible panels/composer, tool hydration, statistics and qualified export.
 - `server/src/agent/session-message-folders.test.ts`
-- `server/src/agent/grok-session.test.ts`, `server/src/agent/antigravity-session.test.ts`, `server/src/agent/session-projection-cache.test.ts`
+- `server/src/agent/grok-session.test.ts`, `server/src/agent/antigravity-session.test.ts`, `server/src/agent/session-projection-cache.test.ts`, `server/src/agent/session-tail.test.ts`
 - `web/src/sourceFileNavigation.test.ts`, `web/src/sourceFileLinks.test.ts`, `server/src/herdr-core/source-links.browser.test.ts`
 - `server/src/agent/pending-prompt-captured.test.ts`
 - `server/src/herdr-core/delivery.test.ts`
