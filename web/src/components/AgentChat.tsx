@@ -26,8 +26,9 @@ import { AgentMessageDialog } from "./AgentMessageDialog";
 import type { HistoryEntry } from "./agentHistory";
 import { groupHistoryChatItems } from "./agentHistoryView";
 import { useAgentHistoryWindow } from "./useAgentHistoryWindow";
+import { useSessionRecheck } from "./chat/sessionRecheck";
+import { ChatUnavailable } from "./chat/ChatUnavailable";
 import { matchedTurns, placedSends } from "./chat/pendingSends";
-import { CodexSessionLink } from "./CodexSessionLink";
 import { QuestLog } from "./QuestLog";
 import { useStepEvidence } from "./chat/useStepEvidence";
 import { useChatBlocks } from "./chat/useChatBlocks";
@@ -132,6 +133,13 @@ export function AgentChat({
   // or re-rendered whole. A burst of change pushes runs at most one more read.
   const inFlightRef = useRef(false);
   const againRef = useRef(false);
+  const recheck = useSessionRecheck(
+    connectionClient.connectionId,
+    pane.pane_id,
+    workSessionFingerprint,
+    pane.agent_session?.value,
+  );
+  const { admit } = recheck;
   const load = useCallback(() => {
     if (!connectionClient.isCurrent()) return;
     if (inFlightRef.current) {
@@ -157,8 +165,11 @@ export function AgentChat({
           setStale(next.unavailable.detail);
           return;
         }
-        shownRef.current = next;
-        setConversation(next);
+        // A bound pane's brief "no session" keeps what is shown.
+        const shown = admit(next, shownRef.current);
+        if (!shown) return;
+        shownRef.current = shown;
+        setConversation(shown);
         setStale("");
       })
       .catch((reason: unknown) => {
@@ -173,7 +184,7 @@ export function AgentChat({
           loadRef.current();
         }
       });
-  }, [connectionClient, pane.pane_id]);
+  }, [admit, connectionClient, pane.pane_id]);
   const loadRef = useRef(load);
   loadRef.current = load;
   // Chat's interactions belong to this connection, runtime, pane and session.
@@ -201,6 +212,10 @@ export function AgentChat({
     active,
   });
   const refreshHistory = history.refresh;
+  recheck.reread.current = () => {
+    load();
+    refreshHistory();
+  };
   const [expanded, setExpanded] = useState<HistoryEntry | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const chatItems = useMemo(
@@ -575,6 +590,9 @@ export function AgentChat({
       conversation.unavailable?.reason ?? "",
     );
   const unavailable = noRecord ? null : conversation?.unavailable;
+  // "No messages yet" only once a read said so, never while one is due.
+  const emptyRead =
+    history.settled && !recheck.rechecking && (noRecord || !!history.history);
   const deliveries = conversation?.deliveries ?? [];
   const pending = deliveries.filter(
     (delivery) =>
@@ -756,6 +774,11 @@ export function AgentChat({
           </button>
         </p>
       ))}
+      {recheck.rechecking ? (
+        <p className="agent-chat-stale" role="status">
+          Re-checking this agent&apos;s session with Herdr…
+        </p>
+      ) : null}
       {stale ? (
         <p className="agent-chat-stale" role="status">
           Could not refresh, so this is the last conversation read. {stale}
@@ -771,45 +794,14 @@ export function AgentChat({
         </p>
       ) : null}
       {unavailable ? (
-        <div className="agent-chat-unavailable" role="status">
-          <strong>Conversation unavailable</strong>
-          <span>{unavailable.detail}</span>
-          {unavailable.command ? (
-            <span className="agent-chat-command">
-              <code>{unavailable.command}</code>
-              <button
-                type="button"
-                onClick={() => void copyTextWithFeedback(unavailable.command!)}
-              >
-                <Copy size={13} /> Copy command
-              </button>
-            </span>
-          ) : null}
-          {unavailable.reason === "codex_unlinked" ? (
-            <div className="agent-chat-link">
-              <CodexSessionLink
-                paneId={pane.pane_id}
-                client={connectionClient}
-                onLinked={load}
-              />
-            </div>
-          ) : null}
-          <span className="agent-chat-actions">
-            <button type="button" onClick={load} disabled={loading}>
-              <RefreshCw size={13} /> Refresh
-            </button>
-            {onOpenTerminal ? (
-              <button type="button" onClick={onOpenTerminal}>
-                <SquareTerminal size={13} /> Open Terminal
-              </button>
-            ) : null}
-          </span>
-          {unavailable.issue ? (
-            <a href={unavailable.issue} target="_blank" rel="noreferrer">
-              Known issue
-            </a>
-          ) : null}
-        </div>
+        <ChatUnavailable
+          unavailable={unavailable}
+          paneId={pane.pane_id}
+          client={connectionClient}
+          load={load}
+          loading={loading}
+          onOpenTerminal={onOpenTerminal}
+        />
       ) : (
         <div className="agent-chat-list">
           {/* A question card stands in for the empty conversation. */}
@@ -819,14 +811,14 @@ export function AgentChat({
               className={
                 history.error
                   ? "agent-chat-error"
-                  : noRecord || history.history
+                  : emptyRead
                     ? "agent-chat-empty"
                     : "agent-chat-empty is-loading"
               }
             >
               {history.error
                 ? "Messages could not be read. Use Refresh to try again."
-                : noRecord || history.history
+                : emptyRead
                   ? "No messages yet."
                   : "Loading conversation…"}
             </p>
