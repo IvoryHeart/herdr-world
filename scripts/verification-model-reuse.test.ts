@@ -177,26 +177,47 @@ test("the local gate reuses each model's last pass only while its key is unchang
 });
 
 test("a local model key is CI's content key for that model's job", async () => {
-  const root = resolve(import.meta.dir, "..");
-  const files = execFileSync("git", ["ls-files", "-z"], { cwd: root })
-    .toString()
-    .split("\0")
-    .filter(Boolean);
-  const job = verificationJobs.find(
-    (item) => item.model === "browser-refresh",
-  )!;
-  expect(job.part).toBe("full");
-  const local = await localModelKeys(root, files, [job.model], toolIdentity);
-  const ci = await modelContentKey(
-    root,
-    prepareModelInputs(root, files),
-    job.model,
-    job.part,
-    toolIdentity,
-  );
-  expect(local.get(job.model)?.hash).toBe(ci.hash);
-  expect(local.get(job.model)?.inputs).toEqual(ci.inputs);
-  expect(
-    ci.inputs.some((input) => input.path === "quint/browser-refresh.qnt"),
-  ).toBe(true);
+  // Exercise both real key builders over a closed synthetic checkout. Walking
+  // and hashing the entire growing repository twice is not part of this
+  // equality contract (closure selection has its own ci-model-inputs tests).
+  const { root } = await syntheticCheckout();
+  const sources = {
+    "quint/run.ts": 'import "./browser-refresh"; import "./agent-move";',
+    "quint/browser-refresh.qnt": 'import common.* from "./common"',
+    "quint/common.qnt": "shared model",
+    "quint/browser-refresh.ts": 'import "../server/refresh";',
+    "server/refresh.ts": "export const refresh = 1;",
+    "quint/agent-move.qnt": "unselected model",
+    "quint/agent-move.ts": "export {};",
+    "tools/quint/tlc-ci.json": '{"workers":4}',
+  };
+  const files = Object.keys(sources);
+  try {
+    for (const [path, source] of Object.entries(sources)) {
+      await mkdir(resolve(root, path, ".."), { recursive: true });
+      await writeFile(resolve(root, path), source);
+    }
+    const job = verificationJobs.find(
+      (item) => item.model === "browser-refresh",
+    )!;
+    expect(job.part).toBe("full");
+    const local = await localModelKeys(root, files, [job.model], toolIdentity);
+    const ci = await modelContentKey(
+      root,
+      prepareModelInputs(root, files),
+      job.model,
+      job.part,
+      toolIdentity,
+    );
+    expect(local.get(job.model)?.hash).toBe(ci.hash);
+    expect(local.get(job.model)?.inputs).toEqual(ci.inputs);
+    expect(
+      ci.inputs.some((input) => input.path === "quint/browser-refresh.qnt"),
+    ).toBe(true);
+    expect(ci.inputs.map((input) => input.path)).toEqual(
+      files.filter((path) => !path.includes("agent-move")).sort(),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
