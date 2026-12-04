@@ -19,6 +19,7 @@ import type {
   SerializedBuild,
 } from "../../web/src/world/testing/sharedBrowserBuild";
 import { createBrowserTLS } from "./browser-tls";
+import { localChromeLaunch } from "./chrome-sandbox";
 import { browserCapacity } from "./browser-capacity";
 import { acquireCheckSlot } from "../check-lock";
 import {
@@ -109,9 +110,13 @@ export async function browserSession(
   );
   let child: Bun.Subprocess<"ignore", "ignore", "pipe">;
   try {
+    // A local restricted host keeps the sandbox through its OS profile, or
+    // starts without it when none admits this binary; CI is unchanged.
+    const launch = localChromeLaunch(chrome);
     child = Bun.spawn(
       [
-        chrome,
+        launch.chrome,
+        ...launch.args,
         "--headless=new",
         "--remote-debugging-port=0",
         `--user-data-dir=${profile}`,

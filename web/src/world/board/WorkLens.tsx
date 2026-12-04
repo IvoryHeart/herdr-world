@@ -174,6 +174,20 @@ export function WorkLens({
             .join(" ")}
         </p>
       ) : null}
+      {!releases && group === "tickets"
+        ? snapshot.sources.map((source) =>
+            source.issueCoverage ? (
+              <p
+                key={source.id}
+                className="work-lens-note"
+                role="status"
+                data-issue-coverage=""
+              >
+                {source.issueCoverage.detail}
+              </p>
+            ) : null,
+          )
+        : null}
       {!releases && unset.length ? (
         <p className="work-lens-hint">
           {unset.map((source) => (
@@ -195,7 +209,7 @@ export function WorkLens({
             : connected.length
               ? group === "pull_requests"
                 ? "No open pull requests for you."
-                : "No tickets or assigned issues."
+                : "No tickets or issues."
               : "No source is connected yet. Open Integrations to connect GitHub or Jira."}
         </p>
       ) : null}

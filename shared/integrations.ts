@@ -226,6 +226,11 @@ export function sourceEntry(status: WorldSourceStatus): IntegrationEntry {
             label: "Merged pull requests shown for",
             value: `${status.config.mergedDays} days`,
           },
+          {
+            key: "repos",
+            label: "Issues from repositories",
+            value: status.config.repos.join(", ") || null,
+          },
         ]
       : status.config.kind === "weather"
         ? [
@@ -274,7 +279,12 @@ function sourceState(status: WorldSourceStatus): {
   detail: string;
 } {
   if (status.state === "connected")
-    return { state: "connected", detail: status.detail };
+    return {
+      state: "connected",
+      detail: status.issueCoverage
+        ? `${status.detail} ${status.issueCoverage.detail}`
+        : status.detail,
+    };
   if (status.state === "error")
     return { state: "error", detail: status.detail };
   if (status.state === "disabled") {

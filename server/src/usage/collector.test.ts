@@ -661,6 +661,45 @@ test("a log folder World cannot list never claims every log read", async () => {
   );
 });
 
+test("a log folder that keeps months of older logs is still listed whole", async () => {
+  const home = await fixture();
+  // More entries than the walk once admitted (2,048 per harness): older
+  // logs and other files the harness keeps beside the week's logs.
+  const folder = join(home, ".claude/projects/synthetic");
+  await fs.mkdir(folder, { recursive: true });
+  const old = new Date(now - 20 * 86400000);
+  for (let batch = 0; batch < 25; batch++)
+    await Promise.all(
+      Array.from({ length: 100 }, async (_, i) => {
+        const path = join(folder, `older-${batch * 100 + i}.jsonl`);
+        await fs.writeFile(path, "{}\n");
+        await fs.utimes(path, old, old);
+      }),
+    );
+  await write(home, ".claude/projects/synthetic/session-a.jsonl", [
+    { ...assistant("response-a"), sessionId: "session-a" },
+  ]);
+  const result = validateHostUsage(
+    await collectHarnessUsage({ now }, createUsageProjection, {
+      fs,
+      home,
+      env: {},
+      join,
+      hash: usageDigest,
+      clock: () => 0,
+    }),
+  );
+  const claude = result.sources.find((s) => s.harness === "claude")!;
+  expect(claude.logs).toEqual({
+    read: 1,
+    skipped: 0,
+    since: null,
+    listed: true,
+  });
+  expect(claude.state).toBe("available");
+  expect(result.truncated).toBe(false);
+});
+
 test("bundling preserves the self-contained host program used by compiled services", async () => {
   const root = await fixture();
   const entry = join(root, "entry.ts");

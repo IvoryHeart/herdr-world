@@ -60,6 +60,7 @@ function setup(
   hosts = ["alpha"],
   collectionMs = 20_000,
   hostScope?: (id: string) => string,
+  waitMs = 100,
 ) {
   let now = at,
     generation = 1,
@@ -91,7 +92,7 @@ function setup(
     incarnation: "synthetic-incarnation",
     now: () => now,
     scheduler: systemScheduler,
-    waitMs: 100,
+    waitMs,
     collectionMs,
     hostScope,
     ids: { issue: async () => `usage_${++serial}` },
@@ -557,6 +558,93 @@ test("a slow connector returns explicit refreshing state and concurrent reads co
   expect((await second).total.total_tokens).toBe(20);
   expect(s.calls()).toBe(1);
   await s.service.close();
+});
+
+test("one refresh keeps reading a busy week while each pass reads further back", async () => {
+  // The read returns once every pass ends: no fixed wait decides completion.
+  const s = setup(["alpha"], 20_000, undefined, 600_000);
+  let reach = [64, 128, 140];
+  const passes: number[] = [];
+  s.read(async () => {
+    const read = reach[Math.min(passes.length, reach.length - 1)]!;
+    passes.push(read);
+    return {
+      ...value(),
+      sources: value().sources.map((source) =>
+        source.harness === "claude"
+          ? {
+              ...source,
+              logs: { read, skipped: 140 - read, since: null, listed: true },
+            }
+          : source,
+      ),
+    };
+  });
+  const first = await s.service.get();
+  // Read until the week was covered, then stop.
+  expect(passes).toEqual([64, 128, 140]);
+  expect(first.sources.find((x) => x.harness === "claude")?.logs).toEqual({
+    read: 140,
+    skipped: 0,
+    since: null,
+    listed: true,
+  });
+  expect(first.sources[0]?.refreshing).toBe(false);
+
+  // A pass that reads no further (a changing log, a bound) ends the refresh;
+  // the next read tries again, once, when it again reads no further.
+  s.advance(31_000);
+  passes.length = 0;
+  reach = [100];
+  await s.service.get();
+  expect(passes).toEqual([100]);
+  s.advance(31_000);
+  passes.length = 0;
+  await s.service.get();
+  expect(passes).toEqual([100]);
+
+  // However far a week still has to go, one refresh runs at most 8 passes.
+  s.advance(31_000);
+  passes.length = 0;
+  reach = Array.from({ length: 20 }, (_, i) => 101 + i);
+  const capped = await s.service.get();
+  expect(passes).toHaveLength(8);
+  expect(capped.sources.find((x) => x.harness === "claude")?.logs?.read).toBe(
+    108,
+  );
+  await s.service.close();
+});
+
+test("closing the service ends a refresh between its passes", async () => {
+  const s = setup(["alpha"], 20_000, undefined, 600_000);
+  const second = Promise.withResolvers<void>();
+  let calls = 0;
+  s.read((signal) => {
+    calls++;
+    if (calls === 1)
+      return Promise.resolve({
+        ...value(),
+        sources: value().sources.map((source) =>
+          source.harness === "claude"
+            ? {
+                ...source,
+                logs: { read: 64, skipped: 76, since: null, listed: true },
+              }
+            : source,
+        ),
+      });
+    second.resolve();
+    return new Promise((_resolve, reject) =>
+      signal.addEventListener("abort", () => reject(new Error("cancelled")), {
+        once: true,
+      }),
+    );
+  });
+  const response = s.service.get();
+  await second.promise;
+  await s.service.close();
+  await response;
+  expect(calls).toBe(2);
 });
 
 test("price table validation preserves unknown cost and never bills reasoning twice", () => {

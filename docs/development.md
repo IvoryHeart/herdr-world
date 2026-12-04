@@ -730,10 +730,14 @@ installer loads a profile like the Chrome package's for the pinned binary, and
 then starts it headless once, so a browser that cannot start fails installation
 rather than every test. Local `test:world` and `check:delivery` use the same
 checksum-verified Linux x64 pin unless `CHROME_BIN` explicitly selects another
-browser. On restricted Ubuntu hosts with the packaged `chrome` AppArmor profile,
-they launch through `aa-exec -p chrome`, keeping the sandbox enabled without
-changing host policy. Without that existing profile, the installer prints the
-two setup commands. Other platforms retain their explicit/system browser.
+browser (which must still report the pinned version). On restricted Ubuntu hosts
+with the packaged `chrome` AppArmor profile, the cached pin and an explicit local
+`CHROME_BIN` both launch through `aa-exec -p chrome` (a `world-chrome` launcher
+beside the binary), keeping the sandbox enabled without changing host policy.
+Without `aa-exec`, that profile or a writable launcher folder, local browser
+sessions start Chrome with `--no-sandbox`, as other local browser suites do; CI
+never does. The installer also prints the two commands that load a profile for
+the pinned binary. Other platforms retain their explicit/system browser.
 The concurrent-context work budget was calibrated on the pin: Chrome 157 mounts
 1,312 desktop cards where pinned Chrome 156 mounts 1,248 (budget 1,280). Pinning
 preserves every work assertion and the fixture's viewport. Failed unit files and
