@@ -563,6 +563,9 @@ export class WorldUsageService {
           ? (ACCOUNT_REASONS[harness][outcome] ?? null)
           : null;
         const needsSignIn = outcome === "signed-out" || outcome === "sign-in";
+        // Only a reading observed before the answer needs that sign-in; a
+        // newer one that goes stale later (host offline, expired) does not
+        // revive it.
         const signIn = !!limit && needsSignIn && limit.at <= login!.settled;
         const state =
           limit &&
@@ -580,8 +583,9 @@ export class WorldUsageService {
                 harness,
                 state: state as "stale" | "available",
                 source: limit.source,
-                reason: state === "stale" ? reason : null,
-                needs_sign_in: state === "stale" && needsSignIn,
+                reason:
+                  state !== "stale" || (needsSignIn && !signIn) ? null : reason,
+                needs_sign_in: signIn,
                 observed_at: limit.at,
                 windows: limit.windows.map((w) => ({ ...w })),
                 reached: limit.reached ? { ...limit.reached } : null,

@@ -1423,6 +1423,17 @@ test("a login that must sign in again marks older readings from any source as ne
       reason: null,
       needs_sign_in: false,
     });
+    // That newer reading goes stale because the host goes offline, with no
+    // new refusal: stale, but the superseded sign-in does not come back.
+    s.offline();
+    s.advance(61_000);
+    expect(await claude()).toMatchObject({
+      state: "stale",
+      source: "claude-status-line",
+      observed_at: tapAt,
+      reason: null,
+      needs_sign_in: false,
+    });
   } finally {
     await s.service.close();
   }
