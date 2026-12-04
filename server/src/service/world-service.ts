@@ -320,6 +320,7 @@ async function compose(
     clients,
     send: safeSend,
     connections: () => connectionManager,
+    core: () => core.manager,
     // A review mark or stop can change who World publishes as finished.
     changed: () => late.world?.deskChanged(),
   });

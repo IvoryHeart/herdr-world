@@ -160,6 +160,43 @@ test("a finish World published with its own review stop (herdr-core) is marked b
   ]);
 });
 
+test("a shown report of an earlier published finish marks nothing, so the newer finish stays unreviewed", async () => {
+  const leaf = {
+    ...agent("done"),
+    pane: { pane_id: "w1:p1" },
+  } as unknown as WorldLeafObject;
+  const published = (stop: string, identity = deskIdentity(leaf)) =>
+    ({
+      entries: [
+        {
+          pane: { connectionId: "local", paneId: "w1:p1" },
+          at: 40,
+          review: { identity, stop },
+        },
+      ],
+    }) as unknown as WorldFinished;
+  const shown = 'seen:[20,"occupant-a"]';
+  const newer = published('seen:[40,"occupant-a"]');
+  const { calls, store } = stores();
+  expect(await markReviewed(store, leaf, shown, newer)).toBe(false);
+  // Another agent's session at the pane: the shown report is not its finish.
+  const other = published(shown, {
+    ...deskIdentity(leaf),
+    agent_session_fingerprint: "session-b",
+  });
+  expect(await markReviewed(store, leaf, shown, other)).toBe(false);
+  expect(calls).toEqual([]);
+  // Positive control: the shown report of the published finish marks it.
+  expect(await markReviewed(store, leaf, shown, published(shown))).toBe(true);
+  expect(calls).toEqual([
+    [
+      "world.desk.review",
+      deskIdentity(leaf),
+      { stop_id: shown, reviewed: true },
+    ],
+  ]);
+});
+
 test("missing or unverified Desk stops refresh authoritatively and never mark by terminal or activity alone", async () => {
   for (const leaf of [
     agent("done"),

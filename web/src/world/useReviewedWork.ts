@@ -83,9 +83,9 @@ export function awaitsReviewNow(
  * A caller that showed one stop's report marks that stop, not a newer one;
  * otherwise the current stop, read from the store at the moment of marking.
  * A finish Desk has no stop for (herdr-core) is marked by the identity and
- * stop World published with it (`finished`, shared/worldFinished.ts); the
- * service refuses it once the agent worked again or another program took
- * the address.
+ * stop World published with it (`finished`, shared/worldFinished.ts); a shown
+ * report of an earlier finish marks nothing, and the service refuses it once
+ * the agent worked again or another program took the address.
  */
 export async function markReviewed(
   store: Pick<WorldDeskStore, "get" | "mutate" | "refresh">,
@@ -93,7 +93,7 @@ export async function markReviewed(
   stop?: string,
   finished: WorldFinished | undefined = publishedFinished(),
 ): Promise<boolean> {
-  const seen = reviewPublishedFinish(store, leaf, finished);
+  const seen = reviewPublishedFinish(store, leaf, finished, stop);
   if (seen) return seen;
   const current = await qualifiedReviewRecord(store, deskIdentity(leaf), stop);
   if (!current) return false;
