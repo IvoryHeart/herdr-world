@@ -32,8 +32,8 @@ export const TOWER_WIDTH = 2.5;
 export const TOWER_STOREY = 1.1;
 const DESKS_PER_FLOOR = 3;
 
-/** A small deterministic hash of a string, 0–1. */
-function islesHash(text: string, salt = 0) {
+/** A small deterministic hash of a string, 0–1: the same island always dresses the same. */
+export function islesHash(text: string, salt = 0) {
   let h = 2166136261 ^ salt;
   for (let i = 0; i < text.length; i++)
     h = Math.imul(h ^ text.charCodeAt(i), 16777619);
@@ -41,9 +41,13 @@ function islesHash(text: string, salt = 0) {
 }
 
 /** A gentle wobble of an island's shore by angle, the same for every layer. */
+/** The shore's two phases for `seed` (the sea's shader draws the same shore). */
+export function shorePhases(seed: string): [number, number] {
+  return [islesHash(seed, 1) * Math.PI * 2, islesHash(seed, 2) * Math.PI * 2];
+}
+
 export function shoreWobble(seed: string) {
-  const a = islesHash(seed, 1) * Math.PI * 2;
-  const b = islesHash(seed, 2) * Math.PI * 2;
+  const [a, b] = shorePhases(seed);
   return (angle: number) =>
     0.35 * Math.sin(3 * angle + a) + 0.25 * Math.sin(5 * angle + b);
 }
@@ -143,6 +147,8 @@ export type IslesBeach = {
   queue: number[];
   /** Each bench's angle, in the order the lounge fills them. */
   benches: number[];
+  /** Where bridges and the harbour land, besides the gate. */
+  landings: readonly number[];
 };
 
 /** Half a bridge's widest deck (three lanes and rails), in metres. */
@@ -243,6 +249,7 @@ function islesBeach(
     pavilion: at(side, pavilion),
     queue,
     benches: benches.map(({ angle }) => angle),
+    landings,
   };
 }
 

@@ -161,12 +161,14 @@ export function IslesLayer(props: Props) {
         figures: placeFigures(shown, byKey, beaches, scene.plots),
         shown: (island) => visible.has(island.key),
       }).map((target) =>
-        // The Warehouse's label carries its sign (Town's counts, or closed).
+        // The Warehouse's label carries its sign (Town's counts; closed, the
+        // short "connect GitHub") when there is room; its name always shows
+        // (islesLabels.ts) and its accessible name carries the whole sign.
         target.key === "place:warehouse"
           ? {
               ...target,
               name: `${target.name}: ${sign}`,
-              text: `${target.text} · ${sign}`,
+              sign: delivery.closed ? "connect GitHub" : sign,
             }
           : target,
       ),

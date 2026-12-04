@@ -44,6 +44,11 @@ export type IslesTarget = {
   name: string;
   /** What its label says. */
   text: string;
+  /**
+   * What its label adds after its text when there is room (the Warehouse's
+   * or the closed quay's sign); dropped before the label is (islesLabels.ts).
+   */
+  sign?: string;
   /** Where its label stands, in world metres. */
   x: number;
   y: number;
@@ -276,8 +281,9 @@ export function islesTargets(input: {
  * The Warehouse yard's trucks and the harbour's piers, after the places in
  * the keyboard order (D11): every open pull request, a folded one too, and
  * every pier. A truck's label shows only while it has the keyboard's focus.
- * With GitHub closed the quay stands empty and its label carries `closed`,
- * the Warehouse's sign ("Closed · connect GitHub in Integrations").
+ * With GitHub closed the quay stands empty: its name carries `closed`, the
+ * Warehouse's sign ("Closed · connect GitHub in Integrations"), and its
+ * label the short "connect GitHub".
  */
 export function islesDeliveryTargets(
   home: string,
@@ -333,7 +339,9 @@ export function islesDeliveryTargets(
                   ? "project"
                   : "projects"
               }`,
-          text: closed ? `Shipyard · ${closed}` : "Shipyard",
+          text: "Shipyard",
+          // Short, so where to go stays readable on the label.
+          ...(closed ? { sign: "connect GitHub" } : {}),
           x: harbour.root.x,
           y: 2.4,
           z: harbour.root.z,

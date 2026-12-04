@@ -69,6 +69,11 @@
   cursor: pointer;
 }
 
+/* A label without room for its sign shows its name alone (islesLabels.ts). */
+.isles-label[data-signed="false"] .isles-label-sign {
+  display: none;
+}
+
 .isles-label[hidden] {
   display: none;
 }

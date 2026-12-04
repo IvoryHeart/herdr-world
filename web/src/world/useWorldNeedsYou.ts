@@ -29,9 +29,12 @@ const published = publishedNeedsYou;
 function subscribe(listener: () => void) {
   standInListeners.add(listener);
   const stop = worldRuntimeStore.subscribe(listener);
+  // The preview's set changes with its own agents and questions.
+  const stopScene = townScaleRuntime()?.subscribe(listener);
   return () => {
     standInListeners.delete(listener);
     stop();
+    stopScene?.();
   };
 }
 

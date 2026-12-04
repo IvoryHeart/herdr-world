@@ -9,14 +9,9 @@ import {
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
-  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { clock } from "../../clock";
 import { worldRendererCountersEnabled } from "../devtools/renderer";
 import { WORLD_OFFICE_PREFERENCES_CHANGED_EVENT } from "../officePreferences";
@@ -41,6 +36,8 @@ import {
   turnIslesPose,
   zoomIslesPose,
 } from "./islesCamera";
+import { IslesBloom } from "./islesBloom";
+import { createIslesGlow } from "./islesGlow";
 import { IslesActors, islesDeskLights, placeFigures } from "./islesActors";
 import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslandDress } from "./islesGeometry";
@@ -205,9 +202,11 @@ class IslesStage {
     this.lampMaterial,
   );
   private readonly actors = new IslesActors();
+  private readonly glow = createIslesGlow();
   private readonly islandMeshes = new IslesIslands(
     this.scene,
     this.islandMaterial,
+    this.glow.material,
   );
   private readonly lens = new IslesLensMeshes();
   private readonly delivery = new IslesDelivery(
@@ -232,7 +231,7 @@ class IslesStage {
    * their runtimes are observed.
    */
   private emptyFrame: string | null = null;
-  private composer: EffectComposer | null = null;
+  private bloom: IslesBloom | null = null;
   private profile: IslesQualityProfile = ISLES_QUALITY_PROFILES.high;
   private frames: WorldFrames | null = null;
   private container: HTMLElement | null = null;
@@ -434,6 +433,7 @@ class IslesStage {
     if (moved) {
       const reach = layout.extent + 20;
       this.sea.resize(Math.max(600, reach * 8));
+      this.sea.setShores(layout.islands);
       const shadow = this.sun.shadow.camera;
       shadow.left = shadow.bottom = -reach;
       shadow.right = shadow.top = reach;
@@ -679,16 +679,14 @@ class IslesStage {
     this.bridges.dispose();
     this.actors.dispose();
     this.lampMaterial.dispose();
+    this.glow.material.dispose();
     this.islandMaterial.dispose();
     this.sea.dispose();
     this.sky.dispose();
     this.weather.dispose();
     this.sun.shadow.map?.dispose();
-    if (this.composer) {
-      this.composer.dispose();
-      for (const pass of this.composer.passes) pass.dispose();
-    }
-    this.composer = null;
+    this.bloom?.dispose();
+    this.bloom = null;
     // Gone: its own forced context loss below must not reach onLost.
     this.canvas.removeEventListener("webglcontextlost", this.onLost);
     this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
@@ -729,8 +727,8 @@ class IslesStage {
       Math.min(window.devicePixelRatio || 1, this.profile.maxPixelRatio),
     );
     this.renderer.setSize(width, height, false);
-    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer?.setSize(width, height);
+    this.bloom?.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.bloom?.composer.setSize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.judgedPose = null;
@@ -747,18 +745,11 @@ class IslesStage {
       this.sun.shadow.map = null;
     }
     this.profile = profile;
-    if (profile.bloom && !this.composer) {
-      const composer = new EffectComposer(this.renderer);
-      composer.addPass(new RenderPass(this.scene, this.camera));
-      composer.addPass(
-        new UnrealBloomPass(new Vector2(256, 256), 0.35, 0.45, 0.86),
-      );
-      composer.addPass(new OutputPass());
-      this.composer = composer;
-    } else if (!profile.bloom && this.composer) {
-      this.composer.dispose();
-      for (const pass of this.composer.passes) pass.dispose();
-      this.composer = null;
+    if (profile.bloom && !this.bloom)
+      this.bloom = new IslesBloom(this.renderer, this.scene, this.camera);
+    else if (!profile.bloom && this.bloom) {
+      this.bloom.dispose();
+      this.bloom = null;
     }
     this.fit();
     if (!profile.ambient) this.stopAmbient();
@@ -814,7 +805,7 @@ class IslesStage {
     this.judge();
     this.sky.mesh.position.copy(this.camera.position);
     this.renderer.info.reset();
-    if (this.composer) this.composer.render(dt);
+    if (this.bloom) this.bloom.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     this.count();
     // The labels follow the camera, never the sea's motion.
@@ -851,12 +842,13 @@ class IslesStage {
 
   private light(sky: TownSky) {
     this.sky.apply(sky);
+    this.bloom?.night(sky.lights);
+    this.glow.night(sky.lights);
     applyIslesLight(sky, {
       horizon: this.sky.horizon,
       fog: this.fog,
       hemisphere: this.hemisphere,
       sun: this.sun,
-      reach: (this.layout?.extent ?? 100) + 40,
       distance: this.pose?.distance ?? 200,
       place: this.placeMotion.open,
     });

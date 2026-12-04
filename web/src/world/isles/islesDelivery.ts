@@ -34,7 +34,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ShipyardBeacon } from "../shipyard/shipyardModel";
 import { WAREHOUSE_BAY_COLORS } from "../places/warehouse/model";
 import type { ArchipelagoLayout } from "../spatial/islands";
-import { part } from "./islesGeometry";
+import { part } from "./islesParts";
 import {
   type IslesHarbour,
   type IslesPier,

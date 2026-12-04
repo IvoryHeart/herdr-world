@@ -1,4 +1,4 @@
-import { type Material, Mesh, type Object3D } from "three";
+import { type BufferGeometry, type Material, Mesh, type Object3D } from "three";
 import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
 import {
   type IslandDress,
@@ -7,13 +7,20 @@ import {
   roofGeometry,
 } from "./islesGeometry";
 
-type Entry = { mesh: Mesh; roof: Mesh | null; signature: string };
+type Entry = {
+  mesh: Mesh;
+  roof: Mesh | null;
+  /** Its windows and lamps (islesGlow.ts), when it has any. */
+  glow: Mesh | null;
+  signature: string;
+};
 
 /**
  * The stage's island meshes (world-view design D2): one merged geometry per
- * island and one for its roofs, rebuilt only when that island's dress
- * changes and freed when it leaves the layout. Roofs lift when the camera
- * comes close (D7).
+ * island, one for its roofs and one for its glow (windows and lamps, in
+ * the glow material), rebuilt only when that island's dress changes and
+ * freed when it leaves the layout. Roofs lift when the camera comes close
+ * (D7).
  */
 /** Whether any island has a room (a non-civic plot). */
 export const hasRooms = (layout: ArchipelagoLayout) =>
@@ -28,6 +35,7 @@ export class IslesIslands {
   constructor(
     private readonly parent: Object3D,
     private readonly material: Material,
+    private readonly glowMaterial: Material,
   ) {}
 
   /** Puts `island` on the stage in `dress`; `shown` while it is drawn. */
@@ -35,22 +43,30 @@ export class IslesIslands {
     const signature = islandSignature(island, dress);
     let entry = this.entries.get(island.key);
     if (!entry) {
-      const mesh = new Mesh(islandGeometry(island, dress), this.material);
+      const { lit, glow } = islandGeometry(island, dress);
+      const mesh = new Mesh(lit, this.material);
       mesh.name = `isles-island:${island.key}`;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      entry = { mesh, roof: null, signature };
+      entry = { mesh, roof: null, glow: null, signature };
       this.entries.set(island.key, entry);
       this.parent.add(mesh);
       this.setRoof(entry, island, dress);
+      this.setGlow(entry, island, glow);
     } else if (entry.signature !== signature) {
+      const { lit, glow } = islandGeometry(island, dress);
       entry.mesh.geometry.dispose();
-      entry.mesh.geometry = islandGeometry(island, dress);
+      entry.mesh.geometry = lit;
       entry.signature = signature;
       this.setRoof(entry, island, dress);
+      this.setGlow(entry, island, glow);
     }
     entry.mesh.position.set(island.x, 0, island.z);
     entry.mesh.visible = shown;
+    if (entry.glow) {
+      entry.glow.position.copy(entry.mesh.position);
+      entry.glow.visible = shown;
+    }
     if (entry.roof) {
       entry.roof.position.copy(entry.mesh.position);
       entry.roof.visible = shown && this.roofsShown;
@@ -86,9 +102,32 @@ export class IslesIslands {
   private free(entry: Entry) {
     this.parent.remove(entry.mesh);
     entry.mesh.geometry.dispose();
+    if (entry.glow) {
+      this.parent.remove(entry.glow);
+      entry.glow.geometry.dispose();
+    }
     if (entry.roof) {
       this.parent.remove(entry.roof);
       entry.roof.geometry.dispose();
+    }
+  }
+
+  private setGlow(
+    entry: Entry,
+    island: IslandLayout,
+    geometry: BufferGeometry | null,
+  ) {
+    if (entry.glow) {
+      entry.glow.geometry.dispose();
+      if (geometry) entry.glow.geometry = geometry;
+      else {
+        this.parent.remove(entry.glow);
+        entry.glow = null;
+      }
+    } else if (geometry) {
+      entry.glow = new Mesh(geometry, this.glowMaterial);
+      entry.glow.name = `isles-glow:${island.key}`;
+      this.parent.add(entry.glow);
     }
   }
 

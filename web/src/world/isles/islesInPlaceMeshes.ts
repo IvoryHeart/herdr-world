@@ -19,7 +19,7 @@ import {
   MeshStandardMaterial,
   PointLight,
 } from "three";
-import { merge, part } from "./islesGeometry";
+import { merge, part } from "./islesParts";
 
 /** A box inside a place: its centre's foot and size, in place metres. */
 export type IslesPiece = {

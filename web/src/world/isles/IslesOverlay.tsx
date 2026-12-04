@@ -32,7 +32,11 @@ import {
   useShortcutPreferences,
 } from "../../shortcutPreferences";
 import { townKeyIgnored } from "../spatial/next";
-import { type IslesLabelSpot, islesVisibleLabels } from "./islesLabels";
+import {
+  type IslesLabelFit,
+  type IslesLabelSpot,
+  islesVisibleLabels,
+} from "./islesLabels";
 import { TOWN_LENS_HINTS, TOWN_LENS_NAMES } from "../spatial/lens";
 import { ISLES_LENSES, type IslesLensId, islesLensStep } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
@@ -131,19 +135,24 @@ export function IslesOverlay({
         ...stage.project(target.x, target.y, target.z),
       });
     spots.current = next;
+    const fits = new Map<string, IslesLabelFit>();
     const shown = islesVisibleLabels(
       labelled,
       next,
       { ...stage.size, distance: stage.distance },
       focusedRef.current,
+      undefined,
+      fits,
     );
     for (const [key, element] of labels.current) {
       const spot = next.get(key);
       const show = Boolean(spot) && shown.has(key);
       // A hidden label is inert: neither seen, read nor pressed.
       element.hidden = !show;
+      const fit = fits.get(key);
+      element.dataset.signed = fit?.signed ? "true" : "false";
       if (show && spot)
-        element.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px) translate(-50%, -100%)`;
+        element.style.transform = `translate(${Math.round(spot.x + (fit?.dx ?? 0))}px, ${Math.round(spot.y + (fit?.dy ?? 0))}px) translate(-50%, -100%)`;
     }
     root.current?.setAttribute("data-labels", String(shown.size));
   }, [stage, labelled]);
@@ -187,7 +196,8 @@ export function IslesOverlay({
     else if (is("stage.zoomIn")) stage.zoomStep(1);
     else if (is("stage.zoomOut")) stage.zoomStep(-1);
     // While a place is open the camera keys stay (its controls follow the
-    // camera, and zooming out steps out); the world's own keys wait, so the
+    // camera, and the place stays open however far it zooms out); the
+    // world's own keys wait, so the
     // camera never flies off with the place left open behind it.
     else if (placeOpen) handled = false;
     else if (!event.repeat && is("town.next")) onNext(1);
@@ -365,6 +375,9 @@ export function IslesOverlay({
             <span className={target.kind === "agent" ? "world-sr-only" : ""}>
               {target.text}
             </span>
+            {target.sign ? (
+              <span className="isles-label-sign"> · {target.sign}</span>
+            ) : null}
           </button>
         ))}
       </div>

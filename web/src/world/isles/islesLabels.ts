@@ -31,12 +31,46 @@ const READS_TO: Record<IslesTargetKind, number> = {
 };
 
 /** A label's size on screen, in CSS pixels, from its text. */
-function islesLabelSize(target: Pick<IslesTarget, "kind" | "text">) {
-  if (target.kind === "agent") return { width: 26, height: 26 };
-  return {
-    width: Math.min(220, 18 + target.text.length * 7),
-    height: 22,
-  };
+function islesLabelSize(kind: IslesTargetKind, text: string) {
+  if (kind === "agent") return { width: 26, height: 26 };
+  return { width: Math.min(220, 18 + text.length * 7), height: 22 };
+}
+
+/** How a shown label fits: moved aside, up or down, with its sign or without. */
+export type IslesLabelFit = { dx: number; dy: number; signed: boolean };
+
+/**
+ * Where a place's label may move to clear another, in CSS pixels: up or
+ * down, then beside its building (`dx` in half label widths).
+ */
+const PLACE_NUDGES: readonly [number, number][] = [
+  [0, -26],
+  [0, 26],
+  [0, -52],
+  [0, 52],
+  [-1, 0],
+  [1, 0],
+  [-1, -26],
+  [1, -26],
+  [-1, 26],
+  [1, 26],
+];
+
+/**
+ * The ways a label may stand, tried in order: with its sign, then without,
+ * then (a place, which is always named at island distance) nudged up or
+ * down beside its building.
+ */
+function fitsOf(target: IslesTarget): IslesLabelFit[] {
+  const fits: IslesLabelFit[] = [];
+  if (target.sign) fits.push({ dx: 0, dy: 0, signed: true });
+  fits.push({ dx: 0, dy: 0, signed: false });
+  if (target.kind === "place") {
+    const half = islesLabelSize(target.kind, target.text).width / 2 + 4;
+    for (const [dx, dy] of PLACE_NUDGES)
+      fits.push({ dx: dx * half, dy, signed: false });
+  }
+  return fits;
 }
 
 export type IslesLabelSpot = {
@@ -50,7 +84,8 @@ export type IslesLabelSpot = {
 
 /**
  * The labels to show, by key. `focused` (the target the keyboard is on)
- * always shows and is placed first; agents without a pin never show.
+ * always shows and is placed first; agents without a pin never show. `fits`
+ * receives how each shown label stands.
  */
 export function islesVisibleLabels(
   targets: readonly IslesTarget[],
@@ -58,6 +93,7 @@ export function islesVisibleLabels(
   view: { width: number; height: number; distance: number },
   focused: string | null = null,
   cap = ISLES_LABEL_CAP,
+  fits?: Map<string, IslesLabelFit>,
 ): Set<string> {
   const shown = new Set<string>();
   const taken: { x0: number; y0: number; x1: number; y1: number }[] = [];
@@ -79,29 +115,40 @@ export function islesVisibleLabels(
     if (shown.size >= cap) break;
     const spot = spots.get(target.key);
     if (!spot?.front) continue;
-    const { width, height } = islesLabelSize(target);
-    // Labels stand above their anchor, centred on it.
-    const box = {
-      x0: spot.x - width / 2,
-      y0: spot.y - height,
-      x1: spot.x + width / 2,
-      y1: spot.y,
-    };
-    if (box.x1 < 0 || box.y1 < 0 || box.x0 > view.width || box.y0 > view.height)
-      continue;
-    if (
-      target.key !== focused &&
-      taken.some(
-        (other) =>
-          box.x0 < other.x1 &&
-          other.x0 < box.x1 &&
-          box.y0 < other.y1 &&
-          other.y0 < box.y1,
+    for (const fit of fitsOf(target)) {
+      const text = fit.signed ? `${target.text} · ${target.sign}` : target.text;
+      const { width, height } = islesLabelSize(target.kind, text);
+      // Labels stand above their anchor, centred on it.
+      const x = spot.x + fit.dx;
+      const box = {
+        x0: x - width / 2,
+        y0: spot.y + fit.dy - height,
+        x1: x + width / 2,
+        y1: spot.y + fit.dy,
+      };
+      if (
+        box.x1 < 0 ||
+        box.y1 < 0 ||
+        box.x0 > view.width ||
+        box.y0 > view.height
       )
-    )
-      continue;
-    taken.push(box);
-    shown.add(target.key);
+        break;
+      if (
+        target.key !== focused &&
+        taken.some(
+          (other) =>
+            box.x0 < other.x1 &&
+            other.x0 < box.x1 &&
+            box.y0 < other.y1 &&
+            other.y0 < box.y1,
+        )
+      )
+        continue;
+      taken.push(box);
+      shown.add(target.key);
+      fits?.set(target.key, fit);
+      break;
+    }
   }
   return shown;
 }

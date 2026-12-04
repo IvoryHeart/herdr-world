@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { PerspectiveCamera, Vector3 } from "three";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
 import { placeFigures } from "./islesActors";
+import { applyIslesPose, ISLES_FOV } from "./islesCamera";
 import {
   ISLES_LABEL_CAP,
   type IslesLabelSpot,
@@ -15,6 +17,7 @@ import {
   islesPick,
   islesTargets,
 } from "./islesTargets";
+import { islesPreviewPose } from "./islesPreviewView";
 import { islesYard } from "./islesYard";
 
 /*
@@ -235,9 +238,9 @@ describe("delivery", () => {
       "Closed · connect GitHub in Integrations",
     );
     expect(quay!.key).toBe("place:shipyard");
-    expect(quay!.text).toBe(
-      "Shipyard · Closed · connect GitHub in Integrations",
-    );
+    // The label says where to go in a sign short enough to read whole.
+    expect(quay!.text).toBe("Shipyard");
+    expect(quay!.sign).toBe("connect GitHub");
     expect(quay!.name).toBe(
       "Shipyard: Closed · connect GitHub in Integrations",
     );
@@ -246,6 +249,87 @@ describe("delivery", () => {
 });
 
 describe("labels", () => {
+  test("every civic place and the Shipyard is named at the home and overview framings, the Warehouse's sign and all", () => {
+    // The preview's shape: Studio (this machine) with three rooms beside
+    // the civic places, and three more machines; GitHub closed.
+    const machines = [
+      { name: "studio", rooms: [["working", "asking"], ["working"], ["idle"]] },
+      { name: "atlas", rooms: [["working"], ["done"]] },
+      { name: "buildbox", rooms: [["working"], ["asking"], ["done"]] },
+      { name: "edge", rooms: [["idle"]] },
+    ];
+    const { scene, office, layout } = sceneOf(machines);
+    const beaches = islesBeaches(layout, scene.bridges);
+    const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+    const sign = "Closed · connect GitHub in Integrations";
+    const home = layout.islands.find((island) => island.home)!.key;
+    const yard = islesYard(
+      layout,
+      { status: "closed", detail: sign },
+      () => "#4f7cc9",
+    );
+    const targets = [
+      ...islesTargets({
+        layout,
+        scene,
+        office,
+        beaches,
+        figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+        shown: () => true,
+      }).map((target) =>
+        target.key === "place:warehouse" ? { ...target, sign } : target,
+      ),
+      ...islesDeliveryTargets(home, yard, islesHarbour(layout, [])!, sign),
+    ];
+    const places = targets
+      .filter((target) => target.kind === "place")
+      .map((target) => target.key);
+    expect(places).toHaveLength(8);
+    const width = 1440;
+    const height = 900;
+    for (const kind of ["home", "overview"] as const) {
+      const pose = islesPreviewPose(
+        { kind },
+        layout,
+        width / height,
+        () => undefined,
+      )!;
+      const camera = new PerspectiveCamera(
+        ISLES_FOV,
+        width / height,
+        0.5,
+        4000,
+      );
+      applyIslesPose(camera, pose);
+      camera.updateMatrixWorld();
+      const spots = new Map<string, IslesLabelSpot>(
+        targets.map((target) => {
+          const point = new Vector3(target.x, target.y, target.z).project(
+            camera,
+          );
+          return [
+            target.key,
+            {
+              key: target.key,
+              x: ((point.x + 1) / 2) * width,
+              y: ((1 - point.y) / 2) * height,
+              front: point.z > -1 && point.z < 1,
+            },
+          ];
+        }),
+      );
+      const shown = islesVisibleLabels(targets, spots, {
+        width,
+        height,
+        distance: pose.distance,
+      });
+      expect([kind, places.filter((key) => !shown.has(key))]).toEqual([
+        kind,
+        [],
+      ]);
+    }
+  });
+
   test("a pin outranks a name it would overlap, and off-screen or behind labels never show", () => {
     const shown = visible([
       at("island", "island", 400, 300),

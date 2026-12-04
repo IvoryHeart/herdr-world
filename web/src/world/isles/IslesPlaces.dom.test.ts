@@ -103,6 +103,10 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     let frame: IslesRect | null = null;
     const listeners = new Set<() => void>();
     const asked: string[] = [];
+    /** A view change, as a pan, turn or zoom by the user fires it. */
+    const moved = () => {
+      for (const listener of listeners) listener();
+    };
     const handle = {
       distance: 10,
       flying: false,
@@ -134,7 +138,16 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
         };
       },
     };
-    return { handle: handle as unknown as IslesStageHandle, asked };
+    return {
+      handle: handle as unknown as IslesStageHandle,
+      asked,
+      moved,
+      /** The screen changes shape (a phone turned). */
+      resize(width: number, height: number) {
+        handle.size = { width, height };
+        moved();
+      },
+    };
   }
 
   const layout = layoutIslands([
@@ -444,6 +457,60 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     );
     expect(close?.getAttribute("aria-label")).toBe("Close Apartments");
     await view.press(close);
+    expect(view.place()).toBeNull();
+    expect(view.stage.asked.slice(-2)).toEqual(["back", "draw none"]);
+    await view.unmount();
+  });
+
+  test("an open place stays open: a press on the stage closes only the card, Escape steps out one level at a time, and a pan or turn leaves level and target alone", async () => {
+    const view = await mount();
+    await act(async () => {
+      view.places().open("apartments");
+    });
+    await settle();
+    const plate = view.controls().find((id) => id.startsWith("plate:"))!;
+    await view.press(view.control(plate));
+    const day = view.controls().find((id) => id.startsWith("day:"))!;
+    await view.press(view.control(day));
+    expect(view.card()).not.toBeNull();
+    const path = view.path();
+    // A press on the stage, outside the place's controls: the card closes.
+    const dim = view.host.querySelector(".isles-in-place-dim")!;
+    await act(async () => {
+      dim.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    });
+    await settle();
+    expect(view.card()).toBeNull();
+    expect(view.level()).toBe("2");
+    expect(view.path()).toEqual(path);
+    // The user pans, turns and zooms: the level, its target and the camera
+    // stay as they are.
+    const asked = view.stage.asked.length;
+    await act(async () => {
+      for (let n = 0; n < 5; n += 1) view.stage.moved();
+    });
+    await settle();
+    expect(view.level()).toBe("2");
+    expect(view.path()).toEqual(path);
+    expect(view.stage.asked.length).toBe(asked);
+    // The screen turned: the same level is framed again, still open.
+    await act(async () => view.stage.resize(H, W));
+    await settle();
+    expect(view.stage.asked.slice(asked)).toEqual(["settle"]);
+    expect(view.level()).toBe("2");
+    // Escape steps out: level 2, then the place.
+    const escape = async () => {
+      await act(async () => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+      });
+      await settle();
+    };
+    await escape();
+    expect(view.place()).toBe("apartments");
+    expect(view.level()).toBe("1");
+    await escape();
     expect(view.place()).toBeNull();
     expect(view.stage.asked.slice(-2)).toEqual(["back", "draw none"]);
     await view.unmount();

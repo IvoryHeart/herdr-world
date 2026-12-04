@@ -12,7 +12,10 @@
  * in the page, World's Board document is read but never written, and
  * nothing reaches Herdr; a reload starts it afresh. Studio is this machine
  * (`worldPreviewGrouping`), and the asking and blocked agents are its
- * Needs you (`worldPreviewNeedsYou`). Every name, path and identifier is synthetic.
+ * Needs you (`worldPreviewNeedsYou`): two ask the prototype's questions
+ * (`worldPreviewAsks`), Terraform waits on a permission prompt
+ * (`worldPreviewScreens`) and every agent says its own task. Every name,
+ * path and identifier is synthetic.
  * With `&townWarehouseFixture&shipyardFixture&apartments-preview=blocks
  * &usageFixture&memoryFixture` the Warehouse, harbour, Apartments,
  * Observatory and Library fill too (their own testing switches, all in the
@@ -26,6 +29,7 @@ import {
 import type { UsageLimit } from "../../../../shared/usage";
 import type { Pane, Tab, Workspace } from "../../types";
 import type { WorldRuntimeConnection } from "../runtimeStore";
+import type { WorldAsk } from "../worldAsks";
 import type { WorldNeedsYou } from "../worldNeedsYou";
 import type { TerminalColor } from "../terminalColor";
 import { hostAuthority } from "../../../../shared/worldFacts";
@@ -58,6 +62,10 @@ type PreviewDesk = {
   task?: string;
   /** Shells beside the agent. */
   shells?: number;
+  /** What an asking agent asks, as World's asks store holds it. */
+  ask?: { question: string; options: string[]; minutesAgo: number };
+  /** The command a blocked agent waits for permission to run, and where. */
+  allow?: { command: string; where: string };
 };
 type PreviewRoom = {
   name: string;
@@ -114,6 +122,16 @@ const HOSTS: readonly PreviewHost[] = [
             harness: "claude",
             state: "asking",
             task: "Asks: rotate refresh tokens now?",
+            ask: {
+              question:
+                "Should the refresh token rotate on every request, or only when it is within 5 minutes of expiry?",
+              options: [
+                "Rotate on every request",
+                "Only near expiry",
+                "Show me the trade-off",
+              ],
+              minutesAgo: 12,
+            },
           },
           {
             name: "billing",
@@ -162,6 +180,12 @@ const HOSTS: readonly PreviewHost[] = [
             harness: "claude",
             state: "asking",
             task: "Asks: which welcome copy ships?",
+            ask: {
+              question:
+                "The welcome screen has two hero illustrations in the design. Which one ships in 2.4?",
+              options: ["Sunrise", "Harbour", "Neither yet"],
+              minutesAgo: 5,
+            },
           },
           {
             name: "push",
@@ -211,6 +235,10 @@ const HOSTS: readonly PreviewHost[] = [
             harness: "claude",
             state: "blocked",
             task: "Blocked: the staging plan needs a database resize",
+            allow: {
+              command: "terraform plan -out=tfplan",
+              where: "infra/staging",
+            },
           },
           { name: "shell" },
         ],
@@ -408,6 +436,77 @@ function connection(
   };
 }
 
+/** The asking and blocked desks, with where each one's agent sits. */
+function waiting() {
+  return HOSTS.filter((host) => !host.stale).flatMap((host) =>
+    host.rooms.flatMap((room) =>
+      room.desks
+        .filter((desk) => desk.ask || desk.allow)
+        .map((desk) => ({
+          desk,
+          connectionId: connectionId(host),
+          paneId: `${workspaceId(host, room)}-${desk.name}-p0`,
+        })),
+    ),
+  );
+}
+
+/**
+ * The preview's questions, as World's asks store holds them (worldAsks.ts):
+ * the prototype's two, asked minutes before the page loaded, each from its
+ * agent's terminal.
+ */
+export function worldPreviewAsks(loadedAt: number): WorldAsk[] {
+  return waiting().flatMap(({ desk, connectionId, paneId }) =>
+    desk.ask
+      ? [
+          {
+            id: `scene-ask-${desk.name}`,
+            at: loadedAt - desk.ask.minutesAgo * MINUTE,
+            actor: {
+              label: desk.name,
+              name: desk.name,
+              verified: true,
+              connection_id: connectionId,
+              pane_id: paneId,
+              agent: desk.harness ?? "claude",
+            },
+            question: desk.ask.question,
+            options: desk.ask.options,
+            owner_only: false,
+          },
+        ]
+      : [],
+  );
+}
+
+/**
+ * What a blocked agent's terminal shows: its harness asking to run a command,
+ * with Allow once first, by pane.
+ */
+export function worldPreviewScreens(): ReadonlyMap<string, string> {
+  return new Map(
+    waiting().flatMap(({ desk, paneId }) =>
+      desk.allow
+        ? [
+            [
+              paneId,
+              [
+                `Bash command: ${desk.allow.command}`,
+                `Run in ${desk.allow.where}?`,
+                "❯ 1. Yes, allow once",
+                "  2. Yes, and don't ask again for this command",
+                "  3. No, tell the agent what to do",
+                "",
+                "Esc to cancel",
+              ].join("\n"),
+            ] as const,
+          ]
+        : [],
+    ),
+  );
+}
+
 /** The preview's hosts, identical on every call. */
 export function worldPreviewConnections(
   loadedAt?: number,
@@ -419,12 +518,14 @@ const MINUTE = 60_000;
 
 /**
  * Who needs you in the preview, as World publishes it (`needs_you`,
- * worldNeedsYou.ts): every agent waiting for a person (asking, blocked or
- * out of fuel) on a host still in reach, in host order. Their questions are
- * the scene's pane reads (sceneRuntime.ts).
+ * worldNeedsYou.ts): every agent waiting for a person on a host still in
+ * reach, in host order. An agent with an open ask is that ask; a blocked or
+ * out-of-fuel agent is blocked, its words the scene's pane reads
+ * (sceneRuntime.ts).
  */
 export function worldPreviewNeedsYou(
   connections: readonly WorldRuntimeConnection[],
+  asks: readonly WorldAsk[] = [],
 ): WorldNeedsYou {
   const entries: WorldNeedsYou["entries"] = [];
   const byConnection: Record<string, { asks: number; blocked: number }> = {};
@@ -432,15 +533,26 @@ export function worldPreviewNeedsYou(
     if (connection.stale) continue;
     for (const pane of connection.snapshot?.panes ?? []) {
       if (pane.agent_status !== "blocked") continue;
-      entries.push({
-        kind: "blocked",
-        pane: { connectionId: connection.connectionId, paneId: pane.pane_id },
-      });
+      const where = {
+        connectionId: connection.connectionId,
+        paneId: pane.pane_id,
+      };
+      const ask = asks.find(
+        (one) =>
+          one.actor.connection_id === where.connectionId &&
+          one.actor.pane_id === where.paneId,
+      );
+      entries.push(
+        ask
+          ? { kind: "ask", askId: ask.id, at: ask.at, pane: where }
+          : { kind: "blocked", pane: where },
+      );
       const counts = (byConnection[connection.connectionId] ??= {
         asks: 0,
         blocked: 0,
       });
-      counts.blocked += 1;
+      if (ask) counts.asks += 1;
+      else counts.blocked += 1;
     }
   }
   return { entries, count: entries.length, byConnection };

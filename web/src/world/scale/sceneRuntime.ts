@@ -34,8 +34,11 @@ import {
   worldPreviewConnections,
   worldPreviewGrouping,
   worldPreviewHostRecords,
+  worldPreviewAsks,
   worldPreviewNeedsYou,
+  worldPreviewScreens,
 } from "./previewScene";
+import type { WorldAsk } from "../worldAsks";
 import type { WorldNeedsYou } from "../worldNeedsYou";
 import type { HostGrouping } from "../../../../shared/hostGrouping";
 import type { TerminalColors } from "../terminalColor";
@@ -55,21 +58,50 @@ const QUESTION = [
 const BLOCKED =
   "CI is failing on the lint step after the rule change.\nShould I revert the rule or fix the code?";
 
-/** What an agent last said, by its scene state. */
-function latestText(pane: Pane, answered: boolean): string | null {
+/** A task as the start of a sentence's object: "Add …" → "add …". */
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/**
+ * What an agent last said, by its scene state: the Town scale scene's
+ * agents all say the same few things, matching its one permission prompt;
+ * the preview's (`own`) each speak of their own task.
+ */
+function latestText(
+  pane: Pane,
+  answered: boolean,
+  own: boolean,
+): string | null {
+  const task = own ? pane.task_summary : undefined;
   if (answered)
     return pane.agent_status === "working"
-      ? "Thanks. Running the migration, then the tests."
-      : "Migration ran and the tests pass. The change is ready.";
+      ? own
+        ? "Thanks. Going on with your answer."
+        : "Thanks. Running the migration, then the tests."
+      : own
+        ? "Done with your answer. The change is ready for review."
+        : "Migration ran and the tests pass. The change is ready.";
   switch (pane.agent_status) {
     case "working":
-      return "Implementing the change: editing the handler and its tests.";
+      return task
+        ? `On it: ${lower(task)}.`
+        : "Implementing the change: editing the handler and its tests.";
     case "blocked":
+      if (task?.startsWith("Asks:"))
+        return `One question before I go on: ${task.slice(5).trim()}`;
+      if (task?.startsWith("Out of fuel:"))
+        return `${task}. I go on when it resets.`;
+      if (task?.startsWith("Blocked:"))
+        return `${task
+          .slice(8)
+          .trim()
+          .replace(/^./, (c) => c.toUpperCase())}. I need your go-ahead.`;
       return pane.task_summary?.startsWith("Asks:")
         ? "The tests need the staging copy migrated first. May I run the migration?"
         : "CI is failing on the lint step. I need a decision before I go on.";
     case "done":
-      return "Finished: the pull request is ready for review.";
+      return task
+        ? `Finished: ${lower(task)}. Ready for review.`
+        : "Finished: the pull request is ready for review.";
     default:
       return null;
   }
@@ -117,9 +149,15 @@ export class TownScaleRuntime {
   private readonly preview: boolean;
   private needed: {
     from: readonly WorldRuntimeConnection[];
+    asks: readonly WorldAsk[];
     set: WorldNeedsYou;
   } | null = null;
   private bin: ReturnType<typeof worldPreviewBin> | null;
+  /** The preview's open questions; none in the scale scene. */
+  private asks: readonly WorldAsk[];
+  private asksRevision = 1;
+  /** What the preview's blocked agents' terminals show, by pane. */
+  private readonly screens: ReadonlyMap<string, string>;
 
   constructor(
     private readonly now = () => clock.now(),
@@ -136,6 +174,8 @@ export class TownScaleRuntime {
     this.hostGrouping = preview ? worldPreviewGrouping() : undefined;
     this.preview = preview;
     this.bin = preview ? worldPreviewBin(`scene-${loaded}`) : null;
+    this.asks = preview ? worldPreviewAsks(loaded) : [];
+    this.screens = preview ? worldPreviewScreens() : new Map();
     // Every finished agent has a stop the service saw, so Mark reviewed can
     // name it; each finished a few minutes apart.
     let n = 0;
@@ -197,24 +237,57 @@ export class TownScaleRuntime {
   }
 
   /**
-   * The preview's bin, answered as World's bin service answers: Put back and
-   * Close now take agents out of it; the bus keeps its timetable. Null in
-   * the scale scene, whose page reads World's own bin.
-   */
-  /**
    * Who needs you in the preview, shown instead of World's set; the same
-   * object until an answer changes the scene's agents.
+   * object until an answer changes the scene's agents or questions.
    */
   get needsYou(): WorldNeedsYou | undefined {
     if (!this.preview) return undefined;
-    if (this.needed?.from !== this.connections)
+    if (
+      this.needed?.from !== this.connections ||
+      this.needed.asks !== this.asks
+    )
       this.needed = {
         from: this.connections,
-        set: worldPreviewNeedsYou(this.connections),
+        asks: this.asks,
+        set: worldPreviewNeedsYou(this.connections, this.asks),
       };
     return this.needed.set;
   }
 
+  /**
+   * The preview's questions, answered as World's asks service answers: an
+   * answer reaches the asking agent, which works a moment and finishes; a
+   * dismissal only closes the question. Null in the scale scene, whose page
+   * reads World's own asks.
+   */
+  get asksClient() {
+    if (!this.preview) return null;
+    const open = () => ({ revision: this.asksRevision, asks: this.asks });
+    return {
+      call: async (method: string, params: Record<string, unknown> = {}) => {
+        if (method === "world.asks.get") return open();
+        if (method !== "world.ask.answer" && method !== "world.ask.dismiss")
+          throw new Error(SCENE_READ_ONLY);
+        const ask = this.asks.find((one) => one.id === params.id);
+        if (!ask) throw new Error("This question is already closed.");
+        this.asks = this.asks.filter((one) => one.id !== ask.id);
+        this.asksRevision += 1;
+        const { connection_id: connectionId, pane_id: paneId } = ask.actor;
+        if (method === "world.ask.answer" && connectionId && paneId)
+          await this.call(connectionId, "pane.send_input", { pane_id: paneId });
+        this.emit();
+        return open();
+      },
+      onControl: () => () => {},
+      onStatus: () => () => {},
+    };
+  }
+
+  /**
+   * The preview's bin, answered as World's bin service answers: Put back and
+   * Close now take agents out of it; the bus keeps its timetable. Null in
+   * the scale scene, whose page reads World's own bin.
+   */
   get binClient() {
     const bin = this.bin;
     if (!bin) return null;
@@ -405,10 +478,13 @@ export class TownScaleRuntime {
         if (!pane) throw new Error("unknown pane");
         const text =
           pane.agent_status !== "blocked"
-            ? (latestText(pane, this.answered.has(pane.pane_id)) ?? "")
-            : pane.task_summary?.startsWith("Asks:")
-              ? QUESTION
-              : BLOCKED;
+            ? (latestText(
+                pane,
+                this.answered.has(pane.pane_id),
+                this.preview,
+              ) ?? "")
+            : (this.screens.get(pane.pane_id) ??
+              (pane.task_summary?.startsWith("Asks:") ? QUESTION : BLOCKED));
         return { read: { pane_id: pane.pane_id, text } };
       }
       case "pane.send_input": {
@@ -423,7 +499,7 @@ export class TownScaleRuntime {
           connectionId,
           pane.pane_id,
           "working",
-          "Running the migration",
+          this.preview ? "Going on with the answer" : "Running the migration",
         );
         clock.setTimeout(() => {
           const current = this.connections.find(
@@ -447,7 +523,7 @@ export class TownScaleRuntime {
         const pane = snapshot.panes.find((p) => p.pane_id === params.pane_id);
         if (!pane) throw new Error("unknown pane");
         const answered = this.answered.has(pane.pane_id);
-        const text = latestText(pane, answered);
+        const text = latestText(pane, answered, this.preview);
         const at =
           this.messageAt.get(pane.pane_id) ??
           this.now() - ((pane.pane_id.length * 7) % 40) * 60_000;
@@ -548,8 +624,12 @@ export class TownScaleRuntime {
           }
         : c,
     );
-    for (const listener of [...this.listeners]) listener();
+    this.emit();
     return { ok: true };
+  }
+
+  private emit() {
+    for (const listener of [...this.listeners]) listener();
   }
 }
 

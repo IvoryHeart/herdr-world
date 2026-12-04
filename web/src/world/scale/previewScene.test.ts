@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { workspaceColorKey } from "../../../../shared/terminalColor";
 import { parseBinState } from "../bin/binStore";
 import { readPublishedHosts } from "../spatial/publishedHosts";
+import type { WorldAsk } from "../worldAsks";
 import { syntheticScene, townScaleSceneRequested } from "./scaleScene";
 import { SCENE_READ_ONLY, TownScaleRuntime } from "./sceneRuntime";
 import {
@@ -176,25 +177,76 @@ test("Studio is this machine: its rooms stand on the home island, and the scene 
   expect(new TownScaleRuntime(() => 1_000_000, 0).hostGrouping).toBeUndefined();
 });
 
-test("Needs you lists the preview's asking, blocked and out-of-fuel agents on hosts in reach", () => {
+test("Needs you lists the preview's asks as questions and its blocked and out-of-fuel agents, each in its own words, on hosts in reach", async () => {
   const runtime = new TownScaleRuntime(() => 1_000_000, 0, "world-preview");
   const set = runtime.needsYou!;
   expect(set).toBe(runtime.needsYou!);
-  const panes = set.entries.map((entry) =>
-    entry.kind === "blocked" ? entry.pane.paneId : "",
+  const where = (entry: (typeof set.entries)[number]) =>
+    `${entry.kind}:${entry.pane?.paneId ?? ""}`;
+  expect(set.entries.map(where)).toEqual([
+    "ask:studio-api-auth-p0",
+    "ask:buildbox-mobile-onboarding-p0",
+    "blocked:buildbox-infra-terraform-p0",
+    "blocked:atlas-ml-pipeline-eval-p0",
+  ]);
+  expect(set.count).toBe(4);
+  expect(set.byConnection["scene-buildbox"]).toEqual({ asks: 1, blocked: 1 });
+  // The asks are the prototype's questions, with their choices.
+  const client = runtime.asksClient!;
+  const open = (await client.call("world.asks.get")) as {
+    asks: readonly WorldAsk[];
+  };
+  const asks = new Map(open.asks.map((ask) => [ask.actor.label, ask]));
+  expect(asks.get("auth")!.options).toEqual([
+    "Rotate on every request",
+    "Only near expiry",
+    "Show me the trade-off",
+  ]);
+  expect(asks.get("onboarding")!.question).toContain("Which one ships in 2.4?");
+  expect(set.entries[0]).toMatchObject({ askId: asks.get("auth")!.id });
+  // Terraform's terminal asks to run its command, Allow once first.
+  const host = (id: string) => runtime.client(id)!;
+  const read = (await host("scene-buildbox").call("pane.read", {
+    pane_id: "buildbox-infra-terraform-p0",
+  })) as { read: { text: string } };
+  expect(read.read.text).toContain("terraform plan -out=tfplan");
+  expect(read.read.text).toContain("1. Yes, allow once");
+  // Every waiting agent says something of its own.
+  const said = await Promise.all(
+    set.entries.map(async (entry) => {
+      const latest = (await host(entry.pane!.connectionId).call(
+        "agent_conversation.latest",
+        { pane_id: entry.pane!.paneId },
+      )) as { latest: { text: string } };
+      return latest.latest.text;
+    }),
   );
-  for (const desk of ["auth", "onboarding", "terraform"])
-    expect(panes.some((pane) => pane.includes(`-${desk}-`))).toBe(true);
-  expect(set.count).toBe(set.entries.length);
+  expect(new Set(said).size).toBe(said.length);
   // Working and finished agents, and the Pi lab out of reach, are not in it.
-  expect(panes.some((pane) => pane.includes("-search-"))).toBe(false);
   expect(
-    set.entries.some(
-      (entry) =>
-        entry.kind === "blocked" && entry.pane.connectionId === "scene-pi-lab",
-    ),
+    set.entries.some((entry) => entry.pane?.connectionId === "scene-pi-lab"),
   ).toBe(false);
-  expect(new TownScaleRuntime(() => 1_000_000, 0).needsYou).toBeUndefined();
+  // An answer reaches its agent, which goes back to work; a dismissal only
+  // closes the question. Either way it leaves Needs you.
+  await client.call("world.ask.answer", {
+    id: asks.get("auth")!.id,
+    answer: "Only near expiry",
+  });
+  await client.call("world.ask.dismiss", { id: asks.get("onboarding")!.id });
+  expect(runtime.needsYou!.entries.map(where)).toEqual([
+    "blocked:buildbox-mobile-onboarding-p0",
+    "blocked:buildbox-infra-terraform-p0",
+    "blocked:atlas-ml-pipeline-eval-p0",
+  ]);
+  const auth = runtime
+    .get()
+    .flatMap((connection) => connection.snapshot?.panes ?? [])
+    .find((pane) => pane.pane_id === "studio-api-auth-p0")!;
+  expect(auth.agent_status).toBe("working");
+  // The Town scale scene keeps World's own set and questions.
+  const scale = new TownScaleRuntime(() => 1_000_000, 0);
+  expect(scale.needsYou).toBeUndefined();
+  expect(scale.asksClient).toBeNull();
 });
 
 test("a scene refuses every write to World's Board document in the page", async () => {

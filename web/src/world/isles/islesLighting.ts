@@ -74,6 +74,9 @@ export function islesLighting(sky: TownSky, horizon: Color): IslesLighting {
   return lighting;
 }
 
+/** The prototype's 60 m of haze beyond the camera's reach, at this scale. */
+const HAZE_REACH = 17;
+
 /**
  * The stage's light for `sky`: fog that thickens with the weather and, while
  * a place is open (`place`, 0–1), closes in on it; the sky's light held
@@ -87,17 +90,20 @@ export function applyIslesLight(
     fog: Fog;
     hemisphere: HemisphereLight;
     sun: DirectionalLight;
-    /** The archipelago's reach and the camera's distance, in metres. */
-    reach: number;
+    /** The camera's distance, in metres. */
     distance: number;
     place: number;
   },
 ) {
-  const { fog, hemisphere, sun, reach, distance } = stage;
+  const { fog, hemisphere, sun, distance } = stage;
   fog.color.copy(stage.horizon);
+  // The prototype's haze, from the camera's distance: what it looks at is
+  // clear, the far islands soften and the horizon is gone
+  // (docs/design/world-view/prototype.html, near ×1.15, far ×3.6 + 60 at
+  // its scale, about a third of it at this one).
   const haze = 1 - 0.75 * sky.fog;
-  fog.near = (distance * 0.9 + reach * 0.5) * haze * (1 - 0.7 * stage.place);
-  fog.far = (distance * 2.2 + reach * 2) * haze * (1 - 0.5 * stage.place);
+  fog.near = distance * 1.15 * haze * (1 - 0.7 * stage.place);
+  fog.far = (distance * 3.6 + HAZE_REACH) * haze * (1 - 0.5 * stage.place);
   const lighting = islesLighting(sky, stage.horizon);
   hemisphere.color.copy(lighting.ambient);
   hemisphere.intensity = lighting.ambientIntensity;

@@ -460,4 +460,39 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     );
     await again.unmount();
   });
+
+  test("with GitHub off the quay stands empty, says to connect GitHub, and pressing it opens Integrations", async () => {
+    const now = Date.now();
+    await act(async () => {
+      worldSourcesStore.publishSettled({
+        observedAt: now,
+        refreshing: false,
+        sources: [
+          {
+            id: "github" as const,
+            label: "GitHub",
+            enabled: false,
+            state: "disabled",
+            detail: "Off",
+            checkedAt: now,
+            lastSuccessAt: null,
+            itemCount: 0,
+            config: { kind: "github" as const, mergedDays: 7 },
+          },
+        ],
+        items: [],
+        links: [],
+        actions: [],
+      });
+    });
+    const view = await mount();
+    const quay = view.entry("place:shipyard");
+    expect(quay?.textContent).toContain("Shipyard");
+    await view.press(quay);
+    const window = document.querySelector<HTMLElement>(
+      '[data-place-window="integrations"]',
+    );
+    expect(window?.getAttribute("aria-label")).toBe("Integrations");
+    await view.unmount();
+  });
 }

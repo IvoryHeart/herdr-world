@@ -485,6 +485,13 @@ The *Places that open in place* rules apply, drawn in 3D:
   day and dusk are unchanged. Labels keep their own dark backing. The World
   view's controls carry Town's sky menu, so Day, Dusk or Night is one press
   away, and the choice holds in both views.
+- **As built (fidelity 3: the prototype's exterior).** Civic places stand
+  as the prototype's silhouettes and houses carry windows and doors; each
+  island has paving, paths to its gate and landings, lamps, bushes, flowers
+  and shore rocks, and the sea draws shallows and foam round its shore.
+  Windows and lamps are unlit glow, glass by day and lit toward night, one
+  more draw call per island. The haze is the prototype's fog at the
+  camera's distance; High adds its bloom, which only the night lights reach.
 
 ### D9. The bin and its bus
 

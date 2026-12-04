@@ -11,7 +11,7 @@ it.
 | Every adopted place is reachable; the rest open what Town opens | Passes | Apartments, Warehouse and Shipyard open in place from the building, its label and the list tree (`IslesPlaces.dom.test.ts`); the Library, University and Post office open Town's windows, and the Observatory shows Town and opens Town's own in place, until they are adopted (task 6.2). |
 | Keyboard and screen-reader journeys pass | Passes in a React DOM; real-Chrome journeys are task 8.5 | `IslesOverlay.dom.test.ts` (keys, list tree, controls, menus), `IslesCard.dom.test.ts` (focus in and back), `IslesPlaces.dom.test.ts` (each place's levels and focus), `IslesCalm.browser.test.ts`. |
 | CI scale lane within its counts at both fixtures; the WebGL fallback passes | Passes | `IslesScaleTown`, `IslesScaleThirty` (draw calls, labels, programs, one context, places opened and closed) and `IslesFallback` are green on the branch's CI. |
-| p95 frame time within budget on a real GPU (D2) | Passes | Measured on the preview host: AMD Radeon RX 6700 XT through ANGLE Vulkan, Chrome 158, 1440×900, 60 Hz. At rest p50 and p95 16.7 ms; with Apartments, the Warehouse or the Shipyard open p95 16.7–16.8 ms (vsync jitter), no frame over 20 ms. The scale page's two fixtures: p50 16.7 ms, p95 16.7 ms (Town) and 16.8 ms (thirty hosts). The owner's own machine, if it is another, is measured at checkpoint 8. |
+| p95 frame time within budget on a real GPU (D2) | Passes | Measured on the preview host: AMD Radeon RX 6700 XT through ANGLE Vulkan, Chrome 158, 1440×900, 60 Hz. At rest p50 and p95 16.7 ms; with Apartments, the Warehouse or the Shipyard open p95 16.7–16.8 ms (vsync jitter), no frame over 20 ms. The scale page's two fixtures: p50 16.7 ms, p95 16.7 ms (Town) and 16.8 ms (thirty hosts). The owner's own machine, if it is another, is measured at checkpoint 8. Taken before fidelity 1's camera (35° field, 48° pitch) and fidelity 3's art; both are measured again at checkpoint 8. |
 | After 20 view switches: one context and stable `renderer.info` counts | Passes | The scale lane's switch step (`testing/isles-scale/islesScaleCase.ts`) asserts one context and the same geometry and texture counts after the first and the last switch. The JavaScript heap is recorded only, without a forced garbage collection, so it is not evidence either way. |
 
 ## Visual parity (task 8.5)
@@ -30,7 +30,10 @@ side by side with the prototype's, and reviewed by the owner.
   (`isles/islesPreviewView.ts`): `overview`, `home`, an island's name, or
   `house:<room>`. It puts the camera on the prototype's subject with the
   prototype's turn (0.2 rad) and pitch (overview 0.92 rad, island 0.95,
-  house 1.0); the World view's field of view is the prototype's 30°. The
+  house 1.0); the World view's field of view is the prototype's 30°. An
+  island, the home one too, is framed as the prototype's shot shows it:
+  its depth nearly the screen's height, its front beach in view (the
+  prototype's own distances are at its larger scale). The
   panel open in the prototype's shot is opened in the branch's too (Needs
   you on screen 1). What still differs is named per screen below.
 - **The screens**, branch address first, then the prototype's deep link:
@@ -60,18 +63,18 @@ side by side with the prototype's, and reviewed by the owner.
 
 | Screen | Status | Differs from the prototype |
 | --- | --- | --- |
-| 1. Archipelago at dusk | Posted (fidelity 1, 2); awaiting the art pass | The islands spread wide on long bridges, where the prototype's cluster is tight on short ones (fidelity 6); no haze or glow yet (fidelity 3) |
-| 2. An island | Posted (fidelity 1); awaiting the art pass | Bare island and windowless houses (fidelity 3); "mobile" and "evals" labels overlap (fidelity 3) |
-| 3. The home island | Posted (fidelity 1, 2); awaiting the art pass | Civic boxes (fidelity 3); pier names sit on the bridge (fidelity 3) |
-| 4. Desk close-ups | Posted (fidelity 1); awaiting the art pass | Agents small (fidelity 5); houses without windows or doors (fidelity 3) |
-| 5. Library at night | Posted (fidelity 1) | Opens the Memory Library window until the Library is adopted (fidelity 7) |
-| 6. Apartments | Posted (fidelity 1); awaiting interiors | Box beds, no brick or balconies (fidelity 4) |
-| 7. Warehouse | Posted (fidelity 1); awaiting interiors | Bare shelving, small labels, no brick hall or crates (fidelity 4) |
-| 8. The harbour | Posted (fidelity 1) | Checked again with the interiors (fidelity 4) |
-| 9. The Observatory | Posted (fidelity 1) | Town's observatory, not the World view's, until it is adopted (fidelity 7) |
+| 1. Archipelago at dusk | Posted (fidelity 1–3) | The islands spread wide on long bridges, where the prototype's cluster is tight on short ones (fidelity 6); at this distance the home island's name gives way to its places' names, and island names carry no status line (fidelity 5); the Town Master stands in the sky at the stage's top left, the view-neutral slot (D13), where the prototype has no figure (fidelity 5) |
+| 2. An island | Posted (fidelity 1–3) | Room labels without their agents' state dots, and the island's name without its status line (fidelity 5); no water towers or other yard props; the Town Master in the sky (row 1) |
+| 3. The home island | Posted (fidelity 1–3) | Civic buildings smaller than the prototype's, with no sign on their fronts; the island's name without its status line (fidelity 5); the Town Master in the sky (row 1) |
+| 4. Desk close-ups | Posted (fidelity 1–3) | Agents small, desks without their agents' names and no work bubbles over them (fidelity 5); the Town Master in the sky (row 1) |
+| 5. Library at night | Posted (fidelity 1–3) | Opens the Memory Library window until the Library is adopted (fidelity 7) |
+| 6. Apartments | Posted (fidelity 1–3); awaiting interiors | Box beds, no brick or balconies (fidelity 4) |
+| 7. Warehouse | Posted (fidelity 1–3); awaiting interiors | Bare shelving, small labels, no brick hall or crates (fidelity 4) |
+| 8. The harbour | Posted (fidelity 1–3) | Checked again with the interiors (fidelity 4) |
+| 9. The Observatory | Posted (fidelity 1–3) | Town's observatory, not the World view's, until it is adopted (fidelity 7) |
 | 10. Phone, the Post office | Proposed as accepted different, awaiting the owner's word | Phones open Town at the root, and the Post office is last in D6's adoption order: the World view's phone Post office is a `/world`-only path, so the pair is Town's Post office on a phone |
-| 11. Archipelago at night | Taken first with the night lights (fidelity 3) | |
-| Findability | Fidelity 2: the town centre's ring, the empty quay with GitHub off, place names at island distance and the University's Coming soon card | |
+| 11. Archipelago at night | Posted (fidelity 2, 3) | Windows and lamps glow, but at the overview's distance they are small, so the night reads darker than the prototype's; the cluster as row 1 (fidelity 6) |
+| Findability | Fidelity 2: the town centre's ring, the empty quay with GitHub off and the University's Coming soon card. Fidelity 3: every civic place and the Shipyard named at the home and overview framings, a label first dropping its sign and then stepping aside before it hides (`islesTargets.test.ts`) | |
 
 ### The fidelity plan
 
@@ -85,13 +88,18 @@ is pushed with CI green, its pairs posted and reported as its own result.
    lamps, bushes, flowers and rocks; shallows and foam; night lights.
    Named items: **haze and glow**, the prototype's fog (120–330 at its
    scale) and its bloom at dusk and night; **labels**, "mobile" and "evals"
-   apart, pier names off the bridge, and the home island named.
+   apart, pier names off the bridge, and the home island named. Done, with
+   the review of fidelity 2: every place named at island distance, the
+   preview's Needs you with the prototype's questions and permission
+   prompt, and the island framed at the prototype's distance.
 4. Interiors: the Apartments as a brick block with balconies and an empty
    state that reads as a home; the Warehouse and Shipyard against screens 7
    and 8.
 5. Readability and phone: larger agents with every mark, the greeting sheet
    never over an open place, the island framed in the free area, a cleaner
-   Pull requests highlight.
+   Pull requests highlight; island names with their status line, the home
+   island's name at the overview, and the Town Master given a place rather
+   than the sky.
 6. Island layout and overview framing: a tight cluster with short bridges
    (`spatial/islands.ts` spacing), so screen 1 frames as the prototype's.
 7. The Library, Observatory and University in place, now that main has

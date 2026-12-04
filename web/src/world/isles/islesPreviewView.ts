@@ -1,6 +1,7 @@
 import { syntheticScene } from "../scale/scaleScene";
 import type { ArchipelagoLayout } from "../spatial/islands";
-import { type IslesCameraPose, islesFrame } from "./islesCamera";
+import { MathUtils } from "three";
+import { type IslesCameraPose, ISLES_FOV, islesFrame } from "./islesCamera";
 
 /**
  * The preview scene's framings (`?scene=world-preview&view=…`), so each of
@@ -23,6 +24,35 @@ const ISLAND_PITCH = 0.95;
 const HOUSE_PITCH = 1.0;
 /** A house's framed circle: the prototype's `view=api` distance (19). */
 const HOUSE_RADIUS = 4.8;
+
+/**
+ * How much of the screen's height an island's depth spans in the
+ * prototype's island framings (`islandView`): nearly all of it, its front
+ * beach (its name and quay) still above the foot. Its own sizes and
+ * padding are at its larger scale, so the view matches what it shows
+ * rather than its numbers.
+ */
+const ISLAND_FILL = 0.85;
+
+/** An island framed as the prototype frames one, at its pitch and turn. */
+function fitIsland(
+  x: number,
+  z: number,
+  radius: number,
+  aspect: number,
+): IslesCameraPose {
+  const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
+  return {
+    x,
+    z,
+    distance: Math.max(
+      (2 * radius * Math.sin(ISLAND_PITCH)) / (ISLAND_FILL * k),
+      (2 * radius * 1.06) / (Math.max(0.2, aspect) * k),
+    ),
+    azimuth: TURN,
+    elevation: ISLAND_PITCH,
+  };
+}
 
 /** @internal The framing the page asked for, or null. */
 export function islesPreviewView(search: string): PreviewView | null {
@@ -78,8 +108,5 @@ export function islesPreviewPose(
       : one.label.toLowerCase() === view.label.toLowerCase(),
   );
   if (!island) return null;
-  return pitched(
-    islesFrame(island.x, island.z, island.radius * 1.15, aspect, TURN),
-    ISLAND_PITCH,
-  );
+  return fitIsland(island.x, island.z, island.radius, aspect);
 }

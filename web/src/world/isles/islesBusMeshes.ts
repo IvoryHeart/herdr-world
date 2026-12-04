@@ -32,7 +32,7 @@ import {
 } from "../spatial/busDrive";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import { fromBus, toBus } from "./islesBus";
-import { part } from "./islesGeometry";
+import { part } from "./islesParts";
 import { ISLES_GROUND } from "./islesPlaces";
 
 type Point = { x: number; z: number };
