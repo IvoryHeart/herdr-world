@@ -91,7 +91,9 @@ class World:
         self.ws.send(json.dumps(request))
         _, reply = self.messages.wait(lambda message: message.get('id') == request_id,
                                       reason=f'{method} did not reply')
-        assert not reply.get('error'), f'{method} refused the request'
+        error = reply.get('error')
+        if error:
+            raise AssertionError(f'{method} refused the request ({error.get("code", "no code")}): {error.get("message", "no message")}')
         return reply.get('result')
 
     def snapshot(self):

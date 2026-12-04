@@ -1,3 +1,4 @@
+import { afterTownStartup } from "./townStartup";
 import {
   normalizeWeatherSettings,
   parseWeatherSnapshot,
@@ -456,12 +457,17 @@ class WorldSourcesStore {
     });
   #stopChanges: (() => void) | null = null;
 
+  #cancelStartup: (() => void) | undefined;
   subscribe = (listener: Listener) => {
     this.#listeners.add(listener);
-    if (this.#listeners.size === 1) this.#start();
+    if (this.#listeners.size === 1)
+      this.#cancelStartup = afterTownStartup(() => this.#start());
     return () => {
       this.#listeners.delete(listener);
-      if (!this.#listeners.size) this.#stop();
+      if (!this.#listeners.size) {
+        this.#cancelStartup?.();
+        this.#stop();
+      }
     };
   };
 

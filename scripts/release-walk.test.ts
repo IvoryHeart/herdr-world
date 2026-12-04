@@ -19,6 +19,7 @@ test("release walk fixture, recorder and receipt regressions pass", () => {
   const result = Bun.spawnSync(
     [
       "python3",
+      "-B",
       "-m",
       "unittest",
       "discover",
@@ -32,7 +33,7 @@ test("release walk fixture, recorder and receipt regressions pass", () => {
       stderr: "pipe",
     },
   );
-  expect(result.stderr.toString()).toContain("Ran 40 tests");
+  expect(result.stderr.toString()).toContain("Ran 47 tests");
   expect(result.exitCode).toBe(0);
 });
 

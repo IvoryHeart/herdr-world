@@ -17,7 +17,7 @@
 - `server/src/herdr/task-summary.ts`
 - `server/src/agent/published-conversation.ts` — Chat, History and Details read the conversation World publishes for the seat, on both runtimes.
 - `web/src/components/AppTerminalView.tsx` — lazy terminal boundary and existing chat-aware fallback.
-- `web/src/components/AgentHistoryChat.tsx`
+- `web/src/components/AgentHistoryChat.tsx` — the one message list every Chat view renders (agent window, Desk, Board, History drawer, Apartments). While it follows the newest message it re-pins on every change in size, and only the reader moving up stops following; content that grows after a scroll (images, late markdown, payloads) never leaves it short. Older pages keep the reader's place.
 - `web/src/components/HistoryChatBubbles.tsx` — message rendering, images, receipts and memoized bubble comparison shared by History and Chat.
 - `web/src/components/HistoryTerminalComposer.tsx`
 - `web/src/clock.ts` — shared browser time, timers and animation frames, including pane chat and metadata refresh.
@@ -30,6 +30,7 @@
 - `server/src/agent/published-conversation.test.ts`
 - `web/src/components/AgentHistoryComposer.test.tsx`
 - `web/src/components/AgentHistoryDrawer.paneChat.test.tsx`
+- `web/src/components/ChatFollow.browser.tsx` — Chat stays on the newest line when content grows late, a reader who scrolled up is never moved, older pages keep the place; phone and desktop widths (run by `VisualPreview.browser.test.ts`).
 - `web/src/components/AgentHistoryDrawer.paneChatFocus.test.tsx` — fixture clock advances focus frames; no elapsed-time sleeps.
 - `server/src/connections/tab-auto-rename.test.ts` — scheduler debounce, polling and disposal.
 
