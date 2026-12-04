@@ -52,6 +52,8 @@ const LABEL = 0xefe3c4;
 const DARK = 0x1d2440;
 const WOOD = 0x3c2f25;
 const PAPER = 0xf3ecd8;
+/** The prototype's brick hall, as the Warehouse outside (islesCivicArt.ts). */
+const BRICK = 0xb8674e;
 
 const hex = (colour: string) => Number.parseInt(colour.slice(1), 16);
 
@@ -461,25 +463,26 @@ export function islesWarehousePlace(
           : (WAREHOUSE_BAY_COLORS[
               crate.look as keyof typeof WAREHOUSE_BAY_COLORS
             ] ?? UNKNOWN);
+      // A crate in its state's colour, as the prototype's are, its paper
+      // label on its face under the crate's own words.
       inside.push(
         {
           x: row.x,
           y: row.y - row.h / 2,
-          // Its face at the front, under its paper label.
           z: front - 0.16,
           w: row.w * 0.94,
           h: row.h * 0.9,
           d: 0.28,
-          color: LABEL,
+          color: hex(state),
         },
         {
-          x: row.x - row.w * 0.47 + 0.012,
-          y: row.y - row.h / 2,
+          x: row.x,
+          y: row.y - row.h / 2 + row.h * 0.12,
           z: front - 0.012,
-          w: 0.024,
-          h: row.h * 0.9,
+          w: row.w * 0.8,
+          h: row.h * 0.66,
           d: 0.02,
-          color: hex(state),
+          color: LABEL,
         },
       );
     }
@@ -545,7 +548,7 @@ export function islesWarehousePlace(
     at,
     size: building,
     rise: g.rise,
-    walls: 0xc9b79c,
+    walls: BRICK,
     facts: JSON.stringify([inside, upper]),
     inside,
     upper,
