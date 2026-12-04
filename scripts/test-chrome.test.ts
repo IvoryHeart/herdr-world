@@ -14,11 +14,13 @@ import {
   appArmorProfile,
   installTestChrome,
   localTestChrome,
-  chromeProfileLauncher,
   smokeTestChrome,
-  userNamespacesRestricted,
   verifyArchive,
 } from "./test-chrome";
+import {
+  chromeProfileLauncher,
+  userNamespacesRestricted,
+} from "./testing/chrome-sandbox";
 
 test("local Linux browser gates use CI's pin, including explicitly selected paths", async () => {
   const installs: string[] = [];

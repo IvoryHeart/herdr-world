@@ -4,13 +4,16 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import pin from "../tools/chrome/test-chrome.json";
+import {
+  localChromeLaunch,
+  userNamespacesRestricted,
+} from "./testing/chrome-sandbox";
 export { smokeTestChrome } from "./testing/browser-session";
 
 /**
@@ -61,7 +64,7 @@ export async function localTestChrome(
   platform = process.platform,
   arch = process.arch,
   install = installTestChrome,
-  sandbox = localChromeSandbox,
+  sandbox = (chrome: string) => localChromeLaunch(chrome, env).chrome,
   version = (chrome: string) =>
     Bun.spawnSync([chrome, "--version"]).stdout.toString().trim(),
 ) {
@@ -72,8 +75,8 @@ export async function localTestChrome(
         `CHROME_BIN reports ${actual}, expected pinned Chrome ${pin.version}`,
       );
     // CI loads a profile for the binary itself (allowSandbox). Locally an
-    // explicit pin needs the same launcher as the cached one, or Chrome
-    // aborts where user namespaces are restricted (Town golden, #1407).
+    // explicit pin gets the same launcher as the cached one where the OS
+    // profile admits it; otherwise browserSession adds --no-sandbox (#1407).
     return env.CI === "true" ? env.CHROME_BIN : sandbox(env.CHROME_BIN);
   }
   if (platform !== "linux" || arch !== "x64") return undefined;
@@ -87,48 +90,10 @@ export async function localTestChrome(
   );
 }
 
-/** Keep the sandbox on using an already-loaded OS profile; never change host policy. @internal */
-export function chromeProfileLauncher(chrome: string, aaExec: string) {
-  const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-  return `#!/bin/sh\nexec ${quote(aaExec)} -p chrome -- ${quote(chrome)} "$@"\n`;
-}
-
-const LAUNCHER = "world-chrome";
-
-function localChromeSandbox(chrome: string) {
-  // A nested `bun run test` (the golden negative control) inherits the launcher.
-  if (basename(chrome) === LAUNCHER) return chrome;
-  if (!userNamespacesRestricted()) return chrome;
-  const aaExec = Bun.which("aa-exec");
-  if (!aaExec) return chrome;
-  // Ubuntu's packaged Chrome profile already allows user namespaces. Reuse it
-  // only when the OS admits the transition; this needs no sudo/profile reload.
-  const probe = Bun.spawnSync([
-    aaExec,
-    "-p",
-    "chrome",
-    "--",
-    chrome,
-    "--version",
-  ]);
-  if (probe.exitCode !== 0) return chrome;
-  const launcher = join(dirname(chrome), LAUNCHER);
-  try {
-    writeFileSync(launcher, chromeProfileLauncher(chrome, aaExec), {
-      mode: 0o755,
-    });
-  } catch {
-    return chrome; // A read-only explicit path keeps its own sandbox setup.
-  }
-  return launcher;
-}
-
 /**
- * Ubuntu 24.04 and later deny unprivileged user namespaces unless an
- * AppArmor profile allows them, so Chrome's sandbox aborts ("No usable
- * sandbox!") outside the packaged /opt/google/chrome path. This is the same
- * profile the Chrome package installs, for the pinned binary's path: it
- * names the program and allows user namespaces; Chrome keeps its sandbox.
+ * The profile the Chrome package installs, for the pinned binary's path: it
+ * names the program and allows user namespaces; Chrome keeps its sandbox
+ * (see localChromeLaunch for why restricted hosts need it).
  */
 export function appArmorProfile(chrome: string) {
   return [
@@ -140,17 +105,6 @@ export function appArmorProfile(chrome: string) {
     "}",
     "",
   ].join("\n");
-}
-
-const RESTRICTION = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
-
-/** Whether this machine restricts user namespaces to profiled programs. */
-export function userNamespacesRestricted(read = readFileSync) {
-  try {
-    return String(read(RESTRICTION, "utf8")).trim() === "1";
-  } catch {
-    return false;
-  }
 }
 
 /** Load the profile with the runner's passwordless sudo (CI only). */
