@@ -29,6 +29,7 @@
 - `web/src/world/officeObservability.test.ts`
 - `server/src/world/snapshot.ts`
 - `web/src/world/WorldFoundationApp.tsx`
+- `web/src/world/WorldViewStage.tsx` (the memoized view under the agent windows)
 - `web/src/world/worldObject.ts`
 - `web/src/world/interaction/gesture.ts`
 
@@ -37,12 +38,14 @@
 - `web/src/world/WorldFoundationApp.test.ts`
 - `web/src/world/worldObject.test.ts`
 - `web/src/world/WorldTerminalHandoff.*.test.ts`
+- `web/src/world/RenderIsolation.browser.test.ts` (an agent window opening or streaming renders only the window; `web/src/world/testing/renderProbe.ts` counts committed renders)
 
 **Pitfalls:**
 
 - A view selection or filter is not permission to operate a runtime.
 - Cached topology cannot establish absence or authorize commands.
 - Keep one terminal owner and one browser transport across view transitions.
+- An agent window's own state stays out of the view stage's props: pass the view stable callbacks and values that keep their identity while what the view shows is unchanged, and keep shared hooks a view calls from following window state it does not show (`web/src/systemBack.ts`: only an open stacked layer follows an agent window's desktop Back) (#634).
 - CLI operations belong to their feature notes; there is no separate shell CLI.
 - Shared shell, RPC/state and reusable components use the broad owners above; focused notes retain feature entry points.
 
