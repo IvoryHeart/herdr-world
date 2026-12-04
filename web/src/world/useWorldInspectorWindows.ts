@@ -194,10 +194,19 @@ export function useWorldInspectorWindows({
     (id: string) => windowCommand({ type: "focus", id }),
     [windowCommand],
   );
-  const conversationNodeIds = useMemo(
-    () => inspectorConversations.map(({ nodeId }) => nodeId),
-    [inspectorConversations],
-  );
+  // A Chat update replaces its conversation record but not the set of open
+  // agents: the same ids keep their array, so the view underneath does not
+  // render again (#634).
+  const conversationNodeIdsRef = useRef<readonly string[]>([]);
+  const conversationNodeIds = useMemo(() => {
+    const next = inspectorConversations.map(({ nodeId }) => nodeId);
+    const previous = conversationNodeIdsRef.current;
+    return next.length === previous.length &&
+      next.every((id, i) => id === previous[i])
+      ? previous
+      : next;
+  }, [inspectorConversations]);
+  conversationNodeIdsRef.current = conversationNodeIds;
   const snapshotPriorities = useMemo(
     () => [
       ...(pendingSurfacePriority ? [pendingSurfacePriority] : []),
