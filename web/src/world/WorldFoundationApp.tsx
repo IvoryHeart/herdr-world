@@ -99,7 +99,11 @@ import { NeedsYouCounter } from "./NeedsYouTab";
 import { needsYouAskKey, needsYouInTopbar, openNeedsYou } from "./needsYou";
 import { useWorldOpen } from "./worldOpen";
 import { openMemoryLibrary } from "./memory/memoryEvents";
-import { libraryAvailable } from "./memory/memoryTargets";
+import {
+  libraryAvailable,
+  libraryDecided,
+  subscribeLibrary,
+} from "./memory/memoryTargets";
 import { WorldControlPlane } from "./WorldControlPlane";
 import { SpacesCoreTerminal } from "./SpacesCoreTerminal";
 import { spacesCoreStrip, spacesCoreStripStep } from "./spacesCore";
@@ -444,6 +448,8 @@ export default function WorldFoundationApp() {
       openMemoryLibrary(request);
       return true;
     },
+    libraryReady: (request) => libraryDecided(fullWorld, request),
+    onLibraryChange: subscribeLibrary,
     notify: (kind, message, detail) => store.notify({ kind, message, detail }),
   });
   const worldFind = (search: string, from: number) =>

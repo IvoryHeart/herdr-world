@@ -10,6 +10,11 @@
 - **THEN** the page that saw the owner last opens Rowan's window on Chat, on Rowan's connection at its runtime generation
 - **AND** the command prints the link and exits 0
 
+#### Scenario: A plain open shows the agent's Chat
+
+- **WHEN** an agent runs `herdr-world open agent Rowan` with no `--chat`, `--terminal` or `--files`
+- **THEN** Town, Board and Desk open Rowan's window on Chat, or on its terminal when Rowan's harness has no Chat
+
 #### Scenario: An unverified caller gets the link only
 
 - **WHEN** a process World cannot verify runs `herdr-world open view board`
@@ -19,7 +24,7 @@
 
 `open` SHALL resolve its id through the service's published World object, its questions and each host's Library. It SHALL accept these kinds, registered in one place beside the search kinds:
 
-- an agent (`--chat`, `--terminal` or `--files`);
+- an agent (`--chat`, `--terminal` or `--files`; Chat when none is given and its harness has one);
 - a room;
 - a question;
 - a Library entry;
@@ -48,7 +53,12 @@ It SHALL accept World names, `pane:`, `tab:` and `workspace:` IDs, ask IDs, and 
 
 ### Requirement: Each view shows an opened element as search does
 
-A page SHALL show an opened element through the path that choosing it in World's search takes, so both land in the same place. A view that can't show the kind SHALL say so.
+A page SHALL show an opened element through the path that choosing it in World's search takes, so both land in the same place. A view that can't show the kind SHALL say so. A page that has not yet heard from the element's host SHALL keep the element until it has; a Library entry SHALL also wait for the Library's first read of that host, so an entry made by agents that have since stopped still opens.
+
+#### Scenario: A link to what a stopped agent made opens in a fresh page
+
+- **WHEN** the owner opens a printed Library link to an artefact on a host whose agents have all stopped, in a new browser tab
+- **THEN** the page opens the Library at that artefact once the host's shelf has been read
 
 #### Scenario: A view that cannot show the kind says so
 

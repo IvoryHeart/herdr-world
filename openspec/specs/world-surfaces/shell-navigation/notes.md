@@ -79,7 +79,8 @@
   removed saved identities are pruned, with an explained return to All hosts
   when none remain. Offline hosts keep labelled roots; an empty catalogue offers onboarding.
 - **Point the owner at something** (`herdr-world open <kind> <id>`, #1383):
-  - **Kinds:** an agent (`--chat`, `--terminal` or `--files`), a room
+  - **Kinds:** an agent (`--chat`, `--terminal` or `--files`; plain opens
+    Chat, or the terminal when its harness has no Chat), a room
     (`workspace:<ID>` or its name), a question (its ask ID), a Library entry
     (a memory entry ID or path, or an artefact ID) and a view.
   - **Where it opens:** the World page that saw the owner last; with `--all`,
@@ -92,6 +93,9 @@
     host exits 3.
   - **Spaces:** a question can't open there (no Needs you); an agent's Chat
     or Files opens its terminal, with a notice.
+  - **Waiting:** a link opened as World starts waits for its host's first
+    snapshot; a Library entry also waits for that host's first shelf read
+    (`libraryDecided` in `web/src/world/memory/memoryTargets.ts`).
 
 ## Workspace, Tab, and Pane Navigation
 

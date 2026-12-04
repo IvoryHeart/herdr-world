@@ -16,7 +16,10 @@ import { WORLD_VIEWS, type WorldView } from "./worldViewRouting";
 const scene = townScaleConnections();
 const world = readWorldObject(scene, scene[0]!.connectionId);
 const agent = world.leaves.find(
-  (leaf) => leaf.kind === "agent" && worldIntentViews(leaf).includes("files"),
+  (leaf) =>
+    leaf.kind === "agent" &&
+    worldIntentViews(leaf).includes("files") &&
+    worldIntentViews(leaf).includes("history"),
 )!;
 const room = world.spaces[0]!;
 
@@ -35,6 +38,8 @@ function page(view: WorldView = "town", library = true) {
       calls.push(`library ${JSON.stringify(request)}`);
       return library;
     },
+    libraryReady: () => true,
+    onLibraryChange: () => () => {},
     notify: (kind, message) => calls.push(`${kind}: ${message}`),
   };
   return { calls, deps };
@@ -62,7 +67,36 @@ test("an agent opens where choosing it in search does, on the window view asked"
   const { calls, deps } = page();
   expect(await openWorldTarget(agentTarget(), deps)).toBe(true);
   expect(await openWorldTarget(agentTarget("files"), deps)).toBe(true);
-  expect(calls).toEqual([`found ${agent.id}`, `found ${agent.id} files`]);
+  expect(await openWorldTarget(agentTarget("terminal"), deps)).toBe(true);
+  expect(calls).toEqual([
+    `found ${agent.id} history`,
+    `found ${agent.id} files`,
+    `found ${agent.id} terminal`,
+  ]);
+});
+
+test("a plain open shows an agent's Chat, or its terminal without Chat", async () => {
+  const shell = world.leaves.find(
+    (leaf) => !worldIntentViews(leaf).includes("history"),
+  )!;
+  const { calls, deps } = page("board");
+  await openWorldTarget(
+    {
+      kind: "agent",
+      connection_id: shell.connectionId,
+      generation: shell.generation,
+      workspace_id: shell.workspaceId,
+      pane_id: shell.nativeId,
+      label: "Shell",
+    },
+    deps,
+  );
+  await openWorldTarget(agentTarget(), deps);
+  expect(calls).toEqual([`found ${shell.id}`, `found ${agent.id} history`]);
+  // Spaces has no Chat: it shows the terminal, as choosing it in search does.
+  const spaces = page("spaces");
+  await openWorldTarget(agentTarget(), spaces.deps);
+  expect(spaces.calls).toEqual([`found ${agent.id}`]);
 });
 
 test("a window view the agent lacks, or Spaces, says what it opened instead", async () => {
@@ -165,12 +199,39 @@ test("a room, view, question and Library entry each open in their own form", asy
 });
 
 test("a target waits until World has heard from its host", () => {
-  expect(worldOpenReady(agentTarget(), world)).toBe(true);
-  expect(worldOpenReady(agentTarget(), { leaves: [], spaces: [] })).toBe(false);
-  expect(
-    worldOpenReady(
-      { kind: "view", view: "town", label: "Town" },
-      { leaves: [], spaces: [] },
-    ),
-  ).toBe(true);
+  const ready = (
+    target: WorldOpenTarget,
+    seen: WorldOpenDeps["world"] = world,
+  ) => worldOpenReady(target, { world: seen, libraryReady: () => true });
+  const empty = { leaves: [], spaces: [] };
+  expect(ready(agentTarget())).toBe(true);
+  expect(ready(agentTarget(), empty)).toBe(false);
+  expect(ready({ kind: "view", view: "town", label: "Town" }, empty)).toBe(
+    true,
+  );
+});
+
+test("a Library entry waits until the Library knows its host", () => {
+  const asked: unknown[] = [];
+  const target: WorldOpenTarget = {
+    kind: "library",
+    connection_id: "alpha",
+    wing: "artefacts",
+    entry_id: "made-1",
+    label: "Map",
+  };
+  const ready = (known: boolean) =>
+    worldOpenReady(target, {
+      world,
+      libraryReady: (request) => {
+        asked.push(request);
+        return known;
+      },
+    });
+  expect(ready(false)).toBe(false);
+  expect(ready(true)).toBe(true);
+  expect(asked).toEqual([
+    { connectionId: "alpha", wing: "artefacts", artefactId: "made-1" },
+    { connectionId: "alpha", wing: "artefacts", artefactId: "made-1" },
+  ]);
 });
