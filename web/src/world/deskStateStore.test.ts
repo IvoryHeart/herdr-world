@@ -78,6 +78,13 @@ test("obsolete reads and mutation replies cannot cross disconnect or overwrite n
   status("disconnected");
   expect(store.get().verified).toBe(false);
   status("connected");
+  // A reconnect keeps the records shown, unverified, until its read lands.
+  expect(store.get()).toMatchObject({
+    revision: 0,
+    records: state(9).records,
+    verified: false,
+  });
+  expect(await store.mutate("world.desk.review", identity)).toBe(false);
   pending[2]!({ revision: 0, records: [] });
   await Promise.resolve();
   pending[0]!(state(10));
