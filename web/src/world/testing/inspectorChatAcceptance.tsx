@@ -12,6 +12,14 @@ import { observeCondition } from "./browserEvents";
 /** Same controls at real desktop/phone viewports; every read is synthetic. */
 export async function runInspectorChatAcceptance(
   check: (ok: boolean, message: string) => void,
+  /**
+   * Publish this tab through the fixture's World and show it: a store refresh
+   * at any moment then projects the same panes and layout, never older ones.
+   */
+  publishTab: (tab: {
+    panes: readonly Pane[];
+    layout: PaneLayout | null;
+  }) => Promise<void>,
 ) {
   const pane: Pane = {
     pane_id: "first",
@@ -131,12 +139,7 @@ export async function runInspectorChatAcceptance(
     },
   };
   const state = store.get();
-  __storeTesting.replaceState({
-    ...state,
-    panes,
-    layout: null,
-    tabs: state.tabs.map((tab) => ({ ...tab, pane_count: 2 })),
-  });
+  await publishTab({ panes, layout: null });
   const host = document.createElement("div");
   host.style.cssText =
     "position:fixed;inset:0;display:flex;flex-direction:column;background:var(--panel)";
@@ -468,7 +471,7 @@ export async function runInspectorChatAcceptance(
         { pane_id: "second", focused: false, rect: rect(0, 20, 80, 20) },
       ],
     };
-    __storeTesting.replaceState({ ...store.get(), layout });
+    await publishTab({ panes, layout });
     await observeCondition(
       () => host.querySelectorAll(".inspector-pane-map-glyph i").length === 2,
       "Two-pane vertical split glyph rendered",
