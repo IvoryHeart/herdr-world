@@ -100,6 +100,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
   ): Record<string, unknown> => ({
     harness,
     readiness: { installed: true, logged_in: true },
+    state: "ready",
     skills: [],
     servers: [],
     ...extra,
@@ -211,7 +212,12 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       <TownUniversityHire
         profile={profile}
         world={world}
-        host={host([college("codex", { readiness: { installed: false } })])}
+        host={host([
+          college("codex", {
+            readiness: { installed: false },
+            state: "not-installed",
+          }),
+        ])}
         onHired={() => {}}
         onCollege={() => {}}
       />,
@@ -232,7 +238,12 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       <TownUniversityHire
         profile={profile}
         world={world}
-        host={host([college("codex", { readiness: { logged_in: false } })])}
+        host={host([
+          college("codex", {
+            readiness: { logged_in: false },
+            state: "logged-out",
+          }),
+        ])}
         onHired={() => {}}
         onCollege={() => {}}
       />,
@@ -282,12 +293,12 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
         college={colleges[0] as never}
       />,
     );
-    await click(view.button("Teach at Grok Build"));
+    await click(view.button("Teach at Grok"));
     expect(calls).toHaveLength(0);
     expect(
       view.element.querySelector('[role="alertdialog"]')?.textContent,
-    ).toContain("Copy release-notes from Claude Code (user) into Grok Build's");
-    await click(view.button(/^Teach at Grok Build$/));
+    ).toContain("Copy release-notes from Claude Code (user) into Grok's");
+    await click(view.button(/^Teach at Grok$/));
     expect(calls).toHaveLength(1);
     expect(calls[0]!.method).toBe("world.command");
     expect(calls[0]!.params).toMatchObject({
@@ -303,7 +314,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       value: "grok",
     });
     expect(view.element.querySelector('[role="status"]')?.textContent).toBe(
-      "Grok Build now reads release-notes.",
+      "Grok now reads release-notes.",
     );
     await act(async () => view.root.unmount());
   });

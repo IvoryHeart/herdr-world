@@ -908,6 +908,8 @@ function service(
         {
           harness: "claude",
           readiness: null,
+          // Derived once on the service (collegeState); views read it.
+          state: target.connection_id === "box" ? "logged-out" : "ready",
           skills: [{ name: `review-${target.connection_id}`, source: "user" }],
           servers: [
             {
@@ -3058,8 +3060,9 @@ test("pull requests: World publishes each room's pull request and changed files 
 });
 
 // Colleges (agent-university D5): the service reads each host's skills and
-// MCP servers on that host's own connection and publishes them once; the
-// University, the diploma and `herdr-world colleges` all read the same.
+// MCP servers on that host's own connection and publishes them once, with
+// each college's state; the University, the diploma and `herdr-world
+// colleges` all read the same.
 test("colleges: World publishes each host's skills and MCP servers once; every browser and the CLI read the same", async () => {
   const world = service({ ...twoMachines, colleges: true });
   const replicas = [browser(world.reply), browser(world.reply)];
@@ -3069,6 +3072,7 @@ test("colleges: World publishes each host's skills and MCP servers once; every b
         (replica.get().colleges ?? []).map((host) => [
           `${host.connection_id}#${host.generation}`,
           host.colleges.flatMap((college) => [
+            `${college.harness} ${college.state}`,
             ...college.skills.map(
               (skill) => `${college.harness} ${skill.name}`,
             ),
@@ -3093,7 +3097,11 @@ test("colleges: World publishes each host's skills and MCP servers once; every b
   const want = Object.fromEntries(
     ["tui", "box", "core"].map((id) => [
       `${id}#1`,
-      [`claude review-${id}`, "claude mcp docs enabled"],
+      [
+        `claude ${id === "box" ? "logged-out" : "ready"}`,
+        `claude review-${id}`,
+        "claude mcp docs enabled",
+      ],
     ]),
   );
   expect(shown()).toEqual([want, want]);
@@ -3114,7 +3122,7 @@ test("colleges: World publishes each host's skills and MCP servers once; every b
     ),
   ).toEqual({ tui: "review-tui", box: "review-box", core: "review-core" });
   expect(await world.cli(["colleges", "--connection", "box"])).toContain(
-    "claude: skills review-box; MCP servers docs (http, enabled)",
+    "claude (logged out): skills review-box; MCP servers docs (http, enabled)",
   );
   // A new generation inherits nothing: its host is read afresh.
   world.reconnect("tui", 2);

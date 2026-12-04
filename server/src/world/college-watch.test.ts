@@ -36,6 +36,7 @@ const college = (skill: string): College[] => [
   {
     harness: "claude",
     readiness: null,
+    state: "unknown",
     skills: [{ name: skill, source: "user" }],
     servers: [
       { name: "docs", transport: "http", scope: "user", state: "enabled" },

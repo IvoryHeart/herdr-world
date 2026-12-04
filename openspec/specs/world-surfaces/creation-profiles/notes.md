@@ -19,7 +19,7 @@
 - `web/src/world/runtimeStore.ts`, `web/src/store/sessions.ts` (World publication and per-connection navigation sources)
 - `web/src/world/agentProfiles.ts` (`openProfileEditor`; `takeProfileEditorInTown` while Town's University shows)
 - `web/src/world/AgentLauncherDialog.tsx`, `web/src/world/agentStarts.ts` (closes on a created outcome; Town arrival on a confirmed one)
-- `web/src/world/ProfileEditor.tsx` (a window, or `inPlace` as the University's diploma card; skills and servers from `worldCollegeHost` in `web/src/world/colleges.ts`)
+- `web/src/world/ProfileEditor.tsx` (a window, or `inPlace` as the University's diploma card; skills, servers and each harness's note from `worldCollegeHost` in `web/src/world/colleges.ts`: `profileHarnessNote` in `agentProfiles.ts` shows a college's published `state`, the same the University's floors show; `launcher.catalog` gives only kinds and readiness)
 - `web/src/features/appearance/AppearanceHost.tsx` (profile editor events and launcher handoff)
 - `server/src/rpc/world-launch.ts` (`world.launch`: the one agent launch route; runs the core launch or the Herdr launcher on the room's own connection and records history)
 - `server/src/rpc/launcher.ts`

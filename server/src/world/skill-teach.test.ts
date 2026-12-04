@@ -12,12 +12,14 @@ const colleges: College[] = [
   {
     harness: "claude",
     readiness: null,
+    state: "unknown",
     skills: [{ name: "alpha", source: "user" }],
     servers: [],
   },
   {
     harness: "codex",
     readiness: null,
+    state: "unknown",
     skills: [
       { name: "code-review", source: "shared" },
       { name: "alpha", source: "user" },
@@ -28,6 +30,7 @@ const colleges: College[] = [
   {
     harness: "pi",
     readiness: null,
+    state: "unknown",
     skills: [{ name: "code-review", source: "shared" }],
     servers: [],
   },

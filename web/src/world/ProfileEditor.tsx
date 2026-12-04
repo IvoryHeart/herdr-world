@@ -26,7 +26,7 @@ import {
   deleteProfile,
   harnessLabel,
   launcherCatalog,
-  readinessNote,
+  profileHarnessNote,
   saveProfile,
   useAgentProfiles,
   type LauncherCatalog,
@@ -604,7 +604,7 @@ export function ProfileEditor({
                 </p>
                 {(() => {
                   const option = (kind: string) => {
-                    const note = readinessNote(kind, catalog);
+                    const note = profileHarnessNote(kind, catalog, collegeHost);
                     return (
                       <label key={kind}>
                         <input
@@ -630,7 +630,9 @@ export function ProfileEditor({
                   // Harnesses this host lacks fold away, unless chosen.
                   const missing = (kind: string) =>
                     kind !== draft.harness &&
-                    Boolean(readinessNote(kind, catalog)?.blocked);
+                    Boolean(
+                      profileHarnessNote(kind, catalog, collegeHost)?.blocked,
+                    );
                   const absent = kinds.filter(missing);
                   return (
                     <div className="profile-radio" role="radiogroup">

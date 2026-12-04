@@ -1,4 +1,9 @@
-import type { CollegeHarness } from "../../../../shared/harnessColleges";
+import {
+  COLLEGE_HARNESSES,
+  type CollegeHarness,
+  collegeKind,
+} from "../../../../shared/harnessColleges";
+import { harnessColour } from "../../../../shared/harnessLabels";
 
 /** A colour `amount` of the way from `from` to `to` (both #rrggbb). */
 export function mix(from: string, to: string, amount: number) {
@@ -15,34 +20,24 @@ export function mix(from: string, to: string, amount: number) {
 }
 
 /**
- * Each college's colours: the spec-stage design's harness palette toned
- * toward Town's muted stone and wood (docs/design/style-guide.md), so a
- * college reads by its colour without outshouting the Town around it.
- * Presentation only: a harness's colour is no World fact.
+ * Each college's colours: its harness's one colour (shared/harnessLabels.ts,
+ * the same the Observatory and every other view use) toned toward Town's
+ * muted stone and wood (docs/design/style-guide.md), so a college reads by
+ * its colour without outshouting the Town around it.
  */
-const SPEC_COLLEGE: Record<
-  CollegeHarness,
-  readonly [string, string, string, string]
-> = {
-  claude: ["#c4673f", "#f1c7a2", "#7c3a22", "#ead6bb"],
-  codex: ["#2f8088", "#a6dbd4", "#1b4d54", "#d3e6e2"],
-  pi: ["#4c64c8", "#bcc8f6", "#2b3b88", "#d9def3"],
-  omp: ["#5e8f3c", "#cde3a6", "#365a20", "#dde9ca"],
-  kimi: ["#8a4f9e", "#e2c6ee", "#56285f", "#e8dcef"],
-  grok: ["#5b6f86", "#c9d5e3", "#34445a", "#dde3ea"],
-  muse: ["#b8506a", "#f2c2ce", "#702b3c", "#f0d9de"],
-  agy: ["#c2902f", "#f3dea6", "#7a5513", "#efe3c6"],
-};
 export const TOWN_COLLEGE_COLOURS = Object.fromEntries(
-  Object.entries(SPEC_COLLEGE).map(([harness, [main, light, dark, wall]]) => [
-    harness,
-    {
-      main: mix(main, "#8c8476", 0.35),
-      light: mix(light, "#e8dfcc", 0.4),
-      dark: mix(dark, "#3a332c", 0.3),
-      wall: mix(wall, "#d8cfbd", 0.55),
-    },
-  ]),
+  COLLEGE_HARNESSES.map((harness) => {
+    const base = harnessColour(collegeKind(harness));
+    return [
+      harness,
+      {
+        main: mix(base, "#8c8476", 0.35),
+        light: mix(base, "#e8dfcc", 0.6),
+        dark: mix(base, "#3a332c", 0.55),
+        wall: mix(base, "#d8cfbd", 0.8),
+      },
+    ];
+  }),
 ) as Record<
   CollegeHarness,
   { main: string; light: string; dark: string; wall: string }

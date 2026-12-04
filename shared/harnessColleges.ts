@@ -9,6 +9,7 @@
  * environment value, header, URL or a skill's contents.
  */
 
+import { HARNESS_LABELS } from "./harnessLabels";
 import {
   type HarnessReadiness,
   parseHarnessReadiness,
@@ -62,9 +63,8 @@ const NOT_BUILT = (reason: string): Attach => ({ state: "not-built", reason });
  * see openspec/specs/world-harness-integration/notes.md, "Per-launch skills
  * and MCP servers". A failed or impossible check makes a cell planned.
  */
-export const HARNESS_ATTACH: Record<CollegeHarness, HarnessAttach> = {
+const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
   claude: {
-    label: "Claude Code",
     skills: SUPPORTED(
       "Loaded at start through the agent definition; Claude can still find the other skills on this host.",
     ),
@@ -79,7 +79,6 @@ export const HARNESS_ATTACH: Record<CollegeHarness, HarnessAttach> = {
     install: "Install Claude Code from https://code.claude.com/docs.",
   },
   codex: {
-    label: "Codex",
     skills: SUPPORTED(
       "Only the named skills: every other skill is turned off for this launch (skills.config).",
     ),
@@ -94,7 +93,6 @@ export const HARNESS_ATTACH: Record<CollegeHarness, HarnessAttach> = {
     install: "Install Codex with `npm install -g @openai/codex`.",
   },
   kimi: {
-    label: "Kimi Code",
     skills: PLANNED(
       "--skills-dir replaces only the user and project folders; built-in and plugin skills still load.",
     ),
@@ -107,7 +105,6 @@ export const HARNESS_ATTACH: Record<CollegeHarness, HarnessAttach> = {
     install: "Install Kimi Code from its documentation.",
   },
   grok: {
-    label: "Grok Build",
     skills: PLANNED(
       "--plugin-dir only adds skills; disabled skills have no per-launch override.",
     ),
@@ -122,7 +119,6 @@ export const HARNESS_ATTACH: Record<CollegeHarness, HarnessAttach> = {
     install: "Install Grok Build from its documentation.",
   },
   pi: {
-    label: "Pi",
     skills: SUPPORTED(
       "Only the named skills: discovery is off and each skill is given by its folder (--no-skills --skill).",
     ),
@@ -135,7 +131,6 @@ export const HARNESS_ATTACH: Record<CollegeHarness, HarnessAttach> = {
     install: "Install Pi from https://pi.dev.",
   },
   omp: {
-    label: "oh-my-pi",
     skills: PLANNED(
       "omp documents --skills, but it was not installed where World's check ran, so it is unchecked.",
     ),
@@ -148,7 +143,6 @@ export const HARNESS_ATTACH: Record<CollegeHarness, HarnessAttach> = {
     install: "Install oh-my-pi from its documentation.",
   },
   muse: {
-    label: "Muse Code",
     skills: NOT_BUILT(
       "Muse has no skills option, and its --agents definitions have no skills field.",
     ),
@@ -162,7 +156,6 @@ export const HARNESS_ATTACH: Record<CollegeHarness, HarnessAttach> = {
     install: "Install Muse Code from its documentation.",
   },
   agy: {
-    label: "Antigravity",
     skills: NOT_BUILT("Antigravity runs skills only as /<name> in a session."),
     mcp: NOT_BUILT(
       "Antigravity reads servers only from its global or workspace mcp_config.json.",
@@ -173,6 +166,29 @@ export const HARNESS_ATTACH: Record<CollegeHarness, HarnessAttach> = {
     install: "Install the Antigravity CLI from its documentation.",
   },
 };
+
+/**
+ * Herdr's agent id for a college harness where it differs, so a college's
+ * name and colour come from shared/harnessLabels.ts like every other view's.
+ */
+const HERDR_KIND: Partial<Record<CollegeHarness, string>> = {
+  agy: "antigravity-cli",
+};
+export const collegeKind = (harness: CollegeHarness) =>
+  HERDR_KIND[harness] ?? harness;
+
+/** Each college's attachment, named as HARNESS_LABELS names its harness. */
+export const HARNESS_ATTACH = Object.fromEntries(
+  COLLEGE_HARNESSES.map((harness) => [
+    harness,
+    {
+      label:
+        HARNESS_LABELS[collegeKind(harness)] ??
+        harness.charAt(0).toUpperCase() + harness.slice(1),
+      ...ATTACH[harness],
+    },
+  ]),
+) as Record<CollegeHarness, HarnessAttach>;
 
 export function harnessAttach(harness: string): HarnessAttach | null {
   return (HARNESS_ATTACH as Record<string, HarnessAttach>)[harness] ?? null;
@@ -210,10 +226,32 @@ export type CollegeServer = {
   state: (typeof SERVER_STATES)[number];
 };
 
+/**
+ * How a college stands on its host (D4), derived once on the service from
+ * its harness's readiness and published with it: every view and the CLI
+ * read this, never the readiness fields themselves.
+ */
+const COLLEGE_STATES = [
+  "ready",
+  "logged-out",
+  "not-installed",
+  "unknown",
+] as const;
+export type CollegeState = (typeof COLLEGE_STATES)[number];
+
+export function collegeState(readiness: HarnessReadiness | null): CollegeState {
+  if (readiness?.installed === false) return "not-installed";
+  if (!readiness || readiness.probe.state !== "ok") return "unknown";
+  if (readiness.logged_in === false) return "logged-out";
+  return "ready";
+}
+
 /** One harness on one host. */
 export type College = {
   harness: CollegeHarness;
   readiness: HarnessReadiness | null;
+  /** collegeState(readiness), as the service published it. */
+  state: CollegeState;
   skills: CollegeSkill[];
   servers: CollegeServer[];
 };
@@ -326,9 +364,9 @@ export function hireWarning(
   const college = host?.colleges.find((c) => c.harness === profile.harness);
   if (!college) return null;
   const label = harnessAttach(profile.harness)?.label ?? profile.harness;
-  if (college.readiness?.installed === false)
+  if (college.state === "not-installed")
     return `${label} is not installed on this host.`;
-  if (college.readiness?.logged_in === false)
+  if (college.state === "logged-out")
     return `${label} is logged out on this host.`;
   if (host?.stale) return null;
   const servers = new Map(college.servers.map((s) => [s.name, s]));
@@ -404,6 +442,11 @@ export function parseWorldColleges(value: unknown): WorldHostColleges[] | null {
         readiness: readiness
           ? parseHarnessReadiness(harness as string, readiness)
           : null,
+        state: oneOf(
+          (row as { state?: unknown }).state,
+          COLLEGE_STATES,
+          "unknown",
+        ),
         ...sanitizeHostCollege(row),
       });
     }

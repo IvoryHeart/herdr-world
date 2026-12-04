@@ -69,10 +69,10 @@ accessory).
 ### Requirement: Harness colleges
 
 For each supported harness on each ready host, World SHALL derive a college:
-its readiness, the models or efforts and permission modes World maps for it,
-the skills and MCP servers it can read there, and what it can attach per
-launch. Colleges SHALL be published in the World object for every view and the
-CLI and SHALL NOT mix hosts.
+its readiness and state, the models or efforts and permission modes World maps
+for it, the skills and MCP servers it can read there, and what it can attach
+per launch. Colleges SHALL be published in the World object for every view and
+the CLI and SHALL NOT mix hosts.
 
 #### Scenario: Harness colleges acceptance rules
 
@@ -84,7 +84,11 @@ CLI and SHALL NOT mix hosts.
   arguments, environment values, headers, URLs and skill contents SHALL NOT. A
   skill in a folder several harnesses read SHALL appear in each of their
   colleges, marked shared. A host that cannot be read SHALL show its last
-  result as stale and offer no actions from it.
+  result as stale and offer no actions from it. A college's state (ready,
+  logged out, not installed or unknown) SHALL be derived once from its
+  readiness and published; every view and the CLI SHALL show that state, and
+  a college's name and colour SHALL be its harness's from World's one harness
+  table, never derived again in a view.
 
 #### Scenario: Secrets stay on the host
 

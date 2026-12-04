@@ -1,6 +1,7 @@
 import {
   COLLEGE_HARNESSES,
   type College,
+  collegeState,
   sanitizeHostCollege,
 } from "../../../shared/harnessColleges";
 import type { HarnessReadiness } from "../../../shared/harnessReadiness";
@@ -122,9 +123,11 @@ export async function readHostColleges(
   ]);
   return COLLEGE_HARNESSES.map((harness) => {
     const listed = sanitizeHostCollege(read[harness]);
+    const readiness = ready.find((row) => row.kind === harness) ?? null;
     return {
       harness,
-      readiness: ready.find((row) => row.kind === harness) ?? null,
+      readiness,
+      state: collegeState(readiness),
       ...listed,
     };
   });

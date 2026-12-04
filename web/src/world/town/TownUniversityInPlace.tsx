@@ -131,9 +131,9 @@ const collegeColour = (harness: string): CSSProperties | undefined => {
 };
 
 /**
- * How a college's floor stands on the University's host (D4): stale when
- * World has no fresh read of it, missing when not installed, locked when
- * logged out, else open.
+ * How a college's floor stands on the University's host (D4), from the
+ * college state World published: stale when World has no fresh read of it,
+ * missing when not installed, locked when logged out, else open.
  * @internal exported for tests.
  */
 export function townUniversityFloorState(
@@ -141,15 +141,10 @@ export function townUniversityFloorState(
   harness: CollegeHarness,
 ): TownUniversityFloorState {
   const college = host?.colleges.find((c) => c.harness === harness);
-  if (college?.readiness?.installed === false) return "missing";
-  if (
-    !host ||
-    host.stale ||
-    !college ||
-    college.readiness?.probe.state !== "ok"
-  )
+  if (college?.state === "not-installed") return "missing";
+  if (!host || host.stale || !college || college.state === "unknown")
     return "stale";
-  if (college.readiness.logged_in === false) return "locked";
+  if (college.state === "logged-out") return "locked";
   return "open";
 }
 

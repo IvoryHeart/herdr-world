@@ -3,6 +3,7 @@ import {
   COLLEGE_HARNESSES,
   type College,
   type CollegeHarness,
+  collegeState,
   type WorldHostColleges,
 } from "../../../../shared/harnessColleges";
 import type { WorldObject } from "../worldObject";
@@ -162,7 +163,13 @@ const readiness = (
 const college = (
   harness: CollegeHarness,
   ready: College["readiness"] = readiness(),
-): College => ({ harness, readiness: ready, skills: [], servers: [] });
+): College => ({
+  harness,
+  readiness: ready,
+  state: collegeState(ready),
+  skills: [],
+  servers: [],
+});
 const host = (
   id: string,
   colleges: College[],

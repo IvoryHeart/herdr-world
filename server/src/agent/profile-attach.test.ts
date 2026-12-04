@@ -242,6 +242,7 @@ describe("what the hall knows before a hire", () => {
       {
         harness: "claude" as const,
         readiness: null,
+        state: "unknown" as const,
         skills: [{ name: "alpha", source: "user" as const }],
         servers: [
           {

@@ -14,7 +14,7 @@ import {
   diplomaDegree,
   harnessLabel,
   type LauncherCatalog,
-  readinessNote,
+  profileHarnessNote,
 } from "./agentProfiles";
 import { ProfileSprite } from "./ProfileSprite";
 import { TOWN_COLLEGE_COLOURS } from "./town/townCollegeColours";
@@ -98,7 +98,7 @@ export function ProfileDiploma({
   const degree = diplomaDegree(draft);
   const crest =
     TOWN_COLLEGE_COLOURS[draft.harness as CollegeHarness]?.main ?? "#8a6420";
-  const ready = readinessNote(draft.harness, catalog);
+  const ready = profileHarnessNote(draft.harness, catalog, collegeHost ?? null);
   const permissionHelp = choices?.permissions.find(
     ([mode]) => mode === draft.permission,
   )?.[1];
@@ -134,7 +134,9 @@ export function ProfileDiploma({
             {kinds.map((kind) => (
               <option key={kind} value={kind}>
                 {harnessLabel(kind)}
-                {readinessNote(kind, catalog)?.blocked ? " (not ready)" : ""}
+                {profileHarnessNote(kind, catalog, collegeHost ?? null)?.blocked
+                  ? " (not ready)"
+                  : ""}
               </option>
             ))}
           </select>

@@ -129,8 +129,8 @@ export function TownUniversityHire({
   const warning = hireWarning(profile, host);
   const note = warning ? null : hireNote(profile, host);
   const loggedOut =
-    host?.colleges.find((c) => c.harness === profile.harness)?.readiness
-      ?.logged_in === false;
+    host?.colleges.find((c) => c.harness === profile.harness)?.state ===
+    "logged-out";
   const hire = async () => {
     if (!room || busy || warning) return;
     setBusy(true);
@@ -322,7 +322,7 @@ export function TownUniversityNewAgent({
       <ul className="town-university-list">
         {COLLEGE_HARNESSES.map((harness) => {
           const college = host?.colleges.find((c) => c.harness === harness);
-          const missing = college?.readiness?.installed === false;
+          const missing = college?.state === "not-installed";
           return (
             <li key={harness}>
               <button

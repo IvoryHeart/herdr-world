@@ -628,7 +628,7 @@ function human(command: string, reply: Reply): string {
   return JSON.stringify(result);
 }
 
-/** One line per college: its skills and MCP servers, as World published them. */
+/** One line per college: its state, skills and MCP servers, as World published them. */
 function collegesHuman(hosts: WorldHostColleges[]) {
   const lines = hosts.flatMap((host) => [
     `${host.connection_id}${host.stale ? ` (stale: ${host.stale.message})` : ""}`,
@@ -639,7 +639,7 @@ function collegesHuman(hosts: WorldHostColleges[]) {
           (server) => `${server.name} (${server.transport}, ${server.state})`,
         )
         .join(", ");
-      return `  ${college.harness}: skills ${skills || "none"}; MCP servers ${servers || "none"}`;
+      return `  ${college.harness} (${college.state.replace(/-/g, " ")}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
     }),
   ]);
   return lines.join("\n") || "(none)";
