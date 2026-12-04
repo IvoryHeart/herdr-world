@@ -40,6 +40,7 @@ const codex = (
   state,
   source: "codex-session-log",
   reason: null,
+  needs_sign_in: false,
   observed_at: observed,
   windows: [
     { window_minutes: 300, used_percent: used[0], resets_at: now + 3_600_000 },
@@ -59,6 +60,7 @@ const claude = (connection: string): UsageLimit => ({
   state: "unsupported",
   source: null,
   reason: "Synthetic reason",
+  needs_sign_in: false,
   observed_at: null,
   windows: [],
   reached: null,
@@ -533,13 +535,19 @@ test("the town-scale scene's limits show every FUEL state", () => {
   ).toEqual([["Codex", "no-reading"]]);
 });
 
-const SIGN_IN =
-  "Needs a sign-in: Codex's sign-in on this host was refused; sign in again, or start Codex once to renew it.";
+/** The service's reason; "Needs a sign-in" comes from `needs_sign_in`. */
+const SIGN_IN_REASON =
+  "Codex's sign-in on this host was refused; sign in again, or start Codex once to renew it.";
+const SIGN_IN = `Needs a sign-in: ${SIGN_IN_REASON}`;
 const html = (text: string) => text.replace(/'/g, "&#x27;");
 
 test("a login that must sign in again reads needs sign-in, never a level", () => {
   // No numbers at all: a muted note, never an empty or full gauge.
-  const signedOut = { ...missing("alpha"), reason: SIGN_IN };
+  const signedOut = {
+    ...missing("alpha"),
+    reason: SIGN_IN_REASON,
+    needs_sign_in: true,
+  };
   const notes = townFuelNotes([signedOut], []);
   expect(notes).toEqual([
     { harness: "codex", name: "Codex", kind: "sign-in", reason: SIGN_IN },
@@ -562,7 +570,11 @@ test("a login that must sign in again reads needs sign-in, never a level", () =>
   expect(summary).not.toContain("No reading yet");
 
   // Older numbers turn stale and say why, beside the old levels.
-  const old = { ...codex("alpha", [10, 20], "stale"), reason: SIGN_IN };
+  const old = {
+    ...codex("alpha", [10, 20], "stale"),
+    reason: SIGN_IN_REASON,
+    needs_sign_in: true,
+  };
   const gauge = townFuelGauge(old, now)!;
   expect(gauge.signIn).toBe(SIGN_IN);
   const stale = renderToStaticMarkup(
@@ -573,12 +585,18 @@ test("a login that must sign in again reads needs sign-in, never a level", () =>
   expect(boardFuelText(gauge, now)).toContain("stale, needs sign-in");
   // A current reading never carries the sign-in line.
   expect(
-    townFuelGauge({ ...old, state: "available", reason: null }, now)!.signIn,
+    townFuelGauge(
+      { ...old, state: "available", reason: null, needs_sign_in: false },
+      now,
+    )!.signIn,
   ).toBeNull();
   // A login World does not read is no sign-in: a stale reading stays stale.
   const KEYRING =
     "Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.";
-  expect(townFuelGauge({ ...old, reason: KEYRING }, now)!.signIn).toBeNull();
+  expect(
+    townFuelGauge({ ...old, reason: KEYRING, needs_sign_in: false }, now)!
+      .signIn,
+  ).toBeNull();
   // With no reading at all, it is not available, with that reason.
   expect(
     townFuelNotes(
@@ -587,6 +605,29 @@ test("a login that must sign in again reads needs sign-in, never a level", () =>
     ),
   ).toEqual([
     { harness: "codex", name: "Codex", kind: "unavailable", reason: KEYRING },
+  ]);
+});
+
+test("only the service's needs_sign_in flag makes a sign-in, never a reason's words", () => {
+  // A reason that reads like a sign-in, without the flag, is no sign-in.
+  const lookalike = { ...missing("alpha"), reason: SIGN_IN };
+  expect(townFuelNotes([lookalike], [])).toEqual([]);
+  expect(
+    townFuelGauge(
+      { ...codex("alpha", [10, 20], "stale"), reason: SIGN_IN },
+      now,
+    )!.signIn,
+  ).toBeNull();
+  // The flag without a reason still says it needs a sign-in.
+  expect(
+    townFuelNotes([{ ...missing("alpha"), needs_sign_in: true }], []),
+  ).toEqual([
+    {
+      harness: "codex",
+      name: "Codex",
+      kind: "sign-in",
+      reason: "Needs a sign-in.",
+    },
   ]);
 });
 
