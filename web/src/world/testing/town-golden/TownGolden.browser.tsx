@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { WebGLRenderer } from "pixi.js";
 import { TownCanvas, type TownRoomActions } from "../../town/TownCanvas";
 import { TownPostProvider } from "../../town/TownPostOffice";
+import { TownWorldObjectContext } from "../../town/townWorldObject";
 import { publishedWorldObject } from "../publishedNames";
 import { publishFixtureNeedsYou } from "../needsYouFixture";
 import {
@@ -127,9 +128,10 @@ async function prepare() {
   // Who needs you, as World publishes it for these rows (shared/needsYou.ts):
   // the scene's blocked agents and no open question.
   publishFixtureNeedsYou(connections, []);
+  // Named as World publishes the snapshot; Town derives no name itself.
+  const world = publishedWorldObject(connections, "host-0");
   const projection = projectWorldOffice(
-    // Named as World publishes the snapshot; Town derives no name itself.
-    publishedWorldObject(connections, "host-0"),
+    world,
     Date.now(),
     null,
     TOWN_PRESENTATION_BOUNDS,
@@ -143,18 +145,22 @@ async function prepare() {
     <div className="town-stage" style={{ position: "fixed", inset: 0 }}>
       {/* Fixed counts: the post office's sign reads them at a glance. */}
       <TownPostProvider source={GOLDEN_POST}>
-        <TownCanvas
-          projection={projection}
-          selectedKey={null}
-          completionSeenKeys={new Set()}
-          conversationTargets={[]}
-          onSelect={noAction}
-          onActivateAgent={noAction}
-          onActivateRoom={noAction}
-          roomActions={roomActions}
-          selectedRoomKey={null}
-          observability={EMPTY_OFFICE_OBSERVABILITY}
-        />
+        {/* The World object TownView passes down: the Observatory's lights
+            read World's published at-work count from it. */}
+        <TownWorldObjectContext.Provider value={world}>
+          <TownCanvas
+            projection={projection}
+            selectedKey={null}
+            completionSeenKeys={new Set()}
+            conversationTargets={[]}
+            onSelect={noAction}
+            onActivateAgent={noAction}
+            onActivateRoom={noAction}
+            roomActions={roomActions}
+            selectedRoomKey={null}
+            observability={EMPTY_OFFICE_OBSERVABILITY}
+          />
+        </TownWorldObjectContext.Provider>
       </TownPostProvider>
     </div>,
   );
