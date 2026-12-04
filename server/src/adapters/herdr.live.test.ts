@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HerdrClient } from "../bridge/herdr-client";
+import { HerdrClient } from "../terminal/herdr-client";
 import { resolveHerdrSocketPaths } from "../config/server-config";
 import { herdrAdapter } from "./herdr";
 import { AdapterSession } from "./session";

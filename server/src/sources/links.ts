@@ -2,7 +2,7 @@ import { LinkClaims } from "./link-claims";
 import { bindingPaneTerminals } from "../world/binding-pane-list";
 import { isAbsolute } from "node:path";
 import type { WorkItem, WorkLink } from "../../../shared/worldSources";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { agentCheckoutSessionFingerprint } from "../herdr/agent-checkout";
 import {
   agentSessionOf,
@@ -14,11 +14,14 @@ import { record, type RunProcess } from "./github";
 
 /**
  * Links work items to the agent panes working on them. An agent that reported
- * its pull request (herdr-world agent-checkout --pr) is linked to it directly.
- * Otherwise World reads the branch and GitHub remotes of the agent's checkout
- * (its reported path, else its pane or workspace directory) and links the
- * pull request whose head is that branch, and any ticket whose key the branch
- * names. Lookups are bounded, cached and qualified by connection.
+ * its pull request or GitHub issue (herdr-world agent-checkout --pr URL) is
+ * linked to it directly. Otherwise World reads the branch and GitHub remotes
+ * of the agent's checkout (its reported path, else its pane or workspace
+ * directory) and links the pull request whose head is that branch, any ticket
+ * whose key the branch names, and any listed GitHub issue whose number the
+ * branch names in a repository that is one of the checkout's GitHub remotes
+ * (`fix-123-thing` → #123); a bare number never links outside those remotes.
+ * Lookups are bounded, cached and qualified by connection.
  */
 
 export type TopologyConnection = {
@@ -46,6 +49,8 @@ const LOOKUP_TIMEOUT_MS = 6_000;
 const CHECKOUT_TTL_MS = 120_000;
 const MAX_PATH = 1_024;
 const TICKET_KEY = /\b([A-Z][A-Z0-9_]+-\d+)\b/gu;
+/** A number standing alone in a branch name: `fix-123-thing`, `issue/45`. */
+const ISSUE_NUMBER = /(?<![A-Za-z0-9])(\d{1,7})(?![A-Za-z0-9])/gu;
 
 type Candidate = {
   connectionId: string;
@@ -237,7 +242,15 @@ export async function linkWorkItems(
         ),
     );
   const pullRequests = items.filter((item) => item.kind === "pull_request");
-  const byUrl = new Map(pullRequests.map((item) => [item.url, item]));
+  const issues = items.filter(
+    (item) => item.kind === "issue" && item.source === "github",
+  );
+  const byUrl = new Map(
+    [...pullRequests, ...issues].map((item) => [
+      normalizedPrUrl(item.url),
+      item,
+    ]),
+  );
   const tickets = new Map(
     items
       .filter((item) => item.kind === "ticket")
@@ -302,20 +315,22 @@ export async function linkWorkItems(
         )
       : undefined;
     const checkout = observation?.checkout;
-    const reportedClaim = candidate.reportedPr
-      ? {
-          value: normalizedPrUrl(candidate.reportedPr),
-          source: "herdr.metadata",
-          ...(candidate.sessionFingerprint
-            ? { author: candidate.sessionFingerprint }
-            : {}),
-          observed_at: evidence?.observedAt ?? 0,
-          basis: "reported" as const,
-          ...(candidate.sourceRevision !== undefined
-            ? { source_revision: candidate.sourceRevision }
-            : {}),
-        }
-      : null;
+    // The claim is about the agent's pull request; a reported issue is not one.
+    const reportedClaim =
+      candidate.reportedPr && reported?.kind !== "issue"
+        ? {
+            value: normalizedPrUrl(candidate.reportedPr),
+            source: "herdr.metadata",
+            ...(candidate.sessionFingerprint
+              ? { author: candidate.sessionFingerprint }
+              : {}),
+            observed_at: evidence?.observedAt ?? 0,
+            basis: "reported" as const,
+            ...(candidate.sourceRevision !== undefined
+              ? { source_revision: candidate.sourceRevision }
+              : {}),
+          }
+        : null;
     const subject = {
       connectionId: candidate.connectionId,
       generation: candidate.generation,
@@ -359,11 +374,21 @@ export async function linkWorkItems(
             ? null
             : undefined,
       );
-    if (matches[0] && !reported) add(candidate, matches[0], "branch");
+    // A reported pull request replaces the branch's; a reported issue does not.
+    if (matches[0] && reported?.kind !== "pull_request")
+      add(candidate, matches[0], "branch");
     for (const [, key] of checkout.branch.toUpperCase().matchAll(TICKET_KEY)) {
       const ticket = tickets.get(key!);
       if (ticket) add(candidate, ticket, "branch");
     }
+    for (const [, number] of checkout.branch.matchAll(ISSUE_NUMBER))
+      for (const issue of issues)
+        if (
+          issue.number === Number(number) &&
+          issue.repo !== undefined &&
+          checkout.repos.includes(issue.repo)
+        )
+          add(candidate, issue, "branch");
   }
   return links;
 }

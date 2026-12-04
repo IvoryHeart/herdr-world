@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -662,11 +662,23 @@ test("deleted source owners are optional while deleted current specs still requi
       "openspec/specs/example/notes.md",
     );
     git("commit", "-qm", "Delete current spec");
-    expect(checkPrBodyText(body, root)).toContainEqual(
-      expect.stringContaining(
-        "Put contract edits in openspec/changes/<slug>/specs/",
-      ),
+    const errors = spyOn(process.stderr, "write").mockImplementation(
+      () => true,
     );
+    try {
+      expect(checkPrBodyText(body, root)).toContainEqual(
+        expect.stringContaining(
+          "Put contract edits in openspec/changes/<slug>/specs/",
+        ),
+      );
+      expect(
+        errors.mock.calls.map(([message]) => String(message)).join(""),
+      ).toContain(
+        "fatal: path 'openspec/specs/example/spec.md' does not exist",
+      );
+    } finally {
+      errors.mockRestore();
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

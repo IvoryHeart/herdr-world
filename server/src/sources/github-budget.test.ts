@@ -135,9 +135,12 @@ test("400 merged PRs fit the measured schedule after both action-detail batches"
   expect(
     fx.calls.slice(7).every(({ query }) => query.includes("merged: search(")),
   ).toBe(true);
+  // The merged count is asked once; the assigned issues ask for their own.
   expect(
-    fx.calls.filter(({ query }) => query.includes("issueCount")),
-  ).toHaveLength(1);
+    fx.calls
+      .filter(({ query }) => query.includes("issueCount"))
+      .map(({ query }) => query.match(/(merged|issues): search/u)?.[1]),
+  ).toEqual(["issues", "merged"]);
   expect(
     Math.max(...fx.calls.map(({ timeout }) => timeout)),
   ).toBeLessThanOrEqual(20_000);

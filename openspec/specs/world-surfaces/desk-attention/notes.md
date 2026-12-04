@@ -30,7 +30,7 @@
 
 - `web/src/features/FeatureHosts.test.ts` (view discovery, navigation order and exact callback forwarding)
 - `web/src/world/DeskView.test.ts`
-- `web/src/world/DeskView.browser.test.ts`
+- `web/src/world/DeskView.quick.browser.test.ts`
 - `server/src/world/desk-watches.test.ts`
 - `server/src/rpc/desk.test.ts` (direct feature admission with separate ports)
 - `server/src/world/testing/review-stop-fixture.ts`, `server/src/world/persistent-terminal-marks.test.ts` (shared review/reopen consumers)

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { realpath, rename } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { serverLogger } from "../utils/logger";
 import {
   missingWorktreeCommand,

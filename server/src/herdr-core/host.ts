@@ -1,5 +1,5 @@
-import { sshReadCommandArgv } from "../bridge/ssh-command";
-import { powershellCommand } from "../bridge/ssh-windows";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
+import { powershellCommand } from "../terminal/ssh-windows";
 import {
   harnessReadiness,
   harnessSpec,

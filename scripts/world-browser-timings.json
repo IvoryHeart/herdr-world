@@ -2,19 +2,19 @@
   "sourceRun": "https://github.com/IvoryHeart/herdr-world/actions/runs/46059013951",
   "units": "seconds per JUnit case; setup outside cases is excluded",
   "cases": {
-    "web/src/world/AnswerDeliveries.browser.test.ts": {
+    "web/src/world/AnswerDeliveries.quick.browser.test.ts": {
       "Reception answer controls preserve uncertainty, exact duplicate decisions and five viewport layouts": 3.228511
     },
-    "web/src/world/ApartmentsAvatars.browser.test.ts": {
+    "web/src/world/ApartmentsAvatars.quick.browser.test.ts": {
       "every Apartments resident shows an avatar, kept or nearest, on a phone and a desktop": 2.156933
     },
-    "web/src/world/BoardView.capture-recovery.test.ts": {
+    "web/src/world/BoardView.capture-recovery.quick.browser.test.ts": {
       "capture readiness (recovery): controlled assets, resize/view fences and negative controls": 21.209829
     },
-    "web/src/world/BoardView.capture-views.test.ts": {
+    "web/src/world/BoardView.capture-views.quick.browser.test.ts": {
       "capture readiness (views): controlled assets, resize/view fences and negative controls": 21.209829
     },
-    "web/src/world/BoardView.test.ts": {
+    "web/src/world/BoardView.quick.browser.test.ts": {
       "Board renders, settles, folds, tidies and zooms at 1280x1440px controls": 1.604537,
       "Board renders, settles, folds, tidies and zooms at 1440x2560px controls": 1.63332,
       "Board renders, settles, folds, tidies and zooms at 1440x900px": 11.52497,
@@ -29,33 +29,33 @@
       "Board renders, settles, folds, tidies and zooms at 800x900px with the bin's dock": 1.48311,
       "capture readiness (assets): controlled assets, resize/view fences and negative controls": 21.209829
     },
-    "web/src/world/ComposerTypingStyle.browser.test.ts": {
+    "web/src/world/ComposerTypingStyle.quick.browser.test.ts": {
       "typing in a World-sized chat composer restyles only the composer": 2.528776
     },
-    "web/src/world/ConcurrentContexts.test.ts": {
+    "web/src/world/ConcurrentContexts.quick.browser.test.ts": {
       "two mounted runtimes retain terminals and Files across focus and host retirement at 1440 pixels": 17.073039,
       "two mounted runtimes retain terminals and Files across focus and host retirement at 390 pixels": 15.336922
     },
-    "web/src/world/CoreControl.browser.test.ts": {
+    "web/src/world/CoreControl.quick.browser.test.ts": {
       "core control: a found core agent's terminal opens in the current view": 23.459988,
       "core control: one click starts a core terminal and opens its window at 1440px": 9.346498,
       "core control: one click starts a core terminal and opens its window at 390px": 8.722656,
       "core control: the launcher starts in core and the bin names what ends (bin)": 2.197357,
       "core control: the launcher starts in core and the bin names what ends (launcher)": 2.966206
     },
-    "web/src/world/CoreTerminalWatch.browser.test.ts": {
+    "web/src/world/CoreTerminalWatch.quick.browser.test.ts": {
       "a core Terminal tab holds its fitted size while open, draws an app's grid readably, and takes the first key": 5.568817
     },
-    "web/src/world/CoreViewOnly.browser.test.ts": {
+    "web/src/world/CoreViewOnly.quick.browser.test.ts": {
       "core agents: answers are available while terminal controls remain disabled": 1.629111
     },
-    "web/src/world/DeskView.browser.test.ts": {
+    "web/src/world/DeskView.quick.browser.test.ts": {
       "Desk keys act on the agent that has focus": 13.989945
     },
-    "web/src/world/FeatureHosts.browser.test.ts": {
+    "web/src/world/FeatureHosts.quick.browser.test.ts": {
       "the dialogs feature slot opens Apartments and the Memory Library": 1.178553
     },
-    "web/src/world/HostsFilter.actions.test.ts": {
+    "web/src/world/HostsFilter.actions.quick.browser.test.ts": {
       "rendering and focus: qualified Actions and watch feedback {\"width\":1440,\"operation\":\"actions\",\"view\":\"board\"}": 1.826085,
       "rendering and focus: qualified Actions and watch feedback {\"width\":1440,\"operation\":\"actions\",\"view\":\"town\"}": 2.646538,
       "rendering and focus: qualified Actions and watch feedback {\"width\":1440,\"operation\":\"cold-host\",\"view\":\"board\"}": 1.602826,
@@ -75,7 +75,7 @@
       "rendering and focus: qualified Actions and watch feedback {\"width\":390,\"operation\":\"watches\",\"view\":\"board\"}": 1.78527,
       "rendering and focus: qualified Actions and watch feedback {\"width\":390,\"operation\":\"watches\",\"view\":\"town\"}": 2.455139
     },
-    "web/src/world/HostsFilter.arrangement.test.ts": {
+    "web/src/world/HostsFilter.arrangement.quick.browser.test.ts": {
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"arrangement-focus\",\"view\":\"board\"}": 2.005582,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"arrangement-retirement\",\"view\":\"board\"}": 2.119715,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"close-all\",\"view\":\"board\"}": 1.995695,
@@ -90,14 +90,14 @@
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"open-all\",\"view\":\"board\"}": 1.917142,
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"open-all\",\"view\":\"town\"}": 2.543138
     },
-    "web/src/world/HostsFilter.cold.test.ts": {
+    "web/src/world/HostsFilter.cold.quick.browser.test.ts": {
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"cold-master\",\"view\":\"board\"}": 2.338798,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"cold-master\",\"view\":\"town\"}": 3.145455,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"cold-master-connect\",\"view\":\"town\"}": 2.740405,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"worktree-resource-cold\",\"view\":\"board\"}": 2.341908,
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"worktree-resource-cold\",\"view\":\"board\"}": 2.232328
     },
-    "web/src/world/HostsFilter.creation.test.ts": {
+    "web/src/world/HostsFilter.creation.quick.browser.test.ts": {
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"global-creation\",\"view\":\"board\"}": 1.448182,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"global-creation\",\"view\":\"town\"}": 2.157646,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"global-creation-retirement\",\"view\":\"board\"}": 1.380074,
@@ -109,11 +109,11 @@
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"global-creation-retirement\",\"view\":\"town\"}": 1.93939,
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"global-creation-retry\",\"view\":\"board\"}": 1.544575
     },
-    "web/src/world/HostsFilter.inspector-timeout.test.ts": {
+    "web/src/world/HostsFilter.inspector-timeout.quick.browser.test.ts": {
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"pending-inspector-timeout\",\"view\":\"spaces\"}": 2.270407,
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"pending-inspector-timeout\",\"view\":\"spaces\"}": 1.55232
     },
-    "web/src/world/HostsFilter.navigation.test.ts": {
+    "web/src/world/HostsFilter.navigation.quick.browser.test.ts": {
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"bare-navigator\",\"view\":\"town\"}": 3.802511,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"focus-tab\",\"view\":\"board\"}": 3.034458,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"focus-tab\",\"view\":\"town\"}": 4.856947,
@@ -133,7 +133,7 @@
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"spaces-navigator\",\"view\":\"spaces\"}": 3.455181,
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"spaces-notifications\",\"view\":\"spaces\"}": 2.860817
     },
-    "web/src/world/HostsFilter.pending.test.ts": {
+    "web/src/world/HostsFilter.pending.quick.browser.test.ts": {
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"pending-inspector-delayed\",\"view\":\"spaces\"}": 2.060372,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"pending-inspector-scope\",\"view\":\"spaces\"}": 1.965066,
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"pending-inspector-unmount\",\"view\":\"spaces\"}": 1.854094,
@@ -141,7 +141,7 @@
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"pending-inspector-scope\",\"view\":\"spaces\"}": 1.950715,
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"pending-inspector-unmount\",\"view\":\"spaces\"}": 1.855447
     },
-    "web/src/world/HostsFilter.resources.test.ts": {
+    "web/src/world/HostsFilter.resources.quick.browser.test.ts": {
       "rendering, focus and browser file input: qualified resource targets {\"width\":1440,\"operation\":\"context-menu-pull-failure\",\"view\":\"board\"}": 1.414916,
       "rendering, focus and browser file input: qualified resource targets {\"width\":1440,\"operation\":\"file-delete-retirement\",\"view\":\"board\"}": 2.317132,
       "rendering, focus and browser file input: qualified resource targets {\"width\":1440,\"operation\":\"file-download-error\",\"view\":\"board\"}": 1.892872,
@@ -163,7 +163,7 @@
       "rendering, focus and browser file input: qualified resource targets {\"width\":390,\"operation\":\"worktree-files\",\"view\":\"board\"}": 1.653196,
       "rendering, focus and browser file input: qualified resource targets {\"width\":390,\"operation\":\"worktree-resource-rejection\",\"view\":\"board\"}": 2.395291
     },
-    "web/src/world/HostsFilter.test.ts": {
+    "web/src/world/HostsFilter.quick.browser.test.ts": {
       "geometry, rendering, focus and terminal lifecycle: Hosts scope {\"width\":1280,\"height\":1440,\"operation\":\"desk-reveal\",\"view\":\"desk\"}": 3.044124,
       "geometry, rendering, focus and terminal lifecycle: Hosts scope {\"width\":1440,\"height\":2560,\"operation\":\"desk-reveal\",\"view\":\"desk\"}": 3.177494,
       "geometry, rendering, focus and terminal lifecycle: Hosts scope {\"width\":1440,\"operation\":\"empty-filter\",\"view\":\"board\"}": 1.943024,
@@ -195,26 +195,26 @@
       "geometry, rendering, focus and terminal lifecycle: Hosts scope {\"width\":390,\"operation\":\"town-idle-draws\",\"view\":\"town\"}": 8.771843,
       "geometry, rendering, focus and terminal lifecycle: Hosts scope {\"width\":640,\"height\":350,\"operation\":\"phone-hosts-menu\",\"view\":\"town\"}": 3.076231
     },
-    "web/src/world/HostsFilter.timeouts.test.ts": {
+    "web/src/world/HostsFilter.timeouts.quick.browser.test.ts": {
       "the shell preserves qualified operational targets: {\"width\":1440,\"operation\":\"worktree-resource-timeout\",\"view\":\"board\"}": 2.271334,
       "the shell preserves qualified operational targets: {\"width\":390,\"operation\":\"worktree-resource-timeout\",\"view\":\"board\"}": 2.196862
     },
-    "web/src/world/NeedsYouCard.browser.test.ts": {
+    "web/src/world/NeedsYouCard.quick.browser.test.ts": {
       "Chat and Needs you show Claude's questions and trust choices (1280px)": 1.360461,
       "Chat and Needs you show Claude's questions and trust choices (390px)": 1.042142,
       "Needs you expands, opens its asker, badges the phone counter and the tab": 1.805388
     },
-    "web/src/world/ProductionContexts.animated.test.ts": {
+    "web/src/world/ProductionContexts.animated.quick.browser.test.ts": {
       "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"animated\",\"width\":1440}": 26.5,
       "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"animated\",\"width\":390}": 15.6
     },
-    "web/src/world/ProductionContexts.board.test.ts": {
+    "web/src/world/ProductionContexts.board.quick.browser.test.ts": {
       "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"\",\"width\":1440}": 15.5,
       "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"\",\"width\":390}": 12.4,
       "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"maximum-scale\",\"width\":1440}": 7.9,
       "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"maximum-scale\",\"width\":390}": 4.9
     },
-    "web/src/world/ProductionContexts.test.ts": {
+    "web/src/world/ProductionContexts.quick.browser.test.ts": {
       "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"fallback\",\"width\":1440}": 2.3,
       "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"fallback\",\"width\":390}": 2.2,
       "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"popup\",\"width\":1440}": 5.1,
@@ -222,13 +222,13 @@
       "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"typing\",\"width\":1440}": 2.7,
       "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"typing\",\"width\":390}": 2.7
     },
-    "web/src/world/ProductionContexts.town.test.ts": {
+    "web/src/world/ProductionContexts.town.quick.browser.test.ts": {
       "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"\",\"width\":1440}": 22.6,
       "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"\",\"width\":390}": 20.7,
       "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"maximum-scale\",\"width\":1440}": 5.5,
       "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"maximum-scale\",\"width\":390}": 5.6
     },
-    "web/src/world/SharedViewCreation.test.ts": {
+    "web/src/world/SharedViewCreation.quick.browser.test.ts": {
       "rendering, focus and terminal lifecycle: shared creation across views at 1440px (chat)": 11.6,
       "rendering, focus and terminal lifecycle: shared creation across views at 1440px (creation)": 41.929634,
       "rendering, focus and terminal lifecycle: shared creation across views at 1440px (retention)": 6.7,
@@ -236,55 +236,55 @@
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (creation)": 25.938376,
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (retention)": 7.6
     },
-    "web/src/world/ShipyardLighthouse.browser.test.ts": {
+    "web/src/world/ShipyardLighthouse.quick.browser.test.ts": {
       "every Shipyard lighthouse lamp shows above ships at every zoom, on a phone and a desktop (#1148)": 22.92571
     },
-    "web/src/world/TownOwnerTopology.machine1.browser.test.ts": {
+    "web/src/world/TownOwnerTopology.machine1.quick.browser.test.ts": {
       "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start": 31
     },
-    "web/src/world/TownOwnerTopology.machine2.browser.test.ts": {
+    "web/src/world/TownOwnerTopology.machine2.quick.browser.test.ts": {
       "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start": 31
     },
-    "web/src/world/TownOwnerTopology.runtime1.browser.test.ts": {
+    "web/src/world/TownOwnerTopology.runtime1.quick.browser.test.ts": {
       "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start": 31
     },
-    "web/src/world/TownOwnerTopology.runtime2.browser.test.ts": {
+    "web/src/world/TownOwnerTopology.runtime2.quick.browser.test.ts": {
       "Town on its owner's topology (runtime, rooms 2/2): every room's controls, one TUI, square buildings, a core start": 31
     },
-    "web/src/world/WorldNavigatorWorktree.test.ts": {
+    "web/src/world/WorldNavigatorWorktree.quick.browser.test.ts": {
       "World navigator offers worktree actions on repository workspaces on desktop and phone, inert on a stale host": 4.986124
     },
-    "web/src/world/WorldTerminalHandoff.admission.test.ts": {
+    "web/src/world/WorldTerminalHandoff.admission.quick.browser.test.ts": {
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (admission)": 27.725456
     },
-    "web/src/world/WorldTerminalHandoff.authority.test.ts": {
+    "web/src/world/WorldTerminalHandoff.authority.quick.browser.test.ts": {
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (authority)": 27.725456
     },
-    "web/src/world/WorldTerminalHandoff.resources.test.ts": {
+    "web/src/world/WorldTerminalHandoff.resources.quick.browser.test.ts": {
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resources)": 27.725456
     },
-    "web/src/world/WorldTerminalHandoff.resume.test.ts": {
+    "web/src/world/WorldTerminalHandoff.resume.quick.browser.test.ts": {
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resume)": 27.725456
     },
-    "web/src/world/WorldTerminalHandoff.shared-inspector.test.ts": {
+    "web/src/world/WorldTerminalHandoff.shared-inspector.quick.browser.test.ts": {
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shared-inspector)": 27.725456
     },
-    "web/src/world/WorldTerminalHandoff.shell.test.ts": {
+    "web/src/world/WorldTerminalHandoff.shell.quick.browser.test.ts": {
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shell)": 27.725456
     },
-    "web/src/world/WorldTerminalHandoff.windows.test.ts": {
+    "web/src/world/WorldTerminalHandoff.windows.quick.browser.test.ts": {
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (windows)": 27.725456
     },
-    "web/src/world/WorldViewErrorBoundary.test.ts": {
+    "web/src/world/WorldViewErrorBoundary.quick.browser.test.ts": {
       "a visual presenter failure stays inside its view boundary": 0.544153
     },
-    "web/src/world/code/CodeView.browser.test.ts": {
+    "web/src/world/code/CodeView.quick.browser.test.ts": {
       "Code view: gate, full-bleed frame, folding rail and SSH host IDE": 2.567957
     },
-    "web/src/world/code/KeptCodeView.browser.test.ts": {
+    "web/src/world/code/KeptCodeView.quick.browser.test.ts": {
       "Code view keeps VS Code loaded behind Town and Spaces (#1262)": 2.107121
     },
-    "web/src/world/groups/GroupsWindow.test.ts": {
+    "web/src/world/groups/GroupsWindow.quick.browser.test.ts": {
       "Groups panel uses current membership and refuses stale role confirmation at 1280x1440px": 2.230276,
       "Groups panel uses current membership and refuses stale role confirmation at 1440x2560px": 3.028237,
       "Groups panel uses current membership and refuses stale role confirmation at 1512x982px": 3.016091,
@@ -294,36 +294,36 @@
       "Groups panel uses current membership and refuses stale role confirmation at 390x844px": 2.153952,
       "Groups panel uses current membership and refuses stale role confirmation at 430x900px": 2.55692
     },
-    "web/src/world/memory/MemoryLibrary.browser.test.ts": {
+    "web/src/world/memory/MemoryLibrary.quick.browser.test.ts": {
       "the Library browses, edits, conflicts, deletes, adds and searches on a laptop": 4.664785,
       "the Library browses, edits, conflicts, deletes, adds and searches on a phone": 4.605816
     },
-    "web/src/world/memory/MemoryLibraryLifecycle.browser.test.ts": {
+    "web/src/world/memory/MemoryLibraryLifecycle.quick.browser.test.ts": {
       "the Library keeps drafts, hosts and searches to their owner": 1.607957
     },
-    "web/src/world/town/TownCanvas.bus.test.ts": {
+    "web/src/world/town/TownCanvas.bus.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (bus, 0ms zoom frames)": 9.088732,
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (bus, 0ms zoom frames)": 7.175784
     },
-    "web/src/world/town/TownCanvas.desktop-activation.test.ts": {
+    "web/src/world/town/TownCanvas.desktop-activation.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-activation, 0ms zoom frames)": 8
     },
-    "web/src/world/town/TownCanvas.desktop-lighting.test.ts": {
+    "web/src/world/town/TownCanvas.desktop-lighting.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-lighting, 0ms zoom frames)": 12
     },
-    "web/src/world/town/TownCanvas.desktop-moves.test.ts": {
+    "web/src/world/town/TownCanvas.desktop-moves.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-moves, 0ms zoom frames)": 9.70362
     },
-    "web/src/world/town/TownCanvas.desktop-peeks.test.ts": {
+    "web/src/world/town/TownCanvas.desktop-peeks.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-peeks, 0ms zoom frames)": 9.70362
     },
-    "web/src/world/town/TownCanvas.desktop-reflow.test.ts": {
+    "web/src/world/town/TownCanvas.desktop-reflow.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-reflow, 0ms zoom frames)": 9.70362
     },
-    "web/src/world/town/TownCanvas.desktop-summary.test.ts": {
+    "web/src/world/town/TownCanvas.desktop-summary.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-summary, 0ms zoom frames)": 9.70362
     },
-    "web/src/world/town/TownCanvas.extended.test.ts": {
+    "web/src/world/town/TownCanvas.extended.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (extended-controls, 0ms zoom frames)": 21.548131,
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (extended-moves, 0ms zoom frames)": 26.702247,
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (extended-reflow, 0ms zoom frames)": 27.204991,
@@ -334,7 +334,7 @@
       "the Office town renders, queues blocked agents and zooms into rooms at 960px by 1080px (extended-moves, 0ms zoom frames)": 31.792079,
       "the Office town renders, queues blocked agents and zooms into rooms at 960px by 1080px (extended-reflow, 0ms zoom frames)": 21.447118
     },
-    "web/src/world/town/TownCanvas.fold.test.ts": {
+    "web/src/world/town/TownCanvas.fold.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (fold, 0ms zoom frames)": 9.519149,
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (fold, 0ms zoom frames)": 8.278105,
       "the Office town renders, queues blocked agents and zooms into rooms at 2560px by 1440px (fold, 0ms zoom frames)": 14.903798,
@@ -342,30 +342,30 @@
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (fold-protected, 0ms zoom frames)": 4.302816,
       "the Office town renders, queues blocked agents and zooms into rooms at 960px by 1080px (fold, 0ms zoom frames)": 6.957615
     },
-    "web/src/world/town/TownCanvas.in-place.test.ts": {
+    "web/src/world/town/TownCanvas.in-place.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (in-place, 0ms zoom frames)": 9,
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (in-place-reduced, 0ms zoom frames)": 6,
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (in-place, 0ms zoom frames)": 7.5
     },
-    "web/src/world/town/TownCanvas.max-activation.test.ts": {
+    "web/src/world/town/TownCanvas.max-activation.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-activation, 0ms zoom frames)": 15
     },
-    "web/src/world/town/TownCanvas.max-lighting.test.ts": {
+    "web/src/world/town/TownCanvas.max-lighting.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-lighting, 0ms zoom frames)": 12
     },
-    "web/src/world/town/TownCanvas.max-moves.test.ts": {
+    "web/src/world/town/TownCanvas.max-moves.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-moves, 0ms zoom frames)": 9.882815
     },
-    "web/src/world/town/TownCanvas.max-peeks.test.ts": {
+    "web/src/world/town/TownCanvas.max-peeks.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-peeks, 0ms zoom frames)": 9.882815
     },
-    "web/src/world/town/TownCanvas.max-reflow.test.ts": {
+    "web/src/world/town/TownCanvas.max-reflow.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-reflow, 0ms zoom frames)": 9.882815
     },
-    "web/src/world/town/TownCanvas.max-summary.test.ts": {
+    "web/src/world/town/TownCanvas.max-summary.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-summary, 0ms zoom frames)": 9.882815
     },
-    "web/src/world/town/TownCanvas.navigation.test.ts": {
+    "web/src/world/town/TownCanvas.navigation.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (core, 0ms zoom frames)": 5.43493,
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (navigation, 0ms zoom frames)": 10.251162,
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (places, 0ms zoom frames)": 5.463195,
@@ -377,35 +377,35 @@
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (protected, 0ms zoom frames)": 3.778793,
       "the Office town renders, queues blocked agents and zooms into rooms at 412px by 915px (core, 0ms zoom frames)": 5.001511
     },
-    "web/src/world/town/TownCanvas.phone-activation.test.ts": {
+    "web/src/world/town/TownCanvas.phone-activation.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-activation, 0ms zoom frames)": 11
     },
-    "web/src/world/town/TownCanvas.phone-lighting.test.ts": {
+    "web/src/world/town/TownCanvas.phone-lighting.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-lighting, 0ms zoom frames)": 10
     },
-    "web/src/world/town/TownCanvas.phone-moves.test.ts": {
+    "web/src/world/town/TownCanvas.phone-moves.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-moves, 0ms zoom frames)": 6.447501
     },
-    "web/src/world/town/TownCanvas.phone-peeks.test.ts": {
+    "web/src/world/town/TownCanvas.phone-peeks.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-peeks, 0ms zoom frames)": 6.447501
     },
-    "web/src/world/town/TownCanvas.phone-reflow.test.ts": {
+    "web/src/world/town/TownCanvas.phone-reflow.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-reflow, 0ms zoom frames)": 6.447501
     },
-    "web/src/world/town/TownCanvas.phone-summary.test.ts": {
+    "web/src/world/town/TownCanvas.phone-summary.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-summary, 0ms zoom frames)": 6.447501
     },
-    "web/src/world/town/TownCanvas.portrait.test.ts": {
+    "web/src/world/town/TownCanvas.portrait.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended, 300ms zoom frames)": 35.25135,
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-controls, 0ms zoom frames)": 37.914345,
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-moves, 0ms zoom frames)": 37.914345,
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-reflow, 0ms zoom frames)": 37.914345
     },
-    "web/src/world/town/TownCanvas.reception.test.ts": {
+    "web/src/world/town/TownCanvas.reception.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (reception, 0ms zoom frames)": 11.994675,
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (reception, 0ms zoom frames)": 6.958629
     },
-    "web/src/world/town/TownCanvas.test.ts": {
+    "web/src/world/town/TownCanvas.quick.browser.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (recovery, 0ms zoom frames)": 6.632093,
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (recovery, 0ms zoom frames)": 4.349935
     },
@@ -416,17 +416,18 @@
       "Town frame budget (zoom): display-rate pans, bounded zoom restyles and composer quiet": 20.44119,
       "Town frame budget (closeup): close-ups switch at desk level without restyles and stay within the frame cache": 47,
       "Town frame budget (closeup-2x): a phone's desk level shows close-ups within the frame cache": 23,
-      "Town frame budget (in-place): an open place fades, grows and dims Town without restyling it": 8
+      "Town frame budget (in-place): an open place fades, grows and dims Town without restyling it": 8,
+      "Town frame budget (observatory): the observatory opens on Limits and grows This week without restyling Town": 16
     },
-    "web/src/world/useSpacesTabWindowArrangement.browser.test.ts": {
+    "web/src/world/useSpacesTabWindowArrangement.quick.browser.test.ts": {
       "Spaces arrangement keeps terminal windows scoped and hands focus to the right owner": 3.098049
     },
-    "web/src/world/windows/WindowFrame.test.ts": {
+    "web/src/world/windows/WindowFrame.quick.browser.test.ts": {
       "shared window frame coordinates presentation with a coarse pointer": 4.169367,
       "shared window frame coordinates presentation with a fine pointer": 4.554942,
       "shared window frame coordinates presentation with a none pointer": 4.147521
     },
-    "web/src/world/windows/WorldPanel.test.ts": {
+    "web/src/world/windows/WorldPanel.quick.browser.test.ts": {
       "a view's panel opens a window, renders its content there and closes with Back": 1.719482
     }
   },
@@ -507,30 +508,30 @@
     "windows/WindowFrame": 12.87183,
     "windows/WorldPanel": 1.719482
   },
-  "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3\u20138 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates. Activation and nighttime lighting estimates use passing local two-CPU pressure file seconds plus 10%, rounded up; these are not hosted budget evidence. Queue-free cases (#1576): exclusive contexts now run first, alone, so ProductionContexts and SharedViewCreation chat/retention rows are PR #1573's hosted CI case seconds (https://github.com/IvoryHeart/herdr-world/actions/runs/46544957585) minus that case's measured admission wait (load phase beyond 0.4 s of page load). Other rows still include admission waits until refreshed from this PR's CI JUnit. The TownFrameBudget close-up cases (#1588) and in-place case (#1589) are passing local loaded-machine seconds plus 10%, rounded up; listing them gives each its own process within the per-file limit.",
+  "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3\u20138 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates. Activation and nighttime lighting estimates use passing local two-CPU pressure file seconds plus 10%, rounded up; these are not hosted budget evidence. Queue-free cases (#1576): exclusive contexts now run first, alone, so ProductionContexts and SharedViewCreation chat/retention rows are PR #1573's hosted CI case seconds (https://github.com/IvoryHeart/herdr-world/actions/runs/46544957585) minus that case's measured admission wait (load phase beyond 0.4 s of page load). Other rows still include admission waits until refreshed from this PR's CI JUnit. The TownFrameBudget close-up cases (#1588) and in-place case (#1589) and observatory case (#1652) are passing local loaded-machine seconds plus 10%, rounded up; listing them gives each its own process within the per-file limit.",
   "estimatedCases": {
-    "web/src/world/BoardView.capture-recovery.test.ts": [
+    "web/src/world/BoardView.capture-recovery.quick.browser.test.ts": [
       "capture readiness (recovery): controlled assets, resize/view fences and negative controls"
     ],
-    "web/src/world/BoardView.capture-views.test.ts": [
+    "web/src/world/BoardView.capture-views.quick.browser.test.ts": [
       "capture readiness (views): controlled assets, resize/view fences and negative controls"
     ],
-    "web/src/world/BoardView.test.ts": [
+    "web/src/world/BoardView.quick.browser.test.ts": [
       "capture readiness (assets): controlled assets, resize/view fences and negative controls"
     ],
-    "web/src/world/TownOwnerTopology.machine1.browser.test.ts": [
+    "web/src/world/TownOwnerTopology.machine1.quick.browser.test.ts": [
       "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start"
     ],
-    "web/src/world/TownOwnerTopology.machine2.browser.test.ts": [
+    "web/src/world/TownOwnerTopology.machine2.quick.browser.test.ts": [
       "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start"
     ],
-    "web/src/world/TownOwnerTopology.runtime1.browser.test.ts": [
+    "web/src/world/TownOwnerTopology.runtime1.quick.browser.test.ts": [
       "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start"
     ],
-    "web/src/world/TownOwnerTopology.runtime2.browser.test.ts": [
+    "web/src/world/TownOwnerTopology.runtime2.quick.browser.test.ts": [
       "Town on its owner's topology (runtime, rooms 2/2): every room's controls, one TUI, square buildings, a core start"
     ],
-    "web/src/world/SharedViewCreation.test.ts": [
+    "web/src/world/SharedViewCreation.quick.browser.test.ts": [
       "rendering, focus and terminal lifecycle: shared creation across views at 1440px (chat)",
       "rendering, focus and terminal lifecycle: shared creation across views at 1440px (creation)",
       "rendering, focus and terminal lifecycle: shared creation across views at 1440px (retention)",
@@ -538,46 +539,46 @@
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (creation)",
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (retention)"
     ],
-    "web/src/world/WorldTerminalHandoff.admission.test.ts": [
+    "web/src/world/WorldTerminalHandoff.admission.quick.browser.test.ts": [
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (admission)"
     ],
-    "web/src/world/WorldTerminalHandoff.authority.test.ts": [
+    "web/src/world/WorldTerminalHandoff.authority.quick.browser.test.ts": [
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (authority)"
     ],
-    "web/src/world/WorldTerminalHandoff.resources.test.ts": [
+    "web/src/world/WorldTerminalHandoff.resources.quick.browser.test.ts": [
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resources)"
     ],
-    "web/src/world/WorldTerminalHandoff.resume.test.ts": [
+    "web/src/world/WorldTerminalHandoff.resume.quick.browser.test.ts": [
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resume)"
     ],
-    "web/src/world/WorldTerminalHandoff.shared-inspector.test.ts": [
+    "web/src/world/WorldTerminalHandoff.shared-inspector.quick.browser.test.ts": [
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shared-inspector)"
     ],
-    "web/src/world/WorldTerminalHandoff.shell.test.ts": [
+    "web/src/world/WorldTerminalHandoff.shell.quick.browser.test.ts": [
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shell)"
     ],
-    "web/src/world/WorldTerminalHandoff.windows.test.ts": [
+    "web/src/world/WorldTerminalHandoff.windows.quick.browser.test.ts": [
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (windows)"
     ],
-    "web/src/world/town/TownCanvas.desktop-activation.test.ts": [
+    "web/src/world/town/TownCanvas.desktop-activation.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-activation, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.desktop-lighting.test.ts": [
+    "web/src/world/town/TownCanvas.desktop-lighting.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-lighting, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.desktop-moves.test.ts": [
+    "web/src/world/town/TownCanvas.desktop-moves.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-moves, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.desktop-peeks.test.ts": [
+    "web/src/world/town/TownCanvas.desktop-peeks.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-peeks, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.desktop-reflow.test.ts": [
+    "web/src/world/town/TownCanvas.desktop-reflow.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-reflow, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.desktop-summary.test.ts": [
+    "web/src/world/town/TownCanvas.desktop-summary.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-summary, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.extended.test.ts": [
+    "web/src/world/town/TownCanvas.extended.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (extended-controls, 0ms zoom frames)",
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (extended-moves, 0ms zoom frames)",
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (extended-reflow, 0ms zoom frames)",
@@ -588,43 +589,43 @@
       "the Office town renders, queues blocked agents and zooms into rooms at 960px by 1080px (extended-moves, 0ms zoom frames)",
       "the Office town renders, queues blocked agents and zooms into rooms at 960px by 1080px (extended-reflow, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.max-activation.test.ts": [
+    "web/src/world/town/TownCanvas.max-activation.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-activation, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.max-lighting.test.ts": [
+    "web/src/world/town/TownCanvas.max-lighting.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-lighting, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.max-moves.test.ts": [
+    "web/src/world/town/TownCanvas.max-moves.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-moves, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.max-peeks.test.ts": [
+    "web/src/world/town/TownCanvas.max-peeks.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-peeks, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.max-reflow.test.ts": [
+    "web/src/world/town/TownCanvas.max-reflow.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-reflow, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.max-summary.test.ts": [
+    "web/src/world/town/TownCanvas.max-summary.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-summary, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.phone-activation.test.ts": [
+    "web/src/world/town/TownCanvas.phone-activation.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-activation, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.phone-lighting.test.ts": [
+    "web/src/world/town/TownCanvas.phone-lighting.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-lighting, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.phone-moves.test.ts": [
+    "web/src/world/town/TownCanvas.phone-moves.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-moves, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.phone-peeks.test.ts": [
+    "web/src/world/town/TownCanvas.phone-peeks.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-peeks, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.phone-reflow.test.ts": [
+    "web/src/world/town/TownCanvas.phone-reflow.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-reflow, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.phone-summary.test.ts": [
+    "web/src/world/town/TownCanvas.phone-summary.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-summary, 0ms zoom frames)"
     ],
-    "web/src/world/town/TownCanvas.portrait.test.ts": [
+    "web/src/world/town/TownCanvas.portrait.quick.browser.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-controls, 0ms zoom frames)",
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-moves, 0ms zoom frames)",
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-reflow, 0ms zoom frames)"

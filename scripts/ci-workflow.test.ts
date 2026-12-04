@@ -690,13 +690,18 @@ test("browser lifecycle comparisons are opt-in and retain both revisions' eviden
     const path = suitePath({ suite });
     expect(path).toBe(suite === "TownCanvas" ? "town/TownCanvas" : suite);
     expect(
-      existsSync(new URL(`../web/src/world/${path}.test.ts`, import.meta.url)),
+      existsSync(
+        new URL(
+          `../web/src/world/${path.replace(/(?:\.browser)?$/, ".quick.browser")}.test.ts`,
+          import.meta.url,
+        ),
+      ),
     ).toBe(true);
   }
   expect(comparison.run).toContain(
     'export HERDR_WORLD_TEST_PHASES="$HERDR_BROWSER_DIAGNOSTICS_DIR/phases.jsonl"',
   );
-  expect(comparison.run).toContain('"web/src/world/$DIAGNOSTIC_SUITE.test.ts"');
+  expect(comparison.run).toContain('"web/src/world/$suite_stem.test.ts"');
   expect(comparison.run).toContain("casePhasesTable");
   expect(comparison.run).toContain('>> "$GITHUB_STEP_SUMMARY"');
   expect(comparison.run).toContain('revisions="baseline candidate"');
@@ -754,6 +759,17 @@ if (args[0] === "scripts/test-chrome.ts") {
 }
 `,
     );
+    // Each revision resolves its own filename, including pre-rename baselines.
+    for (const [directory, file] of [
+      [baseline, "BoardView.followups.test.ts"],
+      [candidate, "BoardView.followups.quick.browser.test.ts"],
+    ]) {
+      mkdirSync(join(directory!, "web/src/world"), { recursive: true });
+      writeFileSync(
+        join(directory!, "web/src/world", file!),
+        "// synthetic suite\n",
+      );
+    }
     // The runner's moving Chrome must never be selected, even when present.
     writeExecutable(
       join(bin, "google-chrome"),
@@ -794,6 +810,9 @@ console.log(process.env.HERDR_DIAGNOSTIC_CHROME);
       ]);
       expect(stderr).toBe("");
       expect(code).toBe(1);
+      expect(stdout).toContain(
+        "selected web/src/world/BoardView.followups.quick.browser.test.ts",
+      );
       expect(stdout).toContain(
         "selected web/src/world/BoardView.followups.test.ts",
       );

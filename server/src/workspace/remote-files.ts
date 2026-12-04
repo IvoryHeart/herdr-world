@@ -8,7 +8,7 @@ import {
   fileDownloadRange,
   type FileDownloadOptions,
 } from "./file-download";
-import { sshCommandArgv, sshReadCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv, sshReadCommandArgv } from "../terminal/ssh-command";
 import {
   DELETE_TIMEOUT_MS,
   DOWNLOAD_TIMEOUT_MS,

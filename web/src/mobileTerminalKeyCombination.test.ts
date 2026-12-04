@@ -5,7 +5,7 @@ import {
   MOD_CONTROL,
   MOD_SHIFT,
   VtInputClassifier,
-} from "../../server/src/bridge/vt-input-classifier";
+} from "../../server/src/terminal/vt-input-classifier";
 import { mobileTerminalKeyCombinationBytes } from "./mobileTerminalKeyCombination";
 
 describe("mobile terminal key identity", () => {

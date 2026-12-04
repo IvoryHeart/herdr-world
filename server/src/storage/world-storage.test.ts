@@ -50,6 +50,37 @@ const open = async (target = paths()) => {
     opening.delete(abandon);
   }
 };
+// Import diagnostics originate inside the SQLite worker, so capture the case's
+// process output; a failing child still reports every assertion and diagnostic.
+async function capturedImportCase(name: string): Promise<boolean> {
+  if (process.env.HERDR_TEST_STORAGE_IMPORT_CASE === name) return false;
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "test",
+      import.meta.path,
+      "--test-name-pattern",
+      `^${name}$`,
+    ],
+    {
+      env: { ...process.env, HERDR_TEST_STORAGE_IMPORT_CASE: name },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  if (code !== 0) throw new Error(stdout + stderr);
+  expect(stdout + stderr).toContain("1 pass");
+  expect(stdout + stderr).toContain("Imported missing legacy ledger records:");
+  if (name.startsWith("malformed"))
+    expect(stdout + stderr).toContain("Legacy ledger left untouched");
+  return true;
+}
+
 const ask = (id: string) => ({
   id,
   at: 1000,
@@ -103,10 +134,6 @@ test("committed answers survive reopen without an unconsumed pane-send backlog",
     locking_mode: "exclusive",
     integrity: "ok",
   });
-  console.info(
-    "Storage runtime",
-    JSON.stringify({ platform: process.platform, arch: process.arch, ...info }),
-  );
 });
 
 test("one worker owns a database; independent roots and close/reopen share nothing", async () => {
@@ -159,6 +186,12 @@ test("abandoning a pending open closes its database before the open settles", as
 });
 
 test("import is exact, hash-backed and idempotent; changed legacy input only merges missing IDs", async () => {
+  if (
+    await capturedImportCase(
+      "import is exact, hash-backed and idempotent; changed legacy input only merges missing IDs",
+    )
+  )
+    return;
   const target = paths();
   const original = JSON.stringify({
     version: 1,
@@ -214,6 +247,12 @@ test("import is exact, hash-backed and idempotent; changed legacy input only mer
 });
 
 test("malformed retired JSON stays untouched and can be repaired without blocking current state", async () => {
+  if (
+    await capturedImportCase(
+      "malformed retired JSON stays untouched and can be repaired without blocking current state",
+    )
+  )
+    return;
   const target = paths();
   writeFileSync(target.ledger, "malformed retired file");
   const first = await open(target);

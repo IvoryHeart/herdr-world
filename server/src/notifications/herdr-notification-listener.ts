@@ -1,5 +1,5 @@
-import { EndpointClient } from "../bridge/endpoint-client";
-import type { SemanticNotification } from "../bridge/semantic-notification";
+import { EndpointClient } from "../terminal/endpoint-client";
+import type { SemanticNotification } from "../terminal/semantic-notification";
 import type { TaskEvent } from "./task-events";
 import { notificationSender } from "../../../shared/notificationSender";
 

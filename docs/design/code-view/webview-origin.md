@@ -67,7 +67,7 @@ the browser keeps it out of World:
   set cookies outside its route.
 
 **Hostile-webview test (PR #1124).**
-`server/src/ide/webview-origin.browser.test.ts` runs World over HTTPS in
+`server/src/ide/webview-origin.quick.browser.test.ts` runs World over HTTPS in
 headless Chrome. A fake workbench on World's IDE route frames a hostile page
 on a `vscode-cdn.net` name (mapped to a local HTTPS server) and a page on any
 other origin. It checks that:

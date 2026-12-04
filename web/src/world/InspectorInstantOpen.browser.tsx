@@ -8,7 +8,7 @@ import {
   writeOfficePreferences,
 } from "./officePreferences";
 import { enqueueFocusAction } from "../store/refresh";
-import type { Pane, Tab, Workspace } from "../types";
+import type { Pane, PaneLayout, Tab, Workspace } from "../types";
 import { worldRuntimeStore } from "./runtimeStore";
 import { useWorldInspectorController } from "./useWorldInspectorController";
 import type { WorldInspectorConversation } from "./worldTerminalPresentation";
@@ -69,6 +69,7 @@ const otherPane: Pane = {
 };
 let tabs = [tab];
 let panes = [pane];
+let layouts: PaneLayout[] = [];
 let heldFocus:
   | {
       started: ReturnType<typeof Promise.withResolvers<void>>;
@@ -144,6 +145,7 @@ const rpc = async (
             workspaces: [workspace],
             tabs,
             panes,
+            layouts,
             agents: [],
             coverage,
           },
@@ -477,9 +479,18 @@ try {
       failFocus = false;
     }
     flushSync(() => reset!());
-    await runInspectorChatAcceptance((ok, message) => {
-      if (!ok) failures.push(message);
-    });
+    await runInspectorChatAcceptance(
+      (ok, message) => {
+        if (!ok) failures.push(message);
+      },
+      async (published) => {
+        tabs = tabs.map((entry) => ({ ...entry, pane_count: 2 }));
+        panes = [...published.panes];
+        layouts = published.layout ? [published.layout] : [];
+        await worldRuntimeStore.refresh();
+        await store.refresh();
+      },
+    );
   }
 } catch (error) {
   failures.push(String(error) + " calls=" + JSON.stringify(calls));

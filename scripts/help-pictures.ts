@@ -10,7 +10,7 @@ import { toolBrowserSession } from "./testing/browser-session";
  *   CHROME_BIN=… bun run help:pictures
  *   CHROME_BIN=… HELP_PICTURES_IDS="town.zoom board.next" bun run help:pictures
  *
- * (the browser queue runs scripts/help-pictures.browser.test.ts).
+ * (the browser queue runs scripts/help-pictures.quick.browser.test.ts).
  *
  * HERDR_WORLD_TEST_GPU=1 renders with the hardware GPU instead of SwiftShader.
  */

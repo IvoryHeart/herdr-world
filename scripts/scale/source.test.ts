@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { HerdrClient } from "../../server/src/bridge/herdr-client";
+import { HerdrClient } from "../../server/src/terminal/herdr-client";
 import { shapes } from "./fixture";
 import { syntheticSources } from "./source";
 import { deadline } from "./support";

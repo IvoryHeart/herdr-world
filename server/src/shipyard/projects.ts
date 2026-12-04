@@ -1,11 +1,11 @@
 import { isAbsolute } from "node:path";
-import { powershellCommand } from "../bridge/ssh-windows";
+import { powershellCommand } from "../terminal/ssh-windows";
 import {
   SHIPYARD_LIMITS as L,
   shipyardRepository,
   type ShipyardProject,
 } from "../../../shared/shipyard";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import type { RunProcess } from "../sources/github";
 import type { TopologyConnection } from "../sources/links";
 import { shQuote } from "../utils/process-utils";

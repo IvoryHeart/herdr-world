@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HerdrClient } from "../bridge/herdr-client";
+import { HerdrClient } from "../terminal/herdr-client";
 import { ProfileStore } from "./profile-store";
 import { TerminalSettings } from "./terminal-settings";
 import { readTerminalSettings, type PaneRow } from "./terminal-tokens";

@@ -12,7 +12,7 @@ import * as net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { worldAct } from "../../../shared/worldActions";
-import { BinReader, BinWriter, encodeFrame } from "../bridge/bincode";
+import { BinReader, BinWriter, encodeFrame } from "../terminal/bincode";
 import { deskSessionFingerprint } from "../world/desk-observation";
 import type { LocalConnectionProfile } from "./profiles";
 
@@ -214,7 +214,7 @@ test("fixture supports modern notification endpoint handshakes", async () => {
   roots.push(root);
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const profile = await fakeHerdr(root, "endpoint", 22);
-  const { EndpointClient } = await import("../bridge/endpoint-client");
+  const { EndpointClient } = await import("../terminal/endpoint-client");
   const client = new EndpointClient(
     profile.client_socket_path,
     false,

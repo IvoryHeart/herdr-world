@@ -20,26 +20,26 @@ import {
 import {
   assertEndpointCreationSource,
   createEmptyWorkspaceCreator,
-} from "../bridge/endpoint-creation";
+} from "../terminal/endpoint-creation";
 import type { ServerWebSocket } from "bun";
 import { createAgentSessionHandlers } from "../agent/agent-sessions";
 import type { PublishedConversations } from "../agent/published-conversation";
 import { createAgentSessionFileAccess } from "../agent/session-file-access";
 import { createAgentCheckoutContext } from "../agent/checkout-context";
-import { HerdrClient } from "../bridge/herdr-client";
+import { HerdrClient } from "../terminal/herdr-client";
 import {
   EndpointClient,
   type EndpointSnapshot,
-} from "../bridge/endpoint-client";
+} from "../terminal/endpoint-client";
 import {
   assertSupportedHerdrProtocol,
   HerdrCompatibilityError,
   isTerminalHelloProtocol,
-} from "../bridge/protocol-compat";
+} from "../terminal/protocol-compat";
 import { worldEnv } from "../config/environment";
-import { createSettingsRpcHandler } from "../bridge/settings-rpc";
-import { createForwardRpcHandler } from "../bridge/forward-rpc";
-import type { SshForwards } from "../bridge/ssh-forward";
+import { createSettingsRpcHandler } from "../terminal/settings-rpc";
+import { createForwardRpcHandler } from "../terminal/forward-rpc";
+import type { SshForwards } from "../terminal/ssh-forward";
 import {
   type GuiSettingsStore,
   repoWorktreeHooksEnabled,
@@ -49,11 +49,11 @@ import {
   createSshTunnelManager,
   type SshTunnelConfig,
   type SshTunnelError,
-} from "../bridge/ssh-tunnel";
-import { dropCoalescedMessage } from "../bridge/websocket-send";
-import { annotateSshArgv } from "../bridge/ssh-metrics";
-import { bindSshCommand } from "../bridge/ssh-sessions";
-import { createTerminalBridge } from "../bridge/terminal-bridge";
+} from "../terminal/ssh-tunnel";
+import { dropCoalescedMessage } from "../terminal/websocket-send";
+import { annotateSshArgv } from "../terminal/ssh-metrics";
+import { bindSshCommand } from "../terminal/ssh-sessions";
+import { createTerminalBridge } from "../terminal/terminal-bridge";
 import { createHerdrInfoHandler } from "../http/herdr-info";
 import { createImageUploadHandler } from "../http/image-upload";
 import { createTerminalUploadHandler } from "../http/terminal-upload";

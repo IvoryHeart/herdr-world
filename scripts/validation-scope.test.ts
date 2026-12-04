@@ -257,7 +257,7 @@ test("shared browser-only inputs do not schedule native platforms; compiled impo
 
 test("a production web edit always reaches the built-entry boot journey across the Vite boundary", () => {
   const source = "web/src/startupPreference.ts";
-  const boot = "web/src/productionBoot.browser.test.ts";
+  const boot = "web/src/productionBoot.quick.browser.test.ts";
   const known: Graph = {
     ...graph,
     files: new Set([...graph.files, source, boot]),
@@ -680,7 +680,7 @@ test("World CI isolates full scenes while keeping lightweight files parallel, wi
       "shared-inspector",
     ].map((scenario) => `WorldTerminalHandoff.${scenario}`),
   ])
-    expect(isolated).toContain(`web/src/world/${file}.test.ts`);
+    expect(isolated).toContain(`web/src/world/${file}.quick.browser.test.ts`);
   for (let shard = 1; shard <= worldBrowserShards.length; shard++) {
     const actual = ciTestBatches(all, "world", String(shard));
     expect(actual.flatMap((batch) => batch.files).sort()).toEqual(
@@ -727,8 +727,8 @@ if (process.argv.includes("--parallel=${failingBatch === "isolated" ? 1 : 2}") &
       const selection = {
         ...selectValidation(graph, ["package.json"]),
         world: [
-          "web/src/world/WorldTerminalHandoff.shell.test.ts",
-          "web/src/world/windows/WindowFrame.test.ts",
+          "web/src/world/WorldTerminalHandoff.shell.quick.browser.test.ts",
+          "web/src/world/windows/WindowFrame.quick.browser.test.ts",
         ],
       };
       const child = Bun.spawnSync(

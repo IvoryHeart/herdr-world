@@ -33,7 +33,7 @@ The stability command is:
 ```bash
 TOWN_GOLDEN=1 TOWN_GOLDEN_RUNS=20 \
   TOWN_GOLDEN_OUTPUT=.agents/town-golden-stability-final \
-  bun run test scripts/town-golden.browser.test.ts
+  bun run test scripts/town-golden.quick.browser.test.ts
 ```
 
 `CHROME_BIN` names the pinned local browser wrapper described above. Update mode

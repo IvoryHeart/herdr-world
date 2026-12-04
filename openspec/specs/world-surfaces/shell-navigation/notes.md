@@ -17,7 +17,7 @@
 - `server/src/config/ui-settings.test.ts`
 - `web/src/useAllServerAgentSessions.ts`
 - `web/src/useAllServerAgentSessions.test.ts`
-- `web/src/layerStack.browser.test.ts`
+- `web/src/layerStack.quick.browser.test.ts`
 - `web/src/components/MobileControls.tsx`
 - `web/src/App.tsx`, `web/src/appAppearance.ts` (existing appearance keys, pre-paint application): the hidden navigator mounts on first reveal (then keeps its state), terminal owners only when present; default-scale startup avoids a zoom probe and Town leaves file/diff prefetch to the shown surface. `web/src/settings/useSettingsHome.ts` defers its initial sign-in read until Town paint and refreshes when Menu or Settings opens.
 - `web/src/world/WorldTerminalHandoff.*.test.ts`
@@ -33,7 +33,7 @@
 - Spaces rows read World's published names (#1525): `usePublishedPaneName` and `AgentRow` in `web/src/components/WorkspaceAgentRows.tsx` (agent and terminal titles, context-menu header), `nestedAgentPaneIds` in `web/src/components/WorkspaceRows.tsx`, the tab chips' desk name in `web/src/workspaceTabChips.ts` and server-session tab labels in `web/src/useAllServerAgentSessions.ts`
 - `web/src/worldHosts.ts`
 - `web/src/store/uiSettings.ts`
-- `server/src/bridge/settings-rpc.ts`
+- `server/src/terminal/settings-rpc.ts`
 
 **Tests:**
 
@@ -47,8 +47,8 @@
 - `web/src/world/runtimeGrouping.test.ts`
 - `web/src/world/navigatorGroups.test.ts`
 - `web/src/worldHosts.test.ts`
-- `server/src/bridge/runtime-grouping-schedules.test.ts`
-- `server/src/bridge/settings-rpc.test.ts`
+- `server/src/terminal/runtime-grouping-schedules.test.ts`
+- `server/src/terminal/settings-rpc.test.ts`
 
 **Pitfalls:**
 
