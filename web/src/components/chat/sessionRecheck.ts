@@ -44,7 +44,8 @@ export type SessionWitness = {
 /** World saw this pane bound: in the shown conversation, its leaf or before. */
 function sawBound(witness: SessionWitness): boolean {
   return (
-    bound(witness.shown) ||
+    // Chat may still hold the previous pane's answer when its pane changes.
+    (witness.shown?.pane_id === witness.paneId && bound(witness.shown)) ||
     !!witness.leafFingerprint ||
     !!witness.paneSession ||
     seenBound.has(paneKey(witness.connectionId, witness.paneId))

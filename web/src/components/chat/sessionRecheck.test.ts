@@ -114,6 +114,14 @@ test("still no session after every re-check says so without the install command"
   });
 });
 
+test("another pane's shown conversation does not count as seen bound", () => {
+  const otherPane = conversation({ pane_id: "p2" });
+  expect(admitConversation(noSession, witness(otherPane), 0)).toEqual({
+    kind: "show",
+    conversation: noSession,
+  });
+});
+
 test("a named binding without its record keeps its error", () => {
   const named = { ...noSession, session_binding: "reported" as const };
   expect(admitConversation(named, witness(conversation()), 0)).toEqual({
