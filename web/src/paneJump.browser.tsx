@@ -175,7 +175,8 @@ async function run() {
       {
         workspace_id: "w1",
         number: 1,
-        label: "Project",
+        label: "Old workspace label",
+        name: "Project",
         focused: true,
         pane_count: 2,
         tab_count: 1,
@@ -188,7 +189,8 @@ async function run() {
         tab_id: "w1:t1",
         workspace_id: "w1",
         number: 1,
-        label: "W".repeat(80),
+        label: "Old tab label",
+        name: "W".repeat(80),
         focused: true,
         pane_count: 2,
         agent_status: "idle",
@@ -196,6 +198,7 @@ async function run() {
     ],
     panes: [1, 2].map((n) => ({
       pane_id: `w1:p${n}`,
+      name: `Pane p${n}`,
       terminal_id: `terminal-${n}`,
       workspace_id: "w1",
       tab_id: "w1:t1",
