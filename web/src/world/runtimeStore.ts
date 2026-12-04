@@ -83,6 +83,8 @@ export type WorldRuntimeCoverage = {
   panes: number;
   agentPanes: number;
   status: WorldRuntimeStatusCounts;
+  /** Agents at work by harness, as the service counted them (`at_work`). */
+  atWork?: Record<string, number>;
   byWorkspace: WorldRuntimeWorkspaceCoverage[];
 };
 

@@ -59,6 +59,7 @@ function coverageOf(rows: Rows, wire: boolean) {
     rows.tabs,
     rows.panes,
     rows.workspaces,
+    rows.agents ?? [],
   );
   if (wire) return coverage;
   return {
@@ -67,6 +68,7 @@ function coverageOf(rows: Rows, wire: boolean) {
     panes: coverage.panes,
     agentPanes: coverage.agent_panes,
     status: coverage.status,
+    atWork: coverage.at_work,
     byWorkspace: coverage.by_workspace.map((room) => ({
       workspaceId: room.workspace_id,
       tabs: room.tabs,

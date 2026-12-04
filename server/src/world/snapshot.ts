@@ -27,7 +27,6 @@ import * as observation from "./snapshot-observers";
 import { nativeId, priorityKey } from "./snapshot-identity";
 import {
   fallbackConnection,
-  boundedRecords,
   boundedReservedRelevantRecords,
   publishedHostFacts,
   matchWatchedPanes,
@@ -38,6 +37,7 @@ import {
   rankedRelevantRecords,
   records,
   runtimeOf,
+  retainedAgents,
   topologyCoverage,
 } from "./snapshot-records";
 import {
@@ -56,7 +56,6 @@ const MAX_WORKSPACES = 512;
 /** Tabs one host publishes; its read publishes geometry for as many. */
 export const MAX_TABS = 2_048;
 const MAX_PANES = 4_096;
-const MAX_AGENTS = 4_096;
 const MAX_CONCURRENT_CONNECTIONS = 4;
 const SNAPSHOT_RESPONSE_DEADLINE_MS = 20_000;
 const SNAPSHOT_FRESH_MS = 15_000;
@@ -954,31 +953,20 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       presentedWorkspaceIds,
       MAX_PRESENTED_TABS_PER_SPACE,
     );
-    const retainedPaneIds = new Set(
-      panes.flatMap((pane) => {
-        const paneId = nativeId(pane.pane_id);
-        return paneId ? [paneId] : [];
-      }),
-    );
     const admitted = [...matchedWatchedPanes].filter((pane) =>
       panes.includes(pane),
     ).length;
     const snapshot: WorldSnapshot = {
       ...withFacts({ workspaces, panes, agents: allAgents }),
       tabs,
-      agents: boundedRecords(
+      agents: retainedAgents(allAgents, panes, connectionPriorities),
+      coverage: topologyCoverage(
+        allWorkspaces,
+        allTabs,
+        allPanes,
+        workspaces,
         allAgents,
-        MAX_AGENTS,
-        (agent) =>
-          retainedPaneIds.has(String(agent.pane_id)) ||
-          connectionPriorities.some(
-            (priority) =>
-              (priority.pane_id && priority.pane_id === agent.pane_id) ||
-              (priority.terminal_id &&
-                priority.terminal_id === agent.terminal_id),
-          ),
       ),
-      coverage: topologyCoverage(allWorkspaces, allTabs, allPanes, workspaces),
       watch_admission: {
         revision: watchlist.revision,
         registered: watched.length,

@@ -84,6 +84,8 @@ type TownObservatoryInsideInput = {
   agents: ReadonlyMap<string, OfficeAgent>;
   rooms: ReadonlyMap<string, OfficeRoom>;
   state: UsageReadState;
+  /** The agents at work World published, by harness (shared/agentStatus.ts). */
+  atWork: ReadonlyMap<string, number>;
   now: number;
   /** What used the most's grouping (the second level's target). */
   target: string | null;
@@ -133,7 +135,7 @@ function townWeekNames(
 export function townObservatoryPlace(
   input: TownObservatoryInsideInput,
 ): TownInPlacePlace {
-  const { layout, agents, rooms, state, now } = input;
+  const { layout, agents, rooms, state, atWork, now } = input;
   const phone = !!input.phone;
   const house = townPlaceBoxes(layout).find(
     ([key]) => key === "observatory",
@@ -157,11 +159,16 @@ export function townObservatoryPlace(
   });
 
   // ── Limits ──────────────────────────────────────────────────────────
-  const atWork = new Map<string, OfficeAgent[]>();
+  // World counts who is at work; Town stands the ones it shows, by the
+  // status and harness World published for them.
+  const standing = new Map<string, OfficeAgent[]>();
   for (const agent of agents.values())
     if (agent.semanticStatus === "working" && agent.harness)
-      atWork.set(agent.harness, [...(atWork.get(agent.harness) ?? []), agent]);
-  const hall = data ? townLimitsHall(data, atWork, now, phone) : null;
+      standing.set(agent.harness, [
+        ...(standing.get(agent.harness) ?? []),
+        agent,
+      ]);
+  const hall = data ? townLimitsHall(data, atWork, standing, now, phone) : null;
   const boards: {
     key: string;
     box: TownBox;
@@ -614,12 +621,14 @@ export function useTownObservatoryInside({
   agents,
   rooms,
   state,
+  atWork,
   enabled,
 }: {
   layout: TownLayout;
   agents: ReadonlyMap<string, OfficeAgent>;
   rooms: ReadonlyMap<string, OfficeRoom>;
   state: UsageReadState;
+  atWork: ReadonlyMap<string, number>;
   enabled: boolean;
 }) {
   const [measure, setMeasure] = useState<TownWeekMeasure>("tokens");
@@ -635,6 +644,7 @@ export function useTownObservatoryInside({
             agents,
             rooms,
             state,
+            atWork,
             now: clock.now(),
             target,
             measure,
@@ -651,6 +661,7 @@ export function useTownObservatoryInside({
       agents,
       rooms,
       state,
+      atWork,
       target,
       measure,
       resolveLook,

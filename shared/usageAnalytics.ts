@@ -365,6 +365,12 @@ export type WorldUsageAnalytics = {
   projects: UsageProject[];
   sources: UsageSource[];
   limits: UsageLimit[];
+  /**
+   * Agents at work now by harness: World's one count (shared/agentStatus.ts
+   * `publishedAtWork`), the same the Observatory's lights and boards show,
+   * over the hosts the read covers.
+   */
+  at_work: Record<string, number>;
   /** Each limit window's pace, per host (shared/usageDerived.ts). */
   paces: UsagePace[];
   /** On `group_by: "run"` reads: runs at once, by role and by item. */
