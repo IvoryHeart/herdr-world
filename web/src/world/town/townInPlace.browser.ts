@@ -1,7 +1,7 @@
 import { clock } from "../testing/installTestClock";
 import { openLayerCount } from "../../layerStack";
 import { agentStarts } from "../agentStarts";
-import { requestTownPlace } from "./TownInPlaceLayer";
+import { requestTownPlace } from "./townPlaceRequest";
 import {
   TOWN_IN_PLACE_FADE_MS as FADE,
   TOWN_IN_PLACE_GROW_MS as GROW,

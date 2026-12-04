@@ -62,6 +62,46 @@ test("usage CLI sends one qualified query, refuses unsafe selectors and offers a
       true,
     );
     expect(cli.output[0]).toContain("reported USD unknown");
+    // The derived facts print as every view shows them: pace, run items,
+    // runs at once and totals by role.
+    expect(cli.output[0]).toContain(
+      "Pace Codex 300 min on fixture: 100% used, even use 80%, reached: Limit reached; resets 2026-11-19T13:00Z",
+    );
+    cli.output.length = 0;
+    await runWorldCommand(
+      "usage",
+      ["--fixture", "--group-by", "run"],
+      cli.context,
+      async () => {
+        throw new Error("offline");
+      },
+      true,
+    );
+    expect(cli.output[0]).toContain("claude no crew role, item No branch");
+    expect(cli.output[0]).toContain(", live");
+    expect(cli.output[0]).toMatch(/Runs this window: \d+, tokens /);
+    expect(cli.output[0]).toContain("Runs at once, last 24 hours");
+    expect(cli.output[0]).toContain("2026-11-19T11:00Z: claude 0/0/1");
+    expect(cli.output[0]).toContain("Role No crew role: 1 runs");
+    // How far back the logs were read is said, never left to guess.
+    expect(cli.output[0]).toContain(
+      "Logs read: Claude: all 1 log this week read",
+    );
+    // The week by harness and by day, as the observatory shows it; tokens
+    // World did not read stay unknown, never 0.
+    expect(cli.output[0]).toContain(
+      "Harness Claude this window: tokens not read, share unknown, at work 10000 ms, share 100%, 1 runs",
+    );
+    expect(cli.output[0]).toContain("Time at work per day (UTC day, ms):");
+    expect(cli.output[0]).toContain("  2026-11-19: 10000 (claude 10000)");
+    // Codex has a limits reading, so it counts as used.
+    expect(cli.output[0]).toMatch(
+      /Not used this window: Antigravity, GitHub Copilot, .*Grok.*Oh My Pi/,
+    );
+    expect(cli.output[0]).toContain("Tokens per day (UTC day");
+    expect(cli.output[0]).toContain(
+      "  2026-11-19: unknown (claude unknown), 1 runs",
+    );
   } finally {
     cli.cleanup();
   }
