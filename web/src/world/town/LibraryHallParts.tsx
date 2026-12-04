@@ -16,7 +16,7 @@ import type {
   HallPastReader,
   HallReader,
   LibraryKind,
-} from "./townLibraryHall";
+} from "./townLibraryHallModel";
 import {
   LIBRARY_KIND_COLOURS,
   libraryBustPixels,
@@ -67,10 +67,6 @@ export type HallView = {
   openEntry(source: MemorySource, entry: MemoryEntry, line?: number): void;
   addEntry(source: MemorySource, path: string | null): void;
 };
-
-/** A kind's spine colour; a read-only rule's is its own. */
-export const kindColour = (kind: LibraryKind | "agent" | "readonly") =>
-  LIBRARY_KIND_COLOURS[kind];
 
 /** A source's spine colour: subagent memory is purple. */
 export const sourceColour = (source: MemorySource) =>

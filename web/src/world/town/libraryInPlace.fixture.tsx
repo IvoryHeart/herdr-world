@@ -55,7 +55,8 @@ export function LibraryInPlaceFixture({
         {
           position: "fixed",
           inset: 0,
-          overflow: "hidden",
+          // As Town's shell: never a scroll box, so focus cannot scroll it.
+          overflow: "clip",
           "--z": 1,
           "--iz": 1,
         } as CSSProperties

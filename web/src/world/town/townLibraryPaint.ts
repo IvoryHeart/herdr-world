@@ -37,7 +37,7 @@ const GRAVEL = "#d9cfb8";
 const WOOD = "#9b6a3f";
 const WOOD_DARK = "#6e4a2e";
 /** Book spines: kinds of memory, warm and readable at Town's zoom. */
-export const TOWN_LIBRARY_SPINES = [
+const TOWN_LIBRARY_SPINES = [
   "#c8553d",
   "#3f7cac",
   "#e0a83a",

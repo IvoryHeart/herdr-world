@@ -33,8 +33,9 @@ import {
  *   its matches, and live search runs again for the new one;
  * - a search reply arriving while a book is open keeps the book and its
  *   unsaved draft; going back from the book shows the results;
- * - a room World renames while the Library is open is renamed on the
- *   path and its bookcase (World's name, not the catalog's).
+ * - a room World renames while the Library is open is renamed on its
+ *   reading-room table, its case and the reader's card (World's name, not
+ *   the catalog's).
  * Limits: one desktop viewport, a scripted client rather than the service
  * (the service's own refusals are covered by server/src/memory tests).
  * Every name is invented.
@@ -225,13 +226,23 @@ const byText = (selector: string, text: string | RegExp) =>
       : text.test(el.textContent ?? ""),
   );
 const content = () => $(".memory-content")?.textContent ?? "";
-/** The open card (one desktop viewport: beside the building). */
-const card = () => $(".town-in-place-card");
-/** An agent seated on the open floor: pressing it opens what it reads. */
+/** The reader's card (one desktop viewport: beside the Stacks). */
+const card = () => $(".lamp-side .lamp-card");
+/** An agent's name tag at its table: pressing it lights what it reads. */
 const seat = (name: string) =>
-  $(`.town-in-place-control[aria-label^="${name}, "][data-control^="seat-"]`)!;
-/** The floor the path is on (World's room name). */
-const here = () => $(".town-in-place-path [aria-current]")?.textContent ?? "";
+  $(`.lamp-readers-pane button.lamp-name[aria-label^="${name}, "]`)!;
+/** The lines search found, in the results beside the Stacks. */
+const match = (text?: string) =>
+  $$('.lamp-results section[aria-label="Lines"] .lamp-res').find(
+    (one) => !text || one.textContent?.includes(text),
+  );
+/** What the side pane shows. */
+const side = () => $(".lamp-side")?.getAttribute("aria-label");
+/** The card stays over the results until it is closed. */
+async function closeCard() {
+  $<HTMLElement>('[aria-label="Close the reader’s card"]')!.click();
+  await waitFor(() => !card(), "the reader's card never closed");
+}
 const tick = () => fixtureTime.advance(60);
 
 async function waitFor<T>(
@@ -279,14 +290,11 @@ async function open(request: MemoryLibraryRequest) {
   requestLibrary(request);
   root = createRoot(mount);
   root.render(<LibraryInPlaceFixture layout={libraryFixtureLayout()} />);
-  await waitFor(
-    () => card()?.querySelector(".library-file"),
-    "the shelves never showed",
-  );
+  await waitFor(() => $(".lamp-file"), "the shelves never showed");
 }
 
 async function openNote() {
-  card()!.querySelector<HTMLElement>(".library-file-open")!.click();
+  $(".lamp-file")!.click();
   await waitFor(
     () => content() && !$(".memory-content[aria-busy=true]"),
     "the note never read",
@@ -358,7 +366,7 @@ async function hostGoes() {
   await open({ connectionId: "host-a", agentId: "p1" });
   publishMemoryHosts([{ ...B, label: "Host B", names }]);
   await waitFor(
-    () => byText(".memory-gone", "Host A is no longer connected"),
+    () => byText(".lamp-notice", "Host A is no longer connected"),
     "losing the named host did not say so",
   );
   await tick();
@@ -369,33 +377,33 @@ async function hostGoes() {
     JSON.stringify(lists) === '["host-a"]',
     `losing host A listed ${JSON.stringify(lists)}`,
   );
-  check(!$(".library-file"), "shelves still show for a lost host");
+  check(!$(".lamp-file"), "shelves still show for a lost host");
   check(
-    !$("select.town-library-host"),
+    !$('select[aria-label="Host"]'),
     "a host picker shows another host as chosen",
   );
-  byText(".memory-gone button", "Open Host B")!.click();
+  byText(".lamp-notice button", "Open Host B")!.click();
   await waitFor(
     () =>
       calls.some(
         (c) => c.action === "list" && c.target.connection_id === "host-b",
-      ) && byText(".town-library-host", "Host B"),
+      ) && byText(".lamp-host", "Host B"),
     "Open Host B never read host B",
   );
-  check(
-    !$(".town-library-reader"),
-    "opening host B kept host A's agent as the reader",
-  );
+  check(!$(".lamp-scope"), "opening host B kept host A's agent as the reader");
   seat("alpha-agent").click();
   await waitFor(
-    () => byText(".library-file", "note.md"),
+    () => byText(".lamp-file", "note.md"),
     "host B's shelves never showed",
   );
 }
 
 /** Type into search; it starts by itself after a short pause. */
 async function search(words: string) {
-  type($<HTMLInputElement>(".town-library-bar input[type=search]")!, words);
+  type(
+    $<HTMLInputElement>('.lamp-search input[aria-label="Search the Library"]')!,
+    words,
+  );
   await waitFor(
     () => held.find((c) => c.action === "search"),
     "the search never started",
@@ -408,32 +416,35 @@ async function readerChangesMidSearch() {
   hold.add("search");
   await search("note");
   seat("beta-agent").click();
+  await waitFor(
+    () => card()?.getAttribute("aria-label")?.endsWith("beta-agent"),
+    "beta-agent's card never opened",
+  );
+  await closeCard();
   await tick();
   const pending = searches()[0]!;
   check(pending.params.agent_id === "p1", "the search did not name p1");
   pending.release();
   await tick();
-  check(!$(".memory-match"), "p1's late matches showed with beta-agent chosen");
+  check(!match(), "p1's late matches showed with beta-agent chosen");
   const next = await waitFor(
     () => searches().find((c) => c.params.agent_id === "p2"),
     "search never ran again for beta-agent",
   );
   next.release();
   await waitFor(
-    () => byText(".memory-match", "found for p2"),
+    () => match("found for p2"),
     "beta-agent's matches never showed",
   );
-  check(
-    !byText(".memory-match", "found for p1"),
-    "p1's matches showed beside beta-agent's",
-  );
+  check(!match("found for p1"), "p1's matches showed beside beta-agent's");
 }
 
 async function hostChangesMidSearch() {
   await open({ connectionId: "host-a", agentId: "p1" });
+  await closeCard();
   hold.add("search");
   await search("note");
-  const select = $<HTMLSelectElement>("select.town-library-host")!;
+  const select = $<HTMLSelectElement>('select[aria-label="Host"]')!;
   select.value = "host-b";
   select.dispatchEvent(new Event("change", { bubbles: true }));
   await waitFor(
@@ -445,36 +456,34 @@ async function hostChangesMidSearch() {
   );
   searches()[0]!.release();
   await tick();
-  check(!$(".memory-match"), "host A's late matches showed on host B");
+  check(!match(), "host A's late matches showed on host B");
   const next = await waitFor(
     () => searches().find((c) => c.target.connection_id === "host-b"),
     "search never ran again on host B",
   );
   next.release();
-  await waitFor(() => $(".memory-match"), "host B's matches never showed");
+  await waitFor(() => match(), "host B's matches never showed");
 }
 
 async function searchReplyKeepsDraft() {
   await open({ connectionId: "host-a", agentId: "p1" });
   hold.add("search");
   await search("note");
-  // The same agent's reading list again: its search goes on.
+  // Pressing the same agent's name tag again puts its light out; its
+  // search goes on.
   seat("alpha-agent").click();
-  await waitFor(
-    () => card()?.dataset.card === "what:p1" && $(".library-file"),
-    "alpha-agent's reading list never showed",
-  );
+  await waitFor(() => !card(), "alpha-agent's card stayed");
   await openNote();
   await edit("UNSAVED REVIEW DRAFT");
   searches()[0]!.release();
   await waitFor(
-    () => $(".town-library-mark[data-mark=found]"),
+    () => $(".lamp-file[data-hit]"),
     "the search reply never arrived",
   );
   await tick();
   check(
-    card()?.dataset.card === "book",
-    `a search reply replaced the open book with ${card()?.dataset.card}`,
+    side() === "Open book",
+    `a search reply replaced the open book with ${side()}`,
   );
   check(
     $<HTMLTextAreaElement>(".memory-text")?.value === "UNSAVED REVIEW DRAFT",
@@ -482,42 +491,41 @@ async function searchReplyKeepsDraft() {
   );
   (
     await waitFor(
-      () => $(".memory-book .memory-back"),
+      () => $('.lamp-side [aria-label="Close the book"]'),
       "the open book offers no way back",
     )
   ).click();
   await waitFor(
-    () => card()?.dataset.card === "results" && $(".memory-match"),
+    () => side() === "Results" && match(),
     "going back from the book did not show the results",
   );
 }
 
 async function roomRenamed() {
   await open({ connectionId: "host-a", agentId: "p1" });
-  // The agent's floor is named by World's room on the path, and so is its
-  // bookcase's plaque in the reading room.
-  check(here() === "example-app", `the path showed "${here()}"`);
+  // The project's table and case carry World's room name.
+  const named = (label: string) =>
+    $(`.lamp-table[aria-label="${label} table"]`) &&
+    $(`.lamp-case[aria-label="${label} case"]`);
+  check(named("example-app"), "the project is not named by its room");
   publishMemoryHosts([
     { ...A, label: "Host A", names, rooms: { w1: "Renamed project" } },
     { ...B, label: "Host B", names },
   ]);
   await waitFor(
-    () => here() === "Renamed project",
-    `a renamed room kept "${here()}" on the path`,
-  );
-  byText(".town-in-place-path li button", /^Library$/)!.click();
-  const plaques = await waitFor(
-    () =>
-      (here() === "Library" &&
-        $$('.town-in-place-label[data-label^="plaque-"] b')
-          .map((name) => name.textContent)
-          .join("|")) ||
-      null,
-    "the reading room shows no plaques",
+    () => named("Renamed project"),
+    "a renamed room kept its old name in the Library",
   );
   check(
-    plaques.includes("Renamed project") && !plaques.includes("example-app"),
-    `a renamed room kept "${plaques}" on its bookcase`,
+    !$('.lamp-table[aria-label="example-app table"]') &&
+      !$('.lamp-case[aria-label="example-app case"]'),
+    "the old room name stayed on a table or case",
+  );
+  check(
+    card()
+      ?.querySelector(".lamp-who-sub")
+      ?.textContent?.includes("Renamed project"),
+    "the reader's card kept the old room name",
   );
 }
 

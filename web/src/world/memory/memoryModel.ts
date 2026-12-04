@@ -23,10 +23,7 @@ export type MemoryReader =
 export const ALL_READERS: MemoryReader = { kind: "all" };
 
 export type { MemoryLoadMode } from "../../../../shared/memory";
-import type {
-  MemoryLoadMode,
-  MemoryReadingList,
-} from "../../../../shared/memory";
+import type { MemoryLoadMode } from "../../../../shared/memory";
 
 const HARNESS_LABELS: Record<string, string> = {
   claude: "Claude",
@@ -67,15 +64,6 @@ export const KIND_LABELS: Record<MemorySource["kind"], string> = {
   instructions: "Instructions",
   rules: "Rules",
   memory: "Memory",
-};
-
-export const SCOPE_SHELVES: Record<
-  MemorySource["scope"],
-  { title: string; hint: string }
-> = {
-  user: { title: "Yours", hint: "Every project on this host" },
-  project: { title: "Projects", hint: "One project's folder" },
-  agent: { title: "Agents", hint: "One agent's own notes" },
 };
 
 /** Bytes as people read them: 812 B, 4.2 KB, 1.3 MB. */
@@ -141,36 +129,6 @@ function projectLabel(catalog: MemoryCatalog, id: string) {
   return catalog.projects.find((project) => project.id === id)?.label ?? id;
 }
 
-/** Does `reader` read `source`? */
-export function readsSource(reader: MemoryReader, source: MemorySource) {
-  if (reader.kind === "all") return true;
-  if (reader.kind === "project") return source.project_ids.includes(reader.id);
-  return source.agent_ids.includes(reader.id);
-}
-
-/** Who reads a source, in words: "Shared by 3 agents in 2 projects". */
-export function sharingText(
-  source: MemorySource,
-  catalog: MemoryCatalog,
-  names: MemoryAgentNames = {},
-) {
-  const agents = source.agent_ids.length;
-  const projects = source.project_ids.length;
-  if (agents === 0 && projects === 0) return "No agent reads it now";
-  if (agents === 1) {
-    const agent = catalog.agents.find((a) => a.id === source.agent_ids[0]);
-    const who = agent ? agentDisplayName(agent, names) : "One agent";
-    return projects > 1 ? `${who}, across ${projects} projects` : `Only ${who}`;
-  }
-  if (agents === 0)
-    return projects === 1
-      ? `${projectLabel(catalog, source.project_ids[0]!)}, no agent yet`
-      : `${projects} projects, no agent yet`;
-  return projects > 1
-    ? `Shared by ${agents} agents in ${projects} projects`
-    : `Shared by ${agents} agents`;
-}
-
 /** The names of the agents and projects reading a source, for its reader. */
 export function sharingList(
   source: MemorySource,
@@ -186,74 +144,6 @@ export function sharingList(
   };
 }
 
-export type MemoryShelf = {
-  source: MemorySource;
-  entries: MemoryEntry[];
-  bytes: number;
-};
-
-export type MemoryWing = {
-  scope: MemorySource["scope"];
-  title: string;
-  hint: string;
-  shelves: MemoryShelf[];
-};
-
-const KIND_ORDER: Record<MemorySource["kind"], number> = {
-  instructions: 0,
-  rules: 1,
-  memory: 2,
-};
-
-/**
- * The shelves `reader` reads, in wings by reach (yours, projects, agents),
- * instructions first; books by name with an index first.
- */
-export function libraryWings(
-  catalog: MemoryCatalog,
-  reader: MemoryReader,
-): MemoryWing[] {
-  const entries = new Map<string, MemoryEntry[]>();
-  for (const entry of catalog.entries) {
-    const list = entries.get(entry.source_id) ?? [];
-    list.push(entry);
-    entries.set(entry.source_id, list);
-  }
-  const wings: MemoryWing[] = [];
-  for (const scope of ["user", "project", "agent"] as const) {
-    const shelves = catalog.sources
-      .filter((source) => source.scope === scope && readsSource(reader, source))
-      .sort(
-        (a, b) =>
-          KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-          a.path.localeCompare(b.path),
-      )
-      .map((source): MemoryShelf => {
-        const books = (entries.get(source.id) ?? []).sort(
-          (a, b) =>
-            Number(b.path === "MEMORY.md") - Number(a.path === "MEMORY.md") ||
-            a.path.localeCompare(b.path),
-        );
-        return {
-          source,
-          entries: books,
-          bytes: books.reduce((sum, entry) => sum + entry.size, 0),
-        };
-      });
-    if (shelves.length) wings.push({ scope, ...SCOPE_SHELVES[scope], shelves });
-  }
-  return wings;
-}
-
-/** How one harness takes a book: its own mode, else the source's timing. */
-export function entryLoad(
-  entry: MemoryEntry,
-  harness: string | null | undefined,
-): MemoryLoadMode | null {
-  if (!harness) return null;
-  return entry.harness_loads[harness as MemoryHarness]?.mode ?? null;
-}
-
 /** Each harness reading a book and how, for its badges. */
 export function entryLoads(entry: MemoryEntry) {
   return (Object.keys(entry.harness_loads) as MemoryHarness[])
@@ -264,49 +154,6 @@ export function entryLoads(entry: MemoryEntry) {
       mode: entry.harness_loads[harness]!.mode,
       reason: entry.harness_loads[harness]!.reason,
     }));
-}
-
-export type MemoryAgentLoad = {
-  agent: MemoryAgent;
-  /** Its reading list as the service derived it (shared/memoryReaders.ts). */
-  reading: MemoryReadingList;
-  startup: MemoryEntry[];
-  onDemand: MemoryEntry[];
-  skipped: MemoryEntry[];
-  startupBytes: number;
-};
-
-/**
- * What one agent would load next time it starts, from the reading list the
- * service derived for it: candidates, never a receipt of its context. Null
- * for an unknown agent or one whose harness has no memory adapter.
- */
-export function agentLoad(
-  catalog: MemoryCatalog,
-  agentId: string,
-): MemoryAgentLoad | null {
-  const agent = catalog.agents.find((a) => a.id === agentId);
-  const reading = catalog.readers.find((r) => r.agent_id === agentId);
-  if (!agent || !reading) return null;
-  const entries = new Map(catalog.entries.map((entry) => [entry.id, entry]));
-  const load: MemoryAgentLoad = {
-    agent,
-    reading,
-    startup: [],
-    onDemand: [],
-    skipped: [],
-    startupBytes: 0,
-  };
-  for (const file of reading.files) {
-    const entry = entries.get(file.entry_id);
-    if (!entry) continue;
-    if (file.mode === "startup-candidate") {
-      load.startup.push(entry);
-      load.startupBytes += entry.size;
-    } else if (file.mode === "on-demand") load.onDemand.push(entry);
-    else load.skipped.push(entry);
-  }
-  return load;
 }
 
 /** The catalog in one line, for the Town sign and the hub's detail. */

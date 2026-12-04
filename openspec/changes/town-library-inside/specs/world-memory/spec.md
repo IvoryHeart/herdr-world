@@ -68,12 +68,12 @@ Each agent's reading list SHALL also name the sources its harness would read
 that have no file yet (its missing sources).
 
 - **WHEN** Docs-writer (claude, project docs-site) has no CLAUDE.md or AGENTS.md in its project
-- **THEN** its reading list names that instructions source as missing, and What it reads shows it with Create
+- **THEN** its reading list names that instructions source as missing, and the Library offers Create for it
 
 ### Requirement: Things to fix
 
-The memory catalog SHALL list the things to fix on its host, derived on the
-service from the catalog alone: a project whose live agents read no
+The memory catalog SHALL list, read-only in its reply, the things to fix on
+its host, derived on the service from the catalog alone: a project whose live agents read no
 instructions, a file hidden by another for a harness, an empty file, and a
 file unchanged in 30 days. Each SHALL name its project, source and files, the
 agents it affects and their harness, so every view shows the same list. No
@@ -81,16 +81,16 @@ new fact SHALL be read from any source to derive it.
 
 #### Scenario: A project with no instructions
 - **WHEN** no agent in docs-site has an instructions file to read
-- **THEN** To fix lists docs-site with no instructions, the agents it affects and Create
+- **THEN** the catalog's things to fix name docs-site with no instructions, the agents it affects and the file to create
 
 #### Scenario: An old file
 - **WHEN** release.md in web-app's memory has not changed in 40 days
-- **THEN** To fix lists the files not changed in 30 days, release.md among them, and pressing that line opens release.md's floor with the file marked
+- **THEN** the catalog's things to fix list the files not changed in 30 days, release.md among them
 
 ### Requirement: Past readers
 
-The Library SHALL list as Past readers, at the end of its agents list, the
-Apartments residents of the chosen connected host whose harness has a memory
+The Library SHALL list as Past readers, in the Visitors' book at the end of
+its reading room, the Apartments residents of the chosen connected host whose harness has a memory
 adapter and that no longer run, newest first, derived on the service. A past reader SHALL NOT contribute sources: choosing
 one SHALL show only shelves the catalog already holds for its harness (the
 user-scope ones and, while live agents keep its project in the catalog, that
@@ -98,7 +98,7 @@ project's).
 
 #### Scenario: A past reader's project is still live
 - **WHEN** Porter (claude) has stopped and Builder (claude) still runs in Porter's project
-- **THEN** Porter is listed under Past readers at the end of the agents list, and choosing it shows the user and project shelves with their Claude load badges, editable as any file
+- **THEN** Porter is listed in the Visitors' book, and choosing it stamps its card Past reader and lights the user and project shelves with their Claude load badges, editable as any file
 
 #### Scenario: A past reader's project is gone
 - **WHEN** Porter (claude) has stopped and no agent with memory runs in its project
@@ -106,4 +106,4 @@ project's).
 
 #### Scenario: Unsupported past agent
 - **WHEN** a stopped agent's harness has no memory adapter
-- **THEN** it is not listed under Past readers
+- **THEN** it is not listed in the Visitors' book

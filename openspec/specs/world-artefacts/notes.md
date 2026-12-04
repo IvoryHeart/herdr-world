@@ -28,7 +28,7 @@
 - `web/src/world/memory/artefactShelfClient.ts` (browser shelf store, one read a minute per host generation)
 - `web/src/world/memory/artefactShelfModel.ts` (readers, search, maker, summary, readable kinds)
 - `web/src/world/memory/LibraryArtefacts.tsx`, `libraryArtefacts.css` (rows and reader)
-- `web/src/world/town/TownLibraryInPlace.tsx` (the board, the bar's button and the card), `web/src/world/memory/LibraryCards.tsx` (`LibraryCard`: the made list, its reader and search results), `web/src/world/memory/useLibrary.ts` (search and reader wiring)
+- `web/src/world/town/TownLibraryHall.tsx` (the notice board's place on the desk, the Made tab and the narrow board button), `web/src/world/town/LibraryHallPanes.tsx` (the notice board, a made thing on the desk and the Made by agents results), `web/src/world/memory/useLibrary.ts` (search and reader wiring)
 - `web/src/world/memory/MemoryLibraryHost.tsx` (`artefactRoute`: room to read, Open in Files)
 - `web/src/world/memory/memoryTargets.ts` (`memoryHostsOf`: hosts without memory marked `memory: false`; their shelves read by the publisher; `libraryAvailable`)
 - `web/src/world/memory/memoryClient.ts` (`libraryHosts`, `noteHostMade`: which hosts the Library offers)

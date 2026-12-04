@@ -35,7 +35,7 @@ import {
   type HallCase,
   type HallReader,
   type LibraryKind,
-} from "./townLibraryHall";
+} from "./townLibraryHallModel";
 import {
   LIBRARY_KIND_COLOURS,
   paintSpineStrip,
@@ -47,7 +47,7 @@ import {
 /**
  * The Library hall's panes (TownLibraryHall.tsx): the Reading room's tables
  * of readers and its Visitors' book, the Stacks' cases of shelves, and the
- * reader's card. Everything shown is the hall model's (townLibraryHall.ts)
+ * reader's card. Everything shown is the hall model's (townLibraryHallModel.ts)
  * over the catalog the service derived.
  */
 
@@ -78,7 +78,7 @@ export function useWidth(fallback: number) {
 }
 
 /** Live readers that count each book, by entry ID. */
-export function useReadersOfEntry(view: HallView) {
+function useReadersOfEntry(view: HallView) {
   const { readers } = view;
   return useMemo(() => {
     const map = new Map<string, number>();

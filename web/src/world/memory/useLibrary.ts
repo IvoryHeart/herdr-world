@@ -126,7 +126,6 @@ export function useLibrary(request: MemoryLibraryRequest, active = true) {
     setMadeId(null);
     setMadeFound(null);
     setSearch(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostKey]);
   useEffect(() => {
     if (host && active) void requestArtefactShelf(host, { force: true });

@@ -220,7 +220,7 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     });
     await flushTasks();
     expect(
-      page.querySelector('.town-in-place-card[data-card="made"]'),
+      page.querySelector('.lamp-cork[aria-label="Made by agents"]'),
     ).not.toBeNull();
     const click = async (selector: string) => {
       const target = page.querySelector(selector) as unknown as {
@@ -357,16 +357,18 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
       root.render(library);
     });
     await flushTasks();
-    // Memory's own controls: To fix in the bar, and the wider search.
-    const memoryShown = () =>
-      page.querySelector(".town-library-bar .town-library-fix") !== null &&
+    // Memory's own controls: the wider search over books, lines and readers.
+    const search = () =>
       page.querySelector(
-        'input[aria-label="Search files, agents and what they made"]',
-      ) !== null;
+        'input[aria-label="Search the Library"]',
+      ) as unknown as HTMLInputElement;
+    const memoryShown = () =>
+      search()?.getAttribute("placeholder") ===
+      "Search books, lines and readers";
     expect(catalogReads).toBe(0);
     // A host with only what agents made opens on its board.
     expect(
-      page.querySelector('.town-in-place-card[data-card="made"]'),
+      page.querySelector('.lamp-cork[aria-label="Made by agents"]'),
     ).not.toBeNull();
     expect(memoryShown()).toBe(false);
     expect(text()).toContain("only what agents made is here");
@@ -374,9 +376,8 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     expect(text()).toContain("report-writer (gone)");
 
     // Search looks through the made things alone.
-    const input = page.querySelector(
-      'input[aria-label="Search what agents made"]',
-    ) as unknown as HTMLInputElement;
+    const input = search();
+    expect(input.getAttribute("placeholder")).toBe("Search what agents made");
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(
         Object.getPrototypeOf(input),
@@ -390,24 +391,24 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     // Typing alone searches, after a short pause.
     await act(async () => time.advance(300));
     await flushTasks();
-    expect(
-      page.querySelector('.town-in-place-card[data-card="results"]'),
-    ).not.toBeNull();
-    expect(text()).toContain("Made by agents 1 found");
-    expect(
-      page.querySelector('[data-artefact-id="artefact-plan"]'),
-    ).not.toBeNull();
-    expect(
-      page.querySelector('[data-artefact-id="artefact-report"]'),
-    ).toBeNull();
+    expect(page.querySelector(".lamp-results")).not.toBeNull();
+    expect(page.querySelector(".lamp-results-h")?.textContent ?? "").toContain(
+      "1 found",
+    );
+    const madeFound = () =>
+      Array.from(
+        page.querySelectorAll(
+          '.lamp-results section[aria-label="Made by agents"] .lamp-res',
+        ) as unknown as ArrayLike<{ textContent: string | null }>,
+      );
+    expect(madeFound().map((one) => one.textContent ?? "")).toEqual([
+      expect.stringContaining("launch-plan.md"),
+    ]);
+    expect(text()).not.toContain("weekly-report.md");
 
     // The made report reads through its room.
     await act(async () => {
-      (
-        page.querySelector('[data-artefact-id="artefact-plan"]') as unknown as {
-          click(): void;
-        }
-      ).click();
+      (madeFound()[0] as unknown as { click(): void }).click();
     });
     await flushTasks();
     expect(text()).toContain("Synthetic weekly report");

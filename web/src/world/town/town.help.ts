@@ -125,13 +125,13 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     id: "town.library",
     title: "The Library: what agents read",
     summary:
-      "The Library opens inside Town: a reading room with a bookcase for Yours and each project, agents reading at the tables and a board of what agents made. Each project has its own floor, with a bookcase per source.",
+      "The Library opens inside Town as a lamplit reading hall: every agent reading at its project's table with its Instructions, Rules and Memory counts, the bookcases, and a notice board of what agents made.",
     steps: [
       "Press the library's sign, right of the town center; press ALL if it is out of view.",
-      "Type in the search bar: after two letters the matching books glow and a card lists them.",
-      "Press a bookcase or its plaque to go up to that project's floor; press a book there to read or edit it.",
-      "Press an agent at a table for what it reads, on its floor; + N more lists everyone, and To fix lists files to fix.",
-      "Press Back, Escape or the path to step out one level.",
+      "Just type: search has focus, and results list readers, books, lines and made things.",
+      "Press an agent's name to light the books it reads; press a count to list those files, or Compare with… to set two agents side by side.",
+      "Press a book to read or edit it; its readers' lamps light up.",
+      "Press Close or Escape to leave; Escape closes the top thing first.",
     ],
     place: "town",
     where:

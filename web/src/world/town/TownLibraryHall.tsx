@@ -74,7 +74,7 @@ import {
   type HallAnyReader,
   type HallReader,
   type LibraryKind,
-} from "./townLibraryHall";
+} from "./townLibraryHallModel";
 import { LIBRARY_KIND_COLOURS, paintHallBand } from "./townLibraryHallPaint";
 import type { TownLayout } from "./townLayout";
 import { townPlaceBoxes } from "./townPlaces";
@@ -99,7 +99,7 @@ import "./townLibraryHall.css";
  * (useLibrary.ts): its sources and files, each agent's reading list and
  * counts, and the past readers. Names, rooms, looks and activity are World's
  * (memoryTargets.ts). Nothing here counts files: the hall model
- * (townLibraryHall.ts) arranges what the service gave. The view's own
+ * (townLibraryHallModel.ts) arranges what the service gave. The view's own
  * choices (the lit reader, chip, shut cases) last for one visit.
  */
 
@@ -387,7 +387,13 @@ function HallBody({
     setBoardOpen(false);
     lib.closeBook();
     lib.closeMade();
-    if (chip !== "all" && reader.live && reader.projectId !== chip)
+    // Opened for one agent, the Library's search and made things follow the
+    // reader chosen next; a past reader's are everyone's.
+    if (lib.reader.kind === "agent") {
+      if (!reader.live) lib.setReader({ kind: "all" });
+      else if (reader.id !== lib.reader.id)
+        lib.setReader({ kind: "agent", id: reader.id });
+    } else if (chip !== "all" && reader.live && reader.projectId !== chip)
       lib.setReader({ kind: "all" });
   };
   /** The first kind a reader's harness has a shelf of. */
@@ -693,7 +699,7 @@ function HallBody({
     ) : null;
 
   const desk = (
-    <div className="lamp-desk">
+    <div className="lamp-desk" role="search" data-help="town.library">
       <div className="lamp-search" data-has={lib.query ? "" : undefined}>
         {HallIcon.search}
         <input
@@ -708,7 +714,11 @@ function HallBody({
           }
           aria-label="Search the Library"
           value={lib.query}
-          onChange={(event) => lib.setQuery(event.target.value)}
+          onChange={(event) => {
+            // Typing shows the results, so the narrow board steps aside.
+            setBoardOpen(false);
+            lib.setQuery(event.target.value);
+          }}
           onKeyDown={onSearchKey}
         />
         <kbd aria-hidden="true">/</kbd>

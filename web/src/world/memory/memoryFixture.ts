@@ -27,8 +27,9 @@ import type { MemoryClient } from "./memoryClient";
  * are synthetic and nothing reaches a host. `?memoryFixture=gone` is the
  * same host after every agent on it stopped (#1342): no memory to read,
  * and everything on its "Made by agents" shelf made by agents now gone.
- * `?memoryFixture=crowd` is the same host with thirty more Claude agents
- * reading in web-app and docs-site, more than the reading room seats.
+ * `?memoryFixture=crowd` is the same host with fifty-six more Claude
+ * agents reading in web-app and docs-site: sixty readers in the reading
+ * room, enough that it scrolls.
  */
 
 const PARAM = "memoryFixture";
@@ -91,7 +92,7 @@ export const MEMORY_FIXTURE_TARGET: MemoryTarget & { label: string } = {
  * The `=crowd` switch's extra agents: Claude in web-app (reading as
  * web-builder does) and docs-site (as docs-writer does), in turn.
  */
-const CROWD = Array.from({ length: 30 }, (_, index) => ({
+const CROWD = Array.from({ length: 56 }, (_, index) => ({
   id: `c${index + 1}`,
   name: `reader-${String(index + 1).padStart(2, "0")}`,
   like: index % 2 ? "p3" : "w1:p1",

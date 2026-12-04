@@ -56,7 +56,7 @@ export function libraryActivity(
  */
 export type LibraryRooms = Readonly<Record<string, string>>;
 
-export const libraryProjectLabel = (
+const libraryProjectLabel = (
   catalog: MemoryCatalog,
   id: string,
   rooms: LibraryRooms,
@@ -199,11 +199,11 @@ export function hallTables(
 }
 
 /** Whether a reading-list mode counts (the agent loads the file). */
-export const countedMode = (mode: MemoryLoadMode) =>
+const countedMode = (mode: MemoryLoadMode) =>
   mode === "startup-candidate" || mode === "on-demand";
 
 /** Whether `harness` has any shelf of `kind` on this host. */
-export function harnessHasKind(
+function harnessHasKind(
   catalog: MemoryCatalog,
   harness: MemoryHarness,
   kind: LibraryKind,
@@ -477,13 +477,6 @@ export function hallShutAtFirst(cases: readonly HallCase[]): Set<string> {
   );
 }
 
-/** Whether a book is lowered on its shelf: empty, refused or hidden from all. */
-export function bookSkipped(entry: MemoryEntry) {
-  if (entry.state !== "available" || entry.size === 0) return true;
-  const loads = Object.values(entry.harness_loads);
-  return loads.length > 0 && loads.every((load) => load?.mode === "shadowed");
-}
-
 /** A spine's state, as the shelf paints it. */
 export type SpineState = "ok" | "empty" | "hidden" | "refused" | "readonly";
 
@@ -495,23 +488,6 @@ export function spineState(entry: MemoryEntry): SpineState {
   if (loads.length > 0 && loads.every((load) => load?.mode === "shadowed"))
     return "hidden";
   return "ok";
-}
-
-/**
- * The search's results, grouped: readers it names, books it names and
- * lines it found, each book once.
- */
-export function hallBooksFound(
-  matches: readonly { entry: MemoryEntry }[],
-): MemoryEntry[] {
-  const seen = new Set<string>();
-  const books: MemoryEntry[] = [];
-  for (const match of matches)
-    if (!seen.has(match.entry.id)) {
-      seen.add(match.entry.id);
-      books.push(match.entry);
-    }
-  return books;
 }
 
 /**

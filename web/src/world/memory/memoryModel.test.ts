@@ -7,19 +7,22 @@ import {
   setMemoryFixtureForTests,
 } from "./memoryFixture";
 import {
-  agentLoad,
-  ALL_READERS,
   formatAge,
   formatBytes,
-  libraryWings,
   memorySummary,
   newEntryName,
   searchAgents,
   sharingList,
-  sharingText,
   shortPath,
 } from "./memoryModel";
-import { hallReaders, hallTables } from "../town/townLibraryHall";
+import {
+  entriesBySource,
+  hallCases,
+  hallReaders,
+  hallReads,
+  hallTables,
+  LIBRARY_KINDS,
+} from "../town/townLibraryHallModel";
 
 let catalog: MemoryCatalog;
 beforeAll(async () => {
@@ -69,10 +72,22 @@ test("shells read nothing and never sit", () => {
   ).not.toContain("t9");
 });
 
-test("wings go yours, projects, agents; instructions first, the index first", () => {
-  const wings = libraryWings(catalog, ALL_READERS);
-  expect(wings.map((w) => w.title)).toEqual(["Yours", "Projects", "Agents"]);
-  const projects = wings[1]!.shelves.map((s) => s.source.kind);
+test("cases go yours, projects, agents; instructions first, the index first", () => {
+  const cases = hallCases(
+    catalog,
+    hallReaders(catalog, {}, {}, {}),
+    {},
+    "h",
+    "all",
+  );
+  expect(cases.map((c) => c.title)).toEqual([
+    "Yours",
+    "web-app",
+    "docs-site",
+    "opencode-app",
+    "Agents",
+  ]);
+  const projects = cases[1]!.sources.map((s) => s.kind);
   expect(projects).toEqual(
     [...projects].sort(
       (a, b) =>
@@ -80,56 +95,82 @@ test("wings go yours, projects, agents; instructions first, the index first", ()
         ["instructions", "rules", "memory"].indexOf(b),
     ),
   );
-  const memory = wings[1]!.shelves.find(
-    (s) => s.source.id === "fx-web-memory",
-  )!;
-  expect(memory.entries.map((e) => e.path)).toEqual([
-    "MEMORY.md",
-    "decisions.md",
-    "release.md",
-    "testing.md",
-  ]);
-  expect(memory.bytes).toBe(memory.entries.reduce((n, e) => n + e.size, 0));
+  expect(
+    entriesBySource(catalog)
+      .get("fx-web-memory")!
+      .map((e) => e.path),
+  ).toEqual(["MEMORY.md", "decisions.md", "release.md", "testing.md"]);
 });
 
-test("a reader sees only the shelves it reads", () => {
-  const docs = libraryWings(catalog, { kind: "agent", id: "p3" });
-  const ids = docs.flatMap((w) => w.shelves.map((s) => s.source.id));
-  expect(ids.sort()).toEqual([
-    "fx-claude-user",
+test("a reader reads only its shelves; a project shows only its own cases", () => {
+  const docs = hallReaders(catalog, {}, {}, {}).find((r) => r.id === "p3")!;
+  const read = LIBRARY_KINDS.flatMap((kind) =>
+    hallReads(catalog, docs, kind).map((item) => item.source.id),
+  );
+  expect([...new Set(read)]).toEqual(["fx-claude-user"]);
+  // Its project's sources hold no file yet: the reading list names them.
+  expect([...docs.reading.missing_source_ids].sort()).toEqual([
     "fx-docs-agents",
     "fx-docs-memory",
   ]);
-  const web = libraryWings(catalog, { kind: "project", id: "w1" });
-  expect(web.flatMap((w) => w.shelves).length).toBe(8);
+  const web = hallCases(
+    catalog,
+    hallReaders(catalog, {}, {}, {}),
+    {},
+    "h",
+    "w1",
+  );
+  expect(
+    web
+      .filter((c) => c.id !== "yours")
+      .flatMap((c) => c.sources.map((s) => s.id))
+      .sort(),
+  ).toEqual([
+    "fx-reviewer-memory",
+    "fx-web-agents",
+    "fx-web-claude",
+    "fx-web-memory",
+    "fx-web-rules",
+  ]);
 });
 
 test("an agent's load: start, when needed and skipped by its harness", () => {
-  const load = agentLoad(catalog, "w1:p1")!;
-  const paths = (list: { path: string }[]) => list.map((e) => e.path).sort();
+  const seats = hallReaders(catalog, {}, {}, {});
+  const reads = (id: string) =>
+    LIBRARY_KINDS.flatMap((kind) =>
+      hallReads(catalog, seats.find((r) => r.id === id)!, kind),
+    );
+  const paths = (id: string, keep: (mode: string) => boolean) =>
+    reads(id)
+      .filter((item) => keep(item.mode))
+      .map((item) => item.entry.path)
+      .sort();
   // AGENTS.md is hidden by CLAUDE.md for Claude; an empty rule is skipped.
-  expect(paths(load.startup)).toEqual([
+  expect(paths("w1:p1", (m) => m === "startup-candidate")).toEqual([
     "CLAUDE.md",
     "CLAUDE.md",
     "MEMORY.md",
     "privacy.md",
     "style.md",
   ]);
-  expect(paths(load.onDemand)).toEqual([
+  expect(paths("w1:p1", (m) => m === "on-demand")).toEqual([
     "decisions.md",
     "release.md",
     "testing.md",
   ]);
-  expect(paths(load.skipped)).toEqual(["AGENTS.md", "empty-rule.md"]);
-  expect(load.startupBytes).toBe(load.startup.reduce((n, e) => n + e.size, 0));
+  expect(
+    reads("w1:p1")
+      .filter((item) => !item.counted)
+      .map((item) => item.entry.path)
+      .sort(),
+  ).toEqual(["AGENTS.md", "empty-rule.md"]);
   // Codex reads the same AGENTS.md at start.
-  expect(paths(agentLoad(catalog, "p2")!.startup)).toEqual([
+  expect(paths("p2", (m) => m === "startup-candidate")).toEqual([
     "AGENTS.md",
     "AGENTS.md",
   ]);
-  expect(agentLoad(catalog, "nobody")).toBeNull();
   // An agent whose harness has no reader has no reading list, never zeros.
-  expect(agentLoad(catalog, "p4")).toBeNull();
+  expect(seats.some((r) => r.id === "p4" || r.id === "nobody")).toBe(false);
 });
 
 test("the service's reading lists: counts by kind, hidden, empty and refused listed", () => {
@@ -199,25 +240,7 @@ test("past readers: newest first, supported harnesses only, no new sources", () 
   expect(catalog.past_readers[1]!.source_ids).toEqual(["fx-claude-user"]);
 });
 
-test("sharing in words and names", () => {
-  expect(sharingText(source("fx-claude-user"), catalog, NAMES)).toBe(
-    "Shared by 2 agents in 2 projects",
-  );
-  expect(sharingText(source("fx-web-agents"), catalog, NAMES)).toBe(
-    "Shared by 2 agents",
-  );
-  expect(sharingText(source("fx-web-memory"), catalog, NAMES)).toBe(
-    "Only web-builder",
-  );
-  expect(
-    sharingText({ ...source("fx-docs-agents"), agent_ids: [] }, catalog),
-  ).toBe("docs-site, no agent yet");
-  expect(
-    sharingText(
-      { ...source("fx-docs-agents"), agent_ids: [], project_ids: [] },
-      catalog,
-    ),
-  ).toBe("No agent reads it now");
+test("sharing in names", () => {
   expect(sharingList(source("fx-web-agents"), catalog, NAMES)).toEqual({
     projects: ["web-app"],
     agents: ["web-builder", "web-reviewer"],
@@ -290,9 +313,14 @@ test("unsupported-only projects and unsupported agents have no seat or bookcase"
 });
 
 test("OpenCode fixture describes project and user instructions loaded at start", () => {
-  const load = agentLoad(catalog, "p5")!;
-  expect(load.startup).toHaveLength(2);
-  expect(load.onDemand).toEqual([]);
+  const opencode = hallReaders(catalog, {}, {}, {}).find((r) => r.id === "p5")!;
+  const reads = LIBRARY_KINDS.flatMap((kind) =>
+    hallReads(catalog, opencode, kind),
+  );
+  expect(
+    reads.filter((item) => item.mode === "startup-candidate"),
+  ).toHaveLength(2);
+  expect(reads.filter((item) => item.mode === "on-demand")).toEqual([]);
   const sources = catalog.sources.filter((s) => s.agent_ids.includes("p5"));
   expect(sources.map((s) => s.scope).sort()).toEqual(["project", "user"]);
   expect(sources.every((s) => s.description.includes("OpenCode"))).toBe(true);

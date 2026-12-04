@@ -5,8 +5,8 @@
 **Surfaces:**
 
 - The Library opens inside Town, in place (town notes: places that open in place). Its building, sign and the town center ring (**Buildings**) open it; Board's hub (**Memory**), an agent window's settings, Settings, the command box and the "Made" summaries switch to Town first and open it at their host and reader.
-- Inside: the bar (search and **To fix**), the Reading room (bookcases for Yours and the projects, agents at tables, the **Made by agents** board) and one project's floor at a time; the **Made by agents** board lists artefacts (world-artefacts), and search covers them alongside memory.
-- An agent opens its floor with What it reads; cases support live search, fresh reads and explicit revision-checked edits.
+- Inside: a lamplit reading hall: the circulation desk (search and project chips), the Reading room (a table per project, every reader with its Instructions · Rules · Memory counts, the Visitors' book of past readers), the Stacks (bookcases for Yours, each project and Agents) and the desk (open book, reader's card, results, or the **Made by agents** notice board); the board lists artefacts (world-artefacts), and search covers them alongside memory.
+- Pressing a reader lights the books it reads and opens its card; search is live, books are read fresh and edits are explicit and revision-checked.
 - CLI memory list/search/read/create/update/delete shares the API; memory demo --json is synthetic.
 - TUI/core share adapters and host routing; Unix hosts need Python 3, Windows refuses.
 
@@ -17,8 +17,8 @@
 - `web/src/world/memory/`
 - `web/src/world/memory/memoryModel.ts` (an agent's label is its pane's published World `name`, else its pane ID), `web/src/world/memory/memoryTargets.ts`
 - `web/src/world/town/TownLibrary.tsx` (the sign)
-- In place: `web/src/world/town/TownLibraryInPlace.tsx` (the place: bar, floor and host picker in the path, controls per level, cards, the open request from other views), `web/src/world/town/townLibraryInside.ts` (reading-room cases, floors, a floor's source cases, seats and their boxes from the service's lists), `web/src/world/town/townLibraryInsidePaint.ts` (the cached picture of the reading room or the open floor, on the spec stage's parquet), `web/src/world/town/townLibraryInside.css`
-- `web/src/world/memory/useLibrary.ts` (host, reader, catalog, live search: two characters and a pause), `web/src/world/memory/LibraryCards.tsx` (results, case, book, agents list with past readers, Made by agents cards), `web/src/world/memory/LibraryReading.tsx` (What it reads and To fix), `web/src/world/memory/libraryRequest.ts` (switch to Town and hand it the request), `web/src/world/memory/MemoryLibraryHost.tsx` (`openMemoryLibrary` from every view)
+- In place: `web/src/world/town/TownLibraryHall.tsx` (the place on the shared in-place mechanism, its header, host picker and Close, search, light, compare, phone tabs and `Esc` order, the open request from other views), `web/src/world/town/LibraryHallPanes.tsx` (Reading room, Visitors' book, Stacks, reader's card, results, notice board), `web/src/world/town/LibraryHallParts.tsx` (name tags, counts, spines, icons), `web/src/world/town/townLibraryHallModel.ts` (seats, tables, counts, lighting, compare, cases and spines from the service's lists), `web/src/world/town/townLibraryHallPaint.ts` (the pixel art: tables, lamps, readers and cases, day and night), `web/src/world/town/townLibraryHall.css`
+- `web/src/world/memory/useLibrary.ts` (host, reader, catalog, live search: two characters and a pause), `web/src/world/memory/MemoryBook.tsx` (the open book: Read by, Edit, Save, Delete, Load latest), `web/src/world/memory/libraryRequest.ts` (switch to Town and hand it the request), `web/src/world/memory/MemoryLibraryHost.tsx` (`openMemoryLibrary` from every view)
 - `shared/memoryReaders.ts` (per-agent reading lists by kind with missing sources, things to fix and past readers, derived on the service)
 - `web/src/world/memory/MemoryLibrary.browser.test.ts`
 - `web/src/world/memory/memoryModel.test.ts`
@@ -36,7 +36,7 @@
 - `server/src/memory/routing.test.ts`
 - `server/src/features/memory/cli.test.ts`
 - `web/src/world/memory/MemoryLibraryLifecycle.browser.test.ts`
-- `web/src/world/town/townLibraryInside.test.ts`, `web/src/world/memory/libraryRequest.test.ts`, `web/src/world/memory/libraryArtefactReader.dom.test.tsx`; another view opening it in Town: `web/src/world/FeatureHosts.browser.tsx`
+- `web/src/world/town/townLibraryHallModel.test.ts`, `web/src/world/memory/libraryRequest.test.ts`, `web/src/world/memory/libraryArtefactReader.dom.test.tsx`; another view opening it in Town: `web/src/world/FeatureHosts.browser.tsx`
 - Testing fixture: `web/src/world/town/libraryInPlace.fixture.tsx`
 
 **Pitfalls:**
@@ -99,84 +99,92 @@ isolated synthetic fixture for sharing, old memory, CRUD, refusals and limits.
   `memory: false`; `libraryHosts()` (memoryClient.ts) is the one list every
   entry point uses. Try it with `?memoryFixture=gone`.
 - Open it from Town's **library**, right of the town center on the first street,
-  or from the town center's ring (**Buildings** → **Library**): Town dims, the
-  camera settles on the building and its front opens into the Reading room
-  with the search bar focused. Board's hub (**Memory**, on the selected agent
-  or workspace), an agent window's settings (**Memory**), Settings (**Agents**
-  → **Library (memory)**, or search "memory"), the command box and the "Made"
-  summaries switch to Town and open it there at their host and reader.
-  A phone stands the library there too: pan right from Town's first view.
-  The library's sign counts files, stale files and shared files across up to four
-  hosts, read at most every five minutes; it never shows contents.
-- The Reading room has a bookcase for **Yours** and one per active project
-  (at most 3, then **More**; 2 on a phone), each under a plaque on a beam with
-  its name and one line (files, and what to fix in amber). Bright books are
-  real files, muted books filler, a grey flat book a skipped file. The
-  **Made by agents** board (its plaque: count and newest age) opens Made by
-  agents; a phone draws no board and has **Made by agents** in the bar.
-- Agents sit at the table in front of their project's bookcase, newest
-  activity first, in the read pose, at most 2 per table with a nameplate (no
-  nameplates on a phone); the rest are one **+ N more** plate, which opens the
-  agents list with the search field focused. Past readers end that list.
-  Typing finds agents by name, harness or project (`searchAgents` in
-  `memoryModel.ts`, `agentMatches` in `useLibrary.ts`), listed as **Agents**
-  above the matching books. Agents whose harness has no memory adapter are one
-  "N not read here" note, never a seat.
-- A bookcase or its plaque goes up to that project's floor (or Yours): the path
-  reads Town › Library › the floor ▾ and its host, and the floor's name
-  switches floors. A floor has one bookcase per source holding only its files
-  (a source with no file yet is a dashed outline) and one table of 6 agents (4
-  on a phone), then **+ N more**. Pressing a case opens its card; with no agent
-  chosen the floor's card lists its files.
-- Pressing an agent (its seat, its nameplate, or its line in a list or search
-  results) opens its floor with **What it reads** beside the house: totals (at
-  start, when needed, skipped, missing) and every file it loads grouped as
-  From Yours, Instructions, Rules, Memory and Subagents, each with its state in
-  words. The agent is outlined in gold with a lit nameplate, its books gold and
-  the rest dimmed. The lists and missing sources are the service's; discovery
-  cannot prove what a running agent already loaded.
-- **To fix** lists what the service derives from the catalog: a project with
-  no instructions, a hidden or empty file, and a file unchanged in 30 days,
-  each with the agents it affects. Pressing a line opens its floor with the
-  file marked and keeps the list beside it.
+  or from the town center's ring (**Buildings** → **Library**): Town dims and
+  the Library opens over it as a lamplit reading hall
+  (`docs/design/library/`), with the search field focused. Board's hub
+  (**Memory**, on the selected agent or workspace), an agent window's settings
+  (**Memory**), Settings (**Agents** → **Library (memory)**, or search
+  "memory"), the command box and the "Made" summaries switch to Town and open
+  it there at their host and reader. A phone stands the library there too:
+  pan right from Town's first view. The library's sign counts files, stale
+  files and shared files across up to four hosts, read at most every five
+  minutes; it never shows contents.
+- The hall has its own header: Town › Library, the host picker and **Close**
+  (`Esc`; **‹ Town** on a phone). It stays open while Town zooms and pans
+  underneath and closes only through Close (the shared in-place `stepTo(0)`).
+- The **circulation desk** holds search and the project chips (the first
+  five, then **More projects**; **All** shows every one). A chip narrows the
+  readers, cases and lines to that project.
+- The **Reading room** has one table per project, the most recently active
+  project first, each reader most recently active first. Every reader is
+  listed; a table's art draws at most 12 lamps. A name tag shows the reader's
+  harness and its **Instructions · Rules · Memory** counts from the service's
+  reading list; a kind its harness has no shelf of is a disabled "–" whose
+  label says so, never zero. Agents whose harness has no memory adapter are
+  not seated.
+- Pressing a name lights that reader: its books light on the Stacks, the rest
+  dim, and the **reader's card** opens on the desk with Instructions, Rules
+  and Memory tabs (each file with its load state) and **Not counted** (hidden,
+  empty, refused). A count opens the card on that tab; pressing the same name
+  again puts the light out. **Only X's books** hides the others;
+  **Compare with…** picks a second reader and marks books A, B or AB, with
+  Only A, Only B and Both on the card. The lists and missing sources are the
+  service's; discovery cannot prove what a running agent already loaded.
+- The **Visitors' book** ends the reading room: Apartments residents whose
+  harness reads memory, newest first, from the chosen connected host only,
+  with its project. Choosing one stamps its card Past reader and lights only
+  shelves the catalog already holds; when its project is gone the card says
+  its project's shelves show again when an agent with memory runs there.
+- The **Stacks** hold a bookcase for **Yours**, one per project (projects
+  with readers first) and **Agents** (named subagent memory), each with a
+  plaque, a shelf per source and a row per book (kind, name, load badge,
+  age). With more than four projects every case after the first project
+  starts shut; **Open all cases** opens them.
+- The desk on the right shows the top of what is open: an open book, a made
+  thing, the reader's card, the search results or, with nothing open, the
+  **Made by agents** notice board. At 1179 px and below it floats over the
+  Stacks and the board has its own button; on a phone **Readers**,
+  **Shelves** and **Made** tabs switch the pane and the book, card and made
+  thing are bottom sheets.
 - Long lists and cases scroll in the shared in-place scroll area
   (`TownInPlaceScroll`, town notes), never in a second one.
-- **Past readers** (at the end of the agents list) are Apartments residents
-  whose harness reads memory, newest first, from the chosen connected host
-  only, with its project and when it moved out (a project no longer here reads
-  "(gone)"); they show only shelves the catalog already holds.
-- Shelves group files by source, `MEMORY.md` first. Each file shows its size, its
-  age (stale after 30 days) and who else reads it. Refused sources and files say
+- The catalog's **things to fix** stay in the API (`fixes`); the hall does
+  not show them.
+- Shelves group files by source, `MEMORY.md` first. Each book row shows its
+  load badge and age (stale after 30 days); the open book adds its size and
+  who reads it. Refused sources and files say
   why; a missing instruction file offers **Create** and a missing memory folder
   (a fresh project) offers **Add the first note**, which creates the folder;
   truncated lists and searches say they show the first ones only. Conditional
   rule descriptions explain when the harness may read them; load candidates
   are never receipts from a running session. MDC rule books are read-only.
-- Opening a book reads it fresh from its host. **Edit** then **Save** writes it
+- Opening a book reads it fresh from its host and lights its readers' lamps;
+  **Read by** lists its live and past readers. **Edit** then **Save** writes it
   with the revision you read. If the file changed meanwhile, the save is refused,
   your text stays and **Load latest** shows theirs. When World can't tell whether a
   write landed, it reads the file again: if the host has your text it says
   Saved; otherwise your text stays on the revision you started from, so saving
   again is refused if anyone else changed the file. **Delete** asks
   first, focused on its button, with **Keep it**; deleting a topic says if
-  `MEMORY.md` still lists it. **+** on a shelf adds a note, reminding you to add
+  `MEMORY.md` still lists it. **Add a note** on a shelf adds one, reminding you to add
   Claude topics to `MEMORY.md`. Reload the harness to pick up changes.
-- **Search** runs as you type, after two characters and a short pause, over the
-  chosen reader's files and what agents made: found books glow on their
-  shelves (still, without a loop, under reduced motion) and the results card
-  lists them; tap a match to open it. **Back to shelves** clears it. Choosing
-  another reader or host drops a search still under way and clears its results.
-- The Library stays on the host it opened on or you picked in the location
-  path's host picker. If that host disconnects, it says the host's memory is
+- **Search** runs as you type, after two characters and a short pause (`/` or
+  any printable key in the hall goes into the field), over the host's files,
+  readers and what agents made. Results list **Readers**, **Books**,
+  **Lines** and **Made by agents**; ↑, ↓ and Enter pick one, and matching
+  books carry a still mark on the Stacks. A new query, another reader or
+  another host drops a search still under way.
+- The Library stays on the host it opened on or you picked in the header's
+  host picker. If that host disconnects, it says the host's memory is
   unavailable and offers the other hosts; it never shows another host's agent
-  in its place. Back, Escape and the path step out one level at a time: the
-  card, then the floor, then the Library; on a phone every card is a bottom sheet and a book has its own
-  **Back** to the case. Opening the Library reads the host again. File
-  contents are never cached; only the sign's counts are.
+  in its place. `Esc` closes the top layer first: the edit, the book, the
+  card, the search text, the light, then the Library. Opening the Library
+  reads the host again. File contents are never cached; only the sign's
+  counts are.
 - To try it without real memory, open World with `?memoryFixture`: a synthetic
   host with two projects, four agents, shared, stale, shadowed, empty, missing and
   refused files. The page drops the parameter at once; edits stay in the page.
-  `?memoryFixture=crowd` adds thirty more Claude readers (reader-01 …
-  reader-30) to try many agents.
+  `?memoryFixture=crowd` adds fifty-six more Claude readers (reader-01 …
+  reader-56), sixty in all, to try a reading room that scrolls.
   Saving text that contains `[uncertain]` acts out a write whose outcome is
   unknown while someone else edits the file.

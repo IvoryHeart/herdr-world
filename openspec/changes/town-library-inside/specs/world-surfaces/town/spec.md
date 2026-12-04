@@ -2,75 +2,77 @@
 
 ### Requirement: Town Library
 
-Town's library SHALL open in place, as Places that open in place requires,
-with the reading room as its first level and one project's floor as its
-second; its exterior, lot, sign and entry points SHALL stay as they are.
-Inside art SHALL use the spec stage's parquet floor and close-up agents.
-Labels SHALL be real text on solid plaques or cards, inside the building.
-Long lists and shelves SHALL scroll in the shared in-place scroll area.
+Town's library SHALL open in place as a reading hall over dimmed Town, as
+Places that open in place requires, with its own header and Close, and SHALL
+stay open until closed. Its exterior, lot, sign and entry points SHALL stay
+as they are.
 
 #### Scenario: Town Library acceptance rules
 
 - **WHEN** the user presses the library, its sign or Library in the town center ring
-- **THEN** the Library SHALL open in place at the reading room with the search field focused.
+- **THEN** the Library SHALL open in place with the search field focused.
 
-  The reading room SHALL keep the composition of this change's screens: the
-  Made by agents board with its plaque (count and newest age), one bookcase
-  for Yours and one per project (at most 3, then More; 2 and no board on a
-  phone), and agents at tables in front of their project's bookcase. Plaques
-  SHALL sit on a beam, each with a name and one line. Bright books SHALL be
-  real files, muted books filler, and a grey flat book a skipped file. A
-  table SHALL seat at most 2 agents, each with a nameplate (none on a phone),
-  and a + N more plate SHALL open the agents list with the search field
-  focused, past readers at its end. The bar SHALL hold the search field and
-  To fix with its count (and Made by agents on a phone); nothing SHALL be
-  drawn below the house.
+  The hall SHALL show, under a header with Town › Library, the host picker
+  and Close (‹ Town on a phone): the circulation desk with the search field
+  and project chips (five, then More projects); the **Reading room**, one
+  table per project with every reader of a supported harness, each name tag
+  showing its name, harness and Instructions, Rules and Memory counts, and
+  the **Visitors' book** of past readers at its end; the **Stacks**, a
+  bookcase for Yours, one per project and Agents, each shelf listing its
+  books with kind, load badge and age; and the desk, holding the open book,
+  a made thing, the reader's card, the results, or the Made by agents notice
+  board when nothing is open.
 
-  The second level SHALL show one project's floor at a time, framed whole:
-  one bookcase per source holding only its files, a source with no file yet
-  as a dashed outline, and one table of at most 6 agents (4 on a phone), then
-  + N more. The path SHALL read Town › Library › the floor and its host, and
-  the floor's name SHALL switch floors. File details SHALL be in a card beside
-  the house (a bottom sheet on a phone), never on the floor.
+  Pressing a reader's name SHALL light it: its card opens, its books light
+  and the rest dim; pressing it again SHALL put the light out. A count SHALL
+  open the card on that kind. A harness without a kind SHALL show that count
+  as disabled with its reason, never zero. Compare with… SHALL mark books A,
+  B or AB and list Only A, Only B and Both. A book SHALL open in one press
+  and light the lamps of its readers. `/` and any printable key SHALL focus
+  search; ↑, ↓ and Enter SHALL pick a result. Escape SHALL close edit, then
+  the book, then the card, then the search text, then the light, then the
+  Library. State SHALL never be shown by colour alone.
 
-  Pressing a bookcase or its plaque SHALL open its floor; an agent (its seat,
-  its nameplate, or its line in a list or search results) SHALL open its
-  floor with What it reads, the agent outlined in gold, its nameplate lit,
-  its books gold and the rest dimmed; the board SHALL open Made by agents; a
-  To fix line SHALL mark its file on its floor. Back, Escape or the path SHALL
-  go one level out.
+  Art SHALL follow the Lamplight design's rules (Town's painter colours,
+  integer pixel scales, close-up readers, day and night light). Labels,
+  counts and actions SHALL be real text and buttons over `aria-hidden` art.
+  Long lists SHALL scroll in the shared in-place scroll area.
 
 #### Scenario: Search with no press
 - **WHEN** the user opens the Library and types "privacy"
-- **THEN** matching books glow, a results card lists privacy.md:1, and pressing that line opens the book
+- **THEN** matching books carry a match mark, the results list privacy.md:1 under Lines, and pressing that line opens the book
 
 #### Scenario: Many agents
-- **WHEN** thirty-four agents read on the host and the user presses a + N more plate
-- **THEN** no agent or nameplate stands outside the house, the agents list opens with the search field focused and past readers at its end, and typing reader-27 lists that agent; pressing it opens its floor with What it reads
+- **WHEN** sixty agents read on the host
+- **THEN** the reading room lists every one in a scrolling area with its scrollbar, no table draws more than 12 lamps, and typing reader-27 lists that reader; pressing it opens its card with its books lit
 
-#### Scenario: An agent's floor
-- **WHEN** the user presses web-builder at its table in the reading room
-- **THEN** web-app's floor opens with web-builder outlined in gold and What it reads beside the house: its totals and every file it loads, grouped by where each comes from, with its state in words
+#### Scenario: What a reader reads
+- **WHEN** the user presses web-builder's name in the reading room
+- **THEN** its card opens with its Instructions, Rules and Memory lists and what is not counted, its books are lit on the Stacks and the others dimmed
 
 #### Scenario: A source with no file yet
-- **WHEN** docs-site has no AGENTS.md and the user opens its floor
-- **THEN** that source is a dashed outline, and What it reads for docs-writer shows AGENTS.md as No file yet with Create
+- **WHEN** docs-site has no AGENTS.md and the user chooses docs-writer
+- **THEN** the docs-site case offers Create AGENTS.md, and its empty memory folder offers Add the first note
 
-#### Scenario: Edit a file from a floor
-- **WHEN** the user opens web-app's floor, presses decisions.md in its Memory bookcase's card, edits it and saves
-- **THEN** the file changes on its host with the read revision, and a stale revision refuses as today
+#### Scenario: Edit a book
+- **WHEN** the user opens decisions.md on web-app's shelves, edits it and saves
+- **THEN** the file changes on its host with the read revision, and a stale revision refuses as today with Load latest
 
-#### Scenario: To fix
-- **WHEN** the user presses To fix and then the hidden-file line
-- **THEN** the card lists each thing to fix with the agents it affects, and that file's floor opens with the file marked and the list beside it
+#### Scenario: A past reader
+- **WHEN** the user presses porter in the Visitors' book
+- **THEN** its card is stamped Past reader and only shelves the catalog already holds light
+
+#### Scenario: Zoom and pan keep it open
+- **WHEN** the Library is open and the user zooms out or pans Town
+- **THEN** the Library stays open until Close, Escape or Back
 
 #### Scenario: Reduced motion
 - **WHEN** reduced motion is on and the user searches the Library
-- **THEN** matching books are marked without glowing in a loop
+- **THEN** nothing animates, and matching books are marked without motion
 
 #### Scenario: Phone
 - **WHEN** the Library is open on a phone
-- **THEN** the house fits the width with Yours and two projects, no board or nameplates, the bar holds search, To fix and Made by agents, and cards are bottom sheets
+- **THEN** tabs Readers, Shelves and Made switch the pane, Readers shows the results while searching, the book and the reader's card are bottom sheets, and every control is at least 44 px
 
 ## MODIFIED Requirements
 
