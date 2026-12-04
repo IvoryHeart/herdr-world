@@ -391,10 +391,14 @@ test("a desk sweep asks only about agents whose pane, session or status changed,
   reader.show(view, [agent("a", "idle"), agent("b", "idle")]);
   await reader.settled();
   expect(take()).toEqual([["w1:a", "w1:b"]]);
-  // A flips to working and back within the gap: no change to ask about.
+  // A works a quick turn within the gap: its key is back where it was read,
+  // but the turn may have changed its quest, so A is asked once.
   reader.show(view, [agent("a", "working"), agent("b", "idle")]);
   reader.show(view, [agent("a", "idle"), agent("b", "idle")]);
   time.advance(QUEST_MIN_GAP_MS);
+  await reader.settled();
+  expect(take()).toEqual([["w1:a"]]);
+  time.advance(QUEST_REFRESH_MS);
   await reader.settled();
   expect(take()).toEqual([]);
   // A new leaves array with the same agents asks nothing.
@@ -418,6 +422,26 @@ test("a desk sweep asks only about agents whose pane, session or status changed,
   time.advance(QUEST_MIN_GAP_MS);
   await reader.settled();
   expect(take()).toEqual([["w1:a", "w1:c"]]);
+});
+
+test("a turn that ends within the gap still reads the finished quest", async () => {
+  let title = "Before";
+  const { reader, time, take } = deskReader(() => ({ quest: quest(title) }));
+  const view = Symbol("town");
+  reader.show(view, [agent("a", "done")]);
+  await reader.settled();
+  expect(take()).toEqual([["w1:a"]]);
+  expect(reader.current().quests.get("a")?.title).toBe("Before");
+  // done -> working -> done before the gap allows another read.
+  reader.show(view, [agent("a", "working")]);
+  title = "After";
+  reader.show(view, [agent("a", "done")]);
+  await reader.settled();
+  expect(take()).toEqual([]);
+  time.advance(QUEST_MIN_GAP_MS);
+  await reader.settled();
+  expect(take()).toEqual([["w1:a"]]);
+  expect(reader.current().quests.get("a")?.title).toBe("After");
 });
 
 test("working agents are reread on their refresh, makers on theirs, idle ones not", async () => {

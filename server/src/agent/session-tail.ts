@@ -31,7 +31,11 @@ import {
   tokenUsageToMetrics,
   type TokenUsageFold,
 } from "./token-usage";
-import { usageStopFromRecords } from "./usage-stop";
+import {
+  foldUsageStop,
+  newUsageStopFold,
+  type UsageStopFold,
+} from "./usage-stop";
 import { sessionWorktreeMetadata } from "./worktree-session";
 import type { TaskTurn } from "../service/clock";
 
@@ -50,6 +54,8 @@ export type TailCheckpoint = {
   tokens: TokenUsageFold;
   quest: QuestState;
   artefacts: ArtefactFold;
+  /** The usage-limit stop the retired records end with, and its context. */
+  usage: UsageStopFold;
   /**
    * Records that set a session's ID, folder, model or version and produce
    * no step: the first and the latest of each kind.
@@ -70,6 +76,7 @@ function newTailCheckpoint(): TailCheckpoint {
     tokens: newTokenUsageFold(),
     quest: newQuestState(),
     artefacts: newArtefactFold(),
+    usage: newUsageStopFold(),
     context: [],
     kept: [],
   };
@@ -152,7 +159,11 @@ export async function projectSessionRecords(
         records,
       ),
     ),
-    usage_stop: usageStopFromRecords(agent, records),
+    usage_stop: foldUsageStop(
+      checkpoint ? structuredClone(checkpoint.usage) : newUsageStopFold(),
+      agent,
+      records,
+    ).stop,
     worktree: sessionWorktreeMetadata(
       agent,
       checkpoint ? [...checkpoint.context, ...described] : records,
@@ -324,6 +335,7 @@ function retireRecords(
     ),
   );
   foldTokenUsage(checkpoint.tokens, records);
+  foldUsageStop(checkpoint.usage, agent, records);
   checkpoint.turns += conversationMessagesFromTrajectory(
     projectionFile,
     trajectory,

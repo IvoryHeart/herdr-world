@@ -362,6 +362,14 @@ export class AgentDeskReader {
     string,
     { key: string; at: number; missed: boolean }
   >();
+  /**
+   * The key each agent was last shown with, and the agents whose key changed
+   * since their last read began. A turn that ends within the gap returns to
+   * the key it was read with, yet its quest, artefacts or stop may have
+   * changed, so the transition itself is asked about.
+   */
+  private readonly observed = new Map<string, string>();
+  private readonly changed = new Set<string>();
   private shown: AgentDeskReads = EMPTY_READS;
   private timer: number | undefined;
   private reading: Promise<void> | null = null;
@@ -422,7 +430,7 @@ export class AgentDeskReader {
     let next = Number.POSITIVE_INFINITY;
     for (const leaf of agents) {
       const last = this.seen.get(leaf.id);
-      if (!last || last.key !== deskKey(leaf)) {
+      if (!last || last.key !== deskKey(leaf) || this.changed.has(leaf.id)) {
         ask.add(leaf.id);
         continue;
       }
@@ -459,6 +467,17 @@ export class AgentDeskReader {
     const agents = this.agents();
     const ids = new Set(agents.map((leaf) => leaf.id));
     for (const id of this.seen.keys()) if (!ids.has(id)) this.seen.delete(id);
+    for (const id of this.observed.keys())
+      if (!ids.has(id)) {
+        this.observed.delete(id);
+        this.changed.delete(id);
+      }
+    for (const leaf of agents) {
+      const key = deskKey(leaf);
+      const before = this.observed.get(leaf.id);
+      if (before !== undefined && before !== key) this.changed.add(leaf.id);
+      this.observed.set(leaf.id, key);
+    }
     if (this.reads.retain(ids)) this.publish();
     if (this.reading) return;
     if (this.timer !== undefined) this.time.clearTimeout(this.timer);
@@ -484,8 +503,11 @@ export class AgentDeskReader {
     const { ask } = this.due(agents, started);
     this.lastRead = started;
     const keys = new Map(agents.map((leaf) => [leaf.id, deskKey(leaf)]));
+    // This read covers the transitions seen so far; later ones ask again.
+    const covered = [...ask].filter((id) => this.changed.delete(id));
     const result = await this.reads.read(agents, ask);
     this.reading = null;
+    if (!result) for (const id of covered) this.changed.add(id);
     if (result) {
       const missed = this.reads.missed();
       for (const id of ask) {

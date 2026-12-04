@@ -427,6 +427,104 @@ describe("live transcript tails", () => {
   });
 });
 
+describe("live tails under memory pressure and retirement", () => {
+  test("another session's read never evicts a tail that is being read", async () => {
+    const f = local(encode(session(20)));
+    let held: { from: number; reached: () => void } | null = null;
+    let release = () => {};
+    const files: AgentSessionFileAccess = {
+      ...f.files,
+      async readRange(path, start, end) {
+        const hold = held;
+        if (hold && start >= hold.from) {
+          held = null;
+          hold.reached();
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        }
+        return f.files.readRange!(path, start, end);
+      },
+    };
+    const cache = createSessionProjectionCache(
+      files,
+      { entries: 4, bytes: 64 * 1024 * 1024, tails: 1, tail: small },
+      "",
+      f.clock,
+      async () => undefined,
+    );
+    const other = {
+      ...f.resolved,
+      session: { kind: "path", value: "other" },
+    } as AgentSessionResolved;
+    await cache.get(f.resolved);
+    const from = (await f.files.statFile(f.resolved.path!))!.size!;
+    f.append(encode([user(21, "Question 21"), said(21, "Answer 21")]));
+    // A's read waits on its appended bytes while B is read and kept.
+    const reached = new Promise<void>((resolve) => {
+      held = { from, reached: resolve };
+    });
+    const first = cache.get(f.resolved);
+    await reached;
+    await cache.get(other);
+    release();
+    const read = await first;
+    expect(read.entries.at(-1)?.text).toBe("Answer 21");
+    expect((await cache.get(f.resolved)).entries).toEqual(read.entries);
+  });
+
+  test("a usage-limit stop survives the retirement of its record", async () => {
+    const resetsAt = Math.floor(Date.UTC(2026, 9, 22, 15, 0, 0) / 1000);
+    const records = [
+      ...session(4),
+      {
+        type: "assistant",
+        timestamp: at(10),
+        isApiErrorMessage: true,
+        error: "rate_limit",
+        apiError: "usage_limit_reached",
+        apiErrorParams: { rate_limit_info: { resetsAt } },
+        message: {
+          model: "<synthetic>",
+          content: [{ type: "text", text: "SYNTHETIC" }],
+        },
+      },
+    ];
+    // Progress and user records after the refusal, enough to retire it.
+    for (let index = 0; index < 40; index++)
+      records.push(
+        {
+          type: "progress",
+          timestamp: at(11 + index),
+          data: { text: "y".repeat(2000) },
+        } as never,
+        user(11 + index, `Still there? ${index}`),
+      );
+    const f = local(encode(records));
+    const cache = createSessionProjectionCache(
+      f.files,
+      { entries: 4, bytes: 64 * 1024 * 1024, tail: small },
+      "",
+      f.clock,
+      async () => undefined,
+    );
+    const live = await cache.get(f.resolved);
+    const whole = await readSessionProjection(
+      "claude",
+      live.file,
+      f.files,
+      live.file.createdAtMs ?? live.file.mtimeMs,
+    );
+    expect(live.trajectory.extra?.first_step).toBeGreaterThan(1);
+    expect(whole.usage_stop?.resets_at).toBe(resetsAt * 1000);
+    expect(live.usage_stop).toEqual(whole.usage_stop);
+    expect(await cache.quest(f.resolved)).toEqual(whole.quest);
+    // A later answer still ends the stop.
+    f.append(encode([said(60, "Back again")]));
+    expect((await cache.get(f.resolved)).usage_stop).toBeNull();
+  });
+});
+
 describe("tail limits", () => {
   test("keep 6 MiB and fold past 10 MiB unless the testing switch is set", () => {
     expect(tailLimits()).toEqual(TAIL_LIMITS);

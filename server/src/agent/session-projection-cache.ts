@@ -228,6 +228,12 @@ export function createSessionProjectionCache(
   };
   const tails = new Map<string, Live>();
   let tailBytes = 0;
+  /**
+   * Tails being read now. Their records are in use until the read ends, so
+   * another key's read never evicts them; the budget is enforced again when
+   * they are kept.
+   */
+  const reading = new Set<string>();
   const readRange = files.readRange?.bind(files);
   // The room each artefact's maker session was in when World first saw it,
   // so a later move does not reassign where it was made, and another agent
@@ -310,7 +316,7 @@ export function createSessionProjectionCache(
     const budget = limits.tails ?? LIVE_TAIL_BYTES;
     for (const [other, each] of tails) {
       if (tailBytes <= budget) break;
-      if (other === key || !each.projection) continue;
+      if (other === key || !each.projection || reading.has(other)) continue;
       // Keep what a desk read and paging need; parse again when read again.
       tailBytes -= each.bytes;
       each.tail.records = null;
@@ -319,8 +325,10 @@ export function createSessionProjectionCache(
       each.versions = new Map();
       each.bytes = 0;
     }
-    while (tails.size > (limits.quests ?? 256))
-      dropTail(tails.keys().next().value!);
+    for (const other of [...tails.keys()]) {
+      if (tails.size <= (limits.quests ?? 256)) break;
+      if (other !== key && !reading.has(other)) dropTail(other);
+    }
   }
   /** A local plain JSONL transcript, which can be read from an offset. */
   function liveEligible(resolved: AgentSessionResolved, file: SessionFile) {
@@ -455,12 +463,15 @@ export function createSessionProjectionCache(
         );
       const current = { ...resolved.file!, ...stat };
       if (!liveEligible(resolved, current)) return null;
+      reading.add(key);
       try {
         return await loadLive(resolved, key, current, readAt, desk);
       } catch (error) {
         // A failed read may have left the tail half read: read it anew.
         dropTail(key);
         throw error;
+      } finally {
+        reading.delete(key);
       }
     })();
     locks.set(key, run);
