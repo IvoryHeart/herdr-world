@@ -111,6 +111,7 @@ export async function usageAnalyticsFixture(
         state: "available",
         source: "codex-session-log",
         reason: null,
+        needs_sign_in: false,
         observed_at: now,
         windows: [
           { window_minutes: 300, used_percent: 100, resets_at: now + 3600_000 },

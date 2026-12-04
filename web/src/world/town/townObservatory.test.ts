@@ -112,6 +112,7 @@ test("with nothing observed, an agent at work still shows its harness as unknown
       stale: false,
       atWork: 1,
       note: null,
+      signIn: false,
       reading: null,
     },
   ]);

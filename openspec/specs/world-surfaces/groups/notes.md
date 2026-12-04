@@ -1,6 +1,6 @@
 # Groups notes
 
-[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file.
+[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file. **World facts:** this view only displays World's publication and derives no fact. Read each fact from the browser replica ([world-model notes](../../world-model/notes.md), [`web/src/world/worldObject.ts`](../../../../web/src/world/worldObject.ts)); send every change through [`web/src/world/worldCommands.ts`](../../../../web/src/world/worldCommands.ts) (`world.command`), `world.act`, `world.launch` or `world.create`. A missing fact joins World, not this view. Groups reads: Teams, Pods, room and desk groups `shared/worldGroups.ts` (published `groups`), joined with pull requests by `shared/groupViews.ts`; Watching / Muted / Focused `shared/worldInterest.ts`; relations `shared/relations.ts`; names `shared/worldNames.ts`.
 
 **Surfaces:**
 

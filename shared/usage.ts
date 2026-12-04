@@ -213,7 +213,19 @@ export type UsageLimit = {
    */
   state: "available" | "stale" | "missing" | "unsupported";
   source: UsageLimitSource | null;
+  /**
+   * Why the reading is not current or absent, in a sentence. When
+   * `needs_sign_in` is set it says what to sign in to; views and the CLI
+   * show it through `usageLimitReason` (shared/usageLimitText.ts).
+   */
   reason: string | null;
+  /**
+   * The harness's login on this host must sign in again (or was never
+   * signed in), so this host's reading is stale or missing until it does.
+   * Set by the service for every harness; views and the CLI read this, never
+   * the reason's words.
+   */
+  needs_sign_in: boolean;
   observed_at: number | null;
   /** Window levels; empty when the observation is a refusal. */
   windows: UsageLimitWindow[];

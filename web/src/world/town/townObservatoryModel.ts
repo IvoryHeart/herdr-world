@@ -66,6 +66,8 @@ export type TownObservatoryDial = {
   atWork: number;
   /** Why it keeps no readable limits, when it does not. */
   note: string | null;
+  /** The service says its login must sign in again (`needs_sign_in`). */
+  signIn: boolean;
 };
 
 export type TownObservatory =
@@ -169,6 +171,7 @@ export function townObservatoryFrom(
       },
       atWork: atWork.find((l) => l.harness === gauge.harness)?.count ?? 0,
       note: null,
+      signIn: gauge.signIn !== null,
     };
   });
   // A harness at work with no reading, or one that keeps none, still shows.
@@ -176,11 +179,13 @@ export function townObservatoryFrom(
   for (const note of notes)
     if (!named.has(note.harness)) {
       named.add(note.harness);
-      dials.push(noReading(note.harness, atWork, note.reason));
+      dials.push(
+        noReading(note.harness, atWork, note.reason, note.kind === "sign-in"),
+      );
     }
   for (const light of atWork)
     if (!named.has(light.harness))
-      dials.push(noReading(light.harness, atWork, null));
+      dials.push(noReading(light.harness, atWork, null, false));
   return { status: "ready", dials, atWork };
 }
 
@@ -188,6 +193,7 @@ function noReading(
   harness: string,
   atWork: TownObservatoryLights,
   note: string | null,
+  signIn: boolean,
 ): TownObservatoryDial {
   return {
     harness,
@@ -198,6 +204,7 @@ function noReading(
     reading: null,
     atWork: atWork.find((l) => l.harness === harness)?.count ?? 0,
     note,
+    signIn,
   };
 }
 

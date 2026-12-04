@@ -39,22 +39,25 @@ import type { LimitObservation } from "./projection";
 const USAGE_ACCOUNT_READ_MS = 5 * 60_000;
 /** After a refusal, a missing login or a failure, wait this long instead. */
 const USAGE_ACCOUNT_RETRY_MS = 15 * 60_000;
-/** Why a host has no current reading when its harness's login cannot be used. */
+/**
+ * Why a host has no current reading when its harness's login cannot be used.
+ * A `signed-out` or `sign-in` answer also sets the limit's `needs_sign_in`;
+ * the words "Needs a sign-in" come from that flag (`usageLimitReason`).
+ */
 const ACCOUNT_REASONS: Record<
   UsageAccountHarness,
   Partial<Record<"signed-out" | "sign-in" | "store", string>>
 > = {
   claude: {
     "signed-out":
-      "Needs a sign-in: Claude Code is not signed in to a subscription on this host.",
+      "Claude Code is not signed in to a subscription on this host.",
     "sign-in":
-      "Needs a sign-in: Claude Code's sign-in on this host has expired; sign in again, or start Claude Code once to renew it.",
+      "Claude Code's sign-in on this host has expired; sign in again, or start Claude Code once to renew it.",
   },
   codex: {
-    "signed-out":
-      "Needs a sign-in: Codex is not signed in with ChatGPT on this host.",
+    "signed-out": "Codex is not signed in with ChatGPT on this host.",
     "sign-in":
-      "Needs a sign-in: Codex's sign-in on this host was refused; sign in again, or start Codex once to renew it.",
+      "Codex's sign-in on this host was refused; sign in again, or start Codex once to renew it.",
     store:
       "Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.",
   },
@@ -577,10 +580,11 @@ export class WorldUsageService {
         const reason = outcome
           ? (ACCOUNT_REASONS[harness][outcome] ?? null)
           : null;
-        const signIn =
-          !!limit &&
-          (outcome === "signed-out" || outcome === "sign-in") &&
-          limit.at <= login!.settled;
+        const needsSignIn = outcome === "signed-out" || outcome === "sign-in";
+        // Only a reading observed before the answer needs that sign-in; a
+        // newer one that goes stale later (host offline, expired) does not
+        // revive it.
+        const signIn = !!limit && needsSignIn && limit.at <= login!.settled;
         const state =
           limit &&
           (!fresh ||
@@ -597,7 +601,9 @@ export class WorldUsageService {
                 harness,
                 state: state as "stale" | "available",
                 source: limit.source,
-                reason: state === "stale" ? reason : null,
+                reason:
+                  state !== "stale" || (needsSignIn && !signIn) ? null : reason,
+                needs_sign_in: signIn,
                 observed_at: limit.at,
                 windows: limit.windows.map((w) => ({ ...w })),
                 reached: limit.reached ? { ...limit.reached } : null,
@@ -610,6 +616,7 @@ export class WorldUsageService {
                 state: outcome === "store" ? "unsupported" : "missing",
                 source: null,
                 reason,
+                needs_sign_in: needsSignIn,
                 observed_at: null,
                 windows: [],
                 reached: null,

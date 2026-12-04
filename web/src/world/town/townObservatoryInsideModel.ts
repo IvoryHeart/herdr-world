@@ -15,7 +15,6 @@ import {
   usageTokenText,
 } from "../../../../shared/usageDerived";
 import { usageReader } from "../../../../shared/usageHarnesses";
-import { usageLimitNeedsSignIn } from "../../../../shared/usageLimitText";
 import { usageHarnessOrder } from "../../../../shared/usageRunGroups";
 import {
   TOWN_IN_PLACE_DENSITY as D,
@@ -64,6 +63,8 @@ type TownDomeGauge = {
   covered: boolean;
   /** Why a covered gauge has no reading, in words. */
   why: string | null;
+  /** The service says its login must sign in again (`needs_sign_in`). */
+  signIn: boolean;
   /** Its reading is out of date: dimmed, pace unknown. */
   stale: boolean;
   rings: [TownDomeRing, TownDomeRing];
@@ -133,6 +134,7 @@ export function townDomeGauges(
       name: dial.name,
       covered,
       why: covered ? townDomeCoveredWhy(dial.harness, dial.note) : null,
+      signIn: dial.signIn,
       stale: dial.stale,
       rings: [
         ring("5 h", dial.cells[0]!, dial, hosts, now),
@@ -381,6 +383,8 @@ export type TownLimitHarness<A> = {
   stale: boolean;
   /** Why it has no limits reading, in words. */
   why: string | null;
+  /** It has no limits reading because its login must sign in again. */
+  signIn: boolean;
   hosts: UsagePace[];
   /** Its agents at work, as World counted them (shared/agentStatus.ts). */
   atWork: number;
@@ -492,6 +496,7 @@ export function townLimitsHall<A>(
           (usageReader(harness).limits
             ? "No reading seen on this host yet."
             : `World has no limits reader for ${harnessName(harness)}.`)),
+      signIn: !read && (gauge?.signIn ?? false),
       hosts: gauge?.hosts ?? [],
       atWork: published.get(harness) ?? 0,
       agents: [...(standing.get(harness) ?? [])].slice(
@@ -535,7 +540,7 @@ export function townLimitsHall<A>(
 /** A harness row's line on the Other harnesses board. */
 export function townOtherLine(h: TownLimitHarness<unknown>) {
   if (h.kind === "tokens")
-    return `${usageTokenText(h.week!.tokens.value)} tokens this week · ${usageLimitNeedsSignIn(h.why) ? "needs a sign-in" : "no limits reader"}`;
+    return `${usageTokenText(h.week!.tokens.value)} tokens this week · ${h.signIn ? "needs a sign-in" : "no limits reader"}`;
   if (h.kind === "time")
     return h.week?.time.value != null
       ? `${townHours(h.week.time.value)} at work · tokens not read`

@@ -164,6 +164,7 @@ export function townScaleLimits(
       connection_id: host.connectionId,
       connection_generation: host.generation ?? 1,
       reason: null,
+      needs_sign_in: false,
       reached: null,
     };
     const reading = claude[host.connectionId];
