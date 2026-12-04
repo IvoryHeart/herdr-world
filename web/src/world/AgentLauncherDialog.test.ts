@@ -1,5 +1,6 @@
 import { afterAll, expect, mock, test } from "bun:test";
 import { Window } from "happy-dom";
+import { harnessName } from "../../../shared/harnessLabels";
 import type { LaunchTarget } from "./agentProfiles";
 import type { WorldObject, WorldSpaceObject } from "./worldObject";
 
@@ -296,7 +297,7 @@ if (process.env.HERDR_LAUNCH_TARGET_DOM_TEST !== "1") {
         );
         const quick = [
           ...host.querySelectorAll<HTMLButtonElement>(".agent-launcher-kind"),
-        ].find((button) => button.textContent?.trim().toLowerCase() === kind)!;
+        ].find((button) => button.textContent?.trim() === harnessName(kind))!;
         expect(quick).toBeDefined();
         await act(async () => quick.click());
         expect(coreLaunches).toEqual([]);

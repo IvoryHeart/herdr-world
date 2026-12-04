@@ -47,9 +47,11 @@ import { WorldApartments } from "./apartments";
 import { bindResumedAgent } from "./agent-resume";
 import type { ApartmentResident } from "../../../shared/apartments";
 import {
+  apartmentBlockName,
   apartmentCounts,
   type WorldApartmentCounts,
 } from "../../../shared/apartmentBlocks";
+import { harnessColour, harnessName } from "../../../shared/harnessLabels";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -5097,9 +5099,8 @@ test("one usage read: the observatory's limit boards, This week and the CLI's us
     townWeekRows,
     townWeekSeries,
   } = await import("../../../web/src/world/town/townObservatoryInsideModel");
-  const { usageHarnessName, usageRunList } = await import(
-    "../../../shared/usageDerived"
-  );
+  const { usageRunList } = await import("../../../shared/usageDerived");
+  const usageHarnessName = harnessName;
   // The service's derived read, as the browser replica and the CLI get it.
   const now = Date.UTC(2026, 10, 18, 12);
   const data = usageFixture(now, "many", { group_by: "run", window: "7d" });
@@ -5201,6 +5202,86 @@ test("one usage read: the observatory's limit boards, This week and the CLI's us
   expect(townWeekPlaque(data).line).toContain("harnesses used");
   expect(printed).toContain(
     `Runs this window: ${data.runs!.count}, tokens ${data.runs!.total_tokens.value ?? "unknown"}`,
+  );
+});
+
+// One harness look (#1690): a harness has one display name and one colour,
+// shared/harnessLabels.ts, and every view shows them: Apartments' block
+// plate and its resident card, the Observatory closed (its sign) and open
+// (its limit boards and This week), the Town and Board harness lens, and
+// the CLI's usage. No view keeps a table of its own, and a harness keeps its
+// colour whether or not This week groups the rest into Other.
+test("one harness look: Apartments, the Observatory closed and open, the lens and the CLI name and colour each harness the same", async () => {
+  const { usageFixture } = await import(
+    "../../../web/src/world/usage/usageFixture"
+  );
+  const { townObservatoryFrom } = await import(
+    "../../../web/src/world/town/townObservatoryModel"
+  );
+  const { townLimitsHall, townWeekSeries, TOWN_WEEK_TOP } = await import(
+    "../../../web/src/world/town/townObservatoryInsideModel"
+  );
+  const { TOWN_HARNESS_SWATCHES } = await import(
+    "../../../web/src/world/town/townLensHarness"
+  );
+  const { harnessLabel } = await import("../../../web/src/world/agentProfiles");
+  const now = Date.UTC(2026, 10, 18, 12);
+  const data = usageFixture(now, "many", { group_by: "run", window: "7d" });
+  const out: string[] = [];
+  await runWorldCommand(
+    "usage",
+    ["--window", "7d", "--group-by", "run"],
+    {
+      version: "0.0.0-test",
+      runtime: { env: {} },
+      log: (line: string) => out.push(line),
+      error: (line: string) => out.push(line),
+    } as unknown as CliContext,
+    async () => ({ ok: true, result: data }),
+    true,
+  );
+  const printed = out.join("\n");
+  const working = new Map([
+    ["claude", 1],
+    ["codex", 1],
+    ["pi", 1],
+  ]);
+  const sign = townObservatoryFrom(data, working, now);
+  if (sign.status !== "ready") throw new Error("expected a reading");
+  const hall = townLimitsHall(
+    data,
+    new Map([...working].map(([h]) => [h, [h]])),
+    now,
+  );
+  const boards = [...hall.full, ...(hall.other ?? [])];
+  const week = townWeekSeries(data.runs!.week, "tokens").series;
+  for (const harness of ["claude", "codex", "pi"]) {
+    const name = harnessName(harness);
+    const colour = harnessColour(harness);
+    const views = {
+      plate: apartmentBlockName(harness),
+      card: harnessLabel(harness),
+      sign: sign.dials.find((d) => d.harness === harness),
+      board: boards.find((b) => b.harness === harness),
+      lens: TOWN_HARNESS_SWATCHES.find((s) => s.label === name),
+    };
+    expect(views.plate).toBe(name);
+    expect(views.card).toBe(name);
+    expect(views.sign).toMatchObject({ name, colour });
+    expect(views.board).toMatchObject({ name, colour });
+    expect(views.lens?.color).toBe(colour);
+    expect(printed).toContain(`Harness ${name} this window: `);
+  }
+  expect(harnessName("claude")).toBe("Claude Code");
+  // This week's Other groups the smaller harnesses; each one it shows by
+  // itself keeps its own colour.
+  expect(week.length).toBeGreaterThan(0);
+  for (const s of week.filter((s) => s.key !== "other")) {
+    expect(s.name).toBe(harnessName(s.key));
+    expect(s.colour).toBe(harnessColour(s.key));
+  }
+  expect(week.filter((s) => s.key !== "other").length).toBeLessThanOrEqual(
+    TOWN_WEEK_TOP,
   );
 });
 

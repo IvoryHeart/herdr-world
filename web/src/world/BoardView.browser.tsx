@@ -2325,7 +2325,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
           `${noteDialog} [role="radio"]`,
         ),
       ]
-        .find((b) => b.textContent === "Claude")!
+        .find((b) => b.textContent === "Claude Code")!
         .click();
       await advance(30);
       check(

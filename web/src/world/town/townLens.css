@@ -25,9 +25,8 @@
   --town-lens-grow-3: #5fb67c;
   --town-lens-grow-4: #9bdc8a;
   --town-lens-grow-5: #e3f59a;
-  --town-lens-h-claude: #e69f00;
-  --town-lens-h-codex: #56b4e9;
-  --town-lens-h-pi: #009e73;
+  /* Claude, Codex and Pi take their one colour from shared/harnessLabels.ts
+     (townLens.ts); Other agent and Plain shell are the lens's own groups. */
   --town-lens-h-other: #cc79a7;
   --town-lens-h-shell: #8a8f99;
   --town-lens-no-data: repeating-linear-gradient(

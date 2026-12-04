@@ -1,10 +1,10 @@
+import { harnessName } from "../../../../shared/harnessLabels";
 import { parseCommandArgs, UsageError } from "../../cli/command";
 import { parseAnalyticsQuery, UsageQueryError } from "../../usage/analytics";
 import { usageAnalyticsFixture } from "../../usage/fixture";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import {
   usageFlagText,
-  usageHarnessName,
   usagePaceText,
   usageReachText,
   usageRoleLabel,
@@ -78,7 +78,7 @@ function usageHuman(result: unknown) {
     ...(usage.limits ?? []).map((limit) => usageLimitText(limit, time)),
     ...(usage.paces ?? []).map(
       (p) =>
-        `Pace ${usageHarnessName(p.harness)} ${p.window_minutes === null ? "limit" : `${p.window_minutes} min`} on ${p.connection_id}: ${p.used_percent === null ? "reached" : `${Math.round(p.used_percent)}% used`}, even use ${p.even_percent === null ? "unknown" : `${Math.round(p.even_percent)}%`}, ${p.verdict}: ${usagePaceText(p, at, time)}`,
+        `Pace ${harnessName(p.harness)} ${p.window_minutes === null ? "limit" : `${p.window_minutes} min`} on ${p.connection_id}: ${p.used_percent === null ? "reached" : `${Math.round(p.used_percent)}% used`}, even use ${p.even_percent === null ? "unknown" : `${Math.round(p.even_percent)}%`}, ${p.verdict}: ${usagePaceText(p, at, time)}`,
     ),
     ...usage.rows.map(
       (r) =>
@@ -94,9 +94,9 @@ function usageHuman(result: unknown) {
           ...runs.reach.map((r) => `Logs read: ${usageReachText(r, time)}`),
           ...runs.week.harnesses.map(
             (h) =>
-              `Harness ${usageHarnessName(h.harness)} this window: tokens ${h.tokens.value === null ? "not read" : `${h.tokens.value}${h.tokens.coverage === "partial" ? " (partly read)" : ""}`}, share ${share(h.share)}, at work ${h.time.value === null ? "unknown" : `${h.time.value} ms`}, share ${share(h.time_share)}, ${h.runs} runs`,
+              `Harness ${harnessName(h.harness)} this window: tokens ${h.tokens.value === null ? "not read" : `${h.tokens.value}${h.tokens.coverage === "partial" ? " (partly read)" : ""}`}, share ${share(h.share)}, at work ${h.time.value === null ? "unknown" : `${h.time.value} ms`}, share ${share(h.time_share)}, ${h.runs} runs`,
           ),
-          `Not used this window: ${runs.week.unused.length ? runs.week.unused.map(usageHarnessName).join(", ") : "none"}`,
+          `Not used this window: ${runs.week.unused.length ? runs.week.unused.map(harnessName).join(", ") : "none"}`,
           `Tokens per day (UTC day, by the day each run began):`,
           ...runs.week.days.map(
             (d) =>

@@ -57,7 +57,7 @@ describe("apartment blocks", () => {
   test("names and orders blocks: Claude Code, Codex, Pi, Oh My Pi, others by name, Other", () => {
     const harnesses = [null, "zed", "omp", "aider", "pi", "codex", "claude"];
     expect(harnesses.sort(apartmentBlockOrder).map(apartmentBlockName)).toEqual(
-      ["Claude Code", "Codex", "Pi", "Oh My Pi", "aider", "zed", "Other"],
+      ["Claude Code", "Codex", "Pi", "Oh My Pi", "Aider", "Zed", "Other"],
     );
   });
 

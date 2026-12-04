@@ -617,7 +617,7 @@ test("how far back the logs were read: summed over hosts, the latest start, said
     },
   ]);
   expect(reach.map((r) => usageReachText(r, time))).toEqual([
-    "Claude: newest 74 logs read, back to 13:20; 602 older this week not read; more were not even listed",
+    "Claude Code: newest 74 logs read, back to 13:20; 602 older this week not read; more were not even listed",
     "Codex: all 18 logs this week read",
     "Pi: how far back the logs were read is not known",
   ]);
@@ -653,7 +653,7 @@ test("how far back the logs were read: summed over hosts, the latest start, said
   });
   expect(usageReachLine(reach.slice(0, 2), time)).toEqual({
     complete: false,
-    text: "Claude logs before 13:20 not read",
+    text: "Claude Code logs before 13:20 not read",
   });
   expect(usageReachLine([], time)).toBeNull();
   // A run whose first prompt names no role is said plainly.

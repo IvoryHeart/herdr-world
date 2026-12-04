@@ -1,9 +1,6 @@
+import { harnessName } from "../../../../shared/harnessLabels";
 import { useContext, type CSSProperties, type ReactNode } from "react";
-import {
-  usageHarnessName,
-  usageReachLine,
-  usageTime,
-} from "../../../../shared/usageDerived";
+import { usageReachLine, usageTime } from "../../../../shared/usageDerived";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import { TownInPlaceContext } from "./TownInPlaceLayer";
 import { TownInPlaceScroll } from "./TownInPlaceScroll";
@@ -458,8 +455,8 @@ export function WeekBoard({
         </ul>
         {notRead.length ? (
           <p className="town-week-unread">
-            Tokens not read for{" "}
-            {notRead.map((h) => usageHarnessName(h)).join(", ")}: switch to{" "}
+            Tokens not read for {notRead.map((h) => harnessName(h)).join(", ")}:
+            switch to{" "}
             <button type="button" onClick={() => setMeasure("time")}>
               Time at work
             </button>{" "}

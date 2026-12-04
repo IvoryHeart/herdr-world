@@ -1,5 +1,5 @@
+import { harnessName } from "./harnessLabels";
 import type { UsageLimit, UsageLimitSource } from "./usage";
-import { usageHarnessName } from "./usageDerived";
 
 const LIMIT_SOURCE_NAMES: Record<UsageLimitSource, string> = {
   "codex-session-log": "Codex session log",
@@ -25,7 +25,7 @@ export function usageLimitText(
   limit: UsageLimit,
   time: (at: number) => string,
 ): string {
-  const head = `Limits ${usageHarnessName(limit.harness)} on ${limit.connection_id}`;
+  const head = `Limits ${harnessName(limit.harness)} on ${limit.connection_id}`;
   if (limit.state === "unsupported")
     return `${head}: not available: ${limit.reason ?? "no source"}`;
   if (limit.state === "missing" || limit.observed_at === null)

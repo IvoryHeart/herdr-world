@@ -161,7 +161,7 @@ test("a real tap file becomes a Claude gauge on the board at its next refresh", 
     [300, 28],
     [10080, 90],
   ]);
-  expect(board().find((g) => g.name === "Claude")).toMatchObject({
+  expect(board().find((g) => g.name === "Claude Code")).toMatchObject({
     connectionId: "local",
     stale: false,
     observedAt: answeredAt,

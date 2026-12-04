@@ -1,3 +1,4 @@
+import { harnessName } from "../../../../shared/harnessLabels";
 import {
   useContext,
   useMemo,
@@ -6,7 +7,6 @@ import {
   type CSSProperties,
 } from "react";
 import {
-  usageHarnessName,
   usageRunForPane,
   usageRunList,
   type UsageRunRow,
@@ -288,7 +288,7 @@ export function townObservatoryPlace(
       const row = runOf(agent);
       level1.push({
         id: `agent:${agent.key}`,
-        label: `${agent.displayLabel}, at work on ${usageHarnessName(agent.harness!)}: its current run`,
+        label: `${agent.displayLabel}, at work on ${harnessName(agent.harness!)}: its current run`,
         ...(feet
           ? {
               box: {
@@ -305,8 +305,8 @@ export function townObservatoryPlace(
               title: agent.displayLabel,
               body: (
                 <p>
-                  At work on {usageHarnessName(agent.harness!)}. World has read
-                  no run for it yet.
+                  At work on {harnessName(agent.harness!)}. World has read no
+                  run for it yet.
                 </p>
               ),
             },
@@ -529,7 +529,7 @@ export function townObservatoryPlace(
                           ?.colour ?? null,
                       )}
                     />
-                    {usageHarnessName(h.harness)} ·{" "}
+                    {harnessName(h.harness)} ·{" "}
                     {townWeekValue(
                       input.measure === "tokens"
                         ? h.tokens.value

@@ -5,7 +5,7 @@ import {
   sourceEntry,
   type VaultStatus,
 } from "../../../shared/integrations";
-import { HARNESS_LABELS } from "../../../shared/harnessLabels";
+import { harnessName } from "../../../shared/harnessLabels";
 import type { WorldSourceStatus } from "../../../shared/worldSources";
 import type { WorldIntegrationStatus } from "../cli/integration";
 import type { ConnectionState } from "../connections/types";
@@ -187,7 +187,7 @@ export function harnessEntry(input: HarnessInput): IntegrationEntry | null {
     id: `harness:${skill.harness}`,
     kind: "harness",
     type: skill.harness,
-    label: HARNESS_LABELS[skill.harness] ?? skill.harness,
+    label: harnessName(skill.harness),
     provides: control === "skill" ? ["agents", "agent_skill"] : ["agents"],
     state,
     detail,
