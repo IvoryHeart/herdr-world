@@ -9,7 +9,10 @@
  * working or blocked to idle (`seen`, both runtimes). Herdr reports a
  * finished turn as idle once it is seen, so the end of a turn is the fact.
  * It stays finished until its current stop is marked reviewed (Desk's
- * review mark, `deskReviewStop`) or it works again.
+ * review mark, `deskReviewStop`) or it works again. A finish Desk has no
+ * stop for (herdr-core: Desk observes Herdr TUI hosts) carries `review`, the
+ * identity and stop `world.desk.review` names to mark it, checked against
+ * what the service's reads saw (server/src/world/world-finishes.ts).
  *
  * The entries are oldest finish first. A stale or offline host has none:
  * World cannot tell what its agents do now (shared/agentStatus.ts).
@@ -25,19 +28,31 @@ import {
   isAgentPane,
   liveConnection,
   type NeedsYouConnection,
+  type WaitingSince,
+  type WorldNeedsYou,
 } from "./needsYou";
+
+/** What `world.desk.review` names to mark a finish Desk has no stop for. */
+type WorldFinishReview = DeskIdentity & { stop: string };
 
 type WorldFinishedEntry = {
   connection_id: string;
   pane_id: string;
   /** When the agent finished, if World knows. */
   at?: number;
+  review?: WorldFinishReview;
 };
 
 export type WorldFinished = { entries: WorldFinishedEntry[] };
 
-/** When the service saw this Desk identity's turn end, if it did. */
-export type FinishSeen = (key: string) => number | null | undefined;
+/**
+ * What the service's reads saw of this Desk identity: when its turn ended
+ * (null if they did not see it end), the stop a review of that finish names,
+ * and whether that stop is marked reviewed.
+ */
+export type FinishSeen = (
+  key: string,
+) => { at: number | null; stop: string; reviewed: boolean } | null;
 
 type Facts = { session_fingerprint?: unknown; last_activity_at?: unknown };
 
@@ -96,7 +111,9 @@ export function worldFinished(
       );
       if (record?.reviewed_stop != null && record.reviewed_stop === stop)
         continue;
-      const finishedAt = seen(key) ?? null;
+      const service = seen(key);
+      if (service?.reviewed) continue;
+      const finishedAt = service?.at ?? null;
       const stoppedAt =
         record?.stopped_at != null &&
         now - record.stopped_at <= DESK_IDLE_WINDOW_MS
@@ -105,13 +122,77 @@ export function worldFinished(
       if (status === "idle" && finishedAt === null && stoppedAt === null)
         continue;
       const at = finishedAt ?? stoppedAt ?? activity;
+      // Desk names this stop when it has one; else the service's reads do.
+      const deskStop =
+        record?.observed_stop_id != null || record?.stopped_at != null;
       entries.push({
         connection_id: connection.connection_id,
         pane_id: String(pane.pane_id),
         ...(at === null ? {} : { at }),
+        ...(!deskStop && service
+          ? { review: { ...identity, stop: service.stop } }
+          : {}),
       });
     }
   }
   entries.sort((left, right) => (left.at ?? 0) - (right.at ?? 0));
   return { entries };
+}
+
+/**
+ * Needs you's waiting start from the service's reads (keyed by the pane's
+ * Desk identity, as `finished` is), for an agent whose runtime reports no
+ * activity time.
+ */
+export function waitingSinceOf(
+  waiting: (key: string) => number | null,
+): WaitingSince {
+  return (connection, pane) => {
+    const identity = finishedIdentity(connection, pane);
+    return identity ? waiting(deskKey(identity)) : null;
+  };
+}
+
+type ReceptionEntry = {
+  kind: "blocked" | "done";
+  connection_id: string;
+  pane_id: string;
+  /** When it began waiting or finished, if World knows. */
+  at?: number;
+};
+
+/**
+ * Reception's queue as World published it: the blocked agents in Needs you's
+ * order, then the finished, unreviewed ones in finished order, each pane
+ * once. Town's reception and call rail (web/src/world/town/townWaiting.ts)
+ * and `herdr-world ls --json` (`reception`) read this one order.
+ */
+export function worldReception(
+  needs: Pick<WorldNeedsYou, "entries"> | undefined,
+  finished: WorldFinished | undefined,
+): ReceptionEntry[] {
+  const queue: ReceptionEntry[] = [];
+  const placed = new Set<string>();
+  const place = (
+    kind: ReceptionEntry["kind"],
+    connection_id: string,
+    pane_id: string,
+    at: number | undefined,
+  ) => {
+    const key = JSON.stringify([connection_id, pane_id]);
+    if (placed.has(key)) return;
+    placed.add(key);
+    queue.push({
+      kind,
+      connection_id,
+      pane_id,
+      ...(at === undefined ? {} : { at }),
+    });
+  };
+  for (const entry of needs?.entries ?? [])
+    if (entry.kind === "blocked")
+      place("blocked", entry.connection_id, entry.pane_id, entry.at);
+  for (const entry of finished?.entries ?? [])
+    place("done", entry.connection_id, entry.pane_id, entry.at);
+  return queue;
 }

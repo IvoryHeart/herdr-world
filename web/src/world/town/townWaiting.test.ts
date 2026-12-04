@@ -92,12 +92,13 @@ test("reception follows World's order: blocked agents first, then finished ones"
     world,
   );
   const shown = withTownWaiting(office, waiting);
-  const calls = townCalls(shown.roster, 9_000);
+  const calls = townCalls(shown.roster);
+  // An agent World gave no time shows none: no page invents when it began.
   expect(calls.map((call) => [call.agent.key, call.kind, call.since])).toEqual([
     [leaf(2).id, "blocked", 500],
-    [leaf(0).id, "blocked", 9_000],
+    [leaf(0).id, "blocked", undefined],
     [leaf(3).id, "done", 700],
-    [leaf(1).id, "done", 9_000],
+    [leaf(1).id, "done", undefined],
   ]);
   // The idle agent World published finished is presented done, everywhere
   // Town reads the office.

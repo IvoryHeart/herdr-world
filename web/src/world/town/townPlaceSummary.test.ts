@@ -102,7 +102,7 @@ async function twoBuildings() {
     1,
     null,
   );
-  const calls = townCalls(office.roster, 500);
+  const calls = townCalls(office.roster);
   // World's needs-you set: the studio's blocked agent (shared/needsYou.ts).
   const published = publishedNeedsYou({
     blocked: world.leaves.filter((leaf) => leaf.status === "blocked"),

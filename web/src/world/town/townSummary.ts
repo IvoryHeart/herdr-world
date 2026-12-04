@@ -1,4 +1,3 @@
-import { clock } from "../../clock";
 import type {
   HerdrOfficeProjection,
   OfficeAgent,
@@ -196,7 +195,8 @@ function summaryTopology(office: HerdrOfficeProjection) {
 export type TownCall = {
   agent: OfficeAgent;
   kind: "blocked" | "done";
-  since: number;
+  /** When World says it began waiting or finished, if World knows. */
+  since?: number;
   hostKey: string;
   hostLabel: string;
   roomKey: string;
@@ -208,11 +208,7 @@ export type TownCall = {
  * blocked agents oldest first, then finished, unreviewed ones, each since
  * World says it began waiting or finished.
  */
-export function townCalls(
-  roster: readonly OfficeRosterEntry[],
-  /** When this list is made: an agent World gave no time waits from now. */
-  now: number = clock.now(),
-): TownCall[] {
+export function townCalls(roster: readonly OfficeRosterEntry[]): TownCall[] {
   const blocked: TownCall[] = [];
   const finished: TownCall[] = [];
   for (const entry of roster) {
@@ -227,7 +223,9 @@ export function townCalls(
     (kind === "blocked" ? blocked : finished).push({
       agent,
       kind,
-      since: agent.waitingSince ?? now,
+      ...(agent.waitingSince === undefined
+        ? {}
+        : { since: agent.waitingSince }),
       hostKey: entry.hostKey,
       hostLabel: entry.hostLabel,
       roomKey: entry.roomKey,
@@ -289,7 +287,7 @@ export function townSummary(
   });
   const needsYou = calls
     .filter((call) => call.kind === "blocked")
-    .map((call) => item(call, call.since));
+    .map((call) => item(call, call.since ?? null));
   const finished = calls
     .filter((call) => call.kind === "done")
     .map((call) => item(call, activityOf(call.agent) ?? null))

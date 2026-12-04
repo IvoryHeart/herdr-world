@@ -11,6 +11,7 @@ import {
   reviewStop,
   reviewStopKnown,
 } from "./useReviewedWork";
+import type { WorldFinished } from "./worldFinished";
 import type { WorldLeafObject } from "./worldObject";
 
 const NOW = 1_000_000;
@@ -127,6 +128,34 @@ test("Mark reviewed uses the current qualified Desk stop without changing its sh
       "world.desk.review",
       deskIdentity(leaf),
       { stop_id: reviewStop(leaf, current), reviewed: true },
+    ],
+  ]);
+});
+
+test("a finish World published with its own review stop (herdr-core) is marked by that stop, not Desk's", async () => {
+  const leaf = {
+    ...agent("done"),
+    pane: { pane_id: "w1:p1" },
+  } as unknown as WorldLeafObject;
+  const review = { ...deskIdentity(leaf), stop: 'seen:[20,"occupant-a"]' };
+  const finished = {
+    entries: [
+      {
+        pane: { connectionId: "local", paneId: "w1:p1" },
+        identity: deskIdentity(leaf),
+        at: 20,
+        review: { identity: deskIdentity(leaf), stop: review.stop },
+      },
+    ],
+  } as unknown as WorldFinished;
+  // No Desk record: the published stop is the only one, and no read is needed.
+  const { calls, store } = stores();
+  expect(await markReviewed(store, leaf, undefined, finished)).toBe(true);
+  expect(calls).toEqual([
+    [
+      "world.desk.review",
+      deskIdentity(leaf),
+      { stop_id: review.stop, reviewed: true },
     ],
   ]);
 });

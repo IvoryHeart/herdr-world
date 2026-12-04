@@ -9,6 +9,9 @@ import {
 } from "./deskStateStore";
 import { handoffId, IDLE_WINDOW_MS } from "./handoffs";
 import type { WorldLeafObject } from "./worldObject";
+import { publishedFinished } from "./useWorldFinished";
+import type { WorldFinished } from "./worldFinished";
+import { reviewPublishedFinish } from "./finishedReview";
 
 /** The stop part of Desk's handoff ID: what a review mark names. */
 export function reviewStop(
@@ -79,12 +82,19 @@ export function awaitsReviewNow(
  * Marks an agent's finished work reviewed; true once the service saved it.
  * A caller that showed one stop's report marks that stop, not a newer one;
  * otherwise the current stop, read from the store at the moment of marking.
+ * A finish Desk has no stop for (herdr-core) is marked by the identity and
+ * stop World published with it (`finished`, shared/worldFinished.ts); the
+ * service refuses it once the agent worked again or another program took
+ * the address.
  */
 export async function markReviewed(
   store: Pick<WorldDeskStore, "get" | "mutate" | "refresh">,
   leaf: WorldLeafObject,
   stop?: string,
+  finished: WorldFinished | undefined = publishedFinished(),
 ): Promise<boolean> {
+  const seen = reviewPublishedFinish(store, leaf, finished);
+  if (seen) return seen;
   const current = await qualifiedReviewRecord(store, deskIdentity(leaf), stop);
   if (!current) return false;
   return store.mutate("world.desk.review", deskIdentity(leaf), {

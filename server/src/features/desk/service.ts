@@ -3,6 +3,8 @@ import type { FeatureKernel } from "../contract";
 import { createWorldDeskService } from "../../world/desk-service";
 import { DeskWatches } from "../../world/desk-watches";
 import { readDeskWatch } from "../../world/desk-watch-read";
+import { WorldFinishes } from "../../world/world-finishes";
+import type { DeskIdentity } from "../../../../shared/deskState";
 
 export function createDesk(
   kernel: Pick<
@@ -39,5 +41,18 @@ export function createDesk(
     send: (socket, control) =>
       kernel.send(socket, JSON.stringify({ control }), "world-desk-reads"),
   });
-  return { service, watches };
+  // What the service's reads saw of each agent, on both runtimes: finishes,
+  // their review where Desk has no stop, and waiting starts (#1694).
+  const finishes = new WorldFinishes();
+  return {
+    service,
+    watches,
+    finishes,
+    /** A review mark of a finish only the service's reads saw. */
+    reviewFinish(identity: DeskIdentity, stop: string, reviewed: boolean) {
+      if (!finishes.review(identity, stop, reviewed)) return false;
+      kernel.changed?.();
+      return true;
+    },
+  };
 }

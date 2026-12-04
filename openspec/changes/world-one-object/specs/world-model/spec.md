@@ -222,9 +222,11 @@ count; no view SHALL decide who needs you or count it itself.
 ### Requirement: One reception order and one finished set
 
 The service SHALL publish when each blocked agent started waiting and one set
-of finished, unreviewed agents, oldest finish first. Town and Board SHALL rank
-reception by this order and show this set, and the CLI SHALL mark these
-agents; no view SHALL keep its own waiting times or record of who finished.
+of finished, unreviewed agents, oldest finish first. Where the agent's runtime
+reports no activity time, the agent waits from the first service read that
+showed it blocked. Town and Board SHALL rank reception by this order and show
+this set, and the CLI SHALL list the same ordered queue and mark these agents;
+no view SHALL keep its own waiting times or record of who finished.
 
 #### Scenario: Two browsers and a reload
 - **WHEN** two agents block one after the other and a third finishes its turn
@@ -237,6 +239,14 @@ agents; no view SHALL keep its own waiting times or record of who finished.
 #### Scenario: A finish is reviewed
 - **WHEN** Desk marks the finished agent's current stop reviewed
 - **THEN** World republishes and every view and the CLI show the agent quiet
+
+#### Scenario: A herdr-core finish is reviewed
+- **WHEN** a herdr-core agent, which has no Desk stop, finishes and is marked reviewed by the stop World published with it
+- **THEN** World accepts the mark only for that occupant at that connection generation, not busy since, and every view and the CLI show the agent quiet; a stop from an earlier finish is refused
+
+#### Scenario: A herdr-core agent waits
+- **WHEN** a herdr-core agent blocks and a browser opens later or reloads
+- **THEN** it shows the waiting time World published, not its own clock
 
 ### Requirement: One pin per tab and room
 

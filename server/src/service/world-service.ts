@@ -86,7 +86,6 @@ import { listen } from "./listener";
 import type { WorldServiceDeps } from "./ports";
 import { createRpcDispatcher } from "./rpc-dispatch";
 import type { WorldStorage } from "./storage";
-import { WorldFinishes } from "../world/world-finishes";
 
 export type { WorldServiceDeps } from "./ports";
 
@@ -324,8 +323,8 @@ async function compose(
     // A review mark or stop can change who World publishes as finished.
     changed: () => late.world?.deskChanged(),
   });
-  // The turn ends the service saw, on both runtimes (shared/worldFinished.ts).
-  const finishes = new WorldFinishes();
+  // What the service's reads saw, on both runtimes (shared/worldFinished.ts).
+  const finishes = desk.finishes;
   const {
     observe: observeHost,
     retire: retireTerminalMarks,
@@ -482,7 +481,8 @@ async function compose(
     asks: () => worldCli.openAsks(),
     finishes: {
       records: () => desk.service.registry.list().records,
-      seen: finishes.finishedAt,
+      seen: finishes.finish,
+      waiting: finishes.waitingSince,
     },
     settings,
     broadcast,

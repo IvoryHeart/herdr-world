@@ -110,7 +110,7 @@ test("an agent stopped on its usage limit is quiet, out of fuel and never waitin
     true,
   ]);
   // Nothing goes to reception or the call rail.
-  const calls = townCalls(office.roster, 500);
+  const calls = townCalls(office.roster);
   expect(calls).toEqual([]);
 
   // The room plate and the Town summary count them apart.

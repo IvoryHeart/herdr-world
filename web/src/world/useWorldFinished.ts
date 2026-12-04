@@ -14,8 +14,10 @@ export function publishFinishedForFixture(value: WorldFinished | null) {
   for (const listener of standInListeners) listener();
 }
 
-const published = (): WorldFinished | undefined =>
+/** The finished set World published under the replica's revision, now. */
+export const publishedFinished = (): WorldFinished | undefined =>
   standIn ?? worldRuntimeStore.get().finished;
+const published = publishedFinished;
 
 function subscribe(listener: () => void) {
   standInListeners.add(listener);

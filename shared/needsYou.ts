@@ -8,7 +8,10 @@
  *
  * - Every open question, oldest first, placed on the pane its original
  *   occupant asked from while that occupant is still there, else unplaced.
- * - Then every blocked agent on a live host, oldest first.
+ * - Then every blocked agent on a live host, oldest first: since its
+ *   runtime's last activity, else since the service's first read that showed
+ *   it blocked (herdr-core reports no activity time), so every view and the
+ *   CLI read one waiting start.
  * - The count is the number of entries; each connection counts its own.
  * - A stale or offline host places no question and has no blocked agent:
  *   World cannot tell what its agents do now (shared/agentStatus.ts).
@@ -66,7 +69,10 @@ type WorldNeedsYouEntry =
       kind: "blocked";
       connection_id: string;
       pane_id: string;
-      /** When the agent last did something, if the runtime says. */
+      /**
+       * When the agent began waiting: its last activity, else when the
+       * service first read it blocked.
+       */
       at?: number;
     };
 
@@ -140,10 +146,17 @@ function asksHere(
   );
 }
 
+/** When the service first read this blocked agent blocked, if it did. */
+export type WaitingSince = (
+  connection: NeedsYouConnection,
+  pane: Row,
+) => number | null;
+
 export function needsYou(
   asks: readonly NeedsYouAsk[],
   connections: readonly NeedsYouConnection[],
   fingerprint: SessionFingerprint,
+  waitingSince: WaitingSince = () => null,
 ): WorldNeedsYou {
   const reads = new Map(
     connections
@@ -176,7 +189,9 @@ export function needsYou(
     const agents = connection.snapshot?.agents ?? [];
     for (const pane of connection.snapshot?.panes ?? []) {
       if (!isAgentPane(pane) || pane.status !== "blocked") continue;
-      const at = agentActivityAt(pane, agentListRecord(agents, pane as never));
+      const at =
+        agentActivityAt(pane, agentListRecord(agents, pane as never)) ??
+        waitingSince(connection, pane);
       blocked.push({
         kind: "blocked",
         connection_id: connection.connection_id,

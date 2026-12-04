@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { deskKey, deskReviewStop, type DeskRecord } from "./deskState";
 import type { NeedsYouConnection } from "./needsYou";
-import { finishedIdentity, worldFinished } from "./worldFinished";
+import {
+  finishedIdentity,
+  worldFinished,
+  worldReception,
+} from "./worldFinished";
 
 const PRINT = "a".repeat(64);
 const agentPane = (
@@ -55,17 +59,58 @@ test("done agents and idle agents whose turn ended are finished, oldest first", 
   const quiet = agentPane("w1:p4", "idle");
   const working = agentPane("w1:p5", "working");
   const alpha = host([seenIdle, stopped, done, quiet, working]);
-  const seen = new Map([[keyOf(alpha, seenIdle), 900]]);
+  const seen = new Map([
+    [keyOf(alpha, seenIdle), { at: 900, stop: "seen:p1", reviewed: false }],
+  ]);
   const finished = worldFinished(
     [alpha],
     [record(alpha, stopped, { stopped_at: 700 })],
-    (key) => seen.get(key),
+    (key) => seen.get(key) ?? null,
     NOW,
   );
   expect(finished.entries).toEqual([
     { connection_id: "alpha", pane_id: "w1:p3", at: 50 },
     { connection_id: "alpha", pane_id: "w1:p2", at: 700 },
-    { connection_id: "alpha", pane_id: "w1:p1", at: 900 },
+    // Desk has no stop for it: World publishes what a review names.
+    {
+      connection_id: "alpha",
+      pane_id: "w1:p1",
+      at: 900,
+      review: { ...finishedIdentity(alpha, seenIdle)!, stop: "seen:p1" },
+    },
+  ]);
+  // Its review, as the service's reads saw it, takes it out of the set.
+  seen.set(keyOf(alpha, seenIdle), {
+    at: 900,
+    stop: "seen:p1",
+    reviewed: true,
+  });
+  expect(
+    worldFinished([alpha], [], (key) => seen.get(key) ?? null, NOW).entries,
+  ).toEqual([{ connection_id: "alpha", pane_id: "w1:p3", at: 50 }]);
+});
+
+test("reception queues the blocked agents in Needs you's order, then the finished ones, each pane once", () => {
+  expect(
+    worldReception(
+      {
+        entries: [
+          { kind: "ask", ask_id: "q1", at: 1 },
+          { kind: "blocked", connection_id: "b", pane_id: "p2", at: 5 },
+          { kind: "blocked", connection_id: "a", pane_id: "p1" },
+        ],
+      },
+      {
+        entries: [
+          { connection_id: "a", pane_id: "p3", at: 2 },
+          { connection_id: "a", pane_id: "p1", at: 3 },
+        ],
+      },
+    ),
+  ).toEqual([
+    { kind: "blocked", connection_id: "b", pane_id: "p2", at: 5 },
+    { kind: "blocked", connection_id: "a", pane_id: "p1" },
+    { kind: "done", connection_id: "a", pane_id: "p3", at: 2 },
   ]);
 });
 

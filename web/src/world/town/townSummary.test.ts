@@ -764,8 +764,8 @@ test("the call rail ranks waiting agents in World's order, from when World says 
     projection,
     townWaiting(needsYou, undefined, projection.world),
   );
-  const calls = townCalls(shown.roster, 9_000);
+  const calls = townCalls(shown.roster);
   expect(calls.map((call) => call.agent.key)).toEqual([beta!.id, alpha!.id]);
-  // An agent World gave no time waits from when the list is made.
-  expect(calls.map((call) => call.since)).toEqual([1_000, 9_000]);
+  // An agent World gave no time shows none: no page invents when it began.
+  expect(calls.map((call) => call.since)).toEqual([1_000, undefined]);
 });

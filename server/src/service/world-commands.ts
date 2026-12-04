@@ -28,7 +28,11 @@ import {
   type NeedsYouAsk,
   type NeedsYouConnection,
 } from "../../../shared/needsYou";
-import { worldFinished, type FinishSeen } from "../../../shared/worldFinished";
+import {
+  waitingSinceOf,
+  worldFinished,
+  type FinishSeen,
+} from "../../../shared/worldFinished";
 import type { DeskRecord } from "../../../shared/deskState";
 import { askSessionFingerprint } from "../world/world-cli-actor";
 import { createWorldRenames } from "./world-rename";
@@ -122,10 +126,15 @@ export function composeWorldPublication(
     /** The open questions, World's own and its siblings' (`needs_you`). */
     asks?(): readonly NeedsYouAsk[];
     /**
-     * Desk's records and the turn ends the service saw, for the finished,
-     * unreviewed agents (`finished`, shared/worldFinished.ts).
+     * Desk's records and what the service's reads saw (server/src/world/
+     * world-finishes.ts): the finished, unreviewed agents (`finished`,
+     * shared/worldFinished.ts) and when each blocked agent began waiting.
      */
-    finishes?: { records(): readonly DeskRecord[]; seen: FinishSeen };
+    finishes?: {
+      records(): readonly DeskRecord[];
+      seen: FinishSeen;
+      waiting(key: string): number | null;
+    };
     /** The Board rows colours and looks resolve from (`savedBoardRows`). */
     boardAppearance?(): ReturnType<typeof boardAppearanceOf>;
     /** The Board rows relations and interest derive from (`savedBoardRows`). */
@@ -228,7 +237,12 @@ export function composeWorldPublication(
         // reply carries (shared/needsYou.ts).
         ...(asks
           ? {
-              needs_you: needsYou(asks(), connections, askSessionFingerprint),
+              needs_you: needsYou(
+                asks(),
+                connections,
+                askSessionFingerprint,
+                finishes ? waitingSinceOf(finishes.waiting) : undefined,
+              ),
             }
           : {}),
         // The finished agents not yet reviewed, from Desk's records and the

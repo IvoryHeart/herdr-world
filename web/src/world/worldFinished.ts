@@ -5,9 +5,19 @@
  * this set; no view watches agents finish itself.
  */
 
+import {
+  validDeskIdentity,
+  type DeskIdentity,
+} from "../../../shared/deskState";
+
 type WorldFinishedEntry = {
   pane: { connectionId: string; paneId: string };
   at?: number;
+  /**
+   * The identity and stop a review names, for a finish Desk has no stop for
+   * (herdr-core): `world.desk.review` checks it against World's reads.
+   */
+  review?: { identity: DeskIdentity; stop: string };
 };
 
 export type WorldFinished = { entries: WorldFinishedEntry[] };
@@ -33,9 +43,20 @@ export function parseWorldFinished(value: unknown): WorldFinished | undefined {
       typeof entry.at === "number" && Number.isFinite(entry.at)
         ? entry.at
         : undefined;
+    const review = record(entry.review);
+    const identity = review && {
+      connection_id: review.connection_id,
+      connection_generation: review.connection_generation,
+      terminal_id: review.terminal_id,
+      agent_session_fingerprint: review.agent_session_fingerprint,
+    };
+    const stop = text(review?.stop);
     entries.push({
       pane: { connectionId, paneId },
       ...(at === undefined ? {} : { at }),
+      ...(identity && stop && validDeskIdentity(identity)
+        ? { review: { identity, stop } }
+        : {}),
     });
   }
   return { entries };

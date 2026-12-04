@@ -142,11 +142,17 @@ Town, Desk, Board, Spaces and the CLI.
   their runtime reports done, or idle after a turn ended that Desk's service
   saw (Herdr TUI) or `server/src/world/world-finishes.ts` saw (both runtimes),
   minus the ones whose current stop Desk marks reviewed; a review mark
-  republishes. Town's queue and rail, Board's facts and `ls` (`finished: true`)
-  read it through `web/src/world/town/townWaiting.ts`; Town's and Board's
-  `blockedSince` maps, the scene's blocked map and `town/townFinished.ts` are
-  deleted. Known limit: a herdr-core finish the service saw lives in memory and
-  is lost on a service restart. Cross-view case "reception".
+  republishes. A blocked herdr-core agent, whose runtime reports no activity
+  time, waits from the service's first read that showed it blocked. A finish
+  Desk has no stop for (herdr-core) is published with a `review` stop, and
+  `world.desk.review` with that stop marks it in `world-finishes.ts`, qualified
+  by generation, terminal, session and occupant. Town's queue and rail, Board's
+  facts and `ls` (`finished: true`, and the ordered `reception` queue) read it
+  through `web/src/world/town/townWaiting.ts` and `worldReception`; Town's and
+  Board's `blockedSince` maps, the scene's blocked map and
+  `town/townFinished.ts` are deleted. Known limit: what the service saw of a
+  herdr-core agent (its finish, waiting start and review mark) lives in memory
+  and is lost on a service restart. Cross-view case "reception".
 
 ## 8. Interest, relations and groups
 
