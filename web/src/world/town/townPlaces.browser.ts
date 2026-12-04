@@ -384,8 +384,9 @@ export async function checkTownPlaces(
   };
   /**
    * The University's Hiring hall reads in keyboard order: its agents' name
-   * tags, + New agent, then Up to the colleges, which shows every college's
-   * floor bottom up (agent-university D3, D13).
+   * tags, + New agent, then Set up agents, which shows every installed
+   * college's floor bottom up (agent-university D3, D13). The fixture's
+   * colleges are all stale, so none is listed under Other harnesses.
    */
   const university = async (settle: (what: string) => Promise<void>) => {
     const controls = () =>
@@ -404,23 +405,28 @@ export async function checkTownPlaces(
       hall.every((id, index) => !id.startsWith("tag:") || index < at("new")),
       `a University name tag follows + New agent: ${hall.join(", ")}`,
     );
-    host
-      .querySelector<HTMLButtonElement>(
-        '.town-in-place .town-in-place-control[data-control="up"]',
-      )!
-      .click();
+    const setUp = host.querySelector<HTMLButtonElement>(
+      '.town-in-place .town-in-place-control[data-control="up"]',
+    )!;
+    check(
+      setUp.getAttribute("aria-label") === "Set up agents" &&
+        setUp.textContent === (phone ? "Set up" : "Set up agents"),
+      `the University's call to action reads "${setUp.textContent}"`,
+    );
+    setUp.click();
     await waitFor(
       () =>
         host.querySelector<HTMLElement>(".town-in-place")?.dataset.level ===
         "2",
-      "Up to the colleges did not open the colleges",
+      "Set up agents did not open the colleges",
     );
-    await settle("up to the colleges");
+    await settle("set up agents");
     // Until one is chosen, each floor is its college's own control.
     const colleges = controls().filter((id) => id.startsWith("college:"));
     check(
-      colleges.join(",") ===
-        "college:claude,college:codex,college:kimi,college:grok,college:pi,college:omp,college:muse,college:agy",
+      !controls().includes("others") &&
+        colleges.join(",") ===
+          "college:claude,college:codex,college:kimi,college:grok,college:pi,college:omp,college:muse,college:agy",
       `the University's floors are not every college bottom up: ${colleges.join(", ")}`,
     );
     // Escape steps down to the hall first.

@@ -22,9 +22,9 @@ and this design differ, the design wins.
 |---|---|
 | `1-placement.svg` | The civic row in tiles, wide and narrow Town, and what moves |
 | `2-hiring-hall.webp` | The Hiring hall: agents, name tags with **Hire**, the hire card |
-| `3-colleges.webp` | **Up to the colleges**: one floor per supported harness, with installed, logged-out and not-installed floors |
+| `3-colleges.webp` | The colleges (now opened by **Set up agents**): one floor per harness, with installed, logged-out and not-installed floors (placeholder: a not-installed harness now has no floor, only an Other harnesses entry) |
 | `4-college-floor.webp` | A college floor: Library, Laboratory and Lecture hall |
-| `4b-planned-floor.webp` | A floor with MCP planned and no model mapping (omp), above a not-installed floor and below a logged-out one |
+| `4b-planned-floor.webp` | A floor with MCP planned and no model mapping (omp), above a not-installed floor (placeholder: now the Other harnesses band) and below a logged-out one |
 | `5-diploma.webp` | A profile as a diploma, docked beside its college |
 | `6-hire-refused.webp` | A hire refused before it starts, with the next steps |
 | `7-phone-hall.webp` | Phone layout |
@@ -47,11 +47,12 @@ Pressing the University or its sign does not open a place window. Town's camera
 settles on the building at hall level and its front wall fades to show the
 Hiring hall. The building does not grow at this level.
 
-**Up to the colleges** (a sign above the hall, the lift, or pressing the upper
-building) grows the building upward: one floor per supported harness slides out
-from behind the hall, top floor first, under the rising roof and clock tower.
-Back, Escape and the location path (Town › University › Colleges › College
-of Claude Code › Laboratory) step out one level at a time, and Close (×) at
+**Set up agents** (phone: **Set up**; the hall's primary action, a filled
+button above the lift, or pressing the upper building) grows the building
+upward: one floor per installed harness slides out from behind the hall, top
+floor first, under the rising roof and clock tower. Back, Escape and the
+location path (Town › University › Set up agents › Claude Code › Laboratory)
+step out one level at a time, and Close (×) at
 the end of the path leaves it at once. Zooming or panning never closes it nor
 steps it out (#1665, replacing the zoom-out fold): the camera moves freely
 while the place stays open. The rest of Town stays visible and
@@ -140,8 +141,10 @@ its capabilities (D6):
   Lecture hall (models or efforts and permission modes, if World maps any, and
   that harness's profiles as students). A free seat offers **Enrol**.
 - **Logged out:** the floor is shown with its doors locked and **Log in**.
-- **Not installed:** a narrow boarded floor with the harness's install guidance
-  as text; World never runs an installer.
+- **Not installed:** no floor. One **Other harnesses** band below the floors
+  lists each with how to install it, from World's harness table: a command to
+  copy, its install page, or its documentation. World never runs an
+  installer. With every harness installed the band does not appear.
 - **Unknown or stale** (probe failed, Windows host, host unreachable): the floor
   shows its last result marked stale and offers no actions.
 - **A capability that is planned or not built** (D6): that room is greyed with
@@ -289,9 +292,9 @@ lands. This replaces #1063's planned Profiles settings page as the main home.
   canvas, not only CSS.
 - **Keyboard and screen readers:** every canvas action has a focusable DOM
   control with an accessible name, pinned over its object: the sign; each
-  agent's name tag, **+ New agent** and **Up to the colleges** in the hall; each
-  floor's plaque; in a floor, each skill, server, seat and the lift. Tab order:
-  hall (tags left to right, **+ New agent**, **Up to the colleges**), then
+  agent's name tag, **+ New agent** and **Set up agents** in the hall; each
+  floor's plaque and Other harnesses; in a floor, each skill, server, seat and the lift. Tab order:
+  hall (tags left to right, **+ New agent**, **Set up agents**), then
   floors from the hall upward, each floor's rooms left to right. Enter
   activates; Escape steps out one level.
 
@@ -348,7 +351,7 @@ Today's counts are from #1422's assessment of the current flows.
 | Edit one field of a profile | 4–5 | 3: University, name tag, **Change this agent** |
 | Attach a skill or MCP server | 6 | 4: as Edit, then the item |
 | Create a profile | 4 | 3: University, **+ New agent**, harness |
-| See what a harness offers | not possible | 3: University, **Up to the colleges**, the floor |
+| See what a harness offers | not possible | 3: University, **Set up agents**, the floor |
 
 ## Storage
 

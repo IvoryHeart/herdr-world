@@ -78,13 +78,16 @@ its second.
   hire card. A New agent spot SHALL end the row; profiles that do not fit SHALL
   be paged.
 
-  Up to the colleges SHALL open the second level, one floor per supported
-  harness on the University's host: Library (skills), Laboratory (MCP servers)
-  and Lecture hall (models, efforts and permission modes World maps, and that
-  harness's profiles as students). A logged-out harness SHALL offer Log in, one
-  not installed SHALL show its install guidance as text, a stale one SHALL offer
-  no actions, and a capability that is planned or not built SHALL show its
-  reason. Pressing a student SHALL open its diploma, the profile editor.
+  Set up agents, the hall's primary action, SHALL open the second level, one
+  floor per supported harness installed on the University's host: Library
+  (skills), Laboratory (MCP servers) and Lecture hall (models, efforts and
+  permission modes World maps, and that harness's profiles as students). A
+  logged-out harness SHALL offer Log in, a stale one SHALL offer no actions,
+  and a capability that is planned or not built SHALL show its reason.
+  Harnesses World publishes as not installed SHALL get no floor: one Other
+  harnesses list below the floors SHALL name each with how to install it (a
+  command to copy or an install page where World's harness table has one,
+  otherwise its documentation), and SHALL not appear when none is missing. Pressing a student SHALL open its diploma, the profile editor.
   Colleges SHALL come from the published World object.
 
   The Hiring hall SHALL draw each agent as its close-up character. A hire
@@ -108,8 +111,13 @@ its second.
 
 #### Scenario: Reduced motion
 
-- **WHEN** reduced motion is on and the user goes up to the colleges, then hires an agent
+- **WHEN** reduced motion is on and the user presses Set up agents, then hires an agent
 - **THEN** the floors appear without growing, and the agent appears at its desk with a still highlight
+
+#### Scenario: Other harnesses
+
+- **WHEN** World publishes Codex as not installed on the University's host and the user presses Set up agents
+- **THEN** Codex has no floor, and the Other harnesses list below the floors names Codex with its install command to copy
 
 #### Scenario: Phone
 

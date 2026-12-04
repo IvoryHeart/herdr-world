@@ -70,8 +70,9 @@ import { useTownWalker } from "./useTownWalker";
 /**
  * The University opened in place (openspec agent-university D1, D3, D4,
  * D10): the front wall fades to the Hiring hall, where each saved profile
- * stands with a name tag to hire it; **Up to the colleges** grows one floor
- * per supported harness, each with its Library, Laboratory and Lecture hall.
+ * stands with a name tag to hire it; **Set up agents** grows one floor per
+ * installed harness, each with its Library, Laboratory and Lecture hall,
+ * over one Other harnesses band listing how to install the rest.
  * Colleges come from `world.snapshot`, profiles from World's profile store,
  * and hiring is `world.launch`; the open level, page, host choice and open
  * card are this browser's presentation.
@@ -139,6 +140,15 @@ const DiplomaBody = lazyWithReload("town-university-diploma", () =>
 const LoginBody = lazyWithReload("town-university-login", () =>
   cards().then((module) => ({ default: module.TownUniversityLogin })),
 );
+const OthersBody = lazyWithReload("town-university-others", () =>
+  cards().then((module) => ({ default: module.TownUniversityOtherHarnesses })),
+);
+
+/**
+ * The University's call to action up to the colleges, one name for its
+ * button, its accessible name and the location path.
+ */
+const TOWN_UNIVERSITY_SET_UP = "Set up agents";
 
 const reading = <p className="town-university-note">Reading…</p>;
 
@@ -169,7 +179,8 @@ const collegeColour = (harness: string): CSSProperties | undefined => {
 /**
  * How a college's floor stands on the University's host (D4), from the
  * college state World published: stale when World has no fresh read of it,
- * missing when not installed, locked when logged out, else open.
+ * missing when not installed (no floor: it is listed under Other
+ * harnesses), locked when logged out, else open.
  * @internal exported for tests.
  */
 export function townUniversityFloorState(
@@ -182,6 +193,20 @@ export function townUniversityFloorState(
     return "stale";
   if (college.state === "logged-out") return "locked";
   return "open";
+}
+
+/**
+ * Other harnesses: the ones World published as not installed on the
+ * University's host, in COLLEGE_HARNESSES order. They get no floor; one
+ * band below the floors lists them with how to install each.
+ * @internal exported for tests.
+ */
+export function townUniversityOthers(
+  host: WorldHostColleges | null,
+): CollegeHarness[] {
+  return COLLEGE_HARNESSES.filter(
+    (harness) => townUniversityFloorState(host, harness) === "missing",
+  );
 }
 
 type Leaving = {
@@ -285,9 +310,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
   const states = COLLEGE_HARNESSES.map((h) =>
     townUniversityFloorState(host, h),
   );
-  const missingKey = COLLEGE_HARNESSES.filter(
-    (_, i) => states[i] === "missing",
-  ).join(",");
+  const missingKey = townUniversityOthers(host).join(",");
   const shape = useMemo(
     () =>
       townUniversityShape(
@@ -330,14 +353,16 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
 
   // Opened on a college (Open the college, Change this agent): its floor
   // is framed with its students seated; a floor without rooms opens its
-  // plaque's card (Log in, install guidance, stale).
+  // plaque's card (Log in, stale), and a harness that is not installed
+  // opens Other harnesses, where it is listed with how to install it.
   const openedOn = open?.level === 2 ? (open.target ?? "") : "";
   useEffect(() => {
     const harness = asHarness(openedOn || null);
     if (!controller || !harness) return;
     if (controller.state.open?.card) return;
-    const at = COLLEGE_HARNESSES.indexOf(harness);
-    if (states[at] !== "open") controller.showCard(`plaque:${harness}`);
+    const state = states[COLLEGE_HARNESSES.indexOf(harness)];
+    if (state === "missing") controller.showCard("others");
+    else if (state !== "open") controller.showCard(`plaque:${harness}`);
     // Only when the target changes, not on every read of the colleges.
     // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   }, [controller, openedOn]);
@@ -393,13 +418,15 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
       upper,
       new Set(missingKey.split(",").filter(Boolean) as CollegeHarness[]),
     );
-    const floorPaint: TownUniversityFloorPaint[] = COLLEGE_HARNESSES.map(
-      (harness, at) => {
+    const stateOf = (harness: CollegeHarness) =>
+      states[COLLEGE_HARNESSES.indexOf(harness)]!;
+    const floorPaint: TownUniversityFloorPaint[] = floors.floors.map(
+      ({ harness }) => {
         const college = host?.colleges.find((c) => c.harness === harness);
         const attach = HARNESS_ATTACH[harness];
         return {
           harness,
-          state: states[at]!,
+          state: stateOf(harness),
           rooms: [
             attach.skills.state === "supported" ||
               (college?.skills.length ?? 0) > 0,
@@ -540,15 +567,16 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
         : []),
     ];
     // Keyboard order (D10): the tags left to right with + New agent last,
-    // the row's arrows, then Up to the colleges.
+    // the row's arrows, then Set up agents, the hall's primary action.
     const first: TownInPlaceControl[] = [
       ...hallControls,
       ...arrows,
       {
         id: "up",
-        label: "Up to the colleges",
+        label: TOWN_UNIVERSITY_SET_UP,
         box: geometry.lift,
-        text: phone ? "Colleges" : "Up to the colleges",
+        look: "primary",
+        text: phone ? "Set up" : TOWN_UNIVERSITY_SET_UP,
         up: { target: null },
       },
     ];
@@ -576,7 +604,6 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
     const summaryOf = (harness: CollegeHarness, floorState: string) => {
       const college = host?.colleges.find((c) => c.harness === harness);
       const students = profiles.filter((p) => p.harness === harness).length;
-      if (floorState === "missing") return "not installed";
       if (floorState === "locked") return "logged out · Log in";
       if (floorState === "stale") return "stale";
       const attach = HARNESS_ATTACH[harness];
@@ -593,8 +620,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
       ].join(" · ");
     };
     // Beside the tower on the colleges; on its own floor's band once that
-    // floor is chosen, where the camera keeps it in view. A boarded floor's
-    // tag is one line, to fit its shorter floor.
+    // floor is chosen, where the camera keeps it in view.
     const collegeTag = (
       harness: CollegeHarness,
       floorState: string,
@@ -604,7 +630,6 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
         <span
           className="town-university-college"
           data-on={on}
-          data-one-line={floorState === "missing" ? "" : undefined}
           style={
             {
               "--college": TOWN_COLLEGE_COLOURS[harness].main,
@@ -618,12 +643,45 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
           </span>
         </span>
       );
+    // Other harnesses: the harnesses World published as not installed on
+    // this host, in one band below the floors; its card lists each with how
+    // to install it. No band when every harness is installed.
+    const missing = missingKey.split(",").filter(Boolean) as CollegeHarness[];
+    const othersNames = missing.map(label).join(", ");
+    const others: TownInPlaceControl[] = floors.others
+      ? [
+          {
+            id: "others",
+            label: `Other harnesses, not installed: ${othersNames}`,
+            box: floors.others.plaque,
+            look: "missing",
+            text: phone ? "Other harnesses" : undefined,
+            content: phone ? undefined : (
+              <span className="town-university-college" data-on="beside">
+                <span className="town-university-college-tag">
+                  <i aria-hidden="true" />
+                  <b>Other harnesses</b>
+                  <small>{short(othersNames, 48)} · how to install</small>
+                </span>
+              </span>
+            ),
+            card: {
+              title: "Other harnesses",
+              body: (
+                <Suspense fallback={reading}>
+                  <OthersBody harnesses={missing} />
+                </Suspense>
+              ),
+            },
+          },
+        ]
+      : [];
     const second = (target: string | null): TownInPlaceControl[] => {
       const focused = asHarness(target);
-      return floors.floors.flatMap((floor, at): TownInPlaceControl[] => {
+      const shown = floors.floors.flatMap((floor): TownInPlaceControl[] => {
         const harness = floor.harness;
         const name = label(harness);
-        const floorState = states[at]!;
+        const floorState = stateOf(harness);
         if (harness !== focused)
           return [
             {
@@ -648,12 +706,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
           card: {
             title: name,
             body:
-              floorState === "missing" ? (
-                <p>
-                  {name} is not installed on this host. {attach.install} World
-                  never runs an installer.
-                </p>
-              ) : floorState === "locked" && world && host ? (
+              floorState === "locked" && world && host ? (
                 <Suspense fallback={reading}>
                   <LoginBody harness={harness} world={world} host={host} />
                 </Suspense>
@@ -673,8 +726,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
               ),
           },
         };
-        if (!floor.rooms || floorState !== "open" || !college || !host)
-          return [plaque];
+        if (floorState !== "open" || !college || !host) return [plaque];
         const [libraryBox, laboratoryBox, lectureBox] = floor.rooms;
         const planned = (state: string, reason: string) =>
           state === "supported" ? null : (
@@ -783,6 +835,16 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
           ...enrol,
         ];
       });
+      // Bottom up, like the floors: the band first; with a college chosen,
+      // its tag gives way as the other floors' tags do.
+      const band = focused
+        ? others.map((each) => ({
+            ...each,
+            text: undefined,
+            content: undefined,
+          }))
+        : others;
+      return [...band, ...shown];
     };
     // Each profile's diploma: opened by its seat (or any entry point),
     // docked beside its college's floor, right of the lift.
@@ -833,9 +895,11 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
       labels: (at) => (at === 1 ? firstLabels : []),
       steps: (at, value) => {
         if (at === 1) return [];
-        const harness = asHarness(value);
+        const chosen = asHarness(value);
+        // A harness that is not installed has no floor to step to.
+        const harness = chosen && stateOf(chosen) !== "missing" ? chosen : null;
         return [
-          { label: "Colleges", level: 2, target: null },
+          { label: TOWN_UNIVERSITY_SET_UP, level: 2, target: null },
           ...(harness
             ? [
                 {

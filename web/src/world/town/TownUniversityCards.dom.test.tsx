@@ -54,9 +54,11 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     openProfileEditor,
     takeProfileEditorInTown,
   } = await import("../agentProfiles");
-  const { TownUniversityHire, TownUniversityLibrary } = await import(
-    "./TownUniversityCards"
-  );
+  const {
+    TownUniversityHire,
+    TownUniversityLibrary,
+    TownUniversityOtherHarnesses,
+  } = await import("./TownUniversityCards");
   const { ProfileEditor } = await import("../ProfileEditor");
   const { DEFAULT_CHIMES } = await import("../../../../shared/chimes");
   type Props = Parameters<typeof TownUniversityHire>[0];
@@ -435,6 +437,47 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     });
     expect(closed).toBe(1);
     window.confirm = confirm;
+    await act(async () => view.root.unmount());
+  });
+
+  test("Other harnesses lists each with a command to copy, its install page or its documentation", async () => {
+    calls.length = 0;
+    const copied: string[] = [];
+    const execCommand = document.execCommand;
+    document.execCommand = ((command: string) => {
+      if (command === "copy")
+        copied.push((document.activeElement as HTMLTextAreaElement).value);
+      return command === "copy";
+    }) as typeof document.execCommand;
+    const view = await mount(
+      <TownUniversityOtherHarnesses harnesses={["claude", "codex", "kimi"]} />,
+    );
+    const rows = [...view.element.querySelectorAll("li")];
+    expect(rows.map((row) => row.dataset.harness)).toEqual([
+      "claude",
+      "codex",
+      "kimi",
+    ]);
+    expect(rows.map((row) => row.querySelector("span")?.textContent)).toEqual([
+      "Claude Code",
+      "Codex",
+      "Kimi Code",
+    ]);
+    // Claude: its install page, opened outside World.
+    const link = rows[0]!.querySelector("a")!;
+    expect(link.getAttribute("href")).toBe("https://code.claude.com/docs");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    // Codex: its command, copied as is; World runs nothing.
+    expect(rows[1]!.querySelector("code")?.textContent).toBe(
+      "npm install -g @openai/codex",
+    );
+    await click(view.button("Copy"));
+    expect(copied).toEqual(["npm install -g @openai/codex"]);
+    // Kimi: neither, so its documentation.
+    expect(rows[2]!.textContent).toContain("Install it from its documentation");
+    expect(view.element.textContent).toContain("World never runs an installer");
+    expect(calls).toHaveLength(0);
+    document.execCommand = execCommand;
     await act(async () => view.root.unmount());
   });
 }

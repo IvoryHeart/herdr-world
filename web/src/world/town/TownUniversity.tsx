@@ -42,7 +42,7 @@ export const TownUniversity = memo(function TownUniversity({
       data-empty={count ? undefined : true}
       data-from-right={at.fromRight || undefined}
       style={{ left: at.x, top: at.y }}
-      aria-label={`University: ${text}. Hire an agent or open the colleges`}
+      aria-label={`University: ${text}. Hire an agent or set up agents`}
       disabled={!open}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {

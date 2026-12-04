@@ -21,9 +21,9 @@ filling a form (#1418).
   starts the agent through the shared launcher, and Town shows it walking
   out through the gate (cap thrown) to its room. A **+ New agent** spot ends
   the row.
-- **Colleges upstairs.** **Up to the colleges** grows the building upward,
-  one floor per supported harness on that host (claude, codex, kimi, grok, pi,
-  omp, muse, agy), showing logged-out, not-installed and stale states. Each floor is cut away
+- **Colleges upstairs.** **Set up agents** grows the building upward,
+  one floor per supported harness installed on that host (claude, codex, kimi,
+  grok, pi, omp, muse, agy), showing logged-out and stale states. Each floor is cut away
   into a Library (skills), a Laboratory (MCP servers) and a Lecture hall
   (models, efforts, permission modes, and the profiles of that harness as
   students). Pressing a student opens the profile as a diploma, the profile
@@ -39,8 +39,8 @@ filling a form (#1418).
   folder to another harness's user skills folder on the same host, after a
   confirmation, never overwriting, recorded in history. Only the signed-in
   user can teach; a harness without a user skills folder shows it as planned.
-- A harness that is not installed has a boarded floor with its install
-  guidance as text; World never runs an installer.
+- A harness that is not installed has no floor: one Other harnesses list
+  below the floors says how to install each; World never runs an installer.
 - The town center keeps **New agent** and the Town master and stops offering
   profile editing. The editor is reachable from the University, Settings, the
   Actions menu, the launcher, Board, Desk and the Inspector's profile link.

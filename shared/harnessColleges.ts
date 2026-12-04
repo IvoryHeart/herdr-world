@@ -50,8 +50,12 @@ export type HarnessAttach = {
   teach: { folder: string; shared: boolean } | { folder: null; reason: string };
   /** World maps a model, effort or permission for it (launchPlan). */
   mapping: boolean;
-  /** Install guidance shown on a not-installed floor; World never installs. */
-  install: string;
+  /**
+   * How to install it, listed under Other harnesses while it is not
+   * installed: a command to copy, or a page to open; with neither, its own
+   * documentation. World never runs an installer.
+   */
+  install: { command?: string; url?: string };
 };
 
 const SUPPORTED = (reason: string): Attach => ({ state: "supported", reason });
@@ -76,7 +80,7 @@ const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
     ),
     teach: { folder: "~/.claude/skills", shared: false },
     mapping: true,
-    install: "Install Claude Code from https://code.claude.com/docs.",
+    install: { url: "https://code.claude.com/docs" },
   },
   codex: {
     skills: SUPPORTED(
@@ -90,7 +94,7 @@ const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
     ),
     teach: { folder: "~/.agents/skills", shared: true },
     mapping: true,
-    install: "Install Codex with `npm install -g @openai/codex`.",
+    install: { command: "npm install -g @openai/codex" },
   },
   kimi: {
     skills: PLANNED(
@@ -102,7 +106,7 @@ const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
     registry: NOT_BUILT("Kimi's plugins are managed with /plugins."),
     teach: { folder: "~/.agents/skills", shared: true },
     mapping: false,
-    install: "Install Kimi Code from its documentation.",
+    install: {},
   },
   grok: {
     skills: PLANNED(
@@ -116,7 +120,7 @@ const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
     ),
     teach: { folder: "~/.grok/skills", shared: false },
     mapping: false,
-    install: "Install Grok Build from its documentation.",
+    install: {},
   },
   pi: {
     skills: SUPPORTED(
@@ -128,7 +132,7 @@ const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
     registry: NOT_BUILT("Pi's packages are installed with `pi install`."),
     teach: { folder: "~/.agents/skills", shared: true },
     mapping: false,
-    install: "Install Pi from https://pi.dev.",
+    install: { url: "https://pi.dev" },
   },
   omp: {
     skills: PLANNED(
@@ -140,7 +144,7 @@ const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
     registry: NOT_BUILT("omp's plugins are managed with `omp plugin`."),
     teach: { folder: null, reason: "omp has no documented user skill folder." },
     mapping: false,
-    install: "Install oh-my-pi from its documentation.",
+    install: {},
   },
   muse: {
     skills: NOT_BUILT(
@@ -153,7 +157,7 @@ const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
       reason: "Muse is not in World's integration registry.",
     },
     mapping: false,
-    install: "Install Muse Code from its documentation.",
+    install: {},
   },
   agy: {
     skills: NOT_BUILT("Antigravity runs skills only as /<name> in a session."),
@@ -163,7 +167,7 @@ const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
     registry: NOT_BUILT("Antigravity's plugins are managed with /plugin."),
     teach: { folder: "~/.gemini/config/skills", shared: false },
     mapping: false,
-    install: "Install the Antigravity CLI from its documentation.",
+    install: {},
   },
 };
 

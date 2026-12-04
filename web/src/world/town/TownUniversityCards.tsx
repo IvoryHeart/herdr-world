@@ -1,8 +1,8 @@
 /**
  * The University's cards (openspec agent-university D3, D4, D9, D12), loaded
  * when the first opens: the hire card, + New agent's harness choice, a
- * college's Library, Laboratory and Lecture hall, and a locked floor's Log
- * in. Every fact comes from the published World object and the saved
+ * college's Library, Laboratory and Lecture hall, a locked floor's Log
+ * in, and Other harnesses. Every fact comes from the published World object and the saved
  * profiles; every change goes through World (world.launch, world.command,
  * the profile write path). A card's drafts are this browser's presentation.
  */
@@ -28,6 +28,7 @@ import {
   skillTeachRefusal,
   type WorldHostColleges,
 } from "../../../../shared/harnessColleges";
+import { copyTextWithFeedback } from "../../copyText";
 import { store } from "../../store";
 import {
   type LaunchTarget,
@@ -611,6 +612,53 @@ export function TownUniversityLogin({
       <button type="button" onClick={() => void logIn(spaces[0], harness)}>
         Log in
       </button>
+    </div>
+  );
+}
+
+/**
+ * Other harnesses: each harness World published as not installed on this
+ * host, with how to install it from World's harness table: a command to
+ * copy, its install page, or its own documentation. World never installs.
+ */
+export function TownUniversityOtherHarnesses({
+  harnesses,
+}: {
+  harnesses: readonly CollegeHarness[];
+}) {
+  return (
+    <div className="town-university-others">
+      <ul className="town-university-list">
+        {harnesses.map((harness) => {
+          const { command, url } = HARNESS_ATTACH[harness].install;
+          return (
+            <li key={harness} data-harness={harness}>
+              <span>{label(harness)}</span>
+              {command ? (
+                <span className="town-university-actions">
+                  <code>{command}</code>
+                  <button
+                    type="button"
+                    aria-label={`Copy ${label(harness)}'s install command`}
+                    onClick={() => void copyTextWithFeedback(command)}
+                  >
+                    Copy
+                  </button>
+                </span>
+              ) : url ? (
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  Install: {url.replace(/^https:\/\//, "")}
+                </a>
+              ) : (
+                <small>Install it from its documentation</small>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="town-university-note">
+        Not installed on this host. World never runs an installer.
+      </p>
     </div>
   );
 }

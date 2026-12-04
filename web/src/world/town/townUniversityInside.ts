@@ -42,7 +42,9 @@ const TOWN_UNIVERSITY_AGENT = TOWN_UNIVERSITY_WALKER;
  * A college floor, laid out on the spec-stage design's plan (openspec
  * agent-university screens, docs/design/town-university/prototype.html):
  * PLAN units across the building's width and down a floor, rooms and lift
- * at the same plan positions; a not-installed floor is a boarded one.
+ * at the same plan positions. Only an installed harness has a floor; the
+ * ones that are not installed share one boarded band below the floors,
+ * Other harnesses.
  */
 export const PLAN = { w: 280, h: 96, boarded: 44 } as const;
 const FLOOR = 88;
@@ -111,17 +113,13 @@ export function townUniversityHall(box: TownBox): TownBox {
 }
 
 /**
- * How tall the colleges stand: the floors under their roof.
+ * How tall the colleges stand: the installed harnesses' floors and, when
+ * any harness is not installed, the Other harnesses band, under their roof.
  * @internal Exported for tests.
  */
 export function townUniversityRise(missing: ReadonlySet<CollegeHarness>) {
-  return (
-    ROOF +
-    COLLEGE_HARNESSES.reduce(
-      (sum, h) => sum + (missing.has(h) ? NARROW : FLOOR),
-      0,
-    )
-  );
+  const floors = COLLEGE_HARNESSES.filter((h) => !missing.has(h)).length;
+  return ROOF + floors * FLOOR + (missing.size ? NARROW : 0);
 }
 
 /**
@@ -175,7 +173,7 @@ export function plan(
 
 export type TownUniversityHallBox = {
   hall: TownBox;
-  /** The lift at the right end: Up to the colleges. */
+  /** The lift at the right end: Set up agents. */
   lift: TownBox;
   /** One per spot left to right: the agent (or + New agent) and its cell. */
   spots: { agent: TownBox; cell: TownBox }[];
@@ -257,18 +255,20 @@ export function townUniversityPage<T>(
 type TownUniversityFloorBox = {
   harness: CollegeHarness;
   box: TownBox;
-  /**
-   * Its band: the stone band along the floor's front edge, or the whole
-   * boarded floor, left of the lift.
-   */
+  /** Its band: the stone band along the floor's front edge, left of the lift. */
   plaque: TownBox;
-  /** Library, Laboratory, Lecture hall, left to right; none when boarded. */
-  rooms: [TownBox, TownBox, TownBox] | null;
+  /** Library, Laboratory, Lecture hall, left to right. */
+  rooms: [TownBox, TownBox, TownBox];
 };
 
 export type TownUniversityFloorsBox = {
-  /** Bottom up: the first college above the hall first. */
+  /** Bottom up: the first installed college above the band first. */
   floors: TownUniversityFloorBox[];
+  /**
+   * Other harnesses: one boarded band right above the hall, below the
+   * floors, for every harness that is not installed; none when all are.
+   */
+  others: { box: TownBox; plaque: TownBox } | null;
   lift: TownBox;
   roof: TownBox;
 };
@@ -288,30 +288,31 @@ export function townUniversityFloors(
     x1: across.x(PLAN_LIFT[1]),
     y1: upper.y1,
   };
+  let others: TownUniversityFloorsBox["others"] = null;
+  if (missing.size) {
+    const y0 = y1 - NARROW;
+    const box = { x0, y0, x1, y1 };
+    others = { box, plaque: { x0: across.x(6), y0, x1: lift.x0, y1 } };
+    y1 = y0;
+  }
   for (const harness of COLLEGE_HARNESSES) {
-    const narrow = missing.has(harness);
-    const y0 = y1 - (narrow ? NARROW : FLOOR);
+    if (missing.has(harness)) continue;
+    const y0 = y1 - FLOOR;
     const box = { x0, y0, x1, y1 };
     const at = plan(box, [0, PLAN.w], [0, PLAN.h]);
-    const plaque = {
-      x0: at.x(6),
-      y0: narrow ? y0 : at.y(PLAN_ROOM_Y[1]),
-      x1: lift.x0,
-      y1,
-    };
-    const rooms = narrow
-      ? null
-      : (PLAN_ROOMS.map(([left, right]) => ({
-          x0: at.x(left),
-          y0: at.y(PLAN_ROOM_Y[0]),
-          x1: at.x(right),
-          y1: at.y(PLAN_ROOM_Y[1]),
-        })) as [TownBox, TownBox, TownBox]);
+    const plaque = { x0: at.x(6), y0: at.y(PLAN_ROOM_Y[1]), x1: lift.x0, y1 };
+    const rooms = PLAN_ROOMS.map(([left, right]) => ({
+      x0: at.x(left),
+      y0: at.y(PLAN_ROOM_Y[0]),
+      x1: at.x(right),
+      y1: at.y(PLAN_ROOM_Y[1]),
+    })) as [TownBox, TownBox, TownBox];
     floors.push({ harness, box, plaque, rooms });
     y1 = y0;
   }
   return {
     floors,
+    others,
     lift,
     roof: { x0: upper.x0, y0: upper.y0, x1: upper.x1, y1: upper.y0 + ROOF },
   };

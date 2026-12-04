@@ -87,11 +87,60 @@
   background: rgb(60 60 70 / 0.25);
 }
 
+/* Set up agents: the hall's primary action, a filled brass button above
+   the lift, the strongest on the ground floor. */
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control="up"]
+  .town-in-place-tag {
+  padding: 4px 12px 5px;
+  color: #2a1a0e;
+  background: #e8b84a;
+  border: 2px solid #6d4f22;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1px 0 #f7dc8f,
+    0 2px 0 rgb(42 26 14 / 0.6);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control="up"]:is(:hover, :focus-visible)
+  .town-in-place-tag {
+  background: #f5c95c;
+}
+
+.town-world .town-in-place[data-place="university"] [data-control="up"]:hover {
+  background: transparent;
+}
+
+/* Other harnesses: each not installed, with its command to copy or its
+   install page. */
+.town-university-others {
+  display: grid;
+  gap: 8px;
+}
+
+.town-university-others code {
+  padding: 1px 4px;
+  font-size: 11px;
+  background: rgb(0 0 0 / 0.08);
+  border-radius: 2px;
+  user-select: all;
+}
+
 /* A phone's college plaque sits on its floor's front edge (D10), its name
    in 14 px bold, the phone's label size. */
 .town-world
   .town-in-place[data-place="university"]
-  :is([data-control^="plaque:"], [data-control^="college:"])
+  :is(
+    [data-control^="plaque:"],
+    [data-control^="college:"],
+    [data-control="others"]
+  )
   .town-in-place-tag {
   top: auto;
   bottom: 0;
@@ -233,23 +282,6 @@
 .town-world .town-university-college small {
   font-size: 12px;
   color: #e3d6b8;
-}
-
-/* A boarded floor is shorter: its name and "not installed" on one line. */
-.town-world
-  .town-university-college[data-one-line]
-  .town-university-college-tag {
-  grid-template-columns: auto auto auto;
-  padding-block: 2px 3px;
-}
-
-.town-world .town-university-college[data-one-line] i {
-  grid-row: auto;
-  height: 14px;
-}
-
-.town-world .town-university-college[data-one-line] b {
-  font-size: 14px;
 }
 
 .town-world

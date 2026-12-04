@@ -583,16 +583,14 @@ function pendants(R: ReturnType<typeof planPainter>) {
   }
 }
 
-/** A not-installed college: a boarded floor with its plate. */
-function boarded(
-  context: CanvasRenderingContext2D,
-  box: TownBox,
-  harness: CollegeHarness,
-) {
+/**
+ * Other harnesses: the one boarded band below the floors, standing for
+ * every harness that is not installed on this host, with its plate.
+ */
+function otherHarnesses(context: CanvasRenderingContext2D, box: TownBox) {
   const H = PLAN.boarded;
   const at = plan(box, [0, PLAN.w], [0, H]);
   const R = planPainter(context, at);
-  const colours = TOWN_COLLEGE_COLOURS[harness];
   R(0, 0, 280, H, "#2b2420");
   for (const x of [0, 274]) R(x, 0, 6, H, C.stone);
   R(0, 0, 280, 3, C.stoneM);
@@ -613,7 +611,7 @@ function boarded(
   context.moveTo(at.x(12), at.y(H - 8));
   context.lineTo(at.x(250), at.y(6));
   context.stroke();
-  const text = `${HARNESS_ATTACH[harness].label} · not installed`;
+  const text = "Other harnesses · not installed";
   const w = lettered(text);
   const cx = (at.x(6) + at.x(PLAN_LIFT[0])) / 2;
   const pad = 2;
@@ -625,12 +623,14 @@ function boarded(
     snap(w + pad * 2),
     5 * GLYPH + pad * 2,
   );
-  context.fillStyle = colours.main;
+  context.fillStyle = C.brass;
   context.fillRect(snap(cx - w / 2 - pad), top, snap(w + pad * 2), 1 / D);
   letter(context, text, cx - w / 2, top + pad, "#e9dcbd");
   R(6, H - 6, 268, 6, C.stone);
   R(6, H - 6, 268, 0.6, C.stoneL);
-  R(6, H - 4, 268, 2, colours.main);
+  R(6, H - 4, 268, 2, C.brass);
+  // The lift runs on behind the boards.
+  liftShaft(R, [3, H - 6]);
 }
 
 /**
@@ -701,7 +701,9 @@ function staffMember(
  * lift runs up their right end. An open floor shows its Library (a book per
  * skill), Laboratory (a rack per MCP server) and Lecture hall (its
  * blackboard and seated students); a planned room is greyed, a logged-out
- * floor is dark and locked, a stale one greyed, a not-installed one boarded.
+ * floor is dark and locked, a stale one greyed. Harnesses that are not
+ * installed have no floor: one boarded band below the floors stands for
+ * them (Other harnesses). `floors` follows `geometry.floors`, bottom up.
  */
 export function paintTownUniversityFloors(
   context: CanvasRenderingContext2D,
@@ -710,18 +712,12 @@ export function paintTownUniversityFloors(
 ) {
   const paint = painter(context);
   paintTownUniversityCrown(context, geometry.roof);
+  if (geometry.others) otherHarnesses(context, geometry.others.box);
   geometry.floors.forEach((floor, index) => {
     const facts = floors[index];
     const harness = floor.harness;
     const b = floor.box;
     const state = facts?.state ?? "stale";
-    if (!floor.rooms) {
-      boarded(context, b, harness);
-      // The lift runs on behind the boards.
-      const at = plan(b, [0, PLAN.w], [0, PLAN.boarded]);
-      liftShaft(planPainter(context, at), [3, PLAN.boarded - 6]);
-      return;
-    }
     const at = plan(b, [0, PLAN.w], [0, PLAN.h]);
     const R = planPainter(context, at);
     const colours = TOWN_COLLEGE_COLOURS[harness];
