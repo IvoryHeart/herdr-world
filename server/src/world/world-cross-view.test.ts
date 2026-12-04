@@ -5149,6 +5149,16 @@ test("one usage read: the observatory's limit boards, This week and the CLI's us
   expect(printed).toContain(
     `Not used this window: ${hall.unused.map(usageHarnessName).join(", ") || "none"}`,
   );
+  // Every human line names a harness by its one display name, the name the
+  // observatory shows, never by its raw id (#1690): run details, day splits,
+  // runs at once, peaks and work splits alike.
+  for (const h of data.runs!.week.harnesses) {
+    if (usageHarnessName(h.harness) === h.harness) continue;
+    const id = h.harness.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    expect(printed).not.toMatch(
+      new RegExp(`(^|[\\s(,])${id}(?=[\\s:,)])`, "m"),
+    );
+  }
   // This week's split: each harness's tokens and share are the CLI's.
   const week = data.runs!.week;
   const { series } = townWeekSeries(week, "tokens");

@@ -84,7 +84,7 @@ function usageHuman(result: unknown) {
       (r) =>
         `${r.dimension ?? "unattributed"}: active ${number(r.active_ms.value)} ms, waiting ${number(r.waiting_on_you_ms.value)} ms, tokens ${number(r.total_tokens.value)}, reported USD ${number(r.reported_cost_usd.value)}, estimated USD ${number(r.estimated_cost_usd.value)}, PRs opened ${number(r.prs_opened.value)}, merged ${number(r.prs_merged.value)}${
           r.run
-            ? `, ${r.run.harness} ${r.run.role ?? "no crew role"}, item ${r.run.item.label}${r.run.round === null ? "" : `, fixer round ${r.run.round}`}, branch ${r.run.branch ?? "unknown"}, calls ${number(r.run.calls)}, largest prompt ${number(r.run.max_prompt_tokens)}${r.run.live ? ", live" : ""}${r.run.flags.length ? `, flags: ${r.run.flags.map(usageFlagText).join("; ")}` : ""}${r.run.counted_in ? `, counted in ${r.run.counted_in}` : ""}`
+            ? `, ${harnessName(r.run.harness)} ${r.run.role ?? "no crew role"}, item ${r.run.item.label}${r.run.round === null ? "" : `, fixer round ${r.run.round}`}, branch ${r.run.branch ?? "unknown"}, calls ${number(r.run.calls)}, largest prompt ${number(r.run.max_prompt_tokens)}${r.run.live ? ", live" : ""}${r.run.flags.length ? `, flags: ${r.run.flags.map(usageFlagText).join("; ")}` : ""}${r.run.counted_in ? `, counted in ${r.run.counted_in}` : ""}`
             : ""
         }`,
     ),
@@ -100,17 +100,18 @@ function usageHuman(result: unknown) {
           `Tokens per day (UTC day, by the day each run began):`,
           ...runs.week.days.map(
             (d) =>
-              `  ${d.day}: ${number(d.tokens.value)}${d.tokens.coverage === "partial" ? " (partly read)" : ""}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${h.harness} ${number(h.tokens.value)}`).join(", ")})` : ""}, ${d.count} runs`,
+              `  ${d.day}: ${number(d.tokens.value)}${d.tokens.coverage === "partial" ? " (partly read)" : ""}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${harnessName(h.harness)} ${number(h.tokens.value)}`).join(", ")})` : ""}, ${d.count} runs`,
           ),
           `Time at work per day (UTC day, ms):`,
           ...runs.week.days.map(
             (d) =>
-              `  ${d.day}: ${number(d.time.value)}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${h.harness} ${number(h.time.value)}`).join(", ")})` : ""}`,
+              `  ${d.day}: ${number(d.time.value)}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${harnessName(h.harness)} ${number(h.time.value)}`).join(", ")})` : ""}`,
           ),
           `Runs at once, last 24 hours (UTC hour: harness building/checking/other):`,
           ...runs.at_once.hours.flatMap((hour) => {
             const cells = Object.entries(hour.harnesses).map(
-              ([h, c]) => `${h} ${c.building}/${c.checking}/${c.other}`,
+              ([h, c]) =>
+                `${harnessName(h)} ${c.building}/${c.checking}/${c.other}`,
             );
             // Every harness together is their overlap, not the cells added.
             if (hour.all)
@@ -123,7 +124,7 @@ function usageHuman(result: unknown) {
           }),
           ...Object.entries(runs.at_once.week_peaks).map(
             ([h, peak]) =>
-              `Busiest hour this window, ${h}: ${peak.count} at once at ${time(peak.start)}`,
+              `Busiest hour this window, ${harnessName(h)}: ${peak.count} at once at ${time(peak.start)}`,
           ),
           ...(runs.at_once.week_peak_all
             ? [
@@ -136,7 +137,7 @@ function usageHuman(result: unknown) {
           ),
           ...runs.by_item.map(
             (i) =>
-              `Work ${i.item.label}: ${i.runs} runs, tokens ${number(i.tokens)}, at work ${number(i.time_ms)} ms (${i.harnesses.map((h) => `${h.harness} ${number(h.tokens.value)}`).join(", ")})`,
+              `Work ${i.item.label}: ${i.runs} runs, tokens ${number(i.tokens)}, at work ${number(i.time_ms)} ms (${i.harnesses.map((h) => `${harnessName(h.harness)} ${number(h.tokens.value)}`).join(", ")})`,
           ),
         ]
       : []),

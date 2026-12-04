@@ -1,4 +1,4 @@
-import { harnessName } from "../../../../shared/harnessLabels";
+import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
 import {
   useContext,
   useMemo,
@@ -524,10 +524,9 @@ export function townObservatoryPlace(
                   <li key={h.harness}>
                     <i
                       className="town-week-dot"
-                      style={harnessStyle(
-                        series.find((s) => s.members.includes(h.harness))
-                          ?.colour ?? null,
-                      )}
+                      // A member keeps its own colour; only the aggregate
+                      // Other series is drawn without one (#1690).
+                      style={harnessStyle(harnessColour(h.harness))}
                     />
                     {harnessName(h.harness)} ·{" "}
                     {townWeekValue(
