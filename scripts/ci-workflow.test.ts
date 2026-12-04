@@ -957,10 +957,12 @@ test("unit shards run four files at a time, build only for their consumers and r
   ).toBeUndefined();
   expect(
     job.steps.find(
-      (step) => step.run === "bun scripts/ci-unit-comparison.ts run boundaries",
+      (step) =>
+        step.run ===
+        "bun scripts/ci-unit-comparison.ts run boundaries --partition=${{ matrix.shard }}/4",
     ),
   ).toMatchObject({
-    if: "needs.validation-scope.outputs.unit_comparison == 'true' && matrix.shard == 1 && !(github.event_name == 'workflow_dispatch' && inputs.unit_stress)",
+    if: "needs.validation-scope.outputs.unit_comparison == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.unit_stress)",
   });
   expect(
     job.steps.find(

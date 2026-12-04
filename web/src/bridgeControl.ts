@@ -24,7 +24,9 @@ export interface BridgeControlMsg {
     | "world_sources_changed"
     // World's float shell on herdr-core (server/src/rpc/float.ts).
     | "float_output"
-    | "float_closed";
+    | "float_closed"
+    // `herdr-world open` (#1383): show this page one element (shared/worldOpen.ts).
+    | "world_open";
   /** Answer delivery revisions belong to one service lifetime. */
   incarnation?: string;
   kind?: DeskReadKind;
@@ -42,6 +44,8 @@ export interface BridgeControlMsg {
   revision?: number;
   /** world_ledger_changed: a question was asked or answered. */
   asks?: boolean;
+  /** world_open: the resolved element; validated before use. */
+  target?: unknown;
   /** float_*: the float shell stream; its output is base64 `data`. */
   stream?: string;
   data?: string;
