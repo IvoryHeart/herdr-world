@@ -11,11 +11,11 @@ import {
  * a place that opens in place instead (Apartments, town-apartments-blocks;
  * the warehouse, town-warehouse-inside; the harbour, town-shipyard-pier;
  * the University, agent-university; the observatory at its Limits,
- * town-observatory-inside).
+ * town-observatory-inside; the Library's reading hall, town-library-inside).
  */
 const WINDOWS: Record<TownPlaceKey, string | null> = {
   post: "needs-you",
-  library: "library",
+  library: null,
   apartments: null,
   observatory: null,
   warehouse: null,
