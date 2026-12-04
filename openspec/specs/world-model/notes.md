@@ -214,7 +214,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   `useWorldRoomName`, `useWorldPaneStatus` and `useWorldPublishedHost` in
   `web/src/world/runtimeHooks.ts`. Chat's Now bar, session tools, History, the
   session preview, the Inspector's agent context and its pane map read these,
-  never a runtime label or `agent_status`)
+  never a runtime label or `agent_status`; `publishedPanes` gives Spaces' store
+  (`web/src/store/refresh.ts`) a host's rows with the stale rule applied, so its
+  tab rows, tab chips, ordering, notifications, Chat and the command box read
+  `status`, `unknown` on a stale host, and going stale never reads as a finished
+  task)
 - `web/src/world/runtimeDecode.ts` (decodes one published connection)
 - `web/src/world/worldReplica.ts` (published World and pending values in the replica)
 - `web/src/world/worldCommands.ts` (browser side of World commands; room and tab
