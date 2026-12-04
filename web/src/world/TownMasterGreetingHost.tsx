@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLayoutPreferences } from "../layoutPreferences";
-import TownMasterGreetingLayer from "../features/town-master/TownMasterCard";
+import { lazyWithReload } from "../lazyWithReload";
+import { useTownStartupReady } from "./townStartup";
 import { useOwnerPresence } from "./presence";
 import {
   GREETING_CARD_ESTIMATE,
@@ -12,6 +13,10 @@ import {
   useGreeting,
 } from "./townMasterGreeting";
 import type { WorldObject } from "./worldObject";
+
+const TownMasterGreetingLayer = lazyWithReload("town-master-greeting", () =>
+  import("./deferredShell").then((module) => ({ default: module.Greeting })),
+);
 
 /**
  * The Town Master's greeting in Town, Board and Desk. On wide screens it
@@ -33,6 +38,7 @@ export function TownMasterGreetingHost({
   held: boolean;
   windowsOpen: boolean;
 }) {
+  const startupReady = useTownStartupReady();
   const greeting = sharedGreeting();
   const state = useGreeting(greeting);
   const presence = useOwnerPresence();
@@ -43,7 +49,10 @@ export function TownMasterGreetingHost({
     !mobile && windowsOpen ? state.anchor : null,
   );
   const covered =
-    held || state.holds > 0 || (mobile ? windowsOpen : overlapped);
+    !startupReady ||
+    held ||
+    state.holds > 0 ||
+    (mobile ? windowsOpen : overlapped);
   const step = greetingStep(state, { covered, placed });
   useEffect(() => {
     if (step === "show") greeting.show();
@@ -51,12 +60,14 @@ export function TownMasterGreetingHost({
   }, [greeting, step]);
   if (!state.open || covered || !placed) return null;
   return (
-    <TownMasterGreetingLayer
-      world={world}
-      here={here}
-      mobile={mobile}
-      anchor={mobile ? null : state.anchor}
-    />
+    <Suspense fallback={null}>
+      <TownMasterGreetingLayer
+        world={world}
+        here={here}
+        mobile={mobile}
+        anchor={mobile ? null : state.anchor}
+      />
+    </Suspense>
   );
 }
 
