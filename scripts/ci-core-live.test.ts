@@ -113,7 +113,7 @@ test("pinned live acceptance is required inside an existing runner, with retaine
   const live = steps.find((step) => step.id === "core-live")!;
   expect(live).toBeDefined();
   expect(live.if).toBe(
-    "${{ !cancelled() && matrix.shard == 1 && needs.validation-scope.outputs.core_live == 'true' }}",
+    "${{ !cancelled() && matrix.shard == 3 && needs.validation-scope.outputs.core_live == 'true' }}",
   );
   expect(live.run).toContain("set -o pipefail");
   expect(live.run).toContain(
@@ -130,7 +130,7 @@ test("pinned live acceptance is required inside an existing runner, with retaine
     steps.some(
       (step) =>
         step.if ===
-          "always() && matrix.shard == 1 && needs.validation-scope.outputs.core_live == 'true'" &&
+          "always() && matrix.shard == 3 && needs.validation-scope.outputs.core_live == 'true'" &&
         step.uses?.startsWith("actions/upload-artifact@") &&
         step.with?.path?.includes("herdr-core-release.json"),
     ),

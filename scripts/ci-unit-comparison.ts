@@ -15,6 +15,23 @@ import type { ValidationSelection } from "./validation-scope";
 /** @internal */
 export const UNIT_COMPARISON_RUNS = 20;
 
+/** Partition whole pairs, never files within a pair or either mode's inventory. @internal */
+export function unitComparisonPasses(partition?: string): number[] {
+  assert(
+    partition === undefined || /^[1-4]\/4$/.test(partition),
+    "Invalid comparison partition",
+  );
+  return Array.from(
+    { length: UNIT_COMPARISON_RUNS },
+    (_, index) => index + 1,
+  ).filter(
+    (pass) =>
+      !partition ||
+      Math.floor((pass - 1) / (UNIT_COMPARISON_RUNS / 4)) ===
+        Number(partition[0]) - 1,
+  );
+}
+
 // These are the repaired logic boundaries from #1487. Native sanity/browser
 // journeys and the rest of the unit pool still run once in their ordinary lanes.
 /** @internal */
@@ -107,7 +124,12 @@ export function assertUnitComparison(
   return serial.length;
 }
 
-async function compare(scope: string, exhaustive: boolean) {
+async function compare(scope: string, exhaustive: boolean, partition?: string) {
+  assert(
+    !exhaustive || !partition,
+    "Exhaustive comparison cannot partition pairs",
+  );
+  const passes = unitComparisonPasses(partition);
   const selection = JSON.parse(
     process.env.HERDR_CI_SELECTION || "null",
   ) as ValidationSelection;
@@ -124,6 +146,7 @@ async function compare(scope: string, exhaustive: boolean) {
   const directory = ".agents/delivery/unit-comparison";
   mkdirSync(directory, { recursive: true });
   const prefix = `unit-${shard?.replace("/", "-of-") || "all"}`;
+  const receipt = partition ? `${prefix}-part-${partition[0]}` : prefix;
   const started = performance.now();
   const results: Array<{
     pass: number;
@@ -131,7 +154,7 @@ async function compare(scope: string, exhaustive: boolean) {
     parallel: number;
     cases: number;
   }> = [];
-  for (let pass = 1; pass <= UNIT_COMPARISON_RUNS; pass++) {
+  for (const pass of passes) {
     const times = { serial: 0, parallel: 0 };
     for (const mode of pass % 2
       ? (["serial", "parallel"] as const)
@@ -192,10 +215,11 @@ async function compare(scope: string, exhaustive: boolean) {
     const cases = assertUnitComparison(xml("serial"), xml("parallel"));
     results.push({ pass, ...times, cases });
     writeFileSync(
-      `${directory}/${prefix}.json`,
+      `${directory}/${receipt}.json`,
       JSON.stringify(
         {
           scope,
+          partition,
           files,
           results,
           wallSeconds: Math.round(performance.now() - started) / 1000,
@@ -214,7 +238,7 @@ async function compare(scope: string, exhaustive: boolean) {
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `\n### Unit serial/parallel comparison (${scope})\n\n${UNIT_COMPARISON_RUNS} paired passes; ${files.length} files and ${results[0]!.cases} cases per pass. No new parallel failures, missing cases or extra skips. First-attempt JUnit, retry evidence and command logs are retained. Wall: ${((performance.now() - started) / 1000).toFixed(2)}s; runner: ${((performance.now() - started) / 60000).toFixed(2)} minutes (one runner; excludes setup and other lanes).\n`,
+      `\n### Unit serial/parallel comparison (${scope}${partition ? `, partition ${partition}` : ""})\n\n${passes.length} paired passes (${passes[0]}–${passes.at(-1)} of ${UNIT_COMPARISON_RUNS}); ${files.length} files and ${results[0]!.cases} cases per pass. No new parallel failures, missing cases or extra skips. First-attempt JUnit, retry evidence and command logs are retained. Wall: ${((performance.now() - started) / 1000).toFixed(2)}s; runner: ${((performance.now() - started) / 60000).toFixed(2)} minutes (one runner; excludes setup and other lanes).\n`,
     );
 }
 
@@ -298,12 +322,23 @@ if (import.meta.main) {
     }
     appendFileSync(process.env.GITHUB_OUTPUT, `required=${required}\n`);
   } else {
+    const partitions = options.filter((option) =>
+      option.startsWith("--partition="),
+    );
     assert(
       command === "run" &&
         scope &&
-        options.every((option) => option === "--exhaustive"),
-      "Use required, run boundaries or run <shard> --exhaustive",
+        partitions.length <= 1 &&
+        options.every(
+          (option) =>
+            option === "--exhaustive" || option.startsWith("--partition="),
+        ),
+      "Use required, run boundaries [--partition=N/4] or run <shard> --exhaustive",
     );
-    await compare(scope, options.includes("--exhaustive"));
+    await compare(
+      scope,
+      options.includes("--exhaustive"),
+      partitions[0]?.slice("--partition=".length),
+    );
   }
 }
