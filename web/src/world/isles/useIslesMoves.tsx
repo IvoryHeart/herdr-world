@@ -18,7 +18,8 @@ import type { WorldObject } from "../worldObject";
  * chooser, menus, confirmation and requests as Town's
  * (spatial/move/townMoveActions.tsx), opened from the peek's Move or with M
  * on an agent in the list. The World view draws no desks, so a desk that
- * joins a team has no cell to hold here; Town seats it when it next draws.
+ * joins a team has no cell to hold here (`seatJoin` stays a no-op): Town
+ * lays it out by tab order when it next draws, not beside its teammate.
  */
 export function useIslesMoves({
   world,

@@ -32,8 +32,12 @@ import {
   worldPreviewBin,
   worldPreviewColours,
   worldPreviewConnections,
+  worldPreviewGrouping,
   worldPreviewHostRecords,
+  worldPreviewNeedsYou,
 } from "./previewScene";
+import type { WorldNeedsYou } from "../worldNeedsYou";
+import type { HostGrouping } from "../../../../shared/hostGrouping";
 import type { TerminalColors } from "../terminalColor";
 
 /** How long an answered agent works before it finishes (idle, unreviewed). */
@@ -87,6 +91,10 @@ function herdrInsert(
 
 type DeskControlListener = (control: BridgeControlMsg) => void;
 
+/** @internal Why a synthetic scene refuses a change to World's own stores. */
+export const SCENE_READ_ONLY =
+  "This is a synthetic scene: it changes nothing in World";
+
 export class TownScaleRuntime {
   private connections: WorldRuntimeConnection[];
   private listeners = new Set<() => void>();
@@ -101,6 +109,16 @@ export class TownScaleRuntime {
   readonly colours: TerminalColors;
   /** The machines the preview publishes; the scale scene publishes none. */
   readonly hostRecords: readonly unknown[];
+  /**
+   * How the preview groups its hosts (Studio local), shown instead of
+   * World's; the scale scene keeps World's.
+   */
+  readonly hostGrouping: HostGrouping | undefined;
+  private readonly preview: boolean;
+  private needed: {
+    from: readonly WorldRuntimeConnection[];
+    set: WorldNeedsYou;
+  } | null = null;
   private bin: ReturnType<typeof worldPreviewBin> | null;
 
   constructor(
@@ -115,6 +133,8 @@ export class TownScaleRuntime {
       : townScaleConnections(loaded);
     this.colours = preview ? worldPreviewColours() : {};
     this.hostRecords = preview ? worldPreviewHostRecords() : [];
+    this.hostGrouping = preview ? worldPreviewGrouping() : undefined;
+    this.preview = preview;
     this.bin = preview ? worldPreviewBin(`scene-${loaded}`) : null;
     // Every finished agent has a stop the service saw, so Mark reviewed can
     // name it; each finished a few minutes apart.
@@ -181,6 +201,20 @@ export class TownScaleRuntime {
    * Close now take agents out of it; the bus keeps its timetable. Null in
    * the scale scene, whose page reads World's own bin.
    */
+  /**
+   * Who needs you in the preview, shown instead of World's set; the same
+   * object until an answer changes the scene's agents.
+   */
+  get needsYou(): WorldNeedsYou | undefined {
+    if (!this.preview) return undefined;
+    if (this.needed?.from !== this.connections)
+      this.needed = {
+        from: this.connections,
+        set: worldPreviewNeedsYou(this.connections),
+      };
+    return this.needed.set;
+  }
+
   get binClient() {
     const bin = this.bin;
     if (!bin) return null;
@@ -202,6 +236,22 @@ export class TownScaleRuntime {
       onStatus: () => () => {},
     };
   }
+
+  /**
+   * World's Board document as a scene sees it: read from World, but every
+   * write (a desk pinned or reordered in Town) is refused in the page, so a
+   * scene's IDs never reach World's document.
+   */
+  readonly boardClient = {
+    call: async (method: string, params: Record<string, unknown> = {}) =>
+      method === "world.board.get"
+        ? bridge.call(method, params)
+        : { conflict: SCENE_READ_ONLY },
+    onControl: (callback: (control: BridgeControlMsg) => void) =>
+      bridge.onControl(callback),
+    onStatus: (callback: Parameters<typeof bridge.onStatus>[0]) =>
+      bridge.onStatus(callback),
+  };
 
   /** The reviewed record, as the service's Desk state client is called. */
   readonly deskClient = {

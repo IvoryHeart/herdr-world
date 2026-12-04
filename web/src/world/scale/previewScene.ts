@@ -8,17 +8,25 @@
  * quiet and idle, shells beside some of them; two agents in the bin.
  *
  * It runs on the same page-local runtime as the Town scale scene
- * (sceneRuntime.ts): nothing reaches the World service or Herdr, and a
- * reload starts it afresh. Every name, path and identifier is synthetic.
+ * (sceneRuntime.ts): its runtime calls, Mark reviewed and bin are answered
+ * in the page, World's Board document is read but never written, and
+ * nothing reaches Herdr; a reload starts it afresh. Studio is this machine
+ * (`worldPreviewGrouping`), and the asking and blocked agents are its
+ * Needs you (`worldPreviewNeedsYou`). Every name, path and identifier is synthetic.
  * With `&townWarehouseFixture&shipyardFixture&apartments-preview=blocks
  * &usageFixture&memoryFixture` the Warehouse, harbour, Apartments,
  * Observatory and Library fill too (their own testing switches, all in the
  * page).
  */
 
+import {
+  deriveHostGrouping,
+  type HostGrouping,
+} from "../../../../shared/hostGrouping";
 import type { UsageLimit } from "../../../../shared/usage";
 import type { Pane, Tab, Workspace } from "../../types";
 import type { WorldRuntimeConnection } from "../runtimeStore";
+import type { WorldNeedsYou } from "../worldNeedsYou";
 import type { TerminalColor } from "../terminalColor";
 import { hostAuthority } from "../../../../shared/worldFacts";
 import { workspaceColorKey } from "../../../../shared/terminalColor";
@@ -408,6 +416,57 @@ export function worldPreviewConnections(
 }
 
 const MINUTE = 60_000;
+
+/**
+ * Who needs you in the preview, as World publishes it (`needs_you`,
+ * worldNeedsYou.ts): every agent waiting for a person (asking, blocked or
+ * out of fuel) on a host still in reach, in host order. Their questions are
+ * the scene's pane reads (sceneRuntime.ts).
+ */
+export function worldPreviewNeedsYou(
+  connections: readonly WorldRuntimeConnection[],
+): WorldNeedsYou {
+  const entries: WorldNeedsYou["entries"] = [];
+  const byConnection: Record<string, { asks: number; blocked: number }> = {};
+  for (const connection of connections) {
+    if (connection.stale) continue;
+    for (const pane of connection.snapshot?.panes ?? []) {
+      if (pane.agent_status !== "blocked") continue;
+      entries.push({
+        kind: "blocked",
+        pane: { connectionId: connection.connectionId, paneId: pane.pane_id },
+      });
+      const counts = (byConnection[connection.connectionId] ??= {
+        asks: 0,
+        blocked: 0,
+      });
+      counts.blocked += 1;
+    }
+  }
+  return { entries, count: entries.length, byConnection };
+}
+
+/**
+ * How the preview groups its hosts, as the service publishes it
+ * (`host_grouping`, shared/hostGrouping.ts): Studio is this machine, so its
+ * rooms stand on the home island with the civic places; every other host is
+ * a machine of its own.
+ */
+export function worldPreviewGrouping(): HostGrouping {
+  return deriveHostGrouping(
+    HOSTS.map((host, index) => ({
+      id: connectionId(host),
+      label: host.name,
+      runtime: "herdr" as const,
+      machine: index === 0 ? "local" : `ssh:${host.name}.example`,
+      endpoint: connectionId(host),
+      writable: !host.stale,
+      isDefault: index === 0,
+    })),
+    undefined,
+    (id) => HOSTS.some((host) => connectionId(host) === id && host.stale),
+  );
+}
 
 /**
  * The machines the preview publishes beside its topology, as the service's

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { worldRuntimeStore } from "./runtimeStore";
+import { townScaleRuntime } from "./scale/sceneRuntime";
 import { NO_NEEDS_YOU, type WorldNeedsYou } from "./worldNeedsYou";
 
 let standIn: WorldNeedsYou | null = null;
@@ -14,9 +15,15 @@ export function publishNeedsYouForFixture(value: WorldNeedsYou | null) {
   for (const listener of standInListeners) listener();
 }
 
-/** The replica's published set now, for a handler that reads it once. */
+/**
+ * The replica's published set now, for a handler that reads it once; while
+ * the preview scene shows, its own set (scale/previewScene.ts).
+ */
 export const publishedNeedsYou = (): WorldNeedsYou =>
-  standIn ?? worldRuntimeStore.get().needsYou ?? NO_NEEDS_YOU;
+  standIn ??
+  townScaleRuntime()?.needsYou ??
+  worldRuntimeStore.get().needsYou ??
+  NO_NEEDS_YOU;
 const published = publishedNeedsYou;
 
 function subscribe(listener: () => void) {

@@ -1,0 +1,89 @@
+import { expect, test } from "bun:test";
+import { layoutIslands } from "../spatial/islands";
+import { islesPreviewPose, islesPreviewView } from "./islesPreviewView";
+
+const layout = layoutIslands([
+  {
+    key: "studio",
+    label: "studio",
+    local: true,
+    rooms: [{ key: "room-api", desks: 2 }],
+  },
+  { key: "buildbox", label: "buildbox", local: false, rooms: [] },
+]);
+const roomKey = (name: string) => (name === "api" ? "room-api" : undefined);
+
+test("only the preview scene reads a framing", () => {
+  expect(islesPreviewView("?scene=world-preview&view=overview")).toEqual({
+    kind: "overview",
+  });
+  expect(islesPreviewView("?scene=world-preview&view=house:api")).toEqual({
+    kind: "house",
+    room: "api",
+  });
+  expect(islesPreviewView("?scene=world-preview&view=Buildbox")).toEqual({
+    kind: "island",
+    label: "Buildbox",
+  });
+  expect(islesPreviewView("?scene=world-preview")).toBeNull();
+  expect(islesPreviewView("?scene=town-scale&view=overview")).toBeNull();
+  expect(islesPreviewView("?view=overview")).toBeNull();
+});
+
+test("each framing takes the prototype's turn and pitch at its subject", () => {
+  const overview = islesPreviewPose(
+    { kind: "overview" },
+    layout,
+    1.6,
+    roomKey,
+  )!;
+  expect([
+    overview.x,
+    overview.z,
+    overview.azimuth,
+    overview.elevation,
+  ]).toEqual([0, 0, 0.2, 0.92]);
+  const buildbox = layout.islands.find((one) => one.key === "buildbox")!;
+  const island = islesPreviewPose(
+    { kind: "island", label: "Buildbox" },
+    layout,
+    1.6,
+    roomKey,
+  )!;
+  expect([island.x, island.z, island.elevation]).toEqual([
+    buildbox.x,
+    buildbox.z,
+    0.95,
+  ]);
+  expect(island.distance).toBeLessThan(overview.distance);
+  const home = islesPreviewPose({ kind: "home" }, layout, 1.6, roomKey)!;
+  expect([home.x, home.z]).toEqual([0, 0]);
+  const house = islesPreviewPose(
+    { kind: "house", room: "api" },
+    layout,
+    1.6,
+    roomKey,
+  )!;
+  const studio = layout.islands.find((one) => one.home)!;
+  const plot = studio.plots.find((one) => one.key === "room-api")!;
+  expect([house.x, house.z, house.elevation]).toEqual([
+    studio.x + plot.x,
+    studio.z + plot.z,
+    1,
+  ]);
+  // The prototype's `view=api` stands 19 away; the branch's house frame is
+  // within a metre of it.
+  expect(Math.abs(house.distance - 19)).toBeLessThan(1);
+  // A name nothing here carries frames nothing.
+  expect(
+    islesPreviewPose(
+      { kind: "island", label: "nowhere" },
+      layout,
+      1.6,
+      roomKey,
+    ),
+  ).toBeNull();
+  expect(
+    islesPreviewPose({ kind: "house", room: "web" }, layout, 1.6, roomKey),
+  ).toBeNull();
+});

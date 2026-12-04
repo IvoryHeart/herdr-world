@@ -99,21 +99,14 @@ export function readPublishedHosts(
 }
 
 const NONE: readonly unknown[] = [];
-let sceneRecords: {
-  base: readonly unknown[];
-  merged: readonly unknown[];
-} | null = null;
 /**
- * World's records, and the preview scene's machines after them
- * (scale/previewScene.ts); the same array while World's do not change.
+ * World's records, or, while the preview scene shows, the scene's machines
+ * instead (scale/previewScene.ts), as its topology replaces World's: a scene
+ * screen never shows a real machine.
  */
 const publishedRecords = () => {
-  const base = worldRuntimeStore.get().hosts ?? NONE;
   const scene = townScaleRuntime()?.hostRecords;
-  if (!scene?.length) return base;
-  if (sceneRecords?.base !== base)
-    sceneRecords = { base, merged: [...base, ...scene] };
-  return sceneRecords.merged;
+  return scene?.length ? scene : (worldRuntimeStore.get().hosts ?? NONE);
 };
 
 /** The published host records; a new array only with a new publication. */

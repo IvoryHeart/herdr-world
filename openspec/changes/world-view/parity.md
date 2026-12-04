@@ -17,7 +17,7 @@ it.
 ## Visual parity (task 8.5)
 
 The checks above prove behaviour, not the look. Before the default switch
-the design's ten screens (design, Screens) are retaken from the branch,
+the design's ten screens (design, Screens) and a night overview are retaken from the branch,
 side by side with the prototype's, and reviewed by the owner.
 
 - **Branch:** open `/world?scene=world-preview&townWarehouseFixture&shipyardFixture&apartments-preview=blocks&usageFixture&memoryFixture`
@@ -25,26 +25,77 @@ side by side with the prototype's, and reviewed by the owner.
   synthetic.
 - **Prototype:** `docs/design/world-view/prototype.html` with its deep links
   (`docs/design/world-view/README.md`).
-- **The ten screens**, branch framing first:
-  1. Archipelago at dusk: the overview.
-  2. An island: Buildbox from the island chooser, zoomed in once.
-  3. The home island: the overview zoomed in twice.
-  4. Desk close-ups: Studio's api house, zoomed in three times.
-  5. Library at night: the Library.
-  6. Apartments, level 1.
-  7. Warehouse loading floor.
-  8. The harbour (`inside=shipyard`).
-  9. The Observatory (`inside=observatory&level=2`). Main's observatory (#1601)
-     opens inside Town with its limits hall instead of the dome's sky chart;
-     the World view shows Town for it until it is adopted.
-  10. Phone, the Post office.
+- **Framing.** Each branch screen adds a page-local `view=` to that
+  address, read only under the preview scene
+  (`isles/islesPreviewView.ts`): `overview`, `home`, an island's name, or
+  `house:<room>`. It puts the camera on the prototype's subject with the
+  prototype's turn (0.2 rad) and pitch (overview 0.92 rad, island 0.95,
+  house 1.0); the World view's field of view is the prototype's 30°. The
+  panel open in the prototype's shot is opened in the branch's too (Needs
+  you on screen 1). What still differs is named per screen below.
+- **The screens**, branch address first, then the prototype's deep link:
+  1. Archipelago at dusk: `view=overview`, Needs you open, the sky at
+     dusk; `#time=dusk&greet=0&calm=1`.
+  2. An island: `view=buildbox`; `#view=buildbox&greet=0&tray=0&calm=1`.
+  3. The home island: `view=home`; `#view=studio&greet=0&tray=0&calm=1`.
+  4. Desk close-ups: `view=house:api`; `#view=api&greet=0&tray=0&calm=1`.
+  5. Library at night: the Library, the sky at night;
+     `#time=night&inside=library&greet=0&calm=1`.
+  6. Apartments, level 1: the Apartments opened in place;
+     `#inside=apartments&greet=0&calm=1`.
+  7. Warehouse loading floor: the Warehouse opened in place;
+     `#inside=warehouse&greet=0&calm=1`.
+  8. The harbour: the Shipyard opened in place;
+     `#inside=shipyard&greet=0&calm=1`.
+  9. The Observatory: `#inside=observatory&level=2&greet=0&calm=1`.
+  10. Phone, the Post office: `#inside=post&greet=0&calm=1` on a phone.
+  11. Archipelago at night: `view=overview`, the sky at night;
+      `#time=night&greet=0&tray=0&calm=1`. Added for the night lights and
+      lamps (fidelity commit 3), which screen 5's window over a dimmed
+      screen cannot show.
 - **When:** after each fidelity commit and before checkpoint 8. The PR
-  posts the pairs; a pair passes when the owner says it does.
+  posts the pairs; a pair passes when the owner says it does. A screen the
+  owner accepts as different is listed with the reason and the owner's word;
+  until then it is only proposed.
 
-| Screen | Status |
-| --- | --- |
-| 1–10 | First pairs posted with fidelity commit 1; the art, interiors and phone fixes (fidelity commits 2–5) come next |
-| Findability | Fidelity commit 2: the town centre's ring, the empty quay with GitHub off, place names at island distance and the University's Coming soon card; screens 1 and 3 posted again |
+| Screen | Status | Differs from the prototype |
+| --- | --- | --- |
+| 1. Archipelago at dusk | Posted (fidelity 1, 2); awaiting the art pass | The islands spread wide on long bridges, where the prototype's cluster is tight on short ones (fidelity 6); no haze or glow yet (fidelity 3) |
+| 2. An island | Posted (fidelity 1); awaiting the art pass | Bare island and windowless houses (fidelity 3); "mobile" and "evals" labels overlap (fidelity 3) |
+| 3. The home island | Posted (fidelity 1, 2); awaiting the art pass | Civic boxes (fidelity 3); pier names sit on the bridge (fidelity 3) |
+| 4. Desk close-ups | Posted (fidelity 1); awaiting the art pass | Agents small (fidelity 5); houses without windows or doors (fidelity 3) |
+| 5. Library at night | Posted (fidelity 1) | Opens the Memory Library window until the Library is adopted (fidelity 7) |
+| 6. Apartments | Posted (fidelity 1); awaiting interiors | Box beds, no brick or balconies (fidelity 4) |
+| 7. Warehouse | Posted (fidelity 1); awaiting interiors | Bare shelving, small labels, no brick hall or crates (fidelity 4) |
+| 8. The harbour | Posted (fidelity 1) | Checked again with the interiors (fidelity 4) |
+| 9. The Observatory | Posted (fidelity 1) | Town's observatory, not the World view's, until it is adopted (fidelity 7) |
+| 10. Phone, the Post office | Proposed as accepted different, awaiting the owner's word | Phones open Town at the root, and the Post office is last in D6's adoption order: the World view's phone Post office is a `/world`-only path, so the pair is Town's Post office on a phone |
+| 11. Archipelago at night | Taken first with the night lights (fidelity 3) | |
+| Findability | Fidelity 2: the town centre's ring, the empty quay with GitHub off, place names at island distance and the University's Coming soon card | |
+
+### The fidelity plan
+
+The audit's five commits, with the review's additions as named items; each
+is pushed with CI green, its pairs posted and reported as its own result.
+
+1. The preview scene and this step. Done.
+2. No dead ends. Done; the preview's Studio is this machine (its rooms on
+   the home island) and its asking and blocked agents fill Needs you.
+3. Exterior art: civic silhouettes; houses with windows and doors; roads,
+   lamps, bushes, flowers and rocks; shallows and foam; night lights.
+   Named items: **haze and glow**, the prototype's fog (120–330 at its
+   scale) and its bloom at dusk and night; **labels**, "mobile" and "evals"
+   apart, pier names off the bridge, and the home island named.
+4. Interiors: the Apartments as a brick block with balconies and an empty
+   state that reads as a home; the Warehouse and Shipyard against screens 7
+   and 8.
+5. Readability and phone: larger agents with every mark, the greeting sheet
+   never over an open place, the island framed in the free area, a cleaner
+   Pull requests highlight.
+6. Island layout and overview framing: a tight cluster with short bridges
+   (`spatial/islands.ts` spacing), so screen 1 frames as the prototype's.
+7. The Library, Observatory and University in place, now that main has
+   them (task 6.2); screens 5 and 9 are retaken then.
 
 ## The switch itself (task 8.2)
 

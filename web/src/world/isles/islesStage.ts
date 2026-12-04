@@ -161,6 +161,7 @@ export type IslesStageHandle = Pick<
   | "focus"
   | "frameIsland"
   | "frameAll"
+  | "frame"
   | "zoomStep"
   | "turnStep"
   | "onView"
@@ -468,23 +469,21 @@ class IslesStage {
     this.stats.closeups = this.actors.closeupCount;
   }
 
-  /** Frames the whole archipelago. */
   /** Frames every island; `fly` eases the camera there. */
   frameAll(fly = false) {
     if (!this.layout) return;
-    const pose = islesFrame(
-      0,
-      0,
-      this.layout.extent,
-      this.camera.aspect,
-      this.pose?.azimuth ?? 0,
-    );
+    const { extent } = this.layout;
+    const azimuth = this.pose?.azimuth ?? 0;
+    const pose = islesFrame(0, 0, extent, this.camera.aspect, azimuth);
     if (fly) this.fly(pose);
-    else {
-      this.flight = null;
-      this.pose = pose;
-      this.wake();
-    }
+    else this.frame(pose);
+  }
+
+  /** Puts the camera at `pose` at once (the preview scene's framings). */
+  frame(pose: IslesCameraPose) {
+    this.flight = null;
+    this.pose = pose;
+    this.wake();
   }
 
   /** Flies the camera to frame a circle of `radius` around (x, z). */

@@ -3,10 +3,11 @@ import { workspaceColorKey } from "../../../../shared/terminalColor";
 import { parseBinState } from "../bin/binStore";
 import { readPublishedHosts } from "../spatial/publishedHosts";
 import { syntheticScene, townScaleSceneRequested } from "./scaleScene";
-import { TownScaleRuntime } from "./sceneRuntime";
+import { SCENE_READ_ONLY, TownScaleRuntime } from "./sceneRuntime";
 import {
   worldPreviewColours,
   worldPreviewConnections,
+  worldPreviewGrouping,
   worldPreviewHostRecords,
   worldPreviewLimits,
 } from "./previewScene";
@@ -152,4 +153,56 @@ test("the World preview publishes its machines: one runtime connecting, one out 
   const runtime = new TownScaleRuntime(() => 0, 1, "world-preview");
   expect(runtime.hostRecords).toEqual(records);
   expect(new TownScaleRuntime(() => 0).hostRecords).toEqual([]);
+});
+
+test("Studio is this machine: its rooms stand on the home island, and the scene shows its own grouping", () => {
+  const grouping = worldPreviewGrouping();
+  const local = grouping.groups.filter((group) => group.host === "local");
+  expect(local).toHaveLength(1);
+  expect(local[0]!.members.map((member) => member.connection_id)).toEqual([
+    "scene-studio",
+  ]);
+  // Every other host is a machine of its own, never the home island, in
+  // World's order (the default first, then by name).
+  expect(
+    grouping.groups
+      .filter((group) => group.host !== "local")
+      .map((group) => group.members[0]!.connection_id),
+  ).toEqual(["scene-atlas", "scene-buildbox", "scene-pi-lab"]);
+  const runtime = new TownScaleRuntime(() => 1_000_000, 0, "world-preview");
+  expect(runtime.hostGrouping).toBe(runtime.hostGrouping);
+  expect(runtime.hostGrouping?.groups[0]!.host).toBe("local");
+  // The Town scale scene keeps World's grouping.
+  expect(new TownScaleRuntime(() => 1_000_000, 0).hostGrouping).toBeUndefined();
+});
+
+test("Needs you lists the preview's asking, blocked and out-of-fuel agents on hosts in reach", () => {
+  const runtime = new TownScaleRuntime(() => 1_000_000, 0, "world-preview");
+  const set = runtime.needsYou!;
+  expect(set).toBe(runtime.needsYou!);
+  const panes = set.entries.map((entry) =>
+    entry.kind === "blocked" ? entry.pane.paneId : "",
+  );
+  for (const desk of ["auth", "onboarding", "terraform"])
+    expect(panes.some((pane) => pane.includes(`-${desk}-`))).toBe(true);
+  expect(set.count).toBe(set.entries.length);
+  // Working and finished agents, and the Pi lab out of reach, are not in it.
+  expect(panes.some((pane) => pane.includes("-search-"))).toBe(false);
+  expect(
+    set.entries.some(
+      (entry) =>
+        entry.kind === "blocked" && entry.pane.connectionId === "scene-pi-lab",
+    ),
+  ).toBe(false);
+  expect(new TownScaleRuntime(() => 1_000_000, 0).needsYou).toBeUndefined();
+});
+
+test("a scene refuses every write to World's Board document in the page", async () => {
+  for (const scene of ["world-preview", "town-scale"] as const) {
+    const runtime = new TownScaleRuntime(() => 1_000_000, 0, scene);
+    const result = await runtime.boardClient.call("world.board.patch", {
+      ops: [{ op: "desk.rank", key: "scene-studio:tab", rank: 0 }],
+    });
+    expect(result).toEqual({ conflict: SCENE_READ_ONLY });
+  }
 });

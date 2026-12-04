@@ -53,7 +53,9 @@ import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import { askingKeysForWorld } from "../worldAskTargets";
 import { useWorldAsks } from "../worldAsks";
 import type { WorldObject } from "../worldObject";
+import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import { IslesLayer } from "./IslesLayer";
+import { islesPreviewPose, islesPreviewView } from "./islesPreviewView";
 import { type IslesStageHandle, islesStage } from "./islesStage";
 import type { IslesViewProps } from "./IslesGate";
 import { type IslesScene, islesScene, islesSceneKey } from "./islesModel";
@@ -101,6 +103,36 @@ const leafOf = (world: WorldObject, nodeId: string) => {
     ? (node as { lastActivityAt?: number })
     : null;
 };
+
+/**
+ * The preview scene's framing (`&view=`, islesPreviewView.ts), put once its
+ * layout has drawn, so a parity screen is taken from the prototype's camera.
+ */
+function usePreviewFraming(
+  stage: IslesStageHandle | null,
+  layout: ArchipelagoLayout,
+  office: HerdrOfficeProjection,
+) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || !stage || !layout.islands.length) return;
+    const view = islesPreviewView(location.search);
+    if (!view) {
+      done.current = true;
+      return;
+    }
+    const { width, height } = stage.size;
+    const pose = islesPreviewPose(
+      view,
+      layout,
+      width / Math.max(1, height),
+      (name) => office.rooms.find((room) => room.displayLabel === name)?.key,
+    );
+    if (!pose) return;
+    done.current = true;
+    stage.frame(pose);
+  }, [stage, layout, office]);
+}
 
 /**
  * The World view's scene (world-view design D1–D5): the archipelago laid
@@ -248,6 +280,7 @@ export default function IslesView({
     binnedKey,
   ]);
   const [stage, setStage] = useState<IslesStageHandle | null>(null);
+  usePreviewFraming(stage, layout, office);
   return (
     <IslesStageView
       layout={layout}

@@ -17,9 +17,11 @@ export type IslesCameraPose = {
   y?: number;
 };
 
-export const ISLES_FOV = 35;
+/** The prototype's field of view (docs/design/world-view/prototype.html). */
+export const ISLES_FOV = 30;
 const MIN_DISTANCE = 14;
-const ELEVATION = MathUtils.degToRad(48);
+/** The prototype's overview pitch, 0.92 rad. */
+const ELEVATION = 0.92;
 /** A place opened in place is seen nearly from the front (design D7). */
 const PLACE_ELEVATION = MathUtils.degToRad(16);
 /** How close the camera may come while a place is open. */

@@ -128,6 +128,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         return true;
       },
       frameAll: () => calls.push("frame all"),
+      frame: () => calls.push("frame"),
       zoomStep: (n: number) => calls.push(`zoom ${n}`),
       turnStep: (n: number) => calls.push(`turn ${n}`),
       onView: (listener: () => void) => {

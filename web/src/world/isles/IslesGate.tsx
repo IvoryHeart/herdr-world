@@ -42,7 +42,11 @@ type Scene = ComponentType<Props & { onLost(early: boolean): void }>;
  * without hardware graphics, a context lost before the first frame, or a
  * chunk that does not arrive, the page opens Town in its place, its address
  * replaced (world-view D13). Only someone who asked for the World view by
- * name sees why it cannot draw.
+ * name sees why it cannot draw. An update falls back without a word here:
+ * the shell's own notice offers the reload (components/StaleBuildToast.tsx).
+ * The root's address becomes `/world` once the view draws, so reloading that
+ * tab opens the World view by name: a later failure there shows its card,
+ * not Town. The installed app starts at `/` and keeps the default opening.
  */
 let loaded: Scene | null = null;
 

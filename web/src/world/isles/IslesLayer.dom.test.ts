@@ -157,8 +157,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       ],
     },
   ]);
-  const { office, layout, scene, connections, world } = fixture;
-  spyOn(worldRuntimeStore, "get").mockReturnValue({
+  const { office, connections } = fixture;
+  const published = spyOn(worldRuntimeStore, "get").mockReturnValue({
     status: "ready",
     connections,
   } as unknown as WorldRuntimeState);
@@ -187,7 +187,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       });
   }
 
-  async function mount() {
+  async function mount(shown: typeof fixture = fixture) {
+    const { office, layout, scene, world } = shown;
     openPlace.set(null);
     commands.length = 0;
     const host = document.createElement("div");
@@ -294,6 +295,91 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(JSON.stringify(commands[0])).toContain(desks[0]!.tabRef.nativeId);
     expect(JSON.stringify(commands[0])).toContain(other.workspaceRef.nativeId);
     await view.unmount();
+  });
+
+  test("moving a room's last desk asks to close the room first, and sends nothing until confirmed", async () => {
+    // A room of one desk beside a room of two.
+    const lone = sceneOf([
+      { name: "local", rooms: [["working"], ["working", "working"]] },
+    ]);
+    published.mockReturnValue({
+      status: "ready",
+      connections: lone.connections,
+    } as unknown as WorldRuntimeState);
+    try {
+      const view = await mount(lone);
+      const desk = lone.office.deskRoster
+        .map((entry) => entry.desk)
+        .find(
+          (one) =>
+            lone.office.rooms.find((room) => room.key === one.roomKey)?.desks
+              .length === 1,
+        )!;
+      const agent = lone.office.roster
+        .map((entry) => entry.agent)
+        .find((one) => one.deskKey === desk.key)!;
+      await view.press(view.entry(`agent:${agent.key}`));
+      await view.press(
+        view
+          .all<HTMLButtonElement>(".town-peek button")
+          .find((button) =>
+            /^Move\b/.test(
+              button.getAttribute("aria-label") ?? button.textContent ?? "",
+            ),
+          ),
+      );
+      const other = lone.office.rooms.find(
+        (room) => room.key !== desk.roomKey,
+      )!;
+      await view.press(
+        view
+          .all<HTMLButtonElement>(".town-chooser-list button")
+          .find((button) => button.textContent?.includes(other.displayLabel)),
+      );
+      const confirm = () =>
+        view
+          .all('[role="dialog"]')
+          .find((dialog) => dialog.textContent?.includes("Close the room?"));
+      expect(confirm()).toBeDefined();
+      expect(confirm()!.textContent).toContain("is the last desk in");
+      expect(commands).toHaveLength(0);
+      const button = (label: string) =>
+        [...confirm()!.querySelectorAll<HTMLButtonElement>("button")].find(
+          (one) => one.textContent?.trim() === label,
+        );
+      // Cancel sends nothing.
+      await view.press(button("Cancel"));
+      expect(confirm()).toBeUndefined();
+      expect(commands).toHaveLength(0);
+      // Asked again and confirmed, the move goes to World once.
+      await view.press(view.entry(`agent:${agent.key}`));
+      await view.press(
+        view
+          .all<HTMLButtonElement>(".town-peek button")
+          .find((one) =>
+            /^Move\b/.test(
+              one.getAttribute("aria-label") ?? one.textContent ?? "",
+            ),
+          ),
+      );
+      await view.press(
+        view
+          .all<HTMLButtonElement>(".town-chooser-list button")
+          .find((one) => one.textContent?.includes(other.displayLabel)),
+      );
+      await view.press(button("Move and close room"));
+      expect(commands).toHaveLength(1);
+      expect(JSON.stringify(commands[0])).toContain(desk.tabRef.nativeId);
+      expect(JSON.stringify(commands[0])).toContain(
+        other.workspaceRef.nativeId,
+      );
+      await view.unmount();
+    } finally {
+      published.mockReturnValue({
+        status: "ready",
+        connections,
+      } as unknown as WorldRuntimeState);
+    }
   });
 
   test("M on an agent in the list opens the chooser for the agent; M elsewhere or with a modifier does nothing", async () => {
