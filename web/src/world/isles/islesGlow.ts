@@ -2,7 +2,12 @@ import { Color, MeshBasicMaterial } from "three";
 
 /** What the glow parts' light becomes by day: blue-grey glass. */
 const DAY = new Color(0.42, 0.5, 0.66);
-const NIGHT = new Color(1, 1, 1);
+/**
+ * Their light at night: past white, so the High profile's bloom (threshold
+ * 0.75 at night, islesBloom.ts) spreads a warm halo round every lamp and
+ * lit window, as the prototype's do; without bloom it reads as full light.
+ */
+const NIGHT = new Color(2.4, 2.4, 2.4);
 
 /**
  * The material of the islands' glow parts (world-view design D8): windows
