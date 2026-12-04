@@ -65,6 +65,16 @@ const byHarness = (agents: Iterable<OfficeAgent>) => {
   return map;
 };
 
+/** The hall, with World's published count of the agents Town stands. */
+function hallOf<A>(
+  data: Parameters<typeof townLimitsHall>[0],
+  standing: ReadonlyMap<string, readonly A[]> = new Map(),
+  phone = false,
+) {
+  const published = new Map([...standing].map(([h, l]) => [h, l.length]));
+  return townLimitsHall(data, published, standing, NOW, phone);
+}
+
 function town() {
   const { layout } = layoutTown(
     {
@@ -86,7 +96,7 @@ const apart = (a: Box, b: Box) =>
   a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0;
 
 test("Limits: Claude runs out early, Codex on pace, each window with its bar, reset and verdict; harness colour only on its dot", () => {
-  const hall = townLimitsHall(read("busy"), byHarness(AGENTS.values()), NOW);
+  const hall = hallOf(read("busy"), byHarness(AGENTS.values()));
   expect(hall.full.map((h) => h.harness)).toEqual(["claude", "codex"]);
   const [claude, codex] = hall.full;
   expect(claude!.urgency).toBe(1);
@@ -110,8 +120,28 @@ test("Limits: Claude runs out early, Codex on pace, each window with its bar, re
   expect(claude!.agents.map((a) => a.key)).toEqual(["a13"]);
 });
 
+test("a board says World's published count at work, and stands only the agents Town shows (#1691)", () => {
+  // World counts three Claude agents at work; Town shows one of them.
+  const hall = townLimitsHall(
+    read("busy"),
+    new Map([
+      ["claude", 3],
+      ["codex", 0],
+    ]),
+    byHarness(AGENTS.values()),
+    NOW,
+  );
+  const claude = hall.full.find((h) => h.harness === "claude")!;
+  expect(claude.atWork).toBe(3);
+  expect(claude.agents.map((a) => a.key)).toEqual(["a13"]);
+  // Pi's scout is shown but World does not count it at work: no figure.
+  const pi = hall.other!.find((h) => h.harness === "pi")!;
+  expect(pi.atWork).toBe(0);
+  expect(pi.agents).toEqual([]);
+});
+
 test("a stale reading is out of date with no pace; a week-only reading says its 5-hour limit is not reported; a reached limit is urgent first", () => {
-  const stale = townLimitsHall(read("stale"), new Map(), NOW);
+  const stale = hallOf(read("stale"));
   for (const h of stale.full) {
     expect(h.stale).toBe(true);
     for (const w of h.windows) {
@@ -119,7 +149,7 @@ test("a stale reading is out of date with no pace; a week-only reading says its 
       expect(w.even).toBeNull();
     }
   }
-  const reached = townLimitsHall(read("reached"), new Map(), NOW);
+  const reached = hallOf(read("reached"));
   expect(reached.full[0]!.harness).toBe("claude");
   expect(reached.full[0]!.urgency).toBe(0);
   expect(reached.full[0]!.windows[0]!.verdict.text).toBe("Limit reached");
@@ -161,9 +191,7 @@ test("a window's level, reset, pace and even-use line are one host's reading", (
       used_percent: used,
     });
   }
-  const board = townLimitsHall(data, new Map(), NOW).full.find(
-    (h) => h.harness === "claude",
-  )!;
+  const board = hallOf(data).full.find((h) => h.harness === "claude")!;
   expect(board.windows.map((w) => w.used)).toEqual([10, 90]);
   expect(board.hosts.map((p) => p.connection_id).sort()).toEqual([
     "alpha",
@@ -174,7 +202,7 @@ test("a window's level, reset, pace and even-use line are one host's reading", (
 });
 
 test("a harness whose login needs a sign-in says so on the Other board, never a bar or 0%", () => {
-  const hall = townLimitsHall(read("signin"), byHarness(AGENTS.values()), NOW);
+  const hall = hallOf(read("signin"), byHarness(AGENTS.values()));
   const claude = hall.other!.find((h) => h.harness === "claude")!;
   expect(claude.windows).toEqual([]);
   expect(claude.why).toMatch(/^Needs a sign-in: Claude Code/);
@@ -183,7 +211,7 @@ test("a harness whose login needs a sign-in says so on the Other board, never a 
 });
 
 test("harnesses without a limits reading go on the Other board: never a bar or 0%, tokens before time, and the unused only counted", () => {
-  const hall = townLimitsHall(read("busy"), byHarness(AGENTS.values()), NOW);
+  const hall = hallOf(read("busy"), byHarness(AGENTS.values()));
   const other = hall.other!;
   expect(other.map((h) => [h.harness, h.kind])).toEqual([
     ["pi", "tokens"],
@@ -206,19 +234,19 @@ test("harnesses without a limits reading go on the Other board: never a bar or 0
 
   // On a phone: one full board, the most urgent, then Other with Codex's
   // compact limits first.
-  const phone = townLimitsHall(read("busy"), new Map(), NOW, true);
+  const phone = hallOf(read("busy"), new Map(), true);
   expect(phone.full.map((h) => h.harness)).toEqual(["claude"]);
   expect(phone.other![0]!.harness).toBe("codex");
   expect(phone.other![0]!.windows).toHaveLength(2);
 
   // Nothing to tell: no board at all.
-  const empty = townLimitsHall(read("empty"), new Map(), NOW);
+  const empty = hallOf(read("empty"));
   expect(empty.full).toEqual([]);
   expect(empty.other).toBeNull();
 });
 
 test("many harnesses: full boards only for limits, the rest ranked on the Other board", () => {
-  const hall = townLimitsHall(read("many"), new Map(), NOW);
+  const hall = hallOf(read("many"));
   expect(hall.full.map((h) => h.harness)).toEqual(["claude", "codex"]);
   const kinds = hall.other!.map((h) => h.kind);
   // Tokens rows before time rows, each ranked by the week's measure.
@@ -394,6 +422,10 @@ test("the place: boards, agents and the plaque at level 1; This week's days, row
       agents: AGENTS,
       rooms: new Map<string, OfficeRoom>(),
       state,
+      atWork: new Map([
+        ["claude", 1],
+        ["pi", 1],
+      ]),
       now: NOW,
       target,
       measure: "tokens",
@@ -472,6 +504,7 @@ test("Other harnesses lists every row (they scroll on the board), each opening i
         },
         receivedAt: NOW,
       } as UsageReadState,
+      atWork: new Map(),
       now: NOW,
       target: null,
       measure: "tokens",
@@ -481,14 +514,10 @@ test("Other harnesses lists every row (they scroll on the board), each opening i
     }).controls(1, null);
   for (const unused of [data.runs!.week.unused, []]) {
     const list = controls(unused);
-    const hall = townLimitsHall(
-      {
-        ...data,
-        runs: { ...data.runs!, week: { ...data.runs!.week, unused } },
-      },
-      new Map(),
-      NOW,
-    );
+    const hall = hallOf({
+      ...data,
+      runs: { ...data.runs!, week: { ...data.runs!.week, unused } },
+    });
     expect(hall.other!.length).toBeGreaterThan(4);
     // "N not used this week ›" opens the list only when some were not used.
     expect(list.some((c) => c.id === "notused")).toBe(unused.length > 0);
@@ -509,6 +538,7 @@ test("This week's Other card keeps each member harness's own name and colour (#1
     agents: new Map(),
     rooms: new Map<string, OfficeRoom>(),
     state: { status: "ready", data, receivedAt: NOW } as UsageReadState,
+    atWork: new Map(),
     now: NOW,
     target: "harness",
     measure: "time",

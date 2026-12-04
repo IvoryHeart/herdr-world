@@ -19,8 +19,8 @@ import {
   townObservatoryLit,
   townObservatoryLot,
   townObservatoryReserve,
+  townObservatoryAtWork,
   townObservatorySpoken,
-  townObservatoryWorking,
 } from "./townObservatoryModel";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
 import { townLibraryLot, townLibraryReserve } from "./townLibraryLot";
@@ -34,7 +34,14 @@ const runs = (mode: "busy" | "reached" | "empty") =>
   usageFixture(NOW, mode, { group_by: "run", window: "7d" });
 
 test("the sign shows each harness's 5 h and week used, reset times and who is at work", () => {
-  const observatory = townObservatoryFrom(runs("busy"), new Map(), NOW);
+  // World's published agents at work (shared/agentStatus.ts).
+  const atWork = townObservatoryAtWork({
+    claude: 2,
+    codex: 1,
+    cursor: 1,
+    pi: 1,
+  });
+  const observatory = townObservatoryFrom(runs("busy"), atWork, NOW);
   if (observatory.status !== "ready") throw new Error("expected a reading");
   expect(
     observatory.dials.map((dial) => [
@@ -63,8 +70,8 @@ test("the sign shows each harness's 5 h and week used, reset times and who is at
     ["Cursor", 1, ["no reading", "no reading"]],
     ["Pi", 1, ["no reading", "no reading"]],
   ]);
-  // The live runs light the windows: Claude's two, Codex's one, Cursor's
-  // and Pi's one each.
+  // The agents at work light the windows: Claude's two, Codex's one,
+  // Cursor's and Pi's one each.
   expect(townObservatoryLit(observatory.atWork)).toEqual({
     lit: ["claude", "claude", "codex", "cursor", "pi"],
     more: 0,
@@ -88,11 +95,8 @@ test("a reached limit says so with its reset; a window with no reading says so",
 });
 
 test("with nothing observed, an agent at work still shows its harness as unknown, never zero", () => {
-  const working = townObservatoryWorking([
-    { harness: "claude", semanticStatus: "working" },
-    { harness: "codex", semanticStatus: "idle" },
-    { semanticStatus: "working" },
-  ]);
+  // World's published count: Codex has none at work.
+  const working = townObservatoryAtWork({ claude: 1, codex: 0 });
   expect([...working]).toEqual([["claude", 1]]);
   const observatory = townObservatoryFrom(runs("empty"), working, NOW);
   if (observatory.status !== "ready") throw new Error("expected a reading");
@@ -112,15 +116,11 @@ test("with nothing observed, an agent at work still shows its harness as unknown
     },
   ]);
   expect(townObservatorySpoken(observatory)).not.toMatch(/\d%/);
-  // Town's working agents count when they are more than the live runs.
+  // The lights are World's published count alone: the read's live runs
+  // (Codex, Cursor and Pi answered lately) light nothing by themselves (#1691).
   const more = townObservatoryFrom(runs("busy"), new Map([["claude", 5]]), NOW);
   if (more.status !== "ready") throw new Error("expected a reading");
-  expect(more.atWork).toEqual([
-    { harness: "claude", count: 5 },
-    { harness: "codex", count: 1 },
-    { harness: "cursor", count: 1 },
-    { harness: "pi", count: 1 },
-  ]);
+  expect(more.atWork).toEqual([{ harness: "claude", count: 5 }]);
 });
 
 test("loading and failed reads show no numbers; a failed read still lights who is at work", () => {

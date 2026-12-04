@@ -20,7 +20,8 @@ import { composeWorldPublication } from "../service/world-commands";
 import { BoardStore } from "./board-store";
 import { savedBoardRows } from "../service/world-appearance";
 import { parseObservationBase } from "./observation-v1";
-import { WorldSnapshotService } from "./snapshot";
+import { WorldSnapshotService, type WorldSnapshotResult } from "./snapshot";
+import type { WorldUsageSnapshot } from "../../../shared/usage";
 import { AgentActivityCache } from "./agent-activity-cache";
 import {
   readingPublishedConversations,
@@ -5121,7 +5122,7 @@ test("one usage read: the observatory's limit boards, This week and the CLI's us
   const printed = out.join("\n");
   const lines = printed.split("\n");
   // Each limit board's windows carry the CLI's pace for that harness.
-  const hall = townLimitsHall(data, new Map(), now);
+  const hall = townLimitsHall(data, new Map(), new Map(), now);
   const boards = [
     ...hall.full,
     ...(hall.other ?? []).filter((h) => h.kind === "limits"),
@@ -5260,6 +5261,7 @@ test("one harness look: Apartments, the Observatory closed and open, the lens an
   if (sign.status !== "ready") throw new Error("expected a reading");
   const hall = townLimitsHall(
     data,
+    working,
     new Map([...working].map(([h]) => [h, [h]])),
     now,
   );
@@ -5293,6 +5295,147 @@ test("one harness look: Apartments, the Observatory closed and open, the lens an
   expect(week.filter((s) => s.key !== "other").length).toBeLessThanOrEqual(
     TOWN_WEEK_TOP,
   );
+});
+
+// The Observatory's at-work count (#1691): World counts each harness's
+// agents at work once, from the status it publishes (shared/agentStatus.ts
+// `publishedAtWork`). The closed Observatory's lights, its open limit boards
+// and `herdr-world usage` all say that number; Town stands the agents it
+// shows, and a stale host's agents are at work nowhere.
+test("at work: the Observatory's lights, its open boards and the CLI's usage say World's one count per harness", async () => {
+  const { townObservatoryAtWork, townObservatoryFrom } = await import(
+    "../../../web/src/world/town/townObservatoryModel"
+  );
+  const { townLimitsHall } = await import(
+    "../../../web/src/world/town/townObservatoryInsideModel"
+  );
+  const { WorldUsageAnalyticsService } = await import("../usage/analytics");
+  const { UsageActivity } = await import("../usage/activity");
+  const { usageAtWork } = await import("../usage/service");
+  const world = service({
+    ...twoMachines,
+    // Two Claude Code desks on the laptop, one on its herdr-core, and a
+    // Codex agent on the SSH machine.
+    rooms: { tui: ["Web", "Docs"], core: ["Lab"], box: ["Api"] },
+    codexThreads: { box: { kind: "unknown", reason: "no thread read" } },
+    statuses: { tui: "working", core: "working", box: "working" },
+  });
+  const replica = browser(world.reply);
+  const now = 1_000;
+  const views = async () => {
+    await replica.refresh();
+    const reply = (await world.reply()) as WorldSnapshotResult;
+    // The usage read, over the same published topology.
+    const analytics = new WorldUsageAnalyticsService({
+      usage: async () =>
+        ({
+          version: 1,
+          incarnation: "usage-cross-view",
+          observed_at: now,
+          window: { kind: "today", from: 0, until: now },
+          retention_days: 7,
+          truncated: false,
+          entities: [],
+          sources: [],
+          limits: [],
+          at_work: usageAtWork(reply),
+        }) as unknown as WorldUsageSnapshot,
+      topology: async () => reply,
+      sources: async () => ({
+        observedAt: now,
+        refreshing: false,
+        sources: [],
+        links: [],
+        actions: [],
+        items: [],
+      }),
+      activity: new UsageActivity(),
+      project: async () => null,
+      current: () => true,
+    });
+    const data = await analytics.get({});
+    const out: string[] = [];
+    await runWorldCommand(
+      "usage",
+      [],
+      {
+        version: "0.0.0-test",
+        runtime: { env: {} },
+        log: (line: string) => out.push(line),
+        error: (line: string) => out.push(line),
+      } as unknown as CliContext,
+      async () => ({ ok: true, result: data }),
+      true,
+    );
+    const cli = out
+      .join("\n")
+      .split("\n")
+      .find((line) => line.startsWith("At work now: "));
+
+    const worldObject = readWorldObject(replica.get().connections);
+    const published = townObservatoryAtWork(worldObject.coverage.atWork);
+    // Closed: one lit window per agent at work, by harness.
+    const sign = townObservatoryFrom(data, published, now);
+    if (sign.status !== "ready") throw new Error("expected a reading");
+    const lights = Object.fromEntries(
+      sign.atWork.map((light) => [light.harness, light.count]),
+    );
+    // Open: each board's "N at work", and the agents Town stands at it.
+    const office = projectWorldOffice(worldObject, 0);
+    const standing = new Map<string, string[]>();
+    for (const agent of [
+      ...office.rooms.flatMap((room) => room.roomAgents),
+      ...office.receptions.flatMap((reception) => reception.waitingAgents),
+      ...office.barAgents,
+    ])
+      if (agent.semanticStatus === "working" && agent.harness)
+        standing.set(agent.harness, [
+          ...(standing.get(agent.harness) ?? []),
+          agent.nodeId,
+        ]);
+    const hall = townLimitsHall(data, published, standing, now);
+    const boards = [...hall.full, ...(hall.other ?? [])];
+    const open = Object.fromEntries(
+      boards.filter((b) => b.atWork > 0).map((b) => [b.harness, b.atWork]),
+    );
+    const figures = Object.fromEntries(
+      boards
+        .filter((b) => b.agents.length > 0)
+        .map((b) => [b.harness, b.agents.length]),
+    );
+    return { lights, open, figures, cli, usage: data.at_work };
+  };
+
+  const agree = (
+    seen: Awaited<ReturnType<typeof views>>,
+    want: Record<string, number>,
+    line: string,
+  ) => {
+    expect(seen.lights).toEqual(want);
+    expect(seen.open).toEqual(want);
+    expect(seen.figures).toEqual(want);
+    expect(seen.usage).toEqual(want);
+    expect(seen.cli).toBe(line);
+  };
+  agree(
+    await views(),
+    { claude: 3, codex: 1 },
+    "At work now: Claude Code 3, Codex 1",
+  );
+
+  // The laptop's herdr-core stops answering: its agent is unknown, so at
+  // work nowhere.
+  world.offline("core");
+  agree(
+    await views(),
+    { claude: 2, codex: 1 },
+    "At work now: Claude Code 2, Codex 1",
+  );
+
+  // Codex finishes its turn: it lights nothing and stands at no board,
+  // whatever the usage read last saw it answer.
+  world.status("box", "idle");
+  agree(await views(), { claude: 2 }, "At work now: Claude Code 2");
 });
 
 // The warehouse (town-warehouse-inside task 2.3): World sorts each open pull

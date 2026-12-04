@@ -129,6 +129,12 @@ export type WorldUsageSnapshot = {
    * Absent from older services.
    */
   contexts?: UsageContext[];
+  /**
+   * Each host's agents at work by harness, as World published them in its
+   * snapshot (shared/agentStatus.ts `publishedAtWork`); a stale host has
+   * none. Absent from older services.
+   */
+  at_work?: UsageAtWork[];
   telemetry: {
     role: "comparison";
     included_in_totals: false;
@@ -137,6 +143,13 @@ export type WorldUsageSnapshot = {
     observed_at: number;
     total_tokens: number;
   };
+};
+
+/** One host's agents at work by harness (`WorldUsageSnapshot.at_work`). */
+export type UsageAtWork = {
+  connection_id: string;
+  connection_generation: number;
+  at_work: Record<string, number>;
 };
 
 /**

@@ -1,9 +1,5 @@
 import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
-import {
-  usageLiveByHarness,
-  usageRunList,
-} from "../../../../shared/usageDerived";
 import type { UsageReadState } from "../usage/usageStore";
 import {
   townFuelGauges,
@@ -18,7 +14,8 @@ import { TOWN_OBSERVATORY_WINDOWS } from "./townObservatoryLot";
  * watched. Its sign shows each harness's 5-hour and weekly windows, used and
  * when each resets; its windows light for the agents at work on each
  * harness; it opens the Usage screens. It reads only `world.usage.analytics`
- * (the run read the Usage screens share) and Town's own agents, and keeps
+ * (the run read the Usage screens share) and World's published count of
+ * agents at work (shared/agentStatus.ts `publishedAtWork`), and keeps
  * their honesty rules: no reading is "no reading", a stale one says so, a
  * refusal shows as "limit" with its reset, never as a level.
  *
@@ -91,31 +88,22 @@ const WINDOWS = [
   { minutes: 10080, label: "week" },
 ] as const;
 
-/** Agents at work in Town by harness: what lights the windows. */
-export function townObservatoryWorking(
-  agents: Iterable<{ harness?: string; semanticStatus: string }>,
-) {
-  const working = new Map<string, number>();
-  for (const agent of agents)
-    if (agent.semanticStatus === "working" && agent.harness)
-      working.set(agent.harness, (working.get(agent.harness) ?? 0) + 1);
-  return working;
+/**
+ * The agents at work World published, by harness (shared/agentStatus.ts):
+ * what lights the windows and stands at the open boards, never a count of
+ * Town's own.
+ */
+export function townObservatoryAtWork(
+  atWork: Readonly<Record<string, number>> | undefined,
+): ReadonlyMap<string, number> {
+  return new Map(Object.entries(atWork ?? {}).filter(([, count]) => count > 0));
 }
 
-/**
- * Who is at work per harness: Town's working agents, or the read's live
- * runs where those are more (a run on a host Town is not showing).
- */
-function lights(
-  working: ReadonlyMap<string, number>,
-  live: ReadonlyMap<string, number>,
-): TownObservatoryLights {
-  const harnesses = [...new Set([...working.keys(), ...live.keys()])].sort();
-  return harnesses
-    .map((harness) => ({
-      harness,
-      count: Math.max(working.get(harness) ?? 0, live.get(harness) ?? 0),
-    }))
+/** One light per agent at work, by harness, in harness order. */
+function lights(atWork: ReadonlyMap<string, number>): TownObservatoryLights {
+  return [...atWork.keys()]
+    .sort()
+    .map((harness) => ({ harness, count: atWork.get(harness) ?? 0 }))
     .filter((light) => light.count > 0);
 }
 
@@ -135,25 +123,28 @@ function cell(
   };
 }
 
-/** The observatory as the read and Town's agents have it now. */
+/**
+ * The observatory as the read has it now, with the agents at work World
+ * published (`townObservatoryAtWork`).
+ */
 export function townObservatory(
   state: UsageReadState,
-  working: ReadonlyMap<string, number>,
+  published: ReadonlyMap<string, number>,
   now: number,
 ): TownObservatory {
   if (state.status === "idle" || state.status === "loading")
     return { status: "loading" };
   if (state.status === "failed")
-    return { status: "failed", atWork: lights(working, new Map()) };
-  return townObservatoryFrom(state.data, working, now);
+    return { status: "failed", atWork: lights(published) };
+  return townObservatoryFrom(state.data, published, now);
 }
 
 export function townObservatoryFrom(
   data: WorldUsageAnalytics,
-  working: ReadonlyMap<string, number>,
+  published: ReadonlyMap<string, number>,
   now: number,
 ): TownObservatory {
-  const atWork = lights(working, usageLiveByHarness(usageRunList(data.rows)));
+  const atWork = lights(published);
   const gauges = townFuelGauges(data.limits, now);
   const notes = townFuelNotes(data.limits, gauges);
   const dials: TownObservatoryDial[] = gauges.map((gauge) => {

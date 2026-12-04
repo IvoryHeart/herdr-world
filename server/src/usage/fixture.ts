@@ -2,6 +2,7 @@ import type { WorldUsageSnapshot } from "../../../shared/usage";
 import type { WorldSnapshotResult } from "../world/snapshot";
 import { WorldUsageAnalyticsService, usageProject } from "./analytics";
 import { UsageActivity } from "./activity";
+import { usageAtWork } from "./service";
 import { emptyTokens } from "./totals";
 
 /** CLI testing switch: entirely synthetic, no service, files or provider calls. */
@@ -34,6 +35,25 @@ export async function usageAnalyticsFixture(
     [{ ...pane, agent_status: "blocked" }],
     now - 10_000,
   );
+  const topology = {
+    connections: [
+      {
+        connection_id: "fixture",
+        generation: 1,
+        snapshot_generation: 1,
+        stale: false,
+        actionable: true,
+        snapshot: {
+          panes: [pane],
+          agents: [pane],
+          workspaces: [],
+          tabs: [],
+          // The working Claude agent, as World published it.
+          coverage: { at_work: { claude: 1 } },
+        },
+      },
+    ],
+  } as unknown as WorldSnapshotResult;
   const snapshot = {
     version: 1,
     incarnation: "usage-fixture",
@@ -98,27 +118,11 @@ export async function usageAnalyticsFixture(
         reached: null,
       },
     ],
+    at_work: usageAtWork(topology),
   } as WorldUsageSnapshot;
   const service = new WorldUsageAnalyticsService({
     usage: async () => snapshot,
-    topology: async () =>
-      ({
-        connections: [
-          {
-            connection_id: "fixture",
-            generation: 1,
-            snapshot_generation: 1,
-            stale: false,
-            actionable: true,
-            snapshot: {
-              panes: [pane],
-              agents: [pane],
-              workspaces: [],
-              tabs: [],
-            },
-          },
-        ],
-      }) as unknown as WorldSnapshotResult,
+    topology: async () => topology,
     sources: async () => ({
       observedAt: now,
       refreshing: false,
