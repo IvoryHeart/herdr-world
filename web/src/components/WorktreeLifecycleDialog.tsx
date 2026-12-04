@@ -73,7 +73,9 @@ function removalWorkspaceHint(
     focused: opened?.focused === true,
     pane_count: typeof opened?.pane_count === "number" ? opened.pane_count : 0,
     tab_count: typeof opened?.tab_count === "number" ? opened.tab_count : 0,
-    agent_status: opened?.agent_status || "unknown",
+    // Only the removal reads this hint (its room and checkout); it shows no
+    // status, so it claims none.
+    agent_status: "unknown",
     ...(opened?.cwd ? { cwd: opened.cwd } : {}),
     ...(opened?.active_tab_id ? { active_tab_id: opened.active_tab_id } : {}),
     ...(fallbackWorktree || opened?.worktree

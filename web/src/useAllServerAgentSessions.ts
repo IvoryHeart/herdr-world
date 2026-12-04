@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { ConnectionSummary } from "./api";
-import { withAgentActivity } from "./agentOrder";
+import { withAgentActivity } from "../../shared/agentActivity";
 import { paneHasAgentHistory } from "./components/agentSession";
 import { shallowEqual, store, useStoreSelector } from "./store";
 import type { Pane, Tab, Workspace } from "./types";

@@ -79,3 +79,20 @@ export function publishedPaneStatus(
       ?.status;
   return publishedStatus(status, host?.stale === true);
 }
+
+/**
+ * A host's pane rows as views show them: World's status with its stale rule.
+ * World publishes a stale host's cached rows as last read, so every agent
+ * there reads `unknown`; a row whose status already reads so is kept as is.
+ * Spaces' store shows these rows (store/refresh.ts), and its tab rows, tab
+ * chips, notifications and command box read their `status`.
+ */
+export function publishedPanes<Row extends Pick<Pane, "status">>(
+  panes: readonly Row[],
+  stale: boolean,
+): Row[] {
+  return panes.map((pane) => {
+    const status = publishedStatus(pane.status, stale);
+    return pane.status === status ? pane : { ...pane, status };
+  });
+}

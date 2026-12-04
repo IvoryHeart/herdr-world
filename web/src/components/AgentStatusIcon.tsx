@@ -1,5 +1,6 @@
 import { cn } from "../utils";
 import { AgentIcon } from "./AgentIcon";
+import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import { agentStateKind } from "./agentSession";
 import "./AgentStatusIcon.css";
 
@@ -9,7 +10,8 @@ export function AgentStatusIcon({
   className,
 }: {
   agent?: string;
-  status?: string;
+  /** World's published status (shared/agentStatus.ts). */
+  status?: WorldAgentStatus;
   className?: string;
 }) {
   const stateKind = agentStateKind(status);

@@ -43,35 +43,45 @@ import {
   groupOrderedAgentPanes,
   parseAgentListPreferences,
   sortAgentPanes,
-  withAgentActivity,
 } from "./agentOrder";
+import { withAgentActivity } from "../../shared/agentActivity";
 
 const agents = [
   {
     pane_id: "p1",
     workspace_id: "w1",
     agent: "Codex",
-    agent_status: "working",
+    status: "working" as const,
   },
   {
     pane_id: "p2",
     workspace_id: "w2",
     agent: "Claude",
-    agent_status: "blocked",
+    status: "blocked" as const,
   },
-  { pane_id: "p3", workspace_id: "w1", agent: "codex", agent_status: "done" },
+  {
+    pane_id: "p3",
+    workspace_id: "w1",
+    agent: "codex",
+    status: "done" as const,
+  },
   {
     pane_id: "p4",
     workspace_id: "w2",
     agent: "Codex",
-    agent_status: "BLOCKED",
+    status: "blocked" as const,
   },
-  { pane_id: "p5", workspace_id: "w1", agent: "Claude", agent_status: "idle" },
+  {
+    pane_id: "p5",
+    workspace_id: "w1",
+    agent: "Claude",
+    status: "idle" as const,
+  },
   {
     pane_id: "p6",
     workspace_id: "w1",
     agent: "Claude",
-    agent_status: "new-status",
+    status: "unknown" as const,
   },
 ];
 
@@ -97,9 +107,30 @@ describe("agent attention and grouping", () => {
     ).toEqual(["p4", "p1", "p2", "p3", "p5", "p6"]);
     expect(sortAgentPanes(agents, ["p4", "p1"], "workspace")).toEqual(agents);
     const updated = agents.map((pane) =>
-      pane.pane_id === "p1" ? { ...pane, agent_status: "blocked" } : pane,
+      pane.pane_id === "p1" ? { ...pane, status: "blocked" as const } : pane,
     );
     expect(sortAgentPanes(updated, [], "attention")[0].pane_id).toBe("p1");
+  });
+
+  test("orders by World's published status, never the runtime's word", () => {
+    // A stale host's agent: the runtime's cached word still says working,
+    // World publishes unknown, so it sorts and groups as unknown.
+    const stale = {
+      pane_id: "stale",
+      workspace_id: "w1",
+      agent: "Codex",
+      agent_status: "working",
+      status: "unknown" as const,
+    };
+    const live = { ...stale, pane_id: "live", status: "idle" as const };
+    expect(
+      sortAgentPanes([stale, live], [], "attention").map((p) => p.pane_id),
+    ).toEqual(["live", "stale"]);
+    expect(
+      groupOrderedAgentPanes([stale, live], "status", new Map()).map(
+        (group) => group.key,
+      ),
+    ).toEqual(["idle", "unknown"]);
   });
 
   test("groups statuses in attention order and preserves pane order within groups", () => {
@@ -151,12 +182,12 @@ describe("agent attention and grouping", () => {
 describe("Herdr activity ordering", () => {
   test("ranks only idle peers by latest state change, with stable ties", () => {
     const panes = [
-      { pane_id: "old", agent_status: "idle", state_change_seq: 10 },
-      { pane_id: "new", agent_status: "idle", state_change_seq: 30 },
-      { pane_id: "working", agent_status: "working", state_change_seq: 1 },
-      { pane_id: "tie", agent_status: "IDLE", state_change_seq: 30 },
-      { pane_id: "missing", agent_status: "idle" },
-      { pane_id: "blocked", agent_status: "blocked", state_change_seq: 1 },
+      { pane_id: "old", status: "idle" as const, state_change_seq: 10 },
+      { pane_id: "new", status: "idle" as const, state_change_seq: 30 },
+      { pane_id: "working", status: "working" as const, state_change_seq: 1 },
+      { pane_id: "tie", status: "idle" as const, state_change_seq: 30 },
+      { pane_id: "missing", status: "idle" as const },
+      { pane_id: "blocked", status: "blocked" as const, state_change_seq: 1 },
     ];
     expect(
       sortAgentPanes(panes, ["old", "tie"], "attention").map((p) => p.pane_id),
@@ -176,6 +207,7 @@ const activityPane = {
   focused: false,
   agent: "codex",
   agent_status: "idle",
+  status: "idle" as const,
   revision: 1,
 };
 
@@ -290,7 +322,7 @@ describe("session activity ordering", () => {
       {
         ...activityPane,
         pane_id: "working",
-        agent_status: "working",
+        status: "working" as const,
         last_activity_at: 500,
       },
     ];

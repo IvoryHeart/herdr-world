@@ -1,5 +1,9 @@
 import { normalizeSearchText } from "./searchText";
 import { shortId } from "./utils";
+import {
+  publishedStatus,
+  type WorldAgentStatus,
+} from "../../shared/agentStatus";
 import type { Pane, PaneLayout, Tab, Workspace } from "./types";
 import type {
   ServerAgentPane,
@@ -13,7 +17,8 @@ export type PaneJumpEntry = {
   tabLabel: string;
   cwd: string;
   agent?: string;
-  agentStatus?: string;
+  /** World's published status (shared/agentStatus.ts). */
+  agentStatus?: WorldAgentStatus;
   current: boolean;
   /** Set when results span several servers. */
   serverLabel?: string;
@@ -114,7 +119,7 @@ export function serverPaneSearchEntries(
         tabLabel: pane.tabLabel || pane.tab_id,
         cwd: pane.foreground_cwd ?? pane.cwd ?? "",
         agent: pane.agent,
-        agentStatus: pane.agent ? pane.agent_status : undefined,
+        agentStatus: pane.agent ? publishedStatus(pane.status) : undefined,
         current: false,
         serverLabel: pane.serverLabel,
         source: {
@@ -222,7 +227,7 @@ function paneJumpEntry(
     tabLabel,
     cwd,
     agent: pane.agent,
-    agentStatus: pane.agent ? pane.agent_status : undefined,
+    agentStatus: pane.agent ? publishedStatus(pane.status) : undefined,
     current,
   };
 }

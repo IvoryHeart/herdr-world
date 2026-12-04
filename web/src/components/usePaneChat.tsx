@@ -15,6 +15,7 @@ import type { Pane } from "../types";
 import type { AgentActivity, AgentPrompt } from "../agentPrompt";
 import type { AgentCommand } from "../claudeCommands";
 import { useOperationalStore } from "../store";
+import { useWorldPaneStatus } from "../world/runtimeHooks";
 import { connectionClientScopeKey } from "../useConnectionClient";
 import {
   readTerminalComposerDraft,
@@ -83,6 +84,9 @@ export function usePaneChat({
   mobile: boolean;
 }) {
   const store = useOperationalStore();
+  // World's published status, `unknown` on a stale host, as Town and the
+  // Now bar show it (web/src/world/publishedRows.ts).
+  const status = useWorldPaneStatus(connectionClient.connectionId, pane);
   const scope = connectionClientScopeKey(
     connectionClient,
     pane.pane_id,
@@ -237,7 +241,7 @@ export function usePaneChat({
   const retryContext = JSON.stringify([
     outboxKey,
     pane.agent,
-    pane.agent_status,
+    status,
     pane.state_change_seq,
     open,
   ]);
@@ -264,7 +268,7 @@ export function usePaneChat({
     },
     [notifyComposerError, sendFromBox],
   );
-  const retryWarning = agentPromptWarning(pane.agent, pane.agent_status);
+  const retryWarning = agentPromptWarning(pane.agent, status);
   const retrySend = useCallback(
     (message: OutboxMessage) => {
       if (retryWarning)
@@ -292,7 +296,7 @@ export function usePaneChat({
       key={composerDraftKey}
       draftKey={composerDraftKey}
       agent={pane.agent}
-      status={pane.agent_status}
+      status={status}
       stateSeq={pane.state_change_seq}
       onSend={sendFromBox}
       onUploadImage={(file) => uploadTerminalImage(connectionClient, file)}
@@ -306,7 +310,7 @@ export function usePaneChat({
   // Blocked, or a menu on its screen though it still counts as working.
   const promptShown =
     !!paneChat &&
-    (pane.agent_status.toLowerCase() === "blocked" ||
+    (status === "blocked" ||
       !!paneChat.prompt?.confirm ||
       !!paneChat.prompt?.tabs);
   const promptTyping = !!paneChat?.prompt?.options.some(
@@ -420,9 +424,7 @@ export function usePaneChat({
   // before it has one (a new session asking to trust its folder).
   const chatStatus = (
     <>
-      {paneChat &&
-      !promptShown &&
-      pane.agent_status.toLowerCase() === "working" ? (
+      {paneChat && !promptShown && status === "working" ? (
         <div className="agent-chat-activity" role="status">
           <span className="agent-chat-activity-mark" aria-hidden="true" />
           <strong>{paneChat.activity?.word ?? "Working..."}</strong>

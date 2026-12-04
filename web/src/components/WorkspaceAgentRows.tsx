@@ -14,6 +14,7 @@ import {
 } from "../store";
 import { useWorldPanes, worldPaneName } from "../world/runtimeHooks";
 import type { Pane } from "../types";
+import { publishedStatus } from "../../../shared/agentStatus";
 import { agentClass, basename, shortId } from "../utils";
 import {
   paneHasAgentHistory,
@@ -190,13 +191,15 @@ export function AgentRow({
       onSelect?.(pane);
     }
   };
-  const showStatus = shouldShowAgentStatusLabel(pane.agent_status);
+  // World's published status; a stale host's agent reads unknown, as Town.
+  const status = publishedStatus(pane.status);
+  const showStatus = shouldShowAgentStatusLabel(status);
   const nested = variant === "nested";
   const [primaryTitle, ...secondaryTitles] = nestedAgentTitle(pane, name);
   const details = [
     `${agentLabel} pane ${pane.pane_id}`,
     rawTabLabel ? `tab ${rawTabLabel}` : `tab ${pane.tab_id}`,
-    `status ${pane.agent_status}`,
+    `status ${status}`,
     ...new Set([pane.foreground_cwd, pane.cwd].filter(Boolean)),
   ].join(", ");
 
@@ -316,10 +319,10 @@ export function AgentRow({
       aria-label={
         nested
           ? details
-          : `${serverLabel ? `${serverLabel}, ` : ""}${agentLabel} pane${tabLabel ? `, tab ${tabLabel}` : ""}, status ${pane.agent_status}`
+          : `${serverLabel ? `${serverLabel}, ` : ""}${agentLabel} pane${tabLabel ? `, tab ${tabLabel}` : ""}, status ${status}`
       }
     >
-      <AgentStatusIcon agent={pane.agent} status={pane.agent_status} />
+      <AgentStatusIcon agent={pane.agent} status={status} />
       <div className="agent-info">
         <div className="agent-title">
           <span className="agent-title-label">
@@ -339,10 +342,8 @@ export function AgentRow({
             ) : null}
           </span>
           {showStatus ? (
-            <span
-              className={`${agentClass(pane.agent_status)} agent-row-status`}
-            >
-              {pane.agent_status}
+            <span className={`${agentClass(status)} agent-row-status`}>
+              {status}
             </span>
           ) : null}
         </div>
@@ -482,7 +483,7 @@ export function AgentContextMenu({
         <span>Agent</span>
         <strong title={agentName}>{agentName}</strong>
         <small>
-          {state.pane.agent_status}
+          {publishedStatus(state.pane.status)}
           {locationName ? ` · ${locationName}` : ""}
         </small>
       </div>

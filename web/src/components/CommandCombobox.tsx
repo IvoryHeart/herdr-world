@@ -424,7 +424,7 @@ function OwnedCommandCombobox({
     [focusedWorkspace?.workspace_id, s.tabs],
   );
   const activeAgent =
-    activePane && activePane.agent && activePane.agent_status !== "unknown"
+    activePane?.agent && activePane.status && activePane.status !== "unknown"
       ? activePane
       : null;
   const mainWorktreeWorkspaces = useMemo(

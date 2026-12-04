@@ -16,6 +16,7 @@ function pane(overrides: Partial<Pane> = {}): Pane {
     cwd: "/projects/Alice",
     agent: "claude",
     agent_status: "working",
+    status: "working",
     revision: 1,
     ...overrides,
   };
@@ -175,6 +176,16 @@ test("nested details preserve names, pane IDs, full paths, default tabs and stat
   expect(markup).toContain('role="treeitem"');
   expect(title(markup)).toBe("claude · Alice");
   expect(renderRow(target)).toContain("tab t1");
+});
+
+test("a row shows World's published status, never the runtime's word", () => {
+  // A stale host's agent: its cached row still says working; World says unknown.
+  const markup = renderRow(pane({ name: "claude", status: "unknown" }), [
+    tab("Tab 1"),
+  ]);
+  expect(markup).toContain("status unknown");
+  expect(markup).toContain("agent-status-icon-dot is-unknown");
+  expect(markup).not.toContain("working");
 });
 
 test("standalone Agents rows retain their title, subtitle and details", () => {

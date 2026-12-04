@@ -207,7 +207,7 @@ import {
   isWorkspacePathDrag,
   workspacePathFromDrag,
 } from "../workspacePathDrag";
-import { paneHasAgentHistory } from "./agentSession";
+import { agentStateKind, paneHasAgentHistory } from "./agentSession";
 import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
 import { HerdrSetupCard } from "./HerdrSetupCard";
 import { ConfirmDialog, MessageDialog } from "./ModalDialogs";
@@ -502,7 +502,7 @@ export function TerminalView({
   const { agentPrompt, agentActivity, chatShownRef } = useTerminalChatState(
     termRef,
     chatShown,
-    pane?.agent_status,
+    pane ? agentStateKind(pane.status) : undefined, // World's, stale-aware
     connectionClientScopeKey(connectionClient, pane?.pane_id),
   );
   const canClosePane = !!pane && paneCanClose(s.panes, pane.pane_id);

@@ -99,12 +99,15 @@ import { where } from "../../../web/src/world/deskAgentLabels";
 import { readWorldObject } from "../../../web/src/world/worldObject";
 import {
   publishedHost,
+  publishedPanes,
   publishedPaneStatus,
   publishedRoomName,
   publishedTabName,
   worldPaneName,
 } from "../../../web/src/world/publishedRows";
 import { publishedStatus } from "../../../shared/agentStatus";
+import { TaskCompletionTracker } from "../../../web/src/store/notifications";
+import { paneJumpEntries } from "../../../web/src/paneJump";
 import { needsYouItems } from "../../../web/src/world/needsYou";
 import { townAskers } from "../../../web/src/world/town/townAskers";
 import { townSummary } from "../../../web/src/world/town/townSummary";
@@ -2915,6 +2918,114 @@ test("status: one snapshot shows the same status in every view and the CLI, and 
     "core/w1:p1": "blocked",
     "box/w1:p1": "done",
   });
+});
+
+// A stale host's agents (#1710): Spaces' store shows World's rows with its
+// stale rule (store/refresh.ts), so its tab rows, tab chips, notifications,
+// Chat and the command box read what Town reads, never the runtime's last
+// word, and going stale never reads as a finished task.
+test("status: a stale host's working agent reads the same in Town, Spaces' tab rows, notifications, Chat and the command box", async () => {
+  const world = service({
+    ...twoMachines,
+    statuses: { tui: "busy", core: "busy", box: "busy" },
+  });
+  const replica = browser(world.reply);
+  const tracker = new TaskCompletionTracker();
+  const finished: string[] = [];
+  const seen = async () => {
+    await replica.refresh();
+    const { town } = await statusesInEveryView(world, replica);
+    const connections = replica.get().connections;
+    const views: Record<string, Record<string, string>> = {
+      town,
+      rows: {},
+      chips: {},
+      notifications: {},
+      chat: {},
+      command: {},
+    };
+    for (const host of connections) {
+      const snapshot = host.snapshot;
+      if (!snapshot) continue;
+      const key = (paneId: string) => `${host.connectionId}/${paneId}`;
+      // The rows Spaces' store holds for this host.
+      const panes = publishedPanes(snapshot.panes, host.stale);
+      const agents = panes.filter((pane) => pane.agent);
+      for (const pane of agents) {
+        // The tab row (WorkspaceAgentRows) shows its row's status.
+        views.rows![key(pane.pane_id)] = publishedStatus(pane.status);
+        views.chat![key(pane.pane_id)] = publishedPaneStatus(
+          publishedHost(connections, host.connectionId),
+          pane,
+        );
+      }
+      for (const chips of workspaceTabChips(snapshot.tabs, panes).values())
+        for (const chip of chips)
+          if (agents.some((pane) => pane.pane_id === chip.paneId))
+            views.chips![key(chip.paneId!)] = chip.status;
+      const done = tracker.update(host.connectionId, panes);
+      finished.push(...done.map((pane) => key(pane.pane_id)));
+      for (const pane of agents)
+        views.notifications![key(pane.pane_id)] = publishedStatus(pane.status);
+      for (const entry of paneJumpEntries({
+        panes,
+        recentPaneIds: panes.map((pane) => pane.pane_id),
+        tabs: snapshot.tabs,
+        workspaces: snapshot.workspaces,
+      }))
+        if (entry.agent) views.command![key(entry.paneId)] = entry.agentStatus!;
+    }
+    return views;
+  };
+  const agree = async (want: Record<string, string>) => {
+    for (const [view, statuses] of Object.entries(await seen()))
+      expect([view, statuses]).toEqual([view, want]);
+  };
+  await agree({
+    "tui/w1:p1": "working",
+    "core/w1:p1": "working",
+    "box/w1:p1": "working",
+  });
+
+  // The Herdr TUI host stops answering while its agent works: World shows
+  // its cached rows, which still carry `working`; every view reads unknown.
+  world.offline("tui");
+  await agree({
+    "tui/w1:p1": "unknown",
+    "core/w1:p1": "working",
+    "box/w1:p1": "working",
+  });
+  const reply = (await world.reply()) as {
+    connections: {
+      connection_id: string;
+      stale: boolean;
+      snapshot?: { panes: { agent?: string; status?: string }[] };
+    }[];
+  };
+  const tui = reply.connections.find((each) => each.connection_id === "tui");
+  expect(tui?.stale).toBe(true);
+  expect(tui?.snapshot?.panes.find((pane) => pane.agent)?.status).toBe(
+    "working",
+  );
+  // Going stale is not a finished task.
+  expect(finished).toEqual([]);
+
+  // It answers again, still working: nothing finished.
+  world.reconnect("tui", 2);
+  await agree({
+    "tui/w1:p1": "working",
+    "core/w1:p1": "working",
+    "box/w1:p1": "working",
+  });
+  expect(finished).toEqual([]);
+  // Its agent finishes: one notification, read from World's status.
+  world.status("tui", "idle");
+  await agree({
+    "tui/w1:p1": "idle",
+    "core/w1:p1": "working",
+    "box/w1:p1": "working",
+  });
+  expect(finished).toEqual(["tui/w1:p1"]);
 });
 
 // Spaces on the replica (world-one-object task 10.1): World reads each
