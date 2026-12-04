@@ -669,6 +669,7 @@ export function worldPreviewLimits(now: number): UsageLimit[] {
     observed_at: now - 3 * MINUTE,
     windows: [],
     reached: null,
+    needs_sign_in: false,
     ...fields,
   });
   const claude = [window(300, 62, 110), window(10_080, 39, 4 * 1_440)];

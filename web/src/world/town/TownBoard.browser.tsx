@@ -34,6 +34,7 @@ const limit = (
   harness,
   state: "available",
   reason: null,
+  needs_sign_in: false,
   source: harness === "claude" ? "claude-status-line" : "codex-session-log",
   observed_at: now,
   reached: null,

@@ -52,7 +52,7 @@ stores, when the store commits).
 
 ## 1. Sources of record
 
-[sources.md](sources.md) lists every source, the facts it owns, how World learns them
+[sources.md](/openspec/specs/world-model/sources.md) lists every source, the facts it owns, how World learns them
 and how changes go back. In short: the two runtimes own topology, names, order and
 agent status; git and forges own branches, changes and PRs; harness files own
 conversations, settings, skills and usage; deployments own instances and releases;

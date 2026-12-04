@@ -143,7 +143,8 @@ harness and a `state`, with `windows` of `window_minutes`, `used_percent` (0–1
 and `resets_at` (milliseconds, or null), plus `observed_at` and `source`. When
 the newest observation is a refusal, `windows` is empty and `reached` holds the
 refused window's `window_minutes` (or null when unnamed) and its `resets_at`;
-otherwise `reached` is null.
+otherwise `reached` is null. `needs_sign_in` is true when the harness's login on
+that host must sign in again (below); `reason` then says what to sign in to.
 
 | Harness | Source | What World reads |
 | --- | --- | --- |
@@ -169,9 +170,11 @@ on that host. No state is a measured zero or a full tank. For each harness the
 newest observation from any of its sources wins (for Claude: account read, tap
 reading or refusal); a refusal is stale once its reset passes. When a
 harness's login on that host must sign in again (see below), every reading
-observed before that answer, from any source, is `stale` and `reason` says so:
-"Needs a sign-in: …"; with no reading at all the state is `missing` with that
-reason. A reading observed after the answer (the harness itself read its
+observed before that answer, from any source, is `stale` with `needs_sign_in`
+set and a `reason`; with no reading at all the state is `missing`, with the same
+flag and reason. Every view and the CLI decide "Needs a sign-in" from the flag
+alone and show it as "Needs a sign-in: <reason>" (`usageLimitReason` in
+`shared/usageLimitText.ts`); none reads it from the reason's words. A reading observed after the answer (the harness itself read its
 limits since) is current again. Pi and Gemini do not appear.
 
 Limits come from the same collector, cache and SSH program as token usage and
@@ -232,8 +235,8 @@ see [Town usage notes](../openspec/specs/world-surfaces/town/notes.md). The boar
 so a new reading reaches the sign within about a minute. A harness reported as `unsupported` appears on the sign as
 **not available** with its reason, never as an empty or full gauge; a
 `missing` harness with agents in Town reads **no reading yet**, and one whose
-login needs a sign-in reads **needs sign-in** with its reason. The wire is
-unchanged: how old a reading looks (dimmed and "as of 09:24" after 30 minutes)
+login needs a sign-in (`needs_sign_in`) reads **needs sign-in** with its
+reason. How old a reading looks (dimmed and "as of 09:24" after 30 minutes)
 and which windows read "not reported" are decided in the browser.
 
 ## Context fill

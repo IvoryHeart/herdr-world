@@ -52,6 +52,7 @@ export async function townEconomyPreview(
           harness: "claude" as const,
           state: "available" as const,
           reason: null,
+          needs_sign_in: false,
           source: "claude-status-line" as const,
           observed_at: snapshot.observed_at,
           reached: null,

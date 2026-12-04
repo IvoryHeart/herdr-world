@@ -1,6 +1,6 @@
 ## 1. Design (this change)
 
-- [x] 1.1 Proposal, design, [sources](sources.md), [audit](audit.md) and the
+- [x] 1.1 Proposal, design, [sources](/openspec/specs/world-model/sources.md), [audit](audit.md) and the
   `world-model` spec delta.
 - [x] 1.2 Design-stage Quint model of the write path, now maintained as
   [`quint/world-write-path.qnt`](../../../quint/world-write-path.qnt) (task 4.3).

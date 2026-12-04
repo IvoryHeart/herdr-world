@@ -85,9 +85,11 @@ Navigation and usage guidance; contracts live in OpenSpec.
 - `server/src/usage/service.ts` (account schedule per host scope and harness:
   five minutes after a reading, fifteen after an answer without one; newest
   source wins; account numbers after a failed refresh are stale; a sign-in
-  answer makes every older reading stale with "Needs a sign-in"; a Codex
-  keyring or memory login is `unsupported` with a fixed reason)
-- `shared/usageLimitText.ts` (source names and the CLI's limit line)
+  answer makes every older reading stale and sets its `needs_sign_in`; a
+  Codex keyring or memory login is `unsupported` with a fixed reason)
+- `shared/usageLimitText.ts` (source names, the CLI's limit line and
+  `usageLimitReason`, the one place "Needs a sign-in" is worded from
+  `needs_sign_in`; no view reads it from a reason's text)
 - `web/src/world/usage/usageFixture.ts` (testing-only `?usageFixture=signin`:
   Claude needs a sign-in, Codex from its account read)
 - `server/src/usage/`

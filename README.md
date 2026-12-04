@@ -145,7 +145,7 @@ The process must stay running and reachable. **PWA mode is not offline access.**
   `herdr-world --skill` to teach an agent to change World.
 - [Deployment](./docs/DEPLOYMENT.md): installation, configuration, services, builds.
 - [Architecture](./docs/ARCHITECTURE.md): system contracts.
-- [Repository knowledge map](docs/agent-development.md#find-a-feature) and
+- [Find a feature](docs/agent-development.md#find-a-feature) and
   [foundation source guide](./docs/foundation-guide.md): contracts, module owners,
   request paths, and focused tests for contributors and agents.
 - [Development](./docs/development.md), [packaging](./docs/packaging.md), and

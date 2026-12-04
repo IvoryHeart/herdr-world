@@ -5204,6 +5204,126 @@ test("one usage read: the observatory's limit boards, This week and the CLI's us
   );
 });
 
+test("one usage read: a login that must sign in again reads needs a sign-in in Town, the observatory, Board and the CLI from the service's flag alone", async () => {
+  const { usageFixture } = await import(
+    "../../../web/src/world/usage/usageFixture"
+  );
+  const { townFuelGauge, townFuelGauges, townFuelNotes, townFuelNoteText } =
+    await import("../../../web/src/world/town/townLimits");
+  const { townObservatoryFrom } = await import(
+    "../../../web/src/world/town/townObservatoryModel"
+  );
+  const { townLimitsHall } = await import(
+    "../../../web/src/world/town/townObservatoryInsideModel"
+  );
+  const { usageLimitReason } = await import("../../../shared/usageLimitText");
+  const { usageHarnessName } = await import("../../../shared/usageDerived");
+  const now = Date.UTC(2026, 10, 18, 12);
+  const cli = async (data: unknown) => {
+    const out: string[] = [];
+    const context = {
+      version: "0.0.0-test",
+      runtime: { env: {} },
+      log: (line: string) => out.push(line),
+      error: (line: string) => out.push(line),
+    } as unknown as CliContext;
+    await runWorldCommand(
+      "usage",
+      [],
+      context,
+      async () => ({ ok: true, result: data }),
+      true,
+    );
+    return out.join("\n").split("\n");
+  };
+  // Every view and the CLI on one read: which harnesses each says needs a
+  // sign-in, and in what words.
+  const signIns = async (
+    data: ReturnType<typeof usageFixture>,
+  ): Promise<Record<string, string[]>> => {
+    const gauges = townFuelGauges(data.limits, now);
+    const notes = townFuelNotes(data.limits, gauges);
+    const observatory = townObservatoryFrom(data, new Map(), now);
+    if (observatory.status !== "ready") throw new Error("expected a reading");
+    const hall = townLimitsHall(data, new Map([["claude", [1]]]), now);
+    // Board's facts dock reads these same gauges and notes
+    // (boardFuelText, boardFuelNoteText; worded in townLimits.test.ts).
+    return {
+      town: [
+        ...gauges.filter((g) => g.signIn).map((g) => g.harness),
+        ...notes.filter((n) => n.kind === "sign-in").map((n) => n.harness),
+      ],
+      observatory: observatory.dials
+        .filter((d) => d.signIn)
+        .map((d) => d.harness),
+      hall: [...hall.full, ...(hall.other ?? [])]
+        .filter((h) => h.signIn)
+        .map((h) => h.harness),
+      // The CLI prints the service's reason; it says "Needs a sign-in" by
+      // putting those words before that reason.
+      cli: await cli(data).then((lines) =>
+        data.limits
+          .filter((l) =>
+            lines.some(
+              (line) =>
+                line.startsWith(
+                  `Limits ${usageHarnessName(l.harness)} on ${l.connection_id}: `,
+                ) && line.includes(`Needs a sign-in: ${l.reason}`),
+            ),
+          )
+          .map((l) => l.harness),
+      ),
+    };
+  };
+  // The service flags Claude's login on this host: every view and the CLI
+  // say so, with the same words.
+  const data = usageFixture(now, "signin", { group_by: "run", window: "7d" });
+  const flagged = data.limits.filter((l) => l.needs_sign_in);
+  expect(flagged.map((l) => l.harness)).toEqual(["claude"]);
+  expect(flagged[0]!.reason).not.toContain("Needs a sign-in");
+  const said = usageLimitReason(flagged[0]!)!;
+  expect(said).toStartWith("Needs a sign-in: ");
+  expect(await signIns(data)).toEqual({
+    town: ["claude"],
+    observatory: ["claude"],
+    hall: ["claude"],
+    cli: ["claude"],
+  });
+  const notes = townFuelNotes(data.limits, townFuelGauges(data.limits, now));
+  expect(townFuelNoteText(notes.find((n) => n.harness === "claude")!)).toBe(
+    `Claude limits: ${said}`,
+  );
+  expect(await cli(data)).toContain(
+    `Limits Claude on ${flagged[0]!.connection_id}: ${said}`,
+  );
+  // Older numbers turned stale by the sign-in say it beside their levels.
+  const stale = {
+    ...data.limits.find((l) => l.harness === "codex")!,
+    state: "stale" as const,
+    reason: flagged[0]!.reason,
+    needs_sign_in: true,
+  };
+  expect(townFuelGauge(stale, now)!.signIn).toBe(usageLimitReason(stale));
+  expect((await cli({ ...data, limits: [stale] })).join("\n")).toContain(
+    `; ${usageLimitReason(stale)}`,
+  );
+  // Without the flag, a reason worded like a sign-in is no sign-in anywhere.
+  const lookalike = {
+    ...data,
+    limits: data.limits.map((l) => ({
+      ...l,
+      reason: l.reason && `Needs a sign-in: ${l.reason}`,
+      needs_sign_in: false,
+    })),
+  };
+  expect(await signIns(lookalike)).toEqual({
+    town: [],
+    observatory: [],
+    hall: [],
+    cli: [],
+  });
+});
+
 // The warehouse (town-warehouse-inside task 2.3): World sorts each open pull
 // request into one bay and reads its author once; the warehouse's yard, its
 // sign, its loading floor and the Shipyard's count read that bay in every
