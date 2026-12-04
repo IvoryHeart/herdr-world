@@ -22,7 +22,7 @@ import {
   type TownLensFacts,
   type TownLensId,
 } from "../spatial/lens";
-import { townHarnessOf } from "./townLensHarness";
+import { townHarnessOf } from "../spatial/lensHarness";
 import { townModelFromProjection } from "./townModel";
 import type { TownPlaceEconomy } from "../places/usage";
 import { townScaleLensFacts } from "./townScaleLens";

@@ -30,7 +30,7 @@ import {
   townHarnessName,
   townHarnessOf,
   type TownHarness,
-} from "../town/townLensHarness";
+} from "./lensHarness";
 
 /** The lenses, in the order ‹ › and `L` step through them. */
 export const TOWN_LENSES = [

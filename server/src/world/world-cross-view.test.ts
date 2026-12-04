@@ -5284,7 +5284,7 @@ test("one harness look: Apartments, the Observatory closed and open, the lens an
     "../../../web/src/world/town/townObservatoryInsideModel"
   );
   const { TOWN_HARNESS_SWATCHES } = await import(
-    "../../../web/src/world/town/townLensHarness"
+    "../../../web/src/world/spatial/lensHarness"
   );
   const { harnessLabel } = await import("../../../web/src/world/agentProfiles");
   const now = Date.UTC(2026, 10, 18, 12);
