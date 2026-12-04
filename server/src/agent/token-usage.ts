@@ -176,8 +176,9 @@ export function tokenUsageForRecord(
 
 // Provider routing belongs to a run, not the session's startup metadata: a
 // resumed session may switch providers. Keep the reader shared by stats/ATIF.
-export function createTokenUsageReader() {
-  const museProviders = new Map<string, string>();
+export function createTokenUsageReader(
+  museProviders = new Map<string, string>(),
+) {
   return (record: Record<string, unknown>) => {
     const payload = isRecord(record.payload) ? record.payload : {};
     if (
@@ -198,21 +199,46 @@ export function createTokenUsageReader() {
   };
 }
 
-export function summarizeTokenUsage(records: Record<string, unknown>[]) {
-  const readUsage = createTokenUsageReader();
-  let cumulative: TokenUsage | null = null;
-  let summed: TokenUsage = {};
+/**
+ * The running token count of a transcript read in stretches
+ * (session-tail.ts). Plain data: structuredClone copies it.
+ */
+export type TokenUsageFold = {
+  providers: Map<string, string>;
+  cumulative: TokenUsage | null;
+  summed: TokenUsage;
+};
+
+export function newTokenUsageFold(): TokenUsageFold {
+  return { providers: new Map(), cumulative: null, summed: {} };
+}
+
+export function foldTokenUsage(
+  fold: TokenUsageFold,
+  records: readonly Record<string, unknown>[],
+) {
+  const readUsage = createTokenUsageReader(fold.providers);
   for (const record of records) {
     const next = readUsage(record);
     if (!next.usage) continue;
     if (next.cumulative) {
-      cumulative = next.usage;
+      fold.cumulative = next.usage;
     } else {
-      summed = addTokenUsage(summed, next.usage);
+      fold.summed = addTokenUsage(fold.summed, next.usage);
     }
   }
+  return fold;
+}
+
+export function tokenUsageResult(fold: TokenUsageFold) {
   return (
-    cumulative ??
-    (Object.values(summed).some((value) => value !== undefined) ? summed : null)
+    fold.cumulative ??
+    (Object.values(fold.summed).some((value) => value !== undefined)
+      ? fold.summed
+      : null)
   );
+}
+
+export function summarizeTokenUsage(records: Record<string, unknown>[]) {
+  return tokenUsageResult(foldTokenUsage(newTokenUsageFold(), records));
 }

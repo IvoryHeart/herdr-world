@@ -64,9 +64,8 @@ function codexReset(limits: RecordValue, at: number, reached: string) {
 
 const CODEX_ACTIVITY_EVENTS = new Set(["agent_message", "agent_reasoning"]);
 
-function codexUsageStop(records: readonly RecordValue[]) {
-  let stop: AgentUsageStop | null = null;
-  let limits: RecordValue = {};
+function codexUsageStop(fold: UsageStopFold, records: readonly RecordValue[]) {
+  let { stop, limits } = fold;
   for (const record of records) {
     const payload = object(record.payload);
     const at = time(record.timestamp);
@@ -102,7 +101,9 @@ function codexUsageStop(records: readonly RecordValue[]) {
       // The agent answered or acted again: it has fuel.
       stop = null;
   }
-  return stop;
+  fold.stop = stop;
+  fold.limits = limits;
+  return fold;
 }
 
 /** Claude Code's older refusal text carries its reset in epoch seconds. */
@@ -210,8 +211,8 @@ function claudeTextReset(text: string, at: number) {
   }
 }
 
-function claudeUsageStop(records: readonly RecordValue[]) {
-  let stop: AgentUsageStop | null = null;
+function claudeUsageStop(fold: UsageStopFold, records: readonly RecordValue[]) {
+  let stop = fold.stop;
   for (const record of records) {
     if (record.type !== "assistant") continue;
     const message = object(record.message);
@@ -237,7 +238,8 @@ function claudeUsageStop(records: readonly RecordValue[]) {
         stop = { harness: "claude", at, resets_at: resets };
     } else if (!refusal) stop = null; // A later answer: it has fuel again.
   }
-  return stop;
+  fold.stop = stop;
+  return fold;
 }
 
 /**
@@ -246,12 +248,37 @@ function claudeUsageStop(records: readonly RecordValue[]) {
  * or limit error in its rollout, and Claude Code's limit refusal in its
  * transcript. New activity from the agent after the stop ends it; the
  * reset time, when the record has one, is the caller's to compare.
+ * Production folds records with foldUsageStop; this reads a whole list.
+ * @internal
  */
 export function usageStopFromRecords(
   agent: string,
   records: readonly RecordValue[],
 ): AgentUsageStop | null {
-  if (agent === "codex") return codexUsageStop(records);
-  if (agent === "claude") return claudeUsageStop(records);
-  return null;
+  return foldUsageStop(newUsageStopFold(), agent, records).stop;
+}
+
+/**
+ * The usage-stop scan so far, resumable: the stop the records read end with
+ * and, for Codex, the latest rate-limit snapshot a later error resets by.
+ * A long transcript's retired start folds into it (session-tail.ts).
+ */
+export type UsageStopFold = {
+  stop: AgentUsageStop | null;
+  limits: RecordValue;
+};
+
+export function newUsageStopFold(): UsageStopFold {
+  return { stop: null, limits: {} };
+}
+
+/** Continues `fold` over the next records, in place. */
+export function foldUsageStop(
+  fold: UsageStopFold,
+  agent: string,
+  records: readonly RecordValue[],
+): UsageStopFold {
+  if (agent === "codex") return codexUsageStop(fold, records);
+  if (agent === "claude") return claudeUsageStop(fold, records);
+  return fold;
 }

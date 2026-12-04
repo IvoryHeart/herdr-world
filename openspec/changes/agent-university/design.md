@@ -299,7 +299,7 @@ lands. This replaces #1063's planned Profiles settings page as the main home.
 
 The University is a view. Colleges, skills and MCP servers are harness-file
 facts (the "Harness settings, status line, skills, memory files" row of
-`world-one-object/sources.md`, which step 2 extends with MCP servers); the
+`openspec/specs/world-model/sources.md`, which step 2 extends with MCP servers); the
 service derives them per host and publishes them in `world.snapshot` for every
 view and the CLI. Profiles are World-owned and change through World's profile
 write path (`world-one-object` step 12). The open level, camera, open card and
