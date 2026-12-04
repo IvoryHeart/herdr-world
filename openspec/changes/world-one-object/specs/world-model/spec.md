@@ -242,7 +242,7 @@ no view SHALL keep its own waiting times or record of who finished.
 
 #### Scenario: A herdr-core finish is reviewed
 - **WHEN** a herdr-core agent, which has no Desk stop, finishes and is marked reviewed by the stop World published with it
-- **THEN** World accepts the mark only for that occupant at that connection generation, not busy since, and every view and the CLI show the agent quiet; a stop from an earlier finish is refused
+- **THEN** World accepts the mark only for that occupant at that connection generation, not busy since, while the host is ready at that generation now, and every view and the CLI show the agent quiet; a stop from an earlier finish, an offline host or a changed generation is refused, and a report shown for an earlier finish marks nothing
 
 #### Scenario: A herdr-core agent waits
 - **WHEN** a herdr-core agent blocks and a browser opens later or reloads

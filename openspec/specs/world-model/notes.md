@@ -92,10 +92,13 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   (`waitingSinceOf` into `shared/needsYou.ts`) and holds review marks of
   finishes Desk has no stop for: such an entry carries `review`, and
   `world.desk.review` with its `seen:` stop goes to `reviewFinish`
-  (`server/src/features/desk/rpc.ts`); browser side
+  (`server/src/features/desk/rpc.ts`), which first requires the owning
+  manager's ready lease at the identity's generation (TUI or core); browser side
   `web/src/world/worldFinished.ts` (parse), `web/src/world/useWorldFinished.ts`
   (the replica's set), `web/src/world/finishedReview.ts` (Mark reviewed by a
-  published stop, called first by `markReviewed`) and
+  published stop, called first by `markReviewed`; a shown report's stop
+  that is not the published one marks nothing), `web/src/world/shownReport.ts`
+  (`currentReviewStop`: the published stop is the agent's current stop) and
   `web/src/world/town/townWaiting.ts` (Town's and Board's reception order and
   finished agents over the office projection); `ls --json` marks
   `finished: true` and lists `reception` (`worldReception`, the same queue);
