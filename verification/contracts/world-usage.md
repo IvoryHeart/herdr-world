@@ -69,6 +69,7 @@ it does not expand the numeric projection or platform claims.
   accounting, newest-first parsing admission, seven-day backfill of 140 logs
   per token harness over three bounded refreshes with no unchanged rereads,
   retained cached runs through interrupted work, append/removal and UTC rebuild,
+  a log folder above the former 2,048-entry walk bound listed whole,
   verified-descriptor containment, old-date activity and conservative
   prefix ambiguity across current and older evidence. Generated programs also run
   under Bun/Node and after minified bundling.
@@ -82,7 +83,9 @@ it does not expand the numeric projection or platform claims.
   pricing reasons, building partitions and fixture/board agreement.
 - `service.test.ts`: host isolation, rollups, unique complete revalidation, lease
   replacement, stale/missing sources, windows, deterministic IDs without writes,
-  estimates, telemetry exclusion, frame limits and shutdown.
+  estimates, telemetry exclusion, frame limits and shutdown; one refresh's
+  backfill passes stop when complete, without progress, at eight passes or on
+  close, each under its own collector deadline.
 - `limits.test.ts`: Codex limit parsing (null secondary, missing and malformed
   windows, foreign limit IDs, future timestamps), newest-per-host collection
   locally and through the SSH program, remote reply validation and staleness;
