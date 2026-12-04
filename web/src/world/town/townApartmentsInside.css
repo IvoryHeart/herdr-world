@@ -31,7 +31,6 @@
 .town-world .town-in-place[data-place="apartments"] .town-in-place-card {
   width: 320px;
   max-height: 480px;
-  overflow: auto;
 }
 
 .town-in-place-overlay {

@@ -15,7 +15,6 @@ import {
   townNextStep,
 } from "../spatial/next";
 import { TownPeek } from "../spatial/peek/TownPeek";
-import { TownOpenUsageContext } from "../spatial/TownUsageLens";
 import { IslesInPlaceChrome, IslesInPlaceStage } from "./IslesInPlace";
 import { useIslesPlaces } from "./useIslesPlaces";
 import { townLeaf, townPaneIdentity } from "../spatial/peek/townChat";
@@ -441,7 +440,7 @@ export function IslesLayer(props: Props) {
 
   const leaf = data.leaf;
   return (
-    <TownOpenUsageContext.Provider value={places.openUsage}>
+    <>
       {props.toolbarPortal ? createPortal(toolbar, props.toolbarPortal) : null}
       <IslesOverlay
         stage={stage}
@@ -462,7 +461,6 @@ export function IslesLayer(props: Props) {
       >
         <IslesInPlaceStage controller={places.controller} stage={stage} />
         <IslesInPlaceChrome controller={places.controller} />
-        {places.usageLens}
         {lensMarks ? <IslesLegend view={lensMarks} /> : null}
         {lens === "pulls" ? (
           <div className="isles-legend" role="note">
@@ -571,7 +569,7 @@ export function IslesLayer(props: Props) {
         ) : null}
         <div className="town-view-shell isles-peek-layer">{moves.dialogs}</div>
       </IslesOverlay>
-    </TownOpenUsageContext.Provider>
+    </>
   );
 }
 

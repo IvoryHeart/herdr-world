@@ -1,6 +1,7 @@
 import { useAssistantShow } from "./useAssistantShow";
 import { useSpacesCore } from "./useSpacesCore";
 import { useWorldAsks } from "./worldAsks";
+import { WORLD_SHOW_TOWN_EVENT } from "./spatial/placeRequest";
 import "./world.css";
 import "./windows/WorldLayout.css";
 
@@ -338,6 +339,18 @@ export default function WorldFoundationApp() {
       requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     }
   };
+
+  // A Town place another view opens (Board's Apartments opening the
+  // observatory, requestTownPlace) shows Town first.
+  const showTown = useRef(() => {});
+  showTown.current = () => {
+    if (view !== "town") setView("town");
+  };
+  useEffect(() => {
+    const show = () => showTown.current();
+    window.addEventListener(WORLD_SHOW_TOWN_EVENT, show);
+    return () => window.removeEventListener(WORLD_SHOW_TOWN_EVENT, show);
+  }, []);
 
   // World's one search (#1329, #1355, #1356): the whole World object, in
   // every view, on every connected host whatever the Hosts filter shows.

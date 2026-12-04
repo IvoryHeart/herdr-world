@@ -10,8 +10,7 @@ import {
 import { ResidentCard, ResidentRow } from "./ResidentCard";
 import { useApartmentBlocks } from "./useApartmentBlocks";
 import { useApartments } from "./useApartments";
-import { residentUsageSharing } from "../../usage/usageModel";
-import { useUsageOpener } from "../../usage/usageOpener";
+import { residentUsageSharing } from "../../../../../shared/usageDerived";
 import { useUsageAnalytics } from "../../usage/usageStore";
 import type { WorldObject } from "../../worldObject";
 
@@ -43,7 +42,6 @@ export function ApartmentsResident({
 }) {
   const { residents } = useApartments();
   const usage = useUsageAnalytics("agent", "7d");
-  const opener = useUsageOpener();
   const sharing = useMemo(() => residentUsageSharing(residents), [residents]);
   return (
     <ResidentCard
@@ -51,7 +49,8 @@ export function ApartmentsResident({
       world={world}
       usage={usage}
       usageShared={sharing.get(resident.id) ?? 0}
-      onOpenUsage={opener}
+      // The observatory replaces Apartments in place; nothing to close.
+      onOpenUsage={noOpen}
       // Town walks a resumed resident out (onResumed); nothing opens.
       onOpen={noOpen}
       onClose={onClose}

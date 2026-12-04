@@ -17,6 +17,7 @@ import type { TownCamera } from "./townCamera";
 import { townArtSharp } from "./townCloseup";
 import {
   TOWN_IN_PLACE_DENSITY as D,
+  townDimPath,
   townDimRects,
   townInPlaceDimsUpper,
   townInPlaceFrame,
@@ -41,6 +42,12 @@ import {
 import { openPlace } from "../spatial/openPlace";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownPlaceKey, TownPlaceOpener } from "./townPlaces";
+import {
+  dropTownPlaceRequest,
+  takeTownPlaceRequest,
+  townPlaceRequestPending,
+  townPlaceRequests,
+} from "../spatial/placeRequest";
 import type { TownRendererHandle } from "./townRendererHandle";
 import { useTownPlaceInPlace } from "./useTownPlace";
 import "./townInPlace.css";
@@ -58,7 +65,9 @@ import "./townInPlace.css";
 
 /**
  * A pre-rendered inside layer, painted at TOWN_IN_PLACE_DENSITY art pixels
- * per Town pixel and painted again only when `facts` changes.
+ * per Town pixel and painted again only when `facts` changes; or a vector
+ * layer (SVG in world pixels) the browser draws crisp at screen resolution,
+ * for marks that are not pixel art, such as a chart's points and grid.
  */
 export type TownInPlaceLayer = {
   id: string;
@@ -69,7 +78,9 @@ export type TownInPlaceLayer = {
   /** Everything its picture depends on: a change paints it again. */
   facts: string;
   /** Paint in world pixels: one art pixel is 1 / TOWN_IN_PLACE_DENSITY. */
-  paint(context: CanvasRenderingContext2D): void;
+  paint?(context: CanvasRenderingContext2D): void;
+  /** A vector layer instead: its content in world pixels from `box`'s corner. */
+  vector?: ReactNode;
 };
 
 /**
@@ -86,6 +97,11 @@ export type TownInPlaceControl = InPlaceControl & {
    * content stay over `box`.
    */
   hit?: TownBox;
+  /**
+   * Where its card opens beside, when not its own box: a board near the
+   * place's right edge opens its card over itself, on the screen.
+   */
+  cardAt?: TownBox;
 };
 
 /**
@@ -144,20 +160,6 @@ const reducedMotion = () =>
  */
 const TOWN_IN_PLACE_FOLD = 0.75;
 
-/** Where a place is opened from outside Town, once Town shows it. */
-let request: { key: TownPlaceKey; entry: TownInPlaceEntry } | null = null;
-const requested = new Set<() => void>();
-
-/**
- * Another view asks Town to open a place in place: it switches to Town
- * first, and Town opens the place as soon as the place is there, while that
- * Town shows; leaving Town drops a request it could not take.
- */
-export function requestTownPlace(key: TownPlaceKey, entry: TownInPlaceEntry) {
-  request = { key, entry };
-  for (const take of requested) take();
-}
-
 /** One Town's places that open in place, and the one that is open. */
 export class TownInPlaceController implements InPlaceDriver {
   readonly state = new TownInPlaceState<TownInPlacePlace>(
@@ -193,15 +195,12 @@ export class TownInPlaceController implements InPlaceDriver {
    */
   attach() {
     this.state.share(true);
-    requested.add(this.take);
+    const stop = townPlaceRequests(this.take);
     this.take();
     return () => {
       this.state.share(false);
-      requested.delete(this.take);
-      // A request lives for the Town showing it reached: one whose place
-      // never came while Town showed is dropped, so it neither opens on its
-      // own in a later Town nor blocks resuming the kept place there.
-      request = null;
+      stop();
+      dropTownPlaceRequest();
       this.frame?.();
       this.frame = null;
     };
@@ -230,15 +229,14 @@ export class TownInPlaceController implements InPlaceDriver {
   }
 
   private readonly take = () => {
-    if (request && this.places.has(request.key)) {
-      const { key, entry } = request;
-      request = null;
-      this.enter(key, entry);
+    const taken = takeTownPlaceRequest((key) => this.places.has(key));
+    if (taken) {
+      this.enter(taken.key, taken.entry);
       return;
     }
     // The place the view shown before left open, while Town is showing; a
     // request from another view waits for its own place instead.
-    if (request) return;
+    if (townPlaceRequestPending()) return;
     const place = this.places.get(openPlace.get()?.key as TownPlaceKey);
     if (place && this.state.resume(place)) this.moved();
   };
@@ -504,130 +502,179 @@ export function TownInPlaceStage({
     ? controls.find((control) => control.id === open.card)
     : undefined;
   const buttons = controls.filter((control) => !control.pinned);
-  const layer = (layer: TownInPlaceLayer, origin: TownBox) => (
-    <TownInPlaceCanvas key={layer.id} layer={layer} origin={origin} />
-  );
+  const layer = (layer: TownInPlaceLayer, origin: TownBox) =>
+    layer.vector !== undefined ? (
+      <div
+        key={layer.id}
+        className="town-in-place-vector"
+        data-layer={layer.id}
+        style={box({
+          x0: layer.box.x0 - origin.x0,
+          y0: layer.box.y0 - origin.y0,
+          x1: layer.box.x1 - origin.x0,
+          y1: layer.box.y1 - origin.y0,
+        })}
+      >
+        {layer.vector}
+      </div>
+    ) : (
+      <TownInPlaceCanvas key={layer.id} layer={layer} origin={origin} />
+    );
   const whole = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  // Controls, tags and cards render here, outside the buildings' provider:
+  // a card that steps the place (the observatory's Table) finds it.
   return (
-    <div
-      ref={ref}
-      className="town-in-place"
-      data-place={shown.key}
-      data-level={open?.level ?? 0}
-      data-wall={shape.wall ? "" : undefined}
-    >
-      <div className="town-in-place-dim" aria-hidden="true">
-        {dim.map((rect, index) => (
-          <div key={index} style={box(rect)} />
-        ))}
-        {townInPlaceDimsUpper(upper, shape.keep) ? (
-          <div className="town-in-place-dim-upper" style={box(upper)} />
+    <TownInPlaceContext.Provider value={controller}>
+      <div
+        ref={ref}
+        className="town-in-place"
+        data-place={shown.key}
+        data-level={open?.level ?? 0}
+        data-wall={shape.wall ? "" : undefined}
+      >
+        <div className="town-in-place-dim" aria-hidden="true">
+          {dim.map((rect, index) => (
+            <div key={index} style={box(rect)} />
+          ))}
+          {/*
+           * The second level's sky, less the building it stands over: one
+           * path, so the outline's steps leave no seams.
+           */}
+          {townInPlaceDimsUpper(upper, shape.keep) ? (
+            <svg
+              className="town-in-place-dim-upper"
+              style={box(upper)}
+              viewBox={`0 0 ${upper.x1 - upper.x0} ${upper.y1 - upper.y0}`}
+              preserveAspectRatio="none"
+            >
+              <path
+                fillRule="evenodd"
+                shapeRendering="crispEdges"
+                d={townDimPath(upper, shape.outline ?? [shape.box])}
+              />
+            </svg>
+          ) : null}
+        </div>
+        <div className="town-in-place-inside" aria-hidden="true">
+          {shown.layers
+            .filter((l) => l.level === 1)
+            .map((l) => layer(l, whole))}
+        </div>
+        {upper ? (
+          <div
+            className="town-in-place-upper"
+            style={box(upper)}
+            aria-hidden="true"
+          >
+            <div className="town-in-place-grow">
+              {shown.layers
+                .filter((l) => l.level === 2)
+                .map((l) => layer(l, upper))}
+            </div>
+          </div>
+        ) : null}
+        {open ? (
+          <div className="town-in-place-controls" data-level={open.level}>
+            {labels.map((label) => (
+              <div
+                key={label.id}
+                className="town-in-place-label"
+                data-label={label.id}
+                data-look={label.look}
+                style={box(label.box)}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                {label.content}
+              </div>
+            ))}
+            {buttons.map((control) => {
+              const hit = control.hit ?? control.box;
+              const object = control.hit
+                ? (children: ReactNode) => (
+                    <span
+                      className="town-in-place-object"
+                      style={box({
+                        x0: control.box.x0 - hit.x0,
+                        y0: control.box.y0 - hit.y0,
+                        x1: control.box.x1 - hit.x0,
+                        y1: control.box.y1 - hit.y0,
+                      })}
+                    >
+                      {children}
+                    </span>
+                  )
+                : (children: ReactNode) => children;
+              return (
+                <button
+                  key={control.id}
+                  type="button"
+                  className="town-in-place-control"
+                  data-control={control.id}
+                  data-look={control.look}
+                  aria-label={control.label}
+                  tabIndex={
+                    control.tab === false || control.pointerOnly
+                      ? -1
+                      : undefined
+                  }
+                  aria-hidden={control.pointerOnly ? true : undefined}
+                  aria-expanded={
+                    control.card ? open.card === control.id : undefined
+                  }
+                  aria-pressed={control.pressed}
+                  style={box(hit)}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => {
+                    if (control.card)
+                      controller.showCard(
+                        open.card === control.id ? null : control.id,
+                      );
+                    else if (control.up)
+                      controller.stepTo(2, control.up.target);
+                    else if (control.down) controller.stepTo(1);
+                    else control.run?.();
+                  }}
+                >
+                  {object(
+                    <>
+                      {control.text ? (
+                        <span className="town-in-place-tag">
+                          {control.text}
+                        </span>
+                      ) : null}
+                      {control.content}
+                    </>,
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+        {open && shown.overlay ? (
+          <div className="town-in-place-overlay" aria-hidden="true">
+            {shown.overlay}
+          </div>
+        ) : null}
+        {card?.card && !phone ? (
+          <div
+            className="town-in-place-card"
+            role="dialog"
+            aria-label={card.card.title}
+            style={{
+              left: (card.cardAt ?? card.box).x1 + 4,
+              top: (card.cardAt ?? card.box).y0,
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <InPlaceCardBody
+              key={card.id}
+              card={card.card}
+              onClose={() => controller.showCard(null)}
+            />
+          </div>
         ) : null}
       </div>
-      <div className="town-in-place-inside" aria-hidden="true">
-        {shown.layers.filter((l) => l.level === 1).map((l) => layer(l, whole))}
-      </div>
-      {upper ? (
-        <div
-          className="town-in-place-upper"
-          style={box(upper)}
-          aria-hidden="true"
-        >
-          <div className="town-in-place-grow">
-            {shown.layers
-              .filter((l) => l.level === 2)
-              .map((l) => layer(l, upper))}
-          </div>
-        </div>
-      ) : null}
-      {open ? (
-        <div className="town-in-place-controls" data-level={open.level}>
-          {labels.map((label) => (
-            <div
-              key={label.id}
-              className="town-in-place-label"
-              data-label={label.id}
-              data-look={label.look}
-              style={box(label.box)}
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              {label.content}
-            </div>
-          ))}
-          {buttons.map((control) => {
-            const hit = control.hit ?? control.box;
-            const object = control.hit
-              ? (children: ReactNode) => (
-                  <span
-                    className="town-in-place-object"
-                    style={box({
-                      x0: control.box.x0 - hit.x0,
-                      y0: control.box.y0 - hit.y0,
-                      x1: control.box.x1 - hit.x0,
-                      y1: control.box.y1 - hit.y0,
-                    })}
-                  >
-                    {children}
-                  </span>
-                )
-              : (children: ReactNode) => children;
-            return (
-              <button
-                key={control.id}
-                type="button"
-                className="town-in-place-control"
-                data-control={control.id}
-                data-look={control.look}
-                aria-label={control.label}
-                tabIndex={control.pointerOnly ? -1 : undefined}
-                aria-hidden={control.pointerOnly ? true : undefined}
-                aria-expanded={
-                  control.card ? open.card === control.id : undefined
-                }
-                style={box(hit)}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => {
-                  if (control.card)
-                    controller.showCard(
-                      open.card === control.id ? null : control.id,
-                    );
-                  else if (control.up) controller.stepTo(2, control.up.target);
-                  else control.run?.();
-                }}
-              >
-                {object(
-                  <>
-                    {control.text ? (
-                      <span className="town-in-place-tag">{control.text}</span>
-                    ) : null}
-                    {control.content}
-                  </>,
-                )}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-      {open && shown.overlay ? (
-        <div className="town-in-place-overlay" aria-hidden="true">
-          {shown.overlay}
-        </div>
-      ) : null}
-      {card?.card && !phone ? (
-        <div
-          className="town-in-place-card"
-          role="dialog"
-          aria-label={card.card.title}
-          style={{ left: card.box.x1 + 4, top: card.box.y0 }}
-          onPointerDown={(event) => event.stopPropagation()}
-        >
-          <InPlaceCardBody
-            card={card.card}
-            onClose={() => controller.showCard(null)}
-          />
-        </div>
-      ) : null}
-    </div>
+    </TownInPlaceContext.Provider>
   );
 }
 
@@ -650,7 +697,7 @@ function TownInPlaceCanvas({
     canvas.width = Math.round((x1 - x0) * D);
     canvas.height = Math.round((y1 - y0) * D);
     context.setTransform(D, 0, 0, D, -x0 * D, -y0 * D);
-    paint.current(context);
+    paint.current?.(context);
     canvas.dataset.paints = String(Number(canvas.dataset.paints ?? 0) + 1);
   }, [layer.facts, x0, y0, x1, y1]);
   return (
@@ -674,5 +721,9 @@ export function TownInPlaceChrome({
 }: {
   controller: TownInPlaceController;
 }) {
-  return <InPlaceChrome driver={controller} root="Town" />;
+  return (
+    <TownInPlaceContext.Provider value={controller}>
+      <InPlaceChrome driver={controller} root="Town" />
+    </TownInPlaceContext.Provider>
+  );
 }

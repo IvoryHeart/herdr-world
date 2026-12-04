@@ -9,13 +9,14 @@ import {
 /**
  * The window each place's building opens (PlaceWindow's `name`), or null for
  * a place that opens in place instead (Apartments, town-apartments-blocks;
- * the warehouse, town-warehouse-inside; the harbour, town-shipyard-pier).
+ * the warehouse, town-warehouse-inside; the harbour, town-shipyard-pier;
+ * the observatory at its Limits, town-observatory-inside).
  */
 const WINDOWS: Record<TownPlaceKey, string | null> = {
   post: "needs-you",
   library: "library",
   apartments: null,
-  observatory: "usage",
+  observatory: null,
   warehouse: null,
   shipyard: null,
 };
@@ -28,9 +29,10 @@ type Box = { x0: number; y0: number; x1: number; y1: number };
  * same frame. On a desktop it is a centred modal of one size over dimmed
  * Town; on a phone a sheet from the bottom that keeps a strip of Town above
  * it. Hovering a building lights its sign, and Escape closes the window.
- * Apartments and the warehouse open in place instead, from their building
- * and sign (Apartments also from the town center's Buildings ring), and
- * Escape steps out, closing a docked card first.
+ * Apartments, the observatory and the warehouse open in place instead,
+ * from their building and sign (Apartments and the observatory also from the
+ * town center's Buildings ring), and Escape steps out, closing a docked card
+ * first.
  * `disconnect` then signs GitHub out: the warehouse building opens
  * Integrations, in the same frame.
  */

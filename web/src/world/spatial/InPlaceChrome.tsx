@@ -11,13 +11,18 @@ import {
   type InPlaceDriver,
   townInPlacePath,
 } from "./inPlace";
+import { TownInPlaceScroll } from "./InPlaceScroll";
 import { useStageSheet } from "./StageMoreButton";
 import "./inPlaceChrome.css";
 
 /** A phone's screen: cards open as a bottom sheet. */
 export const IN_PLACE_PHONE = "(max-width: 640px)";
 
-/** A control's card: its title, ×, and its body. */
+/**
+ * A control's card: its title, ×, and its body, which scrolls under the
+ * head (InPlaceScroll.tsx). Render it keyed by the card, so a card opened
+ * from another card (a run from the observatory's Table) is a new one.
+ */
 export function InPlaceCardBody({
   card,
   onClose,
@@ -25,11 +30,20 @@ export function InPlaceCardBody({
   card: Card;
   onClose(): void;
 }) {
+  // A card opened from another card replaces the button that opened it:
+  // focus comes to this card instead of the page.
+  const close = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body)
+      close.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <>
       <div className="town-in-place-card-head">
         <h3>{card.title}</h3>
         <button
+          ref={close}
           type="button"
           className="town-in-place-card-close"
           aria-label={`Close ${card.title}`}
@@ -38,7 +52,9 @@ export function InPlaceCardBody({
           ×
         </button>
       </div>
-      <div className="town-in-place-card-body">{card.body}</div>
+      <TownInPlaceScroll label={card.title} className="town-in-place-card-body">
+        {card.body}
+      </TownInPlaceScroll>
     </>
   );
 }
@@ -145,7 +161,11 @@ export function InPlaceChrome({
           role="dialog"
           aria-label={card.title}
         >
-          <InPlaceCardBody card={card} onClose={() => driver.showCard(null)} />
+          <InPlaceCardBody
+            key={open.card}
+            card={card}
+            onClose={() => driver.showCard(null)}
+          />
         </div>
       ) : null}
     </div>

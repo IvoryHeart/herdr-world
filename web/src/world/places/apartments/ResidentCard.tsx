@@ -30,7 +30,6 @@ import { launchConfirmedTerminal, noteAgentStarted } from "../../agentStarts";
 import { ProfileSprite } from "../../ProfileSprite";
 import { TERMINAL_COLOR_HEX } from "../../terminalColor";
 import { ResidentUsageLine } from "../../usage/ResidentUsageLine";
-import type { OpenUsage } from "../../usage/usageOpener";
 import type { UsageReadState } from "../../usage/usageStore";
 import type { WorldObject } from "../../worldObject";
 import { residentLook } from "./residentLook";
@@ -163,7 +162,8 @@ export function ResidentCard({
   world: WorldObject;
   usage: UsageReadState;
   usageShared: number;
-  onOpenUsage: OpenUsage | null;
+  /** Called as a usage line opens the observatory's sky chart in Town. */
+  onOpenUsage: () => void;
   /**
    * The window the card lies in: the card is its own layer there, so Esc
    * goes back. Without it the card's host owns Esc (Town's card frame).

@@ -5,7 +5,8 @@ import type {
   UsageAnalyticsGroup,
   WorldUsageAnalytics,
 } from "../../../../shared/usageAnalytics";
-import { usageFixtureClient } from "./usageFixture";
+import { worldRuntimeStore } from "../runtimeStore";
+import { type UsageFixturePane, usageFixtureClient } from "./usageFixture";
 
 /**
  * The browser's one store for the service's usage reads: every screen that
@@ -131,9 +132,27 @@ export function usageAnalyticsStore(
   window: "today" | "7d" = "7d",
 ) {
   return sharedUsageRead(`world.usage.analytics:${window}:${group}`, () => {
-    client ??= usageFixtureClient(bridge);
+    client ??= usageFixtureClient(bridge, () => webClock.now(), fixturePanes);
     return new UsageAnalyticsStore(client, group, window);
   });
+}
+
+/** The page's agent panes, for the testing-only usage fixture. */
+function fixturePanes(): UsageFixturePane[] {
+  return worldRuntimeStore.get().connections.flatMap((connection) =>
+    (connection.snapshot?.panes ?? []).flatMap((pane) =>
+      pane.agent
+        ? [
+            {
+              connectionId: connection.connectionId,
+              generation: connection.generation,
+              paneId: pane.pane_id,
+              harness: pane.agent,
+            },
+          ]
+        : [],
+    ),
+  );
 }
 
 /** For tests: drop the shared reads and client. */

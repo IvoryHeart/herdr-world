@@ -10,7 +10,6 @@ import { WorkLens, type WorkLensTab } from "../board/WorkLens";
 import { PlaceWindow } from "../PlaceWindow";
 import type { WorldObject } from "../worldObject";
 import { AnswerOutboxContext } from "./answerOutbox";
-import { TownOpenUsageContext, useTownUsage } from "../spatial/TownUsageLens";
 import { TownPostProvider } from "./TownPostOffice";
 import { useTownWarehouseSources } from "../places/warehouse/fixture";
 
@@ -70,7 +69,7 @@ export function TownWorkLens({
 }
 
 /**
- * Town's contexts: the answer outbox, Work and Usage openers and the world
+ * Town's contexts: the answer outbox, the Work opener and the world
  * whose Needs you items the post office counts.
  */
 export function TownContexts({
@@ -79,28 +78,23 @@ export function TownContexts({
   children,
 }: {
   outbox: () => void;
-  lenses: Pick<
-    ReturnType<typeof useTownLenses>,
-    "openWork" | "openUsage" | "world"
-  >;
+  lenses: Pick<ReturnType<typeof useTownLenses>, "openWork" | "world">;
   children: ReactNode;
 }) {
   const post = useMemo(() => ({ world: lenses.world }), [lenses.world]);
   return (
     <AnswerOutboxContext.Provider value={outbox}>
       <TownOpenWorkContext.Provider value={lenses.openWork}>
-        <TownOpenUsageContext.Provider value={lenses.openUsage}>
-          <TownPostProvider source={post}>{children}</TownPostProvider>
-        </TownOpenUsageContext.Provider>
+        <TownPostProvider source={post}>{children}</TownPostProvider>
       </TownOpenWorkContext.Provider>
     </AnswerOutboxContext.Provider>
   );
 }
 
 /**
- * Town's lenses: the warehouse's Work and the observatory's Usage, their
- * openers and, while open, the lenses. An agent picked on a Work card opens
- * as Town opens it.
+ * Town's lens: the warehouse's Work, its opener and, while open, the lens
+ * (the observatory opens in place, #1591). An agent picked on a Work card
+ * opens as Town opens it.
  */
 export function useTownLenses(
   world: WorldObject,
@@ -111,7 +105,6 @@ export function useTownLenses(
     (tab = "pull_requests") => setShown(tab),
     [],
   );
-  const usage = useTownUsage(world);
   const work = shown ? (
     <TownWorkLens
       key={shown}
@@ -126,13 +119,7 @@ export function useTownLenses(
   ) : null;
   return {
     openWork,
-    openUsage: usage.open,
     world,
-    lens: (
-      <>
-        {work}
-        {usage.lens}
-      </>
-    ),
+    lens: work,
   };
 }

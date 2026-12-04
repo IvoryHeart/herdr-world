@@ -47,6 +47,7 @@ export type TownFuelGauge = {
   harness: UsageLimit["harness"];
   name: string;
   connectionId: string;
+  connectionGeneration: number;
   stale: boolean;
   /**
    * Current but older than its source's short age (TOWN_FUEL_AGED_MS): the
@@ -114,7 +115,7 @@ const TOWN_FUEL_AGED_DEFAULT_MS = 30 * 60_000;
 export const townLimitSourceName = (source: UsageLimit["source"]) =>
   source ? (SOURCE_NAMES[source] ?? source) : "";
 
-/** A window's length in words: 300 minutes is "5 h", 10,080 is "week". */
+/** @internal A window's length in words: 300 minutes is "5 h", 10,080 is "week". */
 export function townWindowLabel(minutes: number) {
   if (minutes === 10080) return "week";
   if (minutes === 1440) return "day";
@@ -188,6 +189,7 @@ export function townFuelGauge(
     harness: limit.harness,
     name: townHarnessName(limit.harness),
     connectionId: limit.connection_id,
+    connectionGeneration: limit.connection_generation,
     stale,
     aged: !stale && now - limit.observed_at > agedAfter,
     observedAt: limit.observed_at,

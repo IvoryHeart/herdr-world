@@ -1,50 +1,21 @@
-import { useSyncExternalStore } from "react";
-import type { UsageTab } from "./UsageLens";
+import { requestTownPlace } from "../spatial/placeRequest";
 
 /**
- * Breakdown narrowed to one agent: its usage agent IDs and its name, and
- * why World may have none of its usage (residentUsageGap).
+ * Opens the observatory in Town on This week, what used the most by agent
+ * (#1591), with `card` open: a run's (`run:<row key>`) or an agent's group
+ * (`group:agent:<agent ID>`). From another view, World shows Town first.
  */
-export type UsageAgentFilter = {
-  ids: readonly string[];
-  label: string;
-  why?: string | null;
-};
-
-/** Opens the Usage screens on `tab`, Breakdown narrowed by `filter`. */
-export type OpenUsage = (tab?: UsageTab, filter?: UsageAgentFilter) => void;
-
-/**
- * The Usage screens' opener for windows drawn outside Town's tree, such as
- * Apartments (#1101). Town provides it while it is shown; elsewhere there
- * is none, and those windows offer no way into Usage.
- */
-let opener: OpenUsage | null = null;
-const listeners = new Set<() => void>();
-const changed = () => {
-  for (const listener of listeners) listener();
-};
-
-/** Town's opener while mounted; returns its removal. */
-export function provideUsageOpener(open: OpenUsage) {
-  opener = open;
-  changed();
-  return () => {
-    if (opener !== open) return;
-    opener = null;
-    changed();
-  };
+export function openUsage(card: string | null = null) {
+  requestTownPlace("observatory", {
+    from: "view",
+    level: 2,
+    target: "agent",
+    card,
+  });
 }
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-const current = () => opener;
+/** This week's card of one run. */
+export const usageRunCard = (rowKey: string) => `run:${rowKey}`;
 
-/** The opener Town provides now, else null. */
-export function useUsageOpener(): OpenUsage | null {
-  return useSyncExternalStore(subscribe, current, current);
-}
+/** This week's card of one agent's runs. */
+export const usageAgentCard = (agentId: string) => `group:agent:${agentId}`;

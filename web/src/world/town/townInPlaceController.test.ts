@@ -1,9 +1,9 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { requestTownPlace } from "../spatial/placeRequest";
 import { injectClock } from "../../clock";
 import { openPlace } from "../spatial/openPlace";
 import { TownCamera } from "./townCamera";
 import {
-  requestTownPlace,
   TownInPlaceController,
   type TownInPlacePlace,
 } from "./TownInPlaceLayer";

@@ -32,6 +32,7 @@ if (process.env.TOWN_IN_PLACE_SHARE_DOM !== "1") {
   const { TOWN_IN_PLACE_DENSITY: D } = await import("./townInPlaceBox");
   const { TOWN_TILE: T } = await import("./townLayout");
   const InPlace = await import("./TownInPlaceLayer");
+  const { requestTownPlace } = await import("../spatial/placeRequest");
   type Controller = InstanceType<typeof InPlace.TownInPlaceController>;
 
   // Frames never run: each step settles through its own call.
@@ -151,7 +152,7 @@ if (process.env.TOWN_IN_PLACE_SHARE_DOM !== "1") {
     act(() => first.controller.enter("observatory", { from: "sign" }));
     first.close();
     // Another view asks Town for a place Town does not have yet.
-    InPlace.requestTownPlace("post", { from: "view" });
+    requestTownPlace("post", { from: "view" });
     const town = mountTown();
     expect(town.controller.state.open).toBeNull();
     town.close();
@@ -160,7 +161,7 @@ if (process.env.TOWN_IN_PLACE_SHARE_DOM !== "1") {
   test("a request whose place never came is dropped when Town is left", () => {
     // Asked for before Town shows, its place arriving after the first frame:
     // still taken while that Town shows.
-    InPlace.requestTownPlace("observatory", { from: "view" });
+    requestTownPlace("observatory", { from: "view" });
     const late = mountTown(false);
     expect(late.controller.state.open).toBeNull();
     late.render(true);
@@ -169,7 +170,7 @@ if (process.env.TOWN_IN_PLACE_SHARE_DOM !== "1") {
     late.close();
 
     // Asked for a place this Town never shows: leaving Town drops it.
-    InPlace.requestTownPlace("observatory", { from: "view" });
+    requestTownPlace("observatory", { from: "view" });
     const without = mountTown(false);
     without.close();
     const later = mountTown(false);

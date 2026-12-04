@@ -14,7 +14,7 @@ import { useShipyard } from "../shipyard/shipyardStore";
 import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import { IN_PLACE_PHONE } from "../spatial/InPlaceChrome";
-import { useTownUsage } from "../spatial/TownUsageLens";
+import { requestTownPlace } from "../spatial/placeRequest";
 import type { WorldObject } from "../worldObject";
 import {
   ISLES_APARTMENTS_WIDE,
@@ -171,10 +171,9 @@ function useIslesShipyard(
 /**
  * The World view's places (world-view design D6, D7; tasks 6.1, 6.2): those
  * adopted open in place, the rest open what Town opens (the Library, the
- * Post office's Needs you and the Observatory's Usage; the Warehouse opens
- * in place once GitHub has answered). Returns the opener
- * by plot key (false: nothing to open), the controller and the Usage
- * window while open.
+ * Post office's Needs you, and Town's own observatory, which World shows
+ * Town for; the Warehouse opens in place once GitHub has answered). Returns
+ * the opener by plot key (false: nothing to open) and the controller.
  */
 export function useIslesPlaces(
   stage: IslesStageHandle | null,
@@ -190,7 +189,6 @@ export function useIslesPlaces(
   const phone = useMediaQuery(IN_PLACE_PHONE);
   useIslesApartments(controller, layout, world, phone);
   const warehouse = useIslesWarehouse(controller, layout, delivery, phone, now);
-  const usage = useTownUsage(world);
   const opener = useRef<(plot: string) => boolean>(() => false);
   const harbour = useIslesShipyard(
     controller,
@@ -218,13 +216,15 @@ export function useIslesPlaces(
           openNeedsYou(undefined, { window: true });
           return true;
         case "observatory":
-          usage.open("budget");
+          // Town's observatory opens in place there until it is adopted here
+          // (#1591): World shows Town and Town opens it.
+          requestTownPlace("observatory", { from: "view" });
           return true;
         default:
           return false;
       }
     },
-    [controller, usage.open, warehouse, harbour],
+    [controller, warehouse, harbour],
   );
   opener.current = open;
   /** Walks a project's pier, as pressing it in the harbour does. */
@@ -235,7 +235,5 @@ export function useIslesPlaces(
     controller,
     open,
     walk,
-    openUsage: usage.open,
-    usageLens: usage.lens,
   };
 }

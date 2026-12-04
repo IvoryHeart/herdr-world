@@ -4,8 +4,7 @@ import { APARTMENT_ROWS_SHOWN } from "../../../../../shared/apartmentBlocks";
 import { searchApartments } from "../../../../../shared/apartments";
 import { PlaceWindow } from "../../PlaceWindow";
 import { ResidentUsageLine } from "../../usage/ResidentUsageLine";
-import { residentUsageSharing } from "../../usage/usageModel";
-import { type OpenUsage, useUsageOpener } from "../../usage/usageOpener";
+import { residentUsageSharing } from "../../../../../shared/usageDerived";
 import { useUsageAnalytics } from "../../usage/usageStore";
 import type { WorldObject } from "../../worldObject";
 import { ResidentCard, ResidentRow } from "./ResidentCard";
@@ -43,16 +42,6 @@ export function ApartmentsDialog({
   const [openId, setOpenId] = useState<string | null>(null);
   // One usage read for every resident's line.
   const usage = useUsageAnalytics("agent", "7d");
-  const opener = useUsageOpener();
-  const openUsage = useMemo<OpenUsage | null>(
-    () =>
-      opener &&
-      ((tab, filter) => {
-        onClose();
-        opener(tab, filter);
-      }),
-    [opener, onClose],
-  );
   const found = useMemo(
     () => searchApartments(apartments.residents, query),
     [apartments.residents, query],
@@ -95,7 +84,7 @@ export function ApartmentsDialog({
           world={world}
           usage={usage}
           usageShared={sharing.get(open.id) ?? 0}
-          onOpenUsage={openUsage}
+          onOpenUsage={onClose}
           element={() => ref.current}
           onOpen={onOpen}
           onClose={onClose}
@@ -142,7 +131,7 @@ export function ApartmentsDialog({
                     resident={resident}
                     usage={usage}
                     shared={sharing.get(resident.id) ?? 0}
-                    onOpen={openUsage}
+                    onOpen={onClose}
                   />
                 </li>
               ))}

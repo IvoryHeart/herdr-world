@@ -8,7 +8,7 @@ it.
 | --- | --- | --- |
 | Every Needs you action works from the World view | Passes | Needs you is the shell's (`NeedsYouTab.tsx` in `WorldControlPlane.tsx`), the same in every view: answering, Chat, Terminal, the asker's actions and attachments. Next (N, Shift+N) steps through it and flies the camera to the agent (`IslesLayer.tsx`, `IslesOverlay.dom.test.ts`). No Needs you action names a view. |
 | Every Town peek action works from the World view | Passes | The World view shows Town's peek (`spatial/peek/TownPeek.tsx`) with every action, Move included: the move flow moved to `spatial/move/` (chooser, menus, team actions, confirmation and requests), and `IslesLayer.tsx` passes `onMove`. M on an agent in the list moves the agent, as M on a Town target does (`IslesOverlay.tsx`). Moving rooms within a building stays Town's (`town/townRoomPlaceActions.ts`). Tests: `isles/IslesLayer.dom.test.ts`. The peek's Next steps through Needs you only: the World view has no reception queue. |
-| Every adopted place is reachable; the rest open what Town opens | Passes | Apartments, Warehouse and Shipyard open in place from the building, its label and the list tree (`IslesPlaces.dom.test.ts`); the Observatory, Library, University and Post office open Town's windows until they are adopted (task 6.2). |
+| Every adopted place is reachable; the rest open what Town opens | Passes | Apartments, Warehouse and Shipyard open in place from the building, its label and the list tree (`IslesPlaces.dom.test.ts`); the Library, University and Post office open Town's windows, and the Observatory shows Town and opens Town's own in place, until they are adopted (task 6.2). |
 | Keyboard and screen-reader journeys pass | Passes in a React DOM; real-Chrome journeys are task 8.5 | `IslesOverlay.dom.test.ts` (keys, list tree, controls, menus), `IslesCard.dom.test.ts` (focus in and back), `IslesPlaces.dom.test.ts` (each place's levels and focus), `IslesCalm.browser.test.ts`. |
 | CI scale lane within its counts at both fixtures; the WebGL fallback passes | Passes | `IslesScaleTown`, `IslesScaleThirty` (draw calls, labels, programs, one context, places opened and closed) and `IslesFallback` are green on the branch's CI. |
 | p95 frame time within budget on a real GPU (D2) | Passes | Measured on the preview host: AMD Radeon RX 6700 XT through ANGLE Vulkan, Chrome 158, 1440×900, 60 Hz. At rest p50 and p95 16.7 ms; with Apartments, the Warehouse or the Shipyard open p95 16.7–16.8 ms (vsync jitter), no frame over 20 ms. The scale page's two fixtures: p50 16.7 ms, p95 16.7 ms (Town) and 16.8 ms (thirty hosts). The owner's own machine, if it is another, is measured at checkpoint 8. |
@@ -34,7 +34,9 @@ side by side with the prototype's, and reviewed by the owner.
   6. Apartments, level 1.
   7. Warehouse loading floor.
   8. The harbour (`inside=shipyard`).
-  9. The Observatory (`inside=observatory&level=2`).
+  9. The Observatory (`inside=observatory&level=2`). Main's observatory (#1601)
+     opens inside Town with its limits hall instead of the dome's sky chart;
+     the World view shows Town for it until it is adopted.
   10. Phone, the Post office.
 - **When:** after each fidelity commit and before checkpoint 8. The PR
   posts the pairs; a pair passes when the owner says it does.

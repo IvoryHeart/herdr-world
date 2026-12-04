@@ -30,7 +30,7 @@ export type InPlaceControl = {
   /** Its accessible name. */
   label: string;
   /** A visible tag, if the object has one. */
-  text?: string;
+  text?: ReactNode;
   /** What the control shows over its object, filling it (a list row). */
   content?: ReactNode;
   /** A place's own look for it (`data-look`), for its stylesheet. */
@@ -39,8 +39,17 @@ export type InPlaceControl = {
   card?: InPlaceCard;
   /** Pressing it goes up to the second level, opened on `target`. */
   up?: { target: string | null };
+  /** Pressing it goes back down to the first level. */
+  down?: true;
   /** Pressing it does this. */
   run?: () => void;
+  /** A toggle's state, for its accessible name's pressed state. */
+  pressed?: boolean;
+  /**
+   * False: pressed by pointer only, out of the tab order, for objects too
+   * many to tab through whose facts a card lists in full (a chart's points).
+   */
+  tab?: false;
   /**
    * A second way to the same thing for the pointer (a crate whose list row
    * is the control): out of the tab order and hidden from assistive tech.
@@ -372,4 +381,42 @@ export class TownInPlaceState<P extends { key: string }> {
     this.shown = null;
     this.changed();
   }
+}
+
+/** The scroll bar's thumb at least this share of its track, to grab. */
+const TOWN_SCROLL_THUMB_MIN = 0.12;
+
+/**
+ * Where a place's scroll bar thumb lies (InPlaceScroll.tsx), as shares
+ * of its track; null when the content fits and there is nothing to scroll.
+ */
+export function townInPlaceScrollThumb(
+  scrollTop: number,
+  clientHeight: number,
+  scrollHeight: number,
+): { start: number; size: number } | null {
+  const range = scrollHeight - clientHeight;
+  if (clientHeight <= 0 || range < 1) return null;
+  const size = Math.max(TOWN_SCROLL_THUMB_MIN, clientHeight / scrollHeight);
+  const at = Math.min(1, Math.max(0, scrollTop / range));
+  return { start: at * (1 - size), size };
+}
+
+/**
+ * The scroll position a dragged thumb asks for: `moved` track pixels from
+ * where it was pressed at `from`, on a track `track` pixels tall.
+ */
+export function townInPlaceScrollDrag(
+  from: number,
+  moved: number,
+  track: number,
+  clientHeight: number,
+  scrollHeight: number,
+) {
+  const thumb = townInPlaceScrollThumb(0, clientHeight, scrollHeight);
+  const range = scrollHeight - clientHeight;
+  if (!thumb || track <= 0) return from;
+  const free = track * (1 - thumb.size);
+  const to = from + (free > 0 ? (moved / free) * range : 0);
+  return Math.min(range, Math.max(0, to));
 }

@@ -164,11 +164,14 @@ export function IslesInPlaceStage({
               data-control={control.id}
               data-look={control.look}
               aria-label={control.label}
-              tabIndex={control.pointerOnly ? -1 : undefined}
+              tabIndex={
+                control.tab === false || control.pointerOnly ? -1 : undefined
+              }
               aria-hidden={control.pointerOnly ? true : undefined}
               aria-expanded={
                 control.card ? open.card === control.id : undefined
               }
+              aria-pressed={control.pressed}
               style={box}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => {
@@ -177,6 +180,7 @@ export function IslesInPlaceStage({
                     open.card === control.id ? null : control.id,
                   );
                 else if (control.up) controller.stepTo(2, control.up.target);
+                else if (control.down) controller.stepTo(1);
                 else control.run?.();
               }}
             >
@@ -211,6 +215,7 @@ export function IslesInPlaceStage({
           onPointerDown={(event) => event.stopPropagation()}
         >
           <InPlaceCardBody
+            key={card.id}
             card={card.card}
             onClose={() => controller.showCard(null)}
           />

@@ -14,6 +14,39 @@ Navigation and usage guidance; contracts live in OpenSpec.
   `world.usage.get` through it in `web/src/world/places/usage.ts`, with no
   cache of their own)
 - `server/src/usage/analytics.ts`
+- `shared/usageDerived.ts`, `shared/usageDerived.test.ts`: what World derives
+  once from the read for every view and the CLI (`usageDerive` in
+  `analytics.ts`, before rows are clipped): each limit window's pace
+  (`paces`: even use now and a verdict; a stale reading or one without a
+  reset is `unknown`), each run's item, fixer round, flags, liveness and
+  context fill, and `runs` (the run count with `total_tokens` summed — unknown
+  when none was read, partial when some was, never zero — which the
+  observatory's plaque and `usage` in the CLI print; by role and runs at once per harness and for
+  every harness together, as one overlap, per UTC hour over the last 24
+  hours, with the window's busiest hour, and `reach`: per harness, how far
+  back the bounded log reader read, summed over hosts by `usageReach` from
+  each source's `logs`); plus the wording helpers
+  (`usagePaceText`, `usageFlagText`, `usageRoleLabel`, `usageReachText`,
+  `usageRunList`, `usageRunForPane`) every view and `cli.ts` print with.
+- How far back the logs were read: `server/src/usage/collector.ts` records
+  per harness the window's logs it read and left unread (a log it could not
+  parse is unread), `since` (the newest log left unread: every log after it
+  was read) and `listed` (false when the walk's visit, depth or deadline cut
+  it); `validation.ts` checks the source's `logs`, `service.ts` keeps it.
+  Test: "each harness says how far back its logs were read" in
+  `collector.test.ts`. The reader's bounds stay those in `docs/usage.md`.
+- `shared/usageRunGroups.ts`: a run read's `runs.groups` (day, agent,
+  project, room): the service's group rows for each grouping (`groups` on
+  the read, from the same grouping as `group_by` reads, pull requests
+  included) joined to the runs by `usageRunDimension`; a group without facts
+  is unknown, never zero. `usageClipRows` keeps groups to the runs kept.
+- Views: Town's observatory (`web/src/world/town/TownObservatoryInside.tsx`),
+  agent cards and peeks (`web/src/world/usage/AgentUsageLine.tsx`) and
+  Apartments residents (`web/src/world/usage/ResidentUsageLine.tsx`) only
+  lay these out; every usage line opens the observatory's This week
+  (`web/src/world/usage/usageOpener.ts`). The Usage lens is retired.
+- One read across views and the CLI: the usage case in
+  `server/src/world/world-cross-view.test.ts`.
 - `server/src/usage/activity.ts`
 - `shared/usageHarnesses.ts`
 - `server/src/service/usage-analytics.ts`
@@ -43,6 +76,8 @@ Navigation and usage guidance; contracts live in OpenSpec.
 **Pitfalls:**
 
 - Missing or stale usage is distinct from zero; prices are estimates.
+- Reported cost (the harness's) and estimated cost (list prices) stay
+  apart: `reported_cost_usd` and `estimated_cost_usd`, never summed.
 
 The collector progresses across refreshes; a large week can initially be partial.
 The private cache holds up to 8,192 files within 32 MiB. Daily verification,
