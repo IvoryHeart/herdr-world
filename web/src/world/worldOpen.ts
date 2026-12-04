@@ -1,0 +1,221 @@
+import { useEffect, useRef } from "react";
+import { bridge } from "../api";
+import {
+  listenForTaskNotificationActivation,
+  TASK_NOTIFICATION_ACTIVATE_EVENT,
+} from "../taskNotifications";
+import type { InspectorView } from "../workspaceResource";
+import {
+  isWorldOpenNotification,
+  isWorldOpenTarget,
+  type WorldOpenShow,
+  type WorldOpenTarget,
+} from "../../../shared/worldOpen";
+import type { MemoryLibraryRequest } from "./memory/memoryEvents";
+import { worldIntentViews } from "./worldInspectorSelection";
+import type { WorldObject, WorldObjectNode } from "./worldObject";
+import type { WorldView } from "./worldViewRouting";
+
+/**
+ * `herdr-world open` (#1383) in this page: the service sends a resolved
+ * target (shared/worldOpen.ts), or the owner opens its link. Each view shows
+ * it in its own form, through the same paths World's search and Needs you
+ * use, so opening an element lands where choosing it in search does.
+ */
+export type WorldOpenDeps = {
+  view: WorldView;
+  world: Pick<WorldObject, "leaves" | "spaces">;
+  setView(view: WorldView): void;
+  /** Open a found node exactly as choosing it in World's search does. */
+  openFound(node: WorldObjectNode, opens?: InspectorView): Promise<boolean>;
+  openQuestion(askId: string): void;
+  /** False when the Library has nothing to show for the request. */
+  openLibrary(request: MemoryLibraryRequest): boolean;
+  /**
+   * Whether the Library knows yet if it can show the request: a host whose
+   * agents have stopped shows only what they made, known once its first
+   * shelf read is done (libraryDecided).
+   */
+  libraryReady(request: MemoryLibraryRequest): boolean;
+  /** Calls back whenever what the Library knows may have changed. */
+  onLibraryChange(listener: () => void): () => void;
+  notify(kind: "info" | "error", message: string, detail: string): void;
+};
+
+const WINDOW_VIEW: Record<WorldOpenShow, InspectorView> = {
+  chat: "history",
+  terminal: "terminal",
+  files: "files",
+};
+const SHOW_WORD: Record<WorldOpenShow, string> = {
+  chat: "Chat",
+  terminal: "Terminal",
+  files: "Files",
+};
+
+/** The Library request a `library` target opens. */
+function libraryRequestOf(
+  target: Extract<WorldOpenTarget, { kind: "library" }>,
+): MemoryLibraryRequest {
+  return {
+    connectionId: target.connection_id,
+    wing: target.wing,
+    ...(target.wing === "memory"
+      ? { entryId: target.entry_id }
+      : { artefactId: target.entry_id }),
+  };
+}
+
+/**
+ * Show one resolved target; what this view cannot show, it says.
+ * @internal Exported for its unit tests; pages use useWorldOpen.
+ */
+export async function openWorldTarget(
+  target: WorldOpenTarget,
+  deps: WorldOpenDeps,
+): Promise<boolean> {
+  const cannot = (detail: string) => {
+    deps.notify("error", `Can't open ${target.label}`, detail);
+    return false;
+  };
+  switch (target.kind) {
+    case "view":
+      deps.setView(target.view);
+      return true;
+    case "question":
+      // Spaces has no Needs you (needsYouInTopbar); the other views do.
+      if (deps.view === "spaces")
+        return cannot(
+          "Spaces has no Needs you. Open Town, Board or Desk to answer it.",
+        );
+      deps.openQuestion(target.ask_id);
+      return true;
+    case "library":
+      return (
+        deps.openLibrary(libraryRequestOf(target)) ||
+        cannot("The Library has nothing to show on that host right now.")
+      );
+    case "room": {
+      const node = deps.world.spaces.find(
+        (space) =>
+          space.connectionId === target.connection_id &&
+          space.nativeId === target.workspace_id,
+      );
+      if (!node || node.generation !== target.generation)
+        return cannot("It is no longer where World saw it.");
+      return deps.openFound(node);
+    }
+    case "agent": {
+      const node = deps.world.leaves.find(
+        (leaf) =>
+          leaf.connectionId === target.connection_id &&
+          leaf.nativeId === target.pane_id,
+      );
+      if (!node || node.generation !== target.generation)
+        return cannot("It is no longer where World saw it.");
+      const views = worldIntentViews(node);
+      const show = target.show;
+      // Plain `open agent` shows its Chat, or its terminal when its harness
+      // has no Chat; search's default (the terminal) is for a terminal find.
+      if (!show)
+        return deps.openFound(
+          node,
+          deps.view !== "spaces" && views.includes("history")
+            ? "history"
+            : undefined,
+        );
+      if (deps.view === "spaces") {
+        if (show !== "terminal")
+          deps.notify(
+            "info",
+            `Spaces shows ${target.label}'s terminal`,
+            `Spaces has no ${SHOW_WORD[show]}; Town, Board and Desk open it in the agent's window.`,
+          );
+        return deps.openFound(node);
+      }
+      const wanted = WINDOW_VIEW[show];
+      if (views.includes(wanted)) return deps.openFound(node, wanted);
+      deps.notify(
+        "info",
+        `${target.label} has no ${SHOW_WORD[show]} here`,
+        "World opened its terminal instead.",
+      );
+      return deps.openFound(node);
+    }
+  }
+}
+
+/**
+ * Whether this page's World object has heard from the target's host yet: a
+ * link opened as World starts arrives before its first snapshot. A Library
+ * entry also waits until the Library knows what that host has (its first
+ * shelf read), so an entry on a host whose agents have stopped still opens.
+ * @internal Exported for its unit tests; pages use useWorldOpen.
+ */
+export function worldOpenReady(
+  target: WorldOpenTarget,
+  deps: Pick<WorldOpenDeps, "world" | "libraryReady">,
+) {
+  if (target.kind === "view" || target.kind === "question") return true;
+  if (target.kind === "library")
+    return deps.libraryReady(libraryRequestOf(target));
+  const world = deps.world;
+  const host = (node: { connectionId: string }) =>
+    node.connectionId === target.connection_id;
+  return world.spaces.some(host) || world.leaves.some(host);
+}
+
+/**
+ * Receive open targets while World runs: from the service (its
+ * `world_open` control) and from links (the notification hash, or a
+ * notification worker's message). Other notification targets go on to the
+ * pane notification path as before. A target whose host World (or the
+ * Library) has not heard from yet waits for it.
+ */
+export function useWorldOpen(deps: WorldOpenDeps) {
+  const latest = useRef(deps);
+  latest.current = deps;
+  const waiting = useRef<WorldOpenTarget | null>(null);
+  const open = useRef((target: WorldOpenTarget) => {
+    const now = latest.current;
+    if (!worldOpenReady(target, now)) {
+      waiting.current = target;
+      return;
+    }
+    waiting.current = null;
+    void openWorldTarget(target, now).catch((cause: unknown) =>
+      now.notify(
+        "error",
+        `Can't open ${target.label}`,
+        cause instanceof Error ? cause.message : String(cause),
+      ),
+    );
+  });
+  useEffect(() => {
+    const stopControl = bridge.onControl((control) => {
+      if (control.type === "world_open" && isWorldOpenTarget(control.target))
+        open.current(control.target);
+    });
+    const stopLinks = listenForTaskNotificationActivation((target) => {
+      if (isWorldOpenNotification(target)) open.current(target.open);
+      else
+        window.dispatchEvent(
+          new CustomEvent(TASK_NOTIFICATION_ACTIVATE_EVENT, { detail: target }),
+        );
+    });
+    return () => {
+      stopControl();
+      stopLinks();
+    };
+  }, []);
+  useEffect(() => {
+    if (waiting.current) open.current(waiting.current);
+  }, [deps.world]);
+  useEffect(
+    () =>
+      latest.current.onLibraryChange(() => {
+        if (waiting.current?.kind === "library") open.current(waiting.current);
+      }),
+    [],
+  );
+}
