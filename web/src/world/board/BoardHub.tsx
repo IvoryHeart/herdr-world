@@ -165,7 +165,7 @@ export function boardHubActions({
     launchAction(
       space
         ? {
-            label: space.label,
+            name: space.label,
             // The town center's action: the agent arrives there in Town.
             run: () =>
               requestAgentLaunch(

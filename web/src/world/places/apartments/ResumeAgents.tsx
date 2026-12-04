@@ -7,7 +7,11 @@ import {
 import { store } from "../../../store";
 import { launchAgent, type LaunchTarget } from "../../agentProfiles";
 import { launchConfirmedTerminal, noteAgentStarted } from "../../agentStarts";
-import type { WorldObject, WorldSpaceObject } from "../../worldObject";
+import {
+  type WorldObject,
+  type WorldSpaceObject,
+  worldSpaceName,
+} from "../../worldObject";
 
 /** Rooms that can start an agent on this resident's host. */
 export function resumeRooms(
@@ -48,7 +52,8 @@ export function awayAgentResumes(
   return [...newest.values()].flatMap((resident) => {
     const rooms = resumeRooms(world, resident);
     const room =
-      rooms.find((space) => space.label === resident.room) ?? rooms[0];
+      rooms.find((space) => worldSpaceName(space) === resident.room) ??
+      rooms[0];
     return room ? [{ resident, room }] : [];
   });
 }
@@ -102,7 +107,7 @@ function useResumeAgents({
         connectionId: room.connectionId,
         generation: room.generation,
         workspaceId: room.nativeId,
-        workspaceLabel: room.label,
+        workspaceLabel: worldSpaceName(room),
         ...(room.coreControl ? { runtime: "herdr-core" as const } : {}),
       };
       try {

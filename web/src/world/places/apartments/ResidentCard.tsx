@@ -31,7 +31,7 @@ import { ProfileSprite } from "../../ProfileSprite";
 import { TERMINAL_COLOR_HEX } from "../../terminalColor";
 import { ResidentUsageLine } from "../../usage/ResidentUsageLine";
 import type { UsageReadState } from "../../usage/usageStore";
-import type { WorldObject } from "../../worldObject";
+import { type WorldObject, worldSpaceName } from "../../worldObject";
 import { residentLook } from "./residentLook";
 import { resumeRooms } from "./ResumeAgents";
 import { worldApartmentsStore } from "./useApartments";
@@ -201,7 +201,7 @@ export function ResidentCard({
   const [roomId, setRoomId] = useState<string | null>(null);
   const room =
     rooms.find((space) => space.id === roomId) ??
-    rooms.find((space) => space.label === resident.room) ??
+    rooms.find((space) => worldSpaceName(space) === resident.room) ??
     rooms[0] ??
     null;
   const resumable = apartmentResumeArgs(resident) !== null;
@@ -216,7 +216,7 @@ export function ResidentCard({
       connectionId: room.connectionId,
       generation: room.generation,
       workspaceId: room.nativeId,
-      workspaceLabel: room.label,
+      workspaceLabel: worldSpaceName(room),
       ...(room.coreControl ? { runtime: "herdr-core" as const } : {}),
     };
     setBusy(true);
@@ -388,7 +388,7 @@ export function ResidentCard({
             >
               {rooms.map((space) => (
                 <option key={space.id} value={space.id}>
-                  {space.label} · {space.hostLabel}
+                  {worldSpaceName(space)} · {space.hostLabel}
                 </option>
               ))}
             </select>

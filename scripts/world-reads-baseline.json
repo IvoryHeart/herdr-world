@@ -161,14 +161,6 @@
       "agent_status": 0,
       "runtime_label": 4
     },
-    "web/src/world/places/apartments/ResidentCard.tsx": {
-      "agent_status": 0,
-      "runtime_label": 3
-    },
-    "web/src/world/places/apartments/ResumeAgents.tsx": {
-      "agent_status": 0,
-      "runtime_label": 2
-    },
     "web/src/world/SpacesCoreStrip.tsx": {
       "agent_status": 0,
       "runtime_label": 1
@@ -178,10 +170,6 @@
       "runtime_label": 1
     },
     "web/src/world/SpacesTerminalAppearance.tsx": {
-      "agent_status": 0,
-      "runtime_label": 1
-    },
-    "web/src/world/spatial/center/centerActions.ts": {
       "agent_status": 0,
       "runtime_label": 1
     },

@@ -149,7 +149,7 @@ export function townCenterActions({
     launchAction(
       launchRoom
         ? {
-            label: launchRoom.displayLabel,
+            name: launchRoom.displayLabel,
             run: () => rooms.onNewAgent(launchRoom.key, "center"),
           }
         : null,
@@ -178,17 +178,17 @@ export function townCenterActions({
 }
 
 /**
- * New agent: in `room` (a workspace, by its label) when given, else the
- * launcher asks where.
+ * New agent: in `room` (a workspace, by its published name) when given,
+ * else the launcher asks where.
  */
 export function launchAction(
-  room: { label: string; run(): void } | null,
+  room: { name: string; run(): void } | null,
 ): TownCenterAction {
   return {
     id: "launch",
     label: "New agent",
     icon: UserPlus,
-    detail: room ? `in ${room.label}` : undefined,
+    detail: room ? `in ${room.name}` : undefined,
     primary: true,
     run: () => (room ? room.run() : requestAgentLaunch({}, "center")),
   };
