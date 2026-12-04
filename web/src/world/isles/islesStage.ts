@@ -5,7 +5,7 @@ import {
   HemisphereLight,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  PCFShadowMap,
+  PCFSoftShadowMap,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
@@ -16,6 +16,11 @@ import { clock } from "../../clock";
 import { worldRendererCountersEnabled } from "../devtools/renderer";
 import { WORLD_OFFICE_PREFERENCES_CHANGED_EVENT } from "../officePreferences";
 import type { TownSky } from "../spatial/daylight";
+import {
+  createIslesHour,
+  type IslesAtmosphere,
+  islesAtmosphere,
+} from "./islesAtmosphere";
 import {
   type ArchipelagoLayout,
   archipelagoKey,
@@ -29,7 +34,11 @@ import {
   type IslesCameraPose,
   blendIslesPose,
   ISLES_FOV,
+  islesFitBox,
   islesFrame,
+  islesIslandBox,
+  ISLES_ISLAND_PITCH,
+  islesLayoutBox,
   islesPlacePose,
   ISLES_PLACE_MIN,
   islesWorldPose,
@@ -38,6 +47,7 @@ import {
 } from "./islesCamera";
 import { IslesBloom } from "./islesBloom";
 import { createIslesGlow } from "./islesGlow";
+import { createIslesGrass } from "./islesGround";
 import { IslesActors, islesDeskLights, placeFigures } from "./islesActors";
 import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslandDress } from "./islesGeometry";
@@ -58,7 +68,6 @@ import {
   IslesInPlaceMeshes,
 } from "./islesInPlaceMeshes";
 import { islesBeaches, islesRoads } from "./islesPlaces";
-import { ISLES_PALETTE } from "./islesPalette";
 import {
   type IslesCameraMove,
   IslesGestures,
@@ -178,12 +187,10 @@ class IslesStage {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(ISLES_FOV, 1, 0.5, 4000);
-  private readonly hemisphere = new HemisphereLight(
-    ISLES_PALETTE.skyHorizon,
-    ISLES_PALETTE.hemisphereGround,
-    1.4,
-  );
-  private readonly sun = new DirectionalLight(ISLES_PALETTE.sun, 2.4);
+  private readonly hemisphere = new HemisphereLight(0xdbe9ff, 0x6f7a55, 1.1);
+  private readonly sun = new DirectionalLight(0xfff3df, 2.8);
+  /** The prototype's cool fill from the far side. */
+  private readonly fill = new DirectionalLight(0xbcd2ff, 0.25);
   private readonly islandMaterial = new MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -193,7 +200,7 @@ class IslesStage {
   private readonly sea = createIslesSea(600);
   private readonly sky = createIslesSky(SKY_RADIUS);
   private readonly weather = createIslesWeather();
-  private readonly fog = new Fog(ISLES_PALETTE.skyHorizon, 200, 1200);
+  private readonly fog = new Fog(0xcfe0e6, 200, 1200);
   private readonly lampMaterial = new MeshBasicMaterial({
     vertexColors: true,
     toneMapped: false,
@@ -204,10 +211,12 @@ class IslesStage {
   );
   private readonly actors = new IslesActors();
   private readonly glow = createIslesGlow();
+  private readonly grass = createIslesGrass();
   private readonly islandMeshes = new IslesIslands(
     this.scene,
     this.islandMaterial,
     this.glow.material,
+    this.grass.material,
   );
   private readonly lens = new IslesLensMeshes();
   private readonly delivery = new IslesDelivery(
@@ -241,6 +250,8 @@ class IslesStage {
   private resize: ResizeObserver | null = null;
   private readonly watch = new IslesFrameWatch();
   private skyClock = createTownSky(() => this.request("state"));
+  /** The hour on show, easing toward a newly chosen time of day. */
+  private hour = createIslesHour();
   private stopQuality: () => void;
   private calm = islesCalmSetting();
   private ambientTimer: ReturnType<typeof clock.setTimeout> | null = null;
@@ -297,17 +308,21 @@ class IslesStage {
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.type = PCFSoftShadowMap;
     // One frame's calls across every pass, reset by draw().
     this.renderer.info.autoReset = false;
     this.scene.fog = this.fog;
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.radius = 3;
+    this.fill.position.set(-30, 25, -20);
     this.scene.add(
       this.place.group,
       this.hemisphere,
       this.sun,
       this.sun.target,
+      this.fill,
       this.sea.mesh,
       this.sky.mesh,
       this.weather.points,
@@ -437,11 +452,6 @@ class IslesStage {
       const reach = layout.extent + 20;
       this.sea.resize(Math.max(600, reach * 8));
       this.sea.setShores(layout.islands);
-      const shadow = this.sun.shadow.camera;
-      shadow.left = shadow.bottom = -reach;
-      shadow.right = shadow.top = reach;
-      shadow.far = reach * 4 + 200;
-      shadow.updateProjectionMatrix();
       this.stats.islands = layout.islands.length;
       this.stats.visibleIslands = layout.islands.filter((island) =>
         this.islandMeshes.shown(island.key),
@@ -475,9 +485,11 @@ class IslesStage {
   /** Frames every island; `fly` eases the camera there. */
   frameAll(fly = false) {
     if (!this.layout) return;
-    const { extent } = this.layout;
-    const azimuth = this.pose?.azimuth ?? 0;
-    const pose = islesFrame(0, 0, extent, this.camera.aspect, azimuth);
+    // The prototype's start: the archipelago's box at its pitch and turn.
+    const pose = islesFitBox(
+      islesLayoutBox(this.layout.islands),
+      this.camera.aspect,
+    );
     if (fly) this.fly(pose);
     else this.frame(pose);
   }
@@ -500,7 +512,13 @@ class IslesStage {
   frameIsland(key: string) {
     const island = this.layout?.islands.find((one) => one.key === key);
     if (!island) return false;
-    this.focus(island.x, island.z, island.radius * 1.15);
+    this.fly(
+      islesFitBox(islesIslandBox(island, 2), this.camera.aspect, {
+        elevation: ISLES_ISLAND_PITCH,
+        azimuth: this.pose?.azimuth,
+        headroom: 0,
+      }),
+    );
     return true;
   }
 
@@ -687,6 +705,7 @@ class IslesStage {
     this.actors.dispose();
     this.lampMaterial.dispose();
     this.glow.material.dispose();
+    this.grass.dispose();
     this.islandMaterial.dispose();
     this.sea.dispose();
     this.sky.dispose();
@@ -791,9 +810,11 @@ class IslesStage {
       this.ambientTime,
       animated,
     );
-    this.light(sky);
+    const hour = this.hour.frame(dt, animated);
+    const look = islesAtmosphere(hour.hour, sky);
+    this.light(look, sky);
     const { open, rise } = this.placeMotion;
-    this.place.frame(open, rise, 1 - sky.sun, this.pose?.azimuth ?? 0);
+    this.place.frame(open, rise, look.night, this.pose?.azimuth ?? 0);
     this.sea.time = this.ambientTime;
     const flight = this.flight;
     if (flight) {
@@ -831,7 +852,7 @@ class IslesStage {
     if (this.flight || driving) {
       this.asked();
       this.request("state");
-    } else if (moving) {
+    } else if (moving || hour.moving) {
       this.asked();
       this.request("state");
     } else if (animated && awake) {
@@ -847,19 +868,21 @@ class IslesStage {
     }
   }
 
-  private light(sky: TownSky) {
-    this.sky.apply(sky);
-    this.bloom?.night(sky.lights);
-    this.glow.night(sky.lights);
-    applyIslesLight(sky, {
+  private light(look: IslesAtmosphere, sky: TownSky) {
+    this.sky.apply(look, this.ambientTime);
+    this.bloom?.night(look.night);
+    this.glow.night(look.night);
+    applyIslesLight(look, sky, {
       horizon: this.sky.horizon,
       fog: this.fog,
       hemisphere: this.hemisphere,
       sun: this.sun,
+      renderer: this.renderer,
+      target: this.pose ?? undefined,
       distance: this.pose?.distance ?? 200,
       place: this.placeMotion.open,
     });
-    this.sea.light(sky.lights, this.sky.horizon, this.sun.color);
+    this.sea.light(look);
   }
 
   private count() {

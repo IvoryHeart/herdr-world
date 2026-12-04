@@ -24,7 +24,7 @@ describe("the shallows' distance field", () => {
     expect(at(0, 0)).toBe(0);
     expect(at(60, 10)).toBe(0);
     // Two metres out from the wobbled shore, due east of home.
-    const shore = home.radius + shoreWobble(home.key)(0);
+    const shore = home.radius + shoreWobble(home)(0);
     expect(at(shore + 2, 0)).toBeCloseTo(2, 0);
     // Halfway between the islands is beyond the shallows.
     expect(at(34, 5)).toBe(ISLES_SHALLOWS_REACH);

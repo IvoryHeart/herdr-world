@@ -133,7 +133,7 @@ function fromSegment(x: number, z: number, s: Segment) {
 
 /** Where the grass meets the beach at `angle`, `inset` metres in. */
 function grassEdge(island: IslandLayout, angle: number, inset: number) {
-  const r = island.radius - 1.2 + shoreWobble(island.key)(angle) - inset;
+  const r = island.radius - 1.2 + shoreWobble(island)(angle) - inset;
   return { x: Math.cos(angle) * r, z: Math.sin(angle) * r };
 }
 
@@ -218,7 +218,7 @@ export function islesDressing(
   const bushes = Math.round(island.radius * 1.3);
   for (let n = 0, tries = 0; n < bushes && tries < bushes * 8; tries++) {
     const angle = islesHash(island.key, 100 + tries) * Math.PI * 2;
-    const reach = island.radius - 1.6 + shoreWobble(island.key)(angle);
+    const reach = island.radius - 1.6 + shoreWobble(island)(angle);
     const r =
       reach * Math.sqrt(0.25 + 0.75 * islesHash(island.key, 400 + tries));
     const x = Math.cos(angle) * r;
@@ -261,7 +261,7 @@ export function islesDressing(
   const rocks = Math.round(island.radius * 0.9);
   for (let n = 0, tries = 0; n < rocks && tries < rocks * 6; tries++) {
     const angle = islesHash(island.key, 2000 + tries) * Math.PI * 2;
-    const r = island.radius + 0.15 + shoreWobble(island.key)(angle);
+    const r = island.radius + 0.15 + shoreWobble(island)(angle);
     if (decks.some((deck) => apart(angle, deck) * r < DECK_CLEAR)) continue;
     n++;
     const size = 0.12 + 0.16 * islesHash(island.key, 2400 + tries);

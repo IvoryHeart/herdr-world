@@ -52,6 +52,84 @@ export function islesFrame(
   };
 }
 
+/** A box on the sea, in metres. */
+export type IslesBox = { x0: number; x1: number; z0: number; z1: number };
+
+/** Room above a framed box for its labels: the prototype's 26 units, at half scale. */
+const FIT_HEADROOM = 13;
+
+/**
+ * Frames a box as the prototype's `fitView` does
+ * (docs/design/world-view/prototype.html, "camera + input"): its width,
+ * padded, across the screen, or its depth, foreshortened by the pitch and
+ * with room for labels, down it, whichever needs the camera farther; looking
+ * at the box's middle. A portrait screen squeezes the width, so it frames
+ * the middle of a wide archipelago rather than a strip of it.
+ */
+export function islesFitBox(
+  box: IslesBox,
+  aspect: number,
+  options: {
+    elevation?: number;
+    azimuth?: number;
+    pad?: number;
+    squeeze?: number;
+    /** Metres above the box kept for labels; the archipelago's by default. */
+    headroom?: number;
+  } = {},
+): IslesCameraPose {
+  const portrait = aspect < 1 / 1.05;
+  const elevation = options.elevation ?? ELEVATION;
+  const azimuth = options.azimuth ?? (portrait ? 0.08 : 0.2);
+  const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
+  const w = (box.x1 - box.x0) * (options.squeeze ?? (portrait ? 0.62 : 1));
+  const d = box.z1 - box.z0;
+  return {
+    x: (box.x0 + box.x1) / 2,
+    z: (box.z0 + box.z1) / 2,
+    distance: Math.max(
+      MIN_DISTANCE,
+      (w * (options.pad ?? 1.06)) / (Math.max(0.2, aspect) * k),
+      (d * Math.sin(elevation) * (options.pad ?? 1) +
+        (options.headroom ?? FIT_HEADROOM)) /
+        k,
+    ),
+    azimuth,
+    elevation,
+  };
+}
+
+/** An island's box, grown by `pad` metres. */
+export function islesIslandBox(
+  island: { x: number; z: number; radius: number },
+  pad = 0,
+): IslesBox {
+  // Its coast stands inside its radius on the axes (islesPlaces.ts).
+  const r = island.radius * 0.9 + pad;
+  return {
+    x0: island.x - r,
+    x1: island.x + r,
+    z0: island.z - r,
+    z1: island.z + r,
+  };
+}
+
+/** The archipelago's box: every island's. */
+export function islesLayoutBox(
+  islands: readonly { x: number; z: number; radius: number }[],
+): IslesBox {
+  const boxes = islands.map((island) => islesIslandBox(island));
+  return {
+    x0: Math.min(...boxes.map((b) => b.x0)),
+    x1: Math.max(...boxes.map((b) => b.x1)),
+    z0: Math.min(...boxes.map((b) => b.z0)),
+    z1: Math.max(...boxes.map((b) => b.z1)),
+  };
+}
+
+/** The prototype's pitch for an island framed whole (`islandView`). */
+export const ISLES_ISLAND_PITCH = 0.95;
+
 export function applyIslesPose(
   camera: PerspectiveCamera,
   pose: IslesCameraPose,

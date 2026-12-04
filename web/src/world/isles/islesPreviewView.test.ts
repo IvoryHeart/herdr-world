@@ -1,3 +1,4 @@
+import { islesLayoutBox } from "./islesCamera";
 import { expect, test } from "bun:test";
 import { layoutIslands } from "../spatial/islands";
 import { islesPreviewPose, islesPreviewView } from "./islesPreviewView";
@@ -37,12 +38,14 @@ test("each framing takes the prototype's turn and pitch at its subject", () => {
     1.6,
     roomKey,
   )!;
+  // The prototype's start: the archipelago's box, at its turn and pitch.
+  const box = islesLayoutBox(layout.islands);
   expect([
     overview.x,
     overview.z,
     overview.azimuth,
     overview.elevation,
-  ]).toEqual([0, 0, 0.2, 0.92]);
+  ]).toEqual([(box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2, 0.2, 0.92]);
   const buildbox = layout.islands.find((one) => one.key === "buildbox")!;
   const island = islesPreviewPose(
     { kind: "island", label: "Buildbox" },

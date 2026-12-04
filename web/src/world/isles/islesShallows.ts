@@ -39,7 +39,7 @@ export function islesShallowsField(
   const step = span / side;
   const data = new Uint8Array(side * side).fill(255);
   for (const island of islands) {
-    const shore = shoreWobble(island.key);
+    const shore = shoreWobble(island);
     const reach = island.radius + pad;
     const col0 = Math.max(0, Math.floor((island.x - reach - x0) / step));
     const col1 = Math.min(side - 1, Math.ceil((island.x + reach - x0) / step));

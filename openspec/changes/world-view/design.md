@@ -485,6 +485,17 @@ The *Places that open in place* rules apply, drawn in 3D:
   day and dusk are unchanged. Labels keep their own dark backing. The World
   view's controls carry Town's sky menu, so Day, Dusk or Night is one press
   away, and the choice holds in both views.
+- **As built (port commit 1: the prototype's scene base).** The owner
+  chose to port the prototype's scene directly. The light is the
+  prototype's sky keys by the hour (`islesAtmosphere.ts`): sun, sky and
+  ground light, exposure, haze, the dome's colours and the sea's. Day, Dusk
+  and Night show the prototype's hours (13.2, 19.0 and 22.6) for the same
+  choice Town holds at 12, 18.9 and 23. Its night is a moonlit blue scene
+  that stays readable, so the moonlit floor above is retired; the lighting
+  test still checks every hour and weather keeps light on the islands.
+  Islands are the prototype's superellipse slabs round their plots, with
+  its grass texture, and sit as close to home as their slots allow; the
+  camera frames the archipelago's or an island's box as its `fitView` does.
 - **As built (fidelity 3: the prototype's exterior).** Civic places stand
   as the prototype's silhouettes and houses carry windows and doors; each
   island has paving, paths to its gate and landings, lamps, bushes, flowers

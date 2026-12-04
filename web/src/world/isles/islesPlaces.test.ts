@@ -49,7 +49,7 @@ function onBeach(
   shape: ReturnType<typeof island>["island"],
 ) {
   const r = Math.hypot(at.x, at.z);
-  const shore = shape.radius + shoreWobble(shape.key)(Math.atan2(at.z, at.x));
+  const shore = shape.radius + shoreWobble(shape)(Math.atan2(at.z, at.x));
   // The grass stops a metre inside the shore: the beach is the band between.
   expect(r).toBeLessThan(shore);
   expect(r).toBeGreaterThan(shore - 1.2);

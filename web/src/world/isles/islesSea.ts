@@ -10,6 +10,7 @@ import {
   type WebGLProgramParametersWithUniforms,
 } from "three";
 import type { IslandLayout } from "../spatial/islands";
+import type { IslesAtmosphere } from "./islesAtmosphere";
 import { ISLES_SHALLOWS_REACH, islesShallowsField } from "./islesShallows";
 
 /** How far out the shallows fade into the deep, in metres. */
@@ -69,17 +70,6 @@ float islesNoise(vec2 p) {
     mix(islesHash(i + vec2(0.0, 1.0)), islesHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }`;
 
-/**
- * The prototype's water colours (its sky keys' deep, shallow and foam) at
- * day, at the dusk the sky menu holds, and at night, by how far the sky's
- * lights have come on (spatial/daylight.ts `lights`).
- */
-const SEA_KEYS = [
-  { lights: 0, deep: 0x3a86a6, shallow: 0x7ccbcf, foam: 0xf6f9f6 },
-  { lights: 0.575, deep: 0x376789, shallow: 0x85aab2, foam: 0xfbe3d6 },
-  { lights: 1, deep: 0x10263b, shallow: 0x1f4a5e, foam: 0x7f9bbd },
-] as const;
-
 /** A field's texture: its distances, filtered between texels. */
 function fieldTexture(data: Uint8Array, side: number) {
   const texture = new DataTexture(data, side, side, RedFormat);
@@ -88,19 +78,6 @@ function fieldTexture(data: Uint8Array, side: number) {
   texture.needsUpdate = true;
   return texture;
 }
-
-const lerpKey = (
-  out: Color,
-  key: "deep" | "shallow" | "foam",
-  lights: number,
-) => {
-  const n = Math.min(1, Math.max(0, lights));
-  const [a, b] = n <= SEA_KEYS[1].lights ? [0, 1] : [1, 2];
-  const from = SEA_KEYS[a]!;
-  const to = SEA_KEYS[b]!;
-  const t = (n - from.lights) / (to.lights - from.lights);
-  return out.setHex(from[key]).lerp(new Color(to[key]), t);
-};
 
 /**
  * The stylised sea (design D8): one unlit plane drawn as the prototype's
@@ -112,9 +89,9 @@ export function createIslesSea(size: number) {
   // No field yet: open water everywhere (w = 0).
   const map = { value: fieldTexture(new Uint8Array([255]), 1) };
   const box = { value: new Vector4(0, 0, 0, 0) };
-  const deep = { value: lerpKey(new Color(), "deep", 0) };
-  const shallow = { value: lerpKey(new Color(), "shallow", 0) };
-  const foam = { value: lerpKey(new Color(), "foam", 0) };
+  const deep = { value: new Color(0x3f86a3) };
+  const shallow = { value: new Color(0x7fc4c9) };
+  const foam = { value: new Color(0xf4f7f2) };
   const sky = { value: new Color(0xd9eaf1) };
   const sun = { value: new Color(0xfff6e8) };
   const night = { value: 0 };
@@ -180,16 +157,17 @@ vIslesWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       time.value = seconds * swell;
     },
     /**
-     * The water's colours for the sky: the prototype's by how far its
-     * lights have come on, its grazing reflection the dome's horizon.
+     * The water's colours for the hour: the prototype's deep, shallow and
+     * foam, its sun's glints and its grazing reflection halfway between the
+     * zenith and the horizon.
      */
-    light(lights: number, horizon: Color, sunColor: Color) {
-      lerpKey(deep.value, "deep", lights);
-      lerpKey(shallow.value, "shallow", lights);
-      lerpKey(foam.value, "foam", lights);
-      sky.value.copy(horizon);
-      sun.value.copy(sunColor);
-      night.value = Math.min(1, Math.max(0, lights));
+    light(look: IslesAtmosphere) {
+      deep.value.copy(look.deep);
+      shallow.value.copy(look.shallow);
+      foam.value.copy(look.foam);
+      sky.value.copy(look.top).lerp(look.horizon, 0.5);
+      sun.value.copy(look.sun);
+      night.value = look.night;
     },
     /** The islands whose shallows and foam it draws. */
     setShores(islands: readonly IslandLayout[]) {

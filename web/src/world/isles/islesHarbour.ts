@@ -86,7 +86,7 @@ const out = (home: IslandLayout, angle: number, along: number): Point => ({
 /** The quay's root on the home beach. */
 function quayRoot(home: IslandLayout) {
   const angle = ISLES_HARBOUR_ANGLE;
-  return home.radius + shoreWobble(home.key)(angle) - ROOT_INSET;
+  return home.radius + shoreWobble(home)(angle) - ROOT_INSET;
 }
 
 /** A pier's words: its project, main's checks naming failing runs, and its waiting changes. */

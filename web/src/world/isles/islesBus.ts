@@ -26,18 +26,18 @@ import type {
   IslandBridge,
   IslandLayout,
 } from "../spatial/islands";
-import { type IslesBeach, islesRoads } from "./islesPlaces";
+import { type IslesBeach, islesRoads, shoreWobble } from "./islesPlaces";
 
 type Point = { x: number; z: number };
 
 /** The timeline's units (Town's world pixels) to a metre. */
 const ISLES_BUS_SCALE = 16;
-/** The ring road: this far inside the island's radius. */
+/** The ring road: this far inside the island's shore, following its coast. */
 const RING_INSET = 2.2;
-/** At least a node every eighth of a turn, so the ring reads as round. */
-const RING_STEP = Math.PI / 8;
+/** At least a node every sixteenth of a turn, so the ring follows the coast. */
+const RING_STEP = Math.PI / 16;
 /** Those waiting stand this far outside the ring, this far apart. */
-const WAIT_OUT = 0.55;
+const WAIT_OUT = 0.6;
 const WAIT_FIRST = 0.55;
 const WAIT_STEP = 0.45;
 /** At most this many stand at a stop; the rest are in its "+N". */
@@ -64,11 +64,12 @@ export type IslesBusRoute = {
   stops: ReadonlyMap<string, IslesBusStop>;
 };
 
-const ringRadius = (island: IslandLayout) => island.radius - RING_INSET;
+const ringRadius = (island: IslandLayout, angle: number) =>
+  island.radius + shoreWobble(island)(angle) - RING_INSET;
 
 const ringPoint = (island: IslandLayout, angle: number): Point => ({
-  x: island.x + Math.cos(angle) * ringRadius(island),
-  z: island.z + Math.sin(angle) * ringRadius(island),
+  x: island.x + Math.cos(angle) * ringRadius(island, angle),
+  z: island.z + Math.sin(angle) * ringRadius(island, angle),
 });
 
 const norm = (angle: number) =>
@@ -199,12 +200,18 @@ export function islesBusRoute(
 /** Where the `slot`th of those waiting at `stop` stands, in world metres. */
 export function islesStopSpot(stop: IslesBusStop, slot: number) {
   const { island } = stop;
-  const r = ringRadius(island) + WAIT_OUT;
-  const angle =
-    stop.angle +
-    (stop.side *
-      (WAIT_FIRST + Math.min(slot, ISLES_STOP_SHOWN - 1) * WAIT_STEP)) /
-      r;
+  const along =
+    stop.side * (WAIT_FIRST + Math.min(slot, ISLES_STOP_SHOWN - 1) * WAIT_STEP);
+  const angle = stop.angle + along / ringRadius(island, stop.angle);
+  // Beside the ring at its widest between the gate and the spot, so the
+  // line clears a squarish coast's ring as it clears a round one,
+  // and a step past it.
+  const reach =
+    angle - stop.angle + (stop.side * WAIT_OUT) / ringRadius(island, angle);
+  let ring = 0;
+  for (let k = 0; k <= 12; k++)
+    ring = Math.max(ring, ringRadius(island, stop.angle + (reach * k) / 12));
+  const r = ring + WAIT_OUT;
   return {
     x: island.x + Math.cos(angle) * r,
     z: island.z + Math.sin(angle) * r,

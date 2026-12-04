@@ -6,9 +6,12 @@ import {
   islandSignature,
   roofGeometry,
 } from "./islesGeometry";
+import { islandGrass } from "./islesGround";
 
 type Entry = {
   mesh: Mesh;
+  /** Its grass, in the grass material (islesGround.ts). */
+  grass: Mesh;
   roof: Mesh | null;
   /** Its windows and lamps (islesGlow.ts), when it has any. */
   glow: Mesh | null;
@@ -17,7 +20,7 @@ type Entry = {
 
 /**
  * The stage's island meshes (world-view design D2): one merged geometry per
- * island, one for its roofs and one for its glow (windows and lamps, in
+ * island, its grass, one for its roofs and one for its glow (windows and lamps, in
  * the glow material), rebuilt only when that island's dress changes and
  * freed when it leaves the layout. Roofs lift when the camera comes close
  * (D7).
@@ -36,6 +39,7 @@ export class IslesIslands {
     private readonly parent: Object3D,
     private readonly material: Material,
     private readonly glowMaterial: Material,
+    private readonly grassMaterial: Material,
   ) {}
 
   /** Puts `island` on the stage in `dress`; `shown` while it is drawn. */
@@ -48,21 +52,31 @@ export class IslesIslands {
       mesh.name = `isles-island:${island.key}`;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      entry = { mesh, roof: null, glow: null, signature };
+      const grass = new Mesh(
+        islandGrass(island, dress.grey),
+        this.grassMaterial,
+      );
+      grass.name = `isles-grass:${island.key}`;
+      grass.receiveShadow = true;
+      entry = { mesh, grass, roof: null, glow: null, signature };
       this.entries.set(island.key, entry);
-      this.parent.add(mesh);
+      this.parent.add(mesh, grass);
       this.setRoof(entry, island, dress);
       this.setGlow(entry, island, glow);
     } else if (entry.signature !== signature) {
       const { lit, glow } = islandGeometry(island, dress);
       entry.mesh.geometry.dispose();
       entry.mesh.geometry = lit;
+      entry.grass.geometry.dispose();
+      entry.grass.geometry = islandGrass(island, dress.grey);
       entry.signature = signature;
       this.setRoof(entry, island, dress);
       this.setGlow(entry, island, glow);
     }
     entry.mesh.position.set(island.x, 0, island.z);
     entry.mesh.visible = shown;
+    entry.grass.position.copy(entry.mesh.position);
+    entry.grass.visible = shown;
     if (entry.glow) {
       entry.glow.position.copy(entry.mesh.position);
       entry.glow.visible = shown;
@@ -100,8 +114,9 @@ export class IslesIslands {
   }
 
   private free(entry: Entry) {
-    this.parent.remove(entry.mesh);
+    this.parent.remove(entry.mesh, entry.grass);
     entry.mesh.geometry.dispose();
+    entry.grass.geometry.dispose();
     if (entry.glow) {
       this.parent.remove(entry.glow);
       entry.glow.geometry.dispose();

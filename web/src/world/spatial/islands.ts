@@ -126,8 +126,12 @@ export const ISLES_PLOT = 4;
 const SHORE = 2.5;
 /** An island with no rooms still holds its gate and reception. */
 const MIN_RADIUS = 6;
-/** @internal Open water between any two shores. */
-export const ISLES_GAP = 6;
+/**
+ * @internal Open water between any two islands' circles. The coasts inside
+ * them are squarish (isles/islesPlaces.ts `shoreWobble`), so the water
+ * between shores is wider: the prototype's tight cluster of short bridges.
+ */
+export const ISLES_GAP = 4;
 /** @internal A slot's radius: an island of up to nine plots fits it. */
 export const ISLES_SLOT_RADIUS = islandRadius(9);
 /** A room with more than this many tabs is a tower (D3). */
@@ -256,7 +260,12 @@ export function layoutIslands(
       const radius = islandRadius(cells);
       const angle = slotAngle(k, j);
       const ray = { x: Math.cos(angle), z: Math.sin(angle) };
-      let distance = base + Math.max(0, radius - ISLES_SLOT_RADIUS);
+      // As close to home as its slot's angle allows: the prototype's tight
+      // cluster, each island pushed out only as far as it must go.
+      let distance = Math.min(
+        base + Math.max(0, radius - ISLES_SLOT_RADIUS),
+        home.radius + ISLES_GAP + radius,
+      );
       const at = (d: number) => ({
         x: ray.x * d,
         z: ray.z * d,

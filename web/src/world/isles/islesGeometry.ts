@@ -13,6 +13,7 @@ import {
 } from "./islesCivicArt";
 import { type IslesDressing, islesDressing } from "./islesDressing";
 import { box, merge, part } from "./islesParts";
+import { islandLand } from "./islesGround";
 import {
   benchCount,
   benchSpot,
@@ -25,7 +26,6 @@ import {
   type IslesBeach,
   receptionSpot,
   tableBenches,
-  shoreWobble,
   TOWER_STOREY,
   TOWER_WIDTH,
 } from "./islesPlaces";
@@ -40,8 +40,6 @@ import {
  * the rest of the beach. Roofs are a second geometry, so the stage can lift
  * them when the camera comes close (D7).
  */
-
-const SEGMENTS = 28;
 
 /** What an island's geometry shows besides its layout. */
 export type IslandDress = {
@@ -66,20 +64,6 @@ export type IslandDress = {
    */
   cut?: readonly string[];
 };
-
-/** Pushes rim vertices out or in by the wobble, keeping the centre. */
-function wobble(geometry: BufferGeometry, shore: (angle: number) => number) {
-  const position = geometry.getAttribute("position");
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i);
-    const z = position.getZ(i);
-    const r = Math.hypot(x, z);
-    if (r < 0.01) continue;
-    const scale = (r + shore(Math.atan2(z, x))) / r;
-    position.setXYZ(i, x * scale, position.getY(i), z * scale);
-  }
-  return geometry;
-}
 
 function pad(plot: IslandPlot, grey: boolean) {
   // Inside the streets round its plot (islesDressing.ts), with grass between.
@@ -390,30 +374,8 @@ export function islandGeometry(
   island: IslandLayout,
   dress: IslandDress,
 ): { lit: BufferGeometry; glow: BufferGeometry | null } {
-  const r = island.radius;
-  const shore = shoreWobble(island.key);
   const parts = [
-    // Rock under the sea, narrowing downward.
-    part(
-      wobble(new CylinderGeometry(r * 1.02, r * 0.72, 3, SEGMENTS, 1), shore),
-      ISLES_PALETTE.rockDeep,
-      0,
-      -1.45,
-    ),
-    // The beach, just above the sea.
-    part(
-      wobble(new CylinderGeometry(r, r * 1.02, 0.6, SEGMENTS, 1), shore),
-      ISLES_PALETTE.sand,
-      0,
-      0.2,
-    ),
-    // The grass top, a step above the beach.
-    part(
-      wobble(new CylinderGeometry(r - 1.2, r - 0.9, 0.4, SEGMENTS, 1), shore),
-      dress.grey ? ISLES_PALETTE.stale : ISLES_PALETTE.grass,
-      0,
-      ISLES_GROUND - 0.2,
-    ),
+    ...islandLand(island, dress.grey),
     ...(island.group !== null || island.home ? pavilion(dress) : []),
     ...benches(dress),
   ];

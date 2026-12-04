@@ -7,6 +7,7 @@
  */
 
 import type { IslesTarget, IslesTargetKind } from "./islesTargets";
+import { ISLES_FOV } from "./islesCamera";
 
 /**
  * The most labels on screen at once (the scale lane checks it).
@@ -15,22 +16,27 @@ import type { IslesTarget, IslesTargetKind } from "./islesTargets";
 export const ISLES_LABEL_CAP = 120;
 
 /**
- * The camera distance past which a kind's label no longer reads; island
- * names and agents' pins read from anywhere. Places read at any island's
- * framing but not from the overview, where, as in the prototype, each
- * island's name speaks for it.
+ * How many screen pixels a prototype unit (half a metre) must cover before
+ * a kind's label reads, as the prototype rules its labels
+ * (docs/design/world-view/prototype.html, "labels": its major places from
+ * 10, its houses from 9); island names and agents' pins read from anywhere.
+ * At the overview each island's name speaks for its places.
  */
-const READS_TO: Record<IslesTargetKind, number> = {
-  island: Number.POSITIVE_INFINITY,
-  agent: Number.POSITIVE_INFINITY,
-  gate: 160,
-  reception: 160,
-  place: 150,
-  house: 120,
-  pier: 160,
-  truck: 60,
-  rider: 60,
+const READS_FROM: Record<IslesTargetKind, number> = {
+  island: 0,
+  agent: 0,
+  gate: 10,
+  reception: 10,
+  place: 10,
+  house: 9,
+  pier: 10,
+  truck: 15,
+  rider: 15,
 };
+
+/** Screen pixels per prototype unit at `distance` on a screen `height` tall. */
+const unitPixels = (height: number, distance: number) =>
+  (0.5 * height) / (2 * distance * Math.tan((ISLES_FOV * Math.PI) / 360));
 
 /**
  * A label's size on screen, in CSS pixels, from its text; one with its sign
@@ -105,7 +111,7 @@ export function islesVisibleLabels(
       (target) =>
         target.key === focused ||
         (Number.isFinite(target.priority) &&
-          view.distance <= READS_TO[target.kind]),
+          unitPixels(view.height, view.distance) >= READS_FROM[target.kind]),
     )
     .map((target, order) => ({ target, order }))
     .sort(
