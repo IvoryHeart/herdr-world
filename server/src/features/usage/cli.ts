@@ -75,6 +75,14 @@ function usageHuman(result: unknown) {
     v === null ? "unknown" : `${Math.round(v * 100)}%`;
   return [
     `Usage ${usage.window.kind} by ${usage.group_by} (observed subtotals; gaps remain unknown)`,
+    // World's one count, the same the Observatory's lights and boards show.
+    `At work now: ${
+      Object.entries(usage.at_work ?? {})
+        .filter(([, count]) => count > 0)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([harness, count]) => `${harnessName(harness)} ${count}`)
+        .join(", ") || "none"
+    }`,
     ...(usage.limits ?? []).map((limit) => usageLimitText(limit, time)),
     ...(usage.paces ?? []).map(
       (p) =>

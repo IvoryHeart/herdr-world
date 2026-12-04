@@ -91,6 +91,9 @@ export function useAgentHistoryWindow({
     () => new Set(),
   );
   const [loading, setLoading] = useState(false);
+  // A read for this pane completed (or a kept window shows): until then Chat
+  // says it is loading, never that the conversation is empty.
+  const [settled, setSettled] = useState(() => !!(key && cache.has(key)));
   const [error, setError] = useState("");
   const historyRef = useRef<AgentHistory | null>(history);
   const loadSeqRef = useRef(0);
@@ -126,6 +129,16 @@ export function useAgentHistoryWindow({
       })
       .then((response) => {
         if (!client.isCurrent() || loadSeqRef.current !== seq) return;
+        setSettled(true);
+        // Herdr can briefly answer a bound pane without its session (#1669):
+        // keep the conversation shown rather than replace it with an empty
+        // one; Chat re-checks the session and reads again.
+        const reply = response as AgentHistoryResponse | null;
+        if (
+          reply?.status === "missing_session" &&
+          historyRef.current?.messages.length
+        )
+          return;
         const limit = (response as AgentHistoryResponse | null)?.window_limit;
         if (typeof limit === "number") windowLimitRef.current = limit;
         const previous = historyRef.current;
@@ -137,7 +150,6 @@ export function useAgentHistoryWindow({
         if (merged === historyRef.current) {
           // A valid answer with nothing new (same cursor) still ends an
           // earlier failure; an invalid or out-of-date one does not.
-          const reply = response as AgentHistoryResponse;
           const kept = historyRef.current?.cursor;
           if (
             reply?.history_version === 2 &&
@@ -199,6 +211,7 @@ export function useAgentHistoryWindow({
       })
       .catch((reason: unknown) => {
         if (!client.isCurrent() || loadSeqRef.current !== seq) return;
+        setSettled(true);
         setError(reason instanceof Error ? reason.message : String(reason));
       })
       .finally(() => {
@@ -235,6 +248,7 @@ export function useAgentHistoryWindow({
     setToolEntryLoading(new Set());
     toolEntryFailedRef.current.clear();
     setLoading(false);
+    setSettled(!!kept);
     setError("");
   }, [key]);
 
@@ -439,6 +453,7 @@ export function useAgentHistoryWindow({
     history,
     messages: hydrated,
     loading,
+    settled,
     error,
     refresh,
     hasOlder,

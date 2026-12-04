@@ -400,6 +400,33 @@ function namedButton(name: string) {
       name,
   );
 }
+async function visitNavigator() {
+  // These scenarios inspect the retained navigator across host/view changes.
+  // Its first mount now requires an actual reveal; restore the original shell
+  // presentation after the visit so the existing lifecycle assertions still run.
+  const mobile = document.documentElement.dataset.layout === "mobile";
+  if (mobile) {
+    document
+      .querySelector<HTMLButtonElement>(".world-view-picker-fab")!
+      .click();
+    await waitFor(
+      () => !!namedButton("Show the bars"),
+      "Phone views did not open",
+    );
+    namedButton("Show the bars")!.click();
+    await frame();
+    namedButton("Show workspaces")!.click();
+  } else document.querySelector<HTMLButtonElement>(".zen-island")!.click();
+  await waitFor(
+    () => !!document.querySelector("[data-world-navigator-host]"),
+    "The revealed navigator did not mount",
+  );
+  if (mobile) namedButton("Hide workspaces")!.click();
+  document.querySelector<HTMLButtonElement>(".menu-button")!.click();
+  await waitFor(() => !!namedButton("Zen mode"), "Menu did not offer Zen");
+  namedButton("Zen mode")!.click();
+  await frame();
+}
 async function retainedWindowCount() {
   if (document.documentElement.dataset.layout !== "mobile")
     return Number(
@@ -3105,6 +3132,7 @@ async function run() {
       "Board did not mount",
     );
     await frame();
+    await visitNavigator();
     if (operation === "filters") {
       const launcher = document.querySelector<HTMLElement>(
         ".mobile-workspace-shortcut",

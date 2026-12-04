@@ -37,6 +37,12 @@ export type WorldSnapshotCoverage = {
   panes: number;
   agent_panes: number;
   status: WorldAgentStatusCounts;
+  /**
+   * Its agents at work by harness: published `working`, counted by their
+   * `agent_label` fact (shared/agentStatus.ts `publishedAtWork`). Every
+   * read sets it; a snapshot without it has none at work.
+   */
+  at_work?: Record<string, number>;
   by_workspace: WorldWorkspaceCoverage[];
 };
 

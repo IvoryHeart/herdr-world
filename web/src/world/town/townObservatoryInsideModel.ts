@@ -386,7 +386,9 @@ export type TownLimitHarness<A> = {
   /** It has no limits reading because its login must sign in again. */
   signIn: boolean;
   hosts: UsagePace[];
-  /** Its agents at work in Town: the ones spending its budget. */
+  /** Its agents at work, as World counted them (shared/agentStatus.ts). */
+  atWork: number;
+  /** The ones of them Town shows, standing at its board. */
   agents: A[];
   /** Its tokens, time at work and runs this week; null without runs. */
   week: UsageHarnessTokens | null;
@@ -437,8 +439,9 @@ const weekMeasure = (h: TownLimitHarness<unknown>) =>
   (h.kind === "time" ? h.week?.time.value : h.week?.tokens.value) ?? -1;
 
 /**
- * Who stands in the hall, from the one usage read and Town's agents at work
- * by harness: every harness with agents at work, a limits reading or runs
+ * Who stands in the hall, from the one usage read, the agents at work World
+ * published by harness (`published`) and the ones of them Town shows
+ * (`standing`): every harness with agents at work, a limits reading or runs
  * this week. Harnesses with a limits reading get full boards, most urgent
  * first, then most at work; the hall's last place is the Other harnesses
  * board when any harness shown has no reading or the places run out. Its
@@ -448,13 +451,13 @@ const weekMeasure = (h: TownLimitHarness<unknown>) =>
  */
 export function townLimitsHall<A>(
   data: WorldUsageAnalytics,
-  atWork: ReadonlyMap<string, readonly A[]>,
+  published: ReadonlyMap<string, number>,
+  standing: ReadonlyMap<string, readonly A[]>,
   now: number,
   phone = false,
 ): TownLimitsHall<A> {
-  const working = new Map([...atWork].map(([h, list]) => [h, list.length]));
   const gauges = new Map(
-    townDomeGauges(data, working, now).map((g) => [g.harness, g]),
+    townDomeGauges(data, published, now).map((g) => [g.harness, g]),
   );
   const week = data.runs?.week ?? null;
   const weekOf = new Map(
@@ -462,7 +465,7 @@ export function townLimitsHall<A>(
   );
   const names = new Set<string>();
   for (const [harness, gauge] of gauges) if (!gauge.covered) names.add(harness);
-  for (const [harness, list] of atWork) if (list.length) names.add(harness);
+  for (const [harness, count] of published) if (count) names.add(harness);
   for (const h of week?.harnesses ?? []) if (h.runs) names.add(h.harness);
   const harnesses = [...names].map((harness): TownLimitHarness<A> => {
     const gauge = gauges.get(harness);
@@ -495,7 +498,11 @@ export function townLimitsHall<A>(
             : `World has no limits reader for ${harnessName(harness)}.`)),
       signIn: !read && (gauge?.signIn ?? false),
       hosts: gauge?.hosts ?? [],
-      agents: [...(atWork.get(harness) ?? [])],
+      atWork: published.get(harness) ?? 0,
+      agents: [...(standing.get(harness) ?? [])].slice(
+        0,
+        published.get(harness) ?? 0,
+      ),
       week: weekOf.get(harness) ?? null,
       urgency: windows.some((w) => w.cell.kind === "reached")
         ? 0
@@ -508,7 +515,7 @@ export function townLimitsHall<A>(
   });
   const byUrgency = (a: TownLimitHarness<A>, b: TownLimitHarness<A>) =>
     a.urgency - b.urgency ||
-    b.agents.length - a.agents.length ||
+    b.atWork - a.atWork ||
     usageHarnessOrder(a.harness, b.harness);
   const limited = harnesses.filter((h) => h.kind === "limits").sort(byUrgency);
   const others = harnesses.filter((h) => h.kind !== "limits");
@@ -519,7 +526,7 @@ export function townLimitsHall<A>(
     (a, b) =>
       KIND_RANK[a.kind] - KIND_RANK[b.kind] ||
       (a.kind === "limits" ? a.urgency - b.urgency : 0) ||
-      b.agents.length - a.agents.length ||
+      b.atWork - a.atWork ||
       weekMeasure(b) - weekMeasure(a) ||
       usageHarnessOrder(a.harness, b.harness),
   );

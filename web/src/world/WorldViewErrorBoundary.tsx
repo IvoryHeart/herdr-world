@@ -1,3 +1,4 @@
+import { releaseTownStartup } from "./townStartup";
 import { Component, type ReactNode } from "react";
 
 export class WorldViewErrorBoundary extends Component<
@@ -5,6 +6,10 @@ export class WorldViewErrorBoundary extends Component<
   { failed: boolean }
 > {
   state = { failed: false };
+
+  componentDidCatch() {
+    releaseTownStartup();
+  }
 
   static getDerivedStateFromError() {
     return { failed: true };

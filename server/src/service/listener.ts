@@ -147,7 +147,8 @@ export function listen(deps: ListenerDeps) {
     conversationWatchers,
     webSocketCleanup,
     safeSend,
-    assignClientId,
+    logOpened,
+    logClosed,
     notifyBrowserClientCount,
     takeRpcOutcome,
     logRpc,
@@ -586,11 +587,7 @@ export function listen(deps: ListenerDeps) {
         }
         clients.add(ws);
         clientSessions.set(ws, ws.data.sessionToken);
-        const label = assignClientId(ws);
-        logger.debug("client connected", {
-          client: label,
-          clients: clients.size,
-        });
+        logOpened(ws);
         notifyBrowserClientCount();
         safeSend(
           ws,
@@ -710,14 +707,7 @@ export function listen(deps: ListenerDeps) {
         for (const watcher of conversationWatchers.get(ws) ?? [])
           watcher.unwatch(ws);
         conversationWatchers.delete(ws);
-        const { client, viewedTerminals } = webSocketCleanup.complete(ws);
-        logger.debug("client disconnected", {
-          client,
-          clients: clients.size,
-          terminals: viewedTerminals.length
-            ? viewedTerminals.join(",")
-            : "none",
-        });
+        logClosed(ws, code, reason);
       },
     },
   });

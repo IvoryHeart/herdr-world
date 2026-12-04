@@ -28,6 +28,7 @@ export type { WorldActionCapabilities, WorldObjectKind };
  * and whether its own link to a host is down are this browser's own.
  */
 import {
+  publishedAtWork,
   publishedCounts,
   publishedStatus,
   type WorldAgentStatus,
@@ -41,6 +42,11 @@ export type WorldObservedCoverage = {
   agents: number;
   shells: number;
   status: WorldAgentStatusCounts;
+  /**
+   * A host's or World's agents at work by harness, as the service counted
+   * them (shared/agentStatus.ts `publishedAtWork`); rooms carry none.
+   */
+  atWork?: Readonly<Record<string, number>>;
 };
 export type WorldHostState =
   | "active"
@@ -222,6 +228,9 @@ function observedCoverage(
     agents: coverage.agentPanes,
     shells: Math.max(0, coverage.panes - coverage.agentPanes),
     status: publishedCounts(coverage.status, connection.stale),
+    atWork: publishedAtWork([
+      { atWork: coverage.atWork, stale: connection.stale },
+    ]),
   };
 }
 
@@ -242,6 +251,10 @@ function addCoverage(
       done: left.status.done + right.status.done,
       unknown: left.status.unknown + right.status.unknown,
     },
+    atWork: publishedAtWork([
+      { atWork: left.atWork, stale: false },
+      { atWork: right.atWork, stale: false },
+    ]),
   };
 }
 

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { bridge } from "../api";
+import { RECONNECT_DELAY_MAX_MS } from "../bridgeHeartbeat";
 import { store, refreshBridgeStatus } from "../store";
 import {
   installSimulatedBrowser,
@@ -161,7 +162,7 @@ test("a deferred catalogue from a retired socket neither blocks nor overwrites r
     await settles(arrived, "old catalogue read starts");
     world.clients = 4;
     world.restart({ world_shared_acquisition: true });
-    await clock.advance(2000);
+    await clock.advance(RECONNECT_DELAY_MAX_MS);
     await clock.flushTimeouts();
     await storeReaches(
       () =>
