@@ -30,7 +30,7 @@ function view(calm: boolean) {
   root.className = "isles-view";
   if (calm) root.dataset.calm = "true";
   root.innerHTML = `
-    <div class="isles-in-place" data-place="shipyard" data-level="2">
+    <div class="isles-in-place place-world" data-place="shipyard" data-level="2">
       <span class="town-pier-lamp" data-tone="fail"></span>
       <span class="town-pier-lamp" data-tone="pending"></span>
       <button class="isles-in-place-control" data-look="ship" style="left: 10px; top: 10px; width: 40px; height: 20px">
