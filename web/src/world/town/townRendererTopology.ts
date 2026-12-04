@@ -1,3 +1,4 @@
+import { townGroundImage } from "./townGroundImages";
 import { clock } from "../../clock";
 /**
  * The Town renderer's ground and buildings as the layout changes (see
@@ -26,7 +27,7 @@ import {
   type TownLayout,
 } from "./townLayout";
 import type { TownModel } from "./townModel";
-import { townGroundPlan, townSeaPlan, townWildPlan } from "./townGroundPlan";
+import { townGroundPlan } from "./townGroundPlan";
 import { townHarbourLot } from "./townHarbour";
 import { paintTownGroundPlan, type TownHostTheme } from "./townPaint";
 import {
@@ -90,11 +91,6 @@ export type TownTopologyContext = {
   /** Raise dust along a rising or sinking building's base (world pixels). */
   dust(x: number, y: number, width: number): void;
 };
-
-/** One period of the wild land, painted once per page (townWildPlan). */
-let wildCanvas: TownCanvas | null = null;
-let seaCanvas: TownCanvas | null = null;
-let quayCanvas: TownCanvas | null = null;
 
 export function createTownTopology(ctx: TownTopologyContext) {
   const { camera, sprites, landLayer, groundLayer, sceneLayer, stats } = ctx;
@@ -271,22 +267,19 @@ export function createTownTopology(ctx: TownTopologyContext) {
   /** One baked period: the wild land, the open sea or the quay's column. */
   const source = (kind: "wild" | "sea" | "quay") => {
     if (kind === "sea") {
-      seaCanvas ??= paintTownGroundPlan(townSeaPlan());
       return (seaSource ??= new CanvasSource({
-        resource: seaCanvas,
+        resource: townGroundImage("sea"),
         scaleMode: "nearest",
       }));
     }
     if (kind === "quay") {
-      quayCanvas ??= paintTownGroundPlan(townSeaPlan(true));
       return (quaySource ??= new CanvasSource({
-        resource: quayCanvas,
+        resource: townGroundImage("quay"),
         scaleMode: "nearest",
       }));
     }
-    wildCanvas ??= paintTownGroundPlan(townWildPlan());
     return (wildSource ??= new CanvasSource({
-      resource: wildCanvas,
+      resource: townGroundImage("wild"),
       scaleMode: "nearest",
     }));
   };

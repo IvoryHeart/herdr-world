@@ -1611,8 +1611,6 @@
     },
     "web/src/world/TownView.tsx": {
       "counts": {
-        "Date.now": 1,
-        "setInterval": 1,
         "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."

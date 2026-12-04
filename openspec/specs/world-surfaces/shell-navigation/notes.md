@@ -19,9 +19,9 @@
 - `web/src/useAllServerAgentSessions.test.ts`
 - `web/src/layerStack.browser.test.ts`
 - `web/src/components/MobileControls.tsx`
-- `web/src/App.tsx`
+- `web/src/App.tsx`, `web/src/appAppearance.ts` (existing appearance keys, pre-paint application): the hidden navigator mounts on first reveal (then keeps its state), terminal owners only when present; default-scale startup avoids a zoom probe and Town leaves file/diff prefetch to the shown surface. `web/src/settings/useSettingsHome.ts` defers its initial sign-in read until Town paint and refreshes when Menu or Settings opens.
 - `web/src/world/WorldTerminalHandoff.*.test.ts`
-- `web/src/world/WorldFoundationApp.tsx`
+- `web/src/world/WorldFoundationApp.tsx`, `web/src/world/WorldControlPlane.tsx`: navigator and Inspector code load on demand; closed workspace/confirmation dialogs stay unmounted. Cold Town admission: `web/src/world/townStartup.ts`; native production regression and reveal checks: `web/src/world/TownStartup.browser.test.ts`.
 - `web/src/world/visualRouteActions.ts`
 - `web/src/world/worldSearch.ts`
 - One search: `web/src/world/worldFinder.ts`, `web/src/world/WorldViewToolbar.tsx`, `web/src/world/viewSearchShortcut.ts`, `web/src/commandBoxKey.ts`, `web/src/world/town/useTownSearch.ts`, `web/src/world/board/useBoardSearch.ts`
