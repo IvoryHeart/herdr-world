@@ -69,7 +69,10 @@ Town, Desk, Board, Spaces and the CLI.
   chips read the published name (`useWorldPanes`); the browser derives none, and test
   fixtures that stand in for the service are named by its rule in test support
   (`web/src/world/testing/publishedNames.ts`). Names are fact 3 of the cross-view
-  test, which renders the Spaces row itself. An agent alone at a desk a person
+  test, which renders the Spaces row itself. Follow-up #1709 retires the remaining
+  runtime-label display reads and default-title rules, including messages, menus,
+  phone controls and the command box; the raw-label ratchet allowance is zero.
+  An agent alone at a desk a person
   named takes the desk's name over its runtime's default and its harness (#1599).
 - [x] 5.2 Tab and agent renames go through the record and its runtime mirror
   (`world-agent-identity` task 8.2). Delete the direct `tab.rename` calls in

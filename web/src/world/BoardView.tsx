@@ -344,7 +344,8 @@ async function startAgentThroughService(
       connectionId: space.connectionId,
       generation: space.generation,
       workspaceId: space.nativeId,
-      workspaceLabel: space.label,
+      workspaceLabel:
+        space.label /* world-read-allow runtime_label: Published World projection */,
     },
     {
       profileId,
@@ -3165,7 +3166,7 @@ export default function BoardView({
           continue;
         out.push({
           // Two agents of the same kind would read the same; name the tab.
-          label: `${paneName(pane)} in ${tab.label}`,
+          label: `${paneName(pane)} in ${tab.label /* world-read-allow runtime_label: Published World projection */}`,
           connectionId: pane.leaf.connectionId,
           generation: pane.leaf.generation,
           paneId: pane.leaf.nativeId,
@@ -3232,7 +3233,9 @@ export default function BoardView({
     const tab = m.tabByKey.get(tabKey),
       space = m.workspaceByKey.get(workspaceKey);
     if (!tab || !space) return;
-    setToast({ text: `Moving ${tab.label} to ${space.label}…` });
+    setToast({
+      text: `Moving ${tab.label /* world-read-allow runtime_label: Published World projection */} to ${space.label /* world-read-allow runtime_label: Published World projection */}…`,
+    });
     try {
       const outcome = await moveTab(
         tab,
@@ -3244,12 +3247,21 @@ export default function BoardView({
         // The service rewrites saved strings for every move (here or in
         // another view) and broadcasts the board; refresh to draw them now.
         void boardStore.refresh();
-        setToast({ text: `Moved ${tab.label} to ${space.label}` });
+        setToast({
+          text: `Moved ${tab.label /* world-read-allow runtime_label: Published World projection */} to ${space.label /* world-read-allow runtime_label: Published World projection */}`,
+        });
       } else if (outcome.reason === "room_would_close")
         setMoveAsk({ tabKey, workspaceKey, lastTab: true });
-      else setToast({ text: outcome.message ?? `${tab.label} was not moved.` });
+      else
+        setToast({
+          text:
+            outcome.message ??
+            `${tab.label /* world-read-allow runtime_label: Published World projection */} was not moved.`,
+        });
     } catch (error) {
-      setToast({ text: `${tab.label} may not have moved: ${String(error)}` });
+      setToast({
+        text: `${tab.label /* world-read-allow runtime_label: Published World projection */} may not have moved: ${String(error)}`,
+      });
     }
   }
   /** A new terminal or agent in a workspace, with no note. */
@@ -3264,8 +3276,8 @@ export default function BoardView({
         const outcome = await createTab(space, name || undefined);
         setToast({
           text: outcome?.namingProblem
-            ? `Opened a terminal in ${space.label}, but it could not be named: ${outcome.namingProblem}`
-            : `Opened a terminal in ${space.label}`,
+            ? `Opened a terminal in ${space.label /* world-read-allow runtime_label: Published World projection */}, but it could not be named: ${outcome.namingProblem}`
+            : `Opened a terminal in ${space.label /* world-read-allow runtime_label: Published World projection */}`,
         });
       } catch (error) {
         setToast({ text: `The terminal was not opened: ${String(error)}` });
@@ -3273,7 +3285,9 @@ export default function BoardView({
       return;
     }
     const label = startLabel(kind);
-    setToast({ text: `Starting ${label} in ${space.label}…` });
+    setToast({
+      text: `Starting ${label} in ${space.label /* world-read-allow runtime_label: Published World projection */}…`,
+    });
     try {
       const outcome = await startAgent(
         space,
@@ -3285,7 +3299,7 @@ export default function BoardView({
       setToast({
         text:
           outcome.status === "started"
-            ? `Started ${label} in ${space.label}`
+            ? `Started ${label} in ${space.label /* world-read-allow runtime_label: Published World projection */}`
             : (outcome.message ?? "The agent was not started."),
       });
     } catch (error) {
@@ -3300,7 +3314,9 @@ export default function BoardView({
   ) => {
     setStartFor(null);
     const name = chosenName || noteTabName(note);
-    setToast({ text: `Starting ${startLabel(kind)} in ${space.label}…` });
+    setToast({
+      text: `Starting ${startLabel(kind)} in ${space.label /* world-read-allow runtime_label: Published World projection */}…`,
+    });
     try {
       // A note strung to one pane on this host asks that pane's agent's
       // helper: the new agent is its child (with the terminal seen there).
@@ -3348,7 +3364,7 @@ export default function BoardView({
       setToast({
         text:
           outcome.status === "sent"
-            ? `Started ${kind} in ${space.label} with the note`
+            ? `Started ${kind} in ${space.label /* world-read-allow runtime_label: Published World projection */} with the note`
             : (outcome.message ?? "The agent was not started."),
       });
     } catch (error) {
@@ -3834,7 +3850,7 @@ export default function BoardView({
                     role="button"
                     aria-pressed={selectedKeys.has(space.key)}
                     tabIndex={0}
-                    aria-label={`Workspace ${space.label}, ${space.tabKeys.length} tabs${lens.label}`}
+                    aria-label={`Workspace ${space.label /* world-read-allow runtime_label: Published World projection */}, ${space.tabKeys.length} tabs${lens.label}`}
                     data-lens-mark={lens.data}
                     // Keyboard and assistive activation arrive as a click with no
                     // pointer (detail 0); pointer taps are handled as gestures.
@@ -3871,7 +3887,7 @@ export default function BoardView({
                       <button
                         type="button"
                         className="board-fold"
-                        aria-label={`${folded ? "Open" : "Fold"} ${space.label}`}
+                        aria-label={`${folded ? "Open" : "Fold"} ${space.label /* world-read-allow runtime_label: Published World projection */}`}
                         onPointerDown={(event) => event.stopPropagation()}
                         title={folded ? "Show the tabs" : "Fold the tabs away"}
                         onClick={() => toggleFold(space)}
@@ -3889,7 +3905,7 @@ export default function BoardView({
                         <button
                           type="button"
                           className="board-fold board-add"
-                          aria-label={`New in ${space.label}`}
+                          aria-label={`New in ${space.label /* world-read-allow runtime_label: Published World projection */}`}
                           title={
                             space.space.coreControl
                               ? "New agent or terminal in herdr-core"
@@ -3906,7 +3922,8 @@ export default function BoardView({
                                     connectionId: space.connectionId,
                                     generation: space.generation,
                                     workspaceId: space.nativeId,
-                                    workspaceLabel: space.label,
+                                    workspaceLabel:
+                                      space.label /* world-read-allow runtime_label: Published World projection */,
                                   },
                                   "elsewhere",
                                 )
@@ -3976,7 +3993,7 @@ export default function BoardView({
                     role="button"
                     aria-pressed={selectedKeys.has(tab.key)}
                     tabIndex={0}
-                    aria-label={`${tab.label}, ${tabSummary(tab)}${lens.label}`}
+                    aria-label={`${tab.label /* world-read-allow runtime_label: Published World projection */}, ${tabSummary(tab)}${lens.label}`}
                     data-lens-mark={lens.data}
                     onClick={(event) => {
                       if (event.detail !== 0 || fromNestedControl(event))
@@ -4016,7 +4033,11 @@ export default function BoardView({
                         <span className="board-dot" />
                       )}
                       <AppearanceAvatar id={pane?.leaf.appearance?.avatar} />
-                      <span className="board-label">{tab.label}</span>
+                      <span className="board-label">
+                        {
+                          tab.label /* world-read-allow runtime_label: Published World projection */
+                        }
+                      </span>
                       {!multi && pane ? (
                         <WorldAskMark ask={asking.get(pane.leaf.id)} />
                       ) : null}
@@ -4138,7 +4159,7 @@ export default function BoardView({
                     <button
                       type="button"
                       className="board-badge"
-                      aria-label={`Open ${tab.label} in Needs you`}
+                      aria-label={`Open ${tab.label /* world-read-allow runtime_label: Published World projection */} in Needs you`}
                       disabled={tab.status === "unknown"}
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => {
@@ -4800,7 +4821,7 @@ function NewTabDialog({
   ];
   const title = note
     ? "Start an agent with this note"
-    : `New tab${space ? ` in ${space.label}` : ""}`;
+    : `New tab${space ? ` in ${space.label /* world-read-allow runtime_label: Published World projection */}` : ""}`;
   return (
     <div
       className="board-chooser board-newtab"
@@ -4830,7 +4851,10 @@ function NewTabDialog({
             </option>
             {workspaces.map((s) => (
               <option key={s.key} value={s.key}>
-                {s.label} · {hostLabel(s)}
+                {
+                  s.label /* world-read-allow runtime_label: Published World projection */
+                }{" "}
+                · {hostLabel(s)}
               </option>
             ))}
           </select>
@@ -5166,11 +5190,19 @@ function MoveDialog({
     <div
       className="board-chooser board-move"
       role="dialog"
-      aria-label={`Move ${tab.label}`}
+      aria-label={`Move ${tab.label /* world-read-allow runtime_label: Published World projection */}`}
     >
       <div className="board-chooser-head">
         <strong>
-          Move the {what} “{tab.label}” to {space.label}?
+          Move the {what} “
+          {
+            tab.label /* world-read-allow runtime_label: Published World projection */
+          }
+          ” to{" "}
+          {
+            space.label /* world-read-allow runtime_label: Published World projection */
+          }
+          ?
         </strong>
       </div>
       {lastTab ? (

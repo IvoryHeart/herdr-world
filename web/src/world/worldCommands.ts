@@ -264,7 +264,7 @@ export async function renameTabThroughWorld(
       generation: connection.generation,
       tab_id: tabId,
     },
-    tab.name ?? tab.label,
+    tab.name ?? "",
     value,
     inline,
   );

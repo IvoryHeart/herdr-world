@@ -254,7 +254,7 @@ function InspectorResources({
         catalogueReady: coreLive,
       }
     : hostTopology;
-  const tabLabel = tabs.find((tab) => tab.tab_id === conversation.tabId)?.label;
+  const tabLabel = tabs.find((tab) => tab.tab_id === conversation.tabId)?.name;
   const workspace = workspaces.find(
     (candidate) => candidate.workspace_id === conversation.workspaceId,
   );

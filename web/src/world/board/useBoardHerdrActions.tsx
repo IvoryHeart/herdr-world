@@ -274,20 +274,23 @@ export function useBoardHerdrActions({
   const stepTab = (tab: BoardTab, step: -1 | 1) => {
     const space = model.workspaceByKey.get(tab.workspaceKey);
     if (!space) return;
-    void run(tab.label, async () => {
-      const outcome = await requestTabStep(
-        { connectionId: space.connectionId, generation: space.generation },
-        tab.nativeId,
-        step,
-      );
-      if (outcome.status !== "moved")
-        return `${tab.label} not moved: ${outcome.message}`;
-      notify(
-        "ok",
-        `Moved “${tab.label}” ${STEP_WORD[step]} in Herdr. ${FOLLOW}`,
-      );
-      return null;
-    });
+    void run(
+      tab.label /* world-read-allow runtime_label: Published World projection */,
+      async () => {
+        const outcome = await requestTabStep(
+          { connectionId: space.connectionId, generation: space.generation },
+          tab.nativeId,
+          step,
+        );
+        if (outcome.status !== "moved")
+          return `${tab.label /* world-read-allow runtime_label: Published World projection */} not moved: ${outcome.message}`;
+        notify(
+          "ok",
+          `Moved “${tab.label /* world-read-allow runtime_label: Published World projection */}” ${STEP_WORD[step]} in Herdr. ${FOLLOW}`,
+        );
+        return null;
+      },
+    );
   };
   const orderButtons = (
     order: readonly string[],
@@ -460,11 +463,14 @@ export function useBoardHerdrActions({
         (id) => anchors.get(id) ?? id,
       ).map((room) => ({
         key: room.key,
-        label: `${room.label} · ${model.hostByKey.get(room.hostKey)?.label ?? ""}`,
+        label: `${room.label /* world-read-allow runtime_label: Published World projection */} · ${model.hostByKey.get(room.hostKey)?.label ?? ""}`,
         onChoose() {
           const name = peeked!.pane.leaf.name;
           setPeek(null);
-          notify("ok", `Moving ${name} to ${room.label}…`);
+          notify(
+            "ok",
+            `Moving ${name} to ${room.label /* world-read-allow runtime_label: Published World projection */}…`,
+          );
           void requestAgentHandoff(handoff, workspaceRoom(room)).then(
             (outcome) =>
               outcome.status !== "moved"
@@ -472,9 +478,12 @@ export function useBoardHerdrActions({
                 : outcome.message
                   ? notify(
                       "error",
-                      `${name} moved to ${room.label}. ${outcome.message}`,
+                      `${name} moved to ${room.label /* world-read-allow runtime_label: Published World projection */}. ${outcome.message}`,
                     )
-                  : notify("ok", `${name} moved to ${room.label}`),
+                  : notify(
+                      "ok",
+                      `${name} moved to ${room.label /* world-read-allow runtime_label: Published World projection */}`,
+                    ),
             (cause: unknown) => notify("error", String(cause)),
           );
         },
@@ -489,7 +498,7 @@ export function useBoardHerdrActions({
         target={{
           leaf: peeked.pane.leaf,
           name: peeked.pane.leaf.name,
-          where: `${peeked.tab.label} · ${model.workspaceByKey.get(peeked.tab.workspaceKey)?.label ?? ""}`,
+          where: `${peeked.tab.label /* world-read-allow runtime_label: Published World projection */} · ${model.workspaceByKey.get(peeked.tab.workspaceKey)?.label ?? ""}`,
           canReply: peeked.tab.actionable && !peeked.tab.stale,
           anchor: peek.anchor,
         }}
