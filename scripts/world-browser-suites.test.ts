@@ -274,12 +274,17 @@ test("quick browser naming excludes new suites and preserves explicitly quick su
         join(root, file),
         'import { test } from "bun:test"; test("selected", () => {});',
       );
+    // These assertions need per-file output, which Bun's agent mode suppresses.
+    const env = { ...process.env };
+    delete env.CLAUDECODE;
+    delete env.AGENT;
     for (const [args, selected] of [
       [[`--path-ignore-patterns=${pattern}`], [files[0]!, files[2]!]],
       [[], files],
     ] as const) {
       const child = Bun.spawn([process.execPath, "test", ...args], {
         cwd: root,
+        env,
         stdout: "pipe",
         stderr: "pipe",
       });

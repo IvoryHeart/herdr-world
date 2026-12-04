@@ -203,7 +203,7 @@ const ALERT_PREFIX = "alert~";
 
 /**
  * Herdr's notification decoder keeps at most this many characters of a body
- * (`MAX_TEXT_CHARS` in bridge/semantic-notification.ts); World keeps the whole
+ * (`MAX_TEXT_CHARS` in terminal/semantic-notification.ts); World keeps the whole
  * alert body within it so the routing suffix always arrives.
  */
 export const ASK_ALERT_BODY_MAX = 400;
