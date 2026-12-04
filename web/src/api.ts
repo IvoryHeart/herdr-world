@@ -27,7 +27,11 @@ import {
   WORLD_SNAPSHOT_ADMISSION_WINDOW,
 } from "../../shared/worldSnapshotChunks";
 import { decodeWorldSnapshot } from "./worldSnapshotDecode";
-import { clock } from "./clock";
+import {
+  BridgeHeartbeat,
+  HEARTBEAT_GRACE_MS,
+  HEARTBEAT_TIMEOUT_MS,
+} from "./bridgeHeartbeat";
 import { type CoreTerminalPush, parseCoreTerminalPush } from "./coreWatch";
 import { yieldWorldAdmissionTask } from "./world/worldObject";
 
@@ -117,16 +121,6 @@ export type { ConnectionClient } from "./connectionClient";
 const STARTUP_DEFAULT_CONNECTION_ID = "startup-default";
 const RPC_TIMEOUT_MS = 30000;
 const CONNECT_TIMEOUT_MS = 8000;
-const HEARTBEAT_INTERVAL_MS = 10000;
-/** A ping unanswered this long marks World busy; the socket stays. */
-const HEARTBEAT_TIMEOUT_MS = 6000;
-/**
- * A ping unanswered on a silent socket this long (two probe intervals) is
- * a dead link. A stall of the service (6–10 s while it reads a large
- * transcript) is only busy: dropping every tab's socket then reloads
- * everything on a service that is already behind (#1669).
- */
-const HEARTBEAT_GRACE_MS = 2 * HEARTBEAT_INTERVAL_MS;
 const MAX_WS_BUFFERED_BYTES = 4 * 1024 * 1024;
 
 /**
@@ -217,10 +211,6 @@ export class Bridge {
   private helloHandlers = new Set<(hello: BridgeHello) => void>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  private heartbeatInFlight = false;
-  private _busy = false;
-  private busyHandlers = new Set<(busy: boolean) => void>();
   /** When the current socket last delivered anything (Date.now). */
   private lastInboundAt = 0;
   private reconnectEnabled = true;
@@ -243,24 +233,30 @@ export class Bridge {
     private readonly connectTimeoutMs = CONNECT_TIMEOUT_MS,
     private readonly reconnectDelayMs = 1500,
     private readonly decodeSnapshot = decodeWorldSnapshot,
-    private readonly heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
-    private readonly heartbeatGraceMs = HEARTBEAT_GRACE_MS,
-  ) {}
+    heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
+    heartbeatGraceMs = HEARTBEAT_GRACE_MS,
+  ) {
+    this.heartbeat = new BridgeHeartbeat(
+      {
+        connected: () => this._status === "connected",
+        lastInboundAt: () => this.lastInboundAt,
+        now: () => Date.now(),
+        ping: (timeoutMs) => this.call("bridge.ping", {}, timeoutMs),
+        forceReconnect: (reason) => this.forceReconnect(reason),
+      },
+      heartbeatTimeoutMs,
+      heartbeatGraceMs,
+    );
+  }
 
+  private readonly heartbeat: BridgeHeartbeat;
   /** A ping is late on an open socket: World is busy, not gone. */
   get busy() {
-    return this._busy;
+    return this.heartbeat.busy;
   }
 
   onBusy(cb: (busy: boolean) => void): () => void {
-    this.busyHandlers.add(cb);
-    return () => this.busyHandlers.delete(cb);
-  }
-
-  private setBusy(busy: boolean) {
-    if (this._busy === busy) return;
-    this._busy = busy;
-    this.busyHandlers.forEach((h) => h(busy));
+    return this.heartbeat.onBusy(cb);
   }
 
   get status() {
@@ -437,7 +433,7 @@ export class Bridge {
 
   private setStatus(s: ConnectionStatus) {
     if (this._status === s) return;
-    if (s !== "connected") this.setBusy(false);
+    if (s !== "connected") this.heartbeat.setBusy(false);
     this._status = s;
     this.statusHandlers.forEach((h) => h(s));
   }
@@ -522,8 +518,7 @@ export class Bridge {
   }
 
   private startHeartbeat() {
-    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
-    this.heartbeatTimer = setInterval(() => {
+    this.heartbeat.start(() => {
       if (!this.ws) return;
       // A socket that stopped being open without a close event is gone.
       if (this.ws.readyState !== WebSocket.OPEN) {
@@ -531,48 +526,8 @@ export class Bridge {
           this.probeConnectionNow();
         return;
       }
-      this.runHeartbeatProbe(this.heartbeatGraceMs);
-    }, HEARTBEAT_INTERVAL_MS);
-  }
-
-  private runHeartbeatProbe(deadAfterMs: number) {
-    if (this.heartbeatInFlight) return;
-    this.heartbeatInFlight = true;
-    const sentAt = Date.now();
-    // Late but on an open socket: World is busy. The page keeps its socket,
-    // its pending reads and what it shows; the ping keeps waiting.
-    const late = clock.setTimeout(() => {
-      if (this._status === "connected" && this.lastInboundAt <= sentAt)
-        this.setBusy(true);
-    }, this.heartbeatTimeoutMs);
-    this.call("bridge.ping", {}, deadAfterMs).then(
-      () => {
-        clock.clearTimeout(late);
-        this.heartbeatInFlight = false;
-        this.setBusy(false);
-      },
-      () => {
-        clock.clearTimeout(late);
-        this.heartbeatInFlight = false;
-        // A slow link that still delivers is alive: the ping's reply waits
-        // behind what the service sent before it (snapshots and frames
-        // during an agent move). Closing it then drops the replies still on
-        // their way, so only a socket silent for the whole wait is dead.
-        if (this.lastInboundAt > sentAt) {
-          this.setBusy(false);
-          return;
-        }
-        // A rejected ping can also arrive because the socket was already
-        // torn down (rejectPending during handleDisconnect). Only a live
-        // connection may be force-reconnected; otherwise the extra
-        // handleDisconnect would advance the client generation a second
-        // time without a status transition, silently desyncing every
-        // generation-scoped client captured at the first transition.
-        if (this._status === "connected") {
-          this.forceReconnect("bridge heartbeat timed out");
-        }
-      },
-    );
+      this.heartbeat.probe();
+    });
   }
 
   /**
@@ -589,16 +544,11 @@ export class Bridge {
       this.forceReconnect("bridge socket is no longer open");
       return;
     }
-    // After a freeze a silent socket is likelier dead than World busy, so
-    // the resume probe keeps the short deadline.
-    this.runHeartbeatProbe(this.heartbeatTimeoutMs);
+    this.heartbeat.probe(true);
   }
 
   private stopHeartbeat() {
-    if (!this.heartbeatTimer) return;
-    clearInterval(this.heartbeatTimer);
-    this.heartbeatTimer = null;
-    this.heartbeatInFlight = false;
+    this.heartbeat.stop();
   }
 
   private clearConnectTimer() {

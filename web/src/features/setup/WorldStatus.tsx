@@ -2,19 +2,19 @@ import { ConnectionSwitcher } from "../../components/ConnectionSwitcher";
 import { openIntegrations } from "../../integrations";
 import type { WorldRuntimeState } from "../../world/runtimeStore";
 import type { WorldObject } from "../../world/worldObject";
+import { useServiceBusy } from "../../serviceBusy";
 
 export function WorldTopbarStatus({
   runtime,
-  busy = false,
   world,
   selectedHostLabel,
 }: {
   runtime: WorldRuntimeState;
-  /** A ping is late on the open socket: shown as busy, never as a reload. */
-  busy?: boolean;
   world: WorldObject;
   selectedHostLabel: string;
 }) {
+  // A ping is late on the open socket: shown as busy, never as a reload.
+  const busy = useServiceBusy();
   const ready = world.hosts.filter(
     (host) =>
       host.hostState === "active" || host.hostState === "ready-inactive",

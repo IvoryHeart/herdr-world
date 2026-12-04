@@ -795,7 +795,6 @@ function partitionState(): State {
   return {
     ...alpha,
     status: "connected",
-    serviceBusy: false,
     catalogueReady: true,
     connectionPaused: false,
     bridgeStatus: null,
