@@ -60,6 +60,11 @@ export type IslandDress = {
   rooms: boolean;
   /** The civic place open in place: its building is drawn open instead. */
   open?: string | null;
+  /**
+   * Plots cut down to their floors while a place is open, because they
+   * stand between the camera and it (islesCutaway.ts).
+   */
+  cut?: readonly string[];
 };
 
 /** Pushes rim vertices out or in by the wobble, keeping the centre. */
@@ -123,6 +128,7 @@ function house(
   plot: IslandPlot,
   look: IslesPlotLook | undefined,
   greyAll: boolean,
+  walls = true,
 ) {
   const grey = greyAll || Boolean(look?.grey);
   const w = HOUSE_WIDTH;
@@ -148,35 +154,53 @@ function house(
       plot.z,
       grey,
     ),
-    part(box(w, h, t), wall, plot.x, y, plot.z - w / 2 + t / 2, grey),
-    part(box(w, h, t), wall, plot.x, y, plot.z + w / 2 - t / 2, grey),
-    part(box(t, h, w - 2 * t), wall, plot.x - w / 2 + t / 2, y, plot.z, grey),
-    part(box(t, h, w - 2 * t), wall, plot.x + w / 2 - t / 2, y, plot.z, grey),
-    // The door, in the street (+z) wall, framed, with a step.
-    part(
-      box(0.62, 1.0, 0.03),
-      ISLES_PALETTE.trim,
-      plot.x,
-      ISLES_FLOOR + 0.5,
-      plot.z + w / 2 + 0.005,
-      grey,
-    ),
-    part(
-      box(0.5, 0.9, 0.04),
-      ISLES_PALETTE.door,
-      plot.x,
-      ISLES_FLOOR + 0.45,
-      plot.z + w / 2 + 0.01,
-      grey,
-    ),
-    part(
-      box(0.7, 0.06, 0.25),
-      ISLES_PALETTE.deck,
-      plot.x,
-      ISLES_FLOOR - 0.03,
-      plot.z + w / 2 + 0.13,
-      grey,
-    ),
+    ...(walls
+      ? [
+          part(box(w, h, t), wall, plot.x, y, plot.z - w / 2 + t / 2, grey),
+          part(box(w, h, t), wall, plot.x, y, plot.z + w / 2 - t / 2, grey),
+          part(
+            box(t, h, w - 2 * t),
+            wall,
+            plot.x - w / 2 + t / 2,
+            y,
+            plot.z,
+            grey,
+          ),
+          part(
+            box(t, h, w - 2 * t),
+            wall,
+            plot.x + w / 2 - t / 2,
+            y,
+            plot.z,
+            grey,
+          ),
+          // The door, in the street (+z) wall, framed, with a step.
+          part(
+            box(0.62, 1.0, 0.03),
+            ISLES_PALETTE.trim,
+            plot.x,
+            ISLES_FLOOR + 0.5,
+            plot.z + w / 2 + 0.005,
+            grey,
+          ),
+          part(
+            box(0.5, 0.9, 0.04),
+            ISLES_PALETTE.door,
+            plot.x,
+            ISLES_FLOOR + 0.45,
+            plot.z + w / 2 + 0.01,
+            grey,
+          ),
+          part(
+            box(0.7, 0.06, 0.25),
+            ISLES_PALETTE.deck,
+            plot.x,
+            ISLES_FLOOR - 0.03,
+            plot.z + w / 2 + 0.13,
+            grey,
+          ),
+        ]
+      : []),
     ...Array.from({ length: desks }, (_, i) =>
       desk(plot, i, desks, grey),
     ).flat(),
@@ -258,7 +282,7 @@ function plotParts(plot: IslandPlot, dress: IslandDress, out: IslesDressing) {
   if (plot.kind === "civic") {
     // The plaza is the Town centre's ground: no pad under it.
     if (plot.key !== "town-centre") out.lit.push(pad(plot, grey));
-    if (plot.key === dress.open) return;
+    if (plot.key === dress.open || dress.cut?.includes(plot.key)) return;
     const building = civicBuilding(plot.key);
     const art = islesCivicArt(plot, building.y, building);
     out.lit.push(...art.lit);
@@ -266,6 +290,12 @@ function plotParts(plot: IslandPlot, dress: IslandDress, out: IslesDressing) {
     return;
   }
   out.lit.push(pad(plot, grey));
+  if (dress.cut?.includes(plot.key)) {
+    // Cut away: the room's floor, rug and desks stay, its walls go.
+    if (plot.kind === "house")
+      out.lit.push(...house(plot, look, dress.grey, false));
+    return;
+  }
   if (plot.kind === "tower") out.lit.push(...tower(plot, look, dress.grey));
   else {
     out.lit.push(...house(plot, look, dress.grey));
@@ -406,6 +436,7 @@ export function roofGeometry(
   const parts: BufferGeometry[] = [];
   for (const plot of island.plots) {
     if (plot.kind === "civic" || !dress.rooms) continue;
+    if (dress.cut?.includes(plot.key)) continue;
     const look = dress.looks.get(plot.key);
     const grey = dress.grey || Boolean(look?.grey);
     const colour = look?.colour ?? ISLES_PALETTE.roof;
@@ -454,6 +485,7 @@ export function islandSignature(island: IslandLayout, dress: IslandDress) {
     dress.grey,
     dress.rooms,
     dress.open ?? null,
+    dress.cut ?? [],
     island.plots.map((plot) => {
       const look = dress.looks.get(plot.key);
       return look ? [look.colour, look.grey, look.windows.length] : null;

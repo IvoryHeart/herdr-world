@@ -3,6 +3,7 @@ import { MeshStandardMaterial, PointLight } from "three";
 import {
   type IslesInPlaceDrawing,
   IslesInPlaceMeshes,
+  islesFacingWalls,
 } from "./islesInPlaceMeshes";
 
 /*
@@ -61,5 +62,43 @@ test("the room light is always in the scene, lit only while a place is open", ()
   const day = light.intensity;
   meshes.frame(1, 0, 1);
   expect(light.intensity).toBeGreaterThan(day);
+  meshes.dispose();
+});
+
+/*
+ * Turning round an open place (the cutaway, design D7): a wall of its own
+ * that faces the camera comes down, so no turn puts it over the floor; the
+ * walls stand again when the place closes.
+ */
+
+const shellOf = (meshes: IslesInPlaceMeshes) =>
+  meshes.group.children.find(
+    (child) => child.name === "isles-in-place-shell",
+  ) as unknown as {
+    geometry: { getAttribute(name: string): { count: number } };
+  };
+
+test("a wall of the open place that faces the camera comes down; closed, every wall stands", () => {
+  expect(islesFacingWalls(0)).toEqual([]);
+  expect(islesFacingWalls(Math.PI)).toEqual(["back"]);
+  expect(islesFacingWalls(Math.PI / 2)).toEqual(["right"]);
+  expect(islesFacingWalls(-Math.PI / 2)).toEqual(["left"]);
+  expect(islesFacingWalls((3 * Math.PI) / 4)).toEqual(["back", "right"]);
+  // A place turned to face +x sees the camera at +x square on.
+  expect(islesFacingWalls(Math.PI / 2, Math.PI / 2)).toEqual([]);
+
+  const meshes = new IslesInPlaceMeshes(new MeshStandardMaterial());
+  meshes.set(drawing);
+  const vertices = () =>
+    shellOf(meshes).geometry.getAttribute("position").count;
+  meshes.frame(1, 0, 0, 0);
+  const whole = vertices();
+  meshes.frame(1, 0, 0, Math.PI);
+  expect(vertices()).toBe((whole * 3) / 4);
+  meshes.frame(1, 0, 0, (3 * Math.PI) / 4);
+  expect(vertices()).toBe(whole / 2);
+  // Closed (open 0), every wall stands from any side.
+  meshes.frame(0, 0, 0, Math.PI);
+  expect(vertices()).toBe(whole);
   meshes.dispose();
 });

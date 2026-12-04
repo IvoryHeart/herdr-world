@@ -1,7 +1,8 @@
 /**
  * A place opened in place, drawn (world-view design D7; the shared rules are
  * spatial/inPlace.ts, the controller islesPlaceController.ts). Its building stands
- * in place of its massing: the floor, back and side walls stay, the front
+ * in place of its massing: the floor, back and side walls stay (but a wall
+ * facing the camera comes down while open), the front
  * wall and roof fade with `open` to show the first level inside, and the
  * second level grows upward from the roof with `rise` and folds back. A
  * warm light comes on inside, stronger at night.
@@ -71,12 +72,45 @@ const piece = (p: IslesPiece) =>
   );
 
 /** The floor, back and side walls of a box `w` × `h` × `d`. */
-function shell(w: number, h: number, d: number, color: number | string) {
+/** A wall of the shell: the back (-z), left (-x) or right (+x). */
+type Side = "back" | "left" | "right";
+
+/**
+ * The shell's walls that face a camera at `azimuth` (0: looking from +z),
+ * for a place turned `turn`: they come down while the place is open, so
+ * turning the camera never puts the place's own wall over its floor.
+ *
+ * @internal exported for islesInPlaceMeshes.test.ts.
+ */
+export function islesFacingWalls(azimuth: number, turn = 0): Side[] {
+  const a = azimuth - turn;
+  const x = Math.sin(a);
+  const z = Math.cos(a);
+  const sides: Side[] = [];
+  if (z < -0.3) sides.push("back");
+  if (x < -0.3) sides.push("left");
+  if (x > 0.3) sides.push("right");
+  return sides;
+}
+
+function shell(
+  w: number,
+  h: number,
+  d: number,
+  color: number | string,
+  down: readonly Side[] = [],
+) {
   return [
     piece({ x: 0, y: -WALL, z: 0, w, h: WALL, d, color }),
-    piece({ x: 0, y: 0, z: -d / 2 + WALL / 2, w, h, d: WALL, color }),
-    piece({ x: -w / 2 + WALL / 2, y: 0, z: 0, w: WALL, h, d, color }),
-    piece({ x: w / 2 - WALL / 2, y: 0, z: 0, w: WALL, h, d, color }),
+    ...(down.includes("back")
+      ? []
+      : [piece({ x: 0, y: 0, z: -d / 2 + WALL / 2, w, h, d: WALL, color })]),
+    ...(down.includes("left")
+      ? []
+      : [piece({ x: -w / 2 + WALL / 2, y: 0, z: 0, w: WALL, h, d, color })]),
+    ...(down.includes("right")
+      ? []
+      : [piece({ x: w / 2 - WALL / 2, y: 0, z: 0, w: WALL, h, d, color })]),
   ];
 }
 
@@ -98,6 +132,8 @@ export class IslesInPlaceMeshes {
   private readonly light = new PointLight(WARM, 0, 7, 1.6);
   private drawing: IslesInPlaceDrawing | null = null;
   private built = "";
+  /** The walls down because they face the camera (islesFacingWalls). */
+  private down: Side[] = [];
 
   constructor(material: Material) {
     this.group.name = "isles-in-place";
@@ -118,6 +154,11 @@ export class IslesInPlaceMeshes {
     this.group.add(this.shell, this.front, this.inside, this.upper, this.light);
   }
 
+  /** The open place's drawing, or null. */
+  get open() {
+    return this.drawing;
+  }
+
   /** The plot whose massing the open place replaces, or null. */
   get key() {
     return this.drawing?.key ?? null;
@@ -135,6 +176,7 @@ export class IslesInPlaceMeshes {
           drawing.turn ?? 0,
           drawing.bare ?? false,
           drawing.facts,
+          this.down,
         ])
       : "";
     if (key === this.built) return;
@@ -157,7 +199,8 @@ export class IslesInPlaceMeshes {
         mesh.geometry = built;
       }
     };
-    if (!bare) geometry(shell(size.w, size.h, size.d, walls), this.shell);
+    if (!bare)
+      geometry(shell(size.w, size.h, size.d, walls, this.down), this.shell);
     if (!bare)
       geometry(
         [
@@ -186,7 +229,9 @@ export class IslesInPlaceMeshes {
     if (drawing.rise > 0) {
       geometry(
         [
-          ...(bare ? [] : shell(size.w, drawing.rise, size.d, walls)),
+          ...(bare
+            ? []
+            : shell(size.w, drawing.rise, size.d, walls, this.down)),
           ...drawing.upper.map(piece),
         ],
         this.upper,
@@ -198,9 +243,17 @@ export class IslesInPlaceMeshes {
 
   /**
    * The motion now: `open` fades the front and lights the inside, `rise`
-   * grows the second level; `night` (0–1) strengthens the light.
+   * grows the second level; `night` (0–1) strengthens the light. The walls
+   * facing a camera at `azimuth` come down while it is open.
    */
-  frame(open: number, rise: number, night: number) {
+  frame(open: number, rise: number, night: number, azimuth = 0) {
+    const down = this.drawing
+      ? islesFacingWalls(azimuth, this.drawing.turn).filter(() => open > 0)
+      : [];
+    if (down.join() !== this.down.join()) {
+      this.down = down;
+      this.set(this.drawing);
+    }
     const drawing = this.drawing;
     const shown = drawing !== null && open > 0;
     // The building stands whole while the place shows; its inside, once open.

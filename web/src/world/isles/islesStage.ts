@@ -43,6 +43,7 @@ import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslandDress } from "./islesGeometry";
 import { type IslesBusDrawing, IslesBusMeshes } from "./islesBusMeshes";
 import { applyIslesLight } from "./islesLighting";
+import { IslesCutaway } from "./islesCutaway";
 import { IslesDelivery, type IslesDeliveryDrawing } from "./islesDelivery";
 import { hasRooms, IslesIslands } from "./islesIslands";
 import {
@@ -215,6 +216,7 @@ class IslesStage {
   );
   private readonly bus = new IslesBusMeshes(this.islandMaterial);
   private readonly place = new IslesInPlaceMeshes(this.islandMaterial);
+  private readonly cutaway = new IslesCutaway();
   private placeMotion = { open: 0, rise: 0 };
   /** Where the camera was when a place opened, to settle back to. */
   private beforePlace: IslesCameraPose | null = null;
@@ -415,6 +417,7 @@ class IslesStage {
         grey: scene.greyIslands.has(island.key),
         rooms: roomsShown(island),
         open: island.home ? this.place.key : null,
+        cut: island.home ? this.cutaway.keys : undefined,
       };
       this.islandMeshes.set(island, dress, islandShown(island));
     }
@@ -452,16 +455,16 @@ class IslesStage {
   }
 
   /**
-   * What depends on the camera: roofs lift when it is close, bridges long
-   * on screen show their lanes, and near figures become close-ups. Judged
-   * once per pose.
+   * What depends on the camera, judged once per pose: roofs lift close up,
+   * long bridges show lanes, near figures turn close-ups, plots cut away.
    */
   private judge() {
     const pose = this.pose;
     if (!pose || pose === this.judgedPose) return;
     this.judgedPose = pose;
-    const roofs = pose.distance >= ROOF_LIFT;
-    this.islandMeshes.showRoofs(roofs);
+    const to = this.flight?.to ?? pose;
+    if (this.cutaway.judge(this.layout, this.place.open, to)) this.refresh();
+    this.islandMeshes.showRoofs(pose.distance >= ROOF_LIFT);
     const height = this.canvas.clientHeight || 1;
     const width = this.canvas.clientWidth || 1;
     this.bridges.judge(this.camera, width, height);
@@ -613,11 +616,15 @@ class IslesStage {
     const was = this.place.key;
     this.place.set(drawing);
     this.delivery.showTrucks(this.place.key !== "warehouse");
-    if (this.place.key !== was && this.shownArgs) {
-      this.shownScene = null;
-      this.show(...this.shownArgs);
-    }
+    if (this.place.key !== was) this.refresh();
     this.request("state");
+  }
+
+  /** Builds the islands again from the scene shown (an open place or cutaway changed). */
+  private refresh() {
+    if (!this.shownArgs) return;
+    this.shownScene = null;
+    this.show(...this.shownArgs);
   }
 
   /** The open place's motion: the front's fade and the dimming, the growth. */
@@ -786,7 +793,7 @@ class IslesStage {
     );
     this.light(sky);
     const { open, rise } = this.placeMotion;
-    this.place.frame(open, rise, 1 - sky.sun);
+    this.place.frame(open, rise, 1 - sky.sun, this.pose?.azimuth ?? 0);
     this.sea.time = this.ambientTime;
     const flight = this.flight;
     if (flight) {
