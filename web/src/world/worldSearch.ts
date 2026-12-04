@@ -5,8 +5,7 @@
  * called, where it is or what it is doing, as Pane Search matches.
  */
 
-import { HARNESS_CHOICES } from "../../../shared/agentProfile";
-import { HARNESS_LABELS } from "../../../shared/harnessLabels";
+import { harnessName } from "../../../shared/harnessLabels";
 import { agentStateWord } from "./agentMarks";
 import { officeDeskKey } from "./officeRoom";
 import type {
@@ -29,9 +28,8 @@ export function worldTextMatches(text: string, words: readonly string[]) {
 
 /**
  * Words for what an agent or terminal runs and how it is (#1329): its runtime
- * ("herdr-core", or the TUI's "herdr tui"), its harness's id, its name as the
- * profile editor gives it ("Claude", "Codex") and its full product name
- * ("Claude Code", HARNESS_LABELS) and its state's one word ("Needs you",
+ * ("herdr-core", or the TUI's "herdr tui"), its harness's id, its one display
+ * name ("Claude Code", shared/harnessLabels.ts) and its state's one word ("Needs you",
  * "Working", "Offline"), so a search for any of them finds it.
  */
 function worldLeafTraitWords(leaf: WorldLeafObject) {
@@ -39,8 +37,7 @@ function worldLeafTraitWords(leaf: WorldLeafObject) {
   return [
     leaf.runtime === "herdr-core" ? "herdr-core core" : "herdr tui",
     harness,
-    harness ? HARNESS_CHOICES[harness]?.label : undefined,
-    harness ? HARNESS_LABELS[harness] : undefined,
+    harness ? harnessName(harness) : undefined,
     leaf.kind === "agent"
       ? agentStateWord(leaf.status, { offline: leaf.stale })
       : undefined,

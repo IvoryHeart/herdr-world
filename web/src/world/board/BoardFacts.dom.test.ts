@@ -192,7 +192,7 @@ if (process.env.BOARD_FACTS_DOM !== "1") {
     expect(lines).toHaveLength(3);
     expect(lines[0]).toMatch(/^today .+ · 7 days /);
     expect(lines[1]).toBe(
-      "Claude 5 h 76% left · week 78% left · seen just now",
+      "Claude Code 5 h 76% left · week 78% left · seen just now",
     );
     expect(lines[2]).toBe(
       "Codex 5 h not reported · week 92% left · seen just now",

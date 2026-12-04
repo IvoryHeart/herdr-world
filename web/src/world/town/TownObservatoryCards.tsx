@@ -1,12 +1,11 @@
 import { type CSSProperties, type ReactNode, useContext } from "react";
-import { harnessColour } from "../../../../shared/harnessLabels";
+import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import {
   usageCostText,
   usageCount,
   usageDuration,
   usageFlagText,
-  usageHarnessName,
   usageMetricText,
   usageRoleLabel,
   usageRunList,
@@ -44,7 +43,7 @@ export function townRunTitle(row: UsageRunRow) {
   const { run } = row;
   const work =
     run.item.key === "none" ? usageRoleLabel(run.role) : run.item.label;
-  return `${work} · ${usageHarnessName(run.harness)}${run.live ? " · running" : ""}`;
+  return `${work} · ${harnessName(run.harness)}${run.live ? " · running" : ""}`;
 }
 
 /** Opens a run's card from a list; the run card takes the focus. */
@@ -175,7 +174,7 @@ export function RunCard({
       <Fact name="Agent">{names.agent(row.identity) ?? "Earlier agent"}</Fact>
       <Fact name="Harness">
         <i className="town-week-dot" style={harnessStyle(run.harness)} />
-        {usageHarnessName(run.harness)}
+        {harnessName(run.harness)}
       </Fact>
       <Fact name="Project">{project}</Fact>
       <Fact name="Room">{names.room(row.identity) ?? "No room"}</Fact>
@@ -219,7 +218,7 @@ export function AtWorkCard({
     <ul className="town-week-card town-week-card-list">
       {agents.map((agent) => {
         const row = runOf(agent);
-        const line = `${agent.displayLabel} · ${usageHarnessName(agent.harness ?? "")}${
+        const line = `${agent.displayLabel} · ${harnessName(agent.harness ?? "")}${
           row
             ? ` · ${townWorkLabel(row.run.item)} · ${usageCount(row.total_tokens.value)} tokens`
             : " · no run read yet"
@@ -357,7 +356,7 @@ export function NotUsedCard({ hall }: { hall: TownLimitsHall<unknown> }) {
             >
               <i className="town-week-dot" style={harnessStyle(h.harness)} />
               {h.name}
-              {h.agents.length ? ` · ${h.agents.length} at work` : ""}
+              {h.atWork ? ` · ${h.atWork} at work` : ""}
               {h.week ? ` · ${h.week.runs} runs` : ""}
             </button>
           </li>
@@ -366,7 +365,7 @@ export function NotUsedCard({ hall }: { hall: TownLimitsHall<unknown> }) {
       <h4>Not used this week</h4>
       <p>
         {hall.unused.length
-          ? hall.unused.map((h) => usageHarnessName(h)).join(", ")
+          ? hall.unused.map((h) => harnessName(h)).join(", ")
           : "Every harness was used."}
       </p>
     </div>

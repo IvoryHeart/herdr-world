@@ -14,7 +14,7 @@ import type {
 import { USAGE_RUN_GROUPINGS } from "./usageAnalytics";
 import type { UsageRunRow } from "./usageDerived";
 import type { UsageSource } from "./usage";
-import { HARNESS_LABELS } from "./harnessLabels";
+import { WORLD_HARNESSES } from "./harnessLabels";
 
 /**
  * The groups of runs a run read publishes (change town-observatory-inside):
@@ -152,9 +152,9 @@ function usageShares(
  */
 function usageUnused(used: Iterable<string>): string[] {
   const seen = new Set(used);
-  return Object.keys(HARNESS_LABELS)
-    .filter((harness) => !seen.has(harness))
-    .sort(usageHarnessOrder);
+  return WORLD_HARNESSES.filter((harness) => !seen.has(harness)).sort(
+    usageHarnessOrder,
+  );
 }
 
 /**

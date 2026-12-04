@@ -1,3 +1,5 @@
+import { harnessName } from "./harnessLabels";
+
 /**
  * An agent that stopped because its harness hit a subscription or usage
  * limit ("out of fuel"), read from the harness's own session records. The
@@ -9,11 +11,6 @@ export type AgentUsageStop = {
   at: number;
   /** When the limit resets, in milliseconds, or null when the record has none. */
   resets_at: number | null;
-};
-
-const HARNESS_NAMES: Record<AgentUsageStop["harness"], string> = {
-  codex: "Codex",
-  claude: "Claude",
 };
 
 /** True while the stop holds: its reset, when it names one, is still ahead. */
@@ -46,7 +43,7 @@ export function usageStopResetTime(resetsAt: number, now: number): string {
  * when the harness recorded none.
  */
 export function usageStopText(stop: AgentUsageStop, now: number): string {
-  const harness = HARNESS_NAMES[stop.harness];
+  const harness = harnessName(stop.harness);
   return stop.resets_at === null
     ? `Usage limit reached (${harness})`
     : `Usage limit reached · resets ${usageStopResetTime(stop.resets_at, now)} (${harness})`;

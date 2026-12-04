@@ -45,7 +45,7 @@ test("an out-of-fuel seat mark shows the can, the clock and the reset time", () 
   );
   expect(timeless).not.toContain("data-top");
   expect(timeless).not.toContain("town-fuel-mark-time");
-  expect(timeless).toContain('data-fuel="Usage limit reached (Claude)"');
+  expect(timeless).toContain('data-fuel="Usage limit reached (Claude Code)"');
 });
 
 test("the seat mark stands above the room's plate and below an open card", () => {

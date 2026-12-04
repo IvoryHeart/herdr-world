@@ -271,7 +271,7 @@ async function startScene() {
   await start(() =>
     [
       ...document.querySelectorAll<HTMLButtonElement>(".agent-launcher-kind"),
-    ].find((button) => button.textContent?.trim() === "Claude"),
+    ].find((button) => button.textContent?.trim() === "Claude Code"),
   );
   await until(() => windowOf("t10"), "the started agent's window opens");
   check(
@@ -519,7 +519,7 @@ async function run() {
       ...document.querySelectorAll<HTMLButtonElement>(".agent-launcher-kind"),
     ].map((b) => b.textContent?.trim());
     check(
-      quick.includes("Claude") && quick.includes("Codex"),
+      quick.includes("Claude Code") && quick.includes("Codex"),
       `quick start offers the host's harnesses: ${JSON.stringify(quick)}`,
     );
     // Nothing starts until the person chooses; captures show this state.

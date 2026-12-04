@@ -99,3 +99,28 @@ export function withStatuses<Snapshot extends { panes: Row[] }>(
     })),
   };
 }
+
+/**
+ * Agents at work by harness (#1691): World's one count, read by the
+ * Observatory's lights and boards and by `herdr-world usage`. An agent is at
+ * work when World publishes its status `working`; a run the usage read calls
+ * live (it answered in the last ten minutes) does not count by itself, so an
+ * agent between turns is not at work. The service counts each host's agents
+ * by their harness (the `agent_label` fact, shared/worldFacts.ts) as its
+ * `coverage.at_work`; this adds hosts up, and a stale host's agents are
+ * `unknown`, so none of them is at work.
+ */
+export type WorldAtWork = Readonly<Record<string, number>>;
+
+/** Hosts' published at-work counts added up; a stale host adds none. */
+export function publishedAtWork(
+  hosts: Iterable<{ atWork: WorldAtWork | undefined; stale: boolean }>,
+): Record<string, number> {
+  const total: Record<string, number> = {};
+  for (const host of hosts) {
+    if (host.stale) continue;
+    for (const [harness, count] of Object.entries(host.atWork ?? {}))
+      if (count > 0) total[harness] = (total[harness] ?? 0) + count;
+  }
+  return total;
+}

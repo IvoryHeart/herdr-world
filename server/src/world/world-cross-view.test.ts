@@ -20,7 +20,8 @@ import { composeWorldPublication } from "../service/world-commands";
 import { BoardStore } from "./board-store";
 import { savedBoardRows } from "../service/world-appearance";
 import { parseObservationBase } from "./observation-v1";
-import { WorldSnapshotService } from "./snapshot";
+import { WorldSnapshotService, type WorldSnapshotResult } from "./snapshot";
+import type { WorldUsageSnapshot } from "../../../shared/usage";
 import { AgentActivityCache } from "./agent-activity-cache";
 import {
   readingPublishedConversations,
@@ -47,9 +48,11 @@ import { WorldApartments } from "./apartments";
 import { bindResumedAgent } from "./agent-resume";
 import type { ApartmentResident } from "../../../shared/apartments";
 import {
+  apartmentBlockName,
   apartmentCounts,
   type WorldApartmentCounts,
 } from "../../../shared/apartmentBlocks";
+import { harnessColour, harnessName } from "../../../shared/harnessLabels";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -94,6 +97,13 @@ import {
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
 import { readWorldObject } from "../../../web/src/world/worldObject";
+import {
+  publishedHost,
+  publishedPaneStatus,
+  publishedRoomName,
+  publishedTabName,
+  worldPaneName,
+} from "../../../web/src/world/publishedRows";
 import { publishedStatus } from "../../../shared/agentStatus";
 import { needsYouItems } from "../../../web/src/world/needsYou";
 import { townAskers } from "../../../web/src/world/town/townAskers";
@@ -1654,7 +1664,18 @@ async function namesInEveryView(
             tab.name,
             tab.panes.map((pane) => pane.name),
           ];
-  const views = { published, town, board, spaces, desk, cli };
+  // Chat and the Inspector: the pane map's tab and pane names, read from
+  // the replica's published rows (web/src/world/publishedRows.ts).
+  const inspector: Names = {};
+  for (const host of state.connections)
+    for (const tab of host.snapshot?.tabs ?? [])
+      inspector[`${host.connectionId}/${tab.tab_id}`] = [
+        publishedTabName(host.snapshot?.tabs, tab.tab_id)!,
+        (host.snapshot?.panes ?? [])
+          .filter((pane) => pane.tab_id === tab.tab_id)
+          .map((pane) => worldPaneName(host.snapshot?.panes, pane)!),
+      ];
+  const views = { published, town, board, spaces, desk, inspector, cli };
   return {
     views: Object.fromEntries(
       Object.entries(views).map(([view, names]) => [view, sortedNames(names)]),
@@ -1809,6 +1830,20 @@ test("published facts: room names, terminal titles and host state agree in every
         ]),
       );
 
+    // Chat's session tools, History, the session preview and the
+    // Inspector: each pane's room, by its connection (publishedRows.ts).
+    const connections = replica.get().connections;
+    const chat = Object.fromEntries(
+      connections.flatMap((host) =>
+        (host.snapshot?.workspaces ?? []).map((room) => [
+          `${host.connectionId}/${room.workspace_id}`,
+          publishedRoomName(
+            publishedHost(connections, host.connectionId),
+            room.workspace_id,
+          ),
+        ]),
+      ),
+    );
     const town = Object.fromEntries(
       projectWorldOffice(worldObject, 0).rooms.map((room) => [
         `${room.workspaceRef.connectionId}/${room.workspaceRef.nativeId}`,
@@ -1863,6 +1898,7 @@ test("published facts: room names, terminal titles and host state agree in every
       published,
       cli,
       town,
+      chat,
       spaces: {
         hosts: hostStates(spaces.map((host) => host.source)),
         rooms: Object.fromEntries(
@@ -1906,6 +1942,7 @@ test("published facts: room names, terminal titles and host state agree in every
     expect(Object.keys(published.titles).length).toBeGreaterThan(3);
     expect(seen.cli).toEqual(published);
     expect<unknown>(seen.town).toEqual(published.rooms);
+    expect<unknown>(seen.chat).toEqual(published.rooms);
     expect<unknown>(seen.spaces).toEqual(published);
     expect<unknown>(seen.desk).toEqual({
       hosts: published.hosts,
@@ -2682,6 +2719,9 @@ test("agent order: one World command reorders Spaces' agents; every browser and 
   await Promise.all([first.refresh(), second.refresh()]);
   expect(spaces(first)).toEqual(reversed);
   expect(spaces(second)).toEqual(reversed);
+  expect((await world.reply()).ui_settings).toMatchObject({
+    ui: { agentOrder: reversed.map((id) => `tui/${id}`) },
+  });
   expect(await listed()).toEqual(reversed);
 
   // An order based on the one shown before is refused; nothing changes.
@@ -2817,7 +2857,18 @@ async function statusesInEveryView(
           for (const pane of tab.panes)
             if (pane.agent)
               cli[`${runtime.connection_id}/${pane.pane_id}`] = pane.status;
-  return { published, town, board, spaces, desk, cli };
+  // Chat's Now bar and the Inspector's pane map read each pane's status
+  // from its connection's published rows (publishedRows.ts).
+  const connections = replica.get().connections;
+  const chat: Record<string, string> = {};
+  for (const host of connections)
+    for (const pane of host.snapshot?.panes ?? [])
+      if (pane.agent)
+        chat[`${host.connectionId}/${pane.pane_id}`] = publishedPaneStatus(
+          publishedHost(connections, host.connectionId),
+          pane,
+        );
+  return { published, town, board, spaces, desk, chat, cli };
 }
 
 // Fact 5. status (world-one-object task 7.1): the service maps each
@@ -2991,6 +3042,9 @@ test("pull requests: World publishes each room's pull request and changed files 
     box: { badges: {}, changed: [] as string[] },
   };
   expect(published()).toEqual([want, want]);
+  expect((await world.reply()).pull_requests).toEqual(
+    replicas[0]!.get().pullRequests,
+  );
 
   // Another read of the same rooms looks nothing up again.
   world.status("tui", "busy");
@@ -5097,9 +5151,8 @@ test("one usage read: the observatory's limit boards, This week and the CLI's us
     townWeekRows,
     townWeekSeries,
   } = await import("../../../web/src/world/town/townObservatoryInsideModel");
-  const { usageHarnessName, usageRunList } = await import(
-    "../../../shared/usageDerived"
-  );
+  const { usageRunList } = await import("../../../shared/usageDerived");
+  const usageHarnessName = harnessName;
   // The service's derived read, as the browser replica and the CLI get it.
   const now = Date.UTC(2026, 10, 18, 12);
   const data = usageFixture(now, "many", { group_by: "run", window: "7d" });
@@ -5120,7 +5173,7 @@ test("one usage read: the observatory's limit boards, This week and the CLI's us
   const printed = out.join("\n");
   const lines = printed.split("\n");
   // Each limit board's windows carry the CLI's pace for that harness.
-  const hall = townLimitsHall(data, new Map(), now);
+  const hall = townLimitsHall(data, new Map(), new Map(), now);
   const boards = [
     ...hall.full,
     ...(hall.other ?? []).filter((h) => h.kind === "limits"),
@@ -5148,6 +5201,16 @@ test("one usage read: the observatory's limit boards, This week and the CLI's us
   expect(printed).toContain(
     `Not used this window: ${hall.unused.map(usageHarnessName).join(", ") || "none"}`,
   );
+  // Every human line names a harness by its one display name, the name the
+  // observatory shows, never by its raw id (#1690): run details, day splits,
+  // runs at once, peaks and work splits alike.
+  for (const h of data.runs!.week.harnesses) {
+    if (usageHarnessName(h.harness) === h.harness) continue;
+    const id = h.harness.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    expect(printed).not.toMatch(
+      new RegExp(`(^|[\\s(,])${id}(?=[\\s:,)])`, "m"),
+    );
+  }
   // This week's split: each harness's tokens and share are the CLI's.
   const week = data.runs!.week;
   const { series } = townWeekSeries(week, "tokens");
@@ -5204,6 +5267,228 @@ test("one usage read: the observatory's limit boards, This week and the CLI's us
   );
 });
 
+// One harness look (#1690): a harness has one display name and one colour,
+// shared/harnessLabels.ts, and every view shows them: Apartments' block
+// plate and its resident card, the Observatory closed (its sign) and open
+// (its limit boards and This week), the Town and Board harness lens, and
+// the CLI's usage. No view keeps a table of its own, and a harness keeps its
+// colour whether or not This week groups the rest into Other.
+test("one harness look: Apartments, the Observatory closed and open, the lens and the CLI name and colour each harness the same", async () => {
+  const { usageFixture } = await import(
+    "../../../web/src/world/usage/usageFixture"
+  );
+  const { townObservatoryFrom } = await import(
+    "../../../web/src/world/town/townObservatoryModel"
+  );
+  const { townLimitsHall, townWeekSeries, TOWN_WEEK_TOP } = await import(
+    "../../../web/src/world/town/townObservatoryInsideModel"
+  );
+  const { TOWN_HARNESS_SWATCHES } = await import(
+    "../../../web/src/world/town/townLensHarness"
+  );
+  const { harnessLabel } = await import("../../../web/src/world/agentProfiles");
+  const now = Date.UTC(2026, 10, 18, 12);
+  const data = usageFixture(now, "many", { group_by: "run", window: "7d" });
+  const out: string[] = [];
+  await runWorldCommand(
+    "usage",
+    ["--window", "7d", "--group-by", "run"],
+    {
+      version: "0.0.0-test",
+      runtime: { env: {} },
+      log: (line: string) => out.push(line),
+      error: (line: string) => out.push(line),
+    } as unknown as CliContext,
+    async () => ({ ok: true, result: data }),
+    true,
+  );
+  const printed = out.join("\n");
+  const working = new Map([
+    ["claude", 1],
+    ["codex", 1],
+    ["pi", 1],
+  ]);
+  const sign = townObservatoryFrom(data, working, now);
+  if (sign.status !== "ready") throw new Error("expected a reading");
+  const hall = townLimitsHall(
+    data,
+    working,
+    new Map([...working].map(([h]) => [h, [h]])),
+    now,
+  );
+  const boards = [...hall.full, ...(hall.other ?? [])];
+  const week = townWeekSeries(data.runs!.week, "tokens").series;
+  for (const harness of ["claude", "codex", "pi"]) {
+    const name = harnessName(harness);
+    const colour = harnessColour(harness);
+    const views = {
+      plate: apartmentBlockName(harness),
+      card: harnessLabel(harness),
+      sign: sign.dials.find((d) => d.harness === harness),
+      board: boards.find((b) => b.harness === harness),
+      lens: TOWN_HARNESS_SWATCHES.find((s) => s.label === name),
+    };
+    expect(views.plate).toBe(name);
+    expect(views.card).toBe(name);
+    expect(views.sign).toMatchObject({ name, colour });
+    expect(views.board).toMatchObject({ name, colour });
+    expect(views.lens?.color).toBe(colour);
+    expect(printed).toContain(`Harness ${name} this window: `);
+  }
+  expect(harnessName("claude")).toBe("Claude Code");
+  // This week's Other groups the smaller harnesses; each one it shows by
+  // itself keeps its own colour.
+  expect(week.length).toBeGreaterThan(0);
+  for (const s of week.filter((s) => s.key !== "other")) {
+    expect(s.name).toBe(harnessName(s.key));
+    expect(s.colour).toBe(harnessColour(s.key));
+  }
+  expect(week.filter((s) => s.key !== "other").length).toBeLessThanOrEqual(
+    TOWN_WEEK_TOP,
+  );
+});
+
+// The Observatory's at-work count (#1691): World counts each harness's
+// agents at work once, from the status it publishes (shared/agentStatus.ts
+// `publishedAtWork`). The closed Observatory's lights, its open limit boards
+// and `herdr-world usage` all say that number; Town stands the agents it
+// shows, and a stale host's agents are at work nowhere.
+test("at work: the Observatory's lights, its open boards and the CLI's usage say World's one count per harness", async () => {
+  const { townObservatoryAtWork, townObservatoryFrom } = await import(
+    "../../../web/src/world/town/townObservatoryModel"
+  );
+  const { townLimitsHall } = await import(
+    "../../../web/src/world/town/townObservatoryInsideModel"
+  );
+  const { WorldUsageAnalyticsService } = await import("../usage/analytics");
+  const { UsageActivity } = await import("../usage/activity");
+  const { usageAtWork } = await import("../usage/service");
+  const world = service({
+    ...twoMachines,
+    // Two Claude Code desks on the laptop, one on its herdr-core, and a
+    // Codex agent on the SSH machine.
+    rooms: { tui: ["Web", "Docs"], core: ["Lab"], box: ["Api"] },
+    codexThreads: { box: { kind: "unknown", reason: "no thread read" } },
+    statuses: { tui: "working", core: "working", box: "working" },
+  });
+  const replica = browser(world.reply);
+  const now = 1_000;
+  const views = async () => {
+    await replica.refresh();
+    const reply = (await world.reply()) as WorldSnapshotResult;
+    // The usage read, over the same published topology.
+    const analytics = new WorldUsageAnalyticsService({
+      usage: async () =>
+        ({
+          version: 1,
+          incarnation: "usage-cross-view",
+          observed_at: now,
+          window: { kind: "today", from: 0, until: now },
+          retention_days: 7,
+          truncated: false,
+          entities: [],
+          sources: [],
+          limits: [],
+          at_work: usageAtWork(reply),
+        }) as unknown as WorldUsageSnapshot,
+      topology: async () => reply,
+      sources: async () => ({
+        observedAt: now,
+        refreshing: false,
+        sources: [],
+        links: [],
+        actions: [],
+        items: [],
+      }),
+      activity: new UsageActivity(),
+      project: async () => null,
+      current: () => true,
+    });
+    const data = await analytics.get({});
+    const out: string[] = [];
+    await runWorldCommand(
+      "usage",
+      [],
+      {
+        version: "0.0.0-test",
+        runtime: { env: {} },
+        log: (line: string) => out.push(line),
+        error: (line: string) => out.push(line),
+      } as unknown as CliContext,
+      async () => ({ ok: true, result: data }),
+      true,
+    );
+    const cli = out
+      .join("\n")
+      .split("\n")
+      .find((line) => line.startsWith("At work now: "));
+
+    const worldObject = readWorldObject(replica.get().connections);
+    const published = townObservatoryAtWork(worldObject.coverage.atWork);
+    // Closed: one lit window per agent at work, by harness.
+    const sign = townObservatoryFrom(data, published, now);
+    if (sign.status !== "ready") throw new Error("expected a reading");
+    const lights = Object.fromEntries(
+      sign.atWork.map((light) => [light.harness, light.count]),
+    );
+    // Open: each board's "N at work", and the agents Town stands at it.
+    const office = projectWorldOffice(worldObject, 0);
+    const standing = new Map<string, string[]>();
+    for (const agent of [
+      ...office.rooms.flatMap((room) => room.roomAgents),
+      ...office.receptions.flatMap((reception) => reception.waitingAgents),
+      ...office.barAgents,
+    ])
+      if (agent.semanticStatus === "working" && agent.harness)
+        standing.set(agent.harness, [
+          ...(standing.get(agent.harness) ?? []),
+          agent.nodeId,
+        ]);
+    const hall = townLimitsHall(data, published, standing, now);
+    const boards = [...hall.full, ...(hall.other ?? [])];
+    const open = Object.fromEntries(
+      boards.filter((b) => b.atWork > 0).map((b) => [b.harness, b.atWork]),
+    );
+    const figures = Object.fromEntries(
+      boards
+        .filter((b) => b.agents.length > 0)
+        .map((b) => [b.harness, b.agents.length]),
+    );
+    return { lights, open, figures, cli, usage: data.at_work };
+  };
+
+  const agree = (
+    seen: Awaited<ReturnType<typeof views>>,
+    want: Record<string, number>,
+    line: string,
+  ) => {
+    expect(seen.lights).toEqual(want);
+    expect(seen.open).toEqual(want);
+    expect(seen.figures).toEqual(want);
+    expect(seen.usage).toEqual(want);
+    expect(seen.cli).toBe(line);
+  };
+  agree(
+    await views(),
+    { claude: 3, codex: 1 },
+    "At work now: Claude Code 3, Codex 1",
+  );
+
+  // The laptop's herdr-core stops answering: its agent is unknown, so at
+  // work nowhere.
+  world.offline("core");
+  agree(
+    await views(),
+    { claude: 2, codex: 1 },
+    "At work now: Claude Code 2, Codex 1",
+  );
+
+  // Codex finishes its turn: it lights nothing and stands at no board,
+  // whatever the usage read last saw it answer.
+  world.status("box", "idle");
+  agree(await views(), { claude: 2 }, "At work now: Claude Code 2");
+});
+
 test("one usage read: a login that must sign in again reads needs a sign-in in Town, the observatory, Board and the CLI from the service's flag alone", async () => {
   const { usageFixture } = await import(
     "../../../web/src/world/usage/usageFixture"
@@ -5217,7 +5502,6 @@ test("one usage read: a login that must sign in again reads needs a sign-in in T
     "../../../web/src/world/town/townObservatoryInsideModel"
   );
   const { usageLimitReason } = await import("../../../shared/usageLimitText");
-  const { usageHarnessName } = await import("../../../shared/usageDerived");
   const now = Date.UTC(2026, 10, 18, 12);
   const cli = async (data: unknown) => {
     const out: string[] = [];
@@ -5245,7 +5529,12 @@ test("one usage read: a login that must sign in again reads needs a sign-in in T
     const notes = townFuelNotes(data.limits, gauges);
     const observatory = townObservatoryFrom(data, new Map(), now);
     if (observatory.status !== "ready") throw new Error("expected a reading");
-    const hall = townLimitsHall(data, new Map([["claude", [1]]]), now);
+    const hall = townLimitsHall(
+      data,
+      new Map([["claude", 1]]),
+      new Map([["claude", [1]]]),
+      now,
+    );
     // Board's facts dock reads these same gauges and notes
     // (boardFuelText, boardFuelNoteText; worded in townLimits.test.ts).
     return {
@@ -5267,7 +5556,7 @@ test("one usage read: a login that must sign in again reads needs a sign-in in T
             lines.some(
               (line) =>
                 line.startsWith(
-                  `Limits ${usageHarnessName(l.harness)} on ${l.connection_id}: `,
+                  `Limits ${harnessName(l.harness)} on ${l.connection_id}: `,
                 ) && line.includes(`Needs a sign-in: ${l.reason}`),
             ),
           )
@@ -5291,10 +5580,10 @@ test("one usage read: a login that must sign in again reads needs a sign-in in T
   });
   const notes = townFuelNotes(data.limits, townFuelGauges(data.limits, now));
   expect(townFuelNoteText(notes.find((n) => n.harness === "claude")!)).toBe(
-    `Claude limits: ${said}`,
+    `${harnessName("claude")} limits: ${said}`,
   );
   expect(await cli(data)).toContain(
-    `Limits Claude on ${flagged[0]!.connection_id}: ${said}`,
+    `Limits ${harnessName("claude")} on ${flagged[0]!.connection_id}: ${said}`,
   );
   // Older numbers turned stale by the sign-in say it beside their levels.
   const stale = {

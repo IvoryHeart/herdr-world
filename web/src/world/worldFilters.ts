@@ -1,3 +1,4 @@
+import { publishedAtWork } from "../../../shared/agentStatus";
 import {
   emptyStatusCounts,
   type WorldLeafObject,
@@ -107,6 +108,10 @@ export function worldObjectForHosts(
     ) as (keyof typeof coverage.status)[])
       coverage.status[key] += host.coverage.status[key];
   }
+  // The shown hosts' agents at work, as the service counted them.
+  const atWork = publishedAtWork(
+    hosts.map((host) => ({ atWork: host.coverage.atWork, stale: false })),
+  );
   const filtered: WorldObject = {
     version: 1,
     hosts,
@@ -114,7 +119,7 @@ export function worldObjectForHosts(
     leaves,
     nodes,
     nodeById: new HostFilteredNodeIndex(world.nodeById, ids, nodes),
-    coverage,
+    coverage: { ...coverage, atWork },
   };
   filteredWorlds.set(world, { key, world: filtered });
   return filtered;

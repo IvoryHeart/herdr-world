@@ -91,8 +91,10 @@ Example response (synthetic, selected fields; all metric keys are shown):
 Each actual `rows` entry includes the same metric keys as `total`. The response
 also contains `projects` (`id`, connection ID/generation, checkout-name `label`),
 `sources` (existing numeric source health) and `limits` (existing numeric
-subscription windows, refusal/reset and freshness). These arrays use the exact
-types in the shared contract; native session IDs, filesystem paths, transcript
+subscription windows, refusal/reset and freshness), plus `at_work`: agents at
+work now by harness, World's published count of agents with status `working` on
+the hosts the read covers (a stale host's agents count none). These fields use
+the exact types in the shared contract; native session IDs, filesystem paths, transcript
 content, account identifiers, credentials and raw source errors are absent.
 
 Example existing numeric call and response excerpt:

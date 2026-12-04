@@ -10,7 +10,7 @@ import {
   Info,
   Wrench,
 } from "lucide-react";
-import { useStoreSelector } from "../store";
+import { useWorldRoomName } from "../world/runtimeHooks";
 import type { Pane } from "../types";
 import { UI_LOCALE } from "../uiLocale";
 import { copyTextWithFeedback } from "../copyText";
@@ -104,8 +104,12 @@ export function AgentSessionPreviewDialog({
   error: string;
   onClose: () => void;
 }) {
-  const workspaces = useStoreSelector((state) => state.workspaces);
   const connectionClient = useConnectionClient();
+  // The room's name as World publishes it, as Town shows it.
+  const roomName = useWorldRoomName(
+    connectionClient.connectionId,
+    pane?.workspace_id ?? "",
+  );
   const dialogRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"timeline" | "atif" | "raw">("timeline");
   const turns = useMemo(
@@ -133,9 +137,7 @@ export function AgentSessionPreviewDialog({
 
   if (!pane) return null;
 
-  const workspaceLabel =
-    workspaces.find((workspace) => workspace.workspace_id === pane.workspace_id)
-      ?.label ?? pane.workspace_id;
+  const workspaceLabel = roomName ?? "Workspace";
   const usage = summary?.stats.token_usage;
   const text = summary?.text ?? "";
   const atifText = summary?.trajectory

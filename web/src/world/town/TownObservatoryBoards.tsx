@@ -1,9 +1,6 @@
+import { harnessName } from "../../../../shared/harnessLabels";
 import { useContext, type CSSProperties, type ReactNode } from "react";
-import {
-  usageHarnessName,
-  usageReachLine,
-  usageTime,
-} from "../../../../shared/usageDerived";
+import { usageReachLine, usageTime } from "../../../../shared/usageDerived";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import { TownInPlaceContext } from "./TownInPlaceLayer";
 import { TownInPlaceScroll } from "./TownInPlaceScroll";
@@ -148,11 +145,7 @@ export function LimitBoard({
           ) : null}
         </button>
       </TownInPlaceScroll>
-      <AtWorkButton
-        id={`atwork:${h.harness}`}
-        count={h.agents.length}
-        name={h.name}
-      />
+      <AtWorkButton id={`atwork:${h.harness}`} count={h.atWork} name={h.name} />
     </>
   );
 }
@@ -189,7 +182,7 @@ export function OtherBoard({
   unused: readonly string[];
 }) {
   const show = useShowCard();
-  const count = rows.reduce((t, h) => t + h.agents.length, 0);
+  const count = rows.reduce((t, h) => t + h.atWork, 0);
   // Every row is on the board; the rows past its height scroll.
   return (
     <>
@@ -207,15 +200,13 @@ export function OtherBoard({
               type="button"
               className="town-other-row"
               style={harnessStyle(h.colour)}
-              aria-label={`${boardSpoken(h)}. ${h.agents.length} at work`}
+              aria-label={`${boardSpoken(h)}. ${h.atWork} at work`}
               onClick={() => show(`other:${h.harness}`)}
             >
               <span className="town-other-name">
                 <i className="town-week-dot" />
                 {h.name}
-                <small>
-                  {h.agents.length ? `${h.agents.length} at work` : ""}
-                </small>
+                <small>{h.atWork ? `${h.atWork} at work` : ""}</small>
               </span>
               {h.kind === "limits" ? (
                 <span className="town-other-limits">
@@ -458,8 +449,8 @@ export function WeekBoard({
         </ul>
         {notRead.length ? (
           <p className="town-week-unread">
-            Tokens not read for{" "}
-            {notRead.map((h) => usageHarnessName(h)).join(", ")}: switch to{" "}
+            Tokens not read for {notRead.map((h) => harnessName(h)).join(", ")}:
+            switch to{" "}
             <button type="button" onClick={() => setMeasure("time")}>
               Time at work
             </button>{" "}

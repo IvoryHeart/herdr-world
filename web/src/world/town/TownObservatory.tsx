@@ -1,5 +1,6 @@
 import { clock } from "../../clock";
-import { memo, useMemo, useState } from "react";
+import { memo, useContext, useMemo, useState, type CSSProperties } from "react";
+import { harnessColour } from "../../../../shared/harnessLabels";
 import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
 import { useUsageAnalytics } from "../usage/usageStore";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
@@ -12,14 +13,19 @@ import {
   townObservatoryLit,
   townObservatoryLot,
   townObservatorySpoken,
-  townObservatoryWorking,
+  townObservatoryAtWork,
   type TownObservatory as Observatory,
   type TownObservatoryCell,
 } from "./townObservatoryModel";
 import { townCivicSigns } from "./townCivicSigns";
 import { townInPlaceFixtureOn } from "./TownInPlaceFixture";
 import { useTownObservatoryInside } from "./TownObservatoryInside";
+import { TownWorldObjectContext } from "./townWorldObject";
 import "./townObservatory.css";
+
+/** A harness's one colour (shared/harnessLabels.ts), for its light and badge. */
+const harnessStyle = (colour: string) =>
+  ({ "--harness": colour }) as CSSProperties;
 
 /**
  * The observatory's DOM layer (#1029): its sign with each harness's 5 h and
@@ -37,17 +43,20 @@ export const TownObservatory = memo(function TownObservatory({
   rooms: ReadonlyMap<string, OfficeRoom>;
 }) {
   const state = useUsageAnalytics("run", "7d");
-  const working = useMemo(
-    () => townObservatoryWorking(agents.values()),
-    [agents],
+  // Who is at work: World's one count (shared/agentStatus.ts), never Town's.
+  const published = useContext(TownWorldObjectContext)?.coverage.atWork;
+  const atWorkByHarness = useMemo(
+    () => townObservatoryAtWork(published),
+    [published],
   );
-  const observatory = townObservatory(state, working, clock.now());
+  const observatory = townObservatory(state, atWorkByHarness, clock.now());
   const [enabled] = useState(() => !townInPlaceFixtureOn());
   const open = useTownObservatoryInside({
     layout,
     agents,
     rooms,
     state,
+    atWork: atWorkByHarness,
     enabled,
   });
   const lot = townObservatoryLot(layout);
@@ -85,6 +94,7 @@ export const TownObservatory = memo(function TownObservatory({
               className="town-observatory-light"
               data-harness={harness}
               style={{
+                ...harnessStyle(harnessColour(harness)),
                 left: lot.x * T + at.x,
                 top: lot.y * T + at.y,
                 width: TOWN_OBSERVATORY_WINDOW.w,
@@ -135,7 +145,9 @@ function SignBody({ observatory }: { observatory: Observatory }) {
           <span className="town-observatory-name">
             {dial.name}
             {dial.atWork ? (
-              <b data-harness={dial.harness}>{dial.atWork}</b>
+              <b data-harness={dial.harness} style={harnessStyle(dial.colour)}>
+                {dial.atWork}
+              </b>
             ) : null}
           </span>
           {dial.cells.map((cell) => (

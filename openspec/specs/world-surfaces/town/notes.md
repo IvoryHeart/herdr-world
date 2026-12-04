@@ -13,7 +13,7 @@
 
 **Code:**
 
-- `web/src/world/town/`, including `web/src/world/town/townLens.ts` and `web/src/world/town/townReceptionFilter.ts`.
+- `web/src/world/town/`, including `web/src/world/town/townLens.ts` and `web/src/world/town/townReceptionFilter.ts`. Harness names and colours (#1690): `shared/harnessLabels.ts` holds each harness's one display name and colour (`harnessName`, `harnessColour`); Apartments' plates and resident cards, the Observatory's sign, lights and hall, the Harness lens (`web/src/world/town/townLensHarness.ts`, whose Other agent and Plain shell groups are presentation only), the Library, usage text and `herdr-world usage` read it; `server/src/world/world-cross-view.test.ts` checks they agree.
 - `web/src/world/useDeskPins.ts`
 - Names: `web/src/world/officeAgent.ts` (agents) and `web/src/world/officeRoom.ts` (desks, pane devices) show World's published `name` (`shared/worldNames.ts`); `web/src/world/worldSearch.ts` finds tables by it
 - `web/src/world/town/townLens.test.ts`
@@ -586,7 +586,7 @@
     **Pull requests** colours desks with a linked pull request as failing,
     ready, waiting, draft or merged, from the same links as the desk badge;
     a room shows its most urgent. **Quests** shows each agent's quest
-    progress; **Harness** shows Claude, Codex, Pi, other agents and plain
+    progress; **Harness** shows Claude Code, Codex, Pi, other agents and plain
     shells, and a room or desk with several harnesses is striped by each
     one's share. Desks and agents with nothing to show stay plain. Screen readers
     hear each place's reading in its name. A lens changes only how Town is

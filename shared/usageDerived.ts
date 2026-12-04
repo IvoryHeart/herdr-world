@@ -23,7 +23,7 @@ import type {
   WorldUsageAnalytics,
   WorldUsageAnalyticsRead,
 } from "./usageAnalytics";
-import { HARNESS_LABELS } from "./harnessLabels";
+import { harnessName } from "./harnessLabels";
 import { usageRunsAtOnce } from "./usageAtOnce";
 import { usageReadsTokens } from "./usageHarnesses";
 import {
@@ -68,16 +68,6 @@ const ROLE_LABEL: Record<UsageRunRole, string> = {
 /** A run whose first prompt names no crew role has "No crew role". */
 export const usageRoleLabel = (role: UsageRunRole | null) =>
   role ? (ROLE_LABEL[role] ?? role) : "No crew role";
-
-const HARNESS_NAMES: Record<string, string> = {
-  claude: "Claude",
-  codex: "Codex",
-};
-/** "Claude", "Codex", "Pi", "Antigravity": a harness by name. */
-export const usageHarnessName = (harness: string) =>
-  HARNESS_NAMES[harness] ??
-  HARNESS_LABELS[harness] ??
-  harness.charAt(0).toUpperCase() + harness.slice(1);
 
 /** "950", "12k", "1.2M"; null is "unknown", never 0. */
 export function usageCount(value: number | null | undefined) {
@@ -703,14 +693,6 @@ export function usageByItem(
     );
 }
 
-/** Runs on now per harness. */
-export function usageLiveByHarness(runs: readonly UsageRunRow[]) {
-  const live = new Map<string, number>();
-  for (const { run } of runs)
-    if (run.live) live.set(run.harness, (live.get(run.harness) ?? 0) + 1);
-  return live;
-}
-
 // ── How far back the logs were read ─────────────────────────────────────
 
 /**
@@ -759,7 +741,7 @@ export function usageReachText(
   reach: UsageReach,
   time: (at: number) => string,
 ) {
-  const name = usageHarnessName(reach.harness);
+  const name = harnessName(reach.harness);
   const logs = (n: number) => `${n} ${n === 1 ? "log" : "logs"}`;
   const unlisted = reach.listed ? "" : "; more were not even listed";
   const unsaid = reach.unreported
@@ -796,16 +778,14 @@ export function usageReachLine(
     return {
       complete: true,
       text: `Every log this week read (${reach
-        .map(
-          (r) => `${usageHarnessName(r.harness)} ${wholeNumber.format(r.read)}`,
-        )
+        .map((r) => `${harnessName(r.harness)} ${wholeNumber.format(r.read)}`)
         .join(" · ")})`,
     };
   return {
     complete: false,
     text: gaps
       .map((r) => {
-        const name = usageHarnessName(r.harness);
+        const name = harnessName(r.harness);
         if (r.skipped)
           return r.since === null
             ? `${name}: ${wholeNumber.format(r.skipped)} logs not read`
