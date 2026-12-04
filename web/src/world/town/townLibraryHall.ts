@@ -316,7 +316,6 @@ export function hallLit(
 
 /** A reader's mode for one entry, if it reads it. */
 export function hallModeOf(
-  catalog: MemoryCatalog,
   reader: HallAnyReader,
   entry: MemoryEntry,
 ): MemoryLoadMode | null {
@@ -526,7 +525,6 @@ export function libraryShape(box: TownBox): TownInPlaceShape {
     wall: null,
     keep: null,
     rise: 0,
-    inside: true,
     artPixel: 1 / D,
     door: { x: (box.x0 + box.x1) / 2, y: box.y1 },
   };

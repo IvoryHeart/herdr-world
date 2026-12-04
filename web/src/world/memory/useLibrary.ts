@@ -39,7 +39,7 @@ import {
 
 /**
  * The Library's state on one host (#1027; town-library-inside), shown in
- * place by Town's library (TownLibraryInPlace.tsx): the chosen host and
+ * place by Town's library hall (TownLibraryHall.tsx): the chosen host and
  * reader, the open book or made thing, and live search. It reads and writes
  * only through the chosen host's connection and generation; contents live
  * in this state and leave with it.

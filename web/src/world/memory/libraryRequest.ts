@@ -9,7 +9,7 @@ import type { MemoryLibraryRequest } from "./memoryEvents";
  * settings, Settings and the "Made" summaries) asks through
  * `openMemoryLibrary`; the Library's host (MemoryLibraryHost.tsx) switches
  * to Town and leaves the request here, and Town's library
- * (TownLibraryInPlace.tsx) takes it once it is on screen and opens in place
+ * (TownLibraryHall.tsx) takes it once it is on screen and opens in place
  * at its host and reader. Per-browser presentation: never stored.
  */
 

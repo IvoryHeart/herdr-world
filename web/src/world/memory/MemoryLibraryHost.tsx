@@ -82,7 +82,7 @@ function artefactRoute(
  * Mounted once by FeatureHosts, whichever view is open: publishes the
  * hosts the Library may read and, on WORLD_MEMORY_EVENT, switches to Town,
  * where the Library opens in place at the asked host and reader
- * (TownLibraryInPlace.tsx takes the request).
+ * (TownLibraryHall.tsx takes the request).
  */
 export function MemoryLibraryHost({
   world,

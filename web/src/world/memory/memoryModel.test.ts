@@ -19,7 +19,7 @@ import {
   sharingText,
   shortPath,
 } from "./memoryModel";
-import { libraryRoom, librarySeats } from "../town/townLibraryInside";
+import { hallReaders, hallTables } from "../town/townLibraryHall";
 
 let catalog: MemoryCatalog;
 beforeAll(async () => {
@@ -32,7 +32,7 @@ afterAll(() => setMemoryFixtureForTests(undefined));
 const source = (id: string) => catalog.sources.find((s) => s.id === id)!;
 
 test("readers: each agent that reads memory sits at its project's table", () => {
-  const seats = librarySeats(catalog, {});
+  const seats = hallReaders(catalog, {}, {}, {});
   expect(seats.map((seat) => seat.agent.id)).toEqual([
     "w1:p1",
     "p2",
@@ -40,15 +40,14 @@ test("readers: each agent that reads memory sits at its project's table", () => 
     "p5",
   ]);
   expect(
-    libraryRoom(catalog, {}, {}, false).map((one) => [
-      one.id,
-      one.seated.map((seat) => seat.agent.id),
+    hallTables(seats, "all").map((one) => [
+      one.projectId,
+      one.readers.map((seat) => seat.agent.id),
     ]),
   ).toEqual([
-    ["yours", []],
-    ["project:w1", ["w1:p1", "p2"]],
-    ["project:w2", ["p3"]],
-    ["project:w3", ["p5"]],
+    ["w1", ["w1:p1", "p2"]],
+    ["w2", ["p3"]],
+    ["w3", ["p5"]],
   ]);
   // Each reading list is the service's, not counted by the view.
   for (const seat of seats)
@@ -66,7 +65,7 @@ test("shells read nothing and never sit", () => {
     ],
   };
   expect(
-    librarySeats(withShell, { t9: 9 }).map((seat) => seat.agent.id),
+    hallReaders(withShell, {}, {}, { t9: 9 }).map((seat) => seat.agent.id),
   ).not.toContain("t9");
 });
 
@@ -281,13 +280,13 @@ test("unsupported-only projects and unsupported agents have no seat or bookcase"
     ],
   };
   const activity = { plain: 9, p4: 9 };
-  const seats = librarySeats(unsupported, activity);
+  const seats = hallReaders(unsupported, {}, {}, activity);
   expect(seats.some((seat) => ["p4", "plain"].includes(seat.agent.id))).toBe(
     false,
   );
-  expect(
-    libraryRoom(unsupported, activity, {}, false).map((one) => one.id),
-  ).not.toContain("project:no-memory");
+  expect(hallTables(seats, "all").map((one) => one.projectId)).not.toContain(
+    "no-memory",
+  );
 });
 
 test("OpenCode fixture describes project and user instructions loaded at start", () => {

@@ -6,7 +6,7 @@ import {
   useTownInPlaceController,
   type TownInPlaceController,
 } from "./TownInPlaceLayer";
-import { TownLibraryInside } from "./TownLibraryInPlace";
+import { TownLibraryHall } from "./TownLibraryHall";
 import { layoutTown, TOWN_SHAPES, type TownLayout } from "./townLayout";
 import { townPlaceBoxes } from "./townPlaces";
 import type { TownRendererHandle } from "./townRendererHandle";
@@ -15,8 +15,7 @@ import "./townInPlace.css";
 /**
  * Town's Library opened in place, without Town's renderer: the in-place
  * controller, the Library's place, its stage in world pixels shifted so the
- * Library stands near the page's top left, and its path, bar and phone
- * sheet. The camera does not move (no renderer); everything else is the
+ * Library stands near the page's top left, and its hall over it. The camera does not move (no renderer); everything else is the
  * product's. For the Library's browser and DOM tests only.
  */
 
@@ -64,7 +63,7 @@ export function LibraryInPlaceFixture({
     >
       <div style={shift}>
         <TownInPlaceContext.Provider value={controller}>
-          <TownLibraryInside layout={layout} />
+          <TownLibraryHall layout={layout} />
         </TownInPlaceContext.Provider>
         <TownInPlaceStage controller={controller} layout={layout} />
       </div>
