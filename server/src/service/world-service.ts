@@ -320,7 +320,12 @@ async function compose(
     clients,
     send: safeSend,
     connections: () => connectionManager,
+    core: () => core.manager,
+    // A review mark or stop can change who World publishes as finished.
+    changed: () => late.world?.deskChanged(),
   });
+  // What the service's reads saw, on both runtimes (shared/worldFinished.ts).
+  const finishes = desk.finishes;
   const {
     observe: observeHost,
     retire: retireTerminalMarks,
@@ -443,6 +448,7 @@ async function compose(
       apartments().fresh((id, generation, panes, at, agents) => {
         if (connectionManager.has(id))
           observeHost(id, generation, panes, at, agents);
+        finishes.observe(id, generation, panes, at, agents);
         worldUsage?.activity.observeFresh(id, generation, panes, at, agents);
       })(...args),
     (...args) => {
@@ -474,6 +480,11 @@ async function compose(
     agents: agentRecords,
     pullRequests: watch.now.pullRequests,
     asks: () => worldCli.openAsks(),
+    finishes: {
+      records: () => desk.service.registry.list().records,
+      seen: finishes.finish,
+      waiting: finishes.waitingSince,
+    },
     settings,
     broadcast,
     now: () => clock.now(),

@@ -83,6 +83,27 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   replica's set), `web/src/world/worldAskTargets.ts` (`useAsksForWorld`,
   `useNeedsYouLeafIds` for Board's Next); fixtures state a published set with
   `web/src/world/testing/needsYouFixture.ts`
+- `shared/worldFinished.ts` (one finished, unreviewed set: done agents and idle
+  agents whose turn ended, from Desk's records and the service's own reads in
+  `server/src/world/world-finishes.ts`, minus reviewed stops; `world-commands.ts`
+  publishes it as `finished` and republishes on a Desk review mark through
+  `deskChanged`). `WorldFinishes` is owned by `server/src/features/desk/service.ts`
+  and also gives a blocked herdr-core agent its waiting start
+  (`waitingSinceOf` into `shared/needsYou.ts`) and holds review marks of
+  finishes Desk has no stop for: such an entry carries `review`, and
+  `world.desk.review` with its `seen:` stop goes to `reviewFinish`
+  (`server/src/features/desk/rpc.ts`), which first requires the owning
+  manager's ready lease at the identity's generation (TUI or core); browser side
+  `web/src/world/worldFinished.ts` (parse), `web/src/world/useWorldFinished.ts`
+  (the replica's set), `web/src/world/finishedReview.ts` (Mark reviewed by a
+  published stop, called first by `markReviewed`; a shown report's stop
+  that is not the published one marks nothing), `web/src/world/shownReport.ts`
+  (`currentReviewStop`: the published stop is the agent's current stop) and
+  `web/src/world/town/townWaiting.ts` (Town's and Board's reception order and
+  finished agents over the office projection); `ls --json` marks
+  `finished: true` and lists `reception` (`worldReception`, the same queue);
+  fixtures state it with `publishedFinished` in
+  `web/src/world/testing/needsYouFixture.ts`
 - `shared/worldPins.ts` (one pin per tab and room, as card keys: World's own in
   Board `layout.desk_pins` for Herdr TUI tabs and every room, a core tab's from its
   shared `herdr.pinned` label; parsed and bounded), `server/src/service/world-pins.ts`
