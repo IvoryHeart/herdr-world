@@ -26,6 +26,7 @@ for (const fixture of [
   "OverlayScrollbarLayer",
   "ShellStyles",
   "StatusBadges",
+  "ServiceBusy",
   "InspectorPaneMap",
   "../world/town/TownBoard",
   "../world/town/TownBoardFits",

@@ -13,12 +13,19 @@ from service import services, service_guard
 def negative_control(binary, fixture):
     with fixture, fixture.world(binary) as world:
         connection = world.ready('herdr')
-        workspace = room(world, connection, 'herdr')
+        # This frozen release predates world.create/world.launch. Keep its
+        # original protocol here; candidate journeys exercise World's routes.
+        workspace = world.rpc('workspace.create', dict(label='Release walk TUI room', cwd=str(world.home)),
+                              connection)['workspace']['workspace_id']
+        start = len(fixture.telemetry.items)
+        result = world.rpc('launcher.start', dict(workspace_id=workspace, kind='claude',
+                           label='Walk historical Claude', text=''), connection)
         try:
-            launch(world, fixture, connection, 'herdr', 'claude', workspace, quick=True)
+            fixture.telemetry.wait(lambda item: item['event'] == 'invoked' and item['kind'] == 'claude',
+                                   start, timeout=15, reason='agent never started')
         except AssertionError as error:
             assert str(error) == 'agent never started', 'v0.3.5 failed before the agent-start boundary'
-            pane = world.last_launch.get('pane_id')
+            pane = result.get('pane_id')
             assert pane, 'v0.3.5 did not create a launch terminal'
             screen = run([fixture.tools / 'tui/herdr', '--session', fixture.env['HC_SESSION'],
                           'pane', 'read', pane, '--source', 'recent', '--lines', '40'], fixture.env).stdout

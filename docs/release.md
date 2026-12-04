@@ -74,6 +74,12 @@ builds each of the six native packages once. Every channel consumes those bytes:
 - Claude and Codex start on Herdr TUI and herdr-core and World lists each agent.
 - The shipped-dependency security audit passes.
 
+Fresh installation, installer upgrade and Homebrew upgrade use separate synthetic
+data folders. Each upgrade starts its published baseline before the candidate
+touches that folder, then checks the candidate's served version against the same
+baseline data. Reusing candidate data for an older baseline would exercise a
+schema downgrade instead of an upgrade.
+
 Only then does the standard immutable Actions artifact `verified-release` seal
 the tested GitHub assets, npm tarballs and product Formula/tap inputs in this tag
 run. The seal job runs only when every contract job succeeded: a cancelled or
@@ -113,6 +119,11 @@ A signed-out real Claude/Codex first screen and input prove launch without model
 credentials. Synthetic homes, named runtime sessions and private core state keep
 all activity separate from live runtimes. Harness pins and the Codex startup
 update opt-out live in `scripts/release-walk/`.
+
+The Linux x64 v0.3.5 negative control keeps that release's connection-scoped
+`workspace.create` and `launcher.start` requests so it reaches the original shell
+continuation failure. Candidate journeys use `world.create` and `world.launch`.
+RPC refusals print the method, error code when supplied, and server message.
 
 To run it independently, use a **disposable OS account or VM** with Bun,
 Node/npm, Python/venv, GitHub CLI and a working systemd/launchd user manager:
