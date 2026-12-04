@@ -45,7 +45,8 @@ without users noticing.
   checks the signature and the sending process, records it in its own store,
   shows it in Needs you and acknowledges it. Answers go back to the waiting
   command or are typed, with attachments. When the line is down, the entry waits
-  in memory for up to an hour. Nothing uncertain is replayed.
+  in memory for the hold time, one hour by default and a setting. Nothing
+  uncertain is replayed.
 - **Agent URIs that follow the draft.** World names itself
   `agent://w-<id>.world.internal` and each agent
   `agent://w-<id>.world.internal/a-<id>`. The old Pod form
@@ -74,7 +75,8 @@ without users noticing.
   is its own change.
 - **Lessons for the draft.** World needs some things draft -04 does not cover:
   private authorities, transport-neutral messages, launch-scoped instance keys,
-  agent moves, pulled delivery and one owner with several authorities. They are listed separately for the draft's author.
+  agent moves, pulled delivery and one owner with several authorities. They
+  stay a list. Draft text comes after implementation.
 
 ## Capabilities
 
@@ -98,6 +100,8 @@ records in `world-agent-identity`. The design says what changes in each.
 Storage: no new table. Projects, launches and the World node ID are entities and
 facts in `world.sqlite`, the store the single-model plan approved. Nothing new is
 stored on the remote computer. Every new fact gets a catalog entry. Step 2 adds
-fields to `ledger_changes` entries (question Q15).
+fields to `ledger_changes` entries (Q15). Vault secrets never sync (Q16).
+The hold time is one new shared setting in `settings.json`, with a catalog
+entry.
 
-Open questions for the owner are in [questions.md](questions.md).
+The questions and their answers are in [questions.md](questions.md).

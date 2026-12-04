@@ -9,7 +9,8 @@ This design uses hc, herdr-core's CLI and API, for transport. It names agents an
 Worlds with `agent://` URIs from the `agent` URI draft
 ([-04](https://datatracker.ietf.org/doc/html/draft-narvaneni-agent-uri-04)).
 World is meant to implement that draft. Where World needs more than the draft
-gives, section 11 lists it as lessons for the draft.
+gives, section 11 lists it. Turning that list into draft text waits until World
+has implemented this design (Q14).
 
 It builds on:
 - the active `world-agent-cli` change: `runtime ls`, `agent ls`, `agent read`
@@ -239,8 +240,10 @@ World command, `world.agent.start`. #1507 already has the room form
    - `env`: `HERDR_WORLD_AGENT` (agent URI), `HERDR_WORLD_HOME` (World's root
      URI), `HERDR_WORLD_LAUNCH` (launch ID), `HERDR_WORLD_LINE` (the line
      terminal's reverse address, `<R's core id>/hwline-…`) and
-     `HERDR_WORLD_LINE_KEY` (the launch key, section 4). This is the only way
-     the key leaves World. It is never in labels, argv, history or a screen.
+     `HERDR_WORLD_LINE_KEY` (the launch key, section 4) and
+     `HERDR_WORLD_LINE_HOLD` (the hold time in seconds, section 4). This is
+     the only way the key leaves World. It is never in labels, argv, history or
+     a screen.
 6. **Record.** Before the run, World writes the launch to history (`ledger_changes`)
    as pending, with: who (owner, or the verified agent's URI), where (connection,
    folder, project), why (the task and an optional `--reason`), harness or
@@ -359,9 +362,19 @@ once, and the record is made once.
 **When nobody collects.** `result` and `ask` without `--wait` wait up to 5 s for
 the acknowledgement. Then they detach: the same process goes on holding the
 entry in memory, and the command returns "held on this computer until World
-collects it (up to 1 h; lost if this computer restarts)". `ask --wait` holds
+collects it (up to <hold>; lost if this computer restarts)". `ask --wait` holds
 while it waits. When the hold ends unacknowledged, the process exits and nothing
-is left behind (Q20). The agent's screen still shows what it reported.
+is left behind. The agent's screen still shows what it reported.
+
+**Hold time** (Q20: one hour for now, configurable). The setting **Hold
+unacknowledged reports for** in Settings → Connections defaults to 1 hour and
+accepts 5 minutes to 24 hours. It is a shared setting in `settings.json`
+(`line.holdSeconds`, with a catalog entry), published in `world.snapshot` and
+changed through `world.command` like other shared settings, so it reaches every
+node under sync.
+World passes it to each launch as `HERDR_WORLD_LINE_HOLD`, because the remote
+command cannot ask World anything. A change applies to agents started after it.
+A missing or out-of-range value means 1 hour.
 
 **Answers.** World uses the existing `world.ask.deliver-answer` intent and
 exactly one path per attempt:
@@ -493,7 +506,7 @@ A project is one thing on every computer.
 | Anyone | send / read / wait | As #1507: any verified agent. The owner always |
 
 **What never leaves a host:** secrets, the line secret, SSH keys, environment
-(except the five `HERDR_WORLD_*` values World sets), transcripts and screens.
+(except the six `HERDR_WORLD_*` values World sets), transcripts and screens.
 Only these travel:
 - downward: the task text, folder path, harness argv, answers and the files the
   owner attaches to an answer;
@@ -552,10 +565,10 @@ designed for the owner's own computers first.
 | --- | --- | --- |
 | World-owned records in `world.sqlite`: agents, places, projects, nodes (`entities`/`facts`), asks, results, history, Board, colours, pins, groups, profiles, chimes, apartments | Yes | They are World's own data and the owner's. `world-one-object` §6 lists them |
 | Shared settings in `settings.json` | Yes, except per-computer paths and ports | One owner, one set of choices |
-| Connection profiles (`connections.json`) | Yes, as read-only records of the node that owns them | A profile's SSH alias means something only on its own computer. Other nodes show it and act on it through the owning node or their own link |
+| Connection profiles (`connections.json`) | Yes, as read-only records of the node that owns them (Q18) | A profile's SSH alias means something only on its own computer. Other nodes show it and act on it through the owning node or their own link |
 | Runtime facts (terminals, tabs, status) | No | The runtime is their source. Each node derives them from the runtimes it reaches, directly or through an hc link |
 | Git, forge, harness files, integrations | No | Their sources own them. Each node reads them where it can |
-| Vault secrets | No by default (Q16) | Secrets stay on their computer unless the owner marks one "on all my Worlds" |
+| Vault secrets | No (Q16) | Secrets stay on the computer that holds them. Each World asks for its own. Copying a secret is not part of this design |
 | Outbox, effects, answer attempts, replay window | No | A delivery is carried out by exactly one node, the record's home. Only its outcome replicates |
 | Browser presentation | No | Not World facts |
 
@@ -581,7 +594,7 @@ the authority in its URI or ID. Records fall into four kinds:
 
 #### 9.3 The ledger as the sync log
 
-Yes, with conditions (Q15). `ledger_changes` already holds history entries in
+Yes (Q15), with these conditions. `ledger_changes` already holds history entries in
 the "who, when, entity, field, before, after" shape `world-one-object` §7 sets.
 In step 2:
 - **Every replicated write is a ledger entry**, not only commands. An entry made
@@ -602,7 +615,7 @@ In step 2:
 
 #### 9.4 Conflict rules
 
-- **Same fact, two nodes, concurrently:** the later HLC wins, with the node ID as
+- **Same fact, two nodes, concurrently (Q19):** the later HLC wins, with the node ID as
   the tie-break. The losing value is not lost: history shows "replaced by a
   change on Mac World at 14:02", with **Restore**, which is the existing undo.
   The local "changed since you looked" refusal still applies inside each node.
@@ -644,7 +657,7 @@ node only rings.
 
 #### 9.6 Pairing and trust at setup
 
-- **When.** Adding a connection to a computer where a World runs: World asks
+- **When (Q17).** Adding a connection to a computer where a World runs: World asks
   that computer's CLI (through `machine.exec`, `herdr-world node info`), and the
   Add connection dialog offers **Pair with Mac World**. It also appears in
   Settings → Worlds. This is the one confirmation. Nothing asks again while
@@ -708,7 +721,8 @@ New persisted data, all in existing stores:
 - `prj-` and `w-` entities with their facts;
 - launch facts on the agent (`home`, `launch`, `route`, acknowledged `seq`);
 - the Vault entry `world-line`;
-- the `Agents may start agents here` setting in `connections.json`.
+- the `Agents may start agents here` setting in `connections.json`;
+- the hold time `line.holdSeconds` in `settings.json` (Q20).
 
 Each gets a catalog entry. Nothing is stored on the remote computer except what
 hc itself keeps: the terminal and its labels, and attached files, which go when
@@ -716,8 +730,9 @@ the terminal does.
 
 ### 11. Lessons for the draft
 
-These are things World needed that draft -04 doesn't cover. They are written for
-its author to take back to the IETF.
+These are things World needed that draft -04 doesn't cover. They stay a list for
+now. Draft text comes after World implements this design, because
+implementation may change them (Q14).
 
 1. **Private authorities.** Single-user and on-premises deployments need names
    that are never resolved publicly. -04 allows only exceptions an administrator
@@ -892,10 +907,11 @@ These are not decided here.
 - A launch key in the agent's environment can be read by other processes of the
   same user. It is accepted under the trusted-single-user model and limited to
   one launch's asks and results. The process check adds a second factor.
-- Step 1 holds unacknowledged entries only in memory. A remote reboot or a hold
-  of more than an hour while the line is down loses the report. That is the
-  price of storing nothing remotely. The agent's screen keeps it, and the owner
-  can raise the hold (Q20).
+- Step 1 holds unacknowledged entries only in memory. A remote reboot, or the
+  line staying down longer than the hold time (1 hour by default), loses the
+  report. That is the
+  price of storing nothing remotely. The agent's screen keeps it, and the hold
+  time is a setting up to 24 hours (Q20).
 - The line depends on hc's reverse-reach rule, seen on 0.1.23 but not documented
   (U4). The two-core smoke checks it daily.
 - Relay-only writes mean the Mac agent becomes unsteerable when Linux's core is

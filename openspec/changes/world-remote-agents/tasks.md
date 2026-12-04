@@ -11,7 +11,7 @@ Design only in this PR. Implementation follows after the owner answers
 - [x] 1.3 Write proposal, design, questions and spec deltas; `openspec validate --strict`.
 - [x] 1.4 Owner answers Q1–Q13; record them and update this change (auto machine add, attachments, URI form).
 - [x] 1.5 Revise for the data decision: step 1 stores nothing remotely (doorbell and collect); design full sync as step 2.
-- [ ] 1.6 Owner answers Q14–Q20; update this change where they differ.
+- [x] 1.6 Owner answers Q14–Q20; record them and update this change (draft text after implementation, no secret sync, configurable hold).
 
 ## 2. Names
 
@@ -32,13 +32,14 @@ Design only in this PR. Implementation follows after the owner answers
 ## 4. Line
 
 - [ ] 4.1 Line secret in the Vault; launch key derivation; never logged or shown.
-- [ ] 4.2 CLI: `ask`/`result` on a remote agent hold signed entries in memory on a 0700 runtime socket, ring `HERDR_WORLD_LINE`, wait 5 s, then detach for up to 1 h; nothing written to disk.
+- [ ] 4.2 CLI: `ask`/`result` on a remote agent hold signed entries in memory on a 0700 runtime socket, ring `HERDR_WORLD_LINE`, wait 5 s, then detach for the hold time from `HERDR_WORLD_LINE_HOLD`; nothing written to disk.
 - [ ] 4.3 Line program: no echo, forwards doorbells (launch IDs, at most 64 held) to the World service.
 - [ ] 4.4 `herdr-world line collect | ack | deliver | open`; peer-credential process ancestry on Linux and macOS.
 - [ ] 4.5 World: coalesced collects per machine, five-check verification, record with acknowledged `seq` in one transaction, acknowledge.
 - [ ] 4.6 Answers: deliver to the waiting command (exit 0/3), typed otherwise; attachments with `terminal.put`; pending on definite refusal; uncertain never replayed.
 - [ ] 4.7 Collect triggers (doorbell, machine event, `missed`, reconnect, World start, owner opens); no timers.
 - [ ] 4.8 Origin node on every new history entry and record (step 2 readiness).
+- [ ] 4.9 Hold time setting `line.holdSeconds` (default 1 h, 5 min–24 h) in `settings.json` with a catalog entry, published in `world.snapshot`, changed through `world.command`, shown in Settings → Connections, passed to each launch as `HERDR_WORLD_LINE_HOLD`.
 
 ## 5. Projects
 
@@ -59,10 +60,11 @@ Design only in this PR. Implementation follows after the owner answers
 - [ ] 7.4 Owner try plan on a preview with Linux and Mac on the latest hc.
 - [ ] 7.5 `UPSTREAM.md`: herdr-core compatible-with line for the tested range.
 - [ ] 7.6 File upstream asks U1–U4 (Q12: yes).
+- [ ] 7.7 After implementation: revisit the section 11 lessons and decide which become draft text (Q14).
 
 ## 8. Step 2: full sync (its own change)
 
-- [ ] 8.1 New OpenSpec change `world-node-sync` from design section 9 and the answers to Q15–Q19.
+- [ ] 8.1 New OpenSpec change `world-node-sync` from design section 9 and the answers to Q15–Q19 (secrets stay local).
 - [ ] 8.2 Ledger entries with origin, sequence, HLC and signature; cursors per origin; catalog update.
 - [ ] 8.3 Pairing in Add connection and Settings → Worlds; node keys in the Vault; `w-` node entities.
 - [ ] 8.4 `herdr-world sync exchange` over `machine.exec`; doorbell from the peer; bounded batches.

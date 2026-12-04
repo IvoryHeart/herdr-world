@@ -1,8 +1,7 @@
 # Questions for the owner
 
-Q1–Q14 are answered in the PR review. Their answers are recorded below. Q14 and
-Q15–Q20 are open. Each open question has a suggested answer, and the design
-follows the suggestion until you decide otherwise.
+All questions are answered in the PR review. The answers are recorded below,
+and the design follows them.
 
 ## Answered
 
@@ -51,41 +50,32 @@ reverse-reach rule), which is new.
 needed there, but not a running World. Without it, the agent can only report to
 its parent.
 
-## Open
+**Q14. Lessons for the draft.** *Answer:* "Lets first implement it before even
+getting lessons for the draft, we don't know what could evolve out of
+implementation." Section 11 stays a list. No draft text is written until World
+implements this design.
 
-**Q14. Lessons for the draft.** Section 11 of the design now lists nine. Which do
-you want written up as draft text, and should World's `.internal` profile become
-the draft's example for private deployments?
-*Suggested: 1, 2, 3, 7 and 9 first.* They are the ones World's line and sync
-depend on.
+**Q15. The ledger as the sync log.** *Answer:* yes. In step 2, every replicated
+write becomes a history entry with an origin node, a sequence, a hybrid clock
+and a signature (design section 9.3).
 
-**Q15. The ledger as the sync log.** In step 2, should every replicated write
-become a history entry with an origin node, a sequence, a hybrid clock and a
-signature, kept until every paired World has it?
-*Suggested: yes.* No new table is needed. History becomes complete, and it is
-the only log. Compacting it is your choice, never automatic.
+**Q16. Secrets under sync.** *Answer:* "no." Vault secrets stay on the computer
+that holds them and never copy to other Worlds. A per-secret option is not part
+of this design and can come back as its own question.
 
-**Q16. Secrets under sync.** Should Vault secrets (Jira token and the like) copy
-to your other Worlds?
-*Suggested: no by default, with "on all my Worlds" per secret.* A copied secret
-is harder to revoke, and most secrets belong to one computer.
+**Q17. Pairing.** *Answer:* yes. **Pair with <World>** in the Add connection
+dialog is the one confirmation, with SSH from one side enough (design section
+9.6).
 
-**Q17. Pairing.** Offer **Pair with <World>** in the Add connection dialog when
-the other computer runs a World, as the one confirmation, with SSH from one side
-enough?
-*Suggested: yes.*
+**Q18. Connections under sync.** *Answer:* yes. Connection profiles copy to
+other Worlds as read-only records of the World that owns them (design section
+9.1).
 
-**Q18. Connections under sync.** Copy connection profiles to other Worlds as
-read-only records of the World that owns them?
-*Suggested: yes.* An SSH alias means something only on its own computer.
+**Q19. Same fact changed on two Worlds at once.** *Answer:* yes. The later
+change wins, and history shows the replaced value with **Restore** (design
+section 9.4).
 
-**Q19. Same fact changed on two Worlds at once.** The later change wins, and
-history shows the replaced value with **Restore**. OK, rather than asking you
-each time?
-*Suggested: yes.* That keeps friction out of everyday work, and nothing is lost.
-
-**Q20. How long a remote command holds an unacknowledged report.** Step 1 keeps
-it only in memory. Up to one hour, then it is dropped with a message on the
-agent's screen?
-*Suggested: one hour.* Longer holds keep a process alive, and a restart loses
-the report anyway.
+**Q20. How long a remote command holds an unacknowledged report.** *Answer:*
+"one hour for now, make it configurable." The hold is one hour by default and is
+the shared setting `line.holdSeconds`, from 5 minutes to 24 hours, with a
+catalog entry (design section 4).
