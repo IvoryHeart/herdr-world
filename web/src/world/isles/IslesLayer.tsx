@@ -61,7 +61,10 @@ import type { TownLook } from "../spatial/look";
 import { IslesCard } from "./IslesCard";
 import { PullRequestCard } from "../PullRequestCard";
 import { IntegrationsWindow } from "../places/IntegrationsWindow";
-import { townWarehouseSignText } from "../places/warehouse/model";
+import {
+  townWarehouseShortSign,
+  townWarehouseSignText,
+} from "../places/warehouse/model";
 import type { TownLensView } from "../spatial/lens";
 
 type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
@@ -161,14 +164,16 @@ export function IslesLayer(props: Props) {
         figures: placeFigures(shown, byKey, beaches, scene.plots),
         shown: (island) => visible.has(island.key),
       }).map((target) =>
-        // The Warehouse's label carries its sign (Town's counts; closed, the
-        // short "connect GitHub") when there is room; its name always shows
+        // The Warehouse's label carries its short sign (ready, failing and
+        // waiting; closed, "connect GitHub") when there is room; its name always shows
         // (islesLabels.ts) and its accessible name carries the whole sign.
         target.key === "place:warehouse"
           ? {
               ...target,
               name: `${target.name}: ${sign}`,
-              sign: delivery.closed ? "connect GitHub" : sign,
+              sign: delivery.closed
+                ? "connect GitHub"
+                : townWarehouseShortSign(delivery.warehouse),
             }
           : target,
       ),

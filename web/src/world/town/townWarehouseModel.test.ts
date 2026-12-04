@@ -32,6 +32,7 @@ import {
   townWarehouseMerged,
   townWarehousePage,
   townWarehouse,
+  townWarehouseShortSign,
   townWarehouseSignText,
   townWarehouseStoreys,
   type TownWarehouseFilter,
@@ -150,6 +151,10 @@ test("the yard holds every open pull request World lists, ready first, and count
   expect(townWarehouseSignText(office)).toBe(
     "2 ready · 1 failing · 2 waiting · 1 draft",
   );
+  // A label's short sign keeps the three counts that matter.
+  expect(townWarehouseShortSign(office)).toBe(
+    "2 ready · 1 failing · 2 waiting",
+  );
   // No pull requests is GitHub's answer: real zeros.
   expect(townWarehouseSignText(townWarehouse(snapshot([])))).toBe(
     "0 ready · 0 failing · 0 waiting",
@@ -176,6 +181,9 @@ test("a source that is off, signed out or never answered shows no parcels or cou
     detail: "Sign in with gh auth login.",
   });
   expect(townWarehouseSignText(signedOut)).not.toMatch(/\d/);
+  expect(townWarehouseShortSign(signedOut)).toBe(
+    townWarehouseSignText(signedOut),
+  );
   expect(
     townWarehouse(snapshot(items, { state: "error", lastSuccessAt: null }))
       .status,

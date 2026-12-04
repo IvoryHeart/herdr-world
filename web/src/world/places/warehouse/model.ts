@@ -233,6 +233,24 @@ export function townWarehouseSignText(office: TownWarehouse) {
   }
 }
 
+/**
+ * The sign short enough for a label: "2 ready · 2 failing · 6 waiting",
+ * without the other counts; otherwise the whole sign.
+ */
+export function townWarehouseShortSign(office: TownWarehouse) {
+  if (office.status !== "open" || office.stale)
+    return townWarehouseSignText(office);
+  return townWarehouseCountParts(office.counts)
+    .filter(
+      (part) =>
+        part.state === "ready" ||
+        part.state === "failing" ||
+        part.state === "waiting",
+    )
+    .map((part) => part.text)
+    .join(" · ");
+}
+
 /** "#123 Fix the login form": a parcel's name. */
 export const townWarehouseName = (parcel: TownWarehouseParcel) =>
   `${parcel.number === null ? "" : `#${parcel.number} `}${parcel.title}`;
