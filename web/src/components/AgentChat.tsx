@@ -29,6 +29,7 @@ import { useAgentHistoryWindow } from "./useAgentHistoryWindow";
 import { SESSION_LOST_NOTE, useSessionRecheck } from "./chat/sessionRecheck";
 import { ChatUnavailable } from "./chat/ChatUnavailable";
 import { matchedTurns, placedSends } from "./chat/pendingSends";
+import { ChatDeliveryNotes, misdeliveredNotes } from "./chat/ChatDeliveryNotes";
 import { QuestLog } from "./QuestLog";
 import { useStepEvidence } from "./chat/useStepEvidence";
 import { useChatBlocks } from "./chat/useChatBlocks";
@@ -65,9 +66,6 @@ export type {
   ConversationMessage,
   PendingPrompt,
 } from "./chat/types";
-
-const preview = (text: string) =>
-  text.length > 80 ? `${text.slice(0, 79)}…` : text;
 
 /**
  * Chat reads only the conversation read model and sends with Herdr's agent
@@ -610,24 +608,6 @@ export function AgentChat({
     (delivery) => delivery.kind === "command" && delivery.state !== "matched",
   );
   const matched = matchedTurns(deliveries, conversation?.session_fingerprint);
-  // Sent to a session the pane has since left: still checked there.
-  const elsewhere = deliveries.filter(
-    (delivery) =>
-      delivery.kind !== "command" &&
-      delivery.state === "pending" &&
-      delivery.fingerprint !== conversation?.session_fingerprint,
-  );
-  const misdelivered = deliveries.filter(
-    (delivery) =>
-      delivery.kind !== "command" && delivery.state === "misdelivered",
-  );
-  const unverified = deliveries.filter(
-    (delivery) =>
-      delivery.kind !== "command" &&
-      (delivery.state === "uncertain" ||
-        (delivery.state === "unverified" &&
-          delivery.fingerprint !== conversation?.session_fingerprint)),
-  );
   const canSend =
     (conversation?.status === "ok" && !!conversation.session_fingerprint) ||
     (coreInput && conversation !== null);
@@ -710,76 +690,11 @@ export function AgentChat({
         )}
       />
       <ChatMadeSummary artefacts={made} />
-      {misdelivered.map((delivery) => (
-        <div key={delivery.id} className="agent-chat-misdelivered" role="alert">
-          {delivery.evidence === "herdr" ? (
-            <>
-              <strong>
-                Your message may have gone to a different session.
-              </strong>
-              <span>
-                Herdr had switched this pane to {delivery.delivered_to} when it
-                took “{preview(delivery.text)}”, which you sent to{" "}
-                {delivery.expected}. Check that session; Send is paused until
-                you dismiss this.
-              </span>
-            </>
-          ) : (
-            <>
-              <strong>
-                Your message appears to have gone to a different session.
-              </strong>
-              <span>
-                “{preview(delivery.text)}” was the first thing said in{" "}
-                {delivery.delivered_to} right after you sent it to{" "}
-                {delivery.expected}. Check that session; Send is paused until
-                you dismiss this.
-              </span>
-            </>
-          )}
-          <button type="button" onClick={() => dismiss(delivery.id)}>
-            Dismiss
-          </button>
-        </div>
-      ))}
-      {unverified.map((delivery) => (
-        <div
-          key={delivery.id}
-          className="agent-chat-misdelivered is-unverified"
-          role="status"
-        >
-          <strong>
-            {delivery.state === "uncertain"
-              ? "Chat cannot tell where this went."
-              : "Chat can no longer check this."}
-          </strong>
-          <span>
-            You sent “{preview(delivery.text)}” to {delivery.expected}.{" "}
-            {delivery.detail} Look in the Terminal to see where it went.
-          </span>
-          <button type="button" onClick={() => dismiss(delivery.id)}>
-            Dismiss
-          </button>
-        </div>
-      ))}
-      {elsewhere.map((delivery) => (
-        <p
-          key={delivery.id}
-          className="agent-chat-elsewhere"
-          role="status"
-          data-delivery="elsewhere"
-        >
-          Still checking {delivery.expected} for “{preview(delivery.text)}”,
-          sent before this pane moved on.{" "}
-          <button
-            type="button"
-            className="agent-chat-pending-dismiss"
-            onClick={() => dismiss(delivery.id)}
-          >
-            Stop checking
-          </button>
-        </p>
-      ))}
+      <ChatDeliveryNotes
+        deliveries={deliveries}
+        fingerprint={conversation?.session_fingerprint}
+        dismiss={dismiss}
+      />
       {recheck.rechecking ? (
         <p className="agent-chat-stale" role="status">
           Re-checking this agent&apos;s session with Herdr…
@@ -978,7 +893,7 @@ export function AgentChat({
           }
           notice={notice}
           disabledReason={
-            misdelivered.length
+            misdeliveredNotes(deliveries).length
               ? "Read and dismiss the session-switch notice before sending."
               : conversation?.pending_prompt?.menu
                 ? "A menu is open in the terminal; typing would go into it as keys. Close it with the key its card names, then send."
