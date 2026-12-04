@@ -21,6 +21,7 @@ for (const fixture of [
   "VisualPreview",
   "AgentHistoryDrawer",
   "AgentChat",
+  "ChatFollow",
   "AgentLaunch",
   "OverlayScrollbarLayer",
   "ShellStyles",
