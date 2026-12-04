@@ -1,4 +1,5 @@
 import { clock } from "./clock";
+import { pingParams } from "./latePing";
 
 const HEARTBEAT_INTERVAL_MS = 10000;
 /** A ping unanswered this long marks World busy; the socket stays. */
@@ -23,7 +24,8 @@ export type HeartbeatLink = {
   /** When the socket last delivered anything, on the `now` scale. */
   lastInboundAt(): number;
   now(): number;
-  ping(timeoutMs: number): Promise<unknown>;
+  /** `params` carry only the `?latePing` testing switch (latePing.ts). */
+  ping(timeoutMs: number, params: Record<string, unknown>): Promise<unknown>;
   forceReconnect(reason: string): void;
 };
 
@@ -86,7 +88,7 @@ export class BridgeHeartbeat {
       if (link.connected() && link.lastInboundAt() <= sentAt)
         this.setBusy(true);
     }, this.lateMs);
-    link.ping(quick ? this.lateMs : this.deadMs).then(
+    link.ping(quick ? this.lateMs : this.deadMs, pingParams()).then(
       () => {
         clock.clearTimeout(late);
         this.inFlight = false;

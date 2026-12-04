@@ -242,7 +242,7 @@ export class Bridge {
         connected: () => this._status === "connected",
         lastInboundAt: () => this.lastInboundAt,
         now: () => Date.now(),
-        ping: (timeoutMs) => this.call("bridge.ping", {}, timeoutMs),
+        ping: (ms, params) => this.call("bridge.ping", params, ms),
         forceReconnect: (reason) => this.forceReconnect(reason),
       },
       heartbeatTimeoutMs,
