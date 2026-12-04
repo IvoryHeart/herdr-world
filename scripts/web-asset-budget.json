@@ -5,6 +5,7 @@
     "2026-11-22: Seed at the owner-approved 16.5 MiB interim ceiling from #1220; retain the 212-file limit. Startup and help-picture limits stay separate.",
     "2026-11-22: Lower to 14.0 MiB after #1230 dropped unused Shiki/Pierre themes, Shiki's JavaScript regex engine and the oversized Herdr icon (measured 14,492,051 B, 208 files).",
     "2026-11-29: Roamgate bf3879f sync (#1072) measured 15,703,073 B and 296 files with main; the owner approved 16 MiB and 320 files inside the sync PR.",
-    "2026-12-04: The University (#1654) measured 16,842,112 B and 306 files with main (+80,438 B and +3 files over main's 16,761,674 B): its hall, colleges, cards and diploma, with the in-place look loaded after Town's first frame to keep startup CSS within 476 KiB. Raise to 16.25 MiB; files stay 320."
+    "2026-12-04: #1699 (busy-service recovery: heartbeat busy grace, busy note, Chat session re-check) measured +4,253 B, +0 files over its base (16,836,230 B, 317 files with #1678's current base); with #1678's Town ground shrink (71bcb2123) the stack measures 16,780,820 B and 316 files, so raise to 16 MiB + 8 KiB. File limit unchanged.",
+    "2026-12-04: The University (#1654) measured 16,860,718 B and 319 files with main (+79,898 B and +3 files over main's 16,780,820 B and 316 files): its hall, colleges, cards and diploma, with the in-place look loaded after Town's first frame to keep startup CSS within 476 KiB. Raise to 16.25 MiB; files stay 320."
   ]
 }

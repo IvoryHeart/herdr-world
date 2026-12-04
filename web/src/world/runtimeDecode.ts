@@ -167,7 +167,40 @@ function parseCoverage(value: unknown): WorldRuntimeCoverage | null {
       status: workspaceStatus,
     });
   }
-  return { workspaces, tabs, panes, agentPanes, status, byWorkspace };
+  const atWork = parseAtWork(item.at_work, status.working);
+  if (atWork === null) return null;
+  return {
+    workspaces,
+    tabs,
+    panes,
+    agentPanes,
+    status,
+    ...(atWork ? { atWork } : {}),
+    byWorkspace,
+  };
+}
+
+/**
+ * A host's agents at work by harness (shared/agentStatus.ts): none when the
+ * service sent none; null (the coverage is refused) when they are not counts
+ * or add up to more than its working agents.
+ */
+function parseAtWork(
+  value: unknown,
+  working: number,
+): Record<string, number> | undefined | null {
+  if (value === undefined) return undefined;
+  const item = record(value);
+  if (!item) return null;
+  const atWork: Record<string, number> = {};
+  let total = 0;
+  for (const [harness, raw] of Object.entries(item)) {
+    const n = count(raw);
+    if (!harness || n === null) return null;
+    total += n;
+    if (n) atWork[harness] = n;
+  }
+  return total > working ? null : atWork;
 }
 
 function parseWatchAdmission(

@@ -7,10 +7,12 @@ import type {
   WorldConnectionSnapshot,
   WorldSnapshot,
   WorldHostFacts,
+  WorldSnapshotPriority,
 } from "./snapshot-types";
 import type { WorldRuntimeStatus } from "./runtime-registry";
 import { withNames } from "../../../shared/worldNames";
 import { agentStatus, withStatuses } from "../../../shared/agentStatus";
+import { leafAgentLabel } from "../../../shared/worldFacts";
 
 /**
  * A read's rooms, tabs, panes and agents, every tab and pane named once from
@@ -39,7 +41,7 @@ export function records(value: unknown, key: string) {
   );
 }
 
-export function boundedRecords(
+function boundedRecords(
   records: readonly Record<string, unknown>[],
   limit: number,
   priority: (record: Record<string, unknown>) => boolean,
@@ -52,6 +54,36 @@ export function boundedRecords(
     ].slice(0, limit),
   );
   return records.filter((record) => admitted.has(record));
+}
+
+const MAX_AGENTS = 4_096;
+
+/**
+ * The host's agent list, bounded: agents of retained panes and of the
+ * views' priorities first.
+ */
+export function retainedAgents(
+  agents: readonly Record<string, unknown>[],
+  panes: readonly Record<string, unknown>[],
+  priorities: readonly WorldSnapshotPriority[],
+) {
+  const retainedPaneIds = new Set(
+    panes.flatMap((pane) => {
+      const paneId = nativeId(pane.pane_id);
+      return paneId ? [paneId] : [];
+    }),
+  );
+  return boundedRecords(
+    agents,
+    MAX_AGENTS,
+    (agent) =>
+      retainedPaneIds.has(String(agent.pane_id)) ||
+      priorities.some(
+        (priority) =>
+          (priority.pane_id && priority.pane_id === agent.pane_id) ||
+          (priority.terminal_id && priority.terminal_id === agent.terminal_id),
+      ),
+  );
 }
 
 export function rankedRelevantRecords(
@@ -187,8 +219,10 @@ export function topologyCoverage(
   tabs: readonly Record<string, unknown>[],
   panes: readonly Record<string, unknown>[],
   retainedWorkspaces: readonly Record<string, unknown>[],
+  agents: readonly Record<string, unknown>[] = [],
 ): WorldSnapshotCoverage {
   const status = emptyStatusCounts();
+  const atWork: Record<string, number> = {};
   let agentPanes = 0;
   const workspaceCounts = new Map<
     string,
@@ -218,6 +252,10 @@ export function topologyCoverage(
     agentPanes += 1;
     const semanticStatus = agentStatus(pane.agent_status);
     status[semanticStatus] += 1;
+    // At work: published `working`, by the harness World publishes for it.
+    const harness =
+      semanticStatus === "working" ? leafAgentLabel(pane, agents) : undefined;
+    if (harness) atWork[harness] = (atWork[harness] ?? 0) + 1;
     if (counts) {
       counts.agent_panes += 1;
       counts.status[semanticStatus] += 1;
@@ -229,6 +267,7 @@ export function topologyCoverage(
     panes: panes.length,
     agent_panes: agentPanes,
     status,
+    at_work: atWork,
     by_workspace: [...workspaceCounts].map(([workspace_id, counts]) => ({
       workspace_id,
       ...counts,

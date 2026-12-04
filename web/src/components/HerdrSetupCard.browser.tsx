@@ -519,7 +519,10 @@ async function townPlacement() {
     check(!over, `greeting: waits while the ${cardState} card is up`);
     show(ready);
     greet(ready);
-    await advance();
+    await waitFor(
+      () => Boolean(greeting()),
+      `greeting: opens once the ${cardState} card is gone`,
+    );
     check(!card(), `greeting: ${cardState} card gone once ready`);
     check(greeting(), `greeting: opens once the ${cardState} card is gone`);
   }
