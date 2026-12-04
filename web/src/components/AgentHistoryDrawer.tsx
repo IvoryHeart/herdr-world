@@ -34,6 +34,7 @@ import {
   X,
 } from "lucide-react";
 import { useStoreSelector } from "../store";
+import { useWorldRoomName } from "../world/runtimeHooks";
 import { paneAgentTitle } from "../agentName";
 import { copyTextWithFeedback } from "../copyText";
 import {
@@ -105,7 +106,6 @@ export function AgentHistoryDrawer({
   );
   const mobile = isMobileLayout();
   const [searchOpen, setSearchOpen] = useState(false);
-  const workspaces = useStoreSelector((state) => state.workspaces);
   const connectionClient = useConnectionClient();
   // Images the user uploaded load from the pane's host.
   const imageUrl = useCallback(
@@ -115,9 +115,10 @@ export function AgentHistoryDrawer({
       }),
     [connectionClient, pane.workspace_id],
   );
+  // The room's name as World publishes it, as Town shows it.
   const workspaceLabel =
-    workspaces.find((workspace) => workspace.workspace_id === pane.workspace_id)
-      ?.label ?? pane.workspace_id;
+    useWorldRoomName(connectionClient.connectionId, pane.workspace_id) ??
+    "Workspace";
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<HistoryFilters>({
     ...ALL_HISTORY_FILTERS,

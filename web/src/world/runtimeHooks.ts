@@ -1,6 +1,13 @@
 import { useSyncExternalStore } from "react";
 import type { Pane } from "../types";
+import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import { worldRuntimeStore, type WorldRuntimeConnection } from "./runtimeStore";
+import {
+  publishedHost,
+  publishedPaneStatus,
+  publishedRoomName,
+} from "./publishedRows";
+export { worldPaneName } from "./publishedRows";
 
 /**
  * A herdr-core connection as World last observed it, or null for any other
@@ -40,13 +47,40 @@ export function useWorldPanes(
   return useSyncExternalStore(worldRuntimeStore.subscribe, select, select);
 }
 
-/** A pane's published name: its own row's, else World's row for its terminal. */
-export function worldPaneName(
-  panes: readonly Pane[] | undefined,
-  pane: Pick<Pane, "terminal_id" | "name">,
+/** A connection as World publishes it (its rows and whether it is stale). */
+export function useWorldPublishedHost(
+  connectionId: string | null | undefined,
+): WorldRuntimeConnection | undefined {
+  const select = () =>
+    publishedHost(worldRuntimeStore.get().connections, connectionId);
+  return useSyncExternalStore(worldRuntimeStore.subscribe, select, select);
+}
+
+/** A room's name as World publishes it on its connection (publishedRows.ts). */
+export function useWorldRoomName(
+  connectionId: string | null | undefined,
+  workspaceId: string,
 ): string | undefined {
-  return (
-    pane.name ??
-    panes?.find((row) => row.terminal_id === pane.terminal_id)?.name
-  );
+  const select = () =>
+    publishedRoomName(
+      publishedHost(worldRuntimeStore.get().connections, connectionId),
+      workspaceId,
+    );
+  return useSyncExternalStore(worldRuntimeStore.subscribe, select, select);
+}
+
+/**
+ * A pane's status as World publishes it; `unknown` on a stale host, as Town
+ * shows it (publishedRows.ts).
+ */
+export function useWorldPaneStatus(
+  connectionId: string | null | undefined,
+  pane: Pick<Pane, "terminal_id" | "status">,
+): WorldAgentStatus {
+  const select = () =>
+    publishedPaneStatus(
+      publishedHost(worldRuntimeStore.get().connections, connectionId),
+      pane,
+    );
+  return useSyncExternalStore(worldRuntimeStore.subscribe, select, select);
 }
