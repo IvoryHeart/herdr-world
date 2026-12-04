@@ -8,6 +8,12 @@ import {
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
 import { memoryApartmentsPort } from "../storage/testing/apartments";
 import {
+  createApartmentsPort,
+  type ApartmentsPort,
+} from "../storage/apartments";
+import type { ApartmentResident } from "../../../shared/apartments";
+import type { StorageRequest } from "../storage/world-protocol";
+import {
   ApartmentCensus,
   CENSUS_INTERVAL_MS,
   CENSUS_QUIET_MS,
@@ -131,9 +137,10 @@ function world(
   disk: Disk,
   wrap: (files: AgentSessionFileAccess) => AgentSessionFileAccess = (files) =>
     files,
+  censusPort?: ApartmentsPort,
 ) {
   let now = NOW;
-  const port = memoryApartmentsPort([], () => now);
+  const port = censusPort ?? memoryApartmentsPort([], () => now);
   const apartments = new WorldApartments({
     port,
     now: () => now,
@@ -380,7 +387,25 @@ describe("Apartments hold every agent not running now", () => {
         text: claude(id(10_000 + n), "Find me", old - n),
         mtimeMs: old - n,
       });
-    const { apartments, census, reads, advance } = world(disk);
+    // This case exercises the real census and published list at full history
+    // size. Record its writes at the storage boundary instead of running the
+    // SQL writer and rereading all agent facts after each 100-row batch. The
+    // other cases below retain the real store for dedupe, updates and evictions.
+    // storage/apartments.test.ts keeps the 5,001-resident real-store round trip
+    // separately, using the port's full found-write batches.
+    const recorded: ApartmentResident[] = [];
+    const port = createApartmentsPort(
+      [],
+      async <T>(request: StorageRequest) => {
+        if (request.type !== "apartments" || request.operation.type !== "found")
+          throw new Error("expected census write");
+        for (const resident of request.operation.residents)
+          recorded.push({ ...resident, id: `found-${resident.session_id}` });
+        recorded.sort((a, b) => a.moved_out_at - b.moved_out_at);
+        return { residents: [...recorded] } as T;
+      },
+    );
+    const { apartments, census, reads, advance } = world(disk, undefined, port);
     let passes = 0;
     do {
       census.request("local");
@@ -396,6 +421,9 @@ describe("Apartments hold every agent not running now", () => {
     expect(reads.every((path) => !path.includes("/busy/"))).toBe(true);
     const residents = apartments.list().residents;
     expect(residents).toHaveLength(past);
+    expect(new Set(residents.map((resident) => resident.session_id)).size).toBe(
+      past,
+    );
     // The oldest is listed too.
     expect(residents[0]).toMatchObject({ session_id: id(10_000 + past - 1) });
   });
