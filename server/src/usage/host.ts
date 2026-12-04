@@ -9,6 +9,7 @@ import type { UsageAccountHarness } from "./account";
 import { codexIdsFromTitle } from "../agent/session-resolver";
 import { normalizeAgentName } from "../agent/chat-harnesses";
 import { usageReadsTokens } from "../../../shared/usageHarnesses";
+import { PUBLISHED_FIELD } from "../agent/published-conversation";
 
 export const usageDigest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -96,7 +97,9 @@ export function createRuntimeUsage(args: {
             ? raw.value
             : null;
         let prefix: string | null = null;
-        if (harness === "codex") {
+        // World's publication is authoritative, including an unknown session.
+        // Only a runtime report may need correction from its terminal title.
+        if (harness === "codex" && agent[PUBLISHED_FIELD] !== true) {
           const ids = codexIdsFromTitle(String(agent.terminal_title ?? ""));
           const candidates = ids.some((id) => id.truncated)
             ? ids.filter((id) => id.truncated)
