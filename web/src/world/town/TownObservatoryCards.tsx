@@ -356,7 +356,7 @@ export function NotUsedCard({ hall }: { hall: TownLimitsHall<unknown> }) {
             >
               <i className="town-week-dot" style={harnessStyle(h.harness)} />
               {h.name}
-              {h.agents.length ? ` · ${h.agents.length} at work` : ""}
+              {h.atWork ? ` · ${h.atWork} at work` : ""}
               {h.week ? ` · ${h.week.runs} runs` : ""}
             </button>
           </li>

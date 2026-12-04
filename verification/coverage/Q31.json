@@ -5,6 +5,7 @@
   "requirement": "openspec/specs/world-surfaces/inspector/spec.md",
   "properties": "Captured roots/owners survive async work; partial upload cleanup; preview admission has no authority escalation",
   "existingTests": [
+    "server/src/http/static-files.test.ts",
     "server/src/workspace/file-mutations.test.ts",
     "server/src/workspace/path.test.ts",
     "web/src/components/fileExplorerSelection.test.ts",
@@ -21,11 +22,12 @@
   "status": "alternative-evidence",
   "remaining": "Filesystem permissions, symlink/path and upload semantics require implementation/platform evidence; no universal filesystem or remote atomicity claim.",
   "requiredChecks": ["bun run check", "bun run verification:gate"],
-  "evidenceDecision": "Real filesystem/upload/path tests exercise traversal, native cwd, publication and cancellation using owned synthetic fixtures. Host-file references preserve existing read authority and lease/cache admission. Real synthetic core/Git tests cover worktree and ignored content, sibling identity, absent paths and relative symlink escape; desktop/phone browser consumers cover Chat, Ranger and terminal line intent with the same host file handlers. Controlled deferred source reads and every individual host/session/generation mismatch exercise admission/publication without adding a new concurrent writer or recovery state. Full verification remains a CI check per the crew mandate.",
+  "evidenceDecision": "Real filesystem/upload/path tests exercise traversal, native cwd, publication and cancellation using owned synthetic fixtures. Host-file references preserve existing read authority and lease/cache admission. Real synthetic core/Git tests cover worktree and ignored content, sibling identity, absent paths and relative symlink escape; desktop/phone browser consumers cover Chat, Ranger and terminal line intent with the same host file handlers. Controlled deferred source reads and every individual host/session/generation mismatch exercise admission/publication without adding a new concurrent writer or recovery state. Full verification remains a CI check per the crew mandate. Mutation regressions refuse encoded traversal to an existing file outside the static root, including canonical-path containment. Real POSIX cleanup and upload scripts refuse foreign-owned or group/other-writable roots before sweeping or staging; only the uid stat observation is synthetic. Native Windows upload semantics remain separate platform evidence. Exact upload size and deadline boundaries retain direct checks.",
   "partialEvidence": {
     "models": [],
     "contracts": ["verification/consumer-evidence.md"],
     "tests": [
+      "server/src/http/static-files.test.ts",
       "server/src/workspace/files.test.ts",
       "server/src/workspace/file-paths.test.ts",
       "server/src/workspace/local-files.test.ts",

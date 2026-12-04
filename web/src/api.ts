@@ -27,6 +27,12 @@ import {
   WORLD_SNAPSHOT_ADMISSION_WINDOW,
 } from "../../shared/worldSnapshotChunks";
 import { decodeWorldSnapshot } from "./worldSnapshotDecode";
+import {
+  BridgeHeartbeat,
+  HEARTBEAT_GRACE_MS,
+  HEARTBEAT_TIMEOUT_MS,
+  RECONNECT_DELAY_MS,
+} from "./bridgeHeartbeat";
 import { type CoreTerminalPush, parseCoreTerminalPush } from "./coreWatch";
 import { yieldWorldAdmissionTask } from "./world/worldObject";
 
@@ -116,8 +122,6 @@ export type { ConnectionClient } from "./connectionClient";
 const STARTUP_DEFAULT_CONNECTION_ID = "startup-default";
 const RPC_TIMEOUT_MS = 30000;
 const CONNECT_TIMEOUT_MS = 8000;
-const HEARTBEAT_INTERVAL_MS = 10000;
-const HEARTBEAT_TIMEOUT_MS = 6000;
 const MAX_WS_BUFFERED_BYTES = 4 * 1024 * 1024;
 
 /**
@@ -208,8 +212,6 @@ export class Bridge {
   private helloHandlers = new Set<(hello: BridgeHello) => void>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  private heartbeatInFlight = false;
   /** When the current socket last delivered anything (Date.now). */
   private lastInboundAt = 0;
   private reconnectEnabled = true;
@@ -230,10 +232,33 @@ export class Bridge {
 
   constructor(
     private readonly connectTimeoutMs = CONNECT_TIMEOUT_MS,
-    private readonly reconnectDelayMs = 1500,
+    private readonly reconnectDelayMs = RECONNECT_DELAY_MS,
     private readonly decodeSnapshot = decodeWorldSnapshot,
-    private readonly heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
-  ) {}
+    heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
+    heartbeatGraceMs = HEARTBEAT_GRACE_MS,
+  ) {
+    this.heartbeat = new BridgeHeartbeat(
+      {
+        connected: () => this._status === "connected",
+        lastInboundAt: () => this.lastInboundAt,
+        now: () => Date.now(),
+        ping: (ms, params) => this.call("bridge.ping", params, ms),
+        forceReconnect: (reason) => this.forceReconnect(reason),
+      },
+      heartbeatTimeoutMs,
+      heartbeatGraceMs,
+    );
+  }
+
+  private readonly heartbeat: BridgeHeartbeat;
+  /** A ping is late on an open socket: World is busy, not gone. */
+  get busy() {
+    return this.heartbeat.busy;
+  }
+
+  onBusy(cb: (busy: boolean) => void): () => void {
+    return this.heartbeat.onBusy(cb);
+  }
 
   get status() {
     return this._status;
@@ -409,6 +434,7 @@ export class Bridge {
 
   private setStatus(s: ConnectionStatus) {
     if (this._status === s) return;
+    if (s !== "connected") this.heartbeat.setBusy(false);
     this._status = s;
     this.statusHandlers.forEach((h) => h(s));
   }
@@ -493,39 +519,16 @@ export class Bridge {
   }
 
   private startHeartbeat() {
-    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
-    this.heartbeatTimer = setInterval(() => {
-      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-      this.runHeartbeatProbe();
-    }, HEARTBEAT_INTERVAL_MS);
-  }
-
-  private runHeartbeatProbe() {
-    if (this.heartbeatInFlight) return;
-    this.heartbeatInFlight = true;
-    const sentAt = Date.now();
-    this.call("bridge.ping", {}, this.heartbeatTimeoutMs).then(
-      () => {
-        this.heartbeatInFlight = false;
-      },
-      () => {
-        this.heartbeatInFlight = false;
-        // A slow link that still delivers is alive: the ping's reply waits
-        // behind what the service sent before it (snapshots and frames
-        // during an agent move). Closing it then drops the replies still on
-        // their way, so only a socket silent for the whole wait is dead.
-        if (this.lastInboundAt > sentAt) return;
-        // A rejected ping can also arrive because the socket was already
-        // torn down (rejectPending during handleDisconnect). Only a live
-        // connection may be force-reconnected; otherwise the extra
-        // handleDisconnect would advance the client generation a second
-        // time without a status transition, silently desyncing every
-        // generation-scoped client captured at the first transition.
-        if (this._status === "connected") {
-          this.forceReconnect("bridge heartbeat timed out");
-        }
-      },
-    );
+    this.heartbeat.start(() => {
+      if (!this.ws) return;
+      // A socket that stopped being open without a close event is gone.
+      if (this.ws.readyState !== WebSocket.OPEN) {
+        if (this.ws.readyState !== WebSocket.CONNECTING)
+          this.probeConnectionNow();
+        return;
+      }
+      this.heartbeat.probe();
+    });
   }
 
   /**
@@ -542,14 +545,11 @@ export class Bridge {
       this.forceReconnect("bridge socket is no longer open");
       return;
     }
-    this.runHeartbeatProbe();
+    this.heartbeat.probe(true);
   }
 
   private stopHeartbeat() {
-    if (!this.heartbeatTimer) return;
-    clearInterval(this.heartbeatTimer);
-    this.heartbeatTimer = null;
-    this.heartbeatInFlight = false;
+    this.heartbeat.stop();
   }
 
   private clearConnectTimer() {
