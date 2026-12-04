@@ -17,25 +17,13 @@
       "agent_status": 0,
       "runtime_label": 1
     },
-    "web/src/components/AgentChat.tsx": {
-      "agent_status": 2,
-      "runtime_label": 0
-    },
-    "web/src/components/agentDisplayName.ts": {
-      "agent_status": 1,
-      "runtime_label": 1
-    },
     "web/src/components/AgentHistoryDrawer.tsx": {
       "agent_status": 2,
-      "runtime_label": 1
+      "runtime_label": 0
     },
     "web/src/components/agentSession.ts": {
       "agent_status": 1,
       "runtime_label": 0
-    },
-    "web/src/components/AgentSessionPreviewDialog.tsx": {
-      "agent_status": 0,
-      "runtime_label": 1
     },
     "web/src/components/AssistantMentionComposer.tsx": {
       "agent_status": 0,
@@ -52,10 +40,6 @@
     "web/src/components/AssistantTasks.tsx": {
       "agent_status": 0,
       "runtime_label": 3
-    },
-    "web/src/components/ChatSessionTools.tsx": {
-      "agent_status": 0,
-      "runtime_label": 1
     },
     "web/src/components/CommandCombobox.tsx": {
       "agent_status": 1,
@@ -184,10 +168,6 @@
     "web/src/world/CoreWorktrees.tsx": {
       "agent_status": 0,
       "runtime_label": 4
-    },
-    "web/src/world/InspectorPaneSelector.tsx": {
-      "agent_status": 0,
-      "runtime_label": 1
     },
     "web/src/world/SpacesCoreStrip.tsx": {
       "agent_status": 0,
