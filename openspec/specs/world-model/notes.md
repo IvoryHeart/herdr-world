@@ -1,8 +1,6 @@
 # world-model notes
 
-Contract: the active change delta
-[`openspec/changes/world-one-object/specs/world-model/spec.md`](../../changes/world-one-object/specs/world-model/spec.md)
-until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
+[Contract](spec.md). Navigation and usage guidance; contracts live in OpenSpec.
 
 **Surfaces:**
 
@@ -10,8 +8,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   views, the write path, offline hosts, history and undo.
 - Sources and the facts they own: [sources.md](sources.md) (kept here, beside these
   notes, so it outlives the change).
-- Known breaks by fact, as found: [audit.md](../../changes/world-one-object/audit.md)
-  (moves with the change when it is archived; update this link then).
+- The design (target, write path, refusals, offline hosts, history and undo):
+  [design.md](design.md), kept here from the archived `world-one-object` change,
+  whose migration steps are in its
+  [tasks.md](../../changes/archive/2026-12-04-world-one-object/tasks.md).
+- Known breaks by fact, as found: [audit.md](audit.md).
 
 **Code:**
 

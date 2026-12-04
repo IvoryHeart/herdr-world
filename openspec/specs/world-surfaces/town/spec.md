@@ -41,8 +41,9 @@ and desk scope from the shared usage response and UTC windows.
   total SHALL NOT be added a second time or guessed onto a room. Boards SHALL
   offer a short caveat line with the full explanations available on hover or focus.
   The warehouse on the harbour shore (world-shipyard) SHALL project the user's
-  open pull requests from Sources and open the existing pull-request card; it SHALL NOT own another source poll,
-  readiness rule or merge authority. Closed/unconfigured/error Sources SHALL
+  open pull requests from Sources in World's pull request bays and open in
+  place to them (Warehouse inside); it SHALL NOT own another source poll,
+  bay, readiness rule or merge authority. Closed/unconfigured/error Sources SHALL
   remain distinguishable from an empty successful result.
 
 #### Scenario: A merged pull request leaves the warehouse
@@ -79,12 +80,22 @@ by connection ID.
 
 ### Requirement: Durable Town room placement
 
-Town room positions SHALL live in the shared Board layout, keyed by qualified
-workspace card identity. Drag, neighbour move and Tidy rooms SHALL change layout
-within the host's building without moving native workspaces or agents. Tidy's
-Undo SHALL use current admitted layout and refuse unsafe conflicts rather than
-overwriting another device's intervening changes. Existing layout-ID inheritance
-and serialized Board persistence SHALL apply to room positions too.
+Town room spots SHALL use the shared Board layout and qualified workspace card
+identities, preserving layout-ID inheritance and serialized persistence. Drag,
+neighbour moves, Tidy and Undo SHALL share per-room authority independent of
+rename, preserve fixed spots and retain native ancestry. Only TUI rooms SHALL
+synchronize Spaces order on their exact connection and generation. Undo SHALL
+use current layout and authority and refuse unsafe conflicts.
+
+#### Scenario: Placement authority follows each room's runtime
+
+- **WHEN** drag, Move before/after, Tidy or Undo evaluates a room
+- **THEN** a live TUI room can move when its owning connection can reorder workspaces
+- **AND** a live core room, including an app space, can move using only its World spot
+- **AND** stale or unavailable rooms stay in place, including when another room
+  would overlap them; other movable rooms arrange clear of their spots
+- **AND** World spots stay within the room's building without moving native
+  workspaces or agents
 
 #### Scenario: Another device edits room placement
 
@@ -92,18 +103,72 @@ and serialized Board persistence SHALL apply to room positions too.
 - **THEN** other devices adopt the saved layout and a conflicting conditional
   Undo reports the conflict without silently restoring obsolete positions
 
+#### Scenario: A core app space leads a mixed machine building
+
+- **WHEN** a machine building has a core app space first in reading order and
+  live TUI rooms, and the user chooses Tidy rooms then Undo
+- **THEN** Tidy rearranges the rooms without a rename refusal and Undo restores
+  their spots; only the TUI rooms synchronize Spaces order
+- **AND** One per runtime applies the same authority and Undo rules to each building
+
+#### Scenario: A room is unavailable during placement or before Undo
+
+- **WHEN** Tidy, Undo, a drag or a neighbour move encounters an immovable room
+- **THEN** that room retains its spot and other moved rooms remain clear of it
+- **AND** Tidy and Undo name skipped rooms and their current unavailability reasons
+- **AND** a fully movable building produces no skipped-room warning
+
 ### Requirement: Closure queues keep presentation separate from execution
 
-Town's bin and scheduled bus SHALL display the shared qualified close intents
-and their deadline, including a bounded waiting queue at the bus stop. Leaving
-the view SHALL NOT cancel or duplicate execution. Undo before dispatch SHALL
-cancel the intent through its ordinary state-conditioned effect rule; uncertain
-native closure SHALL remain uncertain rather than being automatically replayed.
+Town's bin and bus SHALL show the shared qualified close intents and their
+deadline, with a bounded queue at each stop; an agent dropped on a stop SHALL
+wait there. Leaving the view SHALL NOT cancel or duplicate execution. Undo
+before dispatch SHALL cancel the intent by its state-conditioned effect rule;
+uncertain closure SHALL NOT be replayed. The deadline SHALL be one World fact,
+shown by every view: the bus back at Apartments at its speed over one route
+past every stop with riders.
 
 #### Scenario: Reconnect while an agent waits for closure
 
 - **WHEN** a browser reconnects or switches views before the shared close deadline
 - **THEN** it observes the existing intent and remaining deadline without creating another close
+
+#### Scenario: A farther stop closes later
+
+- **WHEN** one agent waits at a stop near Apartments and, separately, another
+  waits at a stop farther along the roads
+- **THEN** the farther agent's countdown is longer, by the extra distance at
+  the bus's speed
+- **AND** Town's stops and the bin in every view show the same countdown
+
+#### Scenario: Riders at two stops
+
+- **WHEN** agents wait at two different stops for the same bus
+- **THEN** its trip is timed by the bus's one way past both stops and back,
+  not by the way to either stop alone
+
+#### Scenario: Different layouts measure one trip
+
+- **WHEN** two browsers with different Town layouts measure different routes
+  for the same waiting agents
+- **THEN** World keeps the first measure, so the deadline does not change back
+  and forth between them
+- **AND** both browsers show the bus's distance from that one route
+
+#### Scenario: Agents dropped on two stops
+
+- **WHEN** one agent is dropped on one Town bus stop and another on a
+  different stop
+- **THEN** each walks to the stop it was dropped on and waits there, in every
+  Town and after a reload; World keeps the stop with its bin entry as a
+  building corner, so it stays the same stop as Town grows or reflows
+- **AND** the bus calls at both stops before it goes back to Apartments
+
+#### Scenario: The dropped stop is gone
+
+- **WHEN** a Town has no stop at the building corner World kept for a waiting
+  agent, or the agent was put in the bin from the bin itself, a menu or Board
+- **THEN** it waits at the stop nearest its room
 
 ### Requirement: Town scene
 
@@ -117,19 +182,25 @@ building, and each admitted tab is a desk in its room.
   connection
 - **THEN** by default the runtimes of one machine (its Herdr TUI and
   herdr-core) SHALL share one building through a display-only building key,
-  each room naming its runtime there; a browser-local Town buildings setting
-  (one per machine, the default, or one per runtime) SHALL restore a building
-  per runtime. The building key SHALL NOT change any entity's host key,
-  qualified references or actions, which stay on the owning connection and
-  generation. Two Herdr TUI connections to one endpoint SHALL present its
+  each room naming its runtime there with an icon before its name on its
+  plate and its overview card (a terminal window for the Herdr TUI, a diamond
+  for herdr-core, told apart by shape as well as colour) whose tooltip names
+  the runtime on hover, keyboard focus or a tap, and whose words stay in the
+  room's accessible label. Move menus SHALL show the same icon beside a
+  room's name and add the runtime in words only where two entries would
+  otherwise read the same. A building of one runtime SHALL show no runtime
+  icon. World's Group runtimes setting (one per machine, the default, or one
+  per runtime) SHALL restore a building per runtime. The building key SHALL
+  NOT change any entity's host key, qualified references or actions, which
+  stay on the owning connection and generation. Two Herdr TUI connections to one endpoint SHALL present its
   rooms once, preferring the writable connection.
 
 #### Scenario: One machine, two runtimes, a duplicated connection
 
 - **WHEN** a machine has two Herdr TUI connections to one socket and a
-  herdr-core, and Town buildings is one per machine
+  herdr-core, and Group runtimes is one per machine
 - **THEN** Town shows one building for the machine with each TUI room once and
-  every core room, each room naming its runtime
+  every core room, each room naming its runtime with its icon
 - **AND** each room's Move handle, arrows, Rename, Close and New agent act on
   its own runtime's connection and generation
 
@@ -147,7 +218,10 @@ building, and each admitted tab is a desk in its room.
   its counter. Scene position SHALL NOT change an entity's authoritative host,
   workspace, tab or pane ancestry.
 
-  A room's nameplate SHALL fit within its projected room width with padding.
+  A room's nameplate SHALL stand above the room, outside its floor, so that no
+  desk or agent of the room's top row is under it, and every agent SHALL stay
+  reachable by mouse and touch while no card is open. It SHALL fit within its
+  projected room width with padding.
   Only the name SHALL truncate, at its end, with the full name available as a
   tooltip and accessible label. The leading editable colour swatch, ACTIVE/TOTAL
   agent count and trailing blocked badge SHALL retain their contents. ACTIVE SHALL
@@ -160,7 +234,12 @@ building, and each admitted tab is a desk in its room.
   label. Its numerals SHALL be tabular, its total fraction muted, and its whole count
   muted when ACTIVE is zero; it SHALL stay fixed ahead of the blocked badge while
   only the room name truncates. One card SHALL
-  appear below the plate on hover or keyboard focus, and on a touch of the plate:
+  appear below the plate on a click or tap of its title, or Enter or Space on
+  the focused plate; hover and keyboard focus alone SHALL NOT open it. Another
+  click on the title, a press outside the plate or Escape SHALL close it, and
+  at most one room's card SHALL be open at a time. A press on the runtime
+  icon SHALL show only its tooltip, and dragging the name or the Move handle
+  SHALL move the room without opening the card. The card holds
   the Town board's numbers for that room without its agents list (working,
   needs-you, finished and quiet counted as the board counts them, its agents,
   and its economy today from the harness usage of its exactly qualified Herdr
@@ -181,7 +260,11 @@ building, and each admitted tab is a desk in its room.
   limits, never as a refusal to open. At the
   overview level, where rooms show cards instead of plates, a mouse anywhere over
   a room or its card SHALL show the room's numbers, as its plate's card does,
-  below its card without taking the pointer from the town. The dashed empty-seat **+** inside a room
+  below its card without taking the pointer from the town when the summary fits
+  inside the visible area. When its content exceeds that area, the summary SHALL
+  accept wheel and scrollbar input to reach every row, SHALL remain visible while
+  the pointer is over it, and SHALL NOT pan or zoom Town while scrolling.
+  The dashed empty-seat **+** inside a room
   SHALL open the existing launcher with that qualified room selected; Terminal
   SHALL be its first choice for a plain tab, alongside profiles and agent kinds.
   The plate SHALL NOT contain a separate New agent text button. If the selected
@@ -193,6 +276,15 @@ building, and each admitted tab is a desk in its room.
   stale and its entities SHALL be non-actionable. Town SHALL NOT invent activity,
   cost, completion or project data when no authoritative state or optional provider
   supplies it.
+
+#### Scenario: A room's plaque opens its card on a click
+
+- **WHEN** the user hovers a room's plaque, then clicks its title, then clicks
+  the title again
+- **THEN** hovering opens nothing, the first click opens the room's card below
+  the plaque, and the second click closes it
+- **AND** while the card is closed every agent in the room's top row takes a
+  click or tap
 
 #### Scenario: Several hosts with different workspaces
 
@@ -217,6 +309,20 @@ building, and each admitted tab is a desk in its room.
 - **WHEN** no optional provider supplies cost, activity or project data
 - **THEN** Town shows authoritative Herdr state only and omits or labels the
   unavailable figures instead of showing estimates
+
+#### Scenario: Overview summary exceeds the visible height
+
+- **WHEN** a hovered room's overview summary is taller than the area left by
+  the viewport, navigator and top bar
+- **THEN** the summary stays inside that visible area and exposes a scrollbar
+- **AND** moving the pointer onto it keeps it open after canvas hover clears
+- **AND** wheel or scrollbar input can reach its last row without moving Town
+- **AND** leaving both the room and summary hides it
+
+#### Scenario: Overview summary fits the visible area
+
+- **WHEN** a room's overview summary fits entirely inside the visible area
+- **THEN** the summary passes pointer input through to Town
 
 ### Requirement: Stable Town placement
 
@@ -751,8 +857,9 @@ activity time is at least the browser's threshold old.
 ### Requirement: Town place buildings open their windows
 
 A press on a Town place's building — the post office, the library, the
-Apartments, the observatory or the warehouse — SHALL open what that place's
-sign opens, as a press on the sign does.
+observatory or the warehouse — SHALL open what that place's sign opens, as a
+press on the sign does. Apartments opens in place instead (*Apartments open in
+place*).
 
 #### Scenario: Town place building acceptance rules
 
@@ -794,8 +901,8 @@ size over dimmed Town, with the same header, title and close button.
 
 #### Scenario: Same frame for every place
 
-- **WHEN** the user opens the post office, library, Apartments, observatory
-  and warehouse windows in turn on a wide screen
+- **WHEN** the user opens the post office, library and warehouse windows in
+  turn on a wide screen
 - **THEN** each is centred over dimmed Town at the same size with the same
   header and close button
 
@@ -804,6 +911,12 @@ size over dimmed Town, with the same header, title and close button.
 - **WHEN** the user taps a place building on a phone
 - **THEN** its window rises from the bottom edge across the full width and a
   strip of Town stays visible above it
+
+#### Scenario: The observatory opens no window
+
+- **WHEN** the user presses the observatory, its sign or Buildings →
+  Observatory in the town center
+- **THEN** no place window opens; the observatory opens in place
 
 ### Requirement: Town center ring
 
@@ -872,7 +985,376 @@ on a wide Town.
 
 #### Scenario: Tap a civic building on a phone
 
-- **WHEN** the user taps the library, observatory, post office, Apartments
-  or warehouse building on a phone
+- **WHEN** the user taps the library, post office or warehouse building on
+  a phone
 - **THEN** the same place window opens as on a wide Town, as a sheet from
   the bottom edge
+
+#### Scenario: Tap Apartments on a phone
+
+- **WHEN** the user taps the Apartments building on a phone
+- **THEN** Apartments opens in place, as on a wide Town, with its block
+  chooser and away line in the bar along the top
+
+#### Scenario: Tap the observatory on a phone
+
+- **WHEN** the user taps the observatory building on a phone
+- **THEN** it opens in place as on a wide Town, its cards opening as sheets
+  with Limits above
+
+### Requirement: Town status light
+
+As the sky darkens, Town SHALL light where agents are: a room SHALL be lit
+while an agent sits at a desk there working or waiting on you, or while an
+agent with a desk there is open, and SHALL be dark otherwise.
+
+#### Scenario: Town status light acceptance rules
+
+- **WHEN** Town is shown at dusk or night
+- **THEN** each desk SHALL throw its seated agent's state colour (working,
+  waiting on you, done), or a warm light for an idle agent you have open.
+  An agent is open while World's open windows hold its terminal or agent
+  window; Town SHALL read that from World's open-windows state and keep no
+  copy of its own. A desk and its room SHALL light when the agent sits down
+  and go dark when it stands up to leave. An agent's desk and room SHALL
+  light as its window opens, by any route, without waiting for the agent to
+  walk in, and SHALL go dark when that window closes and the agent is idle
+  and not seated working or waiting. An open window SHALL NOT change the
+  light of a working or waiting agent. Lights SHALL switch without an animated fade, under calm and reduced
+  motion as otherwise. Day SHALL leave the town as painted.
+
+#### Scenario: An idle agent you open lights its room
+
+- **WHEN** at night you open an idle agent, by clicking it in Town or from
+  any other view, in a room where no one else is working or waiting
+- **THEN** the room and that desk light, warm, in the same frame as the
+  window opens, before the agent walks in; they stay lit as it sits down,
+  and both go dark again when you close its window
+
+### Requirement: Town close-up agents
+
+Town SHALL show an agent as its close-up character whenever it is seen up
+close: at the desk level once one Town pixel covers two or more of Town's
+canvas pixels (zoom times the renderer's resolution), inside a place that opens in place (requirement *Places that open in
+place*), and in agent portraits. Farther zooms SHALL keep today's character.
+Building exteriors SHALL keep today's art.
+
+#### Scenario: Town close-up agents acceptance rules
+
+- **WHEN** Town draws agents at any zoom
+- **THEN** it SHALL use the close-up character for seated, standing, walking,
+  dragged and bus-riding agents once one Town pixel covers two or more of
+  Town's canvas pixels, so a phone's desk level shows them, and return to
+  today's character below 1.75, so the switch does not
+  flicker during a pinch or scroll. A close-up SHALL keep the character's
+  scale, seat, feet anchor, hit area and direction, so desks, targets and
+  walking paths do not move. Inside a place that opens in place, the place's
+  design MAY draw it at a larger size suited to its scene.
+
+  Portraits of an agent (its peek, reception entry, Inspector header with the
+  Town skin, profile editor and Apartments resident card) SHALL use the
+  close-up character facing front, in the same look as at its desk, where
+  the portrait is shown at least twice Town's character scale in device
+  pixels; a smaller portrait SHALL show today's character in that look, so
+  no art pixels are dropped.
+
+  When the camera settles at a close-up zoom, Town SHALL settle at the nearest
+  zoom where one art pixel covers a whole number of Town's canvas pixels when
+  that zoom is within the view's allowed range and close to where the camera
+  rests, so a settle never undoes a zoom out; while moving, and when no such
+  zoom fits and one art pixel covers fewer than two canvas pixels, the
+  shrinking art SHALL be smoothed rather than drop pixels. At rest with two or
+  more canvas pixels per art pixel the art SHALL be drawn sharp, not smoothed.
+  Status SHALL stay conveyed by marks, text and accessible names, never by the
+  character alone.
+
+  Close-ups SHALL stay within Town's frame budget and the web asset budget,
+  generate frames only for agents on screen, and evict frames no longer shown.
+  They SHALL follow Town's reduced-motion and calm rules as today's character
+  does, and add no animation of their own.
+
+#### Scenario: Zoom into a room
+
+- **WHEN** the user zooms into Orbit until its desks fill the screen
+- **THEN** Builder, Reviewer and FirstMate show their faces, hair and outfits
+  at their desks, in the same seats and with the same marks as before
+
+#### Scenario: Zoom back out
+
+- **WHEN** the user zooms out to see every building
+- **THEN** the agents return to today's character and nothing jumps
+
+#### Scenario: Reduced motion
+
+- **WHEN** reduced motion is on and an agent walks to its desk at a close zoom
+- **THEN** it appears at its desk in its seated close-up without walking frames
+
+#### Scenario: Peek
+
+- **WHEN** the user opens the peek of Designer, whose profile gives it a cap
+  and a headset
+- **THEN** the peek shows Designer's portrait with the cap and the headset,
+  the same look as at its desk: its close-up on a 2x screen, today's
+  character on a 1x screen, where the close-up would drop art pixels
+
+### Requirement: Harbour opens in place
+
+The harbour (world-shipyard) SHALL open in place, as *Places that open in place* requires, with the harbour as its first level and a walked pier (world-shipyard, `Shipyard pier in Town`) as its second. The harbour's place, lanes and art at Town's normal zooms SHALL stay as they are.
+
+#### Scenario: Harbour opens in place acceptance rules
+
+- **WHEN** the harbour opens at either level
+- **THEN** having no building, its first level SHALL fade no wall and grow nothing. Its second level SHALL grow the walked pier upward from its lowest berth row, over the harbour's sea and the sign and lanes above it, never over Town's lots or streets, and fold it back when the user leaves it. The sea and its lanes, being the place, SHALL stay undimmed, and a walked pier SHALL draw no water of its own: Town's sea shows around it, and Town's lanes and sign under it are hidden while it stands. The location path SHALL read `Town › Shipyard`, then the walked repository.
+
+#### Scenario: Open the harbour
+
+- **WHEN** the user presses the Shipyard sign
+- **THEN** Town's camera settles on the harbour, one line over its sign says what each pier shows (releases, what waits since the last release, main's checks and running Worlds), every pier shows its full board with **Walk the pier**, the harbour master hut offers **Read GitHub again**, and no place window opens
+
+#### Scenario: Open the harbour on a phone
+
+- **WHEN** the user presses the Shipyard sign on a phone and the harbour holds more lanes than fit the screen's height
+- **THEN** the camera settles on the harbour's top at its full width, each full board lies over its own lane and reads whole without clipping, the user pans to the lanes below, and every board, the hut and **Another repository…** take presses over at least 44 × 44 px apart from each other
+
+#### Scenario: A pier moves while it is walked
+
+- **WHEN** a pier is walked and lanes arriving later move it
+- **THEN** the camera settles on where the pier now stands, so it stays in view
+
+#### Scenario: Step out of a pier
+
+- **WHEN** a pier is walked and the user presses Escape twice
+- **THEN** the first press folds the pier back to the harbour with every lane as it was, and the second returns to Town with nothing dimmed
+
+### Requirement: Town Observatory opens in place
+
+The observatory SHALL open in place, as Places that open in place requires,
+with Limits as its first level and This week as its second. Its exterior,
+sign and lit tower windows SHALL keep today's art. Every fact it shows
+SHALL come from the shared usage read and World's agents and rooms; it
+SHALL write nothing.
+
+#### Scenario: Town Observatory acceptance rules
+
+- **WHEN** the user presses the observatory, its sign or Buildings →
+  Observatory in the town center
+- **THEN** the observatory SHALL open in place on Limits.
+
+  A harness SHALL appear when it has agents at work, a limits reading or
+  runs this week; the supported harnesses not used this week SHALL only be
+  counted, "9 not used this week ›", which opens a card naming them.
+
+  Limits SHALL hang one board per harness with a limits reading on the hall
+  wall, most urgent first (limit reached, runs out early, out of date, on
+  pace), then by most at work, in 3 places on a wide Town and 2 on a phone;
+  when a harness in use has no limits reading, the last place SHALL be the
+  Other harnesses board. A board SHALL have one row per limit window: its
+  name, a large "72% used", a straight bar filled to the share used with a
+  white line where even use up to the reset would be now, "Resets 01:30 (in
+  2 h 30 m)" and one verdict: "Too fast: runs out about 23:58" in red, "On
+  pace: about 32% by the reset" in green, "Limit reached", "Too soon to
+  tell", or "Out of date" in grey with the board dimmed. Colour SHALL show
+  pace only; the harness colour SHALL appear only on the name plate's dot.
+  A reading of one window SHALL show that window and say the other is not
+  reported, such as "5-hour limit not reported". Each board's level,
+  reset, verdict and even-use line SHALL be one host's reading. One caption
+  under the building SHALL say how to read the boards.
+
+  Other harnesses SHALL list, in order, the harnesses with a limits reading
+  that got no board, each with its verdict and two small bars; then those
+  whose tokens World reads, as "170 M tokens this week · no limits reader";
+  then the rest, as "12 h at work · tokens not read"; every row SHALL be on
+  the board, the rows past its height scrolling inside it, then "9 not used
+  this week ›". A harness without a limits reading SHALL
+  never show a gauge, a bar or 0%.
+
+  Agents at work SHALL stand on the hall floor in front of their harness's
+  board, never over a board: up to 4 (3 on a phone), then a "+N more" plate,
+  so the figures and plate add up to the board's count at work. Pressing an
+  agent SHALL open its current run; "N at work ›" SHALL list them. Pressing a
+  board SHALL open its budget card: each host's reading and the agents at
+  work.
+
+  A plaque right of the tower SHALL read "This week's usage › 3.1 B tokens ·
+  412 runs · busiest: #101", or with more harnesses than This week colours,
+  "3.4 B tokens · 9 harnesses used"; it and the tower SHALL open This week.
+
+  This week SHALL show one board with the week's range, harness count and
+  tokens, Table of every run and Back to limits; a bar split by harness with
+  a Tokens / Time at work switch, the 4 harnesses with the most of the
+  measure in their colour and the rest as a hatched Other (N), the same 4
+  and Other on every bar of the level, with a legend of each one's value and
+  share; a line naming the harnesses whose tokens are not read; seven
+  stacked day bars, linear from 0, with today outlined; and What used the
+  most by Work, Agent, Project or Room, every row ranked, the rows past its
+  part of the board scrolling inside it (on a phone the whole board
+  scrolls). Its footer SHALL say how far back each harness's logs were
+  read, naming in red the part of the week not read. A day bar or row SHALL
+  open its runs as a list card, and each run its run card; Table of every
+  run SHALL list every run of the week and open each run's card by
+  keyboard. The Tokens / Time at work switch is per-browser presentation.
+
+  Numbers, names, verdicts and captions SHALL use World's sans text at 15 px
+  or larger on a wide Town and 13.5 px or larger on a phone at the zoom the
+  place opens at, the large percents 28 to 34 px; pixel lettering SHALL stay
+  only on the plates and the plaque title. Close-up art SHALL follow the
+  Town art rules; percents, times, names and actions SHALL be text, not
+  painted. The location path SHALL read Town › Observatory › Limits or This
+  week.
+
+#### Scenario: Read the budget
+
+- **WHEN** Claude has used 72% of its 5-hour window, even use is at 61% and
+  at this rate it runs out at 23:58, before the 01:30 reset
+- **THEN** Claude's board shows "72% used", a red bar with a white line at
+  61%, "Resets 01:30 (in 2 h 30 m)" and "Too fast: runs out about 23:58"
+
+#### Scenario: Agents at work
+
+- **WHEN** nine Claude agents are at work and the user opens the observatory
+- **THEN** four stand in front of Claude's board with a "+5 more" plate,
+  the board says "9 at work ›", and pressing a figure opens its current run
+
+#### Scenario: What used the most
+
+- **WHEN** the user opens This week and groups What used the most by Agent
+- **THEN** every agent stands ranked by tokens with its runs and a bar
+  split by harness, the rows past the board's part scrolling inside it,
+  and pressing Builder's row
+  opens a card of Builder's runs, each opening its run card
+
+#### Scenario: Many harnesses
+
+- **WHEN** nine harnesses were used this week, two of them with limits
+  readings, and nine supported harnesses were not
+- **THEN** a wide Town shows Claude's and Codex's boards and Other
+  harnesses with a row for each other harness used, the ones past the
+  board's height scrolling inside it, then "9 not used this week ›",
+  and This week's bar shows the top 4 and Other (N) under Time at work
+
+#### Scenario: Tokens but no limits
+
+- **WHEN** a Pi agent is at work, World reads Pi's tokens but has no limits
+  reader for Pi
+- **THEN** Other harnesses shows "170 M tokens this week · no limits
+  reader" for Pi with no bar or percent, and its card says "World has no
+  limits reader for Pi"
+
+#### Scenario: From an agent's usage line
+
+- **WHEN** the user presses the usage line in Builder's peek
+- **THEN** the observatory opens on This week by Agent with Builder's run
+  card open
+
+#### Scenario: Phone
+
+- **WHEN** the observatory is open on a phone
+- **THEN** one full board and Other harnesses hang in the hall with three
+  agents at most in front of each, the caption reads "Bar: share used ·
+  ▌even use · red runs out first", the plaque reads "This week ›", This
+  week stacks its bar, days and every row on one board that scrolls, and
+  cards open as bottom sheets
+
+### Requirement: Place panels scroll inside the place
+
+A place's board, list or card that holds more than its box SHALL scroll
+inside that box instead of cutting rows off or squeezing them. While its
+content is taller, it SHALL show a scroll bar in the place's theme on every
+screen; the wheel, touch and keyboard SHALL scroll it, stop at its ends and
+never move Town's camera or leave the place. Every place SHALL get this
+from the one shared in-place frame.
+
+#### Scenario: Content that fits
+
+- **WHEN** a panel's content fits its box
+- **THEN** it shows no scroll bar and Town's zoom works through it
+
+#### Scenario: The keyboard scrolls a panel
+
+- **WHEN** a panel that scrolls takes focus by Tab
+- **THEN** it is a named region, and the arrows, Page Up, Page Down, Home
+  and End scroll it
+
+#### Scenario: Many harnesses scroll on the board
+
+- **WHEN** eleven harnesses were used this week and Other harnesses holds
+  more rows than its board's height
+- **THEN** the rows that do not fit scroll inside the board with a brass
+  scroll bar, and turning the wheel past the last row neither zooms Town
+  nor leaves the observatory
+
+#### Scenario: A long card
+
+- **WHEN** a card's content is taller than its frame, beside its object on
+  a desktop or as a phone's sheet
+- **THEN** its title and close button stay put and its body scrolls with
+  the place's scroll bar
+
+### Requirement: Warehouse inside
+
+The warehouse SHALL keep today's outside art and closed state, its crates and
+sign SHALL show World's pull request bays, and it SHALL open in place, as
+*Places that open in place* requires, from its building, sign, a yard crate or
+its pile. Its loading floor SHALL show a storey per repository with World's
+bays as swimlanes, a filter board and the card docked open; its second level
+SHALL be Merged this week. Its inside SHALL be close-up art, never enlarged
+Town art.
+
+#### Scenario: Warehouse inside acceptance rules
+
+- **WHEN** the user opens the warehouse while GitHub is connected
+- **THEN** no agents SHALL stand in it, and the loading floor SHALL show the
+  heads of the swimlanes Ready, Your review, Failing, Waiting, Changes and
+  Draft once along its top, each with its name and count, and under them a
+  storey per repository with open pull requests (everyone's, in the
+  repositories World follows), in the Shipyard's order,
+  each with a sign naming the repository and its count and its crates in the
+  swimlane under each head, labelled "#n title", author and age as text;
+  storeys past the room SHALL be reached by a floor pager. The docked card
+  SHALL already show the first pull request of the first non-empty bay, and
+  pressing any crate SHALL swap it in place. The filter board (repository,
+  your role, state, checks, author, search, sort) SHALL narrow the storeys and
+  lanes at once, show "Showing n of m" and Clear, and be kept only for the
+  open page. The card's actions and confirms SHALL be the existing card's. A
+  button naming the merged window in plain words with its count ("Merged this
+  week: 5") SHALL open that window by day, within the existing merged-history
+  bounds. The wall behind the swimlanes and the merged days SHALL be one
+  plain colour, the storey signs' brown.
+
+#### Scenario: Readable headings
+
+- **WHEN** the warehouse settles open on a desktop or a phone
+- **THEN** every storey sign, lane head and crate label SHALL be text over the
+  art in a colour that contrasts with the art under it, and SHALL fit its box
+  at the zoom the warehouse opens at
+
+#### Scenario: Only the failing ones in one repository
+
+- **WHEN** the user picks repository acme/world and checks Failing
+- **THEN** only acme/world's storey stays, the Failing head reads "1 of 2"
+  and the lane shows only the match, and the card shows #413
+
+#### Scenario: A crate in the yard
+
+- **WHEN** the user presses crate #98 in the yard from Town
+- **THEN** the warehouse opens in place with #98's card docked open
+
+#### Scenario: GitHub signed out
+
+- **WHEN** the GitHub source is off, signed out or not yet answered
+- **THEN** the warehouse stays closed as today and its sign and building open
+  Integrations
+
+#### Scenario: Detail goes out of date
+
+- **WHEN** a ready pull request's detail expires without a new read
+- **THEN** its crate leaves Ready for Waiting with "details out of date" and
+  its unknown mark, on the floor and in the yard, and the sign's counts follow
+
+#### Scenario: Phone
+
+- **WHEN** the warehouse is open on a phone
+- **THEN** the inside fills the width, the filter board is a Filter button
+  at the floor's foot opening a sheet, one storey shows at a time with its non-empty swimlanes
+  stacked as one list, each under its own head, and a pager to the next
+  floor, and the card is a bottom sheet
