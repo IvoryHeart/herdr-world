@@ -16,7 +16,10 @@ export const HEARTBEAT_GRACE_MS = 2 * HEARTBEAT_INTERVAL_MS;
  * reconnects after 1.5 s plus its own share of 2 s, so the tabs' catch-up
  * reads (World, Desk, Chat) reach the service spread out, not together.
  */
-export const RECONNECT_DELAY_MS = 1500 + Math.floor(Math.random() * 2000);
+/** @internal The longest reconnect delay; tests wait it out. */
+export const RECONNECT_DELAY_MAX_MS = 3500;
+export const RECONNECT_DELAY_MS =
+  1500 + Math.floor(Math.random() * (RECONNECT_DELAY_MAX_MS - 1500));
 
 /** What the heartbeat needs from the bridge's current socket. */
 export type HeartbeatLink = {
