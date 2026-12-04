@@ -8,15 +8,15 @@ import {
 
 /**
  * The window each place's building opens (PlaceWindow's `name`), or null for
- * a place that opens in place instead (the Library, #1593; Apartments,
- * town-apartments-blocks; the warehouse, town-warehouse-inside; the harbour,
- * town-shipyard-pier).
+ * a place that opens in place instead (Apartments, town-apartments-blocks;
+ * the warehouse, town-warehouse-inside; the harbour, town-shipyard-pier;
+ * the observatory at its Limits, town-observatory-inside).
  */
 const WINDOWS: Record<TownPlaceKey, string | null> = {
   post: "needs-you",
-  library: null,
+  library: "library",
   apartments: null,
-  observatory: "usage",
+  observatory: null,
   warehouse: null,
   shipyard: null,
 };
@@ -29,10 +29,10 @@ type Box = { x0: number; y0: number; x1: number; y1: number };
  * same frame. On a desktop it is a centred modal of one size over dimmed
  * Town; on a phone a sheet from the bottom that keeps a strip of Town above
  * it. Hovering a building lights its sign, and Escape closes the window.
- * The Library (#1593), Apartments and the warehouse open in place instead,
- * with no window, from their building and sign (Apartments also from the
- * town center's Buildings ring), and
- * Escape steps out, closing a docked card first.
+ * Apartments, the observatory and the warehouse open in place instead,
+ * from their building and sign (Apartments and the observatory also from the
+ * town center's Buildings ring), and Escape steps out, closing a docked card
+ * first.
  * `disconnect` then signs GitHub out: the warehouse building opens
  * Integrations, in the same frame.
  */
@@ -359,65 +359,6 @@ export async function checkTownPlaces(
     await waitFor(() => frame() === null, `Escape left the ${key} window open`);
     leave();
   };
-  /**
-   * In Town's own renderer, pressing an agent at its table in the Library's
-   * reading room opens its floor with what it reads, and no error reaches
-   * the page. Its agent is a Herdr TUI pane, whose ID holds a colon
-   * (`w1:p1`).
-   */
-  const pressReaders = async (
-    level: () => string,
-    settle: (what: string) => Promise<void>,
-  ) => {
-    const errors: string[] = [];
-    const caught = (event: ErrorEvent) =>
-      errors.push(String(event.error?.message ?? event.message));
-    addEventListener("error", caught);
-    const card = () =>
-      host.querySelector<HTMLElement>(
-        ".town-in-place-card, .town-in-place-sheet",
-      );
-    const escape = () =>
-      (document.activeElement ?? document.body).dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-    const opens = async (how: string, press: () => void) => {
-      press();
-      await waitFor(
-        () =>
-          errors.length > 0 ||
-          (level() === "2" &&
-            /web-builder: what it reads/.test(card()?.textContent ?? "") &&
-            card()!.querySelector(".library-totals") !== null),
-        `pressing web-builder ${how} did not open what it reads`,
-      );
-      check(
-        errors.length === 0,
-        `pressing web-builder ${how} threw: ${errors.join("; ")}`,
-      );
-      check(
-        host.querySelector(".world-view-failure") === null,
-        `pressing web-builder ${how} broke the view`,
-      );
-      await settle(`up to what web-builder reads (${how})`);
-      // Back to the reading room: the card closes, then the floor folds.
-      escape();
-      await waitFor(() => card() === null, `Escape left web-builder's card`);
-      escape();
-      await waitFor(() => level() === "1", "Escape stayed on its floor");
-      await settle("down to the Reading room");
-    };
-    try {
-      const seat = () =>
-        host.querySelector<HTMLButtonElement>(
-          '.town-in-place-control[data-control="seat-w1:p1"]',
-        );
-      await waitFor(() => seat() !== null, "web-builder has no seat");
-      await opens("at its table", () => seat()!.click());
-    } finally {
-      removeEventListener("error", caught);
-    }
-  };
   const inPlace = async (key: TownPlaceKey) => {
     const stage = () => host.querySelector<HTMLElement>(".town-in-place");
     const level = () => stage()?.dataset.level ?? "0";
@@ -434,7 +375,6 @@ export async function checkTownPlaces(
       `the ${key} building opened a window as well`,
     );
     await settle(`into ${key}`);
-    if (key === "library") await pressReaders(level, settle);
     // Escape closes a docked card first (the warehouse's), then the place.
     for (let step = 0; step < 3 && level() !== "0"; step += 1) {
       const card = () =>

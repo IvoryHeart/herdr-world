@@ -13,9 +13,8 @@ if (!process.env[ISOLATION])
 // Bun's per-case timeout alone does not bound a whole test file.
 import { plugin } from "bun";
 import { readFileSync } from "node:fs";
-import { fileDeadline } from "./testing/file-deadline";
-const deadlineModule = new URL("./testing/file-deadline.ts", import.meta.url)
-  .pathname;
+import { fileDeadline, fileDeadlineModulePath } from "./testing/file-deadline";
+const deadlineModule = fileDeadlineModulePath(import.meta.url);
 plugin({
   name: "test-file-deadline",
   setup(build) {

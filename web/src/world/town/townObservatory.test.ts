@@ -47,7 +47,7 @@ test("the sign shows each harness's 5 h and week used, reset times and who is at
       "Claude",
       2,
       [
-        `40% · ${townResetTime(NOW + 2 * HOUR)}`,
+        `62% · ${townResetTime(NOW + 2.6 * HOUR)}`,
         `71% · ${townResetTime(NOW + 72 * HOUR)}`,
       ],
     ],
@@ -55,20 +55,22 @@ test("the sign shows each harness's 5 h and week used, reset times and who is at
       "Codex",
       1,
       [
-        `4% · ${townResetTime(NOW + 4.7 * HOUR)}`,
-        `18% · ${townResetTime(NOW + 48 * HOUR)}`,
+        `36% · ${townResetTime(NOW + 3 * HOUR)}`,
+        `62% · ${townResetTime(NOW + 48 * HOUR)}`,
       ],
     ],
-    // A harness World reads no budget of, at work: shown, with no reading.
+    // Harnesses World reads no budget of, at work: shown, with no reading.
     ["Cursor", 1, ["no reading", "no reading"]],
+    ["Pi", 1, ["no reading", "no reading"]],
   ]);
-  // The live runs light the windows: Claude's two, Codex's one, Cursor's one.
+  // The live runs light the windows: Claude's two, Codex's one, Cursor's
+  // and Pi's one each.
   expect(townObservatoryLit(observatory.atWork)).toEqual({
-    lit: ["claude", "claude", "codex", "cursor"],
+    lit: ["claude", "claude", "codex", "cursor", "pi"],
     more: 0,
   });
   expect(townObservatorySpoken(observatory)).toStartWith(
-    "Claude, 2 at work: 5 h 40% used",
+    "Claude, 2 at work: 5 h 62% used",
   );
 });
 
@@ -105,6 +107,7 @@ test("with nothing observed, an agent at work still shows its harness as unknown
       stale: false,
       atWork: 1,
       note: null,
+      reading: null,
     },
   ]);
   expect(townObservatorySpoken(observatory)).not.toMatch(/\d%/);
@@ -115,6 +118,7 @@ test("with nothing observed, an agent at work still shows its harness as unknown
     { harness: "claude", count: 5 },
     { harness: "codex", count: 1 },
     { harness: "cursor", count: 1 },
+    { harness: "pi", count: 1 },
   ]);
 });
 

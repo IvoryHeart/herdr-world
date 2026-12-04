@@ -13,10 +13,18 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash, randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 /** A wrapper-owned real-time boundary; stopped clocks cannot stop it. */
 export const FILE_TIMEOUT_MS = 120_000;
 export const FILE_DEADLINES_ENV = "HERDR_TEST_FILE_DEADLINES";
+
+/** Resolve the module imported by each test file's deadline cleanup footer. */
+export function fileDeadlineModulePath(preloadUrl: string, windows?: boolean) {
+  return fileURLToPath(new URL("./testing/file-deadline.ts", preloadUrl), {
+    windows,
+  });
+}
 
 /** File workers publish atomic markers; Bun parallel workers have no IPC channel. */
 function fileMarker(file: string, token: string) {

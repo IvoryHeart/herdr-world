@@ -86,6 +86,21 @@ test("the second level grows upward by the place's rise; the frame grows with it
   // A place without a second level never grows.
   expect(townInPlaceUpper(shape({ rise: 0 }))).toBeNull();
   expect(townInPlaceFrame(shape({ rise: 0 }), 2)).toEqual(box);
+  // A second level wider than its building reaches over both sides, and the
+  // frame takes it in.
+  const wide = shape({ spread: 2 * T });
+  expect(townInPlaceUpper(wide)).toEqual({
+    x0: box.x0 - 2 * T,
+    y0: box.y0 - 6 * T,
+    x1: box.x1 + 2 * T,
+    y1: box.y0,
+  });
+  expect(townInPlaceFrame(wide, 2)).toEqual({
+    x0: box.x0 - 2 * T,
+    y0: box.y0 - 6 * T,
+    x1: box.x1 + 2 * T,
+    y1: box.y1,
+  });
 });
 
 test("a place with parts grows its second level from the part it opens on", () => {
@@ -247,11 +262,6 @@ test("a first-level entry keeps its target and card, and gets it back when the s
   expect(state.open?.target).toBeNull();
   state.stepTo(2);
   expect(state.open?.target).toBeNull();
-  // A step can open its level with a card in the same change.
-  const before = state.snapshot();
-  state.stepTo(2, "c", "files");
-  expect(state.open).toMatchObject({ level: 2, target: "c", card: "files" });
-  expect(state.snapshot()).toBe(before + 1);
 });
 
 test("the camera settles crisp on the place, above the town if it must, and comes back", () => {
@@ -297,39 +307,6 @@ test("the camera settles crisp on the place, above the town if it must, and come
   camera.update(10);
   expect(camera.above).toBe(0);
   expect(camera.y).toBeGreaterThanOrEqual(0);
-});
-
-test("the camera keeps a card's screen width free beside the place at any width", () => {
-  const { layout } = layoutTown(
-    {
-      hosts: [{ key: "a", displayOrder: 0 }],
-      rooms: [{ key: "a/0", hostKey: "a", order: 0, deskKeys: ["a/0/0"] }],
-    },
-    TOWN_SHAPES.wide,
-  );
-  // A building with its readers' tags below and a 340-pixel card beside it
-  // (the Library's), 4 world pixels to its right.
-  const area = { x0: 156, y0: 120, x1: 260, y1: 224 };
-  const card = 340;
-  for (const width of [800, 641, 1440]) {
-    const camera = new TownCamera();
-    camera.configure(layout, {
-      width,
-      height: 800,
-      inset: { top: 0, right: 0, bottom: 0, left: 0 },
-    });
-    camera.jumpTo(layout.width * 8, layout.height * 8, camera.limits!.home);
-    camera.settleOn(area, 1 / D, 1, 0, undefined, 60, card);
-    camera.update(10);
-    expect(camera.moving).toBe(false);
-    const left = camera.toScreen(area.x0, area.y0);
-    const right = camera.toScreen(area.x1, area.y1);
-    // The place and the whole card beside it are on screen.
-    expect(left.x).toBeGreaterThanOrEqual(0);
-    expect(right.x + card).toBeLessThanOrEqual(width);
-    expect(left.y).toBeGreaterThanOrEqual(60);
-    expect(right.y).toBeLessThanOrEqual(800);
-  }
 });
 
 test("a place that opens in place wins over its window, and hears where it was opened from", () => {

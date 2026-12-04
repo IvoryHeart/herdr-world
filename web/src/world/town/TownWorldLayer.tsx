@@ -318,7 +318,11 @@ export const TownWorldLayer = memo(function TownWorldLayer({
         <TownShipyard layout={layout} renderer={renderer} />
         <TownLibrary layout={layout} />
         <TownLibraryInside layout={layout} />
-        <TownObservatory layout={layout} agents={model.agents} />
+        <TownObservatory
+          layout={layout}
+          agents={model.agents}
+          rooms={model.rooms}
+        />
         <TownInPlaceFixture layout={layout} agents={model.agents} />
         <TownApartments layout={layout} />
       </TownInPlaceContext.Provider>

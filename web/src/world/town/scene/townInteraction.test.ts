@@ -608,7 +608,7 @@ test("the wheel zooms about the pointer", () => {
   const at = { x: 300, y: 200 };
   const world = t.camera.toWorld(at.x, at.y);
   const z = t.camera.z;
-  expect(t.interaction.wheel(at, { deltaY: -100, ctrlKey: false })).toBe(true);
+  expect(t.interaction.wheel(at, -100, false)).toBe(true);
   t.camera.update(1);
   expect(t.camera.z).toBeGreaterThan(z);
   const after = t.camera.toScreen(world.x, world.y);
@@ -616,34 +616,7 @@ test("the wheel zooms about the pointer", () => {
   expect(after.y).toBeCloseTo(at.y, 0);
   expect(t.reasons).toContain("wheel");
   t.setReady(false);
-  expect(t.interaction.wheel(at, { deltaY: -100, ctrlKey: false })).toBe(false);
-});
-
-test("inside an open place an ordinary scroll pans; only a pinch zooms", () => {
-  const t = setup();
-  t.camera.place = { artPixel: 0.25, fit: t.camera.z };
-  const at = { x: 300, y: 200 };
-  const { x, y, z } = t.camera;
-  // Scrolling down and right moves the view down and right, at one zoom.
-  expect(
-    t.interaction.wheel(at, { deltaX: 40, deltaY: 120, ctrlKey: false }),
-  ).toBe(true);
-  t.camera.update(1);
-  expect(t.camera.z).toBe(z);
-  expect(t.camera.y).toBeCloseTo(y + 120 / z, 5);
-  expect(t.camera.x).toBeCloseTo(x + 40 / z, 5);
-  expect(t.camera.refusedOut).toBe(0);
-  expect(t.reasons).toContain("wheel");
-  // A pinch still zooms.
-  t.interaction.wheel(at, { deltaY: 40, ctrlKey: true });
-  t.camera.update(1);
-  expect(t.camera.z).toBeLessThan(z);
-  // With no place open the wheel zooms again.
-  t.camera.place = null;
-  const before = t.camera.z;
-  t.interaction.wheel(at, { deltaY: -100, ctrlKey: false });
-  t.camera.update(1);
-  expect(t.camera.z).toBeGreaterThan(before);
+  expect(t.interaction.wheel(at, -100, false)).toBe(false);
 });
 
 test("a double tap opens a desk's agent, or zooms in elsewhere", () => {
@@ -914,8 +887,8 @@ test("a trackpad pinch (ctrl wheel) zooms faster than a wheel step", () => {
   const plain = setup();
   const pinch = setup();
   const at = { x: 300, y: 200 };
-  plain.interaction.wheel(at, { deltaY: -10, ctrlKey: false });
-  pinch.interaction.wheel(at, { deltaY: -10, ctrlKey: true });
+  plain.interaction.wheel(at, -10, false);
+  pinch.interaction.wheel(at, -10, true);
   plain.camera.update(1);
   pinch.camera.update(1);
   expect(pinch.camera.z / 1.2).toBeCloseTo(Math.exp(0.1), 2);

@@ -1,7 +1,7 @@
 import { clock } from "../testing/installTestClock";
 import { openLayerCount } from "../../layerStack";
 import { agentStarts } from "../agentStarts";
-import { requestTownPlace } from "./TownInPlaceLayer";
+import { requestTownPlace } from "./townPlaceRequest";
 import {
   TOWN_IN_PLACE_FADE_MS as FADE,
   TOWN_IN_PLACE_GROW_MS as GROW,
@@ -342,27 +342,21 @@ export async function checkTownInPlace(
   );
   check(town().camera.y >= 0, "the camera stayed above the town");
 
-  // Zooming out (a pinch: a ctrl wheel) steps out too (design D1): the
-  // second level folds back to the first, then Town returns, where the
-  // user's zoom put the camera. An ordinary scroll only pans.
-  const wheel = (deltaY: number, ctrlKey: boolean) => {
-    const box = view();
-    canvas.dispatchEvent(
-      new WheelEvent("wheel", {
-        bubbles: true,
-        cancelable: true,
-        deltaY,
-        ctrlKey,
-        clientX: box.left + box.width / 2,
-        clientY: box.top + box.height / 2,
-      }),
-    );
-  };
+  // Zooming out steps out too (design D1): the second level folds back to
+  // the first, then Town returns, where the user's zoom put the camera.
   const wheelOut = async (until: () => boolean, what: string) => {
     for (let step = 0; step < 12 && !until(); step += 1) {
       const before = town().zoom;
-      // The same step as an ordinary wheel notch zoomed by before.
-      wheel(18, true);
+      const box = view();
+      canvas.dispatchEvent(
+        new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          deltaY: 100,
+          clientX: box.left + box.width / 2,
+          clientY: box.top + box.height / 2,
+        }),
+      );
       await waitFor(
         () => town().zoom !== before || until(),
         `the wheel did not zoom out ${what}`,
@@ -377,20 +371,6 @@ export async function checkTownInPlace(
   control("up")?.click();
   await waitFor(() => level() === "2", "Up did not grow it to zoom out");
   await settle("onto the second level to zoom out");
-  const scrolledAt = { y: town().camera.y, zoom: town().zoom };
-  for (let step = 0; step < 6; step += 1) {
-    wheel(100, false);
-    await clock.advance(50);
-  }
-  await waitFor(
-    () => town().camera.y > scrolledAt.y,
-    "an ordinary scroll did not pan the open place",
-  );
-  check(level() === "2", "an ordinary scroll stepped out of the place");
-  check(
-    town().zoom === scrolledAt.zoom,
-    `an ordinary scroll zoomed: ${scrolledAt.zoom} -> ${town().zoom}`,
-  );
   await wheelOut(() => level() === "1", "to the first level");
   const folded = town().zoom;
   await settle("folding on a zoom out");

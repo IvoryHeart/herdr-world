@@ -783,7 +783,8 @@ export function TownCanvas({
       });
     const leave = () => interaction.leave();
     const wheel = (event: WheelEvent) => {
-      if (interaction.wheel(local(event), event)) event.preventDefault();
+      if (interaction.wheel(local(event), event.deltaY, event.ctrlKey))
+        event.preventDefault();
     };
     // A room card's presses join the town's gesture with its room as the tap
     // target; the host captures the pointer so the gesture stays on the canvas.

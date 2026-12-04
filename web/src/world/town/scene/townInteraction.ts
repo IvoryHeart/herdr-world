@@ -44,8 +44,6 @@ import type { TownSceneCamera } from "./townSceneCamera";
 import { townBuildingOf } from "../townBuildings";
 
 type Point = { x: number; y: number };
-/** A wheel turn's deltas; ctrlKey marks a trackpad pinch. */
-type TownWheel = { deltaX?: number; deltaY: number; ctrlKey: boolean };
 
 /** The renderer as interaction uses it; null while none is ready. */
 export type TownStage = {
@@ -375,24 +373,11 @@ export class TownInteraction {
     }
   }
 
-  /**
-   * A wheel turn at a canvas point; ctrlKey is a trackpad pinch. True when
-   * used.
-   * While a place is open in place (TownCamera.place) an ordinary scroll
-   * pans, so a place taller than the view scrolls and never steps out; only
-   * a pinch (or the zoom controls) zooms there, and a deliberate zoom out
-   * past the place's fit steps out (TownInPlaceController.foldOnZoom).
-   */
-  wheel(at: Point, { deltaX = 0, deltaY, ctrlKey: ctrl }: TownWheel) {
+  /** A wheel turn at a canvas point; ctrl is a trackpad pinch. True when used. */
+  wheel(at: Point, deltaY: number, ctrl: boolean) {
     const stage = this.ports.stage();
     if (!stage) return false;
-    if (stage.camera.place && !ctrl) stage.camera.panBy(-deltaX, -deltaY);
-    else
-      stage.camera.zoomAt(
-        Math.exp(-deltaY * (ctrl ? 0.01 : 0.0018)),
-        at.x,
-        at.y,
-      );
+    stage.camera.zoomAt(Math.exp(-deltaY * (ctrl ? 0.01 : 0.0018)), at.x, at.y);
     stage.invalidate("wheel");
     return true;
   }
