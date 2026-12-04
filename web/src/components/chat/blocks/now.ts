@@ -21,7 +21,7 @@ export const titleTask = (title: string | null | undefined) =>
 
 /** Chat's state words: the shared marks' words (agentMarks.ts). */
 export const STATUS_WORDS: Record<string, string> = Object.fromEntries(
-  ["working", "blocked", "done", "idle"].map((status) => [
+  ["working", "blocked", "done", "idle", "unknown"].map((status) => [
     status,
     agentStateWord(status),
   ]),

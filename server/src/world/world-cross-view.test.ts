@@ -97,6 +97,13 @@ import {
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
 import { readWorldObject } from "../../../web/src/world/worldObject";
+import {
+  publishedHost,
+  publishedPaneStatus,
+  publishedRoomName,
+  publishedTabName,
+  worldPaneName,
+} from "../../../web/src/world/publishedRows";
 import { publishedStatus } from "../../../shared/agentStatus";
 import { needsYouItems } from "../../../web/src/world/needsYou";
 import { townAskers } from "../../../web/src/world/town/townAskers";
@@ -1657,7 +1664,18 @@ async function namesInEveryView(
             tab.name,
             tab.panes.map((pane) => pane.name),
           ];
-  const views = { published, town, board, spaces, desk, cli };
+  // Chat and the Inspector: the pane map's tab and pane names, read from
+  // the replica's published rows (web/src/world/publishedRows.ts).
+  const inspector: Names = {};
+  for (const host of state.connections)
+    for (const tab of host.snapshot?.tabs ?? [])
+      inspector[`${host.connectionId}/${tab.tab_id}`] = [
+        publishedTabName(host.snapshot?.tabs, tab.tab_id)!,
+        (host.snapshot?.panes ?? [])
+          .filter((pane) => pane.tab_id === tab.tab_id)
+          .map((pane) => worldPaneName(host.snapshot?.panes, pane)!),
+      ];
+  const views = { published, town, board, spaces, desk, inspector, cli };
   return {
     views: Object.fromEntries(
       Object.entries(views).map(([view, names]) => [view, sortedNames(names)]),
@@ -1812,6 +1830,20 @@ test("published facts: room names, terminal titles and host state agree in every
         ]),
       );
 
+    // Chat's session tools, History, the session preview and the
+    // Inspector: each pane's room, by its connection (publishedRows.ts).
+    const connections = replica.get().connections;
+    const chat = Object.fromEntries(
+      connections.flatMap((host) =>
+        (host.snapshot?.workspaces ?? []).map((room) => [
+          `${host.connectionId}/${room.workspace_id}`,
+          publishedRoomName(
+            publishedHost(connections, host.connectionId),
+            room.workspace_id,
+          ),
+        ]),
+      ),
+    );
     const town = Object.fromEntries(
       projectWorldOffice(worldObject, 0).rooms.map((room) => [
         `${room.workspaceRef.connectionId}/${room.workspaceRef.nativeId}`,
@@ -1866,6 +1898,7 @@ test("published facts: room names, terminal titles and host state agree in every
       published,
       cli,
       town,
+      chat,
       spaces: {
         hosts: hostStates(spaces.map((host) => host.source)),
         rooms: Object.fromEntries(
@@ -1909,6 +1942,7 @@ test("published facts: room names, terminal titles and host state agree in every
     expect(Object.keys(published.titles).length).toBeGreaterThan(3);
     expect(seen.cli).toEqual(published);
     expect<unknown>(seen.town).toEqual(published.rooms);
+    expect<unknown>(seen.chat).toEqual(published.rooms);
     expect<unknown>(seen.spaces).toEqual(published);
     expect<unknown>(seen.desk).toEqual({
       hosts: published.hosts,
@@ -2685,6 +2719,9 @@ test("agent order: one World command reorders Spaces' agents; every browser and 
   await Promise.all([first.refresh(), second.refresh()]);
   expect(spaces(first)).toEqual(reversed);
   expect(spaces(second)).toEqual(reversed);
+  expect((await world.reply()).ui_settings).toMatchObject({
+    ui: { agentOrder: reversed.map((id) => `tui/${id}`) },
+  });
   expect(await listed()).toEqual(reversed);
 
   // An order based on the one shown before is refused; nothing changes.
@@ -2820,7 +2857,18 @@ async function statusesInEveryView(
           for (const pane of tab.panes)
             if (pane.agent)
               cli[`${runtime.connection_id}/${pane.pane_id}`] = pane.status;
-  return { published, town, board, spaces, desk, cli };
+  // Chat's Now bar and the Inspector's pane map read each pane's status
+  // from its connection's published rows (publishedRows.ts).
+  const connections = replica.get().connections;
+  const chat: Record<string, string> = {};
+  for (const host of connections)
+    for (const pane of host.snapshot?.panes ?? [])
+      if (pane.agent)
+        chat[`${host.connectionId}/${pane.pane_id}`] = publishedPaneStatus(
+          publishedHost(connections, host.connectionId),
+          pane,
+        );
+  return { published, town, board, spaces, desk, chat, cli };
 }
 
 // Fact 5. status (world-one-object task 7.1): the service maps each
@@ -2994,6 +3042,9 @@ test("pull requests: World publishes each room's pull request and changed files 
     box: { badges: {}, changed: [] as string[] },
   };
   expect(published()).toEqual([want, want]);
+  expect((await world.reply()).pull_requests).toEqual(
+    replicas[0]!.get().pullRequests,
+  );
 
   // Another read of the same rooms looks nothing up again.
   world.status("tui", "busy");

@@ -100,6 +100,7 @@ const STATIC = [
   "features:check",
   "notices:check",
   "check:dead",
+  "check:world-reads",
   "check:size",
   "check:test-waits",
   "check:test-budgets",

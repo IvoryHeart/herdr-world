@@ -74,6 +74,10 @@ const WORLD_RUNTIME =
 /** Runtime directory scans have no import edges from their guarded inputs. */
 const STRUCTURE_CHECKS = [
   [
+    /^server\/src\/world\/(?:snapshot-types|world-cross-view\.test)\.ts$/,
+    ["server/src/world/world-cross-view-coverage.test.ts"],
+  ],
+  [
     /^openspec\//,
     [
       "scripts/openspec-feature-map.test.ts",

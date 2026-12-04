@@ -47,6 +47,8 @@ const panes: Pane[] = [
     // As World publishes it (shared/worldNames.ts).
     name: agent_name,
     agent_status,
+    // World's status for it (shared/agentStatus.ts), which the map shows.
+    status: agent_status,
     revision: 1,
   })),
   {
@@ -59,6 +61,7 @@ const panes: Pane[] = [
     agent: "codex",
     name: "codex",
     agent_status: "idle",
+    status: "idle" as const,
     revision: 1,
   },
 ];
@@ -127,7 +130,6 @@ function Fixture({ tabId }: { tabId: string }) {
       tabId={tabId}
       tabLabel="Review round"
       tabPanes={panes.filter((pane) => pane.tab_id === tabId)}
-      workspace={workspace}
       selectedPaneId={selected}
       onSelect={(paneId) => {
         selections.push(paneId);
