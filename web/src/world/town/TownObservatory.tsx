@@ -1,6 +1,6 @@
 import { clock } from "../../clock";
-import { memo, useMemo } from "react";
-import type { OfficeAgent } from "../officeProjectionTypes";
+import { memo, useMemo, useState } from "react";
+import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
 import { useUsageAnalytics } from "../usage/usageStore";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import {
@@ -17,21 +17,24 @@ import {
   type TownObservatoryCell,
 } from "./townObservatoryModel";
 import { townCivicSigns } from "./townCivicSigns";
-import { useOpenTownUsage } from "./TownUsageLens";
-import { useTownPlace } from "./useTownPlace";
+import { townInPlaceFixtureOn } from "./TownInPlaceFixture";
+import { useTownObservatoryInside } from "./TownObservatoryInside";
 import "./townObservatory.css";
 
 /**
  * The observatory's DOM layer (#1029): its sign with each harness's 5 h and
  * week used and when each resets, and a lit window per agent at work, on
- * a narrow (phone) town too (#1351). The sign opens the Usage screens.
+ * a narrow (phone) town too (#1351). The building, the sign and the town
+ * center's ring open it in place (TownObservatoryInside.tsx).
  */
 export const TownObservatory = memo(function TownObservatory({
   layout,
   agents,
+  rooms,
 }: {
   layout: TownLayout;
   agents: ReadonlyMap<string, OfficeAgent>;
+  rooms: ReadonlyMap<string, OfficeRoom>;
 }) {
   const state = useUsageAnalytics("run", "7d");
   const working = useMemo(
@@ -39,20 +42,21 @@ export const TownObservatory = memo(function TownObservatory({
     [agents],
   );
   const observatory = townObservatory(state, working, clock.now());
-  const open = useOpenTownUsage();
+  const [enabled] = useState(() => !townInPlaceFixtureOn());
+  const open = useTownObservatoryInside({
+    layout,
+    agents,
+    rooms,
+    state,
+    enabled,
+  });
   const lot = townObservatoryLot(layout);
   const at = townCivicSigns(layout, T).observatory;
-  const name = `Observatory: ${townObservatorySpoken(observatory)}${open ? ". Open Usage" : ""}`;
+  const name = `Observatory: ${townObservatorySpoken(observatory)}${open ? ". Open the observatory" : ""}`;
   const press = (event: React.MouseEvent) => {
     event.stopPropagation();
-    open?.("budget");
+    open?.({ from: "sign" });
   };
-  // The building opens what the sign does (#1170); the town center's Buildings ring opens it too (#1261).
-  const openBudget = useMemo(
-    () => (open ? () => open("budget") : null),
-    [open],
-  );
-  useTownPlace("observatory", openBudget);
   const atWork = observatory.status === "loading" ? [] : observatory.atWork;
   const { lit, more } = townObservatoryLit(atWork);
   return (

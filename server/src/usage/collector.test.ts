@@ -568,6 +568,99 @@ test("ordinary inventory cannot crowd out an exact bound file and discloses its 
   );
 });
 
+test("each harness says how far back its logs were read: newest first, and when the rest begins", async () => {
+  const home = await fixture();
+  const minute = 60_000;
+  for (let i = 0; i < 70; i++) {
+    const path = await write(
+      home,
+      `.claude/projects/synthetic/session-${i}.jsonl`,
+      [{ ...assistant(`response-${i}`), sessionId: `session-${i}` }],
+    );
+    await fs.utimes(
+      path,
+      new Date(now - i * minute),
+      new Date(now - i * minute),
+    );
+  }
+  await write(home, ".codex/sessions/2026/11/19/rollout-a.jsonl", []);
+  const result = await collectHarnessUsage({ now }, createUsageProjection, {
+    fs,
+    home,
+    env: {},
+    join,
+    hash: usageDigest,
+  });
+  const claude = result.sources.find((s) => s.harness === "claude")!;
+  // The reader admits 64 ordinary logs per harness, newest first: every
+  // log after the newest one left out was read.
+  expect(claude.logs).toEqual({
+    read: 64,
+    skipped: 6,
+    since: now - 64 * minute,
+    listed: true,
+  });
+  // A log that could not be read counts as not read.
+  expect(result.sources.find((s) => s.harness === "codex")?.logs).toEqual({
+    read: 0,
+    skipped: 1,
+    since: now - 1000,
+    listed: true,
+  });
+  // A harness with no log root says nothing about its reach.
+  expect(result.sources.find((s) => s.harness === "pi")?.logs).toBeUndefined();
+  // The bounded fact crosses the host boundary; a malformed one is refused.
+  expect(
+    validateHostUsage(JSON.parse(JSON.stringify(result))).sources.find(
+      (s) => s.harness === "claude",
+    )?.logs,
+  ).toEqual(claude.logs);
+  for (const logs of [
+    { read: -1, skipped: 0, since: null, listed: true },
+    { read: 1, skipped: 0, since: "yesterday", listed: true },
+    { read: 1, skipped: 0, since: null },
+  ]) {
+    const bad = JSON.parse(JSON.stringify(result));
+    bad.sources[0].logs = logs;
+    expect(() => validateHostUsage(bad)).toThrow("Invalid usage source");
+  }
+});
+
+test("a log folder World cannot list never claims every log read", async () => {
+  const home = await fixture();
+  await write(home, ".codex/sessions/2026/11/19/rollout-a.jsonl", []);
+  await write(home, ".claude/projects/synthetic/session-a.jsonl", [
+    { ...assistant("response-a"), sessionId: "session-a" },
+  ]);
+  const denied = (path: string) =>
+    Promise.reject(
+      Object.assign(new Error(`denied: ${path}`), { code: "EACCES" }),
+    );
+  const result = await collectHarnessUsage({ now }, createUsageProjection, {
+    fs: {
+      ...fs,
+      opendir: ((path: string, ...rest: unknown[]) =>
+        path.includes(".codex")
+          ? denied(path)
+          : (fs.opendir as (...a: unknown[]) => unknown)(
+              path,
+              ...rest,
+            )) as typeof fs.opendir,
+    },
+    home,
+    env: {},
+    join,
+    hash: usageDigest,
+  });
+  const codex = result.sources.find((s) => s.harness === "codex")!;
+  expect(codex.state).toBe("partial");
+  expect(codex.logs?.listed).toBe(false);
+  // The folder it could list still says it read everything.
+  expect(result.sources.find((s) => s.harness === "claude")?.logs?.listed).toBe(
+    true,
+  );
+});
+
 test("bundling preserves the self-contained host program used by compiled services", async () => {
   const root = await fixture();
   const entry = join(root, "entry.ts");

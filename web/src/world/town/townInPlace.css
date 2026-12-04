@@ -27,6 +27,9 @@
 
 /* The sky the second level will fill stays dimmed until it grows into it. */
 .town-in-place-dim > .town-in-place-dim-upper {
+  position: absolute;
+  overflow: visible;
+  fill: rgb(6 8 12 / 0.62);
   transform: scaleY(calc(1 - var(--rise)));
   transform-origin: 50% 0;
 }
@@ -58,6 +61,18 @@
   position: absolute;
   display: block;
   image-rendering: auto;
+}
+
+/* Vector marks (a chart's points and grid) stay crisp at any zoom. */
+.town-in-place-vector {
+  position: absolute;
+}
+
+.town-in-place-vector > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 .town-in-place[data-crisp] .town-in-place-layer {
@@ -111,7 +126,10 @@
 /* One card frame for every place: beside its object on a desktop... */
 .town-world .town-in-place-card {
   position: absolute;
+  display: flex;
+  flex-direction: column;
   width: 240px;
+  max-height: 60vh;
   transform: scale(var(--iz));
   transform-origin: 0 0;
   pointer-events: auto;
@@ -131,6 +149,7 @@
 
 .town-in-place-card-head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   margin-bottom: 6px;
@@ -218,14 +237,40 @@
   align-items: center;
 }
 
+/* Close leaves the place at once; it ends the path on every place (#1665). */
+.town-in-place-path .town-in-place-close {
+  flex: none;
+  min-width: 32px;
+  margin-left: 2px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  border-left: 1px solid var(--border, #343a48);
+  border-radius: 0 4px 4px 0;
+}
+
+.town-in-place-path .town-in-place-close:hover,
+.town-in-place-path .town-in-place-close:focus-visible {
+  background: rgb(255 255 255 / 0.08);
+}
+
+/* A phone's finger target. */
+@media (max-width: 640px) {
+  .town-in-place-path .town-in-place-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* ...and a bottom sheet with the place above it on a phone. */
 .town-in-place-sheet {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
+  display: flex;
+  flex-direction: column;
   max-height: 45%;
-  overflow: auto;
   border-radius: 12px 12px 0 0;
   pointer-events: auto;
 }
@@ -262,4 +307,78 @@
 /* A control's object within its larger hit cell (a phone's 44 px target). */
 .town-world .town-in-place-object {
   position: absolute;
+}
+
+/*
+ * A panel or list that scrolls inside the place (TownInPlaceScroll.tsx):
+ * the card's and sheet's body, and any board or list a place wraps. Its own
+ * bar shows on every screen in the place's theme; the browser's is hidden.
+ * Wheel, touch and keys scroll it and stop at its ends, never reaching Town.
+ */
+.town-in-place-scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.town-in-place-scroll-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-right: calc(var(--scroll-bar, 8px) + 4px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+
+.town-in-place-scroll-view::-webkit-scrollbar {
+  display: none;
+}
+
+/* While it scrolls it takes the wheel and drags, even inside a label. */
+.town-world .town-in-place-scroll[data-scrolls] > .town-in-place-scroll-view {
+  pointer-events: auto;
+}
+
+.town-in-place-scroll-view:focus-visible {
+  outline: 2px solid #ffd166;
+  outline-offset: -2px;
+}
+
+.town-in-place-scroll-bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--scroll-bar, 8px);
+  background: var(--scroll-track, rgb(255 255 255 / 0.08));
+  border-radius: calc(var(--scroll-bar, 8px) / 2);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.town-in-place-scroll-bar > i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  min-height: 12px;
+  background: var(--scroll-thumb, #8a93ad);
+  border-radius: inherit;
+  cursor: grab;
+}
+
+.town-in-place-scroll-bar > i:active {
+  cursor: grabbing;
+}
+
+/* The card's and sheet's body scrolls under its fixed head, its bar in the
+   frame's right padding. */
+.town-in-place-card > .town-in-place-scroll,
+.town-in-place-sheet > .town-in-place-scroll {
+  flex: 1 1 auto;
+  margin-right: -8px;
 }

@@ -64,6 +64,18 @@ export const USAGE_RUN_ROLES = [
   "scout",
 ] as const;
 export type UsageRunRole = (typeof USAGE_RUN_ROLES)[number];
+/**
+ * How far back one read of a harness's logs reached in the seven-day window.
+ * The reader opens a bounded number of logs, newest first; `since` is the
+ * time after which every log was read (null when none was left unread), and
+ * `listed` is false when the directory walk itself was cut short.
+ */
+export type UsageLogReach = {
+  read: number;
+  skipped: number;
+  since: number | null;
+  listed: boolean;
+};
 export type UsageSource = {
   connection_id: string;
   connection_generation: number;
@@ -72,6 +84,8 @@ export type UsageSource = {
   checked_at: number;
   last_success_at: number | null;
   refreshing: boolean;
+  /** The last read's reach; absent from older hosts and harnesses without logs. */
+  logs?: UsageLogReach;
 };
 export type UsageTotal = {
   tokens: UsageTokens;

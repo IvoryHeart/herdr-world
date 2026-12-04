@@ -21,6 +21,7 @@
 ## 3. Town
 
 - [x] 3.0 Shared *Places that open in place* mechanics, built once for every place.
+- [x] 3.0a An open place stays open until closed (#1665): no fold on zoom, no close on pan or a press around it; Close (×) in the path for every place.
 - [ ] 3.1 The University lot in the civic row between the town center and the library, wide and narrow (D2), with its sign and keyboard target; verify nothing but the library and observatory moves.
 - [ ] 3.2 The Hiring hall and hire card: agents, name-tag actions, warnings, refusal, paging, empty hall and the 64-profile limit.
 - [ ] 3.3 The walk out from the hall to the room, and its reduced-motion form.

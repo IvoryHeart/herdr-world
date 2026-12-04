@@ -99,17 +99,23 @@ export function cachedCiHistory<T extends { id: number; run_number?: number }>(
 
 /** Expand recent candidates through one complete newer suffix. @internal */
 export async function ciCandidateEvidence<T extends { id: number }, E>(
-  candidates: readonly { id: number }[],
+  candidates: readonly T[],
   currentRunId: number,
   history: { since: (id: number) => Promise<T[] | undefined> },
   evidenceForRuns: (runs: T[]) => Promise<E | undefined>,
+  excludeCandidate?: (candidate: T) => Promise<boolean>,
 ): Promise<E | undefined> {
   // Retain the entire newer suffix on each expansion. Recent candidates
   // precede old unrelated recovery, which could exhaust the history budget.
-  for (const id of [...new Set(candidates.map(({ id }) => id))].sort(
-    (a, b) => b - a,
-  )) {
-    const runs = await history.since(id);
+  const unique = new Map(
+    candidates.map((candidate) => [candidate.id, candidate]),
+  );
+  for (const candidate of [...unique.values()].sort((a, b) => b.id - a.id)) {
+    // Exclusion only avoids expanding an impossible discovery candidate. A
+    // possible match still verifies its complete unfiltered newer suffix;
+    // excluded candidates remain in that suffix and cannot hide a verdict.
+    if (await excludeCandidate?.(candidate)) continue;
+    const runs = await history.since(candidate.id);
     if (!runs || !runs.length || runs[0]!.id < currentRunId) return undefined;
     const evidence = await evidenceForRuns(runs);
     if (evidence !== undefined) return evidence;

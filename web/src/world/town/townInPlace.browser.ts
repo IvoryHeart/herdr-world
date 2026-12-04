@@ -1,7 +1,7 @@
 import { clock } from "../testing/installTestClock";
 import { openLayerCount } from "../../layerStack";
 import { agentStarts } from "../agentStarts";
-import { requestTownPlace } from "./TownInPlaceLayer";
+import { requestTownPlace } from "./townPlaceRequest";
 import {
   TOWN_IN_PLACE_FADE_MS as FADE,
   TOWN_IN_PLACE_GROW_MS as GROW,
@@ -16,7 +16,8 @@ type WaitFor = (condition: () => boolean, message: string) => Promise<void>;
  * wall, two levels, an undimmed area in front and a host picker in its path.
  * Its sign, its building and another view open it; its wall fades, its
  * second level grows and folds back, the rest of Town dims, and Back, Escape
- * and the path step out one level at a time. Its controls are focusable, named
+ * and the path step out one level at a time; zooming and panning never close
+ * it, Close does. Its controls are focusable, named
  * and in the place's order; its cards are one frame, a sheet on a phone. Under
  * `reduced` motion every level appears and goes at once.
  */
@@ -342,11 +343,10 @@ export async function checkTownInPlace(
   );
   check(town().camera.y >= 0, "the camera stayed above the town");
 
-  // Zooming out steps out too (design D1): the second level folds back to
-  // the first, then Town returns, where the user's zoom put the camera.
-  const wheelOut = async (until: () => boolean, what: string) => {
-    for (let step = 0; step < 12 && !until(); step += 1) {
-      const before = town().zoom;
+  // The camera moves freely while a place is open (#1665): zooming out, even
+  // past the minimum, and panning Town never close it nor step it out.
+  const wheelOut = async (steps: number) => {
+    for (let step = 0; step < steps; step += 1) {
       const box = view();
       canvas.dispatchEvent(
         new WheelEvent("wheel", {
@@ -357,13 +357,8 @@ export async function checkTownInPlace(
           clientY: box.top + box.height / 2,
         }),
       );
-      await waitFor(
-        () => town().zoom !== before || until(),
-        `the wheel did not zoom out ${what}`,
-      );
       await clock.advance(50);
     }
-    check(until(), `zooming out did not step out ${what}`);
   };
   sign?.click();
   await waitFor(() => level() === "1", "the sign did not open it to zoom out");
@@ -371,19 +366,74 @@ export async function checkTownInPlace(
   control("up")?.click();
   await waitFor(() => level() === "2", "Up did not grow it to zoom out");
   await settle("onto the second level to zoom out");
-  await wheelOut(() => level() === "1", "to the first level");
-  const folded = town().zoom;
-  await settle("folding on a zoom out");
-  check(motion("--rise") === 0, "zooming out did not fold the building back");
-  check(motion("--open") === 1, "the first zoom-out step closed the place");
+  const grownZoom = town().zoom;
+  await wheelOut(12);
+  await settle("after zooming out");
+  const outZoom = town().zoom;
   check(
-    Math.abs(town().zoom - folded) / folded < 0.2,
-    `the camera flew back after a zoom out: ${folded} -> ${town().zoom}`,
+    outZoom < grownZoom * 0.75,
+    `the wheel did not zoom out: ${grownZoom} -> ${outZoom}`,
   );
-  await wheelOut(() => level() === "0", "to Town");
-  await settle("back to Town on a zoom out");
-  check(stage() === null, "zooming out left Town dimmed");
-  check(openLayerCount() === 0, "zooming out left a layer open");
+  check(level() === "2", `zooming out stepped the place out to ${level()}`);
+  check(motion("--rise") === 1, "zooming out folded the building back");
+  check(motion("--open") === 1, "zooming out closed the place");
+  check(
+    Math.abs(town().zoom - outZoom) / outZoom < 0.2,
+    `the camera flew back after a zoom out: ${outZoom} -> ${town().zoom}`,
+  );
+  check(
+    control("room-a") !== null,
+    "the open level's controls went away on a zoom out",
+  );
+  // A pan from the dimmed Town around the place keeps it open too.
+  const panFrom = { x: view().left + 24, y: view().top + view().height / 2 };
+  const panned = { x: town().camera.x, y: town().camera.y };
+  const drag = (type: string, dx: number) =>
+    canvas.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerId: 73,
+        pointerType: phone ? "touch" : "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: panFrom.x + dx,
+        clientY: panFrom.y,
+      }),
+    );
+  drag("pointerdown", 0);
+  for (let step = 1; step <= 6; step += 1) {
+    drag("pointermove", step * 20);
+    await clock.advance(16);
+  }
+  drag("pointerup", 120);
+  await settle("after panning");
+  check(
+    town().camera.x !== panned.x || town().camera.y !== panned.y,
+    "the drag did not pan Town",
+  );
+  check(level() === "2", `panning stepped the place out to ${level()}`);
+  check(motion("--open") === 1, "panning closed the place");
+  // Close leaves the place at once, from either level.
+  const close = host.querySelector<HTMLButtonElement>(".town-in-place-close");
+  check(
+    close?.getAttribute("aria-label") === "Close Test place" &&
+      close.getAttribute("title") === "Close Test place",
+    "the place has no named Close with a tooltip",
+  );
+  if (close) {
+    const target = close.getBoundingClientRect();
+    const least = phone ? 44 : 24;
+    check(
+      target.width >= least && target.height >= least,
+      `Close is smaller than ${least} px: ${target.width}x${target.height}`,
+    );
+  }
+  close?.click();
+  await waitFor(() => level() === "0", "Close did not leave the place");
+  await settle("back to Town after Close");
+  check(stage() === null, "Close left Town dimmed");
+  check(openLayerCount() === 0, "Close left a layer open");
 
   // Back steps out too.
   sign?.click();

@@ -1,8 +1,8 @@
+import { requestTownPlace } from "./townPlaceRequest";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { injectClock } from "../../clock";
 import { TownCamera } from "./townCamera";
 import {
-  requestTownPlace,
   TownInPlaceController,
   type TownInPlacePlace,
 } from "./TownInPlaceLayer";
@@ -94,7 +94,7 @@ test("a place requested before Town's renderer starts settles on its first frame
   detach();
 });
 
-test("zooming out folds the second level, then returns to Town, where the user put the camera", () => {
+test("zooming out never closes the place nor steps it out, wherever the user puts the camera (#1665)", () => {
   const { handle, camera, settled } = renderer();
   const controller = new TownInPlaceController({ current: handle });
   const detach = controller.attach();
@@ -102,63 +102,66 @@ test("zooming out folds the second level, then returns to Town, where the user p
   controller.enter("observatory", { from: "sign", level: 2 });
   expect(settled).toHaveLength(1);
   const at = camera.z;
-  // A little zoom out keeps the place open.
-  camera.setZoom(at * 0.9, 720, 450);
+  // Zoom out a little, then far, then past the minimum: the second level
+  // stays open and the camera stays where the user put it.
+  for (const factor of [0.9, 0.7, 0.4]) {
+    camera.setZoom(at * factor, 720, 450);
+    controller.drew(camera);
+    expect(controller.state.open?.level).toBe(2);
+    expect(camera.z).toBeCloseTo(camera.clampZoom(at * factor));
+  }
+  const min = camera.limits!.min;
+  camera.zoomAt(0.01, 720, 450, false);
+  camera.zoomAt(0.5, 720, 450, false);
+  expect(camera.z).toBe(min);
+  controller.drew(camera);
   controller.drew(camera);
   expect(controller.state.open?.level).toBe(2);
-  // Further out folds to the first level, without the camera flying back.
-  camera.setZoom(at * 0.7, 720, 450);
-  controller.drew(camera);
-  expect(controller.state.open?.level).toBe(1);
+  expect(camera.place).not.toBeNull();
+  // The camera did not fly back to the place either.
   expect(settled).toHaveLength(1);
-  expect(camera.z).toBeCloseTo(at * 0.7);
-  // A quarter further out from there returns to Town.
-  camera.setZoom(at * 0.7 * 0.8, 720, 450);
+  expect(camera.z).toBe(min);
+  // The first level stays open too.
+  controller.stepTo(1);
+  camera.zoomAt(0.5, 720, 450, false);
   controller.drew(camera);
   expect(controller.state.open?.level).toBe(1);
-  camera.setZoom(at * 0.7 * 0.7, 720, 450);
-  controller.drew(camera);
-  expect(controller.state.open).toBeNull();
-  expect(camera.place).toBeNull();
-  expect(camera.z).toBeCloseTo(at * 0.7 * 0.7);
   detach();
 });
 
-test("a level folded at the minimum zoom still steps out on the next zoom out, one level at a time", () => {
-  const { handle, camera } = renderer();
+test("panning and moving the camera never closes the place nor steps it out (#1665)", () => {
+  const { handle, camera, settled } = renderer();
   const controller = new TownInPlaceController({ current: handle });
   const detach = controller.attach();
   controller.define(place);
   controller.enter("observatory", { from: "sign", level: 2 });
-  const min = camera.limits!.min;
-  // One hard zoom out lands on the minimum: only the second level folds.
-  camera.zoomAt(0.01, 720, 450, false);
-  expect(camera.z).toBe(min);
+  const before = { x: camera.x, y: camera.y };
+  camera.panBy(600, -400);
   controller.drew(camera);
-  expect(controller.state.open?.level).toBe(1);
+  camera.panBy(-1200, 800);
+  camera.jumpTo(0, 0, camera.limits!.min);
   controller.drew(camera);
-  expect(controller.state.open?.level).toBe(1);
-  // The minimum refuses the next zoom out; the place steps out to Town.
-  camera.zoomAt(0.5, 720, 450, false);
-  expect(camera.z).toBe(min);
-  controller.drew(camera);
-  expect(controller.state.open).toBeNull();
-  expect(camera.place).toBeNull();
+  expect(controller.state.open?.level).toBe(2);
+  expect(camera.place).not.toBeNull();
+  expect(settled).toHaveLength(1);
+  expect({ x: camera.x, y: camera.y }).not.toEqual(before);
   detach();
 });
 
-test("zoom outs refused before a place opens do not step it out", () => {
-  const { handle, camera } = renderer();
-  const min = camera.limits!.min;
-  camera.zoomAt(0.01, 720, 450, false);
-  camera.zoomAt(0.5, 720, 450, false);
-  expect(camera.z).toBe(min);
+test("only stepping out closes the place: the second level folds, then Town returns at rest", () => {
+  const { handle, camera, settled } = renderer();
   const controller = new TownInPlaceController({ current: handle });
   const detach = controller.attach();
   controller.define(place);
-  controller.enter("observatory", { from: "sign", level: 1 });
+  controller.enter("observatory", { from: "sign", level: 2 });
+  camera.zoomAt(0.5, 720, 450, false);
   controller.drew(camera);
+  controller.stepTo(1);
   expect(controller.state.open?.level).toBe(1);
+  expect(settled).toHaveLength(2);
+  controller.stepTo(0);
+  expect(controller.state.open).toBeNull();
+  expect(camera.place).toBeNull();
   detach();
 });
 

@@ -62,7 +62,9 @@ if (process.env.TOWN_BUILDINGS_DOM !== "1") {
   const { townObservatoryLot } = await import("./townObservatoryLot");
   const { TownObservatory } = await import("./TownObservatory");
   const { TownApartments } = await import("./TownApartments");
-  const { TownOpenUsageContext } = await import("./TownUsageLens");
+  const { TownInPlaceContext, TownInPlaceController } = await import(
+    "./TownInPlaceLayer"
+  );
   const { TownPlaces } = await import("./townPlaces");
   const { TownPlacesContext } = await import("./useTownPlace");
   const { townCenterBuildings } = await import("./townCenterBuildings");
@@ -76,12 +78,18 @@ if (process.env.TOWN_BUILDINGS_DOM !== "1") {
       shape,
     ).layout;
 
-  test("a phone's observatory opens Usage from its building and the Buildings ring", async () => {
+  test("a phone's observatory opens in place from its sign and the Buildings ring", async () => {
     const layout = town(TOWN_SHAPES.phone);
     // A phone stands the observatory as a building, as a wide town does (#1351).
     const lot = townObservatoryLot(layout);
     expect(lot.x).toBeGreaterThan(layout.center.x + layout.center.w);
-    const usage: string[] = [];
+    const entered: string[] = [];
+    const controller = new TownInPlaceController({ current: null });
+    const enter = controller.enter.bind(controller);
+    controller.enter = (key, entry) => {
+      entered.push(`${key}:${entry.from}`);
+      return enter(key, entry);
+    };
     let opened = 0;
     const onApartments = () => {
       opened += 1;
@@ -97,13 +105,13 @@ if (process.env.TOWN_BUILDINGS_DOM !== "1") {
           TownPlacesContext.Provider,
           { value: places },
           createElement(
-            TownOpenUsageContext.Provider,
-            {
-              value: (tab?: string) => {
-                usage.push(tab ?? "");
-              },
-            },
-            createElement(TownObservatory, { layout, agents: new Map() }),
+            TownInPlaceContext.Provider,
+            { value: controller },
+            createElement(TownObservatory, {
+              layout,
+              agents: new Map(),
+              rooms: new Map(),
+            }),
             createElement(TownApartments, { layout }),
           ),
         ),
@@ -117,9 +125,20 @@ if (process.env.TOWN_BUILDINGS_DOM !== "1") {
     // The ring's entry and the building's sign open the same place.
     ring.find((action) => action.id === "observatory")!.run();
     host.querySelector<HTMLButtonElement>(".town-observatory-sign")!.click();
-    expect(usage).toEqual(["budget", "budget"]);
-    ring.find((action) => action.id === "apartments")!.run();
-    expect(opened).toBe(1);
+    expect(entered).toEqual(["observatory:ring", "observatory:sign"]);
+    expect(controller.state.open?.place.name).toBe("Observatory");
+    // With Town's in-place layer, the ring opens Apartments in place too
+    // (#1608), not the Apartments window.
+    await act(async () =>
+      ring.find((action) => action.id === "apartments")!.run(),
+    );
+    expect(entered).toEqual([
+      "observatory:ring",
+      "observatory:sign",
+      "apartments:ring",
+    ]);
+    expect(controller.state.open?.place.name).toBe("Apartments");
+    expect(opened).toBe(0);
     window.removeEventListener(WORLD_APARTMENTS_EVENT, onApartments);
     await act(async () => root.unmount());
     host.remove();

@@ -472,3 +472,40 @@ test("World's time for an agent joins its log run, which a session-validated lin
     { attribution: "link" },
   );
 });
+
+test("a run read publishes each grouping's facts, so an agent's authored pull request counts in its group", async () => {
+  const s = setup();
+  s.usage.entities = [{ ...s.row, run_id: RUN, branch: "crew/42" }];
+  s.pane.agent_session = {
+    source: "herdr",
+    agent: "claude",
+    kind: "id",
+    value: "PRIVATE_SESSION_SENTINEL",
+  } as never;
+  const session = agentSessionOf(s.pane.agent_session)!;
+  s.sources.items = [{ ...pr("example/two", 8), createdAt: at - 60_000 }];
+  s.sources.links = [
+    {
+      connectionId: "alpha",
+      generation: 1,
+      paneId: "p1",
+      sessionFingerprint: agentCheckoutSessionFingerprint(session),
+      itemKey: "github:pr:example/two#8",
+      via: "branch",
+    },
+  ];
+  const data = await s.service.get({ group_by: "run" });
+  // The pull request is no run's own fact: no run row carries it ...
+  expect(
+    data.rows.filter((r) => r.dimension !== null).map((r) => r.prs_opened),
+  ).not.toContainEqual(expect.objectContaining({ value: 1 }));
+  // ... but the agent's group, which the run joins, counts it.
+  const agent = data.runs!.groups.agent.find((g) => g.runs.includes(RUN))!;
+  expect(agent.dimension).toBe(analyticsAgentId("alpha", 1, s.pane)!);
+  expect(agent.prs_opened.value).toBe(1);
+  expect(
+    data.runs!.groups.day.find((g) => g.runs.includes(RUN))!.prs_opened.value,
+  ).toBe(1);
+  // A read grouped otherwise publishes no run groups.
+  expect((await s.service.get({ group_by: "agent" })).runs).toBeNull();
+});

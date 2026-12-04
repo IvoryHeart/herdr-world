@@ -1,7 +1,7 @@
 # Usage analytics data and API
 
-World exposes one local data service for the Usage surface and agent cards.
-There are no new screens in this delivery. Types live in
+World exposes one local data service for Town's observatory, agent cards,
+Apartments residents and the `usage` CLI. Types live in
 [`shared/usageAnalytics.ts`](../shared/usageAnalytics.ts); numeric harness records,
 subscription limits and context sizes retain their existing
 [`world.usage.get` contract](usage.md#read-contract).
@@ -26,7 +26,10 @@ When running the checkout's CLI against a dispatcher-owned preview, set
 `HERDR_WORLD_URL` to its loopback URL and use that instance's normal CLI token
 discovery (or `HERDR_WORLD_DATA_DIR`). The token must belong to the same instance.
 No special agent pane is needed for this read. Non-JSON terminal output prints
-`unknown` for missing numbers; piped output defaults to JSON.
+`unknown` for missing numbers; piped output defaults to JSON. A run read also
+prints one "Logs read:" line per harness: how many of the window's logs the
+bounded reader read and, when it stopped early, back to when and how many older
+ones it left unread (`runs.reach` in JSON).
 
 ## Calls for consumers
 
@@ -152,6 +155,25 @@ Past 48 spans in a day, an agent's two closest spans join (the bound). Runs at
 once is the overlap of these spans, never a count of runs that answered
 somewhere in an hour.
 
+World derives what views show once, in the read
+([`shared/usageDerived.ts`](../shared/usageDerived.ts)), over every run before
+rows are clipped, so no view and the CLI derive it again. Each run also
+carries `item` (its validated pull request, else its branch), `round` (its
+fixer round on that item), `flags` (`round`, `calls` at a set multiple of the
+typical run of its role and harness, `context` nearly full, each with its
+numbers), `live`, `context_percent` and `counted_in`. `paces` gives each limit
+window's `even_percent` (the share of the window passed), a `verdict`
+(`reached`, `early` with `runs_out_at`, `on-track`, `unused` with
+`projected_percent`, `too-soon`, `unknown`) judged at `observed_at`; a reading
+too old or without a reset is `unknown`. On `group_by:"run"` reads, `runs`
+gives runs at once per harness per UTC hour of the last 24 (building,
+checking, other) with the window's busiest hour, the same for every harness
+together (`all`, `day_peak_all`, `week_peak_all`: the overlap of their runs,
+never their peaks added), tokens by role and by item, and `groups`: per
+grouping (day, agent, project, room) each group's facts as a `group_by`
+read counts them, pull requests included, with the runs that join it.
+The CLI prints the same words: `Pace …`, run flags and `Runs at once` lines.
+
 Every harness World supports gets World's own measurement: time `working` and
 `blocked` (waiting on you) per agent, and runs. The reader seam
 ([`shared/usageHarnesses.ts`](../shared/usageHarnesses.ts)) names the
@@ -232,7 +254,7 @@ Town's observatory and the Usage screens read `group_by:"run"` and
 refreshed at most every 30 seconds; agent cards share the same read (see
 [FEATURES.md](../openspec/specs/world-surfaces/notes.md#visual-control-plane)). For testing rare states without real
 logs, open World with `?usageFixture` (busy), `?usageFixture=reached` (Claude's
-5-hour limit reached) or `?usageFixture=empty` (nothing observed). The page
+5-hour limit reached, Codex reporting its week alone) or `?usageFixture=empty` (nothing observed). The page
 removes the parameter at once and the switch lasts until the next page load.
 Only `world.usage.analytics` answers change, with synthetic runs on
 `example-org/web-app`; every other read is real.
