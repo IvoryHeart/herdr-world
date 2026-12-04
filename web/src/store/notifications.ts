@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- Legacy notification transitions still compare raw runtime status; migration is separate.
 import { agentStatus } from "../../../shared/agentStatus";
 import {
   type Notice,
