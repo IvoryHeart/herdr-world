@@ -28,7 +28,6 @@ for (const fixture of [
   "InspectorPaneMap",
   "../world/town/TownBoard",
   "../world/town/TownBoardFits",
-  "../world/usage/UsageLens",
 ]) {
   // A fixture may live beside its component; the page loads its bundle by name.
   const name = basename(fixture);

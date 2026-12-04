@@ -173,10 +173,12 @@ resident: an ending World sees replaces the found record of that session.
   usage only for agents that end after it started watching them: close an
   agent's terminal, or leave it into a shell, and it moves in with its
   usage.
-  While the read is not in the line is empty. In Town, clicking the line
-  closes Apartments and opens Usage on **Breakdown** filtered to that
-  resident, even when its usage is unknown (Breakdown then says "Nothing
-  measured"); from Board's hub the line is text only.
+  While the read is not in the line is empty. Clicking the line, from Town
+  or from Board's hub, closes Apartments, shows Town and opens the
+  observatory's This week by Agent with that resident's card
+  open (its agent with the most tokens this week); a resident with no row
+  this week opens This week with no card (`web/src/world/usage/ResidentUsageLine.tsx`,
+  `web/src/world/usage/usageOpener.ts`).
 - `?apartments-preview=avatars` in the page's address shows synthetic
   residents, one per avatar case and one OpenCode resident, for that load
   only (the page removes it at once; nothing is saved). Add `&usageFixture`

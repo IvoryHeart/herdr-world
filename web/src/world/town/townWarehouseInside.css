@@ -223,7 +223,6 @@
 .town-world .town-in-place[data-place="warehouse"] .town-in-place-card {
   width: 320px;
   max-height: 70vh;
-  overflow: auto;
 }
 
 /* From the second level the loading floor's crates show their titles only. */

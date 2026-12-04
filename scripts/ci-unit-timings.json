@@ -1165,8 +1165,6 @@
     "web/src/world/TownMasterCard.test.ts": 62,
     "web/src/world/townMasterGreeting.test.ts": 8,
     "web/src/world/treeProjection.test.ts": 15,
-    "web/src/world/usage/usageModel.test.ts": 12,
-    "web/src/world/usage/UsageScreens.dom.test.ts": 239,
     "web/src/world/useAgentInterest.test.ts": 10,
     "web/src/world/useDeskPins.test.ts": 10,
     "web/src/world/useHostGroups.test.ts": 12,

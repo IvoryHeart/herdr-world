@@ -1,8 +1,8 @@
+import { requestTownPlace } from "./townPlaceRequest";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { injectClock } from "../../clock";
 import { TownCamera } from "./townCamera";
 import {
-  requestTownPlace,
   TownInPlaceController,
   type TownInPlacePlace,
 } from "./TownInPlaceLayer";
