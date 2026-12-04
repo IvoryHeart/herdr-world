@@ -255,8 +255,42 @@ const runtimeTimers: WorldRuntimeTimers = {
   },
 };
 
+/**
+ * What a synthetic scene publishes in World's place (scale/sceneRuntime.ts):
+ * its machines, groups, colours and who needs you, as the service publishes
+ * World's. The scene's topology is its connections' snapshots
+ * (scale/scaleScene.ts `publishSceneSnapshot`).
+ */
+export type WorldScenePublication = {
+  /** Its machines; a scene with none (Town's scale scene) keeps World's. */
+  hosts?: Record<string, unknown>[];
+  hostGrouping?: HostGrouping;
+  colours: WorldAppearance["colours"];
+  needsYou?: WorldNeedsYou;
+};
+
+/** A synthetic scene on this page: what it publishes, and when that changes. */
+type WorldSceneSource = {
+  publication(): WorldScenePublication;
+  subscribe(listener: () => void): () => void;
+};
+
+const NO_TERMINALS: WorldAppearance["terminals"] = Object.freeze({});
+
 export class WorldRuntimeStore {
   private state: WorldRuntimeState = INITIAL_STATE;
+  /** The page's synthetic scene, or null: looked up when first read. */
+  private scene: () => WorldSceneSource | null = () => null;
+  private sceneView: {
+    base: WorldRuntimeState;
+    scene: WorldScenePublication;
+    value: WorldRuntimeState;
+  } | null = null;
+  private sceneColours: {
+    base: WorldAppearance["colours"] | undefined;
+    scene: WorldAppearance["colours"];
+    value: WorldAppearance["colours"];
+  } | null = null;
   private readonly listeners = new Set<() => void>();
   private connectionHealth = new Map<
     string,
@@ -451,11 +485,61 @@ export class WorldRuntimeStore {
     private readonly timers: WorldRuntimeTimers = runtimeTimers,
   ) {}
 
-  get = () => this.state;
+  /**
+   * World's publication as this page shows it. While a synthetic scene shows
+   * (`?scene=`), its machines, groups, colours and Needs you stand in for
+   * World's, so every view reads them from this one replica; the same object
+   * while neither changes.
+   */
+  get = (): WorldRuntimeState => {
+    const scene = this.scene()?.publication();
+    if (!scene) return this.state;
+    const presented = this.sceneView;
+    if (presented?.base === this.state && presented.scene === scene)
+      return presented.value;
+    const appearance = this.state.appearance;
+    const value: WorldRuntimeState = {
+      ...this.state,
+      hosts: scene.hosts ?? this.state.hosts,
+      hostGrouping: scene.hostGrouping ?? this.state.hostGrouping,
+      needsYou: scene.needsYou ?? this.state.needsYou,
+      appearance: {
+        terminals: appearance?.terminals ?? NO_TERMINALS,
+        colours: this.withSceneColours(appearance?.colours, scene.colours),
+      },
+    };
+    this.sceneView = { base: this.state, scene, value };
+    return value;
+  };
+
+  /** World's colours over the scene's rooms' own; kept while neither changes. */
+  private withSceneColours(
+    base: WorldAppearance["colours"] | undefined,
+    scene: WorldAppearance["colours"],
+  ) {
+    const kept = this.sceneColours;
+    if (kept && kept.base === base && kept.scene === scene) return kept.value;
+    const value = { ...scene, ...base };
+    this.sceneColours = { base, scene, value };
+    return value;
+  }
+
+  /**
+   * Let a synthetic scene publish in World's place: `source` names the
+   * page's scene (null on an ordinary page), looked up when first read.
+   */
+  presentSceneFrom(source: () => WorldSceneSource | null) {
+    this.scene = source;
+    this.sceneView = null;
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    const stopScene = this.scene()?.subscribe(listener);
+    return () => {
+      this.listeners.delete(listener);
+      stopScene?.();
+    };
   };
 
   start() {

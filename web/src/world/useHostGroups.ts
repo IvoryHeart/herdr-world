@@ -2,11 +2,9 @@ import { useSyncExternalStore } from "react";
 import type { HostGrouping } from "../../../shared/hostGrouping";
 import { buildingGroupOf, type HostGroupOf, hostGroupOf } from "../worldHosts";
 import { worldRuntimeStore } from "./runtimeStore";
-import { townScaleRuntime } from "./scale/sceneRuntime";
 
-/** World's grouping, or a synthetic scene's own while one shows. */
-const publishedHostGrouping = () =>
-  townScaleRuntime()?.hostGrouping ?? worldRuntimeStore.get().hostGrouping;
+/** World's grouping; a synthetic scene's own while one shows (the replica). */
+const publishedHostGrouping = () => worldRuntimeStore.get().hostGrouping;
 
 /**
  * How World groups its runtimes, as published under the replica's revision

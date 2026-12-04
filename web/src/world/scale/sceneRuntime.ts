@@ -21,7 +21,11 @@ import {
   type DeskState,
 } from "../../../../shared/deskState";
 import type { Pane, Tab, Workspace } from "../../types";
-import type { WorldRuntimeConnection } from "../runtimeStore";
+import {
+  type WorldRuntimeConnection,
+  type WorldScenePublication,
+  worldRuntimeStore,
+} from "../runtimeStore";
 import {
   publishSceneSnapshot,
   type SyntheticScene,
@@ -240,6 +244,32 @@ export class TownScaleRuntime {
    * Who needs you in the preview, shown instead of World's set; the same
    * object until an answer changes the scene's agents or questions.
    */
+  private published: {
+    needsYou: WorldNeedsYou | undefined;
+    value: WorldScenePublication;
+  } | null = null;
+
+  /**
+   * What the scene publishes in World's place, read through World's replica
+   * (runtimeStore.ts `presentSceneFrom`): the preview's machines, groups,
+   * rooms' colours and who needs you. The same object until one changes.
+   */
+  publication(): WorldScenePublication {
+    const needsYou = this.needsYou;
+    if (this.published && this.published.needsYou === needsYou)
+      return this.published.value;
+    const value: WorldScenePublication = {
+      hosts: this.hostRecords.length
+        ? (this.hostRecords as Record<string, unknown>[])
+        : undefined,
+      hostGrouping: this.hostGrouping,
+      colours: this.colours,
+      needsYou,
+    };
+    this.published = { needsYou, value };
+    return value;
+  }
+
   get needsYou(): WorldNeedsYou | undefined {
     if (!this.preview) return undefined;
     if (
@@ -656,3 +686,6 @@ export function townScaleRuntime(): TownScaleRuntime | null {
   }
   return runtime;
 }
+
+// The page's scene, if any, publishes through World's one replica.
+worldRuntimeStore.presentSceneFrom(townScaleRuntime);
