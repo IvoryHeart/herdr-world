@@ -63,9 +63,9 @@ side by side with the prototype's, and reviewed by the owner.
 
 | Screen | Status | Differs from the prototype |
 | --- | --- | --- |
-| 1. Archipelago at dusk | Posted (fidelity 1–3) | The islands spread wide on long bridges, where the prototype's cluster is tight on short ones (fidelity 6); at this distance the home island's name gives way to its places' names, and island names carry no status line (fidelity 5); the Town Master stands in the sky at the stage's top left, the view-neutral slot (D13), where the prototype has no figure (fidelity 5) |
+| 1. Archipelago at dusk | Posted (fidelity 1–3, 3 review) | The islands spread wide on long bridges, where the prototype's cluster is tight on short ones (fidelity 6); island names carry no status line (fidelity 5); the Town Master stands in the sky at the stage's top left, the view-neutral slot (D13), where the prototype has no figure (fidelity 5) |
 | 2. An island | Posted (fidelity 1–3) | Room labels without their agents' state dots, and the island's name without its status line (fidelity 5); no water towers or other yard props; the Town Master in the sky (row 1) |
-| 3. The home island | Posted (fidelity 1–3) | Civic buildings smaller than the prototype's, with no sign on their fronts; the island's name without its status line (fidelity 5); the Town Master in the sky (row 1) |
+| 3. The home island | Posted (fidelity 1–3, 3 review) | The town fills the island's middle and the rest is lawn, where the prototype's town reaches its shore with varied heights (fidelity 6); civic buildings without signs on their fronts except the Warehouse's; the island's name without its status line (fidelity 5); the Town Master in the sky (row 1) |
 | 4. Desk close-ups | Posted (fidelity 1–3) | Agents small, desks without their agents' names and no work bubbles over them (fidelity 5); the Town Master in the sky (row 1) |
 | 5. Library at night | Posted (fidelity 1–3) | Opens the Memory Library window until the Library is adopted (fidelity 7) |
 | 6. Apartments | Posted (fidelity 1–3); awaiting interiors | Box beds, no brick or balconies (fidelity 4) |
@@ -73,8 +73,8 @@ side by side with the prototype's, and reviewed by the owner.
 | 8. The harbour | Posted (fidelity 1–3) | Checked again with the interiors (fidelity 4) |
 | 9. The Observatory | Posted (fidelity 1–3) | Town's observatory, not the World view's, until it is adopted (fidelity 7) |
 | 10. Phone, the Post office | Proposed as accepted different, awaiting the owner's word | Phones open Town at the root, and the Post office is last in D6's adoption order: the World view's phone Post office is a `/world`-only path, so the pair is Town's Post office on a phone |
-| 11. Archipelago at night | Posted (fidelity 2, 3) | Windows and lamps glow, but at the overview's distance they are small, so the night reads darker than the prototype's; the cluster as row 1 (fidelity 6) |
-| Findability | Fidelity 2: the town centre's ring, the empty quay with GitHub off and the University's Coming soon card. Fidelity 3: every civic place and the Shipyard named at the home and overview framings, a label first dropping its sign and then stepping aside before it hides (`islesTargets.test.ts`) | |
+| 11. Archipelago at night | Posted (fidelity 2, 3, 3 review) | The sea is the prototype's navy and windows and lamps glow; at the overview's distance the lights are small, and the cluster is as row 1 (fidelity 6) |
+| Findability | Fidelity 2: the town centre's ring, the empty quay with GitHub off and the University's Coming soon card. Fidelity 3: every civic place and the Shipyard named at the home framing, a label first dropping its sign and then stepping aside before it hides (`islesTargets.test.ts`). Review of fidelity 3: from the overview each island's name stands for its places, a label moves at most one label, and the Warehouse's label carries its short sign | |
 
 ### The fidelity plan
 
@@ -91,7 +91,12 @@ is pushed with CI green, its pairs posted and reported as its own result.
    apart, pier names off the bridge, and the home island named. Done, with
    the review of fidelity 2: every place named at island distance, the
    preview's Needs you with the prototype's questions and permission
-   prompt, and the island framed at the prototype's distance.
+   prompt, and the island framed at the prototype's distance. Its review's
+   fixes: open places clear of the haze; the prototype's water (smooth,
+   wide pale shallows, its day, dusk and night colours); lamps and windows
+   that glow; place names only at an island's framing; the Library's
+   portico, a two-plot Apartments block, a lettered Warehouse plate, a
+   street grid, light stones and quieter flowers.
 4. Interiors: the Apartments as a brick block with balconies and an empty
    state that reads as a home; the Warehouse and Shipyard against screens 7
    and 8.
@@ -101,7 +106,8 @@ is pushed with CI green, its pairs posted and reported as its own result.
    island's name at the overview, and the Town Master given a place rather
    than the sky.
 6. Island layout and overview framing: a tight cluster with short bridges
-   (`spatial/islands.ts` spacing), so screen 1 frames as the prototype's.
+   (`spatial/islands.ts` spacing), so screen 1 frames as the prototype's;
+   a town that fills its island with varied heights (screen 3).
 7. The Library, Observatory and University in place, now that main has
    them (task 6.2); screens 5 and 9 are retaken then.
 

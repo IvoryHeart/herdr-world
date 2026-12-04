@@ -495,6 +495,17 @@ The *Places that open in place* rules apply, drawn in 3D:
   more draw call per island. The haze is the prototype's fog at the
   camera's distance; High adds its bloom, which only the night lights
   reach, so by day the stage skips its passes.
+- **As built (review of fidelity 3).** As a place opens the haze draws
+  back, so an open place and the town round it stand clear in any weather.
+  The sea is the prototype's water shader on one unlit plane: each shore's
+  shallow colour fades into the deep across a 7 m pale halo, with shimmer,
+  sky at a grazing angle, foam bands and glints, in the prototype's day,
+  dusk and night colours by how far the lights have come on. Night lights
+  go past white so the bloom haloes them. Streets run round every plot
+  with grass between the pads; the Apartments' long block covers two plots
+  (`spatial/islands.ts` `span`), and the Warehouse's plate is lettered.
+  Place names read at an island's framing; from the overview each island's
+  name stands for them, and a label moves at most one label or hides.
 
 ### D9. The bin and its bus
 
