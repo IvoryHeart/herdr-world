@@ -5,9 +5,9 @@ import { win32 } from "node:path";
 import {
   sshBridgeCommandArgv,
   sshReadCommandArgv,
-} from "../bridge/ssh-command";
-import type { SshTunnelConfig } from "../bridge/ssh-tunnel";
-import { powershellCommand } from "../bridge/ssh-windows";
+} from "../terminal/ssh-command";
+import type { SshTunnelConfig } from "../terminal/ssh-tunnel";
+import { powershellCommand } from "../terminal/ssh-windows";
 import type { CoreConnectionProfile } from "../connections/profiles";
 import { createSshProfileRuntimeConfig } from "../connections/ssh-profile-runtime";
 import { runProcessWithCodeTimeout } from "../utils/process-utils";

@@ -105,7 +105,7 @@ a cached patched package cannot be mislabeled as an unpatched control.
 ```bash
 mkdir -p .agents/react-679/sample
 WORLD_TIMINGS_ONLY=1 WORLD_TRACE_PREFIX=.agents/react-679/sample/run \
-  bun run test web/src/world/ProductionContexts.board.test.ts \
+  bun run test web/src/world/ProductionContexts.board.quick.browser.test.ts \
   --test-name-pattern '"entry":"","width":1440'
 # Repeat the same command with WORLD_PROFILE=1 for the CPU-profile cell.
 bun run test web/src/testing/reactPerformanceTracks.test.ts

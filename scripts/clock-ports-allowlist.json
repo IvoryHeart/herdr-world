@@ -139,26 +139,26 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/endpoint-client.ts": {
+    "server/src/terminal/endpoint-client.ts": {
       "counts": {
         "setTimeout": 2
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/endpoint-creation.ts": {
+    "server/src/terminal/endpoint-creation.ts": {
       "counts": {
         "Date.now": 3,
         "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/endpoint-terminal-session.ts": {
+    "server/src/terminal/endpoint-terminal-session.ts": {
       "counts": {
         "setTimeout": 4
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/herdr-client.ts": {
+    "server/src/terminal/herdr-client.ts": {
       "counts": {
         "Date.now": 1,
         "performance.now": 4,
@@ -166,77 +166,77 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/ssh-forward.ts": {
+    "server/src/terminal/ssh-forward.ts": {
       "counts": {
         "setTimeout": 3
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/ssh-master.ts": {
+    "server/src/terminal/ssh-master.ts": {
       "counts": {
         "setTimeout": 4
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/ssh-metrics.ts": {
+    "server/src/terminal/ssh-metrics.ts": {
       "counts": {
         "performance.now": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/ssh-sessions.ts": {
+    "server/src/terminal/ssh-sessions.ts": {
       "counts": {
         "setTimeout": 2,
         "Date.now": 4
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/ssh-tunnel.ts": {
+    "server/src/terminal/ssh-tunnel.ts": {
       "counts": {
         "setTimeout": 2,
         "Date.now": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/ssh-windows.ts": {
+    "server/src/terminal/ssh-windows.ts": {
       "counts": {
         "setTimeout": 2
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/terminal-bridge.ts": {
+    "server/src/terminal/terminal-bridge.ts": {
       "counts": {
         "setTimeout": 4,
         "Date.now": 2
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/terminal-echo.ts": {
+    "server/src/terminal/terminal-echo.ts": {
       "counts": {
         "performance.now": 3
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/terminal-sessions.ts": {
+    "server/src/terminal/terminal-sessions.ts": {
       "counts": {
         "setTimeout": 1,
         "Date.now": 2
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/thin-client.ts": {
+    "server/src/terminal/thin-client.ts": {
       "counts": {
         "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/world-snapshot-admission.ts": {
+    "server/src/terminal/world-snapshot-admission.ts": {
       "counts": {
         "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/bridge/world-snapshot-reply.ts": {
+    "server/src/terminal/world-snapshot-reply.ts": {
       "counts": {
         "setTimeout": 1
       },
@@ -1461,12 +1461,6 @@
       "counts": {
         "Date.now": 5,
         "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/world/memory/MemoryLibrary.tsx": {
-      "counts": {
-        "Date.now": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },

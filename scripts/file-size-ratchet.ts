@@ -9,6 +9,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { unchangedRenames } from "./unchanged-renames";
 
 export const LIMIT = 1000;
 export const EXCEPTIONS = "scripts/file-size-exceptions.json";
@@ -219,6 +220,18 @@ if (import.meta.main) {
     const base = baseText
       ? parseExceptions(baseText, `${EXCEPTIONS} at ${baseRef.slice(0, 8)}`)
       : undefined;
+    if (base) {
+      const moves = unchangedRenames(root, baseRef, tree);
+      for (const key of ["limits", "unratcheted"] as const) {
+        for (const [from, to] of moves) {
+          if (Object.hasOwn(base[key], from)) {
+            // Only the identity moves: the allowance and every ceiling stay unchanged.
+            Object.assign(base[key], { [to]: base[key][from] });
+            delete base[key][from];
+          }
+        }
+      }
+    }
     // Base sizes, only for the files over their limit.
     const baseLines: Record<string, number> = {};
     for (const [path, count] of Object.entries(lines))

@@ -28,7 +28,7 @@
 
 **Tests:**
 
-- `web/src/world/BoardView.test.ts`, `web/src/world/BoardView.{work,appearance,groups,notes,drawings,lifecycle,arrangement,sharing,followups}.test.ts`, `web/src/world/BoardView.capture-{views,rejection,recovery}.test.ts`
+- `web/src/world/BoardView.quick.browser.test.ts`, `web/src/world/BoardView.{work,appearance,groups,notes,drawings,lifecycle,arrangement,sharing,followups}.quick.browser.test.ts`, `web/src/world/BoardView.capture-{views,rejection,recovery}.quick.browser.test.ts`
 - `web/src/world/board/boardModel.test.ts`
 - `web/src/world/board/boardZones.test.ts`
 - `web/src/world/board/boardSketchGeometry.test.ts`

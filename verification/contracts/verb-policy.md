@@ -44,7 +44,7 @@ spawn claims; a retired runtime sending; memory-only success labelled stored.
   history writes restore only the exact applied Board revision, retaining newer
   edits. Answer recording rechecks after held recipient resolution and ledger work.
 - `server/src/verbs/recovery.test.ts`, dispatcher link resolution and
-  `server/src/bridge/endpoint-terminal-session.test.ts`: PR/link reads remain
+  `server/src/terminal/endpoint-terminal-session.test.ts`: PR/link reads remain
   reads, file-manager launch is opaque, and the actual page-key path sends native
   input and therefore declares opaque recovery.
 - `server/src/verbs/evidence.test.ts`: durable and observation receipts are

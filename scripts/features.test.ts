@@ -51,7 +51,6 @@ test("discovery is sorted, order-insensitive, and rejects drift", async () => {
 test("one synthetic feature adds an API, CLI and Town panel through generated indexes only", async () => {
   expect(feature_testing_probe.register()).toBe("server-feature");
   expect(cli.cliProbe()).toBe("cli-feature");
-  console.info("PASS bun test: server-feature");
   const root = await mkdtemp(join(tmpdir(), "feature-compile-"));
   const source = join(root, "source");
   const bun = process.execPath;
@@ -186,7 +185,6 @@ test("one synthetic feature adds an API, CLI and Town panel through generated in
     `,
     );
     expect(command([bun, "run", townEntry])).toBe("town-feature");
-    console.info("PASS bun run: server-feature");
     const binary = join(
       root,
       process.platform === "win32" ? "probe.exe" : "probe",
@@ -195,7 +193,6 @@ test("one synthetic feature adds an API, CLI and Town panel through generated in
     command([...compile, "--outfile", binary]);
     await rm(source, { recursive: true });
     expect(command([binary])).toBe("server-feature:cli-feature");
-    console.info("PASS compiled binary without sources: server-feature");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

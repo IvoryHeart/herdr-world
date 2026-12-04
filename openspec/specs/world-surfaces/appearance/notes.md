@@ -32,9 +32,9 @@
 
 **Tests:**
 
-- `web/src/features/FeatureHosts.test.ts`, `web/src/world/FeatureHosts.browser.test.ts` (discovery, settings and profile editor handoff)
+- `web/src/features/FeatureHosts.test.ts`, `web/src/world/FeatureHosts.quick.browser.test.ts` (discovery, settings and profile editor handoff)
 - `server/src/service/world-colours.test.ts` (each command's compare, commit and binding)
-- `server/src/world/appearance.browser.test.ts`, `server/src/world/town-move.test.ts` (cross-browser appearance and edits during moves)
+- `server/src/world/appearance.quick.browser.test.ts`, `server/src/world/town-move.test.ts` (cross-browser appearance and edits during moves)
 - `web/src/world/terminalColor.test.ts`
 - `shared/worldAppearance.test.ts`, `server/src/service/world-appearance.test.ts`,
   `web/src/world/useTerminalColors.test.ts`, `web/src/world/spatial/portrait.test.ts`;

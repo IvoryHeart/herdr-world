@@ -178,8 +178,12 @@ export type UsageLimitReached = {
 /** Where an observation came from on its host. */
 export type UsageLimitSource =
   | "codex-session-log"
+  /** Read through Codex's own login on the host (its usage endpoint). */
+  | "codex-account"
   | "claude-status-line"
-  | "claude-transcript";
+  | "claude-transcript"
+  /** Read through Claude Code's own login on the host (its usage endpoint). */
+  | "claude-account";
 /**
  * The newest subscription-limit observation for one harness on one host.
  * Only numbers, window lengths and times: never account IDs, plan names,

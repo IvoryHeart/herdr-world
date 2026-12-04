@@ -148,6 +148,13 @@ export type TownInPlacePlace = {
    * on (agentStarts.ts `door`).
    */
   overlay?: ReactNode;
+  /**
+   * A hall: the open place on screen, over the dimmed Town, in place of
+   * the location path (the Library's reading hall). It brings its own
+   * header and Close; it stays open until closed, never folding on a zoom,
+   * and no press around it closes it (#1665).
+   */
+  hall?: ReactNode;
 };
 
 const reducedMotion = () =>

@@ -17,6 +17,18 @@ shared by local and SSH runtimes. No durable storage is needed.
   Rewrites, removed files and daily verification retire affected session groups.
 - Increase cache entries from 448 to 8,192, sufficient for the bounded four
   harness inventories, while retaining 32 MiB and session-group eviction.
+- Discovery counts every entry under a log root, old logs and other files
+  included. Real Claude and Codex folders keep months of logs and exceed 2,048
+  entries, which left the week unlisted and every day without runs unknown.
+  The per-harness entry bound is 32,768; the 10-second work deadline and depth
+  eight still bound a slow or deep tree.
+- One refresh runs further passes while logs stay unread and each pass reads
+  more than the observation before it, at most eight, each with every collector
+  bound and its own deadline. Passes stay inside the refresh's four-collector
+  admission and its cancellation; no timer starts collection. A multi-gigabyte
+  week then needs about a minute rather than one parsing allowance per 30-second
+  view read. A pass that reads no further stops the refresh; the next read
+  retries.
 - Keep all response limits. A large result can still be clipped explicitly;
   log discovery, parsing and response coverage are different bounds.
 

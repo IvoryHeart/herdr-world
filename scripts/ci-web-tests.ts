@@ -9,7 +9,7 @@ type TestBatch = { files: string[]; pattern?: string };
 export function webShardBatches(files: string[], shard: string): TestBatch[] {
   assert(/^[12]\/2$/.test(shard), "Invalid web shard");
   const index = Number(shard[0]) - 1;
-  const uiScale = "web/src/uiScale.test.ts";
+  const uiScale = "web/src/uiScale.browser.test.ts";
   const others = files.filter(
     (file, position) => file !== uiScale && position % 2 === index,
   );
@@ -23,7 +23,7 @@ export function webShardBatches(files: string[], shard: string): TestBatch[] {
 
 /** @internal Bound web tables without changing unit selection or file deadlines. */
 export function webTestBatches(files: string[]): TestBatch[] {
-  const uiScale = "web/src/uiScale.test.ts";
+  const uiScale = "web/src/uiScale.browser.test.ts";
   if (!files.includes(uiScale)) return files.length ? [{ files }] : [];
   // uiScale has 41 contexts. Each group keeps its original case concurrency;
   // a healthy sequence must not outlive the hard per-file deadline on CI.

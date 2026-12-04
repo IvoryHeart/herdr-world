@@ -10,6 +10,7 @@ import {
   type TownFuelGauge,
   type TownFuelNote,
   type TownFuelWindow,
+  townFuelNoteText,
 } from "../places/limits";
 import "./townFuel.css";
 
@@ -29,7 +30,7 @@ export function townFuelDetails(gauge: TownFuelGauge, now: number) {
         ? `${townReachedText(w)}, resets ${townResetTime(w.resetsAt)}`
         : `${gauge.windows.length + gauge.missing.length > 1 ? `${w.label} ` : ""}resets ${townResetTime(w.resetsAt)}`,
   );
-  return `${[
+  return `${gauge.signIn ? `${gauge.signIn}\n` : ""}${[
     ...(gauge.stale
       ? [`stale: last ${gauge.windows.map(levelText).join(", ")}`]
       : []),
@@ -123,7 +124,7 @@ export function TownFuelGaugeView({
   const age = townFuelAge(gauge, now);
   return (
     <TownFuelTip
-      label={`${gauge.name} limits: ${rowsText(gauge).join("; ")}${age ? `; ${age}` : ""}`}
+      label={`${gauge.name} limits: ${rowsText(gauge).join("; ")}${age ? `; ${age}` : ""}${gauge.signIn ? `; ${gauge.signIn}` : ""}`}
       stale={gauge.stale}
       aged={gauge.aged}
       details={townFuelDetails(gauge, now)}
@@ -173,35 +174,41 @@ export function TownFuelGaugeView({
         );
       })}
       {age ? <span className="town-fuel-age">{age}</span> : null}
+      {gauge.signIn ? (
+        <span className="town-fuel-age" data-sign-in="true">
+          needs sign-in
+        </span>
+      ) : null}
     </TownFuelTip>
   );
 }
 
+const NOTE_SHORT: Record<TownFuelNote["kind"], string> = {
+  "no-reading": "no reading yet",
+  "sign-in": "needs sign-in",
+  unavailable: "not available",
+};
+
 /**
- * A harness without a gauge, named and muted: "not available" and why, or
- * "no reading yet" and what brings one.
+ * A harness without a gauge, named and muted: "not available" and why,
+ * "needs sign-in" and where, or "no reading yet" and what brings one.
  */
 export function TownFuelNoteView({ note }: { note: TownFuelNote }) {
-  const noReading = note.kind === "no-reading";
   return (
     <TownFuelTip
-      label={
-        noReading
-          ? `${note.name} limits: no reading yet. ${note.reason}`
-          : `${note.name} limits not available: ${note.reason}`
-      }
+      label={townFuelNoteText(note)}
       unavailable
       details={
-        noReading
+        note.kind === "no-reading"
           ? `No limits reading from any host yet.\n${note.reason}`
-          : `Limits not available: ${note.reason}`
+          : note.kind === "sign-in"
+            ? note.reason
+            : `Limits not available: ${note.reason}`
       }
     >
       <span className="town-fuel-name">{note.name}</span>
       <span className="town-fuel-window">
-        <span className="town-fuel-unavailable">
-          {noReading ? "no reading yet" : "not available"}
-        </span>
+        <span className="town-fuel-unavailable">{NOTE_SHORT[note.kind]}</span>
       </span>
     </TownFuelTip>
   );

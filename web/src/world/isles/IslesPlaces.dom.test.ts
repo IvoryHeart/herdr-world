@@ -185,7 +185,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
             checkedAt: now,
             lastSuccessAt: now,
             itemCount: items.length,
-            config: { kind: "github" as const, mergedDays: 7 },
+            config: { kind: "github" as const, mergedDays: 7, repos: [] },
           },
         ],
         items: withPullRequestBays(items, now, false),

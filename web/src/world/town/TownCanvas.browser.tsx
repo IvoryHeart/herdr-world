@@ -1529,7 +1529,7 @@ async function run() {
                 checkedAt: detailReadAt,
                 lastSuccessAt: detailReadAt,
                 itemCount: 1,
-                config: { kind: "github", mergedDays: 7 },
+                config: { kind: "github", mergedDays: 7, repos: [] },
               },
             ]
           : [],
@@ -1859,7 +1859,7 @@ async function run() {
             checkedAt: Date.now(),
             lastSuccessAt: null,
             itemCount: 0,
-            config: { kind: "github", mergedDays: 7 },
+            config: { kind: "github", mergedDays: 7, repos: [] },
           },
         ],
         items: [],

@@ -119,9 +119,11 @@ test("the Library reads live hosts only, at their current generation, with World
     ],
     leaves: [
       {
+        id: "node-p1",
         connectionId: "c1",
         kind: "agent",
         actionable: true,
+        lastActivityAt: 42,
         pane: { pane_id: "p1", agent: "opencode" },
         terminalId: "t1",
         workspaceId: "w1",
@@ -131,6 +133,7 @@ test("the Library reads live hosts only, at their current generation, with World
         label: "pane 1",
       },
       {
+        id: "node-t9",
         connectionId: "c3",
         kind: "agent",
         coreControl: true,
@@ -151,6 +154,9 @@ test("the Library reads live hosts only, at their current generation, with World
       label: "Laptop",
       names: { p1: "builder" },
       rooms: { w1: "web-app" },
+      // Who sits where in the reading room: World's node, terminal and
+      // latest activity for each agent.
+      agents: { p1: { node: "node-p1", terminal: "t1", activeAt: 42 } },
     },
     {
       connection_id: "c3",
@@ -158,6 +164,7 @@ test("the Library reads live hosts only, at their current generation, with World
       label: "Core",
       names: { t9: "helper" },
       rooms: { w9: "notes" },
+      agents: { t9: { node: "node-t9", terminal: "t9", activeAt: 0 } },
     },
     {
       connection_id: "c5",
@@ -165,6 +172,7 @@ test("the Library reads live hosts only, at their current generation, with World
       label: "Quiet",
       names: {},
       rooms: {},
+      agents: {},
       memory: false,
     },
   ]);

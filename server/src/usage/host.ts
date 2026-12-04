@@ -5,6 +5,7 @@ export { validateHostUsage } from "./validation";
 export { usageHostProgram, boundedUsageDecompress } from "./program";
 import { type CollectorOptions, type HostUsage } from "./collector";
 import { usageScope } from "./lifetime";
+import type { UsageAccountHarness } from "./account";
 import { codexIdsFromTitle } from "../agent/session-resolver";
 import { normalizeAgentName } from "../agent/chat-harnesses";
 import { usageReadsTokens } from "../../../shared/usageHarnesses";
@@ -54,6 +55,8 @@ export function createRuntimeUsage(args: {
     now: number,
     isCurrent = () => true,
     signal?: AbortSignal,
+    /** Harnesses whose limits to read through their own login this time. */
+    accounts: UsageAccountHarness[] = [],
   ): Promise<RuntimeUsage> => {
     const parent = signal
       ? AbortSignal.any([signal, lifetime.signal])
@@ -140,7 +143,12 @@ export function createRuntimeUsage(args: {
           );
         else if (session || path) bindings.push(binding);
       }
-      const options = { now, files, codex_prefixes: [...prefixes] };
+      const options: CollectorOptions = {
+        now,
+        files,
+        codex_prefixes: [...prefixes],
+        ...(accounts.length ? { accounts } : {}),
+      };
       const result = args.collect
         ? await args.collect(options, args.sshHost, owner.signal)
         : await reader!.read(options, owner.signal);

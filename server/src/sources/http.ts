@@ -112,13 +112,16 @@ export function createSourcesHttpHandler(service: SourcesService) {
           const keys = Object.keys(body);
           if (
             !keys.length ||
-            keys.some((key) => key !== "enabled" && key !== "mergedDays") ||
+            keys.some(
+              (key) => !["enabled", "mergedDays", "repos"].includes(key),
+            ) ||
             (body.enabled !== undefined && typeof body.enabled !== "boolean") ||
             (body.mergedDays !== undefined &&
-              typeof body.mergedDays !== "number")
+              typeof body.mergedDays !== "number") ||
+            (body.repos !== undefined && !Array.isArray(body.repos))
           )
             return jsonError(
-              "GitHub settings take enabled and mergedDays",
+              "GitHub settings take enabled, mergedDays and repos",
               400,
             );
           return jsonResponse(
@@ -128,6 +131,10 @@ export function createSourcesHttpHandler(service: SourcesService) {
                 : {}),
               ...(body.mergedDays !== undefined
                 ? { mergedDays: body.mergedDays as number }
+                : {}),
+              // The service validates each name and the count.
+              ...(body.repos !== undefined
+                ? { repos: body.repos as string[] }
                 : {}),
             }),
           );
@@ -229,6 +236,13 @@ export function storedSourceSettings(
             // The service validates it again and falls back to the default.
             ...(typeof github.mergedDays === "number"
               ? { mergedDays: github.mergedDays }
+              : {}),
+            ...(Array.isArray(github.repos)
+              ? {
+                  repos: github.repos.filter(
+                    (repo): repo is string => typeof repo === "string",
+                  ),
+                }
               : {}),
           },
         }

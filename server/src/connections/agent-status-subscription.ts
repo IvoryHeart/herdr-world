@@ -1,5 +1,5 @@
 import type { RuntimeOperations } from "../adapters/runtime-ports";
-import type { HerdrClient } from "../bridge/herdr-client";
+import type { HerdrClient } from "../terminal/herdr-client";
 import { herdrEventName } from "../utils/herdr-events";
 import { type Scheduler, systemScheduler } from "../service/clock";
 

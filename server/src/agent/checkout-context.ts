@@ -1,6 +1,6 @@
 import type { HostResources } from "../adapters/runtime-ports";
 import { isAbsolute } from "node:path";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import {
   AGENT_CHECKOUT_VERSION,
   agentCheckoutSessionFingerprint,

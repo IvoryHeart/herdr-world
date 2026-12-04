@@ -1,4 +1,3 @@
-import { memoryHarness } from "../../../../shared/memory";
 import type {
   MemoryAgent,
   MemoryCatalog,
@@ -23,7 +22,8 @@ export type MemoryReader =
 
 export const ALL_READERS: MemoryReader = { kind: "all" };
 
-export type MemoryLoadMode = MemorySource["load"] | "shadowed" | "empty";
+export type { MemoryLoadMode } from "../../../../shared/memory";
+import type { MemoryLoadMode } from "../../../../shared/memory";
 
 const HARNESS_LABELS: Record<string, string> = {
   claude: "Claude",
@@ -57,21 +57,13 @@ export const LOAD_LABELS: Record<MemoryLoadMode, string> = {
   "on-demand": "Read when needed",
   shadowed: "Hidden by another file",
   empty: "Empty, skipped",
+  refused: "Refused",
 };
 
 export const KIND_LABELS: Record<MemorySource["kind"], string> = {
   instructions: "Instructions",
   rules: "Rules",
   memory: "Memory",
-};
-
-export const SCOPE_SHELVES: Record<
-  MemorySource["scope"],
-  { title: string; hint: string }
-> = {
-  user: { title: "Yours", hint: "Every project on this host" },
-  project: { title: "Projects", hint: "One project's folder" },
-  agent: { title: "Agents", hint: "One agent's own notes" },
 };
 
 /** Bytes as people read them: 812 B, 4.2 KB, 1.3 MB. */
@@ -117,120 +109,24 @@ export function agentDisplayName(
   return names[agent.id] ?? agent.id;
 }
 
+/**
+ * The agents reading on a host that a search finds: literal and case-blind,
+ * by what their tags show (`describe`: name, harness and project).
+ */
+export function searchAgents<T extends Pick<MemoryAgent, "id">>(
+  agents: readonly T[],
+  query: string,
+  describe: (agent: T) => string,
+): T[] {
+  const words = query.trim().toLowerCase();
+  if (!words) return [];
+  return agents.filter((agent) =>
+    describe(agent).toLowerCase().includes(words),
+  );
+}
+
 function projectLabel(catalog: MemoryCatalog, id: string) {
   return catalog.projects.find((project) => project.id === id)?.label ?? id;
-}
-
-/** Does `reader` read `source`? */
-export function readsSource(reader: MemoryReader, source: MemorySource) {
-  if (reader.kind === "all") return true;
-  if (reader.kind === "project") return source.project_ids.includes(reader.id);
-  return source.agent_ids.includes(reader.id);
-}
-
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
-
-export type MemoryReaderRow = {
-  reader: MemoryReader;
-  label: string;
-  detail: string;
-  /** Files this reader can see. */
-  files: number;
-  stale: number;
-  agents?: MemoryReaderRow[];
-};
-
-/** Files and stale files in the sources `reader` reads. */
-function counts(catalog: MemoryCatalog, reader: MemoryReader) {
-  const sources = new Set(
-    catalog.sources.filter((s) => readsSource(reader, s)).map((s) => s.id),
-  );
-  let files = 0;
-  let stale = 0;
-  for (const entry of catalog.entries) {
-    if (!sources.has(entry.source_id)) continue;
-    files += 1;
-    if (entry.stale) stale += 1;
-  }
-  return { files, stale };
-}
-
-/** The reader list: everything, then each project with its agents. */
-export function readerRows(
-  catalog: MemoryCatalog,
-  names: MemoryAgentNames = {},
-): MemoryReaderRow[] {
-  const supported = catalog.agents.filter((agent) =>
-    memoryHarness(agent.harness),
-  );
-  const projects = catalog.projects.filter((project) =>
-    supported.some((agent) => agent.project_id === project.id),
-  );
-  if (!projects.length) return [];
-  const rows: MemoryReaderRow[] = [
-    {
-      reader: ALL_READERS,
-      label: "Everything",
-      detail:
-        plural(projects.length, "project") +
-        ", " +
-        plural(supported.length, "agent"),
-      ...counts(catalog, ALL_READERS),
-    },
-  ];
-  for (const project of projects) {
-    const reader: MemoryReader = { kind: "project", id: project.id };
-    // Shells have no harness and read no memory; they stay off the list.
-    const agents = supported
-      .filter((agent) => agent.project_id === project.id)
-      .map((agent): MemoryReaderRow => {
-        const own: MemoryReader = { kind: "agent", id: agent.id };
-        return {
-          reader: own,
-          label: agentDisplayName(agent, names),
-          detail: harnessLabel(agent.harness),
-          ...counts(catalog, own),
-        };
-      });
-    rows.push({
-      reader,
-      label: project.label,
-      detail: shortPath(project.path),
-      ...counts(catalog, reader),
-      agents,
-    });
-  }
-  return rows;
-}
-
-export function sameReader(a: MemoryReader, b: MemoryReader) {
-  return (
-    a.kind === b.kind && (a.kind === "all" || a.id === (b as { id: string }).id)
-  );
-}
-
-/** Who reads a source, in words: "Shared by 3 agents in 2 projects". */
-export function sharingText(
-  source: MemorySource,
-  catalog: MemoryCatalog,
-  names: MemoryAgentNames = {},
-) {
-  const agents = source.agent_ids.length;
-  const projects = source.project_ids.length;
-  if (agents === 0 && projects === 0) return "No agent reads it now";
-  if (agents === 1) {
-    const agent = catalog.agents.find((a) => a.id === source.agent_ids[0]);
-    const who = agent ? agentDisplayName(agent, names) : "One agent";
-    return projects > 1 ? `${who}, across ${projects} projects` : `Only ${who}`;
-  }
-  if (agents === 0)
-    return projects === 1
-      ? `${projectLabel(catalog, source.project_ids[0]!)}, no agent yet`
-      : `${projects} projects, no agent yet`;
-  return projects > 1
-    ? `Shared by ${agents} agents in ${projects} projects`
-    : `Shared by ${agents} agents`;
 }
 
 /** The names of the agents and projects reading a source, for its reader. */
@@ -248,74 +144,6 @@ export function sharingList(
   };
 }
 
-export type MemoryShelf = {
-  source: MemorySource;
-  entries: MemoryEntry[];
-  bytes: number;
-};
-
-export type MemoryWing = {
-  scope: MemorySource["scope"];
-  title: string;
-  hint: string;
-  shelves: MemoryShelf[];
-};
-
-const KIND_ORDER: Record<MemorySource["kind"], number> = {
-  instructions: 0,
-  rules: 1,
-  memory: 2,
-};
-
-/**
- * The shelves `reader` reads, in wings by reach (yours, projects, agents),
- * instructions first; books by name with an index first.
- */
-export function libraryWings(
-  catalog: MemoryCatalog,
-  reader: MemoryReader,
-): MemoryWing[] {
-  const entries = new Map<string, MemoryEntry[]>();
-  for (const entry of catalog.entries) {
-    const list = entries.get(entry.source_id) ?? [];
-    list.push(entry);
-    entries.set(entry.source_id, list);
-  }
-  const wings: MemoryWing[] = [];
-  for (const scope of ["user", "project", "agent"] as const) {
-    const shelves = catalog.sources
-      .filter((source) => source.scope === scope && readsSource(reader, source))
-      .sort(
-        (a, b) =>
-          KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-          a.path.localeCompare(b.path),
-      )
-      .map((source): MemoryShelf => {
-        const books = (entries.get(source.id) ?? []).sort(
-          (a, b) =>
-            Number(b.path === "MEMORY.md") - Number(a.path === "MEMORY.md") ||
-            a.path.localeCompare(b.path),
-        );
-        return {
-          source,
-          entries: books,
-          bytes: books.reduce((sum, entry) => sum + entry.size, 0),
-        };
-      });
-    if (shelves.length) wings.push({ scope, ...SCOPE_SHELVES[scope], shelves });
-  }
-  return wings;
-}
-
-/** How one harness takes a book: its own mode, else the source's timing. */
-export function entryLoad(
-  entry: MemoryEntry,
-  harness: string | null | undefined,
-): MemoryLoadMode | null {
-  if (!harness) return null;
-  return entry.harness_loads[harness as MemoryHarness]?.mode ?? null;
-}
-
 /** Each harness reading a book and how, for its badges. */
 export function entryLoads(entry: MemoryEntry) {
   return (Object.keys(entry.harness_loads) as MemoryHarness[])
@@ -326,49 +154,6 @@ export function entryLoads(entry: MemoryEntry) {
       mode: entry.harness_loads[harness]!.mode,
       reason: entry.harness_loads[harness]!.reason,
     }));
-}
-
-export type MemoryAgentLoad = {
-  agent: MemoryAgent;
-  startup: MemoryEntry[];
-  onDemand: MemoryEntry[];
-  skipped: MemoryEntry[];
-  startupBytes: number;
-};
-
-/**
- * What one agent would load next time it starts, by its harness's modes:
- * candidates, never a receipt of its context. Null for an unknown agent.
- */
-export function agentLoad(
-  catalog: MemoryCatalog,
-  agentId: string,
-): MemoryAgentLoad | null {
-  const agent = catalog.agents.find((a) => a.id === agentId);
-  if (!agent) return null;
-  const sources = new Set(
-    catalog.sources
-      .filter((s) => s.agent_ids.includes(agentId))
-      .map((s) => s.id),
-  );
-  const load: MemoryAgentLoad = {
-    agent,
-    startup: [],
-    onDemand: [],
-    skipped: [],
-    startupBytes: 0,
-  };
-  for (const entry of catalog.entries) {
-    if (!sources.has(entry.source_id)) continue;
-    const mode = entryLoad(entry, agent.harness) ?? entry.load;
-    if (entry.state !== "available" || mode === "shadowed" || mode === "empty")
-      load.skipped.push(entry);
-    else if (mode === "startup-candidate") {
-      load.startup.push(entry);
-      load.startupBytes += entry.size;
-    } else load.onDemand.push(entry);
-  }
-  return load;
 }
 
 /** The catalog in one line, for the Town sign and the hub's detail. */

@@ -78,6 +78,13 @@ export type InPlaceNav = {
     level: TownInPlaceLevel,
     target: string | null,
   ): readonly InPlaceControl[];
+  /**
+   * A hall: the open place on screen, over the dimmed view, in place of
+   * the location path (Town's Library reading hall). It brings its own
+   * header and Close; it stays open until closed, and no press around it
+   * closes it (#1665).
+   */
+  hall?: ReactNode;
 };
 
 /**

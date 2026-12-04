@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import * as net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BinReader, BinWriter, encodeFrame } from "./bridge/bincode";
+import { BinReader, BinWriter, encodeFrame } from "./terminal/bincode";
 import type { LocalConnectionProfile } from "./connections/profiles";
 
 const PASSWORD = "assistant-integration-password";

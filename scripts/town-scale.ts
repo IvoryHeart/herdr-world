@@ -6,7 +6,7 @@ import { toolBrowserSession } from "./testing/browser-session";
  * docs/design/town-at-scale.md; it starts no World or Herdr and compares no
  * pixels. Run through the browser queue:
  *
- *   TOWN_SCALE=1 CHROME_BIN=… bun run test scripts/town-scale.browser.test.ts
+ *   TOWN_SCALE=1 CHROME_BIN=… bun run test scripts/town-scale.quick.browser.test.ts
  *
  * TOWN_SCALE_STEPS=off measures it without the working agents' thought
  * bubbles, for comparison.

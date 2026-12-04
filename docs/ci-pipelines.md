@@ -650,6 +650,14 @@ Unchanged legacy slow files do not fail unrelated PRs. A file absent from the
 observations is measured on its first PR run; missing current-run evidence for
 a selected changed file fails Delivery instead of silently exempting it.
 
+Cached and current observations use the same source identity: exact Git R100
+renames and static import/export path updates to byte-identical moved modules
+retain the original test's identity. All other source bytes must match. Copies,
+changed test bodies and imports of changed modules remain in the changed-file
+budget scope. Current JUnit is still required for selected renamed/import-updated
+files, and refreshed artifacts retain every observation, including legacy overruns.
+No budget or file deadline changes during an identity carry.
+
 The existing Delivery runner downloads unit/web/World JUnit from this run and
 uses the newest available attempt per shard. Failed-job reruns retain earlier
 attempts for shards that passed and did not rerun; older artifacts of rerun shards

@@ -2,8 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BinReader, BinWriter } from "../bridge/bincode";
-import { readSemanticNotification } from "../bridge/semantic-notification";
+import { BinReader, BinWriter } from "../terminal/bincode";
+import { readSemanticNotification } from "../terminal/semantic-notification";
 import {
   ASK_ALERT_BODY_MAX,
   ASK_PEER_LIMITS,

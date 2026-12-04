@@ -9,11 +9,11 @@ import { join } from "node:path";
 import {
   SSH_RUNTIME_DIRECTORY_ROOT,
   SSH_RUNTIME_OWNER_FILE,
-} from "../bridge/ssh-master";
+} from "../terminal/ssh-master";
 import {
   assertSshTunnelPlatformSupported,
   type SshTunnelConfig,
-} from "../bridge/ssh-tunnel";
+} from "../terminal/ssh-tunnel";
 import { worldEnv } from "../config/environment";
 import type { SshConnectionProfile } from "./profiles";
 

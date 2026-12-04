@@ -2,7 +2,7 @@
 
 # What the matrix protects
 
-`web/src/uiScale.test.ts` is a browser harness for nine fixture families across
+`web/src/uiScale.browser.test.ts` is a browser harness for nine fixture families across
 21 viewport, pixel-density and interface-scale combinations. It checks more
 than a scale setting: terminal cell selection and mouse coordinates; keyboard
 and focus behavior; pane navigation and task actions; connection profiles;

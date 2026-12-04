@@ -41,11 +41,40 @@ export type WorldSourceStatus = {
   itemCount: number;
   /** Display-safe settings. Secrets are reported only as set or not set. */
   config: WorldSourcePublicConfig;
+  /**
+   * GitHub only, and only when the issues World read fall short of what
+   * GitHub matched: every view that lists issues shows `detail` as it is.
+   */
+  issueCoverage?: IssueCoverage;
 };
+
+/**
+ * Issues read against issues matched. `total` is GitHub's count (plus the
+ * issues read from the other search), null when a search failed before
+ * GitHub counted it.
+ */
+export type IssueCoverage = {
+  shown: number;
+  total: number | null;
+  /** "Showing 200 of 260 GitHub issues." */
+  detail: string;
+};
+
+/** The words for incomplete issue coverage; the service publishes them. */
+export function issueCoverageDetail(shown: number, total: number | null) {
+  return total === null
+    ? `Showing ${shown} GitHub issue${shown === 1 ? "" : "s"}; GitHub did not answer for the rest.`
+    : `Showing ${shown} of ${total} GitHub issues.`;
+}
 
 export type WorldSourcePublicConfig =
   | ({ kind: "weather" } & import("./weather").WeatherSettings)
-  | { kind: "github"; mergedDays: number }
+  | {
+      kind: "github";
+      mergedDays: number;
+      /** Repositories whose open issues are listed, `owner/name`, in order. */
+      repos: string[];
+    }
   | {
       kind: "jira";
       site: string | null;
@@ -114,7 +143,7 @@ export type WorkItem = {
   createdAt?: number;
   /** When it finished: a pull request merged, a Done ticket resolved. */
   finishedAt?: number;
-  /** Pull requests only. */
+  /** Pull requests and GitHub issues. */
   number?: number;
   repo?: string;
   branch?: string;

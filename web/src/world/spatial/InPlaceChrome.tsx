@@ -108,15 +108,32 @@ export function InPlaceChrome({
   });
   useStageSheet(phone && !!open?.card);
   const level = open ? `${open.place.key}:${open.level}` : "";
+  const hall = place?.hall;
+  // A hall focuses its own first field.
   useEffect(() => {
-    if (!level) return;
+    if (!level || hall) return;
     driver.stage
       ?.querySelector<HTMLElement>(
         '.town-in-place-control:not([tabindex="-1"])',
       )
       ?.focus({ preventScroll: true });
+    // `hall` is read when the level changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [driver, level]);
   if (!open || !place) return null;
+  if (hall)
+    return (
+      <div ref={ref} className="town-in-place-chrome" data-hall="">
+        <section
+          className="town-in-place-hall"
+          role="dialog"
+          aria-label={place.name}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          {hall}
+        </section>
+      </div>
+    );
   const path = townInPlacePath(
     place.name,
     place.steps(open.level, open.target),

@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import * as net from "node:net";
 import { join } from "node:path";
-import { BinReader, BinWriter, encodeFrame } from "../bridge/bincode";
+import { BinReader, BinWriter, encodeFrame } from "../terminal/bincode";
 import {
   REMOTE_SOCKET_PATH_MAX_BYTES,
   type SshConnectionProfile,

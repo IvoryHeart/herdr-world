@@ -156,7 +156,7 @@ export function exclusiveWorldCase(
     /"operation":"town-idle/.test(name) ||
     // captureReadinessBrowser.ts: bounded readiness/screenshot window.
     name.startsWith("capture readiness") ||
-    /\/(?:ConcurrentContexts|ComposerTypingStyle\.browser|CoreAppLayout\.browser)\.test\.ts$/.test(
+    /\/(?:ConcurrentContexts|ComposerTypingStyle|CoreAppLayout)\.quick\.browser\.test\.ts$/.test(
       task.file,
     ) ||
     // isles-scale/islesScaleCase.ts: the World view's software-GL stage

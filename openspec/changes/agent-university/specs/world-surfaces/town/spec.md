@@ -28,6 +28,15 @@ Town SHALL keep what their own requirement says.
   appear without animation. The level open, the camera and open cards SHALL be
   per-browser presentation.
 
+#### Scenario: Scroll inside a tall place
+
+- **WHEN** a place is open and taller than the view, and the user scrolls
+  with a mouse wheel or two fingers, without a pinch
+- **THEN** Town SHALL pan across the place, up to its top, and the place SHALL
+  stay open at its level. Only Back, Escape, the location path or a deliberate
+  zoom-out past the level's fit (a pinch, or Ctrl with the wheel) SHALL step
+  out
+
 #### Scenario: Step out one level at a time
 
 - **WHEN** a place is open at its second level and the user presses Escape twice

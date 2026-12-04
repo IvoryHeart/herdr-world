@@ -140,7 +140,7 @@ function github(
     checkedAt: now,
     lastSuccessAt: state === "connected" ? now : null,
     itemCount,
-    config: { kind: "github", mergedDays: 7 },
+    config: { kind: "github", mergedDays: 7, repos: [] },
   };
 }
 

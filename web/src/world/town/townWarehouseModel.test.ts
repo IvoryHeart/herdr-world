@@ -64,7 +64,7 @@ function github(fields: Partial<WorldSourceStatus> = {}): WorldSourceStatus {
     checkedAt: NOW,
     lastSuccessAt: NOW,
     itemCount: 0,
-    config: { kind: "github", mergedDays: 7 },
+    config: { kind: "github", mergedDays: 7, repos: [] },
     ...fields,
   };
 }

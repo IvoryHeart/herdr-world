@@ -1,6 +1,6 @@
 import { describe, expect, jest, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import type { SemanticNotification } from "../bridge/semantic-notification";
+import type { SemanticNotification } from "../terminal/semantic-notification";
 import {
   createHerdrNotificationListener,
   parseTaskNotificationSource,

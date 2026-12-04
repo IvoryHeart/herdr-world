@@ -1,5 +1,5 @@
-import { trackSshProcess } from "../bridge/ssh-metrics";
-import { runSshCommand } from "../bridge/ssh-sessions";
+import { trackSshProcess } from "../terminal/ssh-metrics";
+import { runSshCommand } from "../terminal/ssh-sessions";
 
 export async function runBinaryProcessWithTimeout(
   argv: string[],

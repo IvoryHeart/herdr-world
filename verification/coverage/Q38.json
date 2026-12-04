@@ -22,7 +22,7 @@
     "server/src/rpc/usage.test.ts",
     "server/src/usage/process.test.ts",
     "server/src/usage/reader.test.ts",
-    "server/src/bridge/herdr-client.test.ts",
+    "server/src/terminal/herdr-client.test.ts",
     "server/src/usage/context.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/155",
@@ -54,7 +54,7 @@
       "server/src/rpc/usage.test.ts",
       "server/src/usage/process.test.ts",
       "server/src/usage/reader.test.ts",
-      "server/src/bridge/herdr-client.test.ts",
+      "server/src/terminal/herdr-client.test.ts",
       "server/src/usage/context.test.ts",
       "server/src/usage/limits.test.ts",
       "server/src/usage/claude-tap.test.ts",

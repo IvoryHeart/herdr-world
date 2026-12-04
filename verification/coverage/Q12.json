@@ -1,12 +1,12 @@
 {
   "id": "Q12",
   "area": "Snapshot chunk credits",
-  "owner": "server/src/bridge/world-snapshot-admission.ts",
+  "owner": "server/src/terminal/world-snapshot-admission.ts",
   "requirement": "openspec/specs/runtime-federation/spec.md",
   "properties": "Two transfers per socket; one pending credit per transfer; wrong socket/index cannot release it; retirement rejects waiters",
   "existingTests": [
-    "server/src/bridge/world-snapshot-admission.test.ts",
-    "server/src/bridge/world-snapshot-reply.test.ts"
+    "server/src/terminal/world-snapshot-admission.test.ts",
+    "server/src/terminal/world-snapshot-reply.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/145",
   "technique": "chunk-ownership",

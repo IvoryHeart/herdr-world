@@ -28,6 +28,7 @@ import {
 import {
   townFuelGauges,
   townFuelNotes,
+  townFuelNoteText,
   townLimits,
   useTownLimits,
 } from "../places/limits";
@@ -199,9 +200,7 @@ export const BoardSummary = memo(function BoardSummary({
                 ))}
                 {notes.map((note) => (
                   <li key={note.harness} data-stale>
-                    {note.kind === "no-reading"
-                      ? `${note.name} no reading yet. ${note.reason}`
-                      : `${note.name} limits not available: ${note.reason}`}
+                    {townFuelNoteText(note)}
                   </li>
                 ))}
               </ul>

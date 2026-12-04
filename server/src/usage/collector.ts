@@ -6,6 +6,7 @@ import type {
   NumericUsageRow,
 } from "./projection";
 import type { UsageLogReach, UsageState } from "../../../shared/usage";
+import type { AccountLimitRead, UsageAccountHarness } from "./account";
 
 export type HostUsage = {
   rows: (NumericUsageRow & {
@@ -31,12 +32,19 @@ export type HostUsage = {
   })[];
   /** Private, hashed title-prefix resolutions; never exposed by World usage. */
   title_matches?: { prefix_key: string; session_key: string }[];
+  /**
+   * Account reads made this time (only for `options.accounts`): each
+   * harness's limits read through its own login, numbers only.
+   */
+  accounts?: AccountLimitRead[];
 };
 export type CollectorOptions = {
   now: number;
   /** Exact paths resolved by this runtime, never supplied by the browser. */
   files?: { harness: string; path: string }[];
   codex_prefixes?: string[];
+  /** Harnesses whose limits to read through their own login this time. */
+  accounts?: UsageAccountHarness[];
 };
 export type CollectorPorts = {
   fs: typeof Fs;
@@ -47,6 +55,12 @@ export type CollectorPorts = {
   hash(value: string): string;
   clock?(): number;
   decompress?(value: Uint8Array): Uint8Array | Promise<Uint8Array>;
+  /** account.ts on this host: one harness's limits through its own login. */
+  account?(
+    harness: UsageAccountHarness,
+    root: string,
+    now: number,
+  ): Promise<AccountLimitRead>;
 };
 export type CollectorCache = {
   files: Map<
@@ -125,6 +139,25 @@ export async function collectHarnessUsage(
     ],
     ["gemini", join(home, ".gemini", "tmp")],
   ];
+  // Account reads run beside the log walk and join its result at the end.
+  const accounts = Promise.all(
+    [...new Set(options.accounts ?? [])]
+      .filter((h) => h === "claude" || h === "codex")
+      .map(
+        async (harness): Promise<AccountLimitRead> =>
+          ports.account
+            ? await ports
+                .account(
+                  harness,
+                  harness === "claude"
+                    ? configured("CLAUDE_CONFIG_DIR", join(home, ".claude"))
+                    : configured("CODEX_HOME", join(home, ".codex")),
+                  options.now,
+                )
+                .catch(() => ({ harness, state: "failed" as const }))
+            : { harness, state: "none" },
+      ),
+  );
   const states = new Map<string, UsageState>(
     ["claude", "codex", "pi", "gemini"].map((h) => [h, "missing"]),
   );
@@ -264,13 +297,17 @@ export async function collectHarnessUsage(
       roots.some((r) => r.harness === old.harness && inside(r.path, old.path))
     )
       await add(old.harness, old.path);
+  // Every entry under a root counts, old logs and other files included, so
+  // the bound fits harness folders that keep months of logs: a walk cut
+  // short leaves the week's reach unlisted and every day of it unknown.
+  // The work deadline and depth still bound a slow or deep tree.
   const visits = new Map<string, number>(),
     cut = new Set<string>();
   const visit = (h: string) => {
     const n = (visits.get(h) ?? 0) + 1;
     visits.set(h, n);
-    if (n > 2048) cut.add(h);
-    return n <= 2048;
+    if (n > 32_768) cut.add(h);
+    return n <= 32_768;
   };
   async function walk(
     harness: string,
@@ -768,6 +805,7 @@ export async function collectHarnessUsage(
     limits: [],
     contexts: [],
     title_matches: [],
+    accounts: await accounts,
   };
   // Keep one observation per harness: the newest, whatever its source.
   const newestLimit = (harness: string, value: LimitObservation) => {

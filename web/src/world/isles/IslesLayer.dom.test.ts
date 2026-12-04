@@ -477,7 +477,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
             checkedAt: now,
             lastSuccessAt: null,
             itemCount: 0,
-            config: { kind: "github" as const, mergedDays: 7 },
+            config: { kind: "github" as const, mergedDays: 7, repos: [] },
           },
         ],
         items: [],

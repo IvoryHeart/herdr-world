@@ -6,7 +6,7 @@ import {
   MemoryError,
   type MemoryFailure,
 } from "../../../shared/memory";
-import { sshCommandArgv, sshReadCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv, sshReadCommandArgv } from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
 import { runProcessWithInputTimeout } from "../workspace/process";
 import worker from "./worker.py" with { type: "text" };

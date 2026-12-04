@@ -1,6 +1,7 @@
 # world-usage notes
 
-[Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md).
+[Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md)
+and [account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md).
 Navigation and usage guidance; contracts live in OpenSpec.
 
 **Surfaces:**
@@ -47,6 +48,12 @@ Navigation and usage guidance; contracts live in OpenSpec.
   (`web/src/world/usage/usageOpener.ts`). The Usage lens is retired.
 - One read across views and the CLI: the usage case in
   `server/src/world/world-cross-view.test.ts`.
+- Frame budget: the observatory case in
+  `web/src/world/town/TownFrameBudget.browser.test.ts` (performance lane,
+  `bun run test:performance`) opens the observatory from its sign onto Limits
+  and grows This week over the Town scale page
+  (`web/src/world/testing/town-scale/TownScale.browser.tsx`) with
+  `?usageFixture=many`.
 - `server/src/usage/activity.ts`
 - `shared/usageHarnesses.ts`
 - `server/src/service/usage-analytics.ts`
@@ -71,6 +78,18 @@ Navigation and usage guidance; contracts live in OpenSpec.
 - `shared/testing/claude-tap-lock-fixture.ts`,
   `web/src/testing/ClaudeTapLockFixture.tsx` (testing-only browser walkthrough:
   open `?claudeTapLockFixture`, then click **Accept same-window reset**)
+- `server/src/usage/account.ts`, `server/src/usage/account.test.ts` (limits
+  through the harness's own login: Claude's and Codex's account request,
+  numbers only; embedded in the host program, `program.ts`; marker-leak proof
+  under Bun and Node)
+- `server/src/usage/service.ts` (account schedule per host scope and harness:
+  five minutes after a reading, fifteen after an answer without one; newest
+  source wins; account numbers after a failed refresh are stale; a sign-in
+  answer makes every older reading stale with "Needs a sign-in"; a Codex
+  keyring or memory login is `unsupported` with a fixed reason)
+- `shared/usageLimitText.ts` (source names and the CLI's limit line)
+- `web/src/world/usage/usageFixture.ts` (testing-only `?usageFixture=signin`:
+  Claude needs a sign-in, Codex from its account read)
 - `server/src/usage/`
 
 **Pitfalls:**
@@ -79,7 +98,9 @@ Navigation and usage guidance; contracts live in OpenSpec.
 - Reported cost (the harness's) and estimated cost (list prices) stay
   apart: `reported_cost_usd` and `estimated_cost_usd`, never summed.
 
-The collector progresses across refreshes; a large week can initially be partial.
+The collector progresses across refreshes, and one refresh runs up to eight
+passes while each reads further back (`server/src/usage/service.ts`); a large
+week can initially be partial. Discovery lists up to 32,768 entries per harness.
 The private cache holds up to 8,192 files within 32 MiB. Daily verification,
 runtime replacement and restart rebuild it. Read and response bounds still apply;
 see [usage bounds and the offline fixture](../../../docs/usage.md#privacy-limits-and-lifetime).
@@ -91,3 +112,11 @@ or replace it. Existing Claude sessions keep their launch-time tap code and must
 restart to use this fix. Equal millisecond receive times follow lock order. Without
 a provider reading timestamp, a later-arriving cached provider value cannot be
 distinguished from a new reading. Window rollover protection remains in place.
+
+Account reads run only inside a usage read (fuel gauge, observatory, CLI), so
+an idle World never asks. A Claude login that has expired reads "needs a
+sign-in" without a request; World never refreshes it. On macOS without
+`CLAUDE_CONFIG_DIR`, Claude's login comes from its keychain item. Codex's
+`cli_auth_credentials_store` decides whether `auth.json` is its login: World
+does not read Codex's keyring, so a keyring, memory-only or keyring-backed
+`auto` login reads "not available" with that reason, never "needs a sign-in".

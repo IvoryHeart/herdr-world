@@ -14,7 +14,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HerdrClient } from "../bridge/herdr-client";
+import type { HerdrClient } from "../terminal/herdr-client";
 import { shQuote } from "../utils/process-utils";
 import { revealLocalPath } from "./file-manager";
 import { createFileHandlers } from "./files";

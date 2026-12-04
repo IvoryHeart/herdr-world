@@ -32,7 +32,7 @@
 
 **Tests:**
 
-- `web/src/world/BoardView.test.ts`
+- `web/src/world/BoardView.quick.browser.test.ts`
 - `web/src/settings/settings.dom.test.ts`
 - `web/src/commandBoxKey.dom.test.ts`
 - `scripts/check-knowledge-map-links.test.ts`

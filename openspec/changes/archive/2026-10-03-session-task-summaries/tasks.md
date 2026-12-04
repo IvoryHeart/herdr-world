@@ -1,7 +1,7 @@
 ## 1. Prove the Herdr metadata seam
 
 - [x] 1.1 Inspect tagged Herdr 0.9.0 `pane.get`, `pane.report_metadata`, token value/key limits, two-token atomic report, TTL and `agent_session` fields on a synthetic pane. Record that token patches bypass `agent`/`applies_to_source` guards and no conditional token delete by session fingerprint is available. Prove a `task_summary_session` digest can be checked against the current session and that replacement or absent session hides old text; if not, stop and revise this change.
-- [x] 1.2 Trace the current executable dispatch and local/`--ssh-host` control-client paths in `server/src/index.ts`, `server/src/herdr/cli.ts` and `server/src/bridge/`; record one command path that exits before listener startup and verify it targets only the chosen runtime.
+- [x] 1.2 Trace the current executable dispatch and local/`--ssh-host` control-client paths in `server/src/index.ts`, `server/src/herdr/cli.ts` and `server/src/terminal/`; record one command path that exits before listener startup and verify it targets only the chosen runtime.
 
 ## 2. Implement the producer
 

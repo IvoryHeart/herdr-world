@@ -14,7 +14,7 @@ const files: Record<string, string> = {
   "web/src/__snapshots__/util.test.ts.snap": "snapshot\n",
   "web/src/world/__snapshots__/Board.test.ts.snap": "snapshot\n",
   "web/src/__snapshots__/missing.test.ts.snap": "orphan snapshot\n",
-  "scripts/town-golden.browser.test.ts": "export {};\n",
+  "scripts/town-golden.quick.browser.test.ts": "export {};\n",
   "web/src/world/testing/town-golden/images/phone.png": "golden\n",
   "scripts/help-check.ts": "export {};\n",
   "scripts/help-check.test.ts": 'import "./help-check";\n',
@@ -40,12 +40,13 @@ const files: Record<string, string> = {
   "web/package.json": "{}\n",
   "scripts/package.test.ts": 'readFileSync("server/package.json");\n',
   "web/src/world/town/TownCanvas.browser.tsx": "export {};\n",
-  "web/src/world/TownCanvas.test.ts": 'build("town/TownCanvas");\n',
+  "web/src/world/TownCanvas.quick.browser.test.ts":
+    'build("town/TownCanvas");\n',
   "scripts/orphan.ts": "export const value = 1;\n",
   "scripts/data.test.ts": 'readFileSync("fixtures/expected.json");\n',
   "fixtures/expected.json": "{}\n",
   "web/src/links.browser.tsx": 'import "./world/Town";\n',
-  "web/src/uiScale.test.ts": 'const cases = [[390, "links"]];\n',
+  "web/src/uiScale.browser.test.ts": 'const cases = [[390, "links"]];\n',
   "web/src/world/world.css": '@import "./world-responsive.css";\n',
   "web/src/world/world-responsive.css": "a {}\n",
   "web/src/world/Town.tsx": 'import "./world.css";\nexport {};\n',
@@ -132,7 +133,7 @@ describe("scoped pre-push selection", () => {
       ["web/public/help/world.help.phone.light.webp", "scripts/help-check.ts"],
       [
         "web/src/world/testing/town-golden/images/phone.png",
-        "scripts/town-golden.browser.test.ts",
+        "scripts/town-golden.quick.browser.test.ts",
       ],
     ]) {
       const missing = buildGraph(
@@ -220,7 +221,7 @@ describe("scoped pre-push selection", () => {
   test("extension-less slash names still resolve browser fixtures", () => {
     expect(run(["web/src/world/town/TownCanvas.browser.tsx"])).toMatchObject({
       full: false,
-      unit: ["web/src/world/TownCanvas.test.ts"],
+      unit: ["web/src/world/TownCanvas.quick.browser.test.ts"],
     });
   });
 
@@ -270,7 +271,7 @@ describe("scoped pre-push selection", () => {
 
   test("fixtures by lower-case name, CSS imports and build aliases count", () => {
     expect(run(["web/src/links.browser.tsx"])).toMatchObject({
-      unit: ["web/src/uiScale.test.ts"],
+      unit: ["web/src/uiScale.browser.test.ts"],
     });
     // world-responsive.css ← world.css ← Town ← App ← App.test.
     expect(run(["web/src/world/world-responsive.css"])).toMatchObject({

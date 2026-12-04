@@ -2,7 +2,7 @@ import {
   createSshForwards,
   forwardToWire,
   worldOwnPorts,
-} from "../bridge/ssh-forward";
+} from "../terminal/ssh-forward";
 import type { ServerConfig } from "../config/server-config";
 import type { Logger } from "../utils/logger";
 
