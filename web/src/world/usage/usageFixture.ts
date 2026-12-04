@@ -31,6 +31,9 @@ type RunReadRow = Parameters<typeof usageRunDimension>[0];
  * - `?usageFixture=many`: the busy week with five more harnesses used, one
  *   whose tokens World reads (Gemini) and four it does not, so the hall's
  *   Other harnesses board fills and This week groups the rest as Other.
+ * - `?usageFixture=signin`: Claude's login on the host needs a sign-in, so
+ *   its gauge says so instead of a level; Codex's limits come from its
+ *   account read (#1087).
  *
  * Only analytics reads change; `world.usage.get`, settings and transcripts are
  * untouched. Names, branches and pull requests are synthetic. The runs still
@@ -38,7 +41,13 @@ type RunReadRow = Parameters<typeof usageRunDimension>[0];
  * first, so a peek's usage line finds its run; with no such pane a run keeps
  * a synthetic one.
  */
-export type UsageFixtureMode = "busy" | "stale" | "reached" | "empty" | "many";
+export type UsageFixtureMode =
+  | "busy"
+  | "stale"
+  | "reached"
+  | "empty"
+  | "many"
+  | "signin";
 
 const PARAM = "usageFixture";
 let mode: UsageFixtureMode | null | undefined;
@@ -55,7 +64,8 @@ export function usageFixtureMode(): UsageFixtureMode | null {
     value === "reached" ||
     value === "empty" ||
     value === "stale" ||
-    value === "many"
+    value === "many" ||
+    value === "signin"
       ? value
       : "busy";
   url.searchParams.delete(PARAM);
@@ -396,6 +406,9 @@ const MANY_RUNS: Run[] = [
   ),
 ];
 
+const SIGN_IN =
+  "Needs a sign-in: Claude Code's sign-in on this host has expired; sign in again, or start Claude Code once to renew it.";
+
 function limits(now: number, mode: UsageFixtureMode): UsageLimit[] {
   if (mode === "empty") return [];
   const base = {
@@ -405,39 +418,50 @@ function limits(now: number, mode: UsageFixtureMode): UsageLimit[] {
     observed_at: now - (mode === "stale" ? 4 * HOUR : 2 * 60_000),
   };
   return [
-    mode === "reached"
+    mode === "signin"
       ? {
           ...base,
           harness: "claude",
-          state: "available",
-          source: "claude-transcript",
+          state: "missing",
+          source: null,
+          observed_at: null,
+          reason: SIGN_IN,
           windows: [],
-          reached: { window_minutes: 300, resets_at: now + 40 * 60_000 },
-        }
-      : {
-          ...base,
-          harness: "claude",
-          state: "available",
-          source: "claude-status-line",
           reached: null,
-          windows: [
-            {
-              window_minutes: 300,
-              used_percent: 62,
-              resets_at: now + 2.6 * HOUR,
-            },
-            {
-              window_minutes: 10080,
-              used_percent: 71,
-              resets_at: now + 3 * DAY,
-            },
-          ],
-        },
+        }
+      : mode === "reached"
+        ? {
+            ...base,
+            harness: "claude",
+            state: "available",
+            source: "claude-transcript",
+            windows: [],
+            reached: { window_minutes: 300, resets_at: now + 40 * 60_000 },
+          }
+        : {
+            ...base,
+            harness: "claude",
+            state: "available",
+            source: "claude-status-line",
+            reached: null,
+            windows: [
+              {
+                window_minutes: 300,
+                used_percent: 62,
+                resets_at: now + 2.6 * HOUR,
+              },
+              {
+                window_minutes: 10080,
+                used_percent: 71,
+                resets_at: now + 3 * DAY,
+              },
+            ],
+          },
     {
       ...base,
       harness: "codex",
       state: "available",
-      source: "codex-session-log",
+      source: mode === "signin" ? "codex-account" : "codex-session-log",
       reached: null,
       // With a limit reached, Codex reports its week alone (as it can).
       windows: [

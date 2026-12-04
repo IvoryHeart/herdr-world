@@ -1,5 +1,6 @@
 import { createUsageProjection } from "./projection";
 import { collectHarnessUsage, type CollectorOptions } from "./collector";
+import { readAccountLimits } from "./account";
 
 /** Stop streaming decompression at the same per-file output budget as plain logs. */
 export async function boundedUsageDecompress(
@@ -40,8 +41,17 @@ const zlib = await import('node:zlib');
 const project = ${createUsageProjection.toString()};
 const collect = ${collectHarnessUsage.toString()};
 const boundedDecompress = ${boundedUsageDecompress.toString()};
+const readAccount = ${readAccountLimits.toString()};
+const childProcess = await import('node:child_process');
+const accountPorts = { fs, env: process.env, join: path.join, platform: process.platform,
+fetch: typeof globalThis.fetch === 'function' ? (url, init) => globalThis.fetch(url, init) : undefined,
+deadline: () => AbortSignal.timeout(8000),
+keychain: service => new Promise(resolve => childProcess.execFile('/usr/bin/security',
+['find-generic-password', '-s', service, '-w'], { timeout: 5000, maxBuffer: 65536, windowsHide: true },
+(error, stdout) => resolve(error || typeof stdout !== 'string' ? null : stdout.trim() || null))) };
 const cache = { files: new Map(), sessions: new Map() };
 const ports = { fs, home: os.homedir(), env: process.env, join: path.join, resolve: path.resolve,
+account: (harness, root, now) => readAccount(harness, root, accountPorts, now),
 hash: value => crypto.createHash('sha256').update(value).digest('hex'),
 decompress: typeof Bun !== 'undefined' ? boundedDecompress :
 typeof zlib.zstdDecompressSync === 'function' ? value => zlib.zstdDecompressSync(value, { maxOutputLength: 67108864 }) : undefined };

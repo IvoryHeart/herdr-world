@@ -1,0 +1,13 @@
+## Implementation and focused evidence
+
+- [x] Read Claude's and Codex's limit windows through their own login on the host, numbers only.
+- [x] Fail closed: signed out, needs a sign-in, not set up, refused, bounded body, no redirects.
+- [x] Join the reading to the host's limits as a source; newest wins.
+- [x] Bound the schedule per host scope and harness inside the existing host throttle.
+- [x] Show "Needs a sign-in" in Town fuel, the observatory, Board facts and the CLI.
+- [x] Prove with marker strings that no credential, account ID, plan or raw response leaves the read, under Bun and Node.
+- [x] Add the testing-only `?usageFixture=signin` switch; update usage guidance and notes.
+
+## Acceptance
+
+- [ ] Full PR CI, independent review and owner acceptance; archive after acceptance.

@@ -1,5 +1,6 @@
 import type { HostUsage } from "./collector";
 import type { LimitObservation } from "./projection";
+import type { AccountLimitRead } from "./account";
 import { USAGE_RUN_ROLES, type UsageRunRole } from "../../../shared/usage";
 import { USAGE_TOKEN_HARNESSES } from "../../../shared/usageHarnesses";
 import { validUsageSpans } from "../../../shared/usageSpans";
@@ -173,12 +174,11 @@ export function validateHostUsage(raw: any): HostUsage {
     codex: ["codex-session-log"],
     claude: ["claude-status-line", "claude-transcript"],
   };
-  const limits = (raw.limits ?? []).map((limit: any) => {
+  const checkLimit = (limit: any, allowed: Record<string, string[]>) => {
     const reached = limit?.reached;
     if (
-      !Object.hasOwn(sourcesFor, limit?.harness) ||
-      !sourcesFor[limit.harness]!.includes(limit.source) ||
-      limitHarnesses.has(limit.harness) ||
+      !Object.hasOwn(allowed, limit?.harness) ||
+      !allowed[limit.harness]!.includes(limit.source) ||
       !count(limit.at) ||
       !Array.isArray(limit.windows) ||
       limit.windows.length > 2 ||
@@ -194,7 +194,6 @@ export function validateHostUsage(raw: any): HostUsage {
             reached.window_minutes !== 10080))
     )
       throw new Error("Invalid usage limit");
-    limitHarnesses.add(limit.harness);
     return {
       harness: limit.harness as string,
       at: limit.at as number,
@@ -226,6 +225,48 @@ export function validateHostUsage(raw: any): HostUsage {
             },
           }),
     };
+  };
+  const limits = (raw.limits ?? []).map((limit: any) => {
+    if (limitHarnesses.has(limit?.harness))
+      throw new Error("Invalid usage limit");
+    const checked = checkLimit(limit, sourcesFor);
+    limitHarnesses.add(checked.harness);
+    return checked;
+  });
+  // Account reads: a state per harness, and numbers only when it read some.
+  if (
+    raw.accounts !== undefined &&
+    (!Array.isArray(raw.accounts) || raw.accounts.length > 2)
+  )
+    throw new Error("Invalid usage accounts");
+  const accountHarnesses = new Set<string>();
+  const accounts = (raw.accounts ?? []).map((account: any) => {
+    const harness = account?.harness;
+    if (
+      (harness !== "claude" && harness !== "codex") ||
+      accountHarnesses.has(harness) ||
+      !["read", "signed-out", "sign-in", "none", "failed"].includes(
+        account.state,
+      ) ||
+      (account.state === "read") !== (account.limit !== undefined) ||
+      Object.keys(account).length !== (account.state === "read" ? 3 : 2)
+    )
+      throw new Error("Invalid usage account");
+    accountHarnesses.add(harness);
+    if (account.state !== "read")
+      return { harness, state: account.state } as AccountLimitRead;
+    const checked = checkLimit(
+      { ...account.limit, harness },
+      { claude: ["claude-account"], codex: ["codex-account"] },
+    );
+    if (checked.reached || !checked.windows.length)
+      throw new Error("Invalid usage account");
+    const limit = {
+      at: checked.at,
+      source: checked.source,
+      windows: checked.windows,
+    };
+    return { harness, state: "read", limit } as AccountLimitRead;
   });
   if (
     raw.contexts !== undefined &&
@@ -267,5 +308,6 @@ export function validateHostUsage(raw: any): HostUsage {
     limits,
     contexts,
     title_matches,
+    ...(raw.accounts !== undefined ? { accounts } : {}),
   };
 }

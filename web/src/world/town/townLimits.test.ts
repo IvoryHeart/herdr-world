@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { UsageLimit, WorldUsageSnapshot } from "../../../../shared/usage";
-import { boardFuelText } from "../board/boardFactsText";
+import { boardFuelNoteText, boardFuelText } from "../board/boardFactsText";
 import {
   townFuelAge,
   townFuelClock,
@@ -147,7 +147,7 @@ test("a gauge reads percent left, warns when low and explains itself", () => {
   expect(html).toContain('data-low="true"');
   expect(html).toContain("Codex limits: 5 h 60 % left; week 8 % left, low");
   expect(townFuelDetails(gauges[0]!, now)).toMatch(
-    /^5 h resets .+ · week resets .+ · seen 3 min ago · Codex session log\nUpdates when a Codex agent answers/,
+    /^5 h resets .+ · week resets .+ · seen 3 min ago · Codex session log\nUpdates from Codex's sign-in on the host every few minutes while limits are shown, and when a Codex agent answers/,
   );
   // Nothing to show renders nothing.
   expect(
@@ -293,7 +293,7 @@ test("the summary lists each host's windows, source and age, and says why Claude
     }),
   );
   expect(other).toContain("No reading yet on this host");
-  expect(other).toContain("Updates when a Codex agent answers");
+  expect(other).toContain("when a Codex agent answers");
   const stale = renderToStaticMarkup(
     createElement(HostLimits, {
       connectionId: "delta",
@@ -330,7 +330,7 @@ test("Claude's status line reading gets a gauge beside Codex", () => {
   const html = renderToStaticMarkup(createElement(TownFuel, { gauges, now }));
   expect(html).toContain("Claude limits: 5 h 80 % left; week 10 % left, low");
   expect(townFuelDetails(gauges[0]!, now)).toMatch(
-    /^5 h resets .+ · week resets .+ · seen 3 min ago · Claude status line\nUpdates when a Claude Code agent started from World draws its status line\.$/,
+    /^5 h resets .+ · week resets .+ · seen 3 min ago · Claude status line\nUpdates from Claude Code's sign-in on the host every few minutes while limits are shown, and when a Claude Code agent started from World draws its status line\.$/,
   );
   expect(townFuelLowest(gauges)?.gauge.name).toBe("Claude");
 });
@@ -355,7 +355,7 @@ test("a Claude refusal reads limit reached with its reset, never a level", () =>
   expect(html).not.toContain("town-fuel-bar");
   expect(html).not.toContain("%");
   expect(townFuelDetails(gauges[0]!, now)).toBe(
-    `5 h limit reached, resets ${reset} · seen 3 min ago · Claude transcript\nUpdates when a Claude Code agent started from World draws its status line.`,
+    `5 h limit reached, resets ${reset} · seen 3 min ago · Claude transcript\nUpdates from Claude Code's sign-in on the host every few minutes while limits are shown, and when a Claude Code agent started from World draws its status line.`,
   );
   // A refusal says nothing of the other windows: none reads "not reported".
   expect(gauges[0]?.missing).toEqual([]);
@@ -531,4 +531,58 @@ test("the town-scale scene's limits show every FUEL state", () => {
       n.kind,
     ]),
   ).toEqual([["Codex", "no-reading"]]);
+});
+
+const SIGN_IN =
+  "Needs a sign-in: Codex's sign-in on this host was refused; sign in again, or start Codex once to renew it.";
+const html = (text: string) => text.replace(/'/g, "&#x27;");
+
+test("a login that must sign in again reads needs sign-in, never a level", () => {
+  // No numbers at all: a muted note, never an empty or full gauge.
+  const signedOut = { ...missing("alpha"), reason: SIGN_IN };
+  const notes = townFuelNotes([signedOut], []);
+  expect(notes).toEqual([
+    { harness: "codex", name: "Codex", kind: "sign-in", reason: SIGN_IN },
+  ]);
+  const markup = renderToStaticMarkup(
+    createElement(TownFuel, { gauges: [], notes, now }),
+  );
+  expect(markup).toContain("needs sign-in");
+  expect(markup).toContain(`Codex limits: ${html(SIGN_IN)}`);
+  expect(markup).not.toContain("%");
+  expect(boardFuelNoteText(notes[0]!)).toBe("Codex needs sign-in");
+  const summary = renderToStaticMarkup(
+    createElement(HostLimits, {
+      connectionId: "alpha",
+      now,
+      usage: ready([signedOut]),
+    }),
+  );
+  expect(summary).toContain(html(SIGN_IN));
+  expect(summary).not.toContain("No reading yet");
+
+  // Older numbers turn stale and say why, beside the old levels.
+  const old = { ...codex("alpha", [10, 20], "stale"), reason: SIGN_IN };
+  const gauge = townFuelGauge(old, now)!;
+  expect(gauge.signIn).toBe(SIGN_IN);
+  const stale = renderToStaticMarkup(
+    createElement(TownFuel, { gauges: [gauge], now }),
+  );
+  expect(stale).toContain("needs sign-in");
+  expect(townFuelDetails(gauge, now).startsWith(`${SIGN_IN}\n`)).toBe(true);
+  expect(boardFuelText(gauge, now)).toContain("stale, needs sign-in");
+  // A current reading never carries the sign-in line.
+  expect(
+    townFuelGauge({ ...old, state: "available", reason: null }, now)!.signIn,
+  ).toBeNull();
+});
+
+test("a reading through the harness's own login names its account source", () => {
+  const gauge = townFuelGauge(
+    { ...codex("alpha", [30, 40]), source: "codex-account" },
+    now,
+  )!;
+  expect(gauge.source).toBe("Codex account");
+  expect(gauge.aged).toBe(false);
+  expect(townFuelDetails(gauge, now)).toContain("Codex account");
 });

@@ -3,7 +3,7 @@ import type { UsageLimit } from "../../../../shared/usage";
 import { usagePaces, usageRunList } from "../../../../shared/usageDerived";
 import { usageClipRows } from "../../../../shared/usageRunGroups";
 import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
-import { usageFixture } from "../usage/usageFixture";
+import { type UsageFixtureMode, usageFixture } from "../usage/usageFixture";
 import { usageAgentCard, usageRunCard } from "../usage/usageOpener";
 import type { UsageReadState } from "../usage/usageStore";
 import { townInPlaceFrame, townInPlaceUpper } from "./townInPlace";
@@ -31,7 +31,7 @@ import { TOWN_SHAPES } from "./townShape";
 import type { TownLook } from "./townSprites";
 
 const NOW = Date.UTC(2026, 10, 18, 12);
-const read = (mode: "busy" | "stale" | "reached" | "empty" | "many") =>
+const read = (mode: UsageFixtureMode) =>
   usageFixture(NOW, mode, { group_by: "run", window: "7d" });
 
 /** A synthetic agent at work in a fixture run's pane. */
@@ -168,6 +168,15 @@ test("a window's level, reset, pace and even-use line are one host's reading", (
     "beta",
     "beta",
   ]);
+});
+
+test("a harness whose login needs a sign-in says so on the Other board, never a bar or 0%", () => {
+  const hall = townLimitsHall(read("signin"), byHarness(AGENTS.values()), NOW);
+  const claude = hall.other!.find((h) => h.harness === "claude")!;
+  expect(claude.windows).toEqual([]);
+  expect(claude.why).toMatch(/^Needs a sign-in: Claude Code/);
+  expect(townOtherLine(claude)).toMatch(/tokens this week · needs a sign-in$/);
+  expect(hall.full.map((h) => h.harness)).toContain("codex");
 });
 
 test("harnesses without a limits reading go on the Other board: never a bar or 0%, tokens before time, and the unused only counted", () => {

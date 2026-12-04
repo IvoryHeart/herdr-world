@@ -149,6 +149,8 @@ otherwise `reached` is null.
 | --- | --- | --- |
 | Codex | Codex session log (`codex-session-log`) | The `rate_limits` object on rollout `token_count` events: the `primary` and `secondary` windows (`secondary` may be null). Only the account-wide limit (`limit_id` absent or `codex`) counts. The newest observation across that host's admitted rollouts wins. |
 | Claude Code | World status line tap (`claude-status-line`) | Claude Code passes `rate_limits` (`five_hour` and `seven_day`, each `used_percentage` and `resets_at`) only to its status line, and saves no limit levels to disk. When World starts a Claude agent from its launcher, it adds `--settings` with a status line command for that launch only: the tap. The tap writes the two windows' numbers and the time to `~/.cache/herdr-world/claude-status-line.json` on that host (every Claude session writes the same file; Claude supplies no per-reading timestamp, so the tap captures its receive time before waiting for the process-owned `claude-status-line.json.lock` directory and compares it under that lock; the newest reading wins, including a lower percentage after a manual reset or credits with the same `resets_at`; an older received reading cannot replace newer values or their observation time, equal millisecond receive times follow lock order, and a later `resets_at` starts fresh while an earlier one never restores an old window), then runs your own status line command, if any, with the same input and prints its output unchanged. It finds yours by Claude Code's precedence below the flag: `.claude/settings.local.json`, then the launch directory's `.claude/settings.json`, then `settings.json` in `CLAUDE_CONFIG_DIR` (default `~/.claude`). Like Claude Code, it reads the local file at the canonical Git root (a linked worktree's main checkout) when you own that root, its `.git` and `.claude` on a host with user IDs, and otherwise in the launch directory. The per-launch tap only reads those files; explicit integration installation changes the user setting as described in the [integration guide](harness-integrations.md#claude-limits-tap). On World's own host the tap runs on World's executable (as Bun), so neither Bun nor Node is needed. On an SSH host World first asks for Bun, then Node; with neither, that launch gets no tap and your status line stays exactly as configured. The runtime starts from the root directory, so a project's `.env` or `bunfig.toml` never loads, and your command runs in the session's directory without the tap's own variables. Claude Code runs status lines with `sh`, or Git Bash on Windows; on Windows the tap runs yours with `bash` too. After `herdr-world integration install claude`, sessions started outside World (including Ranger) also use the tap unless a project or explicit setting overrides it. Without installation, only World-launched sessions have the tap. |
+| Codex | Codex account (`codex-account`) | The same request Codex makes for its own status view: `GET https://chatgpt.com/backend-api/wham/usage` with the access token and account ID from Codex's own login (`auth.json` in `CODEX_HOME`, default `~/.codex`). World keeps `used_percent`, `limit_window_seconds` (as minutes) and the reset time of `rate_limit.primary_window` and `secondary_window`. An API-key login has no subscription windows and is skipped. See [Account reads](#account-reads). |
+| Claude Code | Claude account (`claude-account`) | The same request Claude Code makes for `/usage`: `GET https://api.anthropic.com/api/oauth/usage` with the access token from Claude Code's own login (`.credentials.json` in `CLAUDE_CONFIG_DIR`, default `~/.claude`; on macOS without `CLAUDE_CONFIG_DIR`, its `Claude Code-credentials` keychain item). World keeps `utilization` and `resets_at` of `five_hour` and `seven_day`. See [Account reads](#account-reads). |
 | Claude Code | Claude transcript (`claude-transcript`) | A refusal: an assistant record with `apiError: "usage_limit_reached"`, read from `apiErrorParams.rate_limit_info` (`resetsAt`, and `rateLimitType` as the window). A later answer in the same session cancels it. It reads "limit reached, resets …", never a percent. |
 
 The Claude tap waits at most about half a second for another writer, then skips
@@ -163,17 +165,47 @@ keep their launch-time tap code; restart them to use the repaired protocol.
 States: `available` is current. `stale` means the observation is more than three
 hours old, a window's reset time has passed, or the latest read failed and the
 last numbers were kept. `missing` means a successful read found no observation
-on that host. No state is a measured zero or a full tank. For Claude, the newer of the
-latest tap reading and the latest refusal wins; a refusal is stale once its
-reset passes. Pi and Gemini do not appear.
+on that host. No state is a measured zero or a full tank. For each harness the
+newest observation from any of its sources wins (for Claude: account read, tap
+reading or refusal); a refusal is stale once its reset passes. When a
+harness's login on that host must sign in again (see below) and there is no
+current reading, `reason` says so: "Needs a sign-in: …". Pi and Gemini do not
+appear.
 
 Limits come from the same collector, cache and SSH program as token usage and
 share their bounds. The collector reads the tap's file only if it is a small
 regular file (never a symlink) and validates every number again. Any other file, or
 a failed read, marks Claude's source partial, so the last numbers stay as stale. Plan names, credit balances, limit names, account IDs and
 other `rate_limits` fields are dropped on the transcript host; malformed or
-future-dated windows are ignored. World never calls a provider API, reads
-credentials or types `/usage` into a pane.
+future-dated windows are ignored. World never types `/usage` into a pane.
+
+### Account reads
+
+So the numbers stay current when no session has drawn a status line or written
+a log, World also asks each harness's own account endpoint, through the login
+that harness already holds on that host, exactly as the harness does for its
+own usage view. It runs in the same host program (locally in its worker, over
+SSH in the same bounded `bun`/`node` program) and returns only numbers.
+
+- When: only while a view or the CLI reads usage (Town's fuel gauge and summary,
+  the observatory's Limits, `herdr-world usage`), at most once every 5 minutes
+  per host and harness after a reading, and once every 15 minutes after a
+  refused, missing or failed one. Connections known to reach the same host
+  share one schedule. Nothing runs in the background.
+- Credential: read from the harness's own file (a small regular file, never a
+  link) or macOS keychain item into memory for that one request, sent only in
+  its headers to that harness's own endpoint (redirects refused, 8-second
+  deadline, 64 KiB answer cap), then dropped. It never appears on a command
+  line, in an environment variable, a log, World's stores or its answer.
+- Never written: World never writes a harness's login or settings files and
+  never refreshes or rotates a token. An expired Claude login is not used. An
+  expired or refused login reads "Needs a sign-in"; signing in again, or
+  starting the harness once so it renews its own login, brings readings back.
+- Kept: only the window lengths, percentages and reset times. Tokens, account
+  IDs, emails, plan names, credits and the raw answer stay on the host and are
+  dropped there; an unexpected answer is a failed read with no detail.
+- A harness not set up on a host, or a host runtime without `fetch`, simply
+  has no account reading; the other sources still count.
 
 Separately from these host-level limits, each agent's own session can end
 with a usage-limit stop: Codex's `rate_limit_reached_type` or usage-limit
@@ -188,7 +220,8 @@ Town shows these as fuel gauges on the board sign and per host in the Summary;
 see [Town usage notes](../openspec/specs/world-surfaces/town/notes.md). The board re-reads them every 30 seconds while it is shown,
 so a new reading reaches the sign within about a minute. A harness reported as `unsupported` appears on the sign as
 **not available** with its reason, never as an empty or full gauge; a
-`missing` harness with agents in Town reads **no reading yet**. The wire is
+`missing` harness with agents in Town reads **no reading yet**, and one whose
+login needs a sign-in reads **needs sign-in** with its reason. The wire is
 unchanged: how old a reading looks (dimmed and "as of 09:24" after 30 minutes)
 and which windows read "not reported" are decided in the browser.
 

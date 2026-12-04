@@ -89,7 +89,7 @@ export function boardCountsText(counts: TownSummaryCounts): string {
  */
 export function boardFuelText(gauge: TownFuelGauge, now: number): string {
   const windows = gauge.stale
-    ? ["stale"]
+    ? [gauge.signIn ? "stale, needs sign-in" : "stale"]
     : townFuelRows(gauge).map((row) => {
         if (row.kind === "missing") return `${row.label} not reported`;
         const w = row.window;
@@ -138,11 +138,13 @@ export function boardHostFuelNotes(
   );
 }
 
-/** "Codex no reading yet" or "Codex limits not available", for one line. */
+/** "Codex no reading yet", "Codex needs sign-in" or "Codex limits not available". */
 export function boardFuelNoteText(note: TownFuelNote): string {
   return note.kind === "no-reading"
     ? `${note.name} no reading yet`
-    : `${note.name} limits not available`;
+    : note.kind === "sign-in"
+      ? `${note.name} needs sign-in`
+      : `${note.name} limits not available`;
 }
 
 export type BoardAgentNow = {
