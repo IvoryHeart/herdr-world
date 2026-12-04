@@ -27,6 +27,7 @@
 - One search: `web/src/world/worldFinder.ts`, `web/src/world/WorldViewToolbar.tsx`, `web/src/world/viewSearchShortcut.ts`, `web/src/commandBoxKey.ts`, `web/src/world/town/useTownSearch.ts`, `web/src/world/board/useBoardSearch.ts`
 - Find any agent: `web/src/world/worldCommandBox.tsx`, `web/src/components/CommandCombobox.tsx`, `web/src/components/CommandActionItem.tsx`, `shared/harnessLabels.ts`
 - herdr-core terminal in Spaces and its strip (#1390): `web/src/world/SpacesCoreTerminal.tsx`, `web/src/world/SpacesCoreStrip.tsx`, `web/src/world/spacesCore.ts`, `web/src/world/useSpacesCore.ts`, `web/src/world/spacesCoreTerminal.css`, `spacesSurface.tabs`/`selectTab` in `web/src/App.tsx`, `selectOnly` in `web/src/components/WorkspaceTree.tsx`
+- `herdr-world open` (#1383): `shared/worldOpen.ts` (kinds, link), `server/src/features/open/` (resolve, CLI, delivery), last sighting in `server/src/features/presence/register.ts`, `web/src/world/worldOpen.ts` through `openFound` in `WorldFoundationApp.tsx`, links via `listenForTaskNotificationActivation` in `web/src/taskNotifications.ts`, `entryId` in `web/src/world/memory/MemoryLibrary.tsx`
 - `web/src/layerStack.ts`
 - Runtime groups and the navigator: `web/src/world/runtimeGrouping.ts`, `web/src/world/runtimeGrouping.settings.tsx`, `web/src/world/useHostGroups.ts`, `web/src/world/navigatorGroups.ts`, `web/src/world/WorldNavigator.tsx`
 - Spaces rows read World's published names (#1525): `usePublishedPaneName` and `AgentRow` in `web/src/components/WorkspaceAgentRows.tsx` (agent and terminal titles, context-menu header), `nestedAgentPaneIds` in `web/src/components/WorkspaceRows.tsx`, the tab chips' desk name in `web/src/workspaceTabChips.ts` and server-session tab labels in `web/src/useAllServerAgentSessions.ts`
@@ -41,7 +42,7 @@
 - `web/src/world/visualRouteActions.test.ts`
 - `web/src/world/worldSearch.test.ts`
 - One search: `web/src/world/worldFinder.test.ts`, `web/src/world/viewSearchShortcut.dom.test.ts`, `web/src/world/worldSearchMatches.test.ts`, `web/src/world/HostsFilter.browser.tsx`, `web/src/world/WorldTerminalHandoff.browser.tsx`
-- Find: `web/src/world/spacesCore.test.ts`, `web/src/world/useSpacesCore.dom.test.ts`, `web/src/world/WorldNavigatorWorktree.browser.tsx` (core host rows), `web/src/world/worldCommandBox.test.tsx`, `web/src/commandBoxKey.dom.test.ts`, `web/src/foundTerminalReveal.dom.test.ts`
+- Find: `web/src/world/spacesCore.test.ts`, `web/src/world/useSpacesCore.dom.test.ts`, `web/src/world/WorldNavigatorWorktree.browser.tsx` (core host rows), `web/src/world/worldCommandBox.test.tsx`, `web/src/commandBoxKey.dom.test.ts`, `web/src/foundTerminalReveal.dom.test.ts`; open: `server/src/features/open/open.test.ts`, `web/src/world/worldOpen.test.ts`
 - `web/src/systemBack.browser.tsx`
 - `web/src/world/runtimeGrouping.test.ts`
 - `web/src/world/navigatorGroups.test.ts`
@@ -54,7 +55,7 @@
 - The Hosts filter is not the operational connection selector.
 - Actions capture the explicit entity; hidden Spaces focus must never supply a target.
 - Retired Office/Graph/Tree routes redirect without creating a Back loop.
-- No shell-navigation CLI exists; connection CLI ownership is in runtime-federation.
+- `herdr-world open` is shell navigation's only CLI and opens only through `openFound`, search's path; connection CLI ownership is in runtime-federation.
 
 ## Usage reference
 
@@ -77,6 +78,21 @@
   connections**. Filtering preserves open resources and terminals;
   removed saved identities are pruned, with an explained return to All hosts
   when none remain. Offline hosts keep labelled roots; an empty catalogue offers onboarding.
+- **Point the owner at something** (`herdr-world open <kind> <id>`, #1383):
+  - **Kinds:** an agent (`--chat`, `--terminal` or `--files`), a room
+    (`workspace:<ID>` or its name), a question (its ask ID), a Library entry
+    (a memory entry ID or path, or an artefact ID) and a view.
+  - **Where it opens:** the World page that saw the owner last; with `--all`,
+    every open page. It lands where choosing the element in search lands.
+  - **The link:** printed every time, in the notification link format, with
+    no token; `--print` prints only the link. An unverified caller gets the
+    link only.
+  - **Refusals:** an unknown id exits 4; an ambiguous one exits 3 and lists
+    its matches with `pane:`/`workspace:` IDs and `--connection`; an offline
+    host exits 3.
+  - **Spaces:** a question can't open there (no Needs you); an agent's Chat
+    or Files opens its terminal, with a notice.
+
 ## Workspace, Tab, and Pane Navigation
 
 - Browse workspaces and recognized agents; create, rename, focus, pin, or close
