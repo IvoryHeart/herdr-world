@@ -14,9 +14,9 @@ import {
   Warehouse,
   type LucideIcon,
 } from "lucide-react";
-import { ISLES_CIVIC_LABELS } from "../spatial/islands";
-import type { TownCenterAction } from "./TownCenterMenu";
-import type { TownPlaceKey, TownPlaces } from "./townPlaces";
+import { ISLES_CIVIC_LABELS } from "../islands";
+import type { TownCenterAction } from "./CenterRing";
+import type { TownPlaceKey, TownPlaces } from "../../town/townPlaces";
 
 /**
  * Every place with a building, in the second ring's order, clockwise.

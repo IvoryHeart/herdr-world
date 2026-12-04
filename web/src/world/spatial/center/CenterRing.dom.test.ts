@@ -7,7 +7,8 @@ if (process.env.TOWN_CENTER_DOM !== "1") {
         process.execPath,
         "test",
         "--preload",
-        new URL("../../testing/reactDomPreload.ts", import.meta.url).pathname,
+        new URL("../../../testing/reactDomPreload.ts", import.meta.url)
+          .pathname,
         import.meta.path,
       ],
       {
@@ -42,7 +43,7 @@ if (process.env.TOWN_CENTER_DOM !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { Crown, UserPlus, DoorOpen, Landmark, LibraryBig, Mail } =
     await import("lucide-react");
-  const { TownCenterMenu } = await import("./TownCenterMenu");
+  const { TownCenterMenu } = await import("./CenterRing");
 
   function mount() {
     const log: string[] = [];

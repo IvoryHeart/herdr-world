@@ -52,6 +52,7 @@ import { useIslesLens } from "./useIslesLens";
 import { useIslesDelivery } from "./useIslesDelivery";
 import { useIslesBus } from "./useIslesBus";
 import { useIslesMoves } from "./useIslesMoves";
+import { useIslesCenter } from "./IslesCenter";
 import type { DeskPins } from "../deskPins";
 import { islesStopSpot } from "./islesBus";
 import { worldBinStore } from "../bin/useWorldBin";
@@ -169,7 +170,12 @@ export function IslesLayer(props: Props) {
             }
           : target,
       ),
-      ...islesDeliveryTargets(home, delivery.yard, delivery.harbour),
+      ...islesDeliveryTargets(
+        home,
+        delivery.yard,
+        delivery.harbour,
+        delivery.closed ? sign : null,
+      ),
       ...islesRiderTargets(
         bus.riders.map((rider) => ({
           ...rider,
@@ -192,7 +198,7 @@ export function IslesLayer(props: Props) {
     layout,
     visible,
     element: overlay,
-    quay: delivery.harbour,
+    quay: delivery.closed ? null : delivery.harbour,
   });
   // Under Spend a room's label says its spend, in words for screen readers.
   const labelled = useMemo(
@@ -250,11 +256,23 @@ export function IslesLayer(props: Props) {
     else void props.onSelect?.(agent.nodeId);
   };
 
+  /* ---------- The town centre's ring ---------- */
+  const centre = useIslesCenter({
+    stage,
+    layout,
+    world: props.world,
+    office,
+    places,
+    openChat,
+    toast,
+  });
+
   /* ---------- Delivery cards ---------- */
   const [card, setCard] = useState<{
     target: IslesTarget;
     anchor: IslesAnchor;
   } | null>(null);
+  const cardSoon = card?.target.key === "place:university";
   const cardItem =
     card?.target.kind === "truck"
       ? delivery.sources.items.find((item) => item.key === card.target.item)
@@ -265,8 +283,8 @@ export function IslesLayer(props: Props) {
       : undefined;
   // A card whose pull request, project or rider is gone closes.
   useEffect(() => {
-    if (card && !cardItem && !cardRider) setCard(null);
-  }, [card, cardItem, cardRider]);
+    if (card && !cardItem && !cardRider && !cardSoon) setCard(null);
+  }, [card, cardItem, cardRider, cardSoon]);
   const putBack = (id: string) =>
     void worldBinStore()
       .restore(id)
@@ -297,13 +315,23 @@ export function IslesLayer(props: Props) {
       });
       return;
     }
-    // GitHub off or signed out: the Warehouse opens Integrations (D15).
+    // GitHub off or signed out: the Warehouse and the empty quay open
+    // Integrations (D15).
     if (
-      target.key === "place:warehouse" &&
-      (delivery.warehouse.status === "off" ||
-        delivery.warehouse.status === "closed")
+      (target.key === "place:warehouse" || target.key === "place:shipyard") &&
+      delivery.closed
     ) {
       setConnecting(true);
+      return;
+    }
+    // The town centre opens the center ring, as in Town (D7).
+    if (target.key === "place:town-centre") {
+      centre.open();
+      return;
+    }
+    // The University is not built yet: it says so, never nothing.
+    if (target.key === "place:university") {
+      setCard({ target, anchor });
       return;
     }
     // An adopted place opens in place; the rest open what Town opens.
@@ -471,7 +499,7 @@ export function IslesLayer(props: Props) {
             </span>
           </div>
         ) : null}
-        {card && (cardItem || cardRider) ? (
+        {card && (cardItem || cardRider || cardSoon) ? (
           <div className="town-view-shell isles-peek-layer">
             <IslesCard
               title={card.target.text}
@@ -482,6 +510,11 @@ export function IslesLayer(props: Props) {
               fallback={() => overlay() as HTMLElement | null}
             >
               {cardItem ? <PullRequestCard item={cardItem} compact /> : null}
+              {cardSoon ? (
+                <p className="isles-card-note">
+                  Coming soon: where you will hire agents and train them.
+                </p>
+              ) : null}
               {cardRider ? (
                 <div className="isles-card-actions">
                   <button
@@ -567,6 +600,7 @@ export function IslesLayer(props: Props) {
             />
           </div>
         ) : null}
+        {centre.ring}
         <div className="town-view-shell isles-peek-layer">{moves.dialogs}</div>
       </IslesOverlay>
     </>

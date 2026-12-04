@@ -73,14 +73,19 @@ export type IslesPinMark = "blocked" | "ask" | "fuel" | "done";
 const PRIORITY: Record<IslesTargetKind, number> = {
   agent: 0,
   island: 1,
-  gate: 2,
-  reception: 3,
-  house: 4,
-  place: 5,
+  // Places are always named at island distance, before a house's label.
+  place: 2,
+  gate: 3,
+  reception: 4,
+  house: 5,
   pier: 5,
   truck: 6,
   rider: 6,
 };
+
+/** The island's label: on its front beach (+z, where the camera starts). */
+const ISLAND_LABEL_OUT = 0.86;
+const ISLAND_LABEL_HEIGHT = 1.4;
 
 /** An agent's mark as words; null when its pin is not shown. */
 const MARK_WORDS: Record<string, string> = {
@@ -174,9 +179,11 @@ export function islesTargets(input: {
       island: island.key,
       name: `${island.label}: ${state}`,
       text: island.label,
+      // On the front beach, as the prototype names its islands, so it never
+      // covers the plot at the island's middle.
       x: island.x,
-      y: HOUSE_HEIGHT + 5,
-      z: island.z,
+      y: ISLAND_LABEL_HEIGHT,
+      z: island.z + island.radius * ISLAND_LABEL_OUT,
       radius: island.radius,
       priority: PRIORITY.island,
     });
@@ -269,11 +276,14 @@ export function islesTargets(input: {
  * The Warehouse yard's trucks and the harbour's piers, after the places in
  * the keyboard order (D11): every open pull request, a folded one too, and
  * every pier. A truck's label shows only while it has the keyboard's focus.
+ * With GitHub closed the quay stands empty and its label carries `closed`,
+ * the Warehouse's sign ("Closed · connect GitHub in Integrations").
  */
 export function islesDeliveryTargets(
   home: string,
   yard: IslesYard,
   harbour: IslesHarbour | null,
+  closed: string | null = null,
 ): IslesTarget[] {
   const trucks = yard.trucks.map((truck): IslesTarget => {
     const words = islesTruckWords(truck);
@@ -316,10 +326,14 @@ export function islesDeliveryTargets(
           key: "place:shipyard",
           kind: "place",
           island: home,
-          name: `Shipyard: ${harbour.piers.length + harbour.more} ${
-            harbour.piers.length + harbour.more === 1 ? "project" : "projects"
-          }`,
-          text: "Shipyard",
+          name: closed
+            ? `Shipyard: ${closed}`
+            : `Shipyard: ${harbour.piers.length + harbour.more} ${
+                harbour.piers.length + harbour.more === 1
+                  ? "project"
+                  : "projects"
+              }`,
+          text: closed ? `Shipyard · ${closed}` : "Shipyard",
           x: harbour.root.x,
           y: 2.4,
           z: harbour.root.z,

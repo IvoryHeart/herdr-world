@@ -20,7 +20,7 @@ import type { ConnectionClient } from "../../../connectionClient";
 import { BoardDocumentStore } from "../../board/boardDocument";
 import type { TownQuietMarks } from "../../town/TownBoard";
 import { TownCanvas, type TownRoomActions } from "../../town/TownCanvas";
-import type { TownCenterAction } from "../../town/TownCenterMenu";
+import type { TownCenterAction } from "../../spatial/center/CenterRing";
 import { createTownBuildings } from "../../spatial/hostGroups";
 import { deriveHostGrouping } from "../../../../../shared/hostGrouping";
 import { TownStepStore } from "../../town/townStepStore";

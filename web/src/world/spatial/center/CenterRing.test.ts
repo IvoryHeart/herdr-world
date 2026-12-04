@@ -6,7 +6,7 @@ import {
   townCenterRing,
   townCenterSpot,
   townCenterStep,
-} from "./TownCenterMenu";
+} from "./CenterRing";
 
 test("the ring centres on the center's doors when every action fits", () => {
   expect(townCenterMenuPoint({ x: 700, y: 400 }, 1440, 900)).toEqual({

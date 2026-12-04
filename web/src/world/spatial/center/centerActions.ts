@@ -19,25 +19,25 @@ import {
   Shirt,
   UserPlus,
 } from "lucide-react";
-import { openSounds } from "../../chimes/chimeHost";
-import { useLayoutPreferences } from "../../layoutPreferences";
-import { openProfileEditor, requestAgentLaunch } from "../agentProfiles";
-import { useWorldProfiles } from "../useWorldProfiles";
+import { openSounds } from "../../../chimes/chimeHost";
+import { useLayoutPreferences } from "../../../layoutPreferences";
+import { openProfileEditor, requestAgentLaunch } from "../../agentProfiles";
+import { useWorldProfiles } from "../../useWorldProfiles";
 import type {
   HerdrOfficeProjection,
   OfficeAgent,
-} from "../herdrOfficeProjection";
-import { openApartments } from "../places/apartments/apartmentsStore";
+} from "../../herdrOfficeProjection";
+import { openApartments } from "../../places/apartments/apartmentsStore";
 import {
   type MemoryLibraryRequest,
   openMemoryLibrary,
-} from "../memory/memoryEvents";
-import { openNeedsYou } from "../needsYou";
-import { openFocus } from "../focus";
-import { useFocusClock } from "../FocusControls";
-import type { WorldObject } from "../worldObject";
-import type { TownCenterAction } from "./TownCenterMenu";
-import type { TownRoomActions } from "./TownCanvas";
+} from "../../memory/memoryEvents";
+import { openNeedsYou } from "../../needsYou";
+import { openFocus } from "../../focus";
+import { useFocusClock } from "../../FocusControls";
+import type { WorldObject } from "../../worldObject";
+import type { TownCenterAction } from "./CenterRing";
+import type { TownRoomActions } from "../../town/TownCanvas";
 import { useTownMaster } from "./useTownMaster";
 
 /** What finding and opening the Town master reads of an agent. */

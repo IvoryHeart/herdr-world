@@ -1,7 +1,8 @@
-import { clock } from "../../clock";
+import { clock } from "../../../clock";
 /**
- * The town center's radial menu and its name plaque. Tapping the building
- * (or the plaque, or Enter on it) opens a ring of actions around the doors:
+ * The town center's radial menu, shared by every spatial view (Town draws
+ * its plaque in town/TownCenterSign.tsx). Tapping the building (or its
+ * plaque, or Enter on it) opens a ring of actions around the doors:
  * launch an agent, talk to the Town master and the town's other errands.
  * Escape, a press outside, Back on a phone or the hub closes it.
  *
@@ -15,10 +16,8 @@ import { clock } from "../../clock";
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, X, type LucideIcon } from "lucide-react";
-import { useLayer } from "../../layerStack";
-import { TOWN_TILE as T } from "./townLayout";
-import { townCenterEmblem, type TownCenterLot } from "./townCenter";
-import "./townCenter.css";
+import { useLayer } from "../../../layerStack";
+import "./centerRing.css";
 
 /** One action on the ring. */
 export type TownCenterAction = {
@@ -487,38 +486,5 @@ export function TownCenterMenu({
         </div>
       </div>
     </div>
-  );
-}
-
-/**
- * The center's name plaque on its frieze: a button that opens the ring, so
- * the menu is one Tab and Enter away. Focus brings the center into view.
- */
-export function TownCenterSign({
-  center,
-  open,
-  onOpen,
-  onFocus,
-}: {
-  center: TownCenterLot;
-  open: boolean;
-  onOpen?: () => void;
-  onFocus?: () => void;
-}) {
-  const at = townCenterEmblem(center, T);
-  return (
-    <button
-      type="button"
-      className="town-center-sign"
-      data-help-opens="town.center"
-      style={{ left: at.x, top: at.y }}
-      aria-haspopup="menu"
-      aria-expanded={open}
-      disabled={!onOpen}
-      onFocus={onFocus}
-      onClick={onOpen}
-    >
-      Town center
-    </button>
   );
 }

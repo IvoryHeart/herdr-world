@@ -1,7 +1,11 @@
 import { useEffect, useMemo } from "react";
 import { clock } from "../../clock";
 import { useTownWarehouseSources } from "../places/warehouse/fixture";
-import { townWarehouse, warehouseRepoColors } from "../places/warehouse/model";
+import {
+  townWarehouse,
+  warehouseRepoColors,
+  type TownWarehouse,
+} from "../places/warehouse/model";
 import { shipyardProjectLanes } from "../shipyard/shipyardLanes";
 import { useShipyard } from "../shipyard/shipyardStore";
 import type { ArchipelagoLayout } from "../spatial/islands";
@@ -30,16 +34,19 @@ export function useIslesDelivery(
     () => shipyardProjectLanes(shipyard, clock.now()),
     [shipyard],
   );
-  // GitHub off or signed out: no trucks and no piers (design D15).
+  // GitHub off or signed out: no trucks and no piers (design D15); the
+  // quay still stands, empty, its sign saying how to connect GitHub.
+  const closed = islesGitHubClosed(warehouse);
   const harbour = useMemo(
-    () =>
-      warehouse.status === "off" || warehouse.status === "closed"
-        ? null
-        : islesHarbour(layout, lanes),
-    [layout, lanes, warehouse.status],
+    () => islesHarbour(layout, closed ? [] : lanes),
+    [layout, lanes, closed],
   );
   useEffect(() => {
     stage?.setDelivery({ layout, yard, harbour });
   }, [stage, layout, yard, harbour]);
-  return { sources, warehouse, yard, harbour, lanes };
+  return { sources, warehouse, yard, harbour, lanes, closed };
 }
+
+/** GitHub is off or signed out: the Warehouse and the quay are closed. */
+const islesGitHubClosed = (warehouse: TownWarehouse) =>
+  warehouse.status === "off" || warehouse.status === "closed";

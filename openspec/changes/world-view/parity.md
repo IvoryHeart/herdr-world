@@ -44,6 +44,7 @@ side by side with the prototype's, and reviewed by the owner.
 | Screen | Status |
 | --- | --- |
 | 1–10 | First pairs posted with fidelity commit 1; the art, interiors and phone fixes (fidelity commits 2–5) come next |
+| Findability | Fidelity commit 2: the town centre's ring, the empty quay with GitHub off, place names at island distance and the University's Coming soon card; screens 1 and 3 posted again |
 
 ## The switch itself (task 8.2)
 

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { OfficeAgent } from "../herdrOfficeProjection";
-import { openFocus } from "../focus";
-import { townCenterActions } from "./useTownCenter";
+import type { OfficeAgent } from "../../herdrOfficeProjection";
+import { openFocus } from "../../focus";
+import { townCenterActions } from "./centerActions";
 
 const agent = (key: string, agentName: string, extra = {}) =>
   ({

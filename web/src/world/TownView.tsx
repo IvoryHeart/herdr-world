@@ -73,7 +73,7 @@ import {
   type OfficePreferences,
 } from "./officePreferences";
 import { worldNodeOpenView } from "./worldInspectorSelection";
-import { useTownCenter } from "./town/useTownCenter";
+import { useTownCenter } from "./spatial/center/centerActions";
 import { FeatureHosts } from "../features/FeatureHosts";
 import { TownWorldObjectContext } from "./town/townWorldObject";
 import { TownNoHosts } from "../features/setup/WorldStatus";

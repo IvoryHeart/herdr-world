@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef } from "react";
 import { noteAgentStarted } from "../agentStarts";
 import { useMediaQuery } from "../deskMediaQuery";
 import { openMemoryLibrary } from "../memory/memoryEvents";
+import { libraryAvailable } from "../memory/memoryTargets";
 import { openNeedsYou } from "../needsYou";
 import { useApartmentCounts } from "../places/apartments/useApartmentBlocks";
 import { useApartmentsInPlace } from "../places/apartments/useApartmentsInPlace";
@@ -121,6 +122,8 @@ type IslesDeliveryData = {
   warehouse: TownWarehouse;
   harbour: IslesHarbour | null;
   lanes: readonly ShipyardLane[];
+  /** GitHub is off or signed out (useIslesDelivery.ts). */
+  closed: boolean;
 };
 
 /** The harbour opened in place in the World view (task 6.2). */
@@ -149,7 +152,8 @@ function useIslesShipyard(
     connect,
     openWarehouse: () => open("warehouse"),
   });
-  const { harbour } = delivery;
+  // With GitHub closed the quay stands empty and opens Integrations instead.
+  const harbour = delivery.closed ? null : delivery.harbour;
   const place = useMemo(
     () =>
       harbour
@@ -227,6 +231,15 @@ export function useIslesPlaces(
     [controller, warehouse, harbour],
   );
   opener.current = open;
+  /** Whether pressing `plot` opens something now (the center's Buildings). */
+  const opens = (plot: string) =>
+    plot === "warehouse"
+      ? Boolean(warehouse)
+      : plot === "library"
+        ? libraryAvailable(world)
+        : plot === "shipyard"
+          ? Boolean(harbour)
+          : ["apartments", "post-office", "observatory"].includes(plot);
   /** Walks a project's pier, as pressing it in the harbour does. */
   const walk = (repo: string) =>
     harbour &&
@@ -234,6 +247,7 @@ export function useIslesPlaces(
   return {
     controller,
     open,
+    opens,
     walk,
   };
 }

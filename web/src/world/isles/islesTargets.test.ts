@@ -42,6 +42,23 @@ function targetsOf(
 }
 
 describe("targets", () => {
+  test("place names outrank house names at island distance, and an island's name stands on its front beach", () => {
+    const targets = targetsOf([
+      { name: "home", rooms: [["working"], ["idle"]] },
+    ]);
+    const place = targets.find((target) => target.kind === "place")!;
+    const house = targets.find((target) => target.kind === "house")!;
+    expect(place.priority).toBeLessThan(house.priority);
+    const { layout } = sceneOf([{ name: "home", rooms: [["working"]] }]);
+    const island = layout.islands[0]!;
+    const named = targetsOf([{ name: "home", rooms: [["working"]] }]).find(
+      (target) => target.kind === "island",
+    )!;
+    // Toward the camera's start (+z), clear of the plot at the middle.
+    expect(named.z - island.z).toBeGreaterThan(island.radius * 0.8);
+    expect(named.x).toBe(island.x);
+  });
+
   test("the keyboard order: islands home first, each island's gate, reception, houses and agents, then places", () => {
     const targets = targetsOf([
       { name: "home", rooms: [["working"]] },
@@ -209,6 +226,22 @@ describe("delivery", () => {
     expect(
       islesDeliveryTargets("home", yard, null).map((one) => one.kind),
     ).toEqual(["truck"]);
+    // GitHub closed: the quay stands empty, its label the Warehouse's sign.
+    const empty = islesHarbour(layout, [])!;
+    const [, quay, ...rest] = islesDeliveryTargets(
+      "home",
+      yard,
+      empty,
+      "Closed · connect GitHub in Integrations",
+    );
+    expect(quay!.key).toBe("place:shipyard");
+    expect(quay!.text).toBe(
+      "Shipyard · Closed · connect GitHub in Integrations",
+    );
+    expect(quay!.name).toBe(
+      "Shipyard: Closed · connect GitHub in Integrations",
+    );
+    expect(rest).toEqual([]);
   });
 });
 

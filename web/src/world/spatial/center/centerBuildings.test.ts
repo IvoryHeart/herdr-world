@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { Crown, UserPlus } from "lucide-react";
-import type { TownCenterAction } from "./TownCenterMenu";
+import type { TownCenterAction } from "./CenterRing";
 import {
   TOWN_CENTER_BUILDINGS,
   townCenterBuildings,
   withBuildingsAction,
-} from "./townCenterBuildings";
-import { TownPlaces, type TownPlaceKey } from "./townPlaces";
+} from "./centerBuildings";
+import { TownPlaces, type TownPlaceKey } from "../../town/townPlaces";
 
 const first: TownCenterAction[] = [
   { id: "launch", label: "New agent", icon: UserPlus, run: () => undefined },

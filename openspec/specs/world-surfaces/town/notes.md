@@ -23,7 +23,7 @@
 - `web/src/world/town/TownObservatory.tsx`
 - Usage and observatory tests: `shared/usageDerived.test.ts`, `web/src/world/town/TownObservatoryTable.dom.test.ts`, `web/src/world/town/townObservatoryInside.test.ts`, `web/src/world/town/townObservatory.test.ts`, `web/src/world/places/apartments/ApartmentsDialog.dom.test.ts` (a resident's line opens This week), the observatory in `web/src/world/town/townPlaces.browser.ts`, and the one usage read across the observatory and the CLI in `server/src/world/world-cross-view.test.ts`
 - `web/src/world/TownView.tsx`; `web/src/features/setup/WorldStatus.tsx`, `web/src/features/setup/TownSetupOffer.tsx`, `web/src/features/setup/mount.tsx`, `web/src/features/setup/WorldStatus.test.ts` (existing setup panel through the Town slot; shared connection status and welcome markup); `web/src/features/town-master/` (Town-slot figure, shared greeting panel and tests); `web/src/features/FeatureHosts.tsx` (Town slot, no DOM wrapper); `web/src/world/TownMasterGreetingHost.tsx` (shared greeting placement and lifecycle)
-- `web/src/world/town/TownCanvas.tsx`; frames: `web/src/world/town/townWorldTransform.ts` (overlay, zoom readers), `web/src/world/town/townHostRect.ts`, `web/src/world/testing/frameTrace.ts`, `web/src/world/worldFrameScheduler.ts` (typing quiet); town center: `web/src/world/town/TownCenterMenu.tsx`, `web/src/world/town/townCenterBuildings.ts`
+- `web/src/world/town/TownCanvas.tsx`; frames: `web/src/world/town/townWorldTransform.ts` (overlay, zoom readers), `web/src/world/town/townHostRect.ts`, `web/src/world/testing/frameTrace.ts`, `web/src/world/worldFrameScheduler.ts` (typing quiet); town center: its plaque `web/src/world/town/TownCenterSign.tsx`, the ring shared with the World view's town centre `web/src/world/spatial/center/CenterRing.tsx` (`centerRing.css`), its actions `spatial/center/centerActions.ts` and Buildings `spatial/center/centerBuildings.ts`; the World view's ring `web/src/world/isles/IslesCenter.tsx`
 - Room placement authority and Tidy/Undo: `web/src/world/town/townRoomMovability.ts`, `web/src/world/town/townRoomPlaceActions.ts`, `web/src/world/town/townRoomPlace.ts`, `web/src/world/town/townRoomPins.ts`.
 - Room drag admission/preview: `web/src/world/town/townDrag.ts`, `web/src/world/town/scene/townInteraction.ts`.
 - Saved room spots: existing `room_pins` in `web/src/world/board/boardDocument.ts`; TUI order: `web/src/world/spatial/move/townMoves.ts`.
@@ -548,7 +548,7 @@
     becomes "Room". **Buildings** opens a second ring around itself with every place
     that opens now (Apartments, Library, Post office for Needs you,
     Observatory, Warehouse); choosing one
-    opens what its building opens (`townCenterBuildings.ts`, from the
+    opens what its building opens (`spatial/center/centerBuildings.ts`, from the
     `townPlaces.ts` registry). Every ring opens around the entry that opened
     it, moved only to fit the screen, so Buildings' place becomes the centre:
     **←** Back with its name above it. Every label sits outside its ring,

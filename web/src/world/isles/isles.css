@@ -498,3 +498,11 @@
     transition-delay: 0s !important;
   }
 }
+
+/* A place that is not built yet says so in its card (the University). */
+.isles-card-note {
+  margin: 0;
+  color: var(--town-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}

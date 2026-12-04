@@ -349,4 +349,29 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     worldFinder.end("world");
     await view.unmount();
   });
+
+  test("the town centre opens the center ring, whose Buildings open a place in place; the University says it is coming", async () => {
+    const view = await mount();
+    await view.press(view.entry("place:town-centre"));
+    const ring = document.querySelector<HTMLElement>(".town-center-ring");
+    expect(ring).not.toBeNull();
+    const action = (id: string) =>
+      document.querySelector<HTMLButtonElement>(
+        `.town-center-action[data-action="${id}"]`,
+      );
+    expect(action("launch")).not.toBeNull();
+    expect(action("master")).not.toBeNull();
+    await view.press(action("buildings"));
+    expect(action("apartments")).not.toBeNull();
+    await view.press(action("apartments"));
+    expect(document.querySelector(".town-center-ring")).toBeNull();
+    expect(view.stage.flights).toContain("place apartments");
+    await view.unmount();
+    const again = await mount();
+    await again.press(again.entry("place:university"));
+    expect(document.querySelector(".isles-card-note")?.textContent).toContain(
+      "Coming soon",
+    );
+    await again.unmount();
+  });
 }

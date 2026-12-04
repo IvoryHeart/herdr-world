@@ -69,7 +69,9 @@ if (process.env.TOWN_BUILDINGS_DOM !== "1") {
   );
   const { TownPlaces } = await import("./townPlaces");
   const { TownPlacesContext } = await import("./useTownPlace");
-  const { townCenterBuildings } = await import("./townCenterBuildings");
+  const { townCenterBuildings } = await import(
+    "../spatial/center/centerBuildings"
+  );
 
   const town = (shape: (typeof TOWN_SHAPES)[keyof typeof TOWN_SHAPES]) =>
     layoutTown(

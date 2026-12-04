@@ -45,10 +45,10 @@ import { useTownShape } from "./useTownShape";
 import { useTownCenterRing } from "./useTownCenterRing";
 import {
   TownCenterMenu,
-  TownCenterSign,
   type TownCenterAction,
-} from "./TownCenterMenu";
-import { withBuildingsAction } from "./townCenterBuildings";
+} from "../spatial/center/CenterRing";
+import { TownCenterSign } from "./TownCenterSign";
+import { withBuildingsAction } from "../spatial/center/centerBuildings";
 import { TownScene } from "./scene/townScene";
 import { useRedrawOnPublishedLooks } from "../spatial/look";
 import { holdTownReflowOnInput } from "./townSceneInput";

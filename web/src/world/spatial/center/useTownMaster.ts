@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import type { TerminalKey } from "../agentProfiles";
-import type { WorldObject } from "../worldObject";
+import type { TerminalKey } from "../../agentProfiles";
+import type { WorldObject } from "../../worldObject";
 
 /** Town masters whose chat has been docked in this page visit. */
 const dockedTownMasters = new Set<string>();

@@ -7,7 +7,8 @@ if (process.env.TOWN_MASTER_DOM !== "1") {
         process.execPath,
         "test",
         "--preload",
-        new URL("../../testing/reactDomPreload.ts", import.meta.url).pathname,
+        new URL("../../../testing/reactDomPreload.ts", import.meta.url)
+          .pathname,
         import.meta.path,
       ],
       {
@@ -28,8 +29,8 @@ if (process.env.TOWN_MASTER_DOM !== "1") {
   const { act, createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { useTownMaster } = await import("./useTownMaster");
-  type WorldObject = import("../worldObject").WorldObject;
-  type TerminalKey = import("../agentProfiles").TerminalKey;
+  type WorldObject = import("../../worldObject").WorldObject;
+  type TerminalKey = import("../../agentProfiles").TerminalKey;
   const leaf = (id: string, connectionId = "alpha", extra = {}) => ({
     id,
     kind: "agent",

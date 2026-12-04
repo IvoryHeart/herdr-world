@@ -6,7 +6,7 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
-import type { TownCenterAction } from "./TownCenterMenu";
+import type { TownCenterAction } from "../spatial/center/CenterRing";
 import { townLensReadout, townLensTargets, withLensAction } from "./TownLenses";
 import {
   TOWN_LENSES,

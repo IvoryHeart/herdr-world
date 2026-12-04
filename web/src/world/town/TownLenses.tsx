@@ -21,7 +21,7 @@ import type {
 } from "../../../../shared/worldSources";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { OfficeAgent } from "../officeProjectionTypes";
-import type { TownCenterAction } from "./TownCenterMenu";
+import type { TownCenterAction } from "../spatial/center/CenterRing";
 import { townDeskWork } from "./townBadges";
 import {
   TOWN_LENSES,
