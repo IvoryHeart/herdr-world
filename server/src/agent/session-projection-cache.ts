@@ -436,6 +436,28 @@ export function createSessionProjectionCache(
   // One read of a live tail at a time: later reads wait, then find it read.
   const locks = new Map<string, Promise<unknown>>();
   /**
+   * What one read of a live tail returns: its fields as they were when the
+   * read ended. Eviction replaces a kept tail's projection and versions
+   * (and empties its records), so callers never hold the shared tail itself:
+   * another session's read can evict it as soon as this read is unpinned.
+   */
+  type LiveView = Omit<Cached, "projection"> & {
+    projection: Projection | null;
+    desk: Desk;
+  };
+  function view(live: Live): LiveView {
+    return {
+      projection: live.projection,
+      signature: live.signature,
+      epoch: live.epoch,
+      revision: live.revision,
+      versions: live.versions,
+      bytes: live.bytes,
+      fallbackTime: live.fallbackTime,
+      desk: live.desk,
+    };
+  }
+  /**
    * The live tail of a local plain JSONL transcript, read as `loadLive`
    * says; null for other transcripts, which are read whole.
    */
@@ -443,7 +465,7 @@ export function createSessionProjectionCache(
     resolved: AgentSessionResolved,
     key: string,
     desk = false,
-  ): Promise<Live | null> {
+  ): Promise<LiveView | null> {
     if (
       !readRange ||
       files.remote ||
@@ -465,7 +487,8 @@ export function createSessionProjectionCache(
       if (!liveEligible(resolved, current)) return null;
       reading.add(key);
       try {
-        return await loadLive(resolved, key, current, readAt, desk);
+        // Taken while the tail is still pinned against eviction.
+        return view(await loadLive(resolved, key, current, readAt, desk));
       } catch (error) {
         // A failed read may have left the tail half read: read it anew.
         dropTail(key);

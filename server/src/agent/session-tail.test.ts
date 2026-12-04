@@ -473,6 +473,75 @@ describe("live tails under memory pressure and retirement", () => {
     expect((await cache.get(f.resolved)).entries).toEqual(read.entries);
   });
 
+  test("a read's result stays whole when another session's read evicts its tail as it returns", async () => {
+    const f = local(encode(session(20)));
+    const other = {
+      ...f.resolved,
+      session: { kind: "path", value: "other" },
+    } as AgentSessionResolved;
+    // How many turns B's first read takes, so the last one can be held.
+    let turns = 0;
+    const counted = createSessionProjectionCache(
+      f.files,
+      { entries: 4, bytes: 64 * 1024 * 1024, tails: 1, tail: small },
+      "",
+      f.clock,
+      async () => {
+        turns++;
+      },
+    );
+    await counted.get(other);
+    const last = turns;
+    expect(last).toBeGreaterThan(0);
+    let holdAt = 0;
+    let reached = () => {};
+    let release = () => {};
+    let onStat: (() => void) | null = null;
+    const files: AgentSessionFileAccess = {
+      ...f.files,
+      async statFile(path) {
+        const notify = onStat;
+        onStat = null;
+        const stat = await f.files.statFile(path);
+        notify?.();
+        return stat;
+      },
+    };
+    const cache = createSessionProjectionCache(
+      files,
+      { entries: 4, bytes: 64 * 1024 * 1024, tails: 1, tail: small },
+      "",
+      f.clock,
+      async () => {
+        if (++turns !== holdAt) return;
+        reached();
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      },
+    );
+    // A is read, then read again once its stat is settled: unchanged.
+    const before = await cache.get(f.resolved);
+    f.settle();
+    await cache.get(f.resolved);
+    // B's first read waits at its last turn, just before it is kept.
+    turns = 0;
+    holdAt = last;
+    const held = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const second = cache.get(other);
+    await held;
+    // A's unchanged read finishes as B is kept and evicts A's tail.
+    onStat = () => release();
+    const history = await cache.history(f.resolved, null);
+    expect(history.projection.entries).toEqual(before.entries);
+    expect(history.update.mode).toBe("snapshot");
+    expect((await second).entries).toEqual(before.entries);
+    // Read again, A is parsed anew and still whole.
+    expect((await cache.get(f.resolved)).entries).toEqual(before.entries);
+  });
+
   test("a usage-limit stop survives the retirement of its record", async () => {
     const resetsAt = Math.floor(Date.UTC(2026, 9, 22, 15, 0, 0) / 1000);
     const records = [
