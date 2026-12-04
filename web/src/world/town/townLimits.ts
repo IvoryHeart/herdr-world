@@ -1,3 +1,4 @@
+import { harnessName } from "../../../../shared/harnessLabels";
 import { clock } from "../../clock";
 import { useEffect } from "react";
 import {
@@ -7,7 +8,7 @@ import {
   type UsageLimitWindow,
 } from "../../../../shared/usage";
 import {
-  usageLimitNeedsSignIn,
+  usageLimitReason,
   usageLimitSourceName,
 } from "../../../../shared/usageLimitText";
 import {
@@ -70,14 +71,6 @@ export type TownFuelGauge = {
   /** The least left across its windows, for the phone chip. */
   lowest: TownFuelWindow;
 };
-
-const HARNESS_NAMES: Record<UsageLimit["harness"], string> = {
-  codex: "Codex",
-  claude: "Claude",
-};
-
-export const townHarnessName = (harness: UsageLimit["harness"]) =>
-  HARNESS_NAMES[harness] ?? harness;
 
 /**
  * The windows each harness's subscription has: Claude Code's status line
@@ -190,7 +183,7 @@ export function townFuelGauge(
         .map((minutes) => ({ label: townWindowLabel(minutes), minutes }));
   return {
     harness: limit.harness,
-    name: townHarnessName(limit.harness),
+    name: harnessName(limit.harness),
     connectionId: limit.connection_id,
     connectionGeneration: limit.connection_generation,
     stale,
@@ -198,7 +191,8 @@ export function townFuelGauge(
     observedAt: limit.observed_at,
     source: townLimitSourceName(limit.source),
     refresh: townFuelRefreshText(limit.harness),
-    signIn: stale && usageLimitNeedsSignIn(limit.reason) ? limit.reason : null,
+    // The service flags a login that must sign in again; never its words.
+    signIn: limit.needs_sign_in ? usageLimitReason(limit) : null,
     windows,
     missing,
     lowest: windows.reduce((low, w) => (w.left < low.left ? w : low)),
@@ -304,23 +298,23 @@ export function townFuelNotes(
     )
       notes.set(limit.harness, {
         harness: limit.harness,
-        name: townHarnessName(limit.harness),
+        name: harnessName(limit.harness),
         kind: "unavailable",
         reason: limit.reason ?? "no source",
       });
-  // The service names a login that must sign in again on a missing reading.
+  // The service flags a login that must sign in again on a missing reading.
   for (const limit of limits)
     if (
       limit.state === "missing" &&
-      limit.reason &&
+      limit.needs_sign_in &&
       !gauged(limit.harness) &&
       !notes.has(limit.harness)
     )
       notes.set(limit.harness, {
         harness: limit.harness,
-        name: townHarnessName(limit.harness),
+        name: harnessName(limit.harness),
         kind: "sign-in",
-        reason: limit.reason,
+        reason: usageLimitReason(limit)!,
       });
   for (const limit of limits)
     if (
@@ -330,7 +324,7 @@ export function townFuelNotes(
     )
       notes.set(limit.harness, {
         harness: limit.harness,
-        name: townHarnessName(limit.harness),
+        name: harnessName(limit.harness),
         kind: "no-reading",
         reason: townFuelRefreshText(limit.harness),
       });

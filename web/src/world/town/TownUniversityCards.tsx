@@ -49,12 +49,12 @@ export type TownUniversityHired = {
   terminalId: string;
 };
 
-const roomTarget = (room: WorldSpaceObject): LaunchTarget => ({
-  connectionId: room.connectionId,
-  generation: room.generation,
-  workspaceId: room.nativeId,
-  workspaceLabel: room.label,
-  ...(room.coreControl ? { runtime: "herdr-core" as const } : {}),
+const roomTarget = (space: WorldSpaceObject): LaunchTarget => ({
+  connectionId: space.connectionId,
+  generation: space.generation,
+  workspaceId: space.nativeId,
+  workspaceLabel: space.label,
+  ...(space.coreControl ? { runtime: "herdr-core" as const } : {}),
 });
 
 /** The rooms an agent can start in on the University's host. */
@@ -66,8 +66,8 @@ export function townUniversityRooms(
 }
 
 /** Open the harness's own login in a small tab of the first room. */
-async function logIn(room: WorldSpaceObject | undefined, harness: string) {
-  if (!room) {
+async function logIn(space: WorldSpaceObject | undefined, harness: string) {
+  if (!space) {
     store.notify({
       kind: "error",
       message: "No room on this host can open a login tab.",
@@ -75,10 +75,10 @@ async function logIn(room: WorldSpaceObject | undefined, harness: string) {
     return;
   }
   try {
-    const { command } = await openHarnessLogin(roomTarget(room), harness);
+    const { command } = await openHarnessLogin(roomTarget(space), harness);
     store.notify({
       kind: "info",
-      message: `A login tab opened in ${room.label}. Run: ${command}`,
+      message: `A login tab opened in ${space.label}. Run: ${command}`,
     });
   } catch (cause) {
     store.notify({
@@ -110,12 +110,12 @@ export function TownUniversityHire({
   onHired(hired: TownUniversityHired): void;
   onCollege(harness: string): void;
 }) {
-  const rooms = townUniversityRooms(world, host);
+  const spaces = townUniversityRooms(world, host);
   const [roomId, setRoomId] = useState<string>("");
-  const room =
-    rooms.find((each) => each.id === roomId) ??
-    rooms.find((each) => each.label === profile.home_room) ??
-    rooms[0];
+  const space =
+    spaces.find((each) => each.id === roomId) ??
+    spaces.find((each) => each.label === profile.home_room) ??
+    spaces[0];
   const [task, setTask] = useState("");
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -132,10 +132,10 @@ export function TownUniversityHire({
     host?.colleges.find((c) => c.harness === profile.harness)?.state ===
     "logged-out";
   const hire = async () => {
-    if (!room || busy || warning) return;
+    if (!space || busy || warning) return;
     setBusy(true);
     setRefused(null);
-    const target = roomTarget(room);
+    const target = roomTarget(space);
     const trimmed = task.trim();
     const text =
       profile.send_brief && (trimmed || !profile.brief.includes("{{task}}"))
@@ -199,12 +199,14 @@ export function TownUniversityHire({
       <label>
         Room
         <select
-          value={room?.id ?? ""}
-          disabled={!rooms.length}
+          value={space?.id ?? ""}
+          disabled={!spaces.length}
           onChange={(event) => setRoomId(event.currentTarget.value)}
         >
-          {rooms.length ? null : <option value="">No room on this host</option>}
-          {rooms.map((each) => (
+          {spaces.length ? null : (
+            <option value="">No room on this host</option>
+          )}
+          {spaces.map((each) => (
             <option key={each.id} value={each.id}>
               {each.label}
             </option>
@@ -231,7 +233,7 @@ export function TownUniversityHire({
             {refused || loggedOut ? (
               <button
                 type="button"
-                onClick={() => void logIn(room, profile.harness)}
+                onClick={() => void logIn(space, profile.harness)}
               >
                 Log in
               </button>
@@ -248,13 +250,13 @@ export function TownUniversityHire({
       <button
         type="submit"
         className="town-university-primary"
-        disabled={!room || busy || Boolean(warning)}
+        disabled={!space || busy || Boolean(warning)}
       >
         {warning
           ? "Can't hire"
           : busy
             ? "Starting…"
-            : `Hire and start in ${room?.label ?? "a room"}`}
+            : `Hire and start in ${space?.label ?? "a room"}`}
       </button>
       <button
         type="button"
@@ -602,11 +604,11 @@ export function TownUniversityLogin({
   world: WorldObject;
   host: WorldHostColleges;
 }) {
-  const rooms = townUniversityRooms(world, host);
+  const spaces = townUniversityRooms(world, host);
   return (
     <div>
       <p>{label(harness)} is logged out on this host.</p>
-      <button type="button" onClick={() => void logIn(rooms[0], harness)}>
+      <button type="button" onClick={() => void logIn(spaces[0], harness)}>
         Log in
       </button>
     </div>

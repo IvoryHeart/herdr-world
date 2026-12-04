@@ -44,7 +44,7 @@ test("the sign shows each harness's 5 h and week used, reset times and who is at
     ]),
   ).toEqual([
     [
-      "Claude",
+      "Claude Code",
       2,
       [
         `62% · ${townResetTime(NOW + 2.6 * HOUR)}`,
@@ -70,7 +70,7 @@ test("the sign shows each harness's 5 h and week used, reset times and who is at
     more: 0,
   });
   expect(townObservatorySpoken(observatory)).toStartWith(
-    "Claude, 2 at work: 5 h 62% used",
+    "Claude Code, 2 at work: 5 h 62% used",
   );
 });
 
@@ -99,7 +99,8 @@ test("with nothing observed, an agent at work still shows its harness as unknown
   expect(observatory.dials).toEqual([
     {
       harness: "claude",
-      name: "Claude",
+      name: "Claude Code",
+      colour: "#e69f00",
       cells: [
         { kind: "none", label: "5 h" },
         { kind: "none", label: "week" },
@@ -107,6 +108,7 @@ test("with nothing observed, an agent at work still shows its harness as unknown
       stale: false,
       atWork: 1,
       note: null,
+      signIn: false,
       reading: null,
     },
   ]);

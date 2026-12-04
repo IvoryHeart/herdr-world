@@ -24,7 +24,7 @@ copyFileSync(
 );
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-function lint(source: string, path = "web/src/Fixture.tsx") {
+function lint(source: string, path = "web/src/Component.tsx") {
   const file = join(directory, path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, source);
@@ -219,4 +219,111 @@ test("effect and storage core time uses injected ports, including globalThis acc
       "server/src/effects/fixture.test.ts",
     ),
   ).toEqual([]);
+});
+
+test("World view imports reject each service derivation, including aliases and scene models", () => {
+  for (const [module, names] of [
+    ["worldNames", ["withNames", "paneName", "tabName"]],
+    ["worldFacts", ["withFacts", "leafFacts"]],
+    ["agentStatus", ["withStatuses", "agentStatus"]],
+    ["hostGrouping", ["deriveHostGrouping"]],
+    ["worldAppearance", ["resolveWorldAppearance"]],
+    ["needsYou", ["needsYou"]],
+  ] as const) {
+    for (const name of names) {
+      expect(
+        lint(
+          `import { ${name} as derive } from "../../shared/${module}"; export { derive };`,
+        ),
+      ).toEqual(["error:eslint(no-restricted-imports)"]);
+    }
+  }
+  expect(
+    lint(
+      'import { withNames } from "../../../../../shared/worldNames.ts"; export { withNames };',
+      "web/src/world/town/scene/model.ts",
+    ),
+  ).toEqual(["error:eslint(no-restricted-imports)"]);
+  expect(
+    lint(
+      'import { useEffect } from "react"; export { useEffect };',
+      "web/src/world/town/scene/model.ts",
+    ),
+  ).toEqual(["error:eslint(no-restricted-imports)"]);
+  expect(
+    lint('import * as names from "../../shared/worldNames"; export { names };'),
+  ).toEqual(["error:eslint(no-restricted-imports)"]);
+});
+
+const sceneHelpers = [
+  "model.test.ts",
+  "model.spec.tsx",
+  "model.browser.tsx",
+  "testing/model.ts",
+  "__tests__/model.ts",
+  "fixtures/model.ts",
+  "modelFixture.ts",
+  "modelFixtures.ts",
+  "modelfixture.ts",
+  "modelfixtures.ts",
+  "model.fixture.ts",
+  "model.cases.ts",
+  "model.browserMock.ts",
+  "nested/model.test.mts",
+  "nested/model.test.cts",
+  "nested/model.test.js",
+  "nested/model.test.jsx",
+].map((path) => `web/src/world/town/scene/${path}`);
+
+test("scene tests and fixtures retain every headless import restriction", () => {
+  const imports = [
+    "react",
+    "react/jsx-runtime",
+    "react-dom",
+    "react-dom/client",
+    "lucide-react",
+    "pixi.js",
+    "pixi.js/math",
+    "node:fs",
+    "../townBrowserClock",
+    "../townRenderer",
+    "../pixiSystemTicker",
+    "../worldFrameScheduler",
+    "../../worldSources",
+  ];
+  const source = imports.map((path) => `import "${path}";`).join("\n");
+  const errors = imports.map(() => "error:eslint(no-restricted-imports)");
+  for (const path of ["web/src/world/town/scene/model.ts", ...sceneHelpers])
+    expect(lint(source, path)).toEqual(errors);
+});
+
+test("World view imports permit published readers, types, tests, fixtures and synthetic scenes", () => {
+  expect(
+    lint(`import {
+    // oxlint-disable-next-line no-restricted-imports -- Legacy raw status consumer awaiting migration.
+    agentStatus,
+  } from "../../shared/agentStatus"; export { agentStatus };`),
+  ).toEqual([]);
+
+  for (const source of [
+    'import { publishedStatus } from "../../shared/agentStatus"; export { publishedStatus };',
+    'import type { WorldLeafFacts } from "../../shared/worldFacts"; export type { WorldLeafFacts };',
+  ])
+    expect(lint(source)).toEqual([]);
+  const source =
+    'import { withNames } from "../../../shared/worldNames"; export { withNames };';
+  for (const path of [
+    "server/src/view.ts",
+    "web/src/view.test.ts",
+    "web/src/view.spec.tsx",
+    "web/src/view.browser.tsx",
+    "web/src/testing/view.ts",
+    "web/src/fixtures/view.ts",
+    "web/src/view.fixture.ts",
+    "web/src/world/board/boardFixture.ts",
+    "web/src/world/town/townScaleScene.ts",
+    "web/src/world/scale/scene.ts",
+    ...sceneHelpers,
+  ])
+    expect(lint(source, path)).toEqual([]);
 });

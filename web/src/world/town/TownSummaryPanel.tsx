@@ -1,3 +1,4 @@
+import { harnessName } from "../../../../shared/harnessLabels";
 import { answerRecipientView } from "./answerOutbox";
 import { requestTerminalComposer } from "../terminalComposerRequest";
 import { ConnectedAnswerDeliveries } from "./AnswerDeliveries";
@@ -36,7 +37,6 @@ import {
   townFuelGauge,
   townFuelRefreshText,
   townFuelRows,
-  townHarnessName,
   townLimits,
   townReachedText,
   townResetTime,
@@ -48,6 +48,7 @@ import {
   type TownUsageState,
 } from "./townPlaceUsage";
 import type { UsageLimit } from "../../../../shared/usage";
+import { usageLimitReason } from "../../../../shared/usageLimitText";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import "./townSummaryPanel.css";
 
@@ -238,7 +239,7 @@ export function HostLimits({
 }
 
 function HostLimit({ limit, now }: { limit: UsageLimit; now: number }) {
-  const name = townHarnessName(limit.harness);
+  const name = harnessName(limit.harness);
   const gauge = townFuelGauge(limit, now);
   if (!gauge)
     return (
@@ -246,8 +247,8 @@ function HostLimit({ limit, now }: { limit: UsageLimit; now: number }) {
         <span>{name}</span>
         <small>
           {limit.state === "unsupported"
-            ? `Limits not available: ${limit.reason ?? "no source"}`
-            : (limit.reason ?? "No reading yet on this host")}
+            ? `Limits not available: ${usageLimitReason(limit) ?? "no source"}`
+            : (usageLimitReason(limit) ?? "No reading yet on this host")}
         </small>
         {limit.state === "unsupported" ? null : (
           <small>{townFuelRefreshText(limit.harness)}</small>

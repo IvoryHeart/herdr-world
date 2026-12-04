@@ -350,6 +350,7 @@ test("subscription limits are per host, age to stale, survive a failed read as s
     state: "available",
     source: "codex-session-log",
     reason: null,
+    needs_sign_in: false,
     observed_at: at - 60_000,
     windows,
     reached: null,
@@ -471,6 +472,7 @@ test("Claude limits come from the status line tap or a refusal, and a refusal ag
     state: "available",
     source: "claude-status-line",
     reason: null,
+    needs_sign_in: false,
     observed_at: at - 60_000,
     windows,
     reached: null,
@@ -1166,7 +1168,8 @@ test("a harness's own login is asked at most every 5 minutes per host, 15 after 
       ).toMatchObject({
         state: "missing",
         windows: [],
-        reason: expect.stringContaining("Needs a sign-in"),
+        needs_sign_in: true,
+        reason: expect.stringContaining("Claude Code's sign-in"),
       });
     }
     // Further reads within 5 minutes ask nothing and keep the reading.
@@ -1241,6 +1244,7 @@ test("the newest limit reading wins between a harness's own login and its sessio
       harness: "claude",
       state: "missing",
       reason: null,
+      needs_sign_in: false,
     });
   } finally {
     await s.service.close();
@@ -1282,7 +1286,8 @@ test("a login that must sign in again drops its account reading and says so", as
     const signedOut = await s.service.get();
     for (const limit of signedOut.limits) {
       expect(limit).toMatchObject({ state: "missing", windows: [] });
-      expect(limit.reason).toContain("Needs a sign-in");
+      expect(limit.needs_sign_in).toBe(true);
+      expect(limit.reason).toContain("not signed in");
     }
     // A reconnect keeps the schedule: it does not ask again early.
     s.replace();
@@ -1406,7 +1411,8 @@ test("a login that must sign in again marks older readings from any source as ne
       source: "claude-status-line",
       observed_at: at - 60_000,
     });
-    expect(refused.reason).toContain("Needs a sign-in");
+    expect(refused.needs_sign_in).toBe(true);
+    expect(refused.reason).toContain("sign-in on this host has expired");
     // Claude Code draws its status line after the refusal: current again.
     s.advance(60_000);
     tapAt = at + 5 * 60_000 + 30_000;
@@ -1415,6 +1421,18 @@ test("a login that must sign in again marks older readings from any source as ne
       source: "claude-status-line",
       observed_at: tapAt,
       reason: null,
+      needs_sign_in: false,
+    });
+    // That newer reading goes stale because the host goes offline, with no
+    // new refusal: stale, but the superseded sign-in does not come back.
+    s.offline();
+    s.advance(61_000);
+    expect(await claude()).toMatchObject({
+      state: "stale",
+      source: "claude-status-line",
+      observed_at: tapAt,
+      reason: null,
+      needs_sign_in: false,
     });
   } finally {
     await s.service.close();
@@ -1449,7 +1467,7 @@ test("a Codex login kept where World does not read it is unsupported with its re
     )!;
     expect(codex).toMatchObject({ state: "unsupported", windows: [] });
     expect(codex.reason).toContain("keyring");
-    expect(codex.reason).not.toContain("Needs a sign-in");
+    expect(codex.needs_sign_in).toBe(false);
     // Its session log still gives a current reading.
     logged = true;
     s.advance(31_000);

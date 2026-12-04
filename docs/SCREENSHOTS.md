@@ -92,6 +92,13 @@ that change: in CI run
 phone weather scene differed from the folded references. The wide references
 (linux-wide, mac-laptop and the laptop weather scenes) are unchanged.
 
+Since [#1690](https://github.com/IvoryHeart/herdr-world/issues/1690) the closed
+Observatory lights each agent's window in its harness's one colour from
+`shared/harnessLabels.ts` (Claude `#e69f00`, Codex `#56b4e9`) instead of its own
+palette. The linux-wide, mac-laptop and seven laptop weather references were
+redrawn for that change; only the Observatory's windows differ (2,077–2,126
+pixels per laptop image, 6,316 at linux-wide). The narrow references are unchanged.
+
 The fixture fixes its random seed, wall clock, 16 ms frame clock, dark theme,
 100% interface scale and DPR 1. Motion stays enabled. Fonts load before layout;
 WebGL initializes before mounting, then the production scene runs for 6,000 ms of

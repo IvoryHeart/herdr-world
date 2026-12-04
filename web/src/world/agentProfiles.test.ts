@@ -80,8 +80,10 @@ describe("Agent profiles in the browser", () => {
     });
     expect(readinessNote("muse", catalog)?.text).toMatch(/Not supported/);
     expect(readinessNote("claude", null)).toBeNull();
-    expect(harnessLabel("claude")).toBe("Claude");
-    expect(harnessLabel("opencode")).toBe("Opencode");
+    // The one display name every view shows (shared/harnessLabels.ts).
+    expect(harnessLabel("claude")).toBe("Claude Code");
+    expect(harnessLabel("opencode")).toBe("OpenCode");
+    expect(harnessLabel("aider")).toBe("Aider");
   });
 
   test("a retained outcome keeps the host its launch ran on", () => {

@@ -9,7 +9,7 @@
  * environment value, header, URL or a skill's contents.
  */
 
-import { HARNESS_LABELS } from "./harnessLabels";
+import { harnessName } from "./harnessLabels";
 import {
   type HarnessReadiness,
   parseHarnessReadiness,
@@ -177,14 +177,12 @@ const HERDR_KIND: Partial<Record<CollegeHarness, string>> = {
 export const collegeKind = (harness: CollegeHarness) =>
   HERDR_KIND[harness] ?? harness;
 
-/** Each college's attachment, named as HARNESS_LABELS names its harness. */
+/** Each college's attachment, named as harnessName names its harness. */
 export const HARNESS_ATTACH = Object.fromEntries(
   COLLEGE_HARNESSES.map((harness) => [
     harness,
     {
-      label:
-        HARNESS_LABELS[collegeKind(harness)] ??
-        harness.charAt(0).toUpperCase() + harness.slice(1),
+      label: harnessName(collegeKind(harness)),
       ...ATTACH[harness],
     },
   ]),

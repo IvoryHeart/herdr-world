@@ -1,5 +1,6 @@
 import type { Pane } from "./types";
 import { activityIdentity, activityKey } from "../../shared/agentActivity";
+// oxlint-disable-next-line no-restricted-imports -- Legacy Spaces ordering still normalizes raw status; migration is tracked separately.
 import { agentStatus, STATUS_ORDER } from "../../shared/agentStatus";
 
 /** Spaces' legacy browser agent order, uploaded once through World. */

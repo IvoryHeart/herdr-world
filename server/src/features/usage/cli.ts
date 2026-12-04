@@ -1,10 +1,10 @@
+import { harnessName } from "../../../../shared/harnessLabels";
 import { parseCommandArgs, UsageError } from "../../cli/command";
 import { parseAnalyticsQuery, UsageQueryError } from "../../usage/analytics";
 import { usageAnalyticsFixture } from "../../usage/fixture";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import {
   usageFlagText,
-  usageHarnessName,
   usagePaceText,
   usageReachText,
   usageRoleLabel,
@@ -78,13 +78,13 @@ function usageHuman(result: unknown) {
     ...(usage.limits ?? []).map((limit) => usageLimitText(limit, time)),
     ...(usage.paces ?? []).map(
       (p) =>
-        `Pace ${usageHarnessName(p.harness)} ${p.window_minutes === null ? "limit" : `${p.window_minutes} min`} on ${p.connection_id}: ${p.used_percent === null ? "reached" : `${Math.round(p.used_percent)}% used`}, even use ${p.even_percent === null ? "unknown" : `${Math.round(p.even_percent)}%`}, ${p.verdict}: ${usagePaceText(p, at, time)}`,
+        `Pace ${harnessName(p.harness)} ${p.window_minutes === null ? "limit" : `${p.window_minutes} min`} on ${p.connection_id}: ${p.used_percent === null ? "reached" : `${Math.round(p.used_percent)}% used`}, even use ${p.even_percent === null ? "unknown" : `${Math.round(p.even_percent)}%`}, ${p.verdict}: ${usagePaceText(p, at, time)}`,
     ),
     ...usage.rows.map(
       (r) =>
         `${r.dimension ?? "unattributed"}: active ${number(r.active_ms.value)} ms, waiting ${number(r.waiting_on_you_ms.value)} ms, tokens ${number(r.total_tokens.value)}, reported USD ${number(r.reported_cost_usd.value)}, estimated USD ${number(r.estimated_cost_usd.value)}, PRs opened ${number(r.prs_opened.value)}, merged ${number(r.prs_merged.value)}${
           r.run
-            ? `, ${r.run.harness} ${r.run.role ?? "no crew role"}, item ${r.run.item.label}${r.run.round === null ? "" : `, fixer round ${r.run.round}`}, branch ${r.run.branch ?? "unknown"}, calls ${number(r.run.calls)}, largest prompt ${number(r.run.max_prompt_tokens)}${r.run.live ? ", live" : ""}${r.run.flags.length ? `, flags: ${r.run.flags.map(usageFlagText).join("; ")}` : ""}${r.run.counted_in ? `, counted in ${r.run.counted_in}` : ""}`
+            ? `, ${harnessName(r.run.harness)} ${r.run.role ?? "no crew role"}, item ${r.run.item.label}${r.run.round === null ? "" : `, fixer round ${r.run.round}`}, branch ${r.run.branch ?? "unknown"}, calls ${number(r.run.calls)}, largest prompt ${number(r.run.max_prompt_tokens)}${r.run.live ? ", live" : ""}${r.run.flags.length ? `, flags: ${r.run.flags.map(usageFlagText).join("; ")}` : ""}${r.run.counted_in ? `, counted in ${r.run.counted_in}` : ""}`
             : ""
         }`,
     ),
@@ -94,23 +94,24 @@ function usageHuman(result: unknown) {
           ...runs.reach.map((r) => `Logs read: ${usageReachText(r, time)}`),
           ...runs.week.harnesses.map(
             (h) =>
-              `Harness ${usageHarnessName(h.harness)} this window: tokens ${h.tokens.value === null ? "not read" : `${h.tokens.value}${h.tokens.coverage === "partial" ? " (partly read)" : ""}`}, share ${share(h.share)}, at work ${h.time.value === null ? "unknown" : `${h.time.value} ms`}, share ${share(h.time_share)}, ${h.runs} runs`,
+              `Harness ${harnessName(h.harness)} this window: tokens ${h.tokens.value === null ? "not read" : `${h.tokens.value}${h.tokens.coverage === "partial" ? " (partly read)" : ""}`}, share ${share(h.share)}, at work ${h.time.value === null ? "unknown" : `${h.time.value} ms`}, share ${share(h.time_share)}, ${h.runs} runs`,
           ),
-          `Not used this window: ${runs.week.unused.length ? runs.week.unused.map(usageHarnessName).join(", ") : "none"}`,
+          `Not used this window: ${runs.week.unused.length ? runs.week.unused.map(harnessName).join(", ") : "none"}`,
           `Tokens per day (UTC day, by the day each run began):`,
           ...runs.week.days.map(
             (d) =>
-              `  ${d.day}: ${number(d.tokens.value)}${d.tokens.coverage === "partial" ? " (partly read)" : ""}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${h.harness} ${number(h.tokens.value)}`).join(", ")})` : ""}, ${d.count} runs`,
+              `  ${d.day}: ${number(d.tokens.value)}${d.tokens.coverage === "partial" ? " (partly read)" : ""}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${harnessName(h.harness)} ${number(h.tokens.value)}`).join(", ")})` : ""}, ${d.count} runs`,
           ),
           `Time at work per day (UTC day, ms):`,
           ...runs.week.days.map(
             (d) =>
-              `  ${d.day}: ${number(d.time.value)}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${h.harness} ${number(h.time.value)}`).join(", ")})` : ""}`,
+              `  ${d.day}: ${number(d.time.value)}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${harnessName(h.harness)} ${number(h.time.value)}`).join(", ")})` : ""}`,
           ),
           `Runs at once, last 24 hours (UTC hour: harness building/checking/other):`,
           ...runs.at_once.hours.flatMap((hour) => {
             const cells = Object.entries(hour.harnesses).map(
-              ([h, c]) => `${h} ${c.building}/${c.checking}/${c.other}`,
+              ([h, c]) =>
+                `${harnessName(h)} ${c.building}/${c.checking}/${c.other}`,
             );
             // Every harness together is their overlap, not the cells added.
             if (hour.all)
@@ -123,7 +124,7 @@ function usageHuman(result: unknown) {
           }),
           ...Object.entries(runs.at_once.week_peaks).map(
             ([h, peak]) =>
-              `Busiest hour this window, ${h}: ${peak.count} at once at ${time(peak.start)}`,
+              `Busiest hour this window, ${harnessName(h)}: ${peak.count} at once at ${time(peak.start)}`,
           ),
           ...(runs.at_once.week_peak_all
             ? [
@@ -136,7 +137,7 @@ function usageHuman(result: unknown) {
           ),
           ...runs.by_item.map(
             (i) =>
-              `Work ${i.item.label}: ${i.runs} runs, tokens ${number(i.tokens)}, at work ${number(i.time_ms)} ms (${i.harnesses.map((h) => `${h.harness} ${number(h.tokens.value)}`).join(", ")})`,
+              `Work ${i.item.label}: ${i.runs} runs, tokens ${number(i.tokens)}, at work ${number(i.time_ms)} ms (${i.harnesses.map((h) => `${harnessName(h.harness)} ${number(h.tokens.value)}`).join(", ")})`,
           ),
         ]
       : []),

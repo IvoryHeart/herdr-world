@@ -1,4 +1,5 @@
 import {
+  // oxlint-disable-next-line no-restricted-imports -- Legacy session summaries accept raw status words; migrating those consumers is separate.
   agentStatus,
   type WorldAgentStatus,
 } from "../../../shared/agentStatus";

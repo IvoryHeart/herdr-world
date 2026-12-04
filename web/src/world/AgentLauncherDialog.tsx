@@ -1,3 +1,4 @@
+import { harnessTabName } from "../../../shared/harnessLabels";
 import {
   Copy,
   LogIn,
@@ -202,7 +203,7 @@ export function AgentLauncherDialog({
     attempt.current = true;
     setAttempted(true);
     const profile = choice.profile;
-    const label = profile?.name ?? harnessLabel(choice.kind ?? "");
+    const label = profile?.name ?? harnessTabName(choice.kind ?? "");
     const trimmed = task.trim();
     const text = profile
       ? profile.send_brief && (trimmed || !profile.brief.includes("{{task}}"))
@@ -214,7 +215,7 @@ export function AgentLauncherDialog({
           })
         : trimmed
       : trimmed;
-    setBusy(label);
+    setBusy(profile?.name ?? harnessLabel(choice.kind ?? ""));
     setPressed({
       key: profile ? `profile:${profile.id}` : `kind:${choice.kind}`,
       since: Date.now(),

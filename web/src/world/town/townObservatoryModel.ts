@@ -1,6 +1,6 @@
+import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import {
-  usageHarnessName,
   usageLiveByHarness,
   usageRunList,
 } from "../../../../shared/usageDerived";
@@ -51,6 +51,8 @@ export type TownObservatoryCell =
 export type TownObservatoryDial = {
   harness: string;
   name: string;
+  /** Its one colour (shared/harnessLabels.ts): the at-work badge's. */
+  colour: string;
   /** The 5 h window, then the week, each as read or "none". */
   cells: TownObservatoryCell[];
   stale: boolean;
@@ -67,6 +69,8 @@ export type TownObservatoryDial = {
   atWork: number;
   /** Why it keeps no readable limits, when it does not. */
   note: string | null;
+  /** The service says its login must sign in again (`needs_sign_in`). */
+  signIn: boolean;
 };
 
 export type TownObservatory =
@@ -159,6 +163,7 @@ export function townObservatoryFrom(
     return {
       harness: gauge.harness,
       name: gauge.name,
+      colour: harnessColour(gauge.harness),
       cells: WINDOWS.map(({ label }) =>
         cell(
           reached && (reached.label === label || reached.label === "limit")
@@ -175,6 +180,7 @@ export function townObservatoryFrom(
       },
       atWork: atWork.find((l) => l.harness === gauge.harness)?.count ?? 0,
       note: null,
+      signIn: gauge.signIn !== null,
     };
   });
   // A harness at work with no reading, or one that keeps none, still shows.
@@ -182,11 +188,13 @@ export function townObservatoryFrom(
   for (const note of notes)
     if (!named.has(note.harness)) {
       named.add(note.harness);
-      dials.push(noReading(note.harness, atWork, note.reason));
+      dials.push(
+        noReading(note.harness, atWork, note.reason, note.kind === "sign-in"),
+      );
     }
   for (const light of atWork)
     if (!named.has(light.harness))
-      dials.push(noReading(light.harness, atWork, null));
+      dials.push(noReading(light.harness, atWork, null, false));
   return { status: "ready", dials, atWork };
 }
 
@@ -194,15 +202,18 @@ function noReading(
   harness: string,
   atWork: TownObservatoryLights,
   note: string | null,
+  signIn: boolean,
 ): TownObservatoryDial {
   return {
     harness,
-    name: usageHarnessName(harness),
+    name: harnessName(harness),
+    colour: harnessColour(harness),
     cells: WINDOWS.map(({ label }) => ({ kind: "none", label })),
     stale: false,
     reading: null,
     atWork: atWork.find((l) => l.harness === harness)?.count ?? 0,
     note,
+    signIn,
   };
 }
 

@@ -1,5 +1,5 @@
+import { harnessName } from "./harnessLabels";
 import type { UsageLimit, UsageLimitSource } from "./usage";
-import { usageHarnessName } from "./usageDerived";
 
 const LIMIT_SOURCE_NAMES: Record<UsageLimitSource, string> = {
   "codex-session-log": "Codex session log",
@@ -13,9 +13,17 @@ const LIMIT_SOURCE_NAMES: Record<UsageLimitSource, string> = {
 export const usageLimitSourceName = (source: UsageLimitSource | null) =>
   source ? (LIMIT_SOURCE_NAMES[source] ?? source) : "";
 
-/** True for the service's reason when a harness's login must sign in again. */
-export const usageLimitNeedsSignIn = (reason: string | null | undefined) =>
-  reason?.startsWith("Needs a sign-in") ?? false;
+/**
+ * A limit's reason as every view and the CLI show it: the service's sentence,
+ * led by "Needs a sign-in:" when the service published `needs_sign_in`.
+ * Null when the service gave neither.
+ */
+export function usageLimitReason(
+  limit: Pick<UsageLimit, "reason" | "needs_sign_in">,
+): string | null {
+  if (!limit.needs_sign_in) return limit.reason;
+  return limit.reason ? `Needs a sign-in: ${limit.reason}` : "Needs a sign-in.";
+}
 
 /**
  * One host's limit for one harness in a line: where its numbers came from
@@ -25,15 +33,16 @@ export function usageLimitText(
   limit: UsageLimit,
   time: (at: number) => string,
 ): string {
-  const head = `Limits ${usageHarnessName(limit.harness)} on ${limit.connection_id}`;
+  const head = `Limits ${harnessName(limit.harness)} on ${limit.connection_id}`;
+  const reason = usageLimitReason(limit);
   if (limit.state === "unsupported")
-    return `${head}: not available: ${limit.reason ?? "no source"}`;
+    return `${head}: not available: ${reason ?? "no source"}`;
   if (limit.state === "missing" || limit.observed_at === null)
-    return `${head}: ${limit.reason ?? "no reading yet"}`;
+    return `${head}: ${reason ?? "no reading yet"}`;
   const levels = limit.reached
     ? ["limit reached"]
     : limit.windows.map(
         (w) => `${w.window_minutes} min ${Math.round(w.used_percent)}% used`,
       );
-  return `${head}: ${[...levels, `${limit.state === "stale" ? "stale, " : ""}from ${usageLimitSourceName(limit.source)} at ${time(limit.observed_at)}`].join(", ")}${limit.reason ? `; ${limit.reason}` : ""}`;
+  return `${head}: ${[...levels, `${limit.state === "stale" ? "stale, " : ""}from ${usageLimitSourceName(limit.source)} at ${time(limit.observed_at)}`].join(", ")}${reason ? `; ${reason}` : ""}`;
 }

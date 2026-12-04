@@ -40,6 +40,7 @@ const codex = (
   state,
   source: "codex-session-log",
   reason: null,
+  needs_sign_in: false,
   observed_at: observed,
   windows: [
     { window_minutes: 300, used_percent: used[0], resets_at: now + 3_600_000 },
@@ -59,6 +60,7 @@ const claude = (connection: string): UsageLimit => ({
   state: "unsupported",
   source: null,
   reason: "Synthetic reason",
+  needs_sign_in: false,
   observed_at: null,
   windows: [],
   reached: null,
@@ -162,7 +164,7 @@ test("a harness without readable limits shows as not available, never as a level
   expect(notes).toEqual([
     {
       harness: "claude",
-      name: "Claude",
+      name: "Claude Code",
       kind: "unavailable",
       reason: "Synthetic reason",
     },
@@ -174,7 +176,7 @@ test("a harness without readable limits shows as not available, never as a level
   expect(html).toContain("Claude");
   expect(html).toContain("not available");
   expect(html).toContain("Limits not available: Synthetic reason");
-  expect(html).toContain("Claude limits not available: Synthetic reason");
+  expect(html).toContain("Claude Code limits not available: Synthetic reason");
   // Claude alone still gets the row, with no bar and no percent.
   const alone = renderToStaticMarkup(
     createElement(TownFuel, {
@@ -218,7 +220,7 @@ test("a reading over 15 minutes old shows its age on the gauge, the chip and the
   const html = renderToStaticMarkup(createElement(TownFuel, { gauges, now }));
   expect(html).toContain('<span class="town-fuel-age">seen 26 min ago</span>');
   expect(html).toContain(
-    "Claude limits: 5 h 80 % left; week 10 % left, low; seen 26 min ago",
+    "Claude Code limits: 5 h 80 % left; week 10 % left, low; seen 26 min ago",
   );
   const lowest = townFuelLowest(gauges)!;
   const chip = renderToStaticMarkup(
@@ -227,7 +229,7 @@ test("a reading over 15 minutes old shows its age on the gauge, the chip and the
   expect(chip).toContain("10%");
   expect(chip).toContain("seen 26 min ago");
   expect(townFuelLowestText(lowest, now)).toBe(
-    "Claude week 10 % left, low; seen 26 min ago",
+    "Claude Code week 10 % left, low; seen 26 min ago",
   );
   const summary = renderToStaticMarkup(
     createElement(HostLimits, {
@@ -319,7 +321,7 @@ test("Claude's status line reading gets a gauge beside Codex", () => {
     [codex("alpha", [40, 50]), claudeTap("alpha", [20, 90])],
     now,
   );
-  expect(gauges.map((g) => g.name)).toEqual(["Claude", "Codex"]);
+  expect(gauges.map((g) => g.name)).toEqual(["Claude Code", "Codex"]);
   expect(gauges[0]).toMatchObject({
     harness: "claude",
     windows: [
@@ -328,11 +330,13 @@ test("Claude's status line reading gets a gauge beside Codex", () => {
     ],
   });
   const html = renderToStaticMarkup(createElement(TownFuel, { gauges, now }));
-  expect(html).toContain("Claude limits: 5 h 80 % left; week 10 % left, low");
+  expect(html).toContain(
+    "Claude Code limits: 5 h 80 % left; week 10 % left, low",
+  );
   expect(townFuelDetails(gauges[0]!, now)).toMatch(
     /^5 h resets .+ · week resets .+ · seen 3 min ago · Claude status line\nUpdates from Claude Code's sign-in on the host every few minutes while limits are shown, and when a Claude Code agent started from World draws its status line\.$/,
   );
-  expect(townFuelLowest(gauges)?.gauge.name).toBe("Claude");
+  expect(townFuelLowest(gauges)?.gauge.name).toBe("Claude Code");
 });
 
 test("a Claude refusal reads limit reached with its reset, never a level", () => {
@@ -351,7 +355,9 @@ test("a Claude refusal reads limit reached with its reset, never a level", () =>
   const html = renderToStaticMarkup(createElement(TownFuel, { gauges, now }));
   const reset = townResetTime(resetsAt);
   expect(html).toContain(`reached, resets ${reset}`);
-  expect(html).toContain(`Claude limits: 5 h limit reached, resets ${reset}`);
+  expect(html).toContain(
+    `Claude Code limits: 5 h limit reached, resets ${reset}`,
+  );
   expect(html).not.toContain("town-fuel-bar");
   expect(html).not.toContain("%");
   expect(townFuelDetails(gauges[0]!, now)).toBe(
@@ -401,7 +407,7 @@ test("past its source's short age a reading dims, reads as of its time and never
   expect(html).toContain('data-aged="true"');
   expect(html).toContain(`<span class="town-fuel-age">as of ${clock}</span>`);
   expect(html).toContain(
-    `Claude limits: 5 h 80 % left; week 10 % left, low; as of ${clock}`,
+    `Claude Code limits: 5 h 80 % left; week 10 % left, low; as of ${clock}`,
   );
   expect(townFuelDetails(gauges[0]!, now)).toContain(
     `as of ${clock}, seen 40 min ago · Claude status line`,
@@ -414,7 +420,7 @@ test("past its source's short age a reading dims, reads as of its time and never
   expect(townFuelLowest(both)?.window.left).toBe(80);
   // Board's facts and the summary read the same way.
   expect(boardFuelText(gauges[0]!, now)).toBe(
-    `Claude 5 h 80% left · week 10% left (low) · as of ${clock} (40 min ago)`,
+    `Claude Code 5 h 80% left · week 10% left (low) · as of ${clock} (40 min ago)`,
   );
   const summary = renderToStaticMarkup(
     createElement(HostLimits, {
@@ -450,14 +456,16 @@ test("a window the source did not send reads not reported", () => {
   const html = renderToStaticMarkup(createElement(TownFuel, { gauges, now }));
   expect(html).toContain('data-missing="true"');
   expect(html).toContain("— not reported");
-  expect(html).toContain("Claude limits: 5 h not reported; week 70 % left");
+  expect(html).toContain(
+    "Claude Code limits: 5 h not reported; week 70 % left",
+  );
   // The 5 h row comes before the week row.
   expect(html.indexOf("not reported")).toBeLessThan(html.indexOf("70%"));
   expect(townFuelDetails(gauges[0]!, now)).toMatch(
     /^week resets .+ · 5 h not reported · seen 3 min ago/,
   );
   expect(boardFuelText(gauges[0]!, now)).toBe(
-    "Claude 5 h not reported · week 70% left · seen 3 min ago",
+    "Claude Code 5 h not reported · week 70% left · seen 3 min ago",
   );
   const summary = renderToStaticMarkup(
     createElement(HostLimits, {
@@ -533,13 +541,19 @@ test("the town-scale scene's limits show every FUEL state", () => {
   ).toEqual([["Codex", "no-reading"]]);
 });
 
-const SIGN_IN =
-  "Needs a sign-in: Codex's sign-in on this host was refused; sign in again, or start Codex once to renew it.";
+/** The service's reason; "Needs a sign-in" comes from `needs_sign_in`. */
+const SIGN_IN_REASON =
+  "Codex's sign-in on this host was refused; sign in again, or start Codex once to renew it.";
+const SIGN_IN = `Needs a sign-in: ${SIGN_IN_REASON}`;
 const html = (text: string) => text.replace(/'/g, "&#x27;");
 
 test("a login that must sign in again reads needs sign-in, never a level", () => {
   // No numbers at all: a muted note, never an empty or full gauge.
-  const signedOut = { ...missing("alpha"), reason: SIGN_IN };
+  const signedOut = {
+    ...missing("alpha"),
+    reason: SIGN_IN_REASON,
+    needs_sign_in: true,
+  };
   const notes = townFuelNotes([signedOut], []);
   expect(notes).toEqual([
     { harness: "codex", name: "Codex", kind: "sign-in", reason: SIGN_IN },
@@ -562,7 +576,11 @@ test("a login that must sign in again reads needs sign-in, never a level", () =>
   expect(summary).not.toContain("No reading yet");
 
   // Older numbers turn stale and say why, beside the old levels.
-  const old = { ...codex("alpha", [10, 20], "stale"), reason: SIGN_IN };
+  const old = {
+    ...codex("alpha", [10, 20], "stale"),
+    reason: SIGN_IN_REASON,
+    needs_sign_in: true,
+  };
   const gauge = townFuelGauge(old, now)!;
   expect(gauge.signIn).toBe(SIGN_IN);
   const stale = renderToStaticMarkup(
@@ -573,12 +591,18 @@ test("a login that must sign in again reads needs sign-in, never a level", () =>
   expect(boardFuelText(gauge, now)).toContain("stale, needs sign-in");
   // A current reading never carries the sign-in line.
   expect(
-    townFuelGauge({ ...old, state: "available", reason: null }, now)!.signIn,
+    townFuelGauge(
+      { ...old, state: "available", reason: null, needs_sign_in: false },
+      now,
+    )!.signIn,
   ).toBeNull();
   // A login World does not read is no sign-in: a stale reading stays stale.
   const KEYRING =
     "Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.";
-  expect(townFuelGauge({ ...old, reason: KEYRING }, now)!.signIn).toBeNull();
+  expect(
+    townFuelGauge({ ...old, reason: KEYRING, needs_sign_in: false }, now)!
+      .signIn,
+  ).toBeNull();
   // With no reading at all, it is not available, with that reason.
   expect(
     townFuelNotes(
@@ -587,6 +611,29 @@ test("a login that must sign in again reads needs sign-in, never a level", () =>
     ),
   ).toEqual([
     { harness: "codex", name: "Codex", kind: "unavailable", reason: KEYRING },
+  ]);
+});
+
+test("only the service's needs_sign_in flag makes a sign-in, never a reason's words", () => {
+  // A reason that reads like a sign-in, without the flag, is no sign-in.
+  const lookalike = { ...missing("alpha"), reason: SIGN_IN };
+  expect(townFuelNotes([lookalike], [])).toEqual([]);
+  expect(
+    townFuelGauge(
+      { ...codex("alpha", [10, 20], "stale"), reason: SIGN_IN },
+      now,
+    )!.signIn,
+  ).toBeNull();
+  // The flag without a reason still says it needs a sign-in.
+  expect(
+    townFuelNotes([{ ...missing("alpha"), needs_sign_in: true }], []),
+  ).toEqual([
+    {
+      harness: "codex",
+      name: "Codex",
+      kind: "sign-in",
+      reason: "Needs a sign-in.",
+    },
   ]);
 });
 

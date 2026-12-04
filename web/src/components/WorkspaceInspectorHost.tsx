@@ -389,7 +389,7 @@ export function WorkspaceInspectorHost({
     barRoom: backRoom,
     onView: onViewChange,
   });
-  const agent = usePaneAgentContext(historyPane, workspace, connectionClient);
+  const agent = usePaneAgentContext(historyPane, connectionClient);
   const agentContext = context ?? agent;
   const detailAvailable =
     state.view === "files"
