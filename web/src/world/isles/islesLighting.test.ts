@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test";
-import { Color } from "three";
+import { Color, DirectionalLight, Fog, HemisphereLight } from "three";
 import { WEATHER_CONDITIONS } from "../../../../shared/weather";
 import { townSky } from "../spatial/daylight";
 import { townWeatherLook, townWeatherSky } from "../spatial/weather";
 import {
+  applyIslesLight,
   ISLES_LIGHT_FLOOR,
   islesLightLevel,
   islesLighting,
 } from "./islesLighting";
+import { islesPlacePose } from "./islesCamera";
 import { ISLES_PALETTE } from "./islesPalette";
 
 /*
@@ -45,4 +47,40 @@ test("a clear noon is lit exactly as its sky says; night turns toward moonlight"
   // Cool: more blue than red, so night still reads as night.
   expect(moonlit.ambient.b).toBeGreaterThan(moonlit.ambient.r);
   expect(islesLightLevel(moonlit)).toBeCloseTo(ISLES_LIGHT_FLOOR, 6);
+});
+
+test("an open place and the town around it stand clear of the haze, in any weather", () => {
+  // The Warehouse's loading floor, about 6 m wide, framed on a desktop.
+  const { distance } = islesPlacePose(
+    { x: 0, y: 1, z: 0, w: 6, h: 3.4 },
+    1440 / 900,
+  );
+  const fogAt = (fog: Fog, depth: number) =>
+    Math.min(1, Math.max(0, (depth - fog.near) / (fog.far - fog.near)));
+  const stage = (place: number) => ({
+    horizon: new Color(ISLES_PALETTE.skyHorizon),
+    fog: new Fog(0xffffff, 1, 2),
+    hemisphere: new HemisphereLight(),
+    sun: new DirectionalLight(),
+    distance,
+    place,
+  });
+  for (const condition of [null, ...WEATHER_CONDITIONS]) {
+    const base = townSky(14);
+    const sky = condition
+      ? townWeatherSky(base, townWeatherLook({ condition, intensity: 1 }))
+      : base;
+    const open = stage(1);
+    applyIslesLight(sky, open);
+    // The open level itself is never fogged.
+    expect(open.fog.near).toBeGreaterThanOrEqual(distance);
+    if (!condition) {
+      // On a clear day, the home island behind it (30 m on) is clear too.
+      expect(fogAt(open.fog, distance + 30)).toBe(0);
+      // The world's own haze, with no place open, is the closer one.
+      const world = stage(0);
+      applyIslesLight(sky, world);
+      expect(world.fog.near).toBeLessThan(open.fog.near);
+    }
+  }
 });

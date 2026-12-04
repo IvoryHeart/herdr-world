@@ -76,10 +76,13 @@ export function islesLighting(sky: TownSky, horizon: Color): IslesLighting {
 
 /** The prototype's 60 m of haze beyond the camera's reach, at this scale. */
 const HAZE_REACH = 17;
+/** How far back the haze draws while a place is open. */
+const PLACE_CLEAR = 4;
 
 /**
- * The stage's light for `sky`: fog that thickens with the weather and, while
- * a place is open (`place`, 0–1), closes in on it; the sky's light held
+ * The stage's light for `sky`: haze that thickens with the weather and, while
+ * a place is open (`place`, 0–1), draws back so the place and the town
+ * around it stand clear; the sky's light held
  * above the moonlit floor; and the sun on its arc from the hour, as Town's
  * shadows fall (spatial/daylight.ts).
  */
@@ -101,9 +104,11 @@ export function applyIslesLight(
   // clear, the far islands soften and the horizon is gone
   // (docs/design/world-view/prototype.html, near ×1.15, far ×3.6 + 60 at
   // its scale, about a third of it at this one).
-  const haze = 1 - 0.75 * sky.fog;
-  fog.near = distance * 1.15 * haze * (1 - 0.7 * stage.place);
-  fog.far = (distance * 3.6 + HAZE_REACH) * haze * (1 - 0.5 * stage.place);
+  // An open place is framed from a few metres, where that haze would fog
+  // the town around it, so it draws back as the place opens.
+  const haze = (1 - 0.75 * sky.fog) * (1 + (PLACE_CLEAR - 1) * stage.place);
+  fog.near = distance * 1.15 * haze;
+  fog.far = (distance * 3.6 + HAZE_REACH) * haze;
   const lighting = islesLighting(sky, stage.horizon);
   hemisphere.color.copy(lighting.ambient);
   hemisphere.intensity = lighting.ambientIntensity;
