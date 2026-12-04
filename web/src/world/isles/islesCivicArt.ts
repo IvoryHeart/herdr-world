@@ -29,6 +29,21 @@ const ROOF_RED = 0xa94f3c;
 const ENVELOPE = 0xfaf6ee;
 const WATER = 0x6fb3c8;
 const LEAF = 0x5e8a4a;
+/** The Library's teal shingles (the prototype's #1f5a5c, lifted to read in daylight). */
+const SHINGLE = 0x2f7472;
+const SHINGLE_DARK = 0x2b6466;
+const SAND = 0xe6d6b4;
+const ROOF_GREY = 0x8f8f94;
+/** Each Apartments block's band, as the prototype's harness colours. */
+const BANDS = [0xd98c5f, 0x6f8fc9, 0x7fb07a];
+const STOREYS = 4;
+const STOREY = 0.8;
+/**
+ * The Apartments' long block over its two plots (spatial/islands.ts): four
+ * storeys, the longest building in town as in the prototype.
+ */
+export const ISLES_APARTMENTS_BLOCK = { w: 6.8, h: 3.2, d: 2.4, dz: -0.2 };
+const APARTMENTS = ISLES_APARTMENTS_BLOCK;
 /** A window's light; dimmed to glass by day (islesGlow.ts). */
 export const ISLES_WINDOW = 0xffd9a0;
 
@@ -62,6 +77,54 @@ type Builder = {
   window(w: number, h: number, x: number, y: number, z: number): void;
 };
 
+/**
+ * Block letters five cells tall, each row's runs of "X" a box: a sign that
+ * reads as lettering from the view's distance and merges into the town's
+ * one mesh.
+ */
+const GLYPHS: Record<string, readonly string[]> = {
+  W: ["X...X", "X...X", "X.X.X", "X.X.X", ".X.X."],
+  A: [".X.", "X.X", "XXX", "X.X", "X.X"],
+  R: ["XX.", "X.X", "XX.", "X.X", "X.X"],
+  E: ["XXX", "X..", "XX.", "X..", "XXX"],
+  H: ["X.X", "X.X", "XXX", "X.X", "X.X"],
+  O: ["XXX", "X.X", "X.X", "X.X", "XXX"],
+  U: ["X.X", "X.X", "X.X", "X.X", "XXX"],
+  S: ["XXX", "X..", "XXX", "..X", "XXX"],
+};
+
+/** `text` in block letters of `cell` metres, centred at (0, y) on z. */
+function letter(
+  b: Builder,
+  text: string,
+  cell: number,
+  y: number,
+  z: number,
+  colour: number,
+) {
+  const glyphs = [...text].map((char) => GLYPHS[char]!);
+  const cells =
+    glyphs.reduce((sum, glyph) => sum + glyph[0]!.length, 0) +
+    glyphs.length -
+    1;
+  let left = (-cells * cell) / 2;
+  for (const glyph of glyphs) {
+    glyph.forEach((row, n) => {
+      for (const run of row.matchAll(/X+/g)) {
+        const width = run[0].length * cell;
+        b.add(
+          box(width, cell, 0.02),
+          colour,
+          left + run.index * cell + width / 2,
+          y + (2 - n) * cell,
+          z,
+        );
+      }
+    });
+    left += (glyph[0]!.length + 1) * cell;
+  }
+}
+
 const BUILDINGS: Record<string, (b: Builder) => void> = {
   observatory(b) {
     b.add(box(2.6, 1.1, 2.2), CREAM, 0, 0.55, -0.1);
@@ -81,22 +144,32 @@ const BUILDINGS: Record<string, (b: Builder) => void> = {
     for (const x of [-1.0, -0.55, 0.55, 1.0]) b.window(0.3, 0.45, x, 0.65, 1.0);
   },
   library(b) {
+    // The prototype's Library: a stone hall under teal shingles, its
+    // portico standing out in front under its own pediment.
+    b.add(box(2.7, 0.2, 2.5), STONE, 0, 0.1, -0.05);
     for (let i = 0; i < 3; i++)
       b.add(
-        box(2.4 - i * 0.2, 0.08, 0.4),
+        box(1.9 - i * 0.12, 0.07, 0.28),
         STONE,
         0,
-        0.04 + i * 0.08,
-        1.2 - i * 0.12,
+        0.035 + i * 0.07,
+        1.32 - i * 0.14,
       );
-    b.add(box(2.6, 0.25, 2.2), STONE, 0, 0.125, -0.1);
-    b.add(box(2.2, 1.15, 1.6), CREAM, 0, 0.82, -0.4);
-    for (const x of [-0.9, -0.3, 0.3, 0.9])
-      b.add(new CylinderGeometry(0.09, 0.1, 1.15, 8), CREAM, x, 0.82, 0.7);
-    b.add(box(2.4, 0.18, 2.3), CREAM_DARK, 0, 1.49, -0.05);
-    b.add(gable(2.4, 0.55, 2.3), SLATE, 0, 1.58, -0.05);
-    b.add(box(0.42, 0.75, 0.05), DOOR, 0, 0.63, 0.41);
-    for (const x of [-0.6, 0.6]) b.window(0.26, 0.5, x, 0.9, 0.41);
+    b.add(box(2.5, 1.15, 1.45), CREAM, 0, 0.77, -0.55);
+    b.add(box(2.6, 0.1, 1.55), CREAM_DARK, 0, 1.39, -0.55);
+    b.add(gable(1.65, 0.55, 2.7), SHINGLE, 0, 1.44, -0.55, Math.PI / 2);
+    b.add(box(2.75, 0.07, 0.08), SHINGLE_DARK, 0, 2.0, -0.55);
+    for (const x of [-0.72, -0.24, 0.24, 0.72]) {
+      b.add(new CylinderGeometry(0.075, 0.09, 1.1, 8), CREAM, x, 0.75, 0.82);
+      b.add(box(0.2, 0.06, 0.2), CREAM_DARK, x, 0.23, 0.82);
+    }
+    b.add(box(1.85, 0.16, 0.85), CREAM_DARK, 0, 1.38, 0.55);
+    b.add(gable(1.85, 0.38, 0.85), CREAM, 0, 1.46, 0.55);
+    const seal = new CylinderGeometry(0.12, 0.12, 0.03, 12);
+    seal.rotateX(Math.PI / 2);
+    b.add(seal, SHINGLE_DARK, 0, 1.6, 0.99);
+    b.add(box(0.42, 0.78, 0.05), DOOR, 0, 0.6, 0.18);
+    for (const x of [-1.05, 1.05]) b.window(0.26, 0.55, x, 0.85, 0.18);
   },
   university(b) {
     b.add(box(2.6, 1.05, 1.7), BRICK, 0, 0.525, -0.45);
@@ -118,8 +191,9 @@ const BUILDINGS: Record<string, (b: Builder) => void> = {
     const z = -0.65;
     b.add(box(2.8, 1.3, 1.5), BRICK, 0, 0.65, z);
     b.add(gable(1.6, 0.5, 2.9), 0x6b6f73, 0, 1.3, z, Math.PI / 2);
-    b.add(box(1.9, 0.44, 0.06), 0x2f4a3a, 0, 1.05, z + 0.78);
-    b.add(box(1.6, 0.2, 0.07), CREAM_DARK, 0, 1.05, z + 0.79);
+    // The prototype's plate: WAREHOUSE in cream on navy.
+    b.add(box(1.9, 0.36, 0.06), 0x243040, 0, 1.05, z + 0.78);
+    letter(b, "WAREHOUSE", 0.042, 1.05, z + 0.815, ENVELOPE);
     b.add(box(1.96, 0.05, 0.08), GOLD, 0, 0.82, z + 0.78);
     b.add(box(1.1, 0.72, 0.05), 0x8a8f94, 0, 0.36, z + 0.77);
     for (const x of [-1.1, 1.1]) b.window(0.3, 0.3, x, 0.55, z + 0.77);
@@ -144,20 +218,61 @@ const BUILDINGS: Record<string, (b: Builder) => void> = {
     b.window(0.4, 0.38, 0.75, 0.6, 0.83);
   },
   apartments(b) {
-    b.add(box(2.8, 2.2, 1.8), BRICK, 0, 1.1, -0.3);
-    for (const y of [0.75, 1.48])
-      b.add(box(2.9, 0.08, 1.9), BRICK_DARK, 0, y, -0.3);
-    b.add(box(2.9, 0.12, 1.9), CREAM_DARK, 0, 2.26, -0.3);
-    for (const x of [-0.9, 0, 0.9]) {
-      for (const y of [0.78, 1.51]) {
-        b.add(box(0.62, 0.06, 0.35), STONE, x, y, 0.78);
-        b.add(box(0.62, 0.22, 0.04), CREAM_DARK, x, y + 0.13, 0.94);
-      }
-      for (const y of [0.42, 1.12, 1.85])
-        if (x !== 0 || y > 0.5) b.window(0.4, 0.42, x, y, 0.61);
+    // The prototype's long Apartments: three sandstone blocks of four
+    // storeys across two plots, a band of colour under each grey roof, a
+    // navy door in the middle and a hedge along the front.
+    const front = APARTMENTS.dz + APARTMENTS.d / 2;
+    const top = APARTMENTS.h;
+    b.add(
+      box(APARTMENTS.w + 0.2, 0.12, APARTMENTS.d + 0.2),
+      STONE,
+      0,
+      0.06,
+      APARTMENTS.dz,
+    );
+    [-1, 0, 1].forEach((k, n) => {
+      const x = k * 2.27;
+      b.add(
+        box(2.2, top, APARTMENTS.d),
+        SAND,
+        x,
+        top / 2 + 0.06,
+        APARTMENTS.dz,
+      );
+      for (let f = 1; f < STOREYS; f++)
+        b.add(
+          box(2.24, 0.06, APARTMENTS.d + 0.04),
+          CREAM_DARK,
+          x,
+          0.06 + f * STOREY,
+          APARTMENTS.dz,
+        );
+      b.add(
+        box(2.32, 0.14, APARTMENTS.d + 0.12),
+        ROOF_GREY,
+        x,
+        top + 0.13,
+        APARTMENTS.dz,
+      );
+      b.add(box(2.2, 0.12, 0.05), BANDS[n]!, x, top - 0.06, front + 0.02);
+      b.add(
+        box(0.3, 0.38, 0.3),
+        BRICK_DARK,
+        x + 0.6,
+        top + 0.39,
+        APARTMENTS.dz - 0.5,
+      );
+      for (let f = 0; f < STOREYS; f++)
+        for (const dx of [-0.66, 0, 0.66])
+          if (k !== 0 || f > 0 || dx !== 0)
+            b.window(0.36, 0.42, x + dx, 0.06 + f * STOREY + 0.42, front);
+    });
+    b.add(box(0.5, 0.62, 0.05), DOOR, 0, 0.37, front + 0.01);
+    b.add(box(0.66, 0.08, 0.12), CREAM_DARK, 0, 0.72, front + 0.05);
+    for (let i = 0; i < 7; i++) {
+      const leaf = new SphereGeometry(0.2 + (i % 3) * 0.03, 6, 4);
+      b.add(leaf, LEAF, -3 + i, 0.17, front + 0.35);
     }
-    b.add(box(0.42, 0.65, 0.05), DOOR, 0, 0.33, 0.61);
-    for (const x of [-0.8, 0.7]) b.add(box(0.5, 0.2, 0.4), LEAF, x, 2.42, -0.5);
   },
   "town-centre"(b) {
     b.add(new CylinderGeometry(1.5, 1.5, 0.04, 16), CREAM_DARK, 0, 0.02, 0);

@@ -1,8 +1,16 @@
 import { type BufferGeometry, CylinderGeometry } from "three";
-import type { IslandLayout, IslandPlot } from "../spatial/islands";
+import {
+  ISLES_PLOT,
+  type IslandLayout,
+  type IslandPlot,
+} from "../spatial/islands";
 import type { IslesPlotLook } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
-import { ISLES_WINDOW, islesCivicArt } from "./islesCivicArt";
+import {
+  ISLES_APARTMENTS_BLOCK,
+  ISLES_WINDOW,
+  islesCivicArt,
+} from "./islesCivicArt";
 import { type IslesDressing, islesDressing } from "./islesDressing";
 import { box, merge, part } from "./islesParts";
 import {
@@ -69,8 +77,9 @@ function wobble(geometry: BufferGeometry, shore: (angle: number) => number) {
 }
 
 function pad(plot: IslandPlot, grey: boolean) {
+  // Inside the streets round its plot (islesDressing.ts), with grass between.
   return part(
-    box(3.2, 0.12, 3.2),
+    box(3 + ISLES_PLOT * ((plot.span ?? 1) - 1), 0.12, 3),
     plot.kind === "civic" ? ISLES_PALETTE.civicPad : ISLES_PALETTE.pad,
     plot.x,
     ISLES_GROUND + 0.06,
@@ -224,6 +233,8 @@ const WAREHOUSE_DEPTH = 1.5;
  * centre stands relative to the plot (a shallower one at the back).
  */
 export function civicBuilding(key: string) {
+  if (key === "apartments")
+    return { ...ISLES_APARTMENTS_BLOCK, y: ISLES_GROUND + 0.12 };
   const d = key === "warehouse" ? WAREHOUSE_DEPTH : 2.8;
   return { w: 2.8, h: 2.2, d, y: ISLES_GROUND + 0.12, dz: -(2.8 - d) / 2 };
 }

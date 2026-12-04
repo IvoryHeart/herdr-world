@@ -1,5 +1,10 @@
-import { type BufferGeometry, IcosahedronGeometry, PlaneGeometry } from "three";
-import type { IslandLayout, IslandPlot } from "../spatial/islands";
+import { type BufferGeometry, IcosahedronGeometry } from "three";
+import {
+  ISLES_PLOT,
+  type IslandLayout,
+  type IslandPlot,
+  plotCells,
+} from "../spatial/islands";
 import { ISLES_PALETTE } from "./islesPalette";
 import { box, part } from "./islesParts";
 import {
@@ -21,28 +26,97 @@ import {
  */
 export type IslesDressing = { lit: BufferGeometry[]; glow: BufferGeometry[] };
 
-/** Half a pad (3.2 m) plus the street around it. */
-const PAVE_HALF = 2;
+/** A street's width: on the edges of the plot cells, between their pads. */
+const STREET = 0.6;
 const PATH = 0.8;
+const STREET_COLOUR = "#cdbfa6";
 /** Half a deck's width plus clearance, for rocks at the waterline. */
 const DECK_CLEAR = 2;
 const BUSHES = ["#6f9a55", "#7fae5f", "#5e8a4a"];
-const FLOWERS = ["#f2a7c3", "#f6d860", "#fffaf0", "#e76f6f"];
+/** Small blooms beside a bush, soft so they read as flowers, not confetti. */
+const FLOWERS = ["#e9a9bf", "#f0d57e", "#f6f0e2"];
+/** The prototype's small light stones at the waterline. */
+const STONES = [0xd6cdbb, 0xc4b9a5, 0xe4ddcf];
 
 type Rect = { x0: number; x1: number; z0: number; z1: number };
 type Segment = { ax: number; az: number; bx: number; bz: number };
 
-/** The paved rectangle under `plots`, or null with none. */
+/** The rectangle the plots' cells cover, streets included, or null with none. */
 function paving(plots: readonly IslandPlot[]): Rect | null {
   if (!plots.length) return null;
-  const xs = plots.map((plot) => plot.x);
-  const zs = plots.map((plot) => plot.z);
+  const half = ISLES_PLOT / 2;
+  const cells = plots.flatMap(plotCells);
+  const xs = cells.map((cell) => cell.x);
+  const zs = cells.map((cell) => cell.z);
   return {
-    x0: Math.min(...xs) - PAVE_HALF,
-    x1: Math.max(...xs) + PAVE_HALF,
-    z0: Math.min(...zs) - PAVE_HALF,
-    z1: Math.max(...zs) + PAVE_HALF,
+    x0: Math.min(...xs) - half,
+    x1: Math.max(...xs) + half,
+    z0: Math.min(...zs) - half,
+    z1: Math.max(...zs) + half,
   };
+}
+
+/** `[from, to]` spans joined where they touch or overlap. */
+function joined(spans: [number, number][]) {
+  const out: [number, number][] = [];
+  for (const [from, to] of [...spans].sort((a, b) => a[0] - b[0])) {
+    const last = out.at(-1);
+    if (last && from <= last[1] + 1e-6) last[1] = Math.max(last[1], to);
+    else out.push([from, to]);
+  }
+  return out;
+}
+
+/**
+ * The streets: the edges of every plot's cells, joined into runs, so the
+ * town reads as blocks with grass round each pad, as the prototype's grid
+ * does. A plot that covers two cells has no street through it.
+ */
+function streets(plots: readonly IslandPlot[], grey: boolean) {
+  const half = ISLES_PLOT / 2;
+  const across = new Map<number, [number, number][]>();
+  const along = new Map<number, [number, number][]>();
+  const add = (
+    lines: Map<number, [number, number][]>,
+    at: number,
+    span: [number, number],
+  ) => {
+    const key = Math.round(at * 100) / 100;
+    lines.set(key, [...(lines.get(key) ?? []), span]);
+  };
+  for (const plot of plots) {
+    const cells = plotCells(plot);
+    const x0 = cells[0]!.x - half;
+    const x1 = cells.at(-1)!.x + half;
+    for (const z of [plot.z - half, plot.z + half]) add(across, z, [x0, x1]);
+    for (const x of [x0, x1]) add(along, x, [plot.z - half, plot.z + half]);
+  }
+  const out: BufferGeometry[] = [];
+  for (const [z, spans] of across)
+    for (const [from, to] of joined(spans))
+      out.push(
+        part(
+          box(to - from + STREET, 0.05, STREET),
+          STREET_COLOUR,
+          (from + to) / 2,
+          ISLES_GROUND + 0.025,
+          z,
+          grey,
+        ),
+      );
+  for (const [x, spans] of along)
+    for (const [from, to] of joined(spans))
+      out.push(
+        part(
+          box(STREET, 0.05, to - from),
+          STREET_COLOUR,
+          x,
+          ISLES_GROUND + 0.025,
+          (from + to) / 2,
+          grey,
+        ),
+      );
+  return out;
 }
 
 const clamp = (v: number, lo: number, hi: number) =>
@@ -94,17 +168,7 @@ export function islesDressing(
   const dressing: IslesDressing = { lit: [], glow: [] };
   const rect = paving(plots);
   const paths: Segment[] = [];
-  if (rect)
-    dressing.lit.push(
-      part(
-        box(rect.x1 - rect.x0, 0.05, rect.z1 - rect.z0),
-        "#cdbfa6",
-        (rect.x0 + rect.x1) / 2,
-        ISLES_GROUND + 0.025,
-        (rect.z0 + rect.z1) / 2,
-        grey,
-      ),
-    );
+  dressing.lit.push(...streets(plots, grey));
   // A path from the paving (or the middle) to the gate and each landing.
   for (const angle of [beach.gate, ...beach.landings]) {
     const end = grassEdge(island, angle, -0.6);
@@ -116,7 +180,7 @@ export function islesDressing(
     dressing.lit.push(
       part(
         box(PATH, 0.05, length),
-        "#cdbfa6",
+        STREET_COLOUR,
         (ax + end.x) / 2,
         ISLES_GROUND + 0.025,
         (az + end.z) / 2,
@@ -174,20 +238,18 @@ export function islesDressing(
         grey,
       ),
     );
-    for (let f = 0; f < 3; f++) {
+    // Every other bush has a pair of small blooms at its foot.
+    for (let f = 0; f < (tries % 2 ? 0 : 2); f++) {
       const turn = islesHash(island.key, 1000 + tries * 3 + f) * Math.PI * 2;
-      const fx = x + Math.cos(turn) * (size + 0.18);
-      const fz = z + Math.sin(turn) * (size + 0.18);
+      const fx = x + Math.cos(turn) * (size + 0.08);
+      const fz = z + Math.sin(turn) * (size + 0.08);
       if (!clear(fx, fz, 0.2)) continue;
-      // A flower is a flat dot of colour on the grass: two triangles.
-      const flower = new PlaneGeometry(0.12, 0.12);
-      flower.rotateX(-Math.PI / 2);
       dressing.lit.push(
         part(
-          flower,
-          FLOWERS[(tries + f) % FLOWERS.length]!,
+          new IcosahedronGeometry(0.055, 0),
+          FLOWERS[tries % FLOWERS.length]!,
           fx,
-          ISLES_GROUND + 0.04,
+          ISLES_GROUND + 0.07,
           fz,
           grey,
         ),
@@ -202,13 +264,15 @@ export function islesDressing(
     const r = island.radius + 0.15 + shoreWobble(island.key)(angle);
     if (decks.some((deck) => apart(angle, deck) * r < DECK_CLEAR)) continue;
     n++;
-    const size = 0.22 + 0.3 * islesHash(island.key, 2400 + tries);
+    const size = 0.12 + 0.16 * islesHash(island.key, 2400 + tries);
+    const stone = new IcosahedronGeometry(size, 0);
+    stone.scale(1, 0.6, 1);
     dressing.lit.push(
       part(
-        new IcosahedronGeometry(size, 0),
-        tries % 3 ? ISLES_PALETTE.rock : ISLES_PALETTE.rockDeep,
+        stone,
+        STONES[tries % STONES.length]!,
         Math.cos(angle) * r,
-        ISLES_BEACH - 0.15 + size * 0.3,
+        ISLES_BEACH - 0.08 + size * 0.3,
         Math.sin(angle) * r,
         grey,
         angle * 3,

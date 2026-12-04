@@ -44,12 +44,20 @@ export type IslandInput = {
 export const ISLES_CIVIC_PLACES = [
   "town-centre",
   "library",
-  "apartments",
+  "post-office",
   "warehouse",
   "observatory",
   "university",
-  "post-office",
+  "apartments",
 ] as const;
+
+/**
+ * Civic places that cover more than one plot along x: the Apartments' long
+ * block, the longest building in town as in the prototype, covers two
+ * (spiral cells 6 and 7, side by side at the back).
+ */
+const CIVIC_SPAN: Partial<Record<(typeof ISLES_CIVIC_PLACES)[number], number>> =
+  { apartments: 2 };
 
 /** Each civic place's name, as every view shows it. */
 export const ISLES_CIVIC_LABELS: Record<
@@ -76,7 +84,18 @@ export type IslandPlot = {
   /** Centre, relative to the island's centre. */
   x: number;
   z: number;
+  /** Plots it covers along x, side by side (the Apartments: 2); else 1. */
+  span?: number;
 };
+
+/** The centres of the plot cells a plot covers, relative to the island. */
+export function plotCells(plot: IslandPlot): { x: number; z: number }[] {
+  const span = plot.span ?? 1;
+  return Array.from({ length: span }, (_, k) => ({
+    x: plot.x + (k - (span - 1) / 2) * ISLES_PLOT,
+    z: plot.z,
+  }));
+}
 
 export type IslandLayout = {
   key: string;
@@ -99,7 +118,8 @@ export type ArchipelagoLayout = {
 };
 
 /** A plot's side: a house's footprint plus its street. */
-const ISLES_PLOT = 4;
+/** A plot cell's side, in metres. */
+export const ISLES_PLOT = 4;
 /** Sand between the outermost plots' corners and the shore. */
 const SHORE = 2.5;
 /** An island with no rooms still holds its gate and reception. */
@@ -133,10 +153,10 @@ export function spiralCell(n: number): [number, number] {
   return [ring, ring - (steps - 3 * side)];
 }
 
-/** An island's radius for a number of plots on its spiral. */
-function islandRadius(plots: number) {
+/** An island's radius for a number of plot cells on its spiral. */
+function islandRadius(cells: number) {
   let far = 0;
-  for (let n = 0; n < plots; n++) {
+  for (let n = 0; n < cells; n++) {
     const [cx, cz] = spiralCell(n);
     // The plot's outer corner.
     far = Math.max(
@@ -164,23 +184,28 @@ function roomPlot(room: IslandRoomInput, n: number): IslandPlot {
   };
 }
 
+/** An island's plots and how many spiral cells they cover. */
 function plotsOf(rooms: readonly IslandRoomInput[], civic: boolean) {
-  const plots: IslandPlot[] = civic
-    ? ISLES_CIVIC_PLACES.map((key, n) => {
-        const [cx, cz] = spiralCell(n);
-        return {
-          key,
-          kind: "civic" as const,
-          floors: 1,
-          folded: 0,
-          x: cx * ISLES_PLOT,
-          z: cz * ISLES_PLOT,
-        };
-      })
-    : [];
-  const first = plots.length;
-  rooms.forEach((room, n) => plots.push(roomPlot(room, first + n)));
-  return plots;
+  const plots: IslandPlot[] = [];
+  let cells = 0;
+  if (civic)
+    for (const key of ISLES_CIVIC_PLACES) {
+      const span = CIVIC_SPAN[key] ?? 1;
+      const first = spiralCell(cells);
+      const last = spiralCell(cells + span - 1);
+      plots.push({
+        key,
+        kind: "civic",
+        floors: 1,
+        folded: 0,
+        x: ((first[0] + last[0]) / 2) * ISLES_PLOT,
+        z: first[1] * ISLES_PLOT,
+        ...(span > 1 ? { span } : {}),
+      });
+      cells += span;
+    }
+  rooms.forEach((room, n) => plots.push(roomPlot(room, cells + n)));
+  return { plots, cells: cells + rooms.length };
 }
 
 const overlaps = (
@@ -199,7 +224,7 @@ export function layoutIslands(
   groups: readonly IslandInput[],
 ): ArchipelagoLayout {
   const homeGroup = groups.find((group) => group.local) ?? null;
-  const homePlots = plotsOf(homeGroup?.rooms ?? [], true);
+  const homeGround = plotsOf(homeGroup?.rooms ?? [], true);
   const home: IslandLayout = {
     key: homeGroup?.key ?? "home",
     label: homeGroup?.label ?? "Home",
@@ -208,8 +233,8 @@ export function layoutIslands(
     slot: 0,
     x: 0,
     z: 0,
-    radius: islandRadius(homePlots.length),
-    plots: homePlots,
+    radius: islandRadius(homeGround.cells),
+    plots: homeGround.plots,
   };
   const islands: IslandLayout[] = [home];
   const others = groups.filter((group) => group !== homeGroup);
@@ -225,8 +250,8 @@ export function layoutIslands(
     let outer = base + ISLES_SLOT_RADIUS;
     for (let j = 0; j < count && index < others.length; j++, index++) {
       const group = others[index]!;
-      const plots = plotsOf(group.rooms, false);
-      const radius = islandRadius(plots.length);
+      const { plots, cells } = plotsOf(group.rooms, false);
+      const radius = islandRadius(cells);
       const angle = slotAngle(k, j);
       const ray = { x: Math.cos(angle), z: Math.sin(angle) };
       let distance = base + Math.max(0, radius - ISLES_SLOT_RADIUS);

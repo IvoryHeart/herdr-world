@@ -31,7 +31,8 @@ export const ISLES_APARTMENTS_WIDE = 4;
 const FLAT_MIN = 0.32;
 const FLATS_MAX = 6;
 const LOBBY = 0.55;
-const FLOOR = 0.7;
+/** Room left above a block's plate, under the roof. */
+const HEADROOM = 0.15;
 const PLATE = 0.1;
 /** The second level: a floor per day under the directory's plate. */
 const UPPER_FLOOR = 0.5;
@@ -48,9 +49,17 @@ function islesApartmentsFlats(width: number) {
 
 type Building = { w: number; h: number; d: number };
 
+/**
+ * A block's floor height: its two floors share the building's height above
+ * the lobby, under the plate (0.7 m in a 2.2 m building).
+ */
+const floorOf = (building: Building) =>
+  (building.h - LOBBY - PLATE - HEADROOM) / 2;
+
 /** Where each spot stands, in the building's own metres (front at +z). */
 function layout(building: Building, blocks: number, rise: number) {
   const { w, h } = building;
+  const storey = floorOf(building);
   const n = Math.max(1, blocks);
   const bw = w / n;
   const flats = islesApartmentsFlats(bw);
@@ -65,9 +74,9 @@ function layout(building: Building, blocks: number, rise: number) {
     level === 1
       ? box(
           -w / 2 + bw * (block + 0.5),
-          LOBBY + FLOOR * (floor + 0.5),
+          LOBBY + storey * (floor + 0.5),
           bw,
-          FLOOR,
+          storey,
         )
       : box(0, h + UPPER_FLOOR * (floor + 0.5), w, UPPER_FLOOR);
   const spot = (at: ApartmentsSpot) => {
@@ -77,13 +86,13 @@ function layout(building: Building, blocks: number, rise: number) {
       case "board":
         return box(w / 4, LOBBY / 2, w / 3, LOBBY);
       case "blocks":
-        return box(0, LOBBY + FLOOR, w, FLOOR * 2);
+        return box(0, LOBBY + storey, w, storey * 2);
       case "directory":
         return box(0, h + rise - DIRECTORY / 2 - 0.04, w, DIRECTORY);
       case "plate":
         return box(
           -w / 2 + bw * (at.block + 0.5),
-          LOBBY + FLOOR * 2 + PLATE / 2,
+          LOBBY + storey * 2 + PLATE / 2,
           bw,
           PLATE,
         );
@@ -250,7 +259,7 @@ export function islesApartmentsPlace(
         y: LOBBY,
         z: 0,
         w: 0.04,
-        h: FLOOR * 2,
+        h: floorOf(building) * 2,
         d: d - 0.14,
         color: WALLS,
       });
