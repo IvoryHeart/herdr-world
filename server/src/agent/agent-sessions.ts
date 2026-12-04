@@ -437,7 +437,11 @@ export async function readAgentSessionSummary(
       );
     }
   }
-  const trajectory = includeTrajectory ? projected.trajectory : null;
+  const trajectory = !includeTrajectory
+    ? null
+    : cache
+      ? (await cache.whole(resolved)).trajectory
+      : projected.trajectory;
   return {
     ...resolved,
     file: projected.file,
@@ -548,7 +552,7 @@ export async function downloadAgentSessionAtif(
     });
   }
   const { trajectory } = cache
-    ? await cache.get(resolved)
+    ? await cache.whole(resolved)
     : await readSessionProjection(resolved.agent, resolved.file, files);
   if (typeof expectedSession === "string") {
     const current = await resolveAgentSession(

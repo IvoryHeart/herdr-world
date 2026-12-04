@@ -4,7 +4,8 @@
  * connection and runtime generation, one call per connection.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { clock, type Clock } from "../clock";
 import { bridge, type ConnectionClient } from "../api";
 import type { AgentQuest, Quest } from "../../../server/src/agent/quest";
 import type { AgentUsageStop } from "../../../shared/usageStop";
@@ -114,6 +115,7 @@ type ShownQuest = {
 export class AgentQuestReads {
   private started = 0;
   private shown: ReadonlyMap<string, ShownQuest> = new Map();
+  private unanswered: ReadonlySet<string> = new Set();
 
   constructor(
     private readonly clientFor: (
@@ -147,12 +149,40 @@ export class AgentQuestReads {
     );
   }
 
+  /** The agents the last applied read could not get an answer for. */
+  missed(): ReadonlySet<string> {
+    return this.unanswered;
+  }
+
+  /** Whether the agent shows something it made, worth rechecking. */
+  made(id: string) {
+    return Boolean(this.shown.get(id)?.artefacts.length);
+  }
+
+  /**
+   * Forget the agents that are no longer among the given IDs, without a
+   * read. Resolves to whether anything shown went.
+   */
+  retain(ids: ReadonlySet<string>) {
+    const kept = [...this.shown].filter(([id]) => ids.has(id));
+    if (kept.length === this.shown.size) return false;
+    this.shown = new Map(kept);
+    return true;
+  }
+
   /**
    * Read the first QUEST_PANE_LIMIT agents among the leaves. Resolves to
    * whether the shown quests changed and whether one of the agents is
    * working, or null when a later read started meanwhile.
    */
-  async read(leaves: readonly WorldLeafObject[]): Promise<{
+  async read(
+    leaves: readonly WorldLeafObject[],
+    /**
+     * The leaf IDs to ask about; the other leaves keep what they show.
+     * Without it every agent is asked.
+     */
+    only?: ReadonlySet<string>,
+  ): Promise<{
     changed: boolean;
     working: boolean;
     /** Some agent made artefacts, whose presence is worth rechecking. */
@@ -167,25 +197,33 @@ export class AgentQuestReads {
       { client: ConnectionClient; group: WorldLeafObject[] }
     >();
     const refused = new Set<string>();
+    const prior = this.shown;
+    const next = new Map<string, ShownQuest>();
+    const missed = new Set<string>();
     let asked = 0;
     for (const leaf of leaves) {
       // Herdr and herdr-core connections both answer the desk read.
       if (leaf.kind !== "agent") continue;
       if (asked++ >= QUEST_PANE_LIMIT) break;
       if (leaf.status === "working") working = true;
+      if (only && !only.has(leaf.id)) {
+        const last = prior.get(leaf.id);
+        if (last) next.set(leaf.id, last);
+        continue;
+      }
       const key = `${leaf.connectionId}\0${leaf.generation}`;
       const entry = groups.get(key);
       if (entry) {
         entry.group.push(leaf);
         continue;
       }
-      if (refused.has(key)) continue;
-      const client = this.clientFor(leaf);
+      const client = refused.has(key) ? null : this.clientFor(leaf);
       if (client) groups.set(key, { client, group: [leaf] });
-      else refused.add(key);
+      else {
+        refused.add(key);
+        missed.add(leaf.id);
+      }
     }
-    const prior = this.shown;
-    const next = new Map<string, ShownQuest>();
     // Without an answer, the last quest stays only for the same session:
     // the World's fingerprint must not have changed, and the service's
     // (when it gives one) must match the one the quest was read from.
@@ -205,9 +243,15 @@ export class AgentQuestReads {
             { pane_ids: group.map((leaf) => leaf.pane.pane_id) },
             8_000,
           )) as { quests?: AgentQuest[] } | null;
-          if (!client.isCurrent()) return;
+          if (!client.isCurrent()) {
+            group.forEach((leaf) => missed.add(leaf.id));
+            return;
+          }
           if (!Array.isArray(reply?.quests)) {
-            group.forEach((leaf) => keep(leaf));
+            group.forEach((leaf) => {
+              keep(leaf);
+              missed.add(leaf.id);
+            });
             return;
           }
           const byPane = new Map(
@@ -236,7 +280,10 @@ export class AgentQuestReads {
               });
           }
         } catch {
-          group.forEach((leaf) => keep(leaf));
+          group.forEach((leaf) => {
+            keep(leaf);
+            missed.add(leaf.id);
+          });
         }
       }),
     );
@@ -252,6 +299,7 @@ export class AgentQuestReads {
       );
     const changed = shownOf(prior) !== shownOf(next);
     this.shown = next;
+    this.unanswered = missed;
     return {
       changed,
       working,
@@ -262,10 +310,224 @@ export class AgentQuestReads {
   }
 }
 
+/** The page's visibility, which a desk reader follows. */
+type DeskPage = {
+  hidden(): boolean;
+  /** Calls back when the page is shown again; returns the unsubscribe. */
+  onShown(callback: () => void): () => void;
+};
+
+const documentPage: DeskPage = {
+  hidden: () => globalThis.document?.visibilityState === "hidden",
+  onShown(callback) {
+    const document = globalThis.document;
+    if (!document) return () => {};
+    const shown = () => {
+      if (document.visibilityState === "visible") callback();
+    };
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  },
+};
+
+/** What identifies an agent's desk read: a change here asks again. */
+const deskKey = (leaf: WorldLeafObject) =>
+  [
+    leaf.connectionId,
+    leaf.generation,
+    leaf.pane.pane_id ?? leaf.terminalId,
+    leaf.agentSessionFingerprint ?? "",
+    leaf.status,
+  ].join("\0");
+
 /**
- * Quests by leaf ID for the given agents. They are read again when the
- * leaves change (at most once per QUEST_MIN_GAP_MS), and every
- * QUEST_REFRESH_MS while one is working (checklists change mid-turn). A
+ * The page's one desk reader (#1668). Every view that shows quests, usage
+ * stops or artefacts subscribes with its leaves; the reader reads their
+ * union and shares one answer. A sweep asks only about the agents whose
+ * pane, session or status changed since they were last read, once per
+ * change, at most once per QUEST_MIN_GAP_MS; a working agent is asked again
+ * every QUEST_REFRESH_MS and one that made something every
+ * ARTEFACT_REFRESH_MS. A hidden page reads nothing until it is shown again.
+ * Exported for its tests; views use useAgentDeskReads.
+ * @internal
+ */
+export class AgentDeskReader {
+  private readonly views = new Map<symbol, readonly WorldLeafObject[]>();
+  private readonly listeners = new Set<() => void>();
+  /**
+   * The key each agent was last read with, when, and whether the read went
+   * unanswered (offline host, stale client), by leaf ID.
+   */
+  private readonly seen = new Map<
+    string,
+    { key: string; at: number; missed: boolean }
+  >();
+  /**
+   * The key each agent was last shown with, and the agents whose key changed
+   * since their last read began. A turn that ends within the gap returns to
+   * the key it was read with, yet its quest, artefacts or stop may have
+   * changed, so the transition itself is asked about.
+   */
+  private readonly observed = new Map<string, string>();
+  private readonly changed = new Set<string>();
+  private shown: AgentDeskReads = EMPTY_READS;
+  private timer: number | undefined;
+  private reading: Promise<void> | null = null;
+  private lastRead = Number.NEGATIVE_INFINITY;
+  private stopShown: (() => void) | null = null;
+
+  constructor(
+    private readonly reads = new AgentQuestReads(),
+    private readonly time: Pick<
+      Clock,
+      "now" | "setTimeout" | "clearTimeout"
+    > = clock,
+    private readonly page: DeskPage = documentPage,
+  ) {}
+
+  /** The shared answer; the same object until something shown changes. */
+  current = () => this.shown;
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  /** A view shows these leaves (replacing what it showed before). */
+  show(view: symbol, leaves: readonly WorldLeafObject[]) {
+    if (!this.views.size)
+      this.stopShown = this.page.onShown(() => this.wake(true));
+    this.views.set(view, leaves);
+    this.wake(false);
+  }
+
+  /** A view no longer shows anything. */
+  leave(view: symbol) {
+    if (!this.views.delete(view) || this.views.size) return;
+    this.stopShown?.();
+    this.stopShown = null;
+    if (this.timer !== undefined) this.time.clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  /** The agents the views show, without repeats, first ones first. */
+  private agents() {
+    const agents = new Map<string, WorldLeafObject>();
+    for (const leaves of this.views.values())
+      for (const leaf of leaves) {
+        if (leaf.kind !== "agent" || agents.has(leaf.id)) continue;
+        agents.set(leaf.id, leaf);
+        if (agents.size >= QUEST_PANE_LIMIT) return [...agents.values()];
+      }
+    return [...agents.values()];
+  }
+
+  /** The agents to ask now, and when the next one comes due. */
+  private due(agents: readonly WorldLeafObject[], now: number) {
+    const ask = new Set<string>();
+    let next = Number.POSITIVE_INFINITY;
+    for (const leaf of agents) {
+      const last = this.seen.get(leaf.id);
+      if (!last || last.key !== deskKey(leaf) || this.changed.has(leaf.id)) {
+        ask.add(leaf.id);
+        continue;
+      }
+      // An unanswered agent is asked again at the working pace.
+      const every =
+        last.missed || leaf.status === "working"
+          ? QUEST_REFRESH_MS
+          : this.reads.made(leaf.id)
+            ? ARTEFACT_REFRESH_MS
+            : null;
+      if (every === null) continue;
+      if (last.at + every <= now) ask.add(leaf.id);
+      else next = Math.min(next, last.at + every);
+    }
+    return { ask, next };
+  }
+
+  private publish() {
+    this.shown = {
+      quests: this.reads.quests(),
+      stops: this.reads.stops(),
+      artefacts: this.reads.artefacts(),
+    };
+    for (const listener of this.listeners) listener();
+  }
+
+  /**
+   * Plan the next sweep. Agents that went drop at once; a changed agent is
+   * asked as soon as the gap allows; otherwise the reader sleeps until the
+   * next refresh comes due.
+   */
+  private wake(shownAgain: boolean) {
+    if (!this.views.size) return;
+    const agents = this.agents();
+    const ids = new Set(agents.map((leaf) => leaf.id));
+    for (const id of this.seen.keys()) if (!ids.has(id)) this.seen.delete(id);
+    for (const id of this.observed.keys())
+      if (!ids.has(id)) {
+        this.observed.delete(id);
+        this.changed.delete(id);
+      }
+    for (const leaf of agents) {
+      const key = deskKey(leaf);
+      const before = this.observed.get(leaf.id);
+      if (before !== undefined && before !== key) this.changed.add(leaf.id);
+      this.observed.set(leaf.id, key);
+    }
+    if (this.reads.retain(ids)) this.publish();
+    if (this.reading) return;
+    if (this.timer !== undefined) this.time.clearTimeout(this.timer);
+    this.timer = undefined;
+    if (this.page.hidden()) return;
+    const now = this.time.now();
+    const { ask, next } = this.due(agents, now);
+    const gap = shownAgain ? now : this.lastRead + QUEST_MIN_GAP_MS;
+    const at = Math.max(ask.size ? now : next, gap);
+    if (!Number.isFinite(at)) return;
+    if (at <= now) this.reading = this.sweep();
+    else this.timer = this.time.setTimeout(() => this.wake(false), at - now);
+  }
+
+  /** @internal Resolves when the sweep under way (if any) has finished. */
+  async settled() {
+    while (this.reading) await this.reading;
+  }
+
+  private async sweep() {
+    const agents = this.agents();
+    const started = this.time.now();
+    const { ask } = this.due(agents, started);
+    this.lastRead = started;
+    const keys = new Map(agents.map((leaf) => [leaf.id, deskKey(leaf)]));
+    // This read covers the transitions seen so far; later ones ask again.
+    const covered = [...ask].filter((id) => this.changed.delete(id));
+    const result = await this.reads.read(agents, ask);
+    this.reading = null;
+    if (!result) for (const id of covered) this.changed.add(id);
+    if (result) {
+      const missed = this.reads.missed();
+      for (const id of ask) {
+        const key = keys.get(id);
+        if (key !== undefined)
+          this.seen.set(id, { key, at: started, missed: missed.has(id) });
+      }
+      if (result.changed) this.publish();
+    }
+    this.wake(false);
+  }
+}
+
+let pageReader: AgentDeskReader | null = null;
+
+/**
+ * Quests by leaf ID for the given agents. An agent is read again when its
+ * pane, session or status changes (at most once per QUEST_MIN_GAP_MS for the
+ * page), and every QUEST_REFRESH_MS while it works (checklists change
+ * mid-turn). A
  * read asks for the first QUEST_PANE_LIMIT agents only: a dense World has
  * millions of panes, and render does no work per leaf. A session found only
  * by guessing from the pane's folder may be another agent's, so it shows no
@@ -279,78 +541,25 @@ export function useAgentQuests(
 }
 
 /**
- * Quests and usage-limit stops by leaf ID, from the same reads as
- * useAgentQuests: an agent that stops on its limit changes status, which
- * reads again.
+ * Quests, usage-limit stops and artefacts by leaf ID, from the page's one
+ * desk reader (AgentDeskReader), shared by every view that calls it: an
+ * agent that stops on its limit changes status, which reads it again.
  */
 export function useAgentDeskReads(
   leaves: readonly WorldLeafObject[],
   active = true,
 ): AgentDeskReads {
-  const [shown, setReads] = useState(EMPTY_READS);
-  const reads = useRef<AgentQuestReads | null>(null);
-  reads.current ??= new AgentQuestReads();
-  const latest = useRef(leaves);
-  latest.current = leaves;
-  const lastRead = useRef(0);
-  // A read that started for earlier leaves still answers for those leaves,
-  // so a change of leaves does not discard it (only unmounting, or a later
-  // read, does); otherwise every change during a read would wait out
-  // QUEST_MIN_GAP_MS.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  pageReader ??= new AgentDeskReader();
+  const reader = pageReader;
+  const shown = useSyncExternalStore(reader.subscribe, reader.current);
+  const [view] = useState(() => Symbol("desk reads"));
   useEffect(() => {
     if (!active) return;
-    const quests = reads.current!;
-    let cancelled = false;
-    let timer: number | undefined;
-    // One read at a time; a read already running answers a later request.
-    let reading = false;
-    const read = async () => {
-      if (reading) return;
-      reading = true;
-      lastRead.current = Date.now();
-      let working = false;
-      let artefacts = false;
-      if (document.visibilityState !== "hidden") {
-        const result = await quests.read(latest.current);
-        working = result?.working ?? false;
-        artefacts = result?.artefacts ?? false;
-        if (result?.changed && mounted.current)
-          setReads({
-            quests: quests.quests(),
-            stops: quests.stops(),
-            artefacts: quests.artefacts(),
-          });
-      }
-      reading = false;
-      if (!cancelled && (working || artefacts))
-        timer = window.setTimeout(
-          read,
-          working ? QUEST_REFRESH_MS : ARTEFACT_REFRESH_MS,
-        );
-    };
-    // A hidden page skips reads; catch up when it is shown again.
-    const shownAgain = () => {
-      if (document.visibilityState !== "visible") return;
-      if (timer !== undefined) window.clearTimeout(timer);
-      timer = undefined;
-      void read();
-    };
-    document.addEventListener("visibilitychange", shownAgain);
-    const wait = lastRead.current + QUEST_MIN_GAP_MS - Date.now();
-    if (wait > 0) timer = window.setTimeout(read, wait);
-    else void read();
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", shownAgain);
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
-  }, [leaves, active]);
+    reader.show(view, leaves);
+  }, [reader, view, leaves, active]);
+  useEffect(() => {
+    if (!active) return;
+    return () => reader.leave(view);
+  }, [reader, view, active]);
   return active ? shown : EMPTY_READS;
 }
