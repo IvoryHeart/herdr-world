@@ -477,6 +477,52 @@
       "rules": {
         "no-restricted-imports": "off"
       }
+    },
+    {
+      "files": [
+        "web/src/world/town/scene/**/*.test.{ts,tsx,js,jsx,mts,cts}",
+        "web/src/world/town/scene/**/*.spec.{ts,tsx,js,jsx,mts,cts}",
+        "web/src/world/town/scene/**/*.browser.{ts,tsx}",
+        "web/src/world/town/scene/**/testing/**",
+        "web/src/world/town/scene/**/__tests__/**",
+        "web/src/world/town/scene/**/fixtures/**",
+        "web/src/world/town/scene/**/*{Fixture,Fixtures,fixture,fixtures}.{ts,tsx}",
+        "web/src/world/town/scene/**/*.fixture.{ts,tsx}",
+        "web/src/world/town/scene/**/*.cases.{ts,tsx}",
+        "web/src/world/town/scene/**/*.browserMock.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "../../worldSources",
+                "message": "The sources store is a browser adapter; use workLinks."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "react",
+                  "react/*",
+                  "react-dom",
+                  "react-dom/*",
+                  "lucide-react",
+                  "pixi.js",
+                  "pixi.js/*",
+                  "node:*",
+                  "**/townBrowserClock",
+                  "**/townRenderer",
+                  "**/pixiSystemTicker",
+                  "**/worldFrameScheduler"
+                ],
+                "message": "The scene model is headless: no framework, renderer, platform or clock adapter."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
