@@ -16,14 +16,16 @@ export const ISLES_LABEL_CAP = 120;
 
 /**
  * The camera distance past which a kind's label no longer reads; island
- * names and agents' pins read from anywhere.
+ * names and agents' pins read from anywhere. Places read at any island's
+ * framing but not from the overview, where, as in the prototype, each
+ * island's name speaks for it.
  */
 const READS_TO: Record<IslesTargetKind, number> = {
   island: Number.POSITIVE_INFINITY,
   agent: Number.POSITIVE_INFINITY,
   gate: 160,
   reception: 160,
-  place: 220,
+  place: 150,
   house: 120,
   pier: 160,
   truck: 60,
@@ -40,20 +42,15 @@ function islesLabelSize(kind: IslesTargetKind, text: string) {
 export type IslesLabelFit = { dx: number; dy: number; signed: boolean };
 
 /**
- * Where a place's label may move to clear another, in CSS pixels: up or
- * down, then beside its building (`dx` in half label widths).
+ * Where a place's label may move to clear another, in CSS pixels: one
+ * label up or down, or beside its building (`dx` in half label widths).
+ * Never further: a label that would stand away from its building hides.
  */
 const PLACE_NUDGES: readonly [number, number][] = [
   [0, -26],
   [0, 26],
-  [0, -52],
-  [0, 52],
   [-1, 0],
   [1, 0],
-  [-1, -26],
-  [1, -26],
-  [-1, 26],
-  [1, 26],
 ];
 
 /**
@@ -132,7 +129,7 @@ export function islesVisibleLabels(
         box.x0 > view.width ||
         box.y0 > view.height
       )
-        break;
+        continue;
       if (
         target.key !== focused &&
         taken.some(

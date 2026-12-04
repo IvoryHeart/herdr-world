@@ -249,7 +249,7 @@ describe("delivery", () => {
 });
 
 describe("labels", () => {
-  test("every civic place and the Shipyard is named at the home and overview framings, the Warehouse's sign and all", () => {
+  test("every civic place and the Shipyard is named at home, the Warehouse's sign and all; from the overview the islands' names stand for them", () => {
     // The preview's shape: Studio (this machine) with three rooms beside
     // the civic places, and three more machines; GitHub closed.
     const machines = [
@@ -323,11 +323,45 @@ describe("labels", () => {
         height,
         distance: pose.distance,
       });
-      expect([kind, places.filter((key) => !shown.has(key))]).toEqual([
-        kind,
-        [],
-      ]);
+      if (kind === "home")
+        expect(places.filter((key) => !shown.has(key))).toEqual([]);
+      else {
+        expect(places.filter((key) => shown.has(key))).toEqual([]);
+        expect(
+          layout.islands
+            .map((island) => `island:${island.key}`)
+            .filter((key) => !shown.has(key)),
+        ).toEqual([]);
+      }
     }
+  });
+
+  test("a place's label moves at most one label to clear another or the screen's edge, and otherwise hides", () => {
+    // Its anchor just above the top: the label stands over the edge, so it
+    // moves down one label into view.
+    expect([...visible([at("place:edge", "place", 400, -4, 2)])]).toEqual([
+      "place:edge",
+    ]);
+    // Two names over a third, stacked a label apart above and below it: the
+    // third moves beside its building.
+    const crowded = [
+      at("place:a", "place", 400, 274, 2),
+      at("place:b", "place", 400, 326, 2),
+      at("place:c", "place", 400, 300, 2),
+    ];
+    expect([...visible(crowded)].sort()).toEqual([
+      "place:a",
+      "place:b",
+      "place:c",
+    ]);
+    // Walled in on every side one label away, it hides rather than stray.
+    const walled = [
+      ...crowded.slice(0, 2),
+      at("place:w", "place", 340, 300, 2),
+      at("place:e", "place", 460, 300, 2),
+      at("place:c", "place", 400, 300, 2),
+    ];
+    expect(visible(walled).has("place:c")).toBe(false);
   });
 
   test("a pin outranks a name it would overlap, and off-screen or behind labels never show", () => {

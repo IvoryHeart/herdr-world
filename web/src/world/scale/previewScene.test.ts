@@ -226,8 +226,9 @@ test("Needs you lists the preview's asks as questions and its blocked and out-of
   expect(
     set.entries.some((entry) => entry.pane?.connectionId === "scene-pi-lab"),
   ).toBe(false);
-  // An answer reaches its agent, which goes back to work; a dismissal only
-  // closes the question. Either way it leaves Needs you.
+  // An answer reaches its agent, which goes back to work and leaves Needs
+  // you. A dismissal only closes the question: its agent is still blocked,
+  // so it stays in Needs you as blocked.
   await client.call("world.ask.answer", {
     id: asks.get("auth")!.id,
     answer: "Only near expiry",
