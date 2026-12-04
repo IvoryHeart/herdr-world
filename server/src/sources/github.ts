@@ -31,7 +31,13 @@ export type RunProcess = (
 ) => Promise<ProcessResult>;
 
 export type SourceRefresh =
-  | { ok: true; items: WorkItem[]; pullRequestsComplete?: boolean }
+  | {
+      ok: true;
+      items: WorkItem[];
+      pullRequestsComplete?: boolean;
+      /** Present only when the issue searches read less than GitHub matched. */
+      issueCoverage?: { shown: number; total: number | null };
+    }
   | { ok: false; state: "not_connected" | "error"; detail: string };
 
 const TIMEOUT_MS = 20_000;
@@ -56,6 +62,20 @@ const MERGED_PAGES = MERGED_LIMIT / MERGED_PAGE;
  */
 export const MAX_FOLLOWED_REPOS = 6;
 const REPO_PAGE = 50;
+/**
+ * Issues: those assigned to you, and the open issues in the repositories you
+ * list in Settings → Integrations. Each is one search read fifty at a time up
+ * to ISSUE_LIMIT; GitHub's issueCount says how many matched, so a list cut
+ * short says so instead of passing for the whole list.
+ */
+const ISSUE_PAGE = 50;
+/** @internal */
+export const ISSUE_LIMIT = 200;
+const ISSUE_PAGES = ISSUE_LIMIT / ISSUE_PAGE;
+/** @internal */
+export const MAX_WATCHED_REPOS = 20;
+/** GitHub's own limits: owner ≤ 39, repository ≤ 100 characters. */
+const REPO_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/u;
 export const DEFAULT_MERGED_DAYS = 7;
 export const MAX_MERGED_DAYS = 90;
 const MAX_TITLE = 300;
@@ -106,6 +126,30 @@ export function normalizeMergedDays(value: unknown) {
   return value as number;
 }
 
+/**
+ * The repositories whose open issues World lists, as `owner/name` in the order
+ * given. A wrong name, a repeat or more than MAX_WATCHED_REPOS is refused.
+ */
+export function normalizeWatchedRepos(value: unknown): string[] {
+  if (!Array.isArray(value))
+    throw new Error("Repositories must be a list of owner/name");
+  if (value.length > MAX_WATCHED_REPOS)
+    throw new Error(`List at most ${MAX_WATCHED_REPOS} repositories`);
+  const seen = new Set<string>();
+  return value.map((entry) => {
+    const name = typeof entry === "string" ? entry.trim() : "";
+    const repo = name.split("/")[1];
+    if (!REPO_NAME.test(name) || repo === "." || repo === "..")
+      throw new Error(
+        `"${[...String(entry)].slice(0, 80).join("")}" is not a repository: write it as owner/name`,
+      );
+    const key = name.toLowerCase();
+    if (seen.has(key)) throw new Error(`${name} is listed twice`);
+    seen.add(key);
+    return name;
+  });
+}
+
 const search = (alias: string, query: string, first: number, body: string) =>
   `${alias}: search(type: ISSUE, first: ${first}, query: ${JSON.stringify(query)}) { ${body} }`;
 const PR_NODES = `nodes { ... on PullRequest { ${PR_FIELDS} } }`;
@@ -125,13 +169,106 @@ const OPEN_SEARCHES = {
   assigned: "is:pr is:open assignee:@me archived:false",
 };
 
-/** One open PR search; assigned issues travel with the assigned PRs. */
+/** One open PR search; the first page of your assigned issues travels with the assigned PRs. */
 export function githubQuery(alias: keyof typeof OPEN_SEARCHES) {
-  const issue = `nodes { ... on Issue { number title url updatedAt repository { nameWithOwner } } }`;
   return `query {
   ${search(alias, OPEN_SEARCHES[alias], PAGE, OPEN_NODES)}
-  ${alias === "assigned" ? search("issues", "is:issue is:open assignee:@me archived:false", PAGE, issue) : ""}
+  ${alias === "assigned" ? search("issues", ASSIGNED_ISSUES, ISSUE_PAGE, ISSUE_NODES) : ""}
 }`;
+}
+
+const ASSIGNED_ISSUES = "is:issue is:open assignee:@me archived:false";
+const ISSUE_NODES = `issueCount pageInfo { hasNextPage endCursor } nodes { ... on Issue { number title url state updatedAt createdAt repository { nameWithOwner } } }`;
+
+/** The issue searches: assigned to you, and open in the listed repositories. @internal */
+export function issueSearches(repos: readonly string[]) {
+  return {
+    issues: ASSIGNED_ISSUES,
+    // An inaccessible or missing repository matches nothing; GitHub does not refuse the search.
+    // Your assigned issues are left to the assigned search, so the two never
+    // overlap and their counts add up to every issue matched.
+    ...(repos.length
+      ? {
+          watched: `is:issue is:open archived:false -assignee:@me ${repos.map((repo) => `repo:${repo}`).join(" ")}`,
+        }
+      : {}),
+  };
+}
+
+/** A page of an issue search, after `cursor` if given. @internal */
+export function issuePageQuery(alias: string, query: string, cursor?: string) {
+  const page = search(alias, query, ISSUE_PAGE, ISSUE_NODES);
+  return `query {
+  ${cursor === undefined ? page : page.replace("first: ", `after: ${JSON.stringify(cursor)}, first: `)}
+}`;
+}
+
+type IssueRead = {
+  nodes: Record<string, unknown>[];
+  /** GitHub's count, from the first page; null when that page failed. */
+  total: number | null;
+  /** Every match was read. */
+  complete: boolean;
+};
+
+/**
+ * One issue search, fifty at a time up to ISSUE_LIMIT, continuing from `first`
+ * when its first page was already read. A failed page ends the search with
+ * what it read so far, marked incomplete.
+ */
+async function readIssueSearch(
+  query: (text: string) => Promise<Record<string, unknown>>,
+  alias: string,
+  text: string,
+  first?: unknown,
+): Promise<IssueRead> {
+  const read: IssueRead = { nodes: [], total: null, complete: false };
+  let cursor: string | undefined;
+  for (let pages = 0; pages < ISSUE_PAGES; pages++) {
+    let page: Record<string, unknown>;
+    try {
+      page =
+        pages === 0 && first !== undefined
+          ? record(first)
+          : record((await query(issuePageQuery(alias, text, cursor)))[alias]);
+    } catch {
+      return read;
+    }
+    if (!Array.isArray(page.nodes)) return read;
+    if (pages === 0 && Number.isSafeInteger(page.issueCount))
+      read.total = page.issueCount as number;
+    read.nodes.push(...nodes(page));
+    const info = record(page.pageInfo);
+    if (info.hasNextPage === false) {
+      read.complete = true;
+      return read;
+    }
+    if (info.hasNextPage !== true || typeof info.endCursor !== "string")
+      return read;
+    cursor = info.endCursor;
+  }
+  return read;
+}
+
+/**
+ * Shown against matched. The searches never overlap, so what they matched
+ * is the sum of GitHub's counts; a short search without a count leaves the
+ * total unknown. Undefined when every search read everything it matched.
+ */
+function issueCoverage(
+  reads: readonly IssueRead[],
+  shown: number,
+): { shown: number; total: number | null } | undefined {
+  const short = (read: IssueRead) =>
+    !read.complete || (read.total !== null && read.total > read.nodes.length);
+  if (!reads.some(short)) return undefined;
+  let total = 0;
+  for (const read of reads) {
+    const matched = read.total ?? (short(read) ? null : read.nodes.length);
+    if (matched === null) return { shown, total: null };
+    total += matched;
+  }
+  return { shown, total: Math.max(total, shown) };
 }
 
 /** The repositories World follows, from your open work (newest first). @internal */
@@ -181,6 +318,8 @@ export async function refreshGitHub(
   clock: () => number = Date.now,
   /** Your open pull requests read in detail, kept between refreshes. */
   details: Map<string, CachedDetail> = new Map(),
+  /** Repositories whose open issues are listed (Settings → Integrations). */
+  watchedRepos: readonly string[] = [],
 ): Promise<SourceRefresh> {
   const deadline = clock() + DEADLINE_MS;
   let auth: ProcessResult;
@@ -235,7 +374,8 @@ export async function refreshGitHub(
     // Actions get their bounded detail budget before display-only history.
     const own = parseGitHubResponse({ data });
     await readDetails(own, details, query, now);
-    // Then everyone's open pull requests in the repositories you work in.
+    // Then everyone's open pull requests in the repositories you work in:
+    // yours and your assigned issues' (listed repositories bring only issues).
     const followed = followedRepos(own);
     const others: Record<string, unknown>[] = [];
     let othersComplete = !followed.capped;
@@ -280,10 +420,38 @@ export async function refreshGitHub(
       if (typeof page.endCursor !== "string" || !page.endCursor) break;
       cursor = page.endCursor;
     }
+    // Last, the rest of the issues: your assigned ones past the first page,
+    // and the open ones in the repositories you list. They come after the
+    // history because a slow page only shortens them, and says so.
+    const reads: IssueRead[] = [];
+    for (const [alias, text] of Object.entries(issueSearches(watchedRepos))) {
+      const read = await readIssueSearch(
+        query,
+        alias,
+        text,
+        alias === "issues" ? data.issues : undefined,
+      );
+      reads.push(read);
+      data[alias] = { nodes: read.nodes };
+    }
     const items = parseGitHubResponse({
       data: { ...data, merged: { nodes: merged } },
     });
     attachDetails(items, details, now);
+    // Your assigned issues in a listed repository belong to both sets.
+    const listed = new Set(watchedRepos.map((repo) => repo.toLowerCase()));
+    for (const item of items)
+      if (
+        item.kind === "issue" &&
+        item.repo &&
+        listed.has(item.repo.toLowerCase()) &&
+        !item.roles.includes("watcher")
+      )
+        item.roles.push("watcher");
+    const coverage = issueCoverage(
+      reads,
+      items.filter((item) => item.kind === "issue").length,
+    );
     const complete =
       othersComplete &&
       mergedRowsKnown &&
@@ -293,7 +461,12 @@ export async function refreshGitHub(
           Array.isArray(record(data[alias]).nodes) &&
           record(record(data[alias]).pageInfo).hasNextPage === false,
       );
-    return { ok: true, items, pullRequestsComplete: complete };
+    return {
+      ok: true,
+      items,
+      pullRequestsComplete: complete,
+      ...(coverage ? { issueCoverage: coverage } : {}),
+    };
   } catch (error) {
     if (historyStarted && error instanceof RefreshDeadline)
       return shortenedHistory(oldest);
@@ -404,10 +577,18 @@ export function parseGitHubResponse(value: unknown): WorkItem[] {
       } else items.set(item.key, { ...item, roles: role ? [role] : [] });
     }
   }
-  for (const node of nodes(data.issues)) {
-    const item = issueItem(node);
-    if (item && !items.has(item.key)) items.set(item.key, item);
-  }
+  // The same issue from both searches is one item with both roles.
+  for (const [alias, role] of [
+    ["issues", "assignee"],
+    ["watched", "watcher"],
+  ] as const)
+    for (const node of nodes(data[alias])) {
+      const item = issueItem(node);
+      if (!item) continue;
+      const known = items.get(item.key);
+      if (!known) items.set(item.key, { ...item, roles: [role] });
+      else if (!known.roles.includes(role)) known.roles.push(role);
+    }
   return [...items.values()].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -473,6 +654,8 @@ function issueItem(node: Record<string, unknown>): WorkItem | null {
   const number = node.number;
   const url = httpsUrl(node.url);
   if (!repo || !Number.isSafeInteger(number) || !url) return null;
+  // Only open issues are searched; one closed since is not to do.
+  if (node.state !== undefined && node.state !== "OPEN") return null;
   return {
     key: `github:issue:${repo}#${number}`,
     source: "github",
@@ -482,8 +665,9 @@ function issueItem(node: Record<string, unknown>): WorkItem | null {
     url,
     lane: "todo",
     status: "open",
-    roles: ["assignee"],
+    roles: [],
     updatedAt: time(node.updatedAt),
+    ...(time(node.createdAt) ? { createdAt: time(node.createdAt) } : {}),
     number: number as number,
     repo,
   };
