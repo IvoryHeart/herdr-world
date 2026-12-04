@@ -16,9 +16,10 @@ import { islesShipyardPlace } from "./islesShipyard";
 
 /*
  * The harbour opened in place in the World view (task 6.2): its first
- * level is a notice wall on the beach at the quay's root, every board,
- * the hut and "Another repository…" on it, square to the camera and never
- * overlapping; walking a pier places every station on that pier, square to
+ * level is a notice wall on the beach at the quay's root with the hut and
+ * "Another repository…", square to the camera; a phone's boards stand on
+ * the wall, a desktop's beside each pier's lighthouse under a camera that
+ * looks down over the piers, none overlapping as the camera sees them; walking a pier places every station on that pier, square to
  * a camera beside it, grows its pieces from the deck and hides the wall.
  */
 
@@ -101,25 +102,45 @@ function across(rect: IslesRect, origin: { x: number; z: number }) {
   return { x0: along - rect.w / 2, x1: along + rect.w / 2 };
 }
 
+/**
+ * A rectangle's span up the screen, from `origin` (the frame), as a camera
+ * pitched `pitch` down from the sea sees it: higher is up, farther out to
+ * sea is down.
+ */
+function upward(
+  rect: IslesRect,
+  origin: { x: number; y: number; z: number },
+  pitch: number,
+) {
+  const out =
+    (rect.x - origin.x) * Math.cos(harbour.angle) +
+    (rect.z - origin.z) * Math.sin(harbour.angle);
+  const v = (rect.y - origin.y) * Math.cos(pitch) - out * Math.sin(pitch);
+  const half = (rect.h / 2) * Math.cos(pitch);
+  return { y0: v - half, y1: v + half };
+}
 const overlaps = (
   a: IslesRect,
   b: IslesRect,
-  origin: { x: number; z: number },
+  origin: { x: number; y: number; z: number },
+  pitch: number,
 ) => {
   const ax = across(a, origin);
   const bx = across(b, origin);
+  const ay = upward(a, origin, pitch);
+  const by = upward(b, origin, pitch);
   return (
     ax.x0 < bx.x1 - 1e-9 &&
     bx.x0 < ax.x1 - 1e-9 &&
-    a.y - a.h / 2 < b.y + b.h / 2 - 1e-9 &&
-    b.y - b.h / 2 < a.y + a.h / 2 - 1e-9
+    ay.y0 < by.y1 - 1e-9 &&
+    by.y0 < ay.y1 - 1e-9
   );
 };
 
 for (const phone of [false, true]) {
   const name = phone ? "a phone" : "a desktop";
 
-  test(`${name}: the first level is a notice wall at the quay's root, every board on it, none overlapping`, () => {
+  test(`${name}: the first level faces the sea from the quay's root, ${phone ? "every board on its wall" : "each pier's board beside its lighthouse"}, none overlapping as the camera sees them`, () => {
     const place = islesShipyardPlace(
       shared(),
       harbour,
@@ -140,25 +161,46 @@ for (const phone of [false, true]) {
     expect(Math.sin(turn)).toBeCloseTo(Math.cos(harbour.angle), 9);
     expect(Math.cos(turn)).toBeCloseTo(Math.sin(harbour.angle), 9);
     const wall = place.frame(1, null);
-    const origin = { x: wall.x, z: wall.z };
-    const span = across(wall, origin);
+    // A phone looks at the wall square on; a desktop down over the piers.
+    const pitch = wall.pitch ?? 0;
+    expect(pitch > 0.5).toBe(!phone);
+    const span = across(wall, wall);
     for (const { id, rect } of controls) {
       expect(rect.turn).toBe(turn);
-      // On the beach and within the frame the camera settles on.
-      expect(rect.y - rect.h / 2).toBeGreaterThanOrEqual(0.5 - 1e-9);
-      expect(rect.y + rect.h / 2).toBeLessThanOrEqual(wall.y + wall.h / 2);
-      const at = across(rect, origin);
+      // Within the frame the camera settles on.
+      const at = across(rect, wall);
       expect(at.x0).toBeGreaterThanOrEqual(span.x0 - 1e-9);
       expect(at.x1).toBeLessThanOrEqual(span.x1 + 1e-9);
+      const up = upward(rect, wall, pitch);
+      expect(up.y0).toBeGreaterThanOrEqual(-wall.h / 2 - 1e-9);
+      expect(up.y1).toBeLessThanOrEqual(wall.h / 2 + 1e-9);
       for (const other of controls)
         if (other.id !== id)
-          expect(overlaps(rect, other.rect, origin)).toBe(false);
+          expect(overlaps(rect, other.rect, wall, pitch)).toBe(false);
     }
-    // A desktop's boards stand in rows of four; a phone's, in one column.
-    const boards = controls.filter((control) => control.id !== "hut");
+    const lanes = controls.filter((control) => control.id.startsWith("board:"));
+    for (const [index, { rect }] of lanes.entries()) {
+      const pier = harbour.piers[index]!;
+      const fromHead = Math.hypot(rect.x - pier.head.x, rect.z - pier.head.z);
+      if (phone) {
+        // On the beach, on the wall.
+        expect(rect.y - rect.h / 2).toBeGreaterThanOrEqual(0.5 - 1e-9);
+        expect(fromHead).toBeGreaterThan(1.5);
+      } else {
+        // Beside its pier's head, beyond it from the quay.
+        expect(fromHead).toBeLessThan(rect.w / 2 + 0.4);
+        expect(
+          Math.hypot(rect.x - pier.root.x, rect.z - pier.root.z),
+        ).toBeGreaterThan(
+          Math.hypot(pier.head.x - pier.root.x, pier.head.z - pier.root.z),
+        );
+      }
+    }
+    // A phone's boards stand in one column; a desktop's beside its piers,
+    // a pair to a quay's place, the "+N" board alone on the wall.
     const heights = new Set(
-      boards
-        .filter((control) => control.id !== "another")
+      controls
+        .filter((control) => control.id !== "hut" && control.id !== "another")
         .map((control) => control.rect.y.toFixed(6)),
     );
     expect(heights.size).toBe(phone ? drawn + 1 : 2);
@@ -215,14 +257,14 @@ for (const phone of [false, true]) {
       );
     expect(place.frame(2, null).turn).toBeCloseTo(all[0]!.rect.turn!, 9);
     // Words never overlap one another.
-    const origin = { x: pier.root.x, z: pier.root.z };
+    const origin = { x: pier.root.x, y: 0, z: pier.root.z };
     const words = place.labels!(2, null).filter(
       (label) => label.id !== "note:head" && label.id !== "lamp",
     );
     for (const one of words)
       for (const other of words)
         if (one.id !== other.id)
-          expect(overlaps(one.rect, other.rect, origin)).toBe(false);
+          expect(overlaps(one.rect, other.rect, origin, 0)).toBe(false);
   });
 }
 

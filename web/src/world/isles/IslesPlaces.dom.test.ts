@@ -98,7 +98,10 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
 
   const W = 1440;
   const H = 900;
-  /** A camera settled square in front of the frame the controller asks for. */
+  /**
+   * A camera settled square in front of the frame the controller asks for,
+   * pitched down by the frame's `pitch` when it has one (the harbour).
+   */
   function fakeStage() {
     let frame: IslesRect | null = null;
     const listeners = new Set<() => void>();
@@ -128,12 +131,16 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       project(x: number, y: number, z: number) {
         if (!frame) return { x: 0, y: 0, front: false };
         const turn = frame.turn ?? 0;
+        const pitch = frame.pitch ?? 0;
         const across =
           (x - frame.x) * Math.cos(turn) - (z - frame.z) * Math.sin(turn);
+        const toward =
+          (x - frame.x) * Math.sin(turn) + (z - frame.z) * Math.cos(turn);
+        const up = (y - frame.y) * Math.cos(pitch) - toward * Math.sin(pitch);
         const scale = Math.min(W / (frame.w * 1.2), H / (frame.h * 1.2));
         return {
           x: W / 2 + across * scale,
-          y: H / 2 - (y - frame.y) * scale,
+          y: H / 2 - up * scale,
           front: true,
         };
       },
@@ -405,7 +412,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(boards.length).toBeGreaterThan(0);
     expect(view.controls()).toContain("hut");
     expect(view.controls()).toContain("another");
-    // The wall's boards stand apart from one another.
+    // The boards stand apart from one another as the camera sees them.
     const walls = view.boxes();
     for (const a of walls)
       for (const b of walls)

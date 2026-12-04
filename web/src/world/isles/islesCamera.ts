@@ -160,6 +160,7 @@ export function islesPlacePose(
   rect: { x: number; y: number; z: number; w: number; h: number },
   aspect: number,
   azimuth = 0,
+  elevation = PLACE_ELEVATION,
 ): IslesCameraPose {
   const tan = Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
   const fit = Math.max(
@@ -173,6 +174,6 @@ export function islesPlacePose(
     // A narrow screen fits the width: its margin is the height left over.
     distance: Math.max(ISLES_PLACE_MIN, fit * (aspect < 0.8 ? 1.12 : 1.45)),
     azimuth,
-    elevation: PLACE_ELEVATION,
+    elevation,
   };
 }

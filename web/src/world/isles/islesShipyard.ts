@@ -7,6 +7,7 @@ import type {
 import {
   type IslesHarbour,
   type IslesPier,
+  ISLES_PIER_LENGTH,
   ISLES_PIER_PLANKS,
   ISLES_PIER_SHIPS,
 } from "./islesHarbour";
@@ -100,6 +101,11 @@ const PHONE_STATIONS: typeof STATIONS = {
   mast: { along: 1.85, side: -0.05, y: 0.62, w: 0.4, h: 1.13 },
 };
 
+/** A desktop pier's board, beside its lighthouse (metres). */
+const PIER_CARD = { w: 1.5, h: 0.5 };
+/** The camera's pitch over the harbour (radians): it looks down over the piers. */
+const HARBOUR_PITCH = 0.8;
+
 /** A phone's notes, stacked under the boards: where each line stands. */
 const PHONE_NOTES = {
   slipway: { along: 1, y: 1.52 },
@@ -158,7 +164,9 @@ export function islesShipyardPlace(
   // phone's boards in one wide column over the hut and the sign.
   const sizes = phone ? PHONE_BOARD : BOARD;
   const per = phone ? 1 : PER_ROW;
-  const boards = drawn + (harbour.more ? 1 : 0);
+  // A phone's wall holds every pier's board; a desktop's, only the "+N"
+  // board, its piers' boards standing beside their lighthouses.
+  const boards = (phone ? drawn : 0) + (harbour.more ? 1 : 0);
   const perRow = Math.min(per, Math.max(1, boards));
   const rows = Math.ceil(boards / per);
   const rowW = perRow * sizes.w + (perRow - 1) * sizes.gap;
@@ -181,7 +189,7 @@ export function islesShipyardPlace(
     : { x: rowW / 2 + 0.6, y: 0.75, w: 0.8, h: 0.26 };
   const intro = phone
     ? { x: 0, y: top + sizes.h / 2 + 0.06, w: rowW, h: 0.04 }
-    : { x: -rowW / 2 + 0.4, y: 1.7, w: 0.8, h: 0.04 };
+    : { x: 0, y: 1.2, w: 2.4, h: 0.04 };
 
   const pier = grown
     ? harbour.piers.find((entry) => entry.repo === grown)
@@ -216,11 +224,30 @@ export function islesShipyardPlace(
   const place = (spot: ShipyardSpot): IslesRect | null => {
     switch (spot.at) {
       case "lane": {
+        // A desktop's board stands beside its pier's lighthouse, out over
+        // the water, as the prototype's cards do; a phone's on the wall.
+        const out = phone ? undefined : harbour.piers[spot.index];
+        if (out) {
+          const head = local(out.head);
+          const side = Math.sign(head.x - local(out.root).x) || 1;
+          const point = world({
+            x: head.x + side * (PIER_CARD.w / 2 + 0.35),
+            z: head.z,
+          });
+          return {
+            x: point.x,
+            y: BASE + PIER_CARD.h / 2 + 0.2,
+            z: point.z,
+            w: PIER_CARD.w,
+            h: PIER_CARD.h,
+            turn,
+          };
+        }
         const at = board(spot.index);
         return wallRect({ ...at, y: at.y });
       }
       case "more":
-        return wallRect(board(drawn));
+        return wallRect(board(boards - 1));
       case "hut":
         return wallRect(hut);
       case "another":
@@ -289,15 +316,21 @@ export function islesShipyardPlace(
   }
   const bottom = top - (rows - 1) * (sizes.h + sizes.gap) - sizes.h / 2;
   const postH = top + sizes.h / 2 + 0.07;
-  for (const x of [-rowW / 2 - 0.05, rowW / 2 + 0.05])
-    inside.push(box({ x, z: -0.04 }, 0, { w: 0.08, h: postH, d: 0.08 }, POST));
+  if (boards > 0) {
+    for (const x of [-rowW / 2 - 0.05, rowW / 2 + 0.05])
+      inside.push(
+        box({ x, z: -0.04 }, 0, { w: 0.08, h: postH, d: 0.08 }, POST),
+      );
+    inside.push(
+      box(
+        { x: 0, z: -0.05 },
+        bottom - 0.08,
+        { w: rowW + 0.2, h: 0.06, d: 0.06 },
+        POST,
+      ),
+    );
+  }
   inside.push(
-    box(
-      { x: 0, z: -0.05 },
-      bottom - 0.08,
-      { w: rowW + 0.2, h: 0.06, d: 0.06 },
-      POST,
-    ),
     box({ x: hut.x, z: -0.2 }, 0, { w: 0.7, h: 0.6, d: 0.6 }, HUT),
     box({ x: hut.x, z: -0.2 }, 0.6, { w: 0.8, h: 0.16, d: 0.7 }, ROOF),
     box(
@@ -389,14 +422,30 @@ export function islesShipyardPlace(
     const right = Math.max(another.x + another.w / 2, rowW / 2);
     // Up to the intro over the boards.
     const high = top + sizes.h / 2 + (phone ? 0.5 : 0.45);
-    const point = world({ x: (left + right) / 2, z: 0 });
+    if (phone) {
+      const point = world({ x: (left + right) / 2, z: 0 });
+      return {
+        x: point.x,
+        y: BASE + high / 2,
+        z: point.z,
+        w: right - left,
+        h: high,
+        turn,
+      };
+    }
+    // A desktop looks down over the piers and their ships to the wall, as
+    // the prototype's harbour does: the frame reaches out over the water to
+    // the quay's end and both sides' piers, and the camera stands higher.
+    const reach = local(harbour.end).z + 0.6;
+    const point = world({ x: (left + right) / 2, z: reach * 0.4 });
     return {
       x: point.x,
       y: BASE + high / 2,
       z: point.z,
-      w: right - left,
-      h: high,
+      w: Math.max(right - left, 2 * (ISLES_PIER_LENGTH + PIER_CARD.w + 0.4)),
+      h: high * 1.3 + reach * Math.sin(HARBOUR_PITCH),
       turn,
+      pitch: HARBOUR_PITCH,
     };
   };
   return {

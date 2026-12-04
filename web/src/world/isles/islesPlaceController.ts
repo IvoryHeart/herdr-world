@@ -38,6 +38,11 @@ export type IslesRect = {
   h: number;
   /** The way it faces, as the camera azimuth that sees it square (0: +z). */
   turn?: number;
+  /**
+   * The camera's pitch over it, in radians, for a place whose floor lies
+   * before it (the harbour's piers); otherwise a place's own.
+   */
+  pitch?: number;
 };
 
 /** A control pinned over its object's rectangle. */
