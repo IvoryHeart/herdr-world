@@ -28,7 +28,7 @@ import type { IslesPiece } from "./islesInPlaceMeshes";
 /** Blocks side by side on the first level (Town's TOWN_APARTMENTS_BLOCKS_WIDE). */
 export const ISLES_APARTMENTS_WIDE = 4;
 /** The narrowest flat, in metres. */
-const FLAT_MIN = 0.32;
+const FLAT_MIN = 0.5;
 const FLATS_MAX = 6;
 const LOBBY = 0.55;
 /** Room left above a block's plate, under the roof. */
@@ -39,7 +39,16 @@ const UPPER_FLOOR = 0.5;
 const UPPER_FLOORS = 3;
 const DIRECTORY = 0.22;
 const BLANKET = "#8a8f9c";
-const WALLS = 0xf0dcbf;
+/** The prototype's sandstone, as the block outside (islesCivicArt.ts). */
+const WALLS = 0xe6d6b4;
+const WOOD = 0x7a5536;
+const FLOOR_WOOD = 0xb98a5e;
+const TRIM = 0xf3ead6;
+const LINEN = 0xf4f0e6;
+const MADE = 0xe7e1d4;
+const GLASS = 0x9fc3d8;
+const LEAF = 0x5a9a52;
+const POT = 0xb2643a;
 const BLOCK_COLOURS = [0xc9a27a, 0x9fb7c9, 0xb9c99f, 0xc99fb8, 0xc9c19f];
 
 /** Flats on a floor `width` metres wide. */
@@ -115,6 +124,56 @@ function layout(building: Building, blocks: number, rise: number) {
   return { flats, upperFlats, spot };
 }
 
+/**
+ * A bed: its frame and headboard, the linen and a pillow; an empty one
+ * (`made`) has its blanket folded at its foot, as the prototype's
+ * "nobody moved in" flats do.
+ */
+function madeBed(
+  at: { x: number; w: number },
+  floorY: number,
+  d: number,
+  made: boolean,
+): IslesPiece[] {
+  const bw = Math.min(0.32, at.w * 0.7);
+  const z = d / 8;
+  return [
+    { x: at.x, y: floorY, z, w: bw, h: 0.08, d: 0.5, color: WOOD },
+    { x: at.x, y: floorY, z: z - 0.27, w: bw, h: 0.2, d: 0.04, color: WOOD },
+    {
+      x: at.x,
+      y: floorY + 0.08,
+      z,
+      w: bw * 0.92,
+      h: 0.03,
+      d: 0.46,
+      color: LINEN,
+    },
+    {
+      x: at.x,
+      y: floorY + 0.11,
+      z: z - 0.17,
+      w: bw * 0.7,
+      h: 0.035,
+      d: 0.1,
+      color: LINEN,
+    },
+    ...(made
+      ? [
+          {
+            x: at.x,
+            y: floorY + 0.11,
+            z: z + 0.18,
+            w: bw * 0.92,
+            h: 0.04,
+            d: 0.1,
+            color: MADE,
+          },
+        ]
+      : []),
+  ];
+}
+
 /** A sleeper in its bed: the bed, the blanket in its colour, the head. */
 function bed(
   resident: ApartmentResident,
@@ -127,11 +186,11 @@ function bed(
     (resident.appearance?.color &&
       TERMINAL_COLOR_HEX[resident.appearance.color]) ||
     BLANKET;
-  const bw = Math.min(0.26, at.w * 0.8);
+  const bw = Math.min(0.32, at.w * 0.7);
   // Toward the front, under its flat's control.
   const z = d / 8;
   return [
-    { x: at.x, y: floorY, z, w: bw, h: 0.08, d: 0.5, color: 0x6b4f3a },
+    ...madeBed(at, floorY, d, false),
     {
       x: at.x,
       y: floorY + 0.08,
@@ -143,8 +202,8 @@ function bed(
     },
     {
       x: at.x,
-      y: floorY + 0.08,
-      z: z - 0.2,
+      y: floorY + 0.11,
+      z: z - 0.18,
       w: 0.09,
       h: 0.08,
       d: 0.09,
@@ -152,8 +211,8 @@ function bed(
     },
     {
       x: at.x,
-      y: floorY + 0.15,
-      z: z - 0.21,
+      y: floorY + 0.19,
+      z: z - 0.19,
       w: 0.1,
       h: 0.03,
       d: 0.1,
@@ -200,8 +259,31 @@ export function islesApartmentsPlace(
   // The first level: the lobby, then each block's floors and beds.
   const inside: IslesPiece[] = [
     { x: 0, y: 0, z: 0, w: w - 0.14, h: 0.02, d: d - 0.14, color: 0x8b6b4a },
-    // The concierge's desk and the concierge, and the board.
-    { x: -w / 4, y: 0, z: d / 4, w: 0.6, h: 0.3, d: 0.25, color: 0x6b4f3a },
+    // A rug before the door, and plants either side of it.
+    { x: 0, y: 0.02, z: d / 6, w: 1.1, h: 0.01, d: 0.7, color: 0xb0553f },
+    ...[-0.75, 0.75].flatMap((dx) => [
+      { x: dx, y: 0, z: d / 2 - 0.3, w: 0.16, h: 0.14, d: 0.16, color: POT },
+      {
+        x: dx,
+        y: 0.14,
+        z: d / 2 - 0.3,
+        w: 0.24,
+        h: 0.22,
+        d: 0.24,
+        color: LEAF,
+      },
+    ]),
+    // The concierge's desk and its bell, the concierge, and the board.
+    { x: -w / 4, y: 0, z: d / 4, w: 0.6, h: 0.3, d: 0.25, color: WOOD },
+    {
+      x: -w / 4 + 0.18,
+      y: 0.3,
+      z: d / 4,
+      w: 0.06,
+      h: 0.04,
+      d: 0.06,
+      color: 0xc9a35a,
+    },
     {
       x: -w / 4,
       y: 0,
@@ -211,14 +293,24 @@ export function islesApartmentsPlace(
       d: 0.12,
       color: 0x31507a,
     },
+    // The resident board: cork in a wooden frame.
     {
       x: w / 4,
-      y: 0.12,
-      z: -d / 2 + 0.1,
-      w: 0.7,
-      h: 0.36,
-      d: 0.04,
-      color: 0x3c2f25,
+      y: 0.1,
+      z: -d / 2 + 0.09,
+      w: 0.76,
+      h: 0.42,
+      d: 0.03,
+      color: WOOD,
+    },
+    {
+      x: w / 4,
+      y: 0.13,
+      z: -d / 2 + 0.11,
+      w: 0.68,
+      h: 0.34,
+      d: 0.03,
+      color: 0xb98a58,
     },
   ];
   shared.lobby.blocks.forEach((_block, index) => {
@@ -230,17 +322,39 @@ export function islesApartmentsPlace(
     for (let floor = 0; floor < 2; floor++) {
       const f = place.spot({ at: "floor", level: 1, block: index, floor });
       const y = f.y - f.h / 2;
-      inside.push({
-        x: f.x,
-        y,
-        z: 0,
-        w: f.w - 0.04,
-        h: 0.04,
-        d: d - 0.14,
-        color: dim ? 0x7a7a7a : colour,
-      });
+      // A wooden floor with the block's colour along its front, and a
+      // cream balcony rail.
+      inside.push(
+        {
+          x: f.x,
+          y,
+          z: 0,
+          w: f.w - 0.04,
+          h: 0.04,
+          d: d - 0.14,
+          color: dim ? 0x7a7a7a : FLOOR_WOOD,
+        },
+        {
+          x: f.x,
+          y,
+          z: d / 2 - 0.1,
+          w: f.w - 0.04,
+          h: 0.05,
+          d: 0.06,
+          color: dim ? 0x7a7a7a : colour,
+        },
+        {
+          x: f.x,
+          y: y + 0.16,
+          z: d / 2 - 0.09,
+          w: f.w - 0.06,
+          h: 0.03,
+          d: 0.03,
+          color: TRIM,
+        },
+      );
       const residents = shared.lobby.floors[index]?.[floor] ?? [];
-      residents.slice(0, place.flats).forEach((resident, flat) => {
+      for (let flat = 0; flat < place.flats; flat++) {
         const spot = place.spot({
           at: "flat",
           level: 1,
@@ -248,8 +362,23 @@ export function islesApartmentsPlace(
           floor,
           flat,
         });
-        inside.push(...bed(resident, spot, y + 0.04, d));
-      });
+        const resident = residents[flat];
+        // A window over each flat, and its bed: a sleeper, or made up.
+        inside.push(
+          {
+            x: spot.x,
+            y: y + f.h * 0.4,
+            z: -d / 2 + 0.08,
+            w: Math.min(0.22, spot.w * 0.6),
+            h: f.h * 0.35,
+            d: 0.02,
+            color: GLASS,
+          },
+          ...(resident
+            ? bed(resident, spot, y + 0.04, d)
+            : madeBed(spot, y + 0.04, d, true)),
+        );
+      }
     }
     // The block's walls between its neighbours.
     if (index > 0) {

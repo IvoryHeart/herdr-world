@@ -159,7 +159,7 @@ for (const count of [1, 2, 4]) {
   });
 }
 
-test("each resident shown has a bed: four pieces for each", () => {
+test("every flat has a window and a bed: a resident sleeps under a blanket, an empty flat's bed is made", () => {
   const blocks = [block("h0", 2, 2)];
   const empty = islesApartmentsPlace(
     shared([block("h0", 2, 0)], null),
@@ -167,5 +167,18 @@ test("each resident shown has a bed: four pieces for each", () => {
     building,
   );
   const full = islesApartmentsPlace(shared(blocks, null), at, building);
-  expect(full.drawing.inside.length - empty.drawing.inside.length).toBe(4 * 4);
+  const count = (
+    pieces: readonly { color: number | string }[],
+    color: number,
+  ) => pieces.filter((piece) => piece.color === color).length;
+  // One window a flat, on both floors (islesApartments.ts GLASS).
+  const flats = count(empty.drawing.inside, 0x9fc3d8);
+  expect(flats).toBeGreaterThanOrEqual(2);
+  expect(count(full.drawing.inside, 0x9fc3d8)).toBe(flats);
+  // With nobody in, every bed is made: its blanket folded (MADE).
+  expect(count(empty.drawing.inside, 0xe7e1d4)).toBe(flats);
+  // Each of the four residents takes a made bed and sleeps in it: its
+  // blanket, head and hair in place of the folded blanket.
+  expect(count(full.drawing.inside, 0xe7e1d4)).toBe(flats - 4);
+  expect(full.drawing.inside.length - empty.drawing.inside.length).toBe(4 * 2);
 });
