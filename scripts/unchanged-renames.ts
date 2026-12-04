@@ -30,7 +30,7 @@ export function unchangedRenames(
   return moves;
 }
 
-/** Cached observations keep their identity when only exact moved imports change.
+/** Observations keep their identity when only exact moved imports change.
  * Every other source byte must match; strings inside test bodies are not imports.
  */
 export function unchangedMovedImports(

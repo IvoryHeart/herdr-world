@@ -615,89 +615,156 @@ test("cached timing identity permits only imports of byte-identical moved module
       moves,
     ),
   ).toBe(false);
-  // Fresh measured timings still enforce every unchanged unit/browser ceiling.
+  // Every file in the measured change scope retains the unit/browser ceiling.
   expect(
     timingProblems([unit], { [unit]: 20_001 }, policy(), browser),
   ).toHaveLength(1);
 });
 
-test("CLI retains cached move identity but enforces fresh timings and changed test bodies", () => {
-  const root = mkdtempSync(join(tmpdir(), "timing-moves-"));
-  const git = (...args: string[]) =>
-    execFileSync("git", args, {
-      cwd: root,
-      encoding: "utf8",
-      stdio: "pipe",
-    }).trim();
-  const file = "server/case.test.ts";
-  const before =
-    'import { value } from "./old/module";\nexpect(value).toBe(1);\n';
-  try {
-    mkdirSync(join(root, "scripts"));
-    mkdirSync(join(root, "server/old"), { recursive: true });
-    mkdirSync(join(root, "server/new"), { recursive: true });
-    writeFileSync(
-      join(root, "server/old/module.ts"),
-      "export const value = 1;\n",
-    );
-    writeFileSync(join(root, file), before);
-    writeFileSync(
-      join(root, "scripts/test-file-budgets.json"),
-      JSON.stringify(policy()),
-    );
-    writeFileSync(
-      join(root, "scripts/test-file-timings.json"),
-      JSON.stringify({
-        version: 1,
-        sourceRuns: [
-          "https://github.com/IvoryHeart/herdr-world/actions/runs/1",
-        ],
-        files: { [file]: 20_001 },
-      }),
-    );
-    git("init", "--quiet");
-    git("config", "user.name", "Fixture");
-    git("config", "user.email", "fixture@example.invalid");
-    git("add", ".");
-    git("commit", "--quiet", "-m", "fixture base");
-    const base = git("rev-parse", "HEAD");
-    git("mv", "server/old/module.ts", "server/new/module.ts");
-    const after = before.replace("./old/module", "./new/module");
-    writeFileSync(join(root, file), after);
-    const run = (...args: string[]) =>
-      Bun.spawnSync(
-        [
-          process.execPath,
-          new URL("./check-test-budgets.ts", import.meta.url).pathname,
-          ...args,
-        ],
-        {
-          cwd: root,
-          env: {
-            ...process.env,
-            HERDR_WORLD_RATCHET_TARGET: base,
-            HERDR_CI_SELECTION: "",
-          },
-          stdout: "pipe",
-          stderr: "pipe",
-        },
+test.each([false, true])(
+  "CLI retains proven move identity with cached/current timings and rejects changed source (rename: %s)",
+  (rename) => {
+    const root = mkdtempSync(join(tmpdir(), "timing-moves-"));
+    const git = (...args: string[]) =>
+      execFileSync("git", args, {
+        cwd: root,
+        encoding: "utf8",
+        stdio: "pipe",
+      }).trim();
+    const file = "server/case.test.ts";
+    const before =
+      'import { value } from "./old/module";\nexpect(value).toBe(1);\n';
+    try {
+      mkdirSync(join(root, "scripts"));
+      mkdirSync(join(root, "server/old"), { recursive: true });
+      mkdirSync(join(root, "server/new"), { recursive: true });
+      writeFileSync(
+        join(root, "server/old/module.ts"),
+        "export const value = 1;\n",
       );
-    const cached = run();
-    expect(cached.exitCode, cached.stderr.toString()).toBe(0);
-    mkdirSync(join(root, "reports"));
-    writeFileSync(join(root, "reports/unit-1-of-4.xml"), xml(file, 20.001));
-    const fresh = run("--reports", "reports");
-    expect(fresh.exitCode).toBe(1);
-    expect(fresh.stderr.toString()).toContain(
-      "20001 ms exceeds unit budget 20000 ms",
-    );
-    writeFileSync(join(root, file), after.replace("toBe(1)", "toBe(2)"));
-    const changed = run();
-    expect(changed.exitCode).toBe(1);
-    expect(changed.stderr.toString()).toContain(
-      "20001 ms exceeds unit budget 20000 ms",
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+      writeFileSync(join(root, file), before);
+      writeFileSync(
+        join(root, "scripts/test-file-budgets.json"),
+        JSON.stringify(policy()),
+      );
+      writeFileSync(
+        join(root, "scripts/test-file-timings.json"),
+        JSON.stringify({
+          version: 1,
+          sourceRuns: [
+            "https://github.com/IvoryHeart/herdr-world/actions/runs/1",
+          ],
+          files: { [file]: 20_001, "server/renamed.test.ts": 20_001 },
+        }),
+      );
+      git("init", "--quiet");
+      git("config", "user.name", "Fixture");
+      git("config", "user.email", "fixture@example.invalid");
+      git("add", ".");
+      git("commit", "--quiet", "-m", "fixture base");
+      const base = git("rev-parse", "HEAD");
+      if (!rename) git("mv", "server/old/module.ts", "server/new/module.ts");
+      const after = before.replace("./old/module", "./new/module");
+      const currentFile = rename ? "server/renamed.test.ts" : file;
+      if (rename) git("mv", file, currentFile);
+      // A renamed test remains byte-identical; the import-only variant proves
+      // both the test body and the moved dependency retain their source identity.
+      writeFileSync(join(root, currentFile), rename ? before : after);
+      const run = (...args: string[]) =>
+        Bun.spawnSync(
+          [
+            process.execPath,
+            new URL("./check-test-budgets.ts", import.meta.url).pathname,
+            ...args,
+          ],
+          {
+            cwd: root,
+            env: {
+              ...process.env,
+              HERDR_WORLD_RATCHET_TARGET: base,
+              HERDR_CI_SELECTION: JSON.stringify({
+                full: false,
+                unit: [currentFile],
+                web: [],
+                world: [],
+              }),
+            },
+            stdout: "pipe",
+            stderr: "pipe",
+          },
+        );
+      const cached = run();
+      expect(cached.exitCode, cached.stderr.toString()).toBe(0);
+      mkdirSync(join(root, "reports"));
+      const report = join(root, "reports/unit-1-of-4.xml");
+      writeFileSync(report, xml(currentFile, 20.001));
+      const fresh = run(
+        "--reports",
+        "reports",
+        "--write",
+        "observed.json",
+        "--run-url",
+        "https://github.com/IvoryHeart/herdr-world/actions/runs/2",
+      );
+      expect(fresh.exitCode, fresh.stderr.toString()).toBe(0);
+      expect(
+        JSON.parse(readFileSync(join(root, "observed.json"), "utf8")).files[
+          currentFile
+        ],
+      ).toBe(20_001);
+      writeFileSync(report, xml("scripts/another.test.ts", 1));
+      const missing = run("--reports", "reports");
+      expect(missing.exitCode).toBe(1);
+      expect(missing.stderr.toString()).toContain(
+        `${currentFile}: missing current-run JUnit timing`,
+      );
+      writeFileSync(report, xml(currentFile, 20.001));
+      if (rename) {
+        const copy = "server/copied.test.ts";
+        writeFileSync(join(root, copy), before);
+        writeFileSync(
+          report,
+          xml(currentFile, 20.001).replace(
+            "</testsuites>",
+            xml(copy, 20.001).replace("<testsuites>", ""),
+          ),
+        );
+        const copied = run("--reports", "reports");
+        expect(copied.exitCode).toBe(1);
+        expect(copied.stderr.toString()).toContain(
+          `${copy}: 20001 ms exceeds unit budget 20000 ms`,
+        );
+        rmSync(join(root, copy));
+        writeFileSync(report, xml(currentFile, 20.001));
+      }
+      writeFileSync(
+        join(root, currentFile),
+        (rename ? before : after).replace("toBe(1)", "toBe(2)"),
+      );
+      const freshChanged = run("--reports", "reports");
+      expect(freshChanged.exitCode).toBe(1);
+      expect(freshChanged.stderr.toString()).toContain(
+        "20001 ms exceeds unit budget 20000 ms",
+      );
+      const changed = run();
+      expect(changed.exitCode).toBe(1);
+      expect(changed.stderr.toString()).toContain(
+        "20001 ms exceeds unit budget 20000 ms",
+      );
+      if (!rename) {
+        writeFileSync(join(root, currentFile), after);
+        writeFileSync(
+          join(root, "server/new/module.ts"),
+          "export const value = 2;\n",
+        );
+        const changedModule = run("--reports", "reports");
+        expect(changedModule.exitCode).toBe(1);
+        expect(changedModule.stderr.toString()).toContain(
+          "20001 ms exceeds unit budget 20000 ms",
+        );
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
