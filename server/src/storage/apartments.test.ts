@@ -161,6 +161,33 @@ describe("apartment residents live on World's agent records", () => {
     }
   });
 
+  test("more than 5,000 found residents survive the real store oldest-first", async () => {
+    const at = 100 * DAY;
+    const port = memoryApartmentsPort([], () => at);
+    try {
+      const past = 5_001;
+      const residents = Array.from({ length: past }, (_, index) =>
+        found(`past-${index}`, at - index),
+      );
+      // The real port writes APARTMENT_FOUND_BATCH residents at a time, keeping
+      // the full-store boundary without the census's many smaller writes.
+      await port.found(residents);
+      const listed = port.list();
+      expect(listed).toHaveLength(past);
+      expect(listed.map((row) => row.session_id)).toEqual(
+        residents.map((row) => row.session_id).reverse(),
+      );
+      expect(listed[0]).toMatchObject({
+        session_id: `session-past-${past - 1}`,
+        moved_out_at: at - past + 1,
+      });
+      expect(readApartments(port.db)).toEqual(listed);
+    } finally {
+      await port.close();
+      port.db.close();
+    }
+  });
+
   test("one session is one resident: found, ended again, evicted for good", () => {
     const db = database();
     try {

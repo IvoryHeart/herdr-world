@@ -34,6 +34,7 @@ import type {
 import { AgentIcon } from "../components/AgentIcon";
 import { AgentMark } from "../components/AgentMark";
 import type { QualifiedFocusTarget } from "../store/types";
+import type { InspectorView } from "../workspaceResource";
 import { AGENT_MARKS, agentMarkKind } from "./agentMarks";
 import {
   TERMINAL_COLOR_HEX,
@@ -244,7 +245,7 @@ export type WorldFindHereDeps = {
    */
   openWindow(
     target: QualifiedFocusTarget,
-    view: "terminal" | null,
+    view: InspectorView | null,
   ): Promise<boolean>;
   notify(message: string, detail: string): void;
 };
@@ -254,10 +255,13 @@ export type WorldFindHereDeps = {
  * the view: Town, Board, Desk and Code open its Inspector window on its
  * terminal (a room on its Inspector), on its own connection and runtime
  * generation, for Herdr TUI and herdr-core alike. What cannot open says why.
+ * `herdr-world open` (#1383) lands here too, and may name the agent window's
+ * view (Chat, Terminal or Files) instead of the terminal.
  */
 export async function openWorldFindHere(
   node: WorldObjectNode,
   deps: WorldFindHereDeps,
+  opens: InspectorView = "terminal",
 ): Promise<boolean> {
   const fail = (detail: string) => {
     deps.notify(`Can't open ${node.label}`, detail);
@@ -270,7 +274,7 @@ export async function openWorldFindHere(
     if (
       await deps.openWindow(
         worldFoundTarget(node),
-        node.kind === "space" ? null : "terminal",
+        node.kind === "space" ? null : opens,
       )
     )
       return true;
