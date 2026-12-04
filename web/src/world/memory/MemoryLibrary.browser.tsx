@@ -21,9 +21,9 @@ import { memoryFixtureTouch, setMemoryFixtureForTests } from "./memoryFixture";
  * reader's card and its counts, live search and its results, a book's edit,
  * save, conflict and delete, a new note, the first note in a missing memory
  * folder, project chips, compare, Made by agents, the Visitors' book, the
- * phone's tabs, stepping out and sixty readers scrolling, on a laptop and a
- * phone (with reduced motion: search and its still marks only). Every path
- * and name is invented.
+ * phone's tabs, a book a request names, stepping out and sixty readers
+ * scrolling, on a laptop and a phone (with reduced motion: search and its
+ * still marks only). Every path and name is invented.
  */
 
 const phone = innerWidth < 640;
@@ -704,6 +704,13 @@ async function run() {
     );
     await room("Readers");
   }
+
+  // `herdr-world open library` names a book: it opens on the desk.
+  requestLibrary({ connectionId: "memory-fixture", entryId: "fx-11" });
+  await waitFor(
+    () => sideIs("Open book") && content().includes("use synthetic data"),
+    "the book a request named never opened",
+  );
 
   // Escape steps out one layer at a time until Town is back.
   for (let step = 0; step < 8 && $(".town-in-place-chrome"); step++) {

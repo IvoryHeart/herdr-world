@@ -6,45 +6,22 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactNode,
 } from "react";
-import {
-  memoryEntryEditable,
-  type MemoryEntry,
-  type MemorySource,
-} from "../../../../shared/memory";
+import type { MemoryEntry, MemorySource } from "../../../../shared/memory";
 import { closeTopLayer, useLayer } from "../../layerStack";
 import { useMediaQuery } from "../deskMediaQuery";
-import {
-  ArtefactReader,
-  ArtefactShelfList,
-  type ArtefactRoute,
-} from "../memory/LibraryArtefacts";
-import { MemoryBook } from "../memory/MemoryBook";
-import { artefactMaker } from "../memory/artefactShelfModel";
+import { ArtefactReader, type ArtefactRoute } from "../memory/LibraryArtefacts";
 import type { MemoryLibraryRequest } from "../memory/memoryEvents";
-import { entryKey, shortPath } from "../memory/memoryModel";
 import {
   onLibraryRequest,
   takeLibraryRequest,
   useLibraryRoute,
 } from "../memory/libraryRequest";
 import { useLibrary, type Library } from "../memory/useLibrary";
-import {
-  LightBar,
-  ReaderCard,
-  ReadingRoom,
-  Stacks,
-  useWidth,
-} from "./LibraryHallPanes";
-import {
-  Face,
-  HallIcon,
-  PixelCanvas,
-  plural,
-  sourceColour,
-  type HallView,
-} from "./LibraryHallParts";
+import { HallBand, HallDesk } from "./LibraryHallDesk";
+import { LightBar, ReaderCard, ReadingRoom, Stacks } from "./LibraryHallPanes";
+import { HallIcon, plural, type HallView } from "./LibraryHallParts";
+import { Board, OpenBook, Results, useResults } from "./LibraryHallSide";
 import { usePublishedLooks } from "./townAppearance";
 import {
   subscribeTownDaylight,
@@ -65,21 +42,20 @@ import {
   hallCases,
   hallLit,
   hallPastReaders,
-  hallProjects,
   hallReaders,
   hallShutAtFirst,
   libraryActivity,
   libraryShape,
-  librarySourceName,
   type HallAnyReader,
   type HallReader,
   type LibraryKind,
 } from "./townLibraryHallModel";
-import { LIBRARY_KIND_COLOURS, paintHallBand } from "./townLibraryHallPaint";
 import type { TownLayout } from "./townLayout";
 import { townPlaceBoxes } from "./townPlaces";
 import { requestTownPlace } from "./townPlaceRequest";
 import "./townLibraryHall.css";
+import "./townLibraryHallStacks.css";
+import "./townLibraryHallBook.css";
 
 /**
  * Town's Library, "Lamplight" (town-library-inside;
@@ -110,15 +86,6 @@ const NO_ROUTE: ArtefactRoute = {
   workspace: () => null,
   openInFiles: () => null,
 };
-
-const MADE_EMPTY =
-  "Nothing made here yet. Reports, pages, images and links agents make show up here.";
-
-/** Results the side lists before it says how many more lines there are. */
-const LINES_SHOWN = 40;
-const READERS_SHOWN = 8;
-const BOOKS_SHOWN = 10;
-const CHIPS_SHOWN = 5;
 
 const noSubscribe = () => () => undefined;
 const notShown = () => false;
@@ -552,7 +519,7 @@ function HallBody({
   }, []);
 
   // Results in one list, for the arrow keys and Enter.
-  const results = useResults(lib, view, readers, found, chip);
+  const results = useResults(lib, view, readers, found);
   const [kb, setKb] = useState(-1);
   useEffect(() => setKb(-1), [lib.query]);
   const onSearchKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -567,86 +534,17 @@ function HallBody({
     }
   };
 
-  const [bandRef, bandWidth] = useWidth(1200);
-  const bandScale = phone ? 2 : 3;
-  const bandH = phone ? 29 : 32;
-  const bandW = Math.max(40, Math.ceil(bandWidth / bandScale));
-  const hostLabel = host?.label ?? lib.hostLabel ?? "No host";
-
   const header = (
-    <header className="lamp-hallband" ref={bandRef}>
-      <PixelCanvas
-        w={bandW}
-        h={bandH}
-        scale={bandScale}
-        facts={`${night}`}
-        paint={(g) => paintHallBand(g, bandW, bandH, night)}
-      />
-      <div className="lamp-hall-top">
-        {phone ? (
-          <button
-            type="button"
-            className="lamp-back"
-            aria-label="Back to Town, closes the Library"
-            onClick={() => controller.stepTo(0)}
-          >
-            {HallIcon.back}Town
-          </button>
-        ) : null}
-        <nav className="lamp-path" aria-label="Location">
-          {phone ? null : (
-            <>
-              <button
-                type="button"
-                className="lamp-town-crumb"
-                onClick={() => controller.stepTo(0)}
-              >
-                Town
-              </button>
-              <span className="lamp-sep lamp-town-sep">›</span>
-            </>
-          )}
-          <b>Library</b>
-          <span className="lamp-sep">·</span>
-          {host && lib.hosts.length > 1 ? (
-            <select
-              aria-label="Host"
-              value={host.connection_id}
-              onChange={(event) => {
-                clearLight();
-                lib.chooseHost(event.target.value);
-              }}
-            >
-              {lib.hosts.map((candidate) => (
-                <option
-                  key={candidate.connection_id}
-                  value={candidate.connection_id}
-                >
-                  {candidate.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="lamp-host">{hostLabel}</span>
-          )}
-        </nav>
-        {phone ? null : (
-          <button
-            type="button"
-            className="lamp-close"
-            aria-label="Close the Library"
-            onClick={() => controller.stepTo(0)}
-          >
-            {HallIcon.x}Close <kbd>Esc</kbd>
-          </button>
-        )}
-      </div>
-      {phone ? null : (
-        <div className="lamp-plaque" aria-hidden="true">
-          LIBRARY
-        </div>
-      )}
-    </header>
+    <HallBand
+      lib={lib}
+      phone={phone}
+      night={night}
+      close={() => controller.stepTo(0)}
+      chooseHost={(id) => {
+        clearLight();
+        lib.chooseHost(id);
+      }}
+    />
   );
 
   if (!host)
@@ -676,159 +574,19 @@ function HallBody({
       </div>
     );
 
-  const projects = hallProjects(readers);
-  const chipsShown = phone ? projects : projects.slice(0, CHIPS_SHOWN);
-  const chipsMore = phone ? [] : projects.slice(CHIPS_SHOWN);
-  const moreChosen = chipsMore.find((one) => one.id === chip);
-  const status: ReactNode =
-    lib.hasMemory && lib.state?.status === "failed" ? (
-      <span className="lamp-notice is-error" role="alert">
-        <span>
-          Couldn't read this host's memory:{" "}
-          {(lib.state as { error?: string }).error}
-        </span>
-        <button type="button" className="lamp-btn" onClick={lib.refresh}>
-          Try again
-        </button>
-      </span>
-    ) : !lib.hasMemory ? (
-      <span role="status">
-        No agent that keeps memory is running on {host.label}, so only what
-        agents made is here. Memory shows again when one starts.
-      </span>
-    ) : !catalog ? (
-      <span aria-busy="true">Reading the shelves…</span>
-    ) : lib.searchError ? (
-      <span className="lamp-notice is-error" role="alert">
-        Search failed: {lib.searchError}
-      </span>
-    ) : lib.searching ? (
-      <span aria-busy="true">Searching…</span>
-    ) : null;
-
   const desk = (
-    <div className="lamp-desk" role="search" data-help="town.library">
-      <div className="lamp-search" data-has={lib.query ? "" : undefined}>
-        {HallIcon.search}
-        <input
-          ref={search}
-          type="search"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={
-            lib.hasMemory
-              ? "Search books, lines and readers"
-              : "Search what agents made"
-          }
-          aria-label="Search the Library"
-          value={lib.query}
-          onChange={(event) => {
-            // Typing shows the results, so the narrow board steps aside.
-            setBoardOpen(false);
-            lib.setQuery(event.target.value);
-          }}
-          onKeyDown={onSearchKey}
-        />
-        <kbd aria-hidden="true">/</kbd>
-        <button
-          type="button"
-          className="lamp-clear"
-          aria-label="Clear search"
-          onClick={() => {
-            lib.clearSearch();
-            search.current?.focus({ preventScroll: true });
-          }}
-        >
-          {HallIcon.x}
-        </button>
-      </div>
-      {projects.length ? (
-        <div className="lamp-chips" role="group" aria-label="Project">
-          <span className="lamp-lbl">Project</span>
-          <button
-            type="button"
-            className="lamp-chip"
-            aria-pressed={chip === "all"}
-            onClick={() => lib.setReader({ kind: "all" })}
-          >
-            All <span className="lamp-n">{readers.length}</span>
-          </button>
-          {chipsShown.map((one) => (
-            <button
-              key={one.id}
-              type="button"
-              className="lamp-chip"
-              aria-pressed={chip === one.id}
-              onClick={() =>
-                lib.setReader(
-                  chip === one.id
-                    ? { kind: "all" }
-                    : { kind: "project", id: one.id },
-                )
-              }
-            >
-              {one.label} <span className="lamp-n">{one.count}</span>
-            </button>
-          ))}
-          {chipsMore.length ? (
-            <select
-              className="lamp-chip"
-              aria-label="More projects"
-              data-on={moreChosen ? "" : undefined}
-              value={moreChosen ? chip : ""}
-              onChange={(event) =>
-                lib.setReader(
-                  event.target.value
-                    ? { kind: "project", id: event.target.value }
-                    : { kind: "all" },
-                )
-              }
-            >
-              <option value="">More projects ({chipsMore.length})</option>
-              {chipsMore.map((one) => (
-                <option key={one.id} value={one.id}>
-                  {one.label} ({one.count})
-                </option>
-              ))}
-            </select>
-          ) : null}
-        </div>
-      ) : null}
-      {narrow ? (
-        <button
-          type="button"
-          className="lamp-btn quiet"
-          aria-pressed={boardOpen}
-          onClick={() => {
-            lib.closeBook();
-            lib.closeMade();
-            setBoardOpen(!boardOpen);
-          }}
-        >
-          Made by agents <span className="lamp-n">{lib.shelved.length}</span>
-        </button>
-      ) : null}
-      {lib.reader.kind === "agent" ? (
-        <p className="lamp-scope">
-          <span>
-            Only{" "}
-            {names[lib.reader.id] ??
-              (lib.shelved[0]
-                ? artefactMaker(lib.shelved[0], names)
-                : "one agent")}
-            ’s books and things
-          </span>
-          <button
-            type="button"
-            className="lamp-btn quiet"
-            onClick={() => lib.setReader({ kind: "all" })}
-          >
-            Show everything
-          </button>
-        </p>
-      ) : null}
-      {status ? <p className="lamp-status">{status}</p> : null}
-    </div>
+    <HallDesk
+      lib={lib}
+      host={host}
+      readers={readers}
+      chip={chip}
+      phone={phone}
+      narrow={narrow}
+      boardOpen={boardOpen}
+      setBoardOpen={setBoardOpen}
+      search={search}
+      onSearchKey={onSearchKey}
+    />
   );
 
   const board = <Board lib={lib} names={names} tips={!phone} />;
@@ -1045,320 +803,5 @@ function HallBody({
         </aside>
       </div>
     </div>
-  );
-}
-
-/** The notice board: what agents made, pinned as notes, and a few tips. */
-function Board({
-  lib,
-  names,
-  tips,
-}: {
-  lib: Library;
-  names: Readonly<Record<string, string>>;
-  tips: boolean;
-}) {
-  return (
-    <>
-      <section className="lamp-cork" aria-label="Made by agents">
-        <h3>Made by agents</h3>
-        {lib.shelfError !== undefined ? (
-          <div className="lamp-notice is-error" role="alert">
-            <span>Couldn't read what agents made here: {lib.shelfError}</span>
-            <button type="button" className="lamp-btn" onClick={lib.refresh}>
-              Try again
-            </button>
-          </div>
-        ) : null}
-        <ArtefactShelfList
-          artefacts={lib.shelved}
-          names={names}
-          project={lib.project}
-          selected={lib.made?.id ?? null}
-          onOpen={lib.openMade}
-          empty={lib.shelf ? MADE_EMPTY : "Reading what agents made…"}
-        />
-      </section>
-      {tips && lib.hasMemory ? (
-        <ul className="lamp-tips">
-          <li>
-            Start typing: search is ready. <kbd>/</kbd> comes back to it.
-          </li>
-          <li>Press a reader’s name to light the books it reads.</li>
-          <li>Press a count to list those files.</li>
-          <li>Press a book to open it here. Esc closes the top thing first.</li>
-        </ul>
-      ) : null}
-    </>
-  );
-}
-
-/** One result the arrow keys reach. */
-type HallResult = {
-  key: string;
-  group: "readers" | "books" | "lines" | "made";
-  pick(): void;
-  node: ReactNode;
-};
-
-/** The results, grouped and flat: readers, books, lines, then made things. */
-function useResults(
-  lib: Library,
-  view: HallView | null,
-  readers: readonly HallReader[],
-  found: ReadonlySet<string> | null,
-  chip: string,
-): HallResult[] {
-  const query = lib.madeFound;
-  const items: HallResult[] = [];
-  if (query === null) return items;
-  const catalog = lib.catalog;
-  if (view && catalog) {
-    for (const agent of lib.agentMatches.slice(0, READERS_SHOWN)) {
-      const reader = readers.find((one) => one.id === agent.id);
-      if (!reader) continue;
-      items.push({
-        key: `r:${reader.id}`,
-        group: "readers",
-        pick: () => {
-          lib.clearSearch();
-          view.choose(reader);
-        },
-        node: (
-          <>
-            <Face host={view.host} reader={reader} size={28} />
-            <span>
-              <b>
-                <Marked text={reader.name} query={query} />
-              </b>
-              <span className="lamp-small-meta">
-                {reader.harness} · {reader.project}
-              </span>
-            </span>
-          </>
-        ),
-      });
-    }
-    const sources = new Map(catalog.sources.map((s) => [s.id, s]));
-    const named = hallBooksNamed(catalog, query).filter((entry) =>
-      found?.has(entry.id),
-    );
-    for (const entry of named.slice(0, BOOKS_SHOWN)) {
-      const source = sources.get(entry.source_id);
-      if (!source) continue;
-      items.push({
-        key: `b:${entryKey(entry)}`,
-        group: "books",
-        pick: () => view.openEntry(source, entry),
-        node: (
-          <>
-            <b>
-              <Marked text={entry.path} query={query} />
-            </b>
-            <span className="lamp-scope-label">{scopeLabel(view, source)}</span>
-          </>
-        ),
-      });
-    }
-    for (const match of (lib.search?.matches ?? []).slice(0, LINES_SHOWN)) {
-      const source = sources.get(match.entry.source_id);
-      if (!source) continue;
-      items.push({
-        key: `l:${entryKey(match.entry)}:${match.line}`,
-        group: "lines",
-        pick: () => view.openEntry(source, match.entry, match.line),
-        node: (
-          <>
-            <b>
-              {match.entry.path}
-              <span className="lamp-ln">:{match.line}</span>
-            </b>
-            <span className="lamp-scope-label">{scopeLabel(view, source)}</span>
-            <span>
-              <Marked text={match.excerpt} query={query} />
-            </span>
-          </>
-        ),
-      });
-    }
-  }
-  for (const artefact of lib.madeMatches) {
-    items.push({
-      key: `m:${artefact.id}`,
-      group: "made",
-      pick: () => lib.openMade(artefact),
-      node: (
-        <>
-          <b>
-            <Marked text={artefact.title} query={query} />
-          </b>
-          <span className="lamp-small-meta">
-            {artefactMaker(artefact, lib.host?.names ?? {})}
-          </span>
-        </>
-      ),
-    });
-  }
-  void chip;
-  return items;
-}
-
-function scopeLabel(view: HallView, source: MemorySource) {
-  if (source.scope === "user") return `Yours · ${librarySourceName(source)}`;
-  if (source.scope === "agent")
-    return `Agent memory · ${shortPath(source.path)}`;
-  const project = source.project_ids[0];
-  return `${(project && view.lib.project(project)) ?? "Project"} · ${librarySourceName(source)}`;
-}
-
-/** `text` with each literal, case-blind `query` marked. */
-function Marked({ text, query }: { text: string; query: string }) {
-  const needle = query.trim().toLowerCase();
-  if (needle.length < 2) return <>{text}</>;
-  const parts: ReactNode[] = [];
-  const lower = text.toLowerCase();
-  let at = 0;
-  for (;;) {
-    const next = lower.indexOf(needle, at);
-    if (next < 0) break;
-    if (next > at) parts.push(text.slice(at, next));
-    parts.push(
-      <mark key={next}>{text.slice(next, next + needle.length)}</mark>,
-    );
-    at = next + needle.length;
-  }
-  parts.push(text.slice(at));
-  return <>{parts}</>;
-}
-
-const GROUPS: Record<HallResult["group"], string> = {
-  readers: "Readers",
-  books: "Books",
-  lines: "Lines",
-  made: "Made by agents",
-};
-
-/** The results pane. */
-function Results({
-  lib,
-  view,
-  items,
-  kb,
-}: {
-  lib: Library;
-  view: HallView | null;
-  items: readonly HallResult[];
-  kb: number;
-}) {
-  const query = lib.madeFound;
-  if (query === null)
-    return (
-      <p className="lamp-empty" aria-busy={lib.searching || undefined}>
-        {lib.query.trim().length >= 2
-          ? "Searching…"
-          : "Type two letters or more."}
-      </p>
-    );
-  const lines = lib.search?.matches.length ?? 0;
-  const more = Math.max(0, lines - LINES_SHOWN);
-  const project = view && view.chip !== "all" ? lib.project(view.chip) : null;
-  return (
-    <div className="lamp-results">
-      <div className="lamp-results-h">
-        <b>“{query}”</b>
-        <span>
-          {items.length} found{project ? ` in ${project}` : ""}
-        </span>
-      </div>
-      {items.length ? (
-        (["readers", "books", "lines", "made"] as const).map((group) => {
-          const mine = items
-            .map((item, index) => ({ item, index }))
-            .filter(({ item }) => item.group === group);
-          if (!mine.length) return null;
-          return (
-            <section key={group} aria-label={GROUPS[group]}>
-              <h3 className="lamp-rgroup">{GROUPS[group]}</h3>
-              <ul>
-                {mine.map(({ item, index }) => (
-                  <li key={item.key}>
-                    <button
-                      type="button"
-                      className={`lamp-res${group === "readers" ? " lamp-agent" : ""}`}
-                      data-kb={index === kb || undefined}
-                      onClick={item.pick}
-                    >
-                      {item.node}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })
-      ) : (
-        <p className="lamp-empty">
-          Nothing matches. Search looks at book names, every line and reader
-          names on {lib.host?.label ?? "this host"}.
-        </p>
-      )}
-      {more || lib.search?.truncated ? (
-        <p className="lamp-hint">
-          {more ? `${more} more lines. ` : ""}Narrow the words or pick a
-          project.
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-/** The open book, with who reads it. */
-function OpenBook({ lib, view }: { lib: Library; view: HallView | null }) {
-  const book = lib.book;
-  const host = lib.host;
-  const catalog = lib.catalog;
-  if (!book || !host || !catalog) return null;
-  const entry = book.kind === "entry" ? book.entry : null;
-  const who =
-    entry && view
-      ? bookReaders(view.readers, view.past, entry)
-      : { live: [], past: [] };
-  const readBy = (
-    <>
-      {who.live.length || who.past.length ? (
-        [...who.live, ...who.past].map((one) => (
-          <span
-            key={`${one.live}:${one.id}`}
-            className="lamp-who-chip"
-            data-past={one.live ? undefined : ""}
-          >
-            <Face host={host} reader={one} size={18} />
-            {one.name}
-          </span>
-        ))
-      ) : (
-        <span className="lamp-nobody">Nobody reading now</span>
-      )}
-    </>
-  );
-  const colour =
-    entry && /\.mdc$/i.test(entry.path) && !memoryEntryEditable(entry.path)
-      ? LIBRARY_KIND_COLOURS.readonly
-      : sourceColour(book.source);
-  return (
-    <MemoryBook
-      key={entry ? entryKey(entry) : `new:${book.source.id}`}
-      target={host}
-      open={book}
-      catalog={catalog}
-      names={host.names}
-      onBack={lib.closeBook}
-      onChanged={lib.refresh}
-      onDeleted={lib.closeBook}
-      onCreated={(path) => lib.created(book.source, path)}
-      readBy={readBy}
-      colour={colour}
-      query={lib.madeFound ?? ""}
-    />
   );
 }
