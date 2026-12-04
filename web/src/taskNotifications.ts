@@ -3,12 +3,18 @@ import {
   SESSION_AGENTS,
 } from "../../server/src/agent/chat-harnesses";
 import type { Pane } from "./types";
+import {
+  isWorldOpenNotification,
+  WORLD_LINK_HASH,
+  type WorldOpenNotification,
+} from "../../shared/worldOpen";
 
 export const TASK_NOTIFICATION_ACTIVATE_EVENT =
   "herdr-world:task-notification-activate";
 // Bump when the notification payload contract changes.
 const NOTIFICATION_WORKER = "/task-notifications-sw.js?v=4";
-const NOTIFICATION_HASH = "#herdr-world-task=";
+// `herdr-world open` links share it (WORLD_LINK_HASH in shared/worldOpen.ts).
+const NOTIFICATION_HASH = WORLD_LINK_HASH;
 
 export interface TaskNotificationTarget {
   terminalId?: string;
@@ -207,14 +213,19 @@ export async function showTaskNotification(
 }
 
 /** Route worker clicks and newly opened notification windows through the same UI. */
+/** A link or worker message: a notification, or a `herdr-world open` target (#1383). */
+type ActivationTarget = NotificationTarget | WorldOpenNotification;
+const isActivationTarget = (value: unknown): value is ActivationTarget =>
+  isNotificationTarget(value) || isWorldOpenNotification(value);
+
 export function listenForTaskNotificationActivation(
-  activate: (target: NotificationTarget) => void,
+  activate: (target: ActivationTarget) => void,
 ): () => void {
   const receive = (event: MessageEvent) => {
     if (
       event.origin !== window.location.origin ||
       event.data?.type !== TASK_NOTIFICATION_ACTIVATE_EVENT ||
-      !isNotificationTarget(event.data.target)
+      !isActivationTarget(event.data.target)
     )
       return;
     activate(event.data.target);
@@ -229,7 +240,7 @@ export function listenForTaskNotificationActivation(
     );
     try {
       const target: unknown = JSON.parse(decodeURIComponent(encoded));
-      if (isNotificationTarget(target)) activate(target);
+      if (isActivationTarget(target)) activate(target);
     } catch {
       // A malformed or stale deep link must not interrupt app startup.
     }
