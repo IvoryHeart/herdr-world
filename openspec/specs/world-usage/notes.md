@@ -1,7 +1,8 @@
 # world-usage notes
 
-[Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md)
-and [account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md).
+[Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md),
+[account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md)
+and [at-work count delta](../../changes/observatory-at-work-count/specs/world-usage/spec.md).
 Navigation and usage guidance; contracts live in OpenSpec.
 
 **Surfaces:**
