@@ -6,7 +6,7 @@ import type {
 } from "../../../shared/pullRequest";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { crewMark } from "../sources/github";
 import type { GitActionContext } from "./git-actions";
 

@@ -26,7 +26,10 @@ export type FeatureKernel = Readonly<
     createApartments: typeof import("./apartments/service").createApartmentsService;
     createArtefactShelf: typeof import("../world/artefact-shelf").createArtefactShelf;
     paths: Pick<WorldServiceDeps["paths"], "root" | "sourceSecrets">;
-    config: Pick<WorldServiceDeps["config"], "sshHost">;
+    config: Pick<
+      WorldServiceDeps["config"],
+      "sshHost" | "host" | "port" | "tls" | "publicOrigin"
+    >;
     serviceIncarnation: string;
     profiles: Pick<RpcServices["connectionProfiles"], "list" | "coreList"> &
       Partial<Pick<RpcServices["connectionProfiles"], "hosts">>;

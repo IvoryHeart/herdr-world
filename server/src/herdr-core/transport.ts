@@ -1,10 +1,10 @@
 import { rmSync } from "node:fs";
-import { sshReadCommandArgv } from "../bridge/ssh-command";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
 import {
   createSshTunnelManager,
   type SshTunnelConfig,
   type SshTunnelError,
-} from "../bridge/ssh-tunnel";
+} from "../terminal/ssh-tunnel";
 import type { CoreConnectionProfile } from "../connections/profiles";
 import { createSshProfileRuntimeConfig } from "../connections/ssh-profile-runtime";
 import {

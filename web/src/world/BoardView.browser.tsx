@@ -117,7 +117,7 @@ const sourcesBody = () => ({
       checkedAt: 1,
       lastSuccessAt: 1,
       itemCount: 1,
-      config: { kind: "github", mergedDays: 7 },
+      config: { kind: "github", mergedDays: 7, repos: [] },
     },
     {
       id: "jira",

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 import { Terminal } from "@xterm/xterm";
-import { frameToAnsi } from "../../server/src/bridge/frame-to-ansi";
-import type { FrameData } from "../../server/src/bridge/thin-client";
+import { frameToAnsi } from "../../server/src/terminal/frame-to-ansi";
+import type { FrameData } from "../../server/src/terminal/thin-client";
 
 test.each(["中", "🙂", "👩‍💻", "🇨🇳", "ｶﾞ", "e\u0301"])(
   "keeps source columns and cursor after %s with production Unicode rendering",

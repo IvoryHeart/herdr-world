@@ -28,9 +28,9 @@
 - `web/src/world/town/legacyTownMaster.test.ts`
 - `shared/worldProfiles.test.ts`
 - `web/src/world/town/useTownMaster.test.ts`
-- `web/src/world/HostsFilter.cold.test.ts`
+- `web/src/world/HostsFilter.cold.quick.browser.test.ts`
 - `web/src/world/townMasterGreeting.test.ts`
-- `web/src/features/town-master/TownMasterCard.test.ts`, `web/src/features/FeatureHosts.test.ts`, `web/src/features/index.browser.test.ts`
+- `web/src/features/town-master/TownMasterCard.test.ts`, `web/src/features/FeatureHosts.test.ts`, `web/src/features/index.quick.browser.test.ts`
 - `web/src/world/town/townMaster.test.ts`
 
 **Pitfalls:**

@@ -130,6 +130,24 @@ const topologyKey = (agents: Record<string, unknown>[]) =>
         .sort(),
     ),
   );
+/** At most this many bounded collections run back to back in one refresh. */
+const BACKFILL_PASSES = 8;
+const logsRead = (value: RuntimeUsage | undefined) =>
+  (value?.sources ?? []).reduce((sum, s) => sum + (s.logs?.read ?? 0), 0);
+/**
+ * Whether a refresh should read again at once: the week still has logs
+ * left unread, and this read covered more logs than the one before it (no
+ * progress means a bound or a changing log stops it; the next read retries).
+ */
+function usageBackfillProgressed(
+  before: RuntimeUsage | undefined,
+  after: RuntimeUsage,
+) {
+  return (
+    after.sources.some((s) => (s.logs?.skipped ?? 0) > 0) &&
+    logsRead(after) > logsRead(before)
+  );
+}
 const unavailable = (): RuntimeUsage => ({
   rows: [],
   bindings: [],
@@ -198,10 +216,10 @@ export class WorldUsageService {
       return;
     }
     existing?.abort();
-    const owner = usageScope(undefined, this.options.collectionMs ?? 20_000);
-    // Which harnesses' own logins this read asks, marked asked up front so a
-    // failed or abandoned read still counts against the schedule. Connections
-    // known to read the same host share one schedule and one reading.
+    // Which harnesses' own logins this refresh asks, marked asked up front so
+    // a failed or abandoned read still counts against the schedule. Only the
+    // first backfill pass asks them. Connections known to read the same host
+    // share one schedule and one reading.
     const scope = this.#accountScope(id);
     const schedule =
       this.#accounts.get(scope) ?? new Map<UsageAccountHarness, AccountEntry>();
@@ -225,139 +243,42 @@ export class WorldUsageService {
       });
       return true;
     });
+    // One refresh keeps reading while it makes progress through the week: a
+    // pass that leaves the window's logs unread but read more of them than
+    // the last starts another bounded pass, at most BACKFILL_PASSES, so a
+    // busy week is covered within one refresh rather than one parsing
+    // allowance per 30-second read. Each pass keeps every collector bound.
+    const stop = new AbortController();
     const task = (async () => {
-      let value: RuntimeUsage;
-      try {
-        value = await lease.runtime.usage(
-          agents,
-          now,
-          () => !this.#closed && lease.isCurrent(),
-          owner.signal,
-          accounts,
+      let previous = old;
+      for (let pass = 1; pass <= BACKFILL_PASSES; pass++) {
+        const owner = usageScope(
+          stop.signal,
+          this.options.collectionMs ?? 20_000,
         );
-        if (value.bindings.length) {
-          // One native post-read inventory checks all claims, including new or
-          // previously unlinked agents. A failed/changed inventory is unattributed.
-          try {
-            const current = (await lease.runtime.operations.listAgents(
-              {},
-              { timeoutMs: 8000, signal: owner.signal },
-            )) as { agents?: Record<string, unknown>[] };
-            value.truncated ||=
-              Array.isArray(current.agents) && current.agents.length > 128;
-            if (
-              !Array.isArray(current.agents) ||
-              current.agents.length > 128 ||
-              topologyKey(agents) !== topologyKey(current.agents)
-            )
-              value.bindings = [];
-          } catch {
-            value.bindings = [];
-          }
+        let entry: Cached | null;
+        try {
+          entry = await this.#pass(
+            id,
+            lease,
+            agents,
+            pass === 1 ? now : this.options.now(),
+            previous,
+            owner.signal,
+            pass === 1 ? accounts : [],
+          );
+        } finally {
+          owner.dispose();
         }
-      } catch {
-        value = unavailable();
+        if (!entry || !usageBackfillProgressed(previous?.value, entry.value))
+          return;
+        previous = entry;
       }
-      if (this.#closed || !lease.isCurrent()) return;
-      const failed = owner.signal.aborted;
-      if (failed) value = unavailable();
-      const success = new Map(old?.success);
-      for (const source of value.sources)
-        if (
-          (source.state === "available" || source.state === "partial") &&
-          value.rows.some((r) => r.harness === source.harness)
-        )
-          success.set(source.harness, now);
-      const stale = new Set<string>();
-      const keys = new Set(value.rows.map(rowKey));
-      for (const row of old?.value.rows ?? []) {
-        if (
-          !keys.has(rowKey(row)) &&
-          Date.parse(row.day) >=
-            Math.floor(now / 86_400_000) * 86_400_000 - 6 * 86_400_000
-        ) {
-          value.rows.push(row);
-          stale.add(rowKey(row));
-        }
-      }
-      // Retention and admission limits bound the service cache as well as replies.
-      value.rows = value.rows.slice(0, 1024);
-      // Account reads: record each asked harness's answer (an unanswered one
-      // failed), then let its newest numbers compete with the host's own
-      // observations on every read until a newer reading replaces them.
-      for (const harness of accounts) {
-        const entry = schedule.get(harness)!;
-        const answer = value.accounts?.find((a) => a.harness === harness);
-        entry.state = answer?.state ?? "failed";
-        entry.settled = now;
-        if (answer?.state === "read")
-          entry.reading = { generation: lease.generation, limit: answer.limit };
-        // A login that must sign in again no longer vouches for its numbers.
-        if (answer?.state === "signed-out" || answer?.state === "sign-in")
-          entry.reading = null;
-      }
-      // Numbers kept from an earlier account reading whose latest refresh did
-      // not read are stale until a newer observation supersedes them.
-      const limitsStale = new Set<string>();
-      for (const [harness, entry] of schedule) {
-        // A connection of its own scope may have reconnected elsewhere.
-        if (
-          !entry.reading ||
-          (scope === id && entry.reading.generation !== lease.generation)
-        )
-          continue;
-        const reading = entry.reading.limit;
-        const current = value.limits?.find((l) => l.harness === harness);
-        if (current && current.at >= reading.at) continue;
-        value.limits = [
-          ...(value.limits ?? []).filter((l) => l.harness !== harness),
-          { harness, ...reading },
-        ];
-        if (entry.state !== "read") limitsStale.add(harness);
-      }
-      // A failed or partial read cannot establish a newer observation, so it
-      // keeps the newer cached limits as stale rather than older numbers.
-      for (const harness of ["codex", "claude"]) {
-        const cachedLimit = old?.value.limits?.find(
-          (l) => l.harness === harness,
-        );
-        const readLimit = value.limits?.find((l) => l.harness === harness);
-        if (
-          cachedLimit &&
-          (!readLimit || readLimit.at < cachedLimit.at) &&
-          value.sources.some(
-            (s) =>
-              s.harness === harness &&
-              (s.state === "unavailable" || s.state === "partial"),
-          )
-        ) {
-          value.limits = [
-            ...(value.limits ?? []).filter((l) => l.harness !== harness),
-            cachedLimit,
-          ];
-          limitsStale.add(harness);
-        }
-      }
-      if (
-        this.#closed ||
-        (!failed && owner.signal.aborted) ||
-        !lease.isCurrent()
-      )
-        return;
-      this.#cache.set(id, {
-        generation: lease.generation,
-        checked: now,
-        success,
-        topology: topologyKey(agents),
-        value,
-        stale,
-        limitsStale,
-      });
     })();
     this.#pending.set(id, {
       generation: lease.generation,
       task,
-      abort: owner.abort,
+      abort: () => stop.abort(),
     });
     this.#draining.add(task);
     try {
@@ -365,8 +286,147 @@ export class WorldUsageService {
     } finally {
       if (this.#pending.get(id)?.task === task) this.#pending.delete(id);
       this.#draining.delete(task);
-      owner.dispose();
     }
+  }
+
+  /** One bounded collection of a host, committed to the cache unless it was
+   * cancelled or retired: the committed entry when the read succeeded. */
+  async #pass(
+    id: string,
+    lease: Lease,
+    agents: Record<string, unknown>[],
+    now: number,
+    old: Cached | undefined,
+    signal: AbortSignal,
+    accounts: UsageAccountHarness[],
+  ): Promise<Cached | null> {
+    const scope = this.#accountScope(id);
+    const schedule =
+      this.#accounts.get(scope) ?? new Map<UsageAccountHarness, AccountEntry>();
+    let value: RuntimeUsage;
+    try {
+      value = await lease.runtime.usage(
+        agents,
+        now,
+        () => !this.#closed && lease.isCurrent(),
+        signal,
+        accounts,
+      );
+      if (value.bindings.length) {
+        // One native post-read inventory checks all claims, including new or
+        // previously unlinked agents. A failed/changed inventory is unattributed.
+        try {
+          const current = (await lease.runtime.operations.listAgents(
+            {},
+            { timeoutMs: 8000, signal },
+          )) as { agents?: Record<string, unknown>[] };
+          value.truncated ||=
+            Array.isArray(current.agents) && current.agents.length > 128;
+          if (
+            !Array.isArray(current.agents) ||
+            current.agents.length > 128 ||
+            topologyKey(agents) !== topologyKey(current.agents)
+          )
+            value.bindings = [];
+        } catch {
+          value.bindings = [];
+        }
+      }
+    } catch {
+      value = unavailable();
+    }
+    if (this.#closed || !lease.isCurrent()) return null;
+    const failed = signal.aborted;
+    if (failed) value = unavailable();
+    const success = new Map(old?.success);
+    for (const source of value.sources)
+      if (
+        (source.state === "available" || source.state === "partial") &&
+        value.rows.some((r) => r.harness === source.harness)
+      )
+        success.set(source.harness, now);
+    const stale = new Set<string>();
+    const keys = new Set(value.rows.map(rowKey));
+    for (const row of old?.value.rows ?? []) {
+      if (
+        !keys.has(rowKey(row)) &&
+        Date.parse(row.day) >=
+          Math.floor(now / 86_400_000) * 86_400_000 - 6 * 86_400_000
+      ) {
+        value.rows.push(row);
+        stale.add(rowKey(row));
+      }
+    }
+    // Retention and admission limits bound the service cache as well as replies.
+    value.rows = value.rows.slice(0, 1024);
+    // Account reads: record each asked harness's answer (an unanswered one
+    // failed), then let its newest numbers compete with the host's own
+    // observations on every read until a newer reading replaces them.
+    for (const harness of accounts) {
+      const entry = schedule.get(harness);
+      if (!entry) continue;
+      const answer = value.accounts?.find((a) => a.harness === harness);
+      entry.state = answer?.state ?? "failed";
+      entry.settled = now;
+      if (answer?.state === "read")
+        entry.reading = { generation: lease.generation, limit: answer.limit };
+      // A login that must sign in again no longer vouches for its numbers.
+      if (answer?.state === "signed-out" || answer?.state === "sign-in")
+        entry.reading = null;
+    }
+    // Numbers kept from an earlier account reading whose latest refresh did
+    // not read are stale until a newer observation supersedes them.
+    const limitsStale = new Set<string>();
+    for (const [harness, entry] of schedule) {
+      // A connection of its own scope may have reconnected elsewhere.
+      if (
+        !entry.reading ||
+        (scope === id && entry.reading.generation !== lease.generation)
+      )
+        continue;
+      const reading = entry.reading.limit;
+      const current = value.limits?.find((l) => l.harness === harness);
+      if (current && current.at >= reading.at) continue;
+      value.limits = [
+        ...(value.limits ?? []).filter((l) => l.harness !== harness),
+        { harness, ...reading },
+      ];
+      if (entry.state !== "read") limitsStale.add(harness);
+    }
+    // A failed or partial read cannot establish a newer observation, so it
+    // keeps the newer cached limits as stale rather than older numbers.
+    for (const harness of ["codex", "claude"]) {
+      const cachedLimit = old?.value.limits?.find((l) => l.harness === harness);
+      const readLimit = value.limits?.find((l) => l.harness === harness);
+      if (
+        cachedLimit &&
+        (!readLimit || readLimit.at < cachedLimit.at) &&
+        value.sources.some(
+          (s) =>
+            s.harness === harness &&
+            (s.state === "unavailable" || s.state === "partial"),
+        )
+      ) {
+        value.limits = [
+          ...(value.limits ?? []).filter((l) => l.harness !== harness),
+          cachedLimit,
+        ];
+        limitsStale.add(harness);
+      }
+    }
+    if (this.#closed || (!failed && signal.aborted) || !lease.isCurrent())
+      return null;
+    const entry: Cached = {
+      generation: lease.generation,
+      checked: now,
+      success,
+      topology: topologyKey(agents),
+      value,
+      stale,
+      limitsStale,
+    };
+    this.#cache.set(id, entry);
+    return failed ? null : entry;
   }
 
   async get(
@@ -408,7 +468,8 @@ export class WorldUsageService {
       );
       return host?.snapshot?.agents ?? [];
     };
-    // At most four host collectors run at once, on demand, never by a timer.
+    // At most four host collectors run at once, on demand, never by a timer;
+    // a host's backfill passes run inside its one refresh.
     const refresh = (async () => {
       for (let i = 0; i < selected.length; i += 4)
         await Promise.all(

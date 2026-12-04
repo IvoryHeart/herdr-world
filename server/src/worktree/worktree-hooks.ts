@@ -1,6 +1,6 @@
 import type { HostResources } from "../adapters/runtime-ports";
 import { lstat, readFile } from "node:fs/promises";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { workspaceRepoSettingsKey } from "../config/gui-settings";
 import {
   uniqueStrings,

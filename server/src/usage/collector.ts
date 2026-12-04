@@ -297,13 +297,17 @@ export async function collectHarnessUsage(
       roots.some((r) => r.harness === old.harness && inside(r.path, old.path))
     )
       await add(old.harness, old.path);
+  // Every entry under a root counts, old logs and other files included, so
+  // the bound fits harness folders that keep months of logs: a walk cut
+  // short leaves the week's reach unlisted and every day of it unknown.
+  // The work deadline and depth still bound a slow or deep tree.
   const visits = new Map<string, number>(),
     cut = new Set<string>();
   const visit = (h: string) => {
     const n = (visits.get(h) ?? 0) + 1;
     visits.set(h, n);
-    if (n > 2048) cut.add(h);
-    return n <= 2048;
+    if (n > 32_768) cut.add(h);
+    return n <= 32_768;
   };
   async function walk(
     harness: string,

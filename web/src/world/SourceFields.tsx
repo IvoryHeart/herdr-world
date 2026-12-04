@@ -27,15 +27,56 @@ export function GitHubSourceFields({
   busy: boolean;
   run: RunIntegrationTask;
 }) {
+  const saved = source.config.kind === "github" ? source.config.repos : [];
+  const [repos, setRepos] = useState(() => saved.join("\n"));
   if (source.config.kind !== "github") return null;
+  const listed = repos
+    .split(/[\s,]+/u)
+    .map((repo) => repo.trim())
+    .filter(Boolean);
   return (
     <div className="integration-fields">
       <p className="integration-field-help">
         Uses the GitHub CLI signed in as the user that runs World: pull requests
         you opened, were asked to review or are assigned, every one you opened
-        that was merged in the window below, and issues assigned to you. Each
-        agent's desk shows the pull request for its branch.
+        that was merged in the window below, issues assigned to you and the open
+        issues in the repositories you list. Each agent's desk shows the pull
+        request for its branch, and the issue its branch names.
       </p>
+      <form
+        aria-label="GitHub issue repositories"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run(
+            "source:github",
+            () => updateWorldSource("github", { repos: listed }),
+            "GitHub settings saved.",
+          );
+        }}
+      >
+        <label className="form-field">
+          <span>Issues from repositories</span>
+          <textarea
+            value={repos}
+            rows={3}
+            placeholder={"example-org/web-app\nexample-org/api"}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={busy}
+            onChange={(event) => setRepos(event.currentTarget.value)}
+          />
+        </label>
+        <p className="integration-field-help">
+          One owner/name per line, up to 20. World lists up to 200 open issues
+          from them, and says so when there are more.
+        </p>
+        <button
+          type="submit"
+          disabled={busy || listed.join("\n") === saved.join("\n")}
+        >
+          Save repositories
+        </button>
+      </form>
       <label className="form-field">
         <span>Merged pull requests</span>
         <ThemedSelect

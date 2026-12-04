@@ -8,7 +8,7 @@ configuration. The application source is [derived from Roamgate](../UPSTREAM.md)
 with Herdr TUI and herdr-core as external runtimes. Git history and `UPSTREAM.md` establish source
 lineage; a file's directory alone does not identify its origin. The current focused
 client lives in [App.tsx](../web/src/App.tsx) and [store.ts](../web/src/store.ts).
-The active service-side Herdr socket adapter lives in [server/src/bridge/](../server/src/bridge/).
+The active service-side Herdr socket adapter lives in [server/src/terminal/](../server/src/terminal/).
 The retired browser-federated/Rust bridge and remote bridge URL are separate from
 this active adapter; browser traffic stays on the one World origin.
 
@@ -145,10 +145,10 @@ cases are planned work, not evidence of shipped automatic pane delivery.
 | Terminal profile settings | [Profile service wiring](../server/src/agent/profile-service.ts) owns publication and builds the reconciler from the service's own profile store and clock; [terminal settings](../server/src/agent/terminal-settings.ts) reconciles shared Herdr tokens, imports legacy assignments once and resolves Town master claims; [token helpers](../server/src/agent/terminal-tokens.ts) enforce the current terminal/lease and preserve settings through moves. Profiles and chimes remain per World. [Snapshot observation admission](../server/src/world/snapshot-observers.ts) supplies complete raw pane lists after clean current reads. | [Settings/convergence](../server/src/agent/terminal-settings.test.ts), [token validation/moves](../server/src/agent/terminal-tokens.test.ts), [disposable Herdr](../server/src/agent/terminal-settings.live.test.ts) |
 | Saved connections | [profiles](../server/src/connections/profiles.ts) validates and persists local/SSH profiles; [profile-service](../server/src/connections/profile-service.ts) applies startup overrides, profile operations and retry policy. | [Profile tests](../server/src/connections/profiles.test.ts), [service tests](../server/src/connections/profile-service.test.ts) |
 | Runtime lifetime | [manager](../server/src/connections/manager.ts) owns independent runtime generations and ready leases; [runtime](../server/src/connections/runtime.ts) composes one Herdr control client, terminal bridge, file/session handlers, subscriptions and caches per connection. | [Manager tests](../server/src/connections/manager.test.ts), [runtime tests](../server/src/connections/runtime.test.ts), [shutdown tests](../server/src/connections/shutdown.test.ts) |
-| SSH transport | [ssh-profile-runtime](../server/src/connections/ssh-profile-runtime.ts), [ssh-tunnel](../server/src/bridge/ssh-tunnel.ts) and [ssh-command](../server/src/bridge/ssh-command.ts) validate one OpenSSH destination and supervise its socket forwarding. | [SSH runtime tests](../server/src/connections/ssh-profile-runtime.test.ts), [tunnel tests](../server/src/bridge/ssh-tunnel.test.ts) |
+| SSH transport | [ssh-profile-runtime](../server/src/connections/ssh-profile-runtime.ts), [ssh-tunnel](../server/src/terminal/ssh-tunnel.ts) and [ssh-command](../server/src/terminal/ssh-command.ts) validate one OpenSSH destination and supervise its socket forwarding. | [SSH runtime tests](../server/src/connections/ssh-profile-runtime.test.ts), [tunnel tests](../server/src/terminal/ssh-tunnel.test.ts) |
 | RPC and HTTP routing | [protocol](../server/src/connections/protocol.ts), [rpc-routing](../server/src/connections/rpc-routing.ts) and [http-routing](../server/src/connections/http-routing.ts) distinguish bridge-global work from downstream work. Explicit connection IDs are validated; generation is compared when supplied. Legacy RPC without an ID and legacy HTTP paths may use the process default. New browser operations must send both fields. | [Protocol tests](../server/src/connections/protocol.test.ts), [HTTP routing tests](../server/src/connections/http-routing.test.ts) |
 | Browser access and static assets | [browser-admission](../server/src/http/browser-admission.ts) checks Origin/Host; [auth](../server/src/http/auth.ts) owns login sessions; [static-files](../server/src/http/static-files.ts) serves the built app and SPA entry. | [Admission tests](../server/src/http/browser-admission.test.ts), [auth tests](../server/src/http/auth.test.ts), [static tests](../server/src/http/static-files.test.ts) |
-| Herdr wire protocols | [herdr-client](../server/src/bridge/herdr-client.ts) uses the control socket; [thin-client](../server/src/bridge/thin-client.ts), [endpoint-client](../server/src/bridge/endpoint-client.ts), [protocol-compat](../server/src/bridge/protocol-compat.ts) and [terminal-bridge](../server/src/bridge/terminal-bridge.ts) negotiate and relay render/input traffic. | [Control tests](../server/src/bridge/herdr-client.test.ts), [endpoint tests](../server/src/bridge/endpoint-client.test.ts), [terminal tests](../server/src/bridge/terminal-bridge.test.ts) |
+| Herdr wire protocols | [herdr-client](../server/src/terminal/herdr-client.ts) uses the control socket; [thin-client](../server/src/terminal/thin-client.ts), [endpoint-client](../server/src/terminal/endpoint-client.ts), [protocol-compat](../server/src/terminal/protocol-compat.ts) and [terminal-bridge](../server/src/terminal/terminal-bridge.ts) negotiate and relay render/input traffic. | [Control tests](../server/src/terminal/herdr-client.test.ts), [endpoint tests](../server/src/terminal/endpoint-client.test.ts), [terminal tests](../server/src/terminal/terminal-bridge.test.ts) |
 | World observation | [snapshot](../server/src/world/snapshot.ts) bounds aggregate read-only topology; [watchlist](../server/src/world/watchlist.ts) holds qualified pane watches in service memory; [observability](../server/src/world/observability.ts) queries the optional metrics provider. | [Snapshot tests](../server/src/world/snapshot.test.ts), [watchlist tests](../server/src/world/watchlist.test.ts), [metrics tests](../server/src/world/observability.test.ts) |
 | Files and repositories | [files](../server/src/workspace/files.ts) dispatches checkout-scoped and explicit filesystem browsing; [file-paths](../server/src/workspace/file-paths.ts), [local-files](../server/src/workspace/local-files.ts) and [remote-files](../server/src/workspace/remote-files.ts) enforce path and host boundaries. [git-diff](../server/src/workspace/git-diff.ts), [git-actions](../server/src/workspace/git-actions.ts) and [auto-sync](../server/src/workspace/auto-sync.ts) own repository operations. | [File tests](../server/src/workspace/files.test.ts), [remote-file tests](../server/src/workspace/remote-files.test.ts), [Git tests](../server/src/workspace/git-actions.test.ts) |
 | Worktree lifecycle | [create](../server/src/worktree/create.ts), [remove](../server/src/worktree/remove.ts), [parents](../server/src/worktree/parents.ts) and [hooks](../server/src/worktree/worktree-hooks.ts) coordinate checkout changes and trusted hooks. | [Create tests](../server/src/worktree/create.test.ts), [remove tests](../server/src/worktree/remove.test.ts), [hook tests](../server/src/worktree/worktree-hooks.test.ts) |
@@ -171,7 +171,7 @@ The browser never talks directly to Herdr sockets or a remote World bridge.
 | Workspace and Inspector resources | [workspaceResource](../web/src/workspaceResource.ts) scopes Inspector context; [fileExplorerResources](../web/src/components/fileExplorerResources.ts) and [DiffViewerPanel](../web/src/components/DiffViewerPanel.tsx) own file/diff caches and UI. | [Resource tests](../web/src/workspaceResource.test.ts), [Explorer tests](../web/src/components/FileExplorerDialog.test.ts), [diff tests](../web/src/components/DiffViewerPanel.test.ts) |
 | Browser-local behavior | [browserNavigation](../web/src/browserNavigation.ts) projects local tab/pane choices; [browserStorage](../web/src/browserStorage.ts) namespaces World preferences; [layoutPreferences](../web/src/layoutPreferences.ts), [shortcutPreferences](../web/src/shortcutPreferences.ts) and [appearance](../web/src/appearance.ts) validate preferences. | [Navigation tests](../web/src/browserNavigation.test.ts), [storage tests](../web/src/browserStorage.test.ts), [preference tests](../web/src/workspacePreferences.test.ts) |
 | Alerts and background delivery | [taskNotifications](../web/src/taskNotifications.ts), [taskPush](../web/src/taskPush.ts) and the [service worker](../web/public/task-notifications-sw.js) render local or pushed task notices and route qualified targets back to the app. | [Task tests](../web/src/taskNotifications.test.ts), [push browser tests](../web/src/taskPush.browser.tsx) |
-| Visual presentations | [TownView](../web/src/world/TownView.tsx) with [TownCanvas](../web/src/world/town/TownCanvas.tsx), [BoardView](../web/src/world/BoardView.tsx) with its [model](../web/src/world/board/boardModel.ts), [DeskView](../web/src/world/DeskView.tsx) and [world.css](../web/src/world/world.css) own view-specific presentation. Use the [component routes](../web/src/world/README.md) to pick the owner for a concrete task. | [Town tests](../web/src/world/town/TownCanvas.test.ts), [Board tests](../web/src/world/BoardView.test.ts), [Desk tests](../web/src/world/DeskView.test.ts) |
+| Visual presentations | [TownView](../web/src/world/TownView.tsx) with [TownCanvas](../web/src/world/town/TownCanvas.tsx), [BoardView](../web/src/world/BoardView.tsx) with its [model](../web/src/world/board/boardModel.ts), [DeskView](../web/src/world/DeskView.tsx) and [world.css](../web/src/world/world.css) own view-specific presentation. Use the [component routes](../web/src/world/README.md) to pick the owner for a concrete task. | [Town tests](../web/src/world/town/TownCanvas.quick.browser.test.ts), [Board tests](../web/src/world/BoardView.quick.browser.test.ts), [Desk tests](../web/src/world/DeskView.test.ts) |
 
 A transient browser transport outage retires clients and pending operations,
 while retaining exact-owner Inspector membership, renderer buffers and validated
@@ -286,7 +286,7 @@ The [refresh regression](../web/src/store/refresh.test.ts) covers these boundari
    authorize actions.
 3. **Open a terminal or resource.** A visual target or Spaces pane resolves an
    exact connection, generation and native ID through [visual actions](../web/src/world/visualRouteActions.ts)
-   or the [focused store](../web/src/store.ts). The [terminal bridge](../server/src/bridge/terminal-bridge.ts)
+   or the [focused store](../web/src/store.ts). The [terminal bridge](../server/src/terminal/terminal-bridge.ts)
    or [file handlers](../server/src/workspace/files.ts) run inside that runtime.
    HTTP resources use [qualified paths](../server/src/connections/http-routing.ts).
    See [workspace resource ownership](ARCHITECTURE.md#workspace-resource-ownership).
@@ -382,7 +382,7 @@ covers disconnect, delayed worktree readmission and replacement; a
 checks that a worktree being re-read holds only Files, Changes and Commits,
 never Chat ([`?worktreeChanged` preview switch](../web/src/agentWorktreeTrial.ts));
 the
-[World browser regression](../web/src/world/WorldTerminalHandoff.resume.test.ts) covers
+[World browser regression](../web/src/world/WorldTerminalHandoff.resume.quick.browser.test.ts) covers
 window, renderer and Message-draft retention. See the
 [visual gallery](reviews/mobile-resume.md) for synthetic viewport evidence.
 
@@ -479,7 +479,7 @@ at most four per-host observations, rotates open-context priorities with backgro
 progress, and returns a
 complete catalogue by its 20-second deadline with unfinished cached hosts stale.
 `web/src/world/runtimeStore.ts` rejects late aggregate responses, and
-negotiated [snapshot admission](../server/src/bridge/world-snapshot-admission.ts)
+negotiated [snapshot admission](../server/src/terminal/world-snapshot-admission.ts)
 bounds unadmitted chunk batches on each browser socket independently of terminal
 replies. Old transports retain the ordinary chunk protocol.
 `web/src/world/worldObject.ts` qualifies every node by connection. Mutations and terminal
@@ -581,14 +581,14 @@ in [the service](../server/src/assistant/service.ts) and
 [the tutorial](TUTORIAL.md#ranger) describes their use.
 
 Roamgate transport integration routes through the [service forwarding owner](../server/src/service/forward-service.ts),
-[qualified forwarding RPC](../server/src/bridge/forward-rpc.ts),
-[SSH command sessions](../server/src/bridge/ssh-sessions.ts),
-[private master lifecycle](../server/src/bridge/ssh-master.ts),
+[qualified forwarding RPC](../server/src/terminal/forward-rpc.ts),
+[SSH command sessions](../server/src/terminal/ssh-sessions.ts),
+[private master lifecycle](../server/src/terminal/ssh-master.ts),
 [background RPC lanes](../web/src/rpcLanes.ts) and
 [checkout status observation](../server/src/workspace/status.ts), which World
 publishes.
-Ownership consumers are [SSH routing](../server/src/bridge/ssh-owner.test.ts),
-[forward generations](../server/src/bridge/forward-owner.test.ts),
+Ownership consumers are [SSH routing](../server/src/terminal/ssh-owner.test.ts),
+[forward generations](../server/src/terminal/forward-owner.test.ts),
 [dispatch admission](../server/src/service/forward-dispatch.test.ts) and
 [published status in Spaces](../web/src/store/gitStatusPush.test.ts).
 The [integration test plan](reviews/roamgate-sync-test-plan.md) keeps whole-system

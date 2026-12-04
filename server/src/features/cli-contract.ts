@@ -19,6 +19,8 @@ export type FeatureCli = {
       command: string;
       params: Record<string, unknown>;
       json?: boolean;
+      /** Print the human form even when standard output is not a terminal. */
+      plain?: boolean;
     };
     local?(args: string[], context: CliContext): Promise<number | undefined>;
     fixture?(params: Record<string, unknown>): Promise<unknown>;

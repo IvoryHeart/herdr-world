@@ -167,3 +167,52 @@ test("every production root rejects all four direct timers while injected clocks
       ),
     ).toEqual({});
 });
+
+test("clock allowances follow identical moves but retain every operation count", () => {
+  const root = mkdtempSync(join(tmpdir(), "clock-move-"));
+  const before = "export const read = Date.now();";
+  const old = "web/src/old.ts",
+    moved = "web/src/moved.ts";
+  const writeAllowance = (path: string, count: number) =>
+    writeFileSync(
+      join(root, "scripts/clock-ports-allowlist.json"),
+      JSON.stringify({
+        version: 1,
+        files: { [path]: { counts: { "Date.now": count }, reason: "legacy" } },
+      }),
+    );
+  const git = (...args: string[]) => {
+    const child = Bun.spawnSync(["git", ...args], {
+      cwd: root,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(child.exitCode, child.stderr.toString()).toBe(0);
+  };
+  try {
+    mkdirSync(join(root, "web/src"), { recursive: true });
+    mkdirSync(join(root, "scripts"));
+    writeFileSync(join(root, old), before);
+    writeAllowance(old, 1);
+    git("init", "--quiet");
+    git("config", "user.name", "Fixture");
+    git("config", "user.email", "fixture@example.invalid");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "fixture");
+    git("mv", old, moved);
+    writeAllowance(moved, 1);
+    expect(
+      checkClockPorts(root, new Map([[moved, before]]), false, "HEAD"),
+    ).toEqual([]);
+    const changed = before + "\nDate.now();";
+    writeFileSync(join(root, moved), changed);
+    writeAllowance(moved, 2);
+    expect(
+      checkClockPorts(root, new Map([[moved, changed]]), false, "HEAD").join(
+        " ",
+      ),
+    ).toContain("only shrink");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

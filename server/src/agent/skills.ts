@@ -1,4 +1,4 @@
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 
 /**
  * Agent Skills a profile can attach: the `SKILL.md` folders on the host where

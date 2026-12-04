@@ -355,7 +355,10 @@ or raw filesystem/SSH errors. The service keeps no usage transcript archive.
 
 Each refresh parses at most 128 exact bound files plus ordinary inventory within
 a 384-file numeric work cap, with at most 64 ordinary files requiring parsing
-per harness and 2,048 directory entries per harness. Unchanged cached files
+per harness and 32,768 directory entries per harness. Every entry under a
+harness's log folder counts, older logs and other files included, so the bound
+fits folders that keep months of logs; a walk cut short says not every log was
+listed, and the week's days without runs are then unknown. Unchanged cached files
 reuse their numeric results without spending parsing slots. Later refreshes
 spend those slots on remaining logs in the seven-day window, newest first;
 earlier results stay in the shared host observation. A stable discovered week
@@ -374,7 +377,11 @@ Daily rollups retain at most seven UTC dates, 1,024 rows and a 512 KiB numeric h
 
 The service refreshes on reads, at most once per 30 seconds per runtime, with
 up to four collectors concurrently and a two-second wait before returning the
-current observation plus `refreshing`. It admits 16 connections and returns at
+current observation plus `refreshing`. One refresh runs up to eight collector
+passes back to back, each with every bound above, while the window's logs are
+left unread and each pass reads more of them than the last; a busy week is
+then read in one refresh instead of one parsing allowance per 30-second read.
+A pass that reads no further ends the refresh; the next read tries again. It admits 16 connections and returns at
 most 128 detail entities, with a 768 KiB response budget below the 1 MiB frame.
 Totals and rollups are computed from all admitted hosts' collected rows first.
 Response capacity sets `details_truncated` and can omit non-host rollups, while

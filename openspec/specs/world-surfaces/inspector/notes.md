@@ -41,14 +41,14 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 
 **Tests:**
 
-- `web/src/world/InspectorInstantOpen.browser.test.ts`, `web/src/world/InspectorInstantOpen.browser.tsx` — synthetic click-to-paint breakdown and desktop/phone ordering/failure acceptance.
+- `web/src/world/InspectorInstantOpen.quick.browser.test.ts`, `web/src/world/InspectorInstantOpen.browser.tsx` — synthetic click-to-paint breakdown and desktop/phone ordering/failure acceptance.
 - `web/src/world/coreInspector.test.ts` — native-focus admission fences bounded-list absence, while retired generations still remove windows.
 - `web/src/world/inspectorOpening.test.ts` — deterministic supersession/abort before paint and during native focus, same-window retry ownership and post-settlement retirement.
 - `web/src/world/WorldFoundationApp.test.ts`, `web/src/world/WorldTerminalHandoff.*.test.ts`, `web/src/world/WorldTerminalHandoff.browser.tsx` — stable focus reconciliation, created-window presentation before focus, and lifecycle checks after native focus completes.
 - `web/src/world/testing/inspectorChatAcceptance.tsx` — Chat controls and core/TUI selectors, including missing layout and vertical splits.
 - `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`
 - `web/src/chatFocus.test.ts`, `web/src/sourceFileNavigation.test.ts`
-- `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.browser.test.ts`, `server/src/agent/worktree.test.ts`
+- `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.quick.browser.test.ts`, `server/src/agent/worktree.test.ts`
 
 **Pitfalls:**
 
@@ -69,7 +69,7 @@ Created terminals use the published World observation that admitted their exact
 identity, including a workspace that the current rendered view has not seen yet.
 
 `web/src/world/HostsFilter.browser.tsx` covers workspace rejection/timeout and
-qualified navigation. `web/src/world/SharedViewCreation.test.ts` covers new
+qualified navigation. `web/src/world/SharedViewCreation.quick.browser.test.ts` covers new
 workspaces through every view on desktop and phone. The Desk cancellation case
 in `web/src/world/testing/deskRevealCancellationAcceptance.ts` drives the fixture
 clock to the held read: cancellation before admission leaves no window; after

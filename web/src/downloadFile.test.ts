@@ -257,7 +257,7 @@ describe("chooseFileDownloadStrategy", () => {
   });
 
   test("keeps the non-iOS standalone fallback when Mobile layout is forced", () => {
-    // Layout gating is covered by downloadFile.browser.test.ts. This helper
+    // Layout gating is covered by downloadFile.quick.browser.test.ts. This helper
     // handles device fallbacks only after the app has selected Mobile layout.
     expect(
       chooseFileDownloadStrategy({

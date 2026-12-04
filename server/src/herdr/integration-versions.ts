@@ -1,4 +1,4 @@
-import { sshReadCommandArgv } from "../bridge/ssh-command";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
 import { shQuote } from "../utils/process-utils";
 import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
 import { findHerdrBinary } from "./bootstrap";

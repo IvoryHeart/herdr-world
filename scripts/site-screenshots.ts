@@ -5,7 +5,7 @@ import { toolBrowserSession } from "./testing/browser-session";
  * writes the shared PNGs the site and README use. It starts no World or
  * Herdr and contacts no service. Run through the browser queue:
  *
- *   SITE_SCREENSHOTS=1 CHROME_BIN=… bun run test scripts/site-screenshots.browser.test.ts
+ *   SITE_SCREENSHOTS=1 CHROME_BIN=… bun run test scripts/site-screenshots.quick.browser.test.ts
  *
  * It then draws the sharing images (scripts/site-social-card.ts) with the new
  * Town capture into site/.

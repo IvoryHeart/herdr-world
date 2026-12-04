@@ -1,6 +1,6 @@
 import { basename, dirname, isAbsolute } from "node:path";
 import type { HostResources } from "../adapters/runtime-ports";
-import { sshReadCommandArgv } from "../bridge/ssh-command";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
 import { checkoutPath as getCheckoutPath } from "./utils";
 import {
   downloadContentDisposition,

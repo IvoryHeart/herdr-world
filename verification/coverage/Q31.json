@@ -13,7 +13,7 @@
     "server/src/workspace/local-files.test.ts",
     "server/src/http/terminal-upload.test.ts",
     "server/src/herdr-core/source-links.test.ts",
-    "server/src/herdr-core/source-links.browser.test.ts"
+    "server/src/herdr-core/source-links.quick.browser.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/186",
   "technique": "alternative",
@@ -31,7 +31,7 @@
       "server/src/workspace/local-files.test.ts",
       "server/src/http/terminal-upload.test.ts",
       "server/src/herdr-core/source-links.test.ts",
-      "server/src/herdr-core/source-links.browser.test.ts"
+      "server/src/herdr-core/source-links.quick.browser.test.ts"
     ],
     "checks": ["bun run check"],
     "review": "Accepted within documented bounds by review 5516249164; existing consumer/platform checks and excluded claims remain mandatory."
