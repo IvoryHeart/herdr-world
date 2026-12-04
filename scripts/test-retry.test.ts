@@ -3,12 +3,14 @@ import {
   mkdtempSync,
   mkdirSync,
   writeFileSync,
+  readdirSync,
   readFileSync,
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseJUnit, retryTests } from "./test-retry";
+import { evidenceStore } from "./testing/browser-evidence";
 
 // Real runner fixtures prove the second process executes only the failed scope.
 test.each(["unit", "browser"] as const)(
@@ -210,6 +212,67 @@ test("a failed file's browser evidence is kept before its case is retried, and e
       ]);
       expect(events.slice(3)).toHaveLength(retries);
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a run killed before Bun wrote JUnit keeps its abandoned browser contexts, and its verdict is unchanged", async () => {
+  const root = mkdtempSync(join(tmpdir(), "test-retry-abandoned-"));
+  try {
+    const output = join(root, "evidence");
+    const store = evidenceStore(output, join(output, ".staging-session"));
+    const junit = join(root, "first.xml");
+    const file = "web/src/world/a.browser.test.ts";
+    const staged = (context: string, verdict: number) =>
+      store.stage(context, {
+        file,
+        url: "http://127.0.0.1/fixture",
+        console: { dropped: 0, entries: [] },
+        verdict,
+      });
+    for (const [exit, abandoned] of [
+      [124, true],
+      [0, false],
+    ] as const) {
+      const notes: string[] = [];
+      const runs: string[][] = [];
+      const code = await retryTests({
+        kind: "browser",
+        report: join(root, "flakes.json"),
+        junit,
+        command: ["bun", "test", `./${file}`, `--reporter-outfile=${junit}`],
+        healthy: () => true,
+        keepEvidence: async () => {
+          throw new Error("no case was named");
+        },
+        keepAbandonedEvidence: async (note) => {
+          notes.push(note);
+          store.keepAbandoned(note);
+        },
+        run: async (command) => {
+          runs.push(command);
+          // The file watchdog kills the worker mid-case: no JUnit is written,
+          // and the session stages the context it left behind as abandoned.
+          staged(`case-${exit}`, abandoned ? 1 : 0);
+          return exit;
+        },
+      });
+      expect(code).toBe(exit);
+      expect(runs).toHaveLength(1);
+      expect(notes).toEqual(
+        abandoned
+          ? [`${file} exited 124 before Bun wrote its JUnit report`]
+          : [],
+      );
+    }
+    store.discard();
+    expect(
+      readdirSync(join(output, file.replace(/[^\w.-]+/g, "_"))).sort(),
+    ).toEqual(["00001-case-124"]);
+    expect(readFileSync(join(output, "abandoned-runs.txt"), "utf8")).toBe(
+      `${file} exited 124 before Bun wrote its JUnit report\n`,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

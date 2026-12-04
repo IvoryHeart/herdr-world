@@ -251,6 +251,10 @@ export async function browserSession(
       console?: ReturnType<typeof consoleRing>;
       /** Its file failed while it was still open or closing: keep it. */
       keepEvidence?: boolean;
+      /** A run died without naming its failures: keep it if its case abandoned it. */
+      keepIfAbandoned?: boolean;
+      /** Its case abandoned it (disposed with a failing verdict). */
+      abandoned?: boolean;
       release(): void;
       closed: ReturnType<typeof Promise.withResolvers<number>>;
     }
@@ -318,7 +322,7 @@ export async function browserSession(
           console: context.console?.snapshot() ?? { dropped: 0, entries: [] },
           error: errors.join("; ") || undefined,
         },
-        context.keepEvidence,
+        context.keepEvidence || (context.keepIfAbandoned && verdict !== 0),
       );
     } catch (error) {
       // Evidence never changes a case's outcome.
@@ -329,6 +333,7 @@ export async function browserSession(
     const context = contexts.get(id);
     if (!context) return;
     contexts.delete(id);
+    context.abandoned = code !== 0;
     closing.add(context);
     const teardownStarted = performance.now();
     let verdict = code;
@@ -405,8 +410,22 @@ export async function browserSession(
         proxyBypassList?: string;
         file?: string;
         keepEvidence?: string;
+        keepAbandoned?: string;
         cases?: string[];
       };
+      if (data.keepAbandoned !== undefined) {
+        if (!evidence) return Response.json({ kept: 0 });
+        // A killed worker's contexts may still be open (its lifecycle request
+        // not yet seen as aborted) or closing: keep them once staged as abandoned.
+        let pending = 0;
+        for (const context of [...contexts.values(), ...closing]) {
+          context.keepIfAbandoned = true;
+          if (closing.has(context) && context.abandoned) pending++;
+        }
+        return Response.json({
+          kept: evidence.keepAbandoned(data.keepAbandoned) + pending,
+        });
+      }
       if (data.keepEvidence !== undefined) {
         if (!evidence) return Response.json({ kept: 0 });
         let pending = 0;
@@ -716,6 +735,13 @@ export async function browserSession(
       if (summary && process.env.GITHUB_STEP_SUMMARY)
         appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
       slots.close();
+      if (evidence)
+        // A context left open or closing by a killed worker is staged before
+        // the discard, so a run's request to keep it is not lost.
+        await Promise.allSettled([
+          ...[...contexts.keys()].map((id) => dispose(id, 1)),
+          ...[...closing].map((context) => context.closed.promise),
+        ]);
       evidence?.discard();
       for (const { page, proxy } of contexts.values()) {
         page.close();

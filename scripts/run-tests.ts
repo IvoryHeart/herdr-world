@@ -1,6 +1,9 @@
 import { spawnTestBatch } from "./testing/file-deadline";
 import { retryTests } from "./test-retry";
-import { keepBrowserEvidence } from "./testing/browser-evidence";
+import {
+  keepAbandonedBrowserEvidence,
+  keepBrowserEvidence,
+} from "./testing/browser-evidence";
 import { fileURLToPath } from "node:url";
 import { availableParallelism } from "node:os";
 import {
@@ -163,6 +166,7 @@ try {
             run,
             healthy: () => !tripwireFailures(env),
             keepEvidence: keepBrowserEvidence,
+            keepAbandonedEvidence: keepAbandonedBrowserEvidence,
           })
         : await run(command);
     if (process.exitCode !== 0) break;

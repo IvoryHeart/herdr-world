@@ -14,6 +14,7 @@ import {
   evidenceFile,
   evidenceScore,
   evidenceStore,
+  keepAbandonedBrowserEvidence,
   keepBrowserEvidence,
   type StagedEvidence,
 } from "./browser-evidence";
@@ -157,6 +158,30 @@ test("a context closing after its file failed is kept straight away; after disca
   expect(kept(output, file)).toEqual(["00001-late"]);
 });
 
+test("a run that named no failed case keeps every abandoned context, whatever file opened it", () => {
+  const { output, store: evidence_ } = store();
+  evidence_.stage("passed", evidence("web/src/a.browser.test.ts"));
+  evidence_.stage(
+    "hung",
+    evidence("web/src/a.browser.test.ts", { verdict: 1 }),
+  );
+  evidence_.stage(
+    "other",
+    evidence("web/src/b.browser.test.ts", { verdict: 1 }),
+  );
+  evidence_.stage("nameless", evidence(undefined, { verdict: 124 }));
+  expect(evidence_.keepAbandoned("web/src/ exited 124")).toBe(3);
+  expect(kept(output, "web/src/a.browser.test.ts")).toEqual(["00002-hung"]);
+  expect(kept(output, "web/src/b.browser.test.ts")).toEqual(["00003-other"]);
+  expect(kept(output, "unknown-file")).toEqual(["00004-nameless"]);
+  expect(readFileSync(join(output, "abandoned-runs.txt"), "utf8")).toBe(
+    "web/src/ exited 124\n",
+  );
+  // A context its case closed normally is still deleted with the session.
+  evidence_.discard();
+  expect(kept(output, "web/src/a.browser.test.ts")).toEqual(["00002-hung"]);
+});
+
 test("the byte bound stops keeping and says so", () => {
   const { output, store: evidence_ } = store();
   const big = Buffer.alloc(EVIDENCE_LIMITS.totalBytes / 2 + 1).toString(
@@ -176,6 +201,16 @@ test("the byte bound stops keeping and says so", () => {
 
 test("keeping evidence without a session or folder does nothing and never throws", async () => {
   expect(await keepBrowserEvidence("a.test.ts", [], {})).toBe(0);
+  expect(await keepAbandonedBrowserEvidence("a.test.ts exited 124", {})).toBe(
+    0,
+  );
+  expect(
+    await keepAbandonedBrowserEvidence("a.test.ts exited 124", {
+      HERDR_TEST_BROWSER: "http://127.0.0.1:1/",
+      HERDR_TEST_BROWSER_TOKEN: "synthetic",
+      HERDR_BROWSER_EVIDENCE_DIR: "unused",
+    }),
+  ).toBe(0);
   expect(
     await keepBrowserEvidence("a.test.ts", [], {
       HERDR_TEST_BROWSER: "http://127.0.0.1:1/",

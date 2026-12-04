@@ -201,8 +201,10 @@ fixtures use native per-page touch emulation, retaining actual CSS media queries
 Browser failures leave evidence in CI. With `HERDR_BROWSER_EVIDENCE_DIR` set (CI
 sets `.agents/delivery/browser-failures`), the shared test Chrome stages each
 case's console, a screenshot and the page's state as its context closes. A case
-that fails its first attempt keeps its file's entries before the retry; the rest
-are deleted. Entries and the folder are bounded (`EVIDENCE_LIMITS` in
+that fails its first attempt keeps its file's entries before the retry. A run
+that names no failed case (its file watchdog killed it with exit 124, or it
+crashed before Bun wrote JUnit) keeps every context its cases abandoned, noted
+in `abandoned-runs.txt`. The rest are deleted. Entries and the folder are bounded (`EVIDENCE_LIMITS` in
 `scripts/testing/browser-evidence.ts`). Each browser job uploads the folder as a
 `browser-failures-…` artifact kept for seven days. Locally, set the variable to
 keep the same evidence.

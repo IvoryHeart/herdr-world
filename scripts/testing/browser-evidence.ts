@@ -17,8 +17,10 @@ import { basename, join, relative } from "node:path";
  * every case's console and, as the case closes its browser context, a
  * screenshot and the page's state (see `PAGE_EVIDENCE_EXPRESSION`). That goes
  * to a staging folder. A case that fails its first attempt asks the session,
- * before its retry, to keep its file's staged entries; everything else is
- * deleted when the session closes. Without the variable nothing is recorded,
+ * before its retry, to keep its file's staged entries. A run that fails
+ * without naming a failed case (its file watchdog killed it, or it crashed
+ * before Bun wrote JUnit) keeps every context its cases abandoned instead.
+ * Everything else is deleted when the session closes. Without the variable nothing is recorded,
  * no page script is added and no screenshot is taken.
  */
 export const EVIDENCE_ENV = "HERDR_BROWSER_EVIDENCE_DIR";
@@ -242,6 +244,7 @@ export function evidenceScore(evidence: StagedEvidence) {
 export function evidenceStore(output: string, staging: string) {
   mkdirSync(staging, { recursive: true });
   type Entry = { path: string; file?: string; sequence: number; score: number };
+  const fileOf = (entry: { file?: string }) => entry.file ?? "unknown-file";
   const staged: Entry[] = [];
   let sequence = 0;
   let full = false;
@@ -331,7 +334,7 @@ export function evidenceStore(output: string, staging: string) {
         score: evidenceScore(evidence),
       };
       staged.push(entry);
-      return keep && evidence.file ? move(entry, evidence.file) : false;
+      return keep ? move(entry, fileOf(entry)) : false;
     },
     /**
      * Keeps the entries staged so far for `file`, those that point at a
@@ -359,6 +362,22 @@ export function evidenceStore(output: string, staging: string) {
       }
       return kept;
     },
+    /**
+     * Keeps every staged entry whose case abandoned its context (verdict not
+     * 0), whatever file opened it, newest first; `note` says which run died.
+     */
+    keepAbandoned(note: string) {
+      let kept = 0;
+      for (const entry of staged
+        .filter((item) => item.score === 3)
+        .sort((a, b) => b.sequence - a.sequence))
+        if (move(entry, fileOf(entry))) kept++;
+      appendFileSync(
+        join(output, "abandoned-runs.txt"),
+        note.slice(0, 500) + "\n",
+      );
+      return kept;
+    },
     discard() {
       discarded = true;
       rmSync(staging, { recursive: true, force: true });
@@ -366,6 +385,32 @@ export function evidenceStore(output: string, staging: string) {
     },
   };
 }
+
+const askSession = async (
+  request:
+    | { keepEvidence: string; cases: string[] }
+    | { keepAbandoned: string },
+  sessionEnv: Record<string, string | undefined>,
+): Promise<number> => {
+  const address = sessionEnv.HERDR_TEST_BROWSER;
+  if (!address || !evidenceDirectory(sessionEnv)) return 0;
+  try {
+    const response = await fetch(address, {
+      method: "POST",
+      headers: {
+        authorization: sessionEnv.HERDR_TEST_BROWSER_TOKEN!,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return 0;
+    return ((await response.json()) as { kept: number }).kept;
+  } catch {
+    // Evidence never changes a run's outcome.
+    return 0;
+  }
+};
 
 /**
  * Keep the failure evidence a file's cases left in the shared browser (CI
@@ -376,27 +421,27 @@ export async function keepBrowserEvidence(
   cases: string[] = [],
   sessionEnv: Record<string, string | undefined> = process.env,
 ): Promise<number> {
-  const address = sessionEnv.HERDR_TEST_BROWSER;
-  if (!address || !evidenceDirectory(sessionEnv)) return 0;
-  try {
-    const response = await fetch(address, {
-      method: "POST",
-      headers: {
-        authorization: sessionEnv.HERDR_TEST_BROWSER_TOKEN!,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ keepEvidence: file, cases }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) return 0;
-    const { kept } = (await response.json()) as { kept: number };
-    if (kept)
-      console.info(
-        `[browser-evidence] kept ${kept} browser context(s) of ${file}`,
-      );
-    return kept;
-  } catch {
-    // Evidence never changes a run's outcome.
+  const kept = await askSession({ keepEvidence: file, cases }, sessionEnv);
+  if (kept)
+    console.info(
+      `[browser-evidence] kept ${kept} browser context(s) of ${file}`,
+    );
+  return kept;
+}
+
+/**
+ * Keep every context a failed run's cases abandoned, for a run that named no
+ * failed case (CI only; a no-op without a session or evidence folder).
+ */
+export async function keepAbandonedBrowserEvidence(
+  note: string,
+  sessionEnv: Record<string, string | undefined> = process.env,
+): Promise<number> {
+  if (!sessionEnv.HERDR_TEST_BROWSER || !evidenceDirectory(sessionEnv))
     return 0;
-  }
+  const kept = await askSession({ keepAbandoned: note }, sessionEnv);
+  console.info(
+    `[browser-evidence] ${note}; kept ${kept} abandoned browser context(s)`,
+  );
+  return kept;
 }
