@@ -58,7 +58,9 @@ The separate [Weather source](../../world-weather/notes.md#weather-source) is of
   **Issues from repositories** (one `owner/name` per line, up to 20, kept in
   the order you enter; a wrong name or a repeat is refused), each pull
   request with review state, checks and mergeability. Each issue search reads
-  50 at a time up to 200 issues; an issue in both is shown once. When GitHub
+  50 at a time up to 200 issues; an issue in both is shown once (the
+  repository search leaves out your assigned issues, so the counts add up
+  without counting one twice). When GitHub
   matched more than World read, or a page failed, the service publishes it
   once and the Work lens's Tickets tab and Integrations say **Showing 200 of
   260 GitHub issues.** (or that GitHub did not answer for the rest). A

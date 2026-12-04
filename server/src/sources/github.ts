@@ -185,9 +185,11 @@ export function issueSearches(repos: readonly string[]) {
   return {
     issues: ASSIGNED_ISSUES,
     // An inaccessible or missing repository matches nothing; GitHub does not refuse the search.
+    // Your assigned issues are left to the assigned search, so the two never
+    // overlap and their counts add up to every issue matched.
     ...(repos.length
       ? {
-          watched: `is:issue is:open archived:false ${repos.map((repo) => `repo:${repo}`).join(" ")}`,
+          watched: `is:issue is:open archived:false -assignee:@me ${repos.map((repo) => `repo:${repo}`).join(" ")}`,
         }
       : {}),
   };
@@ -249,29 +251,24 @@ async function readIssueSearch(
 }
 
 /**
- * Shown against matched: each search adds what it matched but did not
- * read, so the total is GitHub's count when one search is short. Undefined
- * when every search read everything it matched.
+ * Shown against matched. The searches never overlap, so what they matched
+ * is the sum of GitHub's counts; a short search without a count leaves the
+ * total unknown. Undefined when every search read everything it matched.
  */
 function issueCoverage(
   reads: readonly IssueRead[],
   shown: number,
 ): { shown: number; total: number | null } | undefined {
-  const short = reads.filter(
-    (read) =>
-      !read.complete || (read.total !== null && read.total > read.nodes.length),
-  );
-  if (!short.length) return undefined;
-  if (short.some((read) => read.total === null)) return { shown, total: null };
-  return {
-    shown,
-    total:
-      shown +
-      short.reduce(
-        (sum, read) => sum + Math.max(0, read.total! - read.nodes.length),
-        0,
-      ),
-  };
+  const short = (read: IssueRead) =>
+    !read.complete || (read.total !== null && read.total > read.nodes.length);
+  if (!reads.some(short)) return undefined;
+  let total = 0;
+  for (const read of reads) {
+    const matched = read.total ?? (short(read) ? null : read.nodes.length);
+    if (matched === null) return { shown, total: null };
+    total += matched;
+  }
+  return { shown, total: Math.max(total, shown) };
 }
 
 /** The repositories World follows, from your open work (newest first). @internal */
@@ -441,6 +438,16 @@ export async function refreshGitHub(
       data: { ...data, merged: { nodes: merged } },
     });
     attachDetails(items, details, now);
+    // Your assigned issues in a listed repository belong to both sets.
+    const listed = new Set(watchedRepos.map((repo) => repo.toLowerCase()));
+    for (const item of items)
+      if (
+        item.kind === "issue" &&
+        item.repo &&
+        listed.has(item.repo.toLowerCase()) &&
+        !item.roles.includes("watcher")
+      )
+        item.roles.push("watcher");
     const coverage = issueCoverage(
       reads,
       items.filter((item) => item.kind === "issue").length,

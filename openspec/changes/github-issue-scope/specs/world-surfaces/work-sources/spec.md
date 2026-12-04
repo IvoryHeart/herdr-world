@@ -29,15 +29,24 @@ keep no second copy of todo state.
 The service SHALL read each issue search fifty at a time up to 200 issues and
 SHALL ask GitHub how many matched. When a search read less than it matched, or
 a page failed, the service SHALL publish the shortfall once as the source's
-issue coverage (shown, matched when known, and its words). Every view that
-lists issues SHALL show those words rather than compute its own, and a first
-page SHALL NOT be presented as the whole list.
+issue coverage (shown, matched when known, and its words), counting each
+matched issue once. Every view that lists issues SHALL show those words
+rather than compute its own, and a first page SHALL NOT be presented as the
+whole list.
 
 #### Scenario: More issues than the bound
 
 - **WHEN** a listed repository has 260 open issues
 - **THEN** World reads 200 and every view that lists issues shows
   "Showing 200 of 260 GitHub issues."
+
+#### Scenario: An issue in both sets
+
+- **WHEN** a listed repository has 260 open issues and 60 of them are
+  assigned to the user
+- **THEN** World shows all 260 once and reports no shortfall
+- **AND** the listed-repository search leaves out the user's assigned issues,
+  so the two searches' counts add up without counting an issue twice
 
 #### Scenario: A failed page
 

@@ -51,7 +51,17 @@ function gitHub(assigned: Search, watched: Search = { nodes: [] }) {
       data = { followed: { isArchived: false, pullRequests: empty } };
     else if (/^\s*(issues|watched): search/mu.test(query.split("\n")[1]!)) {
       const alias = query.includes("watched: search") ? "watched" : "issues";
-      const search = alias === "watched" ? watched : assigned;
+      // GitHub leaves your assigned issues out of `-assignee:@me`.
+      const mine = new Set(assigned.nodes.map((node) => node.url));
+      const search =
+        alias === "watched"
+          ? {
+              ...watched,
+              nodes: query.includes("-assignee:@me")
+                ? watched.nodes.filter((node) => !mine.has(node.url))
+                : watched.nodes,
+            }
+          : assigned;
       const index = Number(
         new RegExp(`after: "${alias}-(\\d+)"`, "u").exec(query)?.[1] ?? 0,
       );
@@ -115,7 +125,7 @@ describe("GitHub issues from listed repositories", () => {
     });
     const searches = issueSearches(["example-org/web-app", "example-org/api"]);
     expect(searches.watched).toBe(
-      "is:issue is:open archived:false repo:example-org/web-app repo:example-org/api",
+      "is:issue is:open archived:false -assignee:@me repo:example-org/web-app repo:example-org/api",
     );
     expect(githubQuery("assigned")).toContain(
       'issues: search(type: ISSUE, first: 50, query: "is:issue is:open assignee:@me archived:false") { issueCount pageInfo',
@@ -196,6 +206,37 @@ describe("GitHub issues from listed repositories", () => {
     expect(
       queries.filter((query) => query.includes("watched: search")),
     ).toHaveLength(4);
+  });
+
+  test("issues both searches match count once in the total", async () => {
+    // A listed repository holds #1–#260; #201–#260 are assigned to you.
+    const all = repoIssues("example-org/web-app", 260);
+    const { run } = gitHub({ nodes: all.slice(200) }, { nodes: all });
+    const result = await refreshGitHub(run, NOW, 7, () => NOW, new Map(), [
+      "example-org/web-app",
+    ]);
+    if (!result.ok) throw new Error(result.detail);
+    const issues = result.items.filter((item) => item.kind === "issue");
+    expect(issues).toHaveLength(260);
+    expect(result.issueCoverage).toBeUndefined();
+    expect(
+      issues.find((item) => item.key === "github:issue:example-org/web-app#230")
+        ?.roles,
+    ).toEqual(["assignee", "watcher"]);
+
+    // With 300 issues, 60 of them yours, 40 are left unread: 260 of 300.
+    const more = repoIssues("example-org/web-app", 300);
+    const capped = gitHub({ nodes: more.slice(240) }, { nodes: more });
+    const shortened = await refreshGitHub(
+      capped.run,
+      NOW,
+      7,
+      () => NOW,
+      new Map(),
+      ["example-org/web-app"],
+    );
+    if (!shortened.ok) throw new Error(shortened.detail);
+    expect(shortened.issueCoverage).toEqual({ shown: 260, total: 300 });
   });
 
   test("more than fifty assigned issues continue past the page that travels with the PRs", async () => {
