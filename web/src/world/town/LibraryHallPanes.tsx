@@ -57,7 +57,11 @@ const SHORT: Record<LibraryKind, string> = {
   memory: "Me",
 };
 
-/** A box's width in CSS pixels, followed as it changes. */
+/**
+ * A box's layout width in CSS pixels, followed as it changes. Read as
+ * layout, not as drawn: the hall rises from a smaller scale, and a size
+ * observer never reports a transform ending.
+ */
 export function useWidth(fallback: number) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(fallback);
@@ -65,7 +69,7 @@ export function useWidth(fallback: number) {
     const element = ref.current;
     if (!element) return;
     const read = () => {
-      const next = Math.round(element.getBoundingClientRect().width);
+      const next = element.offsetWidth;
       if (next > 0) setWidth(next);
     };
     read();

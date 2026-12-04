@@ -355,6 +355,20 @@ async function run() {
   );
   if (reduced) return;
 
+  // Long after the hall rose, its painted band and tables span their boxes.
+  const band = $(".lamp-hallband")!;
+  check(
+    band.querySelector("canvas")!.getBoundingClientRect().width >=
+      band.getBoundingClientRect().width - 1,
+    "the hall's band is painted short of its width",
+  );
+  const table = $(".lamp-table-h")!;
+  check(
+    table.querySelector("canvas")!.getBoundingClientRect().width >=
+      table.getBoundingClientRect().width - 2,
+    "a reading table is painted short of its width",
+  );
+
   // Read a book.
   await room("Shelves");
   file("testing.md", webApp)!.click();
