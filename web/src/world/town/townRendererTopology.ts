@@ -1,4 +1,4 @@
-import { townGroundImage } from "./townGroundImages";
+import { townGroundImage, type TownGroundImage } from "./townGroundImages";
 import { clock } from "../../clock";
 /**
  * The Town renderer's ground and buildings as the layout changes (see
@@ -238,12 +238,8 @@ export function createTownTopology(ctx: TownTopologyContext) {
     for (const chunk of spare.values()) dropChunk(chunk);
     spare.clear();
     dropWild();
-    wildSource?.destroy();
-    wildSource = null;
-    seaSource?.destroy();
-    seaSource = null;
-    quaySource?.destroy();
-    quaySource = null;
+    for (const source of fixedSources.values()) source.destroy();
+    fixedSources.clear();
   };
 
   /**
@@ -255,9 +251,7 @@ export function createTownTopology(ctx: TownTopologyContext) {
    * map fills the window at every zoom and pan with no drawing under the
    * ground. The pieces change only as cells enter or leave the view.
    */
-  let wildSource: CanvasSource | null = null;
-  let seaSource: CanvasSource | null = null;
-  let quaySource: CanvasSource | null = null;
+  const fixedSources = new Map<TownGroundImage, CanvasSource>();
   let wildLand = "";
   const wildPieces = new Map<string, Sprite>();
   const dropWild = () => {
@@ -265,23 +259,16 @@ export function createTownTopology(ctx: TownTopologyContext) {
     wildPieces.clear();
   };
   /** One baked period: the wild land, the open sea or the quay's column. */
-  const source = (kind: "wild" | "sea" | "quay") => {
-    if (kind === "sea") {
-      return (seaSource ??= new CanvasSource({
-        resource: townGroundImage("sea"),
+  const source = (kind: TownGroundImage) => {
+    let cached = fixedSources.get(kind);
+    if (!cached) {
+      cached = new CanvasSource({
+        resource: townGroundImage(kind),
         scaleMode: "nearest",
-      }));
+      });
+      fixedSources.set(kind, cached);
     }
-    if (kind === "quay") {
-      return (quaySource ??= new CanvasSource({
-        resource: townGroundImage("quay"),
-        scaleMode: "nearest",
-      }));
-    }
-    return (wildSource ??= new CanvasSource({
-      resource: townGroundImage("wild"),
-      scaleMode: "nearest",
-    }));
+    return cached;
   };
   const showWild = (layout: TownLayout) => {
     const land = townLandRect(layout);

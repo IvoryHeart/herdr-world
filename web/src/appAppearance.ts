@@ -27,22 +27,22 @@ export function applyAppAppearance({
   blackBackground: boolean;
   uiScale: number;
 }) {
-  document.documentElement.dataset.theme = resolvedTheme;
-  document.documentElement.style.colorScheme = resolvedTheme;
+  const { dataset, style } = document.documentElement;
+  dataset.theme = resolvedTheme;
+  style.colorScheme = resolvedTheme;
   worldLocalStorage.setItem(THEME_KEY, theme);
-  document.documentElement.dataset.accent = accentColor;
+  dataset.accent = accentColor;
   worldLocalStorage.setItem(ACCENT_COLOR_KEY, accentColor);
-  if (blackBackground) document.documentElement.dataset.black = "";
-  else delete document.documentElement.dataset.black;
-  document.documentElement.style.zoom =
-    uiScale === UI_SCALE_DEFAULT ? "" : String(uiScale / 100);
+  if (blackBackground) dataset.black = "";
+  else delete dataset.black;
+  style.zoom = uiScale === UI_SCALE_DEFAULT ? "" : String(uiScale / 100);
   if (uiScale === UI_SCALE_DEFAULT) {
-    document.documentElement.style.removeProperty("--ui-scale");
-    document.documentElement.style.removeProperty("--config-sheet-max-height");
+    style.removeProperty("--ui-scale");
+    style.removeProperty("--config-sheet-max-height");
   } else {
     const scale = uiScale / 100;
-    document.documentElement.style.setProperty("--ui-scale", String(scale));
-    document.documentElement.style.setProperty(
+    style.setProperty("--ui-scale", String(scale));
+    style.setProperty(
       "--config-sheet-max-height",
       `min(calc(78dvh / ${scale}), calc(640px / ${scale}))`,
     );
@@ -53,14 +53,8 @@ export function applyAppAppearance({
   // actual ratio and compensate with it so anchoring works either way.
   const zoomRectRatio =
     uiScale === UI_SCALE_DEFAULT ? 1 : measuredFixedPositionScale();
-  document.documentElement.style.setProperty(
-    "--popover-portal-zoom",
-    String(1 / zoomRectRatio),
-  );
-  document.documentElement.style.setProperty(
-    "--popover-content-zoom",
-    String(zoomRectRatio),
-  );
+  style.setProperty("--popover-portal-zoom", String(1 / zoomRectRatio));
+  style.setProperty("--popover-content-zoom", String(zoomRectRatio));
   worldLocalStorage.setItem(UI_SCALE_KEY, String(uiScale));
   worldLocalStorage.setItem(
     BLACK_BACKGROUND_KEY,

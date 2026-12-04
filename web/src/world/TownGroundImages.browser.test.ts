@@ -1,5 +1,5 @@
 // @world-browser-suite
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { launchTestBrowser } from "../../../scripts/testing/browser-session";
@@ -8,17 +8,19 @@ import { buildWorldBrowserBundle } from "./testing/browserBundles";
 
 const chrome =
   Bun.env.CHROME_BIN || Bun.which("google-chrome") || Bun.which("chromium");
-test("fixed Town ground images match every painter pixel and are reused", async () => {
-  if (!chrome) throw new Error("Ground image check requires Chrome");
-  const directory = await mkdtemp(join(process.cwd(), ".agents/town-ground-"));
-  let browser: Awaited<ReturnType<typeof launchTestBrowser>> | undefined;
-  const result = Promise.withResolvers<{
-    mismatches: string[];
-    reused: boolean;
-    tileDraws: { native: number; copied: number }[];
-    error?: string;
-    exported?: Record<string, string>;
-  }>();
+if (!chrome) throw new Error("Ground image check requires Chrome");
+const directory = await mkdtemp(join(process.cwd(), ".agents/town-ground-"));
+const result = Promise.withResolvers<{
+  mismatches: string[];
+  reused: boolean;
+  tileDraws: { native: number; copied: number }[];
+  error?: string;
+  exported?: Record<string, string>;
+}>();
+// Admission can wait behind an exclusive capture. Complete fixture setup
+// before the case starts; its five-second budget still includes navigation,
+// every native pixel comparison and teardown. The file deadline bounds setup.
+const browser = await (async () => {
   const { assets, directory: bundle } = await buildWorldBrowserBundle(
     "TownGroundImages",
     directory,
@@ -38,7 +40,7 @@ test("fixed Town ground images match every painter pixel and are reused", async 
     },
   });
   try {
-    browser = await launchTestBrowser(
+    const context = await launchTestBrowser(
       [
         chrome,
         "--headless=new",
@@ -49,7 +51,25 @@ test("fixed Town ground images match every painter pixel and are reused", async 
       ],
       { stdout: "ignore", stderr: "ignore" },
     );
-    await browser.start();
+    return { context, server };
+  } catch (error) {
+    server.stop(true);
+    await rm(directory, { recursive: true, force: true });
+    throw error;
+  }
+})();
+let closing: Promise<void> | undefined;
+const close = () =>
+  (closing ??= (async () => {
+    browser.server.stop(true);
+    await stopChrome(browser.context);
+    await rm(directory, { recursive: true, force: true });
+  })());
+// Also retire the context if the runner filters the case or aborts its body.
+afterAll(close);
+test("fixed Town ground images match every painter pixel and are reused", async () => {
+  try {
+    await browser.context.start();
     const report = await withBrowserDeadline(
       result.promise,
       "Ground image comparison",
@@ -68,8 +88,6 @@ test("fixed Town ground images match every painter pixel and are reused", async 
     for (const draws of report.tileDraws)
       expect(draws.copied).toBeLessThan(draws.native);
   } finally {
-    server.stop(true);
-    await stopChrome(browser);
-    await rm(directory, { recursive: true, force: true });
+    await close();
   }
 });
