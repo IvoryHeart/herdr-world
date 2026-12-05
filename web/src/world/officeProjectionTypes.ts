@@ -46,6 +46,13 @@ export type OfficeAgent = {
    * (town/townOutOfFuel.ts), and its status is presented as idle.
    */
   usageStop?: AgentUsageStop;
+  /**
+   * Town only: its place in World's reception order, blocked agents oldest
+   * first then finished ones, as World published them (town/townWaiting.ts).
+   */
+  receptionOrder?: number;
+  /** Town only: when it started waiting or finished, as World published it. */
+  waitingSince?: number;
   stateLabels: Partial<Record<WorldAgentStatus, string>>;
   focused: boolean;
   destination: OfficeAgentDestination;

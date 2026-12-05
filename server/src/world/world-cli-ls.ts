@@ -8,12 +8,16 @@ import {
 import { isTownMaster, profileOf } from "../../../shared/worldProfiles";
 import type { WorldLeafFacts } from "../../../shared/worldFacts";
 import type { WorldSnapshotResult } from "./snapshot";
+import { worldReception } from "../../../shared/worldFinished";
 
 /**
  * `herdr-world ls`: each connection's rooms, tabs and panes; the hosts World
  * holds; and the hosts (machines) World published, the ones every view
  * lists, with how many Town buildings "Group runtimes" draws. A pane World
- * says needs you is marked, and World's count of what needs you is shown.
+ * says needs you is marked, and World's count of what needs you is shown;
+ * so is an agent World says finished and not yet reviewed, and reception's
+ * queue in World's order with when each began waiting or finished
+ * (`reception`, shared/worldFinished.ts), as Town ranks it.
  * A room or tab World publishes pinned is marked (shared/worldPins.ts), and
  * a connection's manual agent order is the one Spaces shows
  * (shared/worldAgentOrder.ts). An agent shows the profile it was launched
@@ -29,6 +33,12 @@ export function worldLs(snapshot: WorldSnapshotResult) {
       entry.connection_id && entry.pane_id
         ? [JSON.stringify([entry.connection_id, entry.pane_id])]
         : [],
+    ),
+  );
+  // World's finished, unreviewed agents (shared/worldFinished.ts).
+  const finished = new Set(
+    (snapshot.finished?.entries ?? []).map((entry) =>
+      JSON.stringify([entry.connection_id, entry.pane_id]),
     ),
   );
   const pins = snapshot.pins;
@@ -116,6 +126,11 @@ export function worldLs(snapshot: WorldSnapshotResult) {
                 )
                   ? { needs_you: true }
                   : {}),
+                ...(finished.has(
+                  JSON.stringify([connection.connection_id, pane.pane_id]),
+                )
+                  ? { finished: true }
+                  : {}),
               })),
           })),
       })),
@@ -143,6 +158,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
   return snapshot.hosts || grouping
     ? {
         ...(snapshot.needs_you ? { needs_you: snapshot.needs_you.count } : {}),
+        ...(snapshot.needs_you || snapshot.finished
+          ? { reception: worldReception(snapshot.needs_you, snapshot.finished) }
+          : {}),
         ...(grouping
           ? {
               grouping: grouping.grouping,

@@ -2498,6 +2498,78 @@ describe("bridge connection lifecycle", () => {
     expect(bridge.status).toBe("connected");
   });
 
+  // A stalled service (#1669): one late ping on an open socket is "busy";
+  // only a socket silent for the whole grace is dead.
+  test("heartbeat marks a late ping busy, keeps the socket and reconnects only after the grace", async () => {
+    class StalledWebSocket extends HangingWebSocket {
+      static instance: StalledWebSocket;
+      sent: string[] = [];
+      closedWith: [number, string] | null = null;
+      constructor() {
+        super();
+        StalledWebSocket.instance = this;
+        queueMicrotask(() => {
+          this.readyState = StalledWebSocket.OPEN;
+          this.onopen?.();
+        });
+      }
+      send(raw = "") {
+        this.sent.push(raw);
+      }
+      close(code = 1000, reason = "") {
+        this.closedWith = [code, reason];
+        super.close();
+      }
+    }
+    jest.useFakeTimers();
+    installBrowserGlobals(StalledWebSocket as unknown as typeof WebSocket);
+    const bridge = new Bridge(50, 1000, undefined, 20, 60);
+    testBridges.push(bridge);
+    const busy: boolean[] = [];
+    bridge.onBusy((value) => busy.push(value));
+    bridge.connect();
+    await flushMicrotasks();
+    sendHello(StalledWebSocket.instance);
+    const generation = bridge.clientGeneration;
+    const pending = bridge.call("world.snapshot", {}, 100000);
+    const ping = () =>
+      JSON.parse(StalledWebSocket.instance.sent.at(-1)!) as { id: string };
+
+    // The first probe is late: busy, still connected, nothing rejected.
+    jest.advanceTimersByTime(10000);
+    const first = ping();
+    jest.advanceTimersByTime(25);
+    await flushMicrotasks();
+    expect(bridge.busy).toBe(true);
+    expect(bridge.status).toBe("connected");
+    // Its late answer ends busy on the same socket and generation.
+    StalledWebSocket.instance.onmessage?.({
+      data: JSON.stringify({ id: first.id, result: { ok: true } }),
+    } as MessageEvent);
+    await flushMicrotasks();
+    expect(bridge.busy).toBe(false);
+    expect(bridge.status).toBe("connected");
+    expect(bridge.clientGeneration).toBe(generation);
+    expect(StalledWebSocket.instance.closedWith).toBeNull();
+
+    // A probe unanswered on a silent socket for the whole grace is dead.
+    jest.advanceTimersByTime(10000 - 25);
+    jest.advanceTimersByTime(25);
+    await flushMicrotasks();
+    expect(bridge.busy).toBe(true);
+    expect(bridge.status).toBe("connected");
+    jest.advanceTimersByTime(40);
+    await flushMicrotasks();
+    expect(bridge.status).toBe("disconnected");
+    expect(bridge.busy).toBe(false);
+    expect(StalledWebSocket.instance.closedWith).toEqual([
+      4000,
+      "bridge heartbeat timed out",
+    ]);
+    await expect(pending).rejects.toThrow();
+    expect(busy).toEqual([true, false, true, false]);
+  });
+
   // A slow link (a remote browser during an agent move): the ping's reply
   // waits behind frames still arriving. Closing then lost the move's reply.
   test.each([

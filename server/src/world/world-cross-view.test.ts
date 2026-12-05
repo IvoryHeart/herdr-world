@@ -110,7 +110,10 @@ import { TaskCompletionTracker } from "../../../web/src/store/notifications";
 import { paneJumpEntries } from "../../../web/src/paneJump";
 import { needsYouItems } from "../../../web/src/world/needsYou";
 import { townAskers } from "../../../web/src/world/town/townAskers";
-import { townSummary } from "../../../web/src/world/town/townSummary";
+import {
+  townCalls,
+  townSummary,
+} from "../../../web/src/world/town/townSummary";
 import { SourcesService } from "../sources/service";
 import { CheckoutResolver } from "../sources/links";
 import type { RunProcess } from "../sources/github";
@@ -147,6 +150,17 @@ import {
 import { createChimeCenter } from "../../../web/src/chimes/chimeCenter";
 import { interestKey } from "../../../shared/interest";
 import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
+import { WorldFinishes } from "./world-finishes";
+import { WorldDeskRegistry } from "./desk-state";
+import { handleDeskRpc } from "../features/desk/rpc";
+import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
+import { reviewPublishedFinish } from "../../../web/src/world/finishedReview";
+import type { DeskIdentity } from "../../../shared/deskState";
+import {
+  townWaiting,
+  withTownWaiting,
+} from "../../../web/src/world/town/townWaiting";
+import { boardFacts } from "../../../web/src/world/board/boardTownFacts";
 
 // One World, every view (openspec world-one-object, task 2.2). The service
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
@@ -233,6 +247,8 @@ type Fixture = {
   >;
   /** The status word each runtime reports for its agent; `idle` if none. */
   statuses?: Record<string, string>;
+  /** When each runtime's agent was last active, if the runtime reports it. */
+  activity?: Record<string, number>;
   /** Spawn stamps: by connection, the child room's desk names its parent room's. */
   spawnedBy?: Record<string, Record<string, string>>;
   /**
@@ -362,6 +378,7 @@ function service(
     harness,
     names,
     statuses,
+    activity,
     spawnedBy,
     processes,
     codexThreads,
@@ -660,6 +677,7 @@ function service(
                       }
                     : {}),
                   agent_status: statusNow[id] ?? "idle",
+                  ...(activity?.[id] ? { last_activity_at: activity[id] } : {}),
                   ...(names?.[id]?.paneAgentName
                     ? { agent_name: names[id].paneAgentName }
                     : {}),
@@ -798,6 +816,47 @@ function service(
     log: () => {},
     clock: { now: () => now },
   });
+  // What World's reads saw, and Desk's records (features/desk/service.ts).
+  const finishes = new WorldFinishes();
+  const deskRegistry = new WorldDeskRegistry();
+  /** A browser's Desk client: `world.desk.*` through the Desk feature. */
+  const deskClient = {
+    async call(method: string, params?: Record<string, unknown>) {
+      let result: unknown, failure: unknown;
+      await handleDeskRpc(
+        {
+          id: "desk",
+          method,
+          params,
+          sendReply: (reply: { result: unknown }) => {
+            result = reply.result;
+            return true;
+          },
+          sendError: (_context: string, error: unknown) => {
+            failure = error;
+          },
+        } as unknown as Parameters<typeof handleDeskRpc>[0],
+        {
+          worldDesk: deskRegistry,
+          publishDeskChanged: () => world.deskChanged(),
+          // As features/desk/service.ts reviewFinish: a review republishes.
+          reviewFinish(
+            identity: DeskIdentity,
+            stop: string,
+            reviewed: boolean,
+          ) {
+            if (!finishes.review(identity, stop, reviewed)) return false;
+            world.deskChanged();
+            return true;
+          },
+        } as unknown as Parameters<typeof handleDeskRpc>[1],
+      );
+      if (failure) throw failure;
+      return result;
+    },
+    onControl: () => () => {},
+    onStatus: () => () => {},
+  };
   const snapshots = new WorldSnapshotService(
     {
       list: () => [
@@ -821,11 +880,14 @@ function service(
       ],
       readyRuntimeLease: lease,
     } as never,
+    // World's reads are stamped by the fixture's clock.
+    () => now,
     undefined,
     undefined,
     undefined,
-    undefined,
-    undefined,
+    // The turn ends World saw, on both runtimes (world-service.ts).
+    (id, generation, panes, at, agents) =>
+      finishes.observe(id, generation, panes, at, agents),
     (
       ...args: [
         string,
@@ -921,6 +983,12 @@ function service(
     ...(agents ? { agents: records, agentStore: () => agents } : {}),
     // The open questions World holds (world-cli-service.ts openAsks).
     asks: () => ledger.openAsks().asks,
+    // Who finished and is not reviewed: Desk's marks and World's reads.
+    finishes: {
+      records: () => deskRegistry.list().records,
+      seen: finishes.finish,
+      waiting: finishes.waitingSince,
+    },
     // Desk and agent moves run on the entity's own lease (world-moves.ts).
     moves: { queues: new Map(), board: () => board },
     terminalProfiles: () => profileInputs,
@@ -1008,6 +1076,8 @@ function service(
     advance(ms: number) {
       now += ms;
     },
+    /** A browser's Desk store over World's Desk feature. */
+    desk: () => new WorldDeskStore(deskClient),
     /** The runtime reports a new status for a connection's agents. */
     status(id: string, status: string) {
       statusNow[id] = status;
@@ -3351,10 +3421,13 @@ test("needs you: one set places each question and blocked agent alike in every v
           pane_id: "w1:p1",
         },
         { kind: "ask", ask_id: "q-bare", at: 20 },
+        // Its runtime reports no activity time: it waits from World's first
+        // read that showed it blocked, on the fixture's clock.
         {
           kind: "blocked",
           connection_id: "box",
           pane_id: "w1:p1",
+          at: 1_001,
         },
       ],
       count: 3,
@@ -3405,6 +3478,241 @@ test("needs you: one set places each question and blocked agent alike in every v
   expect(back.asks.needsYou).toEqual({ "q-placed": null, "q-bare": null });
   expect(back.blocked).toEqual(["box/w1:p1"]);
   expect(back.count.cli).toBe(3);
+});
+
+/**
+ * Reception as each surface shows it: the published reply's queue (blocked
+ * in Needs you's order, then finished), Town's call rail in each browser,
+ * Board's finished and presented statuses, and `herdr-world ls --json`'s
+ * `reception` and pane marks. A queue entry reads "kind where @since".
+ */
+async function receptionInEveryView(
+  world: ReturnType<typeof service>,
+  replicas: ReturnType<typeof browser>[],
+) {
+  type Entry = {
+    kind?: string;
+    connection_id?: string;
+    pane_id?: string;
+    at?: number;
+  };
+  const reply = (await world.reply()) as {
+    needs_you: { entries: Entry[] };
+    finished: { entries: Entry[] };
+  };
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    reception: Entry[];
+    groups: {
+      runtimes: {
+        connection_id: string;
+        workspaces?: {
+          tabs?: {
+            panes: { pane_id: string; needs_you?: true; finished?: true }[];
+          }[];
+        }[];
+      }[];
+    }[];
+  };
+  const shown = (kind: string, where: string, at: number | undefined) =>
+    `${kind} ${where} @${at ?? "none"}`;
+  const cliPanes = (mark: "needs_you" | "finished") =>
+    listed.groups.flatMap((group) =>
+      group.runtimes.flatMap((runtime) =>
+        (runtime.workspaces ?? []).flatMap((room) =>
+          (room.tabs ?? []).flatMap((tab) =>
+            tab.panes
+              .filter((pane) => pane[mark])
+              .map((pane) => `${runtime.connection_id}/${pane.pane_id}`),
+          ),
+        ),
+      ),
+    );
+  const browsers = await Promise.all(
+    replicas.map(async (replica) => {
+      await replica.refresh();
+      const state = replica.get();
+      const worldObject = readWorldObject(state.connections);
+      const where = (key: string) => {
+        const leaf = worldObject.leaves.find((each) => each.id === key)!;
+        return `${leaf.connectionId}/${leaf.nativeId}`;
+      };
+      const office = projectWorldOffice(worldObject, 0);
+      const waiting = townWaiting(state.needsYou!, state.finished, worldObject);
+      const town = townCalls(withTownWaiting(office, waiting).roster);
+      const board = boardFacts(
+        office,
+        waiting,
+        worldObject,
+        [],
+        state.needsYou!,
+      );
+      return {
+        town: town.map((call) =>
+          shown(call.kind, where(call.agent.key), call.since),
+        ),
+        board: board.summary.finished.map((item) => where(item.agent.key)),
+        presented: Object.fromEntries(
+          office.roster.map(({ agent }): [string, string | undefined] => [
+            where(agent.key),
+            board.presented.get(agent.nodeId),
+          ]),
+        ),
+      };
+    }),
+  );
+  const queue = (entries: Entry[], kind?: string) =>
+    entries.map((entry) =>
+      shown(
+        kind ?? entry.kind!,
+        `${entry.connection_id}/${entry.pane_id}`,
+        entry.at,
+      ),
+    );
+  return {
+    service: [
+      ...queue(
+        reply.needs_you.entries.filter((entry) => entry.kind === "blocked"),
+      ),
+      ...queue(reply.finished.entries, "done"),
+    ],
+    browsers,
+    cli: {
+      reception: queue(listed.reception),
+      needsYou: cliPanes("needs_you").sort(),
+      finished: cliPanes("finished"),
+    },
+  };
+}
+
+test("reception: World's queue order and finished agents are the same in two browsers, after a reload and in the CLI", async () => {
+  // The box's agent was active before the laptop's: it waits first.
+  const world = service({
+    ...twoMachines,
+    statuses: { tui: "working", box: "working", core: "working" },
+    activity: { tui: 300, box: 100 },
+  });
+  const first = browser(world.reply);
+  const second = browser(world.reply);
+  // World reads every agent working.
+  expect((await receptionInEveryView(world, [first])).service).toEqual([]);
+
+  // Both TUI agents block; the herdr-core agent ends its turn, which only
+  // World's own reads see (Desk observes Herdr TUI hosts).
+  world.advance(1_000);
+  world.status("tui", "blocked");
+  world.status("box", "blocked");
+  world.status("core", "idle");
+  const read = (await receptionInEveryView(world, [first])).service;
+  const finishedAt = Number(read[2]?.split("@")[1]);
+  expect(finishedAt).toBeGreaterThan(0);
+  const queue = [
+    "blocked box/w1:p1 @100",
+    "blocked tui/w1:p1 @300",
+    `done core/w1:p1 @${finishedAt}`,
+  ];
+  const want = {
+    town: queue,
+    board: ["core/w1:p1"],
+    presented: {
+      "tui/w1:p1": "blocked",
+      "box/w1:p1": "blocked",
+      "core/w1:p1": "done",
+    },
+  };
+  // Time passes before the second browser and the CLI read: nothing a page
+  // saw first changes the queue or when each began waiting.
+  world.advance(60_000);
+  expect(await receptionInEveryView(world, [first, second])).toEqual({
+    service: queue,
+    browsers: [want, want],
+    cli: {
+      reception: queue,
+      needsYou: ["box/w1:p1", "tui/w1:p1"],
+      finished: ["core/w1:p1"],
+    },
+  });
+
+  // A reload is a new replica: it reads the same order and finishes, kept
+  // by World, not by the page that watched them happen.
+  const reloaded = browser(world.reply);
+  expect((await receptionInEveryView(world, [reloaded])).browsers).toEqual([
+    want,
+  ]);
+
+  // Mark reviewed in the first browser: Desk has no stop for a
+  // herdr-core finish, so the review names the stop World published with
+  // it, through world.desk.review. World republishes, and every browser and
+  // the CLI show the agent quiet and the queue without it.
+  const desk = world.desk();
+  await desk.refresh();
+  const coreLeaf = () =>
+    readWorldObject(first.get().connections).leaves.find(
+      (leaf) => leaf.connectionId === "core",
+    )!;
+  const before = world.notices.length;
+  // Board's markReviewed (useReviewedWork.ts) takes this path first.
+  expect(
+    await reviewPublishedFinish(desk, coreLeaf(), first.get().finished),
+  ).toBe(true);
+  expect(world.notices.length).toBeGreaterThan(before);
+  const quietQueue = queue.slice(0, 2);
+  const quiet = {
+    town: quietQueue,
+    board: [],
+    presented: { ...want.presented, "core/w1:p1": "idle" },
+  };
+  expect(await receptionInEveryView(world, [first, reloaded])).toEqual({
+    service: quietQueue,
+    browsers: [quiet, quiet],
+    cli: {
+      reception: quietQueue,
+      needsYou: ["box/w1:p1", "tui/w1:p1"],
+      finished: [],
+    },
+  });
+
+  // The herdr-core agent works again, then asks for permission. Its runtime
+  // reports no activity time: World publishes when its read first saw it
+  // blocked, and a reload much later shows the same start, not its own now.
+  world.status("core", "working");
+  await receptionInEveryView(world, [first]);
+  world.advance(5_000);
+  world.status("core", "blocked");
+  const blockedAt = Number(
+    (await receptionInEveryView(world, [first])).service[2]?.split("@")[1],
+  );
+  expect(blockedAt).toBeGreaterThan(finishedAt);
+  world.advance(600_000);
+  const waitingQueue = [...quietQueue, `blocked core/w1:p1 @${blockedAt}`];
+  const later = await receptionInEveryView(world, [
+    first,
+    browser(world.reply),
+  ]);
+  expect(later.service).toEqual(waitingQueue);
+  expect(later.cli.reception).toEqual(waitingQueue);
+  expect(later.browsers.map((each) => each.town)).toEqual([
+    waitingQueue,
+    waitingQueue,
+  ]);
+
+  // A stale review stop, from the finish before the agent worked again, is
+  // refused by the service rather than clearing a newer finish.
+  world.status("core", "idle");
+  await receptionInEveryView(world, [first]);
+  const stale = first.get().finished!.entries[0]!.review!;
+  world.status("core", "working");
+  await receptionInEveryView(world, [first]);
+  world.advance(1_000);
+  world.status("core", "idle");
+  await receptionInEveryView(world, [first]);
+  expect(first.get().finished!.entries[0]!.review!.stop).not.toBe(stale.stop);
+  expect(
+    await desk.mutate("world.desk.review", stale.identity, {
+      stop_id: stale.stop,
+      reviewed: true,
+    }),
+  ).toBe(false);
+  expect(first.get().finished!.entries).toHaveLength(1);
 });
 
 /**

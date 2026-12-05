@@ -10,8 +10,8 @@ import {
   markReviewed,
   reviewStop,
   reviewStopKnown,
-  reviewedAgentKeys,
 } from "./useReviewedWork";
+import type { WorldFinished } from "./worldFinished";
 import type { WorldLeafObject } from "./worldObject";
 
 const NOW = 1_000_000;
@@ -132,6 +132,71 @@ test("Mark reviewed uses the current qualified Desk stop without changing its sh
   ]);
 });
 
+test("a finish World published with its own review stop (herdr-core) is marked by that stop, not Desk's", async () => {
+  const leaf = {
+    ...agent("done"),
+    pane: { pane_id: "w1:p1" },
+  } as unknown as WorldLeafObject;
+  const review = { ...deskIdentity(leaf), stop: 'seen:[20,"occupant-a"]' };
+  const finished = {
+    entries: [
+      {
+        pane: { connectionId: "local", paneId: "w1:p1" },
+        identity: deskIdentity(leaf),
+        at: 20,
+        review: { identity: deskIdentity(leaf), stop: review.stop },
+      },
+    ],
+  } as unknown as WorldFinished;
+  // No Desk record: the published stop is the only one, and no read is needed.
+  const { calls, store } = stores();
+  expect(await markReviewed(store, leaf, undefined, finished)).toBe(true);
+  expect(calls).toEqual([
+    [
+      "world.desk.review",
+      deskIdentity(leaf),
+      { stop_id: review.stop, reviewed: true },
+    ],
+  ]);
+});
+
+test("a shown report of an earlier published finish marks nothing, so the newer finish stays unreviewed", async () => {
+  const leaf = {
+    ...agent("done"),
+    pane: { pane_id: "w1:p1" },
+  } as unknown as WorldLeafObject;
+  const published = (stop: string, identity = deskIdentity(leaf)) =>
+    ({
+      entries: [
+        {
+          pane: { connectionId: "local", paneId: "w1:p1" },
+          at: 40,
+          review: { identity, stop },
+        },
+      ],
+    }) as unknown as WorldFinished;
+  const shown = 'seen:[20,"occupant-a"]';
+  const newer = published('seen:[40,"occupant-a"]');
+  const { calls, store } = stores();
+  expect(await markReviewed(store, leaf, shown, newer)).toBe(false);
+  // Another agent's session at the pane: the shown report is not its finish.
+  const other = published(shown, {
+    ...deskIdentity(leaf),
+    agent_session_fingerprint: "session-b",
+  });
+  expect(await markReviewed(store, leaf, shown, other)).toBe(false);
+  expect(calls).toEqual([]);
+  // Positive control: the shown report of the published finish marks it.
+  expect(await markReviewed(store, leaf, shown, published(shown))).toBe(true);
+  expect(calls).toEqual([
+    [
+      "world.desk.review",
+      deskIdentity(leaf),
+      { stop_id: shown, reviewed: true },
+    ],
+  ]);
+});
+
 test("missing or unverified Desk stops refresh authoritatively and never mark by terminal or activity alone", async () => {
   for (const leaf of [
     agent("done"),
@@ -172,42 +237,6 @@ test("a refreshed same-identity stop can be reviewed, but a replacement cannot",
     expect(await markReviewed(f.store, leaf)).toBe(!replacement);
     expect(f.calls.length).toBe(replacement ? 0 : 1);
   }
-});
-
-test("Town's reviewed agents stay the same set while nothing changed", () => {
-  const roster = [
-    { agent: { key: "a", nodeId: "n-a", semanticStatus: "done" } },
-    { agent: { key: "b", nodeId: "n-b", semanticStatus: "idle" } },
-    { agent: { key: "c", nodeId: "n-c", semanticStatus: "working" } },
-  ];
-  const looked: string[] = [];
-  const leafOf = (nodeId: string) => (
-    looked.push(nodeId), { id: nodeId } as unknown as WorldLeafObject
-  );
-  const reviewed = (leaf: WorldLeafObject) => leaf.id !== "n-b";
-  const first = reviewedAgentKeys(
-    roster,
-    new Set(["b"]),
-    leafOf,
-    reviewed,
-    new Set(),
-  );
-  expect([...first]).toEqual(["a"]);
-  // Only finished agents (done, or idle that Town saw finish) are looked up.
-  expect(looked).toEqual(["n-a", "n-b"]);
-  // Same keys: the same set, so Town's presented office is not rebuilt.
-  expect(
-    reviewedAgentKeys(roster, new Set(["b"]), leafOf, reviewed, first),
-  ).toBe(first);
-  const next = reviewedAgentKeys(
-    roster,
-    new Set(["b"]),
-    leafOf,
-    () => true,
-    first,
-  );
-  expect(next).not.toBe(first);
-  expect([...next].sort()).toEqual(["a", "b"]);
 });
 
 test("a report with only activity cannot claim review after a service stop appears", async () => {
