@@ -142,6 +142,8 @@ function causewayPieces(length: number) {
 
 /** The gatehouse's slate roofs and iron. */
 const GATE_SLATE = 0x4b5563;
+/** The gatehouse towers' height over the deck, as the prototype's arch. */
+const GATE_H = 2.3;
 
 function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
   const length = Math.hypot(end.x - start.x, end.z - start.z);
@@ -219,28 +221,37 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
   // The gate at the island end, as the prototype's gatehouse: two stone
   // towers under slate roofs either side of the deck, a lintel across with
   // the connection's light, and a flag on each roof in the gate's colour.
+  // As large as the prototype's: it reads as the island's front door.
   const gx = length - 0.9;
   const half = width / 2 + 0.16;
-  const tower = half + 0.3;
+  const tower = half + 0.42;
   const roof = (z: number): Piece => {
-    const geometry = new ConeGeometry(0.47, 0.55, 4);
+    const geometry = new ConeGeometry(0.64, 0.75, 4);
     geometry.rotateY(Math.PI / 4);
-    geometry.translate(gx, DECK_Y + 1.95, z);
+    geometry.translate(gx, DECK_Y + GATE_H + 0.37, z);
     return { geometry, colour: new Color(GATE_SLATE) };
   };
   for (const side of [-1, 1]) {
     structure.push(
       piece(
-        0.6,
-        1.7,
-        0.6,
+        0.82,
+        GATE_H,
+        0.82,
         ISLES_PALETTE.gatePost,
         gx,
-        DECK_Y + 0.85,
+        DECK_Y + GATE_H / 2,
         side * tower,
       ),
       roof(side * tower),
-      piece(0.03, 0.7, 0.03, GATE_SLATE, gx, DECK_Y + 2.5, side * tower),
+      piece(
+        0.03,
+        0.8,
+        0.03,
+        GATE_SLATE,
+        gx,
+        DECK_Y + GATE_H + 1.0,
+        side * tower,
+      ),
     );
     lamps.push(
       piece(
@@ -249,14 +260,30 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
         0.34,
         GATE_COLOURS[bridge.gate],
         gx,
-        DECK_Y + 2.72,
+        DECK_Y + GATE_H + 1.26,
         side * tower + 0.18,
       ),
     );
   }
   structure.push(
-    piece(0.5, 0.28, tower * 2, ISLES_PALETTE.gatePost, gx, DECK_Y + 1.58, 0),
-    piece(0.04, 0.2, tower * 1.2, GATE_SLATE, gx + 0.26, DECK_Y + 1.58, 0),
+    piece(
+      0.6,
+      0.36,
+      tower * 2,
+      ISLES_PALETTE.gatePost,
+      gx,
+      DECK_Y + GATE_H - 0.2,
+      0,
+    ),
+    piece(
+      0.04,
+      0.24,
+      tower * 1.2,
+      GATE_SLATE,
+      gx + 0.31,
+      DECK_Y + GATE_H - 0.2,
+      0,
+    ),
   );
   lamps.push(
     piece(
@@ -264,8 +291,8 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
       0.16,
       0.16,
       GATE_COLOURS[bridge.gate],
-      gx + 0.3,
-      DECK_Y + 1.82,
+      gx + 0.35,
+      DECK_Y + GATE_H + 0.1,
       0,
     ),
   );

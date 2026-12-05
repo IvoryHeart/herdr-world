@@ -539,6 +539,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   prototype's open Town hall. The center ring stays at the steps, since it
   holds the actions Town's centre offers (D7); with no Town master held the
   chat waits and the ring's Town master offers Choose one.
+- **As built (port, gatehouse size).** The gatehouse at each bridge's
+  island end is as large as the prototype's arch (towers 2.3 m over the
+  deck, was 1.7), so it reads as the island's front door beside its
+  reception queue.
 - **As built (port, colleges in the preview).** The preview scene's hosts
   answer the launcher catalog with five synthetic harnesses, one in each
   state the prototype's colleges show (ready, logged out, not installed,
