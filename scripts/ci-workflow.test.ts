@@ -97,7 +97,7 @@ const worldWorkflow = Bun.YAML.parse(
 
 // Evaluate the default full run (no optional preview/diagnostic labels), then
 // recursively count runner leaves. Reusable callers themselves take no runner.
-function fullModeJobs(event: string) {
+function fullModeJobs(event: string, modelShards = [1, 2, 3, 4]) {
   const selection = JSON.stringify({
     world: ["all"],
     web: ["all"],
@@ -121,6 +121,7 @@ function fullModeJobs(event: string) {
         world: "true",
         verification: "true",
         selection,
+        model_shards: JSON.stringify(modelShards),
       },
     },
   };
@@ -195,6 +196,41 @@ function fullModeJobs(event: string) {
 test("the full-mode graph uses at most sixteen jobs, including every reusable matrix expansion", () => {
   for (const event of ["pull_request", "merge_group", "workflow_dispatch"])
     expect(fullModeJobs(event)).toBeLessThanOrEqual(16);
+});
+
+test("validated cache-only groups save runner slots while misses retain the full graph", () => {
+  expect(fullModeJobs("pull_request", [1, 2])).toBe(14);
+  expect(fullModeJobs("pull_request", [1, 2, 3])).toBe(15);
+  expect(fullModeJobs("pull_request")).toBe(16);
+  const scope = workflow.jobs["validation-scope"];
+  const keys = scope.steps.findIndex((step) => step.id === "model-keys");
+  const restore = scope.steps.findIndex((step) => step.id === "model-scope");
+  expect(keys).toBeGreaterThan(
+    scope.steps.findIndex((step) => step.id === "scope"),
+  );
+  expect(restore).toBeGreaterThan(keys);
+  for (const step of scope.steps.slice(keys)) {
+    expect(step.if).toBe("steps.model-candidate.outputs.candidate == 'true'");
+    expect(step["continue-on-error"]).toBeUndefined();
+  }
+  expect(
+    scope.steps.find((step) => step.id === "model-candidate"),
+  ).toMatchObject({
+    if: "github.event_name == 'pull_request' && steps.scope.outputs.verification == 'true'",
+    env: { HERDR_MODEL_SCOPE_BASE: "${{ format('{0}^1', github.sha) }}" },
+  });
+  expect(scope.steps[restore].run).toBe(
+    "bun scripts/ci-model-scope.ts restore",
+  );
+  expect(workflow.jobs.behavioral.with?.shards).toBe(
+    "${{ needs.validation-scope.outputs.model_shards || '[1,2,3,4]' }}",
+  );
+  // The same artifact wildcard and canonical aggregate admit both producers.
+  expect(scope.steps.at(-1)?.with).toMatchObject({
+    name: "behavioral-shard-scope-attempt-${{ github.run_attempt }}",
+    path: ".agents/model-scope/verification/",
+    "include-hidden-files": true,
+  });
 });
 
 test("new PR code and closure cancel obsolete work while metadata retains active proof", async () => {
@@ -503,6 +539,43 @@ test("retry summaries and flaky.json artifacts stay inside existing test jobs an
       ".agents/delivery/flaky/flaky.json",
     );
   }
+});
+
+test("browser lanes keep failure evidence as a bounded artifact even when the lane fails", () => {
+  const folder = ".agents/delivery/browser-failures";
+  const unitWeb = workflow.jobs["unit-tests"];
+  const world = worldWorkflow.jobs["world-browser"];
+  for (const [job, runStep, label] of [
+    [unitWeb, "Run web browser suites", "web-${{ matrix.web }}"],
+    [world, "Run World browser shard", "world-${{ matrix.shard }}"],
+  ] as const) {
+    const run = job.steps.find((step) => step.name === runStep);
+    expect(run?.env?.HERDR_BROWSER_EVIDENCE_DIR).toBe(folder);
+    const names = job.steps.map((step) => step.name);
+    const upload = job.steps.find(
+      (step) => step.name === "Retain browser failure evidence",
+    );
+    expect(names.indexOf("Retain browser failure evidence")).toBeGreaterThan(
+      names.indexOf(runStep),
+    );
+    expect(upload?.if?.startsWith("always()")).toBe(true);
+    expect(upload?.uses?.startsWith("actions/upload-artifact@")).toBe(true);
+    expect(upload?.with).toMatchObject({
+      name: `browser-failures-${label}-attempt-\${{ github.run_attempt }}`,
+      path: `${folder}/\n!${folder}/.staging-*\n`,
+      "if-no-files-found": "ignore",
+      "retention-days": 7,
+    });
+  }
+  expect(
+    workflow.jobs["unit-tests"].steps.find(
+      (step) => step.name === "Retain browser failure evidence",
+    )?.if,
+  ).toBe(
+    workflow.jobs["unit-tests"].steps.find(
+      (step) => step.name === "Upload web browser test results",
+    )?.if,
+  );
 });
 
 test("World stability label selects fresh full evidence and three consecutive passes", () => {
@@ -1324,13 +1397,17 @@ test("accepted behavioral evidence stays unfiltered whenever its protected depen
   );
   expect(workflow.jobs.delivery.needs).not.toContain("model-evidence");
   expect(candidate.on.workflow_call).toEqual({
-    inputs: { "diagnostic-control": { type: "boolean", default: true } },
+    inputs: {
+      "diagnostic-control": { type: "boolean", default: true },
+      shards: { type: "string", default: "[1,2,3,4]" },
+    },
   });
   expect(candidate.permissions).toEqual({ contents: "read" });
   const job = candidate.jobs.shards;
-  expect(job.strategy?.matrix?.shard).toEqual(
-    verificationGroups.map((_, index) => index + 1),
+  expect(job.strategy?.matrix?.shard).toBe(
+    "${{ fromJSON(inputs.shards || '[1,2,3,4]') }}",
   );
+  expect(verificationGroups.map((_, index) => index + 1)).toEqual([1, 2, 3, 4]);
   expect(job.strategy?.["fail-fast"]).toBe(false);
   expect(candidate.jobs.candidate.needs).toBe("shards");
   expect(candidate.jobs.candidate.name).toBe("Behavioral verification");

@@ -7,6 +7,7 @@ import { clock } from "../../clock";
  */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import type { ApartmentPageQuery } from "../../../../shared/apartmentPages";
 import type { ApartmentResident } from "../../../../shared/apartments";
 
 export type TownArrival = {
@@ -72,6 +73,20 @@ export function townApartmentsCount(
         (arrival.demo || now - arrival.at < TOWN_ARRIVAL_MS),
     ).length
   );
+}
+
+/**
+ * The page the sign asks while arrivals count: which of their terminals
+ * Apartments lists; null when none is waiting (demo riders never are).
+ */
+export function townApartmentsArrivalQuery(
+  pending: readonly TownArrival[],
+  now: number,
+): ApartmentPageQuery | null {
+  const terminals = pending
+    .filter((arrival) => !arrival.demo && now - arrival.at < TOWN_ARRIVAL_MS)
+    .map(({ connection_id, terminal_id }) => ({ connection_id, terminal_id }));
+  return terminals.length ? { terminals } : null;
 }
 
 /**

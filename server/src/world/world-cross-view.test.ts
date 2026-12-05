@@ -44,7 +44,7 @@ import { handleWorldCreate } from "../rpc/world-create";
 import { createRpcDispatcher } from "../service/rpc-dispatch";
 import { createLegacyRoutingLogger } from "../connections/protocol";
 import { worldAct } from "../../../shared/worldActions";
-import { createApartmentsPort } from "../storage/apartments";
+import { createApartmentsPort } from "../storage/apartments-port";
 import { WorldApartments } from "./apartments";
 import { bindResumedAgent } from "./agent-resume";
 import type { ApartmentResident } from "../../../shared/apartments";
@@ -347,7 +347,7 @@ function agentStore(database: string) {
     request,
   );
   const port = createAgentsPort(writer.read().agents ?? [], request, (each) =>
-    apartments.replace(each),
+    apartments.take(each),
   );
   return {
     apartments,

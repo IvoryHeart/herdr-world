@@ -7,8 +7,9 @@
  *   summed over hosts, with today's and yesterday's, and the number of away
  *   agents World can resume (apartmentCounts).
  * - `world.apartments.list` with a `query` returns the floors, a block's
- *   directory pages, one day's full list and every away agent's resident
- *   (apartmentBlocks).
+ *   directory pages and one day's list (apartmentBlocks), within
+ *   APARTMENT_PAGE_BYTES of residents. The away agents' residents are their
+ *   own pages (`{ page: { away: true } }`, shared/apartmentPages.ts).
  *
  * A move-in day is the calendar day of `moved_out_at` in the service's local
  * time. The browser never counts residents by harness or day, nor picks a
@@ -23,6 +24,38 @@ import { harnessName } from "./harnessLabels";
 
 /** How many residents a list shows at most: the window's rows, a day's list. */
 export const APARTMENT_ROWS_SHOWN = 200;
+/**
+ * An Apartments reply's residents stop before their JSON passes this many
+ * bytes, so no reply stalls the connection Chat and the heartbeat share
+ * (#1740). @internal
+ */
+export const APARTMENT_PAGE_BYTES = 256 * 1024;
+
+/**
+ * Takes residents in order while they fit `limits.bytes` more bytes of JSON
+ * (`bytes` sizes one) and `limits.rows` more rows; with `first`, the first
+ * one always fits. Returns them and the bytes they took.
+ */
+export function apartmentResidentsWithin(
+  bytes: (resident: ApartmentResident) => number,
+  residents: Iterable<ApartmentResident>,
+  limits: { rows: number; bytes: number; first: boolean },
+): { residents: ApartmentResident[]; bytes: number } {
+  const taken: ApartmentResident[] = [];
+  let used = 0;
+  for (const resident of residents) {
+    if (taken.length >= limits.rows) break;
+    const size = bytes(resident);
+    if (used + size > limits.bytes && (taken.length || !limits.first)) break;
+    taken.push(resident);
+    used += size;
+  }
+  return { residents: taken, bytes: used };
+}
+
+/** A resident's JSON size, for callers without a page source's cache. */
+const jsonBytes = (resident: ApartmentResident) =>
+  JSON.stringify(resident).length;
 /** Flats on one floor at most (a wide screen); a narrow block holds fewer. */
 const APARTMENT_FLATS_MAX = 3;
 /** Days on one directory page: one block's older floors at a time. */
@@ -258,14 +291,11 @@ export type ApartmentBlocksResult = {
     /** Residents older than the last page: search reaches them. */
     earlier: number;
   };
-  /** A day query's list, newest first, at most APARTMENT_ROWS_SHOWN. */
-  day?: ApartmentFloor;
   /**
-   * Every resident that names an away agent, whatever floors were asked
-   * for (D10), newest first. Not cut to a row limit, so the away line
-   * resumes every agent the published count names.
+   * A day query's list, newest first, at most APARTMENT_ROWS_SHOWN; with
+   * the floors, at most APARTMENT_PAGE_BYTES of residents (`count` stays).
    */
-  away: ApartmentResident[];
+  day?: ApartmentFloor;
 };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -308,12 +338,17 @@ export function parseApartmentBlocksQuery(
 const newestFirst = (a: ApartmentResident, b: ApartmentResident) =>
   b.moved_out_at - a.moved_out_at || a.id.localeCompare(b.id);
 
-/** The floors, directory, day list and away residents a query asks for. */
+/**
+ * The floors, directory and day list a query asks for. Floors and the day
+ * list share APARTMENT_PAGE_BYTES of residents (`bytes` sizes one), floors
+ * first; a count always counts every resident.
+ */
 export function apartmentBlocks(
   residents: readonly ApartmentResident[],
   query: ApartmentBlocksQuery,
   now: number,
   revision: number,
+  bytes: (resident: ApartmentResident) => number = jsonBytes,
 ): ApartmentBlocksResult {
   const { today, yesterday } = apartmentDays(now);
   const sorted = [...residents].sort(newestFirst);
@@ -327,26 +362,31 @@ export function apartmentBlocks(
     if (list) list.push(resident);
     else days.set(day, [resident]);
   }
+  /** Bytes of residents this reply may still carry. */
+  let left = APARTMENT_PAGE_BYTES;
+  const within = (list: readonly ApartmentResident[], rows: number) => {
+    const taken = apartmentResidentsWithin(bytes, list, {
+      rows,
+      bytes: left,
+      first: left === APARTMENT_PAGE_BYTES,
+    });
+    left -= taken.bytes;
+    return taken.residents;
+  };
   const floor = (
     days: Map<string, ApartmentResident[]>,
     day: string,
   ): ApartmentFloor => {
     const list = days.get(day) ?? [];
-    return {
-      day,
-      count: list.length,
-      residents: list.slice(0, query.flats),
-    };
+    return { day, count: list.length, residents: within(list, query.flats) };
   };
   const total = (days: Map<string, ApartmentResident[]>) =>
     [...days.values()].reduce((sum, list) => sum + list.length, 0);
-  const away = sorted.filter((resident) => resident.away_agent_id);
   const result: ApartmentBlocksResult = {
     revision,
     today,
     yesterday,
     blocks: [],
-    away,
   };
   if (query.harness === undefined) {
     result.blocks = [...blocks.entries()]
@@ -411,7 +451,7 @@ export function apartmentBlocks(
     result.day = {
       day: wanted,
       count: list.length,
-      residents: list.slice(0, APARTMENT_ROWS_SHOWN),
+      residents: within(list, APARTMENT_ROWS_SHOWN),
     };
   }
   return result;

@@ -485,8 +485,9 @@ describe("finished agents move into apartments", () => {
     apartments.complete("local", 1, []);
     await apartments.settled();
     const id = apartments.list().residents[0]!.id;
-    const after = await apartments.evict([id]);
-    expect(after.residents).toEqual([]);
+    // The reply is the revision only, never the list (#1740).
+    expect(await apartments.evict([id])).toEqual({ revision: 2 });
+    expect(apartments.list().residents).toEqual([]);
     expect(published).toEqual([1, 2]);
   });
 });

@@ -464,7 +464,8 @@
     center (the phone's town grows rightwards for them; pan right from the
     first view). The building, its sign and **Buildings → Observatory**
     in the town center open it **in place** (the shared in-place frame:
-    Escape or the path steps out one level, zooming out folds it):
+    **×** Close leaves it, Escape or the path steps out one level; zooming
+    or panning never closes it):
     - **Limits** (first level): a board per harness with a limits reading
       on the hall wall, a row per window: its name, a large "72% used", a
       straight bar filled to the share used with a white line where even

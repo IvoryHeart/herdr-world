@@ -1,16 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  APARTMENT_ROWS_SHOWN,
-  type ApartmentBlocksResult,
-} from "../../../../shared/apartmentBlocks";
-import {
-  type ApartmentResident,
-  searchApartments,
-} from "../../../../shared/apartments";
+import { useEffect, useRef, useState } from "react";
+import type { ApartmentBlocksResult } from "../../../../shared/apartmentBlocks";
+import type { ApartmentResident } from "../../../../shared/apartments";
 import { ResidentCard, ResidentRow } from "../apartments/ResidentCard";
-import { useApartmentBlocks } from "../apartments/useApartmentBlocks";
-import { useApartments } from "../apartments/useApartments";
-import { residentUsageSharing } from "../../../../shared/usageDerived";
+import {
+  useApartmentBlocks,
+  useApartmentPage,
+} from "../apartments/useApartmentBlocks";
 import { useUsageAnalytics } from "../usage/usageStore";
 import type { WorldObject } from "../worldObject";
 
@@ -39,15 +34,16 @@ export function TownApartmentsResident({
   }): void;
   onClose(): void;
 }) {
-  const { residents } = useApartments();
+  // This resident as the service lists it now, with the runs sharing its
+  // usage: one resident's page, never the whole list (#1740).
+  const page = useApartmentPage({ ids: [resident.id] }).result;
   const usage = useUsageAnalytics("agent", "7d");
-  const sharing = useMemo(() => residentUsageSharing(residents), [residents]);
   return (
     <ResidentCard
-      resident={resident}
+      resident={page?.residents[0] ?? resident}
       world={world}
       usage={usage}
-      usageShared={sharing.get(resident.id) ?? 0}
+      usageShared={page?.sharing[resident.id] ?? 0}
       // The observatory replaces Apartments in place; nothing to close.
       onOpenUsage={noOpen}
       // Town walks a resumed resident out (onResumed); nothing opens.
@@ -156,22 +152,20 @@ export function TownApartmentsDirectory({
   );
 }
 
-/** The concierge: today's search across every block. */
+/** The concierge: the service's search across every block. */
 export function TownApartmentsSearch({
   onPick,
 }: {
   onPick(resident: ApartmentResident): void;
 }) {
-  const { residents } = useApartments();
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement | null>(null);
   // The concierge opens to search.
   useEffect(() => input.current?.focus({ preventScroll: true }), []);
-  const found = useMemo(
-    () => searchApartments(residents, query),
-    [residents, query],
-  );
-  const shown = found.slice(0, APARTMENT_ROWS_SHOWN);
+  const text = query.trim();
+  // One page of the newest matches (the newest residents before a word).
+  const { result, error } = useApartmentPage(text ? { text } : {});
+  const shown = result?.residents ?? [];
   return (
     <>
       <input
@@ -183,12 +177,17 @@ export function TownApartmentsSearch({
         value={query}
         onChange={(event) => setQuery(event.currentTarget.value)}
       />
-      {query.trim() ? (
+      {text ? (
         <p className="town-apartments-note" aria-live="polite">
-          {found.length.toLocaleString("en-US")} found
-          {found.length > shown.length
-            ? `, the newest ${shown.length} shown`
-            : ""}
+          {error
+            ? error
+            : result
+              ? `${result.found.toLocaleString("en-US")} found${
+                  result.found > shown.length
+                    ? `, the newest ${shown.length} shown`
+                    : ""
+                }`
+              : "Searching…"}
         </p>
       ) : null}
       <Rows residents={shown} onPick={onPick} />

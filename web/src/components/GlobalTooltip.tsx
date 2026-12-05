@@ -64,10 +64,46 @@ function tooltipPosition(element: HTMLElement, text: string) {
   };
 }
 
+/** Where a shown tooltip's anchor sat, to tell a move from an unrelated scroll. */
+type Anchor = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  viewportWidth: number;
+  viewportHeight: number;
+};
+
+function anchorOf(element: HTMLElement): Anchor {
+  const rect = element.getBoundingClientRect();
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
+  };
+}
+
+function anchorMoved(element: HTMLElement, shown: Anchor) {
+  const now = anchorOf(element);
+  return (
+    !element.isConnected ||
+    now.viewportWidth !== shown.viewportWidth ||
+    now.viewportHeight !== shown.viewportHeight ||
+    Math.abs(now.left - shown.left) > 0.5 ||
+    Math.abs(now.top - shown.top) > 0.5 ||
+    Math.abs(now.width - shown.width) > 0.5 ||
+    Math.abs(now.height - shown.height) > 0.5
+  );
+}
+
 export function GlobalTooltip() {
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const activeElementRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<number | null>(null);
+  const anchorRef = useRef<Anchor | null>(null);
 
   useEffect(() => {
     const clearTimer = () => {
@@ -88,6 +124,7 @@ export function GlobalTooltip() {
       clearTimer();
       restoreTitle(activeElementRef.current);
       activeElementRef.current = null;
+      anchorRef.current = null;
       setTooltip(null);
     };
 
@@ -95,6 +132,7 @@ export function GlobalTooltip() {
       clearTimer();
       restoreTitle(activeElementRef.current);
       activeElementRef.current = null;
+      anchorRef.current = null;
     };
 
     const showFor = (element: HTMLElement) => {
@@ -106,7 +144,10 @@ export function GlobalTooltip() {
       element.dataset.herdrTooltipTitle = text;
       element.removeAttribute("title");
       timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
         if (activeElementRef.current !== element) return;
+        if (!element.isConnected) return hide();
+        anchorRef.current = anchorOf(element);
         setTooltip({
           text,
           ...tooltipPosition(element, text),
@@ -135,6 +176,17 @@ export function GlobalTooltip() {
       if (!target || !matchesFocusVisible(target)) return;
       showFor(target);
     };
+    // A scroll or resize hides a shown tooltip only when its anchor moved:
+    // the tooltip would point at the old place. A pending tooltip is placed
+    // when it appears, so a layout that settles meanwhile (a sheet's backdrop
+    // clamping its scroll, a hidden list resetting its offset) must not cancel
+    // it while the pointer or focus still rests on the element (#1705).
+    const onLayoutChange = () => {
+      const element = activeElementRef.current;
+      if (!element || timerRef.current !== null) return;
+      if (anchorRef.current && !anchorMoved(element, anchorRef.current)) return;
+      hide();
+    };
     const onFocusOut = () => hide();
     const onPointerDown = () => hide();
     const onKeyDown = (event: KeyboardEvent) => {
@@ -146,8 +198,8 @@ export function GlobalTooltip() {
     document.addEventListener("focusin", onFocusIn, true);
     document.addEventListener("focusout", onFocusOut, true);
     document.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("scroll", hide, true);
-    window.addEventListener("resize", hide);
+    window.addEventListener("scroll", onLayoutChange, true);
+    window.addEventListener("resize", onLayoutChange);
     window.addEventListener("keydown", onKeyDown, true);
 
     return () => {
@@ -156,8 +208,8 @@ export function GlobalTooltip() {
       document.removeEventListener("focusin", onFocusIn, true);
       document.removeEventListener("focusout", onFocusOut, true);
       document.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("scroll", hide, true);
-      window.removeEventListener("resize", hide);
+      window.removeEventListener("scroll", onLayoutChange, true);
+      window.removeEventListener("resize", onLayoutChange);
       window.removeEventListener("keydown", onKeyDown, true);
       dispose();
     };

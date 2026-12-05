@@ -73,9 +73,13 @@ test("the blocks preview fills Town's blocks; the empty preview has no one", asy
   });
   const lobby = (await blocks.call("world.apartments.list", {
     query: { flats: 3 },
-  })) as { blocks: { floors: { count: number }[] }[]; away: unknown[] };
+  })) as { blocks: { floors: { count: number }[] }[] };
   expect(lobby.blocks[0]!.floors[0]!.count).toBe(28);
-  expect(lobby.away).toHaveLength(2);
+  const away = (await blocks.call("world.apartments.list", {
+    page: { away: true },
+  })) as { residents: unknown[]; found: number };
+  expect(away.residents).toHaveLength(2);
+  expect(away.found).toBe(2);
   page("https://world.example.com/?apartments-preview=empty");
   const empty = apartmentsPreviewClient(real);
   expect(empty.counts?.()).toMatchObject({ total: 0, harnesses: [] });
@@ -90,4 +94,22 @@ test("the reading preview publishes the blocks' counts as still reading", () => 
   expect(apartmentsPreviewClient(real).counts?.()).not.toHaveProperty(
     "reading",
   );
+});
+
+test("the many preview pages 5,500 more residents, one bounded page at a time", async () => {
+  page("https://world.example.com/?apartments-preview=many");
+  const many = apartmentsPreviewClient(real);
+  expect(many).not.toBe(real);
+  expect(many.counts?.()).toMatchObject({ total: 5_575 });
+  const first = await many.call("world.apartments.list", { page: {} });
+  const shown = first as { total: number; residents: { id: string }[] };
+  expect(shown.total).toBe(5_575);
+  expect(shown.residents).toHaveLength(200);
+  // No page comes near the 1 MB a reply may hold (#1740).
+  expect(JSON.stringify(first).length).toBeLessThan(256 * 1024);
+  const last = (await many.call("world.apartments.list", {
+    page: { offset: 5_500 },
+  })) as { residents: { id: string }[] };
+  expect(last.residents).toHaveLength(75);
+  expect(last.residents.at(-1)!.id).toBe("r-many5500");
 });

@@ -4,6 +4,7 @@ import {
   inlineContentDisposition,
   relativeExplorerPath,
   sanitizeExplorerPath,
+  sanitizeMutationPath,
   sanitizePreviewPath,
   sanitizeUploadFilename,
 } from "./file-paths";
@@ -23,6 +24,19 @@ describe("workspace file path helpers", () => {
     );
     expect(() => sanitizeExplorerPath("src/\0secret")).toThrow(
       "invalid file explorer path",
+    );
+  });
+
+  test("mutation paths reject every parent segment before file.move or file.mkdir resolves it", () => {
+    for (const path of ["../outside", "src/../inside", "src/..", ".."])
+      expect(() => sanitizeMutationPath(path)).toThrow(
+        "invalid file explorer path",
+      );
+    expect(sanitizeMutationPath("src//nested/file.ts")).toBe(
+      "src/nested/file.ts",
+    );
+    expect(sanitizeMutationPath("src/..cache/file.ts")).toBe(
+      "src/..cache/file.ts",
     );
   });
 
