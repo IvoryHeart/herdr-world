@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { ConnectionSummary } from "./api";
-import { withAgentActivity } from "./agentOrder";
+import { withAgentActivity } from "../../shared/agentActivity";
 import { paneHasAgentHistory } from "./components/agentSession";
 import { shallowEqual, store, useStoreSelector } from "./store";
 import type { Pane, Tab, Workspace } from "./types";
@@ -108,9 +108,7 @@ export function allServerAgentPanes(
             ? workspaceDisplayName(workspace)
             : pane.workspace_id,
           tabLabel:
-            tab?.workspace_id === pane.workspace_id
-              ? (tab.name ?? tab.label)
-              : "",
+            tab?.workspace_id === pane.workspace_id ? (tab.name ?? "") : "",
         };
       });
   });

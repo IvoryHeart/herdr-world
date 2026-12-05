@@ -1,103 +1,21 @@
-import type * as Fs from "node:fs/promises";
 import type {
-  ContextObservation,
-  createUsageProjection,
-  LimitObservation,
-  NumericUsageRow,
-} from "./projection";
+  CollectorCache,
+  CollectorOptions,
+  CollectorPorts,
+  HostUsage,
+} from "./collector-types";
+import type * as Fs from "node:fs/promises";
+import type { createUsageProjection, LimitObservation } from "./projection";
 import type { UsageLogReach, UsageState } from "../../../shared/usage";
-import type { AccountLimitRead, UsageAccountHarness } from "./account";
+import type { AccountLimitRead } from "./account";
+export type {
+  CollectorCache,
+  CollectorOptions,
+  CollectorPorts,
+  HostUsage,
+} from "./collector-types";
 
-export type HostUsage = {
-  rows: (NumericUsageRow & {
-    harness: string;
-    session_key: string;
-    file_keys: string[];
-    partial: boolean;
-  })[];
-  sources: {
-    harness: string;
-    state: UsageState;
-    /** How far back this read reached, when the harness has a log root. */
-    logs?: UsageLogReach;
-  }[];
-  truncated: boolean;
-  /** The newest subscription-limit observation per harness on this host. */
-  limits?: (LimitObservation & { harness: string })[];
-  /** Each session's latest context size, newest first. */
-  contexts?: (ContextObservation & {
-    harness: string;
-    session_key: string;
-    file_keys: string[];
-  })[];
-  /** Private, hashed title-prefix resolutions; never exposed by World usage. */
-  title_matches?: { prefix_key: string; session_key: string }[];
-  /**
-   * Account reads made this time (only for `options.accounts`): each
-   * harness's limits read through its own login, numbers only.
-   */
-  accounts?: AccountLimitRead[];
-};
-export type CollectorOptions = {
-  now: number;
-  /** Exact paths resolved by this runtime, never supplied by the browser. */
-  files?: { harness: string; path: string }[];
-  codex_prefixes?: string[];
-  /** Harnesses whose limits to read through their own login this time. */
-  accounts?: UsageAccountHarness[];
-};
-export type CollectorPorts = {
-  fs: typeof Fs;
-  home: string;
-  env: Record<string, string | undefined>;
-  join(...parts: string[]): string;
-  resolve?(path: string): string;
-  hash(value: string): string;
-  clock?(): number;
-  decompress?(value: Uint8Array): Uint8Array | Promise<Uint8Array>;
-  /** account.ts on this host: one harness's limits through its own login. */
-  account?(
-    harness: UsageAccountHarness,
-    root: string,
-    now: number,
-  ): Promise<AccountLimitRead>;
-};
-export type CollectorCache = {
-  files: Map<
-    string,
-    {
-      path: string;
-      harness: string;
-      size: number;
-      mtime: number;
-      identity: string;
-      offset: number;
-      complete: boolean;
-      partial: boolean;
-      skip: boolean;
-      session: string;
-      known: boolean;
-      model: string;
-      prefixes: string[];
-      head: string;
-      tail: string;
-      verified_day: number;
-    }
-  >;
-  sessions: Map<
-    string,
-    {
-      harness: string;
-      reader: ReturnType<typeof createUsageProjection>;
-      files: Set<string>;
-    }
-  >;
-  bytes?: number;
-  maxEntries?: number;
-  maxBytes?: number;
-};
-
-/** Self-contained, with explicit builtin ports, so SSH executes this same code.
+/** Self-contained, with explicit builtin ports, so a Worker executes this same code.
  * No transcript content or paths survive in its result. */
 export async function collectHarnessUsage(
   options: CollectorOptions,
@@ -197,6 +115,7 @@ export async function collectHarnessUsage(
       }
     }
   }
+  if (ports.prepare) await ports.prepare(roots.map((root) => root.path));
   type Candidate = {
     harness: string;
     path: string;
@@ -817,55 +736,61 @@ export async function collectHarnessUsage(
   // The World status line tap's newest Claude reading (claude-tap.ts): a
   // small regular file of numbers, validated again here. Any file but a
   // valid one marks Claude partial, so an earlier reading is kept as stale.
-  try {
-    const path = join(home, ".cache", "herdr-world", "claude-status-line.json");
-    const info = await fs.lstat(path);
-    let valid = false;
-    if (info.isFile() && info.size <= 4096) {
-      const raw = JSON.parse(await fs.readFile(path, "utf8"));
-      const at = raw?.at,
-        windows = raw?.windows;
-      if (
-        raw?.version === 1 &&
-        Number.isSafeInteger(at) &&
-        at > 0 &&
-        at <= options.now + 300_000 &&
-        Array.isArray(windows) &&
-        windows.length >= 1 &&
-        windows.length <= 2 &&
-        windows.every(
-          (w: any, i: number) =>
-            (w?.window_minutes === 300 || w?.window_minutes === 10080) &&
-            windows.findIndex(
-              (o: any) => o?.window_minutes === w.window_minutes,
-            ) === i &&
-            typeof w.used_percent === "number" &&
-            Number.isFinite(w.used_percent) &&
-            w.used_percent >= 0 &&
-            w.used_percent <= 100 &&
-            (w.resets_at === null ||
-              (Number.isSafeInteger(w.resets_at) &&
-                w.resets_at > 0 &&
-                w.resets_at < 1e14)),
-        )
-      ) {
-        valid = true;
-        newestLimit("claude", {
-          at,
-          source: "claude-status-line",
-          windows: windows.map((w: any) => ({
-            window_minutes: w.window_minutes,
-            used_percent: w.used_percent,
-            resets_at: w.resets_at,
-          })),
-        });
+  if (ports.statusLine !== false)
+    try {
+      const path = join(
+        home,
+        ".cache",
+        "herdr-world",
+        "claude-status-line.json",
+      );
+      const info = await fs.lstat(path);
+      let valid = false;
+      if (info.isFile() && info.size <= 4096) {
+        const raw = JSON.parse(await fs.readFile(path, "utf8"));
+        const at = raw?.at,
+          windows = raw?.windows;
+        if (
+          raw?.version === 1 &&
+          Number.isSafeInteger(at) &&
+          at > 0 &&
+          at <= options.now + 300_000 &&
+          Array.isArray(windows) &&
+          windows.length >= 1 &&
+          windows.length <= 2 &&
+          windows.every(
+            (w: any, i: number) =>
+              (w?.window_minutes === 300 || w?.window_minutes === 10080) &&
+              windows.findIndex(
+                (o: any) => o?.window_minutes === w.window_minutes,
+              ) === i &&
+              typeof w.used_percent === "number" &&
+              Number.isFinite(w.used_percent) &&
+              w.used_percent >= 0 &&
+              w.used_percent <= 100 &&
+              (w.resets_at === null ||
+                (Number.isSafeInteger(w.resets_at) &&
+                  w.resets_at > 0 &&
+                  w.resets_at < 1e14)),
+          )
+        ) {
+          valid = true;
+          newestLimit("claude", {
+            at,
+            source: "claude-status-line",
+            windows: windows.map((w: any) => ({
+              window_minutes: w.window_minutes,
+              used_percent: w.used_percent,
+              resets_at: w.resets_at,
+            })),
+          });
+        }
       }
+      if (!valid) fail("claude");
+    } catch (error) {
+      // No reading yet is not a failure; transcripts may still have a refusal.
+      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") fail("claude");
     }
-    if (!valid) fail("claude");
-  } catch (error) {
-    // No reading yet is not a failure; transcripts may still have a refusal.
-    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") fail("claude");
-  }
   for (const [sessionKey, session] of cache.sessions) {
     if (!session.files.size) {
       dropSession(sessionKey);

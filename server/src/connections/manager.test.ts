@@ -522,6 +522,36 @@ describe("connection manager", () => {
     expect(manager.status("default").state).toBe("reconnecting");
   });
 
+  test("a stray reconnect mark or failed-runtime retirement leaves a healthy or stopped connection alone", async () => {
+    const runtimes: FakeRuntime[] = [];
+    const manager = new ConnectionManager<FakeRuntime>("default");
+    manager.register({
+      identity: identity("default"),
+      createRuntime: fakeFactory("default", {
+        onCreate: (runtime) => runtimes.push(runtime),
+      }),
+    });
+    await manager.startDefault();
+    const lease = manager.readyRuntimeLease("default")!;
+    const ready = manager.status("default");
+    expect(ready.state).toBe("ready");
+
+    // Only a failed generation is marked or retired; a ready one keeps
+    // its runtime, its state and its generation.
+    expect(manager.markReconnecting("default", new Error("stray"))).toBeFalse();
+    await manager.retireFailedRuntime("default");
+    expect(manager.status("default")).toEqual(ready);
+    expect(lease.isCurrent()).toBeTrue();
+    expect(runtimes[0].stops).toBe(0);
+    expect(manager.currentRuntime("default")).toBe(runtimes[0]);
+
+    await manager.stop("default");
+    const stopped = manager.status("default");
+    expect(stopped.state).toBe("disconnected");
+    expect(manager.markReconnecting("default", new Error("stray"))).toBeFalse();
+    expect(manager.status("default")).toEqual(stopped);
+  });
+
   test("does not resurrect a runtime when stop cancels a reconnect", async () => {
     const stop = deferred();
     const runtimes: FakeRuntime[] = [];

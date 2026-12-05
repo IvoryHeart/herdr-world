@@ -83,6 +83,27 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   replica's set), `web/src/world/worldAskTargets.ts` (`useAsksForWorld`,
   `useNeedsYouLeafIds` for Board's Next); fixtures state a published set with
   `web/src/world/testing/needsYouFixture.ts`
+- `shared/worldFinished.ts` (one finished, unreviewed set: done agents and idle
+  agents whose turn ended, from Desk's records and the service's own reads in
+  `server/src/world/world-finishes.ts`, minus reviewed stops; `world-commands.ts`
+  publishes it as `finished` and republishes on a Desk review mark through
+  `deskChanged`). `WorldFinishes` is owned by `server/src/features/desk/service.ts`
+  and also gives a blocked herdr-core agent its waiting start
+  (`waitingSinceOf` into `shared/needsYou.ts`) and holds review marks of
+  finishes Desk has no stop for: such an entry carries `review`, and
+  `world.desk.review` with its `seen:` stop goes to `reviewFinish`
+  (`server/src/features/desk/rpc.ts`), which first requires the owning
+  manager's ready lease at the identity's generation (TUI or core); browser side
+  `web/src/world/worldFinished.ts` (parse), `web/src/world/useWorldFinished.ts`
+  (the replica's set), `web/src/world/finishedReview.ts` (Mark reviewed by a
+  published stop, called first by `markReviewed`; a shown report's stop
+  that is not the published one marks nothing), `web/src/world/shownReport.ts`
+  (`currentReviewStop`: the published stop is the agent's current stop) and
+  `web/src/world/town/townWaiting.ts` (Town's and Board's reception order and
+  finished agents over the office projection); `ls --json` marks
+  `finished: true` and lists `reception` (`worldReception`, the same queue);
+  fixtures state it with `publishedFinished` in
+  `web/src/world/testing/needsYouFixture.ts`
 - `shared/worldPins.ts` (one pin per tab and room, as card keys: World's own in
   Board `layout.desk_pins` for Herdr TUI tabs and every room, a core tab's from its
   shared `herdr.pinned` label; parsed and bounded), `server/src/service/world-pins.ts`
@@ -208,13 +229,34 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   pending values; today also the browser builder; `useWorldPanes` and
   `worldPaneName` give Spaces' terminal, tree rows, mobile controls and Inspector
   the published pane names)
+- `scripts/check-world-reads.ts` (room and tab `runtime_label` allowance is zero;
+  every display, menu, toast and search uses the published `name`, including
+  `components/CommandCombobox.tsx`, `TabBar.tsx`, `MobileControls.tsx`,
+  `paneJump.ts`, `workspaceTreeBadges.ts` and `store/notifications.ts`.
+  Board's `board/boardRoom.ts` projects those names into its card `label`;
+  inline `world-read-allow runtime_label: <reason>` comments identify published
+  projections, prompt/Settings tabs or wire validation, never a display fallback.
+  Literal per-view harness name/colour tables also fail; brand-logo paint is
+  annotated separately. `shared/harnessLabels.ts` remains the one display table)
+- `web/src/world/runtimeHooks.ts` (`useWorldRoomNames`: Ranger catalogs and task
+  room references read the replica's room names on their connection and generation,
+  never the catalog's runtime label); `web/src/world/worldTerminalPresentation.ts`
+  (`terminalPlace`) supplies App's three terminal presentations with the same
+  published room name and their existing qualified identity
 - `web/src/world/publishedRows.ts` (React-free reads of one connection's published
   rows for components that hold a pane: room `name`, tab `name`, pane name and
   `status` through `publishedStatus`, `unknown` on a stale host; hooks
   `useWorldRoomName`, `useWorldPaneStatus` and `useWorldPublishedHost` in
   `web/src/world/runtimeHooks.ts`. Chat's Now bar, session tools, History, the
   session preview, the Inspector's agent context and its pane map read these,
-  never a runtime label or `agent_status`)
+  never a runtime label or `agent_status`; `publishedPanes` gives Spaces' store
+  (`web/src/store/refresh.ts`) a host's rows with the stale rule applied, so its
+  tab rows, tab chips, ordering, notifications, Chat and the command box read
+  `status`, `unknown` on a stale host, and going stale never reads as a finished
+  task; World's object gives each leaf's `pane` row the same status, which the
+  navigator's tree reads; `publishedPaneStatus` reads World's current row for
+  the terminal first, so an open agent menu or Chat window holding an older row
+  shows the current status)
 - `web/src/world/runtimeDecode.ts` (decodes one published connection)
 - `web/src/world/worldReplica.ts` (published World and pending values in the replica)
 - `web/src/world/worldCommands.ts` (browser side of World commands; room and tab

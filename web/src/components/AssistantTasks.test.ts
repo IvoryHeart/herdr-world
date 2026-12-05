@@ -1,3 +1,4 @@
+import { worldRuntimeStore } from "../world/runtimeStore";
 import { expect, jest, mock, spyOn, test } from "bun:test";
 import * as React from "react";
 import type {
@@ -793,8 +794,30 @@ if (process.env.HERDR_WORLD_ASSISTANT_TASK_DOM_TEST !== "1") {
     }
   });
 
-  test("a task's workspaces of the same name show their ids", async () => {
+  test("task rooms show World's names, disambiguate duplicates and follow renames", async () => {
     const ui = await install();
+    const original = worldRuntimeStore.get();
+    let published = {
+      ...original,
+      connections: [
+        {
+          connectionId: workspace.connection_id,
+          generation: 1,
+          snapshot: {
+            workspaces: [
+              { workspace_id: "project", name: "Project" },
+              { workspace_id: "project-wt", name: "Project" },
+              { workspace_id: "x", name: "Other" },
+            ],
+            tabs: [],
+            panes: [],
+          },
+        },
+      ],
+    } as unknown as ReturnType<typeof worldRuntimeStore.get>;
+    const readWorld = spyOn(worldRuntimeStore, "get").mockImplementation(
+      () => published,
+    );
     try {
       const worktree = { ...workspace, workspace_id: "project-wt" };
       const elsewhere = { ...workspace, workspace_id: "x", label: "Other" };
@@ -817,7 +840,28 @@ if (process.env.HERDR_WORLD_ASSISTANT_TASK_DOM_TEST !== "1") {
         "Local / Project (project-wt)",
         "Local / Other",
       ]);
+      published = {
+        ...published,
+        connections: published.connections.map((host) => ({
+          ...host,
+          snapshot: {
+            ...host.snapshot!,
+            workspaces: host.snapshot!.workspaces.map((room) => ({
+              ...room,
+              name: room.workspace_id === "x" ? "Renamed room" : room.name,
+            })),
+          },
+        })),
+      };
+      await ui.render();
+      expect(
+        ui.container.querySelector(".assistant-task-workspaces")?.textContent,
+      ).toContain("Renamed room");
+      expect(
+        ui.container.querySelector(".assistant-task-workspaces")?.textContent,
+      ).not.toContain("Other");
     } finally {
+      readWorld.mockRestore();
       await ui.close();
     }
   });

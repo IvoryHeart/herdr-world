@@ -205,7 +205,7 @@ function tableResults(
   for (const tab of space.tabs) {
     const leaves = space.children.filter((leaf) => leaf.tabId === tab.tab_id);
     const label = tab.name;
-    const name = lower([label, tab.label]);
+    const name = lower([label]);
     if (
       !leaves[0] ||
       !worldTextMatches(

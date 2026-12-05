@@ -240,7 +240,12 @@ export function BoardTabBadge({ tab }: { tab: BoardTab }) {
       className="board-work-badge"
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <DeskWorkBadge badge={badge} deskLabel={tab.label} />
+      <DeskWorkBadge
+        badge={badge}
+        deskLabel={
+          tab.label /* world-read-allow runtime_label: Published World projection */
+        }
+      />
     </span>
   );
 }

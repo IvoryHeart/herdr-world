@@ -39,6 +39,7 @@ export type FeatureKernel = Readonly<
         list(): import("../world/runtime-registry").WorldRuntimeStatus[];
       };
       worldSnapshots: NonNullable<RpcServices["worldSnapshots"]>;
+      conversations: import("../agent/published-conversation").PublishedConversations;
       officeObservability: Pick<
         import("../world/observability").OfficeObservabilityService,
         "snapshot" | "configuration"

@@ -153,7 +153,9 @@ export function boardLensReadout(
     : undefined;
   const label = pane
     ? pane.leaf.name
-    : (model.workspaceByKey.get(point.key)?.label ?? tab?.label);
+    : (model.workspaceByKey.get(point.key)
+        ?.label /* world-read-allow runtime_label: Published World projection */ ??
+      tab?.label) /* world-read-allow runtime_label: Published World projection */;
   if (label === undefined) return null;
   const mark = boardLensMark(view, model, point.key, pane?.leaf.id);
   return `${label}: ${mark?.words ?? "nothing to show"}`;

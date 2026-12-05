@@ -10,6 +10,18 @@ export type {
 } from "./observation-types";
 import { isLocalCoreAddress } from "../../../shared/coreAddress";
 import {
+  acceptWatchReply,
+  CoreWatchRefusedError,
+  localAddress,
+  watchAttachParams,
+} from "./watch-params";
+export {
+  acceptWatchReply,
+  CoreWatchRefusedError,
+  localAddress,
+  watchAttachParams,
+} from "./watch-params";
+import {
   CoreRpcError,
   CoreUnavailableError,
   CoreWriteUncertainError,
@@ -69,16 +81,17 @@ const FLOAT_SHELL_METHODS = [
  * Optional document read; a core without it leaves the app layout unavailable.
  */
 export const DOC_READ_METHOD = "doc.get";
+/** A host's harness files (agent-university D5): `file.*`, else an argv. */
+export type CoreHostFileMethod = "file.read" | "file.write" | "machine.exec";
 type CoreMethod =
   | ObservationMethod
   | CoreWriteMethod
   | typeof DOC_READ_METHOD
+  | CoreHostFileMethod
   | (typeof FLOAT_SHELL_METHODS)[number];
 /** Watching a terminal: `terminal.attach` as an observer, nothing else. */
 const WATCH_METHOD = "terminal.attach";
 const WATCH_FEATURES = ["attach", "resize_notifications"] as const;
-/** Scrollback lines a watch asks for with its first paint (main screen only). */
-export const WATCH_HISTORY_LINES = 500;
 
 const HELLO_LINE_LIMIT = 1 << 20;
 /** Unclaimed stream bytes held while a subscribe reply is still in flight. */
@@ -168,61 +181,6 @@ export type CoreWatch = {
   /** Ends the stream (CLOSE); core answers with an empty CLOSE. */
   detach(): void;
 };
-
-/** A watch core cannot serve as an observer that announces its grid. */
-export class CoreWatchRefusedError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "CoreWatchRefusedError";
-  }
-}
-
-/**
- * The watch's attach: an observer that never types, resizes or takes
- * focus, asking core to announce its grid before every paint. `cols`
- * and `rows` are required by core and ignored for observers; World passes
- * the grid it last saw so nothing it sends names a size of its own.
- */
-export function watchAttachParams(
-  address: string,
-  grid: { cols: number; rows: number },
-) {
-  return {
-    terminal: localAddress(address),
-    observe: true,
-    resize_notifications: true,
-    cols: grid.cols,
-    rows: grid.rows,
-    history: WATCH_HISTORY_LINES,
-  };
-}
-
-/**
- * Accepts an attach reply only when core confirmed resize notifications for
- * the whole path: without them the first paint could arrive for a grid World
- * does not know, so the watch is refused rather than guessed.
- */
-export function acceptWatchReply(reply: unknown): {
-  channel: number;
-  terminal: CoreTerminalRecord;
-} {
-  if (
-    !isRecord(reply) ||
-    typeof reply.channel !== "number" ||
-    !Number.isSafeInteger(reply.channel) ||
-    reply.channel <= 0 ||
-    !isRecord(reply.terminal)
-  )
-    throw new CoreProtocolError("attach reply is invalid");
-  if (reply.resize_notifications !== true)
-    throw new CoreWatchRefusedError(
-      "this core cannot tell World the terminal's size, so World does not show it",
-    );
-  return {
-    channel: reply.channel,
-    terminal: reply.terminal as CoreTerminalRecord,
-  };
-}
 
 export type CoreClientOptions = {
   /** Called once when the stream ends or the protocol fails. */
@@ -420,6 +378,25 @@ export class CoreClient {
       { terminal: localAddress(address), keep: true },
       timeoutMs,
     );
+  }
+
+  /**
+   * Harness files on core's host (agent-university D5): core's `file.read`
+   * and `file.write`, and `machine.exec` with an argv (never a shell line)
+   * for a fact no file holds. World parses what they return.
+   */
+  hostFiles(
+    method: CoreHostFileMethod,
+    params: Record<string, unknown>,
+    timeoutMs: number,
+  ) {
+    if (!this.hello.methods.includes(method))
+      return Promise.reject(
+        new CoreUnsupportedError(this.hello.version, method),
+      );
+    if (method === "machine.exec" && !Array.isArray(params.argv))
+      return Promise.reject(new Error("machine.exec takes an argv only"));
+    return this.call(method, params, timeoutMs);
   }
 
   /** Whether the connected core offers `method` (negotiated, never pinned). */
@@ -986,14 +963,4 @@ export class CoreClient {
     this.options.onClosed?.(error);
     for (const waiter of this.closeWaiters.splice(0)) waiter(error);
   }
-}
-
-/**
- * Direct connections address only this core's own terminals (`tN`). Linked
- * machine (`m/tN`), parent and child forms route elsewhere and are refused.
- */
-export function localAddress(address: string): string {
-  if (!isLocalCoreAddress(address))
-    throw new CoreProtocolError(`not a local terminal address: ${address}`);
-  return address;
 }

@@ -30,9 +30,9 @@ export async function boundedUsageDecompress(
 /** Static code only for long-lived readers; request paths travel over IPC/stdin. */
 export function usageHostProgram(
   options?: CollectorOptions,
-  mode: "stdio" | "ssh" | "worker" = "stdio",
+  mode: "stdio" | "worker" = "stdio",
 ) {
-  return `${mode === "ssh" ? `process.stdin.once('end', () => process.exit(1)); process.once('SIGHUP', () => process.exit(1));` : ""}
+  return `
 const fs = await import('node:fs/promises');
 const os = await import('node:os');
 const path = await import('node:path');
@@ -59,21 +59,11 @@ const write = value => new Promise((resolve, reject) => process.stdout.write(JSO
 ${
   mode === "stdio"
     ? `await write(await collect(${JSON.stringify(options)}, project, ports, cache));`
-    : mode === "worker"
-      ? `const {parentPort} = await import('node:worker_threads');
+    : `const {parentPort} = await import('node:worker_threads');
 let queue = Promise.resolve();
 parentPort.on('message', request => { queue = queue.then(async () => {
 try { parentPort.postMessage({ id: request.id, value: await collect(request.options, project, ports, cache) }); }
 catch { parentPort.postMessage({ id: request.id, error: true }); }
 }); });`
-      : `const readline = await import('node:readline');
-const input = readline.createInterface({input:process.stdin, crlfDelay:Infinity});
-for await (const line of input) {
-if (Buffer.byteLength(line)>262144) process.exit(1);
-const request=JSON.parse(line), deadline=setTimeout(()=>process.exit(1),20000);
-try { await write({ id:request.id, value:await collect(request.options,project,ports,cache) }); }
-catch { await write({ id:request.id, error:true }); }
-finally {clearTimeout(deadline);}
-}`
 }`;
 }

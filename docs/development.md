@@ -137,6 +137,10 @@ bounded-work checks. No budget value, assertion or case is removed.
 Bun's file deadline markers belong to each loader start, including concurrent
 aliases of one resolved file. The preload carries that start token into cleanup;
 one alias completing cannot remove another alias's still-active watchdog.
+A hard file deadline in the World runner stops case admission and cancels active
+siblings before closing the shared browser session. This includes a sibling
+waiting before its loader publishes a deadline marker. The run fails with the
+killed file's name; ordinary assertion failures still run the remaining cases.
 
 Tests react instead of pausing. Await the event, promise, message, DOM change or
 counted read the case checks; when code gives no signal, add one to the code
@@ -197,6 +201,17 @@ first, one at a time, so no shared case waits behind one. Ordinary behaviour cas
 eight contexts locally, bounded by available cores; the separate latency-trend
 workflow measures delays on a quiet runner. Pointer
 fixtures use native per-page touch emulation, retaining actual CSS media queries.
+
+Browser failures leave evidence in CI. With `HERDR_BROWSER_EVIDENCE_DIR` set (CI
+sets `.agents/delivery/browser-failures`), the shared test Chrome stages each
+case's console, a screenshot and the page's state as its context closes. A case
+that fails its first attempt keeps its file's entries before the retry. A run
+that names no failed case (its file watchdog killed it with exit 124, or it
+crashed before Bun wrote JUnit) keeps every context its cases abandoned, noted
+in `abandoned-runs.txt`. The rest are deleted. Entries and the folder are bounded (`EVIDENCE_LIMITS` in
+`scripts/testing/browser-evidence.ts`). Each browser job uploads the folder as a
+`browser-failures-…` artifact kept for seven days. Locally, set the variable to
+keep the same evidence.
 
 Run `bun run test:timings` for isolated sequential static, unit, World browser,
 web browser and verification measurements. It acquires the machine check slot

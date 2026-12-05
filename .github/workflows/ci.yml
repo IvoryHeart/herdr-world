@@ -148,6 +148,7 @@ jobs:
             verification: ${{ steps.scope.outputs.verification }}
             unit_comparison: ${{ steps.unit-comparison.outputs.required }}
             core_live: ${{ steps.core-live.outputs.required || 'false' }}
+            model_shards: ${{ steps.model-scope.outputs.shards || '[1,2,3,4]' }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
@@ -211,6 +212,55 @@ jobs:
               run: |
                   git merge-base "${HERDR_WORLD_RATCHET_TARGET:-origin/main}" HEAD > /dev/null
                   bun run check:size
+            # Cached groups 3/4 have no current-tree control step. Admit their
+            # existing source/tool/resource proof here instead of queueing two
+            # runners just to restore it. Missing or invalid parts retain the
+            # original model runner; non-PR events remain fresh.
+            - name: Check whether cache-only model inputs changed
+              id: model-candidate
+              if: github.event_name == 'pull_request' && steps.scope.outputs.verification == 'true'
+              env:
+                  HERDR_MODEL_SCOPE_BASE: ${{ format('{0}^1', github.sha) }}
+              run: bun scripts/ci-model-scope.ts candidate
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              if: steps.model-candidate.outputs.candidate == 'true'
+              with:
+                  node-version: "24.19.0"
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+              if: steps.model-candidate.outputs.candidate == 'true'
+              with:
+                  distribution: temurin
+                  java-version: "21.0.13+9"
+                  architecture: x64
+            - name: Hash cache-only model groups
+              id: model-keys
+              if: steps.model-candidate.outputs.candidate == 'true'
+              run: bun scripts/ci-model-scope.ts key
+            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              if: steps.model-candidate.outputs.candidate == 'true'
+              with:
+                  path: .agents/model-cache
+                  key: model-group-v1-3-${{ steps.model-keys.outputs.hash3 }}
+                  restore-keys: model-group-v1-3-
+            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              if: steps.model-candidate.outputs.candidate == 'true'
+              with:
+                  path: .agents/model-cache
+                  key: model-group-v1-4-${{ steps.model-keys.outputs.hash4 }}
+                  restore-keys: model-group-v1-4-
+            - name: Validate cache-only models before runner fan-out
+              id: model-scope
+              if: steps.model-candidate.outputs.candidate == 'true'
+              run: bun scripts/ci-model-scope.ts restore
+            - name: Retain scoped source-bound model evidence
+              if: steps.model-candidate.outputs.candidate == 'true'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: behavioral-shard-scope-attempt-${{ github.run_attempt }}
+                  path: .agents/model-scope/verification/
+                  include-hidden-files: true
+                  if-no-files-found: ignore
+                  retention-days: 14
     static:
         name: Static checks (${{ matrix.group }})
         needs: validation-scope
@@ -356,6 +406,7 @@ jobs:
                   HERDR_TEST_EXCLUDE_WORLD_BROWSER: "0"
                   HERDR_TEST_MAX_CONCURRENCY: "2"
                   HERDR_CI_SELECTION: ${{ needs.validation-scope.outputs.selection }}
+                  HERDR_BROWSER_EVIDENCE_DIR: .agents/delivery/browser-failures
               run: bun scripts/run-browser-tests.ts --ci-web=${{ matrix.web }}/2
             - name: Upload web browser test results
               if: always() && matrix.web != 0 && needs.validation-scope.outputs.world == 'true' && toJSON(fromJSON(needs.validation-scope.outputs.selection).web) != '[]'
@@ -365,6 +416,17 @@ jobs:
                   path: .agents/delivery/web-browser-*.xml
                   include-hidden-files: true
                   if-no-files-found: warn
+                  retention-days: 7
+            - name: Retain browser failure evidence
+              if: always() && matrix.web != 0 && needs.validation-scope.outputs.world == 'true' && toJSON(fromJSON(needs.validation-scope.outputs.selection).web) != '[]'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: browser-failures-web-${{ matrix.web }}-attempt-${{ github.run_attempt }}
+                  path: |
+                      .agents/delivery/browser-failures/
+                      !.agents/delivery/browser-failures/.staging-*
+                  include-hidden-files: true
+                  if-no-files-found: ignore
                   retention-days: 7
 
             - name: Record independent lane results
@@ -419,6 +481,7 @@ jobs:
         uses: ./.github/workflows/behavioral-verification.yml
         with:
             diagnostic-control: ${{ fromJSON(needs.validation-scope.outputs.selection).full || fromJSON(needs.validation-scope.outputs.selection).diagnosticControl }}
+            shards: ${{ needs.validation-scope.outputs.model_shards || '[1,2,3,4]' }}
 
     model-evidence:
         name: Main model evidence

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { AgentAddress } from "../../../shared/agentMove";
 import { tabCardKey } from "../../../shared/terminalColor";
 import type { TerminalRow } from "../adapters/runtime-ports";
+import { withNames } from "../../../shared/worldNames";
 import {
   type AgentMoveDeps,
   type MoveSide,
@@ -125,6 +126,21 @@ function world(
       readyRuntimeLease: (id: string) => leases[id],
     },
     board: () => board,
+    worldSnapshots: {
+      snapshot: async () => ({
+        connections: Object.entries(leases).map(([connection_id, lease]) => ({
+          connection_id,
+          generation: lease.generation,
+          snapshot_generation: lease.generation,
+          stale: false,
+          snapshot: withNames({
+            tabs: [],
+            panes: herdr.panes,
+            agents: herdr.panes.map((pane) => ({ ...pane, name: "Ada" })),
+          }),
+        })),
+      }),
+    },
   } as unknown as Parameters<typeof moveSide>[0];
   const endpoint: Record<string, string> = {
     "startup-default": "herdr",

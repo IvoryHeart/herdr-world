@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { UsageReader } from "./reader";
+import { RemoteUsageReader } from "./remote-reader";
+import type { UsageHost } from "./host-fs";
 export { validateHostUsage } from "./validation";
 export { usageHostProgram, boundedUsageDecompress } from "./program";
 import { type CollectorOptions, type HostUsage } from "./collector";
@@ -9,6 +11,7 @@ import type { UsageAccountHarness } from "./account";
 import { codexIdsFromTitle } from "../agent/session-resolver";
 import { normalizeAgentName } from "../agent/chat-harnesses";
 import { usageReadsTokens } from "../../../shared/usageHarnesses";
+import { PUBLISHED_FIELD } from "../agent/published-conversation";
 
 export const usageDigest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -26,13 +29,19 @@ export type RuntimeUsage = HostUsage & {
   unsupported: string[];
 };
 
-/** A one-shot diagnostic; managed runtimes retain their own reader/cache. */
+const usageReader = (host?: UsageHost) =>
+  host ? new RemoteUsageReader(host) : new UsageReader();
+
+/**
+ * A one-shot diagnostic; managed runtimes retain their own reader/cache.
+ * No host: this computer; a host: read through its runtime (host-fs.ts).
+ */
 export async function readHostUsage(
   options: CollectorOptions,
-  sshHost?: string,
+  host?: UsageHost,
   signal?: AbortSignal,
 ): Promise<HostUsage> {
-  const reader = new UsageReader(sshHost),
+  const reader = usageReader(host),
     owner = usageScope(signal);
   try {
     return await reader.read(options, owner.signal);
@@ -44,11 +53,12 @@ export async function readHostUsage(
 
 /** A runtime owns all of its readers, sockets and child execution. */
 export function createRuntimeUsage(args: {
-  sshHost?: string;
+  /** A remote host's runtime access; absent for this computer. */
+  host?: UsageHost;
   collect?: typeof readHostUsage;
 }) {
   const lifetime = new AbortController();
-  const reader = args.collect ? null : new UsageReader(args.sshHost);
+  const reader = args.collect ? null : usageReader(args.host);
   const active = new Set<Promise<RuntimeUsage>>();
   const read = (
     agents: Record<string, unknown>[],
@@ -96,7 +106,9 @@ export function createRuntimeUsage(args: {
             ? raw.value
             : null;
         let prefix: string | null = null;
-        if (harness === "codex") {
+        // World's publication is authoritative, including an unknown session.
+        // Only a runtime report may need correction from its terminal title.
+        if (harness === "codex" && agent[PUBLISHED_FIELD] !== true) {
           const ids = codexIdsFromTitle(String(agent.terminal_title ?? ""));
           const candidates = ids.some((id) => id.truncated)
             ? ids.filter((id) => id.truncated)
@@ -150,7 +162,7 @@ export function createRuntimeUsage(args: {
         ...(accounts.length ? { accounts } : {}),
       };
       const result = args.collect
-        ? await args.collect(options, args.sshHost, owner.signal)
+        ? await args.collect(options, args.host, owner.signal)
         : await reader!.read(options, owner.signal);
       check();
       for (const match of result.title_matches ?? [])

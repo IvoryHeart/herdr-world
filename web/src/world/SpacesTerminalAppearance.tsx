@@ -67,7 +67,7 @@ export function SpacesTerminalAppearance({
       terminalId={pane.terminal_id}
       tabTerminals={panes.map((entry) => entry.terminal_id)}
       workspaceIds={state.workspaces.map((workspace) => workspace.workspace_id)}
-      tabName={tab.label || `Tab ${tab.number}`}
+      tabName={tab.name ?? ""}
       color={color}
       disabled={state.status !== "connected" || !state.ready}
     />

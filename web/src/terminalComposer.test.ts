@@ -12,6 +12,7 @@ import {
   insertIntoTerminalComposerDraft,
   readTerminalComposerDraft,
   readTerminalComposerSelection,
+  retainTerminalComposerUploadPaths,
   submitTerminalComposerDraft,
   subscribeTerminalComposerDraft,
   subscribeTerminalComposerSubmission,
@@ -349,6 +350,27 @@ describe("terminal composer drafts", () => {
       text: "",
       caret: 0,
     });
+  });
+
+  test("recovered upload paths outlive later scope changes without reviving the retired pane", () => {
+    const key = terminalComposerDraftKey("conn-c", 3, "p1");
+    activateTerminalComposerDraftScope("conn-c", 3);
+    expect(beginTerminalComposerUpload(key)).toBe(true);
+    // The connection retires while the upload is in flight; the uploaded
+    // file's path is recovered into the old pane's draft for the person.
+    activateTerminalComposerDraftScope("conn-d", 4);
+    retainTerminalComposerUploadPaths(key, "/synthetic/up/a.png");
+    expect(readTerminalComposerDraft(key)).toBe("/synthetic/up/a.png ");
+
+    // Later focus changes keep the recovered text, and the pane stays retired.
+    activateTerminalComposerDraftScope("conn-e", 5);
+    expect(readTerminalComposerDraft(key)).toBe("/synthetic/up/a.png ");
+    expect(beginTerminalComposerUpload(key)).toBe(false);
+    expect(beginTerminalComposerSubmission(key)).toBe(false);
+
+    clearTerminalComposerDraft(key);
+    expect(readTerminalComposerDraft(key)).toBe("");
+    activateTerminalComposerDraftScope("conn-b", 2);
   });
 
   test("close warning matches the draft count", () => {

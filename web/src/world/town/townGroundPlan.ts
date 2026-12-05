@@ -149,6 +149,7 @@ export function townGroundPlan(
  * the sea past a wide town's land rect (townRendererTopology.ts); with
  * `quay`, one column of it with the quay wall on its left.
  */
+/** @internal Fixed artwork generation and pixel comparison. */
 export function townSeaPlan(quay = false): TownGroundPlan {
   const size = TOWN_LAND_PERIOD;
   const w = quay ? 1 : size;
@@ -173,6 +174,7 @@ export function townSeaPlan(quay = false): TownGroundPlan {
   };
 }
 
+/** @internal Fixed artwork generation and pixel comparison. */
 export function townWildPlan(seed = TOWN_LANDSCAPE_SEED): TownGroundPlan {
   const land = townWildLandscape(seed);
   const size = TOWN_LAND_PERIOD;

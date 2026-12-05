@@ -65,6 +65,7 @@ type Call = {
 };
 /** Every request the page made, as the test server received it. */
 const calls: Call[] = [];
+let onCoreHold: ((params: Call["params"]) => void) | undefined;
 async function rpc(call: Call) {
   calls.push(call);
   const response = await fetch("/rpc", {
@@ -76,6 +77,7 @@ async function rpc(call: Call) {
     error?: { message: string; plan?: unknown };
   };
   if (reply.error) throw new Error(reply.error.message);
+  if (call.method === "world.core.hold") onCoreHold?.(call.params);
   return reply.result;
 }
 
@@ -722,17 +724,26 @@ async function dockedTerminal(agent: WorldLeafObject) {
     () => calls.some((c) => c.method === "world.core.hold"),
     "the docked window holds its fitted size",
   );
-  const hold = calls
-    .filter((c) => c.method === "world.core.hold")
-    .at(-1)!.params;
+  let hold = calls.filter((c) => c.method === "world.core.hold").at(-1)!.params;
+  const firstRows = Number(hold.rows);
+  // The fake relay must announce every accepted hold, including a later
+  // fit after layout changes; echoing just the first leaves core's grid stale.
+  onCoreHold = (params) => {
+    if (params.stream !== stream) return;
+    hold = params;
+    push({ grid: { cols: hold.cols, rows: hold.rows } });
+  };
+  // Make CI's late layout change deterministic, after the first hold.
+  frame.style.height = `${rect.height - 24}px`;
   push({ grid: { cols: hold.cols, rows: hold.rows } });
-  const held = `${hold.cols}×${hold.rows}`;
   await until(
     () =>
-      line().startsWith(`${held}: fits this window`) &&
+      Number(hold.rows) < firstRows &&
+      line().startsWith(`${hold.cols}×${hold.rows}: fits this window`) &&
       settled(`${hold.cols}x${hold.rows}`),
     `the held grid fits the window: ${line()}`,
   );
+  const held = `${hold.cols}×${hold.rows}`;
   const cell = drawing().getBoundingClientRect().width / Number(hold.cols);
   check(
     Number(hold.cols) * cell <= innerWidth() + 0.5 &&
@@ -744,6 +755,7 @@ async function dockedTerminal(agent: WorldLeafObject) {
     `a held grid needs no sideways scroll: ${view().scrollWidth} > ${view().clientWidth}`,
   );
   honest("held");
+  onCoreHold = undefined;
   // A Herdr app's pane holds a wider grid: World draws it and says so.
   push({ grid: { cols: 120, rows: 30 } });
   await until(

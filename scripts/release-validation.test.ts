@@ -249,3 +249,16 @@ test("nightly alerts serialize to one issue even when dispatch overlaps the sche
   expect(nightly.concurrency.group).toBe("nightly-native");
   expect(nightly.concurrency["cancel-in-progress"]).toBe(false);
 });
+
+test("native npm installs provision Bun without restoring an incomplete executable cache", () => {
+  const candidate = workflow("release-candidate");
+  const npm = candidate.jobs["npm-smoke"];
+  expect(npm.strategy.matrix.runner).toContain("windows-11-arm");
+  for (const job of [npm, candidate.jobs.package]) {
+    const setup = job.steps.find((step: any) =>
+      step.uses?.startsWith("oven-sh/setup-bun@"),
+    );
+    expect(setup.if).toBeUndefined();
+    expect(setup.with["no-cache"]).toBe(true);
+  }
+});

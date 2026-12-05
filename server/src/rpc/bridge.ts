@@ -2,6 +2,9 @@ import { RUNTIME_GROUPING_SETTING_KEY } from "../../../shared/hostGrouping";
 import { AGENT_ORDER_SETTING_KEY } from "../../../shared/worldAgentOrder";
 import type { BridgeRpcContext } from "./context";
 
+/** The longest a `?latePing` reply waits: past the page's reconnect grace. */
+const MAX_LATE_PING_MS = 30_000;
+
 /** Bridge-global methods: ping, status, assistant and pausing other clients. */
 export function handleBridgeRpc(
   rpc: BridgeRpcContext,
@@ -31,7 +34,13 @@ async function dispatchBridgeRpc(rpc: BridgeRpcContext): Promise<false | void> {
     safeSend,
   } = rpc.services;
   if (method === "bridge.ping") {
-    sendReply({ id, result: { ok: true } }, "bridge-ping");
+    const reply = () => sendReply({ id, result: { ok: true } }, "bridge-ping");
+    // The `?latePing` testing switch (web/src/latePing.ts): this one reply
+    // comes late, as from a service busy reading a large transcript.
+    const late = params?.test_delay_ms;
+    if (typeof late === "number" && late > 0 && rpc.services.scheduler)
+      rpc.services.scheduler.schedule(reply, Math.min(late, MAX_LATE_PING_MS));
+    else reply();
     return;
   }
   if (

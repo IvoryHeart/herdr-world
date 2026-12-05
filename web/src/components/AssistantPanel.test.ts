@@ -5,6 +5,7 @@ import {
   ASSISTANT_MAX_WORKSPACES,
   type AssistantAction,
   type AssistantSnapshot,
+  type AssistantWorkspace,
   type AssistantWorkspaceCatalog,
 } from "../../../shared/assistant";
 import * as assistant from "../assistant";
@@ -12,6 +13,54 @@ import { bridge, type ConnectionSummary } from "../api";
 import * as storeModule from "../store";
 import type { RangerTaskNotificationTarget } from "../taskNotifications";
 import { terminalFocusBlockedByOverlay } from "../terminalFocus";
+import {
+  worldRuntimeStore,
+  type WorldRuntimeConnection,
+} from "../world/runtimeStore";
+
+/** Publish rooms separately from Ranger's runtime catalog, as the service does. */
+function publishRooms(
+  workspaces: AssistantWorkspace[],
+  runtime = spyOn(worldRuntimeStore, "get"),
+) {
+  const connections = [
+    ...new Set(workspaces.map((room) => room.connection_id)),
+  ].map((connectionId): WorldRuntimeConnection => {
+    const rooms = workspaces.filter(
+      (room) => room.connection_id === connectionId,
+    );
+    return {
+      connectionId,
+      label: "Test host",
+      source: "test",
+      isDefault: false,
+      state: "ready",
+      generation: rooms[0]!.runtime_generation,
+      snapshotGeneration: rooms[0]!.runtime_generation,
+      stale: false,
+      actionable: true,
+      snapshot: {
+        workspaces: rooms.map((room, index) => ({
+          workspace_id: room.workspace_id,
+          label: "Old runtime room label",
+          name: room.label,
+          number: index + 1,
+          focused: false,
+          pane_count: 0,
+          tab_count: 0,
+          agent_status: "unknown",
+        })),
+        tabs: [],
+        panes: [],
+        agents: [],
+      },
+    };
+  });
+  return runtime.mockReturnValue({
+    ...worldRuntimeStore.get(),
+    connections,
+  });
+}
 
 // Radix chooses its layout effect at import time; DOM tests need the browser path.
 const bootstrapBrowser =
@@ -377,6 +426,7 @@ if (process.env.HERDR_WORLD_ASSISTANT_ACTION_DOM_TEST !== "1") {
       workspaces: [localWorkspace],
       errors: [unavailable],
     };
+    const world = publishRooms(contextResult.workspaces);
     let deferNext = false;
     let resolveStale: (result: typeof contextResult) => void = () => {};
     const context = spyOn(bridge, "call").mockImplementation(async (method) => {
@@ -387,7 +437,14 @@ if (process.env.HERDR_WORLD_ASSISTANT_ACTION_DOM_TEST !== "1") {
           resolveStale = resolve;
         });
       }
-      return contextResult;
+      publishRooms(contextResult.workspaces, world);
+      return {
+        ...contextResult,
+        workspaces: contextResult.workspaces.map((room) => ({
+          ...room,
+          label: "Old catalog room label",
+        })),
+      };
     });
     const container = document.createElement("div");
     document.body.append(container);
@@ -545,6 +602,7 @@ if (process.env.HERDR_WORLD_ASSISTANT_ACTION_DOM_TEST !== "1") {
       context.mockRestore();
       state.mockRestore();
       storeModule.__storeTesting.replaceState(previousStore);
+      world.mockRestore();
       await browser.happyDOM.close();
       for (const [key, descriptor] of originals) {
         if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -623,6 +681,7 @@ if (process.env.HERDR_WORLD_ASSISTANT_ACTION_DOM_TEST !== "1") {
       complete_connection_ids: ["local"],
     };
     const oldListing = { ...complete, workspaces: [workspaceA] };
+    const world = publishRooms(complete.workspaces);
     const context = spyOn(bridge, "call").mockResolvedValue(complete);
     const container = document.createElement("div");
     document.body.append(container);
@@ -704,6 +763,7 @@ if (process.env.HERDR_WORLD_ASSISTANT_ACTION_DOM_TEST !== "1") {
       context.mockRestore();
       readState.mockRestore();
       state.mockRestore();
+      world.mockRestore();
       await browser.happyDOM.close();
       for (const [key, descriptor] of originals) {
         if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -747,16 +807,30 @@ if (process.env.HERDR_WORLD_ASSISTANT_ACTION_DOM_TEST !== "1") {
       cancelAnimationFrame: { value: (id: number) => frames.delete(id) },
     });
     const observers = new Set<ResizeObserverStub>();
+    // Like the browser's: observing reports once after the next layout,
+    // which the test runs as a frame.
     class ResizeObserverStub {
       targets = new Set<Element>();
+      pending = 0;
       constructor(public callback: () => void) {
         observers.add(this);
       }
       observe(target: Element) {
         this.targets.add(target);
+        if (this.pending) return;
+        this.pending = ++frameId;
+        frames.set(this.pending, () => {
+          this.pending = 0;
+          this.callback();
+        });
+      }
+      unobserve(target: Element) {
+        this.targets.delete(target);
       }
       disconnect() {
         observers.delete(this);
+        frames.delete(this.pending);
+        this.pending = 0;
       }
     }
     Object.defineProperty(browser, "ResizeObserver", {
@@ -1343,6 +1417,7 @@ if (process.env.HERDR_WORLD_ASSISTANT_ACTION_DOM_TEST !== "1") {
       draftMentions: [],
     };
     let contextWorkspaces = [workspace];
+    const world = publishRooms(contextWorkspaces);
     let acknowledge: (snapshot: AssistantSnapshot) => void = () => {};
     const call = spyOn(assistant, "callAssistant").mockImplementation(
       async (action) => {
@@ -1997,6 +2072,7 @@ if (process.env.HERDR_WORLD_ASSISTANT_ACTION_DOM_TEST !== "1") {
         workspace,
         { ...workspace, workspace_id: "new", label: "New project" },
       ];
+      publishRooms(contextWorkspaces, world);
       setStatus(proposal.id, "succeeded");
       await render();
       expect(context.mock.calls.length).toBe(callsBeforeCompletion + 1);
@@ -2497,7 +2573,7 @@ if (process.env.HERDR_WORLD_ASSISTANT_ACTION_DOM_TEST !== "1") {
       expect(close).toHaveBeenCalledTimes(closesBeforeEscape + 1);
     } finally {
       await React.act(async () => root.unmount());
-      for (const spy of [context, state, readState, send, call])
+      for (const spy of [context, state, readState, send, call, world])
         spy.mockRestore();
       await browser.happyDOM.close();
       for (const [key, descriptor] of originals) {
@@ -2586,6 +2662,10 @@ test("assistant uses saved workspace permissions, guards IME sends, and hides wi
     return { workspaces: contextWorkspaces };
   });
   const spies = [
+    publishRooms(contextWorkspaces),
+    spyOn(React, "useSyncExternalStore").mockImplementation(
+      (_subscribe, getSnapshot) => getSnapshot(),
+    ),
     spyOn(storeModule, "useStoreSelector").mockImplementation((selector) =>
       selector(storeModule.store.get()),
     ),

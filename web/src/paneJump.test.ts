@@ -16,6 +16,7 @@ function workspace(workspaceId: string, label: string): Workspace {
     workspace_id: workspaceId,
     number: 1,
     label,
+    name: label,
     focused: false,
     pane_count: 1,
     tab_count: 1,
@@ -29,6 +30,7 @@ function tab(tabId: string, workspaceId: string): Tab {
     workspace_id: workspaceId,
     number: 1,
     label: "1",
+    name: "Tab 1",
     focused: false,
     pane_count: 1,
     agent_status: "unknown",
@@ -43,6 +45,7 @@ function pane(
 ): Pane {
   return {
     pane_id: paneId,
+    name: `Pane ${paneId}`,
     terminal_id: `terminal-${paneId}`,
     workspace_id: workspaceId,
     tab_id: tabId,
@@ -50,6 +53,7 @@ function pane(
     cwd: `/repos/${workspaceId}`,
     agent,
     agent_status: agent ? "working" : "unknown",
+    status: agent ? "working" : "unknown",
     revision: 1,
   };
 }
@@ -150,7 +154,7 @@ describe("recent pane projection", () => {
     expect(entries[0].agentStatus).toBeUndefined();
   });
 
-  test("distinguishes same-tab panes by their existing short IDs in both modes", () => {
+  test("distinguishes same-tab panes by their published names in both modes", () => {
     const snapshot = {
       panes: [pane("w1:p1", "w1", "t1"), pane("w1:p2", "w1", "t1")],
       recentPaneIds: ["w1:p1", "w1:p2"],
@@ -162,8 +166,8 @@ describe("recent pane projection", () => {
       paneSearchEntries(snapshot, ""),
     ]) {
       expect(entries.map((entry) => entry.paneLabel)).toEqual([
-        "Pane p1",
-        "Pane p2",
+        "Pane w1:p1",
+        "Pane w1:p2",
       ]);
       expect(entries.map((entry) => entry.tabLabel)).toEqual([
         "Tab 1",
@@ -175,7 +179,7 @@ describe("recent pane projection", () => {
       ]);
     }
     expect(
-      paneSearchEntries(snapshot, "Pane p2").map((entry) => entry.paneId),
+      paneSearchEntries(snapshot, "Pane w1:p2").map((entry) => entry.paneId),
     ).toEqual(["w1:p2"]);
   });
 

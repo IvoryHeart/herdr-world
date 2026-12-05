@@ -5,7 +5,7 @@ import { RECEIPT_MEMORY_NOTE } from "./chat/pendingSends";
 import type { useChatSpeech } from "../useChatSpeech";
 import { historyEntryLabel, type HistoryEntry } from "./agentHistory";
 import { HISTORY_PREVIEW_CHARS } from "./AgentHistoryCard";
-import { memo, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { CheckCheck, Copy, RotateCw, Square, Volume2, X } from "lucide-react";
 import { copyTextWithFeedback } from "../copyText";
 import {
@@ -199,13 +199,14 @@ export type BubbleProps = {
   decorationToken?: unknown;
 };
 // A history refresh hands over new entry objects even for messages that did
-// not change: a bubble re-renders only when what it shows changed.
-function sameBubble(a: BubbleProps, b: BubbleProps): boolean {
+// not change: a bubble's body re-renders only when what it shows changed. Its
+// place in the conversation (sequence) and the minimap's highlight are not
+// part of it: a full window dropping its oldest entry shifts every sequence,
+// and must not re-render 199 messages and their markdown (#1741).
+function sameBubbleBody(a: BubbleBodyProps, b: BubbleBodyProps): boolean {
   const x = a.entry;
   const y = b.entry;
   return (
-    a.sequence === b.sequence &&
-    a.highlighted === b.highlighted &&
     a.speech === b.speech &&
     a.onOpen === b.onOpen &&
     a.imageUrl === b.imageUrl &&
@@ -230,7 +231,42 @@ function sameBubble(a: BubbleProps, b: BubbleProps): boolean {
   );
 }
 
-export const ChatBubble = memo(function ChatBubble({
+function sameBubble(a: BubbleProps, b: BubbleProps): boolean {
+  return (
+    a.sequence === b.sequence &&
+    a.highlighted === b.highlighted &&
+    sameBubbleBody(a as BubbleBodyProps, b as BubbleBodyProps)
+  );
+}
+
+/**
+ * A message in Chat. Its body renders once per change of what it shows; the
+ * sequence and highlight it carries move to the same element in place, so a
+ * shifted sequence costs one attribute write.
+ */
+export const ChatBubble = memo(function ChatBubble(props: BubbleProps) {
+  const rootRef = useRef<HTMLElement>(null);
+  const { sequence, highlighted } = props;
+  // Runs on every render of this shell, after the body's own commit, so the
+  // element always carries the current values even when the body skipped.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const value = String(sequence);
+    if (root.dataset.sequence !== value) root.dataset.sequence = value;
+    // The compaction line carries no highlight.
+    if (root.classList.contains("agent-history-chat-message"))
+      root.classList.toggle("is-minimap-target", highlighted);
+  });
+  return <BubbleBody {...props} rootRef={rootRef} />;
+}, sameBubble);
+
+type BubbleBodyProps = BubbleProps & {
+  rootRef: RefObject<HTMLElement | null>;
+};
+
+const BubbleBody = memo(function BubbleBody({
+  rootRef,
   entry,
   sequence,
   highlighted,
@@ -244,12 +280,16 @@ export const ChatBubble = memo(function ChatBubble({
   continued = false,
   imageUrl,
   images,
-}: BubbleProps) {
+}: BubbleBodyProps) {
   // A compaction summary is long and written by Claude Code, not the user:
   // one line, with the summary a tap away.
   if (entry.compact_summary)
     return (
-      <div className="agent-history-chat-compacted" data-sequence={sequence}>
+      <div
+        ref={rootRef as RefObject<HTMLDivElement | null>}
+        className="agent-history-chat-compacted"
+        data-sequence={sequence}
+      >
         <span>Conversation compacted</span>
         <button type="button" onClick={() => onOpen(entry)}>
           Show the summary
@@ -269,6 +309,7 @@ export const ChatBubble = memo(function ChatBubble({
   if (decoration?.message)
     return (
       <article
+        ref={rootRef}
         className={`agent-history-chat-message is-command ${highlighted ? "is-minimap-target" : ""}`}
         data-sequence={sequence}
         data-delivery={matched ? "matched" : undefined}
@@ -299,6 +340,7 @@ export const ChatBubble = memo(function ChatBubble({
             : "";
   return (
     <article
+      ref={rootRef}
       className={[
         "agent-history-chat-message",
         tone,
@@ -425,4 +467,4 @@ export const ChatBubble = memo(function ChatBubble({
       {decoration?.after}
     </article>
   );
-}, sameBubble);
+}, sameBubbleBody);

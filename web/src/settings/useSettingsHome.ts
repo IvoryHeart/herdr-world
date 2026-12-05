@@ -1,3 +1,4 @@
+import { afterTownStartup } from "../world/townStartup";
 /**
  * The Menu's side of Settings (#1035): where Settings is open, which of its
  * dialogs is open, and the host every registry entry changes settings
@@ -101,10 +102,14 @@ export function useSettingsHome({
       .catch(() => null)
       .then((info) => setSignedIn(!!info?.auth_required));
   }, []);
+  // The Menu refreshes this when shown; a direct Settings link does too.
+  useEffect(() => {
+    if (settingsAt !== null) refreshSignedIn();
+  }, [settingsAt, refreshSignedIn]);
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
   useEffect(() => {
-    refreshSignedIn();
+    const cancelStartup = afterTownStartup(refreshSignedIn);
     const onOpenSettings = (event: Event) => {
       onOpenRef.current();
       setSettingsAt({
@@ -125,6 +130,7 @@ export function useSettingsHome({
     window.addEventListener(WORLD_INTEGRATIONS_EVENT, onOpenIntegrations);
     window.addEventListener(OPEN_HELP_EVENT, onOpenHelp);
     return () => {
+      cancelStartup();
       window.removeEventListener(SETTINGS_OPEN_EVENT, onOpenSettings);
       window.removeEventListener(WORLD_INTEGRATIONS_EVENT, onOpenIntegrations);
       window.removeEventListener(OPEN_HELP_EVENT, onOpenHelp);

@@ -174,4 +174,32 @@ describe("RPC namespace admission", () => {
     expect(result).not.toBe(false);
     expect(await result).toBeUndefined();
   });
+  test("a ping asked to be late is answered on the scheduler, capped at 30 s", () => {
+    const replies: unknown[] = [];
+    const scheduled: Array<{ run: () => void; delayMs: number }> = [];
+    const ping = (params: Record<string, unknown>) =>
+      handleBridgeRpc({
+        method: "bridge.ping",
+        id: "late",
+        params,
+        services: {
+          scheduler: {
+            schedule: (run: () => void, delayMs: number) => {
+              scheduled.push({ run, delayMs });
+              return { cancel() {} };
+            },
+          },
+        },
+        sendReply: (reply: unknown) => replies.push(reply) > 0,
+      } as unknown as BridgeRpcContext);
+    ping({ test_delay_ms: 8000 });
+    expect(replies).toEqual([]);
+    expect(scheduled.map((item) => item.delayMs)).toEqual([8000]);
+    scheduled[0]!.run();
+    expect(replies).toEqual([{ id: "late", result: { ok: true } }]);
+    ping({ test_delay_ms: 600_000 });
+    expect(scheduled[1]!.delayMs).toBe(30_000);
+    ping({ test_delay_ms: "8000" });
+    expect(replies).toHaveLength(2);
+  });
 });

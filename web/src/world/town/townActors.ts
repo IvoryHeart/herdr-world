@@ -59,9 +59,6 @@ export type TownActor = {
   /** Reception queue slot, when queued. */
   queueSlot: number | null;
   spot: TownSpot | null;
-  blockedSince: number;
-  /** Session clock time this agent was first seen finished, or 0. */
-  doneSince: number;
   /**
    * Session clock time this agent joined the reception overflow, 0 outside
    * it, or `CROWD_PENDING` until the next step brings the clock current.
@@ -444,8 +441,6 @@ export class TownActors {
           goal: { kind: "seat", deskKey: seat.deskKey, seat: seat.seat },
           queueSlot: null,
           spot: null,
-          blockedSince: agent.semanticStatus === "blocked" ? this.clock : 0,
-          doneSince: agent.semanticStatus === "done" ? this.clock : 0,
           crowdSince: 0,
           rest: 0,
         };
@@ -485,12 +480,6 @@ export class TownActors {
           actor.goal = { kind: "lounge", spot: actor.spot };
       }
       actor.hostKey = home;
-      if (agent.semanticStatus === "blocked" && actor.blockedSince === 0)
-        actor.blockedSince = this.clock || 1e-6;
-      if (agent.semanticStatus !== "blocked") actor.blockedSince = 0;
-      if (agent.semanticStatus === "done" && actor.doneSince === 0)
-        actor.doneSince = this.clock || 1e-6;
-      if (agent.semanticStatus !== "done") actor.doneSince = 0;
     }
     for (const key of [...this.actors.keys()])
       if (!seen.has(key) && included(this.actors.get(key)!.hostKey)) {
@@ -553,16 +542,20 @@ export class TownActors {
     const queueSlots = new Map<string, number>();
     const crowdSlots = new Map<string, number>();
     for (const [hostKey, list] of queues) {
-      // Waiting agents first, oldest first; finished agents after them.
-      const waiting = (actor: TownActor) => actor.blockedSince > 0;
+      // Waiting agents first, then asking, then finished ones, each in
+      // World's reception order (town/townWaiting.ts).
       const rank = (actor: TownActor) =>
-        waiting(actor) ? 0 : this.asking.has(actor.key) ? 1 : 2;
+        model.agents.get(actor.key)!.semanticStatus === "blocked"
+          ? 0
+          : this.asking.has(actor.key)
+            ? 1
+            : 2;
+      const order = (actor: TownActor) =>
+        model.agents.get(actor.key)!.receptionOrder ?? Number.MAX_SAFE_INTEGER;
       list.sort(
         (a, b) =>
           rank(a) - rank(b) ||
-          (waiting(a)
-            ? a.blockedSince - b.blockedSince
-            : a.doneSince - b.doneSince) ||
+          order(a) - order(b) ||
           a.key.localeCompare(b.key),
       );
       const building = world.buildings.get(hostKey)!;

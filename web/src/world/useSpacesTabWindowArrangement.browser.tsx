@@ -16,6 +16,7 @@ type TestStore = {
       tab_id: string;
       workspace_id: string;
       label: string;
+      name: string;
       focused: boolean;
     }[];
   };
@@ -219,7 +220,8 @@ async function run() {
       {
         tab_id: "three",
         workspace_id: "alpha",
-        label: "Third",
+        label: "Old third title",
+        name: "Third",
         focused: false,
       },
     ],
@@ -259,7 +261,8 @@ async function run() {
         {
           tab_id: `extra-${count}`,
           workspace_id: "alpha",
-          label: `Extra ${count}`,
+          label: "Old extra title",
+          name: `Extra ${count}`,
           focused: false,
         },
       ],
@@ -353,7 +356,8 @@ async function run() {
       {
         tab_id: "beta-tab",
         workspace_id: "beta",
-        label: "Beta",
+        label: "Old beta title",
+        name: "Beta",
         focused: true,
       },
     ],

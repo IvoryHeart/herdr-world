@@ -37,5 +37,5 @@
     "review": "https://github.com/IvoryHeart/herdr-world/pull/188#pullrequestreview-5516249164",
     "scope": "Accepted documented bounds, mandatory consumers and excluded claims; final implementation/gate/resource acceptance is recorded in review 5517420140."
   },
-  "evidenceDecision": "World's runtime writes (desk and agent moves through World, world-one-object 9.1) consume the captured ready lease and refuse a retired queued generation without reading or moving another runtime; appearance is now World's own store and reads no lease. This direct evidence supplements the unchanged manager model/replay and does not expand that model’s domain."
+  "evidenceDecision": "World's runtime writes (desk and agent moves through World, world-one-object 9.1) consume the captured ready lease and refuse a retired queued generation without reading or moving another runtime; appearance is now World's own store and reads no lease. This direct evidence supplements the unchanged manager model/replay and does not expand that model’s domain. Issue #1728 mutation regression: a stray reconnect mark or failed-runtime retirement leaves a ready or stopped connection, its runtime and its lease untouched."
 }

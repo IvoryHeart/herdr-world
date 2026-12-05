@@ -1,3 +1,4 @@
+import { withStatuses } from "../../../../shared/agentStatus";
 import { bridge } from "../../api";
 import { parseWorldSnapshotResult } from "../../world/runtimeDecode";
 import { readWorldWith } from "../refresh";
@@ -10,7 +11,7 @@ type Row = Record<string, any>;
 
 /**
  * World's host read for tests (server/src/world/host-read.ts): the four
- * lists, navigation and the geometry of split and active tabs, read on the
+ * lists with World's status on each pane (shared/agentStatus.ts), navigation and the geometry of split and active tabs, read on the
  * lease's own runtime client, which tests fake. Spaces then shows the
  * result as it shows World's published host.
  */
@@ -61,7 +62,7 @@ export async function readHostLikeWorld(
       snapshot: {
         workspaces: workspaces?.workspaces ?? [],
         tabs: tabs?.tabs ?? [],
-        panes: paneRows as Pane[],
+        panes: withStatuses({ panes: paneRows }).panes as Pane[],
         agents: agents?.agents ?? [],
         navigation: {
           mode:
