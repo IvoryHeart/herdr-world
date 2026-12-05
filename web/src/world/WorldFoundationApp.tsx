@@ -34,11 +34,7 @@ import {
 } from "../workspaceResource";
 import { coreAuthorityFrom, provideFloatShellAuthority } from "./floatShell";
 import { useWorldRuntime, worldRuntimeStore } from "./runtimeStore";
-import {
-  readWorldObject,
-  type WorldObject,
-  type WorldObjectNode,
-} from "./worldObject";
+import { readWorldObject, type WorldObjectNode } from "./worldObject";
 import { worldObjectForHosts } from "./worldFilters";
 import { useHostsFilter } from "./hostsFilter";
 import { HostsControl, selectedHostCount } from "./HostsControl";
@@ -52,7 +48,10 @@ import { uploadLegacyAgentOrder } from "./worldAgentOrder";
 import { worldHosts } from "../worldHosts";
 import { lazyWithReload } from "../lazyWithReload";
 import { useSpacesTabWindowArrangement } from "./useSpacesTabWindowArrangement";
-import { WorldTopbarStatus } from "../features/setup/WorldStatus";
+import {
+  PresentedWorldStatus,
+  WorldTopbarStatus,
+} from "../features/setup/WorldStatus";
 import {
   retainWorldInspectorConversations,
   worldInspectorWindowId,
@@ -200,8 +199,8 @@ export default function WorldFoundationApp() {
     [],
   );
   const topbarRuntime = useWorldRuntime();
-  const [presentedStatusWorld, setPresentedStatusWorld] =
-    useState<WorldObject | null>(null);
+  // The mounted view's presented World reaches only the top bar's status.
+  const [presentedStatus] = useState(() => new PresentedWorldStatus());
   const topbarConnectionId = useStoreSelector(
     (snapshot) => snapshot.activeConnectionId,
   );
@@ -795,7 +794,8 @@ export default function WorldFoundationApp() {
                 <>
                   <WorldTopbarStatus
                     runtime={topbarRuntime}
-                    world={presentedStatusWorld ?? topbarWorld}
+                    world={topbarWorld}
+                    presented={presentedStatus}
                     selectedHostLabel={
                       hostsFilter.ids === null
                         ? "All hosts"
@@ -839,7 +839,7 @@ export default function WorldFoundationApp() {
                 viewToolbarPortal={viewToolbarPortal}
                 onGoToSpaces={() => setView("spaces")}
                 onGoToTown={() => setView("town")}
-                onPresentedWorldChange={setPresentedStatusWorld}
+                onPresentedWorldChange={presentedStatus.present}
               />
             </WorldPanelsContext.Provider>
           }

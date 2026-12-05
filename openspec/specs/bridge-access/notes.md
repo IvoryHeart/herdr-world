@@ -62,6 +62,18 @@
   busy; over 20 s reconnects the page.
 - `server/src/service/clients.ts`: each page socket's open and close log at
   info with its client id, and the close with its code and reason.
+- `scripts/load/` (`bun run load:finishes`, recipe and results in
+  `docs/load-finishes.md`): six tabs while 30 agents finish on an isolated
+  runtime kit, recording each tab's largest reply, longest main-thread task,
+  heartbeat delay, Chat read latency and World/Desk reads, and the service
+  log's slow-socket closes, disconnects and busy lines. Under that load a
+  page combines Desk change notices into one read in flight
+  (`web/src/world/deskStateStore.ts`), and a revision renders only what it
+  changed: the top bar's counts (`PresentedWorldStatus` in
+  `web/src/features/setup/WorldStatus.tsx`), a view's command-box extension
+  (`web/src/world/steadyCommandExtension.ts`), Town's toasts
+  (`web/src/world/town/TownToasts.tsx`) and the greeting's cover check
+  (`watchGreetingCover` in `web/src/world/townMasterGreeting.ts`).
 
 **Pitfalls:**
 
