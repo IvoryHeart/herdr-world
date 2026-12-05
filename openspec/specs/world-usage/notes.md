@@ -3,7 +3,7 @@
 [Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md),
 [account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md)
 and [remote runtime read delta](../../changes/usage-remote-runtime-read/specs/world-usage/spec.md).
-Navigation and usage guidance; contracts live in OpenSpec.
+Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-usage/spec.md): limits through the host's own World where one runs there, and opaque account ids.
 
 **Surfaces:**
 
