@@ -15,6 +15,8 @@ import "../../../styles/vendor.css";
  */
 
 type LongFrame = {
+  /** performance.now() when the frame began. */
+  start: number;
   duration: number;
   blocking: number;
   /** Style and layout script forced, summed over the frame's scripts. */
@@ -57,6 +59,7 @@ async function append() {
       scripts: LoafScript[];
     })[])
       frames.push({
+        start: entry.startTime,
         duration: Math.round(entry.duration),
         blocking: Math.round(entry.blockingDuration),
         forced: Math.round(

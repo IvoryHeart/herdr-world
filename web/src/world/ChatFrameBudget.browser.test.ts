@@ -16,7 +16,11 @@ import {
 import { casePhases } from "./testing/casePhases";
 import { SWIFTSHADER_FLAGS } from "./testing/chromeRendering";
 import { connectCapture } from "./testing/connectCapture";
-import { gestureTrace } from "./testing/frameTrace";
+import {
+  gestureTrace,
+  mainThreadWork,
+  type ThreadTraceEvent,
+} from "./testing/frameTrace";
 import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
 
 /*
@@ -27,9 +31,17 @@ import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
  * new message cost a 56–65 ms long animation frame here (93–223 ms in the
  * owner's browser), with 19–22 ms of layout forced by Chat's commit, and
  * replaced every row. Now no frame from the append until the message shows
- * is a long animation frame (LoAF, 50 ms and over), and no script forces
- * style or layout: Chat follows and keeps the reader's place after layout,
- * in its resize observer.
+ * costs the main thread 50 ms or more, and no script forces style or layout:
+ * Chat follows and keeps the reader's place after layout, in its resize
+ * observer.
+ *
+ * Each long animation frame (LoAF, 50 ms and over) is billed by the renderer
+ * main thread's own work in it, read from the trace (#1746). Under
+ * SwiftShader a LoAF also spans the time the idle main thread waits for the
+ * GPU process to raster and swap the previous frame on the CPU. Chat's
+ * scroller paints into the window's root layer, so on a slow runner that
+ * wait alone is 50–75 ms after a new message, with 0–3 ms of main-thread
+ * work, no script and no forced layout; on a real GPU it is a few ms.
  */
 
 const chrome =
@@ -41,20 +53,12 @@ const chrome =
     ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     : undefined);
 
-type TraceEvent = {
-  name: string;
-  ph: string;
-  ts: number;
-  dur?: number;
-  tid: number;
-  pid: number;
-};
-
 type Append = {
   shown: number;
   frames: number;
   rows: number;
   long: {
+    start: number;
     duration: number;
     blocking: number;
     forced: number;
@@ -64,7 +68,7 @@ type Append = {
 
 /** New messages per case, each traced on its own. */
 const APPENDS = 6;
-/** The longest frame a new message may cost: LoAF's own threshold. */
+/** The most main-thread work a new message's frame may cost: LoAF's own threshold. */
 const LONG_FRAME_MS = 50;
 const MEASURE_DEADLINE_MS = 30000;
 /** Trace events that run script: style or layout inside one was forced. */
@@ -81,7 +85,7 @@ const SCRIPT_EVENTS = new Set([
 ]);
 
 /** Style and layout run inside script on the same thread: forced by it. */
-function forcedLayouts(events: TraceEvent[]) {
+function forcedLayouts(events: ThreadTraceEvent[]) {
   const scripts = events.filter(
     (event) => SCRIPT_EVENTS.has(event.name) && event.ph === "X",
   );
@@ -193,7 +197,7 @@ test.skipIf(!chrome)(
           throw new Error(JSON.stringify(reply.exceptionDetails));
         return reply.result.value;
       };
-      const events: TraceEvent[] = [];
+      const events: ThreadTraceEvent[] = [];
       on("Tracing.dataCollected", (params) => events.push(...params.value));
       const appendTraced = async () => {
         events.length = 0;
@@ -216,6 +220,10 @@ test.skipIf(!chrome)(
         await complete.promise;
         return {
           ...result,
+          long: result.long.map((frame) => ({
+            ...frame,
+            work: mainThreadWork(events, "world-gesture-start", frame),
+          })),
           forced: forcedLayouts(
             gestureTrace(
               [...events],
@@ -233,7 +241,7 @@ test.skipIf(!chrome)(
         `Chat frame budget: ${appends
           .map(
             (append) =>
-              `shown ${append.shown} ms (${append.frames} frames), ${append.long.length} long frames${append.long.length ? ` [${append.long.map((frame) => `${frame.duration} ms, forced ${frame.forced} ms: ${frame.scripts.join(", ")}`).join("; ")}]` : ""}, ${append.forced} forced layouts`,
+              `shown ${append.shown} ms (${append.frames} frames), ${append.long.length} long frames${append.long.length ? ` [${append.long.map((frame) => `${frame.duration} ms, main thread ${frame.work.toFixed(1)} ms, forced ${frame.forced} ms: ${frame.scripts.join(", ")}`).join("; ")}]` : ""}, ${append.forced} forced layouts`,
           )
           .join(" | ")}`,
       );
@@ -241,7 +249,7 @@ test.skipIf(!chrome)(
         // The window stays full: the new message shows, the oldest leaves.
         expect(append.rows).toBe(200);
         expect(
-          append.long.filter((frame) => frame.duration >= LONG_FRAME_MS),
+          append.long.filter((frame) => frame.work >= LONG_FRAME_MS),
         ).toEqual([]);
         expect(append.forced).toBe(0);
       }
