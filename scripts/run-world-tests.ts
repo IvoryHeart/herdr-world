@@ -106,6 +106,7 @@ try {
     paths: string[],
     suffix: string,
     selection: string[] = [],
+    signal?: AbortSignal,
   ) => {
     const child = Bun.spawn(
       [
@@ -149,6 +150,7 @@ try {
     );
     const interrupt = () => child.kill("SIGINT");
     const terminate = () => child.kill("SIGTERM");
+    signal?.addEventListener("abort", terminate, { once: true });
     process.on("SIGINT", interrupt);
     process.on("SIGTERM", terminate);
     try {
@@ -156,6 +158,7 @@ try {
     } finally {
       process.off("SIGINT", interrupt);
       process.off("SIGTERM", terminate);
+      signal?.removeEventListener("abort", terminate);
     }
   };
   if (shard) {
@@ -172,11 +175,12 @@ try {
     process.exitCode = await executeWorldBrowserCases(
       workers,
       files,
-      (task, worker, index) =>
+      (task, worker, index, signal) =>
         run(
           [`./${task.file}`],
           `-worker-${worker + 1}-file-${index + 1}`,
           worldCaseTestArgs(task, timings.cases),
+          signal,
         ),
       concurrency,
     );
@@ -206,11 +210,12 @@ try {
     process.exitCode = await executeWorldBrowserCases(
       workers,
       files,
-      (task, worker, index) =>
+      (task, worker, index, signal) =>
         run(
           [`./${task.file}`],
           `-worker-${worker + 1}-file-${index + 1}`,
           worldCaseTestArgs(task, timings.cases),
+          signal,
         ),
       capacity,
       capacity,
