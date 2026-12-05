@@ -57,7 +57,12 @@ import { IslesLayer } from "./IslesLayer";
 import { islesPreviewPose, islesPreviewView } from "./islesPreviewView";
 import { type IslesStageHandle, islesStage } from "./islesStage";
 import type { IslesViewProps } from "./IslesGate";
-import { type IslesScene, islesScene, islesSceneKey } from "./islesModel";
+import {
+  type IslesScene,
+  islesPublishedCounts,
+  islesScene,
+  islesSceneKey,
+} from "./islesModel";
 import "./isles.css";
 
 type Props = IslesViewProps & {
@@ -250,6 +255,7 @@ export default function IslesView({
       held,
       pinnedDesks: townDeskPins(office, deskPins),
       quiet,
+      published: islesPublishedCounts(source.hosts, needsYou),
       look: lookOf,
       // The pinned-only watch filter, as Town honours it: only agents the
       // presented World has stand on the islands.
@@ -273,6 +279,7 @@ export default function IslesView({
     held,
     deskPins,
     quiet,
+    needsYou,
     lookOf,
     binnedKey,
   ]);

@@ -15,7 +15,12 @@ import { islandInputs, layoutIslands } from "../../spatial/islands";
 import { createTownLookResolver } from "../../spatial/look";
 import { readPublishedHosts } from "../../spatial/publishedHosts";
 import { readWorldObject } from "../../worldObject";
-import { type IslesSceneInput, islesScene } from "../../isles/islesModel";
+import {
+  type IslesSceneInput,
+  islesPublishedCounts,
+  islesScene,
+} from "../../isles/islesModel";
+import { NO_NEEDS_YOU } from "../../worldNeedsYou";
 import { islesSceneConnection } from "./islesScaleFixture";
 
 export type Machine = {
@@ -134,6 +139,7 @@ export function sceneOf(
     pinnedDesks: new Set(),
     quiet: new Set(),
     look: (agent) => look(agent, agent.key),
+    published: islesPublishedCounts(world.hosts, NO_NEEDS_YOU),
     ...options,
   });
   return { scene, office, layout, connections, world, grouping };

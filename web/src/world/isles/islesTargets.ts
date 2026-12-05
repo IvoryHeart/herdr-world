@@ -205,9 +205,8 @@ export function islesTargets(input: {
       ...(bridge ? [`gate ${GATE_WORDS[bridge.gate]}`] : []),
       ...(grey ? ["offline, last known state"] : []),
     ].join(", ");
-    const busy = figures.filter(
-      (figure) => figure.agent.status === "working",
-    ).length;
+    // World's published figures for the island's connections (O-1).
+    const counts = scene.counts.get(island.key) ?? { busy: 0, needs: 0 };
     islands.push({
       key: `island:${island.key}`,
       kind: "island",
@@ -215,8 +214,8 @@ export function islesTargets(input: {
       name: `${island.label}: ${state}`,
       text: island.label,
       line: {
-        busy,
-        needs: waiting,
+        busy: counts.busy,
+        needs: counts.needs,
         local: island.home,
         ...(grey
           ? { state: "offline", down: true }

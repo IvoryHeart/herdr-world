@@ -10,6 +10,7 @@ import {
   islesVisibleLabels,
 } from "./islesLabels";
 import { islesBeaches } from "./islesPlaces";
+import { islesPublishedCounts } from "./islesModel";
 import { islesHarbour } from "./islesHarbour";
 import { shipyardLane } from "./islesHarbour.fixture";
 import {
@@ -46,6 +47,53 @@ function targetsOf(
 }
 
 describe("targets", () => {
+  test("an island's line reads World's published figures: its hosts' working counts and its Needs you entries, never the reception queue (O-1)", () => {
+    const machines = [
+      {
+        name: "home",
+        rooms: [
+          ["working", "working"],
+          ["done", "idle"],
+        ],
+      },
+      { name: "far", rooms: [["working", "done", "done"]] },
+    ];
+    const first = sceneOf(machines);
+    const far = first.connections[1]!.connectionId;
+    const published = islesPublishedCounts(first.world.hosts, {
+      byConnection: { [far]: { asks: 1, blocked: 1 } },
+    });
+    const { scene, office, layout } = sceneOf(machines, { published });
+    const beaches = islesBeaches(layout, scene.bridges);
+    const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+    const targets = islesTargets({
+      layout,
+      scene,
+      office,
+      beaches,
+      figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+      shown: () => true,
+    });
+    const line = (home: boolean) =>
+      targets.find(
+        (target) =>
+          target.kind === "island" &&
+          layout.islands.find((one) => one.key === target.island)?.home ===
+            home,
+      )!.line!;
+    const working = (id: string) =>
+      first.world.hosts.find((host) => host.connection.connectionId === id)!
+        .coverage.status.working;
+    expect(line(true)).toMatchObject({
+      busy: working(first.connections[0]!.connectionId),
+      needs: 0,
+    });
+    // Two finished agents wait at its reception; World's Needs you has two
+    // entries for it, and the line says so.
+    expect(line(false)).toMatchObject({ busy: working(far), needs: 2 });
+    expect(working(far)).toBe(1);
+  });
+
   test("place names outrank house names at island distance, and an island's name stands on its front beach", () => {
     const targets = targetsOf([
       { name: "home", rooms: [["working"], ["idle"]] },

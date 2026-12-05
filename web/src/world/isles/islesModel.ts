@@ -1,3 +1,4 @@
+import type { WorldNeedsYou } from "../worldNeedsYou";
 import type { HostGrouping } from "../../../../shared/hostGrouping";
 import type {
   HerdrOfficeProjection,
@@ -135,6 +136,20 @@ export type IslesScene = {
   greyIslands: ReadonlySet<string>;
   /** Lounge spots per island, from its rooms (3 × rooms). */
   loungeSpots: ReadonlyMap<string, number>;
+  /**
+   * Per island, World's published figures for its connections: agents at
+   * work (each host's published status counts, stale rule included) and
+   * World's Needs you entries placed on them.
+   */
+  counts: ReadonlyMap<string, IslesIslandCounts>;
+};
+
+export type IslesIslandCounts = { busy: number; needs: number };
+
+/** World's published per-connection figures the islands sum. */
+export type IslesPublishedCounts = {
+  working(connectionId: string): number;
+  needs(connectionId: string): number;
 };
 
 export type IslesSceneInput = {
@@ -152,6 +167,8 @@ export type IslesSceneInput = {
   pinnedDesks: { has(deskKey: string): boolean };
   /** Quiet working agents (spatial/quietWork.ts). */
   quiet: ReadonlySet<string>;
+  /** World's published per-connection figures (`islesPublishedCounts`). */
+  published: IslesPublishedCounts;
   look(agent: OfficeAgent): TownLook;
   /**
    * Whether the presented World has this agent (by node ID), as the
@@ -317,6 +334,52 @@ function windowOf(
 }
 
 /** The scene for the published facts; the same input gives the same scene. */
+/**
+ * World's published per-connection figures: each host's published status
+ * counts (`WorldHostObject.coverage.status`) and World's Needs you set by
+ * connection (`WorldNeedsYou.byConnection`).
+ */
+export function islesPublishedCounts(
+  hosts: readonly {
+    connection: { connectionId: string };
+    coverage: { status: { working: number } };
+  }[],
+  needsYou: Pick<WorldNeedsYou, "byConnection">,
+): IslesPublishedCounts {
+  const working = new Map(
+    hosts.map((host) => [
+      host.connection.connectionId,
+      host.coverage.status.working,
+    ]),
+  );
+  return {
+    working: (id) => working.get(id) ?? 0,
+    needs: (id) => {
+      const counts = needsYou.byConnection[id];
+      return (counts?.asks ?? 0) + (counts?.blocked ?? 0);
+    },
+  };
+}
+
+/** Each island's published figures: the sum over its connections. */
+function islandCounts(
+  layout: ArchipelagoLayout,
+  connections: ReadonlyMap<string, ReadonlySet<string>>,
+  published: IslesPublishedCounts,
+) {
+  const counts = new Map<string, IslesIslandCounts>();
+  for (const island of layout.islands) {
+    let busy = 0;
+    let needs = 0;
+    for (const id of connections.get(island.key) ?? []) {
+      busy += published.working(id);
+      needs += published.needs(id);
+    }
+    counts.set(island.key, { busy, needs });
+  }
+  return counts;
+}
+
 export function islesScene(input: IslesSceneInput): IslesScene {
   const { office, layout, asking } = input;
   const connections = islandConnections(office);
@@ -455,7 +518,15 @@ export function islesScene(input: IslesSceneInput): IslesScene {
     )
       greyIslands.add(island.key);
   }
-  return { bridges, plots, agents, receptions, greyIslands, loungeSpots };
+  return {
+    bridges,
+    plots,
+    agents,
+    receptions,
+    greyIslands,
+    loungeSpots,
+    counts: islandCounts(layout, connections, input.published),
+  };
 }
 
 /**

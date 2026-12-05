@@ -32,7 +32,8 @@ import type { IslesInPlaceDrawing } from "../../isles/islesInPlaceMeshes";
 import { islesTargets } from "../../isles/islesTargets";
 import { type IslesLensId, islesLensDrawing } from "../../isles/islesLens";
 import type { TownLensMark } from "../../spatial/lens";
-import { islesScene } from "../../isles/islesModel";
+import { islesPublishedCounts, islesScene } from "../../isles/islesModel";
+import { NO_NEEDS_YOU } from "../../worldNeedsYou";
 import { createTownLookResolver } from "../../spatial/look";
 import { readPublishedHosts } from "../../spatial/publishedHosts";
 import { IslesGate } from "../../isles/IslesGate";
@@ -105,6 +106,7 @@ const scene = islesScene({
   pinnedDesks: new Set(),
   quiet: new Set(),
   look: (agent) => resolveLook(agent, agent.key),
+  published: islesPublishedCounts(world.hosts, NO_NEEDS_YOU),
 });
 // \`?lens=spend|pulls\`: the lens's drawing, Spend from synthetic amounts.
 const lensParam = search.get("lens");
