@@ -151,6 +151,15 @@ function prelude(
     // Begin marks (`.begin-<id>-<pid>`) are starts not yet answered; Stop
     // leaves `.stop-<id>-<pid>` until every process is ended.
     'unbegin() { rmdir "$root"/.begin-"$1"-* 2>/dev/null; return 0; }',
+    // When the host last booted, in seconds since 1970 (Linux /proc/stat,
+    // macOS kern.boottime): a server whose supervisor left no exit code and
+    // that started before it ended with the restart.
+    "boot_time() {",
+    "  b=$(sed -n 's/^btime //p' /proc/stat 2>/dev/null)",
+    "  [ -n \"$b\" ] || b=$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ sec = \\([0-9][0-9]*\\),.*/\\1/p')",
+    "  case \"$b\" in ''|*[!0-9]*) ;; *) printf 'boot=%s\\n' \"$b\" ;; esac",
+    "}",
+    'log_tail() { tail -n 20 "$1/log" 2>/dev/null | tr -d "\\r" | sed "s/^/log=/"; }',
     'stop_left() { for x in "$root"/.stop-"$1"-*; do [ -d "$x" ] && return 0; done; return 1; }',
   ].join("\n");
 }
@@ -346,7 +355,7 @@ export function hostAttachScript(attach: IdeHostAttach) {
     // VS Code's CLI logs one line per attempt to download its web server
     // and never says why one failed: the count shows it retrying.
     'if [ "$st" != exited ]; then printf "downloads=%s\\n" "$(grep -c "Downloading server [0-9a-f]" "$d/log" 2>/dev/null)"; fi',
-    'if [ "$st" = exited ]; then tail -n 20 "$d/log" 2>/dev/null | tr -d "\\r" | sed "s/^/log=/"; fi',
+    'if [ "$st" = exited ]; then boot_time; log_tail "$d"; fi',
   ].join("\n");
 }
 
@@ -358,6 +367,7 @@ export function hostListScript(
 ) {
   return [
     prelude(root, stopGraceMs, ""),
+    "boot_time",
     // `pending=` names one that may yet run: a start not yet answered or
     // a claim without its record, or a Stop not finished.
     'for x in "$root"/.begin-* "$root"/.stop-*; do',
@@ -369,8 +379,11 @@ export function hostListScript(
     `  grep -qxF ${shQuote(`world=${recordValue(worldId)}`)} "$d/record" || continue`,
     '  printf "id=%s\\n" "${d##*/}"',
     "  grep -E '^(provider|folder|connection|started)=' \"$d/record\"",
-    '  printf "state=%s\\n" "$(state_of "$d")"',
+    '  st=$(state_of "$d")',
+    '  printf "state=%s\\n" "$st"',
     '  [ -f "$d/exit" ] && printf "exit=%s\\n" "$(head -n 1 "$d/exit")"',
+    // An exited one says why, as an attach does.
+    '  [ "$st" = exited ] && log_tail "$d"',
     "  echo end",
     "done",
     "exit 0",
@@ -447,11 +460,14 @@ export type IdeHostRecord = {
   startedAt: string;
   state: IdeHostState;
   exitCode?: number;
+  /** The last lines of an exited server's log. */
+  log?: string[];
 };
 
 export function parseHostList(stdout: string): IdeHostRecord[] {
   const records: IdeHostRecord[] = [];
   let current: Record<string, string> = {};
+  let log: string[] = [];
   for (const line of stdout.split(/\r?\n/)) {
     if (line === "end") {
       const { id, provider, folder, connection, started, state } = current;
@@ -474,15 +490,81 @@ export function parseHostList(stdout: string): IdeHostRecord[] {
           ...(current.exit && /^\d+$/.test(current.exit)
             ? { exitCode: Number(current.exit) }
             : {}),
+          ...(log.length ? { log } : {}),
         });
       current = {};
+      log = [];
       continue;
     }
     const index = line.indexOf("=");
-    if (index > 0) current[line.slice(0, index)] = line.slice(index + 1);
+    if (index <= 0) continue;
+    const key = line.slice(0, index);
+    if (key === "log") log.push(line.slice(index + 1));
+    else current[key] = line.slice(index + 1);
   }
   return records;
 }
+
+/** When the host last booted (`boot=`, seconds since 1970), if it said. */
+export function parseHostBoot(stdout: string) {
+  for (const line of stdout.split(/\r?\n/))
+    if (/^boot=\d+$/.test(line)) return Number(line.slice(5));
+  return undefined;
+}
+
+/**
+ * A server ended with its host's restart when its supervisor left no exit
+ * code and it started before the host last booted. A server killed some
+ * other way started after the boot and keeps its plain reason.
+ */
+function endedWithRestart(
+  startedAt: string,
+  exitCode: number | null | undefined,
+  boot: number | undefined,
+) {
+  if (exitCode !== null && exitCode !== undefined) return false;
+  if (boot === undefined) return false;
+  const started = Date.parse(startedAt);
+  return Number.isFinite(started) && started / 1000 < boot;
+}
+
+/**
+ * Why a server exited, from its host's evidence: its exit code, the last
+ * lines of its log and when the host booted. One that ended with the
+ * host's restart says so (`ended: "restart"`).
+ */
+export function exitReason(
+  hostLabel: string,
+  startedAt: string,
+  code: number | null,
+  log: string[],
+  boot: number | undefined,
+): { reason: string; ended?: "restart" } {
+  if (endedWithRestart(startedAt, code, boot))
+    return {
+      reason: `It ended when ${hostLabel} restarted. Your files are unchanged; extensions, terminals and tasks that ran in it ended.`,
+      ended: "restart",
+    };
+  return { reason: plainExitReason(log, code) };
+}
+
+/** Why a listed exited server ended (`exitReason` for a list record). */
+export const recordExitReason = (
+  record: IdeHostRecord,
+  hostLabel: string,
+  boot: number | undefined,
+) =>
+  exitReason(
+    hostLabel,
+    record.startedAt,
+    record.exitCode ?? null,
+    record.log ?? [],
+    boot,
+  );
+
+/** An `exit=` value as a code, or null. */
+export const exitCode = (value: string | undefined) =>
+  value && /^\d+$/.test(value) ? Number(value) : null;
 
 /** IDs a list names as possibly running without a record yet (`pending=`). */
 export function parseHostPending(stdout: string) {
