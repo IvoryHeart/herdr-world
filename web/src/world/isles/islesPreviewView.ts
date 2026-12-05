@@ -25,7 +25,6 @@ type PreviewView =
 
 /** The prototype's turn for its framings: 0.2 rad. */
 const TURN = 0.2;
-const OVERVIEW_PITCH = 0.92;
 const ISLAND_PITCH = 0.95;
 /** The prototype's `view=close` stands 30 of its units away: 15 at half scale. */
 const CLOSE_DISTANCE = 15;
@@ -55,10 +54,8 @@ export function islesPreviewPose(
   roomKey: (name: string) => string | undefined,
 ): IslesCameraPose | null {
   if (view.kind === "overview")
-    return islesFitBox(islesLayoutBox(layout.islands), aspect, {
-      elevation: OVERVIEW_PITCH,
-      azimuth: TURN,
-    });
+    // The prototype's start, a phone's steeper and straighter one included.
+    return islesFitBox(islesLayoutBox(layout.islands), aspect);
   if (view.kind === "house") {
     const key = roomKey(view.room);
     for (const island of layout.islands) {

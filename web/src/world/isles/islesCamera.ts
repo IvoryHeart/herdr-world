@@ -23,6 +23,8 @@ export const ISLES_FOV = 30;
 const MIN_DISTANCE = 3.25;
 /** The prototype's overview pitch, 0.92 rad. */
 const ELEVATION = 0.92;
+/** The prototype's overview pitch on a phone. */
+const PHONE_ELEVATION = 1.08;
 /** A place opened in place is seen nearly from the front (design D7). */
 const PLACE_ELEVATION = MathUtils.degToRad(16);
 /** How close the camera may come while a place is open. */
@@ -104,7 +106,9 @@ export function islesFitBox(
   } = {},
 ): IslesCameraPose {
   const portrait = aspect < 1 / 1.05;
-  const elevation = options.elevation ?? ELEVATION;
+  // A phone looks down more steeply (the prototype's 1.08 on a phone).
+  const elevation =
+    options.elevation ?? (portrait ? PHONE_ELEVATION : ELEVATION);
   const azimuth = options.azimuth ?? (portrait ? 0.08 : 0.2);
   const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
   const w = (box.x1 - box.x0) * (options.squeeze ?? (portrait ? 0.62 : 1));
