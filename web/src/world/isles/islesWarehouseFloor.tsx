@@ -43,7 +43,9 @@ const TOP = 0.26 + H;
 const L2H = 4.9;
 /** The crates a bay's pallets show, as the prototype's. */
 const PALLET = 6;
-const CRATE = 0.62;
+const CRATE = 0.7;
+/** The pallets stand mid-floor, under their bays' plaques. */
+const PALLET_Z = 0.2;
 /** Rows a bay's card shows of each storey on show. */
 const ROOM = 2;
 const ROW = 0.36;
@@ -60,10 +62,14 @@ const wood = lit("#a8774a");
 const shelf = lit("#8a5a34");
 const iron = lit("#3a3f46");
 
-/** The desktop's fit: two storeys a page, two rows a bay each. */
+/**
+ * The desktop's fit: four repositories' storeys a page, two rows a bay
+ * each, so the floor shows every pull request's crate at once, as the
+ * prototype's one loading floor does.
+ */
 export function islesWarehouseFloorFit(): WarehouseFit {
   return {
-    atOnce: 2,
+    atOnce: 4,
     dayRows: 4,
     heads: true,
     storeys: (counts) =>
@@ -143,13 +149,19 @@ function floor(k: IslesKit, shared: WarehouseInPlace) {
     k.cyl(0.012, 0.012, 0.6, 4, iron, x, H - 0.05, -0.6);
     k.cyl(0.08, 0.3, 0.22, 10, lit("#2f3a33"), x, H - 0.45, -0.6);
   }
+  // Brick courses on the back wall, as the prototype's brick hall.
+  k.courses(11.6, H - 0.3, 0, 0.3, -2.76, undefined, "#d8b9a0");
+  // Yellow lane lines between the bays, dashed down the floor.
+  for (let i = 0; i < 5; i++)
+    for (let z = -2.4; z < 2.6; z += 0.5)
+      k.box(0.05, 0.012, 0.28, lit("#e2b93b"), bayX(i) + 0.9665, 0.27, z);
   // Pallets under each bay's two columns.
   for (let i = 0; i < 6; i++)
     for (const s of [-1, 1]) {
       const x = bayX(i) + s * 0.42;
-      k.box(0.74, 0.05, 0.7, pallet, x, 0.33, 1.55);
-      for (const z of [-0.28, 0, 0.28])
-        k.box(0.74, 0.07, 0.1, pallet, x, 0.29, 1.55 + z);
+      k.box(0.8, 0.05, 0.78, pallet, x, 0.33, PALLET_Z);
+      for (const z of [-0.3, 0, 0.3])
+        k.box(0.8, 0.07, 0.1, pallet, x, 0.29, PALLET_Z + z);
     }
   // Each bay's crates, from every storey on show, two columns, stacked.
   const placed = PULL_REQUEST_BAYS.map(() => 0);
@@ -160,13 +172,13 @@ function floor(k: IslesKit, shared: WarehouseInPlace) {
       if (n >= PALLET) continue;
       placed[b] = n + 1;
       const draft = one.look === "draft";
-      const x = bayX(b) + (n % 2 ? 0.38 : -0.38);
+      const x = bayX(b) + (n % 2 ? 0.42 : -0.42);
       const y = 0.36 + Math.floor(n / 2) * (draft ? 0.46 : CRATE + 0.02);
       crate(
         k,
         x,
         y,
-        1.55,
+        PALLET_Z,
         CRATE,
         storey.stripe,
         one.look === "unknown" ? null : stateColour(one.look),
