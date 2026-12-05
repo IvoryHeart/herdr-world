@@ -11,4 +11,4 @@
 
 ## 2. Synchronize
 
-- [ ] 2.1 Synchronize these deltas into the current specs when the change is archived after merge.
+- [x] 2.1 Synchronize these deltas into the current specs when the change is archived after merge.
