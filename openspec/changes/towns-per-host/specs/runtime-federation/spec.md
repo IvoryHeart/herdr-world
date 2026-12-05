@@ -6,6 +6,8 @@ World SHALL read a host's files, and run read-only commands there, through that 
 - the host's own herdr-core connection, with no `on`;
 - the bound relay route of `world-remote-agents`: relay connection R and a linked machine whose permanent id equals the host's core id. That route is fenced by R's connection ID and generation.
 
+A read SHALL use the host's own core connection when World has one, and the relay route only otherwise. A read SHALL NOT switch between the two within a connection generation.
+
 World SHALL use plain `sh` over SSH only on a host whose only runtime is Herdr TUI. A herdr-core host whose hc lacks a method World needs, or answers `needs_update`, SHALL make that place unavailable with "update hc". It SHALL NOT fall back to SSH or to another connection.
 
 A read SHALL NOT require Bun, Node or Python on the host, though it MAY use them where present. World SHALL parse what it reads on its own computer, and SHALL keep each read bounded and fenced by connection ID and generation.

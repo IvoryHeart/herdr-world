@@ -4,7 +4,7 @@
 
 Town SHALL show one town per host World publishes (`host_grouping.hosts`), all on one continuous map, as blocks in one street grid, each at working size. Each town SHALL hold its host's office buildings and the same row of per-host places in the same spots: University, Library, Observatory and Apartments. Town SHALL NOT have an overview, a town switcher or a separate view per town.
 
-The grid SHALL have a fixed number of columns for the window's width: 4 at 1024 CSS px and wider, 3 from 600 to 1023 px, and 2 below 600 px. Its cells SHALL be filled in reading order: the Town square first, then each town in the order World publishes its hosts. Town SHALL NOT reorder towns itself. The first row SHALL hold only the cells it needs until it is full, and later rows SHALL be added below. Spare cells in the last row SHALL be parks. Adding a host SHALL add a cell at the end and SHALL NOT move any other town or shared place. Only a change in the window's width class or in the Hosts filter SHALL reflow the grid, keeping the order. A host the Hosts filter hides SHALL leave the grid, and the towns after it SHALL close up.
+The grid SHALL have a fixed number of columns for the window's width: 4 at 1024 CSS px and wider, 3 from 600 to 1023 px, and 2 below 600 px. Its cells SHALL be filled in reading order: the Town square first, then each town in the order World publishes its hosts. Town SHALL NOT reorder towns itself. The first row SHALL hold only the cells it needs until it is full, and later rows SHALL be added below. Spare cells in the last row SHALL be parks. Adding a host SHALL add a cell at the end and SHALL NOT move any town or the Town square. Until the first row is full, the Waterfront SHALL move out with that row's right end. Once the row is full, adding a host SHALL NOT move the Waterfront. Only a change in the window's width class or in the Hosts filter SHALL reflow the grid, keeping the order. A host the Hosts filter hides SHALL leave the grid, and the towns after it SHALL close up.
 
 Town SHALL open on the whole map at the largest crisp zoom where it fits, whatever was shown last. Moving between towns SHALL be panning. When zoomed in, edge markers SHALL name the nearest towns off screen with their published needs-you counts. `[` and `]` SHALL pan to the previous and next town, `1`–`9` to the first nine towns and `0` to the whole map. These keys SHALL be Town actions in Keyboard shortcuts, SHALL NOT replace an existing Town binding, and SHALL stay silent while the user types. Each town's banner (name, state, needs-you count, and when offline its as-of time) SHALL be readable at every zoom Town opens on.
 
@@ -27,12 +27,17 @@ Town SHALL open on the whole map at the largest crisp zoom where it fits, whatev
 
 - **WHEN** World publishes ten hosts and Town opens on a 1440 × 900 window
 - **THEN** the grid is four columns by three rows: the Town square, ten towns and one park in the last cell. Town opens at 1× with every banner readable and every agent pressable.
-- **AND** on a 390 × 844 phone the grid is two columns by six rows, with one park. Every banner (the Town square's and all ten towns') is on the first screen, and the last row's buildings are one scroll below.
+- **AND** on a 390 × 844 phone the grid is two columns by six rows, with one park. Every banner (the Town square's and all ten towns') is on the first screen below the top bar, and the last row's buildings are one scroll below.
+
+#### Scenario: The first row fills
+
+- **WHEN** World publishes a second host, buildbox, while Town shows only atlas on a laptop
+- **THEN** buildbox's town takes the third cell of the first row, the Town square and atlas stay where they were, and the Waterfront moves out with the row's right end
 
 #### Scenario: A host is added
 
 - **WHEN** World publishes a fourth host, macbook, while Town shows atlas, buildbox and pi-lab on a laptop
-- **THEN** macbook's town takes the first cell of a new second row, and no other town or shared place moves
+- **THEN** macbook's town takes the first cell of a new second row, and no other town, the Town square nor the Waterfront moves
 
 #### Scenario: Pan to the next town
 
@@ -64,7 +69,7 @@ The Observatory SHALL show its own host's usage and limits only, never a total o
 
 - **WHEN** World is connected to buildbox, which runs only herdr-core and has plain `sh` but no Bun, Node, Python or `herdr-world` CLI, and the user opens buildbox's University, Library, Observatory and Apartments
 - **THEN** each place shows buildbox's facts, or is unavailable with a reason naming what is missing. None fails with "neither Bun nor Node" or "Python 3".
-- **AND** hiring onto buildbox from its University starts the agent there through herdr-core with its parent link, or is refused with the reason.
+- **AND** hiring onto buildbox from its University starts the agent there through herdr-core with its parent link, or is refused with the reason. The hire card says that without the `herdr-world` CLI on buildbox, the agent can report only to its parent, and its asks and results can't reach World directly.
 
 #### Scenario: Second host, Herdr TUI only
 

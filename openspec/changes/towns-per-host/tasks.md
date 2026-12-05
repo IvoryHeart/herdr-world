@@ -36,7 +36,7 @@
 - [ ] 4.6 Phone: the same map in two columns.
 - [ ] 4.7 Once `world-runtime-grouping` and the other active Town deltas have archived, modify the Town scene requirement ("each presented host is one building along a road") to one town per host.
 - [ ] 4.8 Capability notes: Code lists for the new layout, readers and publication.
-- [ ] 4.9 Settle the open questions (design): Integrations and Vault, the Front desk, the Waterfront's order.
+- [ ] 4.9 Settle the open questions (design): Integrations and Vault, the Front desk, the Waterfront's order, and fixed columns against a larger opening zoom.
 
 ## 5. Elsewhere
 

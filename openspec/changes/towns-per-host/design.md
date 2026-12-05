@@ -48,7 +48,7 @@ Every place carries its **block**: a host's published id, the Town square or the
 
 ### D2. One map with a town per host
 
-- **The grid.** Town is one continuous map: a street grid of blocks, each at working size. The cells are filled in reading order: the Town square first, then the towns in the order World publishes (this computer first). The Waterfront stands outside the grid, on the right.
+- **The grid.** Town is one continuous map: a street grid of blocks, each at working size. The cells are filled in reading order: the Town square first, then the towns in the order World publishes (this computer first). The Waterfront stands outside the grid, on the right. Until the first row is full, it moves out with that row's right end (1 to 3 hosts on a laptop). After that it never moves.
 - **A fixed number of columns for the window's width:** 4 at 1024 CSS px and wider, 3 from 600 to 1023 px, 2 below 600 px. The first row holds only the cells it needs until it is full, and later rows are added below. Spare cells in the last row are parks. Adding a host adds a cell at the end and never moves a town. Only a change of width class, or a change in the Hosts filter, reflows the grid, keeping the order. A host the filter hides leaves the grid, and the towns after it close up.
 
 | Hosts | Laptop (4 columns) | Phone (2 columns) |
@@ -74,7 +74,7 @@ World reads a host's files through the runtime the host already runs. It install
 
 | Host runs | Route |
 | --- | --- |
-| herdr-core (`hc` 0.1.23 or later) | the host's own core connection with no `on`, or the bound relay route of `world-remote-agents` (relay R plus the linked machine whose id equals the host's core id, fenced by R's ID and generation; the link is made by `hc machine add` when the connection is added, as that change specifies). `file.read` reads text by lines, up to 8 MB. `machine.exec` runs a program and its arguments with no shell (or a `line` for the machine's shell), with stdin in and up to 8 MB of output. A missing method or `needs_update` makes the place unavailable with "update hc", with no SSH fallback |
+| herdr-core (`hc` 0.1.23 or later) | the host's own core connection with no `on` when World has one; otherwise the bound relay route of `world-remote-agents` (relay R plus the linked machine whose id equals the host's core id, fenced by R's ID and generation; the link is made by `hc machine add` when the connection is added, as that change specifies). A read never switches between the two within a connection generation. `file.read` reads text by lines, up to 8 MB. `machine.exec` runs a program and its arguments with no shell (or a `line` for the machine's shell), with stdin in and up to 8 MB of output. A missing method or `needs_update` makes the place unavailable with "update hc", with no SSH fallback |
 | Herdr TUI only | plain `sh` over SSH (`cat`, `ls`, `find`, `stat`, `git`) until Herdr has a file read (ask A4); `integration.list` for harness hooks |
 | A World (later) | that World's published facts |
 
@@ -131,7 +131,7 @@ Filing is approved, after a search of each project's existing issues. Nothing wa
 
 Every Town place's acceptance names two remote hosts, each with plain `sh` but no Bun, Node, Python or `herdr-world` CLI. One runs only herdr-core; the other runs only Herdr TUI.
 - **On each,** the place shows the host's facts, or says what is missing.
-- **Hiring onto the herdr-core host** starts the agent with its parent link.
+- **Hiring onto the herdr-core host** starts the agent with its parent link. The hire card says that without the `herdr-world` CLI there, the agent can report only to its parent (`world-remote-agents` Q13).
 - **Hiring onto the Herdr-TUI-only host** starts it with today's Herdr launch and no parent link. The hire card says that without the `herdr-world` CLI there, the agent's asks and results can't reach World (`world-remote-agents` Q13).
 - **CI** runs two test hosts of these shapes, as containers like `test:install-linux`.
 - **Briefs and reviews** for Town places add "1, 3 and 10 hosts, two remote with nothing extra installed (core-only and TUI-only)".
@@ -165,3 +165,4 @@ Each has a default the specs follow until it is answered.
 - **Waterfront order:** Warehouse, Shipyard, Harbour, top to bottom (default).
 - **Where the account-limit request runs:** on the host, so the token never leaves it. World makes the request only where the host can't, holding the token in memory only (default, as specified).
 - **Reception** stands in the Town square with the Board (default).
+- **Fixed columns or the prototype's larger opening zoom:** towns never move when a host is added (default). The cost: on a laptop, 3 hosts open at about 1× in one row of four cells, rather than at 1.5× in a 2 × 2 grid, and building plaques need a zoom. The alternative chooses the grid by host count and moves towns when the shape changes.
