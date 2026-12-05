@@ -1,6 +1,5 @@
-import { clock } from "../../clock";
 import { useId, useState } from "react";
-import type { OfficeAgent, OfficeRosterEntry } from "../herdrOfficeProjection";
+import type { OfficeRosterEntry } from "../herdrOfficeProjection";
 import { askDeliveryMessage, askerName, type WorldAsk } from "../worldAsks";
 import type { TownAsker } from "./townAskers";
 import type { TownCall } from "./townSummary";
@@ -142,78 +141,4 @@ export function TownAsk({
       ) : null}
     </form>
   );
-}
-
-/**
- * The call rail's entries, in attention order: blocked agents oldest first,
- * then unseen finishes. `since` is the page's record of when each agent
- * started waiting (spatial/finished.ts feeds it); an agent not yet in it
- * started now.
- */
-export function townCalls(
-  roster: readonly OfficeRosterEntry[],
-  since: Map<string, number>,
-  unseenCompletions: readonly OfficeAgent[],
-  entryOf: (agentKey: string) => OfficeRosterEntry | undefined,
-  /** When this list is made: newly waiting agents start waiting now. */
-  now: number = clock.now(),
-): TownCall[] {
-  const live = new Set<string>();
-  for (const { agent } of roster)
-    if (agent.semanticStatus === "blocked" && !agent.stale) live.add(agent.key);
-  const blocked: TownCall[] = [];
-  for (const entry of roster) {
-    const { agent } = entry;
-    if (!live.has(agent.key)) continue;
-    blocked.push({
-      agent,
-      kind: "blocked",
-      since: since.get(agent.key) ?? now,
-      hostKey: entry.hostKey,
-      hostLabel: entry.hostLabel,
-      roomKey: entry.roomKey,
-      roomLabel: entry.roomLabel,
-    });
-  }
-  blocked.sort(
-    (a, b) => a.since - b.since || a.agent.key.localeCompare(b.agent.key),
-  );
-  const finished = unseenCompletions.flatMap((agent): TownCall[] => {
-    const entry = entryOf(agent.key);
-    return entry
-      ? [
-          {
-            agent,
-            kind: "done",
-            since: now,
-            hostKey: entry.hostKey,
-            hostLabel: entry.hostLabel,
-            roomKey: entry.roomKey,
-            roomLabel: entry.roomLabel,
-          },
-        ]
-      : [];
-  });
-  return [...blocked, ...finished];
-}
-
-/** The shared unreviewed finishes, using Town's current finished/seen overlay. */
-export function unseenTownCompletions(
-  roster: readonly OfficeRosterEntry[],
-  seen: ReadonlySet<string>,
-): OfficeAgent[] {
-  return roster
-    .filter(
-      ({ agent }) =>
-        agent.semanticStatus === "done" &&
-        agent.deskKey !== null &&
-        !seen.has(agent.key),
-    )
-    .map(({ agent }) => agent)
-    .sort(
-      (left, right) =>
-        Number(right.canOpenInSpaces) - Number(left.canOpenInSpaces) ||
-        left.displayLabel.localeCompare(right.displayLabel) ||
-        left.key.localeCompare(right.key),
-    );
 }

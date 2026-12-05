@@ -186,7 +186,6 @@ export const WorldViewStage = memo(function WorldViewStage({
       ) : view === "board" ? (
         <BoardStage
           world={presentedWorld}
-          aggregate={aggregate}
           toolbarPortal={toolbarPortal}
           selectedId={selectedId}
           conversationNodeIds={conversationNodeIds}

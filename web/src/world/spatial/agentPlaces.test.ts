@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
-  keepSince,
   type PlacedAgent,
   placeIslandAgents,
   RECEPTION_QUEUE_SLOTS,
   restsInLounge,
   waitsAtReception,
-  type WaitingSince,
 } from "./agentPlaces";
 
 const agent = (
@@ -24,13 +22,13 @@ const agent = (
   ...extra,
 });
 
-const since = (
-  blocked: Record<string, number> = {},
-  done: Record<string, number> = {},
-): WaitingSince => ({
-  blocked: new Map(Object.entries(blocked)),
-  done: new Map(Object.entries(done)),
-});
+/** Gives each listed agent its place in World's reception order. */
+const ordered = (agents: PlacedAgent[], keys: string[]) =>
+  agents.map((each) =>
+    keys.includes(each.key)
+      ? { ...each, receptionOrder: keys.indexOf(each.key) }
+      : each,
+  );
 
 const NONE = new Set<string>();
 
@@ -69,19 +67,18 @@ describe("who waits at reception", () => {
 });
 
 describe("placing agents on islands", () => {
-  test("the queue is blocked oldest first, then asking, then finished", () => {
+  test("the queue is blocked in World's order, then asking, then finished", () => {
     const places = placeIslandAgents(
-      [
-        agent("done-a", "done"),
-        agent("ask", "working", { asking: true }),
-        agent("late", "blocked"),
-        agent("early", "blocked"),
-      ],
-      {
-        held: NONE,
-        since: since({ late: 20, early: 10 }, { "done-a": 5 }),
-        loungeSpots: () => 0,
-      },
+      ordered(
+        [
+          agent("done-a", "done"),
+          agent("ask", "working", { asking: true }),
+          agent("late", "blocked"),
+          agent("early", "blocked"),
+        ],
+        ["early", "late", "done-a"],
+      ),
+      { held: NONE, loungeSpots: () => 0 },
     );
     const slot = (key: string) => places.byAgent.get(key);
     expect(slot("early")).toEqual({ kind: "queue", slot: 0 });
@@ -93,16 +90,14 @@ describe("placing agents on islands", () => {
 
   test("past the queue, waiting agents stay seated and the reception counts them exactly", () => {
     const agents = Array.from({ length: RECEPTION_QUEUE_SLOTS + 3 }, (_, i) =>
-      agent(`b${String(i).padStart(2, "0")}`, "blocked"),
+      agent(`b${String(i).padStart(2, "0")}`, "blocked", { receptionOrder: i }),
     );
-    const blocked = Object.fromEntries(agents.map(({ key }, i) => [key, i]));
     const places = placeIslandAgents(agents, {
       held: NONE,
-      since: since(blocked),
       loungeSpots: () => 0,
     });
     expect(places.overflow.get("home")).toBe(3);
-    // The oldest fill the queue; the newest wait at their desks.
+    // The first in World's order fill the queue; the rest wait at their desks.
     expect(places.byAgent.get("b00")).toEqual({ kind: "queue", slot: 0 });
     expect(places.byAgent.get("b12")).toEqual({ kind: "desk", cue: "waiting" });
   });
@@ -118,7 +113,6 @@ describe("placing agents on islands", () => {
       ],
       {
         held: NONE,
-        since: since({ a: 1, b: 2 }),
         loungeSpots: (island) => (island === "one" ? 1 : 3),
       },
     );
@@ -141,7 +135,6 @@ describe("placing agents on islands", () => {
       ],
       {
         held: new Set(["held"]),
-        since: since({ held: 1, stale: 1 }),
         loungeSpots: () => 9,
       },
     );
@@ -150,7 +143,7 @@ describe("placing agents on islands", () => {
     expect(places.overflow.size).toBe(0);
   });
 
-  test("the same agents and record place the same way", () => {
+  test("the same agents place the same way", () => {
     const agents = [
       agent("x", "blocked"),
       agent("y", "blocked"),
@@ -158,27 +151,12 @@ describe("placing agents on islands", () => {
     ];
     const options = {
       held: NONE,
-      since: since({ x: 3, y: 3 }),
       loungeSpots: () => 1,
     };
     const first = placeIslandAgents(agents, options);
     const second = placeIslandAgents([...agents].reverse(), options);
     expect([...second.byAgent].sort()).toEqual([...first.byAgent].sort());
-    // A tie in time falls back to the key.
+    // Without World's order, the key decides.
     expect(first.byAgent.get("x")).toEqual({ kind: "queue", slot: 0 });
-  });
-});
-
-describe("the page's waiting record", () => {
-  test("starts an agent when first seen and forgets it when it stops", () => {
-    const record = new Map<string, number>();
-    keepSince(record, new Set(["a"]), 100);
-    keepSince(record, new Set(["a", "b"]), 200);
-    expect([...record]).toEqual([
-      ["a", 100],
-      ["b", 200],
-    ]);
-    keepSince(record, new Set(["b"]), 300);
-    expect([...record]).toEqual([["b", 200]]);
   });
 });

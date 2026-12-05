@@ -22,7 +22,6 @@ import {
   WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
 } from "../officePreferences";
 import { worldRuntimeStore } from "../runtimeStore";
-import { pageWaitingSince } from "../spatial/agentPlaces";
 import { createTownBuildings } from "../spatial/hostGroups";
 import {
   type ArchipelagoLayout,
@@ -171,7 +170,7 @@ export default function IslesView({
   const work = useReviewedWork(undefined, false);
   const deskReads = useAgentDeskReads(source.leaves);
   const stops = useCurrentUsageStops(deskReads.stops);
-  const { office } = usePresentedOffice(source, observed, work.reviewed, stops);
+  const office = usePresentedOffice(source, observed, stops);
   const hostRecords = usePublishedHostRecords();
   const hosts = useMemo(() => readPublishedHosts(hostRecords), [hostRecords]);
   const layout = useMemo(
@@ -240,7 +239,6 @@ export default function IslesView({
   );
   const binnedKey = [...binned].sort().join("\n");
   const scene = useMemo(() => {
-    const since = pageWaitingSince();
     const away = new Set(binnedKey ? binnedKey.split("\n") : []);
     return islesScene({
       office,
@@ -252,7 +250,6 @@ export default function IslesView({
       held,
       pinnedDesks: townDeskPins(office, deskPins),
       quiet,
-      since,
       look: lookOf,
       // The pinned-only watch filter, as Town honours it: only agents the
       // presented World has stand on the islands.

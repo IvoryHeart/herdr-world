@@ -61,8 +61,7 @@ import { TownInteraction } from "./scene/townInteraction";
 import { townBrowserClock, townBrowserFrames } from "./townBrowserClock";
 import { TownHostRect } from "./townHostRect";
 import { TownWorldTransform } from "./townWorldTransform";
-import { townSummary, type TownSummary } from "./townSummary";
-import { townCalls } from "./TownRail";
+import { townCalls, townSummary, type TownSummary } from "./townSummary";
 import { townRendererFailed, type TownRendererHandle } from "./townRenderer";
 import {
   advancePixiSystemTicker,
@@ -286,7 +285,7 @@ export function TownCanvas({
   useLayoutEffect(() => {
     captureHolding.current = semantics.holding;
   });
-  const { model, layout, teams, targets, deskBadges, blockedSince } = semantics;
+  const { model, layout, teams, targets, deskBadges } = semantics;
   const townBin = useTownBin(model, layout);
   const awayKeys = townBin.away;
   const arrivals = useTownArrivals(model, layout, townBin.route);
@@ -313,7 +312,8 @@ export function TownCanvas({
     if (givenSummary) return null;
     return townSummary(
       projection,
-      townCalls(projection.roster, new Map(), [], () => undefined),
+      // Without Town's own summary, only the blocked agents call.
+      townCalls(projection.roster).filter((call) => call.kind === "blocked"),
       observability,
       undefined,
       [],
@@ -938,7 +938,6 @@ export function TownCanvas({
             inPlace={inPlace}
             onHoverEntry={hoverEntry}
             selectedKey={selectedKey}
-            blockedSince={blockedSince}
             roomActions={placedRoomActions}
             selectedRoomKey={selectedRoomKey}
             onSelect={onSelect}

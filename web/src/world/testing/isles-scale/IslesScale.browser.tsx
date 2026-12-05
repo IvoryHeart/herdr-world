@@ -104,7 +104,6 @@ const scene = islesScene({
   held: new Set(),
   pinnedDesks: new Set(),
   quiet: new Set(),
-  since: { blocked: new Map(), done: new Map() },
   look: (agent) => resolveLook(agent, agent.key),
 });
 // \`?lens=spend|pulls\`: the lens's drawing, Spend from synthetic amounts.

@@ -258,13 +258,16 @@ export function townRoomCounts(
   );
 }
 
-/** Agents that need the user, in Desk triage order: blocked oldest first, then done. */
+/**
+ * Agents that need the user, in World's reception order
+ * (spatial/waiting.ts): blocked oldest first, then asking, then done.
+ */
 export function townAttention(
   model: TownModel,
-  since: ReadonlyMap<string, number>,
   asking: ReadonlySet<string> = new Set(),
 ): OfficeAgent[] {
-  const at = (agent: OfficeAgent) => since.get(agent.key) ?? 0;
+  const order = (agent: OfficeAgent) =>
+    agent.receptionOrder ?? Number.MAX_SAFE_INTEGER;
   const agents = asking.size
     ? [
         ...new Map([
@@ -278,7 +281,7 @@ export function townAttention(
   return [
     ...agents
       .filter((agent) => agent.semanticStatus === "blocked")
-      .sort((a, b) => at(a) - at(b) || a.key.localeCompare(b.key)),
+      .sort((a, b) => order(a) - order(b) || a.key.localeCompare(b.key)),
     ...agents.filter(
       (agent) => agent.semanticStatus !== "blocked" && asking.has(agent.key),
     ),
@@ -286,6 +289,6 @@ export function townAttention(
       .filter(
         (agent) => agent.semanticStatus === "done" && !asking.has(agent.key),
       )
-      .sort((a, b) => at(b) - at(a) || a.key.localeCompare(b.key)),
+      .sort((a, b) => order(a) - order(b) || a.key.localeCompare(b.key)),
   ];
 }

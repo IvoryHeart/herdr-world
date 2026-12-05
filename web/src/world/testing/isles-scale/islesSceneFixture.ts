@@ -133,7 +133,6 @@ export function sceneOf(
     held: new Set(),
     pinnedDesks: new Set(),
     quiet: new Set(),
-    since: { blocked: new Map(), done: new Map() },
     look: (agent) => look(agent, agent.key),
     ...options,
   });

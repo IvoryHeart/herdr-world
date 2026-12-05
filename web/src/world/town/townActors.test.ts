@@ -10,9 +10,23 @@ import { layoutTown, TOWN_SHAPES, TOWN_TILE, townSeat } from "./townLayout";
 import type { TownModel } from "./townModel";
 
 type Status = "working" | "blocked" | "done" | "idle" | "unknown";
+/** A status, or a status and its place in World's reception order. */
+type Entry = Status | readonly [Status, number];
+
+const agentOf = (key: string, entry: Entry) => {
+  const [semanticStatus, receptionOrder] =
+    typeof entry === "string" ? [entry, undefined] : entry;
+  return {
+    key,
+    hostKey: "host",
+    roomKey: "room",
+    semanticStatus,
+    ...(receptionOrder === undefined ? {} : { receptionOrder }),
+  };
+};
 
 function world(
-  statuses: Record<string, Status>,
+  statuses: Record<string, Entry>,
   deskCount = 4,
   /** Herdr's tab order, as desk indexes; agents keep their desks. */
   order?: number[],
@@ -52,10 +66,7 @@ function world(
     "wide",
   );
   const agents = new Map(
-    Object.entries(statuses).map(([key, semanticStatus]) => [
-      key,
-      { key, hostKey: "host", roomKey: "room", semanticStatus },
-    ]),
+    Object.entries(statuses).map(([key, entry]) => [key, agentOf(key, entry)]),
   );
   const agentSeats = new Map(
     Object.keys(statuses).map((key, index) => [
@@ -125,39 +136,26 @@ test("a blocked agent walks to the reception queue and back when answered", () =
   expect(actors.actors.get("a")!.mode).toBe("seat");
 });
 
-test("the reception queue is ordered by when agents became blocked", () => {
+test("the reception queue follows World's published order", () => {
   const actors = new TownActors();
   actors.sync(world({ a: "working", b: "working" }).actorWorld, false);
   actors.step(1);
-  actors.sync(world({ a: "working", b: "blocked" }).actorWorld, false);
+  actors.sync(world({ a: "working", b: ["blocked", 0] }).actorWorld, false);
   actors.step(1);
-  actors.sync(world({ a: "blocked", b: "blocked" }).actorWorld, false);
+  actors.sync(
+    world({ a: ["blocked", 1], b: ["blocked", 0] }).actorWorld,
+    false,
+  );
   expect(actors.actors.get("b")!.queueSlot).toBe(0);
   expect(actors.actors.get("a")!.queueSlot).toBe(1);
+  // Another browser, or this one after a reload, gets the same queue.
+  const fresh = new TownActors();
+  fresh.sync(world({ a: ["blocked", 1], b: ["blocked", 0] }).actorWorld, false);
+  expect(fresh.actors.get("b")!.queueSlot).toBe(0);
+  expect(fresh.actors.get("a")!.queueSlot).toBe(1);
 });
 
-test("with the page's record, the queue follows when the page saw agents wait", () => {
-  // The World view and the call rail saw `b` blocked first, before Town was
-  // open; Town's own clock sees both at once and would order them by key.
-  const waiting = {
-    blocked: new Map([
-      ["b", 100],
-      ["a", 200],
-    ]),
-    done: new Map<string, number>(),
-  };
-  const actors = new TownActors(waiting);
-  actors.sync(world({ a: "blocked", b: "blocked" }).actorWorld, false);
-  expect(actors.actors.get("b")!.queueSlot).toBe(0);
-  expect(actors.actors.get("a")!.queueSlot).toBe(1);
-  // Not yet in the record: it started waiting now, so it queues last.
-  waiting.blocked.delete("b");
-  actors.sync(world({ a: "blocked", b: "blocked" }).actorWorld, false);
-  expect(actors.actors.get("a")!.queueSlot).toBe(0);
-  expect(actors.actors.get("b")!.queueSlot).toBe(1);
-});
-
-/** `count` agents with `status`, blocked one second apart in index order. */
+/** `count` agents with `status`, one second apart, in World's index order. */
 function overflowing(
   count: number,
   status: Status = "blocked",
@@ -167,22 +165,22 @@ function overflowing(
     { length: count },
     (_, i) => `agent-${String(i).padStart(2, "0")}`,
   );
-  const make = (statuses: Record<string, Status>) =>
+  const make = (statuses: Record<string, Entry>) =>
     form === "wide" ? world(statuses, count) : phoneWorld(statuses);
   const actors = new TownActors();
-  const statuses: Record<string, Status> = Object.fromEntries(
-    keys.map((key) => [key, "working" as Status]),
+  const statuses: Record<string, Entry> = Object.fromEntries(
+    keys.map((key) => [key, "working" as Entry]),
   );
   actors.sync(make(statuses).actorWorld, true);
-  for (const key of keys) {
-    statuses[key] = status;
+  for (const [order, key] of keys.entries()) {
+    statuses[key] = [status, order];
     actors.sync(make({ ...statuses }).actorWorld, true);
     actors.step(1);
   }
   return { actors, keys, make, statuses };
 }
 
-function phoneWorld(statuses: Record<string, Status>) {
+function phoneWorld(statuses: Record<string, Entry>) {
   const keys = Object.keys(statuses);
   const deskKeys = keys.map((_, i) => `room/desk-${i}`);
   const { layout } = layoutTown(
@@ -193,17 +191,7 @@ function phoneWorld(statuses: Record<string, Status>) {
     TOWN_SHAPES.phone,
   );
   const model = {
-    agents: new Map(
-      keys.map((key) => [
-        key,
-        {
-          key,
-          hostKey: "host",
-          roomKey: "room",
-          semanticStatus: statuses[key],
-        },
-      ]),
-    ),
+    agents: new Map(keys.map((key) => [key, agentOf(key, statuses[key]!)])),
     agentSeats: new Map(
       keys.map((key, i) => [key, { deskKey: deskKeys[i]!, seat: 0 }]),
     ),
@@ -240,10 +228,10 @@ test("agents beyond the reception queue crowd the lobby in queue order", () => {
 test("finished agents overflow after waiting ones, and the crowd keeps that order", () => {
   const { actors, make, statuses } = overflowing(12, "done");
   // Two agents block later than every finish, yet wait ahead of finished ones.
-  statuses["agent-11"] = "blocked";
+  statuses["agent-11"] = ["blocked", 0];
   actors.sync(make({ ...statuses }).actorWorld, true);
   actors.step(1);
-  statuses["agent-10"] = "blocked";
+  statuses["agent-10"] = ["blocked", 1];
   actors.sync(make({ ...statuses }).actorWorld, true);
   const goal = (key: string) => actors.actors.get(key)!.goal;
   expect(goal("agent-11")).toEqual({ kind: "queue", slot: 0 });

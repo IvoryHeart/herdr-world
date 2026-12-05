@@ -67,6 +67,7 @@ if (process.env.BOARD_HERDR_DOM_TEST !== "1") {
     const { useBoardHerdrActions } = await import("./useBoardHerdrActions");
     const { worldRuntimeStore } = await import("../runtimeStore");
     const { boardKey } = await import("./boardModel");
+    const { publishFinishedForFixture } = await import("../useWorldFinished");
 
     // World's commands: each is recorded and observed as asked.
     const commands: Record<string, unknown>[] = [];
@@ -124,6 +125,16 @@ if (process.env.BOARD_HERDR_DOM_TEST !== "1") {
     };
     const fixedRecord = stopped(2, Date.now() - 60_000, "stop-fixed");
     const restedRecord = stopped(3, Date.now() - 24 * 3_600_000, "stop-old");
+    // World's published finished set: the done agent and the idle one whose
+    // turn it saw end; a review mark republishes it without that agent.
+    let finished = [done, model.tabs[2]!.panes[0]!.leaf];
+    const publishFinished = () =>
+      publishFinishedForFixture({
+        entries: finished.map((leaf) => ({
+          pane: { connectionId: leaf.connectionId, paneId: leaf.pane.pane_id },
+        })),
+      });
+    publishFinished();
     const deskCalls: [string, Record<string, unknown> | undefined][] = [];
     const deskStore = new WorldDeskStore({
       call: async (method, params) => {
@@ -131,8 +142,13 @@ if (process.env.BOARD_HERDR_DOM_TEST !== "1") {
         const marked = [record, fixedRecord, restedRecord].find(
           (candidate) => candidate.terminal_id === params?.terminal_id,
         );
-        if (method === "world.desk.review" && marked)
+        if (method === "world.desk.review" && marked) {
           marked.reviewed_stop = String(params?.stop_id);
+          finished = finished.filter(
+            (leaf) => leaf.terminalId !== marked.terminal_id,
+          );
+          publishFinished();
+        }
         return {
           revision: deskCalls.length,
           records: [record, fixedRecord, restedRecord],
@@ -266,12 +282,13 @@ if (process.env.BOARD_HERDR_DOM_TEST !== "1") {
       terminal_id: done.terminalId,
       reviewed: true,
     });
-    // The reviewed record ends the offer, as it ends Town's reception.
+    // World republishes without the reviewed finish: the offer ends, as it
+    // ends Town's reception.
     expect(buttons(build)).not.toContain("Mark reviewed");
     expect(notices[notices.length - 1]).toBe("codex's work reviewed");
 
-    // An idle agent that finished a turn recently: Mark reviewed, as Town
-    // presents it at reception; one idle since long ago: no offer.
+    // An idle agent World publishes finished: Mark reviewed, as Town
+    // presents it at reception; one World does not publish: no offer.
     expect(buttons(fixed)).toContain("Mark reviewed");
     expect(buttons(rested)).not.toContain("Mark reviewed");
     await press(fixed, "Mark reviewed");
@@ -281,5 +298,6 @@ if (process.env.BOARD_HERDR_DOM_TEST !== "1") {
     });
 
     await act(async () => root.unmount());
+    publishFinishedForFixture(null);
   });
 }

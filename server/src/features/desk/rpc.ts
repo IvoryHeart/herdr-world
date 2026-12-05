@@ -1,4 +1,7 @@
-import { validDeskIdentity } from "../../../../shared/deskState";
+import {
+  validDeskIdentity,
+  type DeskIdentity,
+} from "../../../../shared/deskState";
 import { deskSessionFingerprint } from "../../world/desk-observation";
 import type { RpcServices } from "../../rpc/context";
 import type { FeatureKernel, FeatureRpcHandler } from "../contract";
@@ -8,6 +11,15 @@ type Services = Pick<
   "worldDesk" | "publishDeskChanged" | "deskWatches" | "persistentMarks"
 > & {
   connectionManager: ReturnType<FeatureKernel["connections"]>;
+  /**
+   * Marks a finish only the service's reads saw (a `seen:` stop, herdr-core):
+   * false unless it names the agent's current finish (world-finishes.ts).
+   */
+  reviewFinish?(
+    identity: DeskIdentity,
+    stop: string,
+    reviewed: boolean,
+  ): boolean;
 };
 
 /** Service-owned metadata only; this never sends input to an agent. */
@@ -42,6 +54,25 @@ export async function handleDeskRpc(
         reviewed?: unknown;
         stop_id?: unknown;
       };
+      // A finish Desk has no stop for is World's in-memory finish: its review
+      // is checked against the service's last read of that occupant.
+      if (
+        method === "world.desk.review" &&
+        typeof mutation.stop_id === "string" &&
+        mutation.stop_id.startsWith("seen:")
+      ) {
+        if (
+          typeof mutation.reviewed !== "boolean" ||
+          !services.reviewFinish?.(
+            identity,
+            mutation.stop_id,
+            mutation.reviewed,
+          )
+        )
+          throw new Error("Desk agent session changed");
+        sendReply({ id, result: worldDesk.list() }, "world-desk");
+        return;
+      }
       if (services.persistentMarks) {
         await services.persistentMarks.mutate(identity, (draft, pane, now) => {
           if (

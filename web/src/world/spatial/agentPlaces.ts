@@ -1,8 +1,8 @@
 /**
  * Where an agent stands, as every spatial view places it (Town spec, *Town
  * agent locations*; world-view design D3): blocked, asking and unchecked
- * finished agents wait at their reception in that order, blocked ones oldest
- * first, within a bounded queue; idle agents rest in the lounge while a spot
+ * finished agents wait at their reception in that order, each in World's
+ * reception order (spatial/waiting.ts), within a bounded queue; idle agents rest in the lounge while a spot
  * is free; everyone else stays at their desk. Town walks its actors to these
  * places (town/townActors.ts); the World view draws them on islands. Each
  * view keeps its own geometry: this module decides only who goes where.
@@ -50,13 +50,16 @@ export function receptionRank(status: string, asking: boolean): number {
 export type ReceptionEntry = {
   key: string;
   rank: number;
-  /** When it started waiting so: blocked ones by when they became blocked. */
-  since: number;
+  /**
+   * Its place in World's reception order (spatial/waiting.ts, as
+   * `world.snapshot` publishes it), or Infinity when World gave it none.
+   */
+  order: number;
 };
 
-/** The queue's order: by rank, then oldest first, then by key. */
+/** The queue's order: by rank, then World's reception order, then by key. */
 export function compareReception(a: ReceptionEntry, b: ReceptionEntry) {
-  return a.rank - b.rank || a.since - b.since || a.key.localeCompare(b.key);
+  return a.rank - b.rank || a.order - b.order || a.key.localeCompare(b.key);
 }
 
 /**
@@ -78,54 +81,6 @@ export function restsInLounge(
   );
 }
 
-/**
- * When each agent started waiting, for the page: first seen blocked, or
- * first seen finished. Town's attention rail, Board and the World view read
- * the same record, so they agree on who waited longest. One feed over the
- * aggregate World keeps it (spatial/finished.ts `PageWaitingFeed`); views
- * only read it. Times are `clock.now()` milliseconds.
- */
-export type WaitingSince = {
-  blocked: Map<string, number>;
-  done: Map<string, number>;
-};
-
-const PAGE_WAITING: WaitingSince = { blocked: new Map(), done: new Map() };
-
-/** The page's one record of when agents started waiting. */
-export function pageWaitingSince(): WaitingSince {
-  return PAGE_WAITING;
-}
-
-/**
- * Notes when each listed agent started waiting in `since`: a key in `live`
- * that is not yet there starts now, and a key no longer in `live` is
- * forgotten. Returns `since`.
- */
-export function keepSince(
-  since: Map<string, number>,
-  live: ReadonlySet<string>,
-  now: number,
-): Map<string, number> {
-  for (const key of live) if (!since.has(key)) since.set(key, now);
-  for (const key of [...since.keys()]) if (!live.has(key)) since.delete(key);
-  return since;
-}
-
-/**
- * When agent `key` with `status` started waiting, by the page's record: a
- * blocked or finished agent not yet in it, or an asking one, waits from now.
- */
-export function waitedSince(since: WaitingSince, key: string, status: string) {
-  const record =
-    status === "blocked"
-      ? since.blocked
-      : status === "done"
-        ? since.done
-        : undefined;
-  return record?.get(key) ?? Infinity;
-}
-
 /** One agent as the island placement reads it. */
 export type PlacedAgent = {
   key: string;
@@ -137,6 +92,8 @@ export type PlacedAgent = {
   pinnedDesk: boolean;
   /** Stale agents grey at their desk and take no part in places. */
   stale: boolean;
+  /** Its place in World's reception order, if World gave it one. */
+  receptionOrder?: number;
 };
 
 export type AgentPlace =
@@ -163,7 +120,6 @@ export function placeIslandAgents(
   options: {
     held: ReadonlySet<string>;
     summoned?: ReadonlySet<string>;
-    since: WaitingSince;
     loungeSpots: (island: string) => number;
   },
 ): IslandPlaces {
@@ -182,9 +138,9 @@ export function placeIslandAgents(
     }
     if (waitsAtReception(agent.status, agent.asking, kept)) {
       const rank = receptionRank(agent.status, agent.asking);
-      const since = waitedSince(options.since, agent.key, agent.status);
+      const order = agent.receptionOrder ?? Infinity;
       const queue = queues.get(agent.island) ?? [];
-      queue.push({ key: agent.key, rank, since });
+      queue.push({ key: agent.key, rank, order });
       queues.set(agent.island, queue);
       continue;
     }

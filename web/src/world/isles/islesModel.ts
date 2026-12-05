@@ -8,7 +8,6 @@ import {
   type AgentPlace,
   LOUNGE_SPOTS_PER_ROOM,
   placeIslandAgents,
-  type WaitingSince,
 } from "../spatial/agentPlaces";
 import {
   type ArchipelagoLayout,
@@ -153,7 +152,6 @@ export type IslesSceneInput = {
   pinnedDesks: { has(deskKey: string): boolean };
   /** Quiet working agents (spatial/quietWork.ts). */
   quiet: ReadonlySet<string>;
-  since: WaitingSince;
   look(agent: OfficeAgent): TownLook;
   /**
    * Whether the presented World has this agent (by node ID), as the
@@ -398,10 +396,12 @@ export function islesScene(input: IslesSceneInput): IslesScene {
       pinnedDesk:
         agent.deskKey !== null && input.pinnedDesks.has(agent.deskKey),
       stale: agent.stale,
+      ...(agent.receptionOrder === undefined
+        ? {}
+        : { receptionOrder: agent.receptionOrder }),
     })),
     {
       held: input.held,
-      since: input.since,
       loungeSpots: (island) => loungeSpots.get(island) ?? 0,
     },
   );

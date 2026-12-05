@@ -1,7 +1,8 @@
 /**
  * Which hosts' agents to reconcile after a change. An agent's goal and path
  * read its own status, seat, pin, out-of-fuel and
- * summoned/asking/away/held/arriving marks, the other agents of its host
+ * summoned/asking/away/held/arriving marks, its place in World's reception
+ * order, the other agents of its host
  * (the reception queue and lounge are per host) and its building (seats,
  * queue, lounge and navigation). A host whose key below is unchanged would
  * be left exactly as it is by a full reconciliation, so it is skipped
@@ -42,6 +43,7 @@ export function townActorKeys(
         held.has(agent.key) ? "held" : "",
         agent.usageStop ? "fuel" : "",
         arriving.has(agent.key) ? "arriving" : "",
+        agent.receptionOrder ?? "",
       ].join("|"),
     );
     agents.set(home, list);

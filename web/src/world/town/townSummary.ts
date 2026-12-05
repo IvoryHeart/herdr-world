@@ -195,12 +195,49 @@ function summaryTopology(office: HerdrOfficeProjection) {
 export type TownCall = {
   agent: OfficeAgent;
   kind: "blocked" | "done";
-  since: number;
+  /** When World says it began waiting or finished, if World knows. */
+  since?: number;
   hostKey: string;
   hostLabel: string;
   roomKey: string;
   roomLabel: string;
 };
+
+/**
+ * The call rail's entries, in World's reception order (spatial/waiting.ts):
+ * blocked agents oldest first, then finished, unreviewed ones, each since
+ * World says it began waiting or finished.
+ */
+export function townCalls(roster: readonly OfficeRosterEntry[]): TownCall[] {
+  const blocked: TownCall[] = [];
+  const finished: TownCall[] = [];
+  for (const entry of roster) {
+    const { agent } = entry;
+    const kind =
+      agent.semanticStatus === "blocked" && !agent.stale
+        ? "blocked"
+        : agent.semanticStatus === "done" && agent.deskKey !== null
+          ? "done"
+          : null;
+    if (!kind) continue;
+    (kind === "blocked" ? blocked : finished).push({
+      agent,
+      kind,
+      ...(agent.waitingSince === undefined
+        ? {}
+        : { since: agent.waitingSince }),
+      hostKey: entry.hostKey,
+      hostLabel: entry.hostLabel,
+      roomKey: entry.roomKey,
+      roomLabel: entry.roomLabel,
+    });
+  }
+  const order = (call: TownCall) =>
+    call.agent.receptionOrder ?? Number.MAX_SAFE_INTEGER;
+  const byOrder = (a: TownCall, b: TownCall) =>
+    order(a) - order(b) || a.agent.key.localeCompare(b.agent.key);
+  return [...blocked.sort(byOrder), ...finished.sort(byOrder)];
+}
 
 /**
  * World's needs-you count as Town shows it (shared/needsYou.ts): every open
@@ -250,7 +287,7 @@ export function townSummary(
   });
   const needsYou = calls
     .filter((call) => call.kind === "blocked")
-    .map((call) => item(call, call.since));
+    .map((call) => item(call, call.since ?? null));
   const finished = calls
     .filter((call) => call.kind === "done")
     .map((call) => item(call, activityOf(call.agent) ?? null))

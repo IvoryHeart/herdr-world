@@ -8,16 +8,18 @@ import {
 import { EMPTY_OFFICE_OBSERVABILITY } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
-import { townCalls, unseenTownCompletions } from "../town/TownRail";
-import { withTownFinished } from "../spatial/finished";
+import { townWaiting, withTownWaiting } from "../spatial/waiting";
 import { townHostExpenses, townCityExpenses } from "../town/townExpenses";
 import { townPlaceEconomy } from "../places/usage";
-import { townSummary } from "../town/townSummary";
-import { publishedNeedsYou } from "../testing/needsYouFixture";
+import { townCalls, townSummary } from "../town/townSummary";
+import {
+  publishedFinished,
+  publishedNeedsYou,
+} from "../testing/needsYouFixture";
 import { usageFixture } from "../testing/usageFixture";
 import type { WorldAsk } from "../worldAsks";
 import type { WorldLeafObject } from "../worldObject";
-import { boardFacts } from "./useBoardFacts";
+import { boardFacts } from "./boardTownFacts";
 import {
   boardAgentNow,
   boardCountsText,
@@ -93,20 +95,14 @@ test("Board's facts are Town's: finishes, reviews and asks counted as Town count
     null,
   );
   const keys = office.roster.map(({ agent }) => agent.key);
-  // Town saw the fifth agent finish; the fourth's finish is reviewed.
-  const finished = new Set([keys[4]!]);
-  const reviewed = new Set([keys[3]!]);
-  // World's needs-you set: the blocked agent (shared/needsYou.ts).
-  const waiting = publishedNeedsYou({ blocked: blockedOf(shown) });
-  const facts = boardFacts(
-    office,
-    finished,
-    reviewed,
-    shown,
-    [],
-    new Map(),
-    waiting,
-  );
+  const leaf = (index: number) =>
+    shown.leaves.find((each) => each.id === keys[index])!;
+  // World published the third and fifth agents finished; the fourth's finish
+  // is reviewed, so World no longer publishes it.
+  const needsYou = publishedNeedsYou({ blocked: blockedOf(shown) });
+  const finished = publishedFinished([leaf(2), leaf(4)]);
+  const waiting = townWaiting(needsYou, finished, shown);
+  const facts = boardFacts(office, waiting, shown, [], needsYou);
 
   expect(facts.summary.counts).toMatchObject({
     working: 1,
@@ -132,20 +128,14 @@ test("Board's facts are Town's: finishes, reviews and asks counted as Town count
   ]);
 
   // The same numbers Town's own chain gives (TownView.tsx).
-  const presented = withTownFinished(office, finished, reviewed);
-  const byKey = new Map(presented.roster.map((e) => [e.agent.key, e]));
+  const presented = withTownWaiting(office, waiting);
   const town = townSummary(
     presented,
-    townCalls(
-      presented.roster,
-      new Map(),
-      unseenTownCompletions(presented.roster, reviewed),
-      (key) => byKey.get(key),
-    ),
+    townCalls(presented.roster),
     EMPTY_OFFICE_OBSERVABILITY,
     undefined,
     [],
-    waiting,
+    needsYou,
   );
   expect(facts.summary.counts).toEqual(town.counts);
   expect(facts.summary.hosts.map((host) => host.counts)).toEqual(
@@ -162,14 +152,16 @@ test("Waiting includes open questions, as Town's board counts them", async () =>
     null,
   );
   const ask = { id: "q1" } as WorldAsk;
+  const needsYou = publishedNeedsYou({
+    asks: [["q1", 1]],
+    blocked: blockedOf(shown),
+  });
   const facts = boardFacts(
     office,
-    new Set(),
-    new Set(),
+    townWaiting(needsYou, undefined, shown),
     shown,
     [ask],
-    new Map(),
-    publishedNeedsYou({ asks: [["q1", 1]], blocked: blockedOf(shown) }),
+    needsYou,
   );
   expect(facts.summary.counts.needsYou).toBe(2);
   expect(boardCountsText(facts.summary.hosts[0]!.counts)).toBe(
