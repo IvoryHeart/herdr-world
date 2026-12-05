@@ -358,8 +358,9 @@ File operations and previews work locally and over SSH.
   long-press, or keyboard menu key) offer open, copy relative/absolute path, and
   status-matched stage, unstage, mark resolved, discard unstaged, or delete
   untracked actions, with destructive-action confirmation.
-- **More Git actions** (`…`, beside Refresh) offers Stage All, Unstage All,
-  Discard All Unstaged, and Delete All Untracked with affected-file counts.
+- The same context menu's **Repository** group offers **Stage All Changes**,
+  **Unstage All Changes**, **Discard All Unstaged Changes…** and **Delete All
+  Untracked Files…**, each with its affected-file count.
 
 Scope, view mode, wrapping, and recent selection persist per checkout/browser.
 Git actions recheck status/content and reject stale menus instead of destroying
