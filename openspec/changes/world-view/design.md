@@ -529,6 +529,14 @@ The *Places that open in place* rules apply, drawn in 3D:
   and frames each level where its `viewFor` does. A Library requested
   from another view still opens Town's, until that request reaches the
   World view.
+- **As built (port, the phone).** A phone's tools sit in one bar along
+  the bottom of the view rather than a rail down its right side, as the
+  prototype keeps them; the start frames most of the archipelago's width,
+  so the cluster shows rather than the home island alone. An open place
+  holds the Town Master's greeting until it closes, as any window does.
+  Kept: the greeting still opens once per visit on the world screen (its
+  back arrow closes it, and **Show this on start** turns it off), since it
+  is how World tells what is new.
 - **As built (port, the sky chart and two framings).** The sky chart
   spreads the week's runs by the day they started and joins the runs of one
   pull request with a line, labelling the five pull requests that read most

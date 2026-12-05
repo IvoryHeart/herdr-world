@@ -93,8 +93,8 @@ const FIT_HEADROOM = 13;
  * (docs/design/world-view/prototype.html, "camera + input"): its width,
  * padded, across the screen, or its depth, foreshortened by the pitch and
  * with room for labels, down it, whichever needs the camera farther; looking
- * at the box's middle. A portrait screen squeezes the width, so it frames
- * the middle of a wide archipelago rather than a strip of it.
+ * at the box's middle. A portrait screen squeezes the width a little, so a
+ * wide archipelago's cluster fills it rather than a thin strip.
  */
 export function islesFitBox(
   box: IslesBox,
@@ -114,7 +114,9 @@ export function islesFitBox(
     options.elevation ?? (portrait ? PHONE_ELEVATION : ELEVATION);
   const azimuth = options.azimuth ?? (portrait ? 0.08 : 0.2);
   const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
-  const w = (box.x1 - box.x0) * (options.squeeze ?? (portrait ? 0.62 : 1));
+  // A phone frames most of the archipelago's width, the cluster rather than
+  // its middle island (the prototype's phone start).
+  const w = (box.x1 - box.x0) * (options.squeeze ?? (portrait ? 0.85 : 1));
   const d = box.z1 - box.z0;
   return {
     x: (box.x0 + box.x1) / 2,

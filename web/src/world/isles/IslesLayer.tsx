@@ -15,6 +15,7 @@ import {
   townNextStep,
 } from "../spatial/next";
 import { TownPeek } from "../spatial/peek/TownPeek";
+import { useGreetingHold } from "../townMasterGreeting";
 import { IslesInPlaceChrome, IslesInPlaceStage } from "./IslesInPlace";
 import { useIslesPlaces } from "./useIslesPlaces";
 import { islesPreviewInside } from "./islesPreviewView";
@@ -139,6 +140,9 @@ export function IslesLayer(props: Props) {
     if (places.controller.state.open) places.controller.stepTo(0);
   };
   usePreviewInside(places);
+  // An open place is a window over the world: the Town Master's greeting
+  // waits until it closes, as it waits behind any window or sheet.
+  useGreetingHold(!!places.controller.state.open);
   // The open place's world part: presses on it never close the place.
   useEffect(() => {
     places.controller.stage = document.querySelector(".isles-overlay");
