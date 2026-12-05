@@ -474,13 +474,7 @@ export function parseWorldHarnesses(
   return hosts;
 }
 
-/** A harness World could copy a skill to, as a Library's skill offers it. */
-type CopyCheck =
-  | { refused: null }
-  /** A skill of that name is already there: say so, offer no copy. */
-  | { refused: string; taken: true }
-  | { refused: string; taken?: false };
-
+/** Why World would not copy a skill to harness `to`, or null. */
 function skillCopyCheck(
   entity: {
     harness: AttachHarness;
@@ -490,29 +484,24 @@ function skillCopyCheck(
   },
   to: string,
   read: { generation: number; harnesses: HostHarness[] } | null,
-): CopyCheck {
-  const no = (refused: string): CopyCheck => ({ refused });
+): string | null {
   const into = harnessAttach(to);
-  if (!into) return no("World does not know that harness.");
+  if (!into) return "World does not know that harness.";
   if (into.teach.folder === null)
-    return no(
-      `Copying skills to ${into.label} is planned: ${into.teach.reason}`,
-    );
+    return `Copying skills to ${into.label} is planned: ${into.teach.reason}`;
   const from = HARNESS_ATTACH[entity.harness];
-  if (to === entity.harness) return no("That is the skill's own harness.");
+  if (to === entity.harness) return "That is the skill's own harness.";
   if (entity.source === "repository")
-    return no("A repository's skill stays with its repository.");
+    return "A repository's skill stays with its repository.";
   if (
     into.teach.shared &&
     (entity.source === "shared" ||
       (from.teach.folder !== null && from.teach.shared))
   )
-    return no(
-      `${from.label} and ${into.label} read the same shared skill folder.`,
-    );
-  if (!read) return no("World has not read this host's harnesses yet.");
+    return `${from.label} and ${into.label} read the same shared skill folder.`;
+  if (!read) return "World has not read this host's harnesses yet.";
   if (read.generation !== entity.generation)
-    return no("This host reconnected since; look again.");
+    return "This host reconnected since; look again.";
   const hostHarness = (harness: string) =>
     read.harnesses.find((each) => each.harness === harness);
   if (
@@ -520,16 +509,13 @@ function skillCopyCheck(
       (skill) => skill.name === entity.name && skill.source === entity.source,
     )
   )
-    return no("The skill is no longer in its harness.");
+    return "The skill is no longer in its harness.";
   const state = hostHarness(to)?.state;
   if (state !== "ready" && state !== "logged-out")
-    return no(`${into.label} is not installed on this host.`);
+    return `${into.label} is not installed on this host.`;
   if (hostHarness(to)?.skills?.some((skill) => skill.name === entity.name))
-    return {
-      refused: `${into.label} already has a skill named ${entity.name}; World never overwrites one.`,
-      taken: true,
-    };
-  return { refused: null };
+    return `${into.label} already has a skill named ${entity.name}; World never overwrites one.`;
+  return null;
 }
 
 /**
@@ -551,14 +537,16 @@ export function skillTeachRefusal(
   to: string,
   read: { generation: number; harnesses: HostHarness[] } | null,
 ): string | null {
-  return skillCopyCheck(entity, to, read).refused;
+  return skillCopyCheck(entity, to, read);
 }
 
 /**
- * The harnesses a Library offers **Copy to** for one skill: every installed
- * harness on that host that World would copy it to, and, marked `taken`,
- * those that already have a skill of that name (the Library says so and
- * offers nothing there).
+ * The Library's **Copy to…** chooser for one skill: every other harness World
+ * publishes on that host, in its published order, each with `refused` null
+ * when World would copy the skill there (installed, not already reading that
+ * folder, no skill of that name), or the short reason it would not. Empty
+ * when the skill cannot be copied anywhere from here: a repository's skill,
+ * a host not read or reconnected since, or a skill no longer listed.
  */
 export function skillCopyTargets(
   entity: {
@@ -568,14 +556,22 @@ export function skillCopyTargets(
     generation: number;
   },
   read: { generation: number; harnesses: HostHarness[] } | null,
-): { harness: AttachHarness; taken: boolean }[] {
-  return ATTACH_HARNESSES.flatMap(
-    (to): { harness: AttachHarness; taken: boolean }[] => {
-      const check = skillCopyCheck(entity, to, read);
-      if (check.refused === null) return [{ harness: to, taken: false }];
-      return "taken" in check && check.taken
-        ? [{ harness: to, taken: true }]
-        : [];
-    },
-  );
+): { harness: AttachHarness; refused: string | null }[] {
+  if (
+    entity.source === "repository" ||
+    !read ||
+    read.generation !== entity.generation ||
+    !read.harnesses
+      .find((each) => each.harness === entity.harness)
+      ?.skills.some(
+        (skill) => skill.name === entity.name && skill.source === entity.source,
+      )
+  )
+    return [];
+  return read.harnesses
+    .filter((each) => each.harness !== entity.harness)
+    .map((each) => ({
+      harness: each.harness,
+      refused: skillCopyCheck(entity, each.harness, read),
+    }));
 }

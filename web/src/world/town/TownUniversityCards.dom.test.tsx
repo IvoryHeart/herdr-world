@@ -389,7 +389,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     await act(async () => view.root.unmount());
   });
 
-  test("a Library skill offers Copy to only installed harnesses, says where a name exists, and names where it went", async () => {
+  test("a Library skill's one Copy to… opens a chooser of every other harness, choosable where World would copy it, and names where it went", async () => {
     calls.length = 0;
     answer = () => ({ id: "x", state: "taught" });
     const colleges = [
@@ -401,7 +401,6 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       }),
       college("grok", { state: "logged-out" }),
       college("codex", { skills: [{ name: "release-notes", source: "user" }] }),
-      // Pi reads the same shared folder as Codex; Kimi is not installed.
       college("pi"),
       college("kimi", { state: "not-installed" }),
       college("omp"),
@@ -413,16 +412,49 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
         profiles={[]}
       />,
     );
-    const copies = [...view.element.querySelectorAll("button")]
-      .map((each) => each.textContent)
-      .filter((text) => text?.startsWith("Copy to"));
-    // Grok and Pi take it; Codex already has one; Kimi is not installed,
-    // omp is planned, and a project's skill stays with its project.
-    expect(copies).toEqual(["Copy to Grok", "Copy to Pi"]);
-    expect(view.element.textContent).toContain(
-      "Codex already has a skill named release-notes",
-    );
+    const buttons = () =>
+      [...view.element.querySelectorAll("button")].map(
+        (each) => each.textContent,
+      );
+    // One button per skill, never one per harness; a project's skill has none.
+    expect(buttons().filter((text) => text?.startsWith("Copy"))).toEqual([
+      "Copy to…",
+    ]);
     expect(view.element.textContent).not.toContain("Teach");
+    await click(view.button("Copy to…"));
+    const choices = () =>
+      [...view.element.querySelectorAll(".town-university-copy li")].map(
+        (each) => ({
+          text: each.textContent,
+          choosable: Boolean(each.querySelector("input[type=radio]")),
+        }),
+      );
+    // Every other published harness, by its name; Grok and Pi can take it.
+    expect(choices()).toEqual([
+      { text: " Grok", choosable: true },
+      {
+        text: "Codex · Codex already has a skill named release-notes; World never overwrites one.",
+        choosable: false,
+      },
+      { text: " Pi", choosable: true },
+      {
+        text: "Kimi Code · Kimi Code is not installed on this host.",
+        choosable: false,
+      },
+      {
+        text: "Oh My Pi · Copying skills to Oh My Pi is planned: omp has no documented user skill folder.",
+        choosable: false,
+      },
+    ]);
+    // Nothing is sent until a harness is chosen and confirmed.
+    expect(view.button("Copy")?.disabled).toBe(true);
+    const grok = [
+      ...view.element.querySelectorAll(".town-university-copy label"),
+    ].find((each) => each.textContent?.includes("Grok"));
+    await act(async () => {
+      (grok!.querySelector("input") as unknown as HTMLInputElement).click();
+    });
+    expect(calls).toHaveLength(0);
     await click(view.button("Copy to Grok"));
     expect(calls).toHaveLength(1);
     expect(calls[0]!.method).toBe("world.command");
@@ -443,11 +475,23 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       message: "Copied release-notes to Grok, in ~/.grok/skills/release-notes.",
     });
     store.clearNotice();
-    // World's refusal is said, and nothing else is offered.
+    // The chooser closed; Cancel closes it without sending anything.
+    expect(view.element.querySelector(".town-university-copy")).toBeNull();
+    await click(view.button("Copy to…"));
+    await click(view.button("Cancel"));
+    expect(view.element.querySelector(".town-university-copy")).toBeNull();
+    // World's refusal is said.
     answer = () => ({
       id: "y",
       state: "refused",
       detail: "That harness already has a skill of this name.",
+    });
+    await click(view.button("Copy to…"));
+    const pi = [
+      ...view.element.querySelectorAll(".town-university-copy label"),
+    ].find((each) => each.textContent?.includes("Pi"));
+    await act(async () => {
+      (pi!.querySelector("input") as unknown as HTMLInputElement).click();
     });
     await click(view.button("Copy to Pi"));
     expect(store.get().notice).toMatchObject({
@@ -457,6 +501,56 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     });
     store.clearNotice();
     await act(async () => view.root.unmount());
+  });
+
+  test("Copy to… lists all four harnesses that can take a skill, and leaves out one reading the same folder with its reason", async () => {
+    const four = [
+      college("claude", { skills: [{ name: "review", source: "user" }] }),
+      college("codex"),
+      college("kimi"),
+      college("grok"),
+      college("agy"),
+    ];
+    const library = await mount(
+      <TownUniversityLibrary
+        host={host(four)}
+        college={four[0] as never}
+        profiles={[]}
+      />,
+    );
+    await click(library.button("Copy to…"));
+    const chosen = (view: typeof library) =>
+      [...view.element.querySelectorAll(".town-university-copy label")].map(
+        (each) => each.textContent?.trim(),
+      );
+    expect(chosen(library)).toEqual([
+      "Codex",
+      "Kimi Code",
+      "Grok",
+      "Antigravity",
+    ]);
+    await act(async () => library.root.unmount());
+    // Kimi Code's shared skill: Codex reads that folder too.
+    const shared = [
+      college("claude"),
+      college("codex", { skills: [{ name: "review", source: "shared" }] }),
+      college("kimi", { skills: [{ name: "review", source: "shared" }] }),
+      college("grok"),
+      college("agy"),
+    ];
+    const kimi = await mount(
+      <TownUniversityLibrary
+        host={host(shared)}
+        college={shared[2] as never}
+        profiles={[]}
+      />,
+    );
+    await click(kimi.button("Copy to…"));
+    expect(chosen(kimi)).toEqual(["Claude Code", "Grok", "Antigravity"]);
+    expect(kimi.element.textContent).toContain(
+      "Codex · Kimi Code and Codex read the same shared skill folder.",
+    );
+    await act(async () => kimi.root.unmount());
   });
 
   test("the Laboratory shows where each server is defined and never offers one no agent can have", async () => {

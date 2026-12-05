@@ -172,12 +172,6 @@ export function ProfileEditor({
   const toggle = (list: string[], item: string) =>
     list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 
-  const kinds = useMemo(() => {
-    const listed = catalog?.kinds ?? ["claude", "codex"];
-    return draft && !listed.includes(draft.harness)
-      ? [draft.harness, ...listed]
-      : listed;
-  }, [catalog, draft]);
   const choices = draft ? HARNESS_CHOICES[draft.harness] : undefined;
   // The draft harness's own college on the chosen host, from World's
   // published colleges (agent-university D5); names the profile keeps but
@@ -191,6 +185,17 @@ export function ProfileEditor({
   const college = collegeHost?.harnesses.find(
     (c) => c.harness === draft?.harness,
   );
+  // The launcher's harnesses; until it answers, the ones World publishes
+  // for this host, never an assumed pair.
+  const kinds = useMemo(() => {
+    const listed: string[] =
+      catalog?.kinds ??
+      collegeHost?.harnesses.map((each) => each.harness) ??
+      [];
+    return draft && !listed.includes(draft.harness)
+      ? [draft.harness, ...listed]
+      : listed;
+  }, [catalog, collegeHost, draft]);
   const attach = draft ? harnessAttach(draft.harness) : null;
   const skills = useMemo(() => {
     const found = new Map<string, string>(

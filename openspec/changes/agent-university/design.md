@@ -355,14 +355,20 @@ hire-card drafts are per-browser presentation.
 ### D12. Copy a skill to another harness
 
 Revised 2026-12-05: the Library manages a college's skills and servers per
-agent (D4), and each skill in it offers **Copy to <harness>** (never
-"Teach"): one button per other harness installed on that host (World's
-published state ready or logged out) that World would copy it to, none
-for a harness that reads the same folder, and for a harness that already has
-a skill of that name a plain line saying so, with nothing to press. The
-command is sent at once (copying never overwrites, so there is nothing to
-confirm); a toast names the harness and folder it went to, and World
-re-reads the host so the next snapshot lists it in that harness's Library.
+agent (D4), and each skill in it has one **Copy to…** button (never
+"Teach", never one button per harness). It opens a chooser listing every
+other harness World publishes for that host, by its harness name: each one
+World would copy the skill to (installed, so its published state is ready or
+logged out; not reading the same folder; no skill of that name) can be
+chosen, and every other one carries a short note saying why not (not
+installed, reads the same shared folder, already has a skill of that name,
+or copying planned). Choosing one and confirming sends the command; a toast
+names the harness and folder it went to, and World re-reads the host so the
+next snapshot lists it in that harness's Library. World reads every harness
+with a user skill folder in its table (D6) on each host, so whatever the
+chooser offers is listed after the copy. Nothing in the Library names a
+harness itself: the list and names come from World's published harnesses
+and its harness table.
 On a remote host the copy runs through that host's runtime API (herdr-core's
 file and argv calls, or the Herdr TUI host's own commands over SSH), with the
 same rules. A skill whose folder is a symbolic link or holds one is refused

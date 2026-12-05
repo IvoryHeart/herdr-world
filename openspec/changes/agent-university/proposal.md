@@ -38,7 +38,7 @@ filling a form (#1418).
 - **Manage a college's skills and MCP servers.** The Library and Laboratory
   list what the harness has on the host and where each is defined, and turn
   each on or off per agent hired from that college through its profile.
-- **Copy a skill to another harness** (the Library's **Copy to <harness>**,
+- **Copy a skill to another harness** (the Library's **Copy to…** chooser,
   a World command). It copies that skill's folder to another installed
   harness's user skills folder on the same host, never overwriting and never
   through a link, recorded in history.

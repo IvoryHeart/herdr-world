@@ -26,7 +26,7 @@
 - `server/src/agent/profile-launch.ts`
 - `server/src/rpc/launcher-probe.ts`
 - `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals; `launchedProfile` starts without them, with a note, when the host's harness files cannot be read), `server/src/agent/harness-host.ts` (per-launch files on the host, written through core's `file.write` or `dd`'s standard input on a Herdr TUI host)
-- `web/src/world/colleges.ts` (each host's colleges: the University's name for World's published `harnesses` in the replica; `copySkillThroughWorld`, the Library's Copy to as a `world.command`), `web/src/world/town/TownUniversityCards.tsx` (the University's hire card, New agent, colleges' rooms; the Library and Laboratory manage a college's skills and MCP servers per student through `saveProfile`, and each skill's **Copy to <harness>** lists `skillCopyTargets`: installed harnesses only)
+- `web/src/world/colleges.ts` (each host's colleges: the University's name for World's published `harnesses` in the replica; `copySkillThroughWorld`, the Library's Copy to as a `world.command`), `web/src/world/town/TownUniversityCards.tsx` (the University's hire card, New agent, colleges' rooms; the Library and Laboratory manage a college's skills and MCP servers per student through `saveProfile`, and each skill's one **Copy to…** opens a chooser from `skillCopyTargets`: every other published harness, choosable where World would copy it, the rest with why not)
 - `web/src/world/AgentProfileLink.tsx`, `web/src/world/profileLink.ts` (the profile and its "may have changed" note)
 
 **Tests:**
@@ -40,7 +40,7 @@
 - `server/src/rpc/launcher-tap.test.ts`
 - `server/src/rpc/launcher-probe.test.ts`
 - `server/src/agent/profile-attach.test.ts`, `server/src/agent/harness-host.test.ts`, `server/src/rpc/launcher-attach.test.ts` (also: a hired agent starts in its room's folder, local and remote)
-- `web/src/world/town/TownUniversityCards.dom.test.tsx` (hire through `world.launch`, Can't hire, logged out, repository-only note, refusal actions, a hire waiting on a question linking to the agent, the Library and Laboratory toggles, Copy to only for installed harnesses with its toast and refusal, the diploma's Town routing)
+- `web/src/world/town/TownUniversityCards.dom.test.tsx` (hire through `world.launch`, Can't hire, logged out, repository-only note, refusal actions, a hire waiting on a question linking to the agent, the Library and Laboratory toggles, the Copy to… chooser with four choosable harnesses, a shared-folder harness left out with its reason, its toast and refusal, the diploma's Town routing)
 
 **Pitfalls:**
 

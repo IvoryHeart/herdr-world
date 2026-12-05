@@ -551,8 +551,49 @@
   }
 }
 
-/* A Library skill's Copy to <harness>: its own row under the skill. */
+/* A Library skill's Copy to… chooser: its own row under the skill. */
 .town-university-copy {
+  display: grid;
   flex-basis: 100%;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+
+.town-university-copy legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.town-university-copy-choices {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-university-copy-choices label {
+  display: flex;
   align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+
+.town-university-copy-out {
+  opacity: 0.75;
+}
+
+.town-university-copy-open {
+  min-height: 32px;
+}
+
+@media (max-width: 640px) {
+  .town-university-copy-choices label,
+  .town-university-copy-open,
+  .town-university-copy button {
+    min-height: 44px;
+  }
 }

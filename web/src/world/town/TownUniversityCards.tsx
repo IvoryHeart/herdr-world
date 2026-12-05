@@ -338,27 +338,29 @@ export function TownUniversityNewAgent({
     <div className="town-university-new">
       <p>Which harness does it use?</p>
       <ul className="town-university-list">
-        {ATTACH_HARNESSES.map((harness) => {
-          const college = host?.harnesses.find((c) => c.harness === harness);
-          const missing = college?.state === "not-installed";
-          return (
-            <li key={harness}>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  void enrolNewAgent(harness, profiles).finally(() =>
-                    setBusy(false),
-                  );
-                }}
-              >
-                {label(harness)}
-                {missing ? <small> · not installed here</small> : null}
-              </button>
-            </li>
-          );
-        })}
+        {(host?.harnesses.map((each) => each.harness) ?? ATTACH_HARNESSES).map(
+          (harness) => {
+            const college = host?.harnesses.find((c) => c.harness === harness);
+            const missing = college?.state === "not-installed";
+            return (
+              <li key={harness}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setBusy(true);
+                    void enrolNewAgent(harness, profiles).finally(() =>
+                      setBusy(false),
+                    );
+                  }}
+                >
+                  {label(harness)}
+                  {missing ? <small> · not installed here</small> : null}
+                </button>
+              </li>
+            );
+          },
+        )}
       </ul>
     </div>
   );
@@ -574,9 +576,11 @@ function TownUniversityShelf({
 }
 
 /**
- * A Library skill's **Copy to <harness>**: one button per installed harness
- * on this host World would copy it to, and a plain line for one that already
- * has a skill of that name (World never overwrites it).
+ * A Library skill's one **Copy to…** button. It opens a chooser listing
+ * every other harness World publishes on this host by its harness name: the
+ * ones World would copy the skill to can be chosen, and each of the others
+ * says in a short note why not (not installed, reads the same folder,
+ * already has a skill of that name, copying planned). Choose one, confirm.
  */
 function CopyTo({
   skill,
@@ -585,35 +589,81 @@ function CopyTo({
   onCopy,
 }: {
   skill: HarnessSkill;
-  targets: { harness: AttachHarness; taken: boolean }[];
+  targets: { harness: AttachHarness; refused: string | null }[];
   busy: boolean;
   onCopy(to: AttachHarness): void;
 }) {
+  const eligible = targets.filter((target) => target.refused === null);
+  const only = eligible.length === 1 ? eligible[0]!.harness : null;
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<AttachHarness | null>(null);
   if (!targets.length) return null;
+  const chosen = eligible.some((target) => target.harness === picked)
+    ? picked
+    : only;
+  const close = () => {
+    setOpen(false);
+    setPicked(null);
+  };
+  if (!open)
+    return (
+      <button
+        type="button"
+        className="town-university-copy-open"
+        aria-expanded={false}
+        aria-label={`Copy ${skill.name} to…`}
+        disabled={busy}
+        onClick={() => setOpen(true)}
+      >
+        Copy to…
+      </button>
+    );
   return (
-    <span
-      className="town-university-actions town-university-copy"
-      role="group"
-      aria-label={`Copy ${skill.name} to another harness`}
-    >
-      {targets.map(({ harness, taken }) =>
-        taken ? (
-          <small key={harness}>
-            {label(harness)} already has a skill named {skill.name}
-          </small>
-        ) : (
-          <button
-            key={harness}
-            type="button"
-            disabled={busy}
-            aria-label={`Copy ${skill.name} to ${label(harness)}`}
-            onClick={() => onCopy(harness)}
-          >
-            Copy to {label(harness)}
-          </button>
-        ),
+    <fieldset className="town-university-copy">
+      <legend>Copy {skill.name} to</legend>
+      <ul className="town-university-copy-choices">
+        {targets.map(({ harness, refused }) => (
+          <li key={harness}>
+            {refused === null ? (
+              <label>
+                <input
+                  type="radio"
+                  name={`copy-${skill.source}-${skill.name}`}
+                  checked={chosen === harness}
+                  onChange={() => setPicked(harness)}
+                />{" "}
+                {label(harness)}
+              </label>
+            ) : (
+              <span className="town-university-copy-out">
+                {label(harness)} <small>· {refused}</small>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {eligible.length ? null : (
+        <p className="town-university-note">
+          No other harness on this host can take a copy of {skill.name}.
+        </p>
       )}
-    </span>
+      <span className="town-university-actions">
+        <button
+          type="button"
+          disabled={busy || chosen === null}
+          onClick={() => {
+            if (chosen === null) return;
+            close();
+            onCopy(chosen);
+          }}
+        >
+          {chosen === null ? "Copy" : `Copy to ${label(chosen)}`}
+        </button>
+        <button type="button" onClick={close}>
+          Cancel
+        </button>
+      </span>
+    </fieldset>
   );
 }
 

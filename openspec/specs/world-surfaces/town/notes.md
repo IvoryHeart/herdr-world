@@ -437,10 +437,11 @@
       turned on. A harness that cannot attach skills or servers per launch
       lists them with the reason and no buttons. World never adds or edits a
       skill or server in the harness's own files here; under each skill,
-      **Copy to <harness>** copies it to another harness installed on that
-      host through World (`copySkillThroughWorld`, `skill.teach`; D12),
-      with a line instead where that harness already has the name, and a
-      toast naming where it went), and a **Lecture hall** (the blackboard with the models,
+      one **Copy to…** opens a chooser of every other harness World
+      publishes on that host: choose one World would copy it to, confirm,
+      and World copies it (`copySkillThroughWorld`, `skill.teach`; D12),
+      with a toast naming where it went; the others are listed with a note
+      saying why not), and a **Lecture hall** (the blackboard with the models,
       efforts and permission modes World maps, or "Uses <harness>'s own
       model and settings", its students with **Diploma** and **Hire**, and
       **Enrol a new agent**). On a desktop each floor's tag stands left of

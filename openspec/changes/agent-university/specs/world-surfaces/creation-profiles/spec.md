@@ -183,11 +183,15 @@ integration vault.
 
 ### Requirement: Copy a skill to another harness
 
-World SHALL offer **Copy to <harness>** on each skill in a college's Library,
-as a World command that copies the skill folder into another harness's user
-skill folder from World's integration registry, on the same host through
-its runtime. It SHALL offer only harnesses installed on that host and none
-that reads the same folder, and SHALL say so when one has that name.
+World SHALL offer one **Copy to…** button on each skill in a college's
+Library, opening a chooser of every other harness World publishes for that
+host. Choosing one and confirming sends a World command that copies the skill
+folder into that harness's user skill folder from World's integration
+registry, on the same host through its runtime. Only a harness installed on
+that host, not reading the same folder and without a skill of that name
+SHALL be choosable; every other harness SHALL be listed with a short note
+saying why not. World SHALL read the skills of every harness that has a user
+skill folder in its registry, so a copied skill is listed in its Library.
 
 #### Scenario: Copy acceptance rules
 
@@ -202,13 +206,18 @@ that reads the same folder, and SHALL say so when one has that name.
 
 #### Scenario: Copy code-review to Claude
 
-- **WHEN** the user presses Copy to Claude Code on code-review in the Codex Library on a host where Claude lacks it
+- **WHEN** the user presses Copy to… on code-review in the Codex Library on a host where Claude lacks it, chooses Claude Code and confirms
 - **THEN** the folder is copied into Claude's user skill folder, a toast names Claude Code and that folder, and the Claude Library shows code-review after World republishes
+
+#### Scenario: Many harnesses in the chooser
+
+- **WHEN** Claude Code's Library skill review is on a host where Codex, Kimi Code, Grok and Antigravity are installed and none has review
+- **THEN** Copy to… lists all four as choices; for a Kimi Code shared skill, Codex is listed with the note that it reads the same shared folder, and cannot be chosen
 
 #### Scenario: The destination already has the skill
 
 - **WHEN** Claude's user skill folder already has a code-review folder
-- **THEN** the Library says Claude Code already has a skill named code-review and offers no copy there, and a command World receives anyway is refused, leaving both folders unchanged
+- **THEN** the chooser lists Claude Code with the note that it already has a skill named code-review, and it cannot be chosen, and a command World receives anyway is refused, leaving both folders unchanged
 
 #### Scenario: A linked skill
 
