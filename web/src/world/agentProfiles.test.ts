@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { unknownHarnessReadiness } from "../../../shared/harnessReadiness";
+import { bridge } from "../api";
 import {
   diplomaDegree,
   harnessLabel,
+  launchAgent,
   readinessNote,
   parseLauncherCatalog,
   retainedOutcome,
+  setStartNoteSink,
   type LaunchTarget,
 } from "./agentProfiles";
 
@@ -163,4 +166,30 @@ test("duplicate readiness and unknown auth remain distinct from sign-out", () =>
     parseLauncherCatalog({ kinds: ["codex"], readiness: [ready, ready] })
       .readiness[0]?.installed,
   ).toBeNull();
+});
+
+test("a start's note (what it left out, and why) is shown from every view", async () => {
+  const shown: string[] = [];
+  const call = bridge.call;
+  const note =
+    "Scout started on box.example without its skills (gamma): World could not read this host's harness files.";
+  const replies: Record<string, unknown>[] = [
+    { status: "started", terminal_id: "t1", note },
+    { status: "started", terminal_id: "t2" },
+  ];
+  bridge.call = (async () => replies.shift()) as typeof bridge.call;
+  setStartNoteSink((text) => shown.push(text));
+  try {
+    const target = {
+      connectionId: "alpha",
+      generation: 1,
+      workspaceId: "w1",
+    } as LaunchTarget;
+    await launchAgent(target, { profileId: "scout", label: "Scout", text: "" });
+    await launchAgent(target, { kind: "pi", label: "Pi", text: "" });
+  } finally {
+    bridge.call = call;
+    setStartNoteSink(null);
+  }
+  expect(shown).toEqual([note]);
 });

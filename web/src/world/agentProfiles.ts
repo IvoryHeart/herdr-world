@@ -293,14 +293,19 @@ export async function launchAgent(
     // Host resolution + run + foreground observation + native send window.
     150_000,
   )) as LaunchOutcome;
-  // Every view that starts an agent shows what its start left out. The
-  // store is loaded late: it imports this module.
+  // Every view that starts an agent shows what its start left out.
   const note = typeof outcome?.note === "string" ? outcome.note : "";
-  if (note)
-    void import("../store").then(({ store }) =>
-      store.notify({ kind: "info", message: note }),
-    );
+  if (note) startNoteSink?.(note);
   return outcome;
+}
+
+/**
+ * Where a start's note is shown: the app's notice, set by the store (which
+ * imports this module, so this one cannot import it).
+ */
+let startNoteSink: ((note: string) => void) | null = null;
+export function setStartNoteSink(sink: ((note: string) => void) | null) {
+  startNoteSink = sink;
 }
 
 export const WORLD_AGENT_LAUNCH_EVENT = "herdr-world:agent-launch";
