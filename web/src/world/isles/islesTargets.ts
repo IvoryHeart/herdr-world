@@ -76,6 +76,8 @@ export type IslesTarget = {
   detail?: string;
   /** A truck's work item key; a pier's repository; a rider's bin entry. */
   item?: string;
+  /** A working agent's current step, its bubble over its desk. */
+  work?: string;
   /** An agent's pin: Town's mark over its head, when it has one. */
   mark?: IslesPinMark;
   /**

@@ -529,6 +529,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   and frames each level where its `viewFor` does. A Library requested
   from another view still opens Town's, until that request reaches the
   World view.
+- **As built (port, work bubbles).** Close up, each working agent has the
+  prototype's bubble over its desk: its quest's current step as World's
+  desk reads give it (the same read Town's step bubbles use), or else the
+  task its runtime publishes. Not shown: the prototype's activity verb and
+  minutes ("reading 1m"), which World does not publish per agent yet.
 - **As built (port, gates and outer islands).** Each bridge's gate is the
   prototype's gatehouse at the island end, labelled "<island> connection"
   with its state beside it; its bar still shows the gate open, half or

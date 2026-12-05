@@ -791,6 +791,9 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
             {PIN_GLYPHS[target.mark]}
           </span>
         ) : null}
+        {target.work ? (
+          <span className="isles-pin-work">{target.work}</span>
+        ) : null}
         <span className="isles-pin-name">{target.text}</span>
       </>
     );

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { clock } from "../../clock";
 import { formatShortcut } from "../../shortcutBindings";
 import { getShortcutSnapshot } from "../../shortcutPreferences";
-import type { AgentDeskReads } from "../agentQuests";
+import { type AgentDeskReads, questCurrentStep } from "../agentQuests";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import { openNeedsYou } from "../needsYou";
 import { officePresentationKey } from "../officeSelection";
@@ -156,6 +156,24 @@ export function IslesLayer(props: Props) {
     props.look,
     visible,
   );
+  // A working agent's bubble, as the prototype's desks show it and Town's
+  // step bubbles do: its quest's current step from World's desk reads, or
+  // else the task its runtime publishes for it.
+  const workOf = useMemo(() => {
+    const agents = new Map(
+      office.roster.map(({ agent }) => [agent.key, agent]),
+    );
+    return (key: string): { work?: string } => {
+      const agent = agents.get(key);
+      if (agent?.semanticStatus !== "working") return {};
+      const leaf = townLeaf(props.source, agent.nodeId);
+      const quest = leaf ? props.deskReads.quests.get(leaf.id) : undefined;
+      const work = quest
+        ? (questCurrentStep(quest)?.text ?? quest.title)
+        : agent.taskSummary;
+      return work ? { work } : {};
+    };
+  }, [office, props.source, props.deskReads.quests]);
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
     const shown = scene.agents.filter((agent) => visible.has(agent.island));
@@ -181,7 +199,9 @@ export function IslesLayer(props: Props) {
                 ? "connect GitHub"
                 : townWarehouseShortSign(delivery.warehouse),
             }
-          : target,
+          : target.kind === "agent" && target.agent && !target.mark
+            ? { ...target, ...workOf(target.agent) }
+            : target,
       ),
       ...islesDeliveryTargets(
         home,
@@ -196,7 +216,7 @@ export function IslesLayer(props: Props) {
         })),
       ),
     ];
-  }, [layout, scene, office, beaches, visible, delivery, bus.riders]);
+  }, [layout, scene, office, beaches, visible, delivery, bus.riders, workOf]);
   const byKey = useMemo(
     () => new Map(targets.map((target) => [target.key, target])),
     [targets],
