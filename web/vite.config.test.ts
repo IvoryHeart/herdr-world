@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
+import { dirname, join } from "node:path";
 import {
   BUNDLED_DIFF_THEMES,
   onlyBundledDiffThemes,
+  onlyShikiDiffHighlighter,
   UNBUNDLED_THEME,
+  UNSELECTED_HIGHLIGHTER_MODULES,
   WORLD_FOUNDATION_APP,
   worldStartupSharedChunk,
 } from "./vite.config";
@@ -28,6 +31,38 @@ test("diffs keep Pierre's default pair; every other theme resolves to one refusi
     expect(resolve(other)).toBeUndefined();
   expect(String(load(UNBUNDLED_THEME))).toContain("throw new Error");
   expect(load("src/shiki.ts")).toBeUndefined();
+});
+
+test("diffs ship only the shiki-wasm highlighter; Pierre's highlights backend and Zed themes refuse", () => {
+  // Real installed paths, so a @pierre/diffs upgrade that moves them fails here.
+  const diffs = dirname(Bun.resolveSync("@pierre/diffs", import.meta.dir));
+  const workerBackends = [
+    ...new Bun.Glob("worker/highlights-*.js").scanSync(diffs),
+  ].map((file) => join(diffs, file));
+  const unselected = [
+    join(diffs, "highlighter/backends/highlights.js"),
+    ...workerBackends,
+    Bun.resolveSync("@pierre/highlights/themes/loader", diffs),
+  ];
+  expect(workerBackends).toHaveLength(1);
+  for (const module of UNSELECTED_HIGHLIGHTER_MODULES)
+    expect(unselected.filter((id) => module.test(id))).toHaveLength(1);
+  const highlighter = onlyShikiDiffHighlighter();
+  const loadModule = (id: string) =>
+    (highlighter.load as (id: string) => unknown)(id);
+  for (const id of unselected)
+    expect(String(loadModule(id))).toContain("throw new Error");
+  // The selected Shiki backend (app and worker) and World's code load normally.
+  const shiki = [
+    join(diffs, "highlighter/backends/shiki.js"),
+    ...[...new Bun.Glob("worker/shiki-*.js").scanSync(diffs)].map((file) =>
+      join(diffs, file),
+    ),
+    join(diffs, "highlighter/themes/themeResolver.js"),
+    join(import.meta.dir, "src/shiki.ts"),
+  ];
+  expect(shiki).toHaveLength(4);
+  for (const id of shiki) expect(loadModule(id)).toBeUndefined();
 });
 
 test("startup modules that lazy views share land in one startup chunk", () => {
