@@ -13,7 +13,9 @@ type Run = {
   run_started_at: string;
 };
 type Job = {
+  name?: string;
   conclusion: string | null;
+  created_at?: string | null;
   started_at: string | null;
   completed_at: string | null;
 };
@@ -72,6 +74,14 @@ export async function wallTimeReport(
     // A short page is not a promise that GitHub has no later page.
   }
   const samples: Sample[] = [];
+  const jobTimings = new Map<
+    string,
+    { count: number; queue: number[]; execution: number[] }
+  >();
+  const elapsed = (start: string | null | undefined, end: string | null) => {
+    const seconds = (Date.parse(end || "") - Date.parse(start || "")) / 1000;
+    return Number.isFinite(seconds) && seconds >= 0 ? [seconds] : [];
+  };
   for (const run of runs) {
     const jobs: Job[] = [];
     let complete = false;
@@ -88,6 +98,18 @@ export async function wallTimeReport(
     }
     assert(complete, `Job pagination exceeds 500 jobs for run ${run.id}`);
     const active = jobs.filter((job) => job.conclusion !== "skipped");
+    for (const job of active) {
+      const name = (job.name || "Unknown job").replace(/[|`<>\r\n]/g, " ");
+      const timings = jobTimings.get(name) ?? {
+        count: 0,
+        queue: [],
+        execution: [],
+      };
+      timings.count++;
+      timings.queue.push(...elapsed(job.created_at, job.started_at));
+      timings.execution.push(...elapsed(job.started_at, job.completed_at));
+      jobTimings.set(name, timings);
+    }
     // Rerun idle time between attempts is not CI execution/queue wall time.
     const start = Date.parse(
       run.run_attempt === 1 ? run.created_at : run.run_started_at,
@@ -159,6 +181,19 @@ export async function wallTimeReport(
       (sample) =>
         `| [${sample.run.id} / ${sample.run.run_attempt}](https://github.com/${repository}/actions/runs/${sample.run.id}/attempts/${sample.run.run_attempt}) | ${duration(sample.seconds)} | ${sample.jobs}${sample.jobs > 16 ? " **OVER 16**" : ""} |`,
     ),
+    "",
+    "### Job queue and execution split",
+    "",
+    "Queue is job created_at → started_at; execution is started_at → completed_at. Parallel job waits overlap and must not be added to wall time. Dependency waits before job creation are excluded. Missing, invalid and negative durations are excluded independently; observation counts expose incomplete evidence. Latest attempt only, including failures and timeouts.",
+    "",
+    "| Job | Queue observations | Queue p50 | Queue p90 | Execution observations | Execution p50 | Execution p90 |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ...[...jobTimings]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(
+        ([name, timings]) =>
+          `| ${name} | ${timings.queue.length}/${timings.count} | ${duration(percentile(timings.queue, 0.5))} | ${duration(percentile(timings.queue, 0.9))} | ${timings.execution.length}/${timings.count} | ${duration(percentile(timings.execution, 0.5))} | ${duration(percentile(timings.execution, 0.9))} |`,
+      ),
     "",
     END,
   ];
