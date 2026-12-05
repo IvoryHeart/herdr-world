@@ -16,6 +16,7 @@ export const feature = defineFeature({
       publishDeskChanged: desk.service.publish,
       deskWatches: desk.watches,
       connectionManager: kernel.connections(),
+      reviewFinish: desk.reviewFinish,
       get persistentMarks() {
         return kernel.deskMarks().persistentMarks;
       },

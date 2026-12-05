@@ -108,6 +108,29 @@ export function createBrowserClients(deps: {
     return clientLabel(ws);
   }
 
+  /**
+   * A page's socket opened. Opens and closes log at info: a reload, a
+   * reconnect and a tab the browser discarded are told apart only by these
+   * lines and the close code and reason (`4000 bridge heartbeat timed out`).
+   */
+  function logOpened(ws: Socket): string {
+    const client = assignClientId(ws);
+    logger.info("client connected", { client, clients: clients.size });
+    return client;
+  }
+
+  /** A page's socket closed: release what it held and log why. */
+  function logClosed(ws: Socket, code: number, reason: string) {
+    const { client, viewedTerminals } = webSocketCleanup.complete(ws);
+    logger.info("client disconnected", {
+      client,
+      code,
+      reason: reason ? logDetail(reason) : "none",
+      clients: clients.size,
+      terminals: viewedTerminals.length ? viewedTerminals.join(",") : "none",
+    });
+  }
+
   function rpcOutcomeKey(ws: Socket, id: string) {
     return `${clientLabel(ws)}\0${id}`;
   }
@@ -213,7 +236,8 @@ export function createBrowserClients(deps: {
     clientSessions,
     conversationWatchers,
     clientLabel,
-    assignClientId,
+    logOpened,
+    logClosed,
     markRpcError,
     takeRpcOutcome,
     logRpc,

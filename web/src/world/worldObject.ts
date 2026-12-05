@@ -603,7 +603,12 @@ function* constructHost(
     }
     if (DEVTOOLS) countWorldWork("world.room-prepare");
     const children: WorldLeafObject[] = [];
-    for (const pane of roomPanes) {
+    for (const row of roomPanes) {
+      // World's status; on a stale host, unknown (shared/agentStatus.ts).
+      // The leaf's pane row carries it too, so a view that reads the row
+      // (Spaces' navigator rows, tab chips, ordering) shows the same status.
+      const status = publishedStatus(row.status, connection.stale);
+      const pane = row.status === status ? row : { ...row, status };
       const facts: WorldLeafFacts = pane.facts ?? {
         kind: "terminal",
         title: namedPane(pane),
@@ -640,8 +645,7 @@ function* constructHost(
         workspaceId: pane.workspace_id,
         tabId: pane.tab_id,
         terminalId: pane.terminal_id,
-        // World's status; on a stale host, unknown (shared/agentStatus.ts).
-        status: publishedStatus(pane.status, connection.stale),
+        status,
         focused: pane.focused === true,
         spaceLabel,
         ...(tab?.name ? { tabLabel: tab.name } : {}),

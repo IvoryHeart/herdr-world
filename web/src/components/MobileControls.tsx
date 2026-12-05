@@ -178,7 +178,8 @@ export function MobileTerminalIdentity({
   // The agent's one name, as World publishes it (shared/worldNames.ts).
   const worldPanes = useWorldPanes(connectionId);
   const agent = pane?.agent ? (worldPaneName(worldPanes, pane) ?? "") : "";
-  const status = agentStateKind(pane?.agent_status);
+  // World's published status; a stale host's agent reads unknown.
+  const status = agentStateKind(pane?.status);
   const workspaceId = pane?.workspace_id ?? "";
   // Mounted terminals can sit hidden behind another view (Spaces under a
   // scene, a terminal under a space's Files); only one with size on screen

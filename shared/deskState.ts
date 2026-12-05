@@ -34,6 +34,19 @@ export const DESK_OPENS_LIMIT = 40;
 export const DESK_OBSERVATION_LIMIT = 4096;
 export const DESK_IDLE_WINDOW_MS = 12 * 60 * 60_000;
 
+/**
+ * The stop part of Desk's handoff ID, the one a review mark names: the
+ * service's stop (its ID, else its time) and the agent's last activity. Desk,
+ * Town and World's published finished set (shared/worldFinished.ts) read
+ * this one formula.
+ */
+export function deskReviewStop(
+  stop: string | number | null | undefined,
+  lastActivityAt: number | null | undefined,
+) {
+  return `stop:${JSON.stringify([stop ?? null, lastActivityAt ?? null])}`;
+}
+
 export function deskKey(identity: DeskIdentity) {
   return JSON.stringify([
     identity.connection_id,

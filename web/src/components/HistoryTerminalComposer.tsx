@@ -11,6 +11,7 @@ import {
 } from "../terminalComposer";
 import { uploadTerminalImage } from "../terminalImageUpload";
 import type { Pane } from "../types";
+import { useWorldPaneStatus } from "../world/runtimeHooks";
 import { AgentHistoryComposer } from "./AgentHistoryComposer";
 
 /** World connection/draft adapter; the shared composer owns editing and confirmation. */
@@ -25,6 +26,8 @@ export function HistoryTerminalComposer({
 }) {
   const store = useOperationalStore();
   const client = useConnectionClient();
+  // World's published status, `unknown` on a stale host (publishedRows.ts).
+  const status = useWorldPaneStatus(client.connectionId, pane);
   const connectionId = useStoreSelector((state) => state.activeConnectionId);
   const runtimeGeneration = useStoreSelector(terminalComposerScopeGeneration);
   const draftKey = terminalComposerDraftKey(
@@ -79,7 +82,7 @@ export function HistoryTerminalComposer({
       key={draftKey}
       draftKey={draftKey}
       agent={pane.agent}
-      status={pane.agent_status}
+      status={status}
       stateSeq={pane.state_change_seq}
       onSend={send}
       onUploadImage={async (file) => {

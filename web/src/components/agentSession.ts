@@ -1,6 +1,5 @@
 import {
-  // oxlint-disable-next-line no-restricted-imports -- Legacy session summaries accept raw status words; migrating those consumers is separate.
-  agentStatus,
+  publishedStatus,
   type WorldAgentStatus,
 } from "../../../shared/agentStatus";
 import type { ConnectionClient } from "../api";
@@ -30,12 +29,16 @@ export function groupAgentPanesByWorkspace<
 
 export type AgentStateKind = WorldAgentStatus;
 
-/** A status word as World shows it, by World's one rule (shared/agentStatus.ts). */
-export function agentStateKind(status?: string): AgentStateKind {
-  return agentStatus(status);
+/**
+ * A status World published (shared/agentStatus.ts); anything else, a raw
+ * runtime word included, reads as `unknown`. Callers pass a pane's published
+ * `status`, never its `agent_status`.
+ */
+export function agentStateKind(status?: WorldAgentStatus): AgentStateKind {
+  return publishedStatus(status);
 }
 
-export function shouldShowAgentStatusLabel(status?: string): boolean {
+export function shouldShowAgentStatusLabel(status?: WorldAgentStatus): boolean {
   const kind = agentStateKind(status);
   return kind !== "idle" && kind !== "unknown";
 }
@@ -48,7 +51,7 @@ export function shouldShowAgentStatusLabel(status?: string): boolean {
  */
 export function agentPromptWarning(
   agent: string | undefined,
-  status?: string,
+  status?: WorldAgentStatus,
 ): string | null {
   const name = agent?.trim() || "The agent";
   const kind = agentStateKind(status);
@@ -81,7 +84,7 @@ export type TabAgentSummary = {
 };
 
 export function summarizeTabAgents<
-  T extends Pick<Pane, "agent" | "agent_status" | "focused" | "tab_id">,
+  T extends Pick<Pane, "agent" | "status" | "focused" | "tab_id">,
 >(panes: readonly T[], tabId: string): TabAgentSummary | null {
   const matching = panes.filter(
     (pane) => pane.tab_id === tabId && paneHasAgentHistory(pane),
@@ -105,7 +108,7 @@ export function summarizeTabAgents<
       agents.push(agent);
     }
     if (agent.toLowerCase() !== agents[0]?.toLowerCase()) continue;
-    const candidateStatus = agentStateKind(pane.agent_status);
+    const candidateStatus = agentStateKind(pane.status);
     if (AGENT_STATE_PRIORITY[candidateStatus] > AGENT_STATE_PRIORITY[status]) {
       status = candidateStatus;
     }

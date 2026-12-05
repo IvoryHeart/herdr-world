@@ -1,12 +1,16 @@
 import type { ReadyRuntimeLease } from "../connections/manager";
 import type { CoreConnectionRuntime } from "../herdr-core/runtime";
-import { launchSession } from "../agent/process-session";
+import {
+  withPublishedSession,
+  type PublishedConversations,
+} from "../agent/published-conversation";
 import { createRuntimeUsage } from "./host";
 import type { readHostUsage } from "./host";
 
-/** Same numeric reader on the core's exact host. Resume evidence only. */
+/** Same numeric reader on the core's exact host, bound to World's conversation. */
 export function createCoreUsageRuntime(
   lease: ReadyRuntimeLease<CoreConnectionRuntime>,
+  conversations: PublishedConversations,
   sshHost?: string,
   collect?: typeof readHostUsage,
 ) {
@@ -28,16 +32,15 @@ export function createCoreUsageRuntime(
     return {
       agents: (listed.agents ?? []).map((agent) => {
         const pane = panes.find((p) => p.pane_id === agent.pane_id) ?? {};
-        const record = lease.runtime.core.terminal(String(agent.pane_id));
-        const foreground = record?.foreground as { argv?: unknown } | undefined;
-        const session =
-          launchSession(String(agent.agent), foreground?.argv) ??
-          launchSession(String(agent.agent), record?.argv);
-        return {
-          ...pane,
-          ...agent,
-          ...(session ? { agent_session: session } : {}),
-        };
+        return withPublishedSession(
+          {
+            ...pane,
+            ...agent,
+          },
+          lease.connectionId,
+          lease.generation,
+          conversations,
+        );
       }),
     };
   };

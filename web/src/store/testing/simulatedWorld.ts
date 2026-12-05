@@ -3,6 +3,7 @@
  * run against it through a fake WebSocket, on a manual clock, so a test sees
  * exactly which requests the browser makes and when.
  */
+import { withStatuses } from "../../../../shared/agentStatus";
 import type { Pane, PaneLayout, Tab, Workspace } from "../../types";
 
 type TimerEntry = {
@@ -358,10 +359,14 @@ export class SimulatedWorld {
           snapshot:
             failures > 0
               ? null
-              : {
+              : withStatuses({
                   workspaces: structuredClone(host.workspaces),
                   tabs: structuredClone(host.tabs),
-                  panes: structuredClone(host.panes),
+                  // The wire rows, which World gives its status (snapshot.ts).
+                  panes: structuredClone(host.panes) as unknown as Record<
+                    string,
+                    unknown
+                  >[],
                   agents: structuredClone(this.agents(host)),
                   coverage: coverageOf(host),
                   navigation: {
@@ -376,7 +381,7 @@ export class SimulatedWorld {
                       tabIds.has(layout.tab_id),
                     ),
                   ),
-                },
+                }),
         };
       }),
     };

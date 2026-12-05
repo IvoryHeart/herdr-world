@@ -36,6 +36,7 @@ import { notifyWorldAsk } from "./store/notifications";
 import { resetFocusForTests } from "./world/focus";
 import { parseHerdrTaskNotification } from "./herdrTaskNotification";
 import type { Pane } from "./types";
+import type { WorldAgentStatus } from "../../shared/agentStatus";
 import { removeTemporaryWorkspaceSafely } from "./worktreeLifecycle";
 import { registerTerminalConnectionDisposer } from "./terminalConnection";
 import {
@@ -737,7 +738,8 @@ describe("task notification activation", () => {
   });
 });
 
-function pane(connectionLabel: string, status: string): Pane {
+/** A pane row as World publishes it: the runtime's word and World's status. */
+function pane(connectionLabel: string, status: WorldAgentStatus): Pane {
   return {
     pane_id: "same-pane",
     terminal_id: "same-terminal",
@@ -746,6 +748,7 @@ function pane(connectionLabel: string, status: string): Pane {
     focused: false,
     agent: connectionLabel,
     agent_status: status,
+    status,
     revision: 1,
   };
 }
@@ -1973,7 +1976,7 @@ describe("independent qualified operational sessions", () => {
   test("browser-observed completion without an original session remains visible without a replacement target", async () => {
     await withIndependentClients(async () => {
       const connection = bridge.connection;
-      let status = "working";
+      let status: WorldAgentStatus = "working";
       bridge.connection = ((id, generation) => {
         const client = connection(id, generation);
         return {
@@ -4044,6 +4047,7 @@ describe("Herdr task notifications", () => {
           ...original,
           workspace_id: "replacement-workspace",
           agent_status: "done",
+          status: "done",
         },
       ]),
     ).toEqual([]);
@@ -4054,6 +4058,7 @@ describe("Herdr task notifications", () => {
         {
           ...original,
           agent_status: "done",
+          status: "done",
           agent_session: { value: "synthetic-replacement" },
         },
       ]),

@@ -1,6 +1,7 @@
 import { expect, mock, test } from "bun:test";
 import * as React from "react";
 import type { Pane } from "../types";
+import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import { clock } from "../clock";
 import { installAdvanceableClock } from "../testing/advanceableClock";
 
@@ -102,16 +103,17 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
       tab_id: "tab",
       agent: "claude",
       agent_status: "working",
+      status: "working",
       focused: true,
       revision: 1,
     };
     const onKeys = mock<(text: string) => void>(() => {});
     const onShowTerminal = mock(() => {});
-    const render = (agent_status: string) =>
+    const render = (status: WorldAgentStatus) =>
       React.act(async () => {
         root.render(
           <AgentHistoryDrawer
-            pane={{ ...pane, agent_status }}
+            pane={{ ...pane, agent_status: status, status }}
             open
             embedded
             paneChat={{ onKeys, onShowTerminal }}
@@ -172,7 +174,7 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
         root.render(
           <>
             <AgentHistoryDrawer
-              pane={{ ...pane, agent_status: "blocked" }}
+              pane={{ ...pane, agent_status: "blocked", status: "blocked" }}
               open
               embedded
               paneChat={{
@@ -189,6 +191,7 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
                 pane_id: "pane-two",
                 terminal_id: "term-two",
                 agent_status: "blocked",
+                status: "blocked",
               }}
               open
               embedded
@@ -235,6 +238,7 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
                 pane_id: "pane-two",
                 terminal_id: "term-two",
                 agent_status: "idle",
+                status: "idle",
               }}
               open
               embedded
@@ -242,7 +246,7 @@ if (process.env.ROAMGATE_PANE_CHAT_DOM_TEST !== "1") {
               onOpenChange={() => {}}
             />
             <AgentHistoryDrawer
-              pane={{ ...pane, agent_status: "blocked" }}
+              pane={{ ...pane, agent_status: "blocked", status: "blocked" }}
               open
               embedded
               paneChat={{

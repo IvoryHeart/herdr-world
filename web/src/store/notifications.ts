@@ -1,5 +1,4 @@
-// oxlint-disable-next-line no-restricted-imports -- Legacy notification transitions still compare raw runtime status; migration is separate.
-import { agentStatus } from "../../../shared/agentStatus";
+import { publishedStatus } from "../../../shared/agentStatus";
 import {
   type Notice,
   type TaskNotificationTarget,
@@ -157,7 +156,9 @@ export class TaskCompletionTracker {
     const completed: Pane[] = [];
     for (const pane of panes) {
       livePaneIds.add(pane.pane_id);
-      const nextStatus = agentStatus(pane.agent_status);
+      // World's status: a stale host's agents read unknown, so going stale
+      // never reads as a finished task (store/refresh.ts).
+      const nextStatus = publishedStatus(pane.status);
       const previous = tracker.byId.get(pane.pane_id);
       const identity = JSON.stringify([
         pane.workspace_id,
@@ -312,7 +313,7 @@ function notifyTaskCompleted(
   // A focus session holds the chime, toast and notification; Town and
   // Needs you still show it, and the recap counts it (#1131).
   if (focusHeld()) return;
-  const blocked = pane.agent_status === "blocked";
+  const blocked = publishedStatus(pane.status) === "blocked";
   const notify =
     state.taskNotificationsEnabled &&
     state.taskNotificationPreferences[blocked ? "blocked" : "completed"];
