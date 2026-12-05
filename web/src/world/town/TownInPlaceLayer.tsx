@@ -278,7 +278,8 @@ export class TownInPlaceController {
     const open = this.state.open;
     if (!open) return null;
     const { shape } = this.place(open.place.key) ?? open.place;
-    const part = open.level === 2 && shape.part ? this.state.grown : null;
+    const part =
+      open.level === 2 && (shape.part || shape.focus) ? this.state.grown : null;
     return { shape, part };
   }
 

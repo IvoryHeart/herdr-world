@@ -952,6 +952,7 @@ export function createLegacyConnectionRuntime(args: {
     remotePlatform,
     sshHost,
     runProcessWithCodeTimeout,
+    runProcessWithInputTimeout,
     memoryHost: createMemoryHost({
       sshHost,
       remotePlatform,

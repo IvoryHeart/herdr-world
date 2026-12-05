@@ -72,13 +72,13 @@ const flushTasks = () => new Promise((resolve) => setTimeout(resolve, 0));
 test("the ring offers a new agent first, then the Town master and the town's errands", () => {
   const { actions, action } = center();
   // Places with a building (Needs you's post office, Apartments, the
-  // Library) open from Buildings' second ring instead (#1261).
+  // Library) open from Buildings' second ring instead (#1261), and saved
+  // agents live in the University (agent-university D10).
   expect(actions.map((entry) => entry.id)).toEqual([
     "launch",
     "master",
     "focus",
     "summary",
-    "profiles",
     "room",
   ]);
   expect(action("launch").primary).toBe(true);

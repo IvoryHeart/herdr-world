@@ -521,7 +521,7 @@ export function registerCaptureReadinessTests(
         }
         expect(
           await evaluate(
-            "captureFixture.serviceCalls().filter((method) => !['world.asks.get', 'world.bin.list', 'world.usage.get', 'world.usage.analytics', 'world.ask.deliveries.get', 'world.apartments.list', 'world.focus.get', 'world.desk.get'].includes(method))",
+            "captureFixture.serviceCalls().filter((method) => !['world.asks.get', 'world.bin.list', 'world.usage.get', 'world.usage.analytics', 'world.ask.deliveries.get', 'world.apartments.list', 'world.focus.get', 'world.desk.get', 'world.profiles.get'].includes(method))",
           ),
         ).toEqual([]);
         expect(unexpectedServices).toEqual([]);

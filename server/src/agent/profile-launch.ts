@@ -1,4 +1,8 @@
-import { type AgentProfile, launchPlan } from "../../../shared/agentProfile";
+import {
+  type AgentProfile,
+  type LaunchAttach,
+  launchPlan,
+} from "../../../shared/agentProfile";
 import type { LaunchRequest } from "./launch";
 import { claudeTapArgs, type ClaudeTapRuntime } from "../usage/claude-tap";
 
@@ -11,6 +15,8 @@ import { claudeTapArgs, type ClaudeTapRuntime } from "../usage/claude-tap";
 export function profileLaunch(
   profile: AgentProfile | null,
   choice: { kind: string; label: string; text: string },
+  /** What the destination host resolved (agent/profile-attach.ts). */
+  attach?: LaunchAttach,
 ): Pick<LaunchRequest, "kind" | "label" | "args" | "text"> {
   if (!profile)
     return { kind: choice.kind, label: choice.label, text: choice.text };
@@ -18,7 +24,7 @@ export function profileLaunch(
   return {
     kind: profile.harness,
     label,
-    args: (name) => launchPlan(profile, name).args,
+    args: (name) => launchPlan(profile, name, attach).args,
     text: [launchPlan(profile, "").preamble, choice.text.trim()]
       .filter(Boolean)
       .join("\n\n"),

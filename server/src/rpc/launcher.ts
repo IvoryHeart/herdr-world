@@ -5,9 +5,20 @@ import { stampLaunchParent } from "../herdr/spawn-stamp";
 import { recordLaunchSpawn } from "../world/relations";
 import { SPAWN_TOKEN_SOURCE } from "../../../shared/relations";
 import { tabCardKey } from "../../../shared/terminalColor";
+import { agentNameFor } from "../../../shared/agentProfile";
 import { openHarnessLogin } from "../agent/harness-readiness";
 import { launchAgent } from "../agent/launch";
+import { checkoutPath } from "../workspace/utils";
 import { profileLaunch, withClaudeLimitsTap } from "../agent/profile-launch";
+import {
+  claimLaunchFile,
+  launchFileOwner,
+  LaunchRefused,
+  launchedProfile,
+  resolveLaunchAttach,
+  typedLaunchLine,
+} from "../agent/profile-attach";
+import { sameHostCoreRunner, tuiHarnessRunner } from "../agent/host-harnesses";
 import type { ConnectionRpcContext } from "./context";
 import { probeLauncher } from "./launcher-probe";
 import { claudeTapRuntime } from "../usage/claude-tap";
@@ -52,7 +63,7 @@ async function dispatchLauncherRpc(
     publishWorldInvalidation,
   } = rpc.services;
   const { tui, sshHost } = connection;
-  // The launcher: kinds and skills on this host, and a new agent in a new
+  // The launcher: kinds and readiness on this host, and a new agent in a new
   // tab, from a profile or a quick pick of a kind (agent/launch.ts).
   // Installed and logged in, per supported harness, from each harness's own
   // status command (agent/harness-readiness.ts). Onboarding uses it too.
@@ -60,7 +71,6 @@ async function dispatchLauncherRpc(
     try {
       const { readiness } = await probeLauncher(
         rpc,
-        false,
         rpc.connection.runProcessWithCodeTimeout,
       );
       sendReply({ id, result: { readiness } }, method);
@@ -96,7 +106,6 @@ async function dispatchLauncherRpc(
     try {
       const result = await probeLauncher(
         rpc,
-        true,
         rpc.connection.runProcessWithCodeTimeout,
       );
       sendReply({ id, result }, method);
@@ -116,22 +125,61 @@ async function dispatchLauncherRpc(
         tui.call(rpc, rpcParams, 70_000);
       const resume =
         typeof p.resume_resident === "string" ? p.resume_resident : null;
+      const host = sshHost();
+      const windows = host
+        ? connection.remotePlatform === "windows"
+        : process.platform === "win32";
+      // herdr-core's file API where World has core on this host, else
+      // plain commands over this connection's SSH (agent-university D5).
+      const runner =
+        sameHostCoreRunner(rpc.services.coreControl, host, windows) ??
+        tuiHarnessRunner({
+          ...(host ? { host } : {}),
+          windows,
+          run: connection.runProcessWithCodeTimeout,
+          runInput: connection.runProcessWithInputTimeout,
+        });
+      const label = String(p.label ?? "")
+        .trim()
+        .slice(0, 64);
+      // The room's project folder on this host, asked once when first
+      // needed: the new tab starts there, never in Herdr's default (home).
+      let asked: Promise<string> | null = null;
+      const folder = () =>
+        (asked ??= roomFolder(call, String(p.workspace_id ?? "")));
+      // What the profile names, resolved on this host in this room, or
+      // refused before anything starts (agent-university D7).
+      let prepared: Awaited<ReturnType<typeof resolveLaunchAttach>> | null =
+        null;
+      if (profile && !resume)
+        try {
+          prepared = await resolveLaunchAttach(profile, {
+            runner,
+            cwd: await folder(),
+            hostLabel: host ?? "this computer",
+          });
+        } catch (error) {
+          if (!(error instanceof LaunchRefused)) throw error;
+          sendReply(
+            { id, result: { status: "failed", message: error.message } },
+            method,
+          );
+          return;
+        }
       const launch = resume
         ? apartmentResumeLaunch(
             rpc.services.apartments?.apartments.get(resume),
             route.scope === "connection" ? route.connectionId : "",
           )
-        : profileLaunch(profile ?? null, {
-            kind: String(p.kind ?? ""),
-            label: String(p.label ?? "")
-              .trim()
-              .slice(0, 64),
-            text: String(p.text ?? "").slice(0, 16_000),
-          });
-      const host = sshHost();
-      const windows = host
-        ? connection.remotePlatform === "windows"
-        : process.platform === "win32";
+        : profileLaunch(
+            profile ? launchedProfile(profile, prepared) : null,
+            {
+              kind: String(p.kind ?? ""),
+              label,
+              text: String(p.text ?? "").slice(0, 16_000),
+            },
+            prepared?.attach,
+          );
       const tapRuntime =
         launch.kind === "claude"
           ? await claudeTapRuntime({
@@ -148,11 +196,68 @@ async function dispatchLauncherRpc(
             run: connection.runProcessWithCodeTimeout,
           })
         : undefined;
-      let result = await launchAgent(call, {
+      const started = withClaudeLimitsTap(launch, tapRuntime, tapArgs);
+      // Herdr types the launch into the pane's shell: a line longer than
+      // its terminal takes runs from a per-launch script instead (D7).
+      const startName = agentNameFor(label || started.kind);
+      const startArgs =
+        typeof started.args === "function"
+          ? started.args(startName)
+          : (started.args ?? []);
+      let typed: string | null = null;
+      try {
+        typed = await typedLaunchLine(
+          runner,
+          {
+            binary: started.kind,
+            args: startArgs,
+            ...(prepared?.platform ? { platform: prepared.platform } : {}),
+          },
+          (reason) =>
+            new LaunchRefused(
+              `${profile?.name ?? "This agent"} was not started on ${host ?? "this computer"}: ${reason}`,
+            ),
+        );
+      } catch (error) {
+        if (!(error instanceof LaunchRefused)) throw error;
+        sendReply(
+          { id, result: { status: "failed", message: error.message } },
+          method,
+        );
+        return;
+      }
+      const cwd = await folder();
+      let result: Awaited<ReturnType<typeof launchAgent>> & {
+        note?: string;
+      } = await launchAgent(call, {
         workspace_id: String(p.workspace_id ?? ""),
-        ...withClaudeLimitsTap(launch, tapRuntime, tapArgs),
+        ...(cwd ? { cwd } : {}),
+        ...started,
+        ...(typed ? { args: startArgs, typed } : {}),
         isCurrent: requestIsCurrent,
       });
+      // What the start left out (the host's harness files could not be read).
+      if (prepared?.note && result.status !== "failed")
+        result = { ...result, note: prepared.note };
+      // The per-launch MCP file lives as long as its terminal.
+      if (prepared?.file && result.terminal_id)
+        await claimLaunchFile(
+          runner,
+          prepared.file,
+          result.terminal_id,
+          launchFileOwner(rpc.services.worldKey, route.connectionId),
+        )
+          .then(() =>
+            rpc.services.launchClaimed?.(
+              route.connectionId,
+              result.terminal_id!,
+            ),
+          )
+          .catch((error: unknown) =>
+            logger.warn("World could not tie a launch file to its agent", {
+              detail: String(error),
+            }),
+          );
       if (
         profile &&
         result.terminal_id &&
@@ -271,4 +376,39 @@ async function dispatchLauncherRpc(
     return;
   }
   return false;
+}
+
+/**
+ * The room's folder, where an agent started in it works: its checkout (or
+ * its own folder) as Herdr reports the workspace, else its focused pane's.
+ * Herdr's tab.create without one opens the home folder.
+ */
+async function roomFolder(
+  call: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+  workspaceId: string,
+): Promise<string> {
+  const absolute = (value: unknown) =>
+    typeof value === "string" && /^(\/|[A-Za-z]:[\\/])/.test(value)
+      ? value
+      : "";
+  try {
+    const got = (await call("workspace.get", {
+      workspace_id: workspaceId,
+    })) as { workspace?: unknown } | null;
+    const folder = absolute(checkoutPath(got?.workspace ?? got));
+    if (folder) return folder;
+  } catch {
+    // An older Herdr without workspace.get: the panes say where it is.
+  }
+  try {
+    const listed = (await call("pane.list", { workspace_id: workspaceId })) as {
+      panes?: { workspace_id?: unknown; focused?: unknown; cwd?: unknown }[];
+    };
+    const panes = (listed?.panes ?? []).filter(
+      (pane) => pane.workspace_id === workspaceId,
+    );
+    return absolute((panes.find((pane) => pane.focused) ?? panes[0])?.cwd);
+  } catch {
+    return "";
+  }
 }

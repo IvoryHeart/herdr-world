@@ -1,11 +1,15 @@
 import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { afterEach, describe, expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { coreWorld } from "../herdr-core/testing/core-world";
 import type { CoreHost } from "../herdr-core/host";
 import { createCoreRoom, launchCore } from "../herdr-core/operations";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { BoardStore, emptyBoardDocument } from "../world/board-store";
 import { createMoveSettle } from "../world/move-settle";
+import { shHost } from "../agent/harness-host.fixture";
 import { handleCoreRpc } from "./core";
 import type { BridgeRpcContext } from "./context";
 
@@ -16,8 +20,11 @@ import type { BridgeRpcContext } from "./context";
 
 type World = Awaited<ReturnType<typeof coreWorld>>;
 const worlds: World[] = [];
+const homes: string[] = [];
 afterEach(async () => {
   for (const w of worlds.splice(0)) await w.dispose();
+  for (const home of homes.splice(0))
+    fs.rmSync(home, { recursive: true, force: true });
 });
 
 const host = (over: Partial<CoreHost> = {}): CoreHost => ({
@@ -142,9 +149,31 @@ describe("world.core.* answers only the core connection it names", () => {
     expect(result.invalidations).toEqual([generation]);
   });
 
-  test("a saved generic core profile delivers its role and brief through native send", async () => {
-    const w = await world({ runStatus: "idle", runForeground: "pi" });
-    const result = await call(
+  // The core host's harness files: Pi's user skills in a scratch home, read
+  // through core's own file.read and machine.exec.
+  const piHome = (skills: string[]) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "core-pi-home-"));
+    homes.push(home);
+    for (const name of skills) {
+      const dir = path.join(home, ".pi", "agent", "skills", name);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "SKILL.md"), "# skill\n");
+    }
+    return { home, hostFiles: shHost(home).hostFiles };
+  };
+  const scout = {
+    profiles: {
+      profile: () => ({
+        ...STARTER_PROFILES[0],
+        id: "scout",
+        harness: "pi",
+        role: "Review carefully",
+        skills: ["code-review"],
+      }),
+    },
+  };
+  const launchScout = (w: World, options: { host: CoreHost }) =>
+    call(
       w,
       "world.core.launch",
       {
@@ -155,28 +184,86 @@ describe("world.core.* answers only the core connection it names", () => {
         label: "Scout",
         text: "Check the tests",
       },
-      {
-        profiles: {
-          profile: () => ({
-            ...STARTER_PROFILES[0],
-            id: "scout",
-            harness: "pi",
-            role: "Review carefully",
-          }),
-        },
-      },
+      { ...scout, ...options },
     );
+
+  test("a saved generic core profile delivers its role and brief through native send, with only its skills", async () => {
+    const pi = piHome(["code-review"]);
+    const w = await world({
+      runStatus: "idle",
+      runForeground: "pi",
+      hostFiles: pi.hostFiles,
+    });
+    const result = await launchScout(w, { host: host() });
     expect(result.reply?.result).toMatchObject({
       status: "sent",
       placed: true,
     });
+    // Skills attach through Pi's own options; the prompt never names them.
     expect(w.fake.deliveredInput).toEqual([
       expect.objectContaining({
-        input:
-          "Review carefully\n\nUse these skills when they apply: code-review.\n\nCheck the tests",
+        input: "Review carefully\n\nCheck the tests",
         foreground: "pi",
       }),
     ]);
+    const run = w.fake.calls.find((c) => c.method === "terminal.run");
+    const argv = (run!.params as { argv: string[] }).argv;
+    expect(argv.slice(argv.indexOf("/opt/example/bin/pi") + 1, -2)).toEqual([
+      "--no-skills",
+      "--skill",
+      path.join(pi.home, ".pi", "agent", "skills", "code-review"),
+    ]);
+    // Read through core's file API: World ran no shell line there.
+    const execs = w.fake.calls.filter((c) => c.method === "machine.exec");
+    expect(execs.length).toBeGreaterThan(0);
+    for (const call of execs)
+      expect((call.params as { argv: string[] }).argv[0]).not.toMatch(
+        /(^|\/)(sh|bash|bun|node)$/,
+      );
+  });
+
+  test("a profile naming a skill the host lacks starts nothing and says what is missing", async () => {
+    const w = await world({
+      runStatus: "idle",
+      runForeground: "pi",
+      hostFiles: piHome([]).hostFiles,
+    });
+    const result = await launchScout(w, { host: host() });
+    expect(result.reply?.result).toMatchObject({ status: "failed" });
+    expect(
+      String(
+        (result.reply?.result as { message?: string } | undefined)?.message,
+      ),
+    ).toContain("missing skill code-review");
+    expect(w.fake.calls.some((c) => c.method === "terminal.run")).toBe(false);
+  });
+
+  test("a host whose harness files cannot be read still starts the agent, without its skills, and says so", async () => {
+    // Core refuses the reads, or is too old to offer them; the harness
+    // itself is found.
+    for (const hostFiles of [
+      () => {
+        throw { kind: "io", message: "permission denied" };
+      },
+      undefined,
+    ]) {
+      const w = await world({
+        runStatus: "idle",
+        runForeground: "pi",
+        ...(hostFiles ? { hostFiles } : {}),
+      });
+      const result = await launchScout(w, { host: host() });
+      expect(result.reply?.result).toMatchObject({
+        status: "sent",
+        note: expect.stringContaining(
+          "without its skills (code-review): World could not read this host's harness files.",
+        ),
+      });
+      const run = w.fake.calls.find((c) => c.method === "terminal.run");
+      const argv = (run!.params as { argv: string[] }).argv;
+      expect(argv).not.toContain("--skill");
+      expect(argv).not.toContain("--no-skills");
+    }
   });
 
   test("an agent on a Windows core host starts with its Windows executable", async () => {
@@ -289,8 +376,11 @@ describe("world.core.* answers only the core connection it names", () => {
         }),
       ]),
     });
+    // One readiness probe through the login shell; harnesses are World's
+    // published fact (world.snapshot), never part of the catalog.
     expect(scripts).toHaveLength(1);
     expect(scripts[0]).toContain("shell=${SHELL:-/bin/sh}");
+    expect(result.reply?.result).not.toHaveProperty("harnesses");
   });
 
   test.each([1, 20])(

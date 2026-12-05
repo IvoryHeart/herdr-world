@@ -1,5 +1,6 @@
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { PullRequestWatch } from "../world/pull-request-watch";
+import type { HarnessWatch } from "../world/harness-watch";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
@@ -148,6 +149,8 @@ export function composeWorldPublication(
     terminalProfiles?(): ProfileInputs;
     /** Each room's pull request, as World last looked it up (10.2). */
     pullRequests?: Pick<PullRequestWatch, "published">;
+    /** Each host's harnesses, as World last read them (agent-university D5). */
+    harnesses?: Pick<HarnessWatch, "published">;
     /**
      * Apartments' resident counts by harness (town-apartments-blocks D8);
      * null without World storage.
@@ -278,6 +281,10 @@ export function composeWorldPublication(
         // Each room's pull request (shared/worldPullRequests.ts).
         ...(deps.pullRequests
           ? { pull_requests: deps.pullRequests.published(connections) }
+          : {}),
+        // Each host's harnesses (shared/hostHarnesses.ts).
+        ...(deps.harnesses
+          ? { harnesses: deps.harnesses.published(connections) }
           : {}),
         // Which agents know each other, World's groups and teams, and each
         // agent's effective interest (shared/worldGroups.ts,

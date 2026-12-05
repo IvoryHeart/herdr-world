@@ -58,11 +58,14 @@ export async function checkTownCenter(
     "a tap on the town center opened no menu",
   );
   const ids = () => actions().map((action) => action.dataset.action);
-  check(actions().length === 8, `the ring has ${actions().length} actions`);
+  // Profiles moved to the University's diplomas (openspec agent-university D8).
+  check(actions().length === 7, `the ring has ${actions().length} actions`);
   check(ids().includes("focus"), "the ring offers no Focus");
   check(ids().includes("buildings"), "the ring offers no Buildings");
   check(
-    !ids().some((id) => ["library", "apartments", "needs-you"].includes(id!)),
+    !ids().some((id) =>
+      ["library", "apartments", "needs-you", "profiles"].includes(id!),
+    ),
     `the first ring still offers a building: ${ids().join(", ")}`,
   );
   check(

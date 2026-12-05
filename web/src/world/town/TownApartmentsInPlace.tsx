@@ -55,11 +55,11 @@ import {
   townApartmentsUpper,
   townApartmentsWalk,
 } from "./townApartmentsInside";
-import { townCloseupFrame } from "./townCloseup";
 import { type TownBox, townInPlaceUpper } from "./townInPlace";
 import type { TownPoint } from "./townLayout";
 import { type TownLook, townLookFor } from "./townSprites";
 import { TownWorldObjectContext } from "./townWorldObject";
+import { useTownWalker } from "./useTownWalker";
 import "./townApartmentsInside.css";
 
 /**
@@ -193,26 +193,7 @@ function TownApartmentsWalker({
   door: TownPoint;
   onDone(): void;
 }) {
-  const strip = useMemo(() => {
-    const a = townCloseupFrame(leaving.look, "down", 0, "stand", false);
-    const b = townCloseupFrame(leaving.look, "down", 1, "stand", false);
-    const canvas = document.createElement("canvas");
-    canvas.width = a.width * 2;
-    canvas.height = a.height;
-    const context = canvas.getContext("2d");
-    context?.drawImage(a, 0, 0);
-    context?.drawImage(b, a.width, 0);
-    return canvas.toDataURL();
-  }, [leaving.look]);
-  const done = useRef(onDone);
-  done.current = onDone;
-  const handed = useRef(false);
-  const hand = useCallback(() => {
-    if (handed.current) return;
-    handed.current = true;
-    done.current();
-  }, []);
-  useEffect(() => hand, [hand]);
+  const { strip, hand } = useTownWalker(leaving.look, onDone);
   const walk = townApartmentsWalk(leaving.flat, door);
   const legs =
     Math.abs(walk.turn.x - walk.from.x) + Math.abs(walk.to.y - walk.from.y);

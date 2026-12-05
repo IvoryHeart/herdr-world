@@ -817,7 +817,6 @@
       "web/src/layoutPreferences.ts#layoutUrlOverride",
       "web/src/layoutPreferences.ts#parseLayoutPreferences",
       "web/src/layoutPreferences.ts#resolveMobileLayout",
-      "web/src/lazyWithReload.ts#importWithReload",
       "web/src/mermaidRender.ts#prepareMermaidSvg",
       "web/src/mobileControlsPlacement.ts#DEFAULT_MOBILE_CONTROLS_PLACEMENT",
       "web/src/mobileControlsPlacement.ts#parseMobileControlsPlacement",

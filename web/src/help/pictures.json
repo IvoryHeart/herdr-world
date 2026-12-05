@@ -159,6 +159,15 @@
       "town.shipyard.phone.dark.webp"
     ]
   },
+  "town.university": {
+    "fingerprint": "36006c34e02d9dbe",
+    "files": [
+      "town.university.desktop.light.webp",
+      "town.university.desktop.dark.webp",
+      "town.university.phone.light.webp",
+      "town.university.phone.dark.webp"
+    ]
+  },
   "town.zoom": {
     "fingerprint": "687dc22c82c9cd4a",
     "files": [

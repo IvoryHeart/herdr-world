@@ -1,4 +1,10 @@
 import type { Scheduler } from "../service/ports";
+import {
+  HarnessWatch,
+  hostHarnessReader,
+  hostLaunchSweeper,
+  hostSkillTeacher,
+} from "./harness-watch";
 import { watchPublishedHosts } from "./host-watch";
 import { PullRequestWatch, roomPullRequestReader } from "./pull-request-watch";
 
@@ -9,12 +15,15 @@ type Lease = { generation: number; isCurrent(): boolean; runtime: unknown };
 type RoomHosts<CoreLease extends Lease> = Parameters<
   typeof roomPullRequestReader<CoreLease>
 >[0];
+type HarnessHosts = Parameters<typeof hostHarnessReader>[0];
 
 /**
  * What World watches while a browser is connected: every ready host, re-read
  * (server/src/world/host-watch.ts), and each room's pull request, looked up on
- * the room's own host (server/src/world/pull-request-watch.ts, 10.2). Both run
- * only while `watching()` holds and start or stop together.
+ * the room's own host (server/src/world/pull-request-watch.ts, 10.2), and each
+ * host's harnesses (server/src/world/harness-watch.ts). They run only while
+ * `watching()` holds and start or stop together; a new host generation's
+ * harnesses are read at once.
  */
 export function watchWorld<
   Runtime extends { operations: unknown },
@@ -24,12 +33,18 @@ export function watchWorld<
     scheduler: Scheduler;
     now(): number;
     watching(): boolean;
-    hosts: HostWatchDeps<Runtime>["hosts"] & RoomHosts<CoreLease>["tui"];
-    core: RoomHosts<CoreLease>["core"];
+    hosts: HostWatchDeps<Runtime>["hosts"] &
+      RoomHosts<CoreLease>["tui"] &
+      HarnessHosts["tui"];
+    core: RoomHosts<CoreLease>["core"] & HarnessHosts["core"];
+    /** This World instance, whose per-launch files a host sweep may delete. */
+    world?: string;
     /** Tells every browser; a re-read that advanced the revision is announced. */
     broadcast(line: string, kind: "world-invalidation"): void;
     /** A published pull request changed: advance World's revision. */
     publish(): void;
+    /** World's connections now, for a launch-file sweep with no browser. */
+    connections?: ConstructorParameters<typeof HarnessWatch>[0]["connections"];
   },
 ) {
   const hosts = watchPublishedHosts<Runtime>({
@@ -47,15 +62,38 @@ export function watchWorld<
     read: roomPullRequestReader({ tui: deps.hosts, core: deps.core }),
     publish: deps.publish,
   });
+  const harnesses = new HarnessWatch({
+    scheduler: deps.scheduler,
+    now: deps.now,
+    watching: deps.watching,
+    read: hostHarnessReader({
+      ...(deps.world ? { world: deps.world } : {}),
+      tui: deps.hosts,
+      core: deps.core,
+      watching: deps.watching,
+    }),
+    publish: deps.publish,
+    ...(deps.connections ? { connections: deps.connections } : {}),
+    sweep: hostLaunchSweeper({
+      ...(deps.world ? { world: deps.world } : {}),
+      tui: deps.hosts,
+      core: deps.core,
+    }),
+  });
   return {
     pullRequests,
+    harnesses,
+    /** Teach a skill on a connection's own host (agent-university D12). */
+    teach: hostSkillTeacher({ tui: deps.hosts, core: deps.core }),
     reconcile() {
       hosts.reconcile();
       pullRequests.reconcile();
+      harnesses.reconcile();
     },
     stop() {
       hosts.stop();
       pullRequests.stop();
+      harnesses.stop();
     },
   };
 }
