@@ -59,7 +59,11 @@ const EMPTY_LOADING: ReadonlySet<string> = new Set();
 const noop = () => {};
 const NO_OUTBOX: readonly OutboxMessage[] = [];
 
-type RowAnchor = { row: Element; offset: number };
+/**
+ * A row being read: how far its top sat below the list's top edge, and where
+ * the list was scrolled then.
+ */
+type RowAnchor = { row: Element; offset: number; scrollTop: number };
 
 /** How far a row's top sits below the list's top edge. */
 function rowOffset(list: HTMLElement, row: Element) {
@@ -91,7 +95,9 @@ function rowInView(
   }
   if (found?.classList.contains("agent-history-chat-older"))
     found = found.nextElementSibling;
-  return found ? { row: found, offset: rowOffset(list, found) } : null;
+  return found
+    ? { row: found, offset: rowOffset(list, found), scrollTop: list.scrollTop }
+    : null;
 }
 
 // Opening a block fetches small arguments so each row can show a headline;
@@ -687,8 +693,9 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
   // (older history, the window dropping its oldest entry, late images) move
   // the list by as much, so the message being read stays put.
   const anchorRef = useRef<RowAnchor | null>(null);
-  // Follow the newest line, or move the list as far as the row being read
-  // moved, then note the row now in view.
+  // Follow the newest line, or move the list as far as the rows above the one
+  // being read moved it, then note the row now in view. A scroll the reader
+  // made since the row was noted is theirs, so it stays.
   const settle = useCallback(
     (list: HTMLElement, content: HTMLElement) => {
       unsettledRef.current = false;
@@ -701,7 +708,11 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
       }
       const anchor = anchorRef.current;
       if (anchor?.row.isConnected) {
-        const moved = rowOffset(list, anchor.row) - anchor.offset;
+        const moved =
+          rowOffset(list, anchor.row) +
+          list.scrollTop -
+          anchor.offset -
+          anchor.scrollTop;
         if (moved !== 0) list.scrollTop += moved;
         topRef.current = list.scrollTop;
       }
@@ -806,12 +817,24 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
     const content = contentRef.current;
     if (!list || !content) return;
     const observer = new ResizeObserver(() => {
-      // A scroll alone is read as the reader's; rows that changed or a
-      // resize settle first, so a clamp from rows leaving is not one.
-      if (!scrolledRef.current || unsettledRef.current) settle(list, content);
-      if (!scrolledRef.current) return;
+      const scrolled = scrolledRef.current;
       scrolledRef.current = false;
-      readScrollRef.current(list);
+      if (!scrolled) {
+        settle(list, content);
+        return;
+      }
+      // The reader scrolled, and rows may have changed since. While
+      // following, read the scroll first: a move up is the reader's, and
+      // pinning first would undo it; a clamp from rows leaving stays at the
+      // bottom and pins. While away, the rows settle first, keeping the
+      // reader's own move, and the scroll is read from where they left it.
+      if (followRef.current) {
+        readScrollRef.current(list);
+        if (unsettledRef.current) settle(list, content);
+      } else {
+        if (unsettledRef.current) settle(list, content);
+        readScrollRef.current(list);
+      }
     });
     observerRef.current = observer;
     observer.observe(list);
