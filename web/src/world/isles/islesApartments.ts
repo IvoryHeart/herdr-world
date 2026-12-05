@@ -458,6 +458,7 @@ export function islesApartmentsPlace(
       size: building,
       rise,
       walls: WALLS,
+      civic: true,
       facts: JSON.stringify([inside, upper]),
       inside,
       upper,

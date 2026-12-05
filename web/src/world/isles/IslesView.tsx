@@ -49,6 +49,7 @@ import { useHostGrouping } from "../useHostGroups";
 import { useReviewedWork } from "../useReviewedWork";
 import { useTerminalColors } from "../useTerminalColors";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
+import { useApartmentCounts } from "../places/apartments/useApartmentBlocks";
 import { askingKeysForWorld } from "../worldAskTargets";
 import { useWorldAsks } from "../worldAsks";
 import type { WorldObject } from "../worldObject";
@@ -192,6 +193,11 @@ export default function IslesView({
   );
   const asks = useWorldAsks();
   const needsYou = useWorldNeedsYou();
+  // The Apartments' blocks: World's published harnesses with residents.
+  const apartmentCounts = useApartmentCounts();
+  const harnessKey = JSON.stringify(
+    (apartmentCounts?.harnesses ?? []).map((block) => block.harness ?? ""),
+  );
   const asking = useMemo(
     () => askingKeysForWorld(asks, source, needsYou),
     [asks, source, needsYou],
@@ -256,6 +262,7 @@ export default function IslesView({
       pinnedDesks: townDeskPins(office, deskPins),
       quiet,
       published: islesPublishedCounts(source.hosts, needsYou),
+      harnesses: JSON.parse(harnessKey) as string[],
       look: lookOf,
       // The pinned-only watch filter, as Town honours it: only agents the
       // presented World has stand on the islands.
@@ -280,6 +287,7 @@ export default function IslesView({
     deskPins,
     quiet,
     needsYou,
+    harnessKey,
     lookOf,
     binnedKey,
   ]);

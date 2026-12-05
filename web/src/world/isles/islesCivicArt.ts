@@ -1,123 +1,104 @@
-import { type BufferGeometry, CylinderGeometry, SphereGeometry } from "three";
-import type { IslandPlot } from "../spatial/islands";
-import { ISLES_PALETTE } from "./islesPalette";
-import { box, part } from "./islesParts";
+import {
+  CircleGeometry,
+  ConeGeometry,
+  CylinderGeometry,
+  IcosahedronGeometry,
+  type Object3D,
+  SphereGeometry,
+  TorusGeometry,
+} from "three";
+import { harnessColour } from "../../../../shared/harnessLabels";
+import {
+  ISLES_BUS_DEPOT,
+  ISLES_TOWN_HALL,
+  type IslandPlot,
+} from "../spatial/islands";
 import type { IslesDressing } from "./islesDressing";
+import {
+  gableGeo,
+  glass,
+  type IslesKit,
+  IslesKit as Kit,
+  lit,
+} from "./islesKit";
+import { ISLES_GROUND } from "./islesPlaces";
 
 /**
- * The civic places' buildings outside (world-view design D5, D8), each with
- * the prototype's silhouette so it reads without its label
- * (docs/design/world-view/prototype.html): the domed Observatory, the
- * columned Library, the University's clock tower, the brick Warehouse with
- * its sign, the Post office with its envelope, the long Apartments block and
- * the Town centre's plaza and fountain. Low-poly, at this view's scale, on
- * the plot's footprint (`civicBuilding`); windows are glow parts, glass by
- * day and lit at night.
+ * The civic places' buildings outside (world-view design D5, D8), ported
+ * from the prototype's (docs/design/world-view/prototype.html: the Town
+ * hall and Bus depot at `landmark('hall')` and `landmark('busdepot')`, the
+ * square and its fountain, and each place's exterior beside its
+ * `definePlace`) through the prototype kit (islesKit.ts), at half scale on
+ * the home town's footprints (spatial/islands.ts `ISLES_HOME_TOWN`).
+ *
+ * Each place's building is a base that stays and a shell that opens: the
+ * island draws both while the place is closed, and an open place's drawing
+ * keeps the base and fades the shell (islesInPlaceMeshes.ts), as the
+ * prototype's `shell` does. Windows are glow parts, glass by day and lit at
+ * night. Lettered signs are block letters (`letters`), not textures, so a
+ * building joins its island's meshes.
  */
 
-const CREAM = 0xefe6d2;
-const CREAM_DARK = 0xddd0b6;
-const STONE = 0xd8cfbf;
-const SLATE = 0x4f5f86;
-const TEAL = 0x6fb8a6;
-const GOLD = 0xd8a94c;
-const BRICK = 0xb8674e;
-const BRICK_DARK = 0x9c5541;
-const DOOR = 0x3f4f73;
-const RED = 0xc24b3a;
-const ROOF_RED = 0xa94f3c;
-const ENVELOPE = 0xfaf6ee;
-const WATER = 0x6fb3c8;
-const LEAF = 0x5e8a4a;
-/** The Library's teal shingles (the prototype's #1f5a5c, lifted to read in daylight). */
-const SHINGLE = 0x2f7472;
-const SHINGLE_DARK = 0x2b6466;
-const SAND = 0xe6d6b4;
-const ROOF_GREY = 0x8f8f94;
-/** Each Apartments block's band, as the prototype's harness colours. */
-const BANDS = [0xd98c5f, 0x6f8fc9, 0x7fb07a];
-const STOREYS = 4;
-const STOREY = 0.8;
-/**
- * The Apartments' long block over its two plots (spatial/islands.ts): four
- * storeys, the longest building in town as in the prototype.
- */
-export const ISLES_APARTMENTS_BLOCK = { w: 6.8, h: 3.2, d: 2.4, dz: -0.2 };
-const APARTMENTS = ISLES_APARTMENTS_BLOCK;
 /** A window's light; dimmed to glass by day (islesGlow.ts). */
 export const ISLES_WINDOW = 0xffd9a0;
 
-/** A ridge along z: its triangular ends face front and back. */
-function gable(width: number, height: number, length: number) {
-  const g = new CylinderGeometry(1, 1, length, 3, 1);
-  g.rotateX(-Math.PI / 2);
-  g.scale(width / Math.sqrt(3), height / 1.5, 1);
-  g.translate(0, height / 3, 0);
-  return g;
-}
+const WIN = glass("#ffd7a0");
+const IRON = lit("#39424b");
 
-/** A four-sided spire, square to the walls. */
-function spire(width: number, height: number) {
-  const g = new CylinderGeometry(0, width / Math.SQRT2, height, 4, 1);
-  g.rotateY(Math.PI / 4);
-  return g;
-}
-
-type Builder = {
-  /** A lit part at (x, y, z) from the plot's centre and the floor. */
-  add(
-    geometry: BufferGeometry,
-    colour: number,
-    x: number,
-    y: number,
-    z: number,
-    turn?: number,
-  ): void;
-  /** A window on a wall facing +z, its centre at (x, y, z). */
-  window(w: number, h: number, x: number, y: number, z: number): void;
-};
-
-/**
- * Block letters five cells tall, each row's runs of "X" a box: a sign that
- * reads as lettering from the view's distance and merges into the town's
- * one mesh.
- */
+/** Block letters, five rows high: enough for the places' signs. */
 const GLYPHS: Record<string, readonly string[]> = {
-  W: ["X...X", "X...X", "X.X.X", "X.X.X", ".X.X."],
   A: [".X.", "X.X", "XXX", "X.X", "X.X"],
-  R: ["XX.", "X.X", "XX.", "X.X", "X.X"],
+  B: ["XX.", "X.X", "XX.", "X.X", "XX."],
+  C: [".XX", "X..", "X..", "X..", ".XX"],
   E: ["XXX", "X..", "XX.", "X..", "XXX"],
+  F: ["XXX", "X..", "XX.", "X..", "X.."],
   H: ["X.X", "X.X", "XXX", "X.X", "X.X"],
+  I: ["XXX", ".X.", ".X.", ".X.", "XXX"],
+  L: ["X..", "X..", "X..", "X..", "XXX"],
+  M: ["X...X", "XX.XX", "X.X.X", "X...X", "X...X"],
+  N: ["X..X", "XX.X", "X.XX", "X..X", "X..X"],
   O: ["XXX", "X.X", "X.X", "X.X", "XXX"],
+  P: ["XX.", "X.X", "XX.", "X..", "X.."],
+  R: ["XX.", "X.X", "XX.", "X.X", "X.X"],
+  S: [".XX", "X..", ".X.", "..X", "XX."],
+  T: ["XXX", ".X.", ".X.", ".X.", ".X."],
   U: ["X.X", "X.X", "X.X", "X.X", "XXX"],
-  S: ["XXX", "X..", "XXX", "..X", "XXX"],
+  V: ["X.X", "X.X", "X.X", "X.X", ".X."],
+  W: ["X...X", "X...X", "X.X.X", "X.X.X", ".X.X."],
+  Y: ["X.X", "X.X", ".X.", ".X.", ".X."],
+  " ": ["..", "..", "..", "..", ".."],
 };
 
-/** `text` in block letters of `cell` metres, centred at (0, y) on z. */
-function letter(
-  b: Builder,
+/** `text` in block letters of `cell` units, centred on (x, y), facing +z at z. */
+function letters(
+  k: IslesKit,
   text: string,
   cell: number,
+  x: number,
   y: number,
   z: number,
-  colour: number,
+  paint: ReturnType<typeof lit>,
+  parent?: Object3D,
 ) {
-  const glyphs = [...text].map((char) => GLYPHS[char]!);
+  const glyphs = [...text].map((char) => GLYPHS[char] ?? GLYPHS[" "]!);
   const cells =
     glyphs.reduce((sum, glyph) => sum + glyph[0]!.length, 0) +
     glyphs.length -
     1;
-  let left = (-cells * cell) / 2;
+  let left = x - (cells * cell) / 2;
   for (const glyph of glyphs) {
     glyph.forEach((row, n) => {
       for (const run of row.matchAll(/X+/g)) {
         const width = run[0].length * cell;
-        b.add(
-          box(width, cell, 0.02),
-          colour,
+        k.box(
+          width,
+          cell,
+          cell * 0.4,
+          paint,
           left + run.index * cell + width / 2,
           y + (2 - n) * cell,
           z,
+          parent,
         );
       }
     });
@@ -125,219 +106,656 @@ function letter(
   }
 }
 
-const BUILDINGS: Record<string, (b: Builder) => void> = {
-  observatory(b) {
-    b.add(box(2.6, 1.1, 2.2), CREAM, 0, 0.55, -0.1);
-    b.add(box(2.75, 0.1, 2.35), CREAM_DARK, 0, 1.15, -0.1);
-    b.add(new CylinderGeometry(0.8, 0.8, 0.5, 12), CREAM, 0, 1.45, -0.25);
-    b.add(
-      new SphereGeometry(0.82, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2),
-      TEAL,
-      0,
-      1.7,
-      -0.25,
-    );
-    b.add(new CylinderGeometry(0.86, 0.86, 0.06, 12), GOLD, 0, 1.72, -0.25);
-    b.add(new CylinderGeometry(0.03, 0.03, 0.32, 6), GOLD, 0, 2.66, -0.25);
-    b.add(box(0.42, 0.75, 0.06), DOOR, 0, 0.38, 1.0);
-    b.add(box(0.8, 0.08, 0.3), STONE, 0, 0.04, 1.2);
-    for (const x of [-1.0, -0.55, 0.55, 1.0]) b.window(0.3, 0.45, x, 0.65, 1.0);
-  },
-  library(b) {
-    // The prototype's Library: a stone hall under teal shingles, its
-    // portico standing out in front under its own pediment.
-    b.add(box(2.7, 0.2, 2.5), STONE, 0, 0.1, -0.05);
+/** A building part: the base stays when its place opens, the shell opens. */
+export type IslesCivicPart = "base" | "shell";
+type Art = (
+  k: IslesKit,
+  part: IslesCivicPart,
+  harnesses: readonly string[],
+) => void;
+
+/** The prototype's Library (`lbBase`, `lbShell`): a columned portico under a pediment. */
+function library(k: IslesKit, part: IslesCivicPart) {
+  const FL = 0.33;
+  const WALL = 3.92;
+  const stone = lit("#e9e1d0");
+  const trim = lit("#f4ecd9");
+  const teal = lit("#2b6466");
+  const shingle = lit("#2f7472");
+  if (part === "base") {
+    k.box(10, 0.33, 6.5, lit("#d3c7af"), 0, 0.165, 0);
+    k.box(9.4, 0.06, 4.8, lit("#b98a5e"), 0, 0.33, -0.5);
     for (let i = 0; i < 3; i++)
-      b.add(
-        box(1.9 - i * 0.12, 0.07, 0.28),
-        STONE,
+      k.box(
+        4.8 - i * 0.3,
+        0.11,
+        0.4,
+        trim,
         0,
-        0.035 + i * 0.07,
-        1.32 - i * 0.14,
+        0.055 + i * 0.11,
+        3.35 - i * 0.33,
       );
-    b.add(box(2.5, 1.15, 1.45), CREAM, 0, 0.77, -0.55);
-    b.add(box(2.6, 0.1, 1.55), CREAM_DARK, 0, 1.39, -0.55);
-    b.add(gable(1.65, 0.55, 2.7), SHINGLE, 0, 1.44, -0.55, Math.PI / 2);
-    b.add(box(2.75, 0.07, 0.08), SHINGLE_DARK, 0, 2.0, -0.55);
-    for (const x of [-0.72, -0.24, 0.24, 0.72]) {
-      b.add(new CylinderGeometry(0.075, 0.09, 1.1, 8), CREAM, x, 0.75, 0.82);
-      b.add(box(0.2, 0.06, 0.2), CREAM_DARK, x, 0.23, 0.82);
+    for (const s of [-1, 1]) {
+      k.cyl(0.05, 0.05, 1.3, 6, IRON, s * 2.75, 0.98, 3.0);
+      k.sphere(0.14, glass("#ffe2a0"), s * 2.75, 1.7, 3.0);
+      k.box(1.9, 0.42, 0.5, lit("#4f7a4a"), s * 3.9, 0.54, 2.75);
     }
-    b.add(box(1.85, 0.16, 0.85), CREAM_DARK, 0, 1.38, 0.55);
-    b.add(gable(1.85, 0.38, 0.85), CREAM, 0, 1.46, 0.55);
-    const seal = new CylinderGeometry(0.12, 0.12, 0.03, 12);
-    seal.rotateX(Math.PI / 2);
-    b.add(seal, SHINGLE_DARK, 0, 1.6, 0.99);
-    b.add(box(0.42, 0.78, 0.05), DOOR, 0, 0.6, 0.18);
-    for (const x of [-1.05, 1.05]) b.window(0.26, 0.55, x, 0.85, 0.18);
-  },
-  university(b) {
-    b.add(box(2.6, 1.05, 1.7), BRICK, 0, 0.525, -0.45);
-    b.add(gable(1.8, 0.6, 2.7), SLATE, 0, 1.05, -0.45, Math.PI / 2);
-    b.add(box(0.8, 2.2, 0.8), STONE, 0, 1.1, 0.5);
-    b.add(box(0.9, 0.1, 0.9), CREAM_DARK, 0, 2.25, 0.5);
-    b.add(spire(0.85, 0.8), SLATE, 0, 2.7, 0.5);
-    const face = new CylinderGeometry(0.24, 0.24, 0.04, 12);
-    face.rotateX(Math.PI / 2);
-    b.add(face, ENVELOPE, 0, 1.85, 0.91);
-    b.add(box(0.03, 0.17, 0.02), DOOR, 0, 1.91, 0.94);
-    b.add(box(0.13, 0.03, 0.02), DOOR, 0.05, 1.85, 0.94);
-    b.add(box(0.4, 0.7, 0.05), DOOR, 0, 0.35, 0.91);
-    for (const x of [-0.95, 0.95]) b.window(0.3, 0.45, x, 0.6, 0.41);
-    b.window(0.22, 0.35, 0, 1.35, 0.91);
-  },
-  warehouse(b) {
-    // Its building stands at the back; the front of the plot is its yard.
-    const z = -0.65;
-    b.add(box(2.8, 1.3, 1.5), BRICK, 0, 0.65, z);
-    b.add(gable(1.6, 0.5, 2.9), 0x6b6f73, 0, 1.3, z, Math.PI / 2);
-    // The prototype's plate: WAREHOUSE in cream on navy.
-    b.add(box(1.9, 0.36, 0.06), 0x243040, 0, 1.05, z + 0.78);
-    letter(b, "WAREHOUSE", 0.042, 1.05, z + 0.815, ENVELOPE);
-    b.add(box(1.96, 0.05, 0.08), GOLD, 0, 0.82, z + 0.78);
-    b.add(box(1.1, 0.72, 0.05), 0x8a8f94, 0, 0.36, z + 0.77);
-    for (const x of [-1.1, 1.1]) b.window(0.3, 0.3, x, 0.55, z + 0.77);
-  },
-  "post-office"(b) {
-    b.add(box(2.3, 0.12, 1.9), RED, 0, 0.06, -0.1);
-    b.add(box(2.2, 1.1, 1.8), CREAM, 0, 0.67, -0.1);
-    b.add(gable(1.95, 0.65, 2.4), ROOF_RED, 0, 1.22, -0.1, Math.PI / 2);
-    b.add(box(0.62, 0.42, 0.05), ENVELOPE, 0.3, 1.0, 0.83);
-    const flap = box(0.3, 0.3, 0.04);
-    flap.rotateZ(Math.PI / 4);
-    b.add(flap, RED, 0.3, 1.2, 0.85);
-    b.add(box(0.45, 0.75, 0.05), 0x4f7a5a, -0.45, 0.5, 0.83);
-    b.add(new CylinderGeometry(0.12, 0.12, 0.45, 8), RED, 0.95, 0.22, 1.1);
-    b.add(
-      new SphereGeometry(0.12, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2),
-      RED,
-      0.95,
-      0.45,
-      1.1,
-    );
-    b.window(0.4, 0.38, 0.75, 0.6, 0.83);
-  },
-  apartments(b) {
-    // The prototype's long Apartments: three sandstone blocks of four
-    // storeys across two plots, a band of colour under each grey roof, a
-    // navy door in the middle and a hedge along the front.
-    const front = APARTMENTS.dz + APARTMENTS.d / 2;
-    const top = APARTMENTS.h;
-    b.add(
-      box(APARTMENTS.w + 0.2, 0.12, APARTMENTS.d + 0.2),
-      STONE,
+    return;
+  }
+  k.box(9.4, 3.6, 4.8, stone, 0, FL + 1.8, -0.5);
+  k.box(9.8, 0.26, 5.2, trim, 0, WALL + 0.13, -0.5);
+  k.box(9.6, 0.2, 5, trim, 0, FL + 0.1, -0.5);
+  const rh = 1.5;
+  const half = 2.75;
+  const ang = Math.atan2(rh, half);
+  const len = Math.hypot(rh, half) + 0.1;
+  k.mesh(gableGeo(9.6, 5.4, rh), stone, 0, WALL + 0.26, -0.5);
+  for (const s of [-1, 1])
+    k.box(
+      10.1,
+      0.14,
+      len,
+      shingle,
       0,
-      0.06,
-      APARTMENTS.dz,
+      WALL + 0.26 + rh / 2 + 0.07,
+      -0.5 + (s * half) / 2,
+    ).rotation.x = s * ang;
+  k.box(10.2, 0.16, 0.2, teal, 0, WALL + 0.28 + rh + 0.05, -0.5);
+  for (let i = 0; i < 4; i++) {
+    const x = -1.8 + i * 1.2;
+    k.cyl(0.16, 0.19, 3.3, 14, trim, x, FL + 1.65, 2.45);
+    k.box(0.48, 0.14, 0.48, trim, x, FL + 0.07, 2.45);
+    k.box(0.46, 0.14, 0.46, trim, x, FL + 3.3, 2.45);
+  }
+  k.box(4.9, 0.5, 1.3, trim, 0, WALL + 0.05, 2.3);
+  k.box(3.4, 0.34, 0.02, lit("#f7f2e6"), 0, WALL + 0.05, 2.96);
+  letters(k, "LIBRARY", 0.05, 0, WALL + 0.05, 2.98, teal);
+  k.mesh(gableGeo(1.3, 5.1, 1.1), trim, 0, WALL + 0.3, 2.3).rotation.y =
+    Math.PI / 2;
+  const em = k.grp(0, WALL + 0.72, 2.97);
+  k.mesh(new CircleGeometry(0.34, 16), lit("#f7f2e6"), 0, 0, 0, em);
+  k.mesh(new TorusGeometry(0.34, 0.05, 6, 16), teal, 0, 0, 0.01, em);
+  k.box(0.3, 0.2, 0.03, lit("#b8473b"), -0.08, 0, 0.02, em);
+  k.box(0.3, 0.2, 0.03, teal, 0.08, 0, 0.025, em);
+  k.box(1.2, 2.1, 0.08, lit("#24494b"), 0, FL + 1.05, 1.92);
+  k.box(1.2, 0.36, 0.06, WIN, 0, FL + 2.35, 1.93);
+  for (const x of [-3.55, 3.55]) {
+    k.box(1.0, 1.9, 0.06, WIN, x, FL + 1.65, 1.93);
+    k.mesh(new CircleGeometry(0.5, 10, 0, Math.PI), WIN, x, FL + 2.6, 1.935);
+    k.box(1.25, 0.12, 0.16, trim, x, FL + 0.66, 1.97);
+    k.box(0.06, 2.3, 0.07, trim, x, FL + 1.8, 1.97);
+  }
+  for (const sx of [-1, 1])
+    for (const z of [-2.0, -0.2])
+      k.box(0.06, 1.7, 0.9, WIN, sx * 4.71, FL + 1.7, z);
+}
+
+/** The prototype's Observatory: a green dome with its slit on a stone drum over a hall. */
+function observatory(k: IslesKit, part: IslesCivicPart) {
+  const FL = 0.27;
+  const CEIL = 3.35;
+  const TB = CEIL + 0.12;
+  const TT = 6.75;
+  const cream = lit("#efe6d2");
+  const creamD = lit("#ddd0b6");
+  const slate = lit("#4f5f86");
+  const teal = lit("#6fb8a6");
+  const gold = lit("#d8a94c");
+  if (part === "base") {
+    k.box(10, 0.27, 6.4, lit("#d8cfbf"), 0, 0.135, 0);
+    for (let i = 0; i < 3; i++)
+      k.box(
+        2.2 - i * 0.3,
+        0.12,
+        0.5,
+        lit("#d3c9b5"),
+        0,
+        0.2 + i * 0.1,
+        3.2 - i * 0.2,
+      );
+    return;
+  }
+  k.box(9.4, CEIL - 0.1, 4.8, cream, 0, FL + (CEIL - 0.1) / 2 - 0.1, -0.2);
+  for (const x of [-4.6, 4.6])
+    k.box(0.32, CEIL, 5, creamD, x, FL + CEIL / 2 - 0.15, -0.2);
+  k.box(9.8, 0.2, 5.2, creamD, 0, CEIL + 0.08, -0.2);
+  for (const s of [-1, 1])
+    k.mesh(gableGeo(3.3, 5.2, 0.9), slate, s * 3.25, CEIL + 0.18, -0.2);
+  k.box(3.4, TT - TB, 3.2, cream, 0, TB + (TT - TB) / 2, -0.4);
+  k.box(3.7, 0.2, 3.5, creamD, 0, TT, -0.4);
+  const dome = k.grp(0, TT + 0.08, -0.4);
+  k.mesh(
+    new SphereGeometry(1.62, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    teal,
+    0,
+    0,
+    0,
+    dome,
+  );
+  k.mesh(
+    new SphereGeometry(1.64, 4, 8, Math.PI / 2 - 0.16, 0.32, 0, Math.PI / 2),
+    lit("#0d1636"),
+    0,
+    0,
+    0,
+    dome,
+  );
+  k.mesh(
+    new TorusGeometry(1.66, 0.07, 6, 16),
+    gold,
+    0,
+    0.02,
+    0,
+    dome,
+  ).rotation.x = Math.PI / 2;
+  k.cyl(0.05, 0.05, 0.4, 6, gold, 0, 1.62 + 0.15, 0, dome);
+  k.box(1, 1.9, 0.1, lit("#3f4f73"), 0, FL + 0.95, 2.22);
+  k.box(1.4, 0.14, 0.5, creamD, 0, FL + 1.98, 2.3);
+  for (const x of [-3.3, -2, 2, 3.3])
+    k.box(0.7, 1.3, 0.08, WIN, x, FL + 1.6, 2.23);
+  for (const y of [4.2, 5.4]) k.box(0.45, 0.7, 0.08, WIN, 0, y, 1.23);
+}
+
+/** The prototype's University: a clock tower over a long hall with arched windows. */
+function university(k: IslesKit, part: IslesCivicPart) {
+  const CEIL = 3.6;
+  const stone = lit("#efe3c8");
+  const stoneD = lit("#dccdab");
+  const slate = lit("#4a5878");
+  const gold = lit("#d4a142");
+  const crimson = lit("#7a2633");
+  const win = glass("#ffd9a0");
+  if (part === "base") {
+    k.box(16.3, 0.27, 6.3, lit("#d8cfbf"), 0, 0.135, 0);
+    for (let i = 0; i < 3; i++)
+      k.box(
+        5.2 - i * 0.3,
+        0.12,
+        0.45,
+        lit("#d3c9b5"),
+        0,
+        0.06 + i * 0.12,
+        3.75 - i * 0.3,
+      );
+    return;
+  }
+  k.box(15, CEIL - 0.1, 4.6, stone, 0, (CEIL + 0.17) / 2, -0.3);
+  for (const x of [-7.4, -2.5, 2.5, 7.4])
+    k.box(0.45, CEIL + 0.1, 4.8, stoneD, x, (CEIL + 0.37) / 2, -0.3);
+  k.box(15.6, 0.25, 5, stoneD, 0, CEIL + 0.1, -0.3);
+  k.mesh(gableGeo(15.4, 5, 1.5), slate, 0, CEIL + 0.2, -0.3);
+  for (const x of [-5.6, -4, 4, 5.6]) {
+    k.box(0.8, 1.5, 0.08, win, x, 1.8, 1.96);
+    k.mesh(new CircleGeometry(0.4, 8, 0, Math.PI), win, x, 2.55, 1.965);
+  }
+  k.box(5, 0.3, 1.6, stoneD, 0, 0.42, 2.5);
+  for (let i = 0; i < 4; i++)
+    k.cyl(0.17, 0.19, 2.9, 12, lit("#f6f1e8"), -1.65 + i * 1.1, 2.0, 2.9);
+  k.box(5.2, 0.3, 1.4, stoneD, 0, 3.5, 2.7);
+  k.mesh(gableGeo(5.4, 1.5, 0.8), lit("#f3ede2"), 0, 3.65, 2.7);
+  k.box(1.4, 2.1, 0.1, lit("#4a3426"), 0, 1.3, 1.97);
+  for (const x of [-3.2, 3.2]) {
+    k.box(0.6, 1.6, 0.04, crimson, x, 2.2, 1.98);
+    k.box(0.3, 0.3, 0.03, gold, x, 2.4, 2.0);
+  }
+  // The clock tower.
+  const t = k.grp(0, CEIL + 0.2, -0.6);
+  k.box(2.6, 3.8, 2.2, stone, 0, 1.9, 0, t);
+  k.box(2.9, 0.22, 2.5, stoneD, 0, 3.85, 0, t);
+  k.mesh(new CircleGeometry(0.72, 16), glass("#ffe7b0"), 0, 2.55, 1.11, t);
+  k.mesh(new TorusGeometry(0.74, 0.06, 6, 16), gold, 0, 2.55, 1.12, t);
+  k.box(0.06, 0.4, 0.02, lit("#2e3439"), 0, 2.72, 1.15, t);
+  k.box(0.04, 0.58, 0.02, lit("#2e3439"), 0.12, 2.6, 1.16, t).rotation.z = -1.2;
+  for (const x of [-0.55, 0.55]) k.box(0.36, 1.0, 0.06, win, x, 0.9, 1.11, t);
+  k.box(0.5, 1.2, 0.06, win, 0, 1.0, 1.11, t);
+  k.box(2.0, 1.2, 1.7, stone, 0, 4.55, 0, t);
+  for (const x of [-0.6, 0.6])
+    k.box(0.38, 0.8, 0.06, lit("#2a2f3a"), x, 4.55, 0.86, t);
+  k.mesh(new ConeGeometry(1.35, 1.8, 4), slate, 0, 6.05, 0, t).rotation.y =
+    Math.PI / 4;
+  k.cyl(0.03, 0.03, 1.1, 5, IRON, 0, 7.4, 0, t);
+  k.box(0.5, 0.3, 0.02, crimson, 0.26, 7.75, 0, t);
+}
+
+/** The prototype's Post office: a brick front lettered POST OFFICE, its envelope sign and post box. */
+function postOffice(k: IslesKit, part: IslesCivicPart) {
+  const FL = 0.27;
+  const WH = 3.4;
+  const BZ = -3.0;
+  const FZ = 0.9;
+  const cream = lit("#f3ead6");
+  const red = lit("#c8322a");
+  const envelope = lit("#fbf8f1");
+  if (part === "base") {
+    k.box(9.4, 0.24, 6.6, lit("#d9c9a8"), 0, 0.12, 0);
+    // The red post box by the door, and letters waiting on the step.
+    k.cyl(0.24, 0.24, 1.0, 12, red, 3.5, 0.5, FZ + 1.4);
+    k.mesh(
+      new SphereGeometry(0.24, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2),
+      red,
+      3.5,
+      1.0,
+      FZ + 1.4,
     );
-    [-1, 0, 1].forEach((k, n) => {
-      const x = k * 2.27;
-      b.add(
-        box(2.2, top, APARTMENTS.d),
-        SAND,
+    k.box(0.22, 0.04, 0.05, lit("#2a1a18"), 3.5, 0.78, FZ + 1.63);
+    // A bicycle against the front.
+    const bike = k.grp(-4.2, 0, FZ + 0.8);
+    for (const x of [-0.45, 0.45])
+      k.mesh(
+        new TorusGeometry(0.3, 0.035, 4, 12),
+        lit("#2b2f36"),
         x,
-        top / 2 + 0.06,
-        APARTMENTS.dz,
+        0.32,
+        0,
+        bike,
       );
-      for (let f = 1; f < STOREYS; f++)
-        b.add(
-          box(2.24, 0.06, APARTMENTS.d + 0.04),
-          CREAM_DARK,
-          x,
-          0.06 + f * STOREY,
-          APARTMENTS.dz,
+    k.box(0.9, 0.05, 0.05, lit("#2f6b8a"), 0, 0.5, 0, bike).rotation.z = 0.2;
+    k.box(0.05, 0.4, 0.05, lit("#2f6b8a"), 0.25, 0.6, 0, bike);
+    k.box(0.3, 0.06, 0.12, lit("#3a2a22"), -0.2, 0.72, 0, bike);
+    return;
+  }
+  k.box(8.2, WH - 0.1, 3.9, lit("#b5583f"), 0, (WH + 0.3) / 2, BZ + 1.95);
+  for (const x of [-4.1, 4.1])
+    k.box(0.3, WH + 0.1, 4.1, lit("#9a3f2e"), x, (WH + 0.4) / 2, BZ + 1.95);
+  k.box(8.6, 0.3, 4.3, cream, 0, WH + 0.25, BZ + 1.95);
+  k.mesh(gableGeo(8.6, 4.4, 1.6), lit("#4d5a6e"), 0, WH + 0.38, BZ + 1.95);
+  k.box(7.6, 0.42, 0.1, lit("#f4efe6"), 0, WH - 0.15, FZ + 0.02);
+  letters(k, "POST OFFICE", 0.065, 0, WH - 0.15, FZ + 0.08, lit("#1f3d8a"));
+  k.box(1.2, 2.0, 0.1, lit("#2f6b45"), 0, FL + 1.0, FZ + 0.01);
+  for (const x of [-2.75, 2.75]) {
+    k.box(1.6, 1.6, 0.08, WIN, x, 1.75, FZ + 0.01);
+    k.box(1.8, 0.1, 0.16, cream, x, 2.6, FZ + 0.05);
+  }
+  // The envelope sign in the gable.
+  const sign = k.grp(0, WH + 0.95, BZ + 1.95 + 2.21);
+  k.box(1.1, 0.7, 0.06, envelope, 0, 0, 0, sign);
+  k.box(0.62, 0.06, 0.02, lit("#c8b48a"), -0.25, 0.1, 0.04, sign).rotation.z =
+    -0.5;
+  k.box(0.62, 0.06, 0.02, lit("#c8b48a"), 0.25, 0.1, 0.04, sign).rotation.z =
+    0.5;
+  k.mesh(new CircleGeometry(0.08, 8), red, 0, -0.02, 0.05, sign);
+}
+
+/** The prototype's Apartments (`apBody`, `apShell`): a lobby and a block per harness. */
+function apartments(
+  k: IslesKit,
+  part: IslesCivicPart,
+  harnesses: readonly string[],
+) {
+  const GH = 1.8;
+  const FH = 1.8;
+  const BW = 4.3;
+  const FW = 1.43;
+  const ZB = 1.0;
+  const ZF = 2.2;
+  const LW = 3.4;
+  const LX = -9.05;
+  const bx = (b: number) => -5.0 + b * 4.5;
+  const floorY = (f: number) => GH + f * FH + 0.06;
+  const sand = lit("#e2cfa8");
+  const trim = lit("#f3ead6");
+  const roof = lit("#8f8f94");
+  const roofD = lit("#6c6e74");
+  const navy = lit("#243a63");
+  const blocks = harnesses.length ? harnesses : [""];
+  const top = GH + 2 * FH;
+  if (part === "base") {
+    k.box(21.8, 0.2, 4.9, lit("#cdbd9c"), -0.05, 0.1, 0);
+    k.box(LW, 3.4, ZB + 2.2, sand, LX, 0.2 + 1.7, (ZB - 2.2) / 2);
+    for (const s of [-1, 1])
+      k.box(0.16, 3.4, 4.4, sand, LX + s * (LW / 2 - 0.08), 1.9, 0);
+    k.box(LW + 0.2, 0.16, 4.6, trim, LX, 3.66, 0);
+    k.mesh(gableGeo(4.6, LW + 0.5, 1.25), roof, LX, 3.74, 0).rotation.y =
+      Math.PI / 2;
+    k.mesh(gableGeo(0.1, LW - 0.1, 1.05), trim, LX, 3.76, 2.31).rotation.y =
+      Math.PI / 2;
+    k.box(2.6, 0.46, 0.06, lit("#2f6b45"), LX, 4.18, 2.36);
+    letters(k, "APARTMENTS", 0.045, LX, 4.18, 2.4, lit("#f6eed6"));
+    blocks.forEach((harness, b) => {
+      const x = bx(b);
+      const colour = lit(harness ? harnessColour(harness) : "#9aa0a6");
+      k.box(
+        BW,
+        top - 0.2,
+        ZB + 2.2,
+        sand,
+        x,
+        0.2 + (top - 0.2) / 2,
+        (ZB - 2.2) / 2,
+      );
+      for (const s of [-1, 1])
+        k.box(
+          0.16,
+          top - 0.2,
+          4.4,
+          sand,
+          x + s * (BW / 2 - 0.08),
+          0.2 + (top - 0.2) / 2,
+          0,
         );
-      b.add(
-        box(2.32, 0.14, APARTMENTS.d + 0.12),
-        ROOF_GREY,
-        x,
-        top + 0.13,
-        APARTMENTS.dz,
-      );
-      b.add(box(2.2, 0.12, 0.05), BANDS[n]!, x, top - 0.06, front + 0.02);
-      b.add(
-        box(0.3, 0.38, 0.3),
-        BRICK_DARK,
-        x + 0.6,
-        top + 0.39,
-        APARTMENTS.dz - 0.5,
-      );
-      for (let f = 0; f < STOREYS; f++)
-        for (const dx of [-0.66, 0, 0.66])
-          if (k !== 0 || f > 0 || dx !== 0)
-            b.window(0.36, 0.42, x + dx, 0.06 + f * STOREY + 0.42, front);
+      for (let f = 0; f < 2; f++) k.box(BW, 0.12, 4.4, trim, x, GH + f * FH, 0);
+      const r = k.grp(x, top, 0);
+      k.box(BW + 0.2, 0.22, 4.6, roof, 0, 0.11, 0, r);
+      k.box(BW + 0.3, 0.12, 0.16, roofD, 0, 0.28, 2.25, r);
+      k.box(0.5, 0.7, 0.5, lit("#8a5a44"), BW / 2 - 0.7, 0.55, -1.2, r);
+      k.box(0.58, 0.08, 0.58, roofD, BW / 2 - 0.7, 0.92, -1.2, r);
+      k.cyl(0.02, 0.02, 0.9, 5, IRON, -BW / 2 + 0.4, 0.65, 1.6, r);
+      k.box(0.36, 0.22, 0.02, colour, -BW / 2 + 0.58, 0.98, 1.6, r);
     });
-    b.add(box(0.5, 0.62, 0.05), DOOR, 0, 0.37, front + 0.01);
-    b.add(box(0.66, 0.08, 0.12), CREAM_DARK, 0, 0.72, front + 0.05);
-    for (let i = 0; i < 7; i++) {
-      const leaf = new SphereGeometry(0.2 + (i % 3) * 0.03, 6, 4);
-      b.add(leaf, LEAF, -3 + i, 0.17, front + 0.35);
-    }
-  },
-  "town-centre"(b) {
-    b.add(new CylinderGeometry(1.5, 1.5, 0.04, 16), CREAM_DARK, 0, 0.02, 0);
-    b.add(new CylinderGeometry(1.42, 1.42, 0.06, 16), STONE, 0, 0.05, 0);
-    b.add(new CylinderGeometry(0.62, 0.66, 0.24, 12), STONE, 0, 0.2, 0);
-    b.add(new CylinderGeometry(0.54, 0.54, 0.05, 12), WATER, 0, 0.3, 0);
-    b.add(new CylinderGeometry(0.1, 0.12, 0.5, 8), STONE, 0, 0.55, 0);
-    b.add(new CylinderGeometry(0.3, 0.12, 0.1, 10), STONE, 0, 0.83, 0);
-    b.add(new CylinderGeometry(0.25, 0.25, 0.03, 10), WATER, 0, 0.88, 0);
-    for (let k = 0; k < 4; k++) {
-      const angle = Math.PI / 4 + (k * Math.PI) / 2;
-      const x = Math.cos(angle) * 1.1;
-      const z = Math.sin(angle) * 1.1;
-      b.add(
-        box(0.6, 0.06, 0.22),
-        ISLES_PALETTE.bench,
-        x,
-        0.24,
-        z,
-        Math.PI / 2 - angle,
+    for (let i = 0; i < 9; i++)
+      k.mesh(
+        new IcosahedronGeometry(0.32 + (i % 3) * 0.06, 0),
+        lit("#5f8f55"),
+        -10.4 + i * 2.5 + (i % 2) * 0.4,
+        0.32,
+        2.75,
       );
+    return;
+  }
+  k.box(LW, 3.4, 0.1, sand, LX, 1.9, ZF + 0.05);
+  k.box(1.0, 1.7, 0.06, navy, LX, 1.05, ZF + 0.11);
+  k.box(1.2, 0.14, 0.08, trim, LX, 1.96, ZF + 0.12);
+  for (const sx of [-1, 1]) {
+    k.box(0.5, 0.8, 0.05, WIN, LX + sx * 1.05, 2.4, ZF + 0.11);
+    k.box(0.6, 0.08, 0.1, trim, LX + sx * 1.05, 1.98, ZF + 0.13);
+  }
+  blocks.forEach((harness, b) => {
+    const x = bx(b);
+    const colour = harness ? harnessColour(harness) : "#9aa0a6";
+    k.box(BW, top - 0.2, 0.1, sand, x, 0.2 + (top - 0.2) / 2, ZF + 0.05);
+    k.box(1.0, 1.25, 0.06, navy, x, 0.82, ZF + 0.11);
+    k.box(1.2, 0.16, 0.08, lit(colour), x, 1.52, ZF + 0.12);
+    for (let f = 0; f < 2; f++)
+      for (let n = 0; n < 3; n++) {
+        k.box(
+          0.56,
+          0.74,
+          0.05,
+          WIN,
+          x + (n - 1) * FW,
+          floorY(f) + 0.95,
+          ZF + 0.11,
+        );
+        k.box(
+          0.66,
+          0.07,
+          0.1,
+          trim,
+          x + (n - 1) * FW,
+          floorY(f) + 0.55,
+          ZF + 0.13,
+        );
+      }
+    for (let f = 0; f < 2; f++)
+      k.box(BW, 0.1, 0.14, trim, x, GH + f * FH, ZF + 0.1);
+    k.box(BW, 0.18, 0.16, lit(colour), x, top - 0.12, ZF + 0.12);
+    for (const sx of [-1, 1])
+      k.box(
+        0.14,
+        top - 0.2,
+        0.14,
+        lit(colour),
+        x + sx * (BW / 2 - 0.07),
+        0.2 + (top - 0.2) / 2,
+        ZF + 0.12,
+      );
+  });
+}
+
+/** The prototype's Warehouse (`whExt`): a brick hall with roller doors and its lettered board. */
+function warehouse(k: IslesKit, part: IslesCivicPart) {
+  const H = 3.6;
+  const TOP = 0.26 + H;
+  const brick = lit("#b0573f");
+  const trim = lit("#efe7da");
+  const roofM = lit("#8f979e");
+  const run = 3.35;
+  const rise = 1.45;
+  const a = Math.atan2(rise, run);
+  const L = Math.hypot(run, rise) + 0.05;
+  const win = glass("#ffe2a8");
+  if (part === "base") {
+    k.box(12.4, 0.26, 7, lit("#cfc5b4"), 0, 0.13, 0.2);
+    k.box(11.6, H, 0.24, brick, 0, 0.26 + H / 2, -2.9);
+    for (const s of [-1, 1])
+      k.box(0.24, H, 5.8, brick, s * 5.68, 0.26 + H / 2, -0.1);
+    k.box(11.2, 0.02, 5.5, lit("#9ea3a6"), 0, 0.27, -0.1);
+    for (let i = 0; i < 6; i++) {
+      const x = -4.83 + i * 1.933;
+      k.box(1.05, 0.62, 0.06, win, x, 3.12, -2.76);
+      k.box(1.15, 0.07, 0.12, trim, x, 2.78, -2.74);
     }
-  },
+    k.cyl(0.24, 0.24, 0.9, 10, lit("#c0392b"), 6.25, 0.6, -1.6);
+    k.mesh(
+      new SphereGeometry(0.24, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2),
+      lit("#c0392b"),
+      6.25,
+      1.05,
+      -1.6,
+    );
+    // The roof's back slope, gables, ridge and the WAREHOUSE board on it.
+    k.box(
+      12.6,
+      0.1,
+      L,
+      roofM,
+      0,
+      TOP + rise / 2 + 0.04,
+      -0.1 - run / 2,
+    ).rotation.x = -a;
+    for (const s of [-1, 1])
+      k.mesh(gableGeo(0.24, 5.8, rise), brick, s * 5.68, TOP, -0.1);
+    k.box(12.7, 0.14, 0.22, lit("#6c757c"), 0, TOP + rise + 0.04, -0.1);
+    k.box(5.4, 1.05, 0.16, lit("#1c2531"), 0, TOP + rise + 0.62, -0.1);
+    for (const s of [-1, 1])
+      k.box(0.12, 0.5, 0.12, IRON, s * 2.2, TOP + rise + 0.1, -0.1);
+    letters(k, "WAREHOUSE", 0.13, 0, TOP + rise + 0.62, 0.0, lit("#f3ecdf"));
+    k.box(0.8, 0.5, 0.8, lit("#7d868e"), 3.6, TOP + rise - 0.15, -1.4);
+    return;
+  }
+  k.box(11.6, H, 0.24, brick, 0, 0.26 + H / 2, 2.7);
+  for (let i = 0; i < 6; i++) {
+    const x = -4.83 + i * 1.933;
+    k.box(1.05, 0.62, 0.06, win, x, 3.12, 2.84);
+    k.box(1.15, 0.07, 0.12, trim, x, 2.78, 2.86);
+  }
+  for (const x of [-3.6, 0, 3.6]) {
+    k.box(2.5, 2.2, 0.1, lit("#8b98a3"), x, 1.37, 2.86);
+    for (let i = 0; i < 6; i++)
+      k.box(2.5, 0.03, 0.12, lit("#6e7b86"), x, 0.45 + i * 0.36, 2.9);
+    k.box(2.8, 0.14, 0.3, trim, x, 2.54, 2.92);
+  }
+  k.box(11.8, 0.12, 0.3, trim, 0, 2.66, 2.88);
+  k.box(
+    12.6,
+    0.1,
+    L,
+    roofM,
+    0,
+    TOP + rise / 2 + 0.04,
+    -0.1 + run / 2,
+  ).rotation.x = a;
+}
+
+/** The prototype's square (`SQ`) and fountain, with benches round it. */
+function townCentre(k: IslesKit, part: IslesCivicPart) {
+  if (part === "shell") return;
+  const stone = lit("#d7cdbd");
+  const edge = lit("#c9bfae");
+  k.cyl(5.4, 5.55, 0.09, 32, lit("#e6ddce"), 0, 0.045, 0);
+  for (const r of [5.4, 3.9, 2.4])
+    k.mesh(
+      new TorusGeometry(r, r === 5.4 ? 0.07 : 0.03, 4, 32),
+      edge,
+      0,
+      0.095,
+      0,
+    ).rotation.x = Math.PI / 2;
+  k.cyl(1.45, 1.55, 0.5, 16, stone, 0, 0.3, 0);
+  k.cyl(1.28, 1.28, 0.05, 16, lit("#7cc3cf"), 0, 0.53, 0);
+  k.cyl(0.22, 0.3, 1.1, 10, stone, 0, 0.9, 0);
+  k.cyl(0.55, 0.2, 0.18, 12, stone, 0, 1.45, 0);
+  k.sphere(0.16, lit("#d5f1f5"), 0, 1.62, 0);
+  for (let i = 0; i < 6; i++) {
+    const angle = Math.PI / 6 + (i * Math.PI) / 3;
+    const bench = k.grp(
+      Math.cos(angle) * 4.3,
+      0,
+      Math.sin(angle) * 4.3,
+      undefined,
+      Math.PI / 2 - angle,
+    );
+    k.box(1.4, 0.08, 0.42, lit("#9a7451"), 0, 0.46, 0, bench);
+    k.box(1.4, 0.36, 0.08, lit("#9a7451"), 0, 0.68, -0.2, bench);
+    for (const x of [-0.6, 0.6])
+      k.box(0.08, 0.44, 0.4, IRON, x, 0.22, 0, bench);
+  }
+}
+
+/** The prototype's Town hall: columns, a pediment, a clock and a copper dome. */
+function townHall(k: IslesKit) {
+  const plaster = lit("#f1ebe0");
+  const slate = lit("#5d6875");
+  k.box(10.4, 0.4, 6.8, lit("#d6ccba"), 0, 0.2, 0);
+  k.box(9.4, 3.2, 5.4, plaster, 0, 2, -0.2);
+  for (const x of [-4.3, 4.3])
+    k.box(1.6, 3.8, 5.8, lit("#ebe3d6"), x, 2.3, -0.2);
+  k.box(5.2, 0.3, 1.8, lit("#e3dacb"), 0, 0.55, 3.1);
+  for (let i = 0; i < 6; i++)
+    k.cyl(0.17, 0.19, 2.7, 12, lit("#f6f1e8"), -2.1 + i * 0.84, 2.05, 3.5);
+  k.box(5.6, 0.32, 2.2, lit("#ece4d6"), 0, 3.56, 3.1);
+  k.mesh(gableGeo(1.9, 5.8, 0.95), lit("#f3ede2"), 0, 3.72, 3.1).rotation.y =
+    Math.PI / 2;
+  for (let i = 0; i < 4; i++)
+    k.box(
+      5.6 - i * 0.2,
+      0.14,
+      0.45,
+      lit("#d9cfbf"),
+      0,
+      0.07 + i * 0.14,
+      4.6 + 0.45 * (3 - i) - 0.9,
+    );
+  k.box(9.8, 0.3, 5.8, slate, 0, 3.75, -0.2);
+  k.box(2.4, 2.6, 2.4, plaster, 0, 5.2, -0.6);
+  k.box(2.7, 0.25, 2.7, lit("#e3dacb"), 0, 6.55, -0.6);
+  k.mesh(
+    new SphereGeometry(1.15, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    lit("#7fae9d"),
+    0,
+    6.65,
+    -0.6,
+  );
+  k.cyl(0.04, 0.04, 0.9, 6, lit("#3d4650"), 0, 8.1, -0.6);
+  k.mesh(new CircleGeometry(0.62, 16), glass("#ffe7b0"), 0, 5.35, 0.61);
+  k.box(0.06, 0.34, 0.02, lit("#2e3439"), 0, 5.5, 0.63);
+  k.box(0.04, 0.5, 0.02, lit("#2e3439"), 0.2, 5.4, 0.64).rotation.z = -1.3;
+  for (const x of [-3.2, -1.6, 1.6, 3.2])
+    k.box(0.6, 1.2, 0.08, WIN, x, 2.2, 2.52);
+  for (const x of [-4.3, 4.3]) {
+    k.cyl(0.04, 0.04, 2, 6, lit("#3d4650"), x, 5.2, 2.2);
+    k.box(0.8, 0.5, 0.03, lit("#2c6b70"), x + 0.42, 5.9, 2.2);
+  }
+}
+
+/** The prototype's Bus depot: a red shed with an arched roof, its roundel and the red bus. */
+function busDepot(k: IslesKit) {
+  k.box(7.6, 0.24, 6.4, lit("#cfc5b4"), 0, 0.12, 0);
+  k.box(7, 3.4, 5.6, lit("#a8473b"), 0, 1.9, -0.1);
+  const arch = k.mesh(
+    new CylinderGeometry(3.6, 3.6, 5.8, 12, 1, false, -Math.PI / 2, Math.PI),
+    lit("#4a5561"),
+    0,
+    3.55,
+    -0.1,
+  );
+  arch.rotation.set(0, Math.PI / 2, Math.PI / 2);
+  arch.scale.set(1, 1, 0.32);
+  k.box(3.4, 2.6, 0.12, lit("#2f3439"), 0, 1.5, 2.75);
+  k.box(4.2, 0.55, 0.1, lit("#f4efe6"), 0, 3.05, 2.76);
+  letters(k, "BUS", 0.07, -0.4, 3.05, 2.82, lit("#1f3d8a"));
+  const roundel = k.grp(2.9, 3.05, 2.82);
+  k.mesh(
+    new TorusGeometry(0.34, 0.09, 6, 16),
+    lit("#c8322a"),
+    0,
+    0,
+    0,
+    roundel,
+  );
+  k.box(0.9, 0.18, 0.05, lit("#1f3d8a"), 0, 0, 0.04, roundel);
+  // The red bus parked on the apron.
+  const bus = k.grp(0, 0, 4.4);
+  k.box(4.6, 1.5, 1.7, lit("#c8322a"), 0, 1.05, 0, bus);
+  k.box(4.62, 0.5, 1.72, glass("#cfe3ec"), 0, 1.45, 0, bus);
+  k.box(4.66, 0.1, 1.76, lit("#f4efe6"), 0, 1.78, 0, bus);
+  for (const x of [-1.5, 1.5])
+    for (const z of [-0.86, 0.86])
+      k.cyl(0.32, 0.32, 0.2, 10, lit("#22262b"), x, 0.32, z, bus).rotation.x =
+        Math.PI / 2;
+}
+
+/** Each place's art and where its prototype origin stands from its footprint's centre, in metres. */
+const ART: Record<string, { art: Art; dz: number }> = {
+  library: { art: library, dz: 0 },
+  observatory: { art: observatory, dz: 0 },
+  university: { art: university, dz: -0.05 },
+  "post-office": { art: postOffice, dz: 0 },
+  apartments: { art: apartments, dz: 0 },
+  warehouse: { art: warehouse, dz: -1.05 },
+  "town-centre": { art: townCentre, dz: 0 },
 };
 
 /**
- * A civic place's building on its plot, standing on `y` (the floor of
- * `civicBuilding`). An unknown key stands as plain massing.
+ * A civic place's building on its plot (`parts`: the base, the shell or
+ * both), in island metres, in `out`. `harnesses` are the Apartments'
+ * blocks in World's published order (useApartmentCounts).
  */
 export function islesCivicArt(
   plot: IslandPlot,
-  y: number,
-  massing: { w: number; h: number; d: number; dz: number },
-): IslesDressing {
-  const out: IslesDressing = { lit: [], glow: [] };
-  const build = BUILDINGS[plot.key];
-  if (!build) {
-    out.lit.push(
-      part(
-        box(massing.w, massing.h, massing.d),
-        ISLES_PALETTE.civicMassing,
-        plot.x,
-        y + massing.h / 2,
-        plot.z + massing.dz,
-      ),
+  out: IslesDressing,
+  options: {
+    grey?: boolean;
+    harnesses?: readonly string[];
+    parts?: readonly IslesCivicPart[];
+    /** Where the plot's centre stands; the island's frame by default. */
+    origin?: { x: number; y: number; z: number };
+  } = {},
+) {
+  const entry = ART[plot.key];
+  if (!entry) return out;
+  const origin = options.origin ?? { x: plot.x, y: ISLES_GROUND, z: plot.z };
+  for (const part of options.parts ?? (["base", "shell"] as const)) {
+    const kit = new Kit();
+    entry.art(kit, part, options.harnesses ?? []);
+    kit.bake(
+      out,
+      { x: origin.x, y: origin.y, z: origin.z + entry.dz },
+      { grey: options.grey ?? false },
     );
-    return out;
   }
-  build({
-    add(geometry, colour, x, dy, z, turn = 0) {
-      out.lit.push(
-        part(geometry, colour, plot.x + x, y + dy, plot.z + z, false, turn),
-      );
-    },
-    window(w, h, x, dy, z) {
-      out.glow.push(
-        part(
-          box(w, h, 0.04),
-          ISLES_WINDOW,
-          plot.x + x,
-          y + dy,
-          plot.z + z + 0.01,
-        ),
-      );
-    },
-  });
+  return out;
+}
+
+/** The home town's scenery: the Town hall behind the plaza and the bus depot beside it. */
+export function islesTownScenery(
+  out: IslesDressing,
+  grey: boolean,
+  /** Scenery the cutaway cut (islesCutaway.ts): "town-hall", "bus-depot". */
+  cut: readonly string[] = [],
+) {
+  for (const [key, footprint, art, dz] of [
+    ["town-hall", ISLES_TOWN_HALL, townHall, -0.15],
+    ["bus-depot", ISLES_BUS_DEPOT, busDepot, -0.25],
+  ] as const) {
+    if (cut.includes(key)) continue;
+    const kit = new Kit();
+    art(kit);
+    kit.bake(
+      out,
+      { x: footprint.x, y: ISLES_GROUND, z: footprint.z + dz },
+      { grey },
+    );
+  }
   return out;
 }

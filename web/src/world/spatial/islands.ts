@@ -12,12 +12,15 @@ import type { PublishedHost } from "./publishedHosts";
  * in published order, and their tab counts under Town's presentation bounds.
  *
  * - The home island holds every civic place and the first local group's
- *   rooms; with no local group it holds the civic places alone.
+ *   rooms; with no local group it holds the civic places alone. It is the
+ *   prototype's town (`ISLES_HOME_TOWN`): the civic places on fixed
+ *   footprints along its avenue and lane, the rooms in its house slots
+ *   (`homeSlot`), nearest the plaza first.
  * - Other islands take slots on rings around it, in published group order:
  *   the first ring holds 8, each further ring 8 more than the last. Adding,
  *   removing or reordering groups moves later islands, the same way in
  *   every browser, as Town's buildings follow its order.
- * - Within an island, rooms take plots on a square spiral from its middle,
+ * - Within any other island, rooms take plots on a square spiral from its middle,
  *   so a new room is added at the edge; a room with more than six tabs is a
  *   tower on the same plot, three desks a floor, folded at Town's 24.
  * - An island that outgrows its slot moves outward along its slot's ray,
@@ -51,15 +54,91 @@ export const ISLES_CIVIC_PLACES = [
   "warehouse",
 ] as const;
 
+type CivicKey = (typeof ISLES_CIVIC_PLACES)[number];
+
+/** A footprint on the home island: its centre and size, in metres. */
+export type IslesFootprint = { x: number; z: number; w: number; d: number };
+
 /**
- * Civic places that cover more than one plot along x: the Apartments' long
- * block, the longest building in town as in the prototype, covers two
- * (spiral cells 3 and 4, side by side in the front row, so nothing stands
- * between it and the camera when it opens). The Warehouse stands behind the
- * Town centre's low plaza, for the same reason.
+ * The home town as the prototype lays out its home island (`ROOMS`,
+ * `landmark(...)` and `block(...)` in docs/design/world-view/prototype.html,
+ * at half scale): a lane behind the plaza and an avenue in front of it,
+ * the civic row on the far side of the lane, the rooms' houses and the
+ * Warehouse either side of the plaza between them, and the Apartments'
+ * row on the near side of the avenue. The Library and University, which
+ * the prototype puts on other islands, take the civic row either side of
+ * the Town hall. Every building faces the camera across open street, so
+ * nothing stands in front of a place framed from its street (design D7).
+ *
+ * @internal exported for islands.test.ts.
  */
-const CIVIC_SPAN: Partial<Record<(typeof ISLES_CIVIC_PLACES)[number], number>> =
-  { apartments: 2 };
+export const ISLES_HOME_TOWN: Readonly<Record<CivicKey, IslesFootprint>> = {
+  "town-centre": { x: 0, z: 1.9, w: 5.4, d: 5.4 },
+  university: { x: -12.6, z: -6.4, w: 8, d: 3.1 },
+  library: { x: 6.1, z: -6.4, w: 5, d: 3.3 },
+  warehouse: { x: 8.35, z: 2, w: 7.9, d: 5.2 },
+  "post-office": { x: -9.5, z: 8.6, w: 4.4, d: 3.2 },
+  apartments: { x: -0.6, z: 8.8, w: 11, d: 2.6 },
+  observatory: { x: 8.75, z: 8.3, w: 4.9, d: 3.2 },
+};
+
+/** The Town hall behind the plaza and the bus depot beside it (scenery, not places). */
+export const ISLES_TOWN_HALL: IslesFootprint = {
+  x: 0,
+  z: -6.4,
+  w: 5.6,
+  d: 4.3,
+};
+export const ISLES_BUS_DEPOT: IslesFootprint = {
+  x: -6,
+  z: -6.4,
+  w: 4.2,
+  d: 4.1,
+};
+
+/** The home town's streets: [x0, z0, x1, z1, width], in metres. */
+export const ISLES_HOME_STREETS: readonly (readonly [
+  number,
+  number,
+  number,
+  number,
+  number,
+])[] = [
+  // The avenue in front of the plaza, the lane behind it, joined at both ends.
+  [-16.4, 5.25, 16.4, 5.25, 1.3],
+  [-16.4, -2.75, 16.4, -2.75, 0.9],
+  [-16.4, -2.75, -16.4, 5.25, 0.9],
+  [16.4, -2.75, 16.4, 5.25, 0.9],
+  // The Town hall's walk to the plaza, across the lane.
+  [0, -3.6, 0, -1.4, 1.1],
+  // The bus depot's apron.
+  [-6, -3.6, -6, -2.75, 1.3],
+];
+
+/**
+ * The home town's room slots, nearest first: the prototype's three houses
+ * west of the plaza, then the ends of the civic rows, then rows behind the
+ * civic row and in front of the Apartments' row, outward.
+ */
+function homeSlot(n: number): { x: number; z: number } {
+  const first = [
+    { x: -13, z: 1.25 },
+    { x: -9, z: 1.25 },
+    { x: -5, z: 1.25 },
+    { x: 13, z: -6.4 },
+    { x: 14, z: 8.6 },
+    { x: -15, z: 8.6 },
+  ];
+  if (n < first.length) return first[n]!;
+  // Then rows of seven, alternately behind and in front, each further out.
+  const k = n - first.length;
+  const row = Math.floor(k / 7);
+  const column = [0, -4, 4, -8, 8, -12, 12][k % 7]!;
+  const out = Math.floor(row / 2);
+  return row % 2 === 0
+    ? { x: column, z: -11.5 - out * 4.5 }
+    : { x: column, z: 13.5 + out * 4.5 };
+}
 
 /** Each civic place's name, as every view shows it. */
 export const ISLES_CIVIC_LABELS: Record<
@@ -88,8 +167,9 @@ export type IslandPlot = {
   /** Centre, relative to the island's centre. */
   x: number;
   z: number;
-  /** Plots it covers along x, side by side (the Apartments: 2); else 1. */
-  span?: number;
+  /** A civic place's footprint across and deep (ISLES_HOME_TOWN); else a 4 m cell. */
+  w?: number;
+  d?: number;
 };
 
 /**
@@ -106,13 +186,16 @@ export function houseSize(plot: Pick<IslandPlot, "desks">) {
   };
 }
 
-/** The centres of the plot cells a plot covers, relative to the island. */
-export function plotCells(plot: IslandPlot): { x: number; z: number }[] {
-  const span = plot.span ?? 1;
-  return Array.from({ length: span }, (_, k) => ({
-    x: plot.x + (k - (span - 1) / 2) * ISLES_PLOT,
-    z: plot.z,
-  }));
+/** The ground a plot covers, relative to the island: its footprint or its cell. */
+export function plotRect(plot: Pick<IslandPlot, "x" | "z" | "w" | "d">) {
+  const w = plot.w ?? ISLES_PLOT;
+  const d = plot.d ?? ISLES_PLOT;
+  return {
+    x0: plot.x - w / 2,
+    x1: plot.x + w / 2,
+    z0: plot.z - d / 2,
+    z1: plot.z + d / 2,
+  };
 }
 
 export type IslandLayout = {
@@ -137,7 +220,7 @@ export type ArchipelagoLayout = {
 
 /** A plot's side: a house's footprint plus its street. */
 /** A plot cell's side, in metres. */
-export const ISLES_PLOT = 4;
+const ISLES_PLOT = 4;
 /** Sand between the outermost plots' corners and the shore. */
 const SHORE = 2.5;
 /** An island with no rooms still holds its gate and reception. */
@@ -175,6 +258,17 @@ export function spiralCell(n: number): [number, number] {
   return [ring, ring - (steps - 3 * side)];
 }
 
+/** An island's radius over its plots' ground (and the home town's scenery). */
+function groundRadius(plots: readonly IslandPlot[], home: boolean) {
+  let far = 0;
+  const rects = plots.map(plotRect);
+  if (home) rects.push(plotRect(ISLES_TOWN_HALL), plotRect(ISLES_BUS_DEPOT));
+  for (const rect of rects)
+    for (const x of [rect.x0, rect.x1])
+      for (const z of [rect.z0, rect.z1]) far = Math.max(far, Math.hypot(x, z));
+  return Math.max(MIN_RADIUS, far + SHORE);
+}
+
 /** An island's radius for a number of plot cells on its spiral. */
 function islandRadius(cells: number) {
   let far = 0;
@@ -192,8 +286,10 @@ function islandRadius(cells: number) {
   return Math.max(MIN_RADIUS, far + SHORE);
 }
 
-function roomPlot(room: IslandRoomInput, n: number): IslandPlot {
-  const [cx, cz] = spiralCell(n);
+function roomPlot(
+  room: IslandRoomInput,
+  at: { x: number; z: number },
+): IslandPlot {
   const shown = Math.min(room.desks, FOLDED_DESKS);
   const tower = room.desks > HOUSE_TABS;
   return {
@@ -202,33 +298,33 @@ function roomPlot(room: IslandRoomInput, n: number): IslandPlot {
     floors: tower ? Math.ceil(shown / DESKS_PER_FLOOR) : 1,
     folded: Math.max(0, room.desks - FOLDED_DESKS),
     desks: shown,
-    x: cx * ISLES_PLOT,
-    z: cz * ISLES_PLOT,
+    x: at.x,
+    z: at.z,
   };
 }
 
-/** An island's plots and how many spiral cells they cover. */
-function plotsOf(rooms: readonly IslandRoomInput[], civic: boolean) {
-  const plots: IslandPlot[] = [];
-  let cells = 0;
-  if (civic)
-    for (const key of ISLES_CIVIC_PLACES) {
-      const span = CIVIC_SPAN[key] ?? 1;
-      const first = spiralCell(cells);
-      const last = spiralCell(cells + span - 1);
-      plots.push({
-        key,
-        kind: "civic",
-        floors: 1,
-        folded: 0,
-        x: ((first[0] + last[0]) / 2) * ISLES_PLOT,
-        z: first[1] * ISLES_PLOT,
-        ...(span > 1 ? { span } : {}),
-      });
-      cells += span;
-    }
-  rooms.forEach((room, n) => plots.push(roomPlot(room, cells + n)));
-  return { plots, cells: cells + rooms.length };
+const spiralAt = (n: number) => {
+  const [cx, cz] = spiralCell(n);
+  return { x: cx * ISLES_PLOT, z: cz * ISLES_PLOT };
+};
+
+/** The home island's plots: the town's civic places, then its rooms in their slots. */
+function homePlots(rooms: readonly IslandRoomInput[]) {
+  const plots: IslandPlot[] = ISLES_CIVIC_PLACES.map((key) => ({
+    key,
+    kind: "civic",
+    floors: 1,
+    folded: 0,
+    ...ISLES_HOME_TOWN[key],
+  }));
+  rooms.forEach((room, n) => plots.push(roomPlot(room, homeSlot(n))));
+  return plots;
+}
+
+/** Another island's plots: its rooms on a square spiral from its middle. */
+function plotsOf(rooms: readonly IslandRoomInput[]) {
+  const plots = rooms.map((room, n) => roomPlot(room, spiralAt(n)));
+  return { plots, cells: rooms.length };
 }
 
 const overlaps = (
@@ -247,7 +343,7 @@ export function layoutIslands(
   groups: readonly IslandInput[],
 ): ArchipelagoLayout {
   const homeGroup = groups.find((group) => group.local) ?? null;
-  const homeGround = plotsOf(homeGroup?.rooms ?? [], true);
+  const homeGround = homePlots(homeGroup?.rooms ?? []);
   const home: IslandLayout = {
     key: homeGroup?.key ?? "home",
     label: homeGroup?.label ?? "Home",
@@ -256,8 +352,8 @@ export function layoutIslands(
     slot: 0,
     x: 0,
     z: 0,
-    radius: islandRadius(homeGround.cells),
-    plots: homeGround.plots,
+    radius: groundRadius(homeGround, true),
+    plots: homeGround,
   };
   const islands: IslandLayout[] = [home];
   const others = groups.filter((group) => group !== homeGroup);
@@ -273,7 +369,7 @@ export function layoutIslands(
     let outer = base + ISLES_SLOT_RADIUS;
     for (let j = 0; j < count && index < others.length; j++, index++) {
       const group = others[index]!;
-      const { plots, cells } = plotsOf(group.rooms, false);
+      const { plots, cells } = plotsOf(group.rooms);
       const radius = islandRadius(cells);
       const angle = slotAngle(k, j);
       const ray = { x: Math.cos(angle), z: Math.sin(angle) };

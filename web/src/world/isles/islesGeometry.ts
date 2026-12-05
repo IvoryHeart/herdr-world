@@ -1,12 +1,8 @@
 import type { BufferGeometry } from "three";
-import {
-  ISLES_PLOT,
-  type IslandLayout,
-  type IslandPlot,
-} from "../spatial/islands";
+import type { IslandLayout, IslandPlot } from "../spatial/islands";
 import type { IslesPlotLook } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
-import { ISLES_APARTMENTS_BLOCK, islesCivicArt } from "./islesCivicArt";
+import { islesCivicArt, islesTownScenery } from "./islesCivicArt";
 import { type IslesDressing, islesDressing } from "./islesDressing";
 import { islesHouse, islesTower } from "./islesHouses";
 import { withOpenings } from "./islesOpen";
@@ -48,6 +44,8 @@ export type IslandDress = {
    * when the Hosts filter leaves out its group, only its rooms go (D3).
    */
   rooms: boolean;
+  /** The Apartments' blocks: World's published harnesses with residents, in order. */
+  harnesses?: readonly string[];
   /** The civic place open in place: its building is drawn open instead. */
   open?: string | null;
   /**
@@ -60,7 +58,7 @@ export type IslandDress = {
 function pad(plot: IslandPlot, grey: boolean) {
   // Inside the streets round its plot (islesDressing.ts), with grass between.
   return part(
-    box(3 + ISLES_PLOT * ((plot.span ?? 1) - 1), 0.12, 3),
+    box(plot.w ?? 3, 0.12, plot.d ?? 3),
     plot.kind === "civic" ? ISLES_PALETTE.civicPad : ISLES_PALETTE.pad,
     plot.x,
     ISLES_GROUND + 0.06,
@@ -69,18 +67,38 @@ function pad(plot: IslandPlot, grey: boolean) {
   );
 }
 
-/** The Warehouse's building ends here, leaving the front of its pad as its yard (islesYard.ts). */
-const WAREHOUSE_DEPTH = 1.5;
+/**
+ * Each civic place's building on its footprint (ISLES_HOME_TOWN), as the
+ * prototype builds it at half scale: its walls' size and how far its
+ * front stands back from the footprint's centre, leaving a yard (the
+ * Warehouse's apron, the plaza's square, the Apartments' front garden).
+ */
+const CIVIC_BUILDINGS: Record<
+  string,
+  { w: number; h: number; d: number; dz: number; top: number }
+> = {
+  "town-centre": { w: 5.4, h: 0.3, d: 5.4, dz: 0, top: 0.9 },
+  library: { w: 4.7, h: 1.96, d: 2.4, dz: -0.25, top: 2.9 },
+  observatory: { w: 4.7, h: 1.68, d: 2.4, dz: -0.1, top: 4.3 },
+  apartments: { w: 10.9, h: 2.7, d: 2.2, dz: 0, top: 3.2 },
+  university: { w: 7.5, h: 1.8, d: 2.3, dz: -0.2, top: 5.9 },
+  "post-office": { w: 4.3, h: 1.7, d: 1.95, dz: -0.53, top: 2.7 },
+  warehouse: { w: 5.8, h: 1.93, d: 2.8, dz: -1.1, top: 3.25 },
+};
 
 /**
  * A civic place's building on its plot: its size and where its floor's
  * centre stands relative to the plot (a shallower one at the back).
  */
 export function civicBuilding(key: string) {
-  if (key === "apartments")
-    return { ...ISLES_APARTMENTS_BLOCK, y: ISLES_GROUND + 0.12 };
-  const d = key === "warehouse" ? WAREHOUSE_DEPTH : 2.8;
-  return { w: 2.8, h: 2.2, d, y: ISLES_GROUND + 0.12, dz: -(2.8 - d) / 2 };
+  const building = CIVIC_BUILDINGS[key] ?? {
+    w: 2.8,
+    h: 2.2,
+    d: 2.8,
+    dz: 0,
+    top: 2.2,
+  };
+  return { ...building, y: ISLES_GROUND + 0.12 };
 }
 
 function plotParts(
@@ -94,10 +112,7 @@ function plotParts(
     // The plaza is the Town centre's ground: no pad under it.
     if (plot.key !== "town-centre") out.lit.push(pad(plot, grey));
     if (plot.key === dress.open || dress.cut?.includes(plot.key)) return;
-    const building = civicBuilding(plot.key);
-    const art = islesCivicArt(plot, building.y, building);
-    out.lit.push(...art.lit);
-    out.glow.push(...art.glow);
+    islesCivicArt(plot, out, { grey, harnesses: dress.harnesses ?? [] });
     return;
   }
   // Cut away: a house keeps its floor, rug and desks; its walls go.
@@ -216,6 +231,7 @@ export function islandGeometry(
     roof: [] as BufferGeometry[],
   };
   for (const plot of shown) plotParts(plot, dress, out);
+  if (island.home) islesTownScenery(out, dress.grey, dress.cut ?? []);
   withOpenings(parts);
   withOpenings(out.lit);
   withOpenings(out.glow);
@@ -241,6 +257,7 @@ export function islandSignature(island: IslandLayout, dress: IslandDress) {
     dress.rooms,
     dress.open ?? null,
     dress.cut ?? [],
+    island.home ? (dress.harnesses ?? []) : [],
     island.plots.map((plot) => {
       const look = dress.looks.get(plot.key);
       return look ? [look.colour, look.grey, look.windows.length] : null;

@@ -21,7 +21,12 @@ import {
   type ShipyardBeacon,
 } from "../shipyard/shipyardModel";
 import type { ShipyardLane } from "../shipyard/shipyardLanes";
-import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
+import {
+  type ArchipelagoLayout,
+  ISLES_HOME_STREETS,
+  type IslandLayout,
+  plotRect,
+} from "../spatial/islands";
 import { ISLES_HARBOUR_ANGLE, shoreWobble } from "./islesPlaces";
 
 /** Piers the quay holds; more projects fold into its "+N". */
@@ -167,14 +172,12 @@ export function islesHarbour(
   };
 }
 
-/** The island-plot grid's pitch and pad: alleys run between pads (spatial/islands.ts). */
-const PLOT = 4;
-
 /**
- * A merged truck's drive from its slot to its pier: out of the yard's
- * front, along the alley between plot rows, out along the alley between
- * plot columns past every plot, then down the quay and onto its pier.
- * The alleys keep it clear of every building on the home island.
+ * A merged truck's drive from its slot to its pier: out of the yard down
+ * its apron to the home town's avenue (spatial/islands.ts
+ * `ISLES_HOME_STREETS`), along it to the town's edge on the harbour's
+ * side, out past every plot, then down the quay and onto its pier. The
+ * streets keep it clear of every building on the home island.
  */
 export function islesTruckRoute(
   layout: ArchipelagoLayout,
@@ -183,18 +186,16 @@ export function islesTruckRoute(
   pier: IslesPier,
 ): Point[] {
   const home = layout.islands.find((island) => island.home)!;
-  // The alley in front of the yard's row, and the one beside its column,
-  // on the harbour's side.
-  const rowZ = home.z + (Math.round((from.z - home.z) / PLOT) + 0.5) * PLOT;
+  const [avenue] = ISLES_HOME_STREETS;
+  const rowZ = home.z + avenue![1];
   const toward = Math.cos(harbour.angle) >= 0 ? 1 : -1;
-  const columnX =
-    home.x + (Math.round((from.x - home.x) / PLOT) + 0.5 * toward) * PLOT;
-  // Past the farthest plot along that column.
+  const columnX = home.x + toward * Math.max(avenue![0], avenue![2]);
+  // Past the farthest plot on the harbour's side.
+  const side = Math.sign(Math.sin(harbour.angle) || 1);
   const beyond = Math.max(
-    ...home.plots.map((plot) => Math.abs(plot.z) + PLOT / 2),
+    ...home.plots.map((plot) => side * plotRect(plot)[side > 0 ? "z1" : "z0"]),
   );
-  const exitZ =
-    home.z + Math.sign(Math.sin(harbour.angle) || 1) * (beyond + 0.4);
+  const exitZ = home.z + side * (beyond + 0.4);
   return [
     from,
     { x: from.x, z: rowZ },

@@ -1,8 +1,11 @@
 import { Box3, Ray, Vector3 } from "three";
-import type {
-  ArchipelagoLayout,
-  IslandLayout,
-  IslandPlot,
+import {
+  type ArchipelagoLayout,
+  type IslandLayout,
+  type IslandPlot,
+  ISLES_BUS_DEPOT,
+  ISLES_TOWN_HALL,
+  type IslesFootprint,
 } from "../spatial/islands";
 import type { IslesCameraPose } from "./islesCamera";
 import { civicBuilding } from "./islesGeometry";
@@ -50,13 +53,41 @@ function plotBox(island: IslandLayout, plot: IslandPlot) {
     d = building.d;
     dz = building.dz;
     // Domes, spires and the clock tower stand above the massing.
-    top = building.y + Math.max(building.h + 0.6, 3.1);
+    top = building.y + building.top;
   }
   // A hair inside the walls, so a ray grazing a corner keeps the building.
   const half = (size: number) => size / 2 - 0.05;
   return new Box3(
     new Vector3(x - half(w), ISLES_FLOOR + 0.25, z + dz - half(d)),
     new Vector3(x + half(w), top, z + dz + half(d)),
+  );
+}
+
+/** The home town's scenery buildings, as the cutaway cuts them, with their roofs' tops. */
+const ISLES_SCENERY = [
+  ["town-hall", ISLES_TOWN_HALL, 4.3],
+  ["bus-depot", ISLES_BUS_DEPOT, 2.8],
+] as const;
+
+/** A scenery building's box in world metres. */
+function footprintBox(
+  home: IslandLayout,
+  footprint: IslesFootprint,
+  top: number,
+) {
+  const x = home.x + footprint.x;
+  const z = home.z + footprint.z;
+  return new Box3(
+    new Vector3(
+      x - footprint.w / 2 + 0.3,
+      ISLES_FLOOR + 0.25,
+      z - footprint.d / 2 + 0.3,
+    ),
+    new Vector3(
+      x + footprint.w / 2 - 0.3,
+      ISLES_FLOOR + top,
+      z + footprint.d / 2 - 0.3,
+    ),
   );
 }
 
@@ -104,17 +135,20 @@ export function islesCutaway(
   });
   const hit = new Vector3();
   const cut: string[] = [];
-  for (const plot of home.plots) {
-    // The Town centre is a plaza, ground that never covers anything.
-    if (plot.key === open.key || plot.key === "town-centre") continue;
-    const box = plotBox(home, plot);
-    const covers = sights.some(
+  const covers = (box: Box3) =>
+    sights.some(
       ({ ray, length }) =>
         ray.intersectBox(box, hit) !== null &&
         hit.distanceTo(from) < length - 0.3,
     );
-    if (covers) cut.push(plot.key);
+  for (const plot of home.plots) {
+    // The Town centre is a plaza, ground that never covers anything.
+    if (plot.key === open.key || plot.key === "town-centre") continue;
+    if (covers(plotBox(home, plot))) cut.push(plot.key);
   }
+  // The town's scenery: the Town hall and the bus depot.
+  for (const [key, footprint, top] of ISLES_SCENERY)
+    if (covers(footprintBox(home, footprint, top))) cut.push(key);
   return cut.sort();
 }
 

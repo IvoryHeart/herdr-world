@@ -384,6 +384,7 @@ class IslesStage {
     const key = archipelagoKey(layout, visible);
     const moved = key !== this.shownKey;
     if (!moved && scene === this.shownScene) return;
+    this.place.harnesses = scene.harnesses;
     this.shownKey = key;
     this.shownScene = scene;
     const first = this.layout === null;
@@ -414,6 +415,7 @@ class IslesStage {
         grey: scene.greyIslands.has(island.key),
         rooms: roomsShown(island),
         open: island.home ? this.place.key : null,
+        harnesses: island.home ? scene.harnesses : undefined,
         cut: island.home ? this.cutaway.keys : undefined,
       };
       this.islandMeshes.set(island, dress, islandShown(island));

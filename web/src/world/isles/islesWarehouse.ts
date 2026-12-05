@@ -549,6 +549,7 @@ export function islesWarehousePlace(
     size: building,
     rise: g.rise,
     walls: BRICK,
+    civic: true,
     facts: JSON.stringify([inside, upper]),
     inside,
     upper,

@@ -1,9 +1,9 @@
 import { type BufferGeometry, IcosahedronGeometry } from "three";
 import {
-  ISLES_PLOT,
+  ISLES_HOME_STREETS,
   type IslandLayout,
   type IslandPlot,
-  plotCells,
+  plotRect,
 } from "../spatial/islands";
 import { ISLES_PALETTE } from "./islesPalette";
 import { box, part } from "./islesParts";
@@ -45,15 +45,12 @@ type Segment = { ax: number; az: number; bx: number; bz: number };
 /** The rectangle the plots' cells cover, streets included, or null with none. */
 function paving(plots: readonly IslandPlot[]): Rect | null {
   if (!plots.length) return null;
-  const half = ISLES_PLOT / 2;
-  const cells = plots.flatMap(plotCells);
-  const xs = cells.map((cell) => cell.x);
-  const zs = cells.map((cell) => cell.z);
+  const rects = plots.map(plotRect);
   return {
-    x0: Math.min(...xs) - half,
-    x1: Math.max(...xs) + half,
-    z0: Math.min(...zs) - half,
-    z1: Math.max(...zs) + half,
+    x0: Math.min(...rects.map((rect) => rect.x0)),
+    x1: Math.max(...rects.map((rect) => rect.x1)),
+    z0: Math.min(...rects.map((rect) => rect.z0)),
+    z1: Math.max(...rects.map((rect) => rect.z1)),
   };
 }
 
@@ -74,7 +71,6 @@ function joined(spans: [number, number][]) {
  * does. A plot that covers two cells has no street through it.
  */
 function streets(plots: readonly IslandPlot[], grey: boolean) {
-  const half = ISLES_PLOT / 2;
   const across = new Map<number, [number, number][]>();
   const along = new Map<number, [number, number][]>();
   const add = (
@@ -86,11 +82,9 @@ function streets(plots: readonly IslandPlot[], grey: boolean) {
     lines.set(key, [...(lines.get(key) ?? []), span]);
   };
   for (const plot of plots) {
-    const cells = plotCells(plot);
-    const x0 = cells[0]!.x - half;
-    const x1 = cells.at(-1)!.x + half;
-    for (const z of [plot.z - half, plot.z + half]) add(across, z, [x0, x1]);
-    for (const x of [x0, x1]) add(along, x, [plot.z - half, plot.z + half]);
+    const { x0, x1, z0, z1 } = plotRect(plot);
+    for (const z of [z0, z1]) add(across, z, [x0, x1]);
+    for (const x of [x0, x1]) add(along, x, [z0, z1]);
   }
   const out: BufferGeometry[] = [];
   for (const [z, spans] of across)
@@ -117,6 +111,46 @@ function streets(plots: readonly IslandPlot[], grey: boolean) {
           grey,
         ),
       );
+  return out;
+}
+
+/** A street from (ax, az) to (bx, bz), `width` wide. */
+function street(
+  [ax, az, bx, bz, width]: readonly [number, number, number, number, number],
+  grey: boolean,
+) {
+  const length = Math.hypot(bx - ax, bz - az);
+  return part(
+    box(width, 0.05, length + width),
+    STREET_COLOUR,
+    (ax + bx) / 2,
+    ISLES_GROUND + 0.025,
+    (az + bz) / 2,
+    grey,
+    Math.atan2(bx - ax, bz - az),
+  );
+}
+
+/**
+ * The home town's streets (ISLES_HOME_STREETS, the prototype's avenue and
+ * lane), and a footpath from each room's door to the street in front of it.
+ */
+function homeStreets(plots: readonly IslandPlot[], grey: boolean) {
+  const out = ISLES_HOME_STREETS.map((line) => street(line, grey));
+  for (const plot of plots) {
+    if (plot.kind === "civic") continue;
+    const front = plot.z + 1.4;
+    const to = ISLES_HOME_STREETS.filter(
+      ([ax, az, bx, bz]) =>
+        az === bz &&
+        az > front &&
+        Math.min(ax, bx) <= plot.x &&
+        Math.max(ax, bx) >= plot.x,
+    ).sort((a, b) => a[1] - b[1])[0];
+    out.push(
+      street([plot.x, front, plot.x, to?.[1] ?? plot.z + 2.6, 0.5], grey),
+    );
+  }
   return out;
 }
 
@@ -169,7 +203,9 @@ export function islesDressing(
   const dressing: IslesDressing = { lit: [], glow: [] };
   const rect = paving(plots);
   const paths: Segment[] = [];
-  dressing.lit.push(...streets(plots, grey));
+  dressing.lit.push(
+    ...(island.home ? homeStreets(plots, grey) : streets(plots, grey)),
+  );
   // A path from the paving (or the middle) to the gate and each landing.
   for (const angle of [beach.gate, ...beach.landings]) {
     const end = grassEdge(island, angle, -0.6);

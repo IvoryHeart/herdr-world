@@ -1,5 +1,5 @@
 import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
-import { houseSize } from "../spatial/islands";
+import { houseSize, plotRect } from "../spatial/islands";
 
 export { houseSize };
 import type {
@@ -79,11 +79,11 @@ export function shoreWobble(island: IslandLayout) {
   let z1 = -Infinity;
   const plots = island.plots ?? [];
   for (const plot of plots) {
-    const half = ((plot.span ?? 1) * 4) / 2;
-    x0 = Math.min(x0, plot.x - half);
-    x1 = Math.max(x1, plot.x + half);
-    z0 = Math.min(z0, plot.z - 2);
-    z1 = Math.max(z1, plot.z + 2);
+    const rect = plotRect(plot);
+    x0 = Math.min(x0, rect.x0);
+    x1 = Math.max(x1, rect.x1);
+    z0 = Math.min(z0, rect.z0);
+    z1 = Math.max(z1, rect.z1);
   }
   const empty = !plots.length;
   const cx = empty ? 0 : (x0 + x1) / 2;

@@ -3,7 +3,6 @@ import {
   type IslandInput,
   islandBridges,
   layoutIslands,
-  plotCells,
 } from "../spatial/islands";
 import {
   ISLES_PIER_LENGTH,
@@ -152,12 +151,12 @@ describe("the harbour", () => {
     // After leaving its own pad, it never crosses another plot's pad.
     for (let k = 2; k < route.length; k++)
       for (const point of along(route[k - 1]!, route[k]!))
-        for (const cell of home.plots.flatMap(plotCells))
+        for (const plot of home.plots.filter((one) => one.key !== "warehouse"))
           expect(
             Math.max(
-              Math.abs(point.x - home.x - cell.x),
-              Math.abs(point.z - home.z - cell.z),
+              Math.abs(point.x - home.x - plot.x) - (plot.w ?? 3) / 2,
+              Math.abs(point.z - home.z - plot.z) - (plot.d ?? 3) / 2,
             ),
-          ).toBeGreaterThan(1.6 + 0.15);
+          ).toBeGreaterThan(0.1);
   });
 });

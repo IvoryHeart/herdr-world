@@ -142,6 +142,8 @@ export type IslesScene = {
    * World's Needs you entries placed on them.
    */
   counts: ReadonlyMap<string, IslesIslandCounts>;
+  /** The Apartments' blocks: World's published harnesses with residents, in order. */
+  harnesses: readonly string[];
 };
 
 type IslesIslandCounts = { busy: number; needs: number };
@@ -169,6 +171,8 @@ export type IslesSceneInput = {
   quiet: ReadonlySet<string>;
   /** World's published per-connection figures (`islesPublishedCounts`). */
   published: IslesPublishedCounts;
+  /** The Apartments' published harnesses with residents, in block order. */
+  harnesses?: readonly string[];
   look(agent: OfficeAgent): TownLook;
   /**
    * Whether the presented World has this agent (by node ID), as the
@@ -526,6 +530,7 @@ export function islesScene(input: IslesSceneInput): IslesScene {
     greyIslands,
     loungeSpots,
     counts: islandCounts(layout, connections, input.published),
+    harnesses: input.harnesses ?? [],
   };
 }
 
@@ -554,5 +559,7 @@ export function islesSceneKey(scene: IslesScene) {
     ]),
     [...scene.greyIslands],
     [...scene.loungeSpots],
+    [...scene.counts],
+    scene.harnesses,
   ]);
 }

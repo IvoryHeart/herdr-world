@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ISLES_BUS_DEPOT,
+  ISLES_HOME_STREETS,
+  ISLES_HOME_TOWN,
+  ISLES_TOWN_HALL,
+  plotRect,
   archipelagoKey,
   ISLES_CIVIC_PLACES,
   ISLES_GAP,
@@ -91,6 +96,65 @@ describe("archipelago layout", () => {
     const ring2 = layout.islands.slice(9, 25).map(distance);
     expect(Math.max(...ring1)).toBeLessThan(Math.min(...ring2));
     expect(Math.max(...ring2)).toBeLessThan(distance(layout.islands[25]!));
+  });
+
+  test("the home island is the prototype's town: civic footprints, streets in front, rooms in its slots nearest the plaza first", () => {
+    const rooms = Array.from({ length: 16 }, (_, n) => ({
+      key: `room-${n}`,
+      desks: n % 2 ? 2 : 9,
+    }));
+    const layout = layoutIslands([
+      { key: "here", label: "Here", local: true, rooms },
+    ]);
+    const home = layout.islands[0]!;
+    for (const key of ISLES_CIVIC_PLACES)
+      expect(home.plots.find((plot) => plot.key === key)).toMatchObject(
+        ISLES_HOME_TOWN[key],
+      );
+    // The first three rooms are the prototype's houses west of the plaza.
+    expect(home.plots.slice(7, 10).map(({ x, z }) => [x, z])).toEqual([
+      [-13, 1.25],
+      [-9, 1.25],
+      [-5, 1.25],
+    ]);
+    // No two plots, nor a plot and the town's scenery, share ground.
+    const rects = [
+      ...home.plots.map(plotRect),
+      plotRect(ISLES_TOWN_HALL),
+      plotRect(ISLES_BUS_DEPOT),
+    ];
+    for (let a = 0; a < rects.length; a++)
+      for (let b = a + 1; b < rects.length; b++) {
+        const one = rects[a]!;
+        const two = rects[b]!;
+        const apart =
+          one.x1 <= two.x0 + 1e-9 ||
+          two.x1 <= one.x0 + 1e-9 ||
+          one.z1 <= two.z0 + 1e-9 ||
+          two.z1 <= one.z0 + 1e-9;
+        expect({ a, b, apart }).toEqual({ a, b, apart: true });
+      }
+    // No street runs through a plot.
+    for (const [ax, az, bx, bz, width] of ISLES_HOME_STREETS)
+      for (const rect of rects) {
+        const x0 = Math.min(ax, bx) - width / 2;
+        const x1 = Math.max(ax, bx) + width / 2;
+        const z0 = Math.min(az, bz) - width / 2;
+        const z1 = Math.max(az, bz) + width / 2;
+        const crosses =
+          x0 < rect.x1 - 0.05 &&
+          rect.x0 + 0.05 < x1 &&
+          z0 < rect.z1 - 0.05 &&
+          rect.z0 + 0.05 < z1;
+        expect({ street: [ax, az, bx, bz], rect, crosses }).toMatchObject({
+          crosses: false,
+        });
+      }
+    // Every plot is on the island.
+    for (const rect of rects)
+      for (const x of [rect.x0, rect.x1])
+        for (const z of [rect.z0, rect.z1])
+          expect(Math.hypot(x, z)).toBeLessThan(home.radius);
   });
 
   test("with no local group the home island holds the civic places alone", () => {

@@ -14,13 +14,17 @@
 import {
   BoxGeometry,
   type BufferGeometry,
+  Color,
   Group,
   type Material,
   Mesh,
   MeshStandardMaterial,
   PointLight,
 } from "three";
+import { islesCivicArt, type IslesCivicPart } from "./islesCivicArt";
+import { civicBuilding } from "./islesGeometry";
 import { merge, part } from "./islesParts";
+import { ISLES_GROUND } from "./islesPlaces";
 
 /** A box inside a place: its centre's foot and size, in place metres. */
 export type IslesPiece = {
@@ -48,6 +52,11 @@ export type IslesInPlaceDrawing = {
   turn?: number;
   /** No building: no walls, front or roof (the harbour). */
   bare?: boolean;
+  /**
+   * Its building is the civic place's prototype art (islesCivicArt.ts):
+   * the base stands and the shell fades as it opens, in place of plain walls.
+   */
+  civic?: boolean;
   /** The second level's height; 0: none. */
   rise: number;
   walls: number | string;
@@ -58,6 +67,14 @@ export type IslesInPlaceDrawing = {
 };
 
 const WALL = 0.06;
+/** Window glass inside an open place, which has no glow material. */
+const GLASS = new Color("#8fa9b8");
+
+function recolour(geometry: BufferGeometry, colour: Color) {
+  const colours = geometry.getAttribute("color");
+  for (let i = 0; i < colours.count; i++)
+    colours.setXYZ(i, colour.r, colour.g, colour.b);
+}
 const WARM = 0xffc98a;
 
 const piece = (p: IslesPiece) =>
@@ -131,6 +148,8 @@ export class IslesInPlaceMeshes {
   });
   private readonly light = new PointLight(WARM, 0, 7, 1.6);
   private drawing: IslesInPlaceDrawing | null = null;
+  /** The Apartments' blocks, for its building (World's published harnesses). */
+  harnesses: readonly string[] = [];
   private built = "";
   /** The walls down because they face the camera (islesFacingWalls). */
   private down: Side[] = [];
@@ -176,6 +195,7 @@ export class IslesInPlaceMeshes {
           drawing.turn ?? 0,
           drawing.bare ?? false,
           drawing.facts,
+          drawing.civic ? this.harnesses : [],
           this.down,
         ])
       : "";
@@ -199,9 +219,29 @@ export class IslesInPlaceMeshes {
         mesh.geometry = built;
       }
     };
-    if (!bare)
+    if (drawing.civic) {
+      // The building as the island draws it, centred on its plot.
+      const origin = {
+        x: 0,
+        y: ISLES_GROUND - at.y,
+        z: -civicBuilding(drawing.key).dz,
+      };
+      const art = (part: IslesCivicPart) => {
+        const out = islesCivicArt(
+          { key: drawing.key, kind: "civic", floors: 1, folded: 0, x: 0, z: 0 },
+          { lit: [], glow: [] },
+          { harnesses: this.harnesses, parts: [part], origin },
+        );
+        // No glow material here: glass reads as glass, lit from inside.
+        for (const pane of out.glow) recolour(pane, GLASS);
+        return [...out.lit, ...out.glow];
+      };
+      geometry(art("base"), this.shell);
+      geometry(art("shell"), this.front);
+    }
+    if (!bare && !drawing.civic)
       geometry(shell(size.w, size.h, size.d, walls, this.down), this.shell);
-    if (!bare)
+    if (!bare && !drawing.civic)
       geometry(
         [
           piece({

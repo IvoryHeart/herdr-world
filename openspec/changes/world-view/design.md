@@ -503,6 +503,18 @@ The *Places that open in place* rules apply, drawn in 3D:
   gable in the room's colour. The prototype's front windows and side
   windows are both drawn; a desk's light shows in the side window by its
   row, as before.
+- **As built (port, the home town).** The home island is laid out as the
+  prototype's town at half scale rather than on the room spiral: the
+  Town hall and bus depot (scenery, not places), the University and
+  Library in the civic row behind the lane, the rooms' houses and the
+  Warehouse either side of the plaza, and the Post office, Apartments and
+  Observatory in front of the avenue. The Library and University, which
+  the prototype puts on other islands, join the civic row. Each civic
+  building is the prototype's exterior on its footprint, so the places
+  have room for their insides at the figures' scale. Other islands keep
+  the spiral. An island's line counts World's published figures: its
+  hosts' working agents and World's Needs you entries for its
+  connections.
 - **As built (port commit 4: night and phone).** Streets take the
   prototype's pale cobble, so they read light by day and under the night's
   lamps; a phone's overview looks down at the prototype's 1.08 rad. The
