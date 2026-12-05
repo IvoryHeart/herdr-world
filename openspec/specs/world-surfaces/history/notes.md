@@ -31,7 +31,7 @@
 - `web/src/components/AgentHistoryComposer.test.tsx`
 - `web/src/components/AgentHistoryDrawer.paneChat.test.tsx`
 - `web/src/components/ChatNewMessage.browser.tsx`, `web/src/components/chatWindow.fixture.tsx` — a new message in a full 200-entry window keeps the Chat element and every unchanged row (no mutation, no markdown re-run), follows the newest line and keeps a reader's place; phone and desktop widths (run by `VisualPreview.browser.test.ts`).
-- `web/src/world/ChatFrameBudget.browser.test.ts`, `web/src/world/testing/chat-frame/ChatFrame.browser.tsx` — performance lane: a new message in a full window gives no long animation frame (50 ms and over) and no forced style or layout.
+- `web/src/world/ChatFrameBudget.browser.test.ts`, `web/src/world/testing/chat-frame/ChatFrame.browser.tsx` — performance lane: a new message in a full window gives no long animation frame (50 ms and over) and no forced style or layout. The frame includes the GPU raster it waits for, so a new message must not repaint more than its own rows (#1746: the minimap's eased marks did).
 - `web/src/components/ChatFollow.browser.tsx` — Chat stays on the newest line when content grows late, a reader who scrolled up is never moved, older pages keep the place; phone and desktop widths (run by `VisualPreview.browser.test.ts`).
 - `web/src/components/AgentHistoryDrawer.paneChatFocus.test.tsx` — fixture clock advances focus frames; no elapsed-time sleeps.
 - `server/src/connections/tab-auto-rename.test.ts` — scheduler debounce, polling and disposal.

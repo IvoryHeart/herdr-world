@@ -363,3 +363,310 @@ machine.
   and Board show no rooms
 - **AND** the empty selection is restored on reload until the user checks a
   machine or chooses All hosts
+
+### Requirement: One runtime grouping for every view
+
+World SHALL keep one Group runtimes setting, in Settings under This World:
+one per machine (the default) or one per runtime, where a machine is the
+Hosts filter's identity. Town's buildings, the common navigator, Desk's
+other-host summaries and Board's zones SHALL each derive their grouping from this one value
+through one shared derivation over World's host catalogue.
+
+#### Scenario: Runtime grouping acceptance rules
+
+- **WHEN** World stores, loads or applies Group runtimes
+- **THEN** the World service SHALL store the value in its UI settings and
+  push changes to every connected browser; a browser MAY keep a read-through
+  copy for the first paint and SHALL adopt the service's value when it
+  arrives. Every answer and push SHALL carry the service's commit revision,
+  and a browser SHALL settle on the value of the newest revision it has seen,
+  whichever order its own acknowledgements and other browsers' pushes arrive
+  in; after every browser's saves and pushes are delivered, every connected
+  browser SHALL show the value the service holds, and that value SHALL be the
+  last explicit choice the service committed. While the service holds no
+  value, a browser whose earlier Town buildings choice was one per runtime
+  SHALL offer that choice once per connection as an only-if-absent write that
+  the service applies inside its serialized settings writer: it SHALL be
+  stored only while the service holds no value, and no browser's earlier
+  choice SHALL ever replace a stored value. A failed save SHALL restore the
+  last value the service confirmed. Grouping
+  SHALL stay presentation only: hosts, rooms, agents and operations SHALL
+  remain qualified by their own connection ID and generation, and a group's
+  state SHALL summarise its runtimes' lifecycle states without hiding a stale
+  or failed runtime.
+
+#### Scenario: One machine with two runtimes, grouped per machine
+
+- **WHEN** this computer runs a Herdr TUI connection and a herdr-core
+  connection and Group runtimes is one per machine
+- **THEN** Town shows one building for it, the navigator shows one heading for
+  it with a Herdr TUI row and a herdr-core row beneath, Desk counts it as
+  one host in its other-host summaries, and Board shows it as one zone
+- **AND** selecting a workspace under either row acts on that runtime's own
+  connection and generation
+
+#### Scenario: Grouped per runtime
+
+- **WHEN** the user sets Group runtimes to one per runtime
+- **THEN** Town, the navigator, Desk and Board each show the two runtimes apart, in
+  every open browser, without a reload
+
+#### Scenario: An earlier Town choice moves once
+
+- **WHEN** a browser had chosen one building per runtime before this setting
+  existed and the World service holds no Group runtimes value
+- **THEN** the browser keeps one per runtime and saves it for every browser
+- **AND WHEN** another browser that also holds an earlier choice connects later
+- **THEN** it adopts the service's value and sends nothing
+- **AND WHEN** an older browser's offer reaches the service after another
+  browser saved a value
+- **THEN** the service keeps the saved value and answers with it
+
+#### Scenario: Two browsers save at once
+
+- **WHEN** one browser saves one per runtime while another saves one per
+  machine, and the first browser receives the other's push only after its
+  own save is acknowledged, or before it
+- **THEN** both browsers end showing the value the service committed last
+
+### Requirement: Find any agent from the command box
+
+The command box SHALL find World's agents, rooms, tables and terminals on every
+connected runtime and machine from every view, reading the one World object whatever
+the Hosts filter shows; Spaces SHALL NOT keep its own agent list beside it. Opening a
+result SHALL show its terminal in the current view (Spaces, or the view's window) on
+its own connection and runtime generation, on any runtime, never another connection
+and never changing the view; choosing follows One search.
+
+#### Scenario: Find an agent by any of its facts
+
+- **WHEN** the user types part of an agent's name, room, table, machine, runtime,
+  harness id or name (such as `Claude Code`), status word or task summary
+- **THEN** the agent is listed with its harness icon in its tab colour, its name,
+  place, runtime and status mark, without a server request per keystroke and within
+  100 ms for 300 agents
+
+#### Scenario: Open an agent on another connection
+
+- **WHEN** Spaces shows connection A and the user finds an agent on Herdr TUI
+  connection B and chooses it
+- **THEN** World focuses B's exact workspace, tab and pane at B's current runtime
+  generation and shows Spaces on B
+
+#### Scenario: Open a herdr-core agent from another view
+
+- **WHEN** the user in Town, Board, Desk or Code finds a live herdr-core agent and
+  opens it
+- **THEN** its terminal window opens in that view, on its connection at that
+  connection's current runtime generation, as a Herdr TUI agent's does, and the view
+  stays the same
+
+#### Scenario: Open a herdr-core agent in Spaces
+
+- **WHEN** the user in Spaces finds a live herdr-core agent and chooses it
+- **THEN** Spaces shows that agent's terminal, on its connection at that connection's
+  current runtime generation, named with its room and tab and marked herdr-core, as it
+  opens a Herdr TUI agent
+- **AND** a core room opens its focused terminal, else its first agent or terminal,
+  and Spaces never follows the agent to another generation or connection
+
+#### Scenario: Open a found agent over an expanded Inspector
+
+- **WHEN** Spaces shows an expanded Inspector, or any Inspector on a phone, and the
+  user finds an agent on any runtime and chooses it
+- **THEN** the Inspector closes and Spaces shows the agent's terminal and its controls,
+  as choosing a terminal in Spaces does
+
+#### Scenario: Find an agent on a host the Hosts filter hides
+
+- **WHEN** the Hosts filter shows only machine A and the user finds an agent on
+  connected machine B
+- **THEN** the agent is listed and choosing it opens its window in the current view,
+  because the view does not show B, and the row says so
+
+#### Scenario: Find an agent on an offline host
+
+- **WHEN** the user finds an agent whose host is offline, stale or reconnecting and
+  opens it
+- **THEN** the result stays listed with its mark, World says why it cannot open it,
+  no other connection is focused and the view does not change
+
+### Requirement: One search
+
+World SHALL have one search, the command box: `/`, Ctrl+F or Cmd+F, Ctrl+K or Cmd+K, a
+view's search button and Find or act SHALL open the same box, and no view SHALL keep its
+own. Its results SHALL come from pluggable sources, commands in their own group.
+Choosing a found World object SHALL go to it in the current view, or open it there where
+the view cannot show it; opening its terminal SHALL be a second action. Nothing chosen
+SHALL change the view.
+
+#### Scenario: The same box from every key
+
+- **WHEN** the user presses `/` in Town and types part of an agent's name, then closes
+  the box and presses Cmd+K and types the same name
+- **THEN** both open the same box with the same results in the same order, drawn from
+  World's objects through World's one matcher, places only the current view draws, the
+  box's commands and the settings registry
+
+#### Scenario: Choose goes to the result in Town
+
+- **WHEN** the user in Town types part of an agent's name and chooses it
+- **THEN** Town moves its camera to the agent's table and marks it, the view stays Town,
+  no terminal opens, and the box stays open with its list of matches
+- **AND** choosing the same result again closes the box and opens its Inspector
+
+#### Scenario: Choose goes to the result in Board
+
+- **WHEN** the user in Board types part of an agent's name and chooses it
+- **THEN** Board pans to the agent's card, unfolding its workspace if folded, and marks
+  it, the view stays Board, no window opens, and the box stays open with its list
+- **AND** choosing the same result again closes the box and opens its Inspector, as in
+  Town; Desk and Code, which have no map, open it on the first choice
+
+#### Scenario: A click chooses as Enter does
+
+- **WHEN** the user clicks a found result
+- **THEN** it is chosen exactly as Enter on that row chooses it, and when the box stays
+  open its input keeps focus so Enter chooses again
+
+#### Scenario: Open its terminal instead
+
+- **WHEN** the user in Town, Board, Desk or Code presses Shift+Enter on a found agent,
+  or the row's Open terminal
+- **THEN** its terminal window opens in that view on the agent's own connection and
+  runtime generation, on Herdr TUI and herdr-core alike, and the view stays the same
+- **AND** in Spaces the same action opens it in Spaces, and Spaces stays the view
+
+#### Scenario: A result the view cannot show
+
+- **WHEN** the user is in Spaces or Code, or finds an agent on a host the Hosts filter
+  hides, and chooses it
+- **THEN** it opens without changing the view (Spaces shows it; elsewhere its window
+  opens), and its row says so before it is chosen
+
+#### Scenario: Every match stays reachable
+
+- **WHEN** a search finds more World objects than one page of the box shows, including
+  ones whose names, places and status read alike so that no further word tells them apart
+- **THEN** the box shows a bounded page of them with rows to the next and previous pages
+  that keep it open, and every match can be reached and chosen
+- **AND** matches that read alike stay separate rows
+
+#### Scenario: A command from the same box
+
+- **WHEN** the user in Board presses Cmd+K and types "new workspace" and chooses it
+- **THEN** the new workspace command runs
+
+#### Scenario: The view keeps a chosen search
+
+- **WHEN** the user in Town or Board types a search and chooses a result
+- **THEN** the view lights its matches and its toolbar shows the search and its count
+  until the user ends it, presses Escape in the view or changes view
+- **AND** closing the box without choosing ends the search
+- **AND** the search holds only what was typed and chosen, never a copy of World state
+
+#### Scenario: Typing in a terminal
+
+- **WHEN** a terminal or text field has focus and the user types `/` or Ctrl+F
+- **THEN** the key reaches the terminal or field and the box stays closed
+
+### Requirement: Switch herdr-core terminals in Spaces
+
+While Spaces shows a herdr-core terminal, its tab strip SHALL list the live
+terminals of that connection and runtime generation from the World object, grouped
+by World's rooms, labelled by agent name or terminal label, the open one marked.
+Choosing a tab by click or the TUI tab keys SHALL show that terminal and send nothing
+to herdr-core. Navigator rows on a live core host SHALL only choose. Herdr TUI hosts
+SHALL keep their strip.
+
+#### Scenario: Choose a herdr-core agent in Spaces' navigator
+
+- **WHEN** a live herdr-core host is listed in Spaces' navigator and the user clicks
+  one of its agents
+- **THEN** Spaces shows that agent's terminal, and the row offers no Herdr TUI menu,
+  dragging or new workspace
+
+#### Scenario: Switch between a core host's terminals
+
+- **WHEN** Spaces shows a herdr-core terminal and the user clicks another tab in the
+  strip, or presses the next, previous or numbered tab key
+- **THEN** Spaces shows that terminal and marks its tab open, and no request is sent
+  to herdr-core
+
+#### Scenario: Terminals start and stop
+
+- **WHEN** a terminal starts or stops on the core host while Spaces shows one of its
+  terminals
+- **THEN** the strip adds or drops that tab; if the open terminal stops it stays in
+  the strip as gone, and Spaces moves to no other connection or runtime generation
+
+#### Scenario: Core strip on a phone
+
+- **WHEN** Spaces shows a herdr-core terminal on a phone
+- **THEN** the strip scrolls when it overflows and hides while the host has one
+  terminal, as the Herdr TUI strip does
+
+### Requirement: Agents point the owner at a part of World
+
+`herdr-world open <kind> <id>` SHALL show one element of World in the World browser page that saw the owner last, or with `--all` in every open page. It SHALL print a link, in the notification link format and without a login token, that does the same; `--print` SHALL print only the link. It SHALL never change anything, and an unverified caller SHALL get the link only.
+
+#### Scenario: Open an agent's Chat in the page the owner uses
+
+- **WHEN** a verified agent runs `herdr-world open agent Rowan --chat`, and World knows one agent named Rowan
+- **THEN** the page that saw the owner last opens Rowan's window on Chat, on Rowan's connection at its runtime generation
+- **AND** the command prints the link and exits 0
+
+#### Scenario: A plain open shows the agent's Chat
+
+- **WHEN** an agent runs `herdr-world open agent Rowan` with no `--chat`, `--terminal` or `--files`
+- **THEN** Town, Board and Desk open Rowan's window on Chat, or on its terminal when Rowan's harness has no Chat
+
+#### Scenario: An unverified caller gets the link only
+
+- **WHEN** a process World cannot verify runs `herdr-world open view board`
+- **THEN** no page changes, and the command prints the link with a line saying it was not opened
+
+### Requirement: Open resolves through World
+
+`open` SHALL resolve its id through the service's published World object, its questions and each host's Library. It SHALL accept these kinds, registered in one place beside the search kinds:
+
+- an agent (`--chat`, `--terminal` or `--files`; Chat when none is given and its harness has one);
+- a room;
+- a question;
+- a Library entry;
+- a view.
+
+It SHALL accept World names, `pane:`, `tab:` and `workspace:` IDs, ask IDs, and memory entry and artefact IDs.
+
+#### Scenario: A room opens by its name
+
+- **WHEN** an agent runs `herdr-world open room Lighthouse`, and World knows one room named Lighthouse
+- **THEN** the page that saw the owner last opens that room's Inspector
+
+### Requirement: Open refuses what it cannot name
+
+`open` SHALL refuse:
+
+- an unknown id: exit 4;
+- an ambiguous id: exit 3, listing its matches;
+- an element on an offline host: exit 3.
+
+#### Scenario: An ambiguous or unknown id is refused
+
+- **WHEN** two agents on different hosts are named Juniper and an agent runs `herdr-world open agent Juniper`
+- **THEN** the command exits 3, lists both with their `pane:` ID and `--connection`, and opens nothing
+- **AND** an id World does not know exits 4
+
+### Requirement: Each view shows an opened element as search does
+
+A page SHALL show an opened element through the path that choosing it in World's search takes, so both land in the same place. A view that can't show the kind SHALL say so. A page that has not yet heard from the element's host SHALL keep the element until it has; a Library entry SHALL also wait for the Library's first read of that host, so an entry made by agents that have since stopped still opens.
+
+#### Scenario: A link to what a stopped agent made opens in a fresh page
+
+- **WHEN** the owner opens a printed Library link to an artefact on a host whose agents have all stopped, in a new browser tab
+- **THEN** the page opens the Library at that artefact once the host's shelf has been read
+
+#### Scenario: A view that cannot show the kind says so
+
+- **WHEN** Spaces receives a question to open
+- **THEN** it shows a notice that Spaces has no Needs you, and opens nothing

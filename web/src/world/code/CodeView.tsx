@@ -41,6 +41,14 @@ import {
   runningIdeServers,
 } from "./IdeServers";
 import { useIdeStatus } from "./useIdeStatus";
+import {
+  EndedWithRestart,
+  FailureActions,
+  InsecurePage,
+  RESTARTED,
+  Refusal,
+} from "./codeFailures";
+import { useBarClearOfDock } from "./codeBarDock";
 import "./CodeView.css";
 
 export { IdeIntegrationsSettings } from "./IdeIntegrationsSettings";
@@ -165,6 +173,11 @@ export default function CodeView({
   const [idesOpen, setIdesOpen] = useState(false);
   const running = runningIdeServers(ide.status);
   const selectId = useId();
+  // Zen's floating dock hangs over the top edge: the bar moves below it
+  // when it would cover a control, as Town and Desk keep clear of it.
+  const [barRef, dockClear] = useBarClearOfDock();
+  // The restart note over a workbench World started again, until closed.
+  const [restartSeen, setRestartSeen] = useState<string | null>(null);
 
   const providers = ide.status?.providers ?? [];
   const enabledProviders = providers.filter(usable);
@@ -204,6 +217,14 @@ export default function CodeView({
       ? undefined
       : providers.find((entry) => entry.id === id && entry.needsSecurePage);
   const insecure = insecureFor(instance?.provider ?? provider?.id);
+  // A refusal answered to the last Open or Try again stands in front of the
+  // failed server it was for, until an Open succeeds.
+  const refusedOver = refusal && (!instance || instance.state === "failed");
+  const restartNote =
+    instance?.restarted &&
+    restartSeen !== `${instance.id} ${instance.startedAt}`
+      ? `${instance.id} ${instance.startedAt}`
+      : null;
 
   const showingFrame = instance?.state === "ready" && !insecure;
   const kept = useKeptWorkbenches(instance, showingFrame, ide.status);
@@ -298,7 +319,12 @@ export default function CodeView({
       data-state={stageState()}
       data-rail={project && railOpen ? "open" : "closed"}
     >
-      <header className="code-view-bar">
+      <header
+        ref={barRef}
+        className="code-view-bar"
+        data-dock={dockClear ? "below" : undefined}
+        style={dockClear ? { paddingTop: dockClear + 2 } : undefined}
+      >
         <Code2 size={16} aria-hidden className="code-view-mark" />
         {projects.length ? (
           <label
@@ -492,7 +518,12 @@ export default function CodeView({
             }
             theme={theme}
           />
-          {kept.reloaded && instance ? (
+          {showingFrame && restartNote ? (
+            <p className="code-view-reloaded" role="status">
+              <span>{RESTARTED}</span>
+              <CloseButton onClick={() => setRestartSeen(restartNote)} />
+            </p>
+          ) : kept.reloaded && instance ? (
             <ReloadedNote
               why={kept.reloaded}
               ide={providerLabel(instance)}
@@ -531,8 +562,8 @@ export default function CodeView({
     if (!project) return "no-project";
     if (!provider) return "integration";
     if (insecure) return "insecure-page";
+    if (refusedOver) return "refused";
     if (instance) return instance.state;
-    if (refusal) return "refused";
     return "closed";
   }
 
@@ -607,6 +638,9 @@ export default function CodeView({
               ? `The first start on ${project.hostLabel} downloads VS Code's web server, about a minute. Later starts are quick.`
               : `For ${displayFolder(project.folder)} on ${project.hostLabel}${instance.sshDestination ? ", over SSH" : ""}.`}
           </p>
+          {instance.restarted ? (
+            <p className="code-view-muted">{RESTARTED}</p>
+          ) : null}
         </div>
       );
     if (instance?.state === "detached") {
@@ -667,6 +701,33 @@ export default function CodeView({
         </div>
       );
     }
+    if (refusedOver)
+      return (
+        <Refusal
+          refusal={refusal}
+          project={project}
+          computer={computer}
+          ideLabel={provider.label}
+          busy={opening !== null}
+          working={opening === project.key}
+          onRetry={() => void open(project)}
+          onShowServers={() => setServersOpen(true)}
+          onChoose={chooseIde}
+        />
+      );
+    if (instance?.state === "failed" && instance.ended === "restart")
+      // Nothing failed: the host restarted. Open starts it again.
+      return (
+        <EndedWithRestart
+          label={providerLabel(instance)}
+          computer={computer}
+          busy={opening !== null || project.stale}
+          working={opening === project.key}
+          error={openError}
+          onOpen={() => void open(project)}
+          onChoose={chooseIde}
+        />
+      );
     if (instance?.state === "failed")
       return (
         <div className="code-view-failed">
@@ -676,6 +737,7 @@ export default function CodeView({
           <p role="alert">{instance.reason ?? "The server exited."}</p>
           <FailureActions
             busy={opening !== null || project.stale}
+            working={opening === project.key}
             onRetry={() => void open(project)}
             onChoose={chooseIde}
           />
@@ -685,19 +747,6 @@ export default function CodeView({
             </p>
           ) : null}
         </div>
-      );
-    if (refusal)
-      return (
-        <Refusal
-          refusal={refusal}
-          project={project}
-          computer={computer}
-          ideLabel={provider.label}
-          busy={opening !== null}
-          onRetry={() => void open(project)}
-          onShowServers={() => setServersOpen(true)}
-          onChoose={chooseIde}
-        />
       );
     return (
       <div className="code-view-closed">
@@ -750,75 +799,6 @@ export default function CodeView({
   }
 }
 
-/**
- * The way on from a failure: the same again, and back to the IDE list to
- * choose another IDE or option. Try again is left out only where the screen
- * already has it (Open).
- */
-function FailureActions({
-  busy = false,
-  onRetry,
-  onChoose,
-}: {
-  busy?: boolean;
-  onRetry?: () => void;
-  onChoose?: () => void;
-}) {
-  return (
-    <div className="code-view-detached-actions">
-      {onRetry ? (
-        <button
-          type="button"
-          className="primary"
-          disabled={busy}
-          onClick={onRetry}
-        >
-          Try again
-        </button>
-      ) : null}
-      {onChoose ? (
-        <button type="button" onClick={onChoose}>
-          <Blocks size={13} aria-hidden /> Choose another IDE
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-function InsecurePage({
-  label,
-  computer,
-  busy,
-  onRetry,
-  onChoose,
-}: {
-  label: string;
-  computer: string;
-  busy: boolean;
-  /** Checks again: this address stays plain HTTP until World is opened on HTTPS. */
-  onRetry: () => void;
-  onChoose: () => void;
-}) {
-  return (
-    <div className="code-view-refusal" data-code="insecure-page">
-      <h2>{label} needs a secure address</h2>
-      <p role="alert">
-        It can run on {computer}, but this browser can't show it here.
-        Microsoft's VS Code connects only from a page served over HTTPS, or at
-        localhost on the computer World runs on. This page is plain HTTP at{" "}
-        {window.location.host}, so it would never finish opening.
-      </p>
-      <p>
-        Open World over HTTPS instead: give World a certificate, or put it
-        behind an HTTPS proxy such as <code>tailscale serve</code>. On the
-        computer World runs on, localhost works too. code-server and OpenVSCode
-        Server work on this address: choose one of them instead.
-      </p>
-      <FailureActions busy={busy} onRetry={onRetry} onChoose={onChoose} />
-    </div>
-  );
-}
-
 /** Named so a phone user knows which computer: World's own, or the host's. */
 function computerName(project: CodeProject, local: Set<string>) {
   if (!local.has(project.connectionId)) return project.hostLabel;
@@ -835,55 +815,6 @@ function groupByHost(projects: CodeProject[]) {
     groups.set(project.hostLabel, list);
   }
   return [...groups.entries()];
-}
-
-function Refusal({
-  refusal,
-  project,
-  computer,
-  ideLabel,
-  busy,
-  onRetry,
-  onShowServers,
-  onChoose,
-}: {
-  refusal: IdeRefusal;
-  project: CodeProject;
-  /** The project's computer, as plainly as World knows it. */
-  computer: string;
-  /** The IDE refused. */
-  ideLabel: string;
-  busy: boolean;
-  onRetry: () => void;
-  /** The cap: World stops none to make room; show the running ones. */
-  onShowServers: () => void;
-  /** Opens the IDE list. */
-  onChoose: () => void;
-}) {
-  return (
-    <div className="code-view-refusal" data-code={refusal.code}>
-      <h2>
-        {refusal.code === "limit"
-          ? "Too many IDEs are running"
-          : refusal.code === "missing"
-            ? `${ideLabel} isn't installed on ${computer}`
-            : `World can't open ${project.label} in ${ideLabel} on ${computer}`}
-      </h2>
-      <p role="alert">{refusal.message}</p>
-      {refusal.code === "missing" ? (
-        <p className="code-view-muted">
-          World never installs an IDE. Install it on {project.hostLabel} and try
-          again, or choose another IDE.
-        </p>
-      ) : null}
-      {refusal.code === "limit" ? (
-        <button type="button" onClick={onShowServers}>
-          Show running servers
-        </button>
-      ) : null}
-      <FailureActions busy={busy} onRetry={onRetry} onChoose={onChoose} />
-    </div>
-  );
 }
 
 function ProjectContext({

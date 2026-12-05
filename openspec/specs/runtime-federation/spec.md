@@ -453,230 +453,6 @@ SHALL include the executable and session so changing them prevents silent recove
 - **WHEN** a Windows SSH runtime receives a Unix-only file, Git or history request
 - **THEN** World returns an unsupported-operation error without using another host
 
-### Requirement: Focused observation without per-client polling
-
-When the World service advertises `world_shared_acquisition`, a browser SHALL NOT re-list a
-managed connection or fetch the connection catalogue periodically.
-
-#### Scenario: Focused refresh, recency and repair
-
-- **WHEN** a browser observes managed connections
-- **THEN** Its only timers that re-list a
-  host or fetch the catalogue SHALL be a retry of a failed fetch or re-list, and a re-list's own
-  debounce and follow-ups. Without that capability, the browser SHALL keep today's 5-second re-list
-  and catalogue fetch.
-
-  The focused store SHALL re-list an admitted owner's workspaces, tabs, panes and agents, and read
-  that owner's active tab layout, after:
-  - a Herdr event or World resynchronization admitted for that owner;
-  - a World change notice for that owner;
-  - the browser's own action on it;
-  - a catalogue change that admits or replaces it;
-  - reconnection;
-  - the start of a hold on it: a change of active connection, each admitted Inspector
-    conversation, and every held owner when the page is shown.
-
-  It SHALL fetch the connection catalogue and browser count after a catalogue change notice, after
-  reconnection and when the page returns.
-
-  For every owner that a visible browser holds, the World service SHALL keep these outputs current:
-  - topology, labels, order, focus, agent status and presentation, agent names and pane tokens,
-    after the re-list that follows their Herdr event;
-  - agent recency, git status, worktree parents, endpoint availability, workspace metadata and any
-    change whose Herdr event did not arrive, within one 5-second observation period, that
-    observation's bounded duration and one re-list;
-  - the connection catalogue and browser count, within one fetch after the change.
-
-  The service SHALL send a change notice to a browser only when its observation differs from the
-  lists that browser last received for that owner. The focused re-list SHALL mark its four list
-  calls on the request frame, and only replies to marked calls SHALL update that record. Replies to
-  other callers of the same methods SHALL NOT. Activity times and pane scroll positions SHALL
-  NOT count as differences. No browser reads a pane's scroll position, and on Herdr 0.9.3 it
-  changes with output alone.
-
-  Agent recency SHALL come from the service's reading of session-file activity. It SHALL reach the
-  browser through `agent.list` and through pushed values, and SHALL NOT be pushed before a reading
-  exists. For each pane, terminal, agent and agent session, a browser SHALL keep the latest time it
-  has seen, so recency never moves backwards. An entry for another agent session SHALL NOT apply. Maxima SHALL be keyed by the
-  complete identity through initial pane/layout admission. The browser SHALL retain
-  read-only session maxima separately from runtime admission, so a World service
-  restart that resets generation counters SHALL NOT lower the same external agent
-  session's recency. Rejoining that data SHALL NOT admit operations or obsolete
-  controls for a retired generation.
-
-  Change notices and recency SHALL be admitted only for a ready owner whose generation matches the
-  browser's catalogue. Herdr subscription loss, browser reconnection and runtime replacement SHALL
-  be repaired by the existing resynchronization, catalogue fetch and re-list. A failed catalogue
-  fetch, or a failed re-list of a held owner, SHALL be retried once per period until one succeeds,
-  the owner is retired or released, or the page is hidden. Pending-focus settlement, browser-local
-  navigation, attachment advertisements and completion tracking SHALL keep their existing rules. A
-  bootstrap, reconnect or resynchronization observation SHALL NOT be reported as a completed task.
-
-#### Scenario: Idle host
-
-- **WHEN** a visible browser holds a host and nothing on that host changes for many periods
-- **THEN** the browser makes no re-list, catalogue fetch or other request for it, and its tree,
-  status and recency stay as they were
-
-#### Scenario: A pane prints output and nothing else changes
-
-- **WHEN** a held host's terminals print output, with no other change
-- **THEN** no browser receives a change notice or re-lists that host
-
-#### Scenario: Agent activity without a status change
-
-- **WHEN** an idle agent's session file records new activity and Herdr sends no event
-- **THEN** within one period, each browser holding that host orders that agent as most recently
-  active among idle agents, without re-listing the host
-
-#### Scenario: A browser starts holding a host after a quiet change
-
-- **WHEN** a browser hidden while an agent committed on a held host is shown again, and Herdr sent
-  no event for the commit
-- **THEN** it re-lists that host when it holds it again and shows the new git status, and the
-  service's next observation sends it no further notice for that change
-
-#### Scenario: Another caller lists the host
-
-- **WHEN** an agent commits on a held host without a Herdr event, and a dialog then lists that
-  host's workspaces before the next observation
-- **THEN** the next observation still sends a change notice to each browser whose focused store
-  hasn't received the commit, and its tree shows the new git status
-
-#### Scenario: Preview of a tab that has already closed
-
-- **WHEN** an Inspector preview is admitted for a tab that closed before the browser's last re-list
-  of that host
-- **THEN** admitting the preview re-lists its host, and the window is removed
-
-#### Scenario: Inspector on another host
-
-- **WHEN** a browser's active host is one connection and an open Inspector belongs to another
-- **THEN** both hosts' status, layouts and recency stay current, and neither host's update
-  selects, focuses or re-targets the other
-
-#### Scenario: Runtime replaced elsewhere
-
-- **WHEN** a host's runtime is replaced while this browser is idle, for example after an SSH
-  recovery, and that runtime's first events arrive before the browser admits it
-- **THEN** the browser receives a catalogue change notice, admits the new generation and re-lists
-  the host, which shows the changes those dropped events announced
-- **AND** no task is reported completed across the generations, and old-generation notices,
-  pushes and replies change nothing
-
-#### Scenario: Herdr event lost
-
-- **WHEN** Herdr reports lost events or its event subscription reconnects
-- **THEN** World resynchronizes after the new acknowledgement and every browser holding that host
-  re-lists it
-
-#### Scenario: Unannounced change
-
-- **WHEN** a host's lists or World-enriched fields change without a Herdr event, such as git status
-  after a commit
-- **THEN** within one period, each browser holding that host that hasn't received the change gets
-  one change notice and re-lists that host only
-
-#### Scenario: A re-list fails once
-
-- **WHEN** a held host's re-list fails, for example on a transient timeout
-- **THEN** the browser retries it within one period, shows the current topology once it succeeds,
-  and stops retrying
-
-#### Scenario: Another browser connects
-
-- **WHEN** a second browser connects to World
-- **THEN** the first browser's browser count changes after one catalogue fetch, without a timer
-
-#### Scenario: Page hidden and shown
-
-- **WHEN** a browser's page is hidden and later shown
-- **THEN** it holds nothing while hidden and still re-lists on admitted Herdr events
-- **AND** on return it declares its hosts again, re-lists each of them and fetches the catalogue
-
-#### Scenario: Service without the capability
-
-- **WHEN** the World service does not advertise `world_shared_acquisition`, for example after a
-  rollback
-- **THEN** the browser re-lists its active host and fetches the catalogue every 5 seconds, as
-  before this change
-
-### Requirement: Shared acquisition with reference-counted interest
-
-The World service SHALL acquire each focused observation, recency reading and declared Desk read
-at most once per period for all browsers.
-
-#### Scenario: Interest ownership and acquisition fences
-
-- **WHEN** World shares acquisitions across browsers
-- **THEN** It SHALL publish each change to the browsers that hold
-  it. Interest SHALL be keyed by connection ID and runtime generation, plus pane and agent session
-  for session-scoped targets.
-
-  A browser SHALL hold interest only while its page is visible. It SHALL hold its active connection,
-  each connection that owns an open Inspector window, and the Desk targets it shows. It SHALL replace
-  its whole declaration on every change and SHALL release it when hidden. The service SHALL count
-  holders across sockets, and SHALL release a socket's declarations when that socket closes. When no
-  holder remains, the service SHALL stop that acquisition and discard its cached results.
-
-  The service SHALL keep, per socket and owner, a record of the lists it last sent that socket, and
-  SHALL compare observations with that record (Focused observation without per-client polling). It
-  SHALL NOT overlap two acquisitions of one resource. It SHALL NOT publish a result whose runtime
-  lease or generation is no longer current, or whose last holder has released it. It SHALL NOT send
-  a placeholder before a result exists. Malformed declarations SHALL be rejected and well-formed
-  unknown owners ignored. Interest SHALL NOT grant operation authority, select or wake a host, or
-  change a view filter.
-
-#### Scenario: Two browsers hold one host
-
-- **WHEN** two visible browsers hold the same host
-- **THEN** the service observes that host once per period, and each browser receives the notices
-  and recency for changes it has not yet received
-
-#### Scenario: A holder already re-listed after an event
-
-- **WHEN** a browser re-lists a host after a Herdr event, and the service's next observation shows
-  the same lists
-- **THEN** that browser receives no change notice for it
-
-#### Scenario: One of two browsers is hidden
-
-- **WHEN** one of two browsers holding a host is hidden
-- **THEN** the other keeps receiving notices and recency, the hidden one receives none, and the
-  service keeps observing the host once per period
-
-#### Scenario: Last holder leaves
-
-- **WHEN** the last browser holding a host closes its socket or is hidden
-- **THEN** the service stops observing that host and publishes nothing for it, including an
-  observation already in flight
-
-#### Scenario: Runtime replaced during an acquisition
-
-- **WHEN** a host's runtime generation changes while an observation or Desk read is in flight
-- **THEN** its result is not published, and acquisition for the new generation starts only when a
-  browser declares it
-
-#### Scenario: Declaration names a removed profile
-
-- **WHEN** a well-formed declaration names a connection that no longer exists
-- **THEN** that owner is ignored and the browser's other owners are still observed
-
-#### Scenario: World restarts while the external agent session remains
-
-- **WHEN** World restarts and resets its generation counters while the external
-  pane, terminal, agent and session remain identical
-- **THEN** after fresh runtime admission an older or unavailable reading does not
-  lower that identity's recency or its most-active-first ordering
-- **AND** controls for an obsolete generation remain rejected
-
-#### Scenario: Two sessions push while the initial layout is pending
-
-- **WHEN** an initial list captured session A and waits on its layout, and pushes
-  arrive for A and session B sharing that pane ID
-- **THEN** publishing A uses A's maximum, and B's timestamp cannot erase it or apply
-  to A
-
 ### Requirement: Service incarnation and based aggregate replies
 
 Each World service start SHALL issue a random `service_incarnation`, sent in the
@@ -854,3 +630,151 @@ master belonging to another connection or generation.
 - **THEN** it SHALL abort without spawning a process or writing the remote target
 - **AND** a current sibling runtime to the same destination SHALL retain its own
   private master and remain able to upload
+
+### Requirement: Published host observation
+
+The World service SHALL read each ready Herdr TUI host once for every view, browser and the
+CLI, and SHALL publish what Spaces shows in `world.snapshot`. A browser SHALL show only the
+published host and SHALL NOT list a host, read a tab's layout, or keep a host fact of its own.
+
+#### Scenario: What one host read publishes
+
+- **WHEN** World reads a ready Herdr TUI host
+- **THEN** It SHALL read the host's workspaces, tabs, panes and agents once, enriched with
+  worktree parents, Git status and session activity, and SHALL publish them with the host's
+  navigation facts (navigation mode, whether tabs move, endpoint availability) and the geometry
+  of every split tab and of each room's active tab that the host's published topology admits,
+  up to the published tab bound. Active tabs SHALL be read first.
+
+  A tab's geometry SHALL be reused from the previous read of the same runtime generation while
+  that tab keeps the same panes and no runtime event or write invalidated the host. A geometry
+  reply for another tab SHALL NOT be published. Geometry World could not read SHALL be left out,
+  and a view SHALL draw that tab provisionally from its published panes until World reads it.
+  Pane scroll positions SHALL NOT be published.
+
+#### Scenario: The host watch
+
+- **WHEN** at least one browser is connected
+- **THEN** World SHALL re-read its ready Herdr TUI hosts every 5 seconds, one read at a time, and
+  SHALL announce `world_invalidated` only when the published revision changed. With no browser
+  connected, World SHALL NOT re-read hosts on a timer. A runtime event, a resynchronization, a
+  Git status change World observed, or a successful topology write SHALL invalidate that host's
+  publication and announce it, so the next read starts after it.
+
+  An observation request whose base matches the current publication SHALL be answered with
+  `unchanged` and no snapshot. A failed host read SHALL keep the last publication stale and
+  non-actionable.
+
+#### Scenario: Session activity is the service's maximum
+
+- **WHEN** World reads an agent's session activity
+- **THEN** World SHALL publish, for each pane, terminal, agent and agent session on a host
+  connection, the latest activity it has read. A later reading that is older or unavailable SHALL
+  NOT lower it, a new runtime generation of the same connection SHALL keep it, and an entry for
+  another agent session SHALL NOT apply. World SHALL keep at most 4,096 sessions per connection
+  and drop the longest unlisted first. A service restart starts from its first reading. Every
+  browser, every view and the CLI SHALL show the published value; a browser SHALL NOT keep its
+  own maximum or history.
+
+#### Scenario: Git status changes during a read
+
+- **WHEN** World observes a Git status change for a host while a browser's projection of that
+  host is in progress
+- **THEN** the browser keeps showing the published value, and the change reaches it in the next
+  publication; no browser patches its own copy from the event
+
+#### Scenario: Two browsers, one read
+
+- **WHEN** two browsers show the same host, one opened before an activity reading of 3500 and
+  one opened after a later reading of 100 for the same session
+- **THEN** World reads the host once per period and both browsers show 3500
+
+#### Scenario: A host with many split tabs
+
+- **WHEN** a host has 600 split tabs and 1,200 panes, within the published bounds
+- **THEN** World publishes geometry for all 600 tabs, and the next unchanged read reuses all of
+  them without another geometry read
+
+#### Scenario: Idle host
+
+- **WHEN** browsers are connected and nothing on a host changes for many periods
+- **THEN** World re-reads it once per period, announces nothing, and no browser makes a request
+  for it
+
+#### Scenario: A pane prints output and nothing else changes
+
+- **WHEN** a host's terminals print output, with no other change
+- **THEN** the published revision does not advance and no browser receives a notice
+
+#### Scenario: Unannounced change
+
+- **WHEN** a host's lists or World-enriched fields change without a Herdr event, such as Git
+  status after a commit or new session activity
+- **THEN** within one period World publishes the change and every connected browser receives
+  one notice
+
+#### Scenario: Runtime replaced
+
+- **WHEN** a host's runtime is replaced, for example after an SSH recovery
+- **THEN** World publishes the new generation's read, browsers admit it after the catalogue
+  change, and no reading, geometry or reply of the old generation is published for the new one
+
+#### Scenario: Service without the capability
+
+- **WHEN** the World service does not advertise `world_shared_acquisition`, for example after a
+  rollback
+- **THEN** the browser projects the published host and fetches the catalogue every 5 seconds
+
+### Requirement: Shared Desk reads with reference-counted interest
+
+The World service SHALL acquire each declared Desk read at most once per period for all browsers.
+Host observation and session activity are not declared; World reads them for every view
+(Published host observation).
+
+#### Scenario: Interest ownership and acquisition fences
+
+- **WHEN** World shares Desk reads across browsers
+- **THEN** It SHALL publish each change to the browsers that hold
+  it. Interest SHALL be keyed by connection ID and runtime generation, plus pane and agent session
+  for session-scoped targets.
+
+  A browser SHALL hold interest only while its page is visible. It SHALL hold the Desk targets it
+  shows. It SHALL replace its whole declaration on every change and SHALL release it when hidden.
+  The service SHALL count holders across sockets, and SHALL release a socket's declarations when
+  that socket closes. When no holder remains, the service SHALL stop that acquisition and discard
+  its cached results.
+
+  It SHALL NOT overlap two acquisitions of one resource. It SHALL NOT publish a result whose
+  runtime lease or generation is no longer current, or whose last holder has released it. It SHALL
+  NOT send a placeholder before a result exists. Malformed declarations SHALL be rejected and
+  well-formed unknown owners ignored. Interest SHALL NOT grant operation authority, select or wake
+  a host, or change a view filter.
+
+#### Scenario: Two browsers hold one Desk target
+
+- **WHEN** two visible browsers hold the same Desk target
+- **THEN** the service reads it once per period, and each browser receives the changes it has not
+  yet received
+
+#### Scenario: One of two browsers is hidden
+
+- **WHEN** one of two browsers holding a Desk target is hidden
+- **THEN** the other keeps receiving its changes, the hidden one receives none, and the service
+  keeps reading it once per period
+
+#### Scenario: Last holder leaves
+
+- **WHEN** the last browser holding a Desk target closes its socket or is hidden
+- **THEN** the service stops reading that target and publishes nothing for it, including a read
+  already in flight
+
+#### Scenario: Runtime replaced during an acquisition
+
+- **WHEN** a host's runtime generation changes while a Desk read is in flight
+- **THEN** its result is not published, and acquisition for the new generation starts only when a
+  browser declares it
+
+#### Scenario: Declaration names a removed profile
+
+- **WHEN** a well-formed declaration names a connection that no longer exists
+- **THEN** that owner is ignored and the browser's other owners are still read

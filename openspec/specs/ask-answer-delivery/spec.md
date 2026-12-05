@@ -50,29 +50,28 @@ terminal input SHALL remain direct and non-queueable.
 
 ### Requirement: Capture and recheck the original bound state
 
-At answer recording World SHALL capture the original verified binding's session
-fingerprint and that the ask still awaits delivery, not withdrawn or delivered.
+World SHALL retain the original qualified terminal and answering authority, and check that the ask still awaits delivery. Foreground admission SHALL use the current program rather than the original asking agent/session.
 
 #### Scenario: Answer delivery qualification
 
 - **WHEN** World records or attempts answer delivery
-- **THEN** An offline/unobserved host SHALL keep that binding unresolved and delivery pending
-  until it can be checked; an outage SHALL NOT count as a changed session. After claiming, World SHALL recheck the answering
-  actor's current ask policy, target binding, preconditions and operation version.
-  Unverifiable or changed state SHALL record not sent and preserve ask retrieval.
+- **THEN** an offline/unobserved host keeps delivery pending until the qualified runtime can be checked; an outage is not a permanent refusal
+- **AND** World rechecks answering authority, terminal identity, preconditions and operation version before dispatch
 
 #### Scenario: Answer recorded during an outage
-- **WHEN** the user answers a previously bound ask while its original host is offline
-- **THEN** the intent remains pending without expiry
-- **AND** it sends only after that same session is verified on return
+
+- **WHEN** the owner answers an ask while its host is offline
+- **THEN** the answer remains pending and retrievable, and sends only after the qualified host returns and its current foreground passes admission
 
 #### Scenario: Reused pane or generation after restart
-- **WHEN** the native handle exists but the original source/session cannot be verified
-- **THEN** nothing is sent and the answer remains available through ask get
+
+- **WHEN** the original terminal ended or its qualified runtime was replaced
+- **THEN** no fallback or replay targets another terminal or connection, and ask get retains the answer
 
 #### Scenario: Owner-only authority remains owner-only
-- **WHEN** the captured answering actor no longer satisfies the ask's current policy
-- **THEN** no dispatch begins even if an old intent or attempt was committed
+
+- **WHEN** the answering actor no longer satisfies the ask policy
+- **THEN** dispatch does not begin
 
 ### Requirement: Opaque attempt recovery and plain-text submission
 
@@ -213,3 +212,136 @@ the first saved Herdr connection on this computer.
 #### Scenario: No Herdr connection can alert
 - **WHEN** a herdr-core agent asks and World has no Herdr connection on this computer
 - **THEN** no alert is sent to any connection, the question is saved, and Needs you says World did not alert the owner
+
+### Requirement: Caller-scoped question listing
+
+World SHALL support `herdr-world ask ls [--json]` through its existing CLI endpoint,
+using the common listing flags and output conventions of `result ls`.
+
+#### Scenario: Question list contents and authority
+
+- **WHEN** a caller lists retained questions
+- **THEN** It SHALL
+  list the verified calling terminal's retained questions, newest first by creation
+  time, with newest insertion first for equal timestamps. Each entry SHALL expose
+  its ID, state, nonnegative age in milliseconds and the question's first line.
+  Open, answered and withdrawn questions SHALL be included without a state filter;
+  existing owner dismissals SHALL retain their dismissed state. Withdrawal SHALL
+  take precedence over an earlier answer or dismissal.
+
+  Listing ownership SHALL reuse question withdrawal's immutable connection and stable
+  terminal identity, including its stricter fallback for legacy identities. An
+  unverified caller SHALL be refused. Listing SHALL NOT mutate questions, acknowledge
+  answers, publish ledger changes or send owner alerts.
+
+#### Scenario: Find an open question and withdraw it
+- **WHEN** a verified agent asks “Proceed?” and runs `ask ls`
+- **THEN** its new question appears with its ID and open state
+- **AND** after it withdraws that ID, `ask ls` includes the same ID as withdrawn
+
+#### Scenario: Another terminal or connection lists questions
+- **WHEN** a verified caller lists questions after its runtime or session restarts
+- **THEN** it still sees its original terminal's questions
+- **AND** questions belonging to another terminal or connection are excluded
+
+#### Scenario: Listing output and empty history
+- **WHEN** the caller lists its questions interactively or with `--json`
+- **THEN** output follows `result ls`'s line-per-object or JSON reply-envelope form
+- **AND** an empty interactive list prints `(none)`
+
+### Requirement: Quiet refusal of command-word questions
+
+The CLI and server SHALL refuse a whole question consisting only of an ask
+subcommand or `ls`, `list`, `get`, `answer`, `withdraw` or `help`, ignoring case
+and surrounding whitespace.
+
+#### Scenario: Command words and ordinary questions
+
+- **WHEN** the CLI or service receives ask text
+- **THEN** Refusal SHALL provide a hint naming the appropriate
+  command, create no question and send no owner alert, including a CLI fallback
+  alert. Valid explicit subcommands SHALL retain their normal behavior; `ask help`
+  SHALL point to `ask --help` without asking a question. Ordinary questions and
+  multiword text containing these words SHALL remain valid.
+
+#### Scenario: A listing word is mistaken for a subcommand
+- **WHEN** an agent runs `herdr-world ask list`
+- **THEN** it receives a usage refusal pointing to `herdr-world ask ls`
+- **AND** neither a question nor an owner alert is created
+
+#### Scenario: Flags or direct endpoint calls cannot bypass refusal
+- **WHEN** a command word is supplied as question text after flags or directly to the CLI endpoint
+- **THEN** the same quiet refusal applies before question recording or notification
+
+### Requirement: Answer delivery checks the current foreground program
+
+Immediately before typing an ask question or answer, World SHALL check only the runtime-reported foreground group leader's executable basename, ignoring arguments and children. Shells, REPL interpreters, editors/pagers, ssh, sudo/su, database clients, tmux/screen/zellij and docker SHALL receive no input. Other basenames SHALL be admitted. Missing foreground information SHALL preserve pre-change behavior without tty or /proc inspection.
+
+#### Scenario: Agent exits to its shell
+
+- **WHEN** the agent exits to bash before answer recording, dispatch or the final native input check
+- **THEN** World types nothing, records Not sent with a plain shell reason in Reception, and `herdr-world ask get <id>` returns the saved answer
+- **AND** a later program does not revive that refused delivery
+
+#### Scenario: Shell options and nested shell launchers
+
+- **WHEN** the leader is bash --rcfile, bash --init-file, bash -o vi, zsh -o, a shell script/-c launcher, tmux, screen, zellij, docker exec -it with sh, or busybox sh
+- **THEN** no input is sent regardless of arguments or stale agent metadata
+
+#### Scenario: Agent has child processes
+
+- **WHEN** an admitted leader has MCP helpers or shell, editor, interpreter or other children
+- **THEN** children do not affect admission, regardless of their arguments or stdin
+- **AND** a shell started inside a live harness remains a documented limit of this check
+
+#### Scenario: Agent restarts
+
+- **WHEN** a resumed, restarted, different or unknown agent executable now runs at the same qualified terminal
+- **THEN** the basename check allows input unless the leader is in a refused category
+- **AND** it does not require original-session evidence or hash foreground PIDs
+
+#### Scenario: Runtime provides no foreground information
+
+- **WHEN** macOS, a remote core or a Herdr TUI supplies no foreground leader information
+- **THEN** the new check does not block input or probe the host; pre-existing delivery qualification still applies
+
+#### Scenario: Owner recovers an undelivered answer
+
+- **WHEN** an owner opens an undelivered answer in Reception > Outbox
+- **THEN** Not sent explains the refused foreground in plain words, offers Copy answer and shows the full `herdr-world ask get <id>` command
+- **AND** Put in Terminal composer opens its qualified draft on desktop or phone without sending input, preserving existing draft text
+
+#### Scenario: Foreground changes while core holds a send
+
+- **WHEN** World observes a foreground or qualified-runtime change while core holds input
+- **THEN** World cancels the held send and never automatically replays a possible send
+
+### Requirement: Ask refusal and lost reply remain distinct
+
+The CLI SHALL preserve an ask refusal's code, reason and exit status without
+sending a fallback owner alert. Ask JSON SHALL distinguish confirmed recording
+(`recorded: true`), confirmed rejection (`recorded: false`) and an unknown
+recording outcome after a lost reply (`recorded: null`).
+
+#### Scenario: World refuses an ask
+
+- **WHEN** World returns a refusal, including unavailable caller verification or
+  a wrong CLI token
+- **THEN** human output names that refusal and the CLI exits 3
+- **AND** JSON retains `code: refused`, `recorded: false`, `notified: null` and
+  the service's reason without a fallback alert
+
+#### Scenario: A transport reply is lost
+
+- **WHEN** the CLI cannot receive or decode World's recording reply
+- **THEN** it reports `recorded: null`, `code: unavailable` and exits 1
+- **AND** the existing single fallback alert describes recording as unconfirmed
+- **AND** it never claims that World rejected or failed to keep the question
+
+#### Scenario: Confirmed recording fails or succeeds
+
+- **WHEN** World reports a recording failure with `recorded: false` and
+  `code: unavailable`
+- **THEN** the existing single fallback alert retains `recorded: false` and exit 1
+- **WHEN** World confirms `recorded: true`, even without a confirmed owner alert
+- **THEN** the CLI preserves that evidence and never adds a fallback alert
