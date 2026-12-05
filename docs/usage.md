@@ -207,7 +207,9 @@ own usage view. Locally it runs in the worker. A remote host makes the request
 itself with its own `curl`: a fixed `sh` script there reads the token from the
 harness's own login file (on macOS, Claude's keychain item through `security`)
 and hands it to `curl` only as header input (`-H @-`), so the token never
-leaves that computer and World receives only the answer. Only where the host
+leaves that computer and World receives only the answer. That `curl` runs with
+`-q`, so the host's own `.curlrc` (a `verbose` or `trace` setting) is ignored,
+and its messages are discarded. Only where the host
 has no `curl` does World read the login through the host's connection and make
 the request, holding the token in memory for that one request. Either way the
 token is used only as the request's header and is never logged, stored,

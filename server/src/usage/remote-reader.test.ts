@@ -80,7 +80,9 @@ async function shOnlyHost(options: { curl?: boolean } = {}) {
     await fs.symlink(path, join(bin, tool));
   }
   // The host's own `curl`, as a fixture: it keeps what it was given (shell
-  // builtins only) and answers like the usage endpoint.
+  // builtins only) and answers like the usage endpoint. Like curl, unless
+  // `-q` comes first it follows `verbose` (headers to stderr) and
+  // `trace-ascii = "<file>"` in the host's `~/.curlrc`.
   const seen = join(root, "curl-seen");
   if (options.curl) {
     await fs.mkdir(seen);
@@ -90,6 +92,15 @@ async function shOnlyHost(options: { curl?: boolean } = {}) {
         "#!/bin/sh",
         'printf \'%s\\n\' "$@" >"$CURL_SEEN/args"',
         'while IFS= read -r line; do printf \'%s\\n\' "$line"; done >"$CURL_SEEN/headers"',
+        'headers() { while IFS= read -r line; do printf \'> %s\\n\' "$line"; done <"$CURL_SEEN/headers"; }',
+        'if [ "$1" != -q ] && [ "$1" != --disable ] && [ -f "$HOME/.curlrc" ]; then',
+        "  while IFS= read -r option; do",
+        "    case $option in",
+        "      verbose) headers >&2 ;;",
+        '      "trace-ascii = "*) file=${option#trace-ascii = }; file=${file#\\"}; headers >"${file%\\"}" ;;',
+        "    esac",
+        '  done <"$HOME/.curlrc"',
+        "fi",
         `printf '%s\\n200' '${JSON.stringify(ENDPOINT_ANSWER)}'`,
         "",
       ].join("\n"),
@@ -407,6 +418,42 @@ test("a remote host keeps its parser cache between reads, reads appended bytes, 
     owner.dispose();
     await reader.close();
   }
+});
+
+test("a host's curl configuration never prints the token: verbose and trace settings are ignored", async () => {
+  const host = await shOnlyHost({ curl: true });
+  const trace = join(host.home, "curl-trace");
+  await fs.writeFile(
+    join(host.home, ".curlrc"),
+    `verbose\ntrace-ascii = "${trace}"\n`,
+  );
+  const answers: string[] = [];
+  const base = argvHost(host);
+  const remote: UsageHost = {
+    ...base,
+    async exec(argv, ms) {
+      const result = await base.exec(argv, ms);
+      answers.push(result.stdout.toString("utf8"), result.stderr);
+      return result;
+    },
+  };
+  const endpoint = accountEndpoint();
+  const result = await read(remote, endpoint.fetch);
+  expect(result.accounts?.[0]).toMatchObject({
+    harness: "claude",
+    state: "read",
+  });
+  expect(endpoint.requests).toEqual([]);
+  // The host's curl was given the token; nothing the host sent back holds
+  // it, and no trace file was written, because `-q` came first.
+  expect(await fs.readFile(join(host.seen, "headers"), "utf8")).toContain(
+    TOKEN_MARKER,
+  );
+  expect(answers.join("\n")).not.toContain(TOKEN_MARKER);
+  await expect(fs.stat(trace)).rejects.toThrow();
+  expect(
+    (await fs.readFile(join(host.seen, "args"), "utf8")).split("\n")[0],
+  ).toBe("-q");
 });
 
 test("a host without curl: World asks itself, the token only in the request's header", async () => {

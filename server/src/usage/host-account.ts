@@ -14,7 +14,10 @@ import type { UsageHost } from "./host-fs";
  * Claude's macOS keychain item), URL, token field, account field ("" for
  * none), then header lines that hold no secret. The token passes only
  * through the shell's own `printf` into `curl -H @-` (headers from stdin),
- * never through a program's arguments or environment.
+ * never through a program's arguments or environment. `-q` (it must come
+ * first) keeps the host's `.curlrc` out, so a `verbose` or `trace` setting
+ * there never prints the header; curl's own messages are discarded, since
+ * `machine.exec` and SSH carry stderr back to World.
  * Exits 69 without `curl`, 66 without a login, 65 without a token; else
  * prints the body, a newline and the HTTP status.
  * A login value is a plain JSON string (no escapes), as both harnesses
@@ -42,7 +45,7 @@ export const ACCOUNT_REQUEST = [
   "  printf 'Authorization: Bearer %s\\n' \"$token\"",
   '  [ -z "$account" ] || printf \'ChatGPT-Account-Id: %s\\n\' "$account"',
   '  for header in "$@"; do printf \'%s\\n\' "$header"; done',
-  "} | curl -sS --proto =https --max-redirs 0 --max-time 8 -H @- -w '\\n%{http_code}' \"$url\"",
+  "} | curl -q -s --proto =https --max-redirs 0 --max-time 8 -H @- -w '\\n%{http_code}' \"$url\" 2>/dev/null",
 ].join("\n");
 
 /** The script's own exits, and the request's bound. */
