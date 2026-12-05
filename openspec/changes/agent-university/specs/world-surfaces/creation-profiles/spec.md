@@ -185,13 +185,11 @@ integration vault.
 
 World SHALL offer one **Copy to…** button on each skill in a college's
 Library, opening a chooser of every other harness World publishes for that
-host. Choosing one and confirming sends a World command that copies the skill
-folder into that harness's user skill folder from World's integration
-registry, on the same host through its runtime. Only a harness installed on
-that host, not reading the same folder and without a skill of that name
-SHALL be choosable; every other harness SHALL be listed with a short note
-saying why not. World SHALL read the skills of every harness that has a user
-skill folder in its registry, so a copied skill is listed in its Library.
+host. Confirming a choice sends a World command that copies the skill folder
+into that harness's user skill folder on the same host. Only a harness
+installed there, not reading the same folder and without a skill of that
+name SHALL be choosable; every other one SHALL be listed with a short note
+saying why not.
 
 #### Scenario: Copy acceptance rules
 
@@ -201,8 +199,10 @@ skill folder in its registry, so a copied skill is listed in its Library.
   an existing skill of that name, SHALL refuse a skill whose folder is or
   holds a symbolic link, and SHALL refuse a harness that is not installed or
   reads the same shared folder. A harness without a user skill folder in the
-  registry SHALL refuse it as planned. Only the signed-in browser user SHALL
-  be able to copy, on local and remote hosts alike.
+  registry SHALL refuse it as planned. World SHALL read the skills of every
+  harness with a user skill folder in its registry, so a copied skill is
+  listed in its Library. Only the signed-in browser user SHALL be able to
+  copy, on local and remote hosts alike.
 
 #### Scenario: Copy code-review to Claude
 
