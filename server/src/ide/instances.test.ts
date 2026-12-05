@@ -494,3 +494,156 @@ test("World keeps the servers it started across a restart, also on a host it no 
   expect(second.forget(opened.id)).toBe(true);
   expect(saved).toEqual([]);
 });
+
+/**
+ * A host answering World's scripts from what it was told: its list, its
+ * attach and its starts (each counted). The scripts themselves run for
+ * real in host.test.ts.
+ */
+function scriptedHost(h: ReturnType<typeof setup>) {
+  // Where the started server's socket appears, as the stand-in makes it.
+  const root = join(h.top, "scripted-host");
+  const host = {
+    list: "root=/x\n",
+    attach: "root=/x\nstate=gone\n",
+    starts: 0,
+  };
+  const world = new IdeInstances({
+    localRoot: join(h.top, "data"),
+    worldId: () => WORLD,
+    run: async (_target, script) => {
+      if (script.includes("echo result=started")) {
+        host.starts++;
+        const id = /^d="\$root"\/(\S+)$/m.exec(script)?.[1] ?? "";
+        mkdirSync(join(root, id), { recursive: true });
+        writeFileSync(join(root, id, "ide.sock"), "");
+        return {
+          code: 0,
+          stdout: `root=${root}\nresult=started\n`,
+          stderr: "",
+        };
+      }
+      if (script.includes("pending="))
+        return { code: 0, stdout: host.list, stderr: "" };
+      return { code: 0, stdout: host.attach, stderr: "" };
+    },
+    probe: async () => 200,
+    sleep: async () => {},
+  });
+  worlds.push(world);
+  return { host, world };
+}
+
+const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+
+test("after its host restarted, a server names the restart, and Open starts it again and says so", async () => {
+  const h = setup();
+  const { host, world } = scriptedHost(h);
+  const opened = await world.open(h.request());
+  await until(() => world.get(opened.id)?.state === "ready", "ready");
+  expect(world.openedHow(opened.id)).toBe("started");
+  world.detachWhere(() => true);
+
+  // No exit code, and it started before the host last booted.
+  const listed = [
+    `boot=${seconds(opened.startedAt) + 60}`,
+    `id=${opened.id}`,
+    "provider=vscode",
+    `folder=${opened.folder}`,
+    "connection=local-a",
+    `started=${opened.startedAt}`,
+    "state=exited",
+    "log=[10:00:00] info Extension host started",
+    "end",
+  ];
+  host.list = `root=/x\n${listed.join("\n")}\n`;
+  const restart =
+    "It ended when this computer restarted. Your files are unchanged; extensions, terminals and tasks that ran in it ended.";
+  await world.discover({});
+  expect(world.get(opened.id)).toMatchObject({
+    state: "failed",
+    ended: "restart",
+    reason: restart,
+  });
+  // A World that restarted with it lists it the same way.
+  const { host: same, world: later } = scriptedHost(h);
+  same.list = host.list;
+  await later.discover({});
+  expect(later.get(opened.id)).toMatchObject({
+    state: "failed",
+    ended: "restart",
+    reason: restart,
+  });
+
+  // Nothing started on its own; Open (the only start) brings it back.
+  expect(host.starts).toBe(1);
+  const again = await world.open(h.request({ generation: 2 }));
+  expect(host.starts).toBe(2);
+  expect(world.openedHow(opened.id)).toBe("started");
+  expect(again.restarted).toBe(true);
+  expect(again.ended).toBeUndefined();
+  await until(() => world.get(opened.id)?.state === "ready", "ready again");
+  expect(world.get(opened.id)?.restarted).toBe(true);
+  // Opening it again attaches, and says nothing new.
+  await world.open(h.request({ generation: 2 }));
+  expect(world.openedHow(opened.id)).toBe("attached");
+  expect(host.starts).toBe(2);
+});
+
+test("a server that exited on its own says its last error line, after a restart of World too", async () => {
+  const h = setup();
+  const { host, world } = scriptedHost(h);
+  const opened = await world.open(h.request());
+  await until(() => world.get(opened.id)?.state === "ready", "ready");
+  world.detachWhere(() => true);
+  const record = (lines: string[]) =>
+    `root=/x\nboot=${seconds(opened.startedAt) - 60}\n${[
+      `id=${opened.id}`,
+      "provider=vscode",
+      `folder=${opened.folder}`,
+      "connection=local-a",
+      `started=${opened.startedAt}`,
+      "state=exited",
+      ...lines,
+      "end",
+    ].join("\n")}\n`;
+  host.list = record([
+    "exit=1",
+    "log=[10:00:00] info starting",
+    "log=[10:00:01] error: listen EADDRINUSE",
+  ]);
+  const { host: restored, world: later } = scriptedHost(h);
+  restored.list = host.list;
+  await later.discover({});
+  expect(later.get(opened.id)).toMatchObject({
+    state: "failed",
+    reason:
+      "The IDE server stopped (exit 1): [10:00:01] error: listen EADDRINUSE",
+  });
+  expect(later.get(opened.id)?.ended).toBeUndefined();
+
+  // Killed without a restart (it started after the boot): no exit code,
+  // and still not the restart.
+  host.list = record(["log=[10:00:01] error: out of memory"]);
+  await world.discover({});
+  expect(world.get(opened.id)).toMatchObject({
+    state: "failed",
+    reason: "The IDE server stopped: [10:00:01] error: out of memory",
+  });
+  expect(world.get(opened.id)?.ended).toBeUndefined();
+});
+
+test("reattaching after World restarted names a host restart from the attach", async () => {
+  const h = setup();
+  const { host, world } = scriptedHost(h);
+  const opened = await world.open(h.request());
+  await until(() => world.get(opened.id)?.state === "ready", "ready");
+  world.detachWhere(() => true);
+  host.attach = `root=/x\nstate=exited\nstarted=${opened.startedAt}\nboot=${seconds(opened.startedAt) + 60}\n`;
+  await world.reattach(opened.id, 2);
+  expect(world.get(opened.id)).toMatchObject({
+    state: "failed",
+    ended: "restart",
+  });
+  expect(host.starts).toBe(1);
+});

@@ -1,6 +1,6 @@
 # runtime-federation notes
 
-[Contract](spec.md). Navigation and usage guidance; contracts live in OpenSpec.
+[Contract](spec.md). Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/runtime-federation/spec.md): reading another host through its runtime with nothing installed, and publishing hosts, reach and sections.
 
 **Surfaces:**
 
