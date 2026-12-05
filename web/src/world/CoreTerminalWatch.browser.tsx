@@ -39,7 +39,10 @@ const frames = async (n: number) => {
   for (let i = 0; i < n; i++) await frame();
 };
 const pause = (ms: number) => fixtureTime.advance(ms);
-window.addEventListener("error", (event) => failures.push(String(event.error)));
+// A ResizeObserver loop reports no error object, only its message (#1750).
+window.addEventListener("error", (event) =>
+  failures.push(String(event.error ?? event.message)),
+);
 const capture = new URL(location.href).searchParams.get("capture");
 const until = async (condition: () => boolean, ms = 2000) => {
   const end = performance.now() + ms;
@@ -83,7 +86,41 @@ const screenText = () =>
 /** Asks the test to set the viewport, as rotating or a keyboard would. */
 const viewport = async (width: number, height: number) => {
   await fetch(`/viewport?width=${width}&height=${height}`);
-  await frames(4);
+  // The window takes the new size in a later native task, not after a
+  // counted number of frames (#1750): wait for it.
+  await fixtureTime.until(
+    () => innerWidth === width && innerHeight === height,
+    `the window takes ${width}x${height}`,
+  );
+  // Then for the layout at that size: an observer's first report comes in
+  // the same rendering step as the view's own observer, whose fit schedules
+  // React's render as a posted task. Under load Chrome can run the next
+  // frame before that task, so counting frames could read the old scale;
+  // one posted task after the report runs after React's render instead.
+  const view = document.querySelector<HTMLElement>(".core-watch-view");
+  if (view) {
+    let laidOut = false;
+    const observer = new ResizeObserver(() => {
+      laidOut = true;
+    });
+    observer.observe(view);
+    try {
+      await fixtureTime.until(
+        () => laidOut,
+        `the view reports its layout at ${width}x${height}`,
+      );
+    } finally {
+      observer.disconnect();
+    }
+    await new Promise<void>((resolve) => {
+      const turn = new MessageChannel();
+      turn.port1.onmessage = () => {
+        turn.port1.close();
+        resolve();
+      };
+      turn.port2.postMessage(0);
+    });
+  }
   await presentTestFrame(fixtureTime);
 };
 /** A real key press (CDP), into whatever has focus. */
