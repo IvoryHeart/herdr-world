@@ -15,7 +15,7 @@ import {
   type WorkRole,
 } from "../../../shared/worldSources";
 
-/**
+/** @internal
  * GitHub through the service user's `gh` sign-in: open pull requests the user
  * authored, was asked to review or is assigned, then every open pull request
  * in the repositories those are in, recently merged ones, and assigned
@@ -77,7 +77,7 @@ export const MAX_WATCHED_REPOS = 20;
 /** GitHub's own limits: owner ≤ 39, repository ≤ 100 characters. */
 const REPO_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/u;
 export const DEFAULT_MERGED_DAYS = 7;
-export const MAX_MERGED_DAYS = 90;
+const MAX_MERGED_DAYS = 90;
 const MAX_TITLE = 300;
 /** GitHub logins are at most 39 characters; a bot's may carry a suffix. */
 const MAX_LOGIN = 64;
@@ -107,7 +107,7 @@ function shortenedHistory(oldest: number | undefined): SourceRefresh {
 /** Contexts read with each PR's rollup, to leave the crew's marks out of it. */
 const ROLLUP_CONTEXTS = 100;
 
-export const PR_FIELDS = `
+const PR_FIELDS = `
   number title url isDraft state createdAt updatedAt mergedAt headRefName headRefOid baseRefName reviewDecision mergeable
   author { login }
   repository { nameWithOwner }
@@ -169,7 +169,7 @@ const OPEN_SEARCHES = {
   assigned: "is:pr is:open assignee:@me archived:false",
 };
 
-/** One open PR search; the first page of your assigned issues travels with the assigned PRs. */
+/** @internal One open PR search; the first page of your assigned issues travels with the assigned PRs. */
 export function githubQuery(alias: keyof typeof OPEN_SEARCHES) {
   return `query {
   ${search(alias, OPEN_SEARCHES[alias], PAGE, OPEN_NODES)}
@@ -294,7 +294,7 @@ function repositoryQuery(repo: string) {
 }`;
 }
 
-/** A page of pull requests merged in the window, after `cursor` if given. */
+/** @internal A page of pull requests merged in the window, after `cursor` if given. */
 export function mergedPageQuery(
   now: number,
   mergedDays: number,
@@ -558,7 +558,7 @@ const ROLE_OF: Record<string, WorkRole> = {
 /** Searches whose rows carry your role; `followed` rows carry none. */
 const ALIASES = ["authored", "reviewing", "assigned", "merged", "followed"];
 
-/** Merge the searches into one record per pull request or issue. */
+/** @internal Merge the searches into one record per pull request or issue. */
 export function parseGitHubResponse(value: unknown): WorkItem[] {
   const data = record(record(value).data);
   if (!Object.keys(data).length) throw new Error("GitHub response has no data");

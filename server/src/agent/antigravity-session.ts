@@ -13,7 +13,7 @@ import { basename, join, resolve } from "node:path";
 import type { SessionFile, TokenUsage } from "./session-types";
 import { isRecord } from "./session-utils";
 
-export type AntigravitySessionSummary = {
+type AntigravitySessionSummary = {
   sessionId: string;
   cwd?: string;
   createdAtMs?: number;
@@ -27,13 +27,13 @@ export type AntigravitySessionDescriptor = {
   file: SessionFile;
 };
 
-export interface ProtoField {
+interface ProtoField {
   fieldNum: number;
   wireType: number;
   val: any;
 }
 
-export function decodeVarint(
+function decodeVarint(
   buf: Uint8Array,
   pos: number,
 ): { val: number | bigint; pos: number } | null {
@@ -51,7 +51,7 @@ export function decodeVarint(
   return null;
 }
 
-export function decodeProto(buf: Uint8Array | null | undefined): ProtoField[] {
+function decodeProto(buf: Uint8Array | null | undefined): ProtoField[] {
   if (!buf || buf.length === 0) return [];
   let pos = 0;
   const fields: ProtoField[] = [];
@@ -96,7 +96,7 @@ export function decodeProto(buf: Uint8Array | null | undefined): ProtoField[] {
   return fields;
 }
 
-export function toUtf8String(val: unknown): string {
+function toUtf8String(val: unknown): string {
   if (val instanceof Uint8Array || Buffer.isBuffer(val)) {
     return Buffer.from(val).toString("utf8");
   }
@@ -106,9 +106,7 @@ export function toUtf8String(val: unknown): string {
 
 const CONTROL_CHARS_REGEX = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffd]/;
 
-export function extractToolOutputText(
-  val: Uint8Array | null | undefined,
-): string {
+function extractToolOutputText(val: Uint8Array | null | undefined): string {
   if (!val || val.length === 0) return "";
   let text = "";
   try {
@@ -136,7 +134,7 @@ export function extractToolOutputText(
   return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffd]/g, "");
 }
 
-/**
+/** @internal
  * Reads a copy of an Antigravity database, so a running agent's locks and WAL
  * are untouched. The copy holds transcript content: it lives in a private
  * (0700) directory and is removed afterwards, but a process killed while

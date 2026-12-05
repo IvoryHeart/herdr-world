@@ -10,7 +10,7 @@
 
 - `server/src/storage/world-ids.ts`
 - `server/src/world/binding-resolution.test.ts`
-- `shared/worldIdentity.ts`
+- `server/src/storage/world-identifiers.ts` (World ID generation)
 - `server/src/world/world-cli-actor.ts` (shared CLI caller location and verification)
 - `server/src/http/world-cli-endpoint.ts`, `server/src/http/world-cli-endpoint.test.ts` (platform selection, injected process lookup and both runtime authority checks)
 - `server/src/world/caller-identity.ts`, `server/src/world/caller-identity.test.ts` (Linux socket ownership and shared ancestry)

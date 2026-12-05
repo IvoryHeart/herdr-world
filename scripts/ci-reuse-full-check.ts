@@ -213,7 +213,7 @@ export async function redHeadResult(
   return undefined;
 }
 
-/**
+/** @internal
  * Reuse passing full or identically selected scoped evidence on this exact
  * PR/base/head. With `earlierBase`, a metadata event also restores the head's
  * latest verdict when it was tested on an earlier commit of the base branch:
@@ -481,7 +481,7 @@ function stepResult(job: Job, name: string) {
   return job.steps.find((step) => step.name === name)?.conclusion;
 }
 
-/** Only ordinary documentation changes may use the shorter gate. */
+/** @internal Only ordinary documentation changes may use the shorter gate. */
 export function isDocsOnlyChange(
   baseSha: string,
   headSha: string,
@@ -559,7 +559,7 @@ export function isEarlierBase(
   throw new Error(`Cannot compare base commits: ${result.stderr.trim()}`);
 }
 
-/**
+/** @internal
  * A title or description edit, or a label other than the stability label,
  * changes no tested input, so it reuses the head's passing proof before
  * stability, tooling or docs would validate afresh, and holds the head's red

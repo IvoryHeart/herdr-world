@@ -23,7 +23,7 @@ const cases = ["fresh", "core-only", "tui", "stopped", "upgrade"] as const;
 type Run = (args: string[], env?: Record<string, string>) => Promise<string>;
 type Resources = { containers: Set<string>; image?: string };
 
-/** CI already froze the native baseline; avoid rate limits and release races. */
+/** @internal CI already froze the native baseline; avoid rate limits and release races. */
 export async function installBaselineTag(
   frozenTag = process.env.INSTALLER_BASELINE_TAG,
   download: typeof fetch = fetch,
@@ -38,6 +38,7 @@ export async function installBaselineTag(
   return (await latestStableRelease(download)).tag;
 }
 
+/** @internal */
 export function installOptions(args: string[]) {
   const options = {
     reuse: false,
@@ -80,6 +81,7 @@ export function installOptions(args: string[]) {
   return options;
 }
 
+/** @internal */
 export function dockerArguments(name: string, image: string, assets: string) {
   return [
     "docker",
@@ -113,7 +115,7 @@ export function dockerArguments(name: string, image: string, assets: string) {
   ];
 }
 
-/** Register names before creating anything: partial create/build must clean up too. */
+/** @internal Register names before creating anything: partial create/build must clean up too. */
 export async function withInstallResources(
   root: string,
   _name: string,

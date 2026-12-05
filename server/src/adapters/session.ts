@@ -7,7 +7,7 @@ import type {
   AdapterSource,
 } from "./types";
 
-/** Admission at the adapter boundary; this does not issue durable World IDs. */
+/** @internal Admission at the adapter boundary; this does not issue durable World IDs. */
 export class AdapterSession<Context> {
   private source: AdapterSource | null = null;
   private unwatch: (() => void) | undefined;

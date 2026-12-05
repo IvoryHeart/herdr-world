@@ -724,8 +724,8 @@ The production timer guard already runs inside `check:test-waits` through
 `scripts/check-clock-ports.ts`. `scripts/clock-ports-allowlist.json` records exact
 per-file/per-operation counts and migration reasons, and cannot grow against the
 integration base. New `Date.now`, `performance.now`, `setTimeout` and `setInterval`
-uses fail outside `web/src/clock.ts`, `server/src/service/clock.ts` and
-`server/src/service/scheduler.ts`. The guard also covers animation frames,
+uses fail outside `web/src/clock.ts` and `server/src/service/clock.ts`
+(which also owns the server scheduler). The guard also covers animation frames,
 imported native timer aliases and executable HTML; `--update` only lowers counts.
 Keep the fixed-wait/browser-launch guard, injected clocks, performance lane and
 sealed-fixture rules alongside this guard.

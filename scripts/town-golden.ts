@@ -15,7 +15,7 @@ import {
   TOWN_GOLDEN_WEATHER_VIEWPORTS,
 } from "../web/src/world/testing/town-golden/weatherScenes";
 
-/** Same five sizes as the existing PR capture helper (resumeVisualCapture). */
+/** @internal Same five sizes as the existing PR capture helper (resumeVisualCapture). */
 export const townGoldenViewports = [
   { name: "phone", width: 390, height: 844 },
   { name: "mac-laptop", width: 1512, height: 982 },
@@ -47,6 +47,7 @@ const goldenDirectory = join(fixture, "images");
 // Town's place windows (the warehouse's Integrations page) import agent
 // icons through Vite's `?raw`; the fixture bundle loads them as text too.
 // The Library's reader imports PDF.js's worker through Vite's `?url`.
+/** @internal */
 export const townGoldenBuildConfig = {
   target: "browser",
   loader: { ".woff2": "file" },
@@ -115,6 +116,7 @@ export class Cdp {
   }
 }
 
+/** @internal */
 export async function runTownGolden(options: {
   chrome: string;
   directory: string;

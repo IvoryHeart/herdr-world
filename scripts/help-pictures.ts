@@ -62,6 +62,7 @@ const RAW_TEXT: BunPlugin = {
   },
 };
 
+/** @internal */
 export function clipAround(
   box: Box,
   viewport: { width: number; height: number },
@@ -82,6 +83,7 @@ export function clipAround(
 
 const page = join(ROOT, "web/src/help/testing/HelpShots.browser.tsx");
 
+/** @internal */
 export const helpPictureBuildConfig = {
   target: "browser",
   define: { __HERDR_WORLD_VERSION__: JSON.stringify("help") },
@@ -89,6 +91,7 @@ export const helpPictureBuildConfig = {
   plugins: [RAW_TEXT, assetUrlImports],
 } satisfies Partial<Bun.BuildConfig>;
 
+/** @internal */
 export async function runHelpPictures(options: {
   chrome: string;
   /** Only these entries; all by default. */

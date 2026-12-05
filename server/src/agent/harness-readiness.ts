@@ -32,7 +32,7 @@ export type HarnessSpec = {
   login?: string[];
 };
 
-export const HARNESS_SPECS: Record<string, HarnessSpec> = {
+const HARNESS_SPECS: Record<string, HarnessSpec> = {
   claude: {
     binary: "claude",
     paths: ["$HOME/.local/bin/claude", "$HOME/.claude/local/claude"],
@@ -95,7 +95,7 @@ export const resolveExecutable = (spec: HarnessSpec) => [
 ];
 
 /** One bounded POSIX probe. A section end distinguishes absence from truncation. */
-export function readinessScript(kinds: string[]) {
+function readinessScript(kinds: string[]) {
   return kinds
     .map((kind) => {
       const spec = harnessSpec(kind);
@@ -113,7 +113,7 @@ export function readinessScript(kinds: string[]) {
     .join("\n");
 }
 
-/** Read only complete, unambiguous records; status errors are not sign-out. */
+/** @internal Read only complete, unambiguous records; status errors are not sign-out. */
 export function readReadiness(
   kinds: string[],
   output: string,
@@ -253,7 +253,7 @@ export async function harnessReadiness(options: {
   }
 }
 
-/**
+/** @internal
  * The line the user runs in the login tab: `sh -c` resolves the executable from the
  * same table as readiness (so a default-location install works when the
  * shell's PATH lacks it) and runs its fixed login command. Nothing comes from

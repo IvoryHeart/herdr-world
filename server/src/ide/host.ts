@@ -46,10 +46,9 @@ import {
 export const REMOTE_PATH = `PATH="$HOME/.local/bin:$HOME/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"`;
 
 /** Where an SSH host keeps World's IDE servers. */
-export const REMOTE_IDE_ROOT =
-  "${XDG_STATE_HOME:-$HOME/.local/state}/herdr-world/ide";
+const REMOTE_IDE_ROOT = "${XDG_STATE_HOME:-$HOME/.local/state}/herdr-world/ide";
 
-/** Exit codes of the host scripts, for a plain reason. */
+/** @internal Exit codes of the host scripts, for a plain reason. */
 export const HOST_EXIT = {
   dir: 90,
   token: 91,
@@ -63,7 +62,7 @@ export const HOST_STOP_GRACE_MS = 5_000;
 
 const ID = /^[A-Za-z0-9_-]{16,64}$/;
 
-export function validHostId(id: string) {
+function validHostId(id: string) {
   if (!ID.test(id)) throw new Error("invalid IDE server ID");
   return id;
 }
@@ -437,7 +436,7 @@ export function parseHostLines(stdout: string) {
   return { values, log };
 }
 
-export type IdeHostState = "starting" | "running" | "exited";
+type IdeHostState = "starting" | "running" | "exited";
 
 export type IdeHostRecord = {
   id: string;

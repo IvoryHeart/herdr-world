@@ -166,7 +166,7 @@ dimensions and sanity checks for all five standard viewports.
 - `launch-brief.test.ts` covers unknown/blocked/working/error startup status and
   loss of idle while queued. `delivery.live.test.ts` checks a silent supported
   executable receives no bytes and checks native blocked/working/idle reports.
-  `testing/recorded/delivery-0.1.20.json` retains the real conditional-send
+  `server/src/herdr-core/testing/recorded/delivery-0.1.20.json` retains the real conditional-send
   refusals; `delivery-replay.test.ts` replays them with one-byte reads too.
 - `server/src/herdr-core/agent-sessions.test.ts` reads the shared native
   transcript fixtures through core's Chat and compares their entries with the
