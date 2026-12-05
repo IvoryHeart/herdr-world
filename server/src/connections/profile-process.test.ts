@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import * as net from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { worldAct } from "../../../shared/worldActions";
 import { BinReader, BinWriter, encodeFrame } from "../terminal/bincode";
 import { deskSessionFingerprint } from "../world/desk-observation";
@@ -48,6 +48,16 @@ function worldServerCommand(): string[] {
   return Bun.env.HERDR_WORLD_TEST_BINARY
     ? [Bun.env.HERDR_WORLD_TEST_BINARY]
     : [process.execPath, "server/src/index.ts"];
+}
+
+function isolatedSshPath(root: string): string {
+  const bin = join(root, "bin");
+  mkdirSync(bin, { mode: 0o700 });
+  // Startup sweeps orphaned SSH masters even for local profiles. Refuse every
+  // SSH request without reading host configuration; a failure also keeps any
+  // existing master socket addressable instead of claiming it was stopped.
+  writeFileSync(join(bin, "ssh"), "#!/bin/sh\nexit 255\n", { mode: 0o700 });
+  return `${bin}${delimiter}${process.env.PATH ?? ""}`;
 }
 
 afterEach(async () => {
@@ -290,6 +300,7 @@ test("production HTTP admission preserves an exact loopback proxy origin", async
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const env: Record<string, string | undefined> = {
     ...process.env,
+    PATH: isolatedSshPath(root),
     HOME: root,
     APPDATA: root,
     XDG_CONFIG_HOME: root,
@@ -401,6 +412,7 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
   );
   const env: Record<string, string | undefined> = {
     ...process.env,
+    PATH: isolatedSshPath(root),
     HOME: root,
     APPDATA: root,
     XDG_CONFIG_HOME: root,
@@ -1041,6 +1053,7 @@ for (const { protocol, welcomeProtocol, accepted } of [
     const profile = await fakeHerdr(root, "test", protocol, welcomeProtocol);
     const env: Record<string, string | undefined> = {
       ...process.env,
+      PATH: isolatedSshPath(root),
       HOME: root,
       APPDATA: root,
       XDG_CONFIG_HOME: root,
@@ -1155,6 +1168,7 @@ test("production routing bootstraps only a verified empty session and serializes
   );
   const env: Record<string, string | undefined> = {
     ...process.env,
+    PATH: isolatedSshPath(root),
     HOME: root,
     APPDATA: root,
     XDG_CONFIG_HOME: root,
