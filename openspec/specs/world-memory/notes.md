@@ -2,6 +2,8 @@
 
 [Contract](spec.md). Navigation guidance only; OpenSpec ignores this file.
 
+Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-memory/spec.md) reads memory through the host's runtime, without Python 3.
+
 **Surfaces:**
 
 - The Library opens inside Town, in place (town notes: places that open in place). Its building, sign and the town center ring (**Buildings**) open it; Board's hub (**Memory**), an agent window's settings, Settings, the command box and the "Made" summaries switch to Town first and open it at their host and reader.

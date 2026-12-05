@@ -5,6 +5,8 @@
 and [at-work count delta](../../changes/observatory-at-work-count/specs/world-usage/spec.md).
 Navigation and usage guidance; contracts live in OpenSpec.
 
+Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-usage/spec.md): usage and limits per host, read without Bun or Node on the host.
+
 **Surfaces:**
 
 - Town fuel and expenses, Board facts and usage CLI.
