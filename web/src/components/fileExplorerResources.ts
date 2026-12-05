@@ -19,10 +19,10 @@ import type {
 } from "../types";
 
 export function workspaceName(workspace?: {
-  label?: string;
+  name?: string;
   workspace_id?: string;
 }) {
-  return workspace?.label || workspace?.workspace_id || "";
+  return workspace?.name ?? "";
 }
 
 export function displaySize(entry: FileExplorerEntry) {

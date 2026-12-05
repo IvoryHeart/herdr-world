@@ -348,7 +348,7 @@ export function ContextMenu({
         setDialog({
           type: "rename-workspace",
           room: store.room(w.workspace_id),
-          label: w.label,
+          label: w.name ?? "",
         });
       },
     },
@@ -434,7 +434,7 @@ export function ContextMenu({
         setDialog({
           type: "remove-worktree",
           workspaceId: w.workspace_id,
-          label: w.label,
+          label: w.name ?? "",
         });
       },
     });
@@ -446,7 +446,7 @@ export function ContextMenu({
       setDialog({
         type: "close-workspace",
         workspaceId: w.workspace_id,
-        label: w.label,
+        label: w.name ?? "",
       });
     },
   });

@@ -5,7 +5,7 @@ type TestSnapshot = {
   activeConnectionId: string;
   serverRuntimeGeneration: number;
   workspaces: Workspace[];
-  tabs: Tab[];
+  tabs: (Tab & { name: string })[];
 };
 
 const workspace = (
@@ -16,17 +16,19 @@ const workspace = (
   workspace_id: id,
   number: 1,
   label: id,
+  name: id,
   focused,
   pane_count: 2,
   tab_count: 2,
   active_tab_id: activeTabId,
   agent_status: "idle",
 });
-const tab = (id: string, focused: boolean): Tab => ({
+const tab = (id: string, focused: boolean): Tab & { name: string } => ({
   tab_id: id,
   workspace_id: "alpha",
   number: 1,
-  label: id === "one" ? "First" : "Second",
+  label: "Old runtime title",
+  name: id === "one" ? "First" : "Second",
   focused,
   pane_count: 1,
   agent_status: "idle",

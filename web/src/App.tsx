@@ -40,6 +40,7 @@ import { connectionSnapshot, store, useStoreSelector } from "./store";
 import { agentStateKind } from "./components/agentSession";
 import {
   worldInspectorWindowId,
+  terminalPlace,
   type WorldTerminalPresentation,
 } from "./world/worldTerminalPresentation";
 import { paneAgentTitle } from "./agentName";
@@ -105,17 +106,14 @@ export function useAppTerminalPresentations(
       : undefined;
     if (!workspace || !tabId || !pane) return null;
     return {
-      nodeId: JSON.stringify([s.activeConnectionId, "pane", pane.pane_id]),
-      connectionId: s.activeConnectionId,
-      runtimeGeneration: s.serverRuntimeGeneration,
-      workspaceId: workspace.workspace_id,
-      tabId,
-      paneId: pane.pane_id,
-      terminalId: pane.terminal_id,
+      ...terminalPlace(
+        s.activeConnectionId,
+        s.serverRuntimeGeneration,
+        workspace,
+        pane,
+      ),
       label:
         paneAgentTitle(pane, pane.display_agent ?? pane.agent) || "Terminal",
-      hostLabel: s.activeConnectionId,
-      spaceLabel: workspace.label ?? `Workspace ${workspace.number}`,
       portal: null,
       endpointReadiness: true,
     };
@@ -182,16 +180,13 @@ export function useAppTerminalPresentations(
         tabPanes[0];
       if (!pane) continue;
       spacesPresentations.push({
-        nodeId: JSON.stringify([s.activeConnectionId, "pane", pane.pane_id]),
-        connectionId: s.activeConnectionId,
-        runtimeGeneration: s.serverRuntimeGeneration,
-        workspaceId: focusedWorkspace.workspace_id,
-        tabId: destination.tabId,
-        paneId: pane.pane_id,
-        terminalId: pane.terminal_id,
+        ...terminalPlace(
+          s.activeConnectionId,
+          s.serverRuntimeGeneration,
+          focusedWorkspace,
+          pane,
+        ),
         label: "Terminal",
-        hostLabel: s.activeConnectionId,
-        spaceLabel: focusedWorkspace.label ?? "Workspace",
         portal: destination.portal,
         endpointReadiness: true,
         presentationKind: "spaces",
@@ -209,20 +204,13 @@ export function useAppTerminalPresentations(
     s.serverRuntimeGeneration !== null
   ) {
     spacesPresentations.push({
-      nodeId: JSON.stringify([
+      ...terminalPlace(
         s.activeConnectionId,
-        "pane",
-        inspectorTerminalPane.pane_id,
-      ]),
-      connectionId: s.activeConnectionId,
-      runtimeGeneration: s.serverRuntimeGeneration,
-      workspaceId: inspectorWorkspace.workspace_id,
-      tabId: inspectorTerminalPane.tab_id,
-      paneId: inspectorTerminalPane.pane_id,
-      terminalId: inspectorTerminalPane.terminal_id,
+        s.serverRuntimeGeneration,
+        inspectorWorkspace,
+        inspectorTerminalPane,
+      ),
       label: "Terminal",
-      hostLabel: s.activeConnectionId,
-      spaceLabel: inspectorWorkspace.label ?? "Workspace",
       portal: inspectorTerminalPortal,
       endpointReadiness: true,
       presentationKind: "spaces",

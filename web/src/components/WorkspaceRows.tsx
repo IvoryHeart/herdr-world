@@ -758,7 +758,7 @@ export function WorkspaceRow({
                           each.tab_id === pane.tab_id &&
                           each.workspace_id === pane.workspace_id,
                       );
-                      return tab?.name ?? tab?.label ?? "";
+                      return tab?.name ?? "";
                     })()
                   : undefined
               }

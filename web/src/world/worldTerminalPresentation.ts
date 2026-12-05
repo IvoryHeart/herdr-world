@@ -10,7 +10,7 @@ import {
   type WorldObjectNode,
 } from "./worldObject";
 import type { ChatFocusIntent } from "../chatFocus";
-import type { Pane } from "../types";
+import type { Pane, Workspace } from "../types";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 
 /** One independently navigable Inspector backed by the shared app runtime. */
@@ -81,6 +81,26 @@ export type WorldTerminalPresentation = Pick<
   presentationKind?: "spaces";
   onFocusPane?: (paneId: string) => void;
 };
+
+/** A terminal's qualified place, reading its room name from World. */
+export function terminalPlace(
+  connectionId: string,
+  runtimeGeneration: number,
+  workspace: Pick<Workspace, "workspace_id" | "name">,
+  pane: Pick<Pane, "pane_id" | "terminal_id" | "tab_id">,
+) {
+  return {
+    nodeId: JSON.stringify([connectionId, "pane", pane.pane_id]),
+    connectionId,
+    runtimeGeneration,
+    workspaceId: workspace.workspace_id,
+    tabId: pane.tab_id,
+    paneId: pane.pane_id,
+    terminalId: pane.terminal_id,
+    hostLabel: connectionId,
+    spaceLabel: workspace.name ?? "",
+  };
+}
 
 export function worldInspectorWindowId(
   inspector: Pick<

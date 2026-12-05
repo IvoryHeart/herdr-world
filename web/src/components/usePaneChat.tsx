@@ -447,7 +447,9 @@ export function usePaneChat({
             <div className="agent-chat-prompt-tabs" role="tablist">
               {paneChat.prompt.tabs.map((tab) => (
                 <button
-                  key={tab.label}
+                  key={
+                    tab.label /* world-read-allow runtime_label: Prompt question, not a runtime tab */
+                  }
                   type="button"
                   role="tab"
                   aria-selected={tab.current}
@@ -459,7 +461,9 @@ export function usePaneChat({
                   }}
                 >
                   {tab.done ? <Check size={13} aria-hidden="true" /> : null}
-                  {tab.label}
+                  {
+                    tab.label /* world-read-allow runtime_label: Prompt question, not a runtime tab */
+                  }
                 </button>
               ))}
             </div>

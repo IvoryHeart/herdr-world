@@ -573,9 +573,7 @@ export function WorkspaceInspectorHost({
         ) : (
           <div className="workspace-inspector-identity">
             <span className="workspace-inspector-repo">
-              {workspace?.worktree?.repo_name ||
-                workspace?.label ||
-                "Workspace"}
+              {workspace?.worktree?.repo_name || workspace?.name || "Workspace"}
             </span>
             <span className="workspace-inspector-checkout">
               {checkoutLabel(workspace)}

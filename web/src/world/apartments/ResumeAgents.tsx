@@ -48,7 +48,11 @@ export function awayAgentResumes(
   return [...newest.values()].flatMap((resident) => {
     const rooms = resumeRooms(world, resident);
     const room =
-      rooms.find((space) => space.label === resident.room) ?? rooms[0];
+      rooms.find(
+        (space) =>
+          space.label /* world-read-allow runtime_label: Published World projection */ ===
+          resident.room,
+      ) ?? rooms[0];
     return room ? [{ resident, room }] : [];
   });
 }
@@ -102,7 +106,8 @@ function useResumeAgents({
         connectionId: room.connectionId,
         generation: room.generation,
         workspaceId: room.nativeId,
-        workspaceLabel: room.label,
+        workspaceLabel:
+          room.label /* world-read-allow runtime_label: Published World projection */,
         ...(room.coreControl ? { runtime: "herdr-core" as const } : {}),
       };
       try {

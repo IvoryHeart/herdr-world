@@ -1,3 +1,4 @@
+import { useWorldRoomNames } from "../world/runtimeHooks";
 import { createRequestId } from "../requestId";
 import { TaskForm } from "./AssistantTaskForm";
 import { ChevronLeft, LoaderCircle, Plus } from "lucide-react";
@@ -170,6 +171,7 @@ export function AssistantTasks({
   onOpenSettings: () => void;
   onOpenSource: (source: AssistantSource) => void;
 }) {
+  const roomName = useWorldRoomNames();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [runId, setRunId] = useState<string | undefined>();
   const [detail, setDetail] = useState<AssistantTaskDetail | null>(null);
@@ -599,14 +601,14 @@ export function AssistantTasks({
                         {task.workspaces.map((ref) => (
                           <li key={workspaceKey(ref)}>
                             <span>{ref.connection_label} / </span>
-                            {ref.label}
+                            {roomName(ref)}
                             {/* Two workspaces may share a name, like a
                                 checkout and its worktree: tell them apart. */}
                             {task.workspaces.some(
                               (other) =>
                                 other !== ref &&
                                 other.connection_id === ref.connection_id &&
-                                other.label === ref.label,
+                                roomName(other) === roomName(ref),
                             ) ? (
                               <small> ({ref.workspace_id})</small>
                             ) : null}

@@ -1,12 +1,14 @@
 /**
  * Ratchet browser reads of runtime status and room/desk labels. Display code
  * reads World's published status/name instead. Counts are per file and kind;
- * --prune only lowers them. Harness name/colour tables await the harness names
- * migration: arbitrary table contents are not classified by this check.
+ * --prune only lowers them. New harness name/colour tables have no allowance.
+ * A same-line `world-read-allow runtime_label: <reason>` comment identifies
+ * published projections, non-runtime tabs or protocol adapters for review.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "@babel/parser";
+import { WORLD_HARNESSES } from "../shared/harnessLabels";
 
 const BASELINE = "scripts/world-reads-baseline.json";
 const KINDS = ["agent_status", "runtime_label"] as const;
@@ -165,6 +167,9 @@ export function scanWorldReads(
       return runtime(node.left, seen) || runtime(node.right, seen);
     return false;
   };
+  const allowed = (ast.comments ?? []).filter((comment) =>
+    /^\s*world-read-allow runtime_label: \S[^\n]*$/.test(comment.value),
+  );
   const record = (key: string | undefined, receiver: any, node: any) => {
     const kind =
       key === "agent_status"
@@ -172,7 +177,15 @@ export function scanWorldReads(
         : key === "label" && runtime(receiver)
           ? "runtime_label"
           : undefined;
-    if (kind) sites[kind].push(node.loc.start.line);
+    const annotated =
+      kind === "runtime_label" &&
+      allowed.some(
+        (comment) =>
+          comment.start! >= node.end &&
+          comment.loc!.start.line === node.loc.end.line &&
+          /^[\s;)]*$/.test(source.slice(node.end, comment.start!)),
+      );
+    if (kind && !annotated) sites[kind].push(node.loc.start.line);
   };
   const visit = (node: any, parent?: any) => {
     const previousRows = rows;
@@ -214,6 +227,57 @@ export function scanWorldReads(
   };
   visit(ast.program);
   return sites;
+}
+
+/** @internal Literal harness name/colour maps; commands, icons and prose are not displays. */
+export function scanHarnessTables(path: string, source: string): number[] {
+  if (!viewSource(path)) return [];
+  const ast = parse(source, {
+    sourceType: "module",
+    plugins: path.endsWith("x") ? ["typescript", "jsx"] : ["typescript"],
+  });
+  const harnesses = new Set([...WORLD_HARNESSES, "gemini"]);
+  const lines: number[] = [];
+  const allowed = new Set(
+    (ast.comments ?? [])
+      .filter((comment) =>
+        /^\s*world-read-allow harness_display: \S[^\n]*$/.test(comment.value),
+      )
+      .map((comment) => comment.loc!.start.line),
+  );
+  const display = (node: any): boolean => {
+    if (node?.type === "StringLiteral")
+      return /^(?:#[\da-f]{3,8}|(?:rgb|hsl)a?\([^)]*\)|[\p{L}][\p{L}\d .+–-]{0,39})$/iu.test(
+        node.value,
+      );
+    return (
+      node?.type === "ObjectExpression" &&
+      node.properties.some(
+        (property: any) =>
+          ["name", "label", "colour", "color"].includes(
+            nameOf(property.key) ?? "",
+          ) && display(property.value),
+      )
+    );
+  };
+  const visit = (node: any) => {
+    if (
+      node.type === "ObjectExpression" &&
+      !allowed.has(node.loc.start.line) &&
+      !allowed.has(node.loc.end.line)
+    ) {
+      const entries = node.properties.filter(
+        (property: any) =>
+          property.type === "ObjectProperty" &&
+          harnesses.has(nameOf(property.key) ?? "") &&
+          display(property.value),
+      );
+      if (entries.length >= 2) lines.push(node.loc.start.line);
+    }
+    for (const child of children(node)) visit(child);
+  };
+  visit(ast.program);
+  return lines;
 }
 
 /** @internal */
@@ -318,14 +382,17 @@ if (import.meta.main) {
     before = parseWorldReadsBaseline(result.stdout.toString());
   }
   const reads: Reads = {};
+  const harnessTables: string[] = [];
   for (const path of new Bun.Glob(
     "web/src/**/*.{ts,tsx,mts,cts,js,jsx}",
   ).scanSync(root)) {
     if (!viewSource(path)) continue;
-    const sites = scanWorldReads(
-      path,
-      readFileSync(resolve(root, path), "utf8"),
-    );
+    const source = readFileSync(resolve(root, path), "utf8");
+    const sites = scanWorldReads(path, source);
+    for (const line of scanHarnessTables(path, source))
+      harnessTables.push(
+        `${path}:${line}: harness_display: per-view harness name/colour table; use shared/harnessLabels.ts.`,
+      );
     if (KINDS.some((kind) => sites[kind].length)) reads[path] = sites;
   }
   let allowed = parseWorldReadsBaseline(readFileSync(BASELINE, "utf8"));
@@ -343,11 +410,15 @@ if (import.meta.main) {
     );
   }
   const problems = [
-    ...new Set([...inflated, ...worldReadsProblems(reads, allowed, before)]),
+    ...new Set([
+      ...inflated,
+      ...worldReadsProblems(reads, allowed, before),
+      ...harnessTables,
+    ]),
   ];
   for (const problem of problems) console.error(problem);
   console.info(
-    `World reads: ${Object.keys(reads).length} files; ${Object.values(reads).reduce((count, sites) => count + KINDS.reduce((sum, kind) => sum + sites[kind].length, 0), 0)} raw reads; ${problems.length} problems.`,
+    `World reads: ${Object.keys(reads).length} files; ${Object.values(reads).reduce((count, sites) => count + KINDS.reduce((sum, kind) => sum + sites[kind].length, 0), 0)} raw reads; ${harnessTables.length} harness tables; ${problems.length} problems.`,
   );
   if (problems.length) process.exitCode = 1;
 }
