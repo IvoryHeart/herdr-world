@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   APARTMENT_DAYS_PER_PAGE,
   APARTMENT_DIRECTORY_PAGES,
+  APARTMENT_PAGE_BYTES,
   apartmentBlockName,
   apartmentBlockOrder,
   apartmentBlocks,
@@ -333,32 +334,35 @@ describe("apartment blocks", () => {
     ]);
   });
 
-  test("every query returns every away resident, newest first", () => {
-    const old = resident("claude", on(40), { away_agent_id: "agent-old" });
-    const recent = resident("codex", on(1), { away_agent_id: "agent-new" });
-    const residents = [old, ...many(3, "claude", 0), recent];
-    for (const query of [
-      { flats: 3 },
-      { harness: "pi", flats: 1 },
-      { harness: "claude", page: 0, flats: 3 },
-    ])
-      expect(
-        apartmentBlocks(residents, query, NOW, 1).away.map((r) => r.id),
-      ).toEqual([recent.id, old.id]);
-  });
-
-  test("the away residents match the published away count past a row limit", () => {
-    // More resumable away agents than a list shows: every one comes back.
-    const residents = Array.from({ length: 201 }, (_, at) =>
-      resident("claude", on(at % 30, at % 50), {
-        away_agent_id: `agent-${at}`,
-      }),
+  test("floors and a day's list stop within one reply's bytes; counts stay whole (#1740)", () => {
+    // A day of 200 residents with long summaries and reports.
+    const long = "x".repeat(10_000);
+    const residents = Array.from({ length: 200 }, (_, at) =>
+      resident("claude", on(0, at % 50), { summary: long, last_report: long }),
     );
-    const counts = apartmentCounts(residents, NOW);
-    expect(counts.away).toBe(201);
-    for (const query of [{ flats: 1 }, { harness: "claude", flats: 3 }]) {
-      const away = apartmentBlocks(residents, query, NOW, 1).away;
-      expect(new Set(away.map((r) => r.away_agent_id)).size).toBe(counts.away);
-    }
+    const size = (value: unknown) => JSON.stringify(value).length;
+    const day = apartmentBlocks(
+      residents,
+      { harness: "claude", day: "2026-11-27", flats: 3 },
+      NOW,
+      1,
+    );
+    expect(day.day?.count).toBe(200);
+    expect(day.day!.residents.length).toBeLessThan(200);
+    expect(size(day)).toBeLessThan(APARTMENT_PAGE_BYTES + 4096);
+    // The floors come first: each still shows its first flat.
+    expect(day.blocks[0]!.floors[0]!.residents.length).toBeGreaterThan(0);
+    const lobby = apartmentBlocks(residents, { flats: 3 }, NOW, 1);
+    expect(lobby.blocks[0]).toMatchObject({ harness: "claude", count: 200 });
+    expect(lobby).not.toHaveProperty("away");
+    // Short records fit whole.
+    const short = many(30, "claude", 0);
+    const all = apartmentBlocks(
+      short,
+      { harness: "claude", day: "2026-11-27", flats: 3 },
+      NOW,
+      1,
+    );
+    expect(all.day!.residents).toHaveLength(30);
   });
 });

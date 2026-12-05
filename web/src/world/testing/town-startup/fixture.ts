@@ -5,9 +5,36 @@ import {
   shipyardFixtureSnapshot,
 } from "../../shipyard/shipyardFixture";
 import { publishedConnection } from "../publishedNames";
+import {
+  apartmentBlocks,
+  apartmentCounts,
+  parseApartmentBlocksQuery,
+} from "../../../../../shared/apartmentBlocks";
+import {
+  apartmentPage,
+  apartmentPageSource,
+  parseApartmentPageQuery,
+} from "../../../../../shared/apartmentPages";
+import type { ApartmentResident } from "../../../../../shared/apartments";
+
+/** One reply the synthetic service sent: its method and JSON size. */
+export type StartupReply = { method: string; bytes: number };
 
 /** Synthetic service only: no World server, runtime, user data or external network. */
-export function startupFixture(assets: string, latencyMs?: number) {
+export function startupFixture(
+  assets: string,
+  latencyMs?: number,
+  /** Apartments' residents, answered as the service pages them (#1740). */
+  residents: readonly ApartmentResident[] = [],
+) {
+  const now = Date.now();
+  const oldest = [...residents].sort(
+    (a, b) => a.moved_out_at - b.moved_out_at || b.id.localeCompare(a.id),
+  );
+  let revision = 1;
+  let pages = apartmentPageSource(revision, oldest);
+  const replies: StartupReply[] = [];
+  const sockets = new Set<{ send(line: string): unknown }>();
   const workspaces = Array.from({ length: 12 }, (_, i) => ({
     workspace_id: `w${i}`,
     number: i + 1,
@@ -81,7 +108,7 @@ export function startupFixture(assets: string, latencyMs?: number) {
       latencyTimer = setTimeout(() => heavy.resolve(), latencyMs);
     return heavy.promise;
   };
-  const rpc = (method: string) => {
+  const rpc = (method: string, params: Record<string, unknown> = {}) => {
     calls.push(method);
     switch (method) {
       case "connections.list":
@@ -97,7 +124,7 @@ export function startupFixture(assets: string, latencyMs?: number) {
           revision: 1,
           observed_at: 1,
           connections: [connection],
-          apartments: { total: 0, reading: false, byHarness: [] },
+          apartments: apartmentCounts(oldest, now),
           ui: { revision: 1, values: {} },
         };
       case "bridge.ui_settings.get":
@@ -110,8 +137,14 @@ export function startupFixture(assets: string, latencyMs?: number) {
         return { panes };
       case "world.board.get":
         return board;
-      case "world.apartments.list":
-        return { revision: 1, residents: [], verified: true };
+      case "world.apartments.list": {
+        if (!residents.length)
+          return { revision: 1, residents: [], verified: true };
+        const query = parseApartmentBlocksQuery(params.query);
+        return query
+          ? apartmentBlocks(oldest, query, now, revision)
+          : apartmentPage(pages, parseApartmentPageQuery(params.page) ?? {});
+      }
       case "world.watches.get":
         return { records: [] };
       case "agent_profiles.list":
@@ -164,6 +197,7 @@ export function startupFixture(assets: string, latencyMs?: number) {
     },
     websocket: {
       open(socket) {
+        sockets.add(socket);
         socket.send(
           JSON.stringify({
             hello: true,
@@ -181,23 +215,44 @@ export function startupFixture(assets: string, latencyMs?: number) {
       message(socket, message) {
         const request = JSON.parse(String(message));
         if (!request.method) return;
-        socket.send(
-          JSON.stringify({
-            id: request.id,
-            result: rpc(request.method),
-            ...(request.connection_id
-              ? {
-                  connection_id: request.connection_id,
-                  connection_generation: 1,
-                }
-              : {}),
-          }),
-        );
+        const line = JSON.stringify({
+          id: request.id,
+          result: rpc(request.method, request.params),
+          ...(request.connection_id
+            ? {
+                connection_id: request.connection_id,
+                connection_generation: 1,
+              }
+            : {}),
+        });
+        replies.push({
+          method: request.method,
+          bytes: Buffer.byteLength(line),
+        });
+        socket.send(line);
+      },
+      close(socket) {
+        sockets.delete(socket);
       },
     },
   });
   return {
     server,
+    /** Every reply sent so far, in order. */
+    replies,
+    /** Sends `control` to every open page, as the service pushes it. */
+    push(control: Record<string, unknown>) {
+      // A new Apartments revision: the service answers at it from then on.
+      if (
+        control.type === "world_apartments_changed" &&
+        typeof control.revision === "number"
+      ) {
+        revision = control.revision;
+        pages = apartmentPageSource(revision, oldest);
+      }
+      const line = JSON.stringify({ control });
+      for (const socket of sockets) socket.send(line);
+    },
     reset() {
       clearTimeout(latencyTimer);
       latencyTimer = undefined;
