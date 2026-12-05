@@ -64,30 +64,30 @@ World SHALL publish each host as one machine, this computer first, then World's 
 - **WHEN** macbook is connected through Herdr TUI and through herdr-core over the same SSH destination
 - **THEN** World publishes one host for macbook with both runtimes under it, its id unchanged from before core ids were added
 
-### Requirement: Publish reach, place status and counts
+### Requirement: Publish reach and sections
 
-In the same revision as its host grouping, World SHALL publish each host's reach (the route that answered, and what is missing), each host's place status for its University, Library, Observatory, Apartments and office buildings, the shared places' status, each host's needs-you count, and Reception's and the Post office's counts per host. A place status SHALL carry its state (`live`, `reading`, `unavailable` or `offline`), reason, as-of time, plaque counts and allowed actions.
+In the same revision as its host grouping, World SHALL publish each host's reach (the route that answered, and what is missing) and, for the University, Library, Observatory and Apartments, one section per host. A section SHALL carry its id (`<place>/<host id>`), host id, label, the host's colour, its state (`live`, `reading`, `unavailable` or `offline`), reason, what would fix it, as-of time, plaque count, needs-you count and allowed actions.
 
-#### Scenario: A place still reading
+#### Scenario: A section still reading
 
 - **WHEN** World has connected to macbook and its first read of macbook's memory files has not finished
-- **THEN** macbook's Library status is `reading`, with no count and no allowed action
+- **THEN** the `library/<macbook's id>` section is `reading`, with no count and no allowed action
 
-#### Scenario: An unavailable place
+#### Scenario: An unavailable section
 
 - **WHEN** macbook's Codex keeps its login in the system keyring
-- **THEN** macbook's Observatory status carries "Codex limits not read: login kept in the keyring", while its usage from logs stays `live`
+- **THEN** macbook's Observatory section carries "Codex limits not read: login kept in the keyring", while its usage from logs stays `live`
 
-### Requirement: Views read the published towns
+### Requirement: Views read the published sections
 
-Views and the CLI SHALL read the published hosts, reach, place status and counts, and SHALL NOT work out a state, count, order or grouping themselves. An offline host's places SHALL keep their last facts with their as-of time and allow no action. One shared layout function SHALL turn the published order, the host count and the window size into map cells for every view that draws towns.
+Town, the World view and the CLI SHALL read the published hosts, reach and sections, and SHALL NOT work out a section's label, state, count, order or colour themselves. An offline host's sections SHALL keep their last facts with their as-of time and allow no action. The World view SHALL keep an island per host for its offices and open each per-host building with the same sections Town shows.
 
-#### Scenario: Town and the 3D view agree
+#### Scenario: Town and the World view agree
 
-- **WHEN** Town and the 3D view draw the same four hosts in the same window size
-- **THEN** both place them with the shared layout function, in the same order, in the same cells
+- **WHEN** Town and the World view show the Library with the same four hosts
+- **THEN** both show the same four blocks, in the same order, with the same labels, counts and states
 
 #### Scenario: The CLI matches Town
 
 - **WHEN** the user runs `herdr-world ls --json` while pi-lab is offline
-- **THEN** it lists pi-lab's reach and each place's status: offline, with the same as-of time Town shows, and no allowed actions
+- **THEN** it lists pi-lab's reach and each of its sections: offline, with the same as-of time Town shows, and no allowed actions

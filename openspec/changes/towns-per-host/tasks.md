@@ -13,33 +13,33 @@
 ## 2. The Second host check
 
 - [ ] 2.1 Two CI test hosts, each with plain `sh` but no Bun, Node, Python or `herdr-world` CLI: one running only herdr-core, one running only Herdr TUI (containers, like `test:install-linux`).
-- [ ] 2.2 The Second host acceptance in every Town place's tests (University, Library, Observatory, Apartments, office buildings) for both hosts, including hiring onto each.
+- [ ] 2.2 The Second host acceptance in every per-host building's tests (University, Library, Observatory, Apartments) and the offices, for both hosts, including hiring onto each.
 - [ ] 2.3 Add "1, 3 and 10 hosts, two remote with nothing extra installed" to the Town brief and review checklists (`docs/agent-development.md`).
 
 ## 3. Publication
 
 - [ ] 3.1 Host ids stay today's keys. Add core ids as aliases (from `hello`, or from `machine.list` for linked machines), join connections by alias or SSH destination, and never split a host that is one host today. This computer first in `host_grouping.hosts`.
 - [ ] 3.2 Per-host reach, probed once per connection generation.
-- [ ] 3.3 Place status per host and place, and for the shared places. Offline keeps the last facts with `as_of` and allows no actions.
-- [ ] 3.4 Per-host counts: needs you, Reception and the Post office.
-- [ ] 3.5 Limits per host; optional opaque account id.
-- [ ] 3.6 One shared layout function (`shared/`): order, count and window size to cells, used by Town and the 3D view.
-- [ ] 3.7 `herdr-world ls --json` lists reach and place status.
-- [ ] 3.8 Storage catalog: confirm no persisted data is added (read positions and status stay in memory).
+- [ ] 3.3 Sections per building and host (`<place>/<host id>`): label, the host's colour, state, reason, fix, `as_of`, plaque and needs-you counts, allowed actions. Offline keeps the last facts with `as_of` and allows no actions.
+- [ ] 3.4 Limits per host under its mission; optional opaque account id.
+- [ ] 3.5 `herdr-world ls --json` lists reach and every section's status.
+- [ ] 3.6 Cross-view test: Town, the World view and the CLI show the same sections (`server/src/world/world-cross-view.test.ts`).
+- [ ] 3.7 Storage catalog: confirm no service data is added; list the last-used section's browser key if one is stored.
 
 ## 4. Town
 
-- [ ] 4.1 One map: the grid's shape follows the cell count and window (largest blocks, ties to fewer parks; two columns on a phone), the Town square in the first cell, then the towns in published order, parks in the last row, the Waterfront down the right edge (Warehouse, Shipyard, Harbour from top to bottom).
-- [ ] 4.2 Every town's row of per-host places. Greyed places show their reason; offline towns stay greyed in place.
-- [ ] 4.3 Opens on the whole map at the largest crisp zoom. Edge markers. `[`, `]`, `1`–`9` and `0` registered as Town actions in Keyboard shortcuts, checked against existing bindings and the finder's keys.
-- [ ] 4.4 Places open in place, with other blocks dimmed by block key. The previous and next town in each per-host place's header. Links carry the host's published id.
-- [ ] 4.5 Adding or hiding a host reshapes the grid keeping the order; towns move without animation under calm or reduced motion.
-- [ ] 4.6 Phone: the same map in two columns.
-- [ ] 4.7 Once `world-runtime-grouping` and the other active Town deltas have archived, modify the Town scene requirement ("each presented host is one building along a road") to one town per host.
-- [ ] 4.8 Capability notes: Code lists for the new layout, readers and publication.
-- [ ] 4.9 The Front desk in every town's lobby, and Integrations and the Vault in the Town square.
+- [ ] 4.1 One shared section strip for the four per-host buildings: the host's colour and name, "this computer", counts and needs-you badges, grey offline and unavailable tabs, published order. No strip with one host; a list button past six tabs (three on a phone); no sideways scrolling.
+- [ ] 4.2 The Library's host dropdown becomes the strip; the Observatory's cards become per-mission; the Apartments and the University (#1654) show one block or campus at a time.
+- [ ] 4.3 First section: the host the opener named, then the last used in this browser, then this computer's. `[` and `]` as Town actions in Keyboard shortcuts, checked against existing bindings and the finder's keys.
+- [ ] 4.4 Section status in place: still reading, unavailable with the fix, offline with "as of" and actions off. The open section's host office stays lit while Town dims.
+- [ ] 4.5 Outside: a flag per host in its colour (grey when offline, "+N" after six), and the plaque's section line. With one host, the building as today.
+- [ ] 4.6 Search: Town's search across every section, results naming building and section; each building's search grouped by section with a "this block only" toggle.
+- [ ] 4.7 Links `town/<place>?host=<host id>` from the Board's hub, Settings and agent windows.
+- [ ] 4.8 Phone: the strip in the bottom sheet's band, targets of at least 24 px.
+- [ ] 4.9 Capability notes: Code lists for the strip, readers and publication.
+- [ ] 4.10 Settle the open questions (design): section words, first section, building search, many hosts, the Front desk, the outside flags.
 
 ## 5. Elsewhere
 
-- [ ] 5.1 The 3D view (#1638): islands per machine, shared places outside every island, the same layout function.
+- [ ] 5.1 The World view (`world-view`): islands per host stay; its per-host places' host picker becomes the same section strip.
 - [ ] 5.2 File upstream asks A1 to A7 (design D6) after searching each project's existing issues. Replace each fallback when its ask lands.

@@ -17,56 +17,55 @@ Town draws office buildings per host: per machine, or per runtime under "Group r
 ## Goals / Non-Goals
 
 **Goals**
-- Every host's own facts readable, and drawn in its own town, with nothing installed on that host.
-- One map that shows every town at once, for 1, 3 and 10 hosts, on desktop and phone.
-- One published answer for every view: towns, reach and place status.
+- Every host's own facts readable in Town, with nothing installed on that host.
+- One Town, as today: an office per host, one building of each kind, and each per-host building split into a section per host. Each building's UI changes only slightly.
+- One published answer for every view: sections, their status and counts, and each host's reach.
 - A check that keeps remote hosts working: the Second host acceptance.
 
 **Non-Goals**
+- A town or map per host. Round 3's one-map grid of towns is replaced by this design.
+- Changing the shared places (Board, Reception, Post office, Integrations, Vault, Warehouse, Shipyard, Harbour).
 - World nodes (a World on each host: #187, and step 2 of `world-remote-agents`).
 - Adding up usage, limits or memory across hosts.
 - Changing how agents are started on other hosts (`world-remote-agents`, #1647).
 
 ## Decisions
 
-### D1. The rule: per host or shared
+### D1. The rule: a section per host, or shared
 
-A fact lives in the town of the host where its source of record is. A fact whose source is World itself, or a service that belongs to no host, stands once, outside every town.
+A fact whose source of record is on one host is shown in that host's **section** of its building. A fact whose source is World itself, or a service that belongs to no host, stays in its shared place, as today.
 
-- **Per host:**
-  - runtimes, rooms and agents;
-  - harnesses with their readiness, skills and MCP servers (the University);
-  - memory files (the Library);
-  - usage, cost and limits (the Observatory);
-  - past conversations found on the host (Apartments);
-  - folders, worktrees and the Code view.
-- **The Town square, the grid's top-left cell:** the Board, the Post office (Needs you, Outbox) and Reception, which stands in the Town hall, with Integrations and the Vault.
-- **The Waterfront, a quay and sea strip down the map's whole right edge** (as the harbour stands in today's Town): from top to bottom, the Warehouse (pull requests), the Shipyard (merged, not yet released) and the Harbour (releases and running Worlds).
-- **Not drawn in any town:** saved agent profiles (the University's hiring hall lists them, and hiring picks a town), search, weather, and the bus and bin.
+| Place | Today | This design |
+| --- | --- | --- |
+| Offices (rooms, desks, agents) | a building per host | unchanged |
+| Board, Reception, Post office, Integrations, Vault | shared | unchanged |
+| Warehouse, Shipyard, Harbour | shared | unchanged |
+| Library: memory files | one building, a host dropdown in its band | a **block** per host |
+| University: harnesses, skills, MCP servers (#1654) | one building, this computer only | a **campus** per host |
+| Observatory: usage, cost, limits | one building, hosts mixed inside its cards | a **mission** per host |
+| Apartments: past conversations | one building, hosts together | a **block** per host |
 
-Every place carries its **block**: a host's published id, the Town square or the Waterfront. Focus, dimming and the open place's ring follow the block.
+A section's id is `<place>/<host id>` (for example `library/ssh:buildbox`), with the host id World publishes today (`local` or `ssh:<destination>`). A section shows only its host's facts and offers only its host's actions.
 
-### D2. One map with a town per host
+### D2. How a building shows its sections
 
-- **The grid.** Town is one continuous map: a street grid of blocks, each at working size. The cells are filled in reading order: the Town square first, then the towns in the order World publishes (this computer first). Spare cells in the last row are parks. The Waterfront stands outside the grid, down its right edge.
-- **The bigger opening view.** The grid's shape follows the number of cells (the Town square plus one per host) and the window: it takes the columns and rows that show every block largest, with ties going to fewer parks. A phone (below 600 CSS px) always has two columns. Adding or hiding a host may reshape the grid and move towns, but never changes their order. The Waterfront stays on the right edge.
-
-| Hosts | Laptop (1440 × 900) | Opening zoom | Phone (2 columns) |
-| --- | --- | --- | --- |
-| 1 | 2 × 1: Town square, atlas | 1.5× | 2 × 1 |
-| 3 | 2 × 2: Town square, atlas; buildbox, pi-lab | 1.5× | 2 × 2 |
-| 4 | 3 × 2, one park | — | 2 × 3, one park |
-| 10 | 4 × 3, one park | 1× | 2 × 6, one park |
-
-The opening zooms are the round-3 prototype's measurements; the builder confirms them.
-- **Every town has the same row of places in the same spots.** A place a host can't serve stands greyed, with its reason and what would fix it.
-- **Opening:** the whole map, at the largest crisp zoom where it fits, whatever was shown last.
-- **Moving between towns is panning.** When zoomed in, edge markers name the nearest towns off screen, with their published needs-you counts. These sit alongside today's edge arrows for agents who need you. `[` and `]` pan to the previous and next town, `1`–`9` to the first nine towns, and `0` to the whole map. All of them are Town actions in Keyboard shortcuts, next to `N` and Shift+N. They replace no existing binding and stay silent while the user types. Search covers every town.
-- **Labels by zoom:** town banners (name, state, needs-you count, and offline with its as-of time) are always readable. Building plaques show from 1.5×, room plaques from 2×. Agents can be pressed from 1×.
-- **Places open in place inside their block,** with the other blocks dimmed. They stay open until Close, Escape or Back; zooming and panning never close them. A per-host place has `◂ town ▸` in its header, which opens the same place in the previous or next town. A Front desk in every town's lobby shows Reception's queue for that host and opens Reception filtered to that host, in that town.
-- **Phone:** the same map in two columns, sized to the width. With 10 hosts every banner is on the first screen, and the last row's buildings are one scroll down. Places open as a bottom sheet with `‹ Back`. No swipes, targets of at least 24 px, no text under 11 px.
-- **Links carry the host's published id:** `town/<host id>/<place>`. Other views (the Board's Memory hub, Settings, agent windows) open the right town's place.
-- **The 3D view** takes the same rules and the same layout function: one island per machine, shared places outside every island, the same order.
+- **Outside.** The building's art stays. A row of small flags stands in front of it, one per host in the host's colour as World publishes it for the Board, in published order. An offline host's flag hangs grey. After six flags comes a "+N" flag. The plaque adds a short line: "Library · 3 blocks", plus a needs-you mark when a section needs the user. With one host: no flags and no extra line, exactly as today.
+- **Inside: the section strip.** It sits in the building's top band, where the Library's host dropdown is today, and is the same in every per-host building. Each tab shows the host's colour swatch and name, a "this computer" tag on World's own host, its published count and needs-you badge. An offline or unavailable section's tab is grey with its tag. Tabs follow World's published host order.
+- **1, 3 and 10 hosts.**
+  - 1 host: no strip; the band reads "Library · atlas", as today.
+  - 3 hosts: three tabs in one row, on a laptop and a phone.
+  - 10 hosts: on a laptop the first six tabs and a "Blocks (10) ▾" button, which lists every section with its status and counts. On a phone, past three tabs, the same button. No swipes and no sideways scrolling.
+- **Which section opens first:**
+  1. the host the opener named (a link, an agent's or room's menu, a search result);
+  2. otherwise the section last used in that building in this browser (presentation kept per browser, like the camera);
+  3. otherwise this computer's section.
+- **Moving between sections:** a tab press, or `[` and `]` while a building is open. These keys are Town actions in Keyboard shortcuts, replace no binding and stay silent while the user types. Switching sections keeps the building open.
+- **Status.** A section is `live` (facts and actions), `reading` ("Still reading", never zero, no actions), `unavailable` (greyed, with the reason and what would fix it) or `offline` (greyed, "offline · as of 14:05", its last facts marked "as of", every action off with its reason).
+- **Dimming.** While a section is open, the building and that host's office stay lit and the rest of Town dims, as Town dims around an open place today.
+- **Search.** Town's search (World's one search) finds items in every section, each result naming its section ("CLAUDE.md · Library · buildbox block"); choosing one opens the building on that section. A building's own search covers every section, grouped by section, with a "This block only" toggle.
+- **Phone.** The building opens as today's bottom sheet with `‹ Back`, the strip in its band. Targets of at least 24 px, no text under 11 px.
+- **Links** carry the host: `town/<place>?host=<host id>`. Other views (the Board's Memory hub, Settings, agent windows) open the right section.
+- **The World view (3D).** Islands per host stay, each with its host's offices. The four per-host buildings stand once on the home island, as the World view's design places them, and open with the same section strip, which replaces its host picker. Opening one from another island's context opens that island's host's section.
 
 ### D3. Reading another host: the runtime's API
 
@@ -97,21 +96,19 @@ The Claude status-line tap's lasting cache (`~/.cache/herdr-world/claude-status-
 
 ### D5. What World publishes
 
-Every view reads these; none works out a state, count, order or grouping itself.
+Every view reads these; none works out a section's label, status, count, order or colour itself.
 
-- **Towns are machines:** `host_grouping.hosts`, with this computer first, then World's host order.
+- **Hosts are machines:** `host_grouping.hosts`, with this computer first, then World's host order.
   - **The id stays stable.** A host keeps today's key (`local` or `ssh:<destination>`) as its published id.
   - **Core ids are aliases.** A permanent core id is added as an alias: from `hello` for a directly connected core, or from `machine.list` for a linked machine.
   - **Joining.** Core connections join the host whose alias matches their core id. A Herdr TUI connection joins the host with its SSH destination, or `local`.
   - **No splits.** Adding core ids never splits a host that is one host today.
-  - "Group runtimes" decides only the office buildings inside a town.
+  - "Group runtimes" decides only the office buildings.
 - **Reach, per host:** the route that answered, and what is missing. It is probed once per connection generation.
-- **Place status, per host and place** (`university`, `library`, `observatory`, `apartments` and the office buildings): `state` (`live`, `reading`, `unavailable` or `offline`), `reason`, `as_of`, the plaque's counts, and the allowed actions. The shared places (`board`, `post`, `reception`, `warehouse`, `shipyard`, `harbour`) have the same shape.
-- **Counts per host:** each host's needs-you count (for banners and edge markers), and Reception's and the Post office's counts per host.
-- **Limits per host,** published under that host. Optionally, an opaque account id from the harness's own answer, never a name.
-- **Layout:** one shared function (in `shared/`) turns the published order, the count and the window size into cells. Town and the 3D view both use it.
-- **CLI:** `herdr-world ls --json` lists each host's reach and place status.
-- **Offline is non-actionable:** an offline host's places keep their last facts with `as_of`, and allow no action.
+- **Sections, per building and host** (`university`, `library`, `observatory`, `apartments`): the section id, host id, label (host name and the building's word), the host's colour, `state` (`live`, `reading`, `unavailable` or `offline`), `reason`, what would fix it, `as_of`, the plaque count, the needs-you count and the allowed actions.
+- **Limits per host,** published under that host's mission. Optionally, an opaque account id from the harness's own answer, never a name.
+- **CLI:** `herdr-world ls --json` lists each host's reach and every section's status.
+- **Offline is non-actionable:** an offline host's sections keep their last facts with `as_of`, and allow no action.
 
 ### D6. Upstream asks
 
@@ -129,20 +126,20 @@ Filing is approved, after a search of each project's existing issues. Nothing wa
 
 ### D7. The Second host check
 
-Every Town place's acceptance names two remote hosts, each with plain `sh` but no Bun, Node, Python or `herdr-world` CLI. One runs only herdr-core; the other runs only Herdr TUI.
-- **On each,** the place shows the host's facts, or says what is missing.
+Every per-host building's acceptance names two remote hosts, each with plain `sh` but no Bun, Node, Python or `herdr-world` CLI. One runs only herdr-core; the other runs only Herdr TUI.
+- **On each,** the host's section shows its facts, or says what is missing.
 - **Hiring onto the herdr-core host** starts the agent with its parent link. The hire card says that without the `herdr-world` CLI there, the agent can report only to its parent (`world-remote-agents` Q13).
 - **Hiring onto the Herdr-TUI-only host** starts it with today's Herdr launch and no parent link. The hire card says that without the `herdr-world` CLI there, the agent's asks and results can't reach World (`world-remote-agents` Q13).
 - **CI** runs two test hosts of these shapes, as containers like `test:install-linux`.
-- **Briefs and reviews** for Town places add "1, 3 and 10 hosts, two remote with nothing extra installed (core-only and TUI-only)".
+- **Briefs and reviews** for per-host buildings add "1, 3 and 10 hosts, two remote with nothing extra installed (core-only and TUI-only)".
 
 ## Risks / Trade-offs
 
-- **More reads.** Every town reads its own places. Mitigation: plaque counts and states at the slow cadence, full contents only when a place is opened, and reads that are bounded, read-only and cached per connection generation.
+- **More reads.** Every section reads its own host. Mitigation: plaque counts and states at the slow cadence, full contents only for the open section, and reads that are bounded, read-only and cached per connection generation.
 - **Parsing `ls` and `stat` output across Linux and macOS** is fragile until asks A1 and A2 land. Mitigation: one parser with fixtures from both systems, and an `unavailable` state instead of wrong numbers.
-- **Towns may move when a host is added or hidden,** because the grid's shape follows the host count (D2). Mitigation: the order never changes, the move is animated (instant under calm or reduced motion), and the Town square and the Waterfront keep their corners.
-- **The one-host Town changes.** The Board, Post office and Reception move into the Town square, top left. Mitigation: the Waterfront stays on the right edge, as today.
-- **Herdr TUI machine identity** waits on ask A5. Until then, a Herdr TUI connection joins by its SSH destination, so two SSH aliases for one Herdr-TUI-only machine are two towns.
+- **One building hides other hosts' facts behind tabs.** Mitigation: the flags outside, the counts and needs-you badges on every tab, and Town's search across every section.
+- **Two buildings call their sections "blocks"** (Library and Apartments). Mitigation: the building's name is always beside the word (open question 1).
+- **Herdr TUI machine identity** waits on ask A5. Until then, a Herdr TUI connection joins by its SSH destination, so two SSH aliases for one Herdr-TUI-only machine are two sections.
 
 ## Migration Plan
 
@@ -150,16 +147,24 @@ Every Town place's acceptance names two remote hosts, each with plain `sh` but n
 2. #1734: usage logs and account limits through the runtime, and the status-line cache only on World's own computer: done in #1743 (`usage-remote-runtime-read`). Limits through the host's own World follow once one World can reach another.
 3. The Library through D3.
 4. The Second host acceptance, with its two CI test hosts.
-5. Publish host ids and aliases, reach, place status and counts (D5). Board and `herdr-world ls` show them first.
-6. Town: one map, a town per machine, the Town square and the Waterfront. The 3D view takes the same rules.
+5. Publish host ids and aliases, reach and sections (D5). Board and `herdr-world ls` show them first.
+6. Town: the section strip in each per-host building (the Library's dropdown becomes the strip), the flags and plaque line, search across sections. The World view replaces its host picker with the same strip.
 7. Replace each fallback as its upstream ask lands.
 
-Nothing to roll back in storage: no data is added or moved.
+Nothing to roll back in storage: no data is added or moved. The last-used section is per-browser presentation; if it needs storing, it joins the existing browser storage keys in `server/src/storage/catalog.ts`.
 
 ## Settled questions
 
-- **Integrations and Vault** stand in the Town square, with the Board, the Post office and Reception.
-- **A Front desk in every town** shows and opens Reception for that host.
-- **The Waterfront's order** is Warehouse, Shipyard, Harbour, from top to bottom.
-- **The grid** takes the bigger opening view: its shape follows the host count (2 × 2 at 1.5× for 3 hosts on a laptop). Towns may move when a host is added, keeping their order.
 - **Account limits:** where a World also runs on that host, that World reads its host's limits locally and shares only the numbers. Otherwise the request runs on the host, so the token never leaves it. World makes the request itself, holding the token in memory only, only where the host can't.
+- **The shared places** stay as they are today (round 4). Round 3's placement answers (the Town square, the Waterfront's order, Integrations and Vault) no longer apply, because there is no grid of towns.
+
+## Open Questions
+
+Each has a default the specs follow until it is answered.
+
+1. **Section words.** Library and Apartments both use "blocks". Default: keep the owner's words; the building's name is always beside them. Option: Apartments "floors".
+2. **Which section opens first.** Default: the host the opener named, then the last used in that building in this browser, then this computer's.
+3. **A building's own search.** Default: every section, grouped by section, with a "This block only" toggle.
+4. **Many hosts.** Default: a list button after six tabs on a laptop, or three on a phone; no sideways scrolling.
+5. **A Front desk per office** (yes in round 3). Default: dropped, since Reception stays shared.
+6. **Outside the building.** Default: a flag per host in the host's colour, grey when offline, "+N" after six.

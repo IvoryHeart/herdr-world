@@ -1,160 +1,136 @@
 ## ADDED Requirements
 
-### Requirement: One town per host on one map
+### Requirement: A section per host in per-host buildings
 
-Town SHALL show one town per host World publishes (`host_grouping.hosts`), all on one continuous map, as blocks in one street grid, each at working size. Each town SHALL hold its host's office buildings and the same row of per-host places in the same spots: University, Library, Observatory and Apartments. Town SHALL NOT have an overview, a town switcher or a separate view per town.
+Town SHALL stay one town, with one building of each kind and an office per host. The University, Library, Observatory and Apartments SHALL each have one section per host World publishes, named with the building's word: University campuses, Library blocks, Observatory missions and Apartments blocks. A section SHALL show only its host's facts and offer only its host's actions. The shared places SHALL stay as they are.
 
-#### Scenario: Every town visible at once
+#### Scenario: Three hosts
 
-- **WHEN** World publishes atlas, buildbox and pi-lab and Town opens
-- **THEN** every town's banner, buildings, desks and agents are visible without a press, with no switcher or overview
+- **WHEN** World publishes atlas, buildbox and pi-lab and the user opens the Library
+- **THEN** Town still has one Library, with three blocks: atlas, buildbox and pi-lab. The buildbox block shows only buildbox's memory files.
 
-### Requirement: Town grid shape and order
+#### Scenario: Shared places unchanged
 
-Cells SHALL be filled in reading order: the Town square first, then each town in the order World publishes its hosts. Town SHALL NOT reorder towns itself. The grid's shape SHALL follow the number of cells and the window: the columns and rows that show every block largest, with ties going to fewer parks. Below 600 CSS px the grid SHALL have two columns. Spare cells in the last row SHALL be parks. The Waterfront SHALL stand down the grid's right edge.
+- **WHEN** World publishes three hosts
+- **THEN** the Board, Reception, Post office, Integrations, Vault, Warehouse, Shipyard and Harbour stand once each, as they do with one host, with no sections
 
-#### Scenario: One host on a laptop
+### Requirement: Sections shown outside a building
 
-- **WHEN** World publishes only atlas (this computer) and Town opens on a 1440 × 900 window
-- **THEN** the grid is one row, the Town square then atlas, with the Waterfront down the map's right edge, all in view at 1.5× or more with every building plaque readable
+With two or more hosts, each per-host building SHALL show a flag per host outside it, in World's published host order and the host's published colour. An offline host's flag SHALL be grey. After six flags, a "+N" flag SHALL stand for the rest. The plaque SHALL add the number of sections ("Library · 3 blocks") and a needs-you mark when a section needs the user. With one host, the building SHALL look as it does today.
 
-#### Scenario: One host on a phone
+#### Scenario: Flags with an offline host
 
-- **WHEN** World publishes only atlas and Town opens on a 390 × 844 phone
-- **THEN** the grid is one row of two columns, the Town square then atlas, with the Waterfront at the right edge, sized to the width with both banners readable and every building pressable
+- **WHEN** World publishes atlas, buildbox and pi-lab, and pi-lab is offline
+- **THEN** the Library shows three flags in published order, pi-lab's grey, and its plaque reads "Library · 3 blocks"
 
-#### Scenario: Three hosts on a laptop
+#### Scenario: One host
 
-- **WHEN** World publishes atlas, buildbox and pi-lab in that order, and Town opens on a 1440 × 900 window
-- **THEN** the grid is two by two: the Town square and atlas, then buildbox and pi-lab, at 1.5× with every building plaque readable
+- **WHEN** World publishes only atlas
+- **THEN** the per-host buildings show no flags and no section line, as today
+
+### Requirement: The section strip
+
+An open per-host building SHALL show its sections as one strip of tabs in its top band, in published host order. Each tab SHALL show the host's colour and name, "this computer" on World's own host, and the section's published count and needs-you count. With one host there SHALL be no strip. Past six tabs on a laptop, or three on a phone, a list button SHALL list every section with its status and counts. The strip SHALL NOT scroll sideways or need a swipe.
+
+#### Scenario: Three hosts on a laptop and a phone
+
+- **WHEN** World publishes atlas, buildbox and pi-lab and the user opens the Observatory, on a 1440 × 900 window or a 390 × 844 phone
+- **THEN** the band shows three tabs, "atlas mission · this computer", "buildbox" and "pi-lab", each with its count
 
 #### Scenario: Ten hosts
 
-- **WHEN** World publishes ten hosts and Town opens on a 1440 × 900 window
-- **THEN** the grid is four columns by three rows: the Town square, ten towns and one park in the last cell, at 1× with every banner readable and every agent pressable
-- **AND** on a 390 × 844 phone the grid is two columns by six rows with one park. Every banner is on the first screen below the top bar, and the last row's buildings are one scroll below.
+- **WHEN** World publishes ten hosts and the user opens the University on a laptop
+- **THEN** the band shows six tabs and a "Campuses (10)" button, which lists all ten campuses with their status and counts
+- **AND** on a phone it shows three tabs and the same button
 
-### Requirement: Adding and hiding hosts
+### Requirement: The first section shown
 
-Adding a host, or hiding one with the Hosts filter, MAY reshape the grid and move towns, but SHALL keep the Town square first and the towns in the published order. A hidden host SHALL leave the grid. The Waterfront SHALL stay on the right edge. Under calm or reduced motion, towns SHALL move without animation.
+Opening a per-host building SHALL show, in this order: the section of the host the opener named (a link, an agent's or room's menu, a search result); otherwise the section last used in that building in this browser; otherwise this computer's section. Pressing a tab, or `[` and `]`, SHALL switch sections and keep the building open. The keys SHALL be Town actions in Keyboard shortcuts and stay silent while the user types.
 
-#### Scenario: A host is added
+#### Scenario: Opened for an agent
 
-- **WHEN** World publishes a fourth host, macbook, while Town shows atlas, buildbox and pi-lab in a 2 × 2 grid on a laptop
-- **THEN** the grid becomes three by two with one park, macbook's town comes after pi-lab's, and the order of the others is unchanged
+- **WHEN** the user opens Memory from the menu of an agent on buildbox
+- **THEN** the Library opens on the buildbox block
 
-#### Scenario: A host is hidden
+#### Scenario: Reopened
 
-- **WHEN** the user unticks buildbox in the Hosts filter while Town shows atlas, buildbox and pi-lab
-- **THEN** buildbox's town leaves the grid and pi-lab's town follows atlas's
+- **WHEN** the user last viewed the pi-lab block, closed the Library and opens it again from its building
+- **THEN** the Library opens on the pi-lab block
 
-### Requirement: Town opens on the whole map
+#### Scenario: Next section
 
-Town SHALL open on the whole map at the largest crisp zoom where it fits, whatever was shown last. Each town's banner (name, state, needs-you count and, when offline, its as-of time) SHALL be readable at every zoom Town opens on.
+- **WHEN** the atlas block is shown and the user presses `]`
+- **THEN** the buildbox block shows and the Library stays open
 
-#### Scenario: Reopening Town
+### Requirement: Section status
 
-- **WHEN** the user zoomed into pi-lab's town, left Town, and opens it again
-- **THEN** Town opens on the whole map, with every town's banner readable
-
-### Requirement: Moving between towns
-
-Moving between towns SHALL be panning. When zoomed in, edge markers SHALL name the nearest towns off screen with their published needs-you counts. `[` and `]` SHALL pan to the previous and next town, `1`–`9` to the first nine towns and `0` to the whole map. These keys SHALL be Town actions in Keyboard shortcuts, SHALL NOT replace an existing Town binding, and SHALL stay silent while the user types.
-
-#### Scenario: Pan to the next town
-
-- **WHEN** the user has zoomed into buildbox's town and presses `]`
-- **THEN** the map pans to the next town in the published order, and an edge marker names the towns beyond the screen with their needs-you counts
-
-### Requirement: Shared places outside every town
-
-The Board, the Post office, Reception, Integrations and the Vault SHALL stand once, in the Town square, the grid's first cell. The Warehouse, the Shipyard and the Harbour SHALL stand once, in that order from top to bottom, on the Waterfront: a quay and sea strip down the map's whole right edge, outside the grid, as the harbour stands in today's Town. No shared place SHALL stand inside a host's town.
-
-#### Scenario: Shared places with three hosts
-
-- **WHEN** Town shows atlas, buildbox and pi-lab
-- **THEN** the Board, the Post office, Reception, Integrations and the Vault stand once in the Town square, the Warehouse, the Shipyard and the Harbour stand once on the Waterfront from top to bottom, and no town contains any of them
-
-### Requirement: A Front desk in every town
-
-Each town's office lobby SHALL have a Front desk showing Reception's queue for that host only, from World's published per-host counts. Pressing it SHALL open Reception filtered to that host, in that town, with every town one press away.
-
-#### Scenario: Front desk
-
-- **WHEN** two agents on buildbox and one on atlas wait at Reception, and the user presses buildbox's Front desk
-- **THEN** the Front desk reads 2, and Reception opens in buildbox's town listing only buildbox's two agents, with every town one press away
-
-### Requirement: Place blocks
-
-Every place SHALL carry its block: its host's published id, the Town square or the Waterfront. Focus, dimming and the open place's ring SHALL follow the block.
-
-#### Scenario: Dimming follows the block
-
-- **WHEN** the user opens the Warehouse
-- **THEN** the Waterfront is lit and ringed, and every town and the Town square are dimmed
-
-### Requirement: Place status in every town
-
-Each per-host place SHALL show only its own host's facts and the place status World publishes for it:
+Each section SHALL show the status World publishes for it:
 - live: its facts and its actions;
 - reading: "Still reading", never zero, and no actions;
 - unavailable: greyed, with the reason and what would fix it, and no actions;
-- offline: the whole town greyed in its cell with "offline · as of <time>", its last facts marked "as of", and every action disabled with its reason.
+- offline: greyed with "offline · as of <time>", its last facts marked "as of", and every action off with its reason.
 
-#### Scenario: A place still reading
+While a section is open, its building and its host's office SHALL stay lit and the rest of Town SHALL dim.
+
+#### Scenario: A section still reading
 
 - **WHEN** World has connected to macbook and has not finished its first read of macbook's memory files
-- **THEN** macbook's Library reads "Still reading", shows no count and offers no actions until the read lands
+- **THEN** the macbook block reads "Still reading", shows no count and offers no actions
 
-#### Scenario: A Windows town
+#### Scenario: A Windows host
 
 - **WHEN** a host is a Windows computer with only a Herdr TUI runtime
-- **THEN** its town stands with its office, and each place it can't serve is unavailable with its reason
+- **THEN** each of its sections it can't serve is unavailable with its reason, and its office stands as today
 
-#### Scenario: An offline town
+#### Scenario: An offline section
 
-- **WHEN** pi-lab disconnects while Town is open
-- **THEN** pi-lab's town stays in its cell, greyed, reading "offline · as of 14:05". Its Library still opens with the last books it read, marked "as of", and Edit, Hire and every other action on pi-lab are disabled with the reason.
+- **WHEN** pi-lab disconnects while its Library block is open
+- **THEN** the block stays open, greyed, reading "offline · as of 14:05", with its last books marked "as of" and Edit disabled with the reason
+
+### Requirement: Search across sections
+
+Town's search SHALL find items in every section, each result naming its building and section, and choosing one SHALL open that building on that section. A building's own search SHALL cover every section by default, grouped by section, with a toggle for the shown section only.
+
+#### Scenario: Town search
+
+- **WHEN** the user searches Town for "deploy notes" and a memory file of that name exists on buildbox
+- **THEN** the result reads "deploy notes · Library · buildbox block", and choosing it opens the Library on the buildbox block
+
+#### Scenario: Building search
+
+- **WHEN** the user searches the Library for "release" and matches exist on atlas and pi-lab
+- **THEN** the results are grouped under the atlas block and the pi-lab block
 
 ### Requirement: Second host acceptance
 
-Every per-host place SHALL work on a remote host that has plain `sh` but no Bun, Node, Python or `herdr-world` CLI, whether that host runs only herdr-core or only Herdr TUI. It SHALL show the host's facts or say what is missing, and its actions SHALL work or be refused with the reason.
+Every per-host building's section SHALL work for a remote host that has plain `sh` but no Bun, Node, Python or `herdr-world` CLI, whether that host runs only herdr-core or only Herdr TUI. It SHALL show the host's facts or say what is missing, and its actions SHALL work or be refused with the reason.
 
 #### Scenario: Second host, herdr-core only
 
-- **WHEN** World is connected to buildbox, which runs only herdr-core with none of Bun, Node, Python or the `herdr-world` CLI, and the user opens buildbox's University, Library, Observatory and Apartments
-- **THEN** each place shows buildbox's facts or is unavailable with a reason naming what is missing, and none fails with "neither Bun nor Node" or "Python 3"
+- **WHEN** World is connected to buildbox, which runs only herdr-core with none of Bun, Node, Python or the `herdr-world` CLI, and the user opens buildbox's campus, block, mission and Apartments block
+- **THEN** each shows buildbox's facts or is unavailable with a reason naming what is missing, and none fails with "neither Bun nor Node" or "Python 3"
 - **AND** hiring onto buildbox starts the agent through herdr-core with its parent link, or is refused with the reason. The hire card says that without the `herdr-world` CLI there, the agent can report only to its parent.
 
 #### Scenario: Second host, Herdr TUI only
 
-- **WHEN** World is connected to pi-lab, which runs only Herdr TUI with none of Bun, Node, Python or the `herdr-world` CLI, and the user opens its places
-- **THEN** each place shows pi-lab's facts read with plain `sh` over SSH, or is unavailable with its reason
+- **WHEN** World is connected to pi-lab, which runs only Herdr TUI with none of Bun, Node, Python or the `herdr-world` CLI, and the user opens its sections
+- **THEN** each shows pi-lab's facts read with plain `sh` over SSH, or is unavailable with its reason
 - **AND** hiring onto pi-lab starts the agent with today's Herdr launch and no parent link. The hire card says that without the `herdr-world` CLI there, the agent's asks and results can't reach World.
 
-### Requirement: Limits per host in the Observatory
+### Requirement: Limits per host in Observatory missions
 
-Each town's Observatory SHALL show its own host's usage and limits only, never a total or a gauge shared across hosts. Where World publishes the same opaque account id for two hosts, each Observatory MAY note it ("Same account as on macbook").
+Each Observatory mission SHALL show its own host's usage and limits only, never a total or a gauge shared across hosts. Where World publishes the same opaque account id for two hosts, each mission MAY note it ("Same account as on macbook").
 
 #### Scenario: Limits per host
 
 - **WHEN** atlas and macbook each have a Claude login, and World publishes the same account id for both
-- **THEN** each town's Observatory shows only its own host's limits and may note "Same account as on" the other host, and no view adds the two together
+- **THEN** each mission shows only its own host's limits and may note "Same account as on" the other host, and no view adds the two together
 
-### Requirement: Places across towns
+### Requirement: Section links carry their host
 
-Opening a place SHALL open it in place, inside its block, with every other block still visible around it, dimmed. It SHALL stay open until Close, Escape or Back; zooming, panning and stepping between towns SHALL NOT close it. A per-host place SHALL offer the previous and next town in its header, showing the same place for that host, kept open, with the map panned there. Pressing a building in a dimmed block SHALL show that place instead.
-
-#### Scenario: Compare two hosts' Libraries
-
-- **WHEN** atlas's Library is open and the user presses the next-town arrow in its header
-- **THEN** buildbox's Library shows in place in buildbox's town, still open, and the map pans there with the other blocks dimmed
-
-### Requirement: Place links carry their host
-
-A link to a per-host place SHALL name its host's published id (`town/<host id>/<place>`), and every view SHALL open that host's place from it.
+A link to a per-host building SHALL name its host's published id (`town/<place>?host=<host id>`), and every view SHALL open that building on that host's section from it.
 
 #### Scenario: Open from another view
 
 - **WHEN** the user opens Memory for macbook from the Board's hub
-- **THEN** Town shows, and macbook's Library opens in place in macbook's town
+- **THEN** Town shows, and the Library opens in place on the macbook block
