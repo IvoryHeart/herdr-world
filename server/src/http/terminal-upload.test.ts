@@ -1,4 +1,4 @@
-import { afterEach, expect, jest, spyOn, test } from "bun:test";
+import { afterEach, expect, jest, setSystemTime, spyOn, test } from "bun:test";
 import {
   chmod,
   mkdir,
@@ -520,6 +520,9 @@ test("an SSH upload without an injected timeout gives its process the five-minut
       options,
     );
   }) as unknown as typeof Bun.spawn);
+  // Frozen time: the session slot deducts its wait, which must not move the
+  // asserted default by a millisecond.
+  setSystemTime(new Date("2026-01-01T00:00:00Z"));
   try {
     const handle = createTerminalUploadHandler({
       sshHost: () => "deadline.example",
@@ -530,6 +533,7 @@ test("an SSH upload without an injected timeout gives its process the five-minut
     expect((await response.json()).path).toBe("/synthetic/up/a.txt");
     expect(timeouts).toEqual([300_000]);
   } finally {
+    setSystemTime();
     spawn.mockRestore();
   }
 });
