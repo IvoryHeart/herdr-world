@@ -188,7 +188,9 @@ export function launchAction(
     id: "launch",
     label: "New agent",
     icon: UserPlus,
-    detail: room ? `in ${room.label}` : undefined,
+    detail: room
+      ? `in ${room.label /* world-read-allow runtime_label: Published World projection */}`
+      : undefined,
     primary: true,
     run: () => (room ? room.run() : requestAgentLaunch({}, "center")),
   };

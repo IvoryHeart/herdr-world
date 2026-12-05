@@ -33,3 +33,11 @@
 
 - [x] 5.7 Repair merged-main Board journey accumulation and nested performance admission; refuse effective shared CPU quotas and retain every scenario/budget/deadline with positive and failing regression controls.
 - [x] 5.8 Bound the required twenty-pair unit comparison to affected deterministic boundaries once, retain ordinary unit coverage, move merge/size checks before heavy fan-out, make exhaustive stress manual-only and report measured wall/runner time before another full run.
+
+
+## 6. Round-three non-browser causes (#1706)
+
+- [x] 6.1 Reproduce the grouping timeout on unchanged main under pressure; preserve every schedule while replacing guessed microtask flushing with observed completion and separate independent scenarios and both first-connection orders within unchanged file budgets.
+- [x] 6.2 Reproduce killed-file sibling starvation through the real World and test wrappers; cancel held workers, stop admission and retain named failure and session teardown regressions.
+- [x] 6.3 Identify the dependency-update and release-workflow content failures and the deadline fixtures already repaired by #1674; avoid speculative changes.
+- [x] 6.4 Run twenty consecutive pressure repetitions per fixed file and twenty serial/parallel pairs over the changed dispatcher/wrapper boundaries; deliver scoped checks and a ready PR candidate.

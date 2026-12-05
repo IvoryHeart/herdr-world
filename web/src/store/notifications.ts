@@ -188,7 +188,8 @@ export class TaskCompletionTracker {
 
 const taskCompletionTracker = new TaskCompletionTracker();
 
-function taskNotificationBody(
+/** @internal Published names in completion messages, exercised across views. */
+export function taskNotificationBody(
   pane: Pane,
   workspaces: Workspace[],
   tabs: Tab[],
@@ -198,9 +199,9 @@ function taskNotificationBody(
   );
   const tab = tabs.find((t) => t.tab_id === pane.tab_id);
   const parts = [
-    pane.agent ?? "Agent",
-    workspace?.label ? `workspace ${workspace.label}` : null,
-    tab?.label ? `tab ${tab.label}` : null,
+    pane.name ?? "Agent",
+    workspace?.name ? `workspace ${workspace.name}` : null,
+    tab?.name ? `tab ${tab.name}` : null,
   ].filter((part): part is string => !!part);
   return parts.join(" · ");
 }

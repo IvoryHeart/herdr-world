@@ -86,6 +86,7 @@ function acceptNative(label: string, destination = false, moved = false) {
       {
         workspace_id: "space-1",
         label: "Example workspace",
+        name: "Example workspace",
         number: 1,
         focused: true,
         pane_count: 2,
@@ -99,6 +100,7 @@ function acceptNative(label: string, destination = false, moved = false) {
         tab_id: "tab-1",
         workspace_id: "space-1",
         label,
+        name: label,
         number: 1,
         focused: !moved,
         pane_count: moved ? 1 : 2,
@@ -110,6 +112,7 @@ function acceptNative(label: string, destination = false, moved = false) {
               tab_id: "tab-2",
               workspace_id: "space-1",
               label: "Destination",
+              name: "Destination",
               number: 2,
               focused: moved,
               pane_count: moved ? 2 : 1,

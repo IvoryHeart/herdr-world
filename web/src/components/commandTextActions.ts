@@ -18,7 +18,7 @@ export function runTextAction(
   if (action.type === "rename-workspace")
     void renameRoom(
       store.room(action.workspace.workspace_id),
-      action.workspace.label,
+      action.workspace.name ?? "",
       name,
     );
   else if (action.type === "rename-tab")

@@ -588,7 +588,8 @@ async function registerDomTests() {
   const sidebarWorkspace: Workspace = {
     workspace_id: "review-workspace",
     number: 1,
-    label: "topic-0",
+    label: "Old room label",
+    name: "topic-0",
     focused: true,
     pane_count: 0,
     tab_count: 0,
@@ -730,7 +731,7 @@ async function registerDomTests() {
       }
       await render({
         ...sidebarWorkspace,
-        label: "My review",
+        name: "My review",
         worktree: { ...sidebarWorkspace.worktree!, is_linked_worktree: false },
       });
       expect(container.querySelector(".ws-label")?.textContent).toBe(
@@ -764,7 +765,7 @@ async function registerDomTests() {
         { request: { ...mergedStatus.request!, state: "unknown" } },
       ]) {
         status = { ...mergedStatus, ...partial };
-        await render({ ...sidebarWorkspace, label: "My review" });
+        await render({ ...sidebarWorkspace, name: "My review" });
         expect(container.querySelector(".workspace-review")).toBeNull();
         expect(container.querySelector(".git-branch")?.textContent).toBe(
           "topic-0",

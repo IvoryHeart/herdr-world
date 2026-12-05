@@ -18,12 +18,15 @@ export function boardSearchMatches(model: BoardModel, query: string) {
   if (!words.length) return null;
   const hit = new Set<string>();
   const spaceLabels = new Map(
-    model.workspaces.map((space) => [space.key, space.label]),
+    model.workspaces.map((space) => [
+      space.key,
+      space.label /* world-read-allow runtime_label: Published World projection */,
+    ]),
   );
   for (const tab of model.tabs) {
     const text = [
       spaceLabels.get(tab.workspaceKey),
-      tab.label,
+      tab.label /* world-read-allow runtime_label: Published World projection */,
       ...tab.panes.map((pane) => worldNodeSearchText(pane.leaf)),
     ]
       .join(" ")

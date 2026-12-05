@@ -197,7 +197,11 @@ export function ResidentCard({
   const [roomId, setRoomId] = useState<string | null>(null);
   const room =
     rooms.find((space) => space.id === roomId) ??
-    rooms.find((space) => space.label === resident.room) ??
+    rooms.find(
+      (space) =>
+        space.label /* world-read-allow runtime_label: Published World projection */ ===
+        resident.room,
+    ) ??
     rooms[0] ??
     null;
   const resumable = apartmentResumeArgs(resident) !== null;
@@ -212,7 +216,8 @@ export function ResidentCard({
       connectionId: room.connectionId,
       generation: room.generation,
       workspaceId: room.nativeId,
-      workspaceLabel: room.label,
+      workspaceLabel:
+        room.label /* world-read-allow runtime_label: Published World projection */,
       ...(room.coreControl ? { runtime: "herdr-core" as const } : {}),
     };
     setBusy(true);
@@ -384,7 +389,10 @@ export function ResidentCard({
             >
               {rooms.map((space) => (
                 <option key={space.id} value={space.id}>
-                  {space.label} · {space.hostLabel}
+                  {
+                    space.label /* world-read-allow runtime_label: Published World projection */
+                  }{" "}
+                  · {space.hostLabel}
                 </option>
               ))}
             </select>

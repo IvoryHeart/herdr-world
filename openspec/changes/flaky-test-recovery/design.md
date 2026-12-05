@@ -254,3 +254,27 @@ No PR event or label can select exhaustive stress. Comparison receipts and
 summaries expose local wall and single-runner elapsed time; they do not claim
 hosted feedback or aggregate cost of unrelated CI jobs. Measure before a full
 run and preserve the eight-minute median-feedback target.
+
+## Non-browser round three (#1706)
+
+The grouping schedule fixture replays all 963,876 schedules with the real service
+and browser migration ports. Delivering a script answer now awaits that script's
+completion instead of flushing twelve guessed microtask turns after every action;
+exact pre-repair schedule counts prevent accidental loss of interleavings. Each
+independent scenario has its own file registration: together they still exceed
+the unchanged 20-second file budget under pressure after removing the flushes.
+The concurrent-save scenario additionally partitions the two possible first
+connection actions (231,660 schedules each); four-file pressure evidence still
+put that single scenario just over 20 seconds. A guard requires exactly two root
+actions, and exploration never advances outside its chosen root. Five file
+registrations retain all four original case names, 30-second case limits and
+assertions, plus the second first-connection partition.
+
+A World file watchdog previously retired only its logical queue. The dispatcher
+still awaited every other worker, including one stalled before its loader and
+therefore outside a file watchdog. A hard file deadline now aborts shared dispatch,
+forwards cancellation to the active nested runners and admits no more cases.
+Owned children drain before the session closes. Ordinary assertion failures and
+other queue-local crashes keep their existing continuation rules. Native wrapper
+regressions use a real SIGKILL and a pre-loader stalled sibling with synthetic
+Chrome/bundle ports; deterministic dispatcher controls cover one and two slots.

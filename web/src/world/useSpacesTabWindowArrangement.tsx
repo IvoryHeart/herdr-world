@@ -69,7 +69,7 @@ export function useSpacesTabWindowArrangement(active: boolean): {
     () =>
       context?.tabs.map((tab) => ({
         id: tab.tab_id,
-        label: tab.label || `Tab ${tab.number}`,
+        label: tab.name ?? "",
       })) ?? [],
     [context],
   );
@@ -258,7 +258,7 @@ export function useSpacesTabWindowArrangement(active: boolean): {
             }) => {
               const tab = context.tabs.find((tab) => tab.tab_id === entry.id);
               if (!tab) return null;
-              const label = tab.label || `Tab ${tab.number}`;
+              const label = tab.name ?? "";
               const color = colorChoice({
                 connectionId: snapshot.activeConnectionId,
                 workspaceId: tab.workspace_id,
