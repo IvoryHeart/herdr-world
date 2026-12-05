@@ -134,3 +134,9 @@ adapter for capabilities World already supports SHALL require changes only to:
 - **WHEN** a new adapter is added for kinds and verbs that World already supports
 - **THEN** no shared module outside the adapter, its registration and its fixtures
   changes
+
+#### Scenario: A harness name added to shared code
+- **WHEN** a change names a harness or provider in shared code outside the adapters,
+  the registry, the composition root and tests
+- **THEN** the repository check fails, and the recorded allowance for existing names
+  only shrinks
