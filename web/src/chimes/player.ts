@@ -1,5 +1,10 @@
 import type { Motif, Timbre } from "../../../shared/chimes";
+import { clock } from "../clock";
+
+/** Fired when whether World can play a chime changes. */
 export const CHIME_AUDIO_STATE_EVENT = "herdr-world:chime-audio-state";
+/** Fired once when the browser refuses to restart audio for a chime. */
+export const CHIME_AUDIO_BLOCKED_EVENT = "herdr-world:chime-audio-blocked";
 
 /**
  * World's chimes, synthesised with Web Audio: no sound files. A timbre is a
@@ -8,9 +13,19 @@ export const CHIME_AUDIO_STATE_EVENT = "herdr-world:chime-audio-state";
  *
  * Browsers start audio only after a user gesture. The first tap or key on
  * the page unlocks it; until then `ready()` is false and World leaves the
- * sound to the OS notification. An unlocked context keeps playing in a
- * background tab on desktop browsers; a phone may suspend it, and then
- * `ready()` is false again.
+ * sound to the OS notification.
+ *
+ * World holds the audio output only while a chime sounds (#1737): it
+ * resumes the context just before a chime and suspends it once the chime's
+ * last note has ended. A context left running holds the device's output,
+ * which on macOS can pause another tab's video and make Bluetooth
+ * headphones switch to this computer. World never sets a media session and
+ * never asks for a microphone.
+ *
+ * Once a gesture has unlocked the page, browsers let it resume without a
+ * new one. If one refuses anyway, World says so once
+ * (`CHIME_AUDIO_BLOCKED_EVENT`), leaves the sound to the OS notification
+ * again and waits for the next tap or key.
  */
 
 type Voice = {
@@ -122,6 +137,7 @@ function note(
     decay?: number;
     glideTo?: number;
   },
+  voices: OscillatorNode[],
 ) {
   const decay = options.decay ?? voice.decay;
   for (const [ratio, level] of voice.partials) {
@@ -143,10 +159,14 @@ function note(
     oscillator.connect(envelope).connect(output);
     oscillator.start(options.at);
     oscillator.stop(options.at + decay + 0.05);
+    voices.push(oscillator);
   }
 }
 
-/** Schedule a motif in a timbre on `output`, starting now. */
+/**
+ * Schedule a motif in a timbre on `output`, starting now. Returns every
+ * oscillator, so the caller knows when the chime's tail has ended.
+ */
 export function scheduleChime(
   context: AudioContext,
   output: AudioNode,
@@ -154,35 +174,62 @@ export function scheduleChime(
   motif: Motif,
 ) {
   const voice = VOICES[timbre];
+  const voices: OscillatorNode[] = [];
   const at = context.currentTime + 0.01;
   const root = voice.base;
   if (motif === "needs_you") {
-    note(context, output, voice, { at, frequency: root, gain: 0.5 });
-    note(context, output, voice, {
-      at: at + 0.16,
-      frequency: root * 1.5,
-      gain: 0.5,
-    });
+    note(context, output, voice, { at, frequency: root, gain: 0.5 }, voices);
+    note(
+      context,
+      output,
+      voice,
+      { at: at + 0.16, frequency: root * 1.5, gain: 0.5 },
+      voices,
+    );
   } else if (motif === "finished") {
-    note(context, output, voice, {
-      at,
-      frequency: root * 1.335,
-      glideTo: root,
-      gain: 0.45,
-    });
+    note(
+      context,
+      output,
+      voice,
+      { at, frequency: root * 1.335, glideTo: root, gain: 0.45 },
+      voices,
+    );
   } else {
     const knock = Math.min(voice.decay, 0.18);
     for (const offset of [0, 0.13])
-      note(context, output, voice, {
-        at: at + offset,
-        frequency: root * 0.75,
-        gain: 0.3,
-        decay: knock,
-      });
+      note(
+        context,
+        output,
+        voice,
+        { at: at + offset, frequency: root * 0.75, gain: 0.3, decay: knock },
+        voices,
+      );
   }
+  return voices;
 }
 
+/** How long a resume may take before World calls audio blocked. @internal */
+export const CHIME_RESUME_TIMEOUT_MS = 2_000;
+
 let context: AudioContext | null = null;
+/** A gesture (or a chime since) got the context running. */
+let unlocked = false;
+/** Oscillators of chimes still sounding; the output is held while > 0. */
+let sounding = 0;
+type Waiter = { chime: boolean; then?: () => void; refused?: () => void };
+/** The resume in flight, with everyone waiting on it. */
+type Waking = { waiters: Waiter[]; timer?: number };
+let waking: Waking | null = null;
+/** A suspend was asked for and hasn't finished. */
+let suspending = false;
+
+const publish = () => window.dispatchEvent(new Event(CHIME_AUDIO_STATE_EVENT));
+
+function setUnlocked(next: boolean) {
+  if (unlocked === next) return;
+  unlocked = next;
+  publish();
+}
 
 function audioContext() {
   if (context) return context;
@@ -193,73 +240,187 @@ function audioContext() {
         (window as { webkitAudioContext?: typeof AudioContext })
           .webkitAudioContext);
   if (!Context) return null;
+  let created: AudioContext;
   try {
-    context = new Context();
-    const publish = () =>
-      window.dispatchEvent(new Event(CHIME_AUDIO_STATE_EVENT));
-    context.addEventListener("statechange", publish);
-    publish();
+    // "playback" favours a steady stream over low latency: a chime needs no
+    // more. Older Safari takes no options.
+    try {
+      created = new Context({ latencyHint: "playback" });
+    } catch {
+      created = new Context();
+    }
   } catch {
     return null;
   }
-  return context;
+  created.addEventListener("statechange", () => {
+    if (created.state !== "closed" || context !== created) return;
+    context = null;
+    sounding = 0;
+    waking = null;
+    setUnlocked(false);
+  });
+  context = created;
+  return created;
 }
 
-const resume = (audio: AudioContext | null) =>
-  void audio?.resume().catch(() => {});
+/** Release the output once nothing sounds and no resume is in flight. */
+function settle(audio: AudioContext) {
+  if (sounding > 0 || waking || suspending || audio.state !== "running") return;
+  suspending = true;
+  const finished = () => {
+    suspending = false;
+  };
+  void audio.suspend().then(finished, finished);
+}
+
+/**
+ * Resume the context; each waiter's `then` runs once it is running. A
+ * refused resume for a chime is news: audio was unlocked and now isn't, so
+ * World says so once. A refused gesture only means the page isn't unlocked.
+ */
+function wake(audio: AudioContext, waiter: Waiter) {
+  if (waking) {
+    waking.waiters.push(waiter);
+    if (waiter.chime) waitAtMost(audio, waking);
+    return;
+  }
+  if (audio.state === "running" && !suspending) {
+    setUnlocked(true);
+    waiter.then?.();
+    settle(audio);
+    return;
+  }
+  const current: Waking = { waiters: [waiter] };
+  waking = current;
+  if (waiter.chime) waitAtMost(audio, current);
+  // A resume is queued after a pending suspend, so it ends running.
+  void audio.resume().then(
+    () => finish(audio, current, audio.state === "running"),
+    () => finish(audio, current, false),
+  );
+}
+
+/**
+ * Chrome keeps a refused resume pending until the next gesture: a chime
+ * waiting that long would sound late, so World gives up after a while.
+ */
+function waitAtMost(audio: AudioContext, current: Waking) {
+  current.timer ??= clock.setTimeout(
+    () => finish(audio, current, audio.state === "running"),
+    CHIME_RESUME_TIMEOUT_MS,
+  );
+}
+
+function finish(audio: AudioContext, current: Waking, running: boolean) {
+  // A resume that went through after World gave up has nothing to play.
+  if (waking !== current) return settle(audio);
+  waking = null;
+  clock.clearTimeout(current.timer);
+  if (running) {
+    setUnlocked(true);
+    for (const waiter of current.waiters) waiter.then?.();
+    settle(audio);
+    return;
+  }
+  for (const waiter of current.waiters) waiter.refused?.();
+  if (!unlocked || !current.waiters.some((waiter) => waiter.chime)) return;
+  setUnlocked(false);
+  window.dispatchEvent(new Event(CHIME_AUDIO_BLOCKED_EVENT));
+}
 
 let unlockInstalled = false;
 let creating = false;
 /**
- * Resume audio on the page's taps and keys (browsers require it). The first
+ * Unlock audio on the page's taps and keys (browsers require it). The first
  * one creates the AudioContext just after the event, not inside it: creating
  * one takes 35–100 ms, which delayed that first tap or key (#1248). The
  * page's activation outlasts the wait; where it does not, the next tap or key
- * resumes the context directly.
+ * resumes the context directly. Once unlocked, taps and keys do nothing, so
+ * typing never opens the audio output.
  */
 export function installChimeUnlock() {
   if (unlockInstalled || typeof window === "undefined") return;
   unlockInstalled = true;
   const unlock = () => {
-    if (context) return resume(context);
+    if (unlocked) return;
+    if (context) return wake(context, { chime: false });
     if (creating) return;
     creating = true;
     const create = () => {
       creating = false;
-      resume(audioContext());
+      const audio = audioContext();
+      if (audio) wake(audio, { chime: false });
     };
     if (typeof window.requestIdleCallback === "function")
       window.requestIdleCallback(create, { timeout: 200 });
-    else globalThis.setTimeout(create, 0);
+    else clock.setTimeout(create, 0);
   };
   for (const type of ["pointerdown", "keydown", "touchend"])
     window.addEventListener(type, unlock, { capture: true, passive: true });
 }
 
-/** Whether World can play a chime now. */
+/** Whether World can play a chime now (audio was unlocked on this page). */
 export function chimeAudioReady() {
-  return context?.state === "running";
+  return unlocked && context !== null;
 }
 
-/** Play one chime at `volume` (0–1); false when audio isn't unlocked. */
-export function playChime(timbre: Timbre, motif: Motif, volume: number) {
-  const ctx = context;
-  if (!ctx || ctx.state !== "running") return false;
-  const output = ctx.createGain();
-  output.gain.value = Math.max(0, Math.min(1, volume));
-  output.connect(ctx.destination);
-  scheduleChime(ctx, output, timbre, motif);
-  return true;
-}
-
-/** A preview or test from a button: the tap itself unlocks audio. */
-export async function previewChime(
+function sound(
+  audio: AudioContext,
   timbre: Timbre,
   motif: Motif,
   volume: number,
 ) {
-  const ctx = audioContext();
-  if (!ctx) return false;
-  await ctx.resume().catch(() => {});
-  return playChime(timbre, motif, volume);
+  const output = audio.createGain();
+  output.gain.value = Math.max(0, Math.min(1, volume));
+  output.connect(audio.destination);
+  const voices = scheduleChime(audio, output, timbre, motif);
+  sounding += voices.length;
+  for (const voice of voices)
+    voice.addEventListener(
+      "ended",
+      () => {
+        sounding = Math.max(0, sounding - 1);
+        settle(audio);
+      },
+      { once: true },
+    );
+}
+
+/**
+ * Play one chime at `volume` (0–1); false when audio isn't unlocked. The
+ * context resumes for the chime and suspends after its tail; a refused
+ * resume drops the chime and fires `CHIME_AUDIO_BLOCKED_EVENT` once.
+ */
+export function playChime(timbre: Timbre, motif: Motif, volume: number) {
+  const audio = context;
+  if (!audio || !unlocked) return false;
+  wake(audio, { chime: true, then: () => sound(audio, timbre, motif, volume) });
+  return true;
+}
+
+/** A preview or test from a button: the tap itself unlocks audio. */
+export function previewChime(timbre: Timbre, motif: Motif, volume: number) {
+  const audio = audioContext();
+  if (!audio) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) =>
+    wake(audio, {
+      chime: false,
+      then: () => {
+        sound(audio, timbre, motif, volume);
+        resolve(true);
+      },
+      refused: () => resolve(false),
+    }),
+  );
+}
+
+/** @internal Forget the page's audio (tests). */
+export function resetChimePlayer() {
+  context = null;
+  unlocked = false;
+  sounding = 0;
+  waking = null;
+  suspending = false;
+  creating = false;
+  unlockInstalled = false;
 }
