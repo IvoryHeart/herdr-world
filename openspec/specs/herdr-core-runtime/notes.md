@@ -41,6 +41,8 @@
   `server/src/herdr-core/client.ts`, `server/src/herdr-core/write-method.ts`,
   `server/src/herdr-core/observation-types.ts`
   (observation, document events, framed RPC and shared response/event types)
+- `server/src/herdr-core/watch-params.ts` (a watch's observer attach and the
+  reply check that refuses a path without resize notifications)
 - `server/src/herdr-core/operations.ts`, `server/src/herdr-core/operations.test.ts`
   (launch placement)
 - `server/src/herdr-core/run-params.ts` (shared host-native absolute folder
