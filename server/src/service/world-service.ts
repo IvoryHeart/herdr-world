@@ -325,6 +325,11 @@ async function compose(
     core: () => core.manager,
     // A review mark or stop can change who World publishes as finished.
     changed: () => late.world?.deskChanged(),
+    turns: {
+      saved: () => storage.agents?.savedTurns() ?? [],
+      save: async (operation) =>
+        (await storage.agents?.saveTurns(operation)) ?? [],
+    },
   });
   // What the service's reads saw, on both runtimes (shared/worldFinished.ts).
   const finishes = desk.finishes;
