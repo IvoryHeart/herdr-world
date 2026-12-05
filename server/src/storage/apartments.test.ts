@@ -8,12 +8,13 @@ import { openStorage, type WorldStorage } from "../service/storage";
 import { systemClock, systemScheduler } from "../service/ports";
 import {
   apartmentFields,
-  createApartmentsPort,
+  applyApartmentChanges,
   parseApartmentMoveIn,
   readApartments,
-  writeApartments,
+  writeApartments as storeWrite,
   type ApartmentMoveIn,
 } from "./apartments";
+import { createApartmentsPort } from "./apartments-port";
 import { createWorldIds } from "./world-ids";
 import { migrateWorldDatabase, worldMigrations } from "./world-schema";
 import type { StorageRequest } from "./world-protocol";
@@ -31,6 +32,22 @@ function folder() {
   const root = mkdtempSync(join(tmpdir(), "hcw-apartments-"));
   roots.push(root);
   return root;
+}
+/**
+ * A write and the whole list after it, checked against the residents the
+ * write returned: applied to the list before, they make the list after
+ * (#1740: a write returns only what it changed).
+ */
+function writeApartments(
+  db: Database,
+  operation: Parameters<typeof storeWrite>[1],
+  at: number,
+) {
+  const before = readApartments(db);
+  const result = storeWrite(db, operation, at);
+  const residents = readApartments(db);
+  expect(applyApartmentChanges(before, result.changes)).toEqual(residents);
+  return { ...result, residents };
 }
 function database() {
   const path = join(folder(), "world.sqlite");
@@ -181,7 +198,7 @@ describe("apartment residents live on World's agent records", () => {
         session_id: `session-past-${past - 1}`,
         moved_out_at: at - past + 1,
       });
-      expect(readApartments(port.db)).toEqual(listed);
+      expect(readApartments(port.db)).toEqual([...listed]);
     } finally {
       await port.close();
       port.db.close();

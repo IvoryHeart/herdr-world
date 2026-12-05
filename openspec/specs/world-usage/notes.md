@@ -2,7 +2,8 @@
 
 [Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md),
 [account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md)
-and [at-work count delta](../../changes/observatory-at-work-count/specs/world-usage/spec.md).
+[at-work count delta](../../changes/observatory-at-work-count/specs/world-usage/spec.md)
+and [remote runtime read delta](../../changes/usage-remote-runtime-read/specs/world-usage/spec.md).
 Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-usage/spec.md): usage and limits per host, read without Bun or Node on the host.
 
 **Surfaces:**
@@ -98,8 +99,28 @@ Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: 
   open `?claudeTapLockFixture`, then click **Accept same-window reset**)
 - `server/src/usage/account.ts`, `server/src/usage/account.test.ts` (limits
   through the harness's own login: Claude's and Codex's account request,
-  numbers only; embedded in the host program, `program.ts`; marker-leak proof
-  under Bun and Node)
+  numbers only; embedded in the local worker program, `program.ts`; marker-leak
+  proof under Bun and Node)
+- Remote hosts (#1734): `server/src/usage/remote-reader.ts` runs the collector
+  and account read in World, with World's own parser cache per runtime
+  generation and the status-line cache off (`statusLine: false`);
+  `server/src/usage/host-fs.ts` is the host file port (`coreUsageHost`:
+  `machine.exec` argv and `file.read`; `commandUsageHost`: one quoted `sh`
+  command per fact over the TUI connection's SSH; one `find … -exec stat`
+  listing per root, GNU/busybox and BSD `stat`; byte ranges of at most 4 MiB
+  through the fixed `READ_VERIFIED` script, which opens the file once and runs
+  `dd` only when that descriptor is the verified file);
+  `server/src/usage/host-account.ts` makes the account request on the host
+  (fixed `ACCOUNT_REQUEST` script: token from the login into `curl -H @-`),
+  World's `fetch` only where the host has no `curl`. Both reuse
+  #1654's `server/src/agent/harness-access.ts` and `CoreClient.hostFiles`.
+  Wiring: `server/src/usage/core.ts`, `server/src/connections/runtime.ts`.
+  Test: `server/src/usage/remote-reader.test.ts` (a host with only `sh`, over
+  both runtimes; host-side request and the no-`curl` fallback; signed out;
+  secret markers; a link swapped in after the check; a 9 MiB JSON in ranges;
+  BSD `stat`; Windows refused).
+- `server/src/usage/reader.ts`, `server/src/usage/host.ts`: the local worker
+  reader, or the remote reader for a remote host
 - `server/src/usage/service.ts` (account schedule per host scope and harness:
   five minutes after a reading, fifteen after an answer without one; newest
   source wins; account numbers after a failed refresh are stale; a sign-in

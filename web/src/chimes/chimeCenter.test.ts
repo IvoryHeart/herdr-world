@@ -17,6 +17,7 @@ import {
   setChimeDevice,
   resetChimeBursts,
   playFocusEnd,
+  osNotificationSilent,
 } from "./chimeCenter";
 import { worldLocalStorage } from "../browserStorage";
 
@@ -329,4 +330,12 @@ describe("Focus session (#1131)", () => {
       [DEFAULT_CHIMES.timbres.town_master, "for_you", 0.4],
     ]);
   });
+});
+
+test("Sounds off makes every OS notification on the page silent", () => {
+  expect(osNotificationSilent(false, { on: false })).toBe(true);
+  expect(osNotificationSilent(true, { on: false })).toBe(true);
+  // Sounds on: silent only when World plays the chime itself.
+  expect(osNotificationSilent(true, { on: true })).toBe(true);
+  expect(osNotificationSilent(false, { on: true })).toBe(false);
 });

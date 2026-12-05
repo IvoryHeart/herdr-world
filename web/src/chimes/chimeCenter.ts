@@ -73,6 +73,19 @@ export function setChimeDevice(device: ChimeDevice) {
     window.dispatchEvent(new Event(CHIME_DEVICE_CHANGED_EVENT));
 }
 
+/**
+ * Whether an OS notification World shows on this page is silent: World plays
+ * the chime itself, or this device has Sounds off. Off means no sound from
+ * World by any route, so the OS must not play its own either (#1737); the
+ * notification worker keeps the same rule for push.
+ */
+export function osNotificationSilent(
+  chimeOwnsSound: boolean,
+  device: Pick<ChimeDevice, "on"> = chimeDevice(),
+) {
+  return chimeOwnsSound || !device.on;
+}
+
 /** The viewer's interest, from layers' Interest once it lands. */
 type InterestSource = {
   interestOf(connectionId: string, terminalId: string): Interest;

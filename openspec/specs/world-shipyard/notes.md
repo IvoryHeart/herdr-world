@@ -153,7 +153,8 @@
   the total commit count; World does not guess which commits were pushed
   directly. The repository select lists the open projects;
   under it, open folders without a GitHub remote (not a Git checkout yet, no
-  github.com remote, or unreadable) are named, and open folders past
+  github.com remote, or unreadable, as on a host without Git: the remote is read
+  with `git` on the folder's own host) are named, and open folders past
   World's bound (64) are counted. A repository typed in **Another repository…**
   is one extra lane while it is chosen; the choice is remembered per browser. **Read GitHub again** forces one bounded refresh.
 - Testing only: `?shipyardFixture` (or `=failing|stale|limited|off|empty|offline|ship`)

@@ -72,7 +72,7 @@ export function composeWorldUsage(args: {
         runtime = createCoreUsageRuntime(
           lease,
           args.conversations,
-          host.destination,
+          !!host.destination,
         );
         coreUsage.set(lease.runtime, runtime);
       }

@@ -184,36 +184,69 @@ Prefer the terminal? Set **Menu → Settings → Opening an agent shows** to
 
 ### Find anything
 
-- **Search:** click the search icon (or press **/**) and type part of a room,
-  table or agent name, or words from an agent's task. Matches light up on the
-  map; choose a result to fly there.
-- **Command box:** press **Ctrl+K** (**Cmd+K** on a Mac) to find things, switch
-  views, and create rooms, tabs and agents. Inside a terminal, press
-  **Ctrl+Alt+K** (**Cmd+Option+K**) instead.
+World has one finder. Press **/**, **Ctrl+F** or **Ctrl+K** (**Cmd+F** or
+**Cmd+K** on a Mac), or click the search icon, and type part of a name, a task
+or an action such as "new room". Matches light up on the map.
+
+Press **Enter** to fly to the first result and **Enter** again to open it;
+**Shift+Enter** opens its terminal. Inside a terminal, press **Ctrl+Alt+K**
+(**Cmd+Option+K**) instead.
 
 ### The town center and its boards
 
 Tap the domed **town center** at the top of the town for a ring of actions:
-**New agent**, **Town master** (your coordinating agent's Chat), **Needs you**,
-**Summary**, **Lenses**, **Profiles** and **New room**.
+**New agent**, **Town master** (your coordinating agent's Chat),
+**Buildings**, **Focus**, **Summary**, **Lenses**, **Profiles** and **New
+room**. **Buildings** opens Apartments, the Library, the Post office, the
+Observatory or the Warehouse, wherever they stand.
 
 Around it you will find:
 
 - **The Town board.** Tap the status chip at the top left to open it; Escape
-  or a tap outside closes it. It counts every agent. Its **FUEL** gauges show
-  how much of each Claude and Codex subscription window is left. **Summary**
-  lists who needs you, unreviewed work, each host and spend.
+  or a tap outside closes it. It counts every agent. **Summary** lists who
+  needs you, unreviewed work, each host and spend.
+- **The FUEL gauges** on the Town board. Each harness shows how much of its
+  5-hour and weekly limit is left, read from that harness's own login. Hover a
+  gauge for its reset time and source; **needs sign-in** means its login has
+  to sign in again.
 - **The City expenses billboard.** Estimated cost for today and the last 7
   days. Each building's reception board shows its own share. Costs need a
   price table; see [harness usage](./usage.md).
-- **The warehouse.** With GitHub connected, your open pull requests wait in its
-  yard as crates. Tap one for its card and **Merge…**. Tap its sign to see
-  every pull request on the Work board.
-- **The harbour.** At the town's right edge, each project with a release has
-  a shipping lane: ships are its releases. Tap a lane's name board to see them.
 
 After 30 minutes or more away, the board starts with **Since you left**: what
 is new for you, what finished and what merged.
+
+### Step inside a building
+
+Tap a building or its sign and it opens in place: its front wall fades and
+you see inside. It stays open while you zoom or pan. **×** (Close) at the end
+of the path at the top leaves at once; **Escape** or the path steps back one
+level.
+
+Each building also says what it shows for a remote host that has only `sh` and
+its runtime: no Bun, Node, Python, Git or bash.
+
+- **Warehouse.** Connect GitHub first; until then its sign opens
+  **Integrations**. Inside, your open pull requests sit as crates by bay and
+  repository. Tap one for its card and **Merge…**; **Merged this week** goes up
+  a floor. It reads GitHub from World's computer, but without Git on a remote
+  host, rooms there cannot show their branch.
+- **Harbour.** At the town's right edge, the **Shipyard** sign opens every
+  project that has a GitHub release as a pier. **Walk the pier** shows its
+  releases, what waits since the last one and main's checks. A remote folder
+  gets a pier only when its host has Git.
+- **Observatory.** A board per harness shows how much of each limit is used,
+  when it resets and whether you are on pace. **This week's usage** opens tokens
+  by day and what used the most. A remote host without Bun or Node sends no
+  usage: the Town board says "No data from 1 host … Missing, not zero."
+- **Library.** Search the instructions, rules and memory your agents read,
+  per host, and press a reader's name to light its books. A remote host
+  without Python 3 says its memory cannot be read; **Made by agents** still
+  shows.
+- **Apartments.** Finished agents sleep here, one block per harness and one
+  floor per day. Tap a name for its card, **Read history** and **Resume in
+  room**. On a remote host without bash, an agent still moves in when its
+  terminal ends, but World cannot look through older sessions there.
 
 ### Rearrange Town
 
