@@ -7,6 +7,69 @@ are optional because the merged PR history records their source. New entries arr
 fragments under [changes/](changes/README.md) and are added here when a stable release is
 prepared.
 
+## [0.3.9-rc.1](https://github.com/IvoryHeart/herdr-world/compare/v0.3.8-rc.1...v0.3.9-rc.1) (2026-11-30)
+
+
+### Features
+
+* edit and migrate the shared Herdr app layout ([#1506](https://github.com/IvoryHeart/herdr-world/issues/1506)) ([7cf66f4](https://github.com/IvoryHeart/herdr-world/commit/7cf66f43562ca3d5fba504210ea8abfe59be3332))
+* guard CI file budgets and report daily regressions ([#1531](https://github.com/IvoryHeart/herdr-world/issues/1531)) ([4bb993c](https://github.com/IvoryHeart/herdr-world/commit/4bb993c7bf4fff3b3ecd9216cbed78c3f8c9190c))
+* one World record per agent on entities and facts ([#1489](https://github.com/IvoryHeart/herdr-world/issues/1489)) ([c3ada36](https://github.com/IvoryHeart/herdr-world/commit/c3ada3654c4f9dd8898f0bd8e2f766341bb47f8d))
+* read Herdr's shared app layout into World ([#1501](https://github.com/IvoryHeart/herdr-world/issues/1501)) ([eb81669](https://github.com/IvoryHeart/herdr-world/commit/eb8166949b04842839b4c877eb72314c8e944a46))
+* retry failed tests once and track recurring flakes ([#1429](https://github.com/IvoryHeart/herdr-world/issues/1429)) ([ab175f7](https://github.com/IvoryHeart/herdr-world/commit/ab175f7fb17b348031c2e5012f3bb41d16534b00))
+* sync Roamgate through v0.8.15 ([#1072](https://github.com/IvoryHeart/herdr-world/issues/1072)) ([2749244](https://github.com/IvoryHeart/herdr-world/commit/2749244ae45c926399c1988aa29dcb0b89ea67f8))
+* wire feature-local CLI commands and Town panels ([#1536](https://github.com/IvoryHeart/herdr-world/issues/1536)) ([85da0c5](https://github.com/IvoryHeart/herdr-world/commit/85da0c59a200d242bd90ad77863d8bf2d392d558))
+* World as one object foundation: one publication, World commands, one browser replica ([#1406](https://github.com/IvoryHeart/herdr-world/issues/1406)) ([981d081](https://github.com/IvoryHeart/herdr-world/commit/981d081182b0581520268490d3d0a98c994e3afa))
+* World works out host grouping once and every view shows it ([#1408](https://github.com/IvoryHeart/herdr-world/issues/1408)) ([776b164](https://github.com/IvoryHeart/herdr-world/commit/776b164b8f2caac87b668db927258298dab3bb24))
+
+
+### Bug Fixes
+
+* accelerate CI units with timed parallel shards ([#1434](https://github.com/IvoryHeart/herdr-world/issues/1434)) ([466d348](https://github.com/IvoryHeart/herdr-world/commit/466d34854fcfd4dbd3b6fd71b92b55ca54331c78))
+* align bounded stability evidence with the approved strategy ([8422693](https://github.com/IvoryHeart/herdr-world/commit/842269379f6914213eb7b4bedc2805856a63a123))
+* bind cancelled CI runs to their Delivery checkout tree ([#1550](https://github.com/IvoryHeart/herdr-world/issues/1550)) ([ec0533d](https://github.com/IvoryHeart/herdr-world/commit/ec0533d36ee785f884e86f2de34106d4e270c40e))
+* bind PR ratchets to the actual immutable merge base ([ee16d94](https://github.com/IvoryHeart/herdr-world/commit/ee16d94d6251f0a1ca99d2b25f7ebdc4a4886817))
+* bound Board journeys and preserve admitted performance runs ([b53bcff](https://github.com/IvoryHeart/herdr-world/commit/b53bcff5ee5bea2544caaa2128b2e567ce00f76f))
+* bound unit comparisons to affected deterministic boundaries ([c4b55e1](https://github.com/IvoryHeart/herdr-world/commit/c4b55e12f2aa7bd94e659cf2b184b2f3fd09472c))
+* check commit identities for private email addresses ([#1553](https://github.com/IvoryHeart/herdr-world/issues/1553)) ([ab0e3d3](https://github.com/IvoryHeart/herdr-world/commit/ab0e3d3ba34f2acc944186a72f92984d427b94e8))
+* close runtime and client mutation-test gaps ([#1281](https://github.com/IvoryHeart/herdr-world/issues/1281)) ([#1287](https://github.com/IvoryHeart/herdr-world/issues/1287)) ([f3ee769](https://github.com/IvoryHeart/herdr-world/commit/f3ee769c502c12f1565581b6fe085516dbfa9043))
+* combine bounded CI scheduling and deterministic test execution ([#1486](https://github.com/IvoryHeart/herdr-world/issues/1486)) ([5855c26](https://github.com/IvoryHeart/herdr-world/commit/5855c269f5f20a1787e3327b32acc86aa3c7251d))
+* **deps:** bump the application group across 1 directory with 30 updates ([#1537](https://github.com/IvoryHeart/herdr-world/issues/1537)) ([5208509](https://github.com/IvoryHeart/herdr-world/commit/5208509ad5af5103c653cf999e5ffcec71b8616e))
+* design shared Herdr app layout ownership ([#1436](https://github.com/IvoryHeart/herdr-world/issues/1436)) ([683a4ec](https://github.com/IvoryHeart/herdr-world/commit/683a4ec6444d10f93f0ab8827789952ca99c7a88))
+* exclude published main from stale PR privacy ranges ([bbba970](https://github.com/IvoryHeart/herdr-world/commit/bbba97051eb375e54e59c07df422e06f7a7401fb))
+* flatten PR CI dependencies without dropping checks ([#1426](https://github.com/IvoryHeart/herdr-world/issues/1426)) ([f782f25](https://github.com/IvoryHeart/herdr-world/commit/f782f25abf16a54f95410c5b0be737a17a65758c))
+* gate core adapter PRs on real release smoke ([#1515](https://github.com/IvoryHeart/herdr-world/issues/1515)) ([e5932ff](https://github.com/IvoryHeart/herdr-world/commit/e5932ff893f15301e5a51e8d5111129d43165d85))
+* guard test service registry isolation ([#1504](https://github.com/IvoryHeart/herdr-world/issues/1504)) ([54aeb74](https://github.com/IvoryHeart/herdr-world/commit/54aeb74404a2cc1bf810f4b2605af3f8f3a36d4a))
+* isolate native budgets and measure workload CPU admission ([a3d1020](https://github.com/IvoryHeart/herdr-world/commit/a3d102001cf9ecb98474a5c61c3661cbbffea8f2))
+* keep core terminal columns reachable and place cards on screen ([#1499](https://github.com/IvoryHeart/herdr-world/issues/1499)) ([ad47107](https://github.com/IvoryHeart/herdr-world/commit/ad47107e624d56e9a8343dabdc03ea439a7bf99b))
+* keep delivery timing snapshots advisory behind child results ([c8bf4c2](https://github.com/IvoryHeart/herdr-world/commit/c8bf4c2a48dc8255d7c61ddad3894a10d910a4f5))
+* keep each World's login on a shared host and return to the page after login ([#1427](https://github.com/IvoryHeart/herdr-world/issues/1427)) ([8ff58e2](https://github.com/IvoryHeart/herdr-world/commit/8ff58e2a18e9ec96f2eef84873872be8536de95b))
+* keep World agent text out of shells and busy tools ([#1438](https://github.com/IvoryHeart/herdr-world/issues/1438)) ([cf13b62](https://github.com/IvoryHeart/herdr-world/commit/cf13b62f47acba7adebd6ea94bfdb4084720b8ef))
+* let the privacy check accept a squash-merged Roamgate sync ([#1529](https://github.com/IvoryHeart/herdr-world/issues/1529)) ([7fcb70e](https://github.com/IvoryHeart/herdr-world/commit/7fcb70e7f75642ee1f316a2199b116598ad87c11))
+* light a Town room at night when you open its seated agent ([#1523](https://github.com/IvoryHeart/herdr-world/issues/1523)) ([d036466](https://github.com/IvoryHeart/herdr-world/commit/d0364664126567959942e1ed463cc351f5d6dba3))
+* load Desk, Groups, Apartments and the worktree dialog on first open ([#1485](https://github.com/IvoryHeart/herdr-world/issues/1485)) ([745af05](https://github.com/IvoryHeart/herdr-world/commit/745af05fd72dcb64a9832c2b93780f863934cad0))
+* make flaky test boundaries deterministic and sealed ([944f027](https://github.com/IvoryHeart/herdr-world/commit/944f027d27eda158a8346a37a524ba00d19ee195))
+* make flaky test boundaries deterministic and sealed ([9e50cf4](https://github.com/IvoryHeart/herdr-world/commit/9e50cf4661718c1ff49802f3d169ed16ad7b27b3))
+* name moved callers by their current runtime location ([#1432](https://github.com/IvoryHeart/herdr-world/issues/1432)) ([152efbb](https://github.com/IvoryHeart/herdr-world/commit/152efbb1b9ec06ad8363946b9633b024026d4e17))
+* open agent file links across host worktrees and repos ([#1535](https://github.com/IvoryHeart/herdr-world/issues/1535)) ([d3a5b12](https://github.com/IvoryHeart/herdr-world/commit/d3a5b125eb5a2c930eef20752177a04df6f33e1d))
+* preserve CI evidence and bound local verification ([#1503](https://github.com/IvoryHeart/herdr-world/issues/1503)) ([0bc9903](https://github.com/IvoryHeart/herdr-world/commit/0bc9903cd8c7158de15fb443fe1245b245c4a638))
+* preserve passing CI evidence behind entirely skipped runs ([#1516](https://github.com/IvoryHeart/herdr-world/issues/1516)) ([ef5440c](https://github.com/IvoryHeart/herdr-world/commit/ef5440cce6ac43cfec0b751813585e8f94b975a4))
+* redraw only the tool blocks a live Chat update changed ([#1425](https://github.com/IvoryHeart/herdr-world/issues/1425)) ([503d389](https://github.com/IvoryHeart/herdr-world/commit/503d389ddbe9d457f6a7114af0d1a51231a173b6))
+* remove Desk and appearance RPC context wrappers ([#1533](https://github.com/IvoryHeart/herdr-world/issues/1533)) ([a03d5a4](https://github.com/IvoryHeart/herdr-world/commit/a03d5a40e764b12be7fb367bf7fbdba9e9d521de))
+* render browser test scenes on demand ([#1532](https://github.com/IvoryHeart/herdr-world/issues/1532)) ([69de22f](https://github.com/IvoryHeart/herdr-world/commit/69de22fcc77d37c750022f292b3dd31e22c74f36))
+* restore herdr-core 0.1.22 release smoke ([#1416](https://github.com/IvoryHeart/herdr-world/issues/1416)) ([c7ae2b6](https://github.com/IvoryHeart/herdr-world/commit/c7ae2b6188d6fc08307ef090fd1b4be16f8c14cf))
+* reuse model evidence and split four-CPU model checks ([#1450](https://github.com/IvoryHeart/herdr-world/issues/1450)) ([9d32577](https://github.com/IvoryHeart/herdr-world/commit/9d3257716760dcec0626679c623a5af025878d79))
+* run static checks concurrently ([#1448](https://github.com/IvoryHeart/herdr-world/issues/1448)) ([3fdbd44](https://github.com/IvoryHeart/herdr-world/commit/3fdbd44e5b0d01fce12cb2064a51d7eb4f879efa))
+* say when a close-first move's desk details stayed behind ([#1441](https://github.com/IvoryHeart/herdr-world/issues/1441)) ([1ce1889](https://github.com/IvoryHeart/herdr-world/commit/1ce1889d039c2a20e5e5e34ded446e086fae582c))
+* scope CI assets and report run timings ([#1449](https://github.com/IvoryHeart/herdr-world/issues/1449)) ([88363df](https://github.com/IvoryHeart/herdr-world/commit/88363dffda73357aa46fe6cc0a6979ccb91df6ae))
+* size the local verification deadline for the full workload ([#1505](https://github.com/IvoryHeart/herdr-world/issues/1505)) ([d5ae2a8](https://github.com/IvoryHeart/herdr-world/commit/d5ae2a80ed70264bfb1b7ad5b1bfb9ec02532114))
+* tests react instead of waiting — timing table, six slowest unit files, fixed-sleep check ([#1423](https://github.com/IvoryHeart/herdr-world/issues/1423)) ([786ecd8](https://github.com/IvoryHeart/herdr-world/commit/786ecd822e410d69e718fded119cd7e606abe67e))
+* **town:** count each shown frame once in the frame budget ([#1412](https://github.com/IvoryHeart/herdr-world/issues/1412)) ([7beb5a0](https://github.com/IvoryHeart/herdr-world/commit/7beb5a0d6a08aff7f3d5272f7ccc3c4ee2360a3c))
+* upgrade OpenSpec to 2.1.1 ([#1424](https://github.com/IvoryHeart/herdr-world/issues/1424)) ([ac0e160](https://github.com/IvoryHeart/herdr-world/commit/ac0e160afd158d59bcaf28f2b5ed4e5dc94fc51e))
+* validate Dependabot PRs without manual impact lines ([#1417](https://github.com/IvoryHeart/herdr-world/issues/1417)) ([357396d](https://github.com/IvoryHeart/herdr-world/commit/357396d99298ecd955e3566ce826267861c3bf20))
+* verify macOS CLI callers and preserve ask refusals ([#1493](https://github.com/IvoryHeart/herdr-world/issues/1493)) ([9beb4b4](https://github.com/IvoryHeart/herdr-world/commit/9beb4b4f6eb8df1e3072a363a23ebe13479079cb))
+* wire Desk and appearance through web feature hosts ([#1502](https://github.com/IvoryHeart/herdr-world/issues/1502)) ([86c8ea5](https://github.com/IvoryHeart/herdr-world/commit/86c8ea5f81f9e0f3e166fa8879aeab36dc628b62))
+
 ## [0.3.8-rc.1](https://github.com/IvoryHeart/herdr-world/compare/v0.3.7...v0.3.8-rc.1) (2026-11-26)
 
 
