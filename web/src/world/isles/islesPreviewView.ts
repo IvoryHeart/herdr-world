@@ -29,9 +29,14 @@ type PreviewView =
  * to, `viewFor(place, 1)`), at half scale: straight on, pitched 0.42, at
  * this distance, aimed this high.
  */
-const PLACE_FRAMES: Record<string, { distance: number; y: number }> = {
+const PLACE_FRAMES: Record<
+  string,
+  { distance: number; y: number; dx?: number }
+> = {
   apartments: { distance: 15, y: 1.65 },
-  warehouse: { distance: 12.5, y: 1.5 },
+  // Aimed where the prototype's camera aims: its Warehouse stands 0.85 m
+  // west of World's plot, so the dome stands beside the doors, not before.
+  warehouse: { distance: 13, y: 1.9, dx: -0.85 },
   // Taller here than the prototype draws them: aimed higher, from
   // farther, so the dome and the clock tower stay in the frame.
   observatory: { distance: 15.5, y: 2.6 },
@@ -104,7 +109,7 @@ export function islesPreviewPose(
       );
       if (plot && frame)
         return {
-          x: island.x + plot.x,
+          x: island.x + plot.x + (frame.dx ?? 0),
           y: frame.y,
           z: island.z + plot.z,
           distance: frame.distance,

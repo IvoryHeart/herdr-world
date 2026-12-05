@@ -545,6 +545,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   stand larger on pallets mid-floor under their plaques, with yellow lane
   lines and brick courses on the back wall. Upstairs, each repository's rack
   carries its plaque (the floor's repository sign) and larger crates.
+  The preview's closed Warehouse is aimed where the prototype's camera
+  aims (its hall stands 0.85 m west of World's plot), so the Observatory's
+  dome stands beside the doors, not in front of them.
 - **As built (port, Shipyard cameras).** The harbour is seen as the
   prototype's: its first level looks out across the piers from above the
   beach (pitch 0.62, was 0.95), and a walked pier is seen low from its side
