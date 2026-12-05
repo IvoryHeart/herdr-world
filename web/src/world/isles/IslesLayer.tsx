@@ -17,6 +17,7 @@ import {
 import { TownPeek } from "../spatial/peek/TownPeek";
 import { IslesInPlaceChrome, IslesInPlaceStage } from "./IslesInPlace";
 import { useIslesPlaces } from "./useIslesPlaces";
+import { islesPreviewInside } from "./islesPreviewView";
 import { townLeaf, townPaneIdentity } from "../spatial/peek/townChat";
 import {
   peekDeskColor,
@@ -137,6 +138,7 @@ export function IslesLayer(props: Props) {
   const leavePlace = () => {
     if (places.controller.state.open) places.controller.stepTo(0);
   };
+  usePreviewInside(places);
   // The open place's world part: presses on it never close the place.
   useEffect(() => {
     places.controller.stage = document.querySelector(".isles-overlay");
@@ -647,4 +649,24 @@ function IslesLegend({ view }: { view: TownLensView }) {
       {view.note ? <span>{view.note}</span> : null}
     </div>
   );
+}
+
+/**
+ * The preview scene's open place (`&inside=<id>&level=<n>`,
+ * islesPreviewView.ts), opened once it can open, so a parity screen is
+ * taken inside it as the prototype's deep link does.
+ */
+function usePreviewInside(places: ReturnType<typeof useIslesPlaces>) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    const inside = islesPreviewInside(globalThis.location?.search ?? "");
+    if (!inside) {
+      done.current = true;
+      return;
+    }
+    if (!places.open(inside.place)) return;
+    done.current = true;
+    if (inside.level === 2) places.controller.stepTo(2);
+  });
 }

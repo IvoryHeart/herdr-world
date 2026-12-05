@@ -503,6 +503,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   gable in the room's colour. The prototype's front windows and side
   windows are both drawn; a desk's light shows in the side window by its
   row, as before.
+- **As built (port commit 4: night and phone).** Streets take the
+  prototype's pale cobble, so they read light by day and under the night's
+  lamps; a phone's overview looks down at the prototype's 1.08 rad. The
+  preview scene gains the parity links the screen list asks for: a room's
+  street (`view=close:<room>`), a closed place (`view=place:<id>`, the
+  prototype's `viewFor(place, 1)` at half scale) and an open one
+  (`inside=<id>&level=<n>`). Differences kept: the phone's view controls
+  stay the shell's vertical stack, as Town's; a closed place's low framing
+  can be hidden by the building in front of it, where the prototype's
+  streets leave it clear.
 - **As built (port commit 3: labels and camera).** Labels take the
   prototype's styles: islands as its districts (name in spaced capitals,
   runtimes, a status line from the agents World places there and the

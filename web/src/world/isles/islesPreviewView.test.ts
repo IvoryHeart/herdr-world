@@ -1,7 +1,11 @@
 import { islesLayoutBox } from "./islesCamera";
 import { expect, test } from "bun:test";
 import { layoutIslands } from "../spatial/islands";
-import { islesPreviewPose, islesPreviewView } from "./islesPreviewView";
+import {
+  islesPreviewInside,
+  islesPreviewPose,
+  islesPreviewView,
+} from "./islesPreviewView";
 
 const layout = layoutIslands([
   {
@@ -106,4 +110,35 @@ test("each framing takes the prototype's turn and pitch at its subject", () => {
   expect(
     islesPreviewPose({ kind: "house", room: "web" }, layout, 1.6, roomKey),
   ).toBeNull();
+});
+
+test("a closed place is framed as the prototype's, and the deep link opens one", () => {
+  expect(islesPreviewView("?scene=world-preview&view=place:post")).toEqual({
+    kind: "place",
+    place: "post-office",
+  });
+  const studio = layout.islands.find((one) => one.home)!;
+  const library = studio.plots.find((one) => one.key === "library")!;
+  expect(
+    islesPreviewPose({ kind: "place", place: "library" }, layout, 1.6, roomKey),
+  ).toEqual({
+    x: studio.x + library.x,
+    y: 0.75,
+    z: studio.z + library.z,
+    distance: 9.5,
+    azimuth: 0,
+    elevation: 0.42,
+  });
+  expect(
+    islesPreviewPose({ kind: "place", place: "nowhere" }, layout, 1.6, roomKey),
+  ).toBeNull();
+  expect(
+    islesPreviewInside("?scene=world-preview&inside=apartments&level=2"),
+  ).toEqual({ place: "apartments", level: 2 });
+  expect(islesPreviewInside("?scene=world-preview&inside=post")).toEqual({
+    place: "post-office",
+    level: 1,
+  });
+  // Only the preview scene reads it.
+  expect(islesPreviewInside("?inside=apartments")).toBeNull();
 });

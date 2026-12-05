@@ -21,7 +21,25 @@ type PreviewView =
   | { kind: "overview" }
   | { kind: "island"; label: string }
   | { kind: "home" }
-  | { kind: "house"; room: string; close?: boolean };
+  | { kind: "house"; room: string; close?: boolean }
+  | { kind: "place"; place: string };
+
+/**
+ * The prototype's camera on a closed place (the one `inside=<id>` glides
+ * to, `viewFor(place, 1)`), at half scale: straight on, pitched 0.42, at
+ * this distance, aimed this high.
+ */
+const PLACE_FRAMES: Record<string, { distance: number; y: number }> = {
+  apartments: { distance: 15, y: 1.65 },
+  warehouse: { distance: 12.5, y: 1.5 },
+  observatory: { distance: 12.5, y: 1.75 },
+  library: { distance: 9.5, y: 0.75 },
+  university: { distance: 9.5, y: 1.15 },
+  "post-office": { distance: 8.75, y: 1 },
+};
+
+/** The prototype's names for places World names otherwise. */
+const PLACE_IDS: Record<string, string> = { post: "post-office" };
 
 /** The prototype's turn for its framings: 0.2 rad. */
 const TURN = 0.2;
@@ -37,6 +55,10 @@ export function islesPreviewView(search: string): PreviewView | null {
   if (view === "overview") return { kind: "overview" };
   if (view === "home") return { kind: "home" };
   if (view.startsWith("house:")) return { kind: "house", room: view.slice(6) };
+  if (view.startsWith("place:")) {
+    const id = view.slice(6);
+    return { kind: "place", place: PLACE_IDS[id] ?? id };
+  }
   // The prototype's `view=close`: a room's street, its houses open.
   if (view.startsWith("close:"))
     return { kind: "house", room: view.slice(6), close: true };
@@ -56,6 +78,24 @@ export function islesPreviewPose(
   if (view.kind === "overview")
     // The prototype's start, a phone's steeper and straighter one included.
     return islesFitBox(islesLayoutBox(layout.islands), aspect);
+  if (view.kind === "place") {
+    const frame = PLACE_FRAMES[view.place];
+    for (const island of frame ? layout.islands : []) {
+      const plot = island.plots.find(
+        (one) => one.kind === "civic" && one.key === view.place,
+      );
+      if (plot && frame)
+        return {
+          x: island.x + plot.x,
+          y: frame.y,
+          z: island.z + plot.z,
+          distance: frame.distance,
+          azimuth: 0,
+          elevation: 0.42,
+        };
+    }
+    return null;
+  }
   if (view.kind === "house") {
     const key = roomKey(view.room);
     for (const island of layout.islands) {
@@ -89,4 +129,21 @@ export function islesPreviewPose(
     azimuth: TURN,
     headroom: 0,
   });
+}
+
+/**
+ * @internal The place the preview scene opens (`&inside=<id>&level=<1|2>`,
+ * as the prototype's deep link), or null.
+ */
+export function islesPreviewInside(
+  search: string,
+): { place: string; level: 1 | 2 } | null {
+  if (syntheticScene(search) !== "world-preview") return null;
+  const query = new URLSearchParams(search);
+  const id = query.get("inside");
+  if (!id) return null;
+  return {
+    place: PLACE_IDS[id] ?? id,
+    level: query.get("level") === "2" ? 2 : 1,
+  };
 }
