@@ -41,23 +41,9 @@ World SHALL NOT store anything on another host except the University's per-launc
 - **WHEN** an agent hired onto buildbox from the University ends
 - **THEN** its MCP file is gone with its terminal, and World has left no other file on buildbox
 
-### Requirement: Sign-in tokens stay on their host
-
-Where a World also runs on a harness's host and this World can reach it, that World SHALL make any request that needs the harness's sign-in token and share only the answer. Otherwise the request SHALL run on that host, and only its answer SHALL come back. Only where the host can't run it SHALL World make it, holding the token in memory only for that request, never storing, logging or publishing it.
-
-#### Scenario: The host's own World reads its limits
-
-- **WHEN** a World also runs on macbook and this World can reach it
-- **THEN** macbook's World reads macbook's account limits locally, and only the numbers reach this World
-
-#### Scenario: Secrets stay on the host
-
-- **WHEN** World reads a harness's account limits on buildbox, which runs no World, and buildbox can run the request
-- **THEN** the request that uses the sign-in token runs on buildbox, and only the limit numbers reach World
-
 ### Requirement: Publish one host per machine
 
-World SHALL publish each host as one machine, this computer first, then World's host order. A host's published id SHALL stay today's key (`local` or `ssh:<destination>`). A permanent core id (from `hello`, or from `machine.list` for a linked machine) SHALL be added as an alias. A core connection SHALL join the host whose alias matches its core id; a Herdr TUI connection SHALL join the host with its SSH destination or `local`. Adding aliases SHALL NOT split a host.
+World SHALL publish each host as one machine, in today's host order (the startup default first). A host's published id SHALL stay today's key (`local` or `ssh:<destination>`). A permanent core id (from `hello`, or from `machine.list` for a linked machine) SHALL be added as an alias. A core connection SHALL join the host whose alias matches its core id; a Herdr TUI connection SHALL join the host with its SSH destination or `local`. Adding aliases SHALL NOT split a host.
 
 #### Scenario: One machine reached twice
 
@@ -66,7 +52,7 @@ World SHALL publish each host as one machine, this computer first, then World's 
 
 ### Requirement: Publish reach and sections
 
-In the same revision as its host grouping, World SHALL publish each host's reach (the route that answered, and what is missing) and, for the University, Library, Observatory and Apartments, one section per host. A section SHALL carry its id (`<place>/<host id>`), host id, label, the host's colour, its state (`live`, `reading`, `unavailable` or `offline`), reason, what would fix it, as-of time, plaque count, needs-you count and allowed actions.
+In the same revision as its host grouping, World SHALL publish each host's reach (the route that answered, and what is missing) and, for the University, Library, Observatory and Apartments, one section per host. A section SHALL carry its id (`<place>/<host id>`), host id, label, the host's one published colour (the colour of its first runtime connection in that order), its state (`live`, `reading`, `unavailable` or `offline`), reason, what would fix it, as-of time, plaque count, needs-you count and allowed actions.
 
 #### Scenario: A section still reading
 
