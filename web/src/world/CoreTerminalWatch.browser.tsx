@@ -83,7 +83,13 @@ const screenText = () =>
 /** Asks the test to set the viewport, as rotating or a keyboard would. */
 const viewport = async (width: number, height: number) => {
   await fetch(`/viewport?width=${width}&height=${height}`);
-  await frames(4);
+  // The window takes the new size in a later native task, not after a
+  // counted number of frames (#1750): wait for it, then for a native frame
+  // whose layout the view's ResizeObserver reports.
+  await fixtureTime.until(
+    () => innerWidth === width && innerHeight === height,
+    `the window takes ${width}x${height}`,
+  );
   await presentTestFrame(fixtureTime);
 };
 /** A real key press (CDP), into whatever has focus. */
