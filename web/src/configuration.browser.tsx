@@ -127,6 +127,13 @@ const swipe = async (
   const rect = element.getBoundingClientRect();
   const x = rect.x + rect.width / 2;
   const y = rect.y + rect.height / 2;
+  // A touch the element cannot receive is no gesture on it: say where it
+  // would land (a row pushed below a short window, #1750).
+  const hit = document.elementFromPoint(x, y);
+  if (!hit || !element.contains(hit))
+    throw new Error(
+      `A touch at (${Math.round(x)}, ${Math.round(y)}) misses ${element.getAttribute("aria-label") ?? element.className}: ${hit ? `it lands on ${hit.getAttribute("aria-label") ?? hit.className}` : "it is outside"} the ${innerWidth}×${innerHeight} window`,
+    );
   await input("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ x, y }],
