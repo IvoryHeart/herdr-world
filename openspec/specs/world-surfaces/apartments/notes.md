@@ -74,7 +74,12 @@ resumable: agents from before Apartments existed, on every connected host
   World looks through a host's histories when it first sees the host, then
   every 15 minutes, newest first and at most 400 transcripts read per pass
   (a longer history continues a minute later). It reads only each file's
-  first bytes, once per World run, and writes nothing on the host. Codex
+  first bytes, once per World run, and writes nothing on the host. On an SSH
+  host every transcript read, the census included, runs through `bash -lc`
+  (`server/src/agent/session-file-access.ts`): a host without bash finds no
+  one asleep (the log says "Apartments
+  could not read past agents on <host>: sh: bash: not found"), while agents
+  whose terminal ends still move in. Codex
   subagents and Claude sidechains are another agent's helpers, not agents.
 - **Its terminal ended**, seen by World while it observed the host.
 - **Retired by the bus** when the bus took it from the bin.

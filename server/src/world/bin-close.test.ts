@@ -259,6 +259,44 @@ test("the final socket-open fence prevents a close after runtime retirement", as
   expect(await state(one.id)).toBe("pending");
 });
 
+test("the final socket-open fence rejects a newer current generation of the same host", async () => {
+  const studio = fakeHerdr("studio", [pane("p1"), pane("p2")]);
+  const { closer } = await fixture({ studio });
+  const reached = gate();
+  studio.host.beforeClose = () => {
+    // isCurrent still reports true: the explicit generation comparison must
+    // reject this replacement, even with the same native pane/terminal IDs.
+    studio.host.generation += 1;
+    reached.open();
+  };
+  await closer.commit([entry("studio", pane("p1"))]);
+  await reached.opened;
+  await closer.stop();
+  expect(studio.host.current).toBe(true);
+  expect(studio.host.calls).toEqual([]);
+  expect(studio.host.panes).toHaveLength(2);
+});
+
+test("invoke refuses a different terminal even if the captured terminal returns before re-resolution", async () => {
+  const studio = fakeHerdr("studio", [
+    { ...pane("p1"), terminal_id: "term-replacement" },
+    pane("p2"),
+  ]);
+  studio.host.afterList = (count) => {
+    if (count === 1) studio.host.panes[0] = pane("p1");
+  };
+  const { closer, settled } = await fixture({ studio });
+  const one = entry("studio", pane("p1"));
+  await closer.commit([one]);
+  expect((await settled(1))[0]).toMatchObject({
+    id: one.id,
+    result: "gone",
+    detail: "It had already closed or moved, so nothing was sent.",
+  });
+  expect(studio.host.calls).toEqual([]);
+  expect(studio.host.panes).toHaveLength(2);
+});
+
 test("a failed pre-dispatch pane read retries rather than reporting the target gone", async () => {
   const studio = fakeHerdr("studio", [pane("p1"), pane("p2")]);
   // invoke reads first; resolve reads again immediately before marking dispatch.
@@ -352,6 +390,53 @@ test("a lost reply is read back and recorded as closed", async () => {
     { id: one.id, result: "closed", closed_tab: false },
   ]);
   expect(studio.host.calls).toHaveLength(1);
+});
+
+test("a possibly sent close followed by a runtime restart is reported uncertain, never gone", async () => {
+  const studio = fakeHerdr("studio", [pane("p1"), pane("p2")]);
+  studio.host.ghostClose = true;
+  const lookup = gate();
+  const reading = gate();
+  stalls.push(lookup);
+  const { closer, storage, events, state, settled } = await fixture(
+    { studio },
+    storagePaths(),
+    undefined,
+    {
+      // Hold the initial receipt lookup across dispatch and replacement so
+      // the Bin's first report observes the recovered uncertainty.
+      outbox: (s) => ({
+        ...s.outbox,
+        forRecord: async (id) => {
+          reading.open();
+          await lookup.opened;
+          return s.outbox.forRecord(id);
+        },
+      }),
+    },
+  );
+  const one = entry("studio", pane("p1"));
+  const committing = closer.commit([one]);
+  await reading.opened;
+  await closer.wake();
+  await events.until(async () => (await state(one.id)) === "uncertain");
+  studio.host.generation += 1;
+  await closer.wake("studio");
+  const detail = "Its host restarted, so it was not closed.";
+  await events.until(
+    async () =>
+      (await storage.outbox.forRecord(one.id))[0]?.evidence?.reason === detail,
+  );
+  lookup.open();
+  await committing;
+  expect((await settled(1))[0]).toEqual({
+    id: one.id,
+    result: "uncertain",
+    closed_tab: false,
+    detail,
+  });
+  expect(studio.host.calls).toEqual(['pane.close {"pane_id":"p1"}']);
+  expect(studio.host.panes).toHaveLength(2);
 });
 
 test("a stalled host never holds back another host's close", async () => {

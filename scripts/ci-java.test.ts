@@ -50,4 +50,27 @@ test("verification shards install one exact Java build; aggregation needs no Jav
       step.uses?.startsWith("actions/setup-java@"),
     ),
   ).toBe(false);
+  const ci = Bun.YAML.parse(
+    await Bun.file(
+      new URL("../.github/workflows/ci.yml", import.meta.url),
+    ).text(),
+  ) as typeof workflow;
+  const scoped = ci.jobs["validation-scope"].steps;
+  expect(
+    scoped.filter((step) => step.uses?.startsWith("actions/setup-java@")),
+  ).toHaveLength(1);
+  expect(
+    scoped.find((step) => step.uses?.startsWith("actions/setup-java@"))?.with,
+  ).toMatchObject({
+    distribution: "temurin",
+    "java-version": workflow.env.VERIFICATION_JAVA_VERSION,
+    architecture: "x64",
+  });
+  expect(
+    scoped.find((step) => step.uses?.startsWith("actions/setup-node@"))?.with,
+  ).toEqual(
+    workflow.jobs.shards.steps.find((step) =>
+      step.uses?.startsWith("actions/setup-node@"),
+    )?.with,
+  );
 });
