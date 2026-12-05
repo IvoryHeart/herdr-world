@@ -18,8 +18,8 @@ High priority for the release. Section 1 comes first; after section 2, each buil
 - [ ] 2.2 `herdr-world ls --json` lists reach and every section's status. Cross-view test: Town, the World view and the CLI show the same sections (`server/src/world/world-cross-view.test.ts`).
 - [ ] 2.3 One section strip: the host's colour and name, "this computer", counts and needs-you badges, grey offline and unavailable tabs, published order; no strip with one host; "Hosts (N)" list past six tabs (three on a phone); no sideways scrolling; phone bottom sheet.
 - [ ] 2.4 First section: the host the opener named, then the last used in this browser, then this computer's; unknown host ids count as none named. `[` and `]` as Town actions in Keyboard shortcuts, checked against existing bindings and the finder's keys.
-- [ ] 2.5 The Hosts filter hides a host's tab, flag, count and search results; a hidden open section falls back to the first shown one.
-- [ ] 2.6 Outside: a flag per shown host in its colour (grey when offline, "+N" after six), and the plaque's "N hosts" line. With one host, the building as today. The open section's host office stays lit while Town dims.
+- [ ] 2.5 The Hosts filter hides a host's tab and search results; a hidden open section falls back to the first shown one.
+- [ ] 2.6 Town's layout and every building's outside stay unchanged; a test checks the per-host buildings' art, plaques and signs with 1 and 10 hosts.
 - [ ] 2.7 Search: names kept ready per section at the slow cadence, bounded per host; Town's search naming building and host; each building's search grouped by host, lines inside files only in the open section, "This host only"; offline results "as of", reading or unavailable sections listed as not searched.
 - [ ] 2.8 Links `town/<place>?host=<host id>`, percent-encoded, from the Board's hub, Settings and agent windows.
 - [ ] 2.9 Storage catalog: confirm no service data is added; list the last-used section's browser key if one is stored.
@@ -27,7 +27,7 @@ High priority for the release. Section 1 comes first; after section 2, each buil
 ## 3. Each building's sections (each ships on its own, with the Second host acceptance for both CI test hosts)
 
 - [ ] 3.1 Library: the strip replaces the hall's host picker; update `town-library-inside`'s header requirement in the same PR (or modify it once archived).
-- [ ] 3.2 Observatory: a section's gauges and budget card show its host only; the sign shows this computer's limits and names it; update `town-observatory-inside` in the same PR.
+- [ ] 3.2 Observatory: a section's gauges and budget card show its host only; the sign stays as it is; update `town-observatory-inside` in the same PR.
 - [ ] 3.3 Apartments: each host's section holds its harness blocks and day floors (`town-apartments-blocks`).
 - [ ] 3.4 University (#1654): colleges read through the runtime with no Bun or Node; the per-launch MCP file written with `terminal.put` on core hosts and recorded in `world-remote-agents` as its one exception; hiring from a section defaults to that host; hire notes for hosts without the `herdr-world` CLI.
 - [ ] 3.5 Capability notes: Code lists for the strip, readers and publication, with each building's PR.

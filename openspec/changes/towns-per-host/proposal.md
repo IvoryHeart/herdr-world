@@ -6,7 +6,7 @@ The design never asked about other hosts. No Town place's spec has a remote-host
 
 ## What Changes
 
-- **One town, each per-host building split by host.** Town stays one town, with an office per host and one building of each kind. The University, Library, Observatory and Apartments each get a section per host, labelled with the host's name; "hosts" is the one word in every building. A section holds the building's existing inside for that host (colleges, shelves, gauges, harness blocks). Each building's UI changes only slightly: a strip of host tabs in its band (the Library's host dropdown becomes it), flags outside, one per host, and a plaque line such as "Library · 3 hosts". With one host nothing changes.
+- **One town, each per-host building split by host.** Town stays one town, with an office per host and one building of each kind. The University, Library, Observatory and Apartments each get a section per host, labelled with the host's name; "hosts" is the one word in every building. A section holds the building's existing inside for that host (colleges, shelves, gauges, harness blocks). Each building's UI changes only slightly: a strip of host tabs in its band (the Library's host dropdown becomes it). Town's layout and every building's outside stay as they are. With one host nothing changes.
 - **Shared places unchanged.** The Board, Reception, Post office, Integrations, Vault, Warehouse, Shipyard and Harbour stay as they are.
 - **Opening, status and search.** A building opens on the host the opener named, else the last section used there, else this computer's. Sections show live, still reading, unavailable with a reason, or offline with their last facts and no actions. Town's search covers every section.
 - **Limits per host.** Each host's Observatory section shows only that host's own usage and limits. Nothing is added up across hosts.
@@ -24,14 +24,14 @@ None.
 
 ### Modified Capabilities
 
-- `world-surfaces/town`: adds a section per host in the University, Library, Observatory and Apartments (what it holds, counts, strip, flags, opening order, Hosts filter, status, search, links, the World view), and the Second host acceptance.
+- `world-surfaces/town`: adds a section per host in the University, Library, Observatory and Apartments (what it holds, counts, strip, opening order, Hosts filter, status, search, links, the World view), and the Second host acceptance.
 - `runtime-federation`: adds reading a host through its runtime with nothing installed, and publishes hosts as machines, host reach and sections.
 - `world-memory`: the Library needs no Python on any host, with its file protections on every route.
 - `world-usage`: limits read through the host's own World where one runs there, and opaque account ids; the rest of reading usage per host without Bun or Node is `usage-remote-runtime-read` (#1743).
 
 ## Impact
 
-- Town: the four per-host buildings' components in `web/src/world/town/` (the Library's band and host dropdown, the Observatory's cards, the Apartments, the University), their lots for flags and plaques, and Town search.
+- Town: the four per-host buildings' components in `web/src/world/town/` (the Library's band and host dropdown, the Observatory's cards, the Apartments, the University), and Town search. Town's layout and lots are unchanged.
 - Readers: `server/src/agent/colleges.ts` and `college-host.ts` (#1654), `server/src/memory/host.ts` and `worker.py` (removed), `server/src/workspace/remote-files.ts`, `server/src/connections/agent-tab-title.ts`, `server/src/usage/reader.ts`, `program.ts` and `account.ts`, `server/src/usage/claude-tap.ts` (its lasting cache is no longer used on other hosts), `server/src/agent/session-census-files.ts`, and `server/src/herdr-core/host.ts`.
 - Publication: `shared/hostGrouping.ts`, `server/src/world/snapshot.ts`, and the CLI's `herdr-world ls`.
 - The World view (`world-view`): its host picker in per-host places becomes the same section strip; islands per host stay.

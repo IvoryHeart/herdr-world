@@ -52,7 +52,7 @@ World SHALL publish each host as one machine, in today's host order (the startup
 
 ### Requirement: Publish reach and sections
 
-In the same revision as its host grouping, World SHALL publish each host's reach (the route that answered, and what is missing) and, for the University, Library, Observatory and Apartments, one section per host. A section SHALL carry its id (`<place>/<host id>`), host id, label, one colour per host (its first runtime connection's), its state (`live`, `reading`, `unavailable` or `offline`), reason, what would fix it, as-of time, plaque count, needs-you count and allowed actions.
+In the same revision as its host grouping, World SHALL publish each host's reach (the route that answered, and what is missing) and, for the University, Library, Observatory and Apartments, one section per host. A section SHALL carry its id (`<place>/<host id>`), host id, label, one colour per host (its first runtime connection's), its state (`live`, `reading`, `unavailable` or `offline`), reason, what would fix it, as-of time, tab count, needs-you count and allowed actions.
 
 #### Scenario: A section still reading
 

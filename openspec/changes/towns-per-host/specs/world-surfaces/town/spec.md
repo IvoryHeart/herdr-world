@@ -30,7 +30,7 @@ A section SHALL hold the building's existing inside for its host only: in the Un
 
 ### Requirement: Section counts
 
-World SHALL publish each section's plaque count and needs-you count as follows:
+World SHALL publish each section's tab count and needs-you count as follows:
 - University: ready harnesses; needs you: installed harnesses that need sign-in;
 - Library: memory files; no needs-you count;
 - Observatory: harnesses with limits read; needs you: harnesses whose limit is reached or runs out early;
@@ -39,26 +39,16 @@ World SHALL publish each section's plaque count and needs-you count as follows:
 #### Scenario: A mission that needs you
 
 - **WHEN** buildbox's Claude limit is reached and its Codex limit is on pace
-- **THEN** the Observatory's buildbox tab shows 2 limits read and a needs-you count of 1, and the Observatory's plaque shows its needs-you mark
+- **THEN** the Observatory's buildbox tab shows 2 limits read and a needs-you count of 1
 
-### Requirement: Sections shown outside a building
+### Requirement: Town unchanged outside the buildings
 
-With two or more hosts shown, each per-host building SHALL show a flag per shown host, in World's published host order and the host's published colour, grey when offline. After six flags, one "+N" flag SHALL stand for the rest. The plaque SHALL add the number of hosts ("Library · 3 hosts") and a needs-you mark when a section has a needs-you count. With one host, the building SHALL look as it does today. The Observatory's sign SHALL show this computer's limits and name it.
-
-#### Scenario: Flags with an offline host
-
-- **WHEN** World publishes atlas, buildbox and pi-lab, and pi-lab is offline
-- **THEN** the Library shows three flags in published order, pi-lab's grey, and its plaque reads "Library · 3 hosts"
+Town's layout and every building's outside SHALL stay as they are: no place SHALL be added, moved or reshaped, and no building's art, plaque or sign SHALL change for hosts. Only the insides of the University, Library, Observatory and Apartments SHALL show sections.
 
 #### Scenario: Ten hosts outside
 
-- **WHEN** World publishes ten hosts, on a 1440 × 900 window or a 390 × 844 phone
-- **THEN** each per-host building shows six flags and a "+4" flag, and its plaque reads, for example, "Library · 10 hosts"
-
-#### Scenario: One host
-
-- **WHEN** World publishes only atlas
-- **THEN** the per-host buildings show no flags and no section line, as today, and the Observatory's sign reads atlas's limits
+- **WHEN** World publishes ten hosts
+- **THEN** Town's layout, the four per-host buildings' art, plaques and signs, and the Board, Post office and Waterfront are where and as they are with one host
 
 ### Requirement: The section strip
 
@@ -101,12 +91,12 @@ Opening a per-host building SHALL show, in this order: the section of the host t
 
 ### Requirement: Sections follow the Hosts filter
 
-A host the Hosts filter hides SHALL have no tab, flag or plaque count in any per-host building, and its sections SHALL not be searched. If the open section's host is hidden, the building SHALL show the first shown section in published order. If every host is hidden, the building SHALL say so and offer the Hosts filter.
+A host the Hosts filter hides SHALL have no tab in any per-host building, and its sections SHALL not be searched. If the open section's host is hidden, the building SHALL show the first shown section in published order. If every host is hidden, the building SHALL say so and offer the Hosts filter.
 
 #### Scenario: The open section's host is hidden
 
 - **WHEN** the pi-lab section is open and the user unticks pi-lab in the Hosts filter
-- **THEN** pi-lab's tab and flag go, the plaque reads "Library · 2 hosts", and the Library shows the first shown host
+- **THEN** pi-lab's tab goes, and the Library shows the first shown host
 
 ### Requirement: Section status
 
@@ -115,8 +105,6 @@ Each section SHALL show the status World publishes for it:
 - reading: "Still reading", never zero, and no actions;
 - unavailable: greyed, with the reason and what would fix it, and no actions;
 - offline: greyed with "offline · as of <time>", its last facts marked "as of", and every action off with its reason.
-
-While a section is open, its building and its host's office SHALL stay lit and the rest of Town SHALL dim.
 
 #### Scenario: A section still reading
 
@@ -198,7 +186,7 @@ A link to a per-host building SHALL name its host's published id, percent-encode
 
 ### Requirement: The World view shows the same sections
 
-The World view SHALL keep an island per host for its offices, and its per-host buildings SHALL show the same section strip, flags and counts Town shows, in place of a host picker. Opening one from another island's context SHALL open that island's host's section.
+The World view SHALL keep an island per host for its offices, and its per-host buildings SHALL show the same section strip and counts Town shows, in place of a host picker. Opening one from another island's context SHALL open that island's host's section.
 
 #### Scenario: Opened from an island
 
