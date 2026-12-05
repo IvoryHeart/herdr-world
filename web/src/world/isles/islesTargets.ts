@@ -250,7 +250,10 @@ export function islesTargets(input: {
         kind: "gate",
         island: island.key,
         name: `Gate of ${island.label}: ${bridge.gateText}${lanes ? ` (${lanes})` : ""}`,
-        text: bridge.gateText,
+        // As the prototype's gatehouse: "<island> connection", its state
+        // the label's sign.
+        text: `${island.label.charAt(0).toUpperCase()}${island.label.slice(1)} connection`,
+        sign: bridge.gateText,
         x: island.x + at.x,
         y: at.y + 2.2,
         z: island.z + at.z,

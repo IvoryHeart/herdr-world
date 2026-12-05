@@ -1,4 +1,9 @@
-import { type BufferGeometry, IcosahedronGeometry } from "three";
+import {
+  type BufferGeometry,
+  ConeGeometry,
+  CylinderGeometry,
+  IcosahedronGeometry,
+} from "three";
 import {
   ISLES_HOME_STREETS,
   type IslandLayout,
@@ -36,6 +41,13 @@ const DECK_CLEAR = 2;
 const BUSHES = ["#6f9a55", "#7fae5f", "#5e8a4a"];
 /** Small blooms beside a bush, soft so they read as flowers, not confetti. */
 const FLOWERS = ["#e9a9bf", "#f0d57e", "#f6f0e2"];
+/** An outer island's yard: trees, its water tower, shed and crates. */
+const TREES = ["#4f8a45", "#5f9a50", "#46803f"];
+const WOOD = "#8a6440";
+const WOOD_DARK = "#5e4430";
+const ROOF = "#5a4a40";
+const SHED = "#a86b4a";
+const CRATE = "#c79a6a";
 /** The prototype's small light stones at the waterline. */
 const STONES = [0xd6cdbb, 0xc4b9a5, 0xe4ddcf];
 
@@ -288,6 +300,109 @@ export function islesDressing(
           fx,
           ISLES_GROUND + 0.07,
           fz,
+          grey,
+        ),
+      );
+    }
+  }
+  // An outer island's yard, as the prototype's hosts have: round trees, a
+  // water tower, a shed and stacks of crates on the grass, each clear of
+  // paving, paths, plots and one another.
+  if (!island.home) {
+    const taken: { x: number; z: number; r: number }[] = [];
+    const spot = (salt: number, r: number) => {
+      for (let tries = 0; tries < 24; tries++) {
+        const angle = islesHash(island.key, salt + tries) * Math.PI * 2;
+        const reach = island.radius - 1.9 + shoreWobble(island)(angle);
+        const along =
+          reach *
+          Math.sqrt(0.2 + 0.8 * islesHash(island.key, salt + 50 + tries));
+        const x = Math.cos(angle) * along;
+        const z = Math.sin(angle) * along;
+        if (!clear(x, z, r + 0.2)) continue;
+        if (taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r + 0.3))
+          continue;
+        taken.push({ x, z, r });
+        return { x, z };
+      }
+      return null;
+    };
+    const G = ISLES_GROUND;
+    if (plots.length) {
+      const tower = spot(3000, 0.55);
+      if (tower) {
+        for (const [lx, lz] of [
+          [-0.3, -0.3],
+          [0.3, -0.3],
+          [-0.3, 0.3],
+          [0.3, 0.3],
+        ] as const)
+          dressing.lit.push(
+            part(
+              box(0.07, 1.2, 0.07),
+              WOOD_DARK,
+              tower.x + lx,
+              G + 0.6,
+              tower.z + lz,
+              grey,
+            ),
+          );
+        dressing.lit.push(
+          part(
+            new CylinderGeometry(0.46, 0.46, 0.62, 10),
+            WOOD,
+            tower.x,
+            G + 1.5,
+            tower.z,
+            grey,
+          ),
+          part(
+            new ConeGeometry(0.52, 0.34, 10),
+            ROOF,
+            tower.x,
+            G + 1.98,
+            tower.z,
+            grey,
+          ),
+        );
+      }
+      const shed = spot(3100, 0.6);
+      if (shed)
+        dressing.lit.push(
+          part(box(1.0, 0.6, 0.7), SHED, shed.x, G + 0.3, shed.z, grey),
+          part(box(1.12, 0.08, 0.82), ROOF, shed.x, G + 0.64, shed.z, grey),
+        );
+      const crates = spot(3200, 0.4);
+      if (crates)
+        for (const [cx, cy, cz] of [
+          [-0.17, 0.15, 0],
+          [0.17, 0.15, 0.02],
+          [0, 0.45, 0.01],
+        ] as const)
+          dressing.lit.push(
+            part(
+              box(0.3, 0.3, 0.3),
+              CRATE,
+              crates.x + cx,
+              G + cy,
+              crates.z + cz,
+              grey,
+            ),
+          );
+    }
+    const trees = Math.round(island.radius * 0.7);
+    for (let n = 0; n < trees; n++) {
+      const tree = spot(3300 + n * 60, 0.5);
+      if (!tree) continue;
+      const size = 0.42 + 0.18 * islesHash(island.key, 3900 + n);
+      dressing.lit.push(
+        part(box(0.12, 0.5, 0.12), WOOD_DARK, tree.x, G + 0.25, tree.z, grey),
+        part(
+          new IcosahedronGeometry(size, 0),
+          TREES[n % TREES.length]!,
+          tree.x,
+          G + 0.5 + size * 0.8,
+          tree.z,
           grey,
         ),
       );

@@ -3,6 +3,7 @@ import {
   type BufferGeometry,
   type Camera,
   Color,
+  ConeGeometry,
   Float32BufferAttribute,
   type Material,
   Mesh,
@@ -139,6 +140,9 @@ function causewayPieces(length: number) {
   return { structure, lamps: [] };
 }
 
+/** The gatehouse's slate roofs and iron. */
+const GATE_SLATE = 0x4b5563;
+
 function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
   const length = Math.hypot(end.x - start.x, end.z - start.z);
   if (causeway) return placed(causewayPieces(length), start, end);
@@ -212,33 +216,59 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
         0,
       ),
     );
-  // The gate at the island end: two posts, a bar and a lamp on each post.
+  // The gate at the island end, as the prototype's gatehouse: two stone
+  // towers under slate roofs either side of the deck, a lintel across with
+  // the connection's light, and a flag on each roof in the gate's colour.
   const gx = length - 0.9;
   const half = width / 2 + 0.16;
+  const tower = half + 0.3;
+  const roof = (z: number): Piece => {
+    const geometry = new ConeGeometry(0.47, 0.55, 4);
+    geometry.rotateY(Math.PI / 4);
+    geometry.translate(gx, DECK_Y + 1.95, z);
+    return { geometry, colour: new Color(GATE_SLATE) };
+  };
   for (const side of [-1, 1]) {
     structure.push(
       piece(
-        0.22,
-        1.5,
-        0.22,
+        0.6,
+        1.7,
+        0.6,
         ISLES_PALETTE.gatePost,
         gx,
-        DECK_Y + 0.75,
-        side * half,
+        DECK_Y + 0.85,
+        side * tower,
       ),
+      roof(side * tower),
+      piece(0.03, 0.7, 0.03, GATE_SLATE, gx, DECK_Y + 2.5, side * tower),
     );
     lamps.push(
       piece(
-        0.24,
-        0.2,
-        0.24,
+        0.04,
+        0.21,
+        0.34,
         GATE_COLOURS[bridge.gate],
         gx,
-        DECK_Y + 1.6,
-        side * half,
+        DECK_Y + 2.72,
+        side * tower + 0.18,
       ),
     );
   }
+  structure.push(
+    piece(0.5, 0.28, tower * 2, ISLES_PALETTE.gatePost, gx, DECK_Y + 1.58, 0),
+    piece(0.04, 0.2, tower * 1.2, GATE_SLATE, gx + 0.26, DECK_Y + 1.58, 0),
+  );
+  lamps.push(
+    piece(
+      0.16,
+      0.16,
+      0.16,
+      GATE_COLOURS[bridge.gate],
+      gx + 0.3,
+      DECK_Y + 1.82,
+      0,
+    ),
+  );
   const span = half * 2;
   if (bridge.gate === "closed")
     structure.push(

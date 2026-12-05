@@ -529,6 +529,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   and frames each level where its `viewFor` does. A Library requested
   from another view still opens Town's, until that request reaches the
   World view.
+- **As built (port, gates and outer islands).** Each bridge's gate is the
+  prototype's gatehouse at the island end, labelled "<island> connection"
+  with its state beside it; its bar still shows the gate open, half or
+  closed. Outer islands carry the prototype's yard: round trees, a water
+  tower, a shed and crates. Not changed: an island's size, which the shared
+  layout sets for Town and World alike.
 - **As built (port, materials).** The prototype's textures are drawn as
   geometry, as the kit has no textures: plank floors in the Library, the
   Observatory and the Post office (its picture shows planks, though the
