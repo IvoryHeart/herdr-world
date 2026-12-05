@@ -28,7 +28,7 @@ import {
   islesFitBox,
   islesFrame,
   islesHousePose,
-  islesIslandBox,
+  islesIslandViewBox,
   ISLES_ISLAND_PITCH,
   islesLayoutBox,
   islesPlacePose,
@@ -506,7 +506,7 @@ class IslesStage {
     const island = this.layout?.islands.find((one) => one.key === key);
     if (!island) return false;
     this.fly(
-      islesFitBox(islesIslandBox(island, 2), this.camera.aspect, {
+      islesFitBox(islesIslandViewBox(island), this.camera.aspect, {
         elevation: ISLES_ISLAND_PITCH,
         azimuth: this.pose?.azimuth,
         headroom: 0,

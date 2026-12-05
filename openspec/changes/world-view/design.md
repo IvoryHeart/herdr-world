@@ -539,6 +539,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   prototype's open Town hall. The center ring stays at the steps, since it
   holds the actions Town's centre offers (D7); with no Town master held the
   chat waits and the ring's Town master offers Choose one.
+- **As built (port, small islands).** A one-room island is little more
+  than its cell (the least radius 6 → 5.4 m, the smallest that still seats
+  its reception, queue and lounge clear of every bridge), and an island's
+  framing never comes closer than a small island seen among its neighbours,
+  so Pi lab reads as the prototype's: a small island holding its house,
+  named with its state.
 - **As built (port, gates and outer islands).** Each bridge's gate is the
   prototype's gatehouse at the island end, labelled "<island> connection"
   with its state beside it; its bar still shows the gate open, half or

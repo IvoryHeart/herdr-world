@@ -4,7 +4,7 @@ import {
   type IslesCameraPose,
   islesFitBox,
   islesHousePose,
-  islesIslandBox,
+  islesIslandViewBox,
   islesLayoutBox,
 } from "./islesCamera";
 import { ISLES_HARBOUR_ANGLE, towerHeight } from "./islesPlaces";
@@ -146,7 +146,7 @@ export function islesPreviewPose(
       : one.label.toLowerCase() === view.label.toLowerCase(),
   );
   if (!island) return null;
-  return islesFitBox(islesIslandBox(island, 2), aspect, {
+  return islesFitBox(islesIslandViewBox(island), aspect, {
     elevation: ISLAND_PITCH,
     azimuth: TURN,
     headroom: 0,

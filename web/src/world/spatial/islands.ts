@@ -223,8 +223,11 @@ export type ArchipelagoLayout = {
 const ISLES_PLOT = 4;
 /** Sand between the outermost plots' corners and the shore. */
 const SHORE = 2.5;
-/** An island with no rooms still holds its gate and reception. */
-const MIN_RADIUS = 6;
+/**
+ * An island with no rooms still holds its gate and reception; one room's
+ * island is little more than its cell, as the prototype's Pi lab.
+ */
+const MIN_RADIUS = 5.4;
 /**
  * @internal Open water between any two islands' circles. The coasts inside
  * them are squarish (isles/islesPlaces.ts `shoreWobble`), so the water

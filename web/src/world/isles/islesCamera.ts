@@ -134,12 +134,34 @@ export function islesFitBox(
 }
 
 /** An island's box, grown by `pad` metres. */
-export function islesIslandBox(
+function islesIslandBox(
   island: { x: number; z: number; radius: number },
   pad = 0,
 ): IslesBox {
   // Its coast stands inside its radius on the axes (islesPlaces.ts).
   const r = island.radius * 0.9 + pad;
+  return {
+    x0: island.x - r,
+    x1: island.x + r,
+    z0: island.z - r,
+    z1: island.z + r,
+  };
+}
+
+/**
+ * The least half-width an island's framing takes: a small island (Pi lab's
+ * one room) is seen among the water and its neighbours, at the distance
+ * where its name and state read, as the prototype's `islandView` shows it.
+ */
+const ISLAND_VIEW_HALF = 11;
+
+/** One island's framing box: its coast and a margin, never closer than a small island's. */
+export function islesIslandViewBox(island: {
+  x: number;
+  z: number;
+  radius: number;
+}): IslesBox {
+  const r = Math.max(island.radius * 0.9 + 2, ISLAND_VIEW_HALF);
   return {
     x0: island.x - r,
     x1: island.x + r,
