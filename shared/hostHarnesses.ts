@@ -44,8 +44,8 @@ export type HarnessAttach = {
   /** The harness's own plugin or package registry; never browsed by World. */
   registry: Attach;
   /**
-   * The user skill folder teaching copies into, from World's integration
-   * registry, as a `~`-relative path; null when teaching is planned.
+   * The user skill folder **Copy to** copies a skill into, from World's
+   * integration registry, as a `~`-relative path; null when it is planned.
    */
   teach: { folder: string; shared: boolean } | { folder: null; reason: string };
   /** World maps a model, effort or permission for it (launchPlan). */
@@ -474,13 +474,72 @@ export function parseWorldHarnesses(
   return hosts;
 }
 
+/** A harness World could copy a skill to, as a Library's skill offers it. */
+type CopyCheck =
+  | { refused: null }
+  /** A skill of that name is already there: say so, offer no copy. */
+  | { refused: string; taken: true }
+  | { refused: string; taken?: false };
+
+function skillCopyCheck(
+  entity: {
+    harness: AttachHarness;
+    source: SkillSource;
+    name: string;
+    generation: number;
+  },
+  to: string,
+  read: { generation: number; harnesses: HostHarness[] } | null,
+): CopyCheck {
+  const no = (refused: string): CopyCheck => ({ refused });
+  const into = harnessAttach(to);
+  if (!into) return no("World does not know that harness.");
+  if (into.teach.folder === null)
+    return no(
+      `Copying skills to ${into.label} is planned: ${into.teach.reason}`,
+    );
+  const from = HARNESS_ATTACH[entity.harness];
+  if (to === entity.harness) return no("That is the skill's own harness.");
+  if (entity.source === "repository")
+    return no("A repository's skill stays with its repository.");
+  if (
+    into.teach.shared &&
+    (entity.source === "shared" ||
+      (from.teach.folder !== null && from.teach.shared))
+  )
+    return no(
+      `${from.label} and ${into.label} read the same shared skill folder.`,
+    );
+  if (!read) return no("World has not read this host's harnesses yet.");
+  if (read.generation !== entity.generation)
+    return no("This host reconnected since; look again.");
+  const hostHarness = (harness: string) =>
+    read.harnesses.find((each) => each.harness === harness);
+  if (
+    !hostHarness(entity.harness)?.skills?.some(
+      (skill) => skill.name === entity.name && skill.source === entity.source,
+    )
+  )
+    return no("The skill is no longer in its harness.");
+  const state = hostHarness(to)?.state;
+  if (state !== "ready" && state !== "logged-out")
+    return no(`${into.label} is not installed on this host.`);
+  if (hostHarness(to)?.skills?.some((skill) => skill.name === entity.name))
+    return {
+      refused: `${into.label} already has a skill named ${entity.name}; World never overwrites one.`,
+      taken: true,
+    };
+  return { refused: null };
+}
+
 /**
- * Why World will not teach a skill at harness `to`, or null when it will
- * (D12): a planned destination, the skill's own harness, a repository's
- * skill, two harnesses that read the same shared folder, a host that
- * reconnected, a skill no longer there, or a destination that already reads
- * it. The service decides with this; the University's Library card asks it
- * first so it offers only harnesses that would take the skill.
+ * Why World will not copy a skill to harness `to` (D12, the `skill.teach`
+ * command), or null when it will: a planned destination, the skill's own
+ * harness, a repository's skill, two harnesses that read the same shared
+ * folder, a host that reconnected, a skill no longer there, a destination
+ * not installed on that host, or one that already has a skill of that name.
+ * The service decides with this; the University's Library asks the same
+ * question through skillCopyTargets.
  */
 export function skillTeachRefusal(
   entity: {
@@ -492,32 +551,31 @@ export function skillTeachRefusal(
   to: string,
   read: { generation: number; harnesses: HostHarness[] } | null,
 ): string | null {
-  const into = harnessAttach(to);
-  if (!into) return "World does not know that harness.";
-  if (into.teach.folder === null)
-    return `Teaching at ${into.label} is planned: ${into.teach.reason}`;
-  const from = HARNESS_ATTACH[entity.harness];
-  if (to === entity.harness) return "That is the skill's own harness.";
-  if (entity.source === "repository")
-    return "A repository's skill stays with its repository.";
-  if (
-    into.teach.shared &&
-    (entity.source === "shared" ||
-      (from.teach.folder !== null && from.teach.shared))
-  )
-    return `${from.label} and ${into.label} read the same shared skill folder.`;
-  if (!read) return "World has not read this host's harnesses yet.";
-  if (read.generation !== entity.generation)
-    return "This host reconnected since; look again.";
-  const hostHarness = (harness: string) =>
-    read.harnesses.find((each) => each.harness === harness);
-  if (
-    !hostHarness(entity.harness)?.skills?.some(
-      (skill) => skill.name === entity.name && skill.source === entity.source,
-    )
-  )
-    return "The skill is no longer in its harness.";
-  if (hostHarness(to)?.skills?.some((skill) => skill.name === entity.name))
-    return `${into.label} already reads this skill.`;
-  return null;
+  return skillCopyCheck(entity, to, read).refused;
+}
+
+/**
+ * The harnesses a Library offers **Copy to** for one skill: every installed
+ * harness on that host that World would copy it to, and, marked `taken`,
+ * those that already have a skill of that name (the Library says so and
+ * offers nothing there).
+ */
+export function skillCopyTargets(
+  entity: {
+    harness: AttachHarness;
+    source: SkillSource;
+    name: string;
+    generation: number;
+  },
+  read: { generation: number; harnesses: HostHarness[] } | null,
+): { harness: AttachHarness; taken: boolean }[] {
+  return ATTACH_HARNESSES.flatMap(
+    (to): { harness: AttachHarness; taken: boolean }[] => {
+      const check = skillCopyCheck(entity, to, read);
+      if (check.refused === null) return [{ harness: to, taken: false }];
+      return "taken" in check && check.taken
+        ? [{ harness: to, taken: true }]
+        : [];
+    },
+  );
 }

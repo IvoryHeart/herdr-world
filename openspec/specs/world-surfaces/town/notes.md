@@ -435,9 +435,12 @@
       through the harness's own per-launch options. A server that needs
       sign-in or approval, or that the harness cannot re-declare, cannot be
       turned on. A harness that cannot attach skills or servers per launch
-      lists them with the reason and no buttons. World never adds, edits or
-      copies a skill or server in the harness's own files here (the
-      University no longer offers **Teach at**), and a **Lecture hall** (the blackboard with the models,
+      lists them with the reason and no buttons. World never adds or edits a
+      skill or server in the harness's own files here; under each skill,
+      **Copy to <harness>** copies it to another harness installed on that
+      host through World (`copySkillThroughWorld`, `skill.teach`; D12),
+      with a line instead where that harness already has the name, and a
+      toast naming where it went), and a **Lecture hall** (the blackboard with the models,
       efforts and permission modes World maps, or "Uses <harness>'s own
       model and settings", its students with **Diploma** and **Hire**, and
       **Enrol a new agent**). On a desktop each floor's tag stands left of

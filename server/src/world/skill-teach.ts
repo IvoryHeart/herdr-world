@@ -1,17 +1,19 @@
 /**
- * Teach a skill at another harness (openspec agent-university D12): a World
- * command that copies one skill folder, on the connection's own host and
- * generation, into the destination harness's user skill folder from World's
- * integration registry (`HARNESS_ATTACH[...].teach`). World refuses a
- * planned destination, a skill's own harness, a repository skill, two
- * harnesses that read the same shared folder, a destination that already
- * reads the skill and a host that reconnected since the view looked; the host
- * program refuses an existing folder and never follows a link out of the
- * skill. An accepted command is one `skill.teach` entry in the ledger's change
- * history, recorded before the copy and settled in place with its outcome;
- * a taught skill re-reads that host's harnesses. Only browsers may send
+ * Copy a skill to another harness (openspec agent-university D12, the
+ * Library's **Copy to**): a World command (field `teach`) that copies one
+ * skill folder, on the connection's own host and generation, through that
+ * host's runtime, into the destination harness's user skill folder from
+ * World's integration registry (`HARNESS_ATTACH[...].teach`). World refuses
+ * a planned destination, a skill's own harness, a repository skill, two
+ * harnesses that read the same shared folder, a destination not installed on
+ * that host or that already has a skill of that name, and a host that
+ * reconnected since the view looked; the host refuses an existing folder and
+ * a skill folder that is or holds a symbolic link. An accepted command is one
+ * `skill.teach` entry in the ledger's change history, recorded before the
+ * copy and settled in place with its outcome; a copied skill re-reads that
+ * host's harnesses, so the next snapshot lists it in both. Only browsers may send
  * `world.command` (server/src/verbs/policy-baseline.json), so only the
- * signed-in browser user can teach.
+ * signed-in browser user can copy a skill.
  */
 
 import {
@@ -39,7 +41,7 @@ export type SkillTeachCommand = {
     name: string;
   };
   field: "teach";
-  /** The harness to teach it at. */
+  /** The harness to copy it to. */
   value: string;
 };
 
@@ -52,7 +54,7 @@ export type SkillTeachResult = {
 const isText = (value: unknown, limit: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= limit;
 
-/** A `world.command` that teaches a skill, or null when it is another command. */
+/** A `world.command` that copies a skill, or null when it is another command. */
 export function parseSkillTeachCommand(
   params: unknown,
 ): SkillTeachCommand | null {
@@ -78,7 +80,7 @@ export function parseSkillTeachCommand(
 }
 
 /**
- * Why World will not teach this skill there, or null when it will. `read` is
+ * Why World will not copy this skill there, or null when it will. `read` is
  * the host's harnesses as World last read them (shared/hostHarnesses.ts,
  * where the University's Library card asks the same question).
  * @internal exported for its tests
@@ -144,7 +146,7 @@ export function createSkillTeach(deps: {
       const from = HARNESS_ATTACH[entity.harness];
       const what = `skill “${entity.name}” from ${from.label} to ${to.label}`;
       const at = deps.now();
-      const changeId = await record(command, `Teaching ${what}`, undefined, at);
+      const changeId = await record(command, `Copying ${what}`, undefined, at);
       let result: SkillTeachResult;
       try {
         const answer = await deps.teach(
@@ -173,7 +175,7 @@ export function createSkillTeach(deps: {
                 detail:
                   typeof answer.refused === "string"
                     ? answer.refused
-                    : "The host did not teach the skill.",
+                    : "The host did not copy the skill.",
               };
       } catch (error) {
         result = {
@@ -184,10 +186,10 @@ export function createSkillTeach(deps: {
       }
       const summary =
         result.state === "taught"
-          ? `Taught ${what}`
-          : `Did not teach ${what}: ${result.detail}`;
+          ? `Copied ${what}`
+          : `Did not copy ${what}: ${result.detail}`;
       await record(command, summary, changeId, at).catch((error) =>
-        deps.log(`Skill teach history not settled: ${error}`),
+        deps.log(`Skill copy history not settled: ${error}`),
       );
       if (result.state === "taught") deps.refresh(entity.connection_id);
       return result;

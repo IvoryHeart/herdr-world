@@ -16,7 +16,7 @@
 - [x] 2.8 Refusal before start for missing items, sign-in, approval and unattachable names, with next steps.
 - [x] 2.9 Each host's harnesses in `world.snapshot` and `herdr-world harnesses`; add them to the cross-view test. Service, CLI and messages say harness; the University names them colleges.
 - [ ] 2.10 Launch receipt, once the storage design approves it; until then the "may have changed" note on the window and Inspector. (The note ships; the receipt waits for storage approval.)
-- [x] 2.11 Teach a skill as a World command recorded in `ledger_changes`; verify no overwrite, no link copied, no offer between shared folders, and planned for omp and muse. Since 2026-12-05 no view offers it; the Library manages a college's skills and servers per agent (D4, D12).
+- [x] 2.11 Teach a skill as a World command recorded in `ledger_changes`; verify no overwrite, no link copied, no offer between shared folders, and planned for omp and muse. Since 2026-12-05 the Library manages a college's skills and servers per agent (D4) and offers **Copy to <harness>** on each skill, only for installed harnesses, refusing a skill that is or holds a link, through each host's runtime (D12).
 - [x] 2.12 A start never fails because a host's harness files cannot be read: it starts without the profile's skills and servers, with a note; the ordinary New agent start never reads them.
 
 ## 3. Town

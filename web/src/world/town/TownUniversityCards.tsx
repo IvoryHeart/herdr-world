@@ -26,6 +26,7 @@ import {
   HARNESS_ATTACH,
   hireNote,
   hireWarning,
+  skillCopyTargets,
   type WorldHostHarnesses,
 } from "../../../../shared/hostHarnesses";
 import { copyTextWithFeedback } from "../../copyText";
@@ -39,6 +40,7 @@ import {
 } from "../agentProfiles";
 import { launchConfirmedTerminal, launchCreatedTerminal } from "../agentStarts";
 import { resumeRooms } from "../apartments/ResumeAgents";
+import { copySkillThroughWorld } from "../colleges";
 import type { WorldObject, WorldSpaceObject } from "../worldObject";
 import { TOWN_UNIVERSITY_FULL } from "./townUniversityInside";
 
@@ -382,6 +384,8 @@ const SERVER_WHERE: Record<HarnessServer["scope"], string> = {
 type ShelfItem = {
   key: string;
   name: string;
+  /** The Library's skill, which can be copied to another harness. */
+  skill?: HarnessSkill;
   where: string;
   /** Why no agent can have it, or null when it can be turned on. */
   blocked: string | null;
@@ -393,7 +397,9 @@ type ShelfItem = {
  * and for each agent hired from it whether it gets that one. Turning one on
  * or off saves that agent's profile through World; at its next start World
  * gives it only what is on, through the harness's own per-launch options.
- * World never edits the harness's own files here.
+ * World never edits the harness's own files here; the Library's **Copy to**
+ * copies a skill into another installed harness's own skill folder through
+ * World (D12), never over an existing one.
  */
 function TownUniversityShelf({
   host,
@@ -414,6 +420,7 @@ function TownUniversityShelf({
       ? college.skills.map((skill) => ({
           key: `${skill.source}:${skill.name}`,
           name: skill.name,
+          skill,
           where: SKILL_WHERE[skill.source],
           blocked: null,
         }))
@@ -459,6 +466,45 @@ function TownUniversityShelf({
     }
   };
   const canTurn = can.state === "supported" && !host.stale;
+  const read = host.stale
+    ? null
+    : { generation: host.generation, harnesses: host.harnesses };
+  const copyTargets = (skill: HarnessSkill) =>
+    skillCopyTargets(
+      { ...skill, harness: college.harness, generation: host.generation },
+      read,
+    );
+  const copy = async (skill: HarnessSkill, to: AttachHarness) => {
+    if (busy) return;
+    setBusy(`copy\n${skill.name}\n${to}`);
+    try {
+      const outcome = await copySkillThroughWorld(
+        host,
+        { harness: college.harness, ...skill },
+        to,
+      );
+      const into = HARNESS_ATTACH[to];
+      store.notify(
+        outcome.state === "taught"
+          ? {
+              kind: "info",
+              message: `Copied ${skill.name} to ${into.label}, in ${into.teach.folder}/${skill.name}.`,
+            }
+          : {
+              kind: "error",
+              message: `Did not copy ${skill.name} to ${into.label}.`,
+              ...(outcome.detail ? { detail: outcome.detail } : {}),
+            },
+      );
+    } catch (cause) {
+      store.notify({
+        kind: "error",
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
+    } finally {
+      if (live.current) setBusy(null);
+    }
+  };
   return (
     <div className="town-university-shelf">
       {can.state === "supported" ? null : (
@@ -512,10 +558,62 @@ function TownUniversityShelf({
                 ))}
               </span>
             ) : null}
+            {item.skill ? (
+              <CopyTo
+                skill={item.skill}
+                targets={copyTargets(item.skill)}
+                busy={busy !== null}
+                onCopy={(to) => void copy(item.skill as HarnessSkill, to)}
+              />
+            ) : null}
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+/**
+ * A Library skill's **Copy to <harness>**: one button per installed harness
+ * on this host World would copy it to, and a plain line for one that already
+ * has a skill of that name (World never overwrites it).
+ */
+function CopyTo({
+  skill,
+  targets,
+  busy,
+  onCopy,
+}: {
+  skill: HarnessSkill;
+  targets: { harness: AttachHarness; taken: boolean }[];
+  busy: boolean;
+  onCopy(to: AttachHarness): void;
+}) {
+  if (!targets.length) return null;
+  return (
+    <span
+      className="town-university-actions town-university-copy"
+      role="group"
+      aria-label={`Copy ${skill.name} to another harness`}
+    >
+      {targets.map(({ harness, taken }) =>
+        taken ? (
+          <small key={harness}>
+            {label(harness)} already has a skill named {skill.name}
+          </small>
+        ) : (
+          <button
+            key={harness}
+            type="button"
+            disabled={busy}
+            aria-label={`Copy ${skill.name} to ${label(harness)}`}
+            onClick={() => onCopy(harness)}
+          >
+            Copy to {label(harness)}
+          </button>
+        ),
+      )}
+    </span>
   );
 }
 

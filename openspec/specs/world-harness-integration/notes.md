@@ -28,7 +28,7 @@
 - `server/src/agent/harness-access.ts` (`HarnessRunner`: a host's harness files through its runtime; herdr-core `file.read`/`file.write` and argv `machine.exec`, or one quoted command per fact on a Herdr TUI host; an absent file is null, an unreadable one throws), `server/src/herdr-core/client.ts` (`hostFiles`), `server/src/agent/harness-host.ts` (reads, per-launch files, claim, sweep and teach as argv steps, parsed in World), `server/src/agent/host-harnesses.ts` (`tuiHarnessRunner`, `sameHostCoreRunner`: a TUI host read through a ready core connection on the same host, `withHerdrIntegrations`: Herdr's `integration.list` for what is installed, `readHostHarnesses`)
 - Tests: `server/src/agent/harness-host.test.ts` with `harness-host.fixture.ts` (`shHost`: a scratch host with standard tools and no Bun or Node, read as a Herdr TUI host's commands or through core's file API; unreadable files and folders), `server/src/agent/profile-attach.test.ts` (an unreadable `.claude.json` starts with a note), `server/src/rpc/launcher-attach.test.ts`, `server/src/rpc/core.test.ts` (reads through the fake core's `file.read`/`machine.exec`; a refused or missing file API starts with a note; New agent never reads) and `server/src/world/harness-watch.test.ts` (own connection and generation; a TUI host through same-host core; `integration.list`)
 - `server/src/agent/profile-attach.ts` (a profile's skills and servers as launch options, refusals with next steps)
-- `server/src/world/harness-watch.ts` (`harnesses` in `world.snapshot`), `server/src/world/skill-teach.ts` (`skill.teach`)
+- `server/src/world/harness-watch.ts` (`harnesses` in `world.snapshot`), `server/src/world/skill-teach.ts` (`skill.teach`, the Library's Copy to)
 
 **Per-launch skills and MCP servers (agent-university D6):** each supported
 cell was checked on 2026-12-03 in isolation, with a scratch home, fake servers
@@ -66,5 +66,7 @@ terminal and swept when it ends, also without a browser (HarnessWatch's
 - Never run `claude mcp list` on real configuration: it starts every server.
   World reads Claude's files on the host and prints only names, transports,
   scopes and states.
-- World never edits a harness's configuration or home; teaching a skill
-  (D12) is the one copy, into a user skill folder, never over an existing one.
+- World never edits a harness's configuration or home; **Copy to** (D12,
+  the `skill.teach` command) is the one copy, into an installed harness's
+  user skill folder, never over an existing one and never from a skill
+  folder that is or holds a symbolic link.

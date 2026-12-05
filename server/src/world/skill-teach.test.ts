@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import type { HostHarness } from "../../../shared/hostHarnesses";
+import {
+  type HostHarness,
+  skillCopyTargets,
+} from "../../../shared/hostHarnesses";
 import {
   createSkillTeach,
   parseSkillTeachCommand,
@@ -12,14 +15,14 @@ const harnesses: HostHarness[] = [
   {
     harness: "claude",
     readiness: null,
-    state: "unknown",
+    state: "ready",
     skills: [{ name: "alpha", source: "user" }],
     servers: [],
   },
   {
     harness: "codex",
     readiness: null,
-    state: "unknown",
+    state: "ready",
     skills: [
       { name: "code-review", source: "shared" },
       { name: "alpha", source: "user" },
@@ -30,8 +33,31 @@ const harnesses: HostHarness[] = [
   {
     harness: "pi",
     readiness: null,
-    state: "unknown",
+    state: "ready",
     skills: [{ name: "code-review", source: "shared" }],
+    servers: [],
+  },
+  // Installed but signed out: its folder still takes a copy.
+  {
+    harness: "grok",
+    readiness: null,
+    state: "logged-out",
+    skills: [],
+    servers: [],
+  },
+  // Not installed, and not known to be: never offered.
+  {
+    harness: "agy",
+    readiness: null,
+    state: "not-installed",
+    skills: [],
+    servers: [],
+  },
+  {
+    harness: "kimi",
+    readiness: null,
+    state: "unknown",
+    skills: [],
     servers: [],
   },
 ];
@@ -54,7 +80,7 @@ const command = (
   value,
 });
 
-test("a teach command is parsed only for a skill entity, and only when valid", () => {
+test("a copy command is parsed only for a skill entity, and only when valid", () => {
   expect(parseSkillTeachCommand({ entity: { kind: "tab" } })).toBeNull();
   expect(parseSkillTeachCommand(command())).toEqual(command());
   expect(() => parseSkillTeachCommand(command({ name: "../x" }))).toThrow();
@@ -63,7 +89,7 @@ test("a teach command is parsed only for a skill entity, and only when valid", (
   ).toThrow();
 });
 
-test("World offers teaching only where the registry has a folder that does not already read the skill", () => {
+test("World copies a skill only to an installed harness whose registry folder does not already read it", () => {
   const read = { generation: 1, harnesses };
   expect(teachRefusal(command(), read)).toBeNull();
   // Planned for omp and muse, with the reason.
@@ -83,7 +109,13 @@ test("World offers teaching only where the registry has a folder that does not a
       command({ harness: "codex", name: "alpha", source: "user" }, "claude"),
       read,
     ),
-  ).toContain("already reads");
+  ).toBe(
+    "Claude Code already has a skill named alpha; World never overwrites one.",
+  );
+  // Only an installed harness takes a copy.
+  expect(
+    teachRefusal(command({ name: "alpha", source: "user" }, "agy"), read),
+  ).toBe("Antigravity is not installed on this host.");
   expect(
     teachRefusal(command({ name: "repo-only", source: "repository" }), read),
   ).toContain("repository");
@@ -94,6 +126,34 @@ test("World offers teaching only where the registry has a folder that does not a
     "reconnected",
   );
   expect(teachRefusal(command(), null)).toContain("not read");
+});
+
+test("a Library offers Copy to only for installed harnesses, and says where a skill of that name exists", () => {
+  const read = { generation: 1, harnesses };
+  const entity = (name: string, source: "user" | "shared") => ({
+    harness: "codex" as const,
+    source,
+    name,
+    generation: 1,
+  });
+  // Codex's shared code-review: Claude and Grok (installed, signed out);
+  // never Pi or Kimi (same shared folder), Antigravity (not installed),
+  // omp or Muse (planned).
+  expect(skillCopyTargets(entity("code-review", "shared"), read)).toEqual([
+    { harness: "claude", taken: false },
+    { harness: "grok", taken: false },
+  ]);
+  // Claude already has alpha: listed as taken, so nothing is offered there.
+  expect(skillCopyTargets(entity("alpha", "user"), read)).toEqual([
+    { harness: "claude", taken: true },
+    { harness: "grok", taken: false },
+  ]);
+  expect(
+    skillCopyTargets(entity("code-review", "shared"), {
+      generation: 2,
+      harnesses,
+    }),
+  ).toEqual([]);
 });
 
 function harness(answer: () => Promise<Record<string, unknown> | null>) {
@@ -118,7 +178,7 @@ function harness(answer: () => Promise<Record<string, unknown> | null>) {
   return { teach, ledger, runs, refreshed };
 }
 
-test("a taught skill is one skill.teach entry, copied on the connection's own host, and re-reads it", async () => {
+test("a copied skill is one skill.teach entry, copied on the connection's own host, and re-reads it", async () => {
   const h = harness(async () => ({ taught: true }));
   expect(await h.teach.submit(command())).toEqual({
     id: "cmd-1",
@@ -140,7 +200,7 @@ test("a taught skill is one skill.teach entry, copied on the connection's own ho
   expect(changes.length).toBe(1);
   expect(changes[0]?.command).toBe("skill.teach");
   expect(changes[0]?.summary).toBe(
-    "Taught skill “code-review” from Codex to Claude Code",
+    "Copied skill “code-review” from Codex to Claude Code",
   );
 });
 
@@ -160,7 +220,7 @@ test("a refusal before the copy records nothing; the host's refusal and a failur
   });
   expect(exists.refreshed).toEqual([]);
   expect(exists.ledger.get().changes.map((c) => c.summary)).toEqual([
-    "Did not teach skill “code-review” from Codex to Claude Code: That hostHarness already has a skill of this name.",
+    "Did not copy skill “code-review” from Codex to Claude Code: That hostHarness already has a skill of this name.",
   ]);
 
   const gone = harness(async () => null);

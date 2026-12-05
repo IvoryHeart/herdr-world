@@ -192,7 +192,7 @@ The University beside the town center holds your saved agents. Hire one into a r
 1. Press the University or its sign right of the town center; press ALL if it is out of view.
 2. Press Hire on an agent's name tag, pick a room and press Hire and start: it walks out to that room.
 3. Press + New agent to save a new one, or Set up agents for a floor per installed harness; Other harnesses below the floors says how to install the rest.
-4. On a floor, the Library and Laboratory list the harness's skills and MCP servers with where each is defined; press an agent's name under one to turn it on or off for that agent. The Lecture hall holds its agents' diplomas.
+4. On a floor, the Library and Laboratory list the harness's skills and MCP servers with where each is defined; press an agent's name under one to turn it on or off for that agent, or Copy to under a skill to copy it to another installed harness. The Lecture hall holds its agents' diplomas.
 5. Press Escape to step back, and again to leave.
 
 Where: Town, right of the town center; also University in the town center's Buildings ring. Since 0.3.8.

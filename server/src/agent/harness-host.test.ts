@@ -4,7 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { sanitizeHostHarness } from "../../../shared/hostHarnesses";
 import type { HarnessHostInput } from "./harness-host";
-import { HarnessHostError, runHarnessHost } from "./host-harnesses";
+import {
+  HarnessHostError,
+  runHarnessHost,
+  tuiHarnessRunner,
+} from "./host-harnesses";
 import { shHost } from "./harness-host.fixture";
 
 const homes: string[] = [];
@@ -360,47 +364,101 @@ describe("a host's harness files, read through its runtime", () => {
     ).rejects.toThrow();
   });
 
-  test("teaching copies a skill folder once, leaving its links out", async () => {
-    const { home } = scratchHome();
-    write(path.join(home, "outside.txt"), "private");
-    const alpha = path.join(home, ".claude", "skills", "alpha");
-    write(path.join(alpha, "notes", "a.md"), "a");
-    fs.symlinkSync(path.join(home, "outside.txt"), path.join(alpha, "leak"));
-    fs.symlinkSync(
-      path.join(alpha, "notes", "a.md"),
-      path.join(alpha, "inside"),
-    );
-    const taught = await run(
-      {
-        mode: "teach",
-        skill: "alpha",
-        from: { harness: "claude", source: "user" },
-        to: "~/.agents/skills",
-      },
-      home,
-    );
-    expect(taught).toEqual({ taught: true, files: 2 });
-    const target = path.join(home, ".agents", "skills", "alpha");
-    expect(fs.readFileSync(path.join(target, "notes", "a.md"), "utf8")).toBe(
-      "a",
-    );
-    // No link is copied, so nothing outside the folder is ever followed.
-    expect(fs.existsSync(path.join(target, "leak"))).toBe(false);
-    expect(fs.existsSync(path.join(target, "inside"))).toBe(false);
-    expect(
-      fs.readdirSync(path.dirname(target)).filter((n) => n.endsWith(".teach")),
-    ).toEqual([]);
-    expect(
-      await run(
-        {
-          mode: "teach",
+  // Copy to runs the same steps on every runtime: a Herdr TUI host's own
+  // commands (local), the same over SSH (remote), and herdr-core's file and
+  // argv API on its host.
+  const copyRunners = {
+    local: (host: ReturnType<typeof shHost>) => host.runner,
+    "remote over SSH": (host: ReturnType<typeof shHost>) =>
+      tuiHarnessRunner({
+        host: "builder.example",
+        windows: false,
+        run: host.run,
+        runInput: host.runInput,
+      }),
+    "herdr-core": (host: ReturnType<typeof shHost>) => host.core,
+  };
+  for (const [where, runnerOf] of Object.entries(copyRunners))
+    test(`Copy to copies a skill folder once, never over a name or through a link (${where})`, async () => {
+      const { home } = scratchHome();
+      const host = shHost(home, { codex: CODEX_SERVERS });
+      const copy = (
+        input: Omit<Extract<HarnessHostInput, { mode: "teach" }>, "mode">,
+      ) =>
+        runHarnessHost(runnerOf(host), { mode: "teach", ...input }) as Promise<
+          Record<string, unknown>
+        >;
+      const alpha = path.join(home, ".claude", "skills", "alpha");
+      write(path.join(alpha, "notes", "a.md"), "a");
+      expect(
+        await copy({
           skill: "alpha",
           from: { harness: "claude", source: "user" },
           to: "~/.agents/skills",
-        },
-        home,
-      ),
-    ).toEqual({ refused: "That harness already has a skill of this name." });
+        }),
+      ).toEqual({ taught: true, files: 2 });
+      const target = path.join(home, ".agents", "skills", "alpha");
+      expect(fs.readFileSync(path.join(target, "notes", "a.md"), "utf8")).toBe(
+        "a",
+      );
+      expect(
+        fs
+          .readdirSync(path.dirname(target))
+          .filter((n) => n.endsWith(".teach")),
+      ).toEqual([]);
+      if (where === "remote over SSH")
+        expect(host.argvs.every((argv) => argv[0] === "ssh")).toBe(true);
+      if (where === "herdr-core")
+        expect(host.calls.map((call) => call.method)).toContain("machine.exec");
+
+      // An existing name is refused and left as it was.
+      write(path.join(home, ".grok", "skills", "alpha", "SKILL.md"), "mine\n");
+      expect(
+        await copy({
+          skill: "alpha",
+          from: { harness: "claude", source: "user" },
+          to: "~/.grok/skills",
+        }),
+      ).toEqual({ refused: "That harness already has a skill of this name." });
+      expect(
+        fs.readFileSync(
+          path.join(home, ".grok", "skills", "alpha", "SKILL.md"),
+          "utf8",
+        ),
+      ).toBe("mine\n");
+      expect(
+        fs.existsSync(path.join(home, ".grok", "skills", "alpha", "notes")),
+      ).toBe(false);
+
+      // A skill holding a link, or whose folder is one, is refused whole:
+      // World never follows a link out of the folder.
+      write(path.join(home, "outside.txt"), "private");
+      const leaky = path.join(home, ".claude", "skills", "leaky");
+      skill(leaky);
+      fs.symlinkSync(path.join(home, "outside.txt"), path.join(leaky, "leak"));
+      const elsewhere = path.join(home, "elsewhere", "linked");
+      skill(elsewhere);
+      fs.symlinkSync(elsewhere, path.join(home, ".claude", "skills", "linked"));
+      for (const name of ["leaky", "linked"]) {
+        const answer = await copy({
+          skill: name,
+          from: { harness: "claude", source: "user" },
+          to: "~/.agents/skills",
+        });
+        expect(answer.refused).toContain("symbolic link");
+        expect(fs.existsSync(path.join(home, ".agents", "skills", name))).toBe(
+          false,
+        );
+      }
+      expect(
+        fs
+          .readdirSync(path.join(home, ".agents", "skills"))
+          .filter((n) => n.endsWith(".teach")),
+      ).toEqual([]);
+    });
+
+  test("Copy to refuses a bad name, a repository, a path outside the home and a skill that is gone", async () => {
+    const { home } = scratchHome();
     expect(
       await run(
         {
@@ -433,7 +491,7 @@ describe("a host's harness files, read through its runtime", () => {
         home,
       ),
     ).toEqual({ refused: "That harness no longer has this skill." });
-    // Codex's shared skill taught to Claude: Claude's listing reads it.
+    // Codex's shared skill copied to Claude: Claude's listing reads it.
     await run(
       {
         mode: "teach",

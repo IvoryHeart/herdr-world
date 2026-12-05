@@ -550,3 +550,9 @@
     animation-duration: 1ms, 0s;
   }
 }
+
+/* A Library skill's Copy to <harness>: its own row under the skill. */
+.town-university-copy {
+  flex-basis: 100%;
+  align-items: center;
+}

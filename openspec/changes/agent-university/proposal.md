@@ -38,9 +38,10 @@ filling a form (#1418).
 - **Manage a college's skills and MCP servers.** The Library and Laboratory
   list what the harness has on the host and where each is defined, and turn
   each on or off per agent hired from that college through its profile.
-- **Teach a skill at another college** (a World command; no view offers it
-  since 2026-12-05). It copies that skill's folder to another harness's user
-  skills folder on the same host, never overwriting, recorded in history.
+- **Copy a skill to another harness** (the Library's **Copy to <harness>**,
+  a World command). It copies that skill's folder to another installed
+  harness's user skills folder on the same host, never overwriting and never
+  through a link, recorded in history.
 - A harness that is not installed has no floor: one Other harnesses list
   below the floors says how to install each; World never runs an installer.
 - The town center keeps **New agent** and the Town master and stops offering
@@ -64,7 +65,7 @@ None.
 - `world-surfaces/creation-profiles`: `Agent profiles` gains MCP servers, the
   University as the editor's home and attachment without prompt text; new
   requirements for each host's harnesses, per-launch attachment and refusal, and
-  teaching a skill at another college.
+  copying a skill to another harness.
 
 ## Impact
 

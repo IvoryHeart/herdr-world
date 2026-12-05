@@ -181,30 +181,36 @@ integration vault.
 - **WHEN** a profile's harness has MCP attachment marked planned
 - **THEN** its editor shows the reason instead of a server list, and no server name is sent to the agent in any form
 
-### Requirement: Teach a skill at another college
+### Requirement: Copy a skill to another harness
 
-World SHALL keep a World command that copies a skill from one harness's
-college to another harness's college on the same host, into the destination
-harness's user skill folder from World's integration registry. No view SHALL
-offer it: the University's Library manages a college's own skills per agent
-instead.
+World SHALL offer **Copy to <harness>** on each skill in a college's Library,
+as a World command that copies the skill folder into another harness's user
+skill folder from World's integration registry, on the same host through
+its runtime. It SHALL offer only harnesses installed on that host and none
+that reads the same folder, and SHALL say so when one has that name.
 
-#### Scenario: Teach a skill acceptance rules
+#### Scenario: Copy acceptance rules
 
-- **WHEN** World receives a command teaching a skill to another college
+- **WHEN** World receives a command copying a skill to another harness
 - **THEN** World SHALL copy the skill folder as that World command, recorded
-  in history. It SHALL NOT overwrite an existing folder of that name or follow
-  links outside the source folder, and SHALL NOT offer teaching to a college
-  that already reads the skill through a shared folder. A harness without a
-  user skill folder in the registry SHALL refuse it as planned. Only the
-  signed-in browser user SHALL be able to teach.
+  in history as `skill.teach`, and re-read the host. It SHALL NOT overwrite
+  an existing skill of that name, SHALL refuse a skill whose folder is or
+  holds a symbolic link, and SHALL refuse a harness that is not installed or
+  reads the same shared folder. A harness without a user skill folder in the
+  registry SHALL refuse it as planned. Only the signed-in browser user SHALL
+  be able to copy, on local and remote hosts alike.
 
-#### Scenario: Teach code-review to Claude
+#### Scenario: Copy code-review to Claude
 
-- **WHEN** a command teaches code-review from the Codex college to the Claude college on a host where Claude lacks it
-- **THEN** the folder is copied into Claude's user skill folder and the Claude library shows code-review after the next discovery
+- **WHEN** the user presses Copy to Claude Code on code-review in the Codex Library on a host where Claude lacks it
+- **THEN** the folder is copied into Claude's user skill folder, a toast names Claude Code and that folder, and the Claude Library shows code-review after World republishes
 
 #### Scenario: The destination already has the skill
 
 - **WHEN** Claude's user skill folder already has a code-review folder
-- **THEN** World refuses and leaves both folders unchanged
+- **THEN** the Library says Claude Code already has a skill named code-review and offers no copy there, and a command World receives anyway is refused, leaving both folders unchanged
+
+#### Scenario: A linked skill
+
+- **WHEN** a skill's folder is a symbolic link or holds one
+- **THEN** World refuses to copy it and copies nothing

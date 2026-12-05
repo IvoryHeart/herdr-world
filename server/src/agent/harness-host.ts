@@ -737,9 +737,10 @@ async function claim(
 }
 
 /**
- * Teach: copy one user-level skill folder to another harness's user folder.
- * Never over an existing folder, never from a repository, never keeping a
- * symbolic link, so nothing outside the source folder is followed.
+ * Copy to (`teach`): copy one user-level skill folder to another harness's
+ * user folder. Never over an existing folder, never from a repository, and
+ * never a skill whose folder is a symbolic link or holds one, so nothing
+ * outside the source folder is followed.
  */
 async function teach(
   runner: HarnessRunner,
@@ -786,6 +787,19 @@ async function teach(
     )
   )
     return { refused: "That harness no longer has this skill." };
+  // `find` does not follow links (its default -P, the starting folder
+  // included), so a folder that is a link lists only itself.
+  const links = await step(
+    runner,
+    ["find", source, "-type", "l"],
+    timeoutMs,
+    fail,
+  );
+  if (links.stdout.split("\n").some(Boolean))
+    return {
+      refused:
+        "That skill's folder is or holds a symbolic link, and World never follows one, so it copied nothing.",
+    };
   if ((await count(["find", `${source}/`])) > 2001)
     return { refused: "That skill has too many files." };
   await step(runner, ["mkdir", "-p", "--", to], timeoutMs, fail);
@@ -797,6 +811,7 @@ async function teach(
       timeoutMs,
       fail,
     );
+    // A link made in the source meanwhile is still never kept.
     await step(
       runner,
       ["find", work, "-type", "l", "-exec", "rm", "-f", "{}", "+"],

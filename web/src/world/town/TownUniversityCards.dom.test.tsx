@@ -389,6 +389,76 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     await act(async () => view.root.unmount());
   });
 
+  test("a Library skill offers Copy to only installed harnesses, says where a name exists, and names where it went", async () => {
+    calls.length = 0;
+    answer = () => ({ id: "x", state: "taught" });
+    const colleges = [
+      college("claude", {
+        skills: [
+          { name: "release-notes", source: "user" },
+          { name: "lint", source: "repository" },
+        ],
+      }),
+      college("grok", { state: "logged-out" }),
+      college("codex", { skills: [{ name: "release-notes", source: "user" }] }),
+      // Pi reads the same shared folder as Codex; Kimi is not installed.
+      college("pi"),
+      college("kimi", { state: "not-installed" }),
+      college("omp"),
+    ];
+    const view = await mount(
+      <TownUniversityLibrary
+        host={host(colleges)}
+        college={colleges[0] as never}
+        profiles={[]}
+      />,
+    );
+    const copies = [...view.element.querySelectorAll("button")]
+      .map((each) => each.textContent)
+      .filter((text) => text?.startsWith("Copy to"));
+    // Grok and Pi take it; Codex already has one; Kimi is not installed,
+    // omp is planned, and a project's skill stays with its project.
+    expect(copies).toEqual(["Copy to Grok", "Copy to Pi"]);
+    expect(view.element.textContent).toContain(
+      "Codex already has a skill named release-notes",
+    );
+    expect(view.element.textContent).not.toContain("Teach");
+    await click(view.button("Copy to Grok"));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.method).toBe("world.command");
+    expect(calls[0]!.params).toMatchObject({
+      entity: {
+        kind: "skill",
+        connection_id: "conn-a",
+        generation: 3,
+        harness: "claude",
+        source: "user",
+        name: "release-notes",
+      },
+      field: "teach",
+      value: "grok",
+    });
+    expect(store.get().notice).toMatchObject({
+      kind: "info",
+      message: "Copied release-notes to Grok, in ~/.grok/skills/release-notes.",
+    });
+    store.clearNotice();
+    // World's refusal is said, and nothing else is offered.
+    answer = () => ({
+      id: "y",
+      state: "refused",
+      detail: "That harness already has a skill of this name.",
+    });
+    await click(view.button("Copy to Pi"));
+    expect(store.get().notice).toMatchObject({
+      kind: "error",
+      message: "Did not copy release-notes to Pi.",
+      detail: "That harness already has a skill of this name.",
+    });
+    store.clearNotice();
+    await act(async () => view.root.unmount());
+  });
+
   test("the Laboratory shows where each server is defined and never offers one no agent can have", async () => {
     calls.length = 0;
     const colleges = [

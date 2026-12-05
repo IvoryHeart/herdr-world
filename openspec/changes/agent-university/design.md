@@ -352,12 +352,21 @@ the view maps World's harness to its college. Profiles are World-owned and chang
 write path (`world-one-object` step 12). The open level, camera, open card and
 hire-card drafts are per-browser presentation.
 
-### D12. Teach a skill at another college
+### D12. Copy a skill to another harness
 
-Paused 2026-12-05: the Library became the place to manage a college's skills
-and servers per agent (D4), and no view offers **Teach at** any more. The
-World command below stays until it is decided whether copying a skill between
-harnesses comes back.
+Revised 2026-12-05: the Library manages a college's skills and servers per
+agent (D4), and each skill in it offers **Copy to <harness>** (never
+"Teach"): one button per other harness installed on that host (World's
+published state ready or logged out) that World would copy it to, none
+for a harness that reads the same folder, and for a harness that already has
+a skill of that name a plain line saying so, with nothing to press. The
+command is sent at once (copying never overwrites, so there is nothing to
+confirm); a toast names the harness and folder it went to, and World
+re-reads the host so the next snapshot lists it in that harness's Library.
+On a remote host the copy runs through that host's runtime API (herdr-core's
+file and argv calls, or the Herdr TUI host's own commands over SSH), with the
+same rules. A skill whose folder is a symbolic link or holds one is refused
+whole, so World never follows a link out of the folder.
 
 Decided 2026-11-29 (#1522). A book offered **Teach at <college>** for each other
 college on the same host that does not already read the skill. Teaching copies
