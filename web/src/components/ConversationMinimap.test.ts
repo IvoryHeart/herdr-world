@@ -33,10 +33,25 @@ async function registerDomTests() {
       },
     },
     cancelAnimationFrame: { value: (id: number) => frames.delete(id) },
+    // Like the browser's: observing reports once after the next layout,
+    // which the test runs as a frame.
     ResizeObserver: {
       value: class {
-        observe() {}
-        disconnect() {}
+        pending = 0;
+        constructor(private readonly callback: () => void) {}
+        observe() {
+          if (this.pending) return;
+          this.pending = ++frameId;
+          frames.set(this.pending, () => {
+            this.pending = 0;
+            this.callback();
+          });
+        }
+        unobserve() {}
+        disconnect() {
+          frames.delete(this.pending);
+          this.pending = 0;
+        }
       },
     },
     // Reduced motion keeps the track's follow scroll synchronous.

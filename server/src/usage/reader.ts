@@ -1,18 +1,10 @@
 import { Worker } from "node:worker_threads";
-import { sshCommandArgv } from "../terminal/ssh-command";
-import { shQuote } from "../utils/process-utils";
 import type { CollectorOptions, HostUsage } from "./collector";
 import { usageHostProgram } from "./program";
 import { validateHostUsage } from "./validation";
-import {
-  runUsageProcess,
-  type SpawnUsageProcess,
-  type UsageProcess,
-} from "./process";
 
 type Ports = {
   worker?(program: string): Worker;
-  spawn?: SpawnUsageProcess;
 };
 type Channel = {
   send(value: string): Promise<void>;
@@ -20,7 +12,10 @@ type Channel = {
   failed: boolean;
 };
 
-/** One private parser cache on the transcript host, owned by one runtime generation. */
+/**
+ * This computer's usage: one private parser cache in a Worker, owned by one
+ * runtime generation. A remote host is read by RemoteUsageReader instead.
+ */
 export class UsageReader {
   #channel?: Channel;
   #pending?: {
@@ -31,10 +26,7 @@ export class UsageReader {
   #serial = 0;
   #closed = false;
   #queue: Promise<unknown> = Promise.resolve();
-  constructor(
-    private host?: string,
-    private ports: Ports = {},
-  ) {}
+  constructor(private ports: Ports = {}) {}
 
   #start() {
     const fail = () => {
@@ -65,68 +57,27 @@ export class UsageReader {
         fail();
       }
     };
-    let channel: Channel;
-    if (!this.host) {
-      const program = usageHostProgram(undefined, "worker");
-      const worker =
-        this.ports.worker?.(program) ??
-        new Worker(
-          new URL(`data:text/javascript,${encodeURIComponent(program)}`),
-        );
-      worker.on("message", receive);
-      worker.on("error", fail);
-      worker.on("exit", fail);
-      let stopped: Promise<void> | undefined;
-      channel = {
-        failed: false,
-        send: async (value) => {
-          worker.postMessage(JSON.parse(value));
-        },
-        stop: () =>
-          (stopped ??= (async () => {
-            await worker.terminate();
-            worker.removeAllListeners();
-          })()),
-      };
-    } else {
-      const program = usageHostProgram(undefined, "ssh");
-      const command = `if command -v bun >/dev/null 2>&1; then exec bun -e ${shQuote(program)}; elif command -v node >/dev/null 2>&1; then exec node --input-type=module -e ${shQuote(program)}; else exit 69; fi`;
-      const owner = new AbortController();
-      let child!: UsageProcess;
-      const create: SpawnUsageProcess = (argv) => {
-        child =
-          this.ports.spawn?.(argv) ??
-          Bun.spawn(argv, { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
-        return child;
-      };
-      const work = runUsageProcess(
-        sshCommandArgv(this.host, `sh -c ${shQuote(command)}`),
-        owner.signal,
-        create,
-        (frame) => {
-          try {
-            receive(JSON.parse(frame));
-          } catch {
-            throw new Error("Invalid usage frame");
-          }
-        },
+    const program = usageHostProgram(undefined, "worker");
+    const worker =
+      this.ports.worker?.(program) ??
+      new Worker(
+        new URL(`data:text/javascript,${encodeURIComponent(program)}`),
       );
-      // The pump is owned until stop/reap; no raw remote errors leave this boundary.
-      void work.then(fail, fail);
-      let stopped: Promise<void> | undefined;
-      channel = {
-        failed: false,
-        send: async (value) => {
-          await child.stdin.write!(value);
-          await child.stdin.flush?.();
-        },
-        stop: () =>
-          (stopped ??= (async () => {
-            owner.abort();
-            await work.catch(() => {});
-          })()),
-      };
-    }
+    worker.on("message", receive);
+    worker.on("error", fail);
+    worker.on("exit", fail);
+    let stopped: Promise<void> | undefined;
+    const channel: Channel = {
+      failed: false,
+      send: async (value) => {
+        worker.postMessage(JSON.parse(value));
+      },
+      stop: () =>
+        (stopped ??= (async () => {
+          await worker.terminate();
+          worker.removeAllListeners();
+        })()),
+    };
     this.#channel = channel;
     return channel;
   }

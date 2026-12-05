@@ -103,6 +103,7 @@ import {
 } from "./types";
 import { unixOnlyHandlers } from "./unix-only";
 import { createRuntimeUsage } from "../usage/host";
+import { sshUsageHost } from "../usage/host-fs";
 
 const DEFAULT_EVENTS = [
   "workspace.created",
@@ -212,7 +213,7 @@ export function createLegacyConnectionRuntime(args: {
     shQuote,
   });
   const usage = createRuntimeUsage({
-    sshHost: config.sshHost,
+    host: sshUsageHost(config, remotePlatform, runBinaryProcessWithTimeout),
   });
   // These helper groups run Unix shell commands over SSH.
   const agentSessions = unixOnlyHandlers(

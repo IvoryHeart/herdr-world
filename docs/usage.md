@@ -38,11 +38,21 @@ These are format references rather than a promise that arbitrary future versions
 will retain the same schema. Unsupported or invalid records disclose partial
 coverage. Other detected harnesses report `unsupported`.
 
-Local collection runs in a runtime-owned worker. SSH runs the same collector
-through the owning OpenSSH destination, using Bun or Node with a plain `sh -c`
-command. Request paths/options travel over stdin; only numeric projections return.
-Node zstd support is optional; without a decoder compressed sources report partial
-coverage. Remote failures never select local files. Harness roots honor
+Local collection runs in a runtime-owned worker. A remote host needs nothing
+but `sh` and the runtime: World runs the same collector itself and reads the
+host's files through that host's own connection. A herdr-core host answers
+`file.read` and `machine.exec` with an argument list (`sh` only for World's
+fixed scripts, every path and value a positional argument); a Herdr TUI host
+over SSH answers one quoted `sh` command per fact (`printenv`, `uname`, `find`,
+`stat`, `realpath` or `readlink -f`, and `dd` for byte ranges). Each read lists
+the harness folders once with `find … -exec stat`, then reads only the bytes it
+parses: each range (at most 4 MiB) opens the file once on the host and copies
+it with `dd` only when that open file is the one the collector verified, so a
+link or file swapped in after the check is never read. Parsing happens in World; the parser cache for a remote host is
+World's, in memory, and ends with the runtime generation. A core without
+`machine.exec` reports usage unavailable; World never falls back to another
+connection, and remote failures never select local files. Windows hosts are not
+read. Harness roots honor
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `PI_CODING_AGENT_DIR` on the transcript host.
 Exact runtime-reported files must be inside those roots with a supported extension.
 Reads share one descriptor for identity and numeric parsing, checked against
@@ -177,8 +187,12 @@ alone and show it as "Needs a sign-in: <reason>" (`usageLimitReason` in
 `shared/usageLimitText.ts`); none reads it from the reason's words. A reading observed after the answer (the harness itself read its
 limits since) is current again. Pi and Gemini do not appear.
 
-Limits come from the same collector, cache and SSH program as token usage and
-share their bounds. The collector reads the tap's file only if it is a small
+Limits are per host: each host shows only its own account's limits, read from
+its own logs and its own login, because accounts can differ between machines.
+Limits come from the same collector and cache as token usage and share their
+bounds. Only World's own computer reads the tap's file; a remote host's Claude
+limits come from its account read and transcripts. The collector reads the
+tap's file only if it is a small
 regular file (never a symlink) and validates every number again. Any other file, or
 a failed read, marks Claude's source partial, so the last numbers stay as stale. Plan names, credit balances, limit names, account IDs and
 other `rate_limits` fields are dropped on the transcript host; malformed or
@@ -189,8 +203,19 @@ future-dated windows are ignored. World never types `/usage` into a pane.
 So the numbers stay current when no session has drawn a status line or written
 a log, World also asks each harness's own account endpoint, through the login
 that harness already holds on that host, exactly as the harness does for its
-own usage view. It runs in the same host program (locally in its worker, over
-SSH in the same bounded `bun`/`node` program) and returns only numbers.
+own usage view. Locally it runs in the worker. A remote host makes the request
+itself with its own `curl`: a fixed `sh` script there reads the token from the
+harness's own login file (on macOS, Claude's keychain item through `security`)
+and hands it to `curl` only as header input (`-H @-`), so the token never
+leaves that computer and World receives only the answer. That `curl` runs with
+`-q`, so the host's own `.curlrc` (a `verbose` or `trace` setting) is ignored,
+and its messages are discarded. Only where the host
+has no `curl` does World read the login through the host's connection and make
+the request, holding the token in memory for that one request. Either way the
+token is used only as the request's header and is never logged, stored,
+published or put on a command line. A host without the harness's login says so
+in plain words ("… is not signed in … on this host"), with no error. Only
+numbers are kept.
 
 - When: only while a view or the CLI reads usage (Town's fuel gauge and summary,
   the observatory's Limits, `herdr-world usage`), at most once every 5 minutes
@@ -213,7 +238,9 @@ SSH in the same bounded `bun`/`node` program) and returns only numbers.
   IDs, emails, plan names, credits and the raw answer stay on the host and are
   dropped there; an unexpected answer is a failed read with no detail.
 - A harness not set up on a host, or a host runtime without `fetch`, simply
-  has no account reading; the other sources still count.
+  has no account reading; the other sources still count. On a remote host the
+  endpoint judges an expired Claude login (it refuses it: "Needs a sign-in").
+  A remote `curl` older than 7.55 (no `-H @-`) is not supported.
 - Codex's credential store: World follows the top-level
   `cli_auth_credentials_store` in Codex's `config.toml` (default `file`). With
   `keyring` or `ephemeral`, or `auto` without an `auth.json` (Codex then keeps
@@ -352,7 +379,8 @@ reprices the retained observations and reports the new version.
 
 JSON is decoded transiently on the transcript host. The private cache keeps
 file paths/stats/offsets and numeric parser context, with hashed session/response
-evidence. No content or unfinished-line text is cached. SSH transfers that projection, never transcript contents. The API
+evidence. No content or unfinished-line text is cached. A remote host's bytes are parsed
+in World and dropped; only the projection is kept. The API
 returns no paths, native session IDs, prompts, replies, reasoning, tool content
 or raw filesystem/SSH errors. The service keeps no usage transcript archive.
 
@@ -415,12 +443,10 @@ the last read is complete. It never reads or modifies your harness homes.
 One owned 20-second operation deadline covers identity discovery, collection,
 decompression and claim revalidation. Runtime retirement, replacement and
 service shutdown abort that work. Local workers terminate and report exit even
-when a filesystem promise is blocked. SSH keeps an input lifetime channel open;
-closing it ends the remote program. The service bounds each stdout response frame at 768 KiB and
-lifetime stderr at 16 KiB while reading, and kills and reaps the owned SSH process on
-overflow, cancellation or failure. Numeric replies are validated inside that
-ownership boundary; malformed or unsolicited idle replies stop and reap the
-reader without waiting for another request. A replacement generation starts
+when a filesystem promise is blocked. A remote read runs each host command
+with its own 10-second bound and at most 4 MiB of file bytes per command, inside
+the same deadline; cancellation stops before the next command. Its result
+passes the same numeric validation as a worker's. A replacement generation starts
 independently of its cancelled predecessor; shutdown drains the owned resources before
 finishing. A still-current source that times out reports unavailable and retains
 its last bounded numbers as stale, outside current totals.

@@ -119,10 +119,15 @@ test.each([false, true])(
     const root = mkdtempSync(join(tmpdir(), "test-performance-admitted-"));
     const marker = join(root, "cases.jsonl");
     const preload = join(root, "ports.ts");
-    const names = ["composer", "desk-pan", "interaction", "zoom"].map(
-      (phase) =>
-        `Town frame budget (${phase}): display-rate pans, bounded zoom restyles and composer quiet`,
-    );
+    // Town's budget runs as named cases; every other budget file as one.
+    const casesOf = (file: string) =>
+      file.endsWith("TownFrameBudget.browser.test.ts")
+        ? ["composer", "desk-pan", "interaction", "zoom"].map(
+            (phase) =>
+              `Town frame budget (${phase}): display-rate pans, bounded zoom restyles and composer quiet`,
+          )
+        : [`${file} budget`];
+    const names = worldPerformanceSuites.flatMap(casesOf);
     try {
       symlinkSync(import.meta.dir, join(root, "scripts"), "dir");
       for (const file of worldBrowserSuites) {
@@ -136,7 +141,7 @@ test.each([false, true])(
           `// @world-browser-suite
 import { test, expect } from "bun:test";
 import { appendFileSync } from "node:fs";
-for (const name of ${JSON.stringify(names)}) test(name, () => {
+for (const name of ${JSON.stringify(casesOf(file))}) test(name, () => {
   appendFileSync(${JSON.stringify(marker)}, JSON.stringify(name) + "\\n");
   expect(${fail} && name === ${JSON.stringify(names[0])}).toBe(false);
 });`,

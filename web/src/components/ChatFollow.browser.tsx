@@ -216,6 +216,37 @@ async function run() {
         `A code block that grew late left Chat ${gap(list)}px above the bottom ${where}`,
       );
 
+      // The reader scrolls up and a message commits before Chat reads the
+      // scroll (#1741): the move is still the reader's, not undone by a pin.
+      list.scrollTop -= 300;
+      list.dispatchEvent(new Event("scroll"));
+      const chosen = list.scrollTop;
+      entries = [
+        ...entries,
+        say(`${width}-before-read`, "assistant", "Lands before the read."),
+      ];
+      show(entries);
+      await settle();
+      check(
+        list.scrollTop === chosen &&
+          list.querySelector(".agent-history-chat-jump") !== null,
+        `A message that landed with a scroll up undid the reader's scroll ${where} (${chosen} → ${list.scrollTop})`,
+      );
+      // Scrolled back already, the reader scrolls on as a message lands.
+      list.scrollTop -= 100;
+      list.dispatchEvent(new Event("scroll"));
+      const further = list.scrollTop;
+      entries = [
+        ...entries,
+        say(`${width}-while-scrolling`, "assistant", "Lands mid-scroll."),
+      ];
+      show(entries);
+      await settle();
+      check(
+        list.scrollTop === further,
+        `A message that landed mid-scroll undid the reader's scroll ${where} (${further} → ${list.scrollTop})`,
+      );
+
       // The reader scrolls up: new messages and late growth never move them.
       list.scrollTop -= 300;
       await settle();

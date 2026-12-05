@@ -807,16 +807,30 @@ if (process.env.HERDR_WORLD_ASSISTANT_ACTION_DOM_TEST !== "1") {
       cancelAnimationFrame: { value: (id: number) => frames.delete(id) },
     });
     const observers = new Set<ResizeObserverStub>();
+    // Like the browser's: observing reports once after the next layout,
+    // which the test runs as a frame.
     class ResizeObserverStub {
       targets = new Set<Element>();
+      pending = 0;
       constructor(public callback: () => void) {
         observers.add(this);
       }
       observe(target: Element) {
         this.targets.add(target);
+        if (this.pending) return;
+        this.pending = ++frameId;
+        frames.set(this.pending, () => {
+          this.pending = 0;
+          this.callback();
+        });
+      }
+      unobserve(target: Element) {
+        this.targets.delete(target);
       }
       disconnect() {
         observers.delete(this);
+        frames.delete(this.pending);
+        this.pending = 0;
       }
     }
     Object.defineProperty(browser, "ResizeObserver", {

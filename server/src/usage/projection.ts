@@ -58,7 +58,7 @@ export type SessionUsage = {
   context: ContextObservation | null;
 };
 
-/** Self-contained: the exact same function runs on the transcript's SSH host.
+/** Self-contained: the exact same function runs in the local Worker and in World.
  * Decode transiently; retain no content, native record objects or raw errors. */
 export function createUsageProjection(
   harness: string,
