@@ -942,6 +942,8 @@ export type CoreReadModelSource = {
   foregroundGroup?: ForegroundGroupReader;
   desks?: CoreDeskMemory;
   roomNames?: CoreRoomNames;
+  /** Each cut a reader was served (a list read may refresh World's rows). */
+  served?(cut: CoreTopology): void;
 };
 
 /**
@@ -973,6 +975,7 @@ export function coreRuntimeReader(source: CoreReadModelSource): RuntimeReader {
   const read = () => {
     if (!cut) {
       cut = coreReadModel(source);
+      source.served?.(cut);
       queueMicrotask(() => {
         cut = null;
       });
