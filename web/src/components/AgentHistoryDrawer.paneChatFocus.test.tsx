@@ -108,6 +108,7 @@ if (process.env.ROAMGATE_PANE_CHAT_FOCUS_DOM_TEST !== "1") {
       tab_id: "tab",
       agent: "claude",
       agent_status: "idle",
+      status: "idle",
       focused: true,
       revision: 1,
     };

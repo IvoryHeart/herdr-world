@@ -24,7 +24,17 @@ import type {
   LedgerStore,
 } from "../world/world-ledger";
 import type { AgentsPort } from "../storage/agent-store";
-import { needsYou, type NeedsYouAsk } from "../../../shared/needsYou";
+import {
+  needsYou,
+  type NeedsYouAsk,
+  type NeedsYouConnection,
+} from "../../../shared/needsYou";
+import {
+  waitingSinceOf,
+  worldFinished,
+  type FinishSeen,
+} from "../../../shared/worldFinished";
+import type { DeskRecord } from "../../../shared/deskState";
 import { askSessionFingerprint } from "../world/world-cli-actor";
 import { createWorldRenames } from "./world-rename";
 import { createWorldInterest } from "./world-interest";
@@ -116,6 +126,16 @@ export function composeWorldPublication(
     agents?: Pick<ReturnType<typeof createAgentRecords>, "publish">;
     /** The open questions, World's own and its siblings' (`needs_you`). */
     asks?(): readonly NeedsYouAsk[];
+    /**
+     * Desk's records and what the service's reads saw (server/src/world/
+     * world-finishes.ts): the finished, unreviewed agents (`finished`,
+     * shared/worldFinished.ts) and when each blocked agent began waiting.
+     */
+    finishes?: {
+      records(): readonly DeskRecord[];
+      seen: FinishSeen;
+      waiting(key: string): number | null;
+    };
     /** The Board rows colours and looks resolve from (`savedBoardRows`). */
     boardAppearance?(): ReturnType<typeof boardAppearanceOf>;
     /** The Board rows relations and interest derive from (`savedBoardRows`). */
@@ -170,6 +190,21 @@ export function composeWorldPublication(
   // Settings and commands are published with topology, under its revision.
   const profiles = deps.profiles;
   const asks = deps.asks;
+  const finishes = deps.finishes;
+  /** The newest finished set and the connections it was derived from. */
+  let finishedFrom: {
+    connections: readonly NeedsYouConnection[];
+    key: string;
+  } | null = null;
+  const finishedOf = (connections: readonly NeedsYouConnection[]) => {
+    const finished = worldFinished(
+      connections,
+      finishes!.records(),
+      finishes!.seen,
+      deps.now(),
+    );
+    return { finished, key: JSON.stringify(finished) };
+  };
   const boardAppearance =
     deps.boardAppearance ?? (() => boardAppearanceOf(deps.board().get()));
   const boardRelations =
@@ -205,8 +240,22 @@ export function composeWorldPublication(
         // reply carries (shared/needsYou.ts).
         ...(asks
           ? {
-              needs_you: needsYou(asks(), connections, askSessionFingerprint),
+              needs_you: needsYou(
+                asks(),
+                connections,
+                askSessionFingerprint,
+                finishes ? waitingSinceOf(finishes.waiting) : undefined,
+              ),
             }
+          : {}),
+        // The finished agents not yet reviewed, from Desk's records and the
+        // turn ends the service saw (shared/worldFinished.ts).
+        ...(finishes
+          ? (() => {
+              const { finished, key } = finishedOf(connections);
+              finishedFrom = { connections, key };
+              return { finished };
+            })()
           : {}),
         // One pin per tab and room (shared/worldPins.ts).
         pins: (newest = {
@@ -335,6 +384,15 @@ export function composeWorldPublication(
   return {
     uiSettings,
     publishWorld,
+    /**
+     * Desk's records changed (a review mark, a stop): World republishes when
+     * the finished set it published changes with them.
+     */
+    deskChanged() {
+      if (!finishes || !finishedFrom) return;
+      if (finishedOf(finishedFrom.connections).key !== finishedFrom.key)
+        publishWorld();
+    },
     worldCommands,
     /** A CLI caller's colour, status or look, through World's commands. */
     appearance,

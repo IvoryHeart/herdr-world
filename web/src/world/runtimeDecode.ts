@@ -21,6 +21,7 @@ import { parseRelations } from "../../../shared/relations";
 import { parseWorldInterest } from "../../../shared/worldInterest";
 import { parseWorldGroups } from "../../../shared/worldGroups";
 import { parseWorldNeedsYou } from "./worldNeedsYou";
+import { parseWorldFinished } from "./worldFinished";
 import { parseWorldCommands, parseWorldUiSettings } from "./worldReplica";
 import type {
   WorldRuntimeConnection,
@@ -362,6 +363,7 @@ export function parseWorldSnapshotResult(
   const uiSettings = parseWorldUiSettings(item.ui_settings);
   const hostGrouping = parseHostGrouping(item.host_grouping);
   const needsYou = parseWorldNeedsYou(item.needs_you);
+  const finished = parseWorldFinished(item.finished);
   const pins = parseWorldPins(item.pins);
   const appearance = parseWorldAppearance(item.appearance);
   const profiles = parseWorldProfiles(item.profiles);
@@ -389,6 +391,7 @@ export function parseWorldSnapshotResult(
     ...(uiSettings ? { uiSettings } : {}),
     ...(hostGrouping ? { hostGrouping } : {}),
     ...(needsYou ? { needsYou } : {}),
+    ...(finished ? { finished } : {}),
     ...(pins ? { pins } : {}),
     ...(appearance ? { appearance } : {}),
     ...(profiles ? { profiles } : {}),
@@ -419,6 +422,7 @@ export function keepPublished(
     K extends
       | "hostGrouping"
       | "needsYou"
+      | "finished"
       | "relations"
       | "interest"
       | "groups"
@@ -433,6 +437,7 @@ export function keepPublished(
     ...next,
     hostGrouping: keep("hostGrouping"),
     needsYou: keep("needsYou"),
+    finished: keep("finished"),
     relations: keep("relations"),
     interest: keep("interest"),
     groups: keep("groups"),
@@ -448,6 +453,7 @@ export function keepPublished(
 export const samePublished = (before: Partial<Published>, next: Published) =>
   next.hostGrouping === before.hostGrouping &&
   next.needsYou === before.needsYou &&
+  next.finished === before.finished &&
   next.pins === before.pins &&
   next.appearance === before.appearance &&
   next.relations === before.relations &&

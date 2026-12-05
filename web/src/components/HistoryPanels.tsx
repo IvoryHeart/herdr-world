@@ -13,6 +13,7 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import type { Pane } from "../types";
+import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import { formatUiDateTime, formatUiRelativeTime } from "../uiLocale";
 import { shortId } from "../utils";
 import type { AgentHistory, HistoryEntry } from "./agentHistory";
@@ -216,14 +217,15 @@ export function HistoryWidePanel({
 
 export function HistoryPaneChatActions({
   paneChat,
-  pane,
+  status,
   artifacts,
   searchOpen,
   setSearchOpen,
   onClearSearch,
 }: {
   paneChat: PaneChatOptions;
-  pane: Pane;
+  /** World's published status (shared/agentStatus.ts). */
+  status: WorldAgentStatus;
   artifacts: SessionArtifact[];
   searchOpen: boolean;
   setSearchOpen: Dispatch<SetStateAction<boolean>>;
@@ -245,7 +247,7 @@ export function HistoryPaneChatActions({
       >
         <Search size={14} />
       </button>
-      {pane.agent_status.toLowerCase() === "working" ? (
+      {status === "working" ? (
         <button
           type="button"
           className="agent-history-icon"

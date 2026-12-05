@@ -207,31 +207,6 @@ test("a pinned desk takes its room's first seat; unpinned, its tab order", () =>
   expect(first(unpinned)).toBe(small.rooms[0]!.desks[0]!.key);
 });
 
-test("blocked agents keep the time they became blocked until they are not", () => {
-  const { time, scene } = setup();
-  const waiting = office({ alpha: ["blocked", "working"], beta: ["blocked"] });
-  const first = scene.derive(inputs(waiting));
-  const since = new Map(first.blockedSince);
-  expect(since.size).toBe(2);
-  time.advance(60_000);
-  const later = office({ alpha: ["blocked", "blocked"], beta: ["working"] });
-  const second = scene.derive(inputs(later));
-  const alphaFirst = [...since.keys()].find((key) =>
-    later.roster.some(
-      ({ agent }) => agent.key === key && agent.semanticStatus === "blocked",
-    ),
-  )!;
-  // Still blocked: the original time stays, so queue order is by age.
-  expect(second.blockedSince.get(alphaFirst)).toBe(since.get(alphaFirst)!);
-  // Newly blocked: now. Unblocked: gone.
-  expect(second.blockedSince.size).toBe(2);
-  expect(
-    [...second.blockedSince.values()].filter(
-      (at) => at === since.get(alphaFirst)! + 60_000,
-    ),
-  ).toHaveLength(1);
-});
-
 test("dispose cancels a pending wake", () => {
   const { time, scene, wakes } = setup();
   scene.derive(inputs(small));

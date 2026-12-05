@@ -5,6 +5,7 @@ import type { WorldHost } from "../../../shared/hosts";
 
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import type { WorldNeedsYou } from "../../../shared/needsYou";
+import type { WorldFinished } from "../../../shared/worldFinished";
 import type { Relation } from "../../../shared/relations";
 import type { WorldGroups } from "../../../shared/worldGroups";
 import type { WorldInterest } from "../../../shared/worldInterest";
@@ -191,6 +192,8 @@ export type WorldSnapshotResult = {
   host_grouping?: HostGrouping;
   /** Who needs you under this revision (shared/needsYou.ts). */
   needs_you?: WorldNeedsYou;
+  /** The finished agents not yet reviewed (shared/worldFinished.ts). */
+  finished?: WorldFinished;
   /**
    * World's own settings (settings.json `ui`) with their commit order, among
    * them the agent order (shared/worldAgentOrder.ts).

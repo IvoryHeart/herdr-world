@@ -244,9 +244,19 @@ async function connectionsOf(coreStale = false, records = coreTerminals) {
   );
 }
 
-/** The status World published for a leaf's row (`status`, task 7.1). */
-const publishedOf = (leaf: WorldLeafObject) =>
-  (leaf.pane as { status?: string }).status;
+/**
+ * The status World published for a leaf's row on its connection (`status`,
+ * task 7.1), as last read: the leaf's own pane row carries World's status,
+ * `unknown` on a stale host.
+ */
+const publishedOf = (
+  connections: Awaited<ReturnType<typeof connectionsOf>>,
+  leaf: WorldLeafObject,
+) =>
+  connections
+    .find((connection) => connection.connectionId === leaf.connectionId)
+    ?.snapshot?.panes.find((row) => row.terminal_id === leaf.terminalId)
+    ?.status;
 
 const byName = (leaves: readonly WorldLeafObject[]) =>
   leaves
@@ -274,7 +284,8 @@ describe("core agents in World's views", () => {
   });
 
   test("the same agents as the TUI's, live and view-only, never stale", async () => {
-    const world = await worldOf();
+    const connections = await connectionsOf();
+    const world = readWorldObject(connections);
     const core = world.leaves.filter(
       (leaf) => leaf.connectionId === "box-core",
     );
@@ -291,9 +302,15 @@ describe("core agents in World's views", () => {
     expect(
       core.map((leaf) => [leaf.agentName, leaf.agentLabel, leaf.status]),
     ).toEqual(
-      tui.map((leaf) => [leaf.agentName, leaf.agentLabel, publishedOf(leaf)]),
+      tui.map((leaf) => [
+        leaf.agentName,
+        leaf.agentLabel,
+        publishedOf(connections, leaf),
+      ]),
     );
     expect(tui.every((leaf) => leaf.status === "unknown")).toBe(true);
+    // Its leaves' pane rows carry the same status (the navigator reads them).
+    expect(tui.every((leaf) => leaf.pane.status === "unknown")).toBe(true);
     expect(core[0]!.spaceLabel).toBe("web");
     expect(core[0]!.tabLabel).toBe("review");
     for (const leaf of core) {
@@ -360,7 +377,8 @@ describe("core agents in World's views", () => {
   });
 
   test("view-only core agents take no receipt or screen read slot", async () => {
-    const world = await worldOf();
+    const connections = await connectionsOf();
+    const world = readWorldObject(connections);
     const blocked = world.leaves.find(
       (leaf) => leaf.connectionId === "box-core" && leaf.status === "blocked",
     )!;
@@ -368,7 +386,9 @@ describe("core agents in World's views", () => {
     // the status World published for its row.
     const tui = (status: WorldLeafObject["status"]) => ({
       ...world.leaves.find(
-        (leaf) => leaf.connectionId === "tui" && publishedOf(leaf) === status,
+        (leaf) =>
+          leaf.connectionId === "tui" &&
+          publishedOf(connections, leaf) === status,
       )!,
       status,
     });

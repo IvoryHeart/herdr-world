@@ -51,6 +51,7 @@ import {
   samePublished,
 } from "./runtimeDecode";
 import type { WorldNeedsYou } from "./worldNeedsYou";
+import type { WorldFinished } from "./worldFinished";
 import type { WorldPins } from "../../../shared/worldPins";
 import type { WorldAppearance } from "../../../shared/worldAppearance";
 import type { Relation } from "../../../shared/relations";
@@ -169,6 +170,8 @@ export type WorldRuntimeState = {
   hostGrouping?: HostGrouping;
   /** Who needs you, as World derived it under this revision (worldNeedsYou.ts). */
   needsYou?: WorldNeedsYou;
+  /** The finished, unreviewed agents World published (worldFinished.ts). */
+  finished?: WorldFinished;
   /**
    * Pinned tabs and rooms as World published them, with pending pins shown
    * (shared/worldPins.ts, worldReplica.ts).

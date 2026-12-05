@@ -9,6 +9,7 @@ import {
   writeTerminalComposerSelection,
 } from "../terminalComposer";
 import { AgentHistoryComposer } from "./AgentHistoryComposer";
+import type { WorldAgentStatus } from "../../../shared/agentStatus";
 
 if (process.env.ROAMGATE_HISTORY_COMPOSER_DOM_TEST !== "1") {
   test("history composer in an isolated DOM runtime", async () => {
@@ -61,7 +62,7 @@ if (process.env.ROAMGATE_HISTORY_COMPOSER_DOM_TEST !== "1") {
       async (file) => `/tmp/${file.name}`,
     );
     let stateSeq = 0;
-    const render = (status: string, sameState = false) =>
+    const render = (status: WorldAgentStatus, sameState = false) =>
       React.act(async () =>
         root.render(
           <AgentHistoryComposer

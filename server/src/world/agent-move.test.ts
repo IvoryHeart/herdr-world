@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { AgentAddress } from "../../../shared/agentMove";
 import type { TerminalRow } from "../adapters/runtime-ports";
+import { withNames } from "../../../shared/worldNames";
 import { createCoreRoom, launchCore } from "../herdr-core/operations";
 import { moveCore } from "../herdr-core/town-move";
 import { boardRefusingRehome } from "../rpc/agent-move";
@@ -71,6 +72,27 @@ function side(id: string, panes: TerminalRow[], log: string[]): MoveSide {
   };
 }
 
+/** The core fixture's rows after World's naming publication. */
+function corePublication(w: Awaited<ReturnType<typeof coreWorld>>) {
+  return {
+    async snapshot() {
+      const rows = await w.rows();
+      const { agents = [] } = await w.lease().runtime.operations.listAgents();
+      return {
+        connections: [
+          {
+            connection_id: "box",
+            generation: w.lease().generation,
+            snapshot_generation: w.lease().generation,
+            stale: false,
+            snapshot: withNames({ ...rows, agents }),
+          },
+        ],
+      };
+    },
+  };
+}
+
 function setup(status = "idle", extra: TerminalRow[] = []) {
   const log: string[] = [];
   const ops: BoardOp[] = [];
@@ -135,15 +157,26 @@ test('a moved desk carries the name World shows, not a bare "agent"', async () =
     names: [string, string][],
     label: string | null,
     agent?: string,
+    derived?: string,
   ) => {
     const { deps, sides, pane } = setup();
     if (agent === undefined) delete pane.agent;
     else pane.agent = agent;
+    const published = withNames({
+      panes: [pane],
+      tabs:
+        label === null
+          ? []
+          : [{ tab_id: "w1:t1", label, label_derived_from: derived }],
+      agents: names.map(([pane_id, name]) => ({ pane_id, name })),
+    });
     sides.tui!.rows = async () => ({
       workspaces: ["w1", "c1"],
       panes: [pane],
-      names: new Map(names),
-      tabs: label === null ? [] : [{ tab_id: "w1:t1", label }],
+      names: new Map(
+        published.panes.map((row) => [text(row.pane_id), text(row.name)]),
+      ),
+      tabs: published.tabs,
     });
     const started: string[] = [];
     const start = sides.core!.start;
@@ -167,6 +200,8 @@ test('a moved desk carries the name World shows, not a bare "agent"', async () =
   expect(await labelOf([], "2", "claude")).toEqual(["claude"]);
   expect(await labelOf([], "build")).toEqual(["build"]);
   expect(await labelOf([], "3")).toEqual([""]);
+  expect(await labelOf([], "Tab 3")).toEqual([""]);
+  expect(await labelOf([], "api", undefined, "room")).toEqual([""]);
   expect(await labelOf([], null)).toEqual([""]);
 });
 
@@ -175,7 +210,7 @@ test("an agent asking its startup question is refused in plain words", async () 
   sides.tui!.rows = async () => ({
     workspaces: ["w1", "c1"],
     panes: [pane],
-    names: new Map(),
+    names: new Map([["p1", "reviewer"]]),
     tabs: [{ tab_id: "w1:t1", label: "reviewer" }],
   });
   expect(await moveAgentAcross(deps, { source, destination })).toEqual({
@@ -576,6 +611,7 @@ describe("closing a herdr-core original (real kill path)", () => {
     await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
+      worldSnapshots: corePublication(w),
       coreControl: {
         manager: w.core.manager,
         topology: w.topology,
@@ -648,6 +684,7 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
     await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
+      worldSnapshots: corePublication(w),
       coreControl: {
         manager: w.core.manager,
         topology: w.topology,
@@ -741,6 +778,7 @@ test("a core desk that was split goes with its last agent: no empty row stays be
     await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
+      worldSnapshots: corePublication(w),
       coreControl: {
         manager: w.core.manager,
         topology: w.topology,
@@ -836,6 +874,7 @@ test("an ended core agent takes only its own pane: a desk that still holds anoth
     expect(await tabOf("t2")).toBe(desk);
     const services = {
       connectionManager: { has: () => false },
+      worldSnapshots: corePublication(w),
       coreControl: {
         manager: w.core.manager,
         topology: w.topology,
@@ -926,6 +965,7 @@ test("a desk with no agent, moved into a core room, stays a desk there: named, p
     await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
+      worldSnapshots: corePublication(w),
       coreControl: {
         manager: w.core.manager,
         topology: w.topology,
@@ -945,7 +985,7 @@ test("a desk with no agent, moved into a core room, stays a desk there: named, p
       workspaces: ["w1"],
       panes: [pane],
       names: new Map(),
-      tabs: [{ tab_id: "w1:t1", label: "build" }],
+      tabs: [{ tab_id: "w1:t1", label: "build", name: "build" }],
     });
     deps.side = (id) => (id === "box" ? core : id === "tui" ? tui : null);
     const outcome = await moveAgentAcross(deps, {
@@ -1042,6 +1082,7 @@ test("a herdr-core desk moved to another core room is refused with why; it keeps
     const board = new BoardStore({ read: () => initial, commit: () => {} });
     const services = {
       connectionManager: { has: () => false },
+      worldSnapshots: corePublication(w),
       coreControl: {
         manager: w.core.manager,
         topology: w.topology,
@@ -1112,6 +1153,7 @@ test("a core terminal is idle only while its own shell is alone in front", async
     await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
+      worldSnapshots: corePublication(w),
       coreControl: {
         manager: w.core.manager,
         topology: w.topology,
@@ -1467,6 +1509,7 @@ describe("a moved agent resumes its conversation on the new runtime (#1620)", ()
     const lookups: string[] = [];
     const services = {
       connectionManager: { has: () => false },
+      worldSnapshots: corePublication(w),
       coreControl: {
         manager: w.core.manager,
         topology: w.topology,

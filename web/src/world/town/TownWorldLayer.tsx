@@ -161,7 +161,6 @@ export const TownWorldLayer = memo(function TownWorldLayer({
   onActivateAsk,
   layout,
   selectedKey,
-  blockedSince,
   roomActions,
   selectedRoomKey,
   onSelect,
@@ -239,7 +238,6 @@ export const TownWorldLayer = memo(function TownWorldLayer({
   pennants: Set<HTMLElement>;
   onHoverEntry(key: string | null, rect?: DOMRect): void;
   selectedKey: string | null;
-  blockedSince: ReadonlyMap<string, number>;
   roomActions: TownRoomActions;
   selectedRoomKey: string | null;
   onSelect(key: string): void;
@@ -269,7 +267,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
     }
     return byHost;
   }, [model.projection.paneRoster, askingKeys]);
-  const attention = townAttention(model, blockedSince, askingKeys);
+  const attention = townAttention(model, askingKeys);
   // Waiting ages move on every 15 s while anyone waits (scene/townHud.ts).
   const now = useTownAges(hud, attention.length > 0);
   const selectedRoom = selectedRoomKey
@@ -506,7 +504,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
                               : undefined
                           }
                           asking={askingKeys.has(agent.key)}
-                          since={blockedSince.get(agent.key) ?? now}
+                          since={agent.waitingSince ?? now}
                           now={now}
                           selected={selectedKey === agent.key}
                           onSelect={onSelect}

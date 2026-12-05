@@ -1,0 +1,294 @@
+import { clock } from "./clock";
+import { lazyWithReload } from "./lazyWithReload";
+import { inspectorFileEntry } from "./components/inspectorCheckout";
+import { TerminalLoadingFallback } from "./components/AppTerminalView";
+import { blurActiveInput } from "./appInput";
+import { shortcutTitle } from "./shortcutPreferences";
+import { Compass } from "lucide-react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { zenCovers } from "./appearance";
+import { focusIfUnchanged } from "./components/dialogFocus";
+import { assistantActionExecuting } from "./assistant";
+import {
+  type InspectorView,
+  resourceOwnerKey,
+  resourceStateKey,
+} from "./workspaceResource";
+import type { useAppLayoutControls } from "./appLayoutControls";
+
+const WorkspaceInspectorHost = lazyWithReload("workspace-inspector", () =>
+  import("./components/WorkspaceInspectorHost").then((module) => ({
+    default: module.WorkspaceInspectorHost,
+  })),
+);
+
+export type AppShellChromeScope = ReturnType<typeof useAppLayoutControls>;
+
+export function useAppShellChrome(ctx: AppShellChromeScope) {
+  const {
+    inspectorPortal,
+    workspaceSurfaceInspector,
+    onFocusSpacesTabWindow,
+    onTerminalPopOut,
+    inspectorContext,
+    zenOnMobile,
+    zenOnMobileList,
+    onZenActiveChange,
+    operations,
+    assistantSnapshot,
+    s,
+    connectionClient,
+    mobile,
+    mobileView,
+    setMobileView,
+    assistantVisible,
+    zenMode,
+    sidebarHidden,
+    mobileControlsCollapsed,
+    inspectorState,
+    resourceUiKey,
+    readAnnotationDraft,
+    setAnnotationsOpen,
+    setFocusedAnnotationId,
+    finishInspectorFocus,
+    inspectorStageRef,
+    setInspectorTerminalPortal,
+    activeDiff,
+    activeFilePreview,
+    fileQuickOpenRequestRef,
+    activeSpacesTabId,
+    visibleSpacesTabWindows,
+    activePaneId,
+    inspectorWorkspace,
+    inspectorHistoryPane,
+    inspectorFloatingTerminal,
+    terminalPresentation,
+    setAnnotationDraftScope,
+    loadInspectorFilePreview,
+    toggleAssistant,
+    reanchorFileAnnotations,
+    reanchorDiffAnnotations,
+    addAnnotation,
+    openFileExplorerFile,
+    closeInspector,
+    setInspectorExpanded,
+    handleDiffSelectionChange,
+    handleFilePreviewChange,
+    openDiffFileInExplorer,
+    setInspectorView,
+    setInspectorDock,
+    clearInspectorDetail,
+  } = ctx;
+  const inspectorSlot = inspectorState ? (
+    <div
+      className={`workspace-inspector-slot ${
+        inspectorState.open ? "" : "is-closed"
+      }`}
+      style={
+        inspectorPortal || inspectorState.expanded
+          ? undefined
+          : inspectorState.dock === "right"
+            ? { width: inspectorState.size }
+            : { height: inspectorState.size }
+      }
+    >
+      <Suspense
+        fallback={<TerminalLoadingFallback label="Loading Inspector" />}
+      >
+        <WorkspaceInspectorHost
+          key={`${resourceUiKey}:${resourceOwnerKey(inspectorState.scope)}`}
+          state={inspectorState}
+          onReady={finishInspectorFocus}
+          annotations={readAnnotationDraft(inspectorState.scope)}
+          onCreateAnnotation={addAnnotation}
+          onReanchorFileAnnotations={reanchorFileAnnotations}
+          onReanchorDiffAnnotations={reanchorDiffAnnotations}
+          onEditAnnotation={(id) => {
+            if (!connectionClient.isCurrent()) return;
+            setAnnotationDraftScope(inspectorState.scope, true);
+            setFocusedAnnotationId(id);
+            setAnnotationsOpen(true);
+            if (mobile) setMobileView("annotations");
+          }}
+          visible={
+            inspectorPortal
+              ? true
+              : !mobile || mobileView === inspectorState.view
+          }
+          workspace={inspectorWorkspace}
+          historyPane={inspectorHistoryPane}
+          onSelectFileTab={(path) => {
+            if (inspectorWorkspace)
+              openFileExplorerFile(
+                inspectorWorkspace.workspace_id,
+                inspectorFileEntry(path),
+              );
+          }}
+          fileSelection={activeFilePreview}
+          previewRequestRef={fileQuickOpenRequestRef}
+          diffSelection={activeDiff}
+          connectionClient={connectionClient}
+          onFileSelectionChange={(selection) =>
+            handleFilePreviewChange(
+              resourceStateKey(inspectorState.scope),
+              selection,
+            )
+          }
+          onDiffSelectionChange={(selection) =>
+            handleDiffSelectionChange(
+              resourceStateKey(inspectorState.scope),
+              selection,
+            )
+          }
+          onRefreshFile={() => {
+            if (inspectorWorkspace && activeFilePreview.entry)
+              loadInspectorFilePreview(
+                inspectorWorkspace.workspace_id,
+                activeFilePreview.entry,
+                activeFilePreview.fragment,
+                activeFilePreview.line,
+              );
+          }}
+          onOpenDiffFile={openDiffFileInExplorer}
+          onOpenDocument={(path, fragment) => {
+            if (inspectorWorkspace)
+              openFileExplorerFile(
+                inspectorWorkspace.workspace_id,
+                {
+                  name: path.split("/").pop() ?? path,
+                  path,
+                  type: "file",
+                  size: 0,
+                  mtime_ms: 0,
+                  hidden: false,
+                },
+                undefined,
+                fragment,
+              );
+          }}
+          onTerminalPortalChange={setInspectorTerminalPortal}
+          onTerminalPopOut={onTerminalPopOut}
+          terminalDetached={Boolean(inspectorFloatingTerminal)}
+          onFocusTabWindow={
+            terminalPresentation === "spaces" && activeSpacesTabId
+              ? () => {
+                  const pane =
+                    s.panes.find(
+                      (candidate) =>
+                        candidate.pane_id === activePaneId &&
+                        candidate.tab_id === activeSpacesTabId,
+                    ) ??
+                    s.panes.find(
+                      (candidate) =>
+                        candidate.tab_id === activeSpacesTabId &&
+                        candidate.focused,
+                    ) ??
+                    s.panes.find(
+                      (candidate) => candidate.tab_id === activeSpacesTabId,
+                    );
+                  const source = document.activeElement;
+                  onFocusSpacesTabWindow?.(
+                    activeSpacesTabId,
+                    pane?.pane_id ?? null,
+                  );
+                  if (!pane) return;
+                  void operations.focusPane(pane.pane_id).then(() => {
+                    clock.requestAnimationFrame(() => {
+                      const target =
+                        visibleSpacesTabWindows.find(
+                          (window) => window.tabId === activeSpacesTabId,
+                        )?.portal ?? inspectorStageRef.current;
+                      const input =
+                        target?.querySelector<HTMLElement>(
+                          ".pane-layout-cell.is-active .xterm-helper-textarea, .pane-layout-single .xterm-helper-textarea, .pane-switcher-layout .xterm-helper-textarea",
+                        ) ?? null;
+                      focusIfUnchanged(input, source);
+                    });
+                  });
+                }
+              : undefined
+          }
+          onViewChange={setInspectorView}
+          onDockChange={setInspectorDock}
+          onExpandedChange={setInspectorExpanded}
+          onClose={closeInspector}
+          onBack={clearInspectorDetail}
+          context={inspectorContext}
+        />
+      </Suspense>
+    </div>
+  ) : null;
+  const desktopSidebarHidden = !mobile && (sidebarHidden || zenMode);
+  // Zen applies on desktop, and on a phone only where its host allows it.
+  const zenActive =
+    zenMode && zenCovers(mobile, zenOnMobile, zenOnMobileList, mobileView);
+  const onZenActiveChangeRef = useRef(onZenActiveChange);
+  onZenActiveChangeRef.current = onZenActiveChange;
+  useEffect(() => onZenActiveChangeRef.current?.(zenActive), [zenActive]);
+  const sidebarShown = mobile
+    ? mobileView === "workspaces" && !zenActive
+    : !desktopSidebarHidden;
+  const [sidebarVisited, setSidebarVisited] = useState(sidebarShown);
+  useEffect(() => {
+    if (sidebarShown) setSidebarVisited(true);
+  }, [sidebarShown]);
+  const workspaceSurfaceMobileView =
+    workspaceSurfaceInspector?.view === "terminal"
+      ? "session"
+      : workspaceSurfaceInspector?.view;
+  const mobileNavigationView =
+    mobileView === "annotations" || mobileView === "workspaces"
+      ? mobileView
+      : (workspaceSurfaceMobileView ?? mobileView);
+  const workspaceSurfaceInspectorSupports = (view: InspectorView) =>
+    workspaceSurfaceInspector?.availableViews.includes(view) ?? false;
+  const selectWorkspaceSurfaceInspectorView = (view: InspectorView) => {
+    if (!workspaceSurfaceInspectorSupports(view)) return false;
+    setAnnotationsOpen(false);
+    setMobileView("session");
+    workspaceSurfaceInspector!.onViewChange(view);
+    return true;
+  };
+  const assistantEntry = (
+    <button
+      type="button"
+      className={
+        mobile
+          ? `assistant-entry ${assistantVisible ? "active" : ""}`
+          : `topbar-button assistant-entry ${assistantVisible ? "is-active" : ""}`
+      }
+      title={shortcutTitle("Ranger", "assistant.toggle")}
+      aria-label={
+        assistantSnapshot?.running ||
+        assistantActionExecuting(assistantSnapshot)
+          ? "Ranger is working"
+          : "Open Ranger"
+      }
+      aria-pressed={assistantVisible}
+      tabIndex={mobile && mobileControlsCollapsed ? -1 : 0}
+      onPointerDown={mobile ? blurActiveInput : undefined}
+      onClick={toggleAssistant}
+    >
+      <Compass size={mobile ? 16 : 15} aria-hidden="true" />
+      <span className={mobile ? "mobile-nav-label" : "assistant-entry-label"}>
+        Ranger
+      </span>
+      {assistantSnapshot?.running ||
+      assistantActionExecuting(assistantSnapshot) ? (
+        <span className="assistant-entry-running" aria-hidden="true" />
+      ) : null}
+    </button>
+  );
+  return {
+    ...ctx,
+    inspectorSlot,
+    desktopSidebarHidden,
+    zenActive,
+    sidebarShown,
+    sidebarVisited,
+    mobileNavigationView,
+    workspaceSurfaceInspectorSupports,
+    selectWorkspaceSurfaceInspectorView,
+    assistantEntry,
+  };
+}

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { createUiSettingsRpcHandler } from "./settings-rpc";
 import { defaultGuiSettings, type GuiSettings } from "../config/gui-settings";
 import {
@@ -41,6 +41,9 @@ type Browser = {
 };
 type Scenario = {
   name: string;
+  schedules: number;
+  /** Partition only the two possible first connection actions, never later work. */
+  firstBrowser?: 0 | 1;
   stored?: RuntimeGrouping;
   browsers: Browser[];
   /** How many writes the service may refuse in one schedule. */
@@ -54,12 +57,8 @@ type Request = {
   refuse: (error: Error) => void;
 };
 type Message =
-  | { kind: "answer"; deliver: () => void }
+  | { kind: "answer"; deliver: () => Promise<void> }
   | { kind: "publication"; value: unknown; revision: number };
-
-const flushTasks = async () => {
-  for (let i = 0; i < 12; i += 1) await Promise.resolve();
-};
 
 function memoryStorage(entries: Record<string, string> = {}) {
   const values = new Map(Object.entries(entries));
@@ -117,6 +116,7 @@ async function runSchedule(
       next: 0,
       connected: false,
       busy: false,
+      step: Promise.resolve(),
       call(method: string, params: Record<string, unknown>) {
         return new Promise<any>((answer, refuse) =>
           browser.toService.push({ method, params, answer, refuse }),
@@ -207,19 +207,28 @@ async function runSchedule(
           browser.next += 1;
           browser.busy = true;
           // The step runs on; its answers arrive through later actions.
-          void runStep(browser, step);
+          browser.step = runStep(browser, step);
         });
 
       const request = browser.toService[0];
       if (request) {
         const writes = request.method !== "bridge.ui_settings.get";
+        // A script step finishes when its answer is delivered. Migration
+        // answers have no script continuation and must not wait on a later save.
+        const settled =
+          request.method === "bridge.ui_settings.update"
+            ? Promise.resolve()
+            : browser.step;
         const serve = async (refused: boolean) => {
           browser.toService.shift();
           if (refused) {
             refusals -= 1;
             browser.toBrowser.push({
               kind: "answer",
-              deliver: () => request.refuse(new Error("refused")),
+              deliver: async () => {
+                request.refuse(new Error("refused"));
+                await settled;
+              },
             });
             return;
           }
@@ -243,7 +252,10 @@ async function runSchedule(
           }
           browser.toBrowser.push({
             kind: "answer",
-            deliver: () => request.answer(result),
+            deliver: async () => {
+              request.answer(result);
+              await settled;
+            },
           });
         };
         actions.push(() => serve(false));
@@ -253,7 +265,7 @@ async function runSchedule(
       browser.toBrowser.forEach((message, at) =>
         actions.push(async () => {
           browser.toBrowser.splice(at, 1);
-          if (message.kind === "answer") message.deliver();
+          if (message.kind === "answer") await message.deliver();
           else browser.adopt(message.value, message.revision);
         }),
       );
@@ -262,7 +274,6 @@ async function runSchedule(
   }
 
   for (;;) {
-    await flushTasks();
     const actions = enabled();
     if (!actions.length) break;
     await actions[choose(actions.length)]!();
@@ -301,11 +312,17 @@ async function runSchedule(
 async function explore(scenario: Scenario) {
   let schedules = 0;
   const failures: string[] = [];
-  let prefix: number[] = [];
+  const root =
+    scenario.firstBrowser === undefined ? [] : [scenario.firstBrowser];
+  let prefix: number[] = [...root];
   for (;;) {
     const counts: number[] = [];
     const taken: number[] = [];
     const violations = await runSchedule(scenario, (count) => {
+      if (root.length && !taken.length && count !== 2)
+        throw new Error(
+          "The first-connection partition must cover both browsers",
+        );
       const choice = prefix[taken.length] ?? 0;
       counts.push(count);
       taken.push(choice);
@@ -316,57 +333,21 @@ async function explore(scenario: Scenario) {
       failures.push(`[${taken.join(",")}] ${violations.join("; ")}`);
     // Advance the last choice that has an untried alternative.
     let depth = taken.length - 1;
-    while (depth >= 0 && taken[depth]! + 1 >= counts[depth]!) depth -= 1;
-    if (depth < 0) break;
+    while (depth >= root.length && taken[depth]! + 1 >= counts[depth]!)
+      depth -= 1;
+    if (depth < root.length) break;
     prefix = [...taken.slice(0, depth), taken[depth]! + 1];
   }
   return { schedules, failures };
 }
 
-const scenarios: Scenario[] = [
-  {
-    // Review finding: a pending save, an earlier push, then the save's answer.
-    name: "two browsers save different values at once",
-    stored: "machine",
-    browsers: [
-      { script: ["connect", "runtime"] },
-      { script: ["connect", "machine"] },
-    ],
-    refusals: 0,
-  },
-  {
-    // Review finding: a delayed migration against an explicit choice.
-    name: "an older browser's migration races another browser's choice",
-    browsers: [
-      { legacy: "runtime", script: ["connect"] },
-      { script: ["connect", "machine"] },
-    ],
-    refusals: 0,
-  },
-  {
-    // Both offer their older choice; the second offer must store nothing.
-    name: "two older browsers' migrations race",
-    browsers: [
-      { legacy: "runtime", script: ["connect"] },
-      { legacy: "runtime", script: ["connect"] },
-    ],
-    refusals: 1,
-  },
-  {
-    name: "a browser changes its mind, one save refused, another watches",
-    stored: "machine",
-    browsers: [
-      { script: ["connect", "runtime", "machine"] },
-      { script: ["connect"] },
-    ],
-    refusals: 1,
-  },
-];
-
-for (const scenario of scenarios)
-  test(`Group runtimes, every schedule: ${scenario.name}`, async () => {
-    const { schedules, failures } = await explore(scenario);
-    expect(failures).toEqual([]);
-    // The exploration really branched.
-    expect(schedules).toBeGreaterThan(50);
-  }, 30_000);
+/** Keep each independent exhaustive scenario within its own file budget. */
+export async function checkRuntimeGroupingSchedule(scenario: Scenario) {
+  const { schedules, failures } = await explore(scenario);
+  expect(failures).toEqual([]);
+  // Characterized before replacing fixed microtask turns with step completion:
+  // every old schedule still runs, including late answers and publications.
+  expect(schedules).toBe(scenario.schedules);
+  // The exploration really branched.
+  expect(schedules).toBeGreaterThan(50);
+}

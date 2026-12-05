@@ -66,16 +66,33 @@ export function publishedTabName(
 }
 
 /**
- * A pane's published status: its own row's, else World's row for its
- * terminal; `unknown` when World published none or the host is stale.
+ * A pane's published status: World's current row for its terminal, else the
+ * row the view holds (a menu or window may keep a row from an earlier
+ * revision); `unknown` when World published none or the host is stale.
  */
 export function publishedPaneStatus(
   host: PublishedHost | undefined,
   pane: Pick<Pane, "terminal_id" | "status">,
 ): WorldAgentStatus {
-  const status =
-    pane.status ??
-    host?.snapshot?.panes.find((row) => row.terminal_id === pane.terminal_id)
-      ?.status;
-  return publishedStatus(status, host?.stale === true);
+  const current = host?.snapshot?.panes.find(
+    (row) => row.terminal_id === pane.terminal_id,
+  );
+  return publishedStatus(current?.status ?? pane.status, host?.stale === true);
+}
+
+/**
+ * A host's pane rows as views show them: World's status with its stale rule.
+ * World publishes a stale host's cached rows as last read, so every agent
+ * there reads `unknown`; a row whose status already reads so is kept as is.
+ * Spaces' store shows these rows (store/refresh.ts), and its tab rows, tab
+ * chips, notifications and command box read their `status`.
+ */
+export function publishedPanes<Row extends Pick<Pane, "status">>(
+  panes: readonly Row[],
+  stale: boolean,
+): Row[] {
+  return panes.map((pane) => {
+    const status = publishedStatus(pane.status, stale);
+    return pane.status === status ? pane : { ...pane, status };
+  });
 }
