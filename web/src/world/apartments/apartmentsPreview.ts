@@ -5,6 +5,7 @@ import {
   fixtureApartmentsClient,
   fixtureBlockResidents,
   fixtureLoglessResident,
+  fixtureManyResidents,
 } from "../testing/apartmentsFixture";
 import type { ApartmentsClient } from "./apartmentsStore";
 
@@ -19,7 +20,9 @@ export const APARTMENTS_PREVIEW_PARAM = "apartments-preview";
  * blocks (fixtureBlockResidents) on this World's first ready host, so the
  * away line finds rooms; `?apartments-preview=reading` shows them as World's
  * first census publishes them while it still reads the hosts' histories;
- * `?apartments-preview=empty` shows no residents.
+ * `?apartments-preview=many` shows the blocks' residents and 5,500 more
+ * found asleep, so the window pages and every view asks for one page
+ * (#1740); `?apartments-preview=empty` shows no residents.
  * The page removes the parameter at once, so a reload shows the real
  * residents again. Nothing is written to the service.
  */
@@ -33,9 +36,12 @@ export function apartmentsPreviewClient(
   url.searchParams.delete(APARTMENTS_PREVIEW_PARAM);
   window.history.replaceState(window.history.state, "", url);
   const now = Date.now();
-  if (mode === "blocks" || mode === "reading")
+  if (mode === "blocks" || mode === "reading" || mode === "many")
     return fixtureApartmentsClient(now, [], STARTER_PROFILES, {
-      residents: fixtureBlockResidents(now),
+      residents:
+        mode === "many"
+          ? fixtureManyResidents(now)
+          : fixtureBlockResidents(now),
       host: firstReadyHost,
       reading: mode === "reading",
     });

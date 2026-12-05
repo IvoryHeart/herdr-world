@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { ApartmentResident } from "../../../shared/apartments";
-import { readApartments } from "./apartments";
+import { type ApartmentChanges, readApartmentChanges } from "./apartments";
 import { declareData } from "./catalog";
 import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 import type { createBindingWriter } from "./world-bindings";
@@ -197,10 +196,11 @@ export type AgentWriteResult = {
   /** Every record this write changed, ended ones included. */
   changed: AgentRecord[];
   /**
-   * Apartments as the write left it: it reads the agent records, so an
-   * agent observed, ended, resumed or renamed may change it (task 7.5).
+   * The residents of the agents this write changed, as it left them: Apartments
+   * reads the agent records, so an agent observed, ended, resumed or renamed
+   * may change them (task 7.5). Never the whole list (#1740).
    */
-  residents?: ApartmentResident[];
+  apartments?: ApartmentChanges;
 };
 
 type Stores = {
@@ -813,11 +813,10 @@ export function writeAgents(
           : operation.type === "resume"
             ? resumeAgent(db, stores, operation, at)
             : (endAgent(db, stores, operation.agent, at), [operation.agent]);
-  const changed = [...new Set(touched)].flatMap(
-    (id) => readAgent(db, id) ?? [],
-  );
+  const ids = [...new Set(touched)];
+  const changed = ids.flatMap((id) => readAgent(db, id) ?? []);
   return changed.length
-    ? { changed, residents: readApartments(db) }
+    ? { changed, apartments: readApartmentChanges(db, ids) }
     : { changed };
 }
 
@@ -855,8 +854,8 @@ export type AgentsPort = {
 export function createAgentsPort(
   initial: readonly AgentRecord[],
   request: <T>(operation: StorageRequest) => Promise<T>,
-  /** Apartments' port takes the list an agent write returned. */
-  onResidents?: (residents: ApartmentResident[]) => void,
+  /** Apartments' port takes the residents an agent write changed. */
+  onResidents?: (changes: ApartmentChanges) => void,
 ): AgentsPort {
   const agents = new Map(initial.map((agent) => [agent.id, agent]));
   let closed = false;
@@ -872,7 +871,7 @@ export function createAgentsPort(
       for (const agent of changed)
         if (agent.ended_at === null) agents.set(agent.id, agent);
         else agents.delete(agent.id);
-      if (result.residents) onResidents?.(result.residents);
+      if (result.apartments) onResidents?.(result.apartments);
       return changed;
     };
     const task = queue.then(run, run);

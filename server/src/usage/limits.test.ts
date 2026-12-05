@@ -140,7 +140,7 @@ async function rollout(home: string, name: string, records: unknown[]) {
   );
 }
 
-test("the host collector keeps the newest Codex observation across sessions, also over SSH", async () => {
+test("the host collector keeps the newest Codex observation across sessions, also in the generated host program", async () => {
   const home = await fs.mkdtemp(join(tmpdir(), "usage-limits-"));
   roots.push(home);
   await rollout(home, "rollout-a.jsonl", [
@@ -169,7 +169,7 @@ test("the host collector keeps the newest Codex observation across sessions, als
       ],
     }),
   ]);
-  // The same self-contained program runs on SSH hosts; its reply is validated.
+  // The same self-contained program the local Worker runs; its reply is validated.
   const proc = Bun.spawn([process.execPath, "run", "-"], {
     env: { ...process.env, HOME: home, ...env },
     stdin: Buffer.from(usageHostProgram({ now })),
@@ -191,7 +191,7 @@ test("the host collector keeps the newest Codex observation across sessions, als
     expect(text).not.toContain(secret);
 });
 
-test("remote limit replies admit only bounded numbers", () => {
+test("host program limit replies admit only bounded numbers", () => {
   const base = {
     rows: [],
     truncated: false,
@@ -399,7 +399,7 @@ test("the shared host collector observes a real tap's same-window reset", async 
   }
 });
 
-test("the host collector takes the newest of the status line tap and a refusal, also over SSH", async () => {
+test("the host collector takes the newest of the status line tap and a refusal, also in the generated host program", async () => {
   const home = await fs.mkdtemp(join(tmpdir(), "usage-claude-limits-"));
   roots.push(home);
   const env = { CLAUDE_CONFIG_DIR: join(home, "claude") };

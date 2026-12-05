@@ -199,3 +199,30 @@ test("Chat source-file links retain their local navigation attributes", () => {
   expect(link.getAttribute("href")).toBe("#");
   expect(link.getAttribute("data-source-file")).toBe("my file.ts:9");
 });
+
+test("Chat markdown preserves Unicode headings, nested lists and literal code", () => {
+  const result = document(
+    renderMarkdown(
+      [
+        "\u4e2d\u6587",
+        "----",
+        "",
+        "intro",
+        "01. first",
+        "    - nested",
+        "",
+        "~~~html",
+        '<img src=x onerror="alert(1)">',
+        "~~~",
+      ].join("\n"),
+      { breaks: true, sourceFileLinks: true },
+    ),
+  );
+  expect(result.querySelector("h2")?.textContent).toBe("\u4e2d\u6587");
+  expect(result.querySelector("p")?.textContent).toBe("intro");
+  expect(result.querySelector("ol > li > ul > li")?.textContent).toBe("nested");
+  expect(result.querySelector("pre code")?.textContent).toBe(
+    '<img src=x onerror="alert(1)">\n',
+  );
+  expect(result.querySelector("img")).toBeNull();
+});

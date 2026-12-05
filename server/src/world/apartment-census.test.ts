@@ -10,7 +10,7 @@ import { memoryApartmentsPort } from "../storage/testing/apartments";
 import {
   createApartmentsPort,
   type ApartmentsPort,
-} from "../storage/apartments";
+} from "../storage/apartments-port";
 import type { ApartmentResident } from "../../../shared/apartments";
 import type { StorageRequest } from "../storage/world-protocol";
 import {
@@ -393,16 +393,18 @@ describe("Apartments hold every agent not running now", () => {
     // other cases below retain the real store for dedupe, updates and evictions.
     // storage/apartments.test.ts keeps the 5,001-resident real-store round trip
     // separately, using the port's full found-write batches.
-    const recorded: ApartmentResident[] = [];
     const port = createApartmentsPort(
       [],
       async <T>(request: StorageRequest) => {
         if (request.type !== "apartments" || request.operation.type !== "found")
           throw new Error("expected census write");
-        for (const resident of request.operation.residents)
-          recorded.push({ ...resident, id: `found-${resident.session_id}` });
-        recorded.sort((a, b) => a.moved_out_at - b.moved_out_at);
-        return { residents: [...recorded] } as T;
+        // A write returns only the residents it changed (#1740).
+        const residents: ApartmentResident[] = request.operation.residents.map(
+          (resident) => ({ ...resident, id: `found-${resident.session_id}` }),
+        );
+        return {
+          changes: { slots: residents.map(({ id }) => `/${id}`), residents },
+        } as T;
       },
     );
     const { apartments, census, reads, advance } = world(disk, undefined, port);
