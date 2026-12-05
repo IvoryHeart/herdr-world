@@ -494,3 +494,104 @@
   text-transform: uppercase;
   opacity: 0.7;
 }
+
+/* The University (islesUniversity.tsx): profile tags over the hall,
+   the New agent spot and the colleges' plates. */
+.isles-uni-tag,
+.isles-uni-new,
+.isles-uni-college {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  overflow: hidden;
+  color: #3a2618;
+  text-align: center;
+  background: #fffaf0;
+  border: 1.5px solid var(--c, #c9a24a);
+  border-radius: 5px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9px / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-uni-tag b,
+.isles-uni-new b,
+.isles-uni-college b {
+  font-size: 10.5px;
+}
+
+.isles-uni-tag small,
+.isles-uni-new small,
+.isles-uni-college small {
+  color: #6b5a48;
+}
+
+.isles-uni-tag em {
+  padding: 0 6px;
+  color: #fff;
+  font-style: normal;
+  font-weight: 700;
+  background: var(--c, #c9a24a);
+  border-radius: 3px;
+}
+
+.isles-uni-tag em[data-blocked] {
+  background: #8d8d88;
+}
+
+.isles-uni-new {
+  border-style: dashed;
+}
+
+.isles-uni-college {
+  align-items: flex-start;
+  padding: 2px 9px;
+  color: #f6eed6;
+  text-align: left;
+  background: #3a2a20;
+  border-width: 0 0 0 4px;
+}
+
+.isles-uni-college b {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.isles-uni-college small {
+  color: #e0d4bc;
+}
+
+.isles-uni-college[data-state="none"],
+.isles-uni-college[data-state="out"] {
+  opacity: 0.85;
+}
+
+.isles-uni-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.isles-uni-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.isles-uni-link {
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}

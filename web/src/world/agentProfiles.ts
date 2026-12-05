@@ -298,14 +298,15 @@ export const WORLD_AGENT_PROFILES_EVENT = "herdr-world:agent-profiles";
  * `from` says where it was asked for, which Town's arrival starts from.
  */
 export function requestAgentLaunch(
-  target: Partial<LaunchTarget>,
+  target: Partial<LaunchTarget> & { profileId?: string },
   from?: AgentStartFrom,
 ) {
   window.dispatchEvent(
-    new CustomEvent<Partial<LaunchTarget> & { from?: AgentStartFrom }>(
-      WORLD_AGENT_LAUNCH_EVENT,
-      { detail: from ? { ...target, from } : target },
-    ),
+    new CustomEvent<
+      Partial<LaunchTarget> & { profileId?: string; from?: AgentStartFrom }
+    >(WORLD_AGENT_LAUNCH_EVENT, {
+      detail: from ? { ...target, from } : target,
+    }),
   );
 }
 /** Open the profile editor (World settings, Town's tailor, Board). */

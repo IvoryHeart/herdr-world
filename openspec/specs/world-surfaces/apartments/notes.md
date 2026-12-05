@@ -24,8 +24,7 @@
 - `server/src/features/apartments/` (construction, RPC declarations/handlers and close lifecycle)
 - `server/src/world/apartments.ts` (decorated residents kept per stored resident object, so an unchanged resident keeps its object)
 - `server/src/world/apartment-census.ts` (`reading()`: a host's first census longer than one pass; `world.snapshot` counts carry `reading: true` until its last pass or a disconnect)
-- `server/src/world/apartment-resume.ts`
-- `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
+- `server/src/world/apartment-resume.ts`; `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
 - `server/src/storage/apartments.ts` (residents are agent records: the `apartment*` facts keyed by conversation item; `readApartments` lists every agent's conversations and move-outs, live and ended, every one, newest first; a write returns only the slots it changed (`readApartmentChanges`), which the port applies slot by slot; the census writes a session no World agent ran as a new ended agent record; `moveResidentsToAgents` is the upgrade from the retired residents table)
 - `server/src/storage/apartments-port.ts` (the service's cached list: takes each write's changed residents slot by slot)
 - `server/src/storage/testing/apartments.ts` (the real store on an in-memory database, and `recordAgent` for tests)
@@ -39,12 +38,11 @@
 - `server/src/storage/apartments.test.ts` (agent-record residents, listing bound, upgrade from the residents table; each write's changes make the list after it)
 - `server/src/storage/agent-store.test.ts` (an agent write among 5,500 residents returns only its own)
 - `web/src/world/TownStartup.browser.test.ts` (5,500 residents: Town connects with no Apartments list read, an agent ending reads nothing until a view shows a page, every reply under 1 MB)
-- `server/src/world/apartment-census.test.ts`, `server/src/world/apartment-history.test.ts`
+- `server/src/world/apartment-census.test.ts`, `server/src/world/apartment-history.test.ts`, `shared/worldAppearance.test.ts` (`residentShownLook`)
 - `web/src/world/places/apartments/ApartmentsDialog.dom.test.ts` (pages of 200; a notice re-reads the shown page once, never in a loop; Resume agents reads away pages one at a time)
 - `server/src/service/apartments-service.test.ts` (each resident's shown look; counts, a block query and bounded pages; bounded away pages and day lists; host/profile changes move the revision; unchanged residents keep their objects)
 - `shared/apartmentBlocks.test.ts`, `web/src/world/town/townApartmentsInside.test.ts`, `web/src/world/places/apartments/apartmentsStore.test.ts`, `web/src/world/places/apartments/apartmentsPreview.test.ts`, `server/src/features/apartments/register.test.ts`
 - `server/src/world/world-cross-view.test.ts` (a census session is an ended agent record listed from the one store; resume agents: published counts and away line in every browser)
-- `shared/worldAppearance.test.ts` (`residentShownLook`)
 
 **Pitfalls:**
 

@@ -281,7 +281,6 @@ export function IslesLayer(props: Props) {
     target: IslesTarget;
     anchor: IslesAnchor;
   } | null>(null);
-  const cardSoon = card?.target.key === "place:university";
   const cardItem =
     card?.target.kind === "truck"
       ? delivery.sources.items.find((item) => item.key === card.target.item)
@@ -292,8 +291,8 @@ export function IslesLayer(props: Props) {
       : undefined;
   // A card whose pull request, project or rider is gone closes.
   useEffect(() => {
-    if (card && !cardItem && !cardRider && !cardSoon) setCard(null);
-  }, [card, cardItem, cardRider, cardSoon]);
+    if (card && !cardItem && !cardRider) setCard(null);
+  }, [card, cardItem, cardRider]);
   const putBack = (id: string) =>
     void worldBinStore()
       .restore(id)
@@ -336,11 +335,6 @@ export function IslesLayer(props: Props) {
     // The town centre opens the center ring, as in Town (D7).
     if (target.key === "place:town-centre") {
       centre.open();
-      return;
-    }
-    // The University is not built yet: it says so, never nothing.
-    if (target.key === "place:university") {
-      setCard({ target, anchor });
       return;
     }
     // An adopted place opens in place; the rest open what Town opens.
@@ -512,7 +506,7 @@ export function IslesLayer(props: Props) {
             </span>
           </div>
         ) : null}
-        {card && (cardItem || cardRider || cardSoon) ? (
+        {card && (cardItem || cardRider) ? (
           <div className="town-view-shell isles-peek-layer">
             <IslesCard
               title={card.target.text}
@@ -523,11 +517,6 @@ export function IslesLayer(props: Props) {
               fallback={() => overlay() as HTMLElement | null}
             >
               {cardItem ? <PullRequestCard item={cardItem} compact /> : null}
-              {cardSoon ? (
-                <p className="isles-card-note">
-                  Coming soon: where you will hire agents and train them.
-                </p>
-              ) : null}
               {cardRider ? (
                 <div className="isles-card-actions">
                   <button

@@ -436,7 +436,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
-  test("the town centre opens the center ring, whose Buildings open a place in place; the University says it is coming", async () => {
+  test("the town centre opens the center ring, whose Buildings open a place in place; the University opens in place", async () => {
     const view = await mount();
     await view.press(view.entry("place:town-centre"));
     const ring = document.querySelector<HTMLElement>(".town-center-ring");
@@ -455,9 +455,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
     const again = await mount();
     await again.press(again.entry("place:university"));
-    expect(document.querySelector(".isles-card-note")?.textContent).toContain(
-      "Coming soon",
-    );
+    expect(again.stage.flights).toContain("place university");
+    expect(document.querySelector(".isles-card-note")).toBeNull();
     await again.unmount();
   });
 

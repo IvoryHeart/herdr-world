@@ -529,6 +529,19 @@ The *Places that open in place* rules apply, drawn in 3D:
   and frames each level where its `viewFor` does. A Library requested
   from another view still opens Town's, until that request reaches the
   World view.
+- **As built (port, the University).** The University opens in place as
+  the prototype's hiring hall and colleges instead of a "coming soon"
+  card. The hall shows World's saved agent profiles (eight on a desktop,
+  two on a phone, the rest reached through the profile editor), each
+  figure in its profile's look; Hire opens World's launcher with that
+  profile chosen, so hiring goes through the launcher's own room and host
+  choice. The colleges are the harnesses the default host's launcher
+  catalog reports, plus any a profile names; their state is that
+  catalog's readiness (ready, logged out, not installed, not checked yet)
+  and their students the profiles of that harness. Not built yet: the
+  prototype's stale state, per-college skills and MCP counts as shelves
+  and racks (World does not publish them per harness), the college
+  chooser and the search field; the books and flasks are decoration.
 - **As built (port, the Observatory).** The Observatory opens in place as
   the prototype's dome and sky chart instead of switching to Town's. Its
   gauges are the shared model's (the dome gauges move from Town's inside

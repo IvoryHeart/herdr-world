@@ -558,6 +558,36 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     await view.unmount();
   });
 
+  test("the University opens in place at its hiring hall, offers a new agent and raises its colleges", async () => {
+    const view = await mount();
+    let opened = false;
+    await act(async () => {
+      opened = view.places().open("university");
+    });
+    await settle();
+    expect(opened).toBe(true);
+    expect(view.place()).toBe("university");
+    expect(view.path()).toEqual(["World", "University", "Hiring hall"]);
+    expect(view.stage.asked).toContain("draw university");
+    expect(view.controls()).toContain("new");
+    onStage(view);
+    await view.press(view.control("colleges"));
+    expect(view.level()).toBe("2");
+    expect(view.path()).toEqual([
+      "World",
+      "University",
+      "Hiring hall",
+      "Colleges",
+    ]);
+    // No host: the colleges say readiness is unknown, never a state.
+    expect(
+      view.host.querySelector('[data-label="note"]')?.textContent,
+    ).toContain("No host is connected");
+    await view.step("World");
+    expect(view.place()).toBeNull();
+    await view.unmount();
+  });
+
   test("the Warehouse opens in place: a crate's card, Merged this week above, and a pull request's card there", async () => {
     const merged = [0, 1].map((index) =>
       fixturePullRequest(100 + index, {

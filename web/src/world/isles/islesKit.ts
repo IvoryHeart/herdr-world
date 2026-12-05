@@ -168,7 +168,8 @@ export class IslesKit {
  * The prototype's camera for a place's level (`viewFor`): aimed at (tx, ty,
  * tz) from `dist` away, in its units, as the rectangle the stage fits
  * (islesCamera.ts `islesPlacePose`, at the prototype's pitch). `rect` takes
- * the prototype's units to the place's world rectangle.
+ * the prototype's units to the place's world rectangle; `w` is a width it
+ * must also fit (a hall's row of figures on a narrow screen).
  */
 export function islesPrototypeFrame<R>(
   rect: (x: number, y: number, z: number, w: number, h: number) => R,
@@ -177,11 +178,12 @@ export function islesPrototypeFrame<R>(
   tz: number,
   dist: number,
   phone: boolean,
+  w = 0.04,
 ) {
   const tan = Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
   // islesPlacePose's margins: a phone fits its width, a desktop its height.
   const margin = phone ? 1.12 : 1.45;
-  return rect(tx, ty, tz, 0.04, (2 * dist * tan) / margin);
+  return rect(tx, ty, tz, w, (2 * dist * tan) / margin);
 }
 
 /**

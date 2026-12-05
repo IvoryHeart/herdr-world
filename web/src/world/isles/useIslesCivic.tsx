@@ -1,4 +1,17 @@
-import { useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  type LauncherCatalog,
+  launcherCatalog,
+  openProfileEditor,
+  requestAgentLaunch,
+  useAgentProfiles,
+} from "../agentProfiles";
 import type { MemoryLibraryRequest } from "../memory/memoryEvents";
 import { memoryErrorText } from "../memory/memoryClient";
 import { useLibrary } from "../memory/useLibrary";
@@ -22,6 +35,10 @@ import {
 } from "../places/observatory/model";
 import { useUsageAnalytics } from "../usage/usageStore";
 import { islesCivicSpot } from "./islesGeometry";
+import {
+  type IslesUniversityFacts,
+  islesUniversityPlace,
+} from "./islesUniversity";
 import {
   type IslesObservatoryAgent,
   type IslesObservatoryFacts,
@@ -279,6 +296,91 @@ export function useIslesObservatory(
     () =>
       spot
         ? islesObservatoryPlace(facts, spot.at, spot.building, spot.dz, phone)
+        : null,
+    [spot, facts, phone],
+  );
+  useIslesPlace(controller, place);
+  return place !== null;
+}
+
+/**
+ * The University opened in place: World's saved agent profiles
+ * (agentProfiles.ts `useAgentProfiles`) and, while it shows, the default
+ * host's launcher catalog for each harness's readiness, read through the
+ * same call the launcher makes on that host's connection and generation.
+ * Hiring opens World's launcher with the profile chosen; editing opens the
+ * profile editor.
+ */
+export function useIslesUniversity(
+  controller: IslesInPlaceController,
+  layout: ArchipelagoLayout,
+  world: WorldObject,
+  phone: boolean,
+) {
+  const shown = useShown(controller, "university");
+  const { document } = useAgentProfiles();
+  const spot = useMemo(() => islesCivicSpot(layout, "university"), [layout]);
+  const host =
+    world.hosts.find(
+      (one) => one.connection.isDefault && one.connection.actionable,
+    ) ?? world.hosts.find((one) => one.connection.actionable);
+  const target = host
+    ? {
+        connectionId: host.connection.connectionId,
+        generation: host.connection.generation,
+        ...(host.connection.runtime
+          ? { runtime: host.connection.runtime }
+          : {}),
+      }
+    : null;
+  const key = target ? `${target.connectionId}:${target.generation}` : "";
+  const [read, setRead] = useState<{
+    key: string;
+    catalog: LauncherCatalog | null;
+    failed: boolean;
+  } | null>(null);
+  const targetRef = useRef(target);
+  targetRef.current = target;
+  useEffect(() => {
+    const at = targetRef.current;
+    if (!shown || !at) return;
+    let live = true;
+    launcherCatalog(at).then(
+      (catalog) => live && setRead({ key, catalog, failed: false }),
+      () => live && setRead({ key, catalog: null, failed: true }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [shown, key]);
+  const current = read?.key === key ? read : null;
+  const facts = useMemo(
+    (): IslesUniversityFacts => ({
+      profiles: document?.profiles ?? [],
+      catalog: current?.catalog ?? null,
+      host: host?.connection.label ?? null,
+      note: !host
+        ? "No host is connected: harness readiness is unknown."
+        : current?.failed
+          ? "The host's harnesses could not be read."
+          : current
+            ? null
+            : "Checking the host's harnesses…",
+    }),
+    [document, current, host],
+  );
+  const place = useMemo(
+    () =>
+      spot
+        ? islesUniversityPlace(
+            facts,
+            spot.at,
+            spot.building,
+            spot.dz,
+            phone,
+            (profile) => requestAgentLaunch({ profileId: profile.id }),
+            (id) => openProfileEditor(id),
+          )
         : null,
     [spot, facts, phone],
   );

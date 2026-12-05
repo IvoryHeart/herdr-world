@@ -24,6 +24,7 @@ import {
   useIslesLibrary,
   useIslesObservatory,
   useIslesPost,
+  useIslesUniversity,
 } from "./useIslesCivic";
 import type { IslesHarbour } from "./islesHarbour";
 import { ISLES_SHIPYARD_HOLD, islesShipyardPlace } from "./islesShipyard";
@@ -180,6 +181,7 @@ export function useIslesPlaces(
   useIslesApartments(controller, layout, world, phone);
   const library = useIslesLibrary(controller, layout, phone);
   const post = useIslesPost(controller, layout, world, phone, now);
+  const university = useIslesUniversity(controller, layout, world, phone);
   const observatory = useIslesObservatory(
     controller,
     layout,
@@ -213,6 +215,10 @@ export function useIslesPlaces(
           return library && controller.enter("library", { from: "building" });
         case "post-office":
           return post && controller.enter("post-office", { from: "building" });
+        case "university":
+          return (
+            university && controller.enter("university", { from: "building" })
+          );
         case "observatory":
           return (
             observatory && controller.enter("observatory", { from: "building" })
@@ -221,7 +227,7 @@ export function useIslesPlaces(
           return false;
       }
     },
-    [controller, warehouse, harbour, library, post, observatory],
+    [controller, warehouse, harbour, library, post, observatory, university],
   );
   opener.current = open;
   /** Whether pressing `plot` opens something now (the center's Buildings). */
