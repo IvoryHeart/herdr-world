@@ -59,6 +59,41 @@ const EMPTY_LOADING: ReadonlySet<string> = new Set();
 const noop = () => {};
 const NO_OUTBOX: readonly OutboxMessage[] = [];
 
+type RowAnchor = { row: Element; offset: number };
+
+/** How far a row's top sits below the list's top edge. */
+function rowOffset(list: HTMLElement, row: Element) {
+  return row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+}
+
+/**
+ * The first row whose bottom is below the list's top edge, found by halving.
+ * Never the "Load earlier messages" button: it stays first while older rows
+ * arrive under it, so only a conversation row shows how far they pushed.
+ */
+function rowInView(
+  list: HTMLElement,
+  content: HTMLElement | null,
+): RowAnchor | null {
+  if (!content || list.clientHeight === 0) return null;
+  const top = list.getBoundingClientRect().top;
+  const rows = content.children;
+  let low = 0;
+  let high = rows.length - 1;
+  let found: Element | null = null;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const row = rows[middle]!;
+    if (row.getBoundingClientRect().bottom > top) {
+      found = row;
+      high = middle - 1;
+    } else low = middle + 1;
+  }
+  if (found?.classList.contains("agent-history-chat-older"))
+    found = found.nextElementSibling;
+  return found ? { row: found, offset: rowOffset(list, found) } : null;
+}
+
 // Opening a block fetches small arguments so each row can show a headline;
 // larger payloads (e.g. whole-file writes) wait until their step is opened.
 const AUTO_LOAD_ARGUMENT_BYTES = 16 * 1024;
@@ -626,30 +661,66 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
     followRef.current = false;
   }, []);
 
+  // Every scroll adjustment runs in the resize observer, after the browser
+  // laid the list out and before it paints: reading the list's geometry in
+  // the commit instead would force a layout of every row (#1741).
+  const observerRef = useRef<ResizeObserver | null>(null);
+  // Rows changed since the list last settled.
+  const unsettledRef = useRef(false);
+  // The reader scrolled since the last layout: read it after the next one.
+  const scrolledRef = useRef(false);
+  // Observing the content anew reports it once more after the next layout,
+  // even when its size did not change.
+  const observeAfterLayout = useCallback(() => {
+    const observer = observerRef.current;
+    const content = contentRef.current;
+    if (!observer || !content) return;
+    observer.unobserve(content);
+    observer.observe(content);
+  }, [contentRef]);
+  const settleAfterLayout = useCallback(() => {
+    unsettledRef.current = true;
+    observeAfterLayout();
+  }, [observeAfterLayout]);
+  // While the reader is scrolled back: the first row in view and how far its
+  // top sits below the list's top edge. Rows that arrive or leave above it
+  // (older history, the window dropping its oldest entry, late images) move
+  // the list by as much, so the message being read stays put.
+  const anchorRef = useRef<RowAnchor | null>(null);
+  // Follow the newest line, or move the list as far as the row being read
+  // moved, then note the row now in view.
+  const settle = useCallback(
+    (list: HTMLElement, content: HTMLElement) => {
+      unsettledRef.current = false;
+      // A list that does not overflow is at its newest message already.
+      if (list.scrollHeight <= list.clientHeight) followRef.current = true;
+      if (followRef.current) {
+        anchorRef.current = null;
+        pin(list);
+        return;
+      }
+      const anchor = anchorRef.current;
+      if (anchor?.row.isConnected) {
+        const moved = rowOffset(list, anchor.row) - anchor.offset;
+        if (moved !== 0) list.scrollTop += moved;
+        topRef.current = list.scrollTop;
+      }
+      anchorRef.current = rowInView(list, content);
+    },
+    [pin],
+  );
+
   useLayoutEffect(() => {
     followRef.current = true;
+    anchorRef.current = null;
     setAway(false);
     clearUnread();
-  }, [followKey, clearUnread]);
+    settleAfterLayout();
+  }, [followKey, clearUnread, settleAfterLayout]);
 
-  // Older entries arrive above the reader: keep the same distance from the
-  // bottom, so the message being read stays put.
-  const firstKey = items[0]
-    ? items[0].type === "message"
-      ? items[0].entry.id
-      : items[0].id
-    : null;
-  const firstKeyRef = useRef(firstKey);
-  const heightRef = useRef(0);
   useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    if (followRef.current) pin(list);
-    else if (firstKeyRef.current !== firstKey && heightRef.current > 0)
-      list.scrollTop += list.scrollHeight - heightRef.current;
-    firstKeyRef.current = firstKey;
-    heightRef.current = list.scrollHeight;
-  }, [items, listRef, firstKey, pin]);
+    settleAfterLayout();
+  }, [items, settleAfterLayout]);
   // Placed nodes go before the first item stamped after them; each once.
   const placedQueue = [...(placed ?? [])]
     .filter((entry) => Number.isFinite(Date.parse(entry.at)))
@@ -683,31 +754,73 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
       onLoadOlder();
   };
 
+  // The reader scrolled: follow while at the newest line, else note the
+  // row being read and fetch older history near the top.
+  const readScroll = (list: HTMLDivElement) => {
+    // A hidden list reports zero geometry; keep the last pin state.
+    if (list.clientHeight === 0) return;
+    const atBottom =
+      list.scrollHeight - list.scrollTop - list.clientHeight <
+      FOLLOW_THRESHOLD_PX;
+    // A scroll event arrives a frame after the scroll that caused it.
+    // Content that grew in between (an image loading, late markdown, a
+    // block's payload, the next commit) shows a gap the reader never made,
+    // after the resize re-pin already ran. While following, only the reader
+    // moving up leaves the newest message.
+    if (followRef.current && !atBottom && list.scrollTop >= topRef.current)
+      pin(list);
+    else followRef.current = atBottom;
+    topRef.current = list.scrollTop;
+    setAway(!followRef.current);
+    anchorRef.current = followRef.current
+      ? null
+      : rowInView(list, contentRef.current);
+    if (!followRef.current) loadOlderIfNear(list);
+    else {
+      clearUnread();
+      onAtLatest?.();
+    }
+  };
+  // The resize observer is made once; it reads the scroll with this render's
+  // props.
+  const readScrollRef = useRef(readScroll);
+  useLayoutEffect(() => {
+    readScrollRef.current = readScroll;
+  });
+
   // A message just sent is shown where the conversation goes on.
   const lastOutboxId = outbox[outbox.length - 1]?.id;
   useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!list || !lastOutboxId) return;
+    if (!lastOutboxId) return;
     followRef.current = true;
-    pin(list);
-  }, [lastOutboxId, listRef, pin]);
+    anchorRef.current = null;
+    settleAfterLayout();
+  }, [lastOutboxId, settleAfterLayout]);
 
-  // Re-pin after layout changes the list did not cause itself: the inspector
-  // revealing a hidden view, a resized pane, or lazy markdown (diagrams,
-  // images) growing a bubble after its first paint.
-  useEffect(() => {
+  // Follow the newest line or keep the reader's place after every layout
+  // change: new rows, the inspector revealing a hidden view, a resized pane,
+  // or lazy markdown (diagrams, images) growing a bubble after its first
+  // paint. Created in the commit, so the first layout is already pinned.
+  useLayoutEffect(() => {
     const list = listRef.current;
     const content = contentRef.current;
     if (!list || !content) return;
     const observer = new ResizeObserver(() => {
-      // A list that does not overflow is at its newest message already.
-      if (list.scrollHeight <= list.clientHeight) followRef.current = true;
-      if (followRef.current) pin(list);
+      // A scroll alone is read as the reader's; rows that changed or a
+      // resize settle first, so a clamp from rows leaving is not one.
+      if (!scrolledRef.current || unsettledRef.current) settle(list, content);
+      if (!scrolledRef.current) return;
+      scrolledRef.current = false;
+      readScrollRef.current(list);
     });
+    observerRef.current = observer;
     observer.observe(list);
     observer.observe(content);
-    return () => observer.disconnect();
-  }, [listRef, contentRef, pin]);
+    return () => {
+      observer.disconnect();
+      observerRef.current = null;
+    };
+  }, [listRef, contentRef, settle]);
 
   return (
     <div
@@ -715,29 +828,13 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
       className={
         transcript ? "agent-history-chat is-transcript" : "agent-history-chat"
       }
-      onScroll={(event) => {
-        const list = event.currentTarget;
-        // A hidden list reports zero geometry; keep the last pin state.
-        if (list.clientHeight === 0) return;
-        const atBottom =
-          list.scrollHeight - list.scrollTop - list.clientHeight <
-          FOLLOW_THRESHOLD_PX;
-        // A scroll event arrives a frame after the scroll that caused it.
-        // Content that grew in between (an image loading, late markdown, a
-        // block's payload, the next commit) shows a gap the reader never
-        // made, after the resize re-pin already ran. While following, only
-        // the reader moving up leaves the newest message.
-        if (followRef.current && !atBottom && list.scrollTop >= topRef.current)
-          pin(list);
-        else followRef.current = atBottom;
-        topRef.current = list.scrollTop;
-        setAway(!followRef.current);
-        heightRef.current = list.scrollHeight;
-        if (!followRef.current) loadOlderIfNear(list);
-        else {
-          clearUnread();
-          onAtLatest?.();
-        }
+      onScroll={() => {
+        // Read after this frame's layout, in the resize observer: the
+        // list may have changed since the last one (a commit, a lazy
+        // image), and reading it here would lay it out in this handler
+        // (#1741).
+        scrolledRef.current = true;
+        observeAfterLayout();
       }}
     >
       {away ? (
@@ -752,6 +849,7 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
           onClick={() => {
             const list = listRef.current;
             followRef.current = true;
+            anchorRef.current = null;
             setAway(false);
             clearUnread();
             if (list) pin(list);
@@ -768,7 +866,9 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
             className="agent-history-chat-older"
             disabled={olderLoading}
             onClick={() => {
+              const list = listRef.current;
               followRef.current = false;
+              if (list) anchorRef.current = rowInView(list, contentRef.current);
               onLoadOlder();
             }}
           >
@@ -777,7 +877,10 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
               : "Load earlier messages"}
           </button>
         ) : null}
-        {items.map((item) => [
+        {/* One flat keyed list: a nested array per item would key each row
+            by its position, and a window dropping its oldest entry would
+            remount every row after it (#1741). */}
+        {items.flatMap((item) => [
           ...placedBefore(item),
           // A marker such as a compaction reads as a divider, not a message.
           item.type === "message" && item.entry.notice ? (

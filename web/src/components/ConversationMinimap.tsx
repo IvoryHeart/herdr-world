@@ -72,6 +72,8 @@ function useVisibleRange(
   entriesKey: string,
 ) {
   const [range, setRange] = useState<VisibleRange | null>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const observedRef = useRef(new Set<Element>());
 
   useEffect(() => {
     const root = scrollerRef.current;
@@ -83,9 +85,7 @@ function useVisibleRange(
           ? current
           : next,
       );
-    let frame = 0;
     const measure = () => {
-      frame = 0;
       const rootRect = root.getBoundingClientRect();
       // A hidden conversation (e.g. the inspector showing another view) has
       // an empty rect; skip the scan so background scrolls stay O(1) here.
@@ -133,15 +133,25 @@ function useVisibleRange(
       }
       publish(start <= end ? { start, end } : null);
     };
-    const schedule = () => {
-      if (!frame) frame = window.requestAnimationFrame(measure);
-    };
     // Streaming text and expanded blocks resize entries without changing the
-    // fixed-height viewport, so watch the entries themselves too.
-    const observer = new window.ResizeObserver(schedule);
+    // fixed-height viewport, so watch the entries themselves too. The
+    // observer reports after layout, so it measures at once: a scroll
+    // handler or frame callback runs before layout and would force one
+    // after a new message (#1741).
+    const observer = new window.ResizeObserver(measure);
+    observerRef.current = observer;
+    // Observing the root anew reports it after the next layout.
+    const schedule = () => {
+      observer.unobserve(root);
+      observer.observe(root);
+    };
     observer.observe(root);
     if (items !== root) observer.observe(items);
-    for (const child of Array.from(items.children)) observer.observe(child);
+    const observed = observedRef.current;
+    for (const child of Array.from(items.children)) {
+      observer.observe(child);
+      observed.add(child);
+    }
     // Scroll events do not bubble; a capture listener on window also covers
     // an ancestor that ends up scrolling instead of the root.
     const onAncestorScroll = (event: Event) => {
@@ -158,15 +168,38 @@ function useVisibleRange(
       capture: true,
     });
     window.addEventListener("resize", schedule);
-    schedule();
     return () => {
       observer.disconnect();
+      observerRef.current = null;
+      observed.clear();
       root.removeEventListener("scroll", schedule);
       window.removeEventListener("scroll", onAncestorScroll, true);
       window.removeEventListener("resize", schedule);
-      window.cancelAnimationFrame(frame);
     };
-  }, [scrollerRef, itemsRef, entriesKey]);
+  }, [scrollerRef, itemsRef]);
+
+  // Entries came or went: watch the new ones and let go of the gone ones.
+  // Observing reports once after the next layout, which measures the new
+  // entries and sequences without reading geometry before that layout.
+  useLayoutEffect(() => {
+    const observer = observerRef.current;
+    const items = itemsRef.current;
+    if (!observer || !items) return;
+    const observed = observedRef.current;
+    const children = new Set(Array.from(items.children));
+    for (const child of observed)
+      if (!children.has(child)) {
+        observer.unobserve(child);
+        observed.delete(child);
+      }
+    for (const child of children)
+      if (!observed.has(child)) {
+        observer.observe(child);
+        observed.add(child);
+      }
+    observer.unobserve(items);
+    observer.observe(items);
+  }, [itemsRef, entriesKey]);
 
   return range;
 }
