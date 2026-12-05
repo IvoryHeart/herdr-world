@@ -1,3 +1,4 @@
+import { lazyWithReload } from "../lazyWithReload";
 import { worldAct } from "../../../shared/worldActions";
 import { useDrawReadiness } from "./useDrawReadiness";
 import { worldRuntimeStore } from "./runtimeStore";
@@ -23,7 +24,6 @@ import {
 } from "lucide-react";
 import {
   type CSSProperties,
-  lazy,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   Suspense,
@@ -304,7 +304,7 @@ export type StartOutcome = {
   terminal_id?: string;
 };
 /** World's shared New workspace dialog, loaded when first opened. */
-const CreateWorkspaceDialog = lazy(() =>
+const CreateWorkspaceDialog = lazyWithReload("world-create-workspace", () =>
   import("../components/CreateWorkspaceDialog").then((m) => ({
     default: m.CreateWorkspaceDialog,
   })),

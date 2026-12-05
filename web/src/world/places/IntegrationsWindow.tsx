@@ -1,7 +1,9 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyWithReload } from "../../lazyWithReload";
 import { PlaceWindow } from "../PlaceWindow";
 
-const IntegrationsPage = lazy(
+const IntegrationsPage = lazyWithReload(
+  "world-integrations",
   () => import("../../settings/pages/IntegrationsPage"),
 );
 
