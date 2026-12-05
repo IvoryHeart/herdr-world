@@ -41,6 +41,7 @@ import {
   worldPreviewAsks,
   worldPreviewNeedsYou,
   worldPreviewScreens,
+  worldPreviewCatalog,
 } from "./previewScene";
 import type { WorldAsk } from "../worldAsks";
 import type { WorldNeedsYou } from "../worldNeedsYou";
@@ -578,6 +579,10 @@ export class TownScaleRuntime {
             : null,
         };
       }
+      case "launcher.catalog":
+        // The preview's harnesses, for the University's colleges.
+        if (this.preview) return worldPreviewCatalog(this.now());
+        throw new Error(`The scale scene's synthetic hosts cannot ${method}.`);
       default:
         throw new Error(`The scale scene's synthetic hosts cannot ${method}.`);
     }

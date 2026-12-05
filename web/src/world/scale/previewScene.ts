@@ -436,6 +436,43 @@ function connection(
   };
 }
 
+/**
+ * The preview's launcher catalog (`launcher.catalog`), as the University's
+ * colleges read it: a floor per harness in each state the prototype shows,
+ * ready, logged out, not installed and not checked. Synthetic, read at
+ * `observedAt`.
+ */
+export function worldPreviewCatalog(observedAt: number) {
+  const row = (
+    kind: string,
+    installed: boolean | null,
+    loggedIn: boolean | null,
+  ) => ({
+    kind,
+    installed,
+    logged_in: loggedIn,
+    can_log_in: installed === true,
+    probe: {
+      source: "world-harness-probe" as const,
+      state: installed === null ? ("unknown" as const) : ("ok" as const),
+      reason:
+        installed === null ? ("probe-failed" as const) : ("complete" as const),
+      observed_at: observedAt,
+    },
+  });
+  return {
+    kinds: ["claude", "codex", "pi", "kimi", "grok"],
+    skills: ["review", "release-notes", "triage"],
+    readiness: [
+      row("claude", true, true),
+      row("codex", true, true),
+      row("pi", true, false),
+      row("kimi", false, null),
+      row("grok", null, null),
+    ],
+  };
+}
+
 /** The asking and blocked desks, with where each one's agent sits. */
 function waiting() {
   return HOSTS.filter((host) => !host.stale).flatMap((host) =>

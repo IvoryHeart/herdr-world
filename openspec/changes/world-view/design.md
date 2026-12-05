@@ -539,6 +539,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   prototype's open Town hall. The center ring stays at the steps, since it
   holds the actions Town's centre offers (D7); with no Town master held the
   chat waits and the ring's Town master offers Choose one.
+- **As built (port, colleges in the preview).** The preview scene's hosts
+  answer the launcher catalog with five synthetic harnesses, one in each
+  state the prototype's colleges show (ready, logged out, not installed,
+  not checked), so the University's second level has a floor per harness.
+  The Bus depot still shows beside it, where World's town stands it.
 - **As built (port, Warehouse floor).** A desktop's loading floor shows
   four repositories' storeys a page (was two), so every pull request's
   crate stands in its lane, as the prototype's one floor does; the crates

@@ -1,9 +1,14 @@
 import { expect, test } from "bun:test";
 import { workspaceColorKey } from "../../../../shared/terminalColor";
 import { parseBinState } from "../bin/binStore";
+import { parseLauncherCatalog } from "../agentProfiles";
 import { readPublishedHosts } from "../spatial/publishedHosts";
 import type { WorldAsk } from "../worldAsks";
-import { syntheticScene, townScaleSceneRequested } from "./scaleScene";
+import {
+  syntheticScene,
+  townScaleConnections,
+  townScaleSceneRequested,
+} from "./scaleScene";
 import { SCENE_READ_ONLY, TownScaleRuntime } from "./sceneRuntime";
 import {
   worldPreviewColours,
@@ -258,4 +263,25 @@ test("a scene refuses every write to World's Board document in the page", async 
     });
     expect(result).toEqual({ conflict: SCENE_READ_ONLY });
   }
+});
+
+test("the preview's hosts answer the launcher catalog with a harness in every college state; the scale scene's refuse", async () => {
+  const runtime = new TownScaleRuntime(() => 7_000, 1, "world-preview");
+  const catalog = parseLauncherCatalog(
+    await runtime.client("scene-studio")!.call("launcher.catalog", {}),
+  );
+  expect(
+    catalog.readiness.map((row) => [row.kind, row.installed, row.logged_in]),
+  ).toEqual([
+    ["claude", true, true],
+    ["codex", true, true],
+    ["pi", true, false],
+    ["kimi", false, null],
+    ["grok", null, null],
+  ]);
+  const scale = new TownScaleRuntime(() => 7_000);
+  const [id] = townScaleConnections(7_000).map((one) => one.connectionId);
+  await expect(
+    scale.client(id!)!.call("launcher.catalog", {}),
+  ).rejects.toThrow();
 });
