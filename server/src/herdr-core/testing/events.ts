@@ -16,13 +16,19 @@ export function until(
     let turn: ReturnType<typeof setImmediate> | undefined;
     let reading = false,
       dirty = false,
+      // Set when the predicate may no longer be read: on success, on error or
+      // when the deadline fires, before any failure message is collected.
       finished = false;
-    const finish = (error?: unknown) => {
-      if (finished) return;
+    const stop = () => {
+      if (finished) return false;
       finished = true;
       clearTimeout(deadline);
       clearImmediate(turn);
       changes.removeEventListener("change", read);
+      return true;
+    };
+    const finish = (error?: unknown) => {
+      if (!stop()) return;
       if (error) reject(error);
       else resolve();
     };
@@ -48,13 +54,16 @@ export function until(
       }
     };
     const deadline = setTimeout(() => {
-      if (!what) return finish(new Error("condition not reached"));
+      // Latch the timeout first: a predicate read still in flight, or one a
+      // change would start while the diagnostic runs, can no longer pass.
+      if (!stop()) return;
+      if (!what) return reject(new Error("condition not reached"));
       void Promise.resolve()
         .then(() => (typeof what === "function" ? what() : what))
         .then(
-          (text) => finish(new Error(`condition not reached: ${text}`)),
+          (text) => reject(new Error(`condition not reached: ${text}`)),
           (error) =>
-            finish(new Error(`condition not reached (${String(error)})`)),
+            reject(new Error(`condition not reached (${String(error)})`)),
         );
     }, ms);
     changes.addEventListener("change", read);
