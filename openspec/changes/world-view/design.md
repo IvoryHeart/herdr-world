@@ -529,6 +529,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   and frames each level where its `viewFor` does. A Library requested
   from another view still opens Town's, until that request reaches the
   World view.
+- **As built (port, the Observatory).** The Observatory opens in place as
+  the prototype's dome and sky chart instead of switching to Town's. Its
+  gauges are the shared model's (the dome gauges move from Town's inside
+  model to `places/observatory/model.ts`), at most three on the wall, read
+  ones first; its agents are those World publishes at work on each
+  harness. The sky chart shows one star per run of the week's read. The
+  prototype's regrouping by agent, project and room and its runs-at-once
+  skyline are not built yet; its Table card lists the heaviest runs. The
+  chart stands in front of the tower's dome, where the prototype hides the
+  tower instead.
 - **As built (port commit 4: night and phone).** Streets take the
   prototype's pale cobble, so they read light by day and under the night's
   lamps; a phone's overview looks down at the prototype's 1.08 rad. The

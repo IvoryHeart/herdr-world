@@ -325,3 +325,172 @@
   font: inherit;
   font-weight: 600;
 }
+
+/* The Observatory (islesObservatory.tsx): gauge plates and dials, the
+   budget tags in front, names under the agents, the sky chart's words. */
+.isles-in-place-label:is(
+  [data-look="obs-plate"],
+  [data-look="obs-dial"],
+  [data-look="obs-agent"],
+  [data-look="obs-sky"]
+) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  font:
+    600 10px / 1.1 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-in-place-label[data-look="obs-plate"] > span {
+  padding: 1px 8px;
+  color: #3a2610;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: linear-gradient(#f3d488, #c8963c);
+  border: 1px solid #7a5418;
+  border-radius: 2px;
+}
+
+.isles-in-place-label[data-look="obs-dial"] > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #f5ecd6;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px #000;
+}
+
+.isles-in-place-label[data-look="obs-dial"] b {
+  font-size: 15px;
+}
+
+.isles-in-place-label[data-look="obs-dial"] small {
+  font-size: 9px;
+  opacity: 0.85;
+}
+
+.isles-in-place-label[data-look="obs-agent"] > span {
+  padding: 1px 6px;
+  color: #3a2618;
+  background: #fffaf0;
+  border: 1.5px solid var(--c, #888);
+  border-radius: 4px;
+  font-size: 9.5px;
+}
+
+.isles-in-place-label[data-look="obs-sky"] > span {
+  padding: 1px 6px;
+  color: #c8d4ff;
+  background: rgb(10 16 44 / 0.85);
+  border-radius: 4px;
+  font-size: 9.5px;
+}
+
+.isles-obs-tag {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 9px;
+  overflow: hidden;
+  color: #3a2618;
+  text-align: left;
+  background: #fffaf0;
+  border: 1.5px solid var(--c, #888);
+  border-radius: 5px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9px / 1.25 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-obs-tag[data-covered] {
+  border-style: dashed;
+}
+
+.isles-obs-tag b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+}
+
+.isles-obs-tag b i {
+  width: 8px;
+  height: 8px;
+  background: var(--c, #888);
+  border-radius: 50%;
+}
+
+.isles-obs-tag b em {
+  margin-left: auto;
+  color: #6b5a48;
+  font-style: normal;
+  font-weight: 500;
+  font-size: 9.5px;
+}
+
+.isles-obs-tag small,
+.isles-obs-bar small {
+  color: #6b5a48;
+}
+
+:is(.isles-obs-tag, .isles-obs-bar) small[data-tone="bad"] {
+  color: #b8551a;
+  font-weight: 700;
+}
+
+:is(.isles-obs-tag, .isles-obs-bar) small[data-tone="good"] {
+  color: #2f7d5b;
+  font-weight: 700;
+}
+
+.isles-obs-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.isles-obs-bar b {
+  display: flex;
+  justify-content: space-between;
+}
+
+.isles-obs-track {
+  position: relative;
+  height: 9px;
+  background: rgb(0 0 0 / 0.12);
+  border-radius: 6px;
+}
+
+.isles-obs-track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 6px;
+}
+
+.isles-obs-track span {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  background: #fff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+
+.isles-library-card h5 {
+  margin: 4px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}

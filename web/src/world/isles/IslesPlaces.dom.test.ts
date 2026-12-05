@@ -176,6 +176,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     hosts: [],
     leaves: [],
     nodeById: new Map(),
+    coverage: { atWork: {} },
   } as unknown as WorldObject;
 
   // The Library: one synthetic host, two agents reading one shelf.
@@ -525,6 +526,33 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     // World reads no mail or chat: those windows say so, never a count.
     expect(label("window:mail")).toContain("not connected");
     expect(view.controls().some((id) => id.startsWith("letter:"))).toBe(false);
+    await view.step("World");
+    expect(view.place()).toBeNull();
+    await view.unmount();
+  });
+
+  test("the Observatory opens in place at its dome and raises its sky chart", async () => {
+    const view = await mount();
+    let opened = false;
+    await act(async () => {
+      opened = view.places().open("observatory");
+    });
+    await settle();
+    expect(opened).toBe(true);
+    expect(view.place()).toBe("observatory");
+    expect(view.path()).toEqual(["World", "Observatory", "The dome"]);
+    expect(view.stage.asked).toContain("draw observatory");
+    onStage(view);
+    await view.press(view.control("sky"));
+    expect(view.level()).toBe("2");
+    expect(view.path()).toEqual([
+      "World",
+      "Observatory",
+      "The dome",
+      "The sky chart",
+    ]);
+    await view.press(view.control("runs"));
+    expect(view.card()).not.toBeNull();
     await view.step("World");
     expect(view.place()).toBeNull();
     await view.unmount();

@@ -2,7 +2,15 @@ import {
   harnessColour,
   harnessName,
 } from "../../../../../shared/harnessLabels";
-import type { WorldUsageAnalytics } from "../../../../../shared/usageAnalytics";
+import type {
+  UsagePace,
+  WorldUsageAnalytics,
+} from "../../../../../shared/usageAnalytics";
+import {
+  usageEvenPercent,
+  usagePaceAt,
+} from "../../../../../shared/usageDerived";
+import { usageReader } from "../../../../../shared/usageHarnesses";
 import type { UsageReadState } from "../../usage/usageStore";
 import {
   townFuelGauges,
@@ -40,7 +48,7 @@ export type TownObservatoryCell =
   | { kind: "reached"; label: string; resetsAt: number | null }
   | { kind: "none"; label: string };
 
-export type TownObservatoryDial = {
+type TownObservatoryDial = {
   harness: string;
   name: string;
   /** Its one colour (shared/harnessLabels.ts): the at-work badge's. */
@@ -133,6 +141,7 @@ export function townObservatory(
   return townObservatoryFrom(state.data, published, now);
 }
 
+/** @internal A ready read's sign, for tests; views read `townObservatory`. */
 export function townObservatoryFrom(
   data: WorldUsageAnalytics,
   published: ReadonlyMap<string, number>,
@@ -246,4 +255,112 @@ export function townObservatorySpoken(observatory: TownObservatory) {
         .join(", ")}${old}`;
     })
     .join("; ");
+}
+
+/** Below this share left a ring turns red, as on the sign (townLimits.ts). */
+const LOW_LEFT = 15;
+
+/** One ring of a gauge: the 5-hour window inside, the week outside. */
+export type TownDomeRing = {
+  label: "5 h" | "week";
+  cell: TownObservatoryCell;
+  /** Its pace as it stands now; null without a reading. */
+  pace: UsagePace | null;
+  /** Where even use would be now, 0–100; null when unknown. */
+  even: number | null;
+  /** How the ring is coloured. */
+  tone: "normal" | "early" | "low" | "reached" | "none";
+};
+
+export type TownDomeGauge = {
+  harness: string;
+  name: string;
+  /** No reading of either window: a covered gauge. */
+  covered: boolean;
+  /** Why a covered gauge has no reading, in words. */
+  why: string | null;
+  /** The service says its login must sign in again (`needs_sign_in`). */
+  signIn: boolean;
+  /** Its reading is out of date: dimmed, pace unknown. */
+  stale: boolean;
+  rings: [TownDomeRing, TownDomeRing];
+  atWork: number;
+  /** Every host's paces of this harness, for its budget card. */
+  hosts: UsagePace[];
+};
+
+/** Why a covered gauge has no reading. */
+function townDomeCoveredWhy(harness: string, note: string | null) {
+  if (note) return note;
+  return usageReader(harness).limits
+    ? "No reading seen on this host yet."
+    : `World has no limits reader for ${harnessName(harness)}.`;
+}
+
+function townDomeRing(
+  label: "5 h" | "week",
+  cell: TownObservatoryCell,
+  dial: TownObservatoryDial,
+  paces: readonly UsagePace[],
+  now: number,
+): TownDomeRing {
+  const minutes = label === "5 h" ? 300 : 10080;
+  // The pace of the very reading the cell shows: the same host connection,
+  // generation, observation and window, never another host's.
+  const reading = dial.reading;
+  const raw =
+    reading && cell.kind !== "none"
+      ? (paces.find(
+          (p) =>
+            p.connection_id === reading.connectionId &&
+            p.connection_generation === reading.generation &&
+            p.observed_at === reading.observedAt &&
+            (cell.kind === "reached"
+              ? p.used_percent === null &&
+                (p.window_minutes === minutes || p.window_minutes === null)
+              : p.used_percent !== null && p.window_minutes === minutes),
+        ) ?? null)
+      : null;
+  const pace = raw ? usagePaceAt(raw, now) : null;
+  const even =
+    pace && !dial.stale && pace.verdict !== "unknown"
+      ? usageEvenPercent(minutes, pace.resets_at, now)
+      : null;
+  let tone: TownDomeRing["tone"] = "normal";
+  if (cell.kind === "none") tone = "none";
+  else if (cell.kind === "reached") tone = "reached";
+  else if (100 - cell.used < LOW_LEFT) tone = "low";
+  else if (pace?.verdict === "early") tone = "early";
+  return { label, cell, pace, even, tone };
+}
+
+/**
+ * Each harness's limit readings, with agents at work or a reading: the
+ * Observatory's gauges (Town's limit boards, the World view's dome).
+ */
+export function townDomeGauges(
+  data: WorldUsageAnalytics,
+  working: ReadonlyMap<string, number>,
+  now: number,
+): TownDomeGauge[] {
+  const observatory = townObservatoryFrom(data, working, now);
+  if (observatory.status !== "ready") return [];
+  return observatory.dials.map((dial: TownObservatoryDial) => {
+    const hosts = data.paces.filter((p) => p.harness === dial.harness);
+    const covered = dial.cells.every((c) => c.kind === "none");
+    return {
+      harness: dial.harness,
+      name: dial.name,
+      covered,
+      why: covered ? townDomeCoveredWhy(dial.harness, dial.note) : null,
+      signIn: dial.signIn,
+      stale: dial.stale,
+      rings: [
+        townDomeRing("5 h", dial.cells[0]!, dial, hosts, now),
+        townDomeRing("week", dial.cells[1]!, dial, hosts, now),
+      ],
+      atWork: dial.atWork,
+      hosts,
+    };
+  });
 }

@@ -16,7 +16,17 @@ import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import { useAnswerDeliveryCounts } from "../worldAnswerDeliveries";
 import { sharedAsksStore, useWorldAsks } from "../worldAsks";
 import type { WorldObject } from "../worldObject";
+import {
+  townDomeGauges,
+  townObservatoryAtWork,
+} from "../places/observatory/model";
+import { useUsageAnalytics } from "../usage/usageStore";
 import { islesCivicSpot } from "./islesGeometry";
+import {
+  type IslesObservatoryAgent,
+  type IslesObservatoryFacts,
+  islesObservatoryPlace,
+} from "./islesObservatory";
 import {
   type IslesPostFacts,
   type IslesPostLetter,
@@ -185,6 +195,90 @@ export function useIslesPost(
         ? islesPostPlace(facts, spot.at, spot.building, spot.dz, phone, (key) =>
             openNeedsYou(key, { window: true }),
           )
+        : null,
+    [spot, facts, phone],
+  );
+  useIslesPlace(controller, place);
+  return place !== null;
+}
+
+/**
+ * The Observatory opened in place: the week's usage read Town's
+ * Observatory reads (usage/usageStore.ts, by run over 7 days), its gauges
+ * from the shared model (places/observatory/model.ts `townDomeGauges`) over
+ * World's published count at work, and the agents World publishes at work
+ * on each harness, in their published looks.
+ */
+export function useIslesObservatory(
+  controller: IslesInPlaceController,
+  layout: ArchipelagoLayout,
+  world: WorldObject,
+  phone: boolean,
+  now: number,
+) {
+  const shown = useShown(controller, "observatory");
+  const state = useUsageAnalytics("run", "7d", shown);
+  const looks = usePublishedLooks();
+  const spot = useMemo(() => islesCivicSpot(layout, "observatory"), [layout]);
+  const published = world.coverage.atWork;
+  const facts = useMemo((): IslesObservatoryFacts => {
+    const atWork = townObservatoryAtWork(published);
+    const agents = new Map<string, IslesObservatoryAgent[]>();
+    for (const leaf of world.leaves) {
+      const harness = leaf.pane.agent;
+      if (leaf.status !== "working" || !harness) continue;
+      agents.set(harness, [
+        ...(agents.get(harness) ?? []),
+        {
+          id: leaf.id,
+          name: leaf.name,
+          look: townTerminalLook(
+            looks,
+            leaf.connectionId,
+            leaf.terminalId,
+            leaf.id,
+          ),
+        },
+      ]);
+    }
+    if (state.status !== "ready")
+      return {
+        status: state.status === "failed" ? "failed" : "loading",
+        gauges: [],
+        agents,
+        runs: [],
+        window: null,
+        tokens: null,
+        now,
+      };
+    const { data } = state;
+    return {
+      status: "ready",
+      gauges: townDomeGauges(data, atWork, now),
+      agents,
+      runs: data.rows.flatMap((row) =>
+        row.run && row.run.counted_in === null
+          ? [
+              {
+                key: row.key,
+                harness: row.run.harness,
+                role: row.run.role,
+                at: row.run.first_at,
+                tokens: row.total_tokens.value,
+                live: row.run.live,
+              },
+            ]
+          : [],
+      ),
+      window: { from: data.window.from, until: data.window.until },
+      tokens: data.runs?.total_tokens.value ?? null,
+      now,
+    };
+  }, [state, published, world.leaves, looks, now]);
+  const place = useMemo(
+    () =>
+      spot
+        ? islesObservatoryPlace(facts, spot.at, spot.building, spot.dz, phone)
         : null,
     [spot, facts, phone],
   );

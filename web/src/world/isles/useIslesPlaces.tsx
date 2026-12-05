@@ -13,7 +13,6 @@ import { useShipyard } from "../shipyard/shipyardStore";
 import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import { IN_PLACE_PHONE } from "../spatial/InPlaceChrome";
-import { requestTownPlace } from "../spatial/placeRequest";
 import type { WorldObject } from "../worldObject";
 import {
   ISLES_APARTMENTS_WIDE,
@@ -21,7 +20,11 @@ import {
   islesApartmentsPlace,
 } from "./islesApartments";
 import { civicBuilding, islesCivicSpot } from "./islesGeometry";
-import { useIslesLibrary, useIslesPost } from "./useIslesCivic";
+import {
+  useIslesLibrary,
+  useIslesObservatory,
+  useIslesPost,
+} from "./useIslesCivic";
 import type { IslesHarbour } from "./islesHarbour";
 import { ISLES_SHIPYARD_HOLD, islesShipyardPlace } from "./islesShipyard";
 import { islesWarehouseFit, islesWarehousePlace } from "./islesWarehouse";
@@ -177,6 +180,13 @@ export function useIslesPlaces(
   useIslesApartments(controller, layout, world, phone);
   const library = useIslesLibrary(controller, layout, phone);
   const post = useIslesPost(controller, layout, world, phone, now);
+  const observatory = useIslesObservatory(
+    controller,
+    layout,
+    world,
+    phone,
+    now,
+  );
   const warehouse = useIslesWarehouse(controller, layout, delivery, phone, now);
   const opener = useRef<(plot: string) => boolean>(() => false);
   const harbour = useIslesShipyard(
@@ -204,15 +214,14 @@ export function useIslesPlaces(
         case "post-office":
           return post && controller.enter("post-office", { from: "building" });
         case "observatory":
-          // Town's observatory opens in place there until it is adopted here
-          // (#1591): World shows Town and Town opens it.
-          requestTownPlace("observatory", { from: "view" });
-          return true;
+          return (
+            observatory && controller.enter("observatory", { from: "building" })
+          );
         default:
           return false;
       }
     },
-    [controller, warehouse, harbour, library, post],
+    [controller, warehouse, harbour, library, post, observatory],
   );
   opener.current = open;
   /** Whether pressing `plot` opens something now (the center's Buildings). */
