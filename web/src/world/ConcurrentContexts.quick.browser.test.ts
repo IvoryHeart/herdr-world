@@ -73,11 +73,16 @@ test.skipIf(!chrome).each([1440, 390])(
       }[];
     }>();
     const pageRequested = Promise.withResolvers<void>();
+    // The page's last requests, for a page that never reports (#1750).
+    const steps: string[] = [];
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
       async fetch(request) {
-        const path = new URL(request.url).pathname;
+        const url = new URL(request.url);
+        const path = url.pathname;
+        if (!assets.has(path) && steps.push(path + url.search) > 12)
+          steps.shift();
         if (path === "/") pageRequested.resolve();
         if (path === "/dense-snapshot" && server.upgrade(request)) return;
         if (path === "/input-ready") {
@@ -252,7 +257,9 @@ test.skipIf(!chrome).each([1440, 390])(
         }),
         "Concurrent context browser acceptance",
         45_000,
-      );
+      ).catch((error: Error) => {
+        throw new Error(`${error.message}; last requests: ${steps.join(" ")}`);
+      });
       const refreshSent = sentInputs.filter(
         (input) => input.phase === "refresh",
       );
