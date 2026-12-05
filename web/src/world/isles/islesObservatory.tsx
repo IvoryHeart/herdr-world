@@ -224,7 +224,8 @@ function gauge(k: IslesKit, g: TownDomeGauge, x: number) {
 
 /** The hall: plank floor, a starry wall over wainscot, stone sides, the tower. */
 function hall(k: IslesKit, facts: IslesObservatoryFacts) {
-  k.box(9.2, 0.04, 4.3, lit("#c9a77a"), 0, FL + 0.02, 0.25);
+  // The prototype's plank floor.
+  k.planks(9.2, 4.3, 0, FL + 0.04, 0.25, undefined, ["#c9a77a", "#b8966a"]);
   const wallH = CEIL - 1.05;
   k.box(9.2, wallH, 0.1, lit("#18245a"), 0, FL + 0.9 + wallH / 2 - 0.05, -1.95);
   // Stars on the wall.

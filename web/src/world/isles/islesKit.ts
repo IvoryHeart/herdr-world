@@ -96,6 +96,67 @@ export class IslesKit {
     return this.mesh(new BoxGeometry(w, h, d), paint, x, y, z, parent);
   }
 
+  /**
+   * A plank floor (the prototype's plank texture, as geometry): boards
+   * running along x in two tones over a dark gap, its top at `y`.
+   */
+  planks(
+    w: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    parent?: Object3D,
+    tones: readonly [string, string] = ["#c08f5c", "#b07f4e"],
+  ) {
+    const n = Math.max(1, Math.round(d / 0.34));
+    const board = d / n;
+    this.box(w, 0.02, d, lit("#5a3d26"), x, y - 0.02, z, parent);
+    for (let i = 0; i < n; i++)
+      this.box(
+        w,
+        0.02,
+        board - 0.018,
+        lit(tones[i % 2]!),
+        x,
+        y - 0.01,
+        z - d / 2 + board * (i + 0.5),
+        parent,
+      );
+  }
+
+  /**
+   * Brick courses on a wall's face (the prototype's brick texture, as
+   * geometry): mortar lines across `w` every course and staggered joints,
+   * on the face at `z` looking toward +z.
+   */
+  courses(
+    w: number,
+    h: number,
+    x: number,
+    y0: number,
+    z: number,
+    parent?: Object3D,
+    mortar = "#d9c3a5",
+  ) {
+    const course = 0.17;
+    const rows = Math.floor(h / course);
+    for (let r = 1; r < rows; r++)
+      this.box(w, 0.018, 0.012, lit(mortar), x, y0 + r * course, z, parent);
+    for (let r = 0; r < rows; r++)
+      for (let jx = -w / 2 + (r % 2 ? 0.2 : 0.4); jx < w / 2 - 0.05; jx += 0.4)
+        this.box(
+          0.018,
+          course - 0.018,
+          0.012,
+          lit(mortar),
+          x + jx,
+          y0 + (r + 0.5) * course,
+          z,
+          parent,
+        );
+  }
+
   cyl(
     rt: number,
     rb: number,

@@ -357,10 +357,13 @@ function postOffice(k: IslesKit, part: IslesCivicPart) {
   k.box(8.2, WH - 0.1, 3.9, lit("#b5583f"), 0, (WH + 0.3) / 2, BZ + 1.95);
   for (const x of [-4.1, 4.1])
     k.box(0.3, WH + 0.1, 4.1, lit("#9a3f2e"), x, (WH + 0.4) / 2, BZ + 1.95);
+  // The front's brick courses, under its windows, door and sign.
+  k.courses(8.2, WH - 0.1, 0, 0.3, FZ + 0.004);
   k.box(8.6, 0.3, 4.3, cream, 0, WH + 0.25, BZ + 1.95);
   k.mesh(gableGeo(8.6, 4.4, 1.6), lit("#4d5a6e"), 0, WH + 0.38, BZ + 1.95);
-  k.box(7.6, 0.42, 0.1, lit("#f4efe6"), 0, WH - 0.15, FZ + 0.02);
-  letters(k, "POST OFFICE", 0.065, 0, WH - 0.15, FZ + 0.08, lit("#1f3d8a"));
+  // The prototype's green sign band, lettered in cream.
+  k.box(8.0, 0.5, 0.1, lit("#2f6b45"), 0, WH - 0.15, FZ + 0.02);
+  letters(k, "POST OFFICE", 0.065, 0, WH - 0.15, FZ + 0.08, lit("#f3ead6"));
   k.box(1.2, 2.0, 0.1, lit("#2f6b45"), 0, FL + 1.0, FZ + 0.01);
   for (const x of [-2.75, 2.75]) {
     k.box(1.6, 1.6, 0.08, WIN, x, 1.75, FZ + 0.01);

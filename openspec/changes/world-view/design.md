@@ -529,6 +529,13 @@ The *Places that open in place* rules apply, drawn in 3D:
   and frames each level where its `viewFor` does. A Library requested
   from another view still opens Town's, until that request reaches the
   World view.
+- **As built (port, materials).** The prototype's textures are drawn as
+  geometry, as the kit has no textures: plank floors in the Library, the
+  Observatory and the Post office (its picture shows planks, though the
+  review asked for tiles), brick courses on the Post office's front and
+  counter walls, and its green POST OFFICE band in cream letters. Inside an
+  open place, lamps and the kept building's windows glow at night as the
+  island's windows do.
 - **As built (port, the phone).** A phone's tools sit in one bar along
   the bottom of the view rather than a rail down its right side, as the
   prototype keeps them; the start frames most of the archipelago's width,

@@ -202,15 +202,23 @@ function trolley(k: IslesKit, x: number, z: number, ry: number) {
 
 /** The counter's room, from the plot's centre on the ground. */
 function counter(k: IslesKit, facts: IslesPostFacts) {
-  k.box(7.9, 0.04, FZ - BZ, lit("#9a6a44"), 0, FL + 0.01, (FZ + BZ) / 2);
+  // The prototype's plank floor.
+  k.planks(7.9, FZ - BZ, 0, FL + 0.03, (FZ + BZ) / 2, undefined, [
+    "#b07a4e",
+    "#9e6a40",
+  ]);
   for (const x of [-4.1, 4.1]) {
     k.box(0.3, WH, FZ - BZ + 0.1, brick, x, WH / 2 + 0.1, (FZ + BZ) / 2);
+    // Brick courses on the wall's inner face.
+    const face = k.grp(x - Math.sign(x) * 0.152, 0, (FZ + BZ) / 2);
+    face.rotation.y = ((Math.sign(x) * Math.PI) / 2) * -1;
+    k.courses(FZ - BZ, WH - FL, 0, FL, 0, face);
     k.box(0.42, 0.2, FZ - BZ + 0.3, cream, x, WH + 0.15, (FZ + BZ) / 2);
   }
   // The back wall: green-painted, its sign, three windows.
   k.box(7.9, WH - FL, 0.12, lit("#2a5a42"), 0, (WH + FL) / 2, BZ);
-  k.box(7.9, 0.38, 0.1, lit("#f4efe6"), 0, WH - 0.24, BZ + 0.12);
-  letters(k, "POST OFFICE", 0.06, 0, WH - 0.24, BZ + 0.18, lit("#1f3d8a"));
+  k.box(7.9, 0.38, 0.1, lit("#1f4a33"), 0, WH - 0.24, BZ + 0.12);
+  letters(k, "POST OFFICE", 0.06, 0, WH - 0.24, BZ + 0.18, lit("#f3ead6"));
   k.box(7.9, 0.14, 0.08, greenF, 0, WH - 0.5, BZ + 0.14);
   // The slate roof behind, with the envelope clock.
   k.mesh(gableGeo(8.6, 1.8, 1.3), lit("#5c6470"), 0, WH + 0.15, BZ - 0.8);

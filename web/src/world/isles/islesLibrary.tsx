@@ -21,6 +21,7 @@ import {
 import { islesFigure } from "./islesFigure";
 import {
   gableGeo,
+  glass,
   type IslesKit,
   type IslesPaint,
   islesPrototypeFrame,
@@ -110,7 +111,6 @@ const M = {
   green: lit("#2f6b45"),
   cork: lit("#b98a58"),
   paper: lit("#f7f2e6"),
-  lamp: lit("#f6e7b0"),
   win: lit("#8fa9b8"),
 };
 
@@ -297,7 +297,9 @@ function room(k: IslesKit) {
     k.box(0.3, 3.6, 4.8, M.stone, s * 4.55, FL + 1.8, -0.5);
     k.box(0.4, 0.2, 5.0, M.trim, s * 4.55, WALL + 0.1, -0.5);
   }
-  k.box(9.4, 0.02, 0.5, M.band, 0, FL + 0.02, 1.45);
+  // The prototype's plank floor, wall to wall, under the band.
+  k.planks(8.8, 1.9 - BACK, 0, FL + 0.015, (1.9 + BACK) / 2);
+  k.box(9.4, 0.02, 0.5, M.band, 0, FL + 0.03, 1.45);
   for (const z of [-1.6, 0.2])
     k.box(9.0, 0.16, 0.14, M.dark, 0, WALL - 0.15, z);
   // No roof: the tower of shelves grows where it stood.
@@ -367,7 +369,15 @@ function lamp(k: IslesKit, x: number, parent: Object3D) {
     -0.08,
     parent,
   ).rotation.x = -0.35;
-  k.mesh(new SphereGeometry(0.035, 8, 6), M.lamp, x, FL + 0.8, -0.06, parent);
+  // Its bulb glows at night, as the prototype's lamps light the room.
+  k.mesh(
+    new SphereGeometry(0.035, 8, 6),
+    glass("#f6e7b0"),
+    x,
+    FL + 0.8,
+    -0.06,
+    parent,
+  );
 }
 
 /** The reading room's furniture and readers for `facts`. */

@@ -18,6 +18,7 @@ import {
   Group,
   type Material,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PointLight,
 } from "three";
@@ -150,6 +151,12 @@ export class IslesInPlaceMeshes {
   private readonly front: Mesh;
   private readonly inside: Mesh;
   private readonly upper: Mesh;
+  /**
+   * The inside's lamps and the kept building's windows (the art's glow
+   * parts): glass by day, glowing at night, as the island's windows do.
+   */
+  private readonly glow: Mesh;
+  private readonly glowMaterial = new MeshBasicMaterial({ vertexColors: true });
   private readonly frontMaterial = new MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -177,11 +184,19 @@ export class IslesInPlaceMeshes {
     this.front = mesh("isles-in-place-front", this.frontMaterial);
     this.inside = mesh("isles-in-place-inside", material);
     this.upper = mesh("isles-in-place-upper", material);
+    this.glow = mesh("isles-in-place-glow", this.glowMaterial);
     this.shell.receiveShadow = this.inside.receiveShadow = true;
     // The light stays in the scene, dark while closed: a light that came
     // and went would change every lit shader's light count, compiling them
     // all again the first time a place opened.
-    this.group.add(this.shell, this.front, this.inside, this.upper, this.light);
+    this.group.add(
+      this.shell,
+      this.front,
+      this.inside,
+      this.upper,
+      this.glow,
+      this.light,
+    );
   }
 
   /** The open place's drawing, or null. */
@@ -212,7 +227,13 @@ export class IslesInPlaceMeshes {
       : "";
     if (key === this.built) return;
     this.built = key;
-    for (const mesh of [this.shell, this.front, this.inside, this.upper]) {
+    for (const mesh of [
+      this.shell,
+      this.front,
+      this.inside,
+      this.upper,
+      this.glow,
+    ]) {
       mesh.geometry.dispose();
       mesh.geometry = new BoxGeometry(0, 0, 0);
       mesh.visible = false;
@@ -236,12 +257,20 @@ export class IslesInPlaceMeshes {
       y: ISLES_GROUND - at.y,
       z: drawing.civic ? -civicBuilding(drawing.key).dz : 0,
     };
-    const kitArt = (draw: ((kit: IslesKit) => void) | undefined, y: number) => {
+    // The inside's and the kept building's glow parts, drawn apart.
+    const glows: BufferGeometry[] = [];
+    const kitArt = (
+      draw: ((kit: IslesKit) => void) | undefined,
+      y: number,
+      glowing = false,
+    ) => {
       if (!draw) return [];
       const kit = new IslesKit();
       draw(kit);
       const out = kit.bake({ lit: [], glow: [] }, { ...origin, y });
-      return [...out.lit, ...out.glow];
+      if (!glowing) return [...out.lit, ...out.glow];
+      glows.push(...out.glow);
+      return out.lit;
     };
     if (drawing.civic) {
       // The building as the island draws it, centred on its plot.
@@ -251,7 +280,12 @@ export class IslesInPlaceMeshes {
           { lit: [], glow: [] },
           { harnesses: this.harnesses, parts: [part], origin },
         );
-        // No glow material here: glass reads as glass, lit from inside.
+        // The kept building's windows glow at night; the fading shell's
+        // glass reads as glass.
+        if (part === "base") {
+          glows.push(...out.glow);
+          return out.lit;
+        }
         for (const pane of out.glow) recolour(pane, GLASS);
         return [...out.lit, ...out.glow];
       };
@@ -285,9 +319,13 @@ export class IslesInPlaceMeshes {
         this.front,
       );
     geometry(
-      [...drawing.inside.map(piece), ...kitArt(drawing.art?.inside, origin.y)],
+      [
+        ...drawing.inside.map(piece),
+        ...kitArt(drawing.art?.inside, origin.y, true),
+      ],
       this.inside,
     );
+    geometry(glows, this.glow);
     if (drawing.rise > 0) {
       geometry(
         [
@@ -326,13 +364,26 @@ export class IslesInPlaceMeshes {
     this.frontMaterial.opacity = 1 - open;
     this.front.visible = drawing !== null && !drawing.bare && open < 0.99;
     this.upper.visible = shown && drawing.rise > 0 && rise > 0;
+    // Shown with the inside; dimmed to glass by day, full at night.
+    this.glow.visible =
+      shown &&
+      !(drawing.bare && rise > 0.5) &&
+      (this.glow.geometry.getAttribute("position")?.count ?? 0) > 0;
+    this.glowMaterial.color.setScalar(0.55 + 0.45 * night);
     this.upper.scale.y = Math.max(0.001, rise);
     this.light.intensity = shown ? open * (1.2 + 2.4 * night) : 0;
   }
 
   dispose() {
-    for (const mesh of [this.shell, this.front, this.inside, this.upper])
+    for (const mesh of [
+      this.shell,
+      this.front,
+      this.inside,
+      this.upper,
+      this.glow,
+    ])
       mesh.geometry.dispose();
     this.frontMaterial.dispose();
+    this.glowMaterial.dispose();
   }
 }
