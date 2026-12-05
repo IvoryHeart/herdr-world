@@ -7,19 +7,23 @@ Views SHALL read Apartments counts only from `world.snapshot` and SHALL ask
 from an offset, residents by ID, which of some terminals are listed, or the
 away agents' residents (the newest per away agent World can resume) from
 an offset. A page SHALL hold at most 200 residents and 256 KiB of resident
-JSON, newest first, with the total and the number matching. A floors,
-directory or day query SHALL carry at most 256 KiB of residents across its
-floors and day list, while its counts still count every resident; away
-agents' residents SHALL come only as their own pages. **Resume agents**
-SHALL read the first away page while World publishes away agents, and the
-remaining away pages one at a time when pressed, so it still resumes every
-away agent. No view SHALL read every resident.
+JSON, newest first, with the total and the number matching. No view SHALL
+read every resident.
 
 #### Scenario: Thousands of residents
 
 - **WHEN** a Town tab opens with 5,500 residents listed
 - **THEN** it reads the counts from `world.snapshot` and no Apartments reply
   holds more than one page
+
+### Requirement: Bounded floors and away agents
+
+A floors, directory or day query SHALL carry at most 256 KiB of residents
+across its floors and day list, while its counts still count every
+resident. Away agents' residents SHALL come only as their own pages.
+**Resume agents** SHALL read the first away page while World publishes away
+agents, and the remaining away pages one at a time when pressed, so it
+still resumes every away agent.
 
 #### Scenario: Thousands of away agents with long reports
 

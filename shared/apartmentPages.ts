@@ -18,7 +18,6 @@ import {
 } from "./apartments";
 import { residentUsageSharing } from "./usageDerived";
 
-export { APARTMENT_PAGE_BYTES };
 /** IDs or terminals one page asks about at most. */
 const APARTMENT_PAGE_ASKS = APARTMENT_ROWS_SHOWN;
 /** A search's text at most. */

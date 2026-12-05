@@ -398,7 +398,7 @@ test("World counts residents by harness and answers a block query", async () => 
 
 test("pages hold at most 200 residents and 256 KiB, and answer a search, a card and the sign's arrivals (#1740)", async () => {
   const { APARTMENT_PAGE_BYTES } = await import(
-    "../../../shared/apartmentPages"
+    "../../../shared/apartmentBlocks"
   );
   const none = {
     has: () => false,
@@ -491,7 +491,7 @@ test("pages hold at most 200 residents and 256 KiB, and answer a search, a card 
 
 test("away agents, floors and a day's list are bounded pages; host and profile changes reach shown pages (#1740)", async () => {
   const { APARTMENT_PAGE_BYTES } = await import(
-    "../../../shared/apartmentPages"
+    "../../../shared/apartmentBlocks"
   );
   const session = (n: number) =>
     `0a1b2c3d-4e5f-4a6b-8c7d-${String(n).padStart(12, "0")}`;
