@@ -13,6 +13,7 @@ import {
   claimLaunchFile,
   launchFileOwner,
   LaunchRefused,
+  launchedProfile,
   resolveLaunchAttach,
   typedLaunchLine,
 } from "../agent/profile-attach";
@@ -131,6 +132,7 @@ async function dispatchLauncherRpc(
         ...(host ? { host } : {}),
         windows,
         run: connection.runProcessWithCodeTimeout,
+        runInput: connection.runProcessWithInputTimeout,
       });
       const label = String(p.label ?? "")
         .trim()
@@ -160,7 +162,7 @@ async function dispatchLauncherRpc(
             route.scope === "connection" ? route.connectionId : "",
           )
         : profileLaunch(
-            profile ?? null,
+            profile ? launchedProfile(profile, prepared) : null,
             {
               kind: String(p.kind ?? ""),
               label,
@@ -214,12 +216,17 @@ async function dispatchLauncherRpc(
         );
         return;
       }
-      let result = await launchAgent(call, {
+      let result: Awaited<ReturnType<typeof launchAgent>> & {
+        note?: string;
+      } = await launchAgent(call, {
         workspace_id: String(p.workspace_id ?? ""),
         ...started,
         ...(typed ? { args: startArgs, typed } : {}),
         isCurrent: requestIsCurrent,
       });
+      // What the start left out (the host's harness files could not be read).
+      if (prepared?.note && result.status !== "failed")
+        result = { ...result, note: prepared.note };
       // The per-launch MCP file lives as long as its terminal.
       if (prepared?.file && result.terminal_id)
         await claimLaunchFile(

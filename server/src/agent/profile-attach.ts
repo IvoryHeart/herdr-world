@@ -6,42 +6,81 @@ import {
   unattachable,
 } from "../../../shared/harnessColleges";
 import { shQuote } from "../utils/process-utils";
-import { type CollegeRunner, runCollegeHost } from "./colleges";
+import {
+  CollegeHostError,
+  type CollegeRunner,
+  runCollegeHost,
+} from "./colleges";
 
 /** A launch World refuses before anything starts, with the next step. */
 export class LaunchRefused extends Error {}
 
 const list = (names: readonly string[]) => names.join(", ");
 
+export type PreparedLaunch = {
+  attach: LaunchAttach;
+  file?: string;
+  platform?: string;
+  /** What the start left out, and why: shown with its outcome. */
+  note?: string;
+};
+
+/**
+ * The profile a launch starts from: without its skills and servers when the
+ * host's harness files were skipped, so no option names them.
+ */
+export const launchedProfile = (
+  profile: AgentProfile,
+  prepared: PreparedLaunch | null | undefined,
+): AgentProfile =>
+  prepared?.note ? { ...profile, skills: [], mcp_servers: [] } : profile;
+
+const reasonOf = (error: unknown) =>
+  error instanceof CollegeHostError
+    ? error.message
+    : "World could not read this host's harness files.";
+
 /**
  * Resolve what a profile names on the destination host, in the destination
  * room (agent-university D6, D7): refuse before start when an item is
- * missing, needs sign-in or approval, or cannot be attached by its college;
+ * missing, needs sign-in or approval, or cannot be attached by its harness;
  * otherwise return the per-launch options' inputs. A Claude launch with
- * servers gets its per-launch file, built on the host; `file` is its path.
+ * servers gets its per-launch file, written on the host; `file` is its path.
+ * A host whose harness files cannot be read or written (Windows too) never
+ * stops the start: it starts without the profile's skills and servers, and
+ * `note` says so.
  */
 export async function resolveLaunchAttach(
   profile: AgentProfile,
   options: { runner: CollegeRunner; cwd: string; hostLabel: string },
-): Promise<{ attach: LaunchAttach; file?: string; platform?: string }> {
+): Promise<PreparedLaunch> {
   const servers = profile.mcp_servers ?? [];
   const host = options.hostLabel;
+  const skipped = (reason: string, platform?: string): PreparedLaunch => ({
+    attach: {},
+    ...(platform ? { platform } : {}),
+    note: `${profile.name} started on ${host} without its ${[
+      ...(profile.skills.length ? [`skills (${list(profile.skills)})`] : []),
+      ...(servers.length ? [`MCP servers (${list(servers)})`] : []),
+    ].join(" and ")}: ${reason.replace(/\.$/, "")}.`,
+  });
   const problems = unattachable(profile);
   if (problems.length)
     throw new LaunchRefused(
       `${profile.name} was not started on ${host}: ${problems.join(" ")} Next: Edit agent.`,
     );
   if (!profile.skills.length && !servers.length) return { attach: {} };
-  const read = await runCollegeHost(options.runner, {
-    mode: "read",
-    ...(options.cwd ? { cwd: options.cwd } : {}),
-    paths: profile.harness === "pi",
-    all: true,
-  }).catch((error: unknown) => {
-    throw new LaunchRefused(
-      `${profile.name} was not started on ${host}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  });
+  let read: Record<string, unknown>;
+  try {
+    read = await runCollegeHost(options.runner, {
+      mode: "read",
+      ...(options.cwd ? { cwd: options.cwd } : {}),
+      paths: profile.harness === "pi",
+      all: true,
+    });
+  } catch (error) {
+    return skipped(reasonOf(error));
+  }
   const harness = read[profile.harness] as
     | {
         skills?: { name: string; path?: string }[];
@@ -56,8 +95,9 @@ export async function resolveLaunchAttach(
   const platform =
     typeof read.platform === "string" ? read.platform.slice(0, 16) : undefined;
   if (servers.length && harness?.servers === null)
-    throw new LaunchRefused(
-      `${profile.name} was not started on ${host}: World could not list ${harnessAttach(profile.harness)?.label}'s MCP servers there. Next: Open the college.`,
+    return skipped(
+      `World could not list ${harnessAttach(profile.harness)?.label}'s MCP servers there`,
+      platform,
     );
   const skillNames = new Set(college.skills.map((skill) => skill.name));
   const missingSkills = profile.skills.filter((name) => !skillNames.has(name));
@@ -84,7 +124,7 @@ export async function resolveLaunchAttach(
         ...blocked,
       ].join(
         "; ",
-      )}. Next: ${blocked.some((b) => b.endsWith("sign in")) ? "Log in, " : ""}Open the college or Edit agent.`,
+      )}. Next: ${blocked.some((b) => b.endsWith("sign in")) ? "Log in, " : ""}Check the harness's skills and MCP servers, or Edit agent.`,
     );
   if (profile.harness === "codex") {
     // Every other item is turned off by name; one World cannot name (a
@@ -104,7 +144,7 @@ export async function resolveLaunchAttach(
           college.servers.some((server) => server.name.includes("."))))
     )
       throw new LaunchRefused(
-        `${profile.name} was not started on ${host}: Codex there has a skill or MCP server World cannot turn off for this launch. Next: Open the college.`,
+        `${profile.name} was not started on ${host}: Codex there has a skill or MCP server World cannot turn off for this launch. Next: Check Codex's skills and MCP servers there, or Edit agent.`,
       );
     return {
       platform,
@@ -131,34 +171,34 @@ export async function resolveLaunchAttach(
       (name) => harness?.skills?.find((skill) => skill.name === name)?.path,
     );
     if (paths.some((path) => typeof path !== "string" || !path.startsWith("/")))
-      throw new LaunchRefused(
-        `${profile.name} was not started on ${host}: a skill folder could not be read.`,
-      );
+      return skipped("a skill folder could not be read", platform);
     return { attach: { pi_skill_paths: paths as string[] }, platform };
   }
   if (profile.harness === "claude" && servers.length) {
-    const made = await runCollegeHost(options.runner, {
-      mode: "claude-file",
-      ...(options.cwd ? { cwd: options.cwd } : {}),
-      names: servers,
-    }).catch(() => {
-      throw new LaunchRefused(
-        `${profile.name} was not started on ${host}: World could not write its per-launch MCP file there.`,
+    let made: Record<string, unknown>;
+    try {
+      made = await runCollegeHost(options.runner, {
+        mode: "claude-file",
+        ...(options.cwd ? { cwd: options.cwd } : {}),
+        names: servers,
+      });
+    } catch {
+      return skipped(
+        "World could not write its per-launch MCP file there",
+        platform,
       );
-    });
+    }
     const file = made.file;
     if (Array.isArray(made.missing))
       throw new LaunchRefused(
-        `${profile.name} was not started on ${host}: missing MCP server ${list(made.missing.map(String))}. Next: Open the college or Edit agent.`,
+        `${profile.name} was not started on ${host}: missing MCP server ${list(made.missing.map(String))}. Next: Check the harness's MCP servers, or Edit agent.`,
       );
     if (
       typeof file !== "string" ||
       !file.startsWith("/") ||
       /[\x00-\x1f\x7f]/.test(file)
     )
-      throw new LaunchRefused(
-        `${profile.name} was not started on ${host}: the host returned an invalid launch file.`,
-      );
+      return skipped("the host returned an invalid launch file", platform);
     return { attach: { claude_mcp_file: file }, file, platform };
   }
   return { attach: {}, platform };

@@ -338,11 +338,11 @@ export function unattachable(profile: {
   const label = attach?.label ?? profile.harness;
   if (profile.skills.length && attach?.skills.state !== "supported")
     problems.push(
-      `${label} cannot be given skills per launch (${attach?.skills.reason ?? "no college"}).`,
+      `${label} cannot be given skills per launch (${attach?.skills.reason ?? "World does not know this harness"}).`,
     );
   if (profile.mcp_servers.length && attach?.mcp.state !== "supported")
     problems.push(
-      `${label} cannot be given MCP servers per launch (${attach?.mcp.reason ?? "no college"}).`,
+      `${label} cannot be given MCP servers per launch (${attach?.mcp.reason ?? "World does not know this harness"}).`,
     );
   return problems;
 }
@@ -487,11 +487,11 @@ export function skillTeachRefusal(
   read: { generation: number; colleges: College[] } | null,
 ): string | null {
   const into = harnessAttach(to);
-  if (!into) return "World does not know that college.";
+  if (!into) return "World does not know that harness.";
   if (into.teach.folder === null)
     return `Teaching at ${into.label} is planned: ${into.teach.reason}`;
   const from = HARNESS_ATTACH[entity.harness];
-  if (to === entity.harness) return "That is the skill's own college.";
+  if (to === entity.harness) return "That is the skill's own harness.";
   if (entity.source === "repository")
     return "A repository's skill stays with its repository.";
   if (
@@ -500,7 +500,7 @@ export function skillTeachRefusal(
       (from.teach.folder !== null && from.teach.shared))
   )
     return `${from.label} and ${into.label} read the same shared skill folder.`;
-  if (!read) return "World has not read this host's colleges yet.";
+  if (!read) return "World has not read this host's harnesses yet.";
   if (read.generation !== entity.generation)
     return "This host reconnected since; look again.";
   const college = (harness: string) =>
@@ -510,7 +510,7 @@ export function skillTeachRefusal(
       (skill) => skill.name === entity.name && skill.source === entity.source,
     )
   )
-    return "The skill is no longer in its college.";
+    return "The skill is no longer in its harness.";
   if (college(to)?.skills?.some((skill) => skill.name === entity.name))
     return `${into.label} already reads this skill.`;
   return null;

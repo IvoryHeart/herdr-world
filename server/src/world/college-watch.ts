@@ -413,9 +413,13 @@ export class CollegeWatch {
               (await this.deps.read(target)) ?? before?.colleges ?? null;
           } catch (error) {
             colleges = before?.colleges ?? null;
-            stale = `World could not read this host's colleges: ${
-              error instanceof Error ? error.message : String(error)
-            }`.slice(0, 200);
+            const message =
+              error instanceof Error ? error.message : String(error);
+            stale = (
+              message.startsWith("World ")
+                ? message
+                : `World could not read this host's harness files: ${message}`
+            ).slice(0, 200);
           }
           if (this.targets.get(id)?.generation !== target.generation) continue;
           const shown = (entry?: Pick<Entry, "colleges" | "stale">) =>

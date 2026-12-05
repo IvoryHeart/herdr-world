@@ -87,7 +87,7 @@ test("World offers teaching only where the registry has a folder that does not a
   expect(
     teachRefusal(command({ name: "repo-only", source: "repository" }), read),
   ).toContain("repository");
-  expect(teachRefusal(command({}, "codex"), read)).toContain("own college");
+  expect(teachRefusal(command({}, "codex"), read)).toContain("own harness");
   expect(teachRefusal(command({ name: "gone" }), read)).toContain("no longer");
   // A host that reconnected since the view looked.
   expect(teachRefusal(command({ generation: 2 }), read)).toContain(

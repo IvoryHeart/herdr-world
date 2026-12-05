@@ -1,4 +1,4 @@
-import { sshReadCommandArgv } from "../terminal/ssh-command";
+import { sshCommandArgv, sshReadCommandArgv } from "../terminal/ssh-command";
 import { powershellCommand } from "../terminal/ssh-windows";
 import {
   harnessReadiness,
@@ -7,6 +7,7 @@ import {
 } from "../agent/harness-readiness";
 import type { CoreConnectionProfile } from "../connections/profiles";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
+import { runProcessWithInputTimeout } from "../workspace/process";
 import { windowsCoreCommand } from "./windows";
 import { coreShellArgv } from "./shell";
 
@@ -24,11 +25,18 @@ export type CoreHost = {
     script: string,
     timeoutMs: number,
   ): Promise<{ code: number; stdout: string }>;
+  /** A POSIX `sh` script given `input`; it may write (never rerun). */
+  runInput?(
+    script: string,
+    input: string,
+    timeoutMs: number,
+  ): Promise<{ code: number; stdout: string }>;
 };
 
 export function coreHostForProfile(
   profile: CoreConnectionProfile,
   run: typeof runProcessWithCodeTimeout = runProcessWithCodeTimeout,
+  runInput: typeof runProcessWithInputTimeout = runProcessWithInputTimeout,
 ): CoreHost {
   if (profile.type === "ssh" && profile.ssh_destination) {
     const destination = profile.ssh_destination;
@@ -46,6 +54,21 @@ export function coreHostForProfile(
           ),
           timeoutMs,
         ),
+      ...(windows
+        ? {}
+        : {
+            runInput: (script: string, input: string, timeoutMs: number) =>
+              runInput(
+                sshCommandArgv(
+                  destination,
+                  `sh -c ${shQuote(script)}`,
+                  [],
+                  "core-host",
+                ),
+                input,
+                timeoutMs,
+              ),
+          }),
     };
   }
   const windows = process.platform === "win32";
@@ -56,6 +79,12 @@ export function coreHostForProfile(
         windows ? powershellCommand(script).split(" ") : ["sh", "-c", script],
         timeoutMs,
       ),
+    ...(windows
+      ? {}
+      : {
+          runInput: (script: string, input: string, timeoutMs: number) =>
+            runInput(["sh", "-c", script], input, timeoutMs),
+        }),
   };
 }
 

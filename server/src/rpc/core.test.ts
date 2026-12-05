@@ -6,6 +6,7 @@ import { createCoreRoom, launchCore } from "../herdr-core/operations";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { BoardStore, emptyBoardDocument } from "../world/board-store";
 import { createMoveSettle } from "../world/move-settle";
+import { harnessReadOutput } from "../agent/harness-host.fixture";
 import { handleCoreRpc } from "./core";
 import type { BridgeRpcContext } from "./context";
 
@@ -142,19 +143,22 @@ describe("world.core.* answers only the core connection it names", () => {
     expect(result.invalidations).toEqual([generation]);
   });
 
-  // The college program's reply on the host: Pi has one user skill.
-  const collegeHost = (skills: unknown[]) =>
+  // The host's harness files: Pi's user skills, read with plain sh.
+  const collegeHost = (
+    skills: { name: string; source?: string; path?: string }[],
+  ) =>
     host({
-      run: async (script) =>
-        script.includes("--no-env-file")
-          ? {
-              code: 0,
-              stdout: JSON.stringify({
-                platform: "linux",
-                pi: { skills, servers: [] },
-              }),
-            }
-          : { code: 0, stdout: "/opt/example/bin/pi\n" },
+      run: async (script) => {
+        const read = harnessReadOutput(script, {
+          home: "/home/example",
+          skills: {
+            "/home/example/.pi/agent/skills": skills.map((s) => s.name),
+          },
+        });
+        return read === null
+          ? { code: 0, stdout: "/opt/example/bin/pi\n" }
+          : { code: 0, stdout: read };
+      },
     });
   const scout = {
     profiles: {
@@ -223,6 +227,29 @@ describe("world.core.* answers only the core connection it names", () => {
       ),
     ).toContain("missing skill code-review");
     expect(w.fake.calls.some((c) => c.method === "terminal.run")).toBe(false);
+  });
+
+  test("a host whose harness files cannot be read still starts the agent, without its skills, and says so", async () => {
+    const w = await world({ runStatus: "idle", runForeground: "pi" });
+    const result = await launchScout(w, {
+      host: host({
+        // Only the read fails; the harness itself is found.
+        run: async (script) =>
+          script.startsWith("B=")
+            ? { code: 1, stdout: "" }
+            : { code: 0, stdout: "/opt/example/bin/pi\n" },
+      }),
+    });
+    expect(result.reply?.result).toMatchObject({
+      status: "sent",
+      note: expect.stringContaining(
+        "without its skills (code-review): World could not read this host's harness files.",
+      ),
+    });
+    const run = w.fake.calls.find((c) => c.method === "terminal.run");
+    const argv = (run!.params as { argv: string[] }).argv;
+    expect(argv).not.toContain("--skill");
+    expect(argv).not.toContain("--no-skills");
   });
 
   test("an agent on a Windows core host starts with its Windows executable", async () => {

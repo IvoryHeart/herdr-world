@@ -6,6 +6,7 @@ import { profileLaunch } from "../agent/profile-launch";
 import {
   claimLaunchFile,
   launchFileOwner,
+  launchedProfile,
   resolveLaunchAttach,
 } from "../agent/profile-attach";
 import { coreCollegeRunner } from "../agent/colleges";
@@ -210,7 +211,8 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
         const host = core.host(connectionId);
         const runner = host ? coreCollegeRunner(host) : null;
         let launchFile: string | undefined;
-        const result = await launchCore(
+        let note: string | undefined;
+        const launched = await launchCore(
           lease,
           {
             workspaceId: String(p.workspace_id ?? ""),
@@ -238,9 +240,10 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                       hostLabel: host?.destination ?? "this computer",
                     });
                     launchFile = prepared.file;
+                    note = prepared.note;
                     return {
                       args: profileLaunch(
-                        profile,
+                        launchedProfile(profile, prepared),
                         { kind: "", label: "", text: "" },
                         prepared.attach,
                       ).args,
@@ -257,6 +260,11 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             },
           },
         );
+        // What the start left out (the host's harness files could not be read).
+        const result =
+          note && launched.status !== "failed"
+            ? { ...launched, note }
+            : launched;
         // The per-launch MCP file lives as long as its terminal.
         if (runner && launchFile && "terminal_id" in result)
           await claimLaunchFile(

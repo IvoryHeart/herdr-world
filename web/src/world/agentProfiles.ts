@@ -3,6 +3,7 @@ import { worldAct } from "../../../shared/worldActions";
 import { useEffect, useSyncExternalStore } from "react";
 import type { WorldCreated } from "../../../shared/worldCreated";
 import { bridge } from "../api";
+import { store } from "../store";
 import { coreCatalog } from "./coreControl";
 import {
   HARNESS_CHOICES,
@@ -137,6 +138,8 @@ export type LaunchTarget = {
 export type LaunchOutcome = {
   status: "sent" | "started" | "uncertain" | "failed";
   message?: string;
+  /** What the start left out, and why (harness files could not be read). */
+  note?: string;
   tab_id?: string;
   pane_id?: string;
   terminal_id?: string;
@@ -266,7 +269,7 @@ export async function launchAgent(
     resumeResident?: string;
   },
 ): Promise<LaunchOutcome> {
-  return (await bridge.call(
+  const outcome = (await bridge.call(
     "world.launch",
     {
       connection_id: target.connectionId,
@@ -291,6 +294,10 @@ export async function launchAgent(
     // Host resolution + run + foreground observation + native send window.
     150_000,
   )) as LaunchOutcome;
+  // Every view that starts an agent shows what its start left out.
+  if (typeof outcome?.note === "string" && outcome.note)
+    store.notify({ kind: "info", message: outcome.note });
+  return outcome;
 }
 
 export const WORLD_AGENT_LAUNCH_EVENT = "herdr-world:agent-launch";

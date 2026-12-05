@@ -8,87 +8,56 @@ import type { HarnessReadiness } from "../../../shared/harnessReadiness";
 import { sshCommandArgv } from "../terminal/ssh-command";
 import type { CoreHost } from "../herdr-core/host";
 import { shQuote } from "../utils/process-utils";
-import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
-import { type CollegeHostInput, collegeHostProgram } from "./college-host";
+import type {
+  RunProcessWithCodeTimeout,
+  RunProcessWithInputTimeout,
+} from "../workspace/file-types";
+import {
+  CollegeHostError,
+  type CollegeRunner,
+  runCollegeHost,
+} from "./college-host";
 
-/**
- * Where the college program runs: one POSIX `sh` script on the host, locally
- * or over SSH, for a Herdr TUI connection or a herdr-core host alike.
- */
-export type CollegeRunner = {
-  /** World's own computer: World's executable runs the program. */
-  local: boolean;
-  windows: boolean;
-  run(
-    script: string,
-    timeoutMs: number,
-  ): Promise<{ code: number; stdout: string }>;
-};
+export { CollegeHostError, type CollegeRunner, runCollegeHost };
+
+/** A host's harness files can take input only where World can send it. */
+const noInput = () =>
+  Promise.reject(
+    new CollegeHostError("World cannot write harness files on this host."),
+  );
 
 export function tuiCollegeRunner(options: {
   host?: string;
   windows: boolean;
   run: RunProcessWithCodeTimeout;
+  runInput?: RunProcessWithInputTimeout;
 }): CollegeRunner {
-  const { host, windows, run } = options;
+  const { host, windows, run, runInput } = options;
+  const argv = (script: string) =>
+    host
+      ? sshCommandArgv(host, `sh -c ${shQuote(script)}`)
+      : ["/bin/sh", "-c", script];
   return {
-    local: !host,
     windows,
-    run: (script, timeoutMs) =>
-      run(
-        host
-          ? sshCommandArgv(host, `sh -c ${shQuote(script)}`)
-          : ["/bin/sh", "-c", script],
-        timeoutMs,
-      ),
+    run: (script, timeoutMs, input) =>
+      input === undefined
+        ? run(argv(script), timeoutMs)
+        : runInput
+          ? runInput(argv(script), input, timeoutMs)
+          : noInput(),
   };
 }
 
 export function coreCollegeRunner(host: CoreHost): CollegeRunner {
   return {
-    local: !host.destination,
     windows: host.windows,
-    run: (script, timeoutMs) => host.run(script, timeoutMs),
+    run: (script, timeoutMs, input) =>
+      input === undefined
+        ? host.run(script, timeoutMs)
+        : host.runInput
+          ? host.runInput(script, input, timeoutMs)
+          : noInput(),
   };
-}
-
-/** The `sh` line that runs the program with Bun or Node on the host. */
-function collegeHostCommand(local: boolean, input: CollegeHostInput) {
-  const program = shQuote(collegeHostProgram());
-  const argument = shQuote(JSON.stringify(input));
-  if (local)
-    return `cd / && BUN_BE_BUN=1 ${shQuote(process.execPath)} --no-env-file -e ${program} ${argument}`;
-  return `cd / && P=${program}; A=${argument}; for k in bun node; do p=$(command -v "$k" 2>/dev/null) && break; p=; done; [ -n "$p" ] || exit 3; if [ "$k" = bun ]; then BUN_BE_BUN=1 "$p" --no-env-file -e "$P" "$A"; else "$p" -e "$P" "$A"; fi`;
-}
-
-class CollegeHostError extends Error {}
-
-/** Run the college program once; its one JSON line, or a CollegeHostError. */
-export async function runCollegeHost(
-  runner: CollegeRunner,
-  input: CollegeHostInput,
-  timeoutMs = 15_000,
-): Promise<Record<string, unknown>> {
-  if (runner.windows)
-    throw new CollegeHostError(
-      "World cannot read colleges on a Windows host yet.",
-    );
-  const result = await runner.run(
-    collegeHostCommand(runner.local, input),
-    timeoutMs,
-  );
-  if (result.code === 3)
-    throw new CollegeHostError(
-      "The host has neither Bun nor Node to read colleges with.",
-    );
-  if (result.code !== 0)
-    throw new CollegeHostError("World could not read this host's colleges.");
-  try {
-    const parsed: unknown = JSON.parse(result.stdout.trim());
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
-      return parsed as Record<string, unknown>;
-  } catch {}
-  throw new CollegeHostError("The host's colleges could not be read.");
 }
 
 /**
