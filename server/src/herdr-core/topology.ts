@@ -938,7 +938,11 @@ export type CoreReadModelSource = {
   foregroundGroup?: ForegroundGroupReader;
   desks?: CoreDeskMemory;
   roomNames?: CoreRoomNames;
-  /** Each cut a reader was served (a list read may refresh World's rows). */
+  /**
+   * Each cut a reader was served: any list read (a command's acknowledgement
+   * too) may refresh World's rows between two checks, even to a value that
+   * then changes back before the next check.
+   */
   served?(cut: CoreTopology): void;
 };
 

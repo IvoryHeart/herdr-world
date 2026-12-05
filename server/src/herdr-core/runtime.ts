@@ -827,9 +827,7 @@ export function createCoreConnectionRuntime(
       foregroundGroup,
       desks,
       roomNames,
-      // Any list read may refresh World's rows between two checks (a
-      // command's acknowledgement does): rows read unlike the last notice
-      // make the next check notify, even when they have changed back.
+      // Rows served unlike the last notice make the next check notify.
       served: (cut) => {
         if (lastReadModel && JSON.stringify(cut) !== lastReadModel)
           lastReadModel = "";
