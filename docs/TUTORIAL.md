@@ -219,7 +219,9 @@ is new for you, what finished and what merged.
 ### Step inside a building
 
 Tap a building or its sign and it opens in place: its front wall fades and
-you see inside. The path at the top, **Escape** or zooming out steps back out.
+you see inside. It stays open while you zoom or pan. **×** (Close) at the end
+of the path at the top leaves at once; **Escape** or the path steps back one
+level.
 
 Each building also says what it shows for a remote host that has only `sh` and
 its runtime: no Bun, Node, Python, Git or bash.
