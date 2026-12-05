@@ -4,7 +4,7 @@ import {
   type IslesCameraPose,
   islesFitBox,
   islesHousePose,
-  islesIslandViewBox,
+  islesIslandPose,
   islesLayoutBox,
 } from "./islesCamera";
 import { ISLES_HARBOUR_ANGLE, towerHeight } from "./islesPlaces";
@@ -45,7 +45,6 @@ const PLACE_IDS: Record<string, string> = { post: "post-office" };
 
 /** The prototype's turn for its framings: 0.2 rad. */
 const TURN = 0.2;
-const ISLAND_PITCH = 0.95;
 /** The prototype's `view=close` stands 30 of its units away: 15 at half scale. */
 const CLOSE_DISTANCE = 15;
 
@@ -146,11 +145,7 @@ export function islesPreviewPose(
       : one.label.toLowerCase() === view.label.toLowerCase(),
   );
   if (!island) return null;
-  return islesFitBox(islesIslandViewBox(island), aspect, {
-    elevation: ISLAND_PITCH,
-    azimuth: TURN,
-    headroom: 0,
-  });
+  return islesIslandPose(island, aspect, TURN);
 }
 
 /**

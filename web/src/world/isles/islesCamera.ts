@@ -156,7 +156,7 @@ function islesIslandBox(
 const ISLAND_VIEW_HALF = 11;
 
 /** One island's framing box: its coast and a margin, never closer than a small island's. */
-export function islesIslandViewBox(island: {
+function islesIslandViewBox(island: {
   x: number;
   z: number;
   radius: number;
@@ -185,6 +185,19 @@ export function islesLayoutBox(
 
 /** The prototype's pitch for an island framed whole (`islandView`). */
 export const ISLES_ISLAND_PITCH = 0.95;
+
+/** One island framed at the island pitch from `azimuth` (`islesIslandViewBox`). */
+export function islesIslandPose(
+  island: { x: number; z: number; radius: number },
+  aspect: number,
+  azimuth: number | undefined,
+) {
+  return islesFitBox(islesIslandViewBox(island), aspect, {
+    elevation: ISLES_ISLAND_PITCH,
+    azimuth,
+    headroom: 0,
+  });
+}
 
 export function applyIslesPose(
   camera: PerspectiveCamera,
