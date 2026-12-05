@@ -22,6 +22,7 @@ for (const fixture of [
   "AgentHistoryDrawer",
   "AgentChat",
   "ChatFollow",
+  "ChatNewMessage",
   "AgentLaunch",
   "OverlayScrollbarLayer",
   "ShellStyles",

@@ -20,6 +20,7 @@ export const worldLatencyTrendSuites = [
 /** Native frame/raster budgets run repeatedly on a quiet pinned setup. */
 export const worldPerformanceSuites = [
   "web/src/world/town/TownFrameBudget.browser.test.ts",
+  "web/src/world/ChatFrameBudget.browser.test.ts",
 ];
 export const worldPerformanceIgnorePattern = ignorePattern(
   worldPerformanceSuites,
