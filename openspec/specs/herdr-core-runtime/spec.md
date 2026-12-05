@@ -642,6 +642,48 @@ anything: its folder, else its tab, else its agent.
   placeholder label, never the derived name, while the app's own
   `Herdr space` caption stays a name
 
+### Requirement: Started harness readiness
+
+World SHALL show an agent on herdr-core as idle while its harness reports
+`idle`, if that harness ends a turn that has a result with `done` (Claude
+Code and Codex), whatever its turn and `herdr.seen` hold, and SHALL NOT push a
+"completed" alert when such a harness goes from busy to `idle`. Other
+harnesses SHALL keep Herdr's rule: an idle turn above the shared seen turn is
+done. Through World's launch wrapper the desk SHALL name the harness from the
+first observed event.
+
+#### Scenario: Codex starts on core
+
+- **WHEN** World starts Codex on herdr-core with `herdr.seen=0` and Codex
+  reports `working` for a moment while starting, then `idle`, so core counts
+  a turn
+- **THEN** the desk shows Codex idle (ready) within a few seconds, as its
+  prompt is on screen, and no finished alert or chime is pushed
+
+#### Scenario: A real turn still finishes
+
+- **WHEN** a Claude Code or Codex agent answers a message and reports `done`
+- **THEN** the desk shows done and World pushes "completed" until a person
+  sees the turn, as before
+
+#### Scenario: A harness without done
+
+- **WHEN** a harness that does not report `done` goes from `working` to
+  `idle` above the shared seen turn
+- **THEN** the desk shows done, as in Herdr's apps
+
+### Requirement: Qualified transcript metadata on core hosts
+
+Core host RPCs `agent_commands.get` and `agent_artifacts.get` SHALL use World's
+existing core session readers on the named connection and generation. They SHALL
+NOT fall back to a Herdr connection. Image-bearing History entries SHALL retain
+bounded metadata; image data MAY be fetched only through the matching entry read.
+
+#### Scenario: Runtime changes during a metadata read
+
+- **WHEN** the named core runtime is replaced while metadata is being read
+- **THEN** the old result SHALL NOT publish as metadata for its replacement
+
 ## Known limits
 
 See World's [runtime support table and limits](../../../FEATURES.md#runtime-support)

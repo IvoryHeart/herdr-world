@@ -78,9 +78,10 @@ as they are.
 
 ### Requirement: Town place buildings open their windows
 
-A press on a Town place's building — the post office, the Apartments, the
-observatory or the warehouse — SHALL open what that place's sign opens, as a
-press on the sign does. The library opens in place (Town Library).
+A press on a Town place's building — the post office, the observatory or the
+warehouse — SHALL open what that place's sign opens, as a press on the sign
+does. Apartments opens in place instead (*Apartments open in place*), and so
+does the library (Town Library).
 
 #### Scenario: Town place building acceptance rules
 
@@ -123,8 +124,8 @@ library opens in place instead (Town Library) and uses no window.
 
 #### Scenario: Same frame for every place
 
-- **WHEN** the user opens the post office, Apartments, observatory and
-  warehouse windows in turn on a wide screen
+- **WHEN** the user opens the post office and warehouse windows in turn on a
+  wide screen
 - **THEN** each is centred over dimmed Town at the same size with the same
   header and close button
 
@@ -133,6 +134,12 @@ library opens in place instead (Town Library) and uses no window.
 - **WHEN** the user taps a place building on a phone
 - **THEN** its window rises from the bottom edge across the full width and a
   strip of Town stays visible above it
+
+#### Scenario: The observatory opens no window
+
+- **WHEN** the user presses the observatory, its sign or Buildings →
+  Observatory in the town center
+- **THEN** no place window opens; the observatory opens in place
 
 ### Requirement: A narrow Town stands every civic building
 
@@ -167,10 +174,21 @@ on a wide Town.
 
 #### Scenario: Tap a civic building on a phone
 
-- **WHEN** the user taps the observatory, post office, Apartments or
-  warehouse building on a phone
+- **WHEN** the user taps the post office or warehouse building on a phone
 - **THEN** the same place window opens as on a wide Town, as a sheet from
   the bottom edge
+
+#### Scenario: Tap Apartments on a phone
+
+- **WHEN** the user taps the Apartments building on a phone
+- **THEN** Apartments opens in place, as on a wide Town, with its block
+  chooser and away line in the bar along the top
+
+#### Scenario: Tap the observatory on a phone
+
+- **WHEN** the user taps the observatory building on a phone
+- **THEN** it opens in place as on a wide Town, its cards opening as sheets
+  with Limits above
 
 #### Scenario: Tap the library on a phone
 

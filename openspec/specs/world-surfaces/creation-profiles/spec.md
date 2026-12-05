@@ -295,8 +295,13 @@ toolbar.
   never relaunched. An agent that stops on a question before it is ready, or that
   exits as it starts (the shell is back in the foreground), SHALL be reported at
   once without a prompt; a timeout SHALL be reported as uncertain. Every outcome
-  SHALL say what was created and offer to open it. A ready agent SHALL open in a
-  terminal window. A launch from a profile SHALL give the new tab the profile's
+  SHALL say what was created and offer to open it. Once World reports the agent
+  created (any outcome other than a failure that names its terminal), on Herdr
+  and herdr-core alike, the agent SHALL open in a terminal window and New agent
+  SHALL close, also when the agent stopped on a question such as a trust,
+  update or first-run prompt; its desk then shows it waiting for you, and the
+  outcome's reason SHALL remain as a notice. A failed creation, or one that
+  names no terminal, SHALL keep New agent open with its reason. A launch from a profile SHALL give the new tab the profile's
   colour, and Town SHALL draw that agent with the profile's look; other agents
   keep the look derived from their identity.
 
@@ -316,7 +321,12 @@ toolbar.
 #### Scenario: A question before the agent is ready
 
 - **WHEN** the new agent asks whether to trust its folder
-- **THEN** World reports that the agent is waiting on a question, sends nothing and offers to open the tab
+- **THEN** World sends nothing, New agent closes and the agent's terminal opens at the question, with the reason as a notice and its desk waiting for you
+
+#### Scenario: A failed creation
+
+- **WHEN** World cannot create the agent, for example because the harness is missing or Herdr refuses the start
+- **THEN** New agent stays open with the reason and can be retried
 
 ### Requirement: Harness readiness
 
