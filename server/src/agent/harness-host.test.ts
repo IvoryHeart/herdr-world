@@ -104,6 +104,12 @@ describe("a host's harness files, read through its runtime", () => {
       { name: "gamma", source: "user" },
       { name: "beta", source: "shared" },
     ]);
+    // Every other harness with a user skill folder is read from that folder,
+    // so whatever Copy to offers is listed there afterwards.
+    expect(read.kimi.skills).toEqual([{ name: "beta", source: "shared" }]);
+    expect(read.grok.skills).toEqual([]);
+    expect(read.agy.skills).toEqual([]);
+    expect(read.omp).toBeUndefined();
     expect(read.claude.servers).toEqual([
       { name: "github", transport: "stdio", scope: "user", state: "enabled" },
       { name: "docs", transport: "http", scope: "user", state: "enabled" },
@@ -429,6 +435,28 @@ describe("a host's harness files, read through its runtime", () => {
       expect(
         fs.existsSync(path.join(home, ".grok", "skills", "alpha", "notes")),
       ).toBe(false);
+
+      // A copy to a harness outside the dedicated readers is listed in its
+      // Library at the next read.
+      skill(path.join(home, ".claude", "skills", "release-notes"));
+      expect(
+        await copy({
+          skill: "release-notes",
+          from: { harness: "claude", source: "user" },
+          to: "~/.grok/skills",
+        }),
+      ).toMatchObject({ taught: true });
+      const after = (await runHarnessHost(runnerOf(host), {
+        mode: "read",
+      })) as Record<string, { skills: { name: string; source: string }[] }>;
+      expect(after.grok!.skills).toEqual([
+        { name: "alpha", source: "user" },
+        { name: "release-notes", source: "user" },
+      ]);
+      expect(after.kimi!.skills).toContainEqual({
+        name: "alpha",
+        source: "shared",
+      });
 
       // A skill holding a link, or whose folder is one, is refused whole:
       // World never follows a link out of the folder.

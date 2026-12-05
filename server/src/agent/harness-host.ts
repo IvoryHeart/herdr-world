@@ -12,6 +12,10 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import {
+  ATTACH_HARNESSES,
+  HARNESS_ATTACH,
+} from "../../../shared/hostHarnesses";
+import {
   HarnessHostError,
   type HarnessRunner,
   onlyMissing,
@@ -493,7 +497,7 @@ function skillDirs(g: Gathered, cwd: string | null) {
       dir: P.join(dir, folder),
       source: "repository",
     }));
-  return {
+  const dirs = {
     claude: [
       ...(cwd
         ? [{ dir: P.join(cwd, ".claude", "skills"), source: "repository" }]
@@ -522,7 +526,29 @@ function skillDirs(g: Gathered, cwd: string | null) {
       { dir: P.join(g.home, ".agents", "skills"), source: "shared" },
     ],
   } as Record<string, { dir: string; source: string }[]>;
+  // Every other harness with a user skill folder in World's table: that
+  // folder, so a skill copied there is listed in its Library like any other.
+  for (const harness of ATTACH_HARNESSES) {
+    const { teach } = HARNESS_ATTACH[harness];
+    if (harness in dirs || teach.folder === null) continue;
+    dirs[harness] = [
+      {
+        dir: userSkillFolder(g, teach.folder),
+        source: teach.shared ? "shared" : "user",
+      },
+    ];
+  }
+  return dirs;
 }
+
+/**
+ * A harness's `~`-relative user skill folder on the host; Claude's follows
+ * CLAUDE_CONFIG_DIR, as Claude reads it.
+ */
+const userSkillFolder = (g: Gathered, folder: string) =>
+  folder === "~/.claude/skills"
+    ? P.join(g.claudeHome, "skills")
+    : P.join(g.home, folder.slice(2));
 
 /** Skills, nearest folder first; `truncated` when a listing was cut. */
 function readSkills(
@@ -590,16 +616,30 @@ async function readHost(
     input.live ? sweep(runner, input.live, timeoutMs) : 0,
   ]);
   const options = { all: input.all === true, paths: input.paths === true };
-  const dirs = skillDirs(g, cwd);
-  const claude = readSkills(g, dirs.claude!, options);
-  const codex = readSkills(g, dirs.codex!, options);
+  // Each harness's skills from its folders; the harnesses whose servers
+  // World reads (claude, codex) add theirs below.
+  const read = Object.fromEntries(
+    Object.entries(skillDirs(g, cwd)).map(([harness, rows]) => {
+      const listed = readSkills(g, rows, options);
+      return [
+        harness,
+        {
+          skills: listed.skills,
+          servers: [] as unknown[],
+          truncated: listed.truncated,
+        },
+      ];
+    }),
+  );
+  const claude = read.claude!;
+  const codex = read.codex!;
   const codexListed = codexServers(g, options.all);
-  const pi = readSkills(g, dirs.pi!, options);
   return {
     swept,
     platform: g.platform,
+    ...read,
     claude: {
-      skills: claude.skills,
+      ...claude,
       servers: claudeServers(g, cwd).map(
         ({ name, transport, scope, state }) => ({
           name,
@@ -608,14 +648,12 @@ async function readHost(
           state,
         }),
       ),
-      truncated: claude.truncated,
     },
     codex: {
-      skills: codex.skills,
+      ...codex,
       servers: codexListed.servers,
       truncated: codex.truncated || codexListed.truncated,
     },
-    pi: { skills: pi.skills, servers: [], truncated: pi.truncated },
   };
 }
 
@@ -756,11 +794,7 @@ async function teach(
   )
     return { refused: "That skill cannot be taught from there." };
   const g = await gather(runner, { codex: false }, timeoutMs);
-  // Claude's user folder follows CLAUDE_CONFIG_DIR, as Claude reads it.
-  const to =
-    input.to === "~/.claude/skills"
-      ? P.join(g.claudeHome, "skills")
-      : P.join(g.home, input.to.slice(2));
+  const to = userSkillFolder(g, input.to);
   const from = (skillDirs(g, null)[input.from.harness] ?? []).find(
     (each) =>
       each.source === input.from.source &&
