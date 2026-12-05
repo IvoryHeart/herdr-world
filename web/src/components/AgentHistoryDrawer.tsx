@@ -34,7 +34,7 @@ import {
   X,
 } from "lucide-react";
 import { useStoreSelector } from "../store";
-import { useWorldRoomName } from "../world/runtimeHooks";
+import { useWorldPaneStatus, useWorldRoomName } from "../world/runtimeHooks";
 import { paneAgentTitle } from "../agentName";
 import { copyTextWithFeedback } from "../copyText";
 import {
@@ -115,6 +115,7 @@ export function AgentHistoryDrawer({
       }),
     [connectionClient, pane.workspace_id],
   );
+  const status = useWorldPaneStatus(connectionClient.connectionId, pane);
   // The room's name as World publishes it, as Town shows it.
   const workspaceLabel =
     useWorldRoomName(connectionClient.connectionId, pane.workspace_id) ??
@@ -853,15 +854,11 @@ export function AgentHistoryDrawer({
               </div>
             </div>
           )}
-          <span
-            className={`agent-history-status is-${pane.agent_status.toLowerCase()}`}
-          >
-            {pane.agent_status}
-          </span>
+          <span className={`agent-history-status is-${status}`}>{status}</span>
           <div className="agent-history-actions">
             {paneChat ? (
               <HistoryPaneChatActions
-                {...{ paneChat, pane, artifacts, searchOpen, setSearchOpen }}
+                {...{ paneChat, status, artifacts, searchOpen, setSearchOpen }}
                 onClearSearch={() => changeFilters(filters, "")}
               />
             ) : (

@@ -380,7 +380,7 @@ export default function App(props: AppProps = {}) {
       (pane) =>
         pane.workspace_id === tabWorkspace?.workspace_id &&
         !pane.focused &&
-        agentStateKind(pane.agent_status) === "blocked",
+        agentStateKind(pane.status) === "blocked",
     );
   });
   const topbar = (

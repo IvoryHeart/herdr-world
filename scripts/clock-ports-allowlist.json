@@ -1311,7 +1311,6 @@
     },
     "web/src/world/board/useBoardHerdrActions.tsx": {
       "counts": {
-        "Date.now": 1,
         "setTimeout": 3
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."

@@ -16,6 +16,7 @@ import { createWorktreeGit } from "../agent/worktree-git";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
 import { join } from "node:path";
+import type { PublishedConversations } from "../agent/published-conversation";
 
 /** One shared read service for both runtime kinds; all host reads keep their lease. */
 export function composeWorldUsage(args: {
@@ -25,6 +26,7 @@ export function composeWorldUsage(args: {
   connectionProfiles: Pick<ConnectionProfileService, "list">;
   observedConnections: { list(): WorldRuntimeStatus[] };
   worldSnapshots: ObservedSnapshots;
+  conversations: PublishedConversations;
   worldSources: SourcesService;
   settings: GuiSettingsStore;
   officeObservability: Pick<OfficeObservabilityService, "snapshot">;
@@ -67,7 +69,11 @@ export function composeWorldUsage(args: {
       if (!lease?.isCurrent() || !host || host.windows) return null;
       let runtime = coreUsage.get(lease.runtime);
       if (!runtime) {
-        runtime = createCoreUsageRuntime(lease, host.destination);
+        runtime = createCoreUsageRuntime(
+          lease,
+          args.conversations,
+          host.destination,
+        );
         coreUsage.set(lease.runtime, runtime);
       }
       return { ...lease, runtime };

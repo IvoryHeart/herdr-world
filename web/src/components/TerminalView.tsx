@@ -60,7 +60,7 @@ import {
 import { createEchoProbe, latencyDebugEnabled } from "../latencyDebug";
 import { useTerminalOptionAsMetaRef } from "../terminalOptionKey";
 import { TerminalTouchSelection } from "../terminalTouchSelection";
-import { paneHasAgentHistory } from "./agentSession";
+import { agentStateKind, paneHasAgentHistory } from "./agentSession";
 import { type TerminalFileLinkMenuState } from "./TerminalFileLinkMenu";
 
 import "@xterm/xterm/css/xterm.css";
@@ -320,7 +320,7 @@ export function useTerminalViewState(ctx: TerminalViewStateScope) {
   const { agentPrompt, agentActivity, chatShownRef } = useTerminalChatState(
     termRef,
     chatShown,
-    pane?.agent_status,
+    pane ? agentStateKind(pane.status) : undefined, // World's, stale-aware
     connectionClientScopeKey(connectionClient, pane?.pane_id),
   );
   const canClosePane = !!pane && paneCanClose(s.panes, pane.pane_id);

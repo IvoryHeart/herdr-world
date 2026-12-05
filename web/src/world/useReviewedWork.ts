@@ -9,6 +9,9 @@ import {
 } from "./deskStateStore";
 import { handoffId, IDLE_WINDOW_MS } from "./handoffs";
 import type { WorldLeafObject } from "./worldObject";
+import { publishedFinished } from "./useWorldFinished";
+import type { WorldFinished } from "./worldFinished";
+import { reviewPublishedFinish } from "./finishedReview";
 
 /** The stop part of Desk's handoff ID: what a review mark names. */
 export function reviewStop(
@@ -79,49 +82,25 @@ export function awaitsReviewNow(
  * Marks an agent's finished work reviewed; true once the service saved it.
  * A caller that showed one stop's report marks that stop, not a newer one;
  * otherwise the current stop, read from the store at the moment of marking.
+ * A finish Desk has no stop for (herdr-core) is marked by the identity and
+ * stop World published with it (`finished`, shared/worldFinished.ts); a shown
+ * report of an earlier finish marks nothing, and the service refuses it once
+ * the agent worked again or another program took the address.
  */
 export async function markReviewed(
   store: Pick<WorldDeskStore, "get" | "mutate" | "refresh">,
   leaf: WorldLeafObject,
   stop?: string,
+  finished: WorldFinished | undefined = publishedFinished(),
 ): Promise<boolean> {
+  const seen = reviewPublishedFinish(store, leaf, finished, stop);
+  if (seen) return seen;
   const current = await qualifiedReviewRecord(store, deskIdentity(leaf), stop);
   if (!current) return false;
   return store.mutate("world.desk.review", deskIdentity(leaf), {
     stop_id: stop ?? reviewStop(leaf, current),
     reviewed: true,
   });
-}
-
-/**
- * Keys of the finished agents (done, or idle ones Town saw finish) whose
- * work is reviewed. Only finished agents are looked up, so a dense roster
- * pays one cheap pass; the previous set is returned while its keys are
- * unchanged, so Town's presented office stays the same object.
- */
-export function reviewedAgentKeys(
-  roster: readonly {
-    agent: { key: string; nodeId: string; semanticStatus: string };
-  }[],
-  finished: ReadonlySet<string>,
-  leafOf: (nodeId: string) => WorldLeafObject | null,
-  reviewed: (leaf: WorldLeafObject) => boolean,
-  previous: ReadonlySet<string>,
-): ReadonlySet<string> {
-  const keys = new Set<string>();
-  for (const { agent } of roster) {
-    if (
-      agent.semanticStatus !== "done" &&
-      !(agent.semanticStatus === "idle" && finished.has(agent.key))
-    )
-      continue;
-    const leaf = leafOf(agent.nodeId);
-    if (leaf && reviewed(leaf)) keys.add(agent.key);
-  }
-  return keys.size === previous.size &&
-    [...keys].every((key) => previous.has(key))
-    ? previous
-    : keys;
 }
 
 type ReviewView = { records: readonly DeskRecord[]; verified: boolean };

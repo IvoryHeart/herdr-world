@@ -42,6 +42,7 @@ import {
 } from "../composerAttachments";
 import { type AgentCommand, matchCommands } from "../claudeCommands";
 import { agentPromptWarning, agentStateKind } from "./agentSession";
+import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import { useTouchReleaseSubmit } from "./useTouchReleaseSubmit";
 import "./AgentHistoryComposer.css";
 
@@ -81,7 +82,8 @@ export function AgentHistoryComposer({
 }: {
   draftKey: string;
   agent?: string;
-  status?: string;
+  /** World's published status (shared/agentStatus.ts). */
+  status?: WorldAgentStatus;
   // Herdr's agent state-change sequence; it advances on every transition.
   stateSeq?: number;
   onSend: (text: string) => Promise<void>;

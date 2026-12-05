@@ -12,14 +12,33 @@ import type { WorldRuntimeConnection } from "../runtimeStore";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { worldObjectForHosts } from "../worldFilters";
 import { officeReadModel } from "../officeReadModel";
-import { withTownFinished } from "./townFinished";
+import { townWaiting, withTownWaiting } from "./townWaiting";
 import { townFoldedActivity } from "./townFoldedActivity";
-import { townCalls } from "./TownRail";
 import type { TownCall } from "./townSummary";
 import type { WorldAsk } from "../worldAsks";
-import type { WorldLeafObject } from "../worldObject";
-import { publishedNeedsYou } from "../testing/needsYouFixture";
-import { townSummary, townSummaryAge } from "./townSummary";
+import type { WorldLeafObject, WorldObject } from "../worldObject";
+import {
+  publishedFinished,
+  publishedNeedsYou,
+} from "../testing/needsYouFixture";
+import { townCalls, townSummary, townSummaryAge } from "./townSummary";
+
+/** The office as Town shows it when World publishes these agents finished. */
+const withFinished = (
+  office: Parameters<typeof withTownWaiting>[0],
+  world: Pick<WorldObject, "leaves">,
+  keys: readonly string[],
+) =>
+  withTownWaiting(
+    office,
+    townWaiting(
+      publishedNeedsYou({}),
+      publishedFinished(
+        keys.map((key) => world.leaves.find((leaf) => leaf.id === key)!),
+      ),
+      world,
+    ),
+  );
 
 /** One synthetic host: two rooms, one agent per tab, with given statuses. */
 function office(statuses: Record<string, string[]>) {
@@ -174,8 +193,9 @@ test("finish and seen deltas update prepared Summary totals without changing the
   const done = base.roster.find(
     ({ agent }) => agent.semanticStatus === "done",
   )!.agent;
-  const finished = withTownFinished(base, new Set([idle.key]), new Set());
-  const reviewed = withTownFinished(base, new Set(), new Set([done.key]));
+  // World publishes both finished; once the done one is reviewed, neither.
+  const finished = withFinished(base, world, [idle.key, done.key]);
+  const reviewed = withFinished(base, world, []);
   expect(townSummary(finished, [], NO_METRICS).hosts[0]!.counts.finished).toBe(
     2,
   );
@@ -295,9 +315,7 @@ test("bounded aggregate coverage never adds Summary needs-you items absent from 
     null,
     TOWN_PRESENTATION_BOUNDS,
   );
-  const calls = townCalls(projection.roster, new Map(), [], (key) =>
-    projection.roster.find(({ agent }) => agent.key === key),
-  );
+  const calls = townCalls(projection.roster);
   // World's set names the sixteen rows it read; even two panes beyond
   // Town's roster would not raise the count past the rail.
   const read = world.leaves.filter((leaf) => leaf.status === "blocked");
@@ -333,16 +351,9 @@ test("bounded prepared totals retain exact finish and seen deltas on observed ag
   await prepareWorldOffice(world);
   const base = projectWorldOffice(world, 1, null, TOWN_PRESENTATION_BOUNDS);
   const [first, second] = base.roster.map(({ agent }) => agent.key);
-  const finished = withTownFinished(
-    base,
-    new Set([first!, second!]),
-    new Set(),
-  );
-  const reviewed = withTownFinished(
-    base,
-    new Set([second!]),
-    new Set([first!]),
-  );
+  const finished = withFinished(base, world, [first!, second!]);
+  // The first one's finish is reviewed: World publishes only the second.
+  const reviewed = withFinished(base, world, [second!]);
   expect(townSummary(finished, [], NO_METRICS).hosts[0]!.counts).toMatchObject({
     finished: 2,
     quiet: 14,
@@ -736,21 +747,25 @@ test("blocked rows show supplied reasons and fall back for missing or blank labe
   expect(html.match(/blocked: needs you/g)).toHaveLength(2);
 });
 
-test("the call rail stamps newly waiting agents with the time it is made", () => {
+test("the call rail ranks waiting agents in World's order, from when World says they began", () => {
   const projection = office({
     alpha: ["blocked", "working"],
     beta: ["blocked"],
   });
-  const since = new Map<string, number>();
-  const entryOf = (key: string) =>
-    projection.roster.find((entry) => entry.agent.key === key);
-  const first = townCalls(projection.roster, since, [], entryOf, 1_000);
-  const waiting = first.filter((call) => call.kind === "blocked");
-  expect(waiting.length).toBeGreaterThan(0);
-  expect(waiting.every((call) => call.since === 1_000)).toBe(true);
-  // Still waiting later: they keep the time they started.
-  const later = townCalls(projection.roster, since, [], entryOf, 9_000);
-  expect(
-    later.filter((c) => c.kind === "blocked").every((c) => c.since === 1_000),
-  ).toBe(true);
+  const blocked = projection.world.leaves.filter(
+    (leaf) => leaf.status === "blocked",
+  );
+  expect(blocked).toHaveLength(2);
+  // World published beta's agent first: it began waiting earlier.
+  const [alpha, beta] = blocked;
+  const needsYou = publishedNeedsYou({ blocked: [beta!, alpha!] });
+  needsYou.entries[0] = { ...needsYou.entries[0]!, at: 1_000 };
+  const shown = withTownWaiting(
+    projection,
+    townWaiting(needsYou, undefined, projection.world),
+  );
+  const calls = townCalls(shown.roster);
+  expect(calls.map((call) => call.agent.key)).toEqual([beta!.id, alpha!.id]);
+  // An agent World gave no time shows none: no page invents when it began.
+  expect(calls.map((call) => call.since)).toEqual([1_000, undefined]);
 });

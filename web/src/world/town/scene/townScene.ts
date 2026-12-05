@@ -5,8 +5,9 @@
  * the clock port, so every rule here runs on a test clock.
  *
  * This first slice holds the semantic state: the model with its colours and
- * pins, placement with its memory per shape, the reflow hold, teams, targets,
- * desk badges and when agents became blocked. Camera, interaction and the
+ * pins, placement with its memory per shape, the reflow hold, teams, targets
+ * and desk badges; when agents began waiting is World's (town/townWaiting.ts).
+ * Camera, interaction and the
  * renderer's dirty sets join it in later steps (research/town-scene-model.md).
  */
 
@@ -94,8 +95,6 @@ export type TownSemantics = {
   teams: TownTeams;
   targets: readonly TownTarget[];
   deskBadges: ReadonlyMap<string, TownDeskBadge>;
-  /** When each blocked agent became blocked (wall clock), for queue order. */
-  blockedSince: ReadonlyMap<string, number>;
 };
 
 /** Recompute only when an argument changes identity, as `useMemo` does. */
@@ -131,7 +130,6 @@ export class TownScene {
   private placeColors: TownPlaceColors = NO_PLACE_COLORS;
   private pins: ReadonlyMap<string, TownDeskPin> = new Map();
   private roomSpots = NO_ROOM_SPOTS;
-  private readonly blocked = new Map<string, number>();
 
   /**
    * `wake` asks the adapter to derive again: a held reflow re-checks whether
@@ -335,13 +333,6 @@ export class TownScene {
         })
       : null;
     const teams = this.teamsOf(model, layout, inputs.relations);
-    // Track when agents became blocked so reception and the rail share age order.
-    const now = this.clock.wall();
-    for (const agent of model.agents.values()) {
-      if (agent.semanticStatus === "blocked") {
-        if (!this.blocked.has(agent.key)) this.blocked.set(agent.key, now);
-      } else this.blocked.delete(agent.key);
-    }
     return {
       model,
       placed,
@@ -350,7 +341,6 @@ export class TownScene {
       teams,
       targets: this.targetsOf(model, layout, teams.deskTeams),
       deskBadges,
-      blockedSince: this.blocked,
     };
   }
 

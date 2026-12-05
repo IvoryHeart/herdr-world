@@ -10,7 +10,10 @@ import {
   spawnClaimsToRecord,
 } from "../../../shared/relations";
 import { tabCardKey } from "../../../shared/terminalColor";
-import { boundedOptionalText, paneName } from "../../../shared/worldNames";
+import {
+  boundedOptionalText,
+  isDefaultDeskTitle,
+} from "../../../shared/worldNames";
 import type { RuntimeRow, TerminalRow } from "../adapters/runtime-ports";
 import type { RpcServices } from "../rpc/context";
 import { planBoardPatch } from "./board-plan";
@@ -28,11 +31,10 @@ export type MoveSide = {
   rows(): Promise<{
     workspaces: string[];
     panes: TerminalRow[];
-    /** Agent names by pane. */
+    /** World's published names by pane, including stored agent names. */
     names: Map<string, string>;
-    /** The runtime's tab and agent rows, for the names World shows. */
+    /** World's published tabs, for a plain terminal's desk name. */
     tabs?: RuntimeRow[];
-    agents?: RuntimeRow[];
   }>;
   /**
    * Admit closing `pane`: why it would end more than the agent, or the exact
@@ -145,8 +147,7 @@ const where = (a: { connection_id: string; generation: number }) =>
 
 /**
  * The name a moving desk carries to its new place, as World shows it
- * (shared/worldNames.ts): an agent's desk label a person gave, else its own
- * name, else its harness; a plain
+ * (shared/worldNames.ts), including a World-stored rename; a plain
  * terminal's desk label unless it is a default title (blank, a bare number,
  * `Tab <n>` or one World derived), else none.
  */
@@ -156,16 +157,10 @@ function carriedName(
 ) {
   const desk = rows.tabs?.find((tab) => text(tab.tab_id) === text(pane.tab_id));
   if (pane.agent)
-    return paneName(
-      pane,
-      rows.agents ??
-        [...rows.names].map(([pane_id, name]) => ({ pane_id, name })),
-      desk,
-    ).slice(0, 64);
-  const label = boundedOptionalText(desk?.label, 64);
-  return label && !desk?.label_derived_from && !/^(?:tab\s+)?\d+$/iu.test(label)
-    ? label
-    : "";
+    return boundedOptionalText(rows.names.get(text(pane.pane_id)), 64) ?? "";
+  return isDefaultDeskTitle(desk)
+    ? ""
+    : (boundedOptionalText(desk?.name, 64) ?? "");
 }
 
 /** Why `pane` may not move now, with its agent's `name`. */
