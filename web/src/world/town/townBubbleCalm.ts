@@ -13,6 +13,7 @@
  */
 
 import type { townBubbleKind } from "./townBubbleKind";
+import { AGENT_URGENCY_ORDER } from "../spatial/urgency";
 
 export type TownBubbleKindName = NonNullable<ReturnType<typeof townBubbleKind>>;
 
@@ -31,11 +32,14 @@ export const TOWN_GRUMBLE_TURN = 1.6;
 /** A far bubble's patch of screen, in CSS pixels: about its drawn size. */
 export const TOWN_BUBBLE_PATCH = { w: 30, h: 26 } as const;
 
+// The attention marks first, in the shared urgency order, then the rest.
+const urgency = (mark: (typeof AGENT_URGENCY_ORDER)[number]) =>
+  AGENT_URGENCY_ORDER.indexOf(mark);
 const RANK: Record<TownBubbleKindName, number> = {
-  blocked: 0,
-  ask: 1,
-  fuel: 2,
-  done: 3,
+  blocked: urgency("blocked"),
+  ask: urgency("ask"),
+  fuel: urgency("fuel"),
+  done: urgency("done"),
   quiet: 4,
   curse: 4,
   confused: 5,

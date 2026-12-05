@@ -84,12 +84,20 @@ const base = {
   // Town has no text entry: its keys are plain letters, ignored while typing.
   "town.next": ["N"],
   "town.previous": ["Shift+N"],
+  // The World view's stage keys, plain too: only while the stage has focus.
+  "stage.turnLeft": ["Q"],
+  "stage.turnRight": ["E"],
+  "stage.zoomIn": ["Equal", "Shift+Equal"],
+  "stage.zoomOut": ["Minus"],
+  "stage.lens": ["L"],
+  "stage.lensPrevious": ["Shift+L"],
 };
 export type ShortcutNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type ShortcutId =
   | keyof typeof base
   | `tab.${ShortcutNumber}`
-  | `command.${ShortcutNumber}`;
+  | `command.${ShortcutNumber}`
+  | `stage.island${ShortcutNumber}`;
 export type ShortcutBindings = Record<ShortcutId, string[]>;
 export const SHORTCUT_NUMBERS: ShortcutNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 export const SHORTCUT_IDS: ShortcutId[] = [
@@ -97,6 +105,7 @@ export const SHORTCUT_IDS: ShortcutId[] = [
   ...SHORTCUT_NUMBERS.flatMap((n): ShortcutId[] => [
     `tab.${n}`,
     `command.${n}`,
+    `stage.island${n}`,
   ]),
 ];
 
@@ -109,6 +118,7 @@ export function defaultShortcutBindings(
   for (const n of SHORTCUT_NUMBERS) {
     bindings[`tab.${n}`] = [`${platform === "mac" ? "Ctrl" : "Ctrl+Alt"}+${n}`];
     bindings[`command.${n}`] = [`Alt+${n}`];
+    bindings[`stage.island${n}`] = [`${n}`];
   }
   // Linux desktops commonly reserve Ctrl+Alt+T and Ctrl+Alt+D globally.
   if (platform === "linux")
@@ -344,7 +354,9 @@ export function formatShortcut(
 }
 
 export function shortcutScope(id: ShortcutId): string {
-  if (id.startsWith("town.")) return "town";
+  // Town's keys and the World view's stage keys: plain keys in a spatial
+  // view, never while typing.
+  if (id.startsWith("town.") || id.startsWith("stage.")) return "town";
   if (id.startsWith("command.") && id !== "command.menu") return "command";
   if (
     id === "terminal.focus" ||

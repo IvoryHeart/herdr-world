@@ -1,0 +1,642 @@
+import { expect, test } from "bun:test";
+
+/*
+ * The World view's DOM over its stage (world-view design D2, D11) in an
+ * isolated React DOM, with a fake stage: the list tree in keyboard order
+ * with names that carry state, the stage's keys only while it has focus,
+ * the visible controls, the lens chooser, and labels that show only when
+ * placed (a hidden one is inert).
+ */
+if (process.env.ISLES_OVERLAY_DOM !== "1") {
+  test("the World view's labels, list tree, keys and controls in an isolated React DOM", async () => {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "test",
+        "--preload",
+        new URL("../../testing/reactDomPreload.ts", import.meta.url).pathname,
+        import.meta.path,
+      ],
+      {
+        env: { ...process.env, ISLES_OVERLAY_DOM: "1" },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [out, err, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (code !== 0) throw new Error(`${out}\n${err}`);
+    expect(code).toBe(0);
+  }, 15_000);
+} else {
+  const browser = globalThis.window as unknown as typeof globalThis;
+  for (const [key, value] of Object.entries({
+    HTMLElement: browser.HTMLElement,
+    HTMLButtonElement: browser.HTMLButtonElement,
+    KeyboardEvent: browser.KeyboardEvent,
+    MouseEvent: browser.MouseEvent,
+    FocusEvent: browser.FocusEvent,
+  }))
+    Object.defineProperty(globalThis, key, {
+      value,
+      configurable: true,
+      writable: true,
+    });
+  const { act, createElement } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { IslesOverlay } = await import("./IslesOverlay");
+  const { usePublishMobileControls } = await import(
+    "../../components/MobileControls"
+  );
+  type Target = import("./islesTargets").IslesTarget;
+  type Lens = import("./islesLens").IslesLensId;
+
+  const target = (
+    key: string,
+    kind: Target["kind"],
+    island: string,
+    x: number,
+    extra: Partial<Target> = {},
+  ): Target => ({
+    key,
+    kind,
+    island,
+    name: `${key} name`,
+    text: key,
+    x,
+    y: 0,
+    z: 0,
+    radius: 1,
+    priority: kind === "agent" ? Number.POSITIVE_INFINITY : 1,
+    ...extra,
+  });
+  const targets: Target[] = [
+    target("island:home", "island", "home", 100, { name: "home, 1 room" }),
+    target("house:r1", "house", "home", 120, { plot: "r1" }),
+    target("agent:a1", "agent", "home", 125, {
+      plot: "r1",
+      agent: "a1",
+      name: "a1, waiting for you, in r1",
+      priority: 0,
+      mark: "blocked",
+    }),
+    target("agent:a2", "agent", "home", 130, {
+      plot: "r1",
+      agent: "a2",
+      name: "a2, Working, in r1",
+    }),
+    target("island:far", "island", "far", 400),
+    target("place:library", "place", "home", 700, { text: "Library" }),
+    target("place:warehouse", "place", "home", 720, { plot: "warehouse" }),
+    target("pier:example-org/widgets", "pier", "home", 740),
+    target("truck:example-org/widgets#7", "truck", "home", 730, {
+      priority: Number.POSITIVE_INFINITY,
+    }),
+  ];
+
+  /** The shell on the phone layout: it publishes its floating controls. */
+  let more = 0;
+  function PhoneShell() {
+    usePublishMobileControls({
+      tabCount: 1,
+      attention: false,
+      tabsDisabled: false,
+      tabsOpen: false,
+      showTabs: () => {},
+      moreOpen: false,
+      toggleMore: () => void more++,
+      workspacesOpen: false,
+      toggleWorkspaces: () => {},
+    });
+    return null;
+  }
+
+  function mount(list: Target[] = targets, phone = false, placeOpen = false) {
+    const calls: string[] = [];
+    const view = new Set<() => void>();
+    const stage = {
+      // Every target projects to its x, in front; off screen past 600.
+      project: (x: number) => ({ x, y: 300, front: true }),
+      size: { width: 600, height: 600 },
+      distance: 50,
+      focus: (x: number) => calls.push(`focus ${x}`),
+      focusHouse: (x: number) => calls.push(`house ${x}`),
+      frameIsland: (key: string) => {
+        calls.push(`island ${key}`);
+        return true;
+      },
+      frameAll: () => calls.push("frame all"),
+      frame: () => calls.push("frame"),
+      zoomStep: (n: number) => calls.push(`zoom ${n}`),
+      turnStep: (n: number) => calls.push(`turn ${n}`),
+      onView: (listener: () => void) => {
+        view.add(listener);
+        return () => void view.delete(listener);
+      },
+      onTap: () => () => undefined,
+      setLens: () => {},
+      setDelivery: () => {},
+      truckAt: () => null,
+      setBus: () => {},
+      setPlace: () => undefined,
+      flying: false,
+      movePlace: () => undefined,
+      settlePlace: () => undefined,
+    };
+    let lens: Lens = "attention";
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const render = () =>
+      act(() =>
+        root.render([
+          phone ? createElement(PhoneShell, { key: "shell" }) : null,
+          // The stage beside the overlay, as IslesView draws it.
+          createElement("div", { key: "stage", className: "isles-stage" }),
+          createElement(IslesOverlay, {
+            key: "overlay",
+            stage,
+            targets: list,
+            focused: null,
+            onFocus: (key) => calls.push(`focused ${key}`),
+            onActivate: (t) => calls.push(`activate ${t.key}`),
+            onNext: (n) => calls.push(`next ${n}`),
+            status: "",
+            lens,
+            placeOpen,
+            onLens: (next) => {
+              lens = next;
+              calls.push(`lens ${next}`);
+              render();
+            },
+          }),
+        ]),
+      );
+    render();
+    const overlay = host.querySelector(".isles-overlay") as HTMLElement;
+    const key = (
+      code: string,
+      key: string,
+      at: Element = overlay,
+      shiftKey = false,
+    ) =>
+      act(() => {
+        at.dispatchEvent(
+          new KeyboardEvent("keydown", { key, code, shiftKey, bubbles: true }),
+        );
+      });
+    const click = (selector: string) =>
+      act(() =>
+        (host.querySelector(selector) as HTMLElement).dispatchEvent(
+          new MouseEvent("click", { bubbles: true }),
+        ),
+      );
+    const done = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+    return { host, overlay, calls, key, click, done };
+  }
+
+  test("the list tree: islands, then within each its houses and their agents, then places with the Warehouse's trucks, then piers; names carry state", () => {
+    const { host, done } = mount();
+    const tree = host.querySelector(".isles-tree")!;
+    const names = [...tree.querySelectorAll("button")].map((b) =>
+      b.getAttribute("aria-label"),
+    );
+    expect(names).toEqual([
+      "home, 1 room",
+      "house:r1 name",
+      "a1, waiting for you, in r1",
+      "a2, Working, in r1",
+      "island:far name",
+      "place:library name",
+      "place:warehouse name",
+      "truck:example-org/widgets#7 name",
+      "pier:example-org/widgets name",
+    ]);
+    // A truck sits inside the Warehouse's list.
+    expect(
+      tree
+        .querySelector('[data-target="place:warehouse"]')!
+        .parentElement!.querySelector(
+          '[data-target="truck:example-org/widgets#7"]',
+        ),
+    ).not.toBeNull();
+    // An agent sits inside its house's list.
+    const house = tree.querySelector('[data-target="house:r1"]')!
+      .parentElement!;
+    expect(house.querySelector('[data-target="agent:a1"]')).not.toBeNull();
+    done();
+  });
+
+  test("those in the bin are listed at their island's gate, its bus stop", () => {
+    const { host, done } = mount([
+      ...targets,
+      target("gate:far", "gate", "far", 410),
+      target("rider:e1", "rider", "far", 415, {
+        name: "a3, in the bin, waiting at the stop",
+        item: "e1",
+        priority: Number.POSITIVE_INFINITY,
+      }),
+    ]);
+    const tree = host.querySelector(".isles-tree")!;
+    const gate = tree.querySelector('[data-target="gate:far"]')!.parentElement!;
+    expect(
+      gate
+        .querySelector('[data-target="rider:e1"]')
+        ?.getAttribute("aria-label"),
+    ).toBe("a3, in the bin, waiting at the stop");
+    done();
+    // The home island has no gate: its riders are listed on the island.
+    const home = mount([
+      ...targets,
+      target("rider:e2", "rider", "home", 105, {
+        name: "a4, in the bin, waiting at the stop",
+        item: "e2",
+        priority: Number.POSITIVE_INFINITY,
+      }),
+    ]);
+    const island = home.host.querySelector(
+      '.isles-tree [data-target="island:home"]',
+    )!.parentElement!;
+    expect(island.querySelector('[data-target="rider:e2"]')).not.toBeNull();
+    home.done();
+  });
+
+  test("a place open on the phone has the screen: the rail keeps zoom and More", () => {
+    const { host, done } = mount(targets, true, true);
+    expect(
+      [...host.querySelectorAll(".isles-controls button")].map((b) =>
+        b.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Zoom in", "Zoom out", "More options"]);
+    done();
+    const desk = mount(targets, false, true);
+    expect(
+      desk.host.querySelector('.isles-controls [aria-label="Zoom in"]'),
+    ).not.toBeNull();
+    desk.done();
+  });
+
+  test("while a place is open only the camera keys act: no island flight, Next or lens leaves it open behind", () => {
+    const { calls, key, overlay, done } = mount(targets, false, true);
+    key("KeyQ", "q");
+    key("Minus", "-");
+    key("Digit2", "2");
+    key("KeyN", "n");
+    key("KeyN", "N", overlay, true);
+    key("KeyL", "l");
+    expect(calls).toEqual(["turn 1", "zoom -1"]);
+    done();
+  });
+
+  test("while a place is open nothing on the toolbar or in the list flies to the world", () => {
+    const labels = (host: HTMLElement) =>
+      [...host.querySelectorAll(".isles-controls button")].map((b) =>
+        b.getAttribute("aria-label"),
+      );
+    const open = mount(targets, false, true);
+    // The camera's controls stay; the lens, Frame all and the chooser wait.
+    expect(labels(open.host).slice(0, 4)).toEqual([
+      "Zoom in",
+      "Zoom out",
+      "Turn left",
+      "Turn right",
+    ]);
+    for (const gone of ["Frame all islands", "Choose an island", "Lens"])
+      expect(labels(open.host)).not.toContain(gone);
+    expect(open.host.querySelector(".isles-lenses")).toBeNull();
+    // The world's list is out of the Tab order and the reading order.
+    const tree = open.host.querySelector<HTMLElement>(".isles-tree")!;
+    expect(tree.hidden).toBe(true);
+    open.done();
+    // The control: with no place open they are all there.
+    const closed = mount(targets, false, false);
+    for (const there of ["Frame all islands", "Choose an island"])
+      expect(labels(closed.host)).toContain(there);
+    expect(closed.host.querySelector(".isles-lenses")).not.toBeNull();
+    expect(closed.host.querySelector<HTMLElement>(".isles-tree")!.hidden).toBe(
+      false,
+    );
+    closed.done();
+  });
+
+  test("the stage's keys turn, zoom, frame islands, step Next and lenses; never while typing", () => {
+    const { host, overlay, calls, key, done } = mount();
+    key("KeyQ", "q");
+    key("KeyE", "e");
+    key("Equal", "=");
+    key("Minus", "-");
+    key("Digit2", "2");
+    key("KeyN", "n");
+    key("KeyN", "N", overlay, true);
+    key("KeyL", "l");
+    key("KeyL", "L", overlay, true);
+    expect(calls).toEqual([
+      "turn 1",
+      "turn -1",
+      "zoom 1",
+      "zoom -1",
+      "focused island:far",
+      "island far",
+      "next 1",
+      "next -1",
+      "lens spend",
+      "lens attention",
+    ]);
+    // In a text field inside the view, the same keys type.
+    const field = document.createElement("input");
+    overlay.append(field);
+    calls.length = 0;
+    key("KeyQ", "q", field);
+    key("KeyL", "l", field);
+    expect(calls).toEqual([]);
+    field.remove();
+    expect(host.querySelector('[aria-pressed="true"]')?.textContent).toBe(
+      "Attention",
+    );
+    done();
+  });
+
+  test("the controls do what the gestures do, and the lens chooser shows the lens", () => {
+    const { host, calls, click, done } = mount();
+    click('[aria-label="Zoom in"]');
+    click('[aria-label="Zoom out"]');
+    click('[aria-label="Turn left"]');
+    click('[aria-label="Turn right"]');
+    click('[aria-label="Frame all islands"]');
+    expect(calls).toEqual([
+      "zoom 1",
+      "zoom -1",
+      "turn 1",
+      "turn -1",
+      "frame all",
+    ]);
+    calls.length = 0;
+    const spend = [...host.querySelectorAll(".isles-lenses button")].find(
+      (b) => b.textContent === "Spend",
+    ) as HTMLElement;
+    act(() => spend.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(calls).toEqual(["lens spend"]);
+    expect(host.querySelector('[aria-pressed="true"]')?.textContent).toBe(
+      "Spend",
+    );
+    // The chooser lists every island; choosing one frames it.
+    click('[aria-label="Choose an island"]');
+    const items = [...host.querySelectorAll('[role="menuitem"]')];
+    expect(items.map((item) => item.getAttribute("aria-label"))).toEqual([
+      "home, 1 room",
+      "island:far name",
+    ]);
+    calls.length = 0;
+    act(() =>
+      (items[1] as HTMLElement).dispatchEvent(
+        new MouseEvent("click", { bubbles: true }),
+      ),
+    );
+    expect(calls).toEqual(["focused island:far", "island far"]);
+    done();
+  });
+
+  test("two views on the phone: the shell's controls stay hidden until the last lets go", () => {
+    const flag = () => "stageControls" in document.documentElement.dataset;
+    // The first brings the shell; the second shares it, as Town and the
+    // World view share the page's shell.
+    const one = mount(targets, true);
+    const two = mount(targets);
+    expect(flag()).toBe(true);
+    two.done();
+    expect(flag()).toBe(true);
+    one.done();
+    expect(flag()).toBe(false);
+  });
+
+  test("a menu closes on Escape, or on a press on the map or another control", () => {
+    const { host, click, done } = mount(targets, true);
+    const menu = () => host.querySelector('[role="menu"]');
+    const press = (element: Element) =>
+      act(() =>
+        element.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })),
+      );
+    click('[aria-label="Lens"]');
+    expect(menu()).not.toBeNull();
+    press(host.querySelector(".isles-stage")!);
+    expect(menu()).toBeNull();
+    click('[aria-label="Lens"]');
+    press(host.querySelector('[aria-label="Zoom in"]')!);
+    expect(menu()).toBeNull();
+    click('[aria-label="Choose an island"]');
+    // A press inside the menu keeps it.
+    press(menu()!.querySelector("button")!);
+    expect(menu()).not.toBeNull();
+    act(() =>
+      menu()!
+        .querySelector("button")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        ),
+    );
+    expect(menu()).toBeNull();
+    done();
+  });
+
+  for (const phone of [false, true])
+    test(`${phone ? "on the phone the controls are Town's rail: lenses in a menu, the shell's More button with them" : "off the phone the lenses are a row and the shell keeps its own controls"}`, () => {
+      more = 0;
+      const { host, calls, click, done } = mount(targets, phone);
+      const controls = host.querySelector<HTMLElement>(".isles-controls")!;
+      expect(controls.dataset.phone).toBe(phone ? "true" : undefined);
+      expect(host.querySelector(".isles-lenses") === null).toBe(phone);
+      expect("stageControls" in document.documentElement.dataset).toBe(phone);
+      const moreButton = host.querySelector<HTMLElement>(
+        '.isles-controls [aria-label="More options"]',
+      );
+      expect(moreButton === null).toBe(!phone);
+      if (phone) {
+        // The lens menu: one radio item per lens, the shown one checked.
+        click('.isles-controls [aria-label="Lens"]');
+        const items = [
+          ...host.querySelectorAll('[role="menu"][aria-label="Lens"] button'),
+        ];
+        expect(items.map((item) => item.textContent)).toEqual([
+          "Attention",
+          "Spend",
+          "Pull requests",
+        ]);
+        expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual([
+          "true",
+          "false",
+          "false",
+        ]);
+        expect(
+          items.every((i) => i.getAttribute("role") === "menuitemradio"),
+        ).toBe(true);
+        act(() =>
+          (items[1] as HTMLElement).dispatchEvent(
+            new MouseEvent("click", { bubbles: true }),
+          ),
+        );
+        expect(calls).toEqual(["lens spend"]);
+        expect(host.querySelector('[role="menu"]')).toBeNull();
+        click('.isles-controls [aria-label="More options"]');
+        expect(more).toBe(1);
+      }
+      done();
+      // Gone, it gives the shell its controls back.
+      expect("stageControls" in document.documentElement.dataset).toBe(false);
+    });
+
+  test("labels: names and pins that fit show; a hidden label is inert; an agent with nothing to say has none", () => {
+    const { host, done } = mount();
+    const label = (text: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>(".isles-label")].find(
+        (element) => element.textContent?.includes(text),
+      );
+    // The pin outranks the house it would overlap; Library is off screen.
+    expect(label("agent:a1")?.hidden).toBe(false);
+    expect(label("Library")?.hidden).toBe(true);
+    // An agent without a mark has no label at all, only its list entry.
+    expect(label("agent:a2")).toBeUndefined();
+    expect(host.querySelector('[data-target="agent:a2"]')).not.toBeNull();
+    expect(
+      host.querySelector(".isles-labels")?.getAttribute("aria-hidden"),
+    ).toBe("true");
+    for (const element of host.querySelectorAll(".isles-label"))
+      expect(element.getAttribute("tabindex")).toBe("-1");
+    expect(
+      host.querySelector(".isles-overlay")?.getAttribute("data-labels"),
+    ).toBe(
+      String(
+        [...host.querySelectorAll(".isles-label")].filter(
+          (element) => !(element as HTMLElement).hidden,
+        ).length,
+      ),
+    );
+    done();
+  });
+
+  test("pins carry the agent's own mark: ! needs you, ? asks, ✓ finished, the pump out of fuel", () => {
+    const marks = ["blocked", "ask", "done", "fuel"] as const;
+    const { host, done } = mount(
+      marks.map((mark, n) =>
+        target(`agent:${mark}`, "agent", "home", 100 + n * 120, {
+          agent: mark,
+          mark,
+          priority: 0,
+        }),
+      ),
+    );
+    const pin = (mark: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>(".isles-label")].find(
+        (element) => element.textContent?.includes(`agent:${mark}`),
+      )!;
+    const glyph = (mark: string) =>
+      pin(mark).querySelector('[aria-hidden="true"]')?.textContent;
+    expect(glyph("blocked")).toBe("!");
+    expect(glyph("ask")).toBe("?");
+    expect(glyph("done")).toBe("✓");
+    expect(glyph("fuel")).toBe("\u26fd\ufe0e");
+    // Each in its mark's colour, never one amber for all.
+    const colours = new Set(marks.map((mark) => pin(mark).style.background));
+    expect(colours.size).toBe(marks.length);
+    done();
+  });
+
+  test("a press on the map gives the stage focus, so its keys work at once", () => {
+    const { host, overlay, calls, done } = mount();
+    (document.activeElement as HTMLElement | null)?.blur();
+    const stage = host.querySelector(".isles-stage")!;
+    const press = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      stage.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      stage.dispatchEvent(press);
+    });
+    expect(document.activeElement).toBe(overlay);
+    // The press's mousedown does not take focus back to the page.
+    expect(press.defaultPrevented).toBe(true);
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "2",
+          code: "Digit2",
+          bubbles: true,
+        }),
+      );
+    });
+    expect(calls).toContain("island far");
+    done();
+  });
+
+  test("the list is one Tab stop before the controls, even at thirty hosts; the arrow keys move through it", () => {
+    // Thirty islands, each with a gate, a reception, two houses and ten agents.
+    const many: Target[] = [];
+    for (let n = 0; n < 30; n++) {
+      many.push(target(`island:i${n}`, "island", `i${n}`, 900));
+      many.push(target(`gate:i${n}`, "gate", `i${n}`, 900));
+      many.push(target(`reception:i${n}`, "reception", `i${n}`, 900));
+      for (const r of [0, 1]) {
+        many.push(
+          target(`house:i${n}r${r}`, "house", `i${n}`, 900, {
+            plot: `i${n}r${r}`,
+          }),
+        );
+        for (let a = 0; a < 5; a++)
+          many.push(
+            target(`agent:i${n}r${r}a${a}`, "agent", `i${n}`, 900, {
+              plot: `i${n}r${r}`,
+              agent: `i${n}r${r}a${a}`,
+            }),
+          );
+      }
+    }
+    const { host, calls, done } = mount(many);
+    const tabbable = [
+      ...host.querySelectorAll<HTMLElement>("button, [tabindex]"),
+    ].filter((element) => element.tabIndex >= 0 && !element.hidden);
+    const controls = tabbable.findIndex((element) =>
+      element.closest(".isles-controls"),
+    );
+    // The overlay itself and the list's one stop come first.
+    expect(controls).toBeLessThanOrEqual(2);
+    const tree = host.querySelector(".isles-tree")!;
+    expect(
+      [...tree.querySelectorAll<HTMLElement>("button")].filter(
+        (element) => element.tabIndex === 0,
+      ),
+    ).toHaveLength(1);
+    const first = tree.querySelector<HTMLButtonElement>("button")!;
+    act(() => first.focus());
+    const arrow = (key: string) =>
+      act(() => {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+    arrow("ArrowDown");
+    expect((document.activeElement as HTMLElement).dataset.target).toBe(
+      "gate:i0",
+    );
+    arrow("End");
+    expect((document.activeElement as HTMLElement).dataset.target).toBe(
+      "agent:i29r1a4",
+    );
+    arrow("Home");
+    expect((document.activeElement as HTMLElement).dataset.target).toBe(
+      "island:i0",
+    );
+    // Each step reaches its target, as a Tab used to.
+    expect(calls).toContain("focused gate:i0");
+    done();
+  });
+}

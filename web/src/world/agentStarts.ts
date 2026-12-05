@@ -21,7 +21,7 @@ export type AgentStart = {
   terminalId: string;
   from: AgentStartFrom;
   /**
-   * Started inside a place open in Town (townInPlace.ts): the place's door,
+   * Started inside a place open in Town (spatial/inPlace.ts): the place's door,
    * in world pixels, where the agent steps out to walk to its desk.
    */
   door?: TownPoint;

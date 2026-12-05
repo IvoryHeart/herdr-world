@@ -11,7 +11,7 @@
 
 import { Graphics, Rectangle, Sprite, type Texture } from "pixi.js";
 import { TOWN_TILE as T, type TownRoom } from "./townLayout";
-import type { TownMoveResult } from "./townMoves";
+import type { TownMoveResult } from "../spatial/move/townMoves";
 import type { TownDragContext } from "./townRendererDrag";
 
 /** Seconds one room takes to glide, and between one room's start and the next. */

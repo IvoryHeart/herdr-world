@@ -13,7 +13,7 @@ import { type UsageFixturePane, usageFixtureClient } from "./usageFixture";
  * shows usage reads it through a `ServiceUsageRead` held here, whether
  * grouped analytics (`world.usage.analytics`: the observatory, the Usage
  * screens, agent cards) or each place's share (`world.usage.get`: Town's
- * boards and cards, `web/src/world/town/townPlaceUsage.ts`). The analysers
+ * boards and cards, `web/src/world/places/usage.ts`). The analysers
  * behind them (harness logs today) are the service's one source seam, so new
  * ones need no change here.
  */

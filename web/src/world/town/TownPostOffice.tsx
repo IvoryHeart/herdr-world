@@ -35,7 +35,6 @@ import { BadgePopover } from "./DeskWorkBadge";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import {
   TOWN_POST_EMPTY,
-  TOWN_POST_TROLLEY,
   townLetterAge,
   townLetterFrom,
   townLetterLabel,
@@ -43,15 +42,18 @@ import {
   townPostCounts,
   townPostOffice,
   townPostParts,
-  townPostSignAt,
-  townPostSlot,
   townPostSpoken,
   townPostWaiting,
-  townPostYardCount,
   type TownLetter,
   type TownPostCounts,
   type TownPostOffice as Office,
-} from "./townPostModel";
+} from "../places/post/model";
+import {
+  TOWN_POST_TROLLEY,
+  townPostSignAt,
+  townPostSlot,
+  townPostYardCount,
+} from "./townPostYard";
 import {
   TOWN_POST_WIDTH,
   TOWN_POST_YARD_ROWS,

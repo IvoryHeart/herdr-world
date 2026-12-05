@@ -7,7 +7,7 @@
  */
 
 import { townBubble } from "./townSprites";
-import type { TownStepKind } from "./townSteps";
+import type { TownStepKind } from "../spatial/steps";
 
 type Rect = (x: number, y: number, w: number, h: number, color: string) => void;
 

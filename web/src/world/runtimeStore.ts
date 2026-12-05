@@ -53,6 +53,7 @@ import type { WorldNeedsYou } from "./worldNeedsYou";
 import type { WorldFinished } from "./worldFinished";
 import type { WorldPins } from "../../../shared/worldPins";
 import type { WorldAppearance } from "../../../shared/worldAppearance";
+import { WorldScenePresentation } from "./worldScene";
 import type { Relation } from "../../../shared/relations";
 import type { WorldInterest } from "../../../shared/worldInterest";
 import type { WorldGroups } from "../../../shared/worldGroups";
@@ -262,6 +263,8 @@ const runtimeTimers: WorldRuntimeTimers = {
 
 export class WorldRuntimeStore {
   private state: WorldRuntimeState = INITIAL_STATE;
+  /** A synthetic scene publishing in World's place (worldScene.ts `from`). */
+  readonly scene = new WorldScenePresentation();
   private readonly listeners = new Set<() => void>();
   private connectionHealth = new Map<
     string,
@@ -456,11 +459,13 @@ export class WorldRuntimeStore {
     private readonly timers: WorldRuntimeTimers = runtimeTimers,
   ) {}
 
-  get = () => this.state;
+  /** World's publication as this page shows it, with any scene's (worldScene.ts). */
+  get = (): WorldRuntimeState => this.scene.present(this.state);
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    const stopScene = this.scene.subscribe(listener);
+    return (): void => void (this.listeners.delete(listener), stopScene?.());
   };
 
   start() {

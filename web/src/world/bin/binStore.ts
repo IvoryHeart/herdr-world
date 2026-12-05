@@ -53,7 +53,7 @@ function entryOf(value: unknown): BinEntry | null {
     pane_id: value.pane_id,
     terminal_id: value.terminal_id,
     label: typeof value.label === "string" ? value.label : "Agent",
-    view: (["town", "board", "desk"].includes(value.view as string)
+    view: (["town", "board", "desk", "world"].includes(value.view as string)
       ? value.view
       : "other") as BinView,
     riding: value.riding === true,

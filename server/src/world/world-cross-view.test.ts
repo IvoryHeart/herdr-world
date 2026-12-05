@@ -74,9 +74,9 @@ import {
   terminalColor,
 } from "../../../web/src/world/terminalColor";
 import { townDeskColors } from "../../../web/src/world/town/townModel";
-import { createTownLookResolver } from "../../../web/src/world/town/townAppearance";
+import { createTownLookResolver } from "../../../web/src/world/spatial/look";
 import { townLookOf } from "../../../web/src/world/agentProfiles";
-import { townLookFor } from "../../../web/src/world/town/townSprites";
+import { townLookFor } from "../../../web/src/world/spatial/look";
 import { AVATAR_CHOICES } from "../../../shared/appearance";
 import { SPAWN_TOKEN_SOURCE, terminalKey } from "../../../shared/relations";
 import { recordLaunchSpawn } from "./relations";
@@ -93,7 +93,7 @@ import { WorldRuntimeStore } from "../../../web/src/world/runtimeStore";
 import {
   createTownBuildings,
   townBuildingOf,
-} from "../../../web/src/world/town/townBuildings";
+} from "../../../web/src/world/spatial/hostGroups";
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
 import { readWorldObject } from "../../../web/src/world/worldObject";
@@ -123,7 +123,7 @@ import {
   TOWN_WAREHOUSE_NO_FILTER,
   townWarehouse,
   townWarehouseFloor,
-} from "../../../web/src/world/town/townWarehouseModel";
+} from "../../../web/src/world/places/warehouse/model";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../../../web/src/world/officeObservability";
 import { asksForWorld } from "../../../web/src/world/worldAskTargets";
 import type { WorldAsk } from "../../../web/src/world/worldAsks";
@@ -159,7 +159,7 @@ import type { DeskIdentity } from "../../../shared/deskState";
 import {
   townWaiting,
   withTownWaiting,
-} from "../../../web/src/world/town/townWaiting";
+} from "../../../web/src/world/spatial/waiting";
 import { boardFacts } from "../../../web/src/world/board/boardTownFacts";
 
 // One World, every view (openspec world-one-object, task 2.2). The service
@@ -5750,7 +5750,7 @@ test("one harness look: Apartments, the Observatory closed and open, the lens an
     "../../../web/src/world/town/townObservatoryInsideModel"
   );
   const { TOWN_HARNESS_SWATCHES } = await import(
-    "../../../web/src/world/town/townLensHarness"
+    "../../../web/src/world/spatial/lensHarness"
   );
   const { harnessLabel } = await import("../../../web/src/world/agentProfiles");
   const now = Date.UTC(2026, 10, 18, 12);

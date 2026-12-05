@@ -8,19 +8,20 @@ import { projectWorldOffice } from "../herdrOfficeProjection";
 import { townModelFromProjection, townAttention } from "./townModel";
 import {
   inspectTownTerminal,
+  openPeekTerminal,
   townDeskCardOpens,
   townDeskEmptyReason,
   townDeskOpenKey,
   townDeskOpensAtOnce,
   townTargetActionable,
-} from "./townOpen";
+} from "../spatial/press";
 
-function office(stale: boolean) {
+function office(stale: boolean, status: "working" | "done" = "working") {
   return projectWorldOffice(
     fixtureWorld([
       fixtureHost(
         "synthetic-a",
-        [{ label: "Room", tabs: [{ label: "Desk", panes: [["working"]] }] }],
+        [{ label: "Room", tabs: [{ label: "Desk", panes: [[status]] }] }],
         { stale },
       ),
     ]),
@@ -207,4 +208,37 @@ test("a tap on an empty desk explains itself instead of doing nothing", () => {
   const live = desk([["working"]]);
   expect(townDeskEmptyReason(live, live.deskRoster[0]!.desk.key)).toBeNull();
   expect(townDeskEmptyReason(live, "no-such-desk")).toBeNull();
+});
+
+test("the peek's Terminal, in Town and the World view: a finish is marked reviewed, a stale agent never opens, a watched one opens as it is", async () => {
+  for (const stale of [false, true]) {
+    const projection = office(stale, "done");
+    const agent = projection.roster[0]!.agent;
+    const opened: string[] = [];
+    const reviewed: string[] = [];
+    await openPeekTerminal(
+      projection,
+      agent,
+      (id) => void opened.push(id),
+      (done) => void reviewed.push(done.key),
+    );
+    expect(opened).toEqual(stale ? [] : [agent.nodeId]);
+    expect(reviewed).toEqual(stale ? [] : [agent.key]);
+  }
+  // Town only watches it: it opens as it is, and nothing is reviewed.
+  const projection = office(false, "done");
+  const agent = {
+    ...projection.roster[0]!.agent,
+    viewOnly: { watch: true } as never,
+  };
+  const opened: string[] = [];
+  const reviewed: string[] = [];
+  await openPeekTerminal(
+    projection,
+    agent,
+    (id) => void opened.push(id),
+    (done) => void reviewed.push(done.key),
+  );
+  expect(opened).toEqual([agent.nodeId]);
+  expect(reviewed).toEqual([]);
 });

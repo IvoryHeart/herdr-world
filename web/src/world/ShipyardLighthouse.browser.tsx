@@ -139,7 +139,7 @@ async function run() {
   const stage = document.createElement("div");
   stage.style.cssText = "position:fixed;inset:0;overflow:hidden";
   const world = document.createElement("div");
-  world.className = "town-world";
+  world.className = "town-world place-world";
   stage.append(world);
   document.body.append(stage);
   // Hit-test by what is painted on top: the harbour's art lets presses

@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { townInPlaceUpper } from "./townInPlace";
+import { townInPlaceUpper } from "./townInPlaceBox";
 import {
-  townApartmentsQuery,
-  townApartmentsTarget,
-} from "./TownApartmentsInPlace";
+  apartmentsDayLabel as townApartmentsDayLabel,
+  apartmentsFloorText as townApartmentsFloorText,
+  apartmentsQuery as townApartmentsQuery,
+  apartmentsTarget as townApartmentsTarget,
+} from "../places/apartments/useApartmentsInPlace";
 import {
   TOWN_APARTMENTS_FLOOR,
   TOWN_APARTMENTS_WALKER,
   townApartmentsBlocks,
-  townApartmentsDayLabel,
   townApartmentsFlats,
-  townApartmentsFloorText,
   townApartmentsLobby,
   townApartmentsShape,
   townApartmentsUpper,

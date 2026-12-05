@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import { TERMINAL_COLOR_HEX } from "./terminalColor";
-import { townScaleConnections } from "./town/townScaleScene";
+import { townScaleConnections } from "./scale/scaleScene";
 import { townLandmarkResults } from "./town/townSearch";
 import { spacesCoreChoice, spacesCoreLeaf } from "./spacesCore";
 import { SpacesCoreTerminal } from "./SpacesCoreTerminal";
@@ -663,15 +663,26 @@ describe("opening a find", () => {
 describe("the command box's views", () => {
   test("goes to every view but the current one", () => {
     const went: string[] = [];
-    const group = worldViewGroup("town", (view) => went.push(view));
+    const group = worldViewGroup("town", (view) => went.push(view), false);
+    expect(group.actions.map((action) => action.title)).toEqual([
+      "Go to World",
+      "Go to Board",
+      "Go to Desk",
+      "Go to Code",
+      "Go to Spaces",
+    ]);
+    group.actions[1]!.run();
+    expect(went).toEqual(["board"]);
+  });
+
+  test("on the phone layout it leaves out views the phone reaches by address", () => {
+    const group = worldViewGroup("town", () => {}, true);
     expect(group.actions.map((action) => action.title)).toEqual([
       "Go to Board",
       "Go to Desk",
       "Go to Code",
       "Go to Spaces",
     ]);
-    group.actions[0]!.run();
-    expect(went).toEqual(["board"]);
   });
 
   test("join the view's actions, never replacing an empty set", () => {

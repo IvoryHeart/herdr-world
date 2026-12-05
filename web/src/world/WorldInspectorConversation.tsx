@@ -80,7 +80,7 @@ import {
   inspectorTerminalFileAdmitted,
   type InspectorTerminalFileRequest,
 } from "./inspectorTerminalHandoff";
-import { townInspectorPortrait } from "./town/townAppearance";
+import { townInspectorPortrait } from "./spatial/portrait";
 import { useAgentContextFill } from "./agentContextFill";
 import {
   loadedWorkspaceInspector,

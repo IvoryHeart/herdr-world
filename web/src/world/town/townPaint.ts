@@ -21,13 +21,8 @@ import {
   type TownLayout,
 } from "./townLayout";
 import { TERMINAL_COLOR_HEX, type TerminalColor } from "../terminalColor";
-import {
-  townCanvas,
-  townHash,
-  townRandom,
-  townShade,
-  type TownCanvas,
-} from "./townSprites";
+import { townCanvas, townShade, type TownCanvas } from "./townSprites";
+import { townHash, townRandom } from "../spatial/look";
 
 export type TownHostTheme = {
   roof: string;

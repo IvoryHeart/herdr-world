@@ -21,10 +21,13 @@ export function tryHelp(id: string) {
   );
 }
 
-/** The help tab for a World view: Town, Board, Code, or what works everywhere. */
+/**
+ * The help tab for a World view: its own place when Help has one (Town,
+ * Board, Code), else what works everywhere.
+ */
 export function helpTabForView(view: WorldView): HelpTab {
-  return view === "town" || view === "board" || view === "code"
-    ? view
+  return (HELP_VIEW_PLACES as readonly string[]).includes(view)
+    ? (view as HelpPlace)
     : "world";
 }
 

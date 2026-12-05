@@ -818,3 +818,47 @@ describe("Town's Next keys", () => {
     expect(loaded.bindings["town.previous"]).toEqual(["Shift+N"]);
   });
 });
+
+describe("the World view's stage keys", () => {
+  test("Q, E, +, − and 1–9 turn, zoom and frame islands, on every platform", () => {
+    for (const platform of ["mac", "windows", "linux"] as const) {
+      const bindings = defaultShortcutBindings(platform);
+      expect(bindings["stage.turnLeft"]).toEqual(["Q"]);
+      expect(bindings["stage.turnRight"]).toEqual(["E"]);
+      expect(bindings["stage.lens"]).toEqual(["L"]);
+      expect(bindings["stage.lensPrevious"]).toEqual(["Shift+L"]);
+      expect(bindings["stage.island1"]).toEqual(["1"]);
+      expect(bindings["stage.island9"]).toEqual(["9"]);
+    }
+    const bindings = linux();
+    // "+" and "=" share a key on a US layout; "-" is its own.
+    const plus = event({ key: "+", code: "Equal", shiftKey: true });
+    const equals = event({ key: "=", code: "Equal" });
+    const minus = event({ key: "-", code: "Minus" });
+    expect(matchesShortcut(plus, "stage.zoomIn", bindings)).toBe(true);
+    expect(matchesShortcut(equals, "stage.zoomIn", bindings)).toBe(true);
+    expect(matchesShortcut(minus, "stage.zoomOut", bindings)).toBe(true);
+    const three = event({ key: "3", code: "Digit3" });
+    expect(matchesShortcut(three, "stage.island3", bindings)).toBe(true);
+    expect(matchesShortcut(three, "stage.island4", bindings)).toBe(false);
+    // Ctrl+3 stays the browser's.
+    expect(
+      matchesShortcut({ ...three, ctrlKey: true }, "stage.island3", bindings),
+    ).toBe(false);
+  });
+  test("they take plain keys and conflict with Town's Next, which shares the stage", () => {
+    expect(shortcutScope("stage.turnLeft")).toBe("town");
+    expect(validateShortcutKeys("stage.turnLeft", ["A"])).toEqual(["A"]);
+    expect(shortcutConflicts("stage.turnLeft", ["N"], linux())).toContain(
+      "town.next",
+    );
+  });
+  test("a preset saved before the stage keys gains them", () => {
+    const bindings: Partial<ShortcutBindings> = linux();
+    delete bindings["stage.zoomIn"];
+    delete bindings["stage.island2"];
+    const loaded = validateShortcutPreset({ ...preset(), bindings });
+    expect(loaded.bindings["stage.zoomIn"]).toEqual(["Equal", "Shift+Equal"]);
+    expect(loaded.bindings["stage.island2"]).toEqual(["2"]);
+  });
+});

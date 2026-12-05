@@ -1,0 +1,797 @@
+/* The civic places' insides in the World view (islesLibrary.tsx and its
+   siblings): the prototype's signs, plates, cards and notes, pinned over
+   their objects (IslesInPlace.tsx). */
+
+.isles-in-place-label:is(
+  [data-look="library-sign"],
+  [data-look="library-plate"],
+  [data-look="library-floor"],
+  [data-look="library-shelf"],
+  [data-look="library-note"]
+) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font:
+    600 10px / 1.15 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+
+.isles-in-place-label[data-look="library-sign"] > span,
+.isles-in-place-label[data-look="library-note"] > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 7px;
+  color: #f6ecd6;
+  background: #3a2618;
+  border: 1px solid #c9a35a;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+
+.isles-in-place-label[data-look="library-sign"] b {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.isles-in-place-label:is(
+    [data-look="library-sign"],
+    [data-look="library-floor"]
+  )
+  small {
+  font-size: 8.5px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.isles-in-place-label[data-look="library-plate"] > span {
+  padding: 1px 6px;
+  color: #3a2618;
+  background: #f3e6c8;
+  border: 1px solid #8a5a34;
+  border-radius: 2px;
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.isles-in-place-label[data-look="library-floor"] {
+  justify-content: flex-end;
+}
+
+.isles-in-place-label[data-look="library-floor"] > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 8px;
+  color: #3a2618;
+  background: #f0c35a;
+  border: 1px solid #8a6420;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.isles-in-place-label[data-look="library-shelf"] > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 4px;
+  color: #fff;
+  background: #3a2618;
+  border-radius: 2px;
+  font-size: 8px;
+}
+
+.isles-in-place-label[data-look="library-shelf"] > span b {
+  padding: 0 3px;
+  border-radius: 2px;
+}
+
+:is([data-kind="instructions"]) > b,
+.isles-library-chip[data-kind="instructions"] {
+  background: #b8473b;
+}
+
+:is([data-kind="rules"]) > b,
+.isles-library-chip[data-kind="rules"] {
+  background: #3d6fb0;
+}
+
+:is([data-kind="memory"]) > b,
+.isles-library-chip[data-kind="memory"] {
+  background: #3f8a4f;
+}
+
+/* The bar's buttons: the tag sits on the control, a pill. */
+.isles-in-place-control[data-look="library-bar"] .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  padding: 3px 9px;
+  color: #3a2618;
+  background: #f0c35a;
+  border-color: #8a6420;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+/* A reader's name shows while it is pointed at or focused. */
+.isles-in-place-control[data-control^="reader:"] .isles-in-place-tag {
+  display: none;
+}
+
+.isles-in-place-control[data-control^="reader:"]:is(:hover, :focus-visible)
+  .isles-in-place-tag {
+  display: block;
+}
+
+/* A reader's card in the row before the Library. */
+.isles-library-reader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 6px;
+  overflow: hidden;
+  color: #3a2618;
+  text-align: left;
+  background: #fbf3e2;
+  border: 1.5px solid #c9a35a;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9px / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-library-reader b {
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.isles-library-reader small {
+  overflow: hidden;
+  color: #6b5a48;
+  font-size: 8.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.isles-library-chips {
+  display: flex;
+  gap: 3px;
+}
+
+.isles-library-chip {
+  padding: 0 3px;
+  color: #fff;
+  border-radius: 2px;
+  font-size: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* A reader's open card: what it reads, by kind. */
+.isles-library-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.isles-library-card h4 {
+  display: inline-block;
+  margin: 0 0 2px;
+  padding: 0 5px;
+  color: #fff;
+  border-radius: 2px;
+  font-size: 11px;
+}
+
+.isles-library-card h4[data-kind="instructions"] {
+  background: #b8473b;
+}
+
+.isles-library-card h4[data-kind="rules"] {
+  background: #3d6fb0;
+}
+
+.isles-library-card h4[data-kind="memory"] {
+  background: #3f8a4f;
+}
+
+.isles-library-card ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+}
+
+.isles-library-card li[data-counted="false"] {
+  opacity: 0.6;
+}
+
+.isles-library-card-sub {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* The Post office (islesPost.tsx): its windows' plaques, the letters'
+   tags in front and the notes where nothing waits. */
+.isles-in-place-label:is([data-look="post-plaque"], [data-look="post-none"]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  font:
+    600 10px / 1.15 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-in-place-label[data-look="post-plaque"] > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 9px 3px;
+  color: #f6eed6;
+  background: var(--c, #7a2633);
+  border: 1px solid rgb(0 0 0 / 0.25);
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.isles-in-place-label[data-look="post-plaque"] b {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.isles-in-place-label[data-look="post-plaque"] small {
+  font-size: 8.5px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.isles-in-place-label[data-look="post-none"] > span {
+  padding: 2px 8px;
+  color: #6b5a48;
+  background: #fbf3e2;
+  border: 1px dashed #c9a35a;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.isles-post-tag {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 2px 8px;
+  overflow: hidden;
+  color: #3a2618;
+  text-align: left;
+  background: #fffaf0;
+  border: 1.5px solid #c0392b;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9px / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-post-tag[data-kind="needs"] {
+  border-color: #c9a24a;
+}
+
+.isles-post-tag b {
+  overflow: hidden;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.isles-post-tag small {
+  color: #6b5a48;
+  font-size: 9px;
+}
+
+.isles-in-place-control[data-look="post-more"] .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+.isles-post-answer {
+  align-self: flex-start;
+  padding: 4px 10px;
+  color: #fff;
+  background: #c0392b;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+/* The Observatory (islesObservatory.tsx): gauge plates and dials, the
+   budget tags in front, names under the agents, the sky chart's words. */
+.isles-in-place-label:is(
+  [data-look="obs-plate"],
+  [data-look="obs-dial"],
+  [data-look="obs-agent"],
+  [data-look="obs-sky"],
+  [data-look="obs-star"]
+) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  font:
+    600 10px / 1.1 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-in-place-label[data-look="obs-plate"] > span {
+  padding: 1px 8px;
+  color: #3a2610;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: linear-gradient(#f3d488, #c8963c);
+  border: 1px solid #7a5418;
+  border-radius: 2px;
+}
+
+.isles-in-place-label[data-look="obs-dial"] > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #f5ecd6;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px #000;
+}
+
+.isles-in-place-label[data-look="obs-dial"] b {
+  font-size: 15px;
+}
+
+.isles-in-place-label[data-look="obs-dial"] small {
+  font-size: 9px;
+  opacity: 0.85;
+}
+
+.isles-in-place-label[data-look="obs-agent"] > span {
+  padding: 1px 6px;
+  color: #3a2618;
+  background: #fffaf0;
+  border: 1.5px solid var(--c, #888);
+  border-radius: 4px;
+  font-size: 9.5px;
+}
+
+.isles-in-place-label[data-look="obs-sky"] > span {
+  padding: 1px 6px;
+  color: #c8d4ff;
+  background: rgb(10 16 44 / 0.85);
+  border-radius: 4px;
+  font-size: 9.5px;
+}
+
+/* A pull request's label over its biggest star, as the prototype's. */
+.isles-in-place-label[data-look="obs-star"] > span {
+  padding: 1px 7px;
+  color: #fff6dc;
+  background: rgb(10 16 44 / 0.9);
+  border: 1px solid rgb(255 214 120 / 0.55);
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.isles-obs-tag {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 9px;
+  overflow: hidden;
+  color: #3a2618;
+  text-align: left;
+  background: #fffaf0;
+  border: 1.5px solid var(--c, #888);
+  border-radius: 5px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9px / 1.25 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-obs-tag[data-covered] {
+  border-style: dashed;
+}
+
+.isles-obs-tag b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+}
+
+.isles-obs-tag b i {
+  width: 8px;
+  height: 8px;
+  background: var(--c, #888);
+  border-radius: 50%;
+}
+
+.isles-obs-tag b em {
+  margin-left: auto;
+  color: #6b5a48;
+  font-style: normal;
+  font-weight: 500;
+  font-size: 9.5px;
+}
+
+.isles-obs-tag small,
+.isles-obs-bar small {
+  color: #6b5a48;
+}
+
+:is(.isles-obs-tag, .isles-obs-bar) small[data-tone="bad"] {
+  color: #b8551a;
+  font-weight: 700;
+}
+
+:is(.isles-obs-tag, .isles-obs-bar) small[data-tone="good"] {
+  color: #2f7d5b;
+  font-weight: 700;
+}
+
+.isles-obs-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.isles-obs-bar b {
+  display: flex;
+  justify-content: space-between;
+}
+
+.isles-obs-track {
+  position: relative;
+  height: 9px;
+  background: rgb(0 0 0 / 0.12);
+  border-radius: 6px;
+}
+
+.isles-obs-track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 6px;
+}
+
+.isles-obs-track span {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  background: #fff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+
+.isles-library-card h5 {
+  margin: 4px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+/* The University (islesUniversity.tsx): profile tags over the hall,
+   the New agent spot and the colleges' plates. */
+.isles-uni-tag,
+.isles-uni-new,
+.isles-uni-college {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  overflow: hidden;
+  color: #3a2618;
+  text-align: center;
+  background: #fffaf0;
+  border: 1.5px solid var(--c, #c9a24a);
+  border-radius: 5px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9px / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-uni-tag b,
+.isles-uni-new b,
+.isles-uni-college b {
+  font-size: 10.5px;
+}
+
+.isles-uni-tag small,
+.isles-uni-new small,
+.isles-uni-college small {
+  color: #6b5a48;
+}
+
+.isles-uni-tag em {
+  padding: 0 6px;
+  color: #fff;
+  font-style: normal;
+  font-weight: 700;
+  background: var(--c, #c9a24a);
+  border-radius: 3px;
+}
+
+.isles-uni-tag em[data-blocked] {
+  background: #8d8d88;
+}
+
+.isles-uni-new {
+  border-style: dashed;
+}
+
+.isles-uni-college {
+  align-items: flex-start;
+  padding: 2px 9px;
+  color: #f6eed6;
+  text-align: left;
+  background: #3a2a20;
+  border-width: 0 0 0 4px;
+}
+
+.isles-uni-college b {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.isles-uni-college small {
+  color: #e0d4bc;
+}
+
+.isles-uni-college[data-state="none"],
+.isles-uni-college[data-state="out"] {
+  opacity: 0.85;
+}
+
+.isles-uni-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.isles-uni-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.isles-uni-link {
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+/* The Apartments (islesApartments.tsx): the prototype's flat tags, block
+   plates, concierge, board, side plates and sleeper counts. */
+.isles-apt-tag,
+.isles-apt-plate,
+.isles-apt-desk,
+.isles-apt-board {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: #3a2618;
+  background: #fbf4e3;
+  border: 1.5px solid var(--c, #8a6420);
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9.5px / 1.15 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+
+.isles-apt-tag b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+}
+
+.isles-apt-tag small,
+.isles-apt-plate small,
+.isles-apt-desk small {
+  color: #6b5a48;
+}
+
+.isles-apt-tag[data-away] {
+  border-style: dashed;
+}
+
+.isles-apt-plate {
+  flex-direction: row;
+  gap: 4px;
+  color: var(--c, #8a6420);
+  border-radius: 999px;
+}
+
+.isles-apt-plate b {
+  color: #3a2618;
+}
+
+.isles-apt-desk {
+  flex-direction: row;
+  gap: 5px;
+  color: #f6eed6;
+  background: #4a3426;
+  border-color: #2a1d14;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.isles-apt-desk small {
+  color: #e0d4bc;
+  font-weight: 500;
+}
+
+.isles-apt-board {
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 4px 8px;
+  color: #f6eed6;
+  background: #2a1d14;
+  border-color: #7a5536;
+  border-radius: 3px;
+}
+
+.isles-apt-board > b {
+  color: #d9b24a;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.isles-apt-board > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.isles-apt-board i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 2px;
+}
+
+.isles-apt-board em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.isles-in-place-label:is([data-look="apt-side"], [data-look="apt-asleep"]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.isles-in-place-label[data-look="apt-side"] > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 10px;
+  color: #3a2618;
+  background: #f0c35a;
+  border: 1px solid #8a6420;
+  border-radius: 6px;
+  font:
+    700 11px / 1.1 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-in-place-label[data-look="apt-side"] small {
+  font-size: 9px;
+  font-weight: 500;
+}
+
+.isles-in-place-label[data-look="apt-asleep"] > span {
+  padding: 1px 7px;
+  color: #3a2618;
+  background: #fbf4e3;
+  border: 1px solid #c9a24a;
+  border-radius: 999px;
+  font:
+    600 9.5px / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-in-place-control[data-look="apt-day"] .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px;
+  color: #f6eed6;
+  background: #7a5536;
+  border-color: #4a3426;
+  border-radius: 7px;
+  font-weight: 700;
+}
+
+.isles-in-place-control[data-look="apt-older-day"] .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  max-width: 100%;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  padding: 3px 9px;
+  color: #3a2618;
+  background: #f0c35a;
+  border-color: #8a6420;
+  border-radius: 6px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+/* The Warehouse on a desktop (islesWarehouseFloor.tsx): a bay card's row
+   carries its repository's stripe. */
+.isles-wh-row {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-left: 4px solid var(--stripe, transparent);
+  border-radius: 3px;
+}
+
+.isles-wh-row .town-warehouse-in.town-warehouse-in-row {
+  background: #fffaf0;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}

@@ -15,7 +15,7 @@
 - `web/src/world/needsYou.ts` (`itemName`: an agent item's name is World's published `name`, `shared/worldNames.ts`)
 - `server/src/cli/world.test.ts`
 - `web/src/world/town/TownPostOffice.tsx`
-- `web/src/world/town/townPostModel.ts`
+- `web/src/world/places/post/model.ts`
 - `web/src/world/town/townPostPaint.ts`
 - `web/src/world/town/townPostFixture.ts`
 - `web/src/world/town/townPostModel.test.ts`

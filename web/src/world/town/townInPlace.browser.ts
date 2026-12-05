@@ -1,11 +1,11 @@
 import { clock } from "../testing/installTestClock";
 import { openLayerCount } from "../../layerStack";
 import { agentStarts } from "../agentStarts";
-import { requestTownPlace } from "./townPlaceRequest";
+import { requestTownPlace } from "../spatial/placeRequest";
 import {
   TOWN_IN_PLACE_FADE_MS as FADE,
   TOWN_IN_PLACE_GROW_MS as GROW,
-} from "./townInPlace";
+} from "../spatial/inPlace";
 
 type Check = (condition: boolean, message: string) => void;
 type WaitFor = (condition: () => boolean, message: string) => Promise<void>;
@@ -210,9 +210,12 @@ export async function checkTownInPlace(
       "a phone's card is not a bottom sheet",
     );
     if (sheet) {
+      // At the foot of the screen, clear of the phone's dock, whose
+      // buttons stand 64 px tall.
+      const foot = window.innerHeight - sheet.bottom;
       check(
-        Math.abs(sheet.bottom - window.innerHeight) < 1,
-        `the sheet is not at the bottom: ${sheet.bottom}`,
+        foot >= 64 && foot <= 96,
+        `the sheet does not stand just above the dock: ${foot} px up`,
       );
       await settle("above the sheet");
       const above = rectOf('[data-layer="hall"]')!;

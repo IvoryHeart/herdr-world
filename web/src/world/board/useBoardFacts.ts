@@ -10,7 +10,7 @@ import {
   createOfficeProjector,
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
-import { useTownWaiting } from "../town/townWaiting";
+import { useTownWaiting } from "../spatial/waiting";
 import { worldRuntimeStore } from "../runtimeStore";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import { useWorldAsks } from "../worldAsks";

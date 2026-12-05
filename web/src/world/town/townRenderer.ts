@@ -54,9 +54,9 @@ import {
 } from "./townLayout";
 import type { TownModel } from "./townModel";
 import type { TerminalColor } from "../terminalColor";
-import { createTownLookResolver } from "./townAppearance";
-import { townSkyIsClear } from "./townDaylight";
-import { createTownSky } from "./townWeather";
+import { createTownLookResolver } from "../spatial/look";
+import { townSkyIsClear } from "../spatial/daylight";
+import { createTownSky } from "../spatial/weather";
 import { createTownAtmosphere, townAtmospherePlan } from "./townAtmosphere";
 import {
   createTownLighting,
@@ -72,9 +72,10 @@ import {
   townHostTheme,
   type TownHostTheme,
 } from "./townPaint";
-import { buildTownSprites, townHash } from "./townSprites";
+import { buildTownSprites } from "./townSprites";
+import { townHash } from "../spatial/look";
 import { townPlaceBoxes } from "./townPlaces";
-import { townStateColorNumber } from "./townStateColors";
+import { townStateColorNumber } from "../spatial/stateColors";
 
 export type { TownRendererDiagnostics } from "./townDiagnostics";
 
@@ -178,6 +179,7 @@ export async function createTownRenderer(
 
   await nextTownTask();
   const sprites = buildTownSprites();
+  // Queues in the page's waiting order, as the World view and the rail do.
   const actors = new TownActors();
   const motion = worldMotionPreference();
   camera.reducedMotion = motion.matches;
@@ -238,7 +240,7 @@ export async function createTownRenderer(
     air: weatherAir,
   });
   let atmosphereLayout: TownLayout | null = null;
-  // The time of day and the weather (townWeather.ts).
+  // The time of day and the weather (spatial/weather.ts).
   const skyDriver = createTownSky((reason) => request(reason));
 
   let model: TownModel | null = null;

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { ConfirmDialog } from "../../components/ModalDialogs";
 import { measuredFixedPositionScale } from "../../fixedPositionScale";
 import { aimAtBin } from "../bin/binDrop";
-import { townMoveNotice } from "../town/townMoves";
+import { townMoveNotice } from "../spatial/move/townMoves";
 import type { GestureTarget, Point } from "./boardGesture";
 import type { BoardModel, BoardPane, BoardTab } from "./boardModel";
 import {

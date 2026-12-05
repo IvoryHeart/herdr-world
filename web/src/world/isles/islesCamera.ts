@@ -1,0 +1,326 @@
+import { MathUtils, type PerspectiveCamera } from "three";
+import type { IslandLayout } from "../spatial/islands";
+import { shoreWobble } from "./islesPlaces";
+
+/**
+ * The World view's camera: it looks down at a point on the sea from a
+ * distance, turned by an azimuth. Per-browser presentation in this page's
+ * memory (design D12), kept across view switches; never stored.
+ */
+export type IslesCameraPose = {
+  x: number;
+  z: number;
+  distance: number;
+  /** Radians around the vertical, 0 looking north (toward −z). */
+  azimuth: number;
+  /** Radians above the horizon. */
+  elevation: number;
+  /** The height it looks at; the sea (0) when left out. */
+  y?: number;
+};
+
+/** The prototype's field of view (docs/design/world-view/prototype.html). */
+export const ISLES_FOV = 30;
+/** The prototype's nearest zoom (6.5 of its units, at half scale). */
+const MIN_DISTANCE = 3.25;
+/** The prototype's overview pitch, 0.92 rad. */
+const ELEVATION = 0.92;
+/** The prototype's overview pitch on a phone. */
+const PHONE_ELEVATION = 1.08;
+/**
+ * A place opened in place is seen from the front at the prototype's pitch
+ * for every place (`viewFor`: 0.42 rad), looking down into it (design D7).
+ */
+const PLACE_ELEVATION = 0.42;
+/** How close the camera may come while a place is open. */
+export const ISLES_PLACE_MIN = 2.5;
+
+function islesCameraLimits(extent: number) {
+  return { min: MIN_DISTANCE, max: Math.max(80, extent * 5) };
+}
+
+/** A pose that frames a circle of `radius` around (x, z). */
+export function islesFrame(
+  x: number,
+  z: number,
+  radius: number,
+  aspect: number,
+  azimuth = 0,
+): IslesCameraPose {
+  const half = MathUtils.degToRad(ISLES_FOV / 2);
+  // The narrower of the two fields must hold the circle.
+  const vertical = radius / Math.tan(half);
+  const horizontal = radius / (Math.tan(half) * Math.max(0.2, aspect));
+  return {
+    x,
+    z,
+    distance: Math.max(MIN_DISTANCE, 1.1 * Math.max(vertical, horizontal)),
+    azimuth,
+    elevation: ELEVATION,
+  };
+}
+
+/**
+ * The prototype's close-up of one room (`focusOnHouse`), at half scale: a
+ * house from above and a little in front, so its open walls show its
+ * desks; an apartment block from the front, low, so its open floors read.
+ */
+export function islesHousePose(
+  x: number,
+  z: number,
+  /** A tower's height, which the camera aims halfway up; 0 for a house. */
+  tower: number,
+  azimuth = 0,
+): IslesCameraPose {
+  return tower > 0
+    ? {
+        x,
+        y: tower / 2,
+        z: z + 0.5,
+        distance: 13.5,
+        azimuth: 0,
+        elevation: 0.42,
+      }
+    : { x, z: z + 0.2, distance: 10, azimuth, elevation: 1 };
+}
+
+/** A box on the sea, in metres. */
+export type IslesBox = { x0: number; x1: number; z0: number; z1: number };
+
+/** Room above a framed box for its labels: the prototype's 26 units, at half scale. */
+const FIT_HEADROOM = 13;
+
+/**
+ * Frames a box as the prototype's `fitView` does
+ * (docs/design/world-view/prototype.html, "camera + input"): its width,
+ * padded, across the screen, or its depth, foreshortened by the pitch and
+ * with room for labels, down it, whichever needs the camera farther; looking
+ * at the box's middle. A portrait screen squeezes the width a little, so a
+ * wide archipelago's cluster fills it rather than a thin strip.
+ */
+export function islesFitBox(
+  box: IslesBox,
+  aspect: number,
+  options: {
+    elevation?: number;
+    azimuth?: number;
+    pad?: number;
+    squeeze?: number;
+    /** Metres above the box kept for labels; the archipelago's by default. */
+    headroom?: number;
+  } = {},
+): IslesCameraPose {
+  const portrait = aspect < 1 / 1.05;
+  // A phone looks down more steeply (the prototype's 1.08 on a phone).
+  const elevation =
+    options.elevation ?? (portrait ? PHONE_ELEVATION : ELEVATION);
+  const azimuth = options.azimuth ?? (portrait ? 0.08 : 0.2);
+  const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
+  // A phone frames most of the archipelago's width, the cluster rather than
+  // its middle island (the prototype's phone start).
+  const w = (box.x1 - box.x0) * (options.squeeze ?? (portrait ? 0.85 : 1));
+  const d = box.z1 - box.z0;
+  return {
+    x: (box.x0 + box.x1) / 2,
+    z: (box.z0 + box.z1) / 2,
+    distance: Math.max(
+      MIN_DISTANCE,
+      (w * (options.pad ?? 1.06)) / (Math.max(0.2, aspect) * k),
+      (d * Math.sin(elevation) * (options.pad ?? 1) +
+        (options.headroom ?? FIT_HEADROOM)) /
+        k,
+    ),
+    azimuth,
+    elevation,
+  };
+}
+
+/**
+ * The least half-width an island's framing takes: a small island (Pi lab's
+ * one room) is seen among the water and its neighbours, at the distance
+ * where its name and state read, as the prototype's `islandView` shows it.
+ */
+const ISLAND_VIEW_HALF = 11;
+
+/** One island's framing box: its coast and a margin, never closer than a small island's. */
+function islesIslandViewBox(island: {
+  x: number;
+  z: number;
+  radius: number;
+}): IslesBox {
+  const r = Math.max(island.radius * 0.9 + 2, ISLAND_VIEW_HALF);
+  return {
+    x0: island.x - r,
+    x1: island.x + r,
+    z0: island.z - r,
+    z1: island.z + r,
+  };
+}
+
+/** The archipelago's box: every island's. */
+export function islesLayoutBox(islands: readonly IslandLayout[]): IslesBox {
+  // Each island by its coast drawn (shoreWobble), as the layout spaces them.
+  const boxes = islands.map((island) => {
+    const shore = shoreWobble(island);
+    const box = { x0: island.x, x1: island.x, z0: island.z, z1: island.z };
+    for (let k = 0; k < 72; k++) {
+      const angle = (k / 72) * Math.PI * 2;
+      const r = island.radius + shore(angle);
+      const x = island.x + Math.cos(angle) * r;
+      const z = island.z + Math.sin(angle) * r;
+      box.x0 = Math.min(box.x0, x);
+      box.x1 = Math.max(box.x1, x);
+      box.z0 = Math.min(box.z0, z);
+      box.z1 = Math.max(box.z1, z);
+    }
+    return box;
+  });
+  return {
+    x0: Math.min(...boxes.map((b) => b.x0)),
+    x1: Math.max(...boxes.map((b) => b.x1)),
+    z0: Math.min(...boxes.map((b) => b.z0)),
+    z1: Math.max(...boxes.map((b) => b.z1)),
+  };
+}
+
+/** The prototype's pitch for an island framed whole (`islandView`). */
+const ISLES_ISLAND_PITCH = 0.95;
+
+/** One island framed at the island pitch from `azimuth` (`islesIslandViewBox`). */
+export function islesIslandPose(
+  island: { x: number; z: number; radius: number },
+  aspect: number,
+  azimuth: number | undefined,
+) {
+  return islesFitBox(islesIslandViewBox(island), aspect, {
+    elevation: ISLES_ISLAND_PITCH,
+    azimuth,
+    headroom: 0,
+  });
+}
+
+export function applyIslesPose(
+  camera: PerspectiveCamera,
+  pose: IslesCameraPose,
+) {
+  const flat = Math.cos(pose.elevation) * pose.distance;
+  const y = pose.y ?? 0;
+  camera.position.set(
+    pose.x + Math.sin(pose.azimuth) * flat,
+    y + Math.sin(pose.elevation) * pose.distance,
+    pose.z + Math.cos(pose.azimuth) * flat,
+  );
+  camera.lookAt(pose.x, y, pose.z);
+  camera.near = Math.max(0.5, pose.distance / 50);
+  camera.far = pose.distance * 12 + 2000;
+  camera.updateProjectionMatrix();
+}
+
+/** Moves the target by a screen drag of (dx, dy) CSS pixels in a view `height` tall. */
+export function panIslesPose(
+  pose: IslesCameraPose,
+  dx: number,
+  dy: number,
+  height: number,
+): IslesCameraPose {
+  const perPixel =
+    (2 * pose.distance * Math.tan(MathUtils.degToRad(ISLES_FOV / 2))) /
+    Math.max(1, height);
+  const right = { x: Math.cos(pose.azimuth), z: -Math.sin(pose.azimuth) };
+  const forward = { x: -Math.sin(pose.azimuth), z: -Math.cos(pose.azimuth) };
+  // Dragging the sea toward you moves the view away; the ground is tilted.
+  const tilt = 1 / Math.max(0.3, Math.sin(pose.elevation));
+  return {
+    ...pose,
+    x: pose.x - right.x * dx * perPixel + forward.x * dy * perPixel * tilt,
+    z: pose.z - right.z * dx * perPixel + forward.z * dy * perPixel * tilt,
+  };
+}
+
+export function zoomIslesPose(
+  pose: IslesCameraPose,
+  factor: number,
+  extent: number,
+  /** The nearest it may come: closer while a place is open. */
+  nearest = MIN_DISTANCE,
+): IslesCameraPose {
+  const { max } = islesCameraLimits(extent);
+  const min = Math.min(nearest, MIN_DISTANCE);
+  return {
+    ...pose,
+    distance: MathUtils.clamp(pose.distance * factor, min, max),
+  };
+}
+
+export function turnIslesPose(
+  pose: IslesCameraPose,
+  radians: number,
+): IslesCameraPose {
+  return { ...pose, azimuth: pose.azimuth + radians };
+}
+
+/**
+ * The pose `t` (0–1) of the way from `from` to `to`, eased in and out; the
+ * camera turns the short way round.
+ */
+export function blendIslesPose(
+  from: IslesCameraPose,
+  to: IslesCameraPose,
+  t: number,
+): IslesCameraPose {
+  const k = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+  const turn = Math.atan2(
+    Math.sin(to.azimuth - from.azimuth),
+    Math.cos(to.azimuth - from.azimuth),
+  );
+  const mix = (a: number, b: number) => a + (b - a) * k;
+  return {
+    x: mix(from.x, to.x),
+    z: mix(from.z, to.z),
+    // Distance eases on a log scale, so a long zoom feels even.
+    distance: Math.exp(mix(Math.log(from.distance), Math.log(to.distance))),
+    azimuth: from.azimuth + turn * k,
+    elevation: mix(from.elevation, to.elevation),
+    ...(from.y !== undefined || to.y !== undefined
+      ? { y: mix(from.y ?? 0, to.y ?? 0) }
+      : {}),
+  };
+}
+
+/** `pose` as the world is seen: from above, looking at the sea. */
+export function islesWorldPose(pose: IslesCameraPose): IslesCameraPose {
+  return {
+    x: pose.x,
+    z: pose.z,
+    distance: pose.distance,
+    azimuth: pose.azimuth,
+    elevation: ELEVATION,
+  };
+}
+
+/**
+ * A pose in front of a place's open level: the rectangle `w` wide and `h`
+ * tall, centred at (x, y, z) and facing the camera at `azimuth`, filling
+ * the view with a margin (design D7: the camera settles in front of it).
+ */
+export function islesPlacePose(
+  rect: { x: number; y: number; z: number; w: number; h: number },
+  aspect: number,
+  azimuth = 0,
+  elevation = PLACE_ELEVATION,
+): IslesCameraPose {
+  const tan = Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
+  const fit = Math.max(
+    rect.h / 2 / tan,
+    rect.w / 2 / (tan * Math.max(0.2, aspect)),
+  );
+  return {
+    x: rect.x,
+    y: rect.y,
+    z: rect.z,
+    // A narrow screen fits the width: its margin is the height left over.
+    distance: Math.max(ISLES_PLACE_MIN, fit * (aspect < 0.8 ? 1.12 : 1.45)),
+    azimuth,
+    elevation,
+  };
+}

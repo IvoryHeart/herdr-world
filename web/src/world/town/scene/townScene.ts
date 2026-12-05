@@ -6,7 +6,7 @@
  *
  * This first slice holds the semantic state: the model with its colours and
  * pins, placement with its memory per shape, the reflow hold, teams, targets
- * and desk badges; when agents began waiting is World's (town/townWaiting.ts).
+ * and desk badges; when agents began waiting is World's (spatial/waiting.ts).
  * Camera, interaction and the
  * renderer's dirty sets join it in later steps (research/town-scene-model.md).
  */
@@ -29,26 +29,25 @@ import {
   townShapeKey,
   type TownLayout,
   type TownHeldCells,
-  type TownPinned,
   type TownPlacementMemory,
   type TownShape,
 } from "../townLayout";
+import { type TownPinned } from "../../spatial/pinOrder";
 import type { TownJoinSeats } from "../townJoinSeats";
 import { NO_ROOM_SPOTS, townRoomsMoved } from "../townRoomPlace";
 import {
   keepPlaceColors,
   NO_PLACE_COLORS,
   townDeskColors,
-  townDeskPins,
   townModelFromProjection,
   townRoomSpots,
   type RoomPins,
   townPlaceColors,
-  type TownDeskPin,
   type TownModel,
   type TownPlaceColors,
 } from "../townModel";
 import { townTargets, type TownTarget } from "../townTargets";
+import { type TownDeskPin, townDeskPins } from "../../spatial/pinOrder";
 import { townTeams, type TownTeams } from "../townTeams";
 import type { TownClock } from "./ports";
 

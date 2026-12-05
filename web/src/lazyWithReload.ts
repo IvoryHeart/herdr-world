@@ -50,12 +50,35 @@ function ReloadNeeded({
   return null;
 }
 
+/**
+ * @internal The part's module, failing as a stale chunk does when it carries
+ * no component. A chunk read while a rebuild rewrites it can be empty, which
+ * parses as a module without exports: `{ default: undefined }` would reach
+ * React as an invalid element type (#306) and take down the view, where a
+ * failed load offers a reload.
+ */
+export function componentModule<C>(
+  componentKey: string,
+  factory: () => Promise<{ default: C }>,
+): () => Promise<{ default: C }> {
+  return () =>
+    factory().then((module) => {
+      const component: unknown = module?.default;
+      if (
+        typeof component !== "function" &&
+        (typeof component !== "object" || component === null)
+      )
+        throw new Error(`${componentKey} loaded without its component.`);
+      return module;
+    });
+}
+
 export function lazyWithReload<C extends ComponentType<any>>(
   componentKey: string,
   factory: () => Promise<{ default: C }>,
 ) {
   return lazy(() =>
-    importWithReload(componentKey, factory, {
+    importWithReload(componentKey, componentModule(componentKey, factory), {
       default: ReloadNeeded as unknown as C,
     }),
   );

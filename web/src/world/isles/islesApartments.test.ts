@@ -1,0 +1,193 @@
+import { expect, test } from "bun:test";
+import type { ApartmentBlock } from "../../../../shared/apartmentBlocks";
+import type {
+  ApartmentsControl,
+  ApartmentsInPlace,
+  ApartmentsSpot,
+} from "../places/apartments/useApartmentsInPlace";
+import { fixtureBlockResidents } from "../testing/apartmentsFixture";
+import {
+  islesApartmentsFlatsAsked,
+  islesApartmentsPlace,
+} from "./islesApartments";
+
+/*
+ * Apartments drawn open in the World view (task 6.2) as the prototype's
+ * building: every control of the shared place stands on the building's
+ * front, within its plinth, inside the level it belongs to; flats share
+ * their floor without overlapping; the second level stands above the
+ * building; a resident moving in redraws it.
+ */
+
+const NOW = Date.UTC(2026, 11, 3, 12);
+const residents = fixtureBlockResidents(NOW);
+// The prototype's block: 21.8 by 4.9 units at half scale, 2.7 m to its roof.
+const building = { w: 10.9, h: 2.7, d: 2.45 };
+const at = { x: 10, y: 1, z: -4 };
+const dz = 0;
+const asked = islesApartmentsFlatsAsked();
+
+const block = (
+  harness: string,
+  floors: number,
+  perFloor: number,
+): ApartmentBlock => ({
+  harness,
+  count: floors * perFloor,
+  floors: Array.from({ length: floors }, (_, floor) => ({
+    day: `2026-12-0${3 - floor}`,
+    count: perFloor,
+    residents: residents.slice(floor * perFloor, (floor + 1) * perFloor),
+  })),
+});
+
+function shared(
+  blocks: ApartmentBlock[],
+  older: ApartmentBlock | null,
+): ApartmentsInPlace {
+  const flats = asked.lobby();
+  const control = (id: string, spot: ApartmentsSpot): ApartmentsControl => ({
+    id,
+    label: id,
+    spot,
+  });
+  const first: ApartmentsControl[] = [
+    control("concierge", { at: "concierge" }),
+    control("board", { at: "board" }),
+    ...blocks.flatMap((one, index) => [
+      control(`plate:${index}`, { at: "plate", block: index }),
+      ...one.floors.flatMap((floor, at) => [
+        control(`day:${index}:${at}`, {
+          at: "day",
+          level: 1,
+          block: index,
+          floor: at,
+        }),
+        ...floor.residents.slice(0, flats).map((_r, flat) =>
+          control(`flat:${index}:${at}:${flat}`, {
+            at: "flat",
+            level: 1,
+            block: index,
+            floor: at,
+            flat,
+          }),
+        ),
+      ]),
+    ]),
+  ];
+  const second: ApartmentsControl[] = older
+    ? [
+        control("directory", { at: "directory" }),
+        ...older.floors.flatMap((floor, at) => [
+          control(`day:2:${at}`, { at: "day", level: 2, block: 0, floor: at }),
+          ...floor.residents.slice(0, asked.upper).map((_r, flat) =>
+            control(`flat:2:${at}:${flat}`, {
+              at: "flat",
+              level: 2,
+              block: 0,
+              floor: at,
+              flat,
+            }),
+          ),
+        ]),
+      ]
+    : [];
+  return {
+    name: "Apartments",
+    lobby: {
+      blocks,
+      start: 0,
+      floors: blocks.map((one) => one.floors.map((floor) => floor.residents)),
+    },
+    older: {
+      block: older,
+      index: 0,
+      floors: older?.floors.map((floor) => floor.residents) ?? [],
+    },
+    grown: null,
+    controls: (level) => (level === 2 ? second : first),
+    steps: () => [],
+    slot: null,
+  };
+}
+
+const EPS = 1e-9;
+
+for (const count of [1, 2, 4]) {
+  test(`with ${count} block(s), every control stands on the building's front, inside its level`, () => {
+    const blocks = Array.from({ length: count }, (_, n) =>
+      block(`h${n}`, 2, 3),
+    );
+    const older = block("h0", 5, 4);
+    const place = islesApartmentsPlace(
+      shared(blocks, older),
+      at,
+      building,
+      dz,
+      false,
+    );
+    const rise = place.drawing.rise;
+    for (const level of [1, 2] as const) {
+      const controls = place.controls(level, null);
+      expect(controls.length).toBe(
+        shared(blocks, older).controls(level).length,
+      );
+      for (const { id, rect } of controls) {
+        // On the front, within the plinth.
+        expect(rect.z).toBeCloseTo(at.z + 2.3 / 2, 9);
+        expect(Math.abs(rect.x - at.x) + rect.w / 2).toBeLessThanOrEqual(
+          building.w / 2 + EPS,
+        );
+        const bottom = rect.y - rect.h / 2;
+        const top = rect.y + rect.h / 2;
+        expect(bottom).toBeGreaterThanOrEqual(at.y - EPS);
+        if (id.startsWith("plate:")) continue;
+        // An older block's first two days stay on its own floors, as the
+        // prototype's; the rest stand above the building.
+        const own = /^(day|flat):2:[01](:|$)/.test(id);
+        if (level === 1 || own)
+          expect(top).toBeLessThanOrEqual(at.y + building.h + EPS);
+        else {
+          expect(bottom).toBeGreaterThanOrEqual(at.y + building.h - EPS);
+          expect(top).toBeLessThanOrEqual(at.y + building.h + rise + EPS);
+        }
+      }
+      // Flats on one floor sit side by side, never overlapping.
+      const floors = new Map<string, { x: number; w: number }[]>();
+      for (const { id, rect } of controls)
+        if (id.startsWith("flat:")) {
+          const floor = id.split(":").slice(0, 3).join(":");
+          floors.set(floor, [...(floors.get(floor) ?? []), rect]);
+        }
+      expect(floors.size).toBeGreaterThan(0);
+      for (const flats of floors.values()) {
+        const sorted = [...flats].sort((a, b) => a.x - b.x);
+        for (let n = 1; n < sorted.length; n++)
+          expect(sorted[n - 1]!.x + sorted[n - 1]!.w / 2).toBeLessThanOrEqual(
+            sorted[n]!.x - sorted[n]!.w / 2 + EPS,
+          );
+      }
+    }
+    // The camera frames the second level above the first.
+    expect(place.frame(2, null).y).toBeGreaterThan(place.frame(1, null).y);
+  });
+}
+
+test("a resident moving in, or a block growing, redraws the building", () => {
+  const draw = (perFloor: number, older: number) =>
+    islesApartmentsPlace(
+      shared([block("h0", 2, perFloor)], block("h0", older, 3)),
+      at,
+      building,
+      dz,
+      false,
+    ).drawing;
+  const empty = draw(0, 4);
+  expect(empty.art?.inside).toBeDefined();
+  expect(empty.art?.upper).toBeDefined();
+  expect(draw(0, 4).facts).toBe(empty.facts);
+  expect(draw(2, 4).facts).not.toBe(empty.facts);
+  // More older days than its own two floors and the four grown above
+  // grow the building upward.
+  expect(draw(0, 8).rise).toBeGreaterThan(empty.rise);
+});

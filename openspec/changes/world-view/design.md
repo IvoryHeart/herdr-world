@@ -145,8 +145,9 @@ DOM labels and cards.
   - **Low:** no bloom, 1024 px shadows, pixel ratio up to 1.25, no ambient
     effects.
   - **Auto:** High on the desktop layout, Low on phones. It drops to Low for
-    the session when the p95 frame time over 5 s exceeds 1.5× the display's
-    refresh interval (25 ms at 60 Hz). Settings then shows "Auto (Low)", and
+    the session when the p95 frame time over 5 s exceeds 25 ms (1.5× a 60 Hz
+    frame) on every display, so a 120 or 144 Hz display that meets the 60 fps
+    budget keeps High. Settings then shows "Auto (Low)", and
     Auto never raises itself mid-session.
   - High on a phone turns bloom on.
 
@@ -202,6 +203,18 @@ A bridge is a connection between the home island and another island. It has
 to show the runtimes it carries, whether each one answers, and whether
 actions can cross. With per-runtime grouping there may be many bridges, so
 they must stay simple.
+
+Built (checkpoint 3): each island other than home bridges to the nearest
+island nearer home, not straight to home, because spokes from home would
+cross ring-1 islands from 9 groups on. Every chain still ends at home. A
+bridge carries only its outer island's runtimes, and its gate stands at the
+outer island's end, so an inner island's closed gate never stands for an
+outer island's state. Hops between neighbours are short, so fewer bridges
+pass the 240 px "close" length than spokes would. The bridge tree comes from
+the published, unfiltered layout: the Hosts filter never turns a gate or
+moves a reception, queue or bench. A hidden island on a shown island's road
+home is drawn as a grey causeway (deck and piers, no lanes, lamps or gate)
+through where it stood; a hidden island's other bridges are not drawn.
 
 **Option A: lanes and one gate (recommended)**
 
@@ -384,9 +397,11 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **Level 2** grows the building upward and folds back when left. The
   Shipyard follows its own contract: there is no building, and the walked
   pier grows from its lowest berth row out over the sea.
-- **Stepping out.** Back, Escape and the path step out one level. Zooming out
-  folds back one level where the camera is, without moving it in first. Two
-  zoom-outs return to the world with nothing dimmed.
+- **Stepping out.** Back, Escape and the path step out one level, and the
+  path's Close (**×**) leaves at once. An open place stays open until the
+  user closes it (owner decision 2026-12-03, as Town's #1665): zooming,
+  panning or turning the camera never closes it or steps it down a level,
+  and a press outside closes only an open card.
 - **The path** starts at "World" in the World view and at "Town" in Town,
   then continues with the same segments (`World › Library › All shelves`).
 - **Room lights.** Warm lights come on in the open place, stronger at night.
@@ -398,7 +413,50 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **Lenses.** The first version has Attention, the default. Spend (roof
   pillars) and Pull requests (Warehouse and harbour highlighted) follow on
   the branch. Idle time, Quests and Harness are follow-ups after the merge
-  (D17); the desktop default does not wait for them.
+  (D17); the desktop default does not wait for them. **L** and **Shift+L**
+  step through the lenses (registered in the shortcut editor), the controls
+  hold a lens chooser, and each visit starts at Attention: the lens is not
+  stored. Spend reads the same room marks as Town's and Board's Spend lens
+  (`spatial/lens.ts`), and a room with no reading stands a short pale
+  pillar, never a zero. Pull requests lights the Warehouse and, while the
+  harbour stands, its quay.
+- **As built (checkpoint 5: yard and harbour).**
+  - **The yard** is the front of the Warehouse plot: a lane per bay in the
+    published bay order, at most three trucks each and the rest in the
+    lane's "+N" (they stay in the list tree). A truck is in its repository's
+    colour, the Warehouse's stripe colour (`warehouseRepoColors`), and grey
+    when its bay is unknown.
+  - **The harbour** leaves the home beach at 3π/8, on the gate's clockwise
+    side between first-ring bridge directions; the beach keeps its landing
+    clear. A quay runs out to sea with a pier per Shipyard project, two per
+    row on alternate sides, at most six and the rest in its "+N". Tests
+    prove the quay and piers clear every other island, bridge and beach
+    spot for 1 to 31 groups. Each pier has a lighthouse banded in its
+    project's colour (its lamp: main's checks), a ship per release (the
+    newest three) and a slipway hull with a plank per merged change waiting
+    to ship. This differs from Town's ground plan, where the harbour is the
+    sea along the town's edge.
+  - **Motion.** A truck moves only when its bay changes (to its new slot)
+    or when it merges: it leaves by the alleys, down the quay to its pier,
+    and becomes a plank there. A closed pull request's truck fades where it
+    stands. Calm and reduced motion move and remove at once. A failing
+    lighthouse flashes under ambient motion and is steady red otherwise.
+  - **Cards.** Pressing a truck or pier flies the camera to it and opens a
+    card beside it in the peek's frame: a truck's shared `PullRequestCard`,
+    or a pier's Shipyard stations (Main, Waiting to ship, its newest three
+    ships). Escape and × close it.
+  - **GitHub off or signed out.** No trucks and no piers; the Warehouse's
+    label carries its sign, and pressing it opens Integrations in the place
+    window. A failed read keeps the last yard, and the sign says it is stale.
+  - **Reach.** Trucks sit under the Warehouse in the list tree and piers
+    follow the places. A truck's label shows only while the keyboard is on
+    it; a pier's names main's failing runs and what waits to ship.
+  - **Colour, a known difference.** Town colours a repository's warehouse
+    stripes by its place among repositories with open pull requests, and
+    its harbour lanes by lane order. The World view uses each rule where
+    Town does (trucks and piers), so one repository's truck and pier can
+    differ in colour, as they can in Town today. One repository colour for
+    both is a follow-up for Town and the World view together.
 
 ### D8. Art direction
 
@@ -419,6 +477,242 @@ The *Places that open in place* rules apply, drawn in 3D:
   - The tab colour never recolours the body.
 - **Daylight and weather** follow Town's settings and published weather. At
   night windows light by Town's urgency order (D3).
+- **As built (checkpoint 5: legible at every hour).** Owner review at night
+  found the view too dark to read. The light on the islands never falls
+  below a moonlit floor, about Town's dusk: below it, the ambient light
+  turns toward a cool moonlight just far enough to reach it
+  (`islesLighting.ts`), for every hour and every weather at full strength;
+  day and dusk are unchanged. Labels keep their own dark backing. The World
+  view's controls carry Town's sky menu, so Day, Dusk or Night is one press
+  away, and the choice holds in both views.
+- **As built (port commit 1: the prototype's scene base).** The owner
+  chose to port the prototype's scene directly. The light is the
+  prototype's sky keys by the hour (`islesAtmosphere.ts`): sun, sky and
+  ground light, exposure, haze, the dome's colours and the sea's. Day, Dusk
+  and Night show the prototype's hours (13.2, 19.0 and 22.6) for the same
+  choice Town holds at 12, 18.9 and 23. Its night is a moonlit blue scene
+  that stays readable, so the moonlit floor above is retired; the lighting
+  test still checks every hour and weather keeps light on the islands.
+  Islands are the prototype's superellipse slabs round their plots, with
+  its grass texture, and sit as close to home as their slots allow; the
+  camera frames the archipelago's or an island's box as its `fitView` does.
+- **As built (port commit 2: the prototype's buildings).** Houses and
+  towers are the prototype's `buildHouse` and `buildApartment` at half
+  scale: a house is wider from three desks and deeper for each row of two,
+  so a tab count within one size draws the same house; its roof is a tiled
+  gable in the room's colour. The prototype's front windows and side
+  windows are both drawn; a desk's light shows in the side window by its
+  row, as before.
+- **As built (port, the home town).** The home island is laid out as the
+  prototype's town at half scale rather than on the room spiral: the
+  Town hall and bus depot (scenery, not places), the University and
+  Library in the civic row behind the lane, the rooms' houses and the
+  Warehouse either side of the plaza, and the Post office, Apartments and
+  Observatory in front of the avenue. The Library and University, which
+  the prototype puts on other islands, join the civic row. Each civic
+  building is the prototype's exterior on its footprint, so the places
+  have room for their insides at the figures' scale. Other islands keep
+  the spiral. An island's line counts World's published figures: its
+  hosts' working agents and World's Needs you entries for its
+  connections.
+- **As built (port, the Library and the Post office).** Both open in the
+  World view in place, as the prototype's `definePlace` builders draw
+  them, and no longer switch to Town. The Library's reading room holds the
+  host's readers at their projects' tables in the looks World published
+  for their terminals, each with a card in front of what it reads; its
+  upper level is the tower of shelves, a floor per case. The Post
+  office's Agents window is Needs you: the questions agents asked and the
+  agents blocked, the first three standing at the counter with their
+  letters and a tag each whose card answers in Needs you. The prototype's
+  Mail and Chats windows stand but say World reads no mail or chat, never
+  a count. Every place now looks down at the prototype's pitch (0.42 rad)
+  and frames each level where its `viewFor` does. A Library requested
+  from another view still opens Town's, until that request reaches the
+  World view.
+- **As built (port, work bubbles).** Close up, each working agent has the
+  prototype's bubble over its desk: its quest's current step as World's
+  desk reads give it (the same read Town's step bubbles use), or else the
+  task its runtime publishes. Not shown: the prototype's activity verb and
+  minutes ("reading 1m"), which World does not publish per agent yet.
+- **As built (port, Town hall).** Pressing the Town centre flies to the
+  Town hall's steps, square on to its front, and opens the held Town
+  master's chat there, as the prototype's open Town hall opens its master
+  (`openAgent(MASTER)`): no ring covers the hall. With no Town master held
+  the ring opens at the steps (D7), its Town master offering Choose one;
+  the ring's other actions stay in the top bar, the finder and the places.
+  The preview scene publishes a Town master (its Studio checkout agent);
+  its synthetic agents are read-only, so the preview shows the flight and
+  the master's figure but no chat.
+- **As built (port, gatehouse size).** The gatehouse at each bridge's
+  island end is as large as the prototype's arch (towers 2.3 m over the
+  deck, was 1.7), so it reads as the island's front door beside its
+  reception queue.
+- **As built (port, colleges in the preview).** The preview scene's hosts
+  answer the launcher catalog with five synthetic harnesses, one in each
+  state the prototype's colleges show (ready, logged out, not installed,
+  not checked), so the University's second level has a floor per harness.
+  The Bus depot still shows beside it, where World's town stands it.
+- **As built (port, Warehouse floor).** A desktop's loading floor shows
+  four repositories' storeys a page (was two), so every pull request's
+  crate stands in its lane, as the prototype's one floor does; the crates
+  stand larger on pallets mid-floor under their plaques, with yellow lane
+  lines and brick courses on the back wall. Upstairs, each repository's rack
+  carries its plaque (the floor's repository sign) and larger crates.
+  The preview's closed Warehouse is aimed where the prototype's camera
+  aims (its hall stands 0.85 m west of World's plot), so the Observatory's
+  dome stands beside the doors, not in front of them.
+- **As built (port, Shipyard cameras).** The harbour is seen as the
+  prototype's: its first level looks out across the piers from above the
+  beach (pitch 0.62, was 0.95), and a walked pier is seen low from its side
+  (0.45, was 0.78), root to lighthouse with its boats in front. Piers are
+  longer (4.6 m) and 2.2 m apart, so a walked pier's boats stand clear of
+  the next; the layout reserves the harbour's water as circles along the
+  quay. The preview's closed Shipyard looks down over the harbour at the
+  world's turn, as the prototype's `view=yard`.
+- **As built (port, tighter cluster).** Islands stand two metres of water
+  apart (was four), measured between the coasts drawn, not the circles
+  round them: the layout and the views share one coastline
+  (`spatial/islandCoast.ts`), so a squarish town's neighbours stand close
+  to its sides and bridges are short stubs. The overview frames the coasts
+  too, so the archipelago fills the frame, as the prototype's cluster does. The harbour's water off the home
+  shore is reserved in the layout, so no island lands on the quay or its
+  piers. Not yet: the prototype's street life (figures walking, café
+  tables, a parked truck); World places figures and never walks them.
+- **As built (port, small islands).** A one-room island is little more
+  than its cell (the least radius 6 → 5.4 m, the smallest that still seats
+  its reception, queue and lounge clear of every bridge), and an island's
+  framing never comes closer than a small island seen among its neighbours,
+  so Pi lab reads as the prototype's: a small island holding its house,
+  named with its state.
+- **As built (port, gates and outer islands).** Each bridge's gate is the
+  prototype's gatehouse at the island end, labelled "<island> connection"
+  with its state beside it; its bar still shows the gate open, half or
+  closed. Outer islands carry the prototype's yard: round trees, a water
+  tower, a shed and crates. Not changed: an island's size, which the shared
+  layout sets for Town and World alike.
+- **As built (port, materials).** The prototype's textures are drawn as
+  geometry, as the kit has no textures: plank floors in the Library, the
+  Observatory and the Post office (its picture shows planks, though the
+  review asked for tiles), brick courses on the Post office's front and
+  counter walls, and its green POST OFFICE band in cream letters. Inside an
+  open place, lamps and the kept building's windows glow at night as the
+  island's windows do.
+- **As built (port, the phone).** A phone's tools sit in one bar along
+  the bottom of the view rather than a rail down its right side, as the
+  prototype keeps them; the start frames most of the archipelago's width,
+  so the cluster shows rather than the home island alone. An open place
+  holds the Town Master's greeting until it closes, as any window does.
+  Kept: the greeting still opens once per visit on the world screen (its
+  back arrow closes it, and **Show this on start** turns it off), since it
+  is how World tells what is new.
+- **As built (port, the sky chart and two framings).** The sky chart
+  spreads the week's runs by the day they started and joins the runs of one
+  pull request with a line, labelling the five pull requests that read most
+  "#N · tokens", as the prototype's chart does. Its heights use the week's
+  own range of tokens, so a week of large runs fills the sky as a week of
+  small ones does. Not built: the prototype's "Stars by Day / Agent /
+  Project / Room" bar, since World has no regrouping of the chart yet; its
+  live runs' agent names. The Observatory and University closed framings
+  stand farther back and aim higher than the prototype's, as their towers
+  stand taller here, so the dome and the clock stay in the frame.
+- **As built (port, the Shipyard).** The harbour follows the prototype's:
+  the piers leave the quay side by side and parallel, each a long plank
+  deck on piles with a red-and-white lighthouse lit by main's checks and a
+  sailing boat per release in the project's colour; the camera stands
+  inland and looks out to sea over them, with each project's card beside
+  its lighthouse. Walking a pier frames it from root to lighthouse.
+  Differences kept: the piers leave a quay off the home beach rather than
+  the yard island's shore (World has no yard island); the other piers stay
+  in place when one is walked; boats are the releases the Shipyard lists,
+  three to a pier.
+- **As built (port, the Warehouse).** On a desktop the Warehouse opens as
+  the prototype's loading floor: crates by bay on pallets, a card per bay
+  on the plinth, the filter board over the back wall; upstairs a racked
+  aisle per repository and the merged-this-week shelf. The shared place
+  still pages its pull requests by repository (two storeys at a time, two
+  rows a bay each); this view only places them by bay, each row striped in
+  its repository's colour. Differences kept: the cards are the shared
+  rows (title, author and age) rather than the prototype's longer lines;
+  the open day's list stands in front of the shelf; the WAREHOUSE sign
+  rides the second floor, as the roof lifts away; a phone keeps its stacked
+  layout.
+- **As built (port, the Apartments).** The Apartments open as the
+  prototype's building: lobby and blocks at the prototype's measures, three
+  flats a floor (the service is asked for three residents a floor), the
+  residents asleep in their published looks, each flat tagged with its
+  resident's name and time. Differences kept: on the second level the
+  other blocks' plates stand in a column beside the grown tower rather
+  than over their own roofs, so the tower frames close; on later directory
+  pages the block's own two floors still show the first page's days; the
+  away line and the search everyone board stay in the shared place's
+  controls (the concierge and the path) rather than boards over the roof.
+- **As built (port, the University).** The University opens in place as
+  the prototype's hiring hall and colleges instead of a "coming soon"
+  card. The hall shows World's saved agent profiles (eight on a desktop,
+  two on a phone, the rest reached through the profile editor), each
+  figure in its profile's look; Hire opens World's launcher with that
+  profile chosen, so hiring goes through the launcher's own room and host
+  choice. The colleges are the harnesses the default host's launcher
+  catalog reports, plus any a profile names; their state is that
+  catalog's readiness (ready, logged out, not installed, not checked yet)
+  and their students the profiles of that harness. Not built yet: the
+  prototype's stale state, per-college skills and MCP counts as shelves
+  and racks (World does not publish them per harness), the college
+  chooser and the search field; the books and flasks are decoration.
+- **As built (port, the Observatory).** The Observatory opens in place as
+  the prototype's dome and sky chart instead of switching to Town's. Its
+  gauges are the shared model's (the dome gauges move from Town's inside
+  model to `places/observatory/model.ts`), at most three on the wall, read
+  ones first; its agents are those World publishes at work on each
+  harness. The sky chart shows one star per run of the week's read. The
+  prototype's regrouping by agent, project and room and its runs-at-once
+  skyline are not built yet; its Table card lists the heaviest runs. The
+  chart stands in front of the tower's dome, where the prototype hides the
+  tower instead.
+- **As built (port commit 4: night and phone).** Streets take the
+  prototype's pale cobble, so they read light by day and under the night's
+  lamps; a phone's overview looks down at the prototype's 1.08 rad. The
+  preview scene gains the parity links the screen list asks for: a room's
+  street (`view=close:<room>`), a closed place (`view=place:<id>`, the
+  prototype's `viewFor(place, 1)` at half scale) and an open one
+  (`inside=<id>&level=<n>`). Differences kept: the phone's view controls
+  stay the shell's vertical stack, as Town's; a closed place's low framing
+  can be hidden by the building in front of it, where the prototype's
+  streets leave it clear.
+- **As built (port commit 3: labels and camera).** Labels take the
+  prototype's styles: islands as its districts (name in spaced capitals,
+  runtimes, a status line from the agents World places there and the
+  machine's state), rooms as light plates with a dot a desk, civic places
+  with their icons, pins compact from afar and named close up, and every
+  other agent named at its desk once the houses open. Close up a house
+  opens as the prototype's: its roof lifts, its walls drop to a fifth and
+  its facade comes off; a tower loses its front. A room's close-up is the
+  prototype's `focusOnHouse` at half scale, and the nearest zoom is its
+  6.5 units. Differences from the prototype: the island line says "this
+  machine" for the home island and nothing for another (World publishes
+  no transport word yet); a tower's floors do not part; roofs lift by the
+  camera's distance, not by the focused house.
+- **As built (fidelity 3: the prototype's exterior).** Civic places stand
+  as the prototype's silhouettes and houses carry windows and doors; each
+  island has paving, paths to its gate and landings, lamps, bushes, flowers
+  and shore rocks, and the sea draws shallows and foam round its shore
+  from one distance-to-shore texture built per layout, one read a pixel
+  however many islands there are.
+  Windows and lamps are unlit glow, glass by day and lit toward night, one
+  more draw call per island. The haze is the prototype's fog at the
+  camera's distance; High adds its bloom, which only the night lights
+  reach, so by day the stage skips its passes.
+- **As built (review of fidelity 3).** As a place opens the haze draws
+  back, so an open place and the town round it stand clear in any weather.
+  The sea is the prototype's water shader on one unlit plane: each shore's
+  shallow colour fades into the deep across a 7 m pale halo, with shimmer,
+  sky at a grazing angle, foam bands and glints, in the prototype's day,
+  dusk and night colours by how far the lights have come on. Night lights
+  go past white so the bloom haloes them. Streets run round every plot
+  with grass between the pads; the Apartments' long block covers two plots
+  (`spatial/islands.ts` `span`), and the Warehouse's plate is lettered.
+  Place names read at an island's framing; from the overview each island's
+  name stands for them, and a label moves at most one label or hides.
 
 ### D9. The bin and its bus
 
@@ -438,6 +732,28 @@ The *Places that open in place* rules apply, drawn in 3D:
   measure stay exactly as `bin-bus-route` defines them. The World view only
   shows what is published. Until a Town browser measures a route, World
   already uses `BIN_BUS_ROUTE_M` (500 m), so the countdown is always defined.
+- **As built (checkpoint 5: the bus).**
+  - **Roads.** Each island has a ring road inside its beach, between its
+    plots and its lounge; each bridge joins the rings of the islands it
+    links. The bus never crosses a plot, the reception, its queue or the
+    lounge (tested for 1 to 31 hosts).
+  - **Stops.** Each island's stop is on its ring at its gate, beside the
+    reception; those waiting stand just outside the ring on the gate's far
+    side, at most four, the rest listed. The terminus is on the home
+    island's ring by Apartments.
+  - **Drive.** The shared timeline (`spatial/busDrive.ts`), now straight
+    lengths and turns of any angle, with Town's results unchanged, is
+    fitted into the published trip as Town fits it: on the World view's
+    shorter roads the bus leaves late and drives at Town's cruise. Under
+    calm it moves on once a second.
+  - **Riders** are bin entries matched to agents by connection, generation
+    and pane, the matcher Town now shares (`bin/binAgents.ts`). They leave
+    their desks, board when the bus halts at their stop, and stay listed
+    with a card whose **Put back** returns them.
+  - **Known gaps.** A rider's label stays at its stop after it boards,
+    until its entry closes or is put back. Riders are the plain far figure
+    in their shirt colour at every zoom; they do not switch to Town's
+    close-up art yet.
 
 ### D10. Motion
 
@@ -477,6 +793,34 @@ The *Places that open in place* rules apply, drawn in 3D:
   exit. Hidden labels are inert.
 - **Sizes.** Targets follow Town's sizes (24 px compact, 48 px otherwise),
   and no text is below 11 px.
+- **As built (checkpoint 4).**
+  - Labels are DOM over the stage, placed when the camera or the facts
+    change, never per frame. Priority: an agent's mark (**!**, **?**, **✓**),
+    then islands, gates, receptions, houses and places. Each kind reads only
+    within its zoom, a label never overlaps one already shown, and at most
+    120 show. The focused target's label always shows. An agent with
+    nothing to say has no label, only its list entry.
+  - The command box is a popover that gives focus back to its trigger as it
+    closes; when it was opened from the stage, the stage takes focus back.
+  - A press on the map gives the stage focus, so its keys work at once.
+  - The list tree is one Tab stop (the keyboard's target, or the first
+    entry): the arrow keys, Home and End move through it, so the visible
+    controls come within two Tab presses at any size.
+  - A pin shows the agent's own mark in its colour: **!** needs you, **?**
+    asks, **✓** finished, a pump out of fuel.
+  - The peek's buttons follow Town's press rules (`spatial/press.ts`): a
+    stale agent's terminal never opens, and opening a finished one marks
+    its work reviewed.
+  - Next follows the Hosts filter in both views: its order comes from the
+    presented World (`spatial/next.ts`), so a hidden host's items are not
+    in it.
+  - Pressing a place flies the camera to it until places open in place
+    (6.1); focus then moves into the place and back out with it.
+  - With the Hosts filter set to pinned only, agents and their window
+    lights hide; islands, houses and bridges stay.
+  - Before any room is known (startup, a reconnect) the camera frames the
+    empty archipelago, and frames once more when the first rooms arrive,
+    unless you have moved it.
 
 ### D12. Presentation state and storage
 

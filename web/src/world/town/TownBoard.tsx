@@ -13,7 +13,7 @@ import type {
   TownSummary,
   TownSummaryCounts,
 } from "./townSummary";
-import type { TownPlaceEconomy, TownUsageStore } from "./townPlaceUsage";
+import type { TownPlaceEconomy, TownUsageStore } from "../places/usage";
 import {
   townPriceNote,
   townCityExpenses,
@@ -29,7 +29,7 @@ import {
   townFuelNotes,
   townLimits,
   useTownLimits,
-} from "./townLimits";
+} from "../places/limits";
 import {
   TownFuel,
   TownFuelChip,
@@ -46,7 +46,7 @@ import {
 } from "./TownFocus";
 
 /**
- * Working agents whose sessions have not moved (townQuietWork.ts), under the
+ * Working agents whose sessions have not moved (spatial/quietWork.ts), under the
  * board's Busy count: "2 quiet 10 m+", which finds the first one.
  */
 export type TownBoardQuiet = {
@@ -383,7 +383,7 @@ const PLACE_ECONOMY: Record<
 /**
  * A room's or table's card: the Town board without its agents list, for
  * that place. The agent numbers are its part of the Town summary; the
- * economy numbers are today's harness usage there (townPlaceUsage.ts).
+ * economy numbers are today's harness usage there (places/usage.ts).
  */
 export function TownPlaceSummaryCard({
   place,

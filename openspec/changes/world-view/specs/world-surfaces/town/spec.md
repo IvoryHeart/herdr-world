@@ -255,7 +255,12 @@ world.
 #### Scenario: Zoom out from level 2
 
 - **WHEN** the user is on a place's level 2 and zooms out continuously
-- **THEN** level 2 folds away without the camera moving closer, and continuing to zoom out returns to the world with nothing dimmed
+- **THEN** the place stays open at level 2 and the camera stays where the zoom put it; only Close, Escape, Back or the path step out
+
+#### Scenario: Close an open place
+
+- **WHEN** the user presses the place's Close button at either level
+- **THEN** the place closes at once and the world shows with nothing dimmed
 
 #### Scenario: The Shipyard's second level
 
@@ -336,8 +341,8 @@ SHALL sleep after a quiet period.
 
 Settings SHALL offer Visual quality (Auto, High, Low) as a registry entry.
 Auto SHALL choose High on the desktop layout and Low on phones, and SHALL drop
-to Low for the session when the p95 frame time over five seconds exceeds 1.5
-times the display's refresh interval, showing "Auto (Low)". The choice SHALL
+to Low for the session when the p95 frame time over five seconds exceeds 25 ms
+(1.5 times a 60 Hz frame) on every display, showing "Auto (Low)". The choice SHALL
 be per-browser presentation and SHALL NOT change what is shown.
 
 #### Scenario: A slow laptop

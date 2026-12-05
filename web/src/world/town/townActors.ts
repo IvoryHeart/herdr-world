@@ -12,16 +12,23 @@
  * desks. An agent the user opened
  * (summoned) walks back to its desk whatever its status, until that status
  * changes. An agent whose mark its reception does not take (held, see
- * townReceptionFilter.ts) stays seated at its desk with its mark. An agent at a pinned desk never goes to the lounge: it leaves its
+ * spatial/receptionFilter.ts) stays seated at its desk with its mark. An agent at a pinned desk never goes to the lounge: it leaves its
  * desk only to wait at reception (blocked, or finished and not yet seen), and
  * walks straight back once seen. An agent out of fuel (stopped on its usage
- * limit, townOutOfFuel.ts) stays slumped at its desk. Movement never delays operational state,
+ * limit, spatial/outOfFuel.ts) stays slumped at its desk. Movement never delays operational state,
  * and every actor keeps its agent key, so its exact pane target is unchanged
  * wherever it stands. An agent in the bin (away) walks out of its building's
  * front door and is drawn outside by the bus layer until it is put back.
  */
 
-import { townBuildingOf } from "./townBuildings";
+import {
+  compareReception,
+  receptionRank,
+  type ReceptionEntry,
+  restsInLounge,
+  waitsAtReception,
+} from "../spatial/agentPlaces";
+import { townBuildingOf } from "../spatial/hostGroups";
 import {
   TOWN_TILE as T,
   townSeat,
@@ -528,11 +535,10 @@ export class TownActors {
       if (
         this.away.has(actor.key) ||
         this.arriving.has(actor.key) ||
-        this.held.has(actor.key) ||
-        (agent.semanticStatus !== "blocked" &&
-          agent.semanticStatus !== "done" &&
-          !this.asking.has(actor.key)) ||
-        (this.summoned.has(actor.key) && !this.asking.has(actor.key))
+        !waitsAtReception(agent.semanticStatus, this.asking.has(actor.key), {
+          held: this.held.has(actor.key),
+          summoned: this.summoned.has(actor.key),
+        })
       )
         continue;
       const list = queues.get(actor.hostKey) ?? [];
@@ -542,22 +548,20 @@ export class TownActors {
     const queueSlots = new Map<string, number>();
     const crowdSlots = new Map<string, number>();
     for (const [hostKey, list] of queues) {
-      // Waiting agents first, then asking, then finished ones, each in
-      // World's reception order (town/townWaiting.ts).
-      const rank = (actor: TownActor) =>
-        model.agents.get(actor.key)!.semanticStatus === "blocked"
-          ? 0
-          : this.asking.has(actor.key)
-            ? 1
-            : 2;
-      const order = (actor: TownActor) =>
-        model.agents.get(actor.key)!.receptionOrder ?? Number.MAX_SAFE_INTEGER;
-      list.sort(
-        (a, b) =>
-          rank(a) - rank(b) ||
-          order(a) - order(b) ||
-          a.key.localeCompare(b.key),
-      );
+      // Reception order (spatial/agentPlaces.ts): blocked, asking, finished,
+      // each in World's reception order (spatial/waiting.ts).
+      const entry = (actor: TownActor): ReceptionEntry => {
+        const agent = model.agents.get(actor.key)!;
+        const asking = this.asking.has(actor.key);
+        const rank = receptionRank(agent.semanticStatus, asking);
+        return {
+          key: actor.key,
+          rank,
+          order: agent.receptionOrder ?? Infinity,
+        };
+      };
+      const entries = new Map(list.map((actor) => [actor, entry(actor)]));
+      list.sort((a, b) => compareReception(entries.get(a)!, entries.get(b)!));
       const building = world.buildings.get(hostKey)!;
       list
         .slice(0, building.queue.length)
@@ -584,12 +588,11 @@ export class TownActors {
       else if (slot !== undefined) goal = { kind: "queue", slot };
       else if (crowd !== undefined) goal = { kind: "crowd", slot: crowd };
       else if (
-        agent.semanticStatus === "idle" &&
-        // Out of fuel: it slumps at its desk until its limit resets.
-        !agent.usageStop &&
-        !this.summoned.has(actor.key) &&
-        !this.asking.has(actor.key) &&
-        !model.deskPins.has(seat.deskKey)
+        restsInLounge(agent.semanticStatus, Boolean(agent.usageStop), {
+          summoned: this.summoned.has(actor.key),
+          asking: this.asking.has(actor.key),
+          pinnedDesk: model.deskPins.has(seat.deskKey),
+        })
       ) {
         if (actor.spot) goal = { kind: "lounge", spot: actor.spot };
         else {

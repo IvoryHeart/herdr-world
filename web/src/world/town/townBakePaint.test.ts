@@ -8,7 +8,8 @@ import {
   type TownBuilding,
   type TownInput,
 } from "./townLayout";
-import { townDeskColorTarget, type TownModel } from "./townModel";
+import { townDeskColorTarget } from "../spatial/placeKeys";
+import { type TownModel } from "./townModel";
 import {
   paintTownFacade,
   paintTownInterior,
@@ -17,7 +18,8 @@ import {
   townHostTheme,
   TOWN_PIN_RUG,
 } from "./townPaint";
-import { buildTownSprites, townRandom } from "./townSprites";
+import { buildTownSprites } from "./townSprites";
+import { townRandom } from "../spatial/look";
 import { manualClock, town, working } from "./scene/townScene.fixture";
 import { TownScene } from "./scene/townScene";
 import {

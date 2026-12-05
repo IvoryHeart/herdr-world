@@ -40,7 +40,9 @@ if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
   const { fixtureApartmentsClient, fixtureBlockResidents } = await import(
     "../testing/apartmentsFixture"
   );
-  const { setApartmentsClient } = await import("../apartments/useApartments");
+  const { setApartmentsClient } = await import(
+    "../places/apartments/useApartments"
+  );
   const { TownInPlaceContext, TownInPlaceController } = await import(
     "./TownInPlaceLayer"
   );

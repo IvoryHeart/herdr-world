@@ -16,6 +16,7 @@ export const WORLD_OPEN_VIEWS = [
   "desk",
   "code",
   "spaces",
+  "world",
 ] as const;
 export type WorldOpenView = (typeof WORLD_OPEN_VIEWS)[number];
 

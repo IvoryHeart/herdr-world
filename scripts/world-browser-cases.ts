@@ -158,6 +158,11 @@ export function exclusiveWorldCase(
     name.startsWith("capture readiness") ||
     /\/(?:ConcurrentContexts|ComposerTypingStyle|CoreAppLayout)\.quick\.browser\.test\.ts$/.test(
       task.file,
+    ) ||
+    // isles-scale/islesScaleCase.ts: the World view's software-GL stage
+    // draws only with the browser to itself.
+    /\/isles\/(?:IslesScaleTown|IslesScaleThirty|IslesPlacesTown|IslesPlacesThirty|IslesFallback)\.browser\.test\.ts$/.test(
+      task.file,
     )
   );
 }

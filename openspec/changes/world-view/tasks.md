@@ -24,58 +24,67 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 
 ## 1. Branch start (checkpoint 1)
 
-- [ ] 1.1 Create `feature/world-3d` from `main` and open its draft PR to `main` so every push runs CI.
-- [ ] 1.2 Pin three.js; raise `scripts/web-asset-budget.json` once to the design's upper estimate (about 1.1 MB raw plus the chunk's files) with a history line (owner-approved, re-measured and reviewed at merge); `bun run notices:generate`.
-- [ ] 1.3 Shell seam with no visible change: the `spatial` view capability and its props; capability checks instead of `view === "town"` in `WorldControlPlane.tsx`, `WorldFoundationApp.tsx` and `web/src/help/helpEvents.ts`; feature order before Town in `WORLD_VIEWS` and the switcher; a view-neutral stage slot for the setup offer and the Town master.
-- [ ] 1.4 Extraction with no visible change: move the view-neutral rules into `web/src/world/spatial/` (in-place state machine and path, Next order, pin order, look resolution, actionability and press rules, the out-of-fuel rule, the room urgency order, daylight, weather, bus schedule) and the place read models and cards into `web/src/world/places/`; Town behaves identically; add the import-boundary check (no `pixi.js` or Town renderer imports in the World view, no three.js in Town).
-- [ ] 1.5 Shared open-place presentation in the shell (place, level, selection, card) so switching views keeps the open place.
+- [x] 1.1 Create `feature/world-3d` from `main` and open its draft PR to `main` so every push runs CI.
+- [x] 1.2 Pin three.js; raise `scripts/web-asset-budget.json` once to the design's upper estimate (about 1.1 MB raw plus the chunk's files) with a history line (owner-approved, re-measured and reviewed at merge); `bun run notices:generate`.
+- [x] 1.3 Shell seam with no visible change: the `spatial` view capability and its props; capability checks instead of `view === "town"` in `WorldControlPlane.tsx`, `WorldFoundationApp.tsx` and `web/src/help/helpEvents.ts`; feature order before Town in `WORLD_VIEWS` and the switcher; a view-neutral stage slot for the setup offer and the Town master.
+- [x] 1.4 Extraction with no visible change: move the view-neutral rules into `web/src/world/spatial/` (in-place state machine and path, Next order, pin order, look resolution, actionability and press rules, the out-of-fuel rule, the room urgency order, daylight, weather, bus schedule) and the place read models and cards into `web/src/world/places/`; Town behaves identically; add the import-boundary check (no `pixi.js` or Town renderer imports in the World view, no three.js in Town). Only Apartments' cards moved (`places/apartments/`); the Post office, Observatory and Warehouse cards (`TownPostOffice.tsx`, `TownObservatory.tsx`, `TownWarehouse.tsx`) stay in Town, on its renderer and layout, and move to `places/<place>/` with that place in 6.2. The old Town module paths re-export the moved code while the open Town place PRs (#1600, #1601, #1609, #1628) import them; each goes when its PR has landed here and its imports moved.
+- [x] 1.5 Shared open-place presentation in the shell (place, level, selection, card) so switching views keeps the open place.
 
 ## 2. World skeleton (checkpoint 2)
 
-- [ ] 2.1 The `world` view feature (`web/src/features/world/`) and scene (`web/src/world/isles/`), `/world` route, desktop switcher entry; phone navigation unchanged.
-- [ ] 2.2 Deterministic layout in shared code from `host_grouping` (Group runtimes), the aggregate hosts, rooms, pins and `TOWN_PRESENTATION_BOUNDS`, with civic places on the home island (first local group, else civic places only); slots in published group order (islands may move); unit tests at 1, 9, 30 and 31 groups for determinism, removal, insertion, reorder, house-to-tower and outgrowing a slot.
-- [ ] 2.3 Scene: islands, sea, sky dome, daylight and weather from Town's settings; merged geometry per island per material; frames through `registerWorldFrames` with a 30 fps ambient cap and ambient sleep; keep-alive across switches and dispose on unrecoverable context loss.
-- [ ] 2.4 Hardware WebGL2 probe (`failIfMajorPerformanceCaveat`, injectable, with a test-only override for software GL), fallback with Town and Retry, loading and chunk-load failure states, context loss and restore, hidden-tab pause.
-- [ ] 2.5 Visual quality registry entry `appearance.visual-quality` (Auto, High, Low; Auto downgrade rule) and storage catalogue rows (the setting key; memory rows for caches, interiors, close-ups and camera).
-- [ ] 2.6 Scale lane fixtures (Town's fixture and 30 hosts / 300 agents), GPU-free: draw calls, visible labels, live contexts and `renderer.info` memory counts after 20 switches, heap; no frame time in CI. Record frame time on the owner's GPU machine with the same fixtures. Give the startup budget estimate for the desktop default.
+- [x] 2.1 The `world` view feature (`web/src/features/world/`) and scene (`web/src/world/isles/`), `/world` route, desktop switcher entry; phone navigation unchanged.
+- [x] 2.2 Deterministic layout in shared code from `host_grouping` (Group runtimes), the aggregate hosts, rooms and `TOWN_PRESENTATION_BOUNDS` (pins order desks, so they join with the desks in 3.2), with civic places on the home island (first local group, else civic places only); slots in published group order (islands may move); unit tests at 1, 9, 30 and 31 groups for determinism, removal, insertion, reorder, house-to-tower and outgrowing a slot.
+- [x] 2.3 Scene: islands, sea, sky dome, daylight and weather from Town's settings; merged geometry per island per material; frames through `registerWorldFrames` with a 30 fps ambient cap and ambient sleep; keep-alive across switches and dispose on unrecoverable context loss.
+- [x] 2.4 Hardware WebGL2 probe (`failIfMajorPerformanceCaveat`, injectable, with a test-only override for software GL), fallback with Town and Retry, loading and chunk-load failure states, context loss and restore, hidden-tab pause.
+- [x] 2.5 Visual quality registry entry `appearance.visual-quality` (Auto, High, Low; Auto downgrade rule) and storage catalogue rows (the setting key; memory rows for caches, interiors, close-ups and camera). The stage row covers its caches and the camera; interiors and close-ups get their rows with their code (tasks 3.x).
+- [x] 2.6 Scale lane fixtures (Town's fixture and 30 hosts / 300 agents), GPU-free: draw calls, visible labels, live contexts and `renderer.info` memory counts after 20 switches, heap; no frame time in CI. Record frame time on the owner's GPU machine with the same fixtures. Give the startup budget estimate for the desktop default. The lane is five browser tests, one per case so each stays within the browser file budget (`web/src/world/isles/IslesScaleTown`, `IslesScaleThirty`, `IslesPlacesTown`, `IslesPlacesThirty` and `IslesFallback.browser.test.ts`, on `web/src/world/testing/isles-scale/islesScaleCase.ts`), because `scripts/scale/` refuses to run in CI; the scale fixtures live in `web/src/world/testing/isles-scale/`.
 
 ## 3. Hosts, rooms and agents (checkpoint 3)
 
-- [ ] 3.1 Bridges per Option A (D4): one plain lane while all runtimes are ready, runtime lanes (published icons, `HostRuntime.state` mapping, absent = no lane) when they differ, past 240 px or on gate focus; the gate from `WorldHost.state` on machine islands and the runtime's own state on per-runtime islands; empty hosts.
-- [ ] 3.1b Grey and read-only from each node's `stale` / `actionable` / `viewOnly` through the extracted press rules; whole-island grey only when every node is stale.
-- [ ] 3.2 Houses and tower blocks from published order, pins and presentation bounds; windows lit per desk by Town's urgency order.
-- [ ] 3.3 Agents from the Office projection's destination and placement with Town's marks; reception per island with Town's bound, order and overflow count; lounge (pinned desks stay seated); reception filter; Groups threads; the Town master in the view-neutral stage slot.
-- [ ] 3.4 Instanced low-detail figures; close-up characters with the 48 / 40 px switch.
+- [x] 3.1 Bridges per Option A (D4): one plain lane while all runtimes are ready, runtime lanes (published icons, `HostRuntime.state` mapping, absent = no lane) when they differ, past 240 px or on gate focus; the gate from `WorldHost.state` on machine islands and the runtime's own state on per-runtime islands; empty hosts. Each island bridges to the nearest shown island nearer home, so no bridge crosses an island (`islandBridges`). Lane icons and names and the gate's text come with labels (4.1); gate focus with keyboard access (4.2).
+- [x] 3.1b Grey and read-only from each node's `stale` / `actionable` / `viewOnly` through the extracted press rules; whole-island grey only when every node is stale.
+- [x] 3.2 Houses and tower blocks from published order, pins and presentation bounds; windows lit per desk by Town's urgency order.
+- [x] 3.3 Agents from the Office projection's destination and placement with Town's marks; reception per island with Town's bound, order and overflow count; lounge (pinned desks stay seated); reception filter; Groups threads; the Town master in the view-neutral stage slot (hosted by `IslesGate.tsx` since checkpoint 2). Groups threads draw when a member or group is opened, so they come with peek and Inspector (4.3). Agents in a tower are seen only by their lit window until places open (6.1). Town's actor queue keeps its scene clock for its own order; the queue order rule and the page's waiting record are shared.
+- [x] 3.4 Instanced low-detail figures; close-up characters with the 48 / 40 px switch.
 
 ## 4. Labels, access and instruments (checkpoint 4)
 
-- [ ] 4.1 DOM labels (islands, gates, receptions, houses, pins) capped and updated only on camera or fact changes; pin decluttering.
-- [ ] 4.2 Keyboard order, list tree, accessible names with state, visible gesture controls, shortcuts registered in the shortcut editor, focus return from the command box and places.
-- [ ] 4.3 Agent peek and Inspector from the World view; Needs you and Next; One search results fly the camera; island chooser.
-- [ ] 4.4 Lenses: Attention, then Spend and Pull requests.
+- [x] 4.1 DOM labels (islands, gates, receptions, houses, pins) capped and updated only on camera or fact changes; pin decluttering.
+- [x] 4.2 Keyboard order, list tree, accessible names with state, visible gesture controls, shortcuts registered in the shortcut editor, focus return from the command box and places.
+- [x] 4.3 Agent peek and Inspector from the World view; Needs you and Next; One search results fly the camera; island chooser.
+- [x] 4.4 Lenses: Attention, then Spend and Pull requests.
 
 ## 5. Delivery and the bin (checkpoint 5)
 
-- [ ] 5.1 Trucks from published bays (repository colour, reason text, unknown mark), moving on bay changes; merges read from the Shipyard projection's merged-waiting list; closed fade; GitHub off/signed-out/error states.
-- [ ] 5.2 Harbour piers from the Shipyard projection (after the Shipyard pier change ships its model).
-- [ ] 5.3 Stops and the bus fitting its drive into the published trip; `world` in `BinView` (`shared/bin.ts`, `server/src/world/bin.ts`); Put back; no drop on stop.
+- [x] 5.1 Trucks from published bays (repository colour, reason text, unknown mark), moving on bay changes; merges read from the Shipyard projection's merged-waiting list; closed fade; GitHub off/signed-out/error states.
+- [x] 5.2 Harbour piers from the Shipyard projection (after the Shipyard pier change ships its model).
+- [x] 5.3 Stops and the bus fitting its drive into the published trip; `world` in `BinView` (`shared/bin.ts`, `server/src/world/bin.ts`); Put back; no drop on stop.
 
 ## 6. Places (checkpoint 6, one review per place)
 
-- [ ] 6.1 Open in place in 3D from the shared mechanism: shell fade, dimming, level 2 growth (the Shipyard's pier rule), stepping out and zoom-out fold, room lights, path rooted at World, focus in and out.
-- [ ] 6.2 Each place, after its Town change ships its shared model: Apartments, Warehouse, Library, Observatory, Shipyard, Post office, University. Each runs its place scenarios in both views. Until a place is adopted, pressing it opens what Town opens.
+- [x] 6.1 Open in place in 3D from the shared mechanism: shell fade, dimming, level 2 growth (the Shipyard's pier rule), stepping out (Back, Escape, the path, and Close; the zoom-out fold was removed when an open place came to stay open until closed, #1665), room lights, path rooted at World, focus in and out.
+- [ ] 6.2 Each place, after its Town change ships its shared model: Apartments, Warehouse, Library, Observatory, Shipyard, Post office, University. Each runs its place scenarios in both views. Until a place is adopted, pressing it opens what Town opens. Adopting a place moves its cards and panels into `places/<place>/` (D6), off Town's renderer and layout.
+  - Adopted at checkpoint 6: Apartments, Warehouse, Shipyard (shared models in `places/apartments/`, `places/warehouse/`, `places/shipyard/`; Town's place tests run on them; in the World view `isles/IslesPlaces.dom.test.ts` runs each place's open, level 2, card and close scenarios through the view's own hooks and overlay, and the placement has unit tests). Still to come: real-Chrome World view scenarios for them; the Library, Observatory and University when their Town changes land; the Post office.
+  - No dead ends (fidelity 2): the town centre opens the center ring, the same ring as Town's (`spatial/center/`, its Buildings listing the World view's places); with GitHub off or signed out the harbour's quay stands empty, its label the Warehouse's sign, and opens Integrations; place names outrank houses' at island distance and an island's name stands on its front beach; the University, not yet built in either view, opens a Coming soon card.
 
 ## 7. Calm and phone layout (checkpoint 7)
 
-- [ ] 7.1 Calm and reduced motion: arrivals without walking, cut camera, levels without growth, no loops (including CSS).
-- [ ] 7.2 Phone layout when reached by address: stage, bottom sheets, choosers, Town's target sizes, Auto picks Low.
+- [x] 7.1 Calm and reduced motion: arrivals without walking, cut camera, levels without growth, no loops (including CSS).
+  - Calm is Town's calm setting or the system's reduced motion (`isles/islesCalm.ts`). Figures in the World view are placed, never walked, under any setting.
+- [x] 7.2 Phone layout when reached by address: stage, bottom sheets, choosers, Town's target sizes, Auto picks Low.
+  - The rail, the More button and the sheets above the dock are shared with Town (`spatial/StageMoreButton.tsx`, `spatial/peek/usePeekPlacement.ts`, `spatial/inPlaceChrome.css`), so Town's phone sheets moved above the dock too. Checkpoint 6 review fixes folded in: SC1 to SC4 and N1 to N5; N6 (real-Chrome place scenarios) stays with 6.2.
 
 ## 8. Merge readiness (checkpoint 8, owner)
 
 - [ ] 8.1 Parity checklist (design D13) passes, including frame time on the owner's GPU machine; places not yet adopted and the D17 follow-ups do not block it.
-- [ ] 8.2 Desktop default: root, unknown and invalid paths open the World view on the desktop layout when the probe passes, Town on phones; routing tests with an injected probe; PWA `start_url` follows the root rule; re-check the `shell-navigation` delta against main.
+  - Checked in [parity.md](parity.md): every D13 check passes; Move from the peek and M closed the last gap (the move flow is in `spatial/move/`). Frame time on the owner's machine and Town's room actions without a World view path wait for checkpoint 8.
+- [x] 8.2 Desktop default: root, unknown and invalid paths open the World view on the desktop layout when the probe passes, Town on phones; routing tests with an injected probe; PWA `start_url` follows the root rule; re-check the `shell-navigation` delta against main.
+  - A view feature claims the default (`opensFirst`, `features/world/mount.tsx`); `worldViewRouting.ts` asks once per load. The PWA's `start_url` is the root, so it follows. The delta matches main (2026-12-03).
 - [ ] 8.3 Startup budget (`STARTUP_SOURCES`) and the web asset budget reviewed with the owner.
 - [ ] 8.4 Docs: `world-surfaces/town` notes, World view section (code paths, controls, shortcuts, edge cases), `shell-navigation` notes, `docs/TUTORIAL.md` step 4, README first run and Help.
-- [ ] 8.5 Browser tests: switching views, each adopted place at both levels and stepping out, keyboard journeys; the scale lane green at both fixtures; published names, appearance and grouping checked with `web/src/world/testing/` helpers.
+- [ ] 8.5 Browser tests: switching views, each adopted place at both levels and stepping out, keyboard journeys; the scale lane green at both fixtures; published names, appearance and grouping checked with `web/src/world/testing/` helpers. Visual parity: the design's ten screens and a night overview retaken from `?scene=world-preview` with the prototype's framing side by side with the prototype's and reviewed by the owner ([parity.md](parity.md#visual-parity-task-85)).
+  - The preview scene and the step are in (fidelity commit 1); the pairs are posted on the PR.
+  - The review's additions (fidelity 2): the preview's own grouping (Studio is this machine) and Needs you; a `view=` framing per screen at the prototype's field of view and pitch; one status row per screen, with the Post office proposed as accepted different; the plan grows commits 6 (island layout) and 7 (Library, Observatory and University in place). Scenes refuse Board writes in the page.
+  - Fidelity 3: the prototype's exterior (design D8, as built) with its haze and night glow; labels that drop their sign or step aside before they hide, so every place is named at island distance; and the review of fidelity 2: the preview's Needs you with the prototype's questions and permission prompt, islands framed at the prototype's distance, and stay-open tests for the card, Escape, pan and turn.
 - [ ] 8.6 Final review and squash merge of `feature/world-3d` to `main` with a `feat:` title and the owner's word.
 - [ ] 8.7 File the D17 follow-ups (drag gestures, Idle time, Quests and Harness lenses, phone entry) as issues on main.

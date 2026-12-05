@@ -2,9 +2,10 @@
  * Town's bus, as geometry: a stop at every road crossing, the bus's terminus
  * at Apartments, the roads it drives between them, and where each binned
  * agent waits. Pure: the service owns the schedule (shared/bin.ts) and who
- * rides; this places them, and townBusDrive.ts times the drive.
+ * rides; this places them, and spatial/busDrive.ts times the drive.
  */
 
+import { binAgentKeys } from "../bin/binAgents";
 import {
   BIN_STOP_CORNERS,
   type BinEntry,
@@ -26,12 +27,11 @@ import {
 import {
   TOWN_BUS_DOOR_DX,
   townBusWay,
-  townLaneY,
-  townRoadGraph,
   type TownRoadGraph,
-} from "./townBusDrive";
+} from "../spatial/busDrive";
+import { townLaneY, townRoadGraph } from "./townRoads";
 import type { TownDirection } from "./townSprites";
-import { townBuildingOf } from "./townBuildings";
+import { townBuildingOf } from "../spatial/hostGroups";
 
 /** A street is five tiles: pavement, three lanes, pavement. */
 const STREET = 5;
@@ -96,7 +96,7 @@ export type TownBusTerminus = {
 export type TownBusRoute = {
   stops: readonly TownBusStop[];
   terminus: TownBusTerminus | null;
-  /** The streets and side roads the bus drives (townBusDrive.ts). */
+  /** The streets and side roads the bus drives (spatial/busDrive.ts). */
   graph: TownRoadGraph;
 };
 
@@ -148,7 +148,7 @@ export function townBusTerminus(
  * Every crossing of a street and a side road has a stop, the town's left
  * edge roads included, shared with any crossing on that street fewer than
  * TOWN_STOP_SPACING tiles away. The bus lives at its terminus (Apartments)
- * and drives only the town's roads (townBusDrive.ts), out to the stops where
+ * and drives only the town's roads (spatial/busDrive.ts), out to the stops where
  * someone waits and back, so it never leaves the map.
  */
 export function townBusRoute(layout: TownLayout): TownBusRoute {
@@ -330,18 +330,8 @@ export function townBinRiders(
   layout: TownLayout,
   route: TownBusRoute,
 ) {
-  const byPane = new Map<string, string>();
-  for (const agent of model.agents.values()) {
-    const pane = agent.currentPaneRef;
-    byPane.set(
-      `${pane.connectionId}\0${pane.generation}\0${pane.nativeId}`,
-      agent.key,
-    );
-  }
-  const agentOf = (entry: BinEntry) =>
-    byPane.get(
-      `${entry.connection_id}\0${entry.connection_generation}\0${entry.pane_id}`,
-    );
+  const held = binAgentKeys([...entries, ...closing], model.agents.values());
+  const agentOf = (entry: BinEntry) => held.get(entry.id);
   const away = new Set<string>();
   for (const entry of closing) {
     const key = agentOf(entry);

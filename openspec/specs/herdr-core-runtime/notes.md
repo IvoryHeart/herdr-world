@@ -33,7 +33,7 @@
 - `server/src/herdr-core/fixture.ts`, `web/src/coreFixture.ts`,
   `web/src/components/CoreConnections.tsx` (core cards' **Publish legacy layout**; `?coreFixture` shared-layout and
   `no-layout`, `migration` and `layout-conflict` scenarios, external edit controls)
-- `web/src/world/town/townOpen.ts`, `web/src/world/TownView.tsx` (an empty desk's
+- `web/src/world/spatial/press.ts`, `web/src/world/TownView.tsx` (an empty desk's
   tap explains why it opens nothing)
 - `web/src/world/officeRoomActions.ts`, `web/src/world/town/TownRoomPlaque.tsx`,
   `web/src/world/board/useBoardHerdrActions.tsx` (room edit refusals from rows)
@@ -74,7 +74,7 @@
 - `server/src/world/agent-rehome.ts`
 - `server/src/rpc/agent-move.ts`
 - `shared/agentMove.ts`
-- `web/src/world/town/townRuntimeMove.ts` (handoff request and its toast outcome)
+- `web/src/world/spatial/move/townRuntimeMove.ts` (handoff request and its toast outcome)
 - `web/src/world/moveBoardRefuses.ts` (`?moveBoardRefuses=1` testing switch)
 - `server/src/herdr-core/shared-state.ts` (`waitsWithoutResult`: started-harness readiness)
 - `server/src/herdr-core/harness-start.test.ts`

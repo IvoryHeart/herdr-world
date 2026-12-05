@@ -1,5 +1,6 @@
 import type { TownCrowdMood } from "./townActors";
-import { townHash } from "./townSprites";
+import { townHash } from "../spatial/look";
+import { agentUrgency } from "../spatial/urgency";
 
 /**
  * Blocked is urgent; a ledger question is quiet owner attention; a finish
@@ -7,7 +8,7 @@ import { townHash } from "./townSprites";
  * snores, whatever it waits for: the crowd itself is the signal. An agent
  * whose state is unknown is confused, not asleep. An agent out of fuel
  * (stopped on its usage limit) shows an empty fuel can and a clock. A
- * working agent whose session has not moved (townQuietWork.ts) shows an
+ * working agent whose session has not moved (spatial/quietWork.ts) shows an
  * hourglass at its seat instead of typing; from the room level the seat's
  * step bubble (TownStepBubble) shows it instead, with how long it has gone
  * quiet beside it.
@@ -29,10 +30,10 @@ export function townBubbleKind(
   // Out of fuel says so at every distance a waiting agent does. From the
   // room level the seat's DOM mark (TownFuelMark) shows it instead, above
   // the room's plate and the seat tags that cover the canvas.
-  if (fuel) return level === "room" || level === "desk" ? null : "fuel";
-  if (status === "blocked") return "blocked";
-  if (asking) return "ask";
-  if (status === "done" && !seen) return "done";
+  const urgent = agentUrgency({ status, asking, seen, fuel });
+  if (urgent === "fuel")
+    return level === "room" || level === "desk" ? null : "fuel";
+  if (urgent) return urgent;
   if (quiet && status === "working" && mode === "seat")
     return level === "room" || level === "desk" ? null : "quiet";
   if ((level === "room" || level === "desk") && status === "unknown")

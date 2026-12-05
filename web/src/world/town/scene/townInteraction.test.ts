@@ -10,7 +10,7 @@ import {
   type TownCell,
 } from "../townLayout";
 import { townModelFromProjection } from "../townModel";
-import type { TownMoveResult } from "../townMoves";
+import type { TownMoveResult } from "../../spatial/move/townMoves";
 import { townRoomSpotAt, type TownRoomPlacement } from "../townRoomPlace";
 import { townPlaceBoxes } from "../townPlaces";
 import { NO_TOWN_TEAMS, type TownTeams } from "../townTeams";

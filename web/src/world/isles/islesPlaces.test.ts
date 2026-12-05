@@ -1,0 +1,246 @@
+import { describe, expect, test } from "bun:test";
+import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
+import {
+  type IslandInput,
+  islandBridges,
+  layoutIslands,
+} from "../spatial/islands";
+import {
+  benchCount,
+  benchSpot,
+  deskSpot,
+  gateAngle,
+  houseSize,
+  islesBeaches,
+  islesRoads,
+  loungeSpot,
+  queueSpot,
+  receptionSpot,
+  shoreWobble,
+  TOWER_DEPTH,
+} from "./islesPlaces";
+
+/*
+ * Where things stand on an island (world-view design D3, D8): the
+ * reception, its queue and the lounge on the beach band, clear of every
+ * plot and of each other; desks inside their house's walls; a tower's
+ * windows on its front.
+ */
+
+function island(rooms: number, desks = 4) {
+  const input: IslandInput[] = [
+    { key: "home", label: "home", local: true, rooms: [] },
+    {
+      key: `isle-${rooms}`,
+      label: "isle",
+      local: false,
+      rooms: Array.from({ length: rooms }, (_, r) => ({
+        key: `room-${r}`,
+        desks,
+      })),
+    },
+  ];
+  const layout = layoutIslands(input);
+  return { island: layout.islands[1]!, home: layout.islands[0]! };
+}
+
+function onBeach(
+  at: { x: number; z: number },
+  shape: ReturnType<typeof island>["island"],
+) {
+  const r = Math.hypot(at.x, at.z);
+  const shore = shape.radius + shoreWobble(shape)(Math.atan2(at.z, at.x));
+  // The grass stops a metre inside the shore: the beach is the band between.
+  expect(r).toBeLessThan(shore);
+  expect(r).toBeGreaterThan(shore - 1.2);
+  for (const plot of shape.plots)
+    expect(
+      Math.max(Math.abs(at.x - plot.x), Math.abs(at.z - plot.z)),
+    ).toBeGreaterThan(1.6);
+}
+
+/** `count` groups, the first local, with 0–24 rooms each. */
+const groups = (count: number): IslandInput[] =>
+  Array.from({ length: count }, (_, g) => ({
+    key: `group-${g}`,
+    label: `host ${g}`,
+    local: g === 0,
+    rooms: Array.from({ length: [1, 4, 0, 9, 2, 24, 3][g % 7]! }, (_, r) => ({
+      key: `group-${g}-room-${r}`,
+      desks: 2 + ((g + r * 3) % 8),
+    })),
+  }));
+
+/** Distance from point p to the segment a–b, in the plane. */
+function toSegment(
+  p: { x: number; z: number },
+  a: { x: number; z: number },
+  b: { x: number; z: number },
+) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const t = Math.max(
+    0,
+    Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)),
+  );
+  return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz));
+}
+
+describe("the beach: reception, queue and lounge", () => {
+  for (const count of [1, 9, 30, 31])
+    test(`${count} groups: everything stands on the beach, clear of plots, each other and every bridge`, () => {
+      const layout = layoutIslands(groups(count));
+      const bridges = islandBridges(layout);
+      const beaches = islesBeaches(layout, bridges);
+      const shown = () => true;
+      const roads = islesRoads(layout, bridges, shown);
+      for (const shape of layout.islands) {
+        const beach = beaches.get(shape.key)!;
+        const rooms = shape.plots.filter(
+          (plot) => plot.kind !== "civic",
+        ).length;
+        const benches = benchCount(beach, rooms * 3);
+        // Every lounge spot the rooms give has a seat: six to a table.
+        expect(benches * 6).toBeGreaterThanOrEqual(rooms * 3);
+        const spots = [
+          { at: receptionSpot(beach), half: 0.85 },
+          ...Array.from({ length: RECEPTION_QUEUE_SLOTS }, (_, slot) => ({
+            at: queueSpot(beach, slot),
+            half: 0.2,
+          })),
+          ...Array.from({ length: benches }, (_, n) => ({
+            at: benchSpot(beach, n),
+            half: 0.8,
+          })),
+          ...Array.from({ length: rooms * 3 }, (_, spot) => ({
+            at: loungeSpot(beach, spot),
+            half: 0.2,
+          })),
+        ];
+        for (const { at } of spots) onBeach(at, shape);
+        // No two spots share a place.
+        for (let a = 0; a < spots.length; a++)
+          for (let b = a + 1; b < spots.length; b++)
+            expect(
+              Math.hypot(
+                spots[a]!.at.x - spots[b]!.at.x,
+                spots[a]!.at.z - spots[b]!.at.z,
+              ),
+            ).toBeGreaterThan(0.3);
+        // No deck (its widest, 1.4 m either side) runs through a spot.
+        for (const road of roads) {
+          if (
+            road.bridge.from !== shape.key &&
+            road.bridge.island !== shape.key
+          )
+            continue;
+          for (const { at, half } of spots) {
+            const world = { x: at.x + shape.x, z: at.z + shape.z };
+            expect(toSegment(world, road.start, road.end)).toBeGreaterThan(
+              1.4 + half,
+            );
+          }
+        }
+      }
+    });
+
+  test("the gate faces the island its bridge comes from", () => {
+    const { island: shape, home } = island(3);
+    const gate = gateAngle(shape, home);
+    expect(Math.cos(gate)).toBeCloseTo(
+      (home.x - shape.x) / Math.hypot(home.x - shape.x, home.z - shape.z),
+    );
+    expect(gateAngle(home, null)).toBeCloseTo(Math.PI / 2);
+  });
+});
+
+describe("desks and windows", () => {
+  test("a house's desks sit inside its walls and light the nearest wall", () => {
+    const { island: shape } = island(1, 6);
+    const plot = shape.plots[0]!;
+    const { w, d } = houseSize(plot);
+    for (let desk = 0; desk < 6; desk++) {
+      const { seat, window } = deskSpot(plot, desk, 6);
+      expect(Math.abs(seat.x - plot.x)).toBeLessThan(w / 2);
+      expect(Math.abs(seat.z - plot.z)).toBeLessThan(d / 2);
+      // In a side wall, beside its desk's row.
+      expect(Math.abs(window.x - plot.x)).toBeGreaterThan(w / 2);
+      expect(Math.abs(window.z - plot.z)).toBeLessThan(d / 2);
+    }
+  });
+
+  test("a tower's windows are on its front, three to a storey", () => {
+    const { island: shape } = island(1, 12);
+    const plot = shape.plots[0]!;
+    expect(plot.kind).toBe("tower");
+    const floors = new Set<number>();
+    for (let desk = 0; desk < 12; desk++) {
+      const { window } = deskSpot(plot, desk, 12);
+      expect(window.z - plot.z).toBeGreaterThan(TOWER_DEPTH / 2);
+      floors.add(Math.round(window.y * 100));
+    }
+    expect(floors.size).toBe(4);
+  });
+});
+
+describe("the Hosts filter moves nothing (design D3)", () => {
+  const layout = layoutIslands(groups(31));
+  const bridges = islandBridges(layout);
+  const beaches = islesBeaches(layout, bridges);
+  const filters: [string, (index: number) => boolean][] = [
+    ["nothing hidden", () => true],
+    ["every third island hidden", (index) => index % 3 !== 1],
+    ["only the outer ring shown", (index) => index === 0 || index > 8],
+    ["only home shown", (index) => index === 0],
+  ];
+
+  for (const [name, keep] of filters)
+    test(`${name}: every shown island's road reaches home, landing at its gate`, () => {
+      const shownKeys = new Set(
+        layout.islands.filter((_, index) => keep(index)).map(({ key }) => key),
+      );
+      const shown = (island: { key: string; home: boolean }) =>
+        island.home || shownKeys.has(island.key);
+      const roads = islesRoads(layout, bridges, shown);
+      const roadOf = new Map(roads.map((road) => [road.bridge.island, road]));
+      const byKey = new Map(
+        layout.islands.map((island) => [island.key, island]),
+      );
+      for (const island of layout.islands) {
+        if (!shown(island) || island.home) continue;
+        // Along the same tree, whatever is hidden: causeways only where hidden.
+        let at = island.key;
+        for (
+          let n = 0;
+          n <= layout.islands.length && !byKey.get(at)!.home;
+          n++
+        ) {
+          const road = roadOf.get(at)!;
+          expect(road.causeway).toBe(!shown(byKey.get(at)!));
+          at = road.bridge.from;
+        }
+        expect(byKey.get(at)!.home).toBe(true);
+        // The road lands on the island's beach where its gate faces.
+        const road = roadOf.get(island.key)!;
+        const landing = Math.atan2(
+          road.end.z - island.z,
+          road.end.x - island.x,
+        );
+        expect(Math.cos(landing - beaches.get(island.key)!.gate)).toBeCloseTo(
+          1,
+          6,
+        );
+      }
+      // A hidden island's bridge is drawn only on a shown island's road.
+      const onRoads = new Set<string>();
+      for (const island of layout.islands)
+        if (shown(island))
+          for (
+            let road = roadOf.get(island.key);
+            road;
+            road = roadOf.get(road.bridge.from)
+          )
+            onRoads.add(road.bridge.island);
+      expect(new Set(roadOf.keys())).toEqual(onRoads);
+    });
+});

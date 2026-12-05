@@ -3,7 +3,7 @@
 .board,
 .town-work {
   /* Night (the default on a dark theme): Town's night ground and its agent
-     state colours (town/townStateColors.ts), so Board and Town read as one
+     state colours (spatial/stateColors.ts), so Board and Town read as one
      World (#906). The light theme and Whiteboard use the whiteboard below;
      an explicit Blackboard keeps its chalk palette. Town's Work lens
      (.town-work) follows the theme the same way. */

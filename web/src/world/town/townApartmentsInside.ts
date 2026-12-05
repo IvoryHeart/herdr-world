@@ -15,9 +15,9 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   type TownBox,
   type TownInPlaceShape,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import { townCloseupFrame } from "./townCloseup";
-import type { TownLook } from "./townSprites";
+import type { TownLook } from "../spatial/look";
 import { TOWN_TILE as T, type TownPoint } from "./townLayout";
 
 /** A block's plate row, in Town pixels. */
@@ -330,32 +330,6 @@ export function paintTownApartmentsBlock(
       bottom - top,
     );
   }
-}
-
-/** A floor plate's day: "Today", "Yesterday" or "Fri 27 Nov". */
-export function townApartmentsDayLabel(
-  day: string,
-  today: string,
-  yesterday: string,
-) {
-  if (day === today) return "Today";
-  if (day === yesterday) return "Yesterday";
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-}
-
-/** A floor plate's text: its day, how many moved in, how many more. */
-export function townApartmentsFloorText(
-  label: string,
-  count: number,
-  shown: number,
-) {
-  const more = count - shown;
-  return `${label} · ${count.toLocaleString("en-US")} moved in${more > 0 ? ` · +${more.toLocaleString("en-US")} more` : ""}`;
 }
 
 /** The walk out of a flat: its bed, the door's column, then the door. */

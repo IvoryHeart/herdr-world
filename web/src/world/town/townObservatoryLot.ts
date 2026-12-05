@@ -11,6 +11,7 @@
 import type { TownCenterLot } from "./townCenter";
 import type { TownLayout } from "./townLayout";
 import { TOWN_LIBRARY_ROOM } from "./townLibraryLot";
+import type { TownObservatoryLights } from "../places/observatory/model";
 
 /** The observatory's width in tiles. */
 export const TOWN_OBSERVATORY_WIDTH = 10;
@@ -83,3 +84,14 @@ export const TOWN_OBSERVATORY_WINDOWS: readonly {
   { x: 134, y: 144 },
 ];
 export const TOWN_OBSERVATORY_WINDOW = { w: 12, h: 16 } as const;
+
+/** The windows to light, in order: each harness's agents in a run. */
+export function townObservatoryLit(atWork: TownObservatoryLights) {
+  const lit: string[] = [];
+  for (const light of atWork)
+    for (let i = 0; i < light.count; i += 1) lit.push(light.harness);
+  return {
+    lit: lit.slice(0, TOWN_OBSERVATORY_WINDOWS.length),
+    more: Math.max(0, lit.length - TOWN_OBSERVATORY_WINDOWS.length),
+  };
+}

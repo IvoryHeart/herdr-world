@@ -2,7 +2,7 @@
  * A working agent's thought bubble over its head at its seat: a glyph for
  * the step it runs now, its time in amber once the step has run long, and,
  * at the desk level or on the selected desk, the task and step in words.
- * A working agent whose session has gone quiet (townQuietWork.ts) also
+ * A working agent whose session has gone quiet (spatial/quietWork.ts) also
  * shows an hourglass with how long it has been quiet, and its step's time
  * whatever the step; a quiet agent with no step shows only the hourglass.
  * The bubble only shows; pointing at the agent still opens its peek card.
@@ -13,7 +13,7 @@ import type { TownRendererHandle } from "./townRenderer";
 import type { TownHud } from "./scene/townHud";
 import { useTownAges } from "./useTownHud";
 import { townQuietGlyphUrl } from "./townQuietGlyph";
-import { townQuietAge } from "./townQuietWork";
+import { townQuietAge } from "../spatial/quietWork";
 import { townStepGlyphUrl } from "./townStepArt";
 import type { TownStepStore } from "./townStepStore";
 import {
@@ -22,7 +22,7 @@ import {
   townStepAge,
   townStepLabel,
   townStepLong,
-} from "./townSteps";
+} from "../spatial/steps";
 import "./townStep.css";
 
 const NO_STEP = () => undefined;

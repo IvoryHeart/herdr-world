@@ -1,0 +1,190 @@
+import {
+  type BufferGeometry,
+  type Material,
+  Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+} from "three";
+import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
+import {
+  type IslandDress,
+  islandGeometry,
+  islandSignature,
+} from "./islesGeometry";
+import { islandGrass } from "./islesGround";
+import { createIslesOpenMaterials } from "./islesOpen";
+
+type Entry = {
+  mesh: Mesh;
+  /** Its grass, in the grass material (islesGround.ts). */
+  grass: Mesh;
+  roof: Mesh | null;
+  /** Its windows and lamps (islesGlow.ts), when it has any. */
+  glow: Mesh | null;
+  signature: string;
+};
+
+/**
+ * The stage's island meshes (world-view design D2): one merged geometry per
+ * island, its grass, one for its roofs and one for its glow (windows and lamps, in
+ * the glow material), rebuilt only when that island's dress changes and
+ * freed when it leaves the layout. Roofs lift when the camera comes close
+ * (D7).
+ */
+/** Whether any island has a room (a non-civic plot). */
+export const hasRooms = (layout: ArchipelagoLayout) =>
+  layout.islands.some((island) =>
+    island.plots.some((plot) => plot.kind !== "civic"),
+  );
+
+export class IslesIslands {
+  private readonly entries = new Map<string, Entry>();
+  private roofsShown = true;
+  /** The lit and glow materials that open houses close up (islesOpen.ts). */
+  private readonly opening: ReturnType<
+    typeof createIslesOpenMaterials<MeshStandardMaterial>
+  >;
+
+  constructor(
+    private readonly parent: Object3D,
+    material: MeshStandardMaterial,
+    private readonly glowMaterial: Material,
+    private readonly grassMaterial: Material,
+    /** The roofs' tiles (islesHouses.ts). */
+    private readonly roofMaterial: Material,
+  ) {
+    this.opening = createIslesOpenMaterials(material, glowMaterial);
+  }
+
+  /** The land's tint, as the shared island material's (a lens dims it). */
+  tint(scalar: number) {
+    this.opening.lit.color.setScalar(scalar);
+  }
+
+  /** Puts `island` on the stage in `dress`; `shown` while it is drawn. */
+  set(island: IslandLayout, dress: IslandDress, shown: boolean) {
+    const signature = islandSignature(island, dress);
+    let entry = this.entries.get(island.key);
+    if (!entry) {
+      const { lit, glow, roof } = islandGeometry(island, dress);
+      const mesh = new Mesh(lit, this.opening.lit);
+      mesh.name = `isles-island:${island.key}`;
+      mesh.customDepthMaterial = this.opening.depth;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      const grass = new Mesh(
+        islandGrass(island, dress.grey),
+        this.grassMaterial,
+      );
+      grass.name = `isles-grass:${island.key}`;
+      grass.receiveShadow = true;
+      entry = { mesh, grass, roof: null, glow: null, signature };
+      this.entries.set(island.key, entry);
+      this.parent.add(mesh, grass);
+      this.setRoof(entry, island, roof);
+      this.setGlow(entry, island, glow);
+    } else if (entry.signature !== signature) {
+      const { lit, glow, roof } = islandGeometry(island, dress);
+      entry.mesh.geometry.dispose();
+      entry.mesh.geometry = lit;
+      entry.grass.geometry.dispose();
+      entry.grass.geometry = islandGrass(island, dress.grey);
+      entry.signature = signature;
+      this.setRoof(entry, island, roof);
+      this.setGlow(entry, island, glow);
+    }
+    entry.mesh.position.set(island.x, 0, island.z);
+    entry.mesh.visible = shown;
+    entry.grass.position.copy(entry.mesh.position);
+    entry.grass.visible = shown;
+    if (entry.glow) {
+      entry.glow.position.copy(entry.mesh.position);
+      entry.glow.visible = shown;
+    }
+    if (entry.roof) {
+      entry.roof.position.copy(entry.mesh.position);
+      entry.roof.visible = shown && this.roofsShown;
+    }
+  }
+
+  /** Frees every island not in `keep`. */
+  keepOnly(keep: ReadonlySet<string>) {
+    for (const [key, entry] of this.entries)
+      if (!keep.has(key)) {
+        this.free(entry);
+        this.entries.delete(key);
+      }
+  }
+
+  shown(key: string) {
+    return this.entries.get(key)?.mesh.visible ?? false;
+  }
+
+  /** Roofs show from afar and lift close up, and the houses open. */
+  showRoofs(roofs: boolean) {
+    if (roofs === this.roofsShown) return;
+    this.roofsShown = roofs;
+    this.opening.open.value = roofs ? 0 : 1;
+    for (const entry of this.entries.values())
+      if (entry.roof) entry.roof.visible = entry.mesh.visible && roofs;
+  }
+
+  dispose() {
+    for (const entry of this.entries.values()) this.free(entry);
+    this.entries.clear();
+    this.opening.dispose();
+  }
+
+  private free(entry: Entry) {
+    this.parent.remove(entry.mesh, entry.grass);
+    entry.mesh.geometry.dispose();
+    entry.grass.geometry.dispose();
+    if (entry.glow) {
+      this.parent.remove(entry.glow);
+      entry.glow.geometry.dispose();
+    }
+    if (entry.roof) {
+      this.parent.remove(entry.roof);
+      entry.roof.geometry.dispose();
+    }
+  }
+
+  private setGlow(
+    entry: Entry,
+    island: IslandLayout,
+    geometry: BufferGeometry | null,
+  ) {
+    if (entry.glow) {
+      entry.glow.geometry.dispose();
+      if (geometry) entry.glow.geometry = geometry;
+      else {
+        this.parent.remove(entry.glow);
+        entry.glow = null;
+      }
+    } else if (geometry) {
+      entry.glow = new Mesh(geometry, this.glowMaterial);
+      entry.glow.name = `isles-glow:${island.key}`;
+      this.parent.add(entry.glow);
+    }
+  }
+
+  private setRoof(
+    entry: Entry,
+    island: IslandLayout,
+    geometry: BufferGeometry | null,
+  ) {
+    if (entry.roof) {
+      entry.roof.geometry.dispose();
+      if (geometry) entry.roof.geometry = geometry;
+      else {
+        this.parent.remove(entry.roof);
+        entry.roof = null;
+      }
+    } else if (geometry) {
+      entry.roof = new Mesh(geometry, this.roofMaterial);
+      entry.roof.name = `isles-roofs:${island.key}`;
+      entry.roof.castShadow = true;
+      this.parent.add(entry.roof);
+    }
+  }
+}

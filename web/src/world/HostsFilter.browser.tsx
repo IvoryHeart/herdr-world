@@ -5,7 +5,7 @@ import { installTownMasterFixture } from "./testing/townMasterFixture";
 // First: the page runs on test time (see testing/testClock.ts).
 import { clock } from "./testing/installHostsFilterClock";
 import { withTestClock } from "./testing/testClock";
-import { setTownDaylightMode } from "./town/townDaylight";
+import { setTownDaylightMode } from "./spatial/daylight";
 import { runDeskRevealCancellationAcceptance } from "./testing/deskRevealCancellationAcceptance";
 import { runDeskRevealAcceptance } from "./testing/deskRevealAcceptance";
 import { checkTownIdleDraws } from "./town/townIdleDraws.browser";

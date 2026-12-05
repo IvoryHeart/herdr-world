@@ -11,7 +11,7 @@ import {
 } from "./townCenter";
 import { townCrispZoom } from "./townCloseup";
 import { townHarbourLot } from "./townHarbour";
-import type { TownBox } from "./townInPlace";
+import type { TownBox } from "./townInPlaceBox";
 import { TOWN_TILE, type TownLayout } from "./townLayout";
 import { TOWN_RECEPTION_LIFT } from "./townBoardPlacement";
 import { TOWN_LIBRARY_ROOM } from "./townLibraryLot";
@@ -290,7 +290,7 @@ export class TownCamera {
   held = false;
   /**
    * World pixels the camera may go above the town: a place that opens in
-   * place (townInPlace.ts) grown over the town's top is framed whole.
+   * place (spatial/inPlace.ts) grown over the town's top is framed whole.
    */
   above = 0;
   /** Back within the town once the flight there ends (settleBack). */
@@ -428,7 +428,7 @@ export class TownCamera {
   }
 
   /**
-   * Settle on a place that opens in place (townInPlace.ts): `area` whole in
+   * Settle on a place that opens in place (spatial/inPlace.ts): `area` whole in
    * the usable view, less `below` screen pixels a card covers at the bottom,
    * at the largest zoom that fits where one of its art pixels (`artPixel`
    * Town pixels) lands on whole canvas pixels at `resolution`

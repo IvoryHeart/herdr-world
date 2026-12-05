@@ -64,6 +64,7 @@ import {
 } from "./worldInspectorSelection";
 import type { WorldLeafObject, WorldObject } from "./worldObject";
 import { worldSwitchTargets } from "./worldSwitchTargets";
+import { isSpatialView } from "./worldViewRouting";
 import { useWorldAnchorPresent, type WorldAnchorFeed } from "./worldAnchorFeed";
 import type { WorldConnectorTargetBounds } from "./worldConnectorGeometry";
 import type { WorldInspectorConversation } from "./worldTerminalPresentation";
@@ -260,6 +261,9 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
   } = controller;
   const featureView = featuresIn("view").find(({ id }) => id === view);
   const ViewHost = featureView?.Host;
+  const spatial = isSpatialView(view);
+  const viewLabel =
+    featureView?.label ?? `${view[0]!.toUpperCase()}${view.slice(1)}`;
   const revealDeskAgent = useDeskReveal({
     active: active && Boolean(featureView?.reveal),
     intentRequestRef,
@@ -282,15 +286,10 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
     },
   });
   useWorldPanelFocus(panelRegistry, managedWindows, windowCommand);
-  /**
-   * Only Town reads where a window was left docked, so only Town writes it:
-   * snapping or floating a window in Desk never changes where it opens in
-   * Town.
-   */
-  const rememberTownDock = (
-    ...args: Parameters<typeof writeFloatingTerminalDock>
-  ) => {
-    if (view === "town") writeFloatingTerminalDock(...args);
+  // Only spatial views read where a window was left docked, so only they
+  // write it: docking a window in Desk never moves where it opens in Town.
+  const rememberTownDock: typeof writeFloatingTerminalDock = (...args) => {
+    if (spatial) writeFloatingTerminalDock(...args);
   };
   const {
     workspaceCreationOpen,
@@ -330,8 +329,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       : null;
   };
 
-  // An agent window puts its agent in the bin; World keeps a pinned tab's
-  // last pane.
+  // An agent window puts its agent in the bin; World keeps a pinned tab's pane.
   const inspectorBin = (conversation: WorldInspectorConversation) => {
     const node = presentedWorld.nodeById.get(conversation.nodeId);
     if (node?.kind !== "agent" || node.stale || !node.actionable) return null;
@@ -414,6 +412,20 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
     () => conversationNodeIds.map((nodeId) => ({ nodeId })),
     [conversationNodeIds],
   );
+  // The spatial view's stage slot (the runtime setup offer, the Town
+  // master): the same element while the World is, so an agent window never
+  // renders the view under it (#634).
+  const stageSlot = useMemo(
+    () => (
+      <FeatureHosts
+        slot="stage"
+        world={presentedWorld}
+        aggregate={aggregateWorld}
+      />
+    ),
+    [presentedWorld, aggregateWorld],
+  );
+  const stableGoToTown = useStableCallback(() => props.onGoToTown());
   const connectionRequired =
     controller.hosts.length === 0 && inspectorConversations.length === 0;
   const greetingWindowsOpen =
@@ -433,8 +445,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
         onOpenNode={(nodeId) => void openLaunchedNodeById(nodeId)}
         pinned={aggregatePinned}
       />
-      {active &&
-      (view === "town" || view === "board" || featureView?.greeting) ? (
+      {active && (spatial || view === "board" || featureView?.greeting) ? (
         <TownMasterGreetingHost
           world={presentedWorld}
           held={connectionRequired}
@@ -444,8 +455,8 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       <CoreKillConfirmHost />
       <CoreWorktreesHost />
       <WorldBin
-        always={view === "town" || view === "board"}
-        bus={view === "town"}
+        always={spatial || view === "board"}
+        bus={spatial}
         // Board's hub: the town center's actions beside the bin.
         dock={
           view === "board" ? (
@@ -535,6 +546,9 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
           view={view}
           shown={active && !connectionRequired}
           ViewHost={ViewHost}
+          spatial={featureView?.spatial === true}
+          stage={stageSlot}
+          onGoToTown={stableGoToTown}
           world={world}
           aggregate={aggregateWorld}
           presentedWorld={presentedWorld}
@@ -677,9 +691,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
                           onFloat: () =>
                             windowCommand({ type: "float", id: entry.id }),
                           // A panel is a detail of its view: Back closes it.
-                          back: {
-                            label: `Back to ${view[0]!.toUpperCase()}${view.slice(1)}`,
-                          },
+                          back: { label: `Back to ${viewLabel}` },
                         }}
                       />
                     </WindowFrame>
@@ -918,7 +930,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
               pin: inspectorPin(conversation),
               bin: inspectorBin(conversation),
               // The colour is chosen from the swatch beside the name.
-              back: view === "town" ? { label: "Back to Town" } : undefined,
+              back: spatial ? { label: `Back to ${viewLabel}` } : undefined,
               switchTo: switchTargets(conversation.nodeId),
             }}
             terminalColor={inspectorColor(conversation)}

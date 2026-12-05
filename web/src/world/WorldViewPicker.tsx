@@ -18,7 +18,11 @@ import {
 } from "./HostsControl";
 import type { WorldView } from "./worldViewRouting";
 import { useHostGrouping } from "./useHostGroups";
-import { WORLD_VIEW_DESTINATIONS, worldViewLabel } from "./WorldMobileNav";
+import {
+  WORLD_PHONE_DESTINATIONS,
+  WORLD_VIEW_DESTINATIONS,
+  worldViewLabel,
+} from "./WorldMobileNav";
 import "./WorldViewPicker.css";
 
 /**
@@ -213,22 +217,24 @@ function PhoneViewPicker({
           aria-label="World view"
           onKeyDown={onMenuKeyDown}
         >
-          {WORLD_VIEW_DESTINATIONS.map(({ view: destination, label, Icon }) => (
-            <button
-              key={destination}
-              type="button"
-              role="menuitemradio"
-              aria-checked={destination === view}
-              onClick={() =>
-                choose(() => {
-                  if (destination !== view) onSelect(destination);
-                })
-              }
-            >
-              <Icon size={18} aria-hidden />
-              {label}
-            </button>
-          ))}
+          {WORLD_PHONE_DESTINATIONS.map(
+            ({ view: destination, label, Icon }) => (
+              <button
+                key={destination}
+                type="button"
+                role="menuitemradio"
+                aria-checked={destination === view}
+                onClick={() =>
+                  choose(() => {
+                    if (destination !== view) onSelect(destination);
+                  })
+                }
+              >
+                <Icon size={18} aria-hidden />
+                {label}
+              </button>
+            ),
+          )}
           <hr />
           {hosts ? (
             <button

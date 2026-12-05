@@ -1,0 +1,503 @@
+/**
+ * What the World view lets you reach (world-view design D2, D11): every
+ * island, gate, reception, house, agent and place, in the keyboard order,
+ * with its accessible name (which carries its state), its label text and
+ * where its label stands. Pure: the labels, the list tree, keys, Next and
+ * One search all read this one list, so they never disagree.
+ */
+
+import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
+import { townStatusText } from "../spatial/peek/TownPeek";
+import {
+  ISLES_CIVIC_LABELS,
+  type ArchipelagoLayout,
+  type IslandLayout,
+} from "../spatial/islands";
+import type { PlacedFigure } from "./islesActors";
+import type { IslesHarbour } from "./islesHarbour";
+import { type IslesYard, ISLES_YARD_TOP, islesTruckWords } from "./islesYard";
+import type {
+  IslesBridge,
+  IslesLamp,
+  IslesScene,
+  IslesWindow,
+} from "./islesModel";
+import {
+  gateSpot,
+  HOUSE_HEIGHT,
+  ISLES_FLOOR,
+  TOWER_STOREY,
+  type IslesBeach,
+  receptionSpot,
+  towerHeight,
+} from "./islesPlaces";
+
+export type IslesTargetKind =
+  | "island"
+  | "gate"
+  | "reception"
+  | "house"
+  | "agent"
+  | "place"
+  | "truck"
+  | "pier"
+  | "rider";
+
+export type IslesTarget = {
+  /** Unique: `<kind>:<island, room, agent or place key>`. */
+  key: string;
+  kind: IslesTargetKind;
+  island: string;
+  /** Its accessible name, with its state. */
+  name: string;
+  /** What its label says. */
+  text: string;
+  /**
+   * What its label adds after its text when there is room (the Warehouse's
+   * or the closed quay's sign); dropped before the label is (islesLabels.ts).
+   */
+  sign?: string;
+  /** Where its label stands, in world metres. */
+  x: number;
+  y: number;
+  z: number;
+  /** How much room it needs around it when the camera flies to it. */
+  radius: number;
+  /**
+   * Which labels stay when they collide or the cap is reached: lower
+   * first. An agent's pin (it needs you) outranks every name.
+   */
+  priority: number;
+  /** An agent target's office key (its World node ID). */
+  agent?: string;
+  /** A house's room key, a place's id, or an agent's room. */
+  plot?: string;
+  /** Where an agent is, as its peek says it; a truck's lane and reason. */
+  detail?: string;
+  /** A truck's work item key; a pier's repository; a rider's bin entry. */
+  item?: string;
+  /** A working agent's current step, its bubble over its desk. */
+  work?: string;
+  /** An agent's pin: Town's mark over its head, when it has one. */
+  mark?: IslesPinMark;
+  /**
+   * An island's status under its name, as the prototype's: who is busy and
+   * who needs you, from the agents World places there, and its machine's
+   * state while it is not ready.
+   */
+  line?: {
+    busy: number;
+    needs: number;
+    local: boolean;
+    /** Its machine's state while not ready; `down` while it is offline. */
+    state?: string;
+    down?: boolean;
+  };
+  /** An island's runtimes, as its bridge's lanes publish them. */
+  runtimes?: { kind: string; lamp: IslesLamp }[];
+  /** A room's desks: each one's window, in the prototype's dots. */
+  dots?: IslesWindow[];
+  /** A room's apartment block's height: the camera sees it from the front. */
+  tower?: number;
+};
+
+/** The marks that raise a pin: an agent needs you, asks, is out of fuel or finished. */
+export type IslesPinMark = "blocked" | "ask" | "fuel" | "done";
+
+const PRIORITY: Record<IslesTargetKind, number> = {
+  agent: 0,
+  island: 1,
+  // Places are always named at island distance, before a house's label.
+  place: 2,
+  gate: 3,
+  reception: 4,
+  house: 5,
+  pier: 5,
+  truck: 6,
+  rider: 6,
+};
+
+/** The island's label: on its front beach (+z, where the camera starts). */
+const ISLAND_LABEL_OUT = 0.86;
+const ISLAND_LABEL_HEIGHT = 1.4;
+
+/** An agent's mark as words; null when its pin is not shown. */
+const MARK_WORDS: Record<string, string> = {
+  blocked: "waiting for you",
+  ask: "asking you",
+  fuel: "out of fuel",
+  done: "finished",
+};
+
+const GATE_WORDS: Record<IslesBridge["gate"], string> = {
+  open: "open",
+  half: "half open",
+  closed: "closed",
+  empty: "no runtime",
+  unknown: "unknown",
+};
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The targets of the islands `shown` keeps (the Hosts filter), in the
+ * keyboard order: islands, home first; within an island its gate,
+ * reception, houses and agents; then the places.
+ */
+export function islesTargets(input: {
+  layout: ArchipelagoLayout;
+  scene: IslesScene;
+  office: HerdrOfficeProjection;
+  beaches: ReadonlyMap<string, IslesBeach>;
+  figures: readonly PlacedFigure[];
+  shown(island: IslandLayout): boolean;
+}): IslesTarget[] {
+  const { layout, scene, office } = input;
+  const roomName = new Map(
+    office.rooms.map((room) => [room.key, room.displayLabel]),
+  );
+  const agentOf = new Map(office.roster.map(({ agent }) => [agent.key, agent]));
+  const bridgeOf = new Map(scene.bridges.map((b) => [b.island, b]));
+  const figuresOf = new Map<string, PlacedFigure[]>();
+  for (const figure of input.figures) {
+    const list = figuresOf.get(figure.agent.island) ?? [];
+    list.push(figure);
+    figuresOf.set(figure.agent.island, list);
+  }
+  const islands: IslesTarget[] = [];
+  const places: IslesTarget[] = [];
+  const ordered = [...layout.islands].sort(
+    (a, b) => Number(b.home) - Number(a.home) || a.slot - b.slot,
+  );
+  for (const island of ordered) {
+    const shown = input.shown(island);
+    // The home island always shows its places (D5), whatever the filter.
+    if (island.home)
+      for (const plot of island.plots)
+        if (plot.kind === "civic") {
+          const label =
+            ISLES_CIVIC_LABELS[plot.key as keyof typeof ISLES_CIVIC_LABELS] ??
+            plot.key;
+          places.push({
+            key: `place:${plot.key}`,
+            kind: "place",
+            island: island.key,
+            name: label,
+            text: label,
+            x: island.x + plot.x,
+            y: HOUSE_HEIGHT + 2.4,
+            z: island.z + plot.z,
+            radius: 6,
+            priority: PRIORITY.place,
+            plot: plot.key,
+          });
+        }
+    if (!shown) continue;
+    const rooms = island.plots.filter((plot) => plot.kind !== "civic");
+    const figures = figuresOf.get(island.key) ?? [];
+    const reception = scene.receptions.get(island.key);
+    const waiting = (reception?.queued ?? 0) + (reception?.overflow ?? 0);
+    const bridge = bridgeOf.get(island.key);
+    const grey = scene.greyIslands.has(island.key);
+    const state = [
+      plural(rooms.length, "room"),
+      plural(figures.length, "agent"),
+      ...(waiting ? [`${waiting} waiting`] : []),
+      ...(bridge ? [`gate ${GATE_WORDS[bridge.gate]}`] : []),
+      ...(grey ? ["offline, last known state"] : []),
+    ].join(", ");
+    // World's published figures for the island's connections (O-1).
+    const counts = scene.counts.get(island.key) ?? { busy: 0, needs: 0 };
+    islands.push({
+      key: `island:${island.key}`,
+      kind: "island",
+      island: island.key,
+      name: `${island.label}: ${state}`,
+      text: island.label,
+      line: {
+        busy: counts.busy,
+        needs: counts.needs,
+        local: island.home,
+        ...(grey
+          ? { state: "offline", down: true }
+          : bridge && bridge.gate !== "open"
+            ? { state: bridge.gateText }
+            : {}),
+      },
+      ...(bridge?.lanes.length
+        ? {
+            runtimes: bridge.lanes.map((lane) => ({
+              kind: lane.kind,
+              lamp: lane.lamp,
+            })),
+          }
+        : {}),
+      // On the front beach, as the prototype names its islands, so it never
+      // covers the plot at the island's middle.
+      x: island.x,
+      y: ISLAND_LABEL_HEIGHT,
+      z: island.z + island.radius * ISLAND_LABEL_OUT,
+      radius: island.radius,
+      priority: PRIORITY.island,
+    });
+    const beach = input.beaches.get(island.key);
+    if (bridge && beach) {
+      const at = gateSpot(beach);
+      const lanes = bridge.lanes
+        .map((lane) => `${lane.kind} ${lane.state}`)
+        .join(", ");
+      islands.push({
+        key: `gate:${island.key}`,
+        kind: "gate",
+        island: island.key,
+        name: `Gate of ${island.label}: ${bridge.gateText}${lanes ? ` (${lanes})` : ""}`,
+        // As the prototype's gatehouse: "<island> connection", its state
+        // the label's sign.
+        text: `${island.label.charAt(0).toUpperCase()}${island.label.slice(1)} connection`,
+        sign: bridge.gateText,
+        x: island.x + at.x,
+        y: at.y + 2.2,
+        z: island.z + at.z,
+        radius: 5,
+        priority: PRIORITY.gate,
+      });
+    }
+    if (beach && (island.group !== null || island.home)) {
+      const at = receptionSpot(beach);
+      islands.push({
+        key: `reception:${island.key}`,
+        kind: "reception",
+        island: island.key,
+        name: `Reception of ${island.label}: ${waiting ? `${waiting} waiting` : "nobody waiting"}`,
+        text: waiting ? `${waiting} waiting` : "Reception",
+        x: island.x + at.x,
+        y: at.y + 2.4,
+        z: island.z + at.z,
+        radius: 5,
+        priority: PRIORITY.reception,
+      });
+    }
+    for (const plot of rooms) {
+      const look = scene.plots.get(plot.key);
+      const name = roomName.get(plot.key) ?? plot.key;
+      const lit = look?.windows.filter(Boolean).length ?? 0;
+      const desks = look?.windows.length ?? 0;
+      islands.push({
+        key: `house:${plot.key}`,
+        kind: "house",
+        island: island.key,
+        name: `${name}: ${plural(desks, "desk")}, ${lit} lit${look?.grey ? ", offline" : ""}`,
+        text: name,
+        // Just over its roof's ridge, as the prototype's plates stand.
+        x: island.x + plot.x,
+        y:
+          ISLES_FLOOR +
+          (plot.kind === "tower"
+            ? plot.floors * TOWER_STOREY + 1.2
+            : HOUSE_HEIGHT + 1.3),
+        z: island.z + plot.z,
+        radius: 4,
+        priority: PRIORITY.house,
+        plot: plot.key,
+        ...(look?.windows.length ? { dots: look.windows } : {}),
+        ...(plot.kind === "tower" ? { tower: towerHeight(plot) } : {}),
+      });
+    }
+    for (const figure of figures) {
+      const agent = agentOf.get(figure.agent.key);
+      if (!agent) continue;
+      const mark = figure.agent.mark ? MARK_WORDS[figure.agent.mark] : null;
+      const where =
+        figure.agent.place.kind === "queue"
+          ? "at reception"
+          : figure.agent.place.kind === "lounge"
+            ? "in the lounge"
+            : `in ${roomName.get(figure.agent.plot) ?? "its room"}`;
+      islands.push({
+        key: `agent:${figure.agent.key}`,
+        kind: "agent",
+        island: island.key,
+        name: `${agent.displayLabel}, ${mark ?? townStatusText(agent)}, ${where}`,
+        text: agent.displayLabel,
+        x: figure.spot.x,
+        // A pin over its head; a name plate at its feet, as the prototype's
+        // desk names.
+        y: figure.spot.y + (mark ? 2.1 : 0.15),
+        z: figure.spot.z,
+        radius: 3,
+        // An agent that needs you raises a pin over its head; the rest are
+        // named close up, after the houses, as the prototype's desks are.
+        priority: mark ? PRIORITY.agent : PRIORITY.house + 0.5,
+        agent: figure.agent.key,
+        plot: figure.agent.plot,
+        detail: where,
+        ...(mark ? { mark: figure.agent.mark as IslesPinMark } : {}),
+      });
+    }
+  }
+  return [...islands, ...places];
+}
+
+/**
+ * The Warehouse yard's trucks and the harbour's piers, after the places in
+ * the keyboard order (D11): every open pull request, a folded one too, and
+ * every pier. A truck's label shows only while it has the keyboard's focus.
+ * With GitHub closed the quay stands empty: its name carries `closed`, the
+ * Warehouse's sign ("Closed · connect GitHub in Integrations"), and its
+ * label the short "connect GitHub".
+ */
+export function islesDeliveryTargets(
+  home: string,
+  yard: IslesYard,
+  harbour: IslesHarbour | null,
+  closed: string | null = null,
+): IslesTarget[] {
+  const trucks = yard.trucks.map((truck): IslesTarget => {
+    const words = islesTruckWords(truck);
+    return {
+      key: `truck:${truck.key}`,
+      kind: "truck",
+      island: home,
+      name: `${words.name}, ${words.detail}`,
+      text: words.name,
+      x: truck.x,
+      y: ISLES_YARD_TOP + 0.5,
+      z: truck.z,
+      // The camera comes close: a truck is half a metre long.
+      radius: 0.8,
+      priority: Number.POSITIVE_INFINITY,
+      detail: words.detail,
+      item: truck.key,
+    };
+  });
+  const piers = (harbour?.piers ?? []).map(
+    (pier): IslesTarget => ({
+      key: `pier:${pier.repo}`,
+      kind: "pier",
+      island: home,
+      name: `${pier.name} pier: ${pier.detail}`,
+      text: pier.name,
+      x: pier.head.x,
+      y: 2.6,
+      z: pier.head.z,
+      radius: 1.4,
+      priority: PRIORITY.pier,
+      detail: pier.detail,
+      item: pier.repo,
+    }),
+  );
+  // The harbour itself opens in place at its notice wall (the Shipyard).
+  const shipyard: IslesTarget[] = harbour
+    ? [
+        {
+          key: "place:shipyard",
+          kind: "place",
+          island: home,
+          name: closed
+            ? `Shipyard: ${closed}`
+            : `Shipyard: ${harbour.piers.length + harbour.more} ${
+                harbour.piers.length + harbour.more === 1
+                  ? "project"
+                  : "projects"
+              }`,
+          text: "Shipyard",
+          // Short, so where to go stays readable on the label.
+          ...(closed ? { sign: "connect GitHub" } : {}),
+          x: harbour.root.x,
+          y: 2.4,
+          z: harbour.root.z,
+          radius: 3,
+          priority: PRIORITY.place,
+          plot: "shipyard",
+        },
+      ]
+    : [];
+  return [...trucks, ...shipyard, ...piers];
+}
+
+/**
+ * Those in the bin at the stops (task 5.3), after the islands' own
+ * targets: each by its name, waiting at its island's stop or riding the
+ * bus. One folded into a stop's "+N" stands where the last shown one does.
+ */
+export function islesRiderTargets(
+  riders: readonly {
+    entry: { id: string; label: string; riding: boolean };
+    agent: { key: string; displayLabel: string };
+    stop: { key: string };
+    at: { x: number; z: number };
+  }[],
+): IslesTarget[] {
+  return riders.map(({ entry, agent, stop, at }) => {
+    const label = agent.displayLabel || entry.label;
+    const detail = entry.riding
+      ? "in the bin, riding the bus"
+      : "in the bin, waiting at the stop";
+    return {
+      key: `rider:${entry.id}`,
+      kind: "rider",
+      island: stop.key,
+      name: `${label}, ${detail}`,
+      text: label,
+      x: at.x,
+      // Above its head: a rider stands 0.71 m tall.
+      y: 1.3,
+      z: at.z,
+      radius: 0.8,
+      priority: Number.POSITIVE_INFINITY,
+      agent: agent.key,
+      detail,
+      item: entry.id,
+    };
+  });
+}
+
+/** Which target a press means when several are within reach. */
+const PICK_ORDER: Record<IslesTargetKind, number> = {
+  agent: 0,
+  gate: 1,
+  reception: 1,
+  house: 2,
+  place: 2,
+  pier: 2,
+  truck: 0,
+  rider: 0,
+  island: 3,
+};
+
+/** How near a press must land to a target's label anchor, in CSS pixels. */
+const REACH: Record<IslesTargetKind, number> = {
+  agent: 26,
+  gate: 26,
+  reception: 26,
+  house: 34,
+  place: 40,
+  pier: 34,
+  truck: 18,
+  rider: 22,
+  island: 56,
+};
+
+/**
+ * The target a press at (x, y) on the stage means: the nearest within its
+ * reach, agents before houses before islands.
+ */
+export function islesPick(
+  targets: readonly IslesTarget[],
+  project: (target: IslesTarget) => { x: number; y: number; front: boolean },
+  x: number,
+  y: number,
+): IslesTarget | null {
+  let best: { target: IslesTarget; score: number } | null = null;
+  for (const target of targets) {
+    const spot = project(target);
+    if (!spot.front) continue;
+    const distance = Math.hypot(spot.x - x, spot.y - y);
+    if (distance > REACH[target.kind]) continue;
+    // Each kind ranks ahead of the next at any distance within reach.
+    const score = PICK_ORDER[target.kind] * 1000 + distance;
+    if (!best || score < best.score) best = { target, score };
+  }
+  return best?.target ?? null;
+}

@@ -1,4 +1,4 @@
-import { requestTownPlace } from "../town/townPlaceRequest";
+import { requestTownPlace } from "../spatial/placeRequest";
 
 /**
  * Opens the observatory in Town on This week, what used the most by agent

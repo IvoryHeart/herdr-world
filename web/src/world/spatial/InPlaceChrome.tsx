@@ -1,0 +1,207 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import { closeTopLayer, useLayer } from "../../layerStack";
+import { useMediaQuery } from "../deskMediaQuery";
+import {
+  type InPlaceCard as Card,
+  type InPlaceDriver,
+  townInPlacePath,
+} from "./inPlace";
+import { TownInPlaceScroll } from "./InPlaceScroll";
+import { useStageSheet } from "./StageMoreButton";
+import "./inPlaceChrome.css";
+
+/** A phone's screen: cards open as a bottom sheet. */
+export const IN_PLACE_PHONE = "(max-width: 640px)";
+
+/**
+ * A control's card: its title, ×, and its body, which scrolls under the
+ * head (InPlaceScroll.tsx). Render it keyed by the card, so a card opened
+ * from another card (a run from the observatory's Table) is a new one.
+ */
+export function InPlaceCardBody({
+  card,
+  onClose,
+}: {
+  card: Card;
+  onClose(): void;
+}) {
+  // A card opened from another card replaces the button that opened it:
+  // focus comes to this card instead of the page.
+  const close = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body)
+      close.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <>
+      <div className="town-in-place-card-head">
+        <h3>{card.title}</h3>
+        <button
+          ref={close}
+          type="button"
+          className="town-in-place-card-close"
+          aria-label={`Close ${card.title}`}
+          onClick={onClose}
+        >
+          ×
+        </button>
+      </div>
+      <TownInPlaceScroll label={card.title} className="town-in-place-card-body">
+        {card.body}
+      </TownInPlaceScroll>
+    </>
+  );
+}
+
+/**
+ * The open place's screen part, the same in every spatial view: the
+ * location path (Back, `root` › place › steps, the place's slot and Close)
+ * and, on a phone, the card as a bottom sheet with the place framed above
+ * it. Back, Escape and the path step out one level at a time (layerStack.ts):
+ * the card, then the second level, then the place; Close leaves the place at
+ * once. An open place stays open until the user closes it (#1665): a press
+ * outside closes only the card, never a level, so the user can pan and zoom
+ * around it. Each level starts at its first control, so Tab and Enter work
+ * at once.
+ */
+export function InPlaceChrome({
+  driver,
+  root,
+}: {
+  driver: InPlaceDriver;
+  /** The path's first step: the view ("Town", "World"). */
+  root: string;
+}) {
+  const { state } = driver;
+  useSyncExternalStore(state.subscribe, state.snapshot, state.snapshot);
+  const phone = useMediaQuery(IN_PLACE_PHONE);
+  const open = state.open;
+  const place = open ? driver.place(open.place.key) : null;
+  const ref = useRef<HTMLDivElement | null>(null);
+  const sheet = useRef<HTMLDivElement | null>(null);
+  const element = () => driver.stage;
+  const anchors = () => [ref.current];
+  const stays = true;
+  useLayer(!!open, () => driver.stepTo(0), { element, anchors, stays });
+  useLayer(open?.level === 2, () => driver.stepTo(1), {
+    element,
+    anchors,
+    stays,
+  });
+  useLayer(!!open?.card, () => driver.showCard(null), { element, anchors });
+  useLayoutEffect(() => {
+    driver.chrome = ref.current;
+    // From the sheet's top to the stage's foot: the sheet stands above the
+    // phone's dock, which covers the rest.
+    const covering = sheet.current;
+    driver.cover(
+      covering
+        ? (covering.offsetParent?.clientHeight ?? 0) - covering.offsetTop
+        : 0,
+    );
+  });
+  useStageSheet(phone && !!open?.card);
+  const level = open ? `${open.place.key}:${open.level}` : "";
+  const hall = place?.hall;
+  // A hall focuses its own first field.
+  useEffect(() => {
+    if (!level || hall) return;
+    driver.stage
+      ?.querySelector<HTMLElement>(
+        '.town-in-place-control:not([tabindex="-1"])',
+      )
+      ?.focus({ preventScroll: true });
+    // `hall` is read when the level changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driver, level]);
+  if (!open || !place) return null;
+  if (hall)
+    return (
+      <div ref={ref} className="town-in-place-chrome" data-hall="">
+        <section
+          className="town-in-place-hall"
+          role="dialog"
+          aria-label={place.name}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          {hall}
+        </section>
+      </div>
+    );
+  const path = townInPlacePath(
+    place.name,
+    place.steps(open.level, open.target),
+    root,
+  );
+  const card =
+    phone && open.card
+      ? place
+          .controls(open.level, open.target)
+          .find((control) => control.id === open.card)?.card
+      : undefined;
+  return (
+    <div ref={ref} className="town-in-place-chrome">
+      <nav className="town-in-place-path" aria-label="Location">
+        <button
+          type="button"
+          className="town-in-place-back"
+          data-layer-back
+          aria-label="Back"
+          onClick={() => closeTopLayer()}
+        >
+          ‹
+        </button>
+        <ol>
+          {path.map((step, index) =>
+            index === path.length - 1 ? (
+              <li key={index}>
+                <span aria-current="location">{step.label}</span>
+              </li>
+            ) : (
+              <li key={index}>
+                <button
+                  type="button"
+                  onClick={() => driver.stepTo(step.level, step.target)}
+                >
+                  {step.label}
+                </button>
+              </li>
+            ),
+          )}
+        </ol>
+        {place.slot ? (
+          <div className="town-in-place-slot">{place.slot}</div>
+        ) : null}
+        <button
+          type="button"
+          className="town-in-place-close"
+          aria-label={`Close ${place.name}`}
+          title={`Close ${place.name}`}
+          onClick={() => driver.stepTo(0)}
+        >
+          ×
+        </button>
+      </nav>
+      {card ? (
+        <div
+          ref={sheet}
+          className="town-in-place-sheet"
+          role="dialog"
+          aria-label={card.title}
+        >
+          <InPlaceCardBody
+            key={open.card}
+            card={card}
+            onClose={() => driver.showCard(null)}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}

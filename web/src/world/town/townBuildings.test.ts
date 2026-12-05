@@ -10,13 +10,13 @@ import { fixtureHost, fixtureWorld } from "../board/boardFixture";
 import { projectWorldOffice } from "../herdrOfficeProjection";
 import { officeSpaceForRoom } from "../officeRoomActions";
 import { officeReadModel } from "../officeReadModel";
-import { createTownBuildings, townBuildingOf } from "./townBuildings";
+import { createTownBuildings, townBuildingOf } from "../spatial/hostGroups";
 import { deskPinsOf } from "../deskPins";
 import { publishedPins } from "../../../../shared/worldPins";
 import { hostColorKey } from "../terminalColor";
 import { layoutTown } from "./townLayout";
 import { townModelFromProjection, townRoomSpots } from "./townModel";
-import { townRoomPinnedSeats } from "./townPinOrder";
+import { townRoomPinnedSeats } from "../spatial/pinOrder";
 import { roomSpotsByRuntime } from "./townRoomPins";
 
 // The owner's shape: this computer's Herdr TUI seen through two connections

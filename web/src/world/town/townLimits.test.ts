@@ -15,7 +15,7 @@ import {
   townResetTime,
   townSeenAge,
   townWindowLabel,
-} from "./townLimits";
+} from "../places/limits";
 import {
   TownFuel,
   TownFuelChip,
@@ -24,8 +24,8 @@ import {
   townFuelLowestText,
 } from "./TownFuelGauge";
 import { HostLimits } from "./TownSummaryPanel";
-import type { TownUsageState } from "./townPlaceUsage";
-import { townScaleLimits } from "./townScaleUsage";
+import type { TownUsageState } from "../places/usage";
+import { townScaleLimits } from "../places/usageScale";
 
 const now = Date.parse("2026-11-03T12:00:00Z");
 const codex = (

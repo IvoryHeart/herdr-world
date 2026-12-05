@@ -1,5 +1,6 @@
 import type { Container, Graphics, Sprite } from "pixi.js";
-import { townHash, townScreen, type TownCanvas } from "./townSprites";
+import { townHash } from "../spatial/look";
+import { townScreen, type TownCanvas } from "./townSprites";
 import type { TownViewport } from "./townCamera";
 
 /** Include ancestry so roofs and culled buildings suppress interior animation. */

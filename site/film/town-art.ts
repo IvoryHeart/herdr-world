@@ -19,8 +19,8 @@ import {
 } from "../../web/src/world/town/townBus";
 import { townCenterEmblem } from "../../web/src/world/town/townCenter";
 import { paintTownCenter } from "../../web/src/world/town/townCenterPaint";
+import { TOWN_AGENT_SCALE } from "../../web/src/world/town/townSprites";
 import {
-  TOWN_AGENT_SCALE,
   TOWN_FACADE,
   TOWN_TILE,
   layoutTown,
@@ -32,13 +32,13 @@ import {
   TOWN_POST_YARD_ROWS,
   townPostLotBeside,
 } from "../../web/src/world/town/townPostLot";
-import { townWarehouseSlot } from "../../web/src/world/town/townWarehouseModel";
+import { townWarehouseSlot } from "../../web/src/world/town/townWarehouseYard";
 import {
   paintTownPostHouse,
   paintTownPostYard,
 } from "../../web/src/world/town/townPostPaint";
 import { townStepGlyphUrl } from "../../web/src/world/town/townStepArt";
-import { TOWN_STEP_WORDS } from "../../web/src/world/town/townSteps";
+import { TOWN_STEP_WORDS } from "../../web/src/world/spatial/steps";
 import {
   TOWN_HOST_THEMES,
   paintTownFacade,
@@ -51,9 +51,9 @@ import {
   TOWN_DESK_COLORS,
   buildTownSprites,
   townCharacter,
-  townLookFor,
   townScreen,
 } from "../../web/src/world/town/townSprites";
+import { townLookFor } from "../../web/src/world/spatial/look";
 
 /**
  * The 0.3.0 film's post office, which held the pull requests then: its lot

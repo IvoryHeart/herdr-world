@@ -10,7 +10,7 @@ import {
   contextTokens,
 } from "./agentContextFill";
 import { TownTiredMark } from "./town/TownTiredMark";
-import { TownUsageStore, type TownUsageState } from "./town/townPlaceUsage";
+import { TownUsageStore, type TownUsageState } from "./places/usage";
 import { goldenUsage } from "./testing/town-golden/scene";
 
 /** Synthetic connections, panes and readings only. */

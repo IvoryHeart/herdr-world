@@ -1,0 +1,96 @@
+import { expect, test } from "bun:test";
+import {
+  townBusPath,
+  townBusPathAt,
+  townBusTimeline,
+  townBusPose,
+} from "./busDrive";
+
+/*
+ * The bus's drive on roads at any angle (the World view's bridges), as on
+ * Town's streets: straight-line lengths, and a corner of any angle turned
+ * smoothly, with no jump in where it is or the way it points.
+ */
+
+test("a corner at any angle is turned smoothly: no jump in place or heading", () => {
+  for (const [x, y] of [
+    [300, 300],
+    [300, -150],
+    [-200, 400],
+    [100, 0],
+  ] as const) {
+    const path = townBusPath([
+      { x: 0, y: 0 },
+      { x: 400, y: 0 },
+      { x: 400 + x, y },
+    ]);
+    // Roughly the two straight runs, a little shorter for the rounded corner.
+    const straight = 400 + Math.hypot(x, y);
+    expect(path.length).toBeLessThanOrEqual(straight + 1e-6);
+    expect(path.length).toBeGreaterThan(straight - 30);
+    let last = townBusPathAt(path, 0);
+    for (let s = 1; s <= path.length; s += 1) {
+      const at = townBusPathAt(path, s);
+      expect(Math.hypot(at.x - last.x, at.y - last.y)).toBeLessThan(1.01);
+      expect(Math.hypot(at.dx, at.dy)).toBeCloseTo(1, 6);
+      expect(Math.hypot(at.dx - last.dx, at.dy - last.dy)).toBeLessThan(0.2);
+      last = at;
+    }
+    const end = townBusPathAt(path, path.length);
+    expect(end.x).toBeCloseTo(400 + x, 6);
+    expect(end.y).toBeCloseTo(y, 6);
+  }
+});
+
+test("a quarter turn on the axes is the turn Town has always drawn", () => {
+  const path = townBusPath([
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+    { x: 100, y: 100 },
+  ]);
+  expect(path.length).toBe(86 + (Math.PI / 2) * 14 + 86);
+  expect(townBusPathAt(path, 86)).toEqual({
+    x: 86,
+    y: 0,
+    dx: 1,
+    dy: 0,
+    turning: false,
+  });
+  // Halfway round: exactly the 45° point of a 14-pixel quarter circle.
+  const mid = townBusPathAt(path, 86 + (Math.PI / 4) * 14);
+  expect(mid.turning).toBe(true);
+  expect(mid.x).toBeCloseTo(86 + 14 * Math.sin(Math.PI / 4), 9);
+  expect(mid.y).toBeCloseTo(14 * (1 - Math.cos(Math.PI / 4)), 9);
+});
+
+test("on a diagonal road the bus fits its trip and comes home", () => {
+  const graph = {
+    nodes: [
+      { x: 0, y: 0 },
+      { x: 300, y: 400 },
+      { x: 700, y: 100 },
+    ],
+    next: [[1], [0, 2], [1]],
+  };
+  const timeline = townBusTimeline(
+    graph,
+    graph.nodes[0]!,
+    [{ key: "far", at: graph.nodes[2]! }],
+    1,
+    2,
+    60_000,
+  );
+  const halt = timeline.halts.get("far")!;
+  expect(halt.point).toEqual(graph.nodes[2]!);
+  const there = townBusPose(timeline, graph.nodes[0]!, (halt.at + 1) * 1000);
+  expect(there.x).toBeCloseTo(700);
+  expect(there.y).toBeCloseTo(100);
+  expect(timeline.arrive.at).toBeLessThan(60);
+  const home = townBusPose(
+    timeline,
+    graph.nodes[0]!,
+    timeline.arrive.at * 1000 + 100,
+  );
+  expect(home.x).toBeCloseTo(0);
+  expect(home.y).toBeCloseTo(0);
+});
