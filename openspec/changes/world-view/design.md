@@ -515,6 +515,20 @@ The *Places that open in place* rules apply, drawn in 3D:
   the spiral. An island's line counts World's published figures: its
   hosts' working agents and World's Needs you entries for its
   connections.
+- **As built (port, the Library and the Post office).** Both open in the
+  World view in place, as the prototype's `definePlace` builders draw
+  them, and no longer switch to Town. The Library's reading room holds the
+  host's readers at their projects' tables in the looks World published
+  for their terminals, each with a card in front of what it reads; its
+  upper level is the tower of shelves, a floor per case. The Post
+  office's Agents window is Needs you: the questions agents asked and the
+  agents blocked, the first three standing at the counter with their
+  letters and a tag each whose card answers in Needs you. The prototype's
+  Mail and Chats windows stand but say World reads no mail or chat, never
+  a count. Every place now looks down at the prototype's pitch (0.42 rad)
+  and frames each level where its `viewFor` does. A Library requested
+  from another view still opens Town's, until that request reaches the
+  World view.
 - **As built (port commit 4: night and phone).** Streets take the
   prototype's pale cobble, so they read light by day and under the night's
   lamps; a phone's overview looks down at the prototype's 1.08 rad. The

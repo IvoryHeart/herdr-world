@@ -10,6 +10,8 @@ import {
   Shape,
   SphereGeometry,
 } from "three";
+import { MathUtils } from "three";
+import { ISLES_FOV } from "./islesCamera";
 import { part } from "./islesParts";
 
 /**
@@ -160,4 +162,44 @@ export class IslesKit {
     root.clear();
     return out;
   }
+}
+
+/**
+ * The prototype's camera for a place's level (`viewFor`): aimed at (tx, ty,
+ * tz) from `dist` away, in its units, as the rectangle the stage fits
+ * (islesCamera.ts `islesPlacePose`, at the prototype's pitch). `rect` takes
+ * the prototype's units to the place's world rectangle.
+ */
+export function islesPrototypeFrame<R>(
+  rect: (x: number, y: number, z: number, w: number, h: number) => R,
+  tx: number,
+  ty: number,
+  tz: number,
+  dist: number,
+  phone: boolean,
+) {
+  const tan = Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
+  // islesPlacePose's margins: a phone fits its width, a desktop its height.
+  const margin = phone ? 1.12 : 1.45;
+  return rect(tx, ty, tz, 0.04, (2 * dist * tan) / margin);
+}
+
+/**
+ * A place's rectangle maker: the prototype's units, from its plot's centre
+ * on the ground (the building's centre `dz` in front of the plot's at
+ * `at`), to a world rectangle of `w` by `h` facing the camera.
+ */
+export function islesPrototypeRect(
+  at: { x: number; z: number },
+  ground: number,
+  dz: number,
+) {
+  const P = ISLES_PROTOTYPE_SCALE;
+  return (x: number, y: number, z: number, w: number, h: number) => ({
+    x: at.x + x * P,
+    y: ground + y * P,
+    z: at.z - dz + z * P,
+    w: w * P,
+    h: h * P,
+  });
 }

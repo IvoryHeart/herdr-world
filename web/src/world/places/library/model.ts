@@ -4,8 +4,9 @@
  * catalog the service derived goes in (its sources and files, each agent's
  * reading list, the past readers) with World's names, rooms and activity,
  * and lists come out. Nothing here counts a file for a count the service
- * gives; a reader's counts are its reading list's. TownLibraryHall.tsx
- * shows it and townLibraryHallPaint.ts paints its art.
+ * gives; a reader's counts are its reading list's. town/TownLibraryHall.tsx
+ * shows it, town/townLibraryHallPaint.ts paints its art and the World
+ * view's isles/islesLibrary.tsx draws it (world-view design D6).
  */
 
 import {
@@ -17,17 +18,12 @@ import {
   type MemoryLoadMode,
   type MemoryReadingList,
   type MemorySource,
-} from "../../../../shared/memory";
+} from "../../../../../shared/memory";
 import {
   agentDisplayName,
   harnessLabel,
   type MemoryAgentNames,
-} from "../memory/memoryModel";
-import {
-  TOWN_IN_PLACE_DENSITY as D,
-  type TownBox,
-  type TownInPlaceShape,
-} from "./townInPlace";
+} from "../../memory/memoryModel";
 
 export type LibraryKind = MemorySource["kind"];
 export const LIBRARY_KINDS: readonly LibraryKind[] = [
@@ -488,22 +484,6 @@ export function spineState(entry: MemoryEntry): SpineState {
   if (loads.length > 0 && loads.every((load) => load?.mode === "shadowed"))
     return "hidden";
   return "ok";
-}
-
-/**
- * The Library's shape over its building's box: the house keeps its size and
- * its exterior; its hall opens on screen over the dimmed Town
- * (TownInPlacePlace.hall), so no wall fades.
- */
-export function libraryShape(box: TownBox): TownInPlaceShape {
-  return {
-    box,
-    wall: null,
-    keep: null,
-    rise: 0,
-    artPixel: 1 / D,
-    door: { x: (box.x0 + box.x1) / 2, y: box.y1 },
-  };
 }
 
 /**

@@ -1,0 +1,327 @@
+/* The civic places' insides in the World view (islesLibrary.tsx and its
+   siblings): the prototype's signs, plates, cards and notes, pinned over
+   their objects (IslesInPlace.tsx). */
+
+.isles-in-place-label:is(
+  [data-look="library-sign"],
+  [data-look="library-plate"],
+  [data-look="library-floor"],
+  [data-look="library-shelf"],
+  [data-look="library-note"]
+) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font:
+    600 10px / 1.15 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+
+.isles-in-place-label[data-look="library-sign"] > span,
+.isles-in-place-label[data-look="library-note"] > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 7px;
+  color: #f6ecd6;
+  background: #3a2618;
+  border: 1px solid #c9a35a;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+
+.isles-in-place-label[data-look="library-sign"] b {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.isles-in-place-label:is(
+    [data-look="library-sign"],
+    [data-look="library-floor"]
+  )
+  small {
+  font-size: 8.5px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.isles-in-place-label[data-look="library-plate"] > span {
+  padding: 1px 6px;
+  color: #3a2618;
+  background: #f3e6c8;
+  border: 1px solid #8a5a34;
+  border-radius: 2px;
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.isles-in-place-label[data-look="library-floor"] {
+  justify-content: flex-end;
+}
+
+.isles-in-place-label[data-look="library-floor"] > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 8px;
+  color: #3a2618;
+  background: #f0c35a;
+  border: 1px solid #8a6420;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.isles-in-place-label[data-look="library-shelf"] > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 4px;
+  color: #fff;
+  background: #3a2618;
+  border-radius: 2px;
+  font-size: 8px;
+}
+
+.isles-in-place-label[data-look="library-shelf"] > span b {
+  padding: 0 3px;
+  border-radius: 2px;
+}
+
+:is([data-kind="instructions"]) > b,
+.isles-library-chip[data-kind="instructions"] {
+  background: #b8473b;
+}
+
+:is([data-kind="rules"]) > b,
+.isles-library-chip[data-kind="rules"] {
+  background: #3d6fb0;
+}
+
+:is([data-kind="memory"]) > b,
+.isles-library-chip[data-kind="memory"] {
+  background: #3f8a4f;
+}
+
+/* The bar's buttons: the tag sits on the control, a pill. */
+.isles-in-place-control[data-look="library-bar"] .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  padding: 3px 9px;
+  color: #3a2618;
+  background: #f0c35a;
+  border-color: #8a6420;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+/* A reader's name shows while it is pointed at or focused. */
+.isles-in-place-control[data-control^="reader:"] .isles-in-place-tag {
+  display: none;
+}
+
+.isles-in-place-control[data-control^="reader:"]:is(:hover, :focus-visible)
+  .isles-in-place-tag {
+  display: block;
+}
+
+/* A reader's card in the row before the Library. */
+.isles-library-reader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 6px;
+  overflow: hidden;
+  color: #3a2618;
+  text-align: left;
+  background: #fbf3e2;
+  border: 1.5px solid #c9a35a;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9px / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-library-reader b {
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.isles-library-reader small {
+  overflow: hidden;
+  color: #6b5a48;
+  font-size: 8.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.isles-library-chips {
+  display: flex;
+  gap: 3px;
+}
+
+.isles-library-chip {
+  padding: 0 3px;
+  color: #fff;
+  border-radius: 2px;
+  font-size: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* A reader's open card: what it reads, by kind. */
+.isles-library-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.isles-library-card h4 {
+  display: inline-block;
+  margin: 0 0 2px;
+  padding: 0 5px;
+  color: #fff;
+  border-radius: 2px;
+  font-size: 11px;
+}
+
+.isles-library-card h4[data-kind="instructions"] {
+  background: #b8473b;
+}
+
+.isles-library-card h4[data-kind="rules"] {
+  background: #3d6fb0;
+}
+
+.isles-library-card h4[data-kind="memory"] {
+  background: #3f8a4f;
+}
+
+.isles-library-card ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+}
+
+.isles-library-card li[data-counted="false"] {
+  opacity: 0.6;
+}
+
+.isles-library-card-sub {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* The Post office (islesPost.tsx): its windows' plaques, the letters'
+   tags in front and the notes where nothing waits. */
+.isles-in-place-label:is([data-look="post-plaque"], [data-look="post-none"]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  font:
+    600 10px / 1.15 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-in-place-label[data-look="post-plaque"] > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 9px 3px;
+  color: #f6eed6;
+  background: var(--c, #7a2633);
+  border: 1px solid rgb(0 0 0 / 0.25);
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.isles-in-place-label[data-look="post-plaque"] b {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.isles-in-place-label[data-look="post-plaque"] small {
+  font-size: 8.5px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.isles-in-place-label[data-look="post-none"] > span {
+  padding: 2px 8px;
+  color: #6b5a48;
+  background: #fbf3e2;
+  border: 1px dashed #c9a35a;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.isles-post-tag {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 2px 8px;
+  overflow: hidden;
+  color: #3a2618;
+  text-align: left;
+  background: #fffaf0;
+  border: 1.5px solid #c0392b;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9px / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-post-tag[data-kind="needs"] {
+  border-color: #c9a24a;
+}
+
+.isles-post-tag b {
+  overflow: hidden;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.isles-post-tag small {
+  color: #6b5a48;
+  font-size: 9px;
+}
+
+.isles-in-place-control[data-look="post-more"] .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+.isles-post-answer {
+  align-self: flex-start;
+  padding: 4px 10px;
+  color: #fff;
+  background: #c0392b;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}

@@ -25,8 +25,11 @@ const MIN_DISTANCE = 3.25;
 const ELEVATION = 0.92;
 /** The prototype's overview pitch on a phone. */
 const PHONE_ELEVATION = 1.08;
-/** A place opened in place is seen nearly from the front (design D7). */
-const PLACE_ELEVATION = MathUtils.degToRad(16);
+/**
+ * A place opened in place is seen from the front at the prototype's pitch
+ * for every place (`viewFor`: 0.42 rad), looking down into it (design D7).
+ */
+const PLACE_ELEVATION = 0.42;
 /** How close the camera may come while a place is open. */
 export const ISLES_PLACE_MIN = 2.5;
 

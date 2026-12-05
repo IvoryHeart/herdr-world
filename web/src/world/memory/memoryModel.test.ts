@@ -22,7 +22,7 @@ import {
   hallReads,
   hallTables,
   LIBRARY_KINDS,
-} from "../town/townLibraryHallModel";
+} from "../places/library/model";
 
 let catalog: MemoryCatalog;
 beforeAll(async () => {

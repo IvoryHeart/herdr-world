@@ -9,7 +9,7 @@
  * which are the DOM's (TownLibraryHall.tsx).
  */
 
-import type { SpineState } from "./townLibraryHallModel";
+import type { SpineState } from "../places/library/model";
 import { townHash, townRandom, type TownLook } from "../spatial/look";
 import { townShade } from "./townSprites";
 

@@ -23,6 +23,7 @@ import {
 } from "three";
 import { islesCivicArt, type IslesCivicPart } from "./islesCivicArt";
 import { civicBuilding } from "./islesGeometry";
+import { IslesKit } from "./islesKit";
 import { merge, part } from "./islesParts";
 import { ISLES_GROUND } from "./islesPlaces";
 
@@ -64,6 +65,16 @@ export type IslesInPlaceDrawing = {
   facts: string;
   inside: readonly IslesPiece[];
   upper: readonly IslesPiece[];
+  /**
+   * The prototype's art for the inside and the second level, drawn with
+   * the kit (islesKit.ts) in the prototype's units, beside the pieces: the
+   * inside from the plot's centre on the ground, the second level from the
+   * top of the walls. Built again only when `facts` change.
+   */
+  art?: {
+    inside?(kit: IslesKit): void;
+    upper?(kit: IslesKit): void;
+  };
 };
 
 const WALL = 0.06;
@@ -219,13 +230,21 @@ export class IslesInPlaceMeshes {
         mesh.geometry = built;
       }
     };
+    // The plot's centre on the ground, in the group's own metres.
+    const origin = {
+      x: 0,
+      y: ISLES_GROUND - at.y,
+      z: drawing.civic ? -civicBuilding(drawing.key).dz : 0,
+    };
+    const kitArt = (draw: ((kit: IslesKit) => void) | undefined, y: number) => {
+      if (!draw) return [];
+      const kit = new IslesKit();
+      draw(kit);
+      const out = kit.bake({ lit: [], glow: [] }, { ...origin, y });
+      return [...out.lit, ...out.glow];
+    };
     if (drawing.civic) {
       // The building as the island draws it, centred on its plot.
-      const origin = {
-        x: 0,
-        y: ISLES_GROUND - at.y,
-        z: -civicBuilding(drawing.key).dz,
-      };
       const art = (part: IslesCivicPart) => {
         const out = islesCivicArt(
           { key: drawing.key, kind: "civic", floors: 1, folded: 0, x: 0, z: 0 },
@@ -265,14 +284,18 @@ export class IslesInPlaceMeshes {
         ],
         this.front,
       );
-    geometry(drawing.inside.map(piece), this.inside);
+    geometry(
+      [...drawing.inside.map(piece), ...kitArt(drawing.art?.inside, origin.y)],
+      this.inside,
+    );
     if (drawing.rise > 0) {
       geometry(
         [
-          ...(bare
+          ...(bare || drawing.art?.upper
             ? []
             : shell(size.w, drawing.rise, size.d, walls, this.down)),
           ...drawing.upper.map(piece),
+          ...kitArt(drawing.art?.upper, 0),
         ],
         this.upper,
       );

@@ -70,7 +70,7 @@ const GLYPHS: Record<string, readonly string[]> = {
 };
 
 /** `text` in block letters of `cell` units, centred on (x, y), facing +z at z. */
-function letters(
+export function letters(
   k: IslesKit,
   text: string,
   cell: number,

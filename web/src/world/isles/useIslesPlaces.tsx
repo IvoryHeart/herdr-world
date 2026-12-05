@@ -1,9 +1,7 @@
 import { useCallback, useMemo, useRef } from "react";
 import { noteAgentStarted } from "../agentStarts";
 import { useMediaQuery } from "../deskMediaQuery";
-import { openMemoryLibrary } from "../memory/memoryEvents";
 import { libraryAvailable } from "../memory/memoryTargets";
-import { openNeedsYou } from "../needsYou";
 import { useApartmentCounts } from "../places/apartments/useApartmentBlocks";
 import { useApartmentsInPlace } from "../places/apartments/useApartmentsInPlace";
 import type { TownWarehouse } from "../places/warehouse/model";
@@ -22,7 +20,8 @@ import {
   islesApartmentsFlatsAsked,
   islesApartmentsPlace,
 } from "./islesApartments";
-import { civicBuilding } from "./islesGeometry";
+import { civicBuilding, islesCivicSpot } from "./islesGeometry";
+import { useIslesLibrary, useIslesPost } from "./useIslesCivic";
 import type { IslesHarbour } from "./islesHarbour";
 import { ISLES_SHIPYARD_HOLD, islesShipyardPlace } from "./islesShipyard";
 import { islesWarehouseFit, islesWarehousePlace } from "./islesWarehouse";
@@ -37,22 +36,6 @@ import type { IslesStageHandle } from "./islesStage";
  */
 const toMinute = (now: number) => Math.floor(now / 60_000) * 60_000;
 
-/** Where a civic place's building stands: its floor's centre and size. */
-function civicSpot(layout: ArchipelagoLayout, key: string) {
-  const home = layout.islands.find((island) => island.home);
-  const plot = home?.plots.find((one) => one.key === key);
-  if (!home || !plot) return null;
-  const building = civicBuilding(key);
-  return {
-    at: {
-      x: home.x + plot.x,
-      y: building.y,
-      z: home.z + plot.z + building.dz,
-    },
-    building: { w: building.w, h: building.h, d: building.d },
-  };
-}
-
 /** Apartments opened in place in the World view (task 6.2). */
 function useIslesApartments(
   controller: IslesInPlaceController,
@@ -60,7 +43,7 @@ function useIslesApartments(
   world: WorldObject,
   phone: boolean,
 ) {
-  const spot = useMemo(() => civicSpot(layout, "apartments"), [layout]);
+  const spot = useMemo(() => islesCivicSpot(layout, "apartments"), [layout]);
   const flats = useMemo(
     () =>
       islesApartmentsFlatsAsked(spot?.building ?? { w: 2.8, h: 2.2, d: 2.8 }),
@@ -92,7 +75,7 @@ function useIslesWarehouse(
   phone: boolean,
   now: number,
 ) {
-  const spot = useMemo(() => civicSpot(layout, "warehouse"), [layout]);
+  const spot = useMemo(() => islesCivicSpot(layout, "warehouse"), [layout]);
   const building = spot?.building ?? civicBuilding("warehouse");
   const fit = useMemo(
     () => islesWarehouseFit(building, phone),
@@ -192,6 +175,8 @@ export function useIslesPlaces(
   const controller = useIslesInPlaceController(stage);
   const phone = useMediaQuery(IN_PLACE_PHONE);
   useIslesApartments(controller, layout, world, phone);
+  const library = useIslesLibrary(controller, layout, phone);
+  const post = useIslesPost(controller, layout, world, phone, now);
   const warehouse = useIslesWarehouse(controller, layout, delivery, phone, now);
   const opener = useRef<(plot: string) => boolean>(() => false);
   const harbour = useIslesShipyard(
@@ -214,11 +199,10 @@ export function useIslesPlaces(
           warehouse(null);
           return controller.enter("warehouse", { from: "building" });
         case "library":
-          openMemoryLibrary();
-          return true;
+          // In place once a host's shelves are known (useIslesCivic.tsx).
+          return library && controller.enter("library", { from: "building" });
         case "post-office":
-          openNeedsYou(undefined, { window: true });
-          return true;
+          return post && controller.enter("post-office", { from: "building" });
         case "observatory":
           // Town's observatory opens in place there until it is adopted here
           // (#1591): World shows Town and Town opens it.
@@ -228,7 +212,7 @@ export function useIslesPlaces(
           return false;
       }
     },
-    [controller, warehouse, harbour],
+    [controller, warehouse, harbour, library, post],
   );
   opener.current = open;
   /** Whether pressing `plot` opens something now (the center's Buildings). */

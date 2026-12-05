@@ -16,7 +16,7 @@ import type {
   HallPastReader,
   HallReader,
   LibraryKind,
-} from "./townLibraryHallModel";
+} from "../places/library/model";
 import {
   LIBRARY_KIND_COLOURS,
   libraryBustPixels,

@@ -4,7 +4,7 @@ import type { MemoryHostTarget } from "../memory/memoryClient";
 import type { Library } from "../memory/useLibrary";
 import { useWidth } from "./LibraryHallPanes";
 import { HallIcon, PixelCanvas } from "./LibraryHallParts";
-import { hallProjects, type HallReader } from "./townLibraryHallModel";
+import { hallProjects, type HallReader } from "../places/library/model";
 import { paintHallBand } from "./townLibraryHallPaint";
 
 /**

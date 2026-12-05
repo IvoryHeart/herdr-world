@@ -1,5 +1,9 @@
 import type { BufferGeometry } from "three";
-import type { IslandLayout, IslandPlot } from "../spatial/islands";
+import type {
+  ArchipelagoLayout,
+  IslandLayout,
+  IslandPlot,
+} from "../spatial/islands";
 import type { IslesPlotLook } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
 import { islesCivicArt, islesTownScenery } from "./islesCivicArt";
@@ -99,6 +103,27 @@ export function civicBuilding(key: string) {
     top: 2.2,
   };
   return { ...building, y: ISLES_GROUND + 0.12 };
+}
+
+/**
+ * Where a civic place's building stands on the home island: its floor's
+ * centre in world metres, its size, and how far its centre stands in front
+ * of its plot's (`dz`).
+ */
+export function islesCivicSpot(layout: ArchipelagoLayout, key: string) {
+  const home = layout.islands.find((island) => island.home);
+  const plot = home?.plots.find((one) => one.key === key);
+  if (!home || !plot) return null;
+  const building = civicBuilding(key);
+  return {
+    at: {
+      x: home.x + plot.x,
+      y: building.y,
+      z: home.z + plot.z + building.dz,
+    },
+    building: { w: building.w, h: building.h, d: building.d },
+    dz: building.dz,
+  };
 }
 
 function plotParts(

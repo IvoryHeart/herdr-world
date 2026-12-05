@@ -79,6 +79,12 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     "../shipyard/shipyardFixture"
   );
   const { worldLocalStorage } = await import("../../browserStorage");
+  const { publishMemoryHosts, requestMemoryCatalog, setMemoryClientForTests } =
+    await import("../memory/memoryClient");
+  const { setArtefactShelfClientForTests } = await import(
+    "../memory/artefactShelfClient"
+  );
+  const { MEMORY_LIMITS } = await import("../../../../shared/memory");
   const { useIslesDelivery } = await import("./useIslesDelivery");
   const { useIslesPlaces } = await import("./useIslesPlaces");
   const { IslesInPlaceChrome, IslesInPlaceStage } = await import(
@@ -165,7 +171,111 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       rooms: [{ key: "a", desks: 2 }],
     },
   ]);
-  const world = { spaces: [], hosts: [] } as unknown as WorldObject;
+  const world = {
+    spaces: [],
+    hosts: [],
+    leaves: [],
+    nodeById: new Map(),
+  } as unknown as WorldObject;
+
+  // The Library: one synthetic host, two agents reading one shelf.
+  const memoryHost = {
+    connection_id: "c1",
+    connection_generation: 1,
+    label: "Laptop",
+    names: { a1: "builder", a2: "reviewer" },
+    rooms: { w1: "Project Alpha", w2: "Project Beta" },
+  };
+  const reading = (agent_id: string) => ({
+    agent_id,
+    harness: "claude" as const,
+    counts: { instructions: 0, rules: 0, memory: 1 },
+    files: [
+      {
+        entry_id: "e1",
+        kind: "memory" as const,
+        mode: "startup-candidate" as const,
+      },
+    ],
+    missing_source_ids: [],
+  });
+  setMemoryClientForTests({
+    list: async (target: typeof memoryHost) => ({
+      ...target,
+      observed_at: 0,
+      projects: [
+        { id: "w1", label: "Project Alpha", path: "/srv/example/alpha" },
+        { id: "w2", label: "Project Beta", path: "/srv/example/beta" },
+      ],
+      agents: [
+        {
+          id: "a1",
+          project_id: "w1",
+          harness: "claude",
+          path: "/srv/example/alpha",
+        },
+        {
+          id: "a2",
+          project_id: "w2",
+          harness: "claude",
+          path: "/srv/example/beta",
+        },
+      ],
+      sources: [
+        {
+          id: "s1",
+          harnesses: ["claude"],
+          kind: "memory",
+          scope: "user",
+          path: "/srv/example/.claude/CLAUDE.md",
+          shape: "file",
+          load: "startup-candidate",
+          description: "Your memory",
+          details: {},
+          project_ids: [],
+          agent_ids: ["a1", "a2"],
+          state: "available",
+        },
+      ],
+      entries: [
+        {
+          id: "e1",
+          source_id: "s1",
+          path: "/srv/example/.claude/CLAUDE.md",
+          size: 10,
+          modified_at: 0,
+          age_ms: 0,
+          stale: false,
+          state: "available",
+          load: "startup-candidate",
+          harness_loads: { claude: { mode: "startup-candidate" } },
+        },
+      ],
+      unsupported: [],
+      readers: [reading("a1"), reading("a2")],
+      past_readers: [],
+      fixes: [],
+      warnings: [],
+      truncated: false,
+      limits: MEMORY_LIMITS,
+    }),
+    search: () => Promise.reject(new Error("unused")),
+    read: () => Promise.reject(new Error("unused")),
+    create: () => Promise.reject(new Error("unused")),
+    update: () => Promise.reject(new Error("unused")),
+  } as unknown as Parameters<typeof setMemoryClientForTests>[0]);
+  setArtefactShelfClientForTests({
+    list: async (target) => ({
+      connection_id: target.connection_id,
+      connection_generation: target.connection_generation,
+      observed_at: 0,
+      artefacts: [],
+      truncated: false,
+    }),
+    read: () => Promise.reject(new Error("unused")),
+  });
+  publishMemoryHosts([memoryHost]);
+  await requestMemoryCatalog(memoryHost);
 
   // Apartments: synthetic residents in block mode.
   const NOW = Date.now();
@@ -351,6 +461,72 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(view.place()).toBeNull();
     // The camera goes back, then the building is drawn closed again.
     expect(view.stage.asked.slice(-2)).toEqual(["back", "draw none"]);
+    await view.unmount();
+  });
+
+  test("the Library opens in place: its readers at their tables and their cards, a reader's card, and its tower of shelves above", async () => {
+    const view = await mount();
+    let opened = false;
+    await act(async () => {
+      opened = view.places().open("library");
+    });
+    await settle();
+    expect(opened).toBe(true);
+    expect(view.place()).toBe("library");
+    expect(view.level()).toBe("1");
+    expect(view.path()).toEqual(["World", "Library", "Reading room"]);
+    expect(view.stage.asked).toContain("draw library");
+    // Every reader the catalog seats, and a card for each in front.
+    const readers = view.controls().filter((id) => id.startsWith("reader:"));
+    expect(readers.length).toBeGreaterThan(0);
+    expect(view.controls().filter((id) => id.startsWith("card:")).length).toBe(
+      readers.length,
+    );
+    await view.press(
+      view.control(`card:${readers[0]!.slice("reader:".length)}`),
+    );
+    expect(view.card()).not.toBeNull();
+    // A shelf's sign per case on the back wall.
+    expect(
+      view.host.querySelectorAll('[data-label^="case:"]').length,
+    ).toBeGreaterThan(0);
+    await view.press(view.control("shelves"));
+    expect(view.level()).toBe("2");
+    expect(view.path()).toEqual([
+      "World",
+      "Library",
+      "Reading room",
+      "All shelves",
+    ]);
+    expect(
+      view.host.querySelectorAll('[data-label^="floor:"]').length,
+    ).toBeGreaterThan(0);
+    await view.step("World");
+    expect(view.place()).toBeNull();
+    await view.unmount();
+  });
+
+  test("the Post office opens in place at its counter; with nothing waiting, its Agents window says so", async () => {
+    const view = await mount();
+    let opened = false;
+    await act(async () => {
+      opened = view.places().open("post-office");
+    });
+    await settle();
+    expect(opened).toBe(true);
+    expect(view.place()).toBe("post-office");
+    expect(view.path()).toEqual(["World", "Post office", "Counter"]);
+    expect(view.stage.asked).toContain("draw post-office");
+    const label = (id: string) =>
+      view.host.querySelector<HTMLElement>(`[data-label="${id}"]`)
+        ?.textContent ?? null;
+    expect(label("window:agents")).toContain("no letters");
+    expect(label("none:agents")).toBe("No letters");
+    // World reads no mail or chat: those windows say so, never a count.
+    expect(label("window:mail")).toContain("not connected");
+    expect(view.controls().some((id) => id.startsWith("letter:"))).toBe(false);
+    await view.step("World");
+    expect(view.place()).toBeNull();
     await view.unmount();
   });
 
