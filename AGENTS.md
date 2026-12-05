@@ -47,7 +47,7 @@ Example: a room's name is owned by the Herdr TUI (or by the shared `herdr-app` d
 - Local-first, trusted-single-user: LAN binding, authentication, uploads, shell/terminal operations and update installation are security-sensitive.
 - Storage catalog rule: changes that add or alter persisted data (a table, data-folder file, browser storage key or Board document field) must list it in `server/src/storage/catalog.ts` with its owner, identity and limit; prefer an existing store; a new table or data file needs the owner's approval in the mandate; never automatically trim user data.
 - World is one object: views display it and write through it, never around it; see [How World works](#how-world-works). A fix that works in one view only is not a fix.
-- Harness work covers every supported harness (`server/src/agent/chat-harnesses.ts`). A harness that can't support a feature is marked planned or not supported, with the reason. Never build for Claude and Codex alone.
+- Harness work covers every supported harness (`server/src/agent/chat-harnesses.ts`). A harness that can't support a feature is marked planned or not supported, with the reason. Never build for Claude and Codex alone; `check:harness-names` fails on a new harness name in shared code, so put it in that harness's adapter or the registry.
 - Qualify downstream operations by immutable connection ID and runtime generation; never fall back to another connection.
 - Aggregate observation is bounded and read-only; failed-host cached topology is stale and non-actionable.
 - Keep the browser on one World origin; never restore bridge Host, Origin or cross-origin CSP configuration. Sole exception: IDE pages may frame VS Code's webview origin (`https://*.vscode-cdn.net`).
