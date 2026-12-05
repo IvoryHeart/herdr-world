@@ -78,6 +78,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const { worldSourcesStore } = await import("../worldSources");
   const { worldFinder } = await import("../worldFinder");
   const { openPlace } = await import("../spatial/openPlace");
+  const { ISLES_TOWN_HALL } = await import("../spatial/islands");
   const { fixtureApartmentsClient, fixtureBlockResidents } = await import(
     "../testing/apartmentsFixture"
   );
@@ -235,6 +236,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     return {
       host,
       stage,
+      layout,
       entry,
       all,
       chooser: () => document.querySelector<HTMLElement>(".town-chooser"),
@@ -438,9 +440,18 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
 
   test("the town centre opens the center ring, whose Buildings open a place in place; the University opens in place", async () => {
     const view = await mount();
+    view.stage.flights.length = 0;
     await view.press(view.entry("place:town-centre"));
     const ring = document.querySelector<HTMLElement>(".town-center-ring");
     expect(ring).not.toBeNull();
+    // As the prototype's open Town hall: the camera flies to the hall's
+    // steps, just in front of the hall on the plaza.
+    const home = view.layout.islands.find((island) => island.home)!;
+    const hall = {
+      x: Math.round(home.x + ISLES_TOWN_HALL.x),
+      z: Math.round(home.z + ISLES_TOWN_HALL.z + ISLES_TOWN_HALL.d / 2 - 0.6),
+    };
+    expect(view.stage.flights).toEqual([`focus ${hall.x},${hall.z}`]);
     const action = (id: string) =>
       document.querySelector<HTMLButtonElement>(
         `.town-center-action[data-action="${id}"]`,

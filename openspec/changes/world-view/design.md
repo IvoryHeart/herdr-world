@@ -534,6 +534,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   desk reads give it (the same read Town's step bubbles use), or else the
   task its runtime publishes. Not shown: the prototype's activity verb and
   minutes ("reading 1m"), which World does not publish per agent yet.
+- **As built (port, Town hall).** Pressing the Town centre flies to the
+  Town hall's steps and opens the held Town master's chat there, as the
+  prototype's open Town hall. The center ring stays at the steps, since it
+  holds the actions Town's centre offers (D7); with no Town master held the
+  chat waits and the ring's Town master offers Choose one.
 - **As built (port, gates and outer islands).** Each bridge's gate is the
   prototype's gatehouse at the island end, labelled "<island> connection"
   with its state beside it; its bar still shows the gate open, half or
