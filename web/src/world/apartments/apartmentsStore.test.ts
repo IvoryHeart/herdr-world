@@ -9,7 +9,7 @@ import {
 import {
   type ApartmentsClient,
   parseApartmentBlocks,
-  parseApartmentState,
+  parseApartmentPage,
   WorldApartmentsStore,
 } from "./apartmentsStore";
 
@@ -36,9 +36,9 @@ function client(replies: unknown[]) {
   return {
     fake,
     calls,
-    control: (type: string) =>
+    control: (type: string, revision?: number) =>
       controls.forEach((callback) =>
-        callback({ type } as unknown as BridgeControlMsg),
+        callback({ type, revision } as unknown as BridgeControlMsg),
       ),
     status: (status: ConnectionStatus) =>
       statuses.forEach((callback) => callback(status)),
@@ -50,14 +50,13 @@ const state = (revision: number, count = 1) => ({
   revision,
   residents: fixtureResidents(NOW).slice(0, count),
 });
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("Apartments in the browser", () => {
   test("replies are checked field by field; unsafe links lose their URL", () => {
-    expect(parseApartmentState(null)).toBeNull();
-    expect(parseApartmentState({ revision: "1", residents: [] })).toBeNull();
+    expect(parseApartmentPage(null)).toBeNull();
+    expect(parseApartmentPage({ revision: "1", residents: [] })).toBeNull();
     const [resident] = fixtureResidents(NOW);
-    const parsed = parseApartmentState({
+    const parsed = parseApartmentPage({
       ...state(3),
       residents: [
         {
@@ -76,7 +75,7 @@ describe("Apartments in the browser", () => {
 
   test("a resident's usage agent IDs are kept; bad or missing ones read as none", () => {
     const [resident] = fixtureResidents(NOW);
-    const parsed = parseApartmentState({
+    const parsed = parseApartmentPage({
       ...state(3),
       residents: [
         { ...resident, usage_agent_ids: ["agent_a", 7, "", "agent_b"] },
@@ -91,33 +90,51 @@ describe("Apartments in the browser", () => {
     ]);
   });
 
-  test("refreshes on the service's change message and ignores an older revision", async () => {
-    const io = client([state(2, 1), state(3, 2), state(1, 5)]);
+  test("reads nothing on connect or on a notice; a notice moves the revision (#1740)", () => {
+    const io = client([]);
     const store = new WorldApartmentsStore(io.fake);
     store.start();
-    await tick();
-    expect(store.get()).toMatchObject({ revision: 2, verified: true });
+    io.status("connected");
+    expect(store.get()).toEqual({ revision: 0, epoch: 1 });
+    io.control("world_apartments_changed", 4);
+    expect(store.get()).toEqual({ revision: 4, epoch: 1 });
+    // An older notice never moves it back; one without a revision moves on.
+    io.control("world_apartments_changed", 2);
+    expect(store.get().revision).toBe(4);
     io.control("world_apartments_changed");
-    await tick();
-    expect(store.get().residents).toHaveLength(2);
-    io.control("world_apartments_changed");
-    await tick();
-    expect(store.get().residents).toHaveLength(2);
-    io.control("something_else");
-    expect(io.calls).toHaveLength(3);
+    expect(store.get().revision).toBe(5);
+    io.control("something_else", 9);
+    expect(store.get().revision).toBe(5);
+    expect(io.calls).toEqual([]);
+    store.stop();
   });
 
-  test("a reconnect re-reads, even when the service restarted its revisions", async () => {
-    const io = client([state(5, 1), state(1, 3)]);
+  test("a reconnect starts a new epoch, as a restarted service restarts its revisions", () => {
+    const io = client([]);
     const store = new WorldApartmentsStore(io.fake);
     store.start();
-    await tick();
-    io.status("disconnected");
-    expect(store.get().verified).toBe(false);
     io.status("connected");
-    await tick();
-    expect(store.get()).toMatchObject({ revision: 1, verified: true });
-    expect(store.get().residents).toHaveLength(3);
+    io.control("world_apartments_changed", 7);
+    io.status("disconnected");
+    io.status("connected");
+    expect(store.get()).toEqual({ revision: 0, epoch: 2 });
+    expect(io.calls).toEqual([]);
+    store.stop();
+  });
+
+  test("a page is one list call with its query; an eviction moves the revision", async () => {
+    const store = new WorldApartmentsStore(fixtureApartmentsClient(NOW));
+    const page = await store.page({ text: "", away: true });
+    expect(page.total).toBe(fixtureResidents(NOW).length);
+    expect(page.residents.length).toBe(page.total);
+    const id = page.residents[0]!.id;
+    expect(await store.evict([id])).toBeNull();
+    expect(store.get().revision).toBe(2);
+    const after = await store.page({ ids: [id] });
+    expect(after).toMatchObject({ revision: 2, found: 0, residents: [] });
+    await expect(
+      new WorldApartmentsStore(client(["rows"]).fake).page({}),
+    ).rejects.toThrow("World sent unreadable Apartments residents.");
   });
 
   test("a preview client's counts keep one object while they are unchanged", () => {
@@ -130,24 +147,6 @@ describe("Apartments in the browser", () => {
     expect(
       new WorldApartmentsStore(client([]).fake).previewCounts(),
     ).toBeNull();
-  });
-
-  test("an already connected client makes one initial list read", async () => {
-    const io = client([state(2)]);
-    const status = io.fake.onStatus;
-    io.fake.onStatus = (callback) => {
-      callback("connected");
-      return status(callback);
-    };
-    const store = new WorldApartmentsStore(io.fake);
-    const loaded = Promise.withResolvers<void>();
-    store.subscribe(() => {
-      if (store.get().verified) loaded.resolve();
-    });
-    store.start();
-    await loaded.promise;
-    expect(io.calls).toEqual(["world.apartments.list"]);
-    store.stop();
   });
 
   test("the last viewer to leave ends the subscription", () => {
@@ -208,7 +207,7 @@ describe("Apartments in the browser", () => {
             {
               day: "2026-11-27",
               count: 2,
-              residents: [parseApartmentState(state(1))!.residents[0]!],
+              residents: [parseApartmentPage(state(1))!.residents[0]!],
             },
           ],
         },

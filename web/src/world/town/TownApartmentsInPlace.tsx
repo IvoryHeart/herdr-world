@@ -26,8 +26,10 @@ import { UI_LOCALE } from "../../uiLocale";
 import { noteAgentStarted } from "../agentStarts";
 import { residentLook } from "../apartments/residentLook";
 import { ResumeAgents } from "../apartments/ResumeAgents";
-import { useApartments } from "../apartments/useApartments";
-import { useApartmentBlocks } from "../apartments/useApartmentBlocks";
+import {
+  useApartmentBlocks,
+  useApartmentPage,
+} from "../apartments/useApartmentBlocks";
 import { useMediaQuery } from "../deskMediaQuery";
 import { TERMINAL_COLOR_HEX } from "../terminalColor";
 import {
@@ -335,7 +337,6 @@ export function useTownApartmentsInPlace({
   const older = useApartmentBlocks(
     shown && target ? townApartmentsQuery(target, upperFlats) : null,
   );
-  const { residents } = useApartments();
   const [chosen, setChosen] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
   /** Residents resumed at a revision: hidden until the next one. */
@@ -344,10 +345,17 @@ export function useTownApartmentsInPlace({
    * A resident picked from search or a day list that has no flat on screen:
    * its card pins to its floor's plate, or the block's directory.
    */
-  const [picked, setPicked] = useState<string | null>(null);
-  const pickedResident = picked
-    ? (residents.find((resident) => resident.id === picked) ?? null)
-    : null;
+  // The resident itself, as search or the day list gave it: Town holds no
+  // list to find it in (#1740); its card reads it fresh.
+  const [picked, setPicked] = useState<ApartmentResident | null>(null);
+  // Gone once the service no longer lists it (evicted, or running again).
+  const stillListed = useApartmentPage(
+    picked ? { ids: [picked.id] } : null,
+  ).result;
+  const pickedResident =
+    picked && stillListed?.found !== 0
+      ? (stillListed?.residents[0] ?? picked)
+      : null;
   /** A resident search jumped to, whose card opens once its floor shows. */
   const wanted = useRef<string | null>(null);
   /** The flats on screen, for search to open one in place. */
@@ -364,7 +372,7 @@ export function useTownApartmentsInPlace({
         controller.showCard(`flat:${resident.id}`);
         return;
       }
-      setPicked(resident.id);
+      setPicked(resident);
       const next = olderTarget({
         h: apartmentBlockOf(resident),
         r: resident.id,

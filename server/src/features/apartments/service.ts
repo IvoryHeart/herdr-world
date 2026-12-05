@@ -5,6 +5,12 @@ import {
   apartmentDays,
   type WorldApartmentCounts,
 } from "../../../../shared/apartmentBlocks";
+import {
+  type ApartmentPageQuery,
+  type ApartmentPageSource,
+  apartmentPage,
+  apartmentPageSource,
+} from "../../../../shared/apartmentPages";
 import type {
   ApartmentAppearance,
   ApartmentLink,
@@ -17,7 +23,7 @@ import {
 import { resolveWorldAppearance } from "../../../../shared/worldAppearance";
 import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
 import type { AgentSessionFileAccess } from "../../agent/session-file-access";
-import type { ApartmentsPort } from "../../storage/apartments";
+import type { ApartmentsPort } from "../../storage/apartments-port";
 import type { AgentRecord } from "../../world/agent-resolver";
 import { ApartmentCensus } from "../../world/apartment-census";
 import { readApartmentHistory } from "../../world/apartment-history";
@@ -248,6 +254,20 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
 
   /** The counts as last published, by list revision and today's day. */
   let counted: { key: string; counts: WorldApartmentCounts } | null = null;
+  /** The listed residents, read once per list revision (#1740). */
+  let listing: ReturnType<WorldApartments["list"]> | null = null;
+  const listed = () => {
+    if (listing?.revision !== apartments.listed) listing = apartments.list();
+    return listing;
+  };
+  let paged: ApartmentPageSource | null = null;
+  /** The residents pages read, newest first, per list revision. */
+  const pages = (): ApartmentPageSource => {
+    const { revision, residents } = listed();
+    if (paged?.revision !== revision)
+      paged = apartmentPageSource(revision, residents);
+    return paged;
+  };
 
   return {
     apartments,
@@ -266,7 +286,7 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
         counted = {
           key,
           counts: {
-            ...apartmentCounts(apartments.list().residents, now),
+            ...apartmentCounts(listed().residents, now),
             // A first census still reading a long history (D8).
             ...(reading ? { reading: true as const } : {}),
           },
@@ -275,13 +295,15 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
     },
     /** A floors, directory or day query on the listed residents (D8). */
     blocks(query: ApartmentBlocksQuery) {
-      const listed = apartments.list();
-      return apartmentBlocks(
-        listed.residents,
-        query,
-        deps.now(),
-        listed.revision,
-      );
+      const { residents, revision } = listed();
+      return apartmentBlocks(residents, query, deps.now(), revision);
+    },
+    /**
+     * A page of the listed residents: a search, an open card's residents or
+     * the sign's arrivals; never every resident (#1740).
+     */
+    page(query: ApartmentPageQuery) {
+      return apartmentPage(pages(), query);
     },
     /** A snapshot's fresh observer that also tells Apartments who is at a desk. */
     fresh(observer: Fresh): Fresh {

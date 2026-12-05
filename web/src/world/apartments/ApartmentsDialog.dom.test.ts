@@ -126,6 +126,18 @@ if (process.env.APARTMENTS_DOM !== "1") {
           setter.call(input, text);
           input.dispatchEvent(new window.Event("input", { bubbles: true }));
         });
+        // The service's page for it answers on the next tick.
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      },
+      async turn(label: "Older" | "Newer") {
+        const nav = document.body.querySelector<HTMLElement>(
+          '[aria-label="Resident pages"]',
+        )!;
+        const button = [...nav.querySelectorAll("button")].find(
+          (item) => item.textContent === label,
+        )!;
+        await act(async () => button.click());
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
       },
       async unmount() {
         await act(async () => root.unmount());
@@ -315,9 +327,17 @@ if (process.env.APARTMENTS_DOM !== "1") {
     setApartmentsClient(fixtureApartmentsClient(now, asleep));
     const view = await mount();
     expect(view.names()).toHaveLength(200);
+    // One page at a time from the service, newest first (#1740).
     expect(view.dialog().textContent).toContain(
-      "256 residents · newest 200 shown; search to find older",
+      "256 residents · 1–200 shown, newest first",
     );
+    await view.turn("Older");
+    expect(view.names()).toHaveLength(56);
+    expect(view.dialog().textContent).toContain("201–256 shown, newest first");
+    expect(view.dialog().textContent).toContain("Asleep task 249");
+    await view.turn("Newer");
+    expect(view.names()).toHaveLength(200);
+    expect(view.dialog().textContent).toContain("1–200 shown");
     await view.search("Asleep task 249");
     expect(view.names()).toEqual(["claude"]);
     await act(async () => view.button("claude").click());
@@ -339,6 +359,39 @@ if (process.env.APARTMENTS_DOM !== "1") {
     expect(text).toContain("Still reading past agents…");
     expect(text).not.toContain("newest kept");
     // Residents read so far are listed and searchable all the same.
+    expect(view.names()).toHaveLength(6);
+    await view.unmount();
+    setApartmentsClient(fixtureApartmentsClient(Date.now()));
+  });
+
+  test("a notice re-reads the shown page once, never in a loop when the answer is older (#1740)", async () => {
+    const base = fixtureApartmentsClient(Date.now());
+    const controls = new Set<
+      (control: { type: string; revision?: number }) => void
+    >();
+    let reads = 0;
+    setApartmentsClient({
+      ...base,
+      async call(method, params) {
+        if (method === "world.apartments.list") reads += 1;
+        return base.call(method, params);
+      },
+      onControl(callback) {
+        controls.add(callback as never);
+        return () => controls.delete(callback as never);
+      },
+    });
+    const view = await mount();
+    expect(view.names()).toHaveLength(6);
+    expect(reads).toBe(1);
+    // A notice past the service's answer: the page is asked once more.
+    await act(async () => {
+      for (const callback of controls)
+        callback({ type: "world_apartments_changed", revision: 1_000_000 });
+    });
+    for (let turn = 0; turn < 5; turn++)
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(reads).toBe(2);
     expect(view.names()).toHaveLength(6);
     await view.unmount();
     setApartmentsClient(fixtureApartmentsClient(Date.now()));

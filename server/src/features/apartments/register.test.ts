@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ApartmentsPort } from "../../storage/apartments";
+import type { ApartmentsPort } from "../../storage/apartments-port";
 import { memoryApartmentsPort } from "../../storage/testing/apartments";
 import { testFeatureKernel } from "../../testing/features";
 import { composeFeatures } from "../compose";
@@ -29,9 +29,18 @@ test("discovered Apartments handlers retain list, history, eviction and error re
         errors.push([context, (error as Error).message]);
       },
     } as Parameters<FeatureRpcHandler>[0]);
+  // Without a query, the newest page; never every resident (#1740).
   await call("list");
   expect(replies.at(-1)).toEqual([
-    { id: "list", result: service.apartments.list() },
+    { id: "list", result: service.page({}) },
+    "world-apartments",
+  ]);
+  await call("list", { page: { text: "ada", offset: 200, away: true } });
+  expect(replies.at(-1)).toEqual([
+    {
+      id: "list",
+      result: service.page({ text: "ada", offset: 200, away: true }),
+    },
     "world-apartments",
   ]);
   // A query asks for floors (town-apartments-blocks D8): World picks them.
@@ -42,7 +51,7 @@ test("discovered Apartments handlers retain list, history, eviction and error re
   ]);
   await call("list", { query: "floors" });
   expect(replies.at(-1)).toEqual([
-    { id: "list", result: service.apartments.list() },
+    { id: "list", result: service.page({}) },
     "world-apartments",
   ]);
   const history = {
@@ -64,12 +73,12 @@ test("discovered Apartments handlers retain list, history, eviction and error re
   const evicted: string[][] = [];
   service.apartments.evict = async (ids) => {
     evicted.push([...ids]);
-    return service.apartments.list();
+    return { revision: 7 };
   };
   await call("evict", { ids: ["resident-a", "resident-b"] });
   expect(evicted).toEqual([["resident-a", "resident-b"]]);
   expect(replies.at(-1)).toEqual([
-    { id: "evict", result: service.apartments.list() },
+    { id: "evict", result: { revision: 7 } },
     "world-apartments",
   ]);
   service.history = async () => {

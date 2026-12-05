@@ -396,6 +396,99 @@ test("World counts residents by harness and answers a block query", async () => 
   ]);
 });
 
+test("pages hold at most 200 residents and 256 KiB, and answer a search, a card and the sign's arrivals (#1740)", async () => {
+  const { APARTMENT_PAGE_BYTES } = await import(
+    "../../../shared/apartmentPages"
+  );
+  const none = {
+    has: () => false,
+    list: () => [],
+    readyRuntimeLease: () => null,
+  };
+  const resident = (
+    n: number,
+    summary: string | null = null,
+  ): import("../../../shared/apartments").ApartmentResident => ({
+    id: `r${n}`,
+    name: n % 2 ? `odd-${n}` : `even-${n}`,
+    harness: "claude",
+    cwd: null,
+    room: null,
+    tab: null,
+    connection_id: "local",
+    connection_label: "This computer",
+    runtime: "herdr",
+    terminal_id: `t-${n}`,
+    first_seen_at: NOW - 10_000 + n,
+    moved_out_at: NOW - 5_000 + n,
+    move_out: "ended",
+    summary,
+    last_report: null,
+    links: [],
+    session_id: null,
+    appearance: null,
+  });
+  const service = createApartmentsService({
+    port: memoryApartmentsPort(
+      Array.from({ length: 501 }, (_, n) => resident(n)),
+      () => NOW,
+    ),
+    now: () => NOW,
+    tui: () => none,
+    core: () => null,
+    publish: () => {},
+    log: () => {},
+  });
+  const first = service.page({});
+  expect(first).toMatchObject({ total: 501, found: 501, offset: 0 });
+  expect(first.residents).toHaveLength(200);
+  // Newest first, and the next page continues where this one stopped.
+  expect(first.residents[0]?.name).toBe("even-500");
+  const last = service.page({ offset: 400 });
+  expect(last.residents.map((item) => item.name).slice(-1)).toEqual(["even-0"]);
+  expect(last.residents).toHaveLength(101);
+  // A search counts every match and shows the newest.
+  const odd = service.page({ text: "ODD" });
+  expect(odd).toMatchObject({ found: 250, total: 501 });
+  expect(odd.residents[0]?.name).toBe("odd-499");
+  // A card's resident, and the terminals the sign saw walk in.
+  const id = first.residents[3]!.id;
+  expect(
+    service.page({ ids: [id, "gone"] }).residents.map((r) => r.id),
+  ).toEqual([id]);
+  expect(
+    service.page({
+      terminals: [
+        { connection_id: "local", terminal_id: "t-7" },
+        { connection_id: "local", terminal_id: "t-9999" },
+      ],
+    }).listed,
+  ).toEqual([{ connection_id: "local", terminal_id: "t-7" }]);
+  // The same revision reads the list once: one page source per revision.
+  expect(service.page({}).residents[0]).toBe(first.residents[0]);
+
+  // Long records end a page before its JSON passes the byte bound.
+  const long = createApartmentsService({
+    port: memoryApartmentsPort(
+      Array.from({ length: 200 }, (_, n) => resident(n, "x".repeat(1900))),
+      () => NOW,
+    ),
+    now: () => NOW,
+    tui: () => none,
+    core: () => null,
+    publish: () => {},
+    log: () => {},
+  });
+  const bounded = long.page({});
+  expect(bounded.residents.length).toBeLessThan(200);
+  expect(JSON.stringify(bounded).length).toBeLessThan(
+    APARTMENT_PAGE_BYTES + 4096,
+  );
+  expect(
+    long.page({ offset: bounded.residents.length }).residents[0]?.id,
+  ).not.toBe(bounded.residents.at(-1)?.id);
+});
+
 test("without World storage there are no counts to publish", () => {
   const none = {
     has: () => false,

@@ -241,7 +241,7 @@ export type WorldLedgerStorage = {
   board: import("../world/board-store").BoardStorePort;
   runtimeStatus: import("./runtime-status").RuntimeStatusPort;
   coreTopology: import("./core-topology").CoreTopologyPort;
-  apartments: import("./apartments").ApartmentsPort;
+  apartments: import("./apartments-port").ApartmentsPort;
   agents: import("./agent-store").AgentsPort;
   profiles: import("../agent/profile-store").ProfileStorePort;
   bindings: import("./world-bindings").WorldBindings;

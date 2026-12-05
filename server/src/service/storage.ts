@@ -23,7 +23,7 @@ export type WorldStorage = {
   /** World's layout of each herdr-core (M1); absent in older test doubles. */
   coreTopology?: import("../storage/core-topology").CoreTopologyPort;
   /** Finished agents' resident records; absent in older test doubles. */
-  apartments?: import("../storage/apartments").ApartmentsPort;
+  apartments?: import("../storage/apartments-port").ApartmentsPort;
   /** World's agent records; absent in older test doubles. */
   agents?: import("../storage/agent-store").AgentsPort;
   bindings: import("../storage/world-bindings").WorldBindings;

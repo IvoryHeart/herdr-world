@@ -19,8 +19,8 @@ import {
   APARTMENT_FOUND_BATCH,
   type ApartmentMoveIn,
   residentMoveIn,
-  type ApartmentsPort,
 } from "../storage/apartments";
+import { type ApartmentsPort } from "../storage/apartments-port";
 import type { AgentRecord } from "./agent-resolver";
 
 type Row = Record<string, unknown>;
@@ -307,7 +307,13 @@ export class WorldApartments {
           const usage = resident.usage_agent_ids?.length
             ? null
             : this.watched.get(key);
-          return {
+          // The same resident, host, usage, agent and profiles list as the
+          // same object: a write rebuilds only the residents it changed (#1740).
+          const stamp = `${host ? `${host.label}\0${host.runtime}` : ""}\0${usage?.join(" ") ?? ""}\0${agent ?? ""}`;
+          const known = this.shown.get(resident);
+          if (known?.stamp === stamp && known.profiles === profiles)
+            return known.value;
+          const value: ApartmentResident = {
             ...resident,
             ...(host
               ? { connection_label: host.label, runtime: host.runtime }
@@ -316,9 +322,21 @@ export class WorldApartments {
             shown_look: residentShownLook(resident, profiles),
             ...(agent ? { away_agent_id: agent } : {}),
           };
+          this.shown.set(resident, { stamp, profiles, value });
+          return value;
         }),
     };
   }
+
+  /** Each stored resident as list() last showed it. */
+  private readonly shown = new WeakMap<
+    ApartmentResident,
+    {
+      stamp: string;
+      profiles: readonly AgentProfile[];
+      value: ApartmentResident;
+    }
+  >();
 
   /** Sessions agents at a desk hold now, by apartmentSessionKey. */
   liveSessions(): Set<string> {
@@ -535,7 +553,8 @@ export class WorldApartments {
     if (!this.deps.port) throw new Error("Apartments need World storage");
     await this.deps.port.evict(ids);
     this.changed();
-    return this.list();
+    // The revision only: each view asks again for the page it shows (#1740).
+    return { revision: this.revision };
   }
 
   /** Waits for every move-in and report read so far. */
