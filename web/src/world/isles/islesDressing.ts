@@ -29,7 +29,8 @@ export type IslesDressing = { lit: BufferGeometry[]; glow: BufferGeometry[] };
 /** A street's width: on the edges of the plot cells, between their pads. */
 const STREET = 0.6;
 const PATH = 0.8;
-const STREET_COLOUR = "#cdbfa6";
+/** The prototype's cobbles (`cobbleTex`): pale stone, light by day and by lamplight. */
+const STREET_COLOUR = "#e2d9c9";
 /** Half a deck's width plus clearance, for rocks at the waterline. */
 const DECK_CLEAR = 2;
 const BUSHES = ["#6f9a55", "#7fae5f", "#5e8a4a"];
