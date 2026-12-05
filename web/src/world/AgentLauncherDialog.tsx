@@ -116,7 +116,11 @@ export function AgentLauncherDialog({
         space.generation === initial.generation,
     );
     const home = preferred?.home_room
-      ? rooms.find((space) => space.label === preferred.home_room)
+      ? rooms.find(
+          (space) =>
+            space.label /* world-read-allow runtime_label: Published World projection */ ===
+            preferred.home_room,
+        )
       : undefined;
     // herdr-core is the primary runtime where it runs: with no room asked
     // for, a new agent starts there. Herdr (TUI) stays a per-launch choice.
@@ -138,7 +142,8 @@ export function AgentLauncherDialog({
           connectionId: room.connectionId,
           generation: room.generation,
           workspaceId: room.nativeId,
-          workspaceLabel: room.label,
+          workspaceLabel:
+            room.label /* world-read-allow runtime_label: Published World projection */,
           ...(room.coreControl ? { runtime: "herdr-core" as const } : {}),
         }
       : null;
@@ -485,7 +490,10 @@ export function AgentLauncherDialog({
                   ) : null}
                   {rooms.map((space) => (
                     <option key={space.id} value={space.id}>
-                      {space.label} · {space.hostLabel}
+                      {
+                        space.label /* world-read-allow runtime_label: Published World projection */
+                      }{" "}
+                      · {space.hostLabel}
                       {space.coreControl ? " · herdr-core" : ""}
                     </option>
                   ))}

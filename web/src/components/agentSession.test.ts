@@ -230,19 +230,19 @@ describe("agent session presentation", () => {
     const panes = [
       {
         agent: "pi",
-        agent_status: "working",
+        status: "working" as const,
         focused: false,
         tab_id: "t1",
       },
       {
         agent: "codex",
-        agent_status: "idle",
+        status: "idle" as const,
         focused: true,
         tab_id: "t1",
       },
       {
         agent: "PI",
-        agent_status: "blocked",
+        status: "blocked" as const,
         focused: false,
         tab_id: "t1",
       },
@@ -261,8 +261,10 @@ describe("agent session presentation", () => {
       ),
     ).toMatchObject({ primaryAgent: "pi", status: "blocked" });
     expect(summarizeTabAgents(panes, "missing")).toBeNull();
-    expect(agentStateKind("WORKING")).toBe("working");
-    expect(agentStateKind("stopped")).toBe("unknown");
+    expect(agentStateKind("working")).toBe("working");
+    // A runtime's own word is not World's status: it reads unknown.
+    expect(agentStateKind("WORKING" as never)).toBe("unknown");
+    expect(agentStateKind("stopped" as never)).toBe("unknown");
     expect(shouldShowAgentStatusLabel("idle")).toBe(false);
     expect(shouldShowAgentStatusLabel("unknown")).toBe(false);
     expect(shouldShowAgentStatusLabel("working")).toBe(true);
@@ -272,18 +274,18 @@ describe("agent session presentation", () => {
 
   test("warns before typing into an agent that is not at its prompt", () => {
     expect(agentPromptWarning("codex", "idle")).toBeNull();
-    expect(agentPromptWarning("codex", "Done")).toBeNull();
+    expect(agentPromptWarning("codex", "done")).toBeNull();
     expect(agentPromptWarning("codex", "working")).toStartWith(
       "codex is still working.",
     );
     expect(agentPromptWarning("claude", "blocked")).toStartWith(
       "claude is waiting on a prompt.",
     );
-    expect(agentPromptWarning(undefined, "")).toStartWith(
+    expect(agentPromptWarning(undefined, undefined)).toStartWith(
       "The agent's status is unknown.",
     );
     for (const status of ["unknown", undefined, "", "unrecognized"]) {
-      expect(agentPromptWarning("codex", status)).toStartWith(
+      expect(agentPromptWarning("codex", status as never)).toStartWith(
         "codex's status is unknown.",
       );
     }

@@ -33,6 +33,31 @@ export function onlyBundledDiffThemes(): Plugin {
   };
 }
 
+// Diffs 1.7 offers a second highlighter, Pierre's "highlights" WASM lexer with
+// its own Zed theme catalog, behind a lazy import that runs only for
+// `preferredHighlighter: "highlights"`. World always asks for "shiki-wasm"
+// (DiffContentView, diffViewer), yet the backend shipped twice (app and diff
+// worker, about 580 KB each) with 76 Zed theme files (#1729). Those modules
+// load as one that refuses, as unbundled themes do.
+export const UNSELECTED_HIGHLIGHTER_MODULES = [
+  // The backend the main thread imports from getSharedHighlighter.
+  /[\\/]@pierre[\\/]diffs[\\/]dist[\\/]highlighter[\\/]backends[\\/]highlights\.js$/,
+  // The same backend in the diff worker's prebuilt bundle.
+  /[\\/]@pierre[\\/]diffs[\\/]dist[\\/]worker[\\/]highlights-[\w-]+\.js$/,
+  // The Zed theme catalog, read only when the backend is "highlights".
+  /[\\/]@pierre[\\/]highlights[\\/]dist[\\/]themes[\\/]loader\.js$/,
+];
+export function onlyShikiDiffHighlighter(): Plugin {
+  return {
+    name: "herdr-world-shiki-diff-highlighter",
+    enforce: "pre",
+    load(id) {
+      if (UNSELECTED_HIGHLIGHTER_MODULES.some((module) => module.test(id)))
+        return 'throw new Error("Herdr World ships only the shiki-wasm diff highlighter");';
+    },
+  };
+}
+
 // Town's first frame loads WorldFoundationApp and everything it imports
 // statically. Lazy views and dialogs (Desk, Board, Groups…) share many of those
 // modules, and each distinct sharing set would otherwise become its own small
@@ -76,7 +101,12 @@ export default defineConfig(({ mode }) => {
     mode === "development" || process.env.HERDR_WORLD_BUILD_DEVTOOLS === "1";
   return {
     // Hashed /assets/* ship with brotli and gzip variants (#1245).
-    plugins: [react(), onlyBundledDiffThemes(), precompressAssetsPlugin()],
+    plugins: [
+      react(),
+      onlyBundledDiffThemes(),
+      onlyShikiDiffHighlighter(),
+      precompressAssetsPlugin(),
+    ],
     define: {
       __HERDR_WORLD_VERSION__: JSON.stringify(appVersion),
       // World's development tools (event traces, renderer counters) exist only
@@ -123,7 +153,7 @@ export default defineConfig(({ mode }) => {
     },
     worker: {
       format: "es",
-      plugins: () => [onlyBundledDiffThemes()],
+      plugins: () => [onlyBundledDiffThemes(), onlyShikiDiffHighlighter()],
       rolldownOptions: {
         // Diffs 1.6 receives resolved grammars/themes from the main thread.
         // Remove its unreachable worker-side loaders and duplicate assets.

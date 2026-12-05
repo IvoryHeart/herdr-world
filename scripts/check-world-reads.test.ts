@@ -13,6 +13,7 @@ import {
   parseWorldReadsBaseline,
   pruneWorldReads,
   scanWorldReads,
+  scanHarnessTables,
   viewSource,
   worldReadsProblems,
 } from "./check-world-reads";
@@ -201,7 +202,67 @@ test("real CLI rejects a planted read and baseline inflation, including with --p
     expect(raised.exitCode).toBe(1);
     expect(raised.stderr.toString()).toContain("baseline may only shrink");
     expect(readFileSync(baseline, "utf8")).toBe(inflated);
+    writeFileSync(baseline, '{"version":1,"files":{}}\n');
+    writeFileSync(
+      join(root, "web/src/View.ts"),
+      'export const names = { claude: "Claude Code", codex: "Codex" };',
+    );
+    const table = run("--prune");
+    expect(table.exitCode).toBe(1);
+    expect(table.stderr.toString()).toContain("harness_display");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("label annotations need an adjacent same-line reason and never exempt status reads", () => {
+  expect(
+    scan(`
+    const shown = tab.label; // world-read-allow runtime_label: published Board name
+    const raw = tab.label; // world-read-allow runtime_label:
+    // world-read-allow runtime_label: another line cannot hide a read
+    const next = tab.label;
+    const text = "world-read-allow runtime_label: inert string"; const other = tab.label;
+    const status = tab.agent_status; // world-read-allow runtime_label: not a label
+  `)["web/src/View.tsx"],
+  ).toEqual({ runtime_label: [3, 5, 6], agent_status: [7] });
+});
+
+test("new harness name and colour maps fail while commands, icons and prose remain valid", () => {
+  const path = "web/src/View.tsx";
+  for (const source of [
+    'const labels = { claude: "Claude Code", codex: "Codex" };',
+    'const colours = { "claude": "#abc", ["codex"]: "rgb(1, 2, 3)" };',
+    'const displays = { claude: { name: "Claude Code", colour: "#abc" }, codex: { label: "Codex", color: "#def" } };',
+  ])
+    expect(scanHarnessTables(path, source)).toEqual([1]);
+  for (const source of [
+    'const commands = { claude: ["/help"], codex: ["/model"] };',
+    "const icons = { claude: claudeIcon, codex: codexIcon };",
+    'const prose = { claude: "Run this command.", codex: "Read the instructions!" };',
+    'const palette = { claude: "#abc", codex: "#def" }; // world-read-allow harness_display: brand logo paint, not harness identity',
+    'const names = { builder: "Builder", reviewer: "Reviewer" };',
+  ])
+    expect(scanHarnessTables(path, source)).toEqual([]);
+  expect(
+    scanHarnessTables(
+      "web/src/View.test.ts",
+      'const names = { claude: "Claude", codex: "Codex" };',
+    ),
+  ).toEqual([]);
+});
+
+test("an annotation covers only its adjacent read, even when two reads share a line", () => {
+  const sites = scan(
+    "const both = tab.label /* world-read-allow runtime_label: published projection */ + workspace.label;",
+  );
+  expect(sites["web/src/View.tsx"].runtime_label).toEqual([1]);
+});
+
+test("a formatter may place the label annotation after its grouping parenthesis", () => {
+  expect(
+    scan(
+      "const shown = (tab?.label) /* world-read-allow runtime_label: published Board name */;",
+    )["web/src/View.tsx"].runtime_label,
+  ).toEqual([]);
 });

@@ -76,6 +76,10 @@ export async function retryTests(options: {
   command: string[];
   run: (command: string[]) => Promise<number>;
   healthy: () => boolean;
+  /** Keep a failed file's browser evidence before anything reruns it. */
+  keepEvidence?: (file: string, cases: string[]) => Promise<unknown>;
+  /** Keep the browser evidence of a failed run that named no failed case. */
+  keepAbandonedEvidence?: (note: string) => Promise<unknown>;
 }): Promise<number> {
   const namedFiles = options.command
     .filter((arg) =>
@@ -90,24 +94,34 @@ export async function retryTests(options: {
   rmSync(options.junit, { force: true });
   save();
   const code = await options.run(options.command);
-  if (!options.healthy()) return 1;
-  let cases: CaseResult[];
+  let cases: CaseResult[] | undefined;
   try {
     cases = parseJUnit(readFileSync(options.junit, "utf8"));
-  } catch {
-    // Bun emits no JUnit when a selected platform-only file defines no cases.
-    // Its successful initial exit needs no recovery proof. A failed process
-    // still requires positive case evidence before any retry can recover it.
-    return code;
-  }
+  } catch {}
+  // A run killed by its file watchdog (124) or crashed before Bun wrote JUnit
+  // names no failed case; keep what its cases abandoned in the browser anyway.
+  if (code !== 0 && !cases?.some((item) => item.status === "fail"))
+    await options.keepAbandonedEvidence?.(
+      `${namedFiles.join(", ") || options.command.slice(2).join(" ")} exited ${code}${cases ? "" : " before Bun wrote its JUnit report"}`,
+    );
+  if (!options.healthy()) return 1;
+  // Bun emits no JUnit when a selected platform-only file defines no cases.
+  // Its successful initial exit needs no recovery proof. A failed process
+  // still requires positive case evidence before any retry can recover it.
+  if (!cases) return code;
   evidence.files = [
     ...new Set([...namedFiles, ...cases.map((item) => item.file)]),
   ];
   save();
   if (!options.healthy()) return 1;
   if (code === 0) return 0;
-  if (code !== 1) return code;
   const failed = cases.filter((item) => item.status === "fail");
+  for (const file of new Set(failed.map((item) => item.file)))
+    await options.keepEvidence?.(
+      file,
+      failed.filter((item) => item.file === file).map((item) => item.name),
+    );
+  if (code !== 1) return code;
   if (!failed.length) return code;
   if (
     options.kind === "browser" &&

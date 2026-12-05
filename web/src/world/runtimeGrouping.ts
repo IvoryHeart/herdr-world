@@ -68,7 +68,7 @@ type LegacyOffer = (value: RuntimeGrouping) => Promise<unknown>;
 /**
  * One browser's one-time offer of its pre-#1307 Town choice. The page has
  * one (below); the exhaustive schedule test
- * (server/src/terminal/runtime-grouping-schedules.test.ts) runs several
+ * (server/src/terminal/runtime-grouping-schedules.fixture.ts) runs several
  * against one service.
  *
  * @internal

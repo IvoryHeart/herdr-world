@@ -69,7 +69,10 @@ Town, Desk, Board, Spaces and the CLI.
   chips read the published name (`useWorldPanes`); the browser derives none, and test
   fixtures that stand in for the service are named by its rule in test support
   (`web/src/world/testing/publishedNames.ts`). Names are fact 3 of the cross-view
-  test, which renders the Spaces row itself. An agent alone at a desk a person
+  test, which renders the Spaces row itself. Follow-up #1709 retires the remaining
+  runtime-label display reads and default-title rules, including messages, menus,
+  phone controls and the command box; the raw-label ratchet allowance is zero.
+  An agent alone at a desk a person
   named takes the desk's name over its runtime's default and its harness (#1599).
 - [x] 5.2 Tab and agent renames go through the record and its runtime mirror
   (`world-agent-identity` task 8.2). Delete the direct `tab.rename` calls in
@@ -135,6 +138,24 @@ Town, Desk, Board, Spaces and the CLI.
   count the published statuses in the one order. Notifications and web push announce
   the same transitions through the shared status mapping. The Review lane stays on
   Desk's reviewed records. Needs you is fact 6 of the cross-view test.
+- [x] 7.3 One reception order and one finished, unreviewed set on the service;
+  delete the page-local waiting and finish trackers.
+  Delivered: `needs_you` carries when each blocked agent started waiting, and
+  each `world.snapshot` carries `finished` (`shared/worldFinished.ts`): agents
+  their runtime reports done, or idle after a turn ended that Desk's service
+  saw (Herdr TUI) or `server/src/world/world-finishes.ts` saw (both runtimes),
+  minus the ones whose current stop Desk marks reviewed; a review mark
+  republishes. A blocked herdr-core agent, whose runtime reports no activity
+  time, waits from the service's first read that showed it blocked. A finish
+  Desk has no stop for (herdr-core) is published with a `review` stop, and
+  `world.desk.review` with that stop marks it in `world-finishes.ts`, qualified
+  by generation, terminal, session and occupant. Town's queue and rail, Board's
+  facts and `ls` (`finished: true`, and the ordered `reception` queue) read it
+  through `web/src/world/town/townWaiting.ts` and `worldReception`; Town's and
+  Board's `blockedSince` maps, the scene's blocked map and
+  `town/townFinished.ts` are deleted. Known limit: what the service saw of a
+  herdr-core agent (its finish, waiting start and review mark) lives in memory
+  and is lost on a service restart. Cross-view case "reception".
 
 ## 8. Interest, relations and groups
 

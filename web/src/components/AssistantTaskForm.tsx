@@ -1,3 +1,4 @@
+import { useWorldRoomNames } from "../world/runtimeHooks";
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -46,6 +47,7 @@ export function TaskForm({
   onCancel: () => void;
   onOpenSettings: () => void;
 }) {
+  const roomName = useWorldRoomNames();
   const [title, setTitle] = useState(task?.title ?? "");
   const [prompt, setPrompt] = useState(task?.prompt ?? "");
   const [notificationMode, setNotificationMode] = useState<"status" | "agent">(
@@ -413,7 +415,7 @@ export function TaskForm({
                     }
                   />
                   <span>
-                    {workspace.label}
+                    {roomName(workspace)}
                     <small>{workspace.connection_label}</small>
                   </span>
                 </label>

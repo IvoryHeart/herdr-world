@@ -1,5 +1,8 @@
 import { normalizeSearchText } from "./searchText";
-import { shortId } from "./utils";
+import {
+  publishedStatus,
+  type WorldAgentStatus,
+} from "../../shared/agentStatus";
 import type { Pane, PaneLayout, Tab, Workspace } from "./types";
 import type {
   ServerAgentPane,
@@ -13,7 +16,8 @@ export type PaneJumpEntry = {
   tabLabel: string;
   cwd: string;
   agent?: string;
-  agentStatus?: string;
+  /** World's published status (shared/agentStatus.ts). */
+  agentStatus?: WorldAgentStatus;
   current: boolean;
   /** Set when results span several servers. */
   serverLabel?: string;
@@ -109,12 +113,12 @@ export function serverPaneSearchEntries(
       .filter((pane) => pane.connectionId !== activeConnectionId)
       .map((pane) => ({
         paneId: pane.pane_id,
-        paneLabel: `Pane ${shortId(pane.pane_id)}`,
+        paneLabel: pane.name ?? "",
         title: pane.workspaceLabel,
         tabLabel: pane.tabLabel || pane.tab_id,
         cwd: pane.foreground_cwd ?? pane.cwd ?? "",
         agent: pane.agent,
-        agentStatus: pane.agent ? pane.agent_status : undefined,
+        agentStatus: pane.agent ? publishedStatus(pane.status) : undefined,
         current: false,
         serverLabel: pane.serverLabel,
         source: {
@@ -208,21 +212,17 @@ function paneJumpEntry(
   const workspace = workspaceById.get(pane.workspace_id);
   const tab = tabById.get(pane.tab_id);
   const cwd = pane.foreground_cwd ?? pane.cwd ?? "";
-  const workspaceLabel = workspace?.label ?? pane.workspace_id;
-  const tabLabel = tab
-    ? tab.label && tab.label !== String(tab.number)
-      ? tab.label
-      : `Tab ${tab.number}`
-    : pane.tab_id;
+  const workspaceLabel = workspace?.name ?? "";
+  const tabLabel = tab?.name ?? "";
 
   return {
     paneId: pane.pane_id,
-    paneLabel: `Pane ${shortId(pane.pane_id)}`,
+    paneLabel: pane.name ?? "",
     title: workspaceLabel,
     tabLabel,
     cwd,
     agent: pane.agent,
-    agentStatus: pane.agent ? pane.agent_status : undefined,
+    agentStatus: pane.agent ? publishedStatus(pane.status) : undefined,
     current,
   };
 }

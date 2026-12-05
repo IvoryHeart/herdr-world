@@ -31,7 +31,7 @@
 - `web/src/world/town/answerOutbox.ts`, `web/src/world/town/answerOutbox.test.ts`
 - `web/src/world/town/TownSummaryPanel.tsx`
 - `web/src/world/terminalComposerRequest.ts`, `web/src/world/terminalComposerRequest.test.ts`
-- `web/src/world/CoreTerminalComposer.tsx`, `web/src/components/TerminalView.tsx`
+- `web/src/world/CoreTerminalComposer.tsx`, `web/src/components/TerminalView.tsx` (composer send in `web/src/components/useTerminalViewAttach.tsx`)
 - `web/src/components/TerminalComposer.css` (shared editor styles for explicit desktop recovery)
 - `web/src/world/AnswerDeliveries.browser.tsx`, `web/src/world/AnswerDeliveries.quick.browser.test.ts`
 - `server/src/herdr-core/runtime.ts`

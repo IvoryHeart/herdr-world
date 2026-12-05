@@ -57,6 +57,24 @@
   agent's folder; unknown when two agents of that harness share it); any other
   harness's conversation is unknown with a reason, never inferred from a title.
   Chat shows World's reason first, never a search of its own.
+- Herdr can briefly answer `agent.get` for a bound pane without its
+  `agent_session` (seen after a reconnect while the service was busy). The
+  service logs that once per pane at info ("Herdr stopped reporting an agent
+  session", `server/src/agent/session-loss-log.ts`). Chat treats a `no_session`
+  answer for a pane World saw bound as transient. The evidence is World's
+  published leaf `session_fingerprint`, or the bound answer this Chat shows from
+  the same connection, runtime generation, pane and agent; never the pane's raw
+  `agent_session` or a page-wide memory, so a reused pane ID starts unbound.
+  Chat keeps the last conversation, says "Re-checking this agent's session with
+  Herdr…" and reads again after 1.5, 3, 6 and 12 s
+  (`web/src/components/chat/sessionRecheck.ts`). An empty `missing_session`
+  history never replaces a kept window
+  (`web/src/components/useAgentHistoryWindow.ts`). Still no session after the
+  re-checks keeps the shown messages with a note that this is the last read;
+  with nothing shown it says the session was lost, without install advice, which
+  is only for a pane that never reported a session. Chat says "Loading
+  conversation…" until its first history read completes, never "No messages
+  yet." before it. Contract: `openspec/changes/world-busy-service-recovery/`.
 
 - Names are display labels; durable identity is qualified by runtime.
 - Local CLI caller verification supports Linux and macOS for both runtimes.

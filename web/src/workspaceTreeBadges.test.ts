@@ -29,6 +29,7 @@ function workspace({
     workspace_id: "w1",
     number: 1,
     label,
+    name: label,
     focused: false,
     pane_count: 1,
     tab_count: 1,
@@ -80,8 +81,8 @@ describe("workspace tree badges", () => {
     );
   });
 
-  test("falls back to the workspace id for the visible name", () => {
-    const target = workspace({ label: "", branch: "w1" });
+  test("shows World's published fallback name", () => {
+    const target = { ...workspace({ label: "", branch: "w1" }), name: "w1" };
     expect(workspaceDisplayName(target)).toBe("w1");
     expect(showWorkspaceBranchBadge(target)).toBe(false);
   });

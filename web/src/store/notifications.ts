@@ -1,5 +1,4 @@
-// oxlint-disable-next-line no-restricted-imports -- Legacy notification transitions still compare raw runtime status; migration is separate.
-import { agentStatus } from "../../../shared/agentStatus";
+import { publishedStatus } from "../../../shared/agentStatus";
 import {
   type Notice,
   type TaskNotificationTarget,
@@ -28,7 +27,11 @@ import {
   leaseIsCurrent,
 } from "../store";
 import { connectionSnapshot } from "./sessions";
-import { announceChange, burstDetail } from "../chimes/chimeCenter";
+import {
+  announceChange,
+  burstDetail,
+  osNotificationSilent,
+} from "../chimes/chimeCenter";
 import { focusHeld } from "../world/focus";
 import { bridge } from "../api";
 import { type HerdrTaskNotification } from "../herdrTaskNotification";
@@ -157,7 +160,9 @@ export class TaskCompletionTracker {
     const completed: Pane[] = [];
     for (const pane of panes) {
       livePaneIds.add(pane.pane_id);
-      const nextStatus = agentStatus(pane.agent_status);
+      // World's status: a stale host's agents read unknown, so going stale
+      // never reads as a finished task (store/refresh.ts).
+      const nextStatus = publishedStatus(pane.status);
       const previous = tracker.byId.get(pane.pane_id);
       const identity = JSON.stringify([
         pane.workspace_id,
@@ -187,7 +192,8 @@ export class TaskCompletionTracker {
 
 const taskCompletionTracker = new TaskCompletionTracker();
 
-function taskNotificationBody(
+/** @internal Published names in completion messages, exercised across views. */
+export function taskNotificationBody(
   pane: Pane,
   workspaces: Workspace[],
   tabs: Tab[],
@@ -197,9 +203,9 @@ function taskNotificationBody(
   );
   const tab = tabs.find((t) => t.tab_id === pane.tab_id);
   const parts = [
-    pane.agent ?? "Agent",
-    workspace?.label ? `workspace ${workspace.label}` : null,
-    tab?.label ? `tab ${tab.label}` : null,
+    pane.name ?? "Agent",
+    workspace?.name ? `workspace ${workspace.name}` : null,
+    tab?.name ? `tab ${tab.name}` : null,
   ].filter((part): part is string => !!part);
   return parts.join(" · ");
 }
@@ -227,7 +233,11 @@ function maybeShowBrowserTaskNotification(
   if (notificationPermission() !== "granted") return;
   void showTaskNotification(
     title,
-    { body, tag, ...(silent ? { silent: true } : {}) },
+    {
+      body,
+      tag,
+      ...(osNotificationSilent(silent) ? { silent: true } : {}),
+    },
     target,
     // Focus may begin while the worker is still being prepared (#1131).
     () =>
@@ -312,7 +322,7 @@ function notifyTaskCompleted(
   // A focus session holds the chime, toast and notification; Town and
   // Needs you still show it, and the recap counts it (#1131).
   if (focusHeld()) return;
-  const blocked = pane.agent_status === "blocked";
+  const blocked = publishedStatus(pane.status) === "blocked";
   const notify =
     state.taskNotificationsEnabled &&
     state.taskNotificationPreferences[blocked ? "blocked" : "completed"];

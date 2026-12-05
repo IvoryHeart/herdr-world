@@ -3,8 +3,10 @@ import type { ReadyRuntimeLease } from "../connections/manager";
 import type { CoreConnectionRuntime } from "../herdr-core/runtime";
 import { createCoreUsageRuntime } from "./core";
 import { usageDigest } from "./host";
+import type { UsageHost } from "./host-fs";
+import type { PublishedConversation } from "../agent/published-conversation";
 
-test("core numeric adapter binds explicit resume evidence on its exact host and retires with the lease", async () => {
+test("core numeric adapter binds World's folder-found conversation on its exact host and retires with the lease", async () => {
   const abort = new AbortController();
   let current = true;
   const pane = {
@@ -14,6 +16,7 @@ test("core numeric adapter binds explicit resume evidence on its exact host and 
     workspace_id: "room",
   };
   const lease = {
+    connectionId: "core-a",
     generation: 2,
     isCurrent: () => current,
     runtime: {
@@ -24,18 +27,31 @@ test("core numeric adapter binds explicit resume evidence on its exact host and 
         }),
         listTerminals: async () => ({ panes: [pane] }),
       },
-      core: {
-        terminal: () => ({
-          argv: ["claude", "--session-id", "synthetic"],
-          foreground: null,
-        }),
+      // The remote host's files: only through this lease's own core.
+      hostFiles: async (method: string, params: { argv?: string[] }) => {
+        execs.push([method, ...(params.argv ?? [])]);
+        return {
+          code: 0,
+          stdout: Buffer.from("Linux\n").toString("base64"),
+          stderr: "",
+        };
       },
     },
   } as unknown as ReadyRuntimeLease<CoreConnectionRuntime>;
-  const hosts: (string | undefined)[] = [];
+  const execs: string[][] = [];
+  const hosts: (UsageHost | undefined)[] = [];
   const runtime = createCoreUsageRuntime(
     lease,
-    "operator@example.test",
+    {
+      at: () => ({
+        harness: "claude",
+        state: "known",
+        item: "claude/synthetic",
+        source: "folder",
+      }),
+      watch: () => () => {},
+    },
+    true,
     async (_options, host) => {
       hosts.push(host);
       return { rows: [], sources: [], truncated: false };
@@ -51,13 +67,96 @@ test("core numeric adapter binds explicit resume evidence on its exact host and 
     expect(result.bindings[0]?.session_key).toBe(
       usageDigest("claude\0synthetic"),
     );
-    expect(hosts).toEqual(["operator@example.test"]);
+    expect(hosts).toHaveLength(1);
+    const result2 = await hosts[0]!.exec(["uname", "-s"], 1000);
+    expect(result2.stdout.toString()).toBe("Linux\n");
+    expect(execs).toEqual([["machine.exec", "uname", "-s"]]);
     current = false;
     abort.abort();
     await expect(runtime.operations.listAgents()).rejects.toThrow("retired");
     await expect(
       runtime.usage(agents, Date.now(), () => current),
     ).rejects.toThrow();
+  } finally {
+    await runtime.usage.close();
+  }
+});
+
+test("core usage follows the published Codex thread, never stale launch or title evidence", async () => {
+  const original = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const switched = "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f";
+  const pane = {
+    pane_id: "t1",
+    terminal_id: "t1",
+    tab_id: "desk",
+    workspace_id: "room",
+    terminal_title: `Codex [${original}]`,
+  };
+  const lease = {
+    connectionId: "core-a",
+    generation: 3,
+    isCurrent: () => true,
+    runtime: {
+      signal: new AbortController().signal,
+      operations: {
+        listAgents: async () => ({ agents: [{ ...pane, agent: "codex" }] }),
+        listTerminals: async () => ({ panes: [pane] }),
+      },
+      core: { terminal: () => ({ argv: ["codex", "resume", original] }) },
+    },
+  } as unknown as ReadyRuntimeLease<CoreConnectionRuntime>;
+  let published: PublishedConversation | null = {
+    harness: "codex",
+    state: "known",
+    item: `codex/${original}`,
+  };
+  const runtime = createCoreUsageRuntime(
+    lease,
+    {
+      at: (seat) => {
+        expect(seat).toMatchObject({
+          connectionId: "core-a",
+          generation: 3,
+          terminalId: "t1",
+        });
+        return published;
+      },
+      watch: () => () => {},
+    },
+    false,
+    async () => ({ rows: [], sources: [], truncated: false }),
+  );
+  const read = async () => {
+    const agents = (await runtime.operations.listAgents()).agents;
+    return { agents, usage: await runtime.usage(agents, 1_000) };
+  };
+  try {
+    expect((await read()).usage.bindings[0]?.session_key).toBe(
+      usageDigest(`codex\0${original}`),
+    );
+    published = {
+      harness: "codex",
+      state: "known",
+      item: `codex/${switched}`,
+      source: "process",
+    };
+    const moved = await read();
+    expect(moved.agents[0]?.agent_session).toMatchObject({
+      kind: "id",
+      value: switched,
+    });
+    expect(moved.usage.bindings[0]?.session_key).toBe(
+      usageDigest(`codex\0${switched}`),
+    );
+    for (const unavailable of [
+      null,
+      { harness: "codex", state: "conflict", item: null } as const,
+    ]) {
+      published = unavailable;
+      const unknown = await read();
+      expect(unknown.agents[0]?.agent_session).toBeUndefined();
+      expect(unknown.usage.bindings).toEqual([]);
+    }
   } finally {
     await runtime.usage.close();
   }

@@ -187,7 +187,7 @@ afterEach(async () => {
     await fs.rm(root, { recursive: true, force: true });
 });
 
-test("the host collector returns each session's context, also over SSH, as numbers only", async () => {
+test("the host collector returns each session's context, also in the generated host program, as numbers only", async () => {
   const home = await fs.mkdtemp(join(tmpdir(), "usage-context-"));
   roots.push(home);
   const path = join(home, "codex", "sessions", "2026", "rollout-a.jsonl");
@@ -238,7 +238,7 @@ test("the host collector returns each session's context, also over SSH, as numbe
   }
 });
 
-test("remote context replies admit only bounded numbers and digests", () => {
+test("host program context replies admit only bounded numbers and digests", () => {
   const base = {
     rows: [],
     truncated: false,

@@ -47,6 +47,22 @@ def uninstall(world, env, linux):
             stopped()
 
 
+def prepare_state(root, config, port):
+    # Each journey starts independently. Running a candidate first migrates its
+    # database beyond the published baseline; that would test a downgrade.
+    root.mkdir(mode=0o700)
+    state = root / 'data'
+    state.mkdir(mode=0o700)
+    marker = state / 'release-upgrade-sentinel'
+    marker.write_text('preserve user data')
+    settings = state / 'settings.json'
+    settings.write_text(json.dumps(dict(version=1, title_suffix='Channel upgrade fixture', repositories={}, workspace_auto_sync={}, custom={'channelUpgrade': True})))
+    settings.chmod(0o600)
+    config.write_text(f'HOST=127.0.0.1\nPORT={port}\nOPEN_BROWSER=0\nHERDR_WORLD_PASSWORD={PASSWORD}\nHERDR_WORLD_DATA_DIR={state}\nHERDR_WORLD_SKIP_HERDR=1\nHERDR_SOCKET_PATH={root / "absent-control.sock"}\nHERDR_CLIENT_SOCKET_PATH={root / "absent-render.sock"}\n')
+    config.chmod(0o600)
+    return marker, settings
+
+
 def main(version, baseline):
     assert '--disposable-host' in sys.argv, 'requires a disposable native runner'
     home = Path.home()
@@ -62,20 +78,12 @@ def main(version, baseline):
     config.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='channel-upgrade-') as temporary:
         root = Path(temporary)
-        state = root / 'data'
-        state.mkdir(mode=0o700)
-        marker = state / 'release-upgrade-sentinel'
-        marker.write_text('preserve user data')
-        settings = state / 'settings.json'
-        settings.write_text(json.dumps(dict(version=1, title_suffix='Channel upgrade fixture', repositories={}, workspace_auto_sync={}, custom={'channelUpgrade': True})))
-        settings.chmod(0o600)
         with socket.socket() as listener:
             listener.bind(('127.0.0.1', 0))
             port = listener.getsockname()[1]
         assert port not in (8787, 8788)
         base = f'http://127.0.0.1:{port}'
-        config.write_text(f'HOST=127.0.0.1\nPORT={port}\nOPEN_BROWSER=0\nHERDR_WORLD_PASSWORD={PASSWORD}\nHERDR_WORLD_DATA_DIR={state}\nHERDR_WORLD_SKIP_HERDR=1\nHERDR_SOCKET_PATH={root / "absent-control.sock"}\nHERDR_CLIENT_SOCKET_PATH={root / "absent-render.sock"}\n')
-        config.chmod(0o600)
+        prepare_state(root / 'fresh', config, port)
         # Serve candidate bytes to the production installer. Only transport changes.
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(source / 'dist')))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -91,6 +99,7 @@ def main(version, baseline):
             health(base, version)
             uninstall(world, env, linux)
             world.unlink()
+            marker, settings = prepare_state(root / 'installer', config, port)
             installer_env.pop('HERDR_WORLD_RELEASE_BASE_URL')
             installer_env['HERDR_WORLD_VERSION'] = baseline.removeprefix('v')
             run(['sh', source / 'scripts/install-herdr-world.sh'], installer_env, timeout=300)
@@ -101,6 +110,7 @@ def main(version, baseline):
             health(base, version)
             assert marker.read_text() == 'preserve user data' and json.loads(settings.read_text())['custom']['channelUpgrade'], 'installer upgrade lost data'
             uninstall(world, env, linux)
+            marker, settings = prepare_state(root / 'homebrew', config, port)
             # The release's own formula plus the previous release's formula,
             # on the same temporary tap, exercises brew upgrade (not reinstall).
             package = 'herdr-world-rc' if '-rc.' in version else 'herdr-world'

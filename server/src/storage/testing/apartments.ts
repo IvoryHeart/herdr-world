@@ -1,12 +1,12 @@
 import { Database } from "bun:sqlite";
 import type { ApartmentResident } from "../../../../shared/apartments";
 import {
-  type ApartmentsPort,
-  createApartmentsPort,
+  readApartmentChanges,
   readApartments,
   residentMoveIn,
   writeApartments,
 } from "../apartments";
+import { type ApartmentsPort, createApartmentsPort } from "../apartments-port";
 import type { StorageRequest } from "../world-protocol";
 import { migrateWorldDatabase } from "../world-schema";
 
@@ -23,14 +23,10 @@ export function memoryApartmentsPort(
   migrateWorldDatabase(db, ":memory:", undefined, 0);
   const write = (operation: Parameters<typeof writeApartments>[1]) =>
     db.transaction(() => writeApartments(db, operation, now()))();
-  let residents: ApartmentResident[] = [];
   for (const resident of initial)
-    residents = write({
-      type: "move-in",
-      resident: residentMoveIn(resident),
-    }).residents;
+    write({ type: "move-in", resident: residentMoveIn(resident) });
   const port = createApartmentsPort(
-    residents,
+    readApartments(db),
     async <T>(op: StorageRequest) => {
       if (op.type !== "apartments") throw new Error("unexpected request");
       return write(op.operation) as T;
@@ -90,6 +86,6 @@ export function recordAgent(
     });
   if (agent.current !== undefined)
     fact("conversation.current", "", agent.current);
-  port.replace(readApartments(db));
+  port.take(readApartmentChanges(db, [agent.id]));
   return agent.id;
 }

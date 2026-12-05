@@ -1,4 +1,5 @@
 import { clock as fixtureTime } from "../world/testing/installTestClock";
+import { presentTestFrame } from "../world/testing/testClock";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { bridge, type BridgeControlMsg } from "../api";
@@ -13,6 +14,7 @@ import {
   type HistoryDecorator,
 } from "./historyDecoration";
 import { ChatComposer } from "./chat/ChatComposer";
+import { SESSION_RECHECK_DELAYS_MS } from "./chat/sessionRecheck";
 import { InspectorChat } from "./InspectorChat";
 import { requestChatInputFocus } from "../chatFocus";
 import { useAgentHistoryWindow } from "./useAgentHistoryWindow";
@@ -1655,6 +1657,8 @@ async function run() {
       render("idle");
       await advance();
       await advance();
+      // Chat pins and keeps the reader's place after layout, before paint.
+      await presentTestFrame(fixtureTime);
       const list = container.querySelector<HTMLElement>(".agent-history-chat")!;
       check(
         list.scrollHeight > list.clientHeight * 2,
@@ -1666,6 +1670,8 @@ async function run() {
       );
       list.scrollTop = 0;
       list.dispatchEvent(new Event("scroll"));
+      // Chat reads the scroll after layout.
+      await presentTestFrame(fixtureTime);
       await advance();
       const jump = () =>
         container.querySelector<HTMLButtonElement>(".agent-history-chat-jump");
@@ -1679,6 +1685,8 @@ async function run() {
         }
         list.scrollTop = list.scrollHeight / 2;
         list.dispatchEvent(new Event("scroll"));
+        // Chat reads the scroll after layout.
+        await presentTestFrame(fixtureTime);
         await advance();
         const shown = jump()?.getBoundingClientRect();
         const view = list.getBoundingClientRect();
@@ -1695,6 +1703,8 @@ async function run() {
       }
       list.scrollTop = 0;
       list.dispatchEvent(new Event("scroll"));
+      // Chat reads the scroll after layout.
+      await presentTestFrame(fixtureTime);
       await advance();
       reply = conversation([
         ...long,
@@ -2337,6 +2347,8 @@ async function run() {
       );
       await advance();
       await advance();
+      // Chat pins and keeps the reader's place after layout, before paint.
+      await presentTestFrame(fixtureTime);
       const list = container.querySelector<HTMLElement>(".agent-history-chat")!;
       check(
         !!container.querySelector(".agent-history-chat-older"),
@@ -2345,8 +2357,11 @@ async function run() {
       const before = olderReads();
       list.scrollTop = 0;
       list.dispatchEvent(new Event("scroll"));
+      // Chat reads the scroll after layout.
+      await presentTestFrame(fixtureTime);
       await advance();
       await advance();
+      await presentTestFrame(fixtureTime);
       const anchor = [
         ...container.querySelectorAll<HTMLElement>(
           ".agent-history-chat-message",
@@ -2365,8 +2380,11 @@ async function run() {
       // The last page ends the offer.
       list.scrollTop = 0;
       list.dispatchEvent(new Event("scroll"));
+      // Chat reads the scroll after layout.
+      await presentTestFrame(fixtureTime);
       await advance();
       await advance();
+      await presentTestFrame(fixtureTime);
       check(
         (list.textContent ?? "").includes("Turn 0 ") &&
           !container.querySelector(".agent-history-chat-older"),
@@ -2446,7 +2464,7 @@ async function run() {
       );
       await advance();
       await advance();
-      const requestOlder = () => {
+      const requestOlder = async () => {
         if (mode === "hook") probe.current?.loadOlder();
         else {
           const list = container.querySelector<HTMLElement>(
@@ -2454,12 +2472,14 @@ async function run() {
           )!;
           list.scrollTop = 0;
           list.dispatchEvent(new Event("scroll"));
+          // Chat reads the scroll after layout.
+          await presentTestFrame(fixtureTime);
         }
       };
       const requestsBefore = olderReads();
-      requestOlder();
+      await requestOlder();
       await advance();
-      requestOlder();
+      await requestOlder();
       await advance();
       check(
         olderReads() === requestsBefore + 1,
@@ -2472,7 +2492,7 @@ async function run() {
       else probe.current?.refresh();
       await advance();
       await advance();
-      requestOlder();
+      await requestOlder();
       await advance();
       check(
         olderReads() === requestsBefore + 1,
@@ -2864,6 +2884,150 @@ async function run() {
         "An older Chat that loads late must not take focus from the newer Chat",
       );
       latestAnswer = null;
+    }
+    // A reconnect while Herdr briefly stops reporting a bound pane's session
+    // (#1669) keeps Chat's messages: never "Conversation unavailable" or
+    // "No messages yet", and the finished answer arrives in place.
+    {
+      const paneId = "bound-reconnect";
+      reply = {
+        ...conversation([
+          message("r1", "user", "Summarise the change"),
+          message("r2", "assistant", "Working on the summary"),
+        ]),
+        pane_id: paneId,
+      };
+      root.render(
+        <AgentChat
+          key={paneId}
+          pane={{ ...pane("working"), pane_id: paneId }}
+          active
+          onClose={() => {}}
+        />,
+      );
+      await advance();
+      await advance();
+      check(
+        container.textContent?.includes("Working on the summary") === true,
+        "A bound pane's Chat shows its messages before the reconnect",
+      );
+      reply = {
+        ...conversation([]),
+        pane_id: paneId,
+        status: "unavailable",
+        session_binding: null,
+        session_fingerprint: null,
+        session_label: null,
+        unavailable: {
+          reason: "no_session",
+          detail: "Fixture no_session",
+          command: "herdr integration install claude",
+        },
+      };
+      historyAnswer = () => ({
+        ...historyOf([]),
+        status: "missing_session",
+        cursor: { epoch: "missing", revision: 1 },
+      });
+      const status = bridge as unknown as { setStatus(value: string): void };
+      status.setStatus("disconnected");
+      status.setStatus("connected");
+      await advance();
+      await advance();
+      const shown = container.textContent ?? "";
+      check(
+        shown.includes("Working on the summary") &&
+          !container.querySelector(".agent-chat-unavailable") &&
+          !shown.includes("No messages yet") &&
+          !shown.includes("Loading conversation"),
+        "After a reconnect a bound pane's Chat keeps its messages while Herdr re-reports its session",
+      );
+      check(
+        shown.includes("Re-checking this agent"),
+        "Chat says it is re-checking a bound pane's missing session",
+      );
+      reply = {
+        ...conversation([
+          message("r1", "user", "Summarise the change"),
+          message("r2", "assistant", "Working on the summary"),
+          message("r3", "assistant", "Summary finished"),
+        ]),
+        pane_id: paneId,
+      };
+      historyAnswer = null;
+      await fixtureTime.advance(SESSION_RECHECK_DELAYS_MS[0]);
+      await settleUntil(
+        () => container.textContent?.includes("Summary finished") === true,
+      );
+      check(
+        container.textContent?.includes("Summary finished") === true &&
+          !container.textContent.includes("Re-checking this agent"),
+        "The re-check shows the finished answer in place",
+      );
+      historyAnswer = null;
+    }
+    // Herdr keeps answering no_session through every re-check: the bound
+    // pane's messages stay shown with a note, never "Conversation unavailable".
+    {
+      const paneId = "bound-session-lost";
+      reply = {
+        ...conversation([
+          message("l1", "user", "Check the release"),
+          message("l2", "assistant", "Release checked"),
+        ]),
+        pane_id: paneId,
+      };
+      root.render(
+        <AgentChat
+          key={paneId}
+          pane={{ ...pane("working"), pane_id: paneId }}
+          active
+          onClose={() => {}}
+        />,
+      );
+      await advance();
+      await advance();
+      reply = {
+        ...conversation([]),
+        pane_id: paneId,
+        status: "unavailable",
+        session_binding: null,
+        session_fingerprint: null,
+        session_label: null,
+        unavailable: {
+          reason: "no_session",
+          detail: "Fixture no_session",
+          command: "herdr integration install claude",
+        },
+      };
+      historyAnswer = () => ({
+        ...historyOf([]),
+        status: "missing_session",
+        cursor: { epoch: "missing", revision: 1 },
+      });
+      const status = bridge as unknown as { setStatus(value: string): void };
+      status.setStatus("disconnected");
+      status.setStatus("connected");
+      await advance();
+      await advance();
+      for (const delay of SESSION_RECHECK_DELAYS_MS) {
+        await fixtureTime.advance(delay);
+        await advance();
+      }
+      await settleUntil(
+        () =>
+          container.textContent?.includes("still reports no session") === true,
+      );
+      const shown = container.textContent ?? "";
+      check(
+        shown.includes("Release checked") &&
+          shown.includes("still reports no session") &&
+          !shown.includes("Re-checking this agent") &&
+          !container.querySelector(".agent-chat-unavailable") &&
+          !shown.includes("herdr integration install"),
+        "Spent re-checks keep a bound pane's messages with a note",
+      );
+      historyAnswer = null;
     }
     // A fresh supported agent has no record to read yet. A bound record
     // that disappeared, an ambiguous identity or a read failure stays visible.

@@ -1,12 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
+  linkSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -561,4 +564,21 @@ test("the database is private on POSIX", () => {
   open(paths);
   if (process.platform !== "win32")
     expect(statSync(paths.database).mode & 0o777).toBe(0o600);
+});
+
+test("a hard-linked database or journal is refused, never opened or chmodded", () => {
+  if (process.platform === "win32") return;
+  for (const suffix of ["", "-wal"]) {
+    const paths = fixture();
+    // Another file, outside World's data, shares the database's inode.
+    const elsewhere = join(paths.root, `elsewhere${suffix}`);
+    writeFileSync(elsewhere, "");
+    chmodSync(elsewhere, 0o644);
+    linkSync(elsewhere, `${paths.database}${suffix}`);
+    expect(() => openWorldWriter(paths.database, paths.legacy, 1000)).toThrow(
+      "world.sqlite must not be a hard link",
+    );
+    expect(statSync(elsewhere).mode & 0o777).toBe(0o644);
+    expect(statSync(elsewhere).size).toBe(0);
+  }
 });

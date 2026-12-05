@@ -143,15 +143,14 @@ const EMPTY_COMMAND_EXTENSION: CommandExtension = {
   groups: [],
 };
 
-function tabName(tab?: Tab) {
-  if (!tab) return "";
-  return tab.label && tab.label !== String(tab.number)
-    ? tab.label
-    : `Tab ${tab.number}`;
+/** @internal Published names, also exercised by the cross-view test. */
+export function tabName(tab?: Tab) {
+  return tab?.name ?? "";
 }
 
-function workspaceName(workspace?: Workspace) {
-  return workspace?.label || workspace?.workspace_id || "";
+/** @internal */
+export function workspaceName(workspace?: Workspace) {
+  return workspace?.name ?? "";
 }
 
 export { normalizeSearchText };
@@ -424,7 +423,7 @@ function OwnedCommandCombobox({
     [focusedWorkspace?.workspace_id, s.tabs],
   );
   const activeAgent =
-    activePane && activePane.agent && activePane.agent_status !== "unknown"
+    activePane?.agent && activePane.status && activePane.status !== "unknown"
       ? activePane
       : null;
   const mainWorktreeWorkspaces = useMemo(

@@ -1,6 +1,7 @@
 import { clock } from "../clock";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Terminal } from "@xterm/xterm";
+import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import { terminalFontOptions } from "../appearance";
 import { isMobileLayout } from "../layoutPreferences";
 import { detectShortcutPlatform } from "../shortcutBindings";
@@ -79,18 +80,19 @@ function terminalScreenLines(term: Terminal): string[] {
 export function useTerminalChatState(
   termRef: RefObject<Terminal | null>,
   chatShown: boolean,
-  status: string | undefined,
+  /** World's published status (shared/agentStatus.ts). */
+  status: WorldAgentStatus | undefined,
   scope: string,
 ) {
   // Not working: blocked on a question, or one Herdr does not report yet (a
   // new session's "trust this folder?", before Claude's hooks run).
-  const agentWaiting = chatShown && status?.toLowerCase() !== "working";
+  const agentWaiting = chatShown && status !== "working";
   const chatShownRef = useRef(chatShown);
   chatShownRef.current = chatShown;
   useEffect(() => {
     if (chatShown) termRef.current?.textarea?.blur();
   }, [chatShown]);
-  const agentWorking = chatShown && status?.toLowerCase() === "working";
+  const agentWorking = chatShown && status === "working";
   const [agentPrompt, setAgentPrompt] = useState<AgentPrompt | null>(null);
   const [agentActivity, setAgentActivity] = useState<AgentActivity | null>(
     null,

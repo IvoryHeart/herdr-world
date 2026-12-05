@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import type { Pane } from "../types";
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import { worldRuntimeStore, type WorldRuntimeConnection } from "./runtimeStore";
@@ -83,4 +83,28 @@ export function useWorldPaneStatus(
       pane,
     );
   return useSyncExternalStore(worldRuntimeStore.subscribe, select, select);
+}
+
+/** Published names for room references from catalogs; never reuse their runtime labels. */
+export function useWorldRoomNames() {
+  const select = () => worldRuntimeStore.get().connections;
+  const connections = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    select,
+    select,
+  );
+  return useCallback(
+    (ref: {
+      connection_id: string;
+      workspace_id: string;
+      runtime_generation?: number;
+    }) => {
+      const host = publishedHost(connections, ref.connection_id);
+      return ref.runtime_generation === undefined ||
+        host?.generation === ref.runtime_generation
+        ? publishedRoomName(host, ref.workspace_id)
+        : undefined;
+    },
+    [connections],
+  );
 }

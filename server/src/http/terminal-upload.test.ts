@@ -1,5 +1,7 @@
-import { afterEach, expect, jest, spyOn, test } from "bun:test";
+import { afterEach, expect, jest, setSystemTime, spyOn, test } from "bun:test";
 import {
+  chmod,
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -17,6 +19,7 @@ import {
   remoteTerminalUploadScript,
   sanitizeTerminalUploadName,
   terminalUploadRequestBodyLimit,
+  TERMINAL_UPLOAD_TIMEOUT_MS,
 } from "./terminal-upload";
 
 import {
@@ -443,3 +446,150 @@ test.each(["upload", "cleanup"])(
     }
   },
 );
+
+test.skipIf(process.platform === "win32")(
+  "remote scripts refuse unsafe existing upload roots before sweeping or staging",
+  async () => {
+    for (const mode of [0o700, 0o770, 0o707]) {
+      const temp = await root();
+      const uploadRoot = join(temp, `herdr-world-uploads-${process.getuid!()}`);
+      const expired = join(uploadRoot, "upload-expired");
+      await mkdir(expired, { recursive: true, mode: 0o700 });
+      await chmod(uploadRoot, mode);
+      const sentinel = join(expired, "keep.txt");
+      await writeFile(sentinel, "untouched");
+      const old = new Date(0);
+      await utimes(expired, old, old);
+      // A synthetic stat observation tests a foreign uid without requiring root.
+      const foreignOwner =
+        mode === 0o700
+          ? `stat() { if [ "$1" = -c ] && [ "$2" = %u ]; then echo ${process.getuid!() + 1}; else command stat "$@"; fi; }\n`
+          : "";
+      for (const script of [
+        remoteTerminalCleanupScript(60),
+        remoteTerminalUploadScript("blocked.txt", 60),
+      ]) {
+        const proc = Bun.spawn(["sh", "-c", foreignOwner + script], {
+          env: { ...process.env, TMPDIR: temp },
+          stdin: "pipe",
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        proc.stdin.write("blocked");
+        proc.stdin.end();
+        const [code, stdout] = await Promise.all([
+          proc.exited,
+          new Response(proc.stdout).text(),
+        ]);
+        expect(code).toBe(1);
+        expect(stdout).toBe("");
+        expect(await readFile(sentinel, "utf8")).toBe("untouched");
+        expect(await readdir(uploadRoot)).toEqual(["upload-expired"]);
+      }
+    }
+  },
+);
+
+test("the exact upload size limit is accepted with the five-minute deadline", async () => {
+  expect(TERMINAL_UPLOAD_TIMEOUT_MS).toBe(300_000);
+  const temp = await root();
+  const handle = createTerminalUploadHandler({
+    sshHost: () => undefined,
+    tempRoot: () => temp,
+    maxBytes: 3,
+  });
+  const response = await handle(request("123"), "exact.txt");
+  expect(response.status).toBe(200);
+  expect(await readFile((await response.json()).path, "utf8")).toBe("123");
+});
+
+test("an SSH upload without an injected timeout gives its process the five-minute deadline", async () => {
+  const temp = await root();
+  const originalSpawn = Bun.spawn;
+  const timeouts: Array<number | undefined> = [];
+  type SpawnOptions = NonNullable<Parameters<typeof Bun.spawn>[1]>;
+  const spawn = spyOn(Bun, "spawn").mockImplementation(((
+    argv: string[],
+    options: SpawnOptions,
+  ) => {
+    expect(argv[0]).toBe("ssh");
+    timeouts.push(options.timeout);
+    // A local stand-in for the remote script: it prints the staged path.
+    return originalSpawn(
+      [process.execPath, "-e", "process.stdout.write('/synthetic/up/a.txt')"],
+      options,
+    );
+  }) as unknown as typeof Bun.spawn);
+  // Frozen time: the session slot deducts its wait, which must not move the
+  // asserted default by a millisecond.
+  setSystemTime(new Date("2026-01-01T00:00:00Z"));
+  try {
+    const handle = createTerminalUploadHandler({
+      sshHost: () => "deadline.example",
+      tempRoot: () => temp,
+    });
+    const response = await handle(request("payload"), "a.txt");
+    expect(response.status).toBe(200);
+    expect((await response.json()).path).toBe("/synthetic/up/a.txt");
+    expect(timeouts).toEqual([300_000]);
+  } finally {
+    setSystemTime();
+    spawn.mockRestore();
+  }
+});
+
+test("an upload whose connection retires while it waits for an SSH session is never sent", async () => {
+  const temp = await root();
+  const destination = "waiting-upload.example";
+  const held = await Promise.all(
+    Array.from({ length: SSH_SESSION_LIMIT }, () =>
+      acquireSshSession(destination),
+    ),
+  );
+  const reached = Promise.withResolvers<void>();
+  const owner = {};
+  const controlPath = "/synthetic/upload/w.ctl";
+  registerSshMaster(owner, {
+    destination,
+    controlPath,
+    isListening: () => {
+      reached.resolve();
+      return true;
+    },
+    isAlive: async () => true,
+  });
+  const handle = createTerminalUploadHandler({
+    sshHost: () => destination,
+    sshControlPath: controlPath,
+    tempRoot: () => temp,
+  });
+  const spawned: unknown[] = [];
+  const spawn = spyOn(Bun, "spawn").mockImplementation(((argv: unknown) => {
+    spawned.push(argv);
+    throw new Error("no SSH in this test");
+  }) as unknown as typeof Bun.spawn);
+  let current = true;
+  try {
+    const pending = handle(request("payload"), "sample.txt", () => current);
+    await reached.promise;
+    // The connection stops being current while the upload waits for a slot;
+    // its runtime signal never fires.
+    current = false;
+    held[0]!();
+    const response = await pending;
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: "connection runtime retired",
+    });
+    expect(spawned).toEqual([]);
+    expect(
+      await readdir(
+        join(temp, `herdr-world-uploads-${process.getuid?.() ?? "user"}`),
+      ),
+    ).toEqual([]);
+  } finally {
+    for (const release of held.slice(1)) release();
+    spawn.mockRestore();
+    unregisterSshMaster(owner);
+  }
+});

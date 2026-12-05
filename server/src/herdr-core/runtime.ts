@@ -27,6 +27,7 @@ import {
   CoreWatchRefusedError,
   type CoreWatchSink,
 } from "./client";
+import { cellCount } from "./watch-params";
 import {
   type CoreEpoch,
   CoreFenceError,
@@ -179,6 +180,8 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
    * `publication`). A lost reply is `CoreWriteUncertainError`.
    */
   offers(method: CoreWriteMethod): boolean;
+  /** Harness files on core's host: `CoreClient.hostFiles`. */
+  hostFiles: CoreClient["hostFiles"];
   inspect(
     fence: CoreOperationFence<CoreConnectionRuntime>,
   ): Promise<CoreTerminalRecord>;
@@ -300,15 +303,6 @@ export function readCoreScreen(
   } catch (error) {
     return Promise.reject(error);
   }
-}
-
-function gridOf(value: unknown, fallback: number): number {
-  return typeof value === "number" &&
-    Number.isInteger(value) &&
-    value > 0 &&
-    value <= 0xffff
-    ? value
-    : fallback;
 }
 
 export class CoreMirrorRetiredError extends CoreUnavailableError {
@@ -671,7 +665,7 @@ export function createCoreConnectionRuntime(
     const record = mirror.terminal(address);
     const watch = await current.watch(
       address,
-      { cols: gridOf(record?.cols, 80), rows: gridOf(record?.rows, 24) },
+      { cols: cellCount(record?.cols, 80), rows: cellCount(record?.rows, 24) },
       sink,
     );
     try {
@@ -858,6 +852,12 @@ export function createCoreConnectionRuntime(
         await current.keep(fence.occupant!.address);
       }),
     offers: (method) => client?.offers(method) ?? false,
+    hostFiles: (method, params, timeoutMs) =>
+      client
+        ? client.hostFiles(method, params, timeoutMs)
+        : Promise.reject(
+            new CoreUnavailableError("herdr-core is not connected"),
+          ),
     inspect: (fence) =>
       write(fence, true, (current) =>
         current.getTerminal(fence.occupant!.address),

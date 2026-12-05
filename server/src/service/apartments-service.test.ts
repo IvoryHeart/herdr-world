@@ -396,6 +396,228 @@ test("World counts residents by harness and answers a block query", async () => 
   ]);
 });
 
+test("pages hold at most 200 residents and 256 KiB, and answer a search, a card and the sign's arrivals (#1740)", async () => {
+  const { APARTMENT_PAGE_BYTES } = await import(
+    "../../../shared/apartmentBlocks"
+  );
+  const none = {
+    has: () => false,
+    list: () => [],
+    readyRuntimeLease: () => null,
+  };
+  const resident = (
+    n: number,
+    summary: string | null = null,
+  ): import("../../../shared/apartments").ApartmentResident => ({
+    id: `r${n}`,
+    name: n % 2 ? `odd-${n}` : `even-${n}`,
+    harness: "claude",
+    cwd: null,
+    room: null,
+    tab: null,
+    connection_id: "local",
+    connection_label: "This computer",
+    runtime: "herdr",
+    terminal_id: `t-${n}`,
+    first_seen_at: NOW - 10_000 + n,
+    moved_out_at: NOW - 5_000 + n,
+    move_out: "ended",
+    summary,
+    last_report: null,
+    links: [],
+    session_id: null,
+    appearance: null,
+  });
+  const service = createApartmentsService({
+    port: memoryApartmentsPort(
+      Array.from({ length: 501 }, (_, n) => resident(n)),
+      () => NOW,
+    ),
+    now: () => NOW,
+    tui: () => none,
+    core: () => null,
+    publish: () => {},
+    log: () => {},
+  });
+  const first = service.page({});
+  expect(first).toMatchObject({ total: 501, found: 501, offset: 0 });
+  expect(first.residents).toHaveLength(200);
+  // Newest first, and the next page continues where this one stopped.
+  expect(first.residents[0]?.name).toBe("even-500");
+  const last = service.page({ offset: 400 });
+  expect(last.residents.map((item) => item.name).slice(-1)).toEqual(["even-0"]);
+  expect(last.residents).toHaveLength(101);
+  // A search counts every match and shows the newest.
+  const odd = service.page({ text: "ODD" });
+  expect(odd).toMatchObject({ found: 250, total: 501 });
+  expect(odd.residents[0]?.name).toBe("odd-499");
+  // A card's resident, and the terminals the sign saw walk in.
+  const id = first.residents[3]!.id;
+  expect(
+    service.page({ ids: [id, "gone"] }).residents.map((r) => r.id),
+  ).toEqual([id]);
+  expect(
+    service.page({
+      terminals: [
+        { connection_id: "local", terminal_id: "t-7" },
+        { connection_id: "local", terminal_id: "t-9999" },
+      ],
+    }).listed,
+  ).toEqual([{ connection_id: "local", terminal_id: "t-7" }]);
+  // The same revision reads the list once: one page source per revision.
+  expect(service.page({}).residents[0]).toBe(first.residents[0]);
+
+  // Long records end a page before its JSON passes the byte bound.
+  const long = createApartmentsService({
+    port: memoryApartmentsPort(
+      Array.from({ length: 200 }, (_, n) => resident(n, "x".repeat(1900))),
+      () => NOW,
+    ),
+    now: () => NOW,
+    tui: () => none,
+    core: () => null,
+    publish: () => {},
+    log: () => {},
+  });
+  const bounded = long.page({});
+  expect(bounded.residents.length).toBeLessThan(200);
+  expect(JSON.stringify(bounded).length).toBeLessThan(
+    APARTMENT_PAGE_BYTES + 4096,
+  );
+  expect(
+    long.page({ offset: bounded.residents.length }).residents[0]?.id,
+  ).not.toBe(bounded.residents.at(-1)?.id);
+});
+
+test("away agents, floors and a day's list are bounded pages; host and profile changes reach shown pages (#1740)", async () => {
+  const { APARTMENT_PAGE_BYTES } = await import(
+    "../../../shared/apartmentBlocks"
+  );
+  const session = (n: number) =>
+    `0a1b2c3d-4e5f-4a6b-8c7d-${String(n).padStart(12, "0")}`;
+  const resident = (
+    n: number,
+    long: string | null,
+  ): import("../../../shared/apartments").ApartmentResident => ({
+    id: `r${n}`,
+    name: `agent-${n}`,
+    harness: "claude",
+    cwd: null,
+    room: null,
+    tab: null,
+    connection_id: "local",
+    connection_label: "local",
+    runtime: "herdr",
+    terminal_id: `t-${n}`,
+    first_seen_at: NOW - 10_000 + n,
+    moved_out_at: NOW - 5_000 + n,
+    move_out: "ended",
+    summary: long,
+    last_report: long,
+    links: [],
+    session_id: session(n),
+    appearance: null,
+  });
+  // 400 residents of today with long summaries and reports, each one the
+  // conversation of an away World agent.
+  const long = "x".repeat(8000);
+  const port = memoryApartmentsPort(
+    Array.from({ length: 400 }, (_, n) => resident(n, long)),
+    () => NOW,
+  );
+  let label = "Original host";
+  // The profile port gives a new copy on every read.
+  let profiles = [{ id: "builder", harness: "claude" }];
+  const revisions: number[] = [];
+  const service = createApartmentsService({
+    port,
+    now: () => NOW,
+    tui: () => ({
+      has: (id: string) => id === "local",
+      list: () => [{ id: "local", label }],
+      readyRuntimeLease: () => null,
+    }),
+    core: () => null,
+    profiles: () => ({
+      get: () => structuredClone({ profiles, assignments: {} }) as never,
+    }),
+    agents: () =>
+      Array.from({ length: 400 }, (_, n) => ({
+        id: `agent-${n}`,
+        seat: null,
+        appearance: null,
+        conversation: `claude/${session(n)}`,
+        ended_at: null,
+        harness: "claude",
+        folder: null,
+        name: null,
+      })) as never,
+    publish: (revision) => revisions.push(revision),
+    log: () => {},
+  });
+  const size = (value: unknown) => JSON.stringify(value).length;
+  // Away agents come page by page, never in one reply.
+  expect(service.counts()?.away).toBe(400);
+  const away = service.page({ away: true });
+  expect(away.found).toBe(400);
+  expect(away.residents.length).toBeLessThan(400);
+  expect(size(away)).toBeLessThan(APARTMENT_PAGE_BYTES + 4096);
+  const seen = new Set<string>();
+  for (let offset = 0; offset < away.found; ) {
+    const page = service.page({ away: true, offset });
+    expect(page.residents.length).toBeGreaterThan(0);
+    expect(size(page)).toBeLessThan(APARTMENT_PAGE_BYTES + 4096);
+    for (const item of page.residents) seen.add(item.away_agent_id!);
+    offset += page.residents.length;
+  }
+  expect(seen.size).toBe(400);
+  // Floors and a day's list share one reply's bytes; counts stay whole.
+  const lobby = service.blocks({ flats: 3 });
+  expect(lobby).not.toHaveProperty("away");
+  const day = service.blocks({
+    harness: "claude",
+    day: lobby.today,
+    flats: 3,
+  });
+  expect(day.day?.count).toBe(400);
+  expect(day.day!.residents.length).toBeLessThan(200);
+  expect(size(day)).toBeLessThan(APARTMENT_PAGE_BYTES + 4096);
+
+  // A write keeps every unchanged resident the same object, though the
+  // profile port copies its document on each read.
+  const before = service.page({});
+  const revision = before.revision;
+  // The oldest resident: not on the newest page.
+  const oldest = service.page({ offset: 399 }).residents[0]!.id;
+  await service.apartments.evict([oldest]);
+  const after = service.page({});
+  expect(after.revision).toBeGreaterThan(revision);
+  expect(after.total).toBe(399);
+  expect(after.residents.length).toBe(before.residents.length);
+  for (const [at, item] of after.residents.entries())
+    expect(item).toBe(before.residents[at]!);
+
+  // A renamed host moves the revision: shown pages ask again and see it.
+  const id = after.residents[5]!.id;
+  const shown = service.page({ ids: [id] });
+  expect(shown.residents[0]?.connection_label).toBe("Original host");
+  label = "Renamed host";
+  service.counts();
+  expect(revisions.at(-1)).toBeGreaterThan(shown.revision);
+  const renamed = service.page({ ids: [id] });
+  expect(renamed.revision).toBe(revisions.at(-1)!);
+  expect(renamed.residents[0]?.connection_label).toBe("Renamed host");
+  // So does a changed profile; an unchanged one moves nothing.
+  const quiet = revisions.length;
+  service.counts();
+  service.page({});
+  expect(revisions).toHaveLength(quiet);
+  profiles = [{ id: "builder", harness: "codex" }];
+  service.page({ ids: [id] });
+  expect(revisions.length).toBe(quiet + 1);
+  expect(revision).toBeLessThan(revisions.at(-1)!);
+});
+
 test("without World storage there are no counts to publish", () => {
   const none = {
     has: () => false,

@@ -119,16 +119,16 @@
     "happy-dom": "^21.0.4",
     "jscpd": "5.4.3",
     "jsdom": "^31.0.1",
-    "knip": "6.48.0",
-    "oxlint": "1.95.0",
+    "knip": "6.49.0",
+    "oxlint": "1.96.0",
     "semver": "7.8.6",
     "typescript": "^7.0.2"
   },
   "overrides": {
     "cross-spawn": "7.1.2",
     "highlight.js": "11.12.0",
-    "undici": "8.12.3",
-    "minimatch": "11.0.9"
+    "undici": "8.14.0",
+    "minimatch": "11.0.10"
   },
   "packageManager": "bun@1.4.4",
   "patchedDependencies": {

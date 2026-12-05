@@ -26,7 +26,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/check-delivery.ts`, `scripts/gate-commands.test.ts` (static file-budget command, retained command groups and failure propagation)
 
 - `scripts/test-file-budgets.ts`, `scripts/test-file-budgets.test.ts`, `scripts/check-test-budgets.ts`, `scripts/test-file-budgets.json`, `scripts/test-file-timings.json` (per-file CI observations, lane ceilings, owner approval ratchet and current-run JUnit enforcement using the newest available attempt per shard; `scripts/unchanged-renames.ts` preserves proven source identity across exact moves and imports of byte-identical moved modules for both cached and current observations)
-- `scripts/ci-wall-time-report.ts`, `scripts/ci-wall-time-report.test.ts`, `.github/workflows/ci-wall-time.yml` (daily advisory wall-time/job percentiles and one managed tracking issue)
+- `scripts/ci-wall-time-report.ts`, `scripts/ci-wall-time-report.test.ts`, `.github/workflows/ci-wall-time.yml` (daily advisory wall-time/job percentiles, independent per-job queue/execution observations and one managed tracking issue); `scripts/ci-timing-data/1663-2026-12-04.csv` freezes the round-two sample
 - `scripts/check-clock-ports.ts`, `scripts/check-clock-ports.test.ts`, `scripts/clock-ports-allowlist.json` (existing production timer guard and shrinking exact counts)
 - `scripts/web-asset-headroom.ts`, `scripts/web-asset-headroom.test.ts`, `scripts/check-web-assets.mjs`, `scripts/check-web-assets.test.js` (reviewable same-PR budget edits and growth summaries)
 
@@ -35,6 +35,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 
 - `scripts/testing/file-deadline.ts`, `scripts/testing/file-deadline.test.ts`, `scripts/test-temp-preload.ts` (parent-owned hard file deadlines across module, hook and case hangs; loader-only starts, token-checked expiry after missed file events and source-line-preserving cleanup, independent of fixture clocks)
 - `scripts/ci-unit-schedule.ts`, `scripts/ci-unit-schedule.test.ts` (exact command/argument/concurrency comparison, excluding only the failure watchdog)
+- `server/src/terminal/runtime-grouping-schedules.fixture.ts`, `server/src/terminal/runtime-grouping-concurrent-saves.test.ts`, `server/src/terminal/runtime-grouping-concurrent-saves-browser-two.test.ts`, `server/src/terminal/runtime-grouping-migration-choice.test.ts`, `server/src/terminal/runtime-grouping-concurrent-migrations.test.ts`, `server/src/terminal/runtime-grouping-refused-save.test.ts` (all 963,876 grouping schedules, observable script completion and independent scenarios and both first-connection partitions in bounded files with unchanged deadlines)
 - `scripts/world-case-phases.ts`, `web/src/world/testing/casePhases.ts` (World case phase records and job-summary tables)
 - `web/src/testing/advanceableClock.ts` (held unit clock on the shared browser clock port)
 
@@ -44,9 +45,10 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/archive-changes.ts`, `scripts/archive-changes.test.ts`, `scripts/ci-workflow.test.ts`, `.github/workflows/ci.yml` (archive regression fixtures retain first-parent merge dates; combined runners fetch blob-filtered commit history before units and reuse it for static ratchets)
 - `quint/models.ts`
 - `scripts/ci-model-plan.ts`, `scripts/ci-model-inputs.ts`, `scripts/ci-model-cache.ts`, `scripts/ci-model-cache-roundtrip.test.ts` (independent model input closures, command-scoped graph reuse and complete main-only evidence round trips)
+- `scripts/ci-model-scope.ts`, `scripts/ci-model-scope.test.ts`, `.github/workflows/ci.yml` (unchanged-input scheduling hint and complete validated cache-only groups 3/4 admitted in PR scope; partial/missing evidence retains the original runner, groups 1/2 retain current-tree controls, and canonical Delivery aggregation is unchanged)
 - `scripts/ci-model-groups.ts`, `scripts/ci-model-groups.test.ts` (four time-packed runner groups, memory-bounded admission of up to four parts, shared resource receipts and per-part cache admission)
 - `scripts/ci-model-diagnostic.test.ts`, `.github/workflows/behavioral-verification.yml` (group-two diagnostic ownership after models, including cache-hit tool/checker setup; group one retains maintained tooling checks)
-- `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts` (shared pending World dispatch, exclusive-context cases first and alone, unchanged logical receipt identities and selectors; exhaustive four-task completion priorities, bounded scenes and crash drainage)
+- `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts`, `scripts/run-world-tests.test.ts` (shared pending World dispatch, exclusive-context cases first and alone, unchanged logical receipt identities and selectors; exhaustive four-task completion priorities, bounded scenes and crash drainage; fatal file deadlines stop admission, cancel held siblings before their loader and close the shared session)
 - `scripts/ci-world-tests.ts`, `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts` (six timed case shards with one known case per invocation and an unknown-case owner, one Chrome with three isolated contexts, complete fallback selection)
 - `scripts/testing/browser-tls.ts` (job-only generated TLS pin and bounded per-context origin tunnel for native security fixtures)
 - `web/src/world/BoardView.quick.browser.test.ts`, `web/src/world/testing/BoardView.ts` (Board journeys use the common managed Chrome launcher; independent scenario cases from the flaky-test recovery retain every viewport and deadline)
@@ -118,7 +120,9 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/install-plugin.test.ts`
 - `scripts/install-plugin.windows.test.ts`
 - `scripts/release-walk.ts`
-- `scripts/release-channel-upgrade.py`
+- `scripts/release-channel-upgrade.py`, `scripts/release-walk/channel_upgrade_test.py` (independent fresh, installer and Homebrew data; baseline then candidate served-version checks and data preservation)
+- `scripts/release-walk/main.py`, `scripts/release-walk/historical_test.py`, `scripts/release-walk/world.py`, `scripts/release-walk/world_test.py` (frozen v0.3.5 protocol for the launch negative control; candidate World routes and RPC refusal diagnostics)
+- `.github/workflows/release-candidate.yml`, `scripts/release-validation.test.ts` (native npm setup installs Bun without its executable cache, matching native package jobs including Windows ARM)
 - `scripts/release-npm-smoke.ts`
 - `scripts/test-retry.ts` and `scripts/test-retry.test.ts` (CI-only scoped file/case recovery and JUnit proof)
 - `scripts/flaky-test-policy.ts` and `scripts/flaky-test-policy.test.ts` (retry report validation, file/case identity and safe summaries)
@@ -146,7 +150,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `site/`
 
 - `scripts/verification-process.ts`, `scripts/verification-process.test.ts`, `scripts/verification-metadata.test.ts`, `scripts/verification-process.sanity.test.ts`, `scripts/testing/manual-clock.ts`, `scripts/testing/verification-process.fixture.ts` (injected time/process supervision, cold-metadata/deadline clock controls, native metadata failure/cancellation and two native port sanity checks)
-- `scripts/run-performance-tests.ts`, `scripts/run-performance-tests.test.ts`, `web/src/world/town/TownFrameBudget.browser.test.ts` (three serial quiet runs retaining native frame/raster budgets)
+- `scripts/run-performance-tests.ts`, `scripts/run-performance-tests.test.ts`, `web/src/world/town/TownFrameBudget.browser.test.ts`, `web/src/world/ChatFrameBudget.browser.test.ts` (three serial quiet runs retaining native frame/raster budgets)
 - `scripts/run-tests-performance.test.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts`, `scripts/world-browser-suites.ts` (ordinary selector exclusions and dedicated native budget admission)
 - `scripts/wait-for-quiet.ts`, `scripts/wait-for-quiet.test.ts` (stable workload CPU affinity, visible unlimited cgroup ancestry and refusal of unverifiable capacity)
 - `server/src/service/testing/services.ts`, `server/src/service/testing/services.test.ts`, `server/src/service/world-ask-peers.test.ts` (private test discovery and explicitly shared scratch registries)

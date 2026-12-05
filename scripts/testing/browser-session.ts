@@ -1,4 +1,12 @@
 import { browserPhasesTable, type BrowserPhases } from "./browser-phases";
+import {
+  consoleRing,
+  evidenceDirectory,
+  evidenceFile,
+  evidenceStore,
+  PAGE_EVIDENCE_EXPRESSION,
+  PAGE_TRACKER_SCRIPT,
+} from "./browser-evidence";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -238,10 +246,30 @@ export async function browserSession(
       phases: Record<string, number>;
       url: string;
       pointer?: string;
+      /** Test file that opened it, for failure evidence. */
+      file?: string;
+      console?: ReturnType<typeof consoleRing>;
+      /** Its file failed while it was still open or closing: keep it. */
+      keepEvidence?: boolean;
+      /** A run died without naming its failures: keep it if its case abandoned it. */
+      keepIfAbandoned?: boolean;
+      /** Its case abandoned it (disposed with a failing verdict). */
+      abandoned?: boolean;
       release(): void;
       closed: ReturnType<typeof Promise.withResolvers<number>>;
     }
   >();
+  // CI keeps evidence for cases that fail their first attempt; see browser-evidence.ts.
+  const evidenceOutput = evidenceDirectory();
+  const evidence = evidenceOutput
+    ? evidenceStore(
+        evidenceOutput,
+        join(evidenceOutput, `.staging-${crypto.randomUUID()}`),
+      )
+    : undefined;
+  // Closing contexts, until their evidence is staged (a timed-out case's
+  // context can still be closing when its runner asks to keep evidence).
+  const closing = new Set<NonNullable<ReturnType<typeof contexts.get>>>();
   const completed = new Map<string, number>();
   const phaseRows: BrowserPhases[] = [];
   const builds = new Map<
@@ -254,10 +282,59 @@ export async function browserSession(
   });
   const token = crypto.randomUUID();
   const launchMs = performance.now() - started;
+  const stageEvidence = async (
+    id: string,
+    context: NonNullable<ReturnType<typeof contexts.get>>,
+    verdict: number,
+  ) => {
+    const errors: string[] = [];
+    const page = await context.page
+      .command(
+        "Runtime.evaluate",
+        { expression: PAGE_EVIDENCE_EXPRESSION, returnByValue: true },
+        2000,
+      )
+      .then((result) => result?.result?.value as string | undefined)
+      .catch((error: Error) => {
+        errors.push(`page: ${error.message}`);
+        return undefined;
+      });
+    const screenshot = await context.page
+      .command(
+        "Page.captureScreenshot",
+        { format: "jpeg", quality: 60, optimizeForSpeed: true },
+        3000,
+      )
+      .then((result) => result?.data as string | undefined)
+      .catch((error: Error) => {
+        errors.push(`screenshot: ${error.message}`);
+        return undefined;
+      });
+    try {
+      evidence!.stage(
+        id,
+        {
+          file: context.file,
+          url: context.url,
+          page,
+          screenshot,
+          verdict,
+          console: context.console?.snapshot() ?? { dropped: 0, entries: [] },
+          error: errors.join("; ") || undefined,
+        },
+        context.keepEvidence || (context.keepIfAbandoned && verdict !== 0),
+      );
+    } catch (error) {
+      // Evidence never changes a case's outcome.
+      console.warn(`[browser-evidence] ${(error as Error).message}`);
+    }
+  };
   const dispose = async (id: string, code = 0) => {
     const context = contexts.get(id);
     if (!context) return;
     contexts.delete(id);
+    context.abandoned = code !== 0;
+    closing.add(context);
     const teardownStarted = performance.now();
     let verdict = code;
     try {
@@ -276,6 +353,8 @@ export async function browserSession(
         ".agents/delivery/browser-state.jsonl",
         (snapshot?.result?.value ?? "{}") + "\n",
       );
+      if (evidence) await stageEvidence(id, context, code);
+      closing.delete(context);
       context.page.close();
       await browser.command("Target.disposeBrowserContext", {
         browserContextId: id,
@@ -284,6 +363,7 @@ export async function browserSession(
       verdict = 1;
       throw error;
     } finally {
+      closing.delete(context);
       completed.set(id, verdict);
       context.closed.resolve(verdict);
       context.proxy.stop(true);
@@ -328,7 +408,38 @@ export async function browserSession(
         tls?: boolean;
         proxyServer?: string;
         proxyBypassList?: string;
+        file?: string;
+        keepEvidence?: string;
+        keepAbandoned?: string;
+        cases?: string[];
       };
+      if (data.keepAbandoned !== undefined) {
+        if (!evidence) return Response.json({ kept: 0 });
+        // A killed worker's contexts may still be open (its lifecycle request
+        // not yet seen as aborted) or closing: keep them once staged as abandoned.
+        let pending = 0;
+        for (const context of [...contexts.values(), ...closing]) {
+          context.keepIfAbandoned = true;
+          if (closing.has(context) && context.abandoned) pending++;
+        }
+        return Response.json({
+          kept: evidence.keepAbandoned(data.keepAbandoned) + pending,
+        });
+      }
+      if (data.keepEvidence !== undefined) {
+        if (!evidence) return Response.json({ kept: 0 });
+        let pending = 0;
+        for (const context of [...contexts.values(), ...closing])
+          if (context.file === data.keepEvidence) {
+            context.keepEvidence = true;
+            pending++;
+          }
+        return Response.json({
+          kept:
+            evidence.keep(data.keepEvidence, data.cases?.slice(0, 50)) +
+            pending,
+        });
+      }
       if (data.tls)
         return tls
           ? Response.json({ key: tls.key, cert: tls.cert })
@@ -452,6 +563,16 @@ export async function browserSession(
             JSON.stringify(event) + "\n",
           );
         });
+        const pageConsole = evidence ? consoleRing() : undefined;
+        if (pageConsole) {
+          page.on("Runtime.consoleAPICalled", pageConsole.consoleCalled);
+          page.on("Runtime.exceptionThrown", pageConsole.exceptionThrown);
+          page.on("Log.entryAdded", pageConsole.logEntry);
+          await page.command("Log.enable");
+          await page.command("Page.addScriptToEvaluateOnNewDocument", {
+            source: PAGE_TRACKER_SCRIPT,
+          });
+        }
         const phases: Record<string, number> = {
           queueMs: admitted - began,
           contextMs: performance.now() - admitted,
@@ -573,6 +694,8 @@ export async function browserSession(
           phases,
           url,
           pointer,
+          file: data.file,
+          console: pageConsole,
           release,
           closed: Promise.withResolvers<number>(),
         });
@@ -612,6 +735,14 @@ export async function browserSession(
       if (summary && process.env.GITHUB_STEP_SUMMARY)
         appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
       slots.close();
+      if (evidence)
+        // A context left open or closing by a killed worker is staged before
+        // the discard, so a run's request to keep it is not lost.
+        await Promise.allSettled([
+          ...[...contexts.keys()].map((id) => dispose(id, 1)),
+          ...[...closing].map((context) => context.closed.promise),
+        ]);
+      evidence?.discard();
       for (const { page, proxy } of contexts.values()) {
         page.close();
         proxy.stop(true);
@@ -728,7 +859,7 @@ export async function launchTestBrowser(
   const response = await fetch(address, {
     method: "POST",
     headers,
-    body: JSON.stringify({ args, ...mode }),
+    body: JSON.stringify({ args, ...mode, file: evidenceFile() }),
   });
   if (!response.ok)
     throw new Error(`Browser context failed: ${await response.text()}`);
