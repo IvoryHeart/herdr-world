@@ -354,6 +354,13 @@ test("a list says when the host booted and what an exited server logged last, as
     exit: 1,
     log: "[10:00:00] info starting\n[10:00:01] error: listen EADDRINUSE\n",
   });
+  // A log whose last line has no newline still ends its record.
+  const unterminated = "server-dddddddddddddddd";
+  endedServer(h, unterminated, {
+    started: "2026-11-19T10:00:00.000Z",
+    exit: 1,
+    log: "fatal: cannot bind socket",
+  });
   const list = await h.run(hostListScript({ remote: true }, WORLD, GRACE));
   expect(list.code).toBe(0);
   const boot = parseHostBoot(list.stdout);
@@ -377,6 +384,12 @@ test("a list says when the host booted and what an exited server logged last, as
     exitCode: 1,
     log: ["[10:00:00] info starting", "[10:00:01] error: listen EADDRINUSE"],
   });
+  expect(byId.get(unterminated)).toMatchObject({
+    state: "exited",
+    exitCode: 1,
+    log: ["fatal: cannot bind socket"],
+  });
+  expect(list.stdout).toMatch(/^log=fatal: cannot bind socket\nend$/m);
 
   const attached = await h.attach();
   expect(attached.values.get("state")).toBe("exited");

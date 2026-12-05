@@ -159,7 +159,9 @@ function prelude(
     "  [ -n \"$b\" ] || b=$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ sec = \\([0-9][0-9]*\\),.*/\\1/p')",
     "  case \"$b\" in ''|*[!0-9]*) ;; *) printf 'boot=%s\\n' \"$b\" ;; esac",
     "}",
-    'log_tail() { tail -n 20 "$1/log" 2>/dev/null | tr -d "\\r" | sed "s/^/log=/"; }',
+    // awk ends every line it prints, so a log whose last line has no
+    // newline still leaves the next key (a list's `end`) on its own line.
+    `log_tail() { tail -n 20 "$1/log" 2>/dev/null | tr -d "\\r" | awk '{ print "log=" $0 }'; }`,
     'stop_left() { for x in "$root"/.stop-"$1"-*; do [ -d "$x" ] && return 0; done; return 1; }',
   ].join("\n");
 }
