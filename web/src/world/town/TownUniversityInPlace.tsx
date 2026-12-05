@@ -598,7 +598,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
 
     // The second level: on the colleges, each floor is a button with its
     // college's tag beside the tower; on one college, its plaque, rooms,
-    // seated students and a free seat's Enrol, the other floors still a
+    // seated students and the lectern's Enrol, the other floors still a
     // press away.
     const summaryOf = (harness: AttachHarness, floorState: string) => {
       const college = host?.harnesses.find((c) => c.harness === harness);
@@ -740,7 +740,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
             text: short(student.name, 12),
             run: () => controller?.showCard(`diploma:${student.id}`),
           }));
-        // Enrol is always there: on the next free seat, else the lectern.
+        // Enrol is always there, in one place: the lectern beside the benches.
         // At the saved-agent limit it says the limit and what to do.
         const full = profiles.length >= PROFILE_LIMITS.profiles;
         const enrol: TownInPlaceControl = {
@@ -748,7 +748,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
           label: full
             ? `Enrol a new agent in ${name}: ${TOWN_UNIVERSITY_FULL}`
             : `Enrol a new agent in ${name}`,
-          box: townUniversityEnrolBox(floor.box, students.length),
+          box: townUniversityEnrolBox(floor.box),
           look: "enrol",
           text: "+ Enrol",
           ...(full

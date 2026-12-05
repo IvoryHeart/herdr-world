@@ -148,14 +148,20 @@ test("a college's students sit in its lecture hall; opening on it frames its flo
       else expect(other.y1).toBeGreaterThan(seat.y1);
     }
   }
-  // Enrol never goes: the next free seat, then the lectern, clear of every
-  // seat and inside the Lecture hall, however many students there are.
-  expect(townUniversityEnrolBox(claude.box, 0)).toEqual(seats[0]!);
-  expect(townUniversityEnrolBox(claude.box, 5)).toEqual(seats[5]!);
-  for (const count of [TOWN_UNIVERSITY_SEATS, TOWN_UNIVERSITY_SEATS + 7]) {
-    const lectern = townUniversityEnrolBox(claude.box, count);
-    expect(inside(lectern, claude.rooms![2]!)).toBe(true);
-    for (const seat of seats) expect(apart(lectern, seat)).toBe(true);
+  // Enrol stands in one place on every floor: the lectern, inside the
+  // Lecture hall and clear of every seat, whether seats are free or full.
+  for (const floor of floors.filter((f) => f.rooms)) {
+    const enrol = townUniversityEnrolBox(floor.box);
+    expect(inside(enrol, floor.rooms![2]!)).toBe(true);
+    for (const seat of townUniversitySeats(floor.box))
+      expect(apart(enrol, seat)).toBe(true);
+    // The same spot relative to its floor on every floor.
+    expect(enrol.x0 - floor.box.x0).toBeCloseTo(
+      townUniversityEnrolBox(claude.box).x0 - claude.box.x0,
+    );
+    expect(enrol.y1 - floor.box.y0).toBeCloseTo(
+      townUniversityEnrolBox(claude.box).y1 - claude.box.y0,
+    );
   }
   // Wide: the floor and the room its diploma docks in; a phone: the floor.
   const wide = townUniversityShape(lot, missing).focus!("claude")!;
@@ -318,7 +324,7 @@ test("Enrol is a primary-sized button: 32 px on desktop, 44 px on a phone", asyn
       .match(/\b[a-z]+\b/g);
     return (classes?.length ?? 0) * 100 + (elements?.length ?? 0);
   };
-  // In the hall: a free seat's Enrol, kept one size on screen at every zoom.
+  // In the hall: the lectern's Enrol, kept one size on screen at every zoom.
   const seat = /\[data-control\^="enrol:"\] \.town-in-place-tag$/;
   const seatRules = rules(seat, desktop);
   expect(px("min-height", seatRules)).toBeGreaterThanOrEqual(32);

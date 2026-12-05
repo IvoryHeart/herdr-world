@@ -145,9 +145,10 @@ its capabilities (D6):
   gets it. A toggle saves that student's profile through World's profile
   write path; the next start attaches only what is on (D5, D6). World never
   edits the harness's own files here. Then the Lecture hall (models or efforts and permission modes, if World maps any, and
-  that harness's profiles as students). **Enrol** is never hidden: it takes
-  the next free seat, and once the six seats are full it stands at the
-  lectern while the Lecture hall's card lists every student.
+  that harness's profiles as students). **Enrol** is never hidden and never
+  moves: it stands at the lectern, the same spot on every floor, wide and on
+  a phone. The six seats hold students only; once they are full the Lecture
+  hall's card lists every student.
 - **Logged out:** the floor is shown with its doors locked and **Log in**.
 - **Not installed:** no floor. One **Other harnesses** band below the floors
   lists each with how to install it, from World's harness table: a command to

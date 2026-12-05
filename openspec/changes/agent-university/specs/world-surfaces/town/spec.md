@@ -122,10 +122,10 @@ its second.
 - **WHEN** the Claude Library lists release-notes (user) and lint (project), and the user turns release-notes on for Builder
 - **THEN** Builder's profile names release-notes through World's profile write path, its next start attaches it, and Claude's own files are unchanged
 
-#### Scenario: Enrol with every seat taken
+#### Scenario: Enrol stays in one place
 
-- **WHEN** a college already has six students
-- **THEN** Enrol stands at the lectern and the Lecture hall reads "6 of N students seated"; at the saved-agent limit Enrol says the limit and how to make room
+- **WHEN** a college has no students, then three, then more than six
+- **THEN** Enrol stands at the lectern each time, in the same place on every floor, wide and on a phone; the seats hold only students, and with more than six the Lecture hall reads "6 of N students seated" and its card lists them all; at the saved-agent limit Enrol says the limit and how to make room
 
 #### Scenario: Reduced motion
 

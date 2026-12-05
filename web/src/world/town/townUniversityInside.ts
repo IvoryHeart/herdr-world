@@ -343,15 +343,12 @@ export function townUniversitySeats(floor: TownBox): TownBox[] {
 }
 
 /**
- * Where a floor's Enrol stands: the next free seat, or once every seat is
- * taken, the lectern beside the benches. Enrol is never hidden; students
- * beyond the seats are all in the Lecture hall's card.
+ * Where a floor's Enrol stands: always at the lectern beside the benches, on
+ * every floor, wide or phone, however many students there are. Seats hold
+ * students only; students beyond the seats are all in the Lecture hall's card.
  */
-export function townUniversityEnrolBox(
-  floor: TownBox,
-  students: number,
-): TownBox {
-  return townUniversitySeats(floor)[students] ?? townUniversityLectern(floor);
+export function townUniversityEnrolBox(floor: TownBox): TownBox {
+  return townUniversityLectern(floor);
 }
 
 function townUniversityLectern(floor: TownBox): TownBox {

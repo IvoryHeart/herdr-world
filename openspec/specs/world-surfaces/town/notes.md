@@ -449,9 +449,10 @@
       agents. Choosing a floor frames it: plates name its Library,
       Laboratory and Lecture hall; the harness's saved agents sit on the
       lecture hall's six seats, back bench first, each with its name tag;
-      **+ Enrol** is always there: on the next free seat, or at the lectern
-      once all six are taken (the Lecture hall's plate then reads "6 of N
-      students seated", and its card lists every student), a filled brass button like
+      **+ Enrol** is always there, in one place: the lectern beside the
+      benches, the same on every floor, wide and on a phone; seats hold
+      students only, and once all six are taken the Lecture hall's plate
+      reads "6 of N students seated" and its card lists every student, a filled brass button like
       **Set up agents**: at least 32 px tall on screen at every zoom (44 px
       on a phone), as is the Lecture hall's **Enrol a new agent**
       (`townUniversityInside.test.ts` checks both). A student opens its diploma
