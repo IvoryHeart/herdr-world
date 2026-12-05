@@ -76,7 +76,12 @@ export type IdeRefusal = {
 };
 
 export type IdeOpenResult =
-  | { ok: true; instance: IdeInstanceView }
+  | {
+      ok: true;
+      instance: IdeInstanceView;
+      /** It started the server, or attached to one already running. */
+      opened?: "started" | "attached";
+    }
   | { ok: false; refusal: IdeRefusal };
 
 export type IdeServiceDeps = {
@@ -405,7 +410,8 @@ export class IdeService {
           ? { ssh: { destination: remote, hostLabel: connection.label } }
           : {}),
       });
-      return { ok: true, instance };
+      const opened = this.instances.openedHow(instance.id);
+      return { ok: true, instance, ...(opened ? { opened } : {}) };
     } catch (error) {
       if (error instanceof IdeLimitError) return refuse("limit", error.message);
       if (error instanceof IdeStaleError)

@@ -16,9 +16,11 @@ import {
   type PersistedConnectionRegistry,
   publicConnectionProfile,
   validateConnectionRegistry,
+  validateCoreConnectionProfile,
   validateLocalConnectionProfile,
   validateSshConnectionProfile,
 } from "./profiles";
+import { migrateHosts } from "./hosts";
 
 const roots: string[] = [];
 function tempRoot() {
@@ -269,6 +271,9 @@ describe("connection profile validation", () => {
       }),
     ).toThrow("reserved");
     expect(() =>
+      validateSshConnectionProfile({ ...ssh(), id: "startup-default" }),
+    ).toThrow("reserved");
+    expect(() =>
       validateLocalConnectionProfile({ ...local(), label: "bad\nlabel" }),
     ).toThrow("label is invalid");
     expect(() =>
@@ -289,6 +294,69 @@ describe("connection profile validation", () => {
     expect(() =>
       validateLocalConnectionProfile({ ...local(), command: "ssh evil" }),
     ).toThrow("unknown field");
+  });
+});
+
+describe("herdr-core and host ownership validation", () => {
+  const core = (destination: string) => ({
+    id: "core-remote",
+    label: "Core remote",
+    type: "ssh" as const,
+    runtime: "herdr-core" as const,
+    ssh_destination: destination,
+    core_session: "default",
+    core_state_dir: "",
+    auto_connect: false,
+  });
+
+  test("a herdr-core SSH profile refuses an option-shaped destination when saved or loaded", () => {
+    const saved = (destination: string) => ({
+      version: 2,
+      default_connection_id: "alpha",
+      profiles: [local("alpha"), core(destination)],
+    });
+    expect(validateCoreConnectionProfile(core("operator@dev-box"))).toEqual(
+      core("operator@dev-box"),
+    );
+    expect(
+      validateConnectionRegistry(saved("operator@dev-box")).profiles,
+    ).toHaveLength(2);
+    for (const destination of [
+      "-oProxyCommand=touch /tmp/owned",
+      "dev-box -oProxyCommand=sh",
+      "",
+    ]) {
+      expect(() => validateCoreConnectionProfile(core(destination))).toThrow();
+      expect(() => validateConnectionRegistry(saved(destination))).toThrow();
+    }
+  });
+
+  test("a host may list only the runtimes that belong to it", () => {
+    const profiles = [local("alpha"), ssh("remote")];
+    const hosts = migrateHosts(profiles).map((host) => ({
+      ...host,
+      discovered: [
+        {
+          connection_id: host.type === "local" ? "alpha" : "remote",
+          kind: "herdr",
+          version: null,
+          present: true,
+        },
+      ],
+    }));
+    const value = {
+      version: 3,
+      default_connection_id: "alpha",
+      profiles,
+      hosts,
+    };
+    expect(validateConnectionRegistry(value).hosts).toHaveLength(2);
+    // The local host claims the SSH host's runtime as its own.
+    const local_ = hosts.find((host) => host.type === "local")!;
+    local_.discovered[0]!.connection_id = "remote";
+    expect(() => validateConnectionRegistry(value)).toThrow(
+      "host runtime ownership mismatch",
+    );
   });
 });
 

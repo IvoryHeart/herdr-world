@@ -346,8 +346,34 @@ export const ConversationMinimap = memo(function ConversationMinimap({
       behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
   }, [count, horizontal]);
+  const followVisibleRef = useRef(followVisible);
+  followVisibleRef.current = followVisible;
 
-  useEffect(followVisible, [followVisible, visible]);
+  // Follow after the next layout: observing the track anew reports it then,
+  // so reading its geometry forces no layout. Read in the effect itself, it
+  // forced one whenever React ran the effect before the browser had laid out
+  // a new message's commit (#1746).
+  const followObserverRef = useRef<ResizeObserver | null>(null);
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const observer = new window.ResizeObserver(() =>
+      followVisibleRef.current(),
+    );
+    followObserverRef.current = observer;
+    observer.observe(track);
+    return () => {
+      observer.disconnect();
+      followObserverRef.current = null;
+    };
+  }, [empty, horizontal]);
+  useEffect(() => {
+    const track = trackRef.current;
+    const observer = followObserverRef.current;
+    if (!track || !observer) return;
+    observer.unobserve(track);
+    observer.observe(track);
+  }, [followVisible, visible]);
 
   // Marks are memoized so scrolling and hovering never re-diff hundreds of
   // spans: in-view state is toggled below, and the hover magnification is

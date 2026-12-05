@@ -22,7 +22,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 - `web/src/terminalComposer.ts`, `web/src/terminalPaste.ts`
 - `web/src/attachmentUploads.ts`
 - `web/src/components/AgentChat.tsx`, `web/src/components/AgentChat.css`, `web/src/components/ChatSessionTools.tsx`
-- `web/src/components/ConversationMinimap.tsx`
+- `web/src/components/ConversationMinimap.tsx`, `web/src/components/ConversationMinimap.css` — only the hover magnification (`--mark-magnify`) eases; a new message or scroll changes the marks at once, because easing them gave the rail its own layers and repainted the page behind it on every new message (#1746). The rail follows the in-view marks after layout, through its track's resize observer, so a new message forces no layout.
 - `web/src/components/InspectorChat.tsx`
 - `server/src/agent/trajectory-common.ts`, `server/src/agent/session-trajectory.ts`, `server/src/agent/claude-trajectory.ts` (native message folders)
 - `server/src/agent/grok-session.ts`, `server/src/agent/antigravity-session.ts`, `server/src/agent/session-types.ts` (native session folder descriptors)

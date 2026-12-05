@@ -37,6 +37,8 @@
     "server/src/herdr-core/watch.test.ts",
     "server/src/herdr-core/watches.test.ts",
     "server/src/herdr-core/watch-replay.test.ts",
+    "server/src/herdr-core/runtime-startup.test.ts",
+    "web/src/coreWatch.test.ts",
     "server/src/herdr-core/typing.test.ts",
     "server/src/herdr-core/uploads.test.ts",
     "web/src/coreTyping.test.ts",
@@ -70,7 +72,7 @@
   "status": "pending",
   "remaining": "Independent design/model review; a model split of observed versus actual occupant before the production fence can replace the authority seam; harness, browser/app and owner real-Windows relay acceptance in P2\u2013P6. The Windows relay realizes the same existing-only connect (a probe reads core.lock, then one relay per generation opens exactly that pipe); it adds no ordering rule, so the model is unchanged and its evidence is the fake-pipe and real-PowerShell tests. Issue #1440: independent review of the write candidate and authorized same-machine Town/Board/actual-phone before/after captures; fixture phone viewports and label readback do not close Q8.",
   "requiredChecks": ["bun run check", "bun run verification:gate"],
-  "evidenceDecision": "Exact report mutants are rejected by production profile selection with synthetic SSH I/O, same-name new-pid terminal.get replies, authorization revoked during that read, sibling-runtime writes and float-shell calls, and qualified runtime operations. The tm-4 label-move regression was killed before main retired that write path; town-moves tests now cover moves through the shared app document instead. Existing runtime models and live/platform exclusions remain unchanged.",
+  "evidenceDecision": "Exact report mutants are rejected by production profile selection with synthetic SSH I/O, same-name new-pid terminal.get replies, authorization revoked during that read, sibling-runtime writes and float-shell calls, and qualified runtime operations. The tm-4 label-move regression was killed before main retired that write path; town-moves tests now cover moves through the shared app document instead. Existing runtime models and live/platform exclusions remain unchanged. Issue #1728 mutation regressions: a subscription that breaks during startup fails the start rather than reporting a ready connection on a dead stream, and a pushed watch grid keeps columns and rows apart.",
   "partialEvidence": {
     "models": [
       "quint/herdr-core-runtime.qnt",
@@ -111,6 +113,8 @@
       "server/src/herdr-core/watch.test.ts",
       "server/src/herdr-core/watches.test.ts",
       "server/src/herdr-core/watch-replay.test.ts",
+      "server/src/herdr-core/runtime-startup.test.ts",
+      "web/src/coreWatch.test.ts",
       "server/src/herdr-core/typing.test.ts",
       "server/src/herdr-core/uploads.test.ts",
       "web/src/coreTyping.test.ts",

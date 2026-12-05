@@ -47,7 +47,6 @@ records in `world.sqlite`.
 - **WHEN** ID reservation commits but the caller never receives the reply
 - **THEN** reopening the store retains that reservation and never reissues it
 
-
 ### Requirement: Verified source bindings
 
 A World record that claims identity with a source entity SHALL refer to it only through
@@ -170,7 +169,6 @@ a binding that names:
 - **WHEN** a new pane has the same label, directory and agent kind as an ended one
 - **THEN** no ended or unconfirmed binding attaches to it without the user
 
-
 ### Requirement: Fences are not identity
 
 A durable record SHALL NOT store any of these as its identity:
@@ -187,7 +185,6 @@ next incarnation before it acts.
   dispatching it
 - **THEN** the work re-resolves its binding to the current runtime and dispatches only
   if the binding is attached and its other checks pass
-
 
 ### Requirement: Per-field claims
 
@@ -267,3 +264,229 @@ clear, keep unresolved, or move to "Needs a home".
 #### Scenario: A bound tab closes
 - **WHEN** a tab bound to a Board string is closed on the current runtime
 - **THEN** the string follows its declared lifetime and moves to "Needs a home"
+
+### Requirement: World agent identity
+
+World SHALL give each occupant of any supported harness it observes one agent record with a store-issued `a-` World ID. The store, resolver and snapshot SHALL apply the same identity rules to every harness, including Claude Code, Codex, Kimi, Grok, Pi, oh-my-pi, Muse and Antigravity; adding a supported harness SHALL NOT require new agent identity rules.
+
+#### Scenario: Supported harness without a stable session ID
+- **WHEN** World observes a supported harness but its runtime reports no readable session ID or transcript path
+- **THEN** the occupant gets an agent record with an unknown conversation, keeps its ID while the witnessed seat is held, has no conversation-based resume or same-agent offer, and ends if its terminal closes with nothing known to resume
+
+#### Scenario: Agent identity continuity and end
+
+- **WHEN** World observes or manages an agent
+- **THEN** The ID SHALL be immutable and never reused. Names, folders and harness kinds SHALL be labels and claims, never identity. An agent SHALL be live, away, unresolved or ended. It SHALL keep its ID across renames, moves between rooms or desks, World restarts, new conversations in its own terminal, and moves or resumes that World performs. It SHALL end only when the user ends it, or when it is away with no seat and no known conversation. An ended agent SHALL never return automatically, and its record SHALL be kept.
+
+#### Scenario: Renamed and moved in Herdr
+- **WHEN** a live agent's pane is renamed and moved to another tab, and a complete listing still witnesses its terminal
+- **THEN** it keeps its agent ID, facts and conversation, and only its labels and evidence change
+
+#### Scenario: World restarts
+- **WHEN** World starts again before any connection has been observed
+- **THEN** every saved agent is unresolved, keeps its facts, and becomes live again only on the witnessed terminal
+
+#### Scenario: Another harness takes the terminal
+- **WHEN** a Codex agent's terminal later runs Claude Code
+- **THEN** the Codex agent becomes away and the Claude Code occupant gets a new agent
+
+#### Scenario: Terminal closes with nothing to resume
+- **WHEN** an agent's terminal closes while its conversation is unknown or empty
+- **THEN** the agent ends, and it is not restored by a later terminal with the same name or folder
+
+### Requirement: Agent seat binding and same-agent evidence
+
+An agent's place SHALL be a `seat` binding under verified source bindings, with the connection ID, witnessed terminal and harness kind as evidence.
+
+#### Scenario: Same-agent evidence and conflicts
+
+- **WHEN** World binds an agent to a seat
+- **THEN** Pane, tab and room IDs SHALL be evidence only. An observation SHALL be the same agent only through the witnessed terminal in a current, complete listing of the same runtime, through World's own move or resume result naming the terminal, or through the user's confirmation. A conversation resumed in a terminal World did not start SHALL produce a new agent and an offer to confirm it as the earlier agent. It SHALL NOT be merged automatically. One terminal SHALL hold at most one agent.
+
+#### Scenario: World resumes an agent after a runtime restart
+- **WHEN** a runtime restart leaves an agent away and World resumes its conversation in a new terminal
+- **THEN** World's resume result binds the same agent to the new terminal
+
+#### Scenario: Conversation resumed by hand
+- **WHEN** the user resumes an away agent's conversation in a terminal World did not start
+- **THEN** the occupant is a new agent, World offers "Same agent as" the earlier agent, and only the user's confirmation binds the earlier agent and retires the new one
+
+#### Scenario: Same name, different terminals
+- **WHEN** two terminals run agents with the same label
+- **THEN** they are two agents with two IDs
+
+### Requirement: Agent ambiguity binds nothing
+
+World SHALL NOT attach, move or end an agent's seat on ambiguous evidence.
+
+#### Scenario: Ambiguous agent observations
+
+- **WHEN** World assesses an agent's identity or conversation
+- **THEN** A partial, stale or failed listing, a terminal listed twice, or one conversation claimed by two live terminals SHALL leave the agents involved unresolved or in conflict, with their seats, facts and conversations unchanged. Reused pane IDs, names, folders and runtime generations SHALL never prove continuity. An agent that is unresolved, or whose conversation is unknown or in conflict, SHALL NOT authorize actions that need its conversation.
+
+#### Scenario: Duplicate terminal in one listing
+- **WHEN** one runtime listing names a witnessed terminal twice
+- **THEN** no agent binds to either copy and both stay unresolved until a clean listing
+
+#### Scenario: One Claude conversation in two terminals
+- **WHEN** two live Claude processes report the same conversation
+- **THEN** that conversation is in conflict for both agents, nothing merges, and resume and move refuse with the reason
+
+#### Scenario: Host offline
+- **WHEN** a connection's host stops answering
+- **THEN** its agents become unresolved with cached labels, and none of them ends
+
+### Requirement: Agent conversation claim
+
+Each agent SHALL have a declared conversation field with per-field claims.
+
+#### Scenario: Conversation source precedence
+
+- **WHEN** World reads an agent's conversation claim
+- **THEN** Only a source naming the foreground process's own conversation SHALL set it, in this order: the harness's per-process record (Claude Code `sessions/<pid>.json` fenced by the process start time; the one Codex thread that the process holds, excluding sub-agent threads), Herdr's harness report, the launch argument until the record is read, the newest session the harness saved for the agent's folder (Grok Build, Antigravity and Muse Code on the World host, Pi on the agent's host) when no other agent of that harness on the connection works in that folder, and the user's link in Chat. This SHALL apply on Herdr TUI and herdr-core, locally and over a connection's SSH read path. Titles and transcript inference SHALL NOT set it, and folder recency only as that last source. The conversation SHALL be known, empty, unknown with a reason, or in conflict. World SHALL re-read it when the runtime reports a change for the terminal and otherwise at most every 5 seconds per process. A new conversation in the same seat SHALL become current, and the previous one SHALL stay in the agent's history.
+
+#### Scenario: Codex agent that has not spoken yet
+- **WHEN** a Codex process holds one thread lock and its thread has no saved turn
+- **THEN** the agent's conversation is empty with that thread ID, and starting fresh loses nothing
+
+#### Scenario: Claude agent on Herdr TUI without a hook report
+- **WHEN** Herdr reports no session for a Claude pane but the pane's foreground process has a Claude process record with a matching start time
+- **THEN** the agent's conversation is known from that record
+
+#### Scenario: New conversation in place
+- **WHEN** a live agent's process record names a different conversation after `/clear`
+- **THEN** the agent keeps its ID, the new conversation becomes current, and the earlier one remains in its history
+
+#### Scenario: Conversation cannot be read
+- **WHEN** a host cannot be read, the process changed during the read, or a process holds more than one main thread
+- **THEN** the conversation is unknown with that reason, and actions that need it refuse and show the reason
+
+#### Scenario: Codex keeps the threads it left
+- **WHEN** a Codex process still holds an earlier thread's lock after `/new` or `/resume`
+- **THEN** the earlier thread is not the agent's current conversation, and neither is the thread written last; the conversation is unknown with that reason while the process holds several main threads
+
+#### Scenario: Codex attached to a shared app-server
+- **WHEN** a Codex process was read and holds no thread itself, because a shared `codex app-server` holds its threads
+- **THEN** the conversation is unknown with that reason; World does not attribute the app-server's threads to it, its launch arguments do not name it, and Chat does not infer one from the app-server's threads
+
+#### Scenario: Two agents of one harness in one folder
+- **WHEN** nothing else names the conversation of two Grok Build, Antigravity, Pi or Muse Code agents working in the same folder on one connection
+- **THEN** neither conversation is named by the folder; each is unknown with that reason, and Chat shows the reason
+
+#### Scenario: A folder claim never disagrees
+- **WHEN** the runtime's report or a stronger source names a conversation for an agent whose folder suggests another
+- **THEN** the stronger source's conversation is published, without a conflict
+
+#### Scenario: Sources disagree
+- **WHEN** Herdr's harness report and the process record name different conversations
+- **THEN** the conversation is in conflict, shows both sources, and authorizes nothing until they agree
+
+### Requirement: One agent record for every view
+
+The World snapshot SHALL carry one entry per agent ID with its name, colour, look, status text, Town and Board placement, groups, interest, profile, state, conversation state and source or reason, and seat, and SHALL carry `agent_id` on each terminal row it attributes, all under one revision.
+
+#### Scenario: Agent projection and field ownership
+
+- **WHEN** a World view reads or changes an agent
+- **THEN** Town, Desk, Board, Spaces and the `herdr-world` CLI SHALL read these fields from that entry, SHALL select agents by `agent_id`, SHALL NOT decide which agent a terminal is, and SHALL change a field only through an agent operation naming the agent ID. An agent's room and host SHALL come from its seat. A shown colour SHALL come from one shared resolver: the agent's own colour, else its tab's place colour, else the colour inherited from its spawning agent, else its room's chosen colour, else the room's default. A chosen colour SHALL always win over an inherited one. A rename SHALL update the record and then the runtime's name, and a rename observed in the runtime SHALL update the record. Grouping agents by machine or runtime SHALL follow the one World Group runtimes setting in every view.
+
+#### Scenario: Three views, one agent
+- **WHEN** Town, Desk and Board render from the same snapshot
+- **THEN** each agent appears once per view, with the same name, colour, look, status text, room, groups and conversation state
+
+#### Scenario: Colour set in Town
+- **WHEN** the user picks a colour for an agent in Town
+- **THEN** the colour is the agent's field, and Desk, Board and `herdr-world` show it at the next revision
+
+#### Scenario: Colour set from the CLI
+- **WHEN** `herdr-world colour set` changes an agent's colour
+- **THEN** Town, Desk and Board show the new colour at the next revision, through the same field
+
+#### Scenario: Appearance follows the agent across a native move
+- **WHEN** the user picks a colour, look and status text for an agent, and Herdr then moves its pane so the same terminal and agent appear under new pane and tab IDs, or World confirms the agent resumed in another terminal
+- **THEN** the agent keeps its colour, look and status text, because they are fields of its record and not of the old pane or tab, and every view shows them on its new tab at the next revision
+
+#### Scenario: Renamed in Herdr
+- **WHEN** the user renames an agent's tab inside Herdr
+- **THEN** the agent's name changes in its record, and every view shows the new name
+
+#### Scenario: Grouping changed
+- **WHEN** the user switches Group runtimes from one per machine to one per runtime
+- **THEN** Town buildings, the Desk navigator and Board host zones split the same way for the same agents
+
+#### Scenario: Pin set in Town
+- **WHEN** the user pins an agent's desk in Town
+- **THEN** the pin is the agent's Town placement, and it stays with the agent after a rename or a move
+
+### Requirement: Current caller location
+
+World SHALL resolve a verified CLI caller's current pane, tab and room from its
+runtime, using launch-time IDs only as lookup aliases. New caller labels and
+actor snapshots SHALL use that location on the qualified connection. Previously
+recorded actor snapshots SHALL retain their recorded location. Resolution SHALL
+preserve process-ancestry verification and original answer-recipient authority.
+
+#### Scenario: TUI pane moved with a launch alias
+
+- **WHEN** a local caller retains its launch-time pane ID after Herdr moves the
+  pane and resolves that alias to its current location
+- **THEN** `whoami`, new asks, results and Board history attribute the caller to
+  the returned current pane, tab and room, with the same witnessed terminal
+- **AND** history, asks and results recorded before the move keep their old actor
+
+#### Scenario: Core terminal moved between rooms
+
+- **WHEN** a local verified herdr-core terminal moves to another desk and room
+- **THEN** new caller snapshots carry its current tab and room from World, while
+  retaining the core terminal's native ID
+
+#### Scenario: Asker attempts to answer after moving
+
+- **WHEN** a verified asker moves to another pane, tab or room and attempts to
+  answer its own question recorded before the move
+- **THEN** World refuses the answer using the asker's stable connection and
+  terminal identity, including when no automatic-delivery recipient was captured
+- **AND** the question remains unanswered with its original actor snapshot
+- **AND** this ownership match grants no original-recipient delivery or
+  acknowledgement authority
+
+#### Scenario: Agent resumed in another runtime
+
+- **WHEN** an agent resumes on the destination of a move between TUI and core
+- **THEN** its new requests are attributed to its verified destination connection,
+  pane, tab and room, even when the process inherits a claim for the other runtime
+- **AND** earlier actor snapshots retain their source location
+
+#### Scenario: A launch alias does not verify the caller
+
+- **WHEN** a process claims another terminal's launch alias after that terminal moves
+- **THEN** the alias alone does not grant verified identity or original answer
+  recipient authority
+
+### Requirement: Local CLI caller verification on supported platforms
+
+World SHALL verify local CLI caller claims on Linux and macOS using the process
+owning the client end of the loopback connection and its ancestry. Inspection
+SHALL be bounded and read-only. A pane ID or shared process group alone SHALL
+NOT grant authority; existing qualified connection and recipient checks apply.
+
+#### Scenario: Local Linux or macOS caller runs inside its claimed pane
+
+- **WHEN** the loopback client socket has one process owner and that process or
+  an ancestor is among the local pane's reported processes
+- **THEN** World verifies the caller on that pane's connection
+- **AND** a herdr-core caller must descend from its terminal's program under the
+  existing nearest-runtime and occupant checks
+
+#### Scenario: Socket or ancestry cannot establish ownership
+
+- **WHEN** the socket is ambiguous, shared across processes, missing or unreadable,
+  the inspection exceeds its limits, or ancestry does not match the claimed pane
+- **THEN** the caller remains unverified without another connection supplying authority
+
+#### Scenario: Caller verification is unsupported
+
+- **WHEN** a caller uses an unsupported platform such as Windows and World refuses
+  an ask that requires verification
+- **THEN** the refusal includes "caller verification is unavailable on this platform"
+- **AND** the caller remains unverified

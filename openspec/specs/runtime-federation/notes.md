@@ -1,6 +1,6 @@
 # runtime-federation notes
 
-[Contract](spec.md). Navigation and usage guidance; contracts live in OpenSpec.
+[Contract](spec.md). Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/runtime-federation/spec.md): reading another host through its runtime with nothing installed, and publishing hosts, reach and sections.
 
 **Surfaces:**
 
@@ -162,10 +162,10 @@
   a conversation can be read, unless you choose a tab yourself.
   Chat uses the same transcript readers as the TUI. Claude's live process
   record, launch/resume arguments or an explicit session link identify the
-  conversation. Directory discovery is marked as a possible guess. Pi's
-  `/new` needs a new reading link. **Link a conversation for reading** accepts
-  a session ID or absolute transcript path on the host; the link ends when
-  Chat closes and never changes where input goes. **Refresh conversation**
+  conversation. Directory discovery is marked as a possible guess. When none
+  is readable, Chat shows **Conversation unavailable** with **Refresh** and
+  **Open Terminal**; a Codex agent also offers **Link Codex session**, which
+  never changes where input goes. **Refresh conversation**
   reads the latest 200 entries, with disclosed shortening above 16,000
   characters per entry or 256,000 total. A changed host, program, foreground
   or title discards the read. See the [harness inventory](../../../docs/core-harnesses.md).

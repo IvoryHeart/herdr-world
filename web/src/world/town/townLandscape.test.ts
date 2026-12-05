@@ -349,14 +349,46 @@ test("each street runs on beyond the town as a lane, and nothing grows on it", (
 
 /** Every tile within `reach` of a tile in `seeds`. */
 function near(seeds: Iterable<string>, reach: number) {
-  const out = new Set<string>();
+  // Merge each row's covered intervals before materializing tiles. Growth
+  // changes dense regions: expanding every seed into a square repeatedly
+  // allocates the same coordinate strings for almost all of its neighbours.
+  const rows = new Map<number, [number, number][]>();
   for (const seed of seeds) {
     const [sx, sy] = seed.split(",").map(Number) as [number, number];
-    for (let y = sy - reach; y <= sy + reach; y += 1)
-      for (let x = sx - reach; x <= sx + reach; x += 1) out.add(`${x},${y}`);
+    for (let y = sy - reach; y <= sy + reach; y += 1) {
+      const intervals = rows.get(y) ?? [];
+      intervals.push([sx - reach, sx + reach]);
+      rows.set(y, intervals);
+    }
+  }
+  const out = new Set<string>();
+  for (const [y, intervals] of rows) {
+    intervals.sort((a, b) => a[0] - b[0]);
+    let end = -Infinity;
+    for (const [start, last] of intervals) {
+      for (let x = Math.max(start, end + 1); x <= last; x += 1)
+        out.add(`${x},${y}`);
+      end = Math.max(end, last);
+    }
   }
   return out;
 }
+
+test("growth neighbourhood preserves overlapping squares and separated gaps", () => {
+  const seeds = ["-3,-2", "-2,-2", "-3,-1", "2,3", "38,3", "38,40"];
+  for (const reach of [0, 1, 2, 16])
+    for (let mask = 0; mask < 1 << seeds.length; mask += 1) {
+      const selected = seeds.filter((_, index) => mask & (1 << index));
+      const expected = new Set<string>();
+      for (const seed of selected) {
+        const [sx, sy] = seed.split(",").map(Number) as [number, number];
+        for (let y = sy - reach; y <= sy + reach; y += 1)
+          for (let x = sx - reach; x <= sx + reach; x += 1)
+            expected.add(`${x},${y}`);
+      }
+      expect(near(selected, reach)).toEqual(expected);
+    }
+});
 
 /** Tiles where the two layouts' ground, or what stands on it, differ. */
 function changedLayout(a: TownLayout, b: TownLayout) {
