@@ -539,6 +539,14 @@ The *Places that open in place* rules apply, drawn in 3D:
   prototype's open Town hall. The center ring stays at the steps, since it
   holds the actions Town's centre offers (D7); with no Town master held the
   chat waits and the ring's Town master offers Choose one.
+- **As built (port, Shipyard cameras).** The harbour is seen as the
+  prototype's: its first level looks out across the piers from above the
+  beach (pitch 0.62, was 0.95), and a walked pier is seen low from its side
+  (0.45, was 0.78), root to lighthouse with its boats in front. Piers are
+  longer (4.6 m) and 2.2 m apart, so a walked pier's boats stand clear of
+  the next; the layout reserves the harbour's water as circles along the
+  quay. The preview's closed Shipyard looks down over the harbour at the
+  world's turn, as the prototype's `view=yard`.
 - **As built (port, tighter cluster).** Islands stand two metres of water
   apart (was four), so bridges are short and the archipelago fills the
   frame, as the prototype's cluster does. The harbour's water off the home

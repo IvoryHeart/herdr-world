@@ -7,7 +7,7 @@ import {
   islesIslandPose,
   islesLayoutBox,
 } from "./islesCamera";
-import { ISLES_HARBOUR_ANGLE, towerHeight } from "./islesPlaces";
+import { ISLES_HARBOUR_ANGLE, shoreWobble, towerHeight } from "./islesPlaces";
 
 /**
  * The preview scene's framings (`?scene=world-preview&view=…`), so each of
@@ -80,23 +80,20 @@ export function islesPreviewPose(
     // The prototype's start, a phone's steeper and straighter one included.
     return islesFitBox(islesLayoutBox(layout.islands), aspect);
   if (view.kind === "place" && view.place === "shipyard") {
-    // The prototype's `view=yard`: the harbour from above and inland, its
-    // piers running out to sea side by side.
+    // The prototype's `view=yard`: from above (its pitch 0.95; nearer
+    // than its 56, as World's harbour is smaller than its yard island), at the world's turn, over the quay's middle
+    // and the water its piers stand in.
     const home = layout.islands.find((island) => island.home);
     if (!home) return null;
-    const out = home.radius - 0.4;
+    const out = home.radius + shoreWobble(home)(ISLES_HARBOUR_ANGLE) + 3.5;
+    const side = ISLES_HARBOUR_ANGLE + Math.PI / 2;
     return {
-      x: home.x + Math.cos(ISLES_HARBOUR_ANGLE) * out,
+      x: home.x + Math.cos(ISLES_HARBOUR_ANGLE) * out + Math.cos(side) * 2.3,
       y: 0.4,
-      z: home.z + Math.sin(ISLES_HARBOUR_ANGLE) * out,
-      distance: 19,
-      azimuth:
-        0.55 +
-        Math.atan2(
-          -Math.cos(ISLES_HARBOUR_ANGLE),
-          -Math.sin(ISLES_HARBOUR_ANGLE),
-        ),
-      elevation: 0.8,
+      z: home.z + Math.sin(ISLES_HARBOUR_ANGLE) * out + Math.sin(side) * 2.3,
+      distance: 23,
+      azimuth: TURN,
+      elevation: 0.95,
     };
   }
   if (view.kind === "place") {

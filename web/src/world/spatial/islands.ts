@@ -241,13 +241,14 @@ export const ISLES_GAP = 2;
  */
 export const ISLES_HARBOUR_ANGLE = (3 * Math.PI) / 8;
 /**
- * The harbour's water, kept clear of islands: the quay runs about ten metres
- * out from the home shore with its piers off one side, so a circle this far
- * out and this wide holds it (isles/islesHarbour.ts, its tests).
+ * The harbour's water, kept clear of islands (isles/islesHarbour.ts and its
+ * tests): the quay runs about fourteen metres out from the home shore with
+ * its piers off one side, so circles this wide, this far out along it and
+ * this far to the piers' side, hold it.
  */
-const HARBOUR_OUT = 5;
-const HARBOUR_SIDE = 1.7;
-const HARBOUR_RADIUS = 6.5;
+const HARBOUR_ALONG = [2.5, 6, 9.5, 13];
+const HARBOUR_SIDE = 2.3;
+const HARBOUR_RADIUS = 3.6;
 
 /** @internal A slot's radius: an island of up to nine plots fits it. */
 export const ISLES_SLOT_RADIUS = islandRadius(9);
@@ -374,13 +375,16 @@ export function layoutIslands(
     plots: homeGround,
   };
   const islands: IslandLayout[] = [home];
-  const along = home.radius + HARBOUR_OUT;
   const side = ISLES_HARBOUR_ANGLE + Math.PI / 2;
-  const harbour = {
-    x: Math.cos(ISLES_HARBOUR_ANGLE) * along + Math.cos(side) * HARBOUR_SIDE,
-    z: Math.sin(ISLES_HARBOUR_ANGLE) * along + Math.sin(side) * HARBOUR_SIDE,
+  const harbour = HARBOUR_ALONG.map((along) => ({
+    x:
+      Math.cos(ISLES_HARBOUR_ANGLE) * (home.radius + along) +
+      Math.cos(side) * HARBOUR_SIDE,
+    z:
+      Math.sin(ISLES_HARBOUR_ANGLE) * (home.radius + along) +
+      Math.sin(side) * HARBOUR_SIDE,
     radius: HARBOUR_RADIUS,
-  };
+  }));
   const others = groups.filter((group) => group !== homeGroup);
   // Ring k's slots sit at least this far out: clear of everything before it,
   // and with neighbouring slots one gap apart.
@@ -412,7 +416,9 @@ export function layoutIslands(
       for (
         let tries = 0;
         tries < PUSH_LIMIT &&
-        [...islands, harbour].some((placed) => overlaps(placed, at(distance)));
+        [...islands, ...harbour].some((placed) =>
+          overlaps(placed, at(distance)),
+        );
         tries++
       )
         distance += PUSH_STEP;

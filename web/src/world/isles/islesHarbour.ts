@@ -42,12 +42,13 @@ const ISLES_PIER_SIDE = 1;
 const QUAY_START = 1.2;
 /**
  * Piers stand this far apart along the quay, all off one side, parallel, as
- * the prototype's harbour lays its piers side by side.
+ * the prototype's harbour lays its piers side by side, wide enough that a
+ * walked pier's boats stand clear of the next pier.
  */
-const PIER_PITCH = 1.5;
+const PIER_PITCH = 2.2;
 const QUAY_END = 0.8;
 /** A pier's length from the quay. */
-export const ISLES_PIER_LENGTH = 3.4;
+export const ISLES_PIER_LENGTH = 4.6;
 /** The quay's root: this far inside the shore, on the beach band. */
 const ROOT_INSET = 0.6;
 

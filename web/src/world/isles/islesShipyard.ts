@@ -111,10 +111,11 @@ const PHONE_STATIONS: typeof STATIONS = {
 const PIER_CARD = { w: 2.1, h: 0.62 };
 /**
  * The camera's pitch over the harbour (radians): the prototype's harbour
- * looks almost straight down over its piers (0.95), a walked pier at 0.78.
+ * looks out across its piers from above the beach (0.62); a walked pier is
+ * seen low from its side (0.45), root to lighthouse, its boats in front.
  */
-const HARBOUR_PITCH = 0.95;
-const PIER_PITCH = 0.78;
+const HARBOUR_PITCH = 0.62;
+const PIER_PITCH = 0.45;
 
 /** A phone's notes, stacked under the boards: where each line stands. */
 const PHONE_NOTES = {
