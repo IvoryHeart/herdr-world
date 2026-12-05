@@ -184,7 +184,7 @@ export function islesLayoutBox(
 }
 
 /** The prototype's pitch for an island framed whole (`islandView`). */
-export const ISLES_ISLAND_PITCH = 0.95;
+const ISLES_ISLAND_PITCH = 0.95;
 
 /** One island framed at the island pitch from `azimuth` (`islesIslandViewBox`). */
 export function islesIslandPose(
