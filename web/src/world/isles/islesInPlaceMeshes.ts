@@ -18,7 +18,6 @@ import {
   Group,
   type Material,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   PointLight,
 } from "three";
@@ -156,7 +155,6 @@ export class IslesInPlaceMeshes {
    * parts): glass by day, glowing at night, as the island's windows do.
    */
   private readonly glow: Mesh;
-  private readonly glowMaterial = new MeshBasicMaterial({ vertexColors: true });
   private readonly frontMaterial = new MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -172,7 +170,15 @@ export class IslesInPlaceMeshes {
   /** The walls down because they face the camera (islesFacingWalls). */
   private down: Side[] = [];
 
-  constructor(material: Material) {
+  /**
+   * @param glowMaterial the islands' glow material (islesGlow.ts), already
+   * compiled at rest and following the night, so an open place's lamps
+   * compile no shader of their own.
+   */
+  constructor(
+    material: Material,
+    private readonly glowMaterial: Material,
+  ) {
     this.group.name = "isles-in-place";
     const mesh = (name: string, with_: Material) => {
       const one = new Mesh(undefined, with_);
@@ -369,7 +375,6 @@ export class IslesInPlaceMeshes {
       shown &&
       !(drawing.bare && rise > 0.5) &&
       (this.glow.geometry.getAttribute("position")?.count ?? 0) > 0;
-    this.glowMaterial.color.setScalar(0.55 + 0.45 * night);
     this.upper.scale.y = Math.max(0.001, rise);
     this.light.intensity = shown ? open * (1.2 + 2.4 * night) : 0;
   }
@@ -384,6 +389,5 @@ export class IslesInPlaceMeshes {
     ])
       mesh.geometry.dispose();
     this.frontMaterial.dispose();
-    this.glowMaterial.dispose();
   }
 }

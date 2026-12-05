@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { MeshStandardMaterial, PointLight } from "three";
+import { MeshBasicMaterial, MeshStandardMaterial, PointLight } from "three";
 import {
   type IslesInPlaceDrawing,
   IslesInPlaceMeshes,
@@ -25,7 +25,10 @@ const drawing: IslesInPlaceDrawing = {
 };
 
 test("the room light is always in the scene, lit only while a place is open", () => {
-  const meshes = new IslesInPlaceMeshes(new MeshStandardMaterial());
+  const meshes = new IslesInPlaceMeshes(
+    new MeshStandardMaterial(),
+    new MeshBasicMaterial(),
+  );
   const light = meshes.group.children.find(
     (child): child is PointLight => child instanceof PointLight,
   )!;
@@ -87,7 +90,10 @@ test("a wall of the open place that faces the camera comes down; closed, every w
   // A place turned to face +x sees the camera at +x square on.
   expect(islesFacingWalls(Math.PI / 2, Math.PI / 2)).toEqual([]);
 
-  const meshes = new IslesInPlaceMeshes(new MeshStandardMaterial());
+  const meshes = new IslesInPlaceMeshes(
+    new MeshStandardMaterial(),
+    new MeshBasicMaterial(),
+  );
   meshes.set(drawing);
   const vertices = () =>
     shellOf(meshes).geometry.getAttribute("position").count;

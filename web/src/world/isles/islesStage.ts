@@ -216,7 +216,10 @@ class IslesStage {
     this.lampMaterial,
   );
   private readonly bus = new IslesBusMeshes(this.islandMaterial);
-  private readonly place = new IslesInPlaceMeshes(this.islandMaterial);
+  private readonly place = new IslesInPlaceMeshes(
+    this.islandMaterial,
+    this.glow.material,
+  );
   private readonly cutaway = new IslesCutaway();
   private placeMotion = { open: 0, rise: 0 };
   /** Where the camera was when a place opened, to settle back to. */
