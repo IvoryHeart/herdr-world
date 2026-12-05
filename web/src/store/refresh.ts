@@ -8,7 +8,7 @@ import {
   setForConnection,
 } from "../store";
 import { type Workspace, type Tab } from "../types";
-import { withAgentActivity } from "../agentOrder";
+import { withAgentActivity } from "../../../shared/agentActivity";
 import { forgetTerminalRelayViewportsExcept } from "../terminalResize";
 import { provisionalTabLayout } from "../tabLayout";
 import { trackTaskCompletions, notifyCompletedTasks } from "./notifications";
@@ -23,6 +23,7 @@ import {
   type WorldRuntimeConnection,
   worldRuntimeStore,
 } from "../world/runtimeStore";
+import { publishedPanes } from "../world/publishedRows";
 
 const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const refreshingConnectionKeys = new Set<string>();
@@ -179,7 +180,12 @@ function projectHost(
   const workspaces: Workspace[] = snapshot.workspaces;
   const tabs: Tab[] = snapshot.tabs;
   const agents = { agents: snapshot.agents };
-  const panes = withAgentActivity(snapshot.panes, agents);
+  // World's status with its stale rule, as Town reads it: a stale host's
+  // agents read `unknown` in every Spaces row.
+  const panes = publishedPanes(
+    withAgentActivity(snapshot.panes, agents),
+    host.stale,
+  );
   const tabIds = new Set(tabs.map((tab) => tab.tab_id));
   forgetTerminalRelayViewportsExcept(
     lease.connectionId,

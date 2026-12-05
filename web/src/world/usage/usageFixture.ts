@@ -672,6 +672,8 @@ export function usageFixture(
           ) as Record<UsageRunGrouping, UsageAnalyticsReadRow[]>,
         }
       : {}),
+    // No agents at work: Town's tests pass World's published count themselves.
+    at_work: {},
     projects: [
       {
         id: "project_fixture",

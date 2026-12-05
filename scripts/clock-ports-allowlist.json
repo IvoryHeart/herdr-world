@@ -711,8 +711,7 @@
     "web/src/api.ts": {
       "counts": {
         "setTimeout": 3,
-        "Date.now": 3,
-        "setInterval": 1
+        "Date.now": 3
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
@@ -1329,7 +1328,6 @@
     },
     "web/src/world/board/useBoardHerdrActions.tsx": {
       "counts": {
-        "Date.now": 1,
         "setTimeout": 3
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
@@ -1598,8 +1596,6 @@
     },
     "web/src/world/TownView.tsx": {
       "counts": {
-        "Date.now": 1,
-        "setInterval": 1,
         "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."

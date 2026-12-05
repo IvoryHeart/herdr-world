@@ -112,7 +112,10 @@ const CLOSE_MS = 5_000;
 
 /** The real sides: a Herdr TUI connection or a herdr-core one. */
 export function moveSide(
-  services: Pick<RpcServices, "connectionManager" | "coreControl" | "board"> &
+  services: Pick<
+    RpcServices,
+    "connectionManager" | "coreControl" | "board" | "worldSnapshots"
+  > &
     Partial<
       Pick<RpcServices, "townMoveQueues" | "publishBoardChanged" | "logger">
     >,
@@ -125,24 +128,50 @@ export function moveSide(
   const resolved = worldRuntimeLease(services, connectionId, generation);
   if (!resolved) return null;
   const operations = resolved.lease.runtime.operations;
-  const rows = async () => {
-    const [
-      { workspaces = [] },
-      { tabs = [] },
-      { panes = [] },
-      { agents = [] },
-    ] = await Promise.all([
+  // Read the runtime directly for readiness, closing and safety rechecks.
+  const liveRows = async () => {
+    const [{ workspaces = [] }, { panes = [] }] = await Promise.all([
       operations.listWorkspaces(),
-      operations.listTabs(),
       operations.listTerminals(),
-      operations.listAgents(),
     ]);
     return {
       workspaces: workspaces.map((row) => text(row.workspace_id)),
       panes,
-      names: new Map(agents.map((row) => [text(row.pane_id), text(row.name)])),
-      tabs,
-      agents,
+    };
+  };
+  const rows = async () => {
+    const [live, publication] = await Promise.all([
+      liveRows(),
+      services.worldSnapshots?.snapshot({}),
+    ]);
+    const published = publication?.connections.find(
+      (host) =>
+        host.connection_id === connectionId &&
+        host.generation === generation &&
+        host.snapshot_generation === generation &&
+        !host.stale,
+    )?.snapshot;
+    if (!resolved.isCurrent() || !published)
+      throw new Error("World has not published this runtime's current desks.");
+    const byTerminal = new Map(
+      published.panes.map((pane) => [pane.terminal_id, pane]),
+    );
+    return {
+      ...live,
+      names: new Map(
+        live.panes.map((pane) => {
+          const named = byTerminal.get(pane.terminal_id);
+          return [
+            text(pane.pane_id),
+            named &&
+            named.pane_id === pane.pane_id &&
+            named.agent === pane.agent
+              ? text(named.name)
+              : "",
+          ];
+        }),
+      ),
+      tabs: published.tabs,
     };
   };
   const base = { rows };
@@ -245,7 +274,7 @@ export function moveSide(
           for (let waited = 0; waited < READY_MS; waited += 1_000) {
             if (!resolved.isCurrent())
               return { message: "The host reconnected.", pane_id };
-            const now = await rows().catch(() => null);
+            const now = await liveRows().catch(() => null);
             if (!now) return { message: "World lost the host.", pane_id };
             const live = now.panes.find((row) => row.pane_id === pane_id);
             if (!live) return { message: "Its shell exited at once.", pane_id };
@@ -279,7 +308,7 @@ export function moveSide(
             ? row.terminal_id === pane.terminal_id
             : row.pane_id === pane.pane_id;
         for (let waited = 0; ; waited += 500) {
-          const now = await rows().catch(() => null);
+          const now = await liveRows().catch(() => null);
           if (now && !now.panes.some(shown)) return {};
           if (waited >= CLOSE_MS)
             return {
@@ -373,7 +402,7 @@ export function moveSide(
       for (let waited = 0; waited < READY_MS; waited += 1_000) {
         if (!resolved.isCurrent())
           return { message: "The host reconnected.", pane_id: outcome.pane_id };
-        const now = await rows().catch(() => null);
+        const now = await liveRows().catch(() => null);
         if (!now)
           return { message: "World lost the host.", pane_id: outcome.pane_id };
         const pane = now.panes.find(
@@ -394,7 +423,7 @@ export function moveSide(
     },
     async close(pane, admitted) {
       if (!pane.terminal_id) {
-        const found = (await rows()).panes.find(
+        const found = (await liveRows()).panes.find(
           (row) => row.pane_id === pane.pane_id,
         );
         if (!found) {
@@ -422,7 +451,7 @@ export function moveSide(
       return {};
     },
     async moveDesk(request) {
-      const before = await rows();
+      const before = await liveRows();
       const moved = await moveCore(lease, {
         kind: "desk",
         tab_id: request.tab_id,
@@ -433,7 +462,7 @@ export function moveSide(
         { connection_id: connectionId, generation, tab_id: request.tab_id },
         before,
         moved,
-        await rows().then(
+        await liveRows().then(
           (now) => now.workspaces,
           () => before.workspaces,
         ),

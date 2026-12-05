@@ -30,7 +30,8 @@ import {
 } from "../roomRenameClose";
 import { sharedDeskStore, type WorldDeskStore } from "../deskStateStore";
 import { useSystemBack } from "../../systemBack";
-import { markReviewed, useReviewedWork } from "../useReviewedWork";
+import { markReviewed } from "../useReviewedWork";
+import { useWorldFinished } from "../useWorldFinished";
 import { townPaneIdentity } from "../town/townChat";
 import { endpointAnchors } from "../../../../shared/hostGrouping";
 import { worldRuntimeStore } from "../runtimeStore";
@@ -85,10 +86,11 @@ export function boardBarPane(
 }
 
 /**
- * Mark reviewed for an agent's finished work, shown while it waits for
- * review as Town and Needs you count it: done, or idle after a turn the
- * service saw end. It reads the reviewed record itself, so the service's
- * stop notices re-render only this button, not the Board.
+ * Mark reviewed for an agent's finished work, shown while World publishes it
+ * finished and unreviewed (`finished`, shared/worldFinished.ts), as Town and
+ * Needs you count it. It reads World's set itself, so a finish or a review
+ * re-renders only this button, not the Board. A service that publishes no
+ * set leaves Herdr's done status standing, as in Town.
  */
 function BoardMarkReviewed({
   leaf,
@@ -101,8 +103,15 @@ function BoardMarkReviewed({
   deskStore: WorldDeskStore;
   notify: Notify;
 }) {
-  const work = useReviewedWork(deskStore);
-  if (!work.toReview(leaf, Date.now())) return null;
+  const finished = useWorldFinished();
+  const waiting = finished
+    ? finished.entries.some(
+        ({ pane }) =>
+          pane.connectionId === leaf.connectionId &&
+          pane.paneId === leaf.pane.pane_id,
+      )
+    : leaf.status === "done";
+  if (!waiting) return null;
   return (
     <button
       type="button"

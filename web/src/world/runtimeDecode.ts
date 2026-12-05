@@ -20,6 +20,7 @@ import { parseRelations } from "../../../shared/relations";
 import { parseWorldInterest } from "../../../shared/worldInterest";
 import { parseWorldGroups } from "../../../shared/worldGroups";
 import { parseWorldNeedsYou } from "./worldNeedsYou";
+import { parseWorldFinished } from "./worldFinished";
 import { parseWorldCommands, parseWorldUiSettings } from "./worldReplica";
 import type {
   WorldRuntimeConnection,
@@ -166,7 +167,40 @@ function parseCoverage(value: unknown): WorldRuntimeCoverage | null {
       status: workspaceStatus,
     });
   }
-  return { workspaces, tabs, panes, agentPanes, status, byWorkspace };
+  const atWork = parseAtWork(item.at_work, status.working);
+  if (atWork === null) return null;
+  return {
+    workspaces,
+    tabs,
+    panes,
+    agentPanes,
+    status,
+    ...(atWork ? { atWork } : {}),
+    byWorkspace,
+  };
+}
+
+/**
+ * A host's agents at work by harness (shared/agentStatus.ts): none when the
+ * service sent none; null (the coverage is refused) when they are not counts
+ * or add up to more than its working agents.
+ */
+function parseAtWork(
+  value: unknown,
+  working: number,
+): Record<string, number> | undefined | null {
+  if (value === undefined) return undefined;
+  const item = record(value);
+  if (!item) return null;
+  const atWork: Record<string, number> = {};
+  let total = 0;
+  for (const [harness, raw] of Object.entries(item)) {
+    const n = count(raw);
+    if (!harness || n === null) return null;
+    total += n;
+    if (n) atWork[harness] = n;
+  }
+  return total > working ? null : atWork;
 }
 
 function parseWatchAdmission(
@@ -328,6 +362,7 @@ export function parseWorldSnapshotResult(
   const uiSettings = parseWorldUiSettings(item.ui_settings);
   const hostGrouping = parseHostGrouping(item.host_grouping);
   const needsYou = parseWorldNeedsYou(item.needs_you);
+  const finished = parseWorldFinished(item.finished);
   const pins = parseWorldPins(item.pins);
   const appearance = parseWorldAppearance(item.appearance);
   const profiles = parseWorldProfiles(item.profiles);
@@ -354,6 +389,7 @@ export function parseWorldSnapshotResult(
     ...(uiSettings ? { uiSettings } : {}),
     ...(hostGrouping ? { hostGrouping } : {}),
     ...(needsYou ? { needsYou } : {}),
+    ...(finished ? { finished } : {}),
     ...(pins ? { pins } : {}),
     ...(appearance ? { appearance } : {}),
     ...(profiles ? { profiles } : {}),
@@ -383,6 +419,7 @@ export function keepPublished(
     K extends
       | "hostGrouping"
       | "needsYou"
+      | "finished"
       | "relations"
       | "interest"
       | "groups"
@@ -396,6 +433,7 @@ export function keepPublished(
     ...next,
     hostGrouping: keep("hostGrouping"),
     needsYou: keep("needsYou"),
+    finished: keep("finished"),
     relations: keep("relations"),
     interest: keep("interest"),
     groups: keep("groups"),
@@ -410,6 +448,7 @@ export function keepPublished(
 export const samePublished = (before: Partial<Published>, next: Published) =>
   next.hostGrouping === before.hostGrouping &&
   next.needsYou === before.needsYou &&
+  next.finished === before.finished &&
   next.pins === before.pins &&
   next.appearance === before.appearance &&
   next.relations === before.relations &&

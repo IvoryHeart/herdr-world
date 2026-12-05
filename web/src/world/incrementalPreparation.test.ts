@@ -7,7 +7,11 @@ import {
   prepareWorldOffice,
   projectWorldOffice,
 } from "./herdrOfficeProjection";
-import { withTownFinished } from "./town/townFinished";
+import { townWaiting, withTownWaiting } from "./town/townWaiting";
+import {
+  publishedFinished,
+  publishedNeedsYou,
+} from "./testing/needsYouFixture";
 import { createTownLookResolver } from "./town/townAppearance";
 import { terminalKey } from "../../../shared/relations";
 import type { AppearanceDocument } from "../../../shared/appearance";
@@ -292,16 +296,24 @@ test("seeded observation, appearance, watch and seen sequences equal complete pr
           () => true,
           () => f.clock.advance(16),
         );
+        // World publishes every done agent finished but the reviewed one.
         const present = (source: typeof world) =>
-          withTownFinished(
+          withTownWaiting(
             projectWorldOffice(
               source,
               f.clock.now(),
               null,
               TOWN_PRESENTATION_BOUNDS,
             ),
-            new Set(),
-            checked,
+            townWaiting(
+              publishedNeedsYou({}),
+              publishedFinished(
+                source.leaves.filter(
+                  (each) => each.status === "done" && !checked.has(each.id),
+                ),
+              ),
+              source,
+            ),
           );
         const incremental = present(shown);
         const complete = decorate(

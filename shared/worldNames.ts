@@ -77,6 +77,17 @@ function harnessName(pane: Row, agents: readonly object[]) {
   );
 }
 
+/** A blank, numbered or World-derived desk title is not a person's name. */
+export function isDefaultDeskTitle(desk: object | undefined): boolean {
+  const tab = desk as Row | undefined;
+  const label = boundedOptionalText(tab?.label, NAME_LIMIT);
+  return (
+    !label ||
+    Boolean(tab?.label_derived_from) ||
+    /^(?:tab\s+)?\d+$/iu.test(label)
+  );
+}
+
 /**
  * The tab label a person gave the agent seated alone at `desk`, if any. A
  * default title is not a name: blank, a bare number, `Tab <n>`, the
@@ -88,9 +99,8 @@ function deskGivenName(
   agents: readonly object[],
   desk: object | undefined,
 ) {
-  if (!desk) return undefined;
+  if (!desk || isDefaultDeskTitle(desk)) return undefined;
   const tab = desk as Row;
-  if (tab.label_derived_from) return undefined;
   const label = boundedOptionalText(tab.label, NAME_LIMIT);
   if (!label) return undefined;
   const folded = label.toLocaleLowerCase();
@@ -98,10 +108,7 @@ function deskGivenName(
     harnessName(pane, agents),
     boundedOptionalText(pane.agent, NAME_LIMIT),
   ];
-  if (
-    /^(?:tab\s+)?\d+$/iu.test(label) ||
-    defaults.some((other) => other?.toLocaleLowerCase() === folded)
-  )
+  if (defaults.some((other) => other?.toLocaleLowerCase() === folded))
     return undefined;
   return label;
 }

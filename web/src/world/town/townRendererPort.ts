@@ -1,3 +1,4 @@
+import { releaseTownStartup, townStartupDrawn } from "../townStartup";
 import { createTownRenderer as createPixiRenderer } from "./townRenderer";
 let factory: typeof createPixiRenderer | undefined;
 
@@ -18,5 +19,13 @@ export function createTownRenderer(
   const selected = window.__HERDR_WORLD_FORCE_RENDERER_FAILURE__
     ? createPixiRenderer
     : (factory ?? createPixiRenderer);
-  return selected(...args);
+  const drawn = args[6];
+  args[6] = (pending) => {
+    townStartupDrawn();
+    drawn?.(pending);
+  };
+  return selected(...args).catch((error) => {
+    if (!args[2]?.aborted) releaseTownStartup();
+    throw error;
+  });
 }

@@ -569,6 +569,13 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
 }) {
   const speech = useChatSpeech(speechActive, speechScopeKey);
   const followRef = useRef(true);
+  // Where the list last was: put there by itself, or by the reader.
+  const topRef = useRef(0);
+  // Show the newest line, and remember that the list moved itself there.
+  const pin = useCallback((list: HTMLElement) => {
+    list.scrollTop = list.scrollHeight;
+    topRef.current = list.scrollTop;
+  }, []);
   const rows = useMemo(
     () => (transcript ? chatRows(items, transcript.agents) : null),
     [items, transcript],
@@ -637,12 +644,12 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
-    if (followRef.current) list.scrollTop = list.scrollHeight;
+    if (followRef.current) pin(list);
     else if (firstKeyRef.current !== firstKey && heightRef.current > 0)
       list.scrollTop += list.scrollHeight - heightRef.current;
     firstKeyRef.current = firstKey;
     heightRef.current = list.scrollHeight;
-  }, [items, listRef, firstKey]);
+  }, [items, listRef, firstKey, pin]);
   // Placed nodes go before the first item stamped after them; each once.
   const placedQueue = [...(placed ?? [])]
     .filter((entry) => Number.isFinite(Date.parse(entry.at)))
@@ -682,8 +689,8 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
     const list = listRef.current;
     if (!list || !lastOutboxId) return;
     followRef.current = true;
-    list.scrollTop = list.scrollHeight;
-  }, [lastOutboxId, listRef]);
+    pin(list);
+  }, [lastOutboxId, listRef, pin]);
 
   // Re-pin after layout changes the list did not cause itself: the inspector
   // revealing a hidden view, a resized pane, or lazy markdown (diagrams,
@@ -695,12 +702,12 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
     const observer = new ResizeObserver(() => {
       // A list that does not overflow is at its newest message already.
       if (list.scrollHeight <= list.clientHeight) followRef.current = true;
-      if (followRef.current) list.scrollTop = list.scrollHeight;
+      if (followRef.current) pin(list);
     });
     observer.observe(list);
     observer.observe(content);
     return () => observer.disconnect();
-  }, [listRef, contentRef]);
+  }, [listRef, contentRef, pin]);
 
   return (
     <div
@@ -712,9 +719,18 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
         const list = event.currentTarget;
         // A hidden list reports zero geometry; keep the last pin state.
         if (list.clientHeight === 0) return;
-        followRef.current =
+        const atBottom =
           list.scrollHeight - list.scrollTop - list.clientHeight <
           FOLLOW_THRESHOLD_PX;
+        // A scroll event arrives a frame after the scroll that caused it.
+        // Content that grew in between (an image loading, late markdown, a
+        // block's payload, the next commit) shows a gap the reader never
+        // made, after the resize re-pin already ran. While following, only
+        // the reader moving up leaves the newest message.
+        if (followRef.current && !atBottom && list.scrollTop >= topRef.current)
+          pin(list);
+        else followRef.current = atBottom;
+        topRef.current = list.scrollTop;
         setAway(!followRef.current);
         heightRef.current = list.scrollHeight;
         if (!followRef.current) loadOlderIfNear(list);
@@ -738,7 +754,7 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
             followRef.current = true;
             setAway(false);
             clearUnread();
-            list?.scrollTo({ top: list.scrollHeight });
+            if (list) pin(list);
           }}
         >
           <ArrowDown size={13} aria-hidden="true" />{" "}

@@ -1,3 +1,10 @@
+import {
+  applyAppAppearance,
+  THEME_KEY,
+  ACCENT_COLOR_KEY,
+  UI_SCALE_KEY,
+  BLACK_BACKGROUND_KEY,
+} from "./appAppearance";
 import { openRangerSource } from "./rangerSourceNavigation";
 import {
   inspectorFileEntry,
@@ -106,9 +113,7 @@ import {
   zenCovers,
   zenModeKey,
   normalizeBlackBackground,
-  serializeBlackBackground,
   serializeZenMode,
-  UI_SCALE_DEFAULT,
   type ResolvedTheme,
   resolveSystemTheme,
   SYSTEM_THEME_QUERY,
@@ -119,7 +124,6 @@ import { agentStateKind, paneHasAgentHistory } from "./components/agentSession";
 import { CloseButton } from "./components/CloseButton";
 import { focusIfUnchanged } from "./components/dialogFocus";
 import { CommandCombobox } from "./components/CommandCombobox";
-import { measuredFixedPositionScale } from "./fixedPositionScale";
 import type { CommandExtension } from "./components/CommandCombobox";
 import { CONFIG_MENU_ID, ConfigMenu } from "./components/ConfigMenu";
 import { ConnectionSwitcher } from "./components/ConnectionSwitcher";
@@ -153,7 +157,6 @@ import type { WindowArrangementControl } from "./components/TabBar";
 import { WindowArrangementMenu } from "./components/WindowArrangementMenu";
 import { MinimizedWindowDock } from "./world/windows/MinimizedWindowDock";
 import type { TerminalWorkspaceFileRequest } from "./components/TerminalView";
-import { WorkspaceTree } from "./components/WorkspaceTree";
 import { isIosDevice } from "./downloadFile";
 import { lazyWithReload } from "./lazyWithReload";
 import {
@@ -300,14 +303,16 @@ const ShortcutCheatSheet = lazyWithReload("shortcut-cheatsheet", () =>
   })),
 );
 
+const WorkspaceTree = lazyWithReload("workspace-navigator", () =>
+  import("./world/deferredShell").then((module) => ({
+    default: module.WorkspaceTree,
+  })),
+);
+
 const MIN_SIDEBAR = 180;
 const MAX_SIDEBAR = 560;
 const DEFAULT_SIDEBAR = 284;
-const THEME_KEY = "theme";
-const ACCENT_COLOR_KEY = "accentColor";
-const UI_SCALE_KEY = "uiScale";
 const TERMINAL_FONT_FAMILY_KEY = "terminalFontFamily";
-const BLACK_BACKGROUND_KEY = "blackBackground";
 
 // xterm.js is heavy; keep the overlay's own copy out of the initial bundle the
 // same way LazyTerminalView does, since most sessions never open a popup.
@@ -1158,7 +1163,7 @@ export default function App({
       (pane) =>
         pane.workspace_id === tabWorkspace?.workspace_id &&
         !pane.focused &&
-        agentStateKind(pane.agent_status) === "blocked",
+        agentStateKind(pane.status) === "blocked",
     );
   });
   useEffect(() => {
@@ -3101,7 +3106,7 @@ export default function App({
     );
   }, [activeFilePreview.entry?.path, inspectorResourceStateKey]);
   useEffect(() => {
-    if (!focusedWorkspace) return;
+    if (!operationalShortcutsEnabled || !focusedWorkspace) return;
     const scope = resourceScopeForWorkspace(
       connectionClient.connectionId,
       focusedWorkspace,
@@ -3127,7 +3132,12 @@ export default function App({
         resourceKey,
       );
     }
-  }, [connectionClient, focusedWorkspace, inspectorState]);
+  }, [
+    connectionClient,
+    focusedWorkspace,
+    inspectorState,
+    operationalShortcutsEnabled,
+  ]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
@@ -3565,46 +3575,13 @@ export default function App({
     return () => media.removeEventListener("change", onChange);
   }, []);
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = resolvedTheme;
-    document.documentElement.style.colorScheme = resolvedTheme;
-    worldLocalStorage.setItem(THEME_KEY, theme);
-    document.documentElement.dataset.accent = accentColor;
-    worldLocalStorage.setItem(ACCENT_COLOR_KEY, accentColor);
-    if (blackBackground) document.documentElement.dataset.black = "";
-    else delete document.documentElement.dataset.black;
-    document.documentElement.style.zoom =
-      uiScale === UI_SCALE_DEFAULT ? "" : String(uiScale / 100);
-    if (uiScale === UI_SCALE_DEFAULT) {
-      document.documentElement.style.removeProperty("--ui-scale");
-      document.documentElement.style.removeProperty(
-        "--config-sheet-max-height",
-      );
-    } else {
-      const scale = uiScale / 100;
-      document.documentElement.style.setProperty("--ui-scale", String(scale));
-      document.documentElement.style.setProperty(
-        "--config-sheet-max-height",
-        `min(calc(78dvh / ${scale}), calc(640px / ${scale}))`,
-      );
-    }
-    // Radix positions popovers using getBoundingClientRect. Some engines
-    // return pre-zoom layout px instead of visual viewport px under CSS
-    // zoom, which breaks the static 1/zoom portal compensation. Measure the
-    // actual ratio and compensate with it so anchoring works either way.
-    const zoomRectRatio = measuredFixedPositionScale();
-    document.documentElement.style.setProperty(
-      "--popover-portal-zoom",
-      String(1 / zoomRectRatio),
-    );
-    document.documentElement.style.setProperty(
-      "--popover-content-zoom",
-      String(zoomRectRatio),
-    );
-    worldLocalStorage.setItem(UI_SCALE_KEY, String(uiScale));
-    worldLocalStorage.setItem(
-      BLACK_BACKGROUND_KEY,
-      serializeBlackBackground(blackBackground),
-    );
+    applyAppAppearance({
+      theme,
+      accentColor,
+      resolvedTheme,
+      blackBackground,
+      uiScale,
+    });
   }, [accentColor, blackBackground, resolvedTheme, theme, uiScale]);
   useTextScales(terminalFontScale);
   // A view switch moves to that view's own Zen choice, or its default.
@@ -4055,6 +4032,13 @@ export default function App({
   const onZenActiveChangeRef = useRef(onZenActiveChange);
   onZenActiveChangeRef.current = onZenActiveChange;
   useEffect(() => onZenActiveChangeRef.current?.(zenActive), [zenActive]);
+  const sidebarShown = mobile
+    ? mobileView === "workspaces" && !zenActive
+    : !desktopSidebarHidden;
+  const [sidebarVisited, setSidebarVisited] = useState(sidebarShown);
+  useEffect(() => {
+    if (sidebarShown) setSidebarVisited(true);
+  }, [sidebarShown]);
   const workspaceSurfaceMobileView =
     workspaceSurfaceInspector?.view === "terminal"
       ? "session"
@@ -4635,55 +4619,60 @@ export default function App({
           style={!mobile ? { width: sidebarWidth } : undefined}
         >
           <div className="sidebar-content">
-            {(typeof workspaceNavigator === "function"
-              ? workspaceNavigator(() => setMobileView("session"))
-              : workspaceNavigator) ?? (
-              <WorkspaceTree
-                agentsFirst={
-                  (mobile
-                    ? layoutPreferences.mobileSidebarOrder
-                    : layoutPreferences.desktopSidebarOrder) === "agents-first"
-                }
-                focusOnSelect={!onWorkspaceSurfaceSelect}
-                key={`${resourceUiKey}:workspaces`}
-                onSelect={(workspace) => {
-                  if (onWorkspaceSurfaceSelect) {
-                    if (s.serverRuntimeGeneration === null) return;
-                    void onWorkspaceSurfaceSelect({
-                      connectionId: s.activeConnectionId,
-                      runtimeGeneration: s.serverRuntimeGeneration,
-                      workspaceId: workspace.workspace_id,
-                    });
-                  } else {
-                    keepInspectorForWorkspace(workspace.workspace_id);
-                  }
-                }}
-                onBrowseFiles={(workspace) =>
-                  openFileExplorer(workspace.workspace_id)
-                }
-                onReviewChanges={(workspace) =>
-                  openDiffViewer(workspace.workspace_id)
-                }
-                onSelectAgent={(pane) => {
-                  if (onWorkspaceSurfaceSelect) {
-                    if (s.serverRuntimeGeneration === null) return;
-                    void onWorkspaceSurfaceSelect({
-                      connectionId: s.activeConnectionId,
-                      runtimeGeneration: s.serverRuntimeGeneration,
-                      workspaceId: pane.workspace_id,
-                      paneId: pane.pane_id,
-                    });
-                  } else {
-                    keepInspectorForWorkspace(pane.workspace_id, pane);
-                  }
-                }}
-                onBrowseFilesForAgent={browseFilesForPane}
-                onReviewChangesForAgent={reviewChangesForPane}
-                onViewAgentHistory={(pane) =>
-                  setAgentHistoryInspectorOpen(true, pane)
-                }
-              />
-            )}
+            <Suspense fallback={null}>
+              {sidebarShown || sidebarVisited
+                ? ((typeof workspaceNavigator === "function"
+                    ? workspaceNavigator(() => setMobileView("session"))
+                    : workspaceNavigator) ?? (
+                    <WorkspaceTree
+                      agentsFirst={
+                        (mobile
+                          ? layoutPreferences.mobileSidebarOrder
+                          : layoutPreferences.desktopSidebarOrder) ===
+                        "agents-first"
+                      }
+                      focusOnSelect={!onWorkspaceSurfaceSelect}
+                      key={`${resourceUiKey}:workspaces`}
+                      onSelect={(workspace) => {
+                        if (onWorkspaceSurfaceSelect) {
+                          if (s.serverRuntimeGeneration === null) return;
+                          void onWorkspaceSurfaceSelect({
+                            connectionId: s.activeConnectionId,
+                            runtimeGeneration: s.serverRuntimeGeneration,
+                            workspaceId: workspace.workspace_id,
+                          });
+                        } else {
+                          keepInspectorForWorkspace(workspace.workspace_id);
+                        }
+                      }}
+                      onBrowseFiles={(workspace) =>
+                        openFileExplorer(workspace.workspace_id)
+                      }
+                      onReviewChanges={(workspace) =>
+                        openDiffViewer(workspace.workspace_id)
+                      }
+                      onSelectAgent={(pane) => {
+                        if (onWorkspaceSurfaceSelect) {
+                          if (s.serverRuntimeGeneration === null) return;
+                          void onWorkspaceSurfaceSelect({
+                            connectionId: s.activeConnectionId,
+                            runtimeGeneration: s.serverRuntimeGeneration,
+                            workspaceId: pane.workspace_id,
+                            paneId: pane.pane_id,
+                          });
+                        } else {
+                          keepInspectorForWorkspace(pane.workspace_id, pane);
+                        }
+                      }}
+                      onBrowseFilesForAgent={browseFilesForPane}
+                      onReviewChangesForAgent={reviewChangesForPane}
+                      onViewAgentHistory={(pane) =>
+                        setAgentHistoryInspectorOpen(true, pane)
+                      }
+                    />
+                  ))
+                : null}
+            </Suspense>
           </div>
         </div>
         <div
@@ -4963,7 +4952,7 @@ export default function App({
       >
         {inspectorSlot}
       </WorkspaceInspectorPortal>
-      {
+      {worldPresentationsForView.length > 0 ? (
         <Suspense fallback={null}>
           <WorldTerminalPortalList
             presentations={worldPresentationsForView}
@@ -4985,7 +4974,7 @@ export default function App({
             }}
           />
         </Suspense>
-      }
+      ) : null}
     </div>
   );
 }

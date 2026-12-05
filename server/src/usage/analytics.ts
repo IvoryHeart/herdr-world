@@ -1,3 +1,4 @@
+import { publishedAtWork } from "../../../shared/agentStatus";
 import type { WorldUsageSnapshot } from "../../../shared/usage";
 import {
   USAGE_ANALYTICS_GROUPS,
@@ -541,6 +542,17 @@ export class WorldUsageAnalyticsService {
           query.connection_id === undefined ||
           (l.connection_id === query.connection_id &&
             l.connection_generation === query.connection_generation),
+      ),
+      // World's one at-work count over the hosts this read covers.
+      at_work: publishedAtWork(
+        (usage.at_work ?? [])
+          .filter(
+            (h) =>
+              query.connection_id === undefined ||
+              (h.connection_id === query.connection_id &&
+                h.connection_generation === query.connection_generation),
+          )
+          .map((h) => ({ atWork: h.at_work, stale: false })),
       ),
       coverage: {
         truncated:

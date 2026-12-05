@@ -119,7 +119,9 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/install-plugin.test.ts`
 - `scripts/install-plugin.windows.test.ts`
 - `scripts/release-walk.ts`
-- `scripts/release-channel-upgrade.py`
+- `scripts/release-channel-upgrade.py`, `scripts/release-walk/channel_upgrade_test.py` (independent fresh, installer and Homebrew data; baseline then candidate served-version checks and data preservation)
+- `scripts/release-walk/main.py`, `scripts/release-walk/historical_test.py`, `scripts/release-walk/world.py`, `scripts/release-walk/world_test.py` (frozen v0.3.5 protocol for the launch negative control; candidate World routes and RPC refusal diagnostics)
+- `.github/workflows/release-candidate.yml`, `scripts/release-validation.test.ts` (native npm setup installs Bun without its executable cache, matching native package jobs including Windows ARM)
 - `scripts/release-npm-smoke.ts`
 - `scripts/test-retry.ts` and `scripts/test-retry.test.ts` (CI-only scoped file/case recovery and JUnit proof)
 - `scripts/flaky-test-policy.ts` and `scripts/flaky-test-policy.test.ts` (retry report validation, file/case identity and safe summaries)

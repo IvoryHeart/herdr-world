@@ -25,8 +25,7 @@ import { createTownBuildings } from "../../town/townBuildings";
 import { deriveHostGrouping } from "../../../../../shared/hostGrouping";
 import { TownStepStore } from "../../town/townStepStore";
 import { useTownStepReads } from "../../town/useTownStepReads";
-import { townCalls } from "../../town/TownRail";
-import { townSummary } from "../../town/townSummary";
+import { townCalls, townSummary } from "../../town/townSummary";
 import {
   projectWorldOffice,
   TOWN_PRESENTATION_BOUNDS,
@@ -34,7 +33,8 @@ import {
 import { EMPTY_OFFICE_OBSERVABILITY } from "../../officeObservability";
 import { readWorldObject } from "../../worldObject";
 import { siteConnections, siteConversation, siteUsage } from "./scene";
-import { needsYouFor } from "../needsYouFixture";
+import { needsYouFor, publishedFinished } from "../needsYouFixture";
+import { townWaiting, withTownWaiting } from "../../town/townWaiting";
 
 export const noAction = () => {};
 const unavailable = async () => "returned" as const;
@@ -144,25 +144,26 @@ export function siteTownScene(now = Date.now(), { runtimes = false } = {}) {
   const projection = runtimes
     ? createTownBuildings()(office, SITE_GROUPING)
     : office;
-  // Finished agents are unreviewed, as after a morning away: they wait at
-  // reception and the town board counts them done.
-  const entries = new Map(
-    projection.roster.map((entry) => [entry.agent.key, entry]),
+  // Finished agents are unreviewed, as after a morning away: World publishes
+  // them finished, so they wait at reception and the town board counts them.
+  const needsYou = needsYouFor(connections, []);
+  const finished = publishedFinished(
+    projection.roster.flatMap(({ agent }) => {
+      const leaf = world.leaves.find((each) => each.id === agent.key);
+      return agent.semanticStatus === "done" && leaf ? [leaf] : [];
+    }),
+  );
+  const shown = withTownWaiting(
+    projection,
+    townWaiting({ ...needsYou, entries: [] }, finished, world),
   );
   const summary = townSummary(
-    projection,
-    townCalls(
-      projection.roster,
-      new Map(),
-      projection.roster
-        .map((entry) => entry.agent)
-        .filter((agent) => agent.semanticStatus === "done"),
-      (key) => entries.get(key),
-    ),
+    shown,
+    townCalls(shown.roster),
     EMPTY_OFFICE_OBSERVABILITY,
     undefined,
     [],
-    needsYouFor(connections, []),
+    needsYou,
   );
   return { world, projection, summary };
 }

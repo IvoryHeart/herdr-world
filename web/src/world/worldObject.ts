@@ -28,6 +28,7 @@ export type { WorldActionCapabilities, WorldObjectKind };
  * and whether its own link to a host is down are this browser's own.
  */
 import {
+  publishedAtWork,
   publishedCounts,
   publishedStatus,
   type WorldAgentStatus,
@@ -41,6 +42,11 @@ export type WorldObservedCoverage = {
   agents: number;
   shells: number;
   status: WorldAgentStatusCounts;
+  /**
+   * A host's or World's agents at work by harness, as the service counted
+   * them (shared/agentStatus.ts `publishedAtWork`); rooms carry none.
+   */
+  atWork?: Readonly<Record<string, number>>;
 };
 export type WorldHostState =
   | "active"
@@ -222,6 +228,9 @@ function observedCoverage(
     agents: coverage.agentPanes,
     shells: Math.max(0, coverage.panes - coverage.agentPanes),
     status: publishedCounts(coverage.status, connection.stale),
+    atWork: publishedAtWork([
+      { atWork: coverage.atWork, stale: connection.stale },
+    ]),
   };
 }
 
@@ -242,6 +251,10 @@ function addCoverage(
       done: left.status.done + right.status.done,
       unknown: left.status.unknown + right.status.unknown,
     },
+    atWork: publishedAtWork([
+      { atWork: left.atWork, stale: false },
+      { atWork: right.atWork, stale: false },
+    ]),
   };
 }
 
@@ -590,7 +603,12 @@ function* constructHost(
     }
     if (DEVTOOLS) countWorldWork("world.room-prepare");
     const children: WorldLeafObject[] = [];
-    for (const pane of roomPanes) {
+    for (const row of roomPanes) {
+      // World's status; on a stale host, unknown (shared/agentStatus.ts).
+      // The leaf's pane row carries it too, so a view that reads the row
+      // (Spaces' navigator rows, tab chips, ordering) shows the same status.
+      const status = publishedStatus(row.status, connection.stale);
+      const pane = row.status === status ? row : { ...row, status };
       const facts: WorldLeafFacts = pane.facts ?? {
         kind: "terminal",
         title: namedPane(pane),
@@ -627,8 +645,7 @@ function* constructHost(
         workspaceId: pane.workspace_id,
         tabId: pane.tab_id,
         terminalId: pane.terminal_id,
-        // World's status; on a stale host, unknown (shared/agentStatus.ts).
-        status: publishedStatus(pane.status, connection.stale),
+        status,
         focused: pane.focused === true,
         spaceLabel,
         ...(tab?.name ? { tabLabel: tab.name } : {}),

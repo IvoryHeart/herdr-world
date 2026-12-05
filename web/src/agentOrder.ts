@@ -1,7 +1,8 @@
-import type { Pane } from "./types";
-import { activityIdentity, activityKey } from "../../shared/agentActivity";
-// oxlint-disable-next-line no-restricted-imports -- Legacy Spaces ordering still normalizes raw status; migration is tracked separately.
-import { agentStatus, STATUS_ORDER } from "../../shared/agentStatus";
+import {
+  publishedStatus,
+  STATUS_ORDER,
+  type WorldAgentStatus,
+} from "../../shared/agentStatus";
 
 /** Spaces' legacy browser agent order, uploaded once through World. */
 export const AGENT_ORDER_STORAGE_KEY = "agentOrder.v1";
@@ -101,82 +102,16 @@ export function parseAgentListPreferences(
   };
 }
 
-/**
- * A status word's place in World's one status order (shared/agentStatus.ts),
- * mapped by World's one rule.
- */
-function agentAttentionPriority(status: string): number {
-  return STATUS_ORDER.indexOf(agentStatus(status));
-}
-
-/** Join names and sequence metadata; recency additionally requires session identity. */
-export function withAgentActivity(
-  panes: readonly Pane[],
-  result: unknown,
-): Pane[] {
-  const agents =
-    result && typeof result === "object" && "agents" in result
-      ? result.agents
-      : null;
-  if (!Array.isArray(agents)) return [...panes];
-  const byPane = new Map<string, Record<string, unknown>>();
-  for (const agent of agents) {
-    if (
-      !agent ||
-      typeof agent !== "object" ||
-      typeof agent.pane_id !== "string"
-    )
-      continue;
-    byPane.set(agent.pane_id, agent);
-  }
-  return panes.map((pane) => {
-    const agent = byPane.get(pane.pane_id);
-    const sameAgent =
-      !!agent &&
-      agent.terminal_id === pane.terminal_id &&
-      agent.agent === pane.agent;
-    const name =
-      sameAgent && typeof agent.name === "string"
-        ? agent.name.trim().slice(0, 100)
-        : "";
-    const named = name ? { ...pane, agent_name: name } : pane;
-    // Done and Idle share Herdr's underlying Idle state and sequence; only
-    // the seen flag changes. The list calls can straddle an acknowledgement.
-    const sameCompletedState =
-      (pane.agent_status === "idle" || pane.agent_status === "done") &&
-      (agent?.agent_status === "idle" || agent?.agent_status === "done");
-    if (!sameAgent || !agent) return named;
-    const sequence = agent.state_change_seq;
-    const activity = agent.last_activity_at;
-    const paneIdentity = activityIdentity(pane);
-    const agentIdentity = activityIdentity(agent);
-    const sameSession =
-      paneIdentity &&
-      agentIdentity &&
-      activityKey(paneIdentity) === activityKey(agentIdentity);
-    const sequenceMatches =
-      (agent.agent_status === pane.agent_status || sameCompletedState) &&
-      typeof sequence === "number" &&
-      Number.isSafeInteger(sequence) &&
-      sequence >= 0;
-    const activityMatches =
-      sameSession &&
-      typeof activity === "number" &&
-      Number.isFinite(activity) &&
-      activity > 0;
-    if (!sequenceMatches && !activityMatches) return named;
-    return {
-      ...named,
-      ...(sequenceMatches ? { state_change_seq: sequence } : {}),
-      ...(activityMatches ? { last_activity_at: activity } : {}),
-    };
-  });
+/** A published status's place in World's one order (shared/agentStatus.ts). */
+function attentionPriority(status: unknown): number {
+  return STATUS_ORDER.indexOf(publishedStatus(status));
 }
 
 export function sortAgentPanes<
   T extends {
     pane_id: string;
-    agent_status: string;
+    /** World's published status (shared/agentStatus.ts). */
+    status?: WorldAgentStatus;
     state_change_seq?: number;
     last_activity_at?: number;
   },
@@ -192,9 +127,8 @@ export function sortAgentPanes<
   return sort === "attention"
     ? ordered.sort((left, right) => {
         const priority =
-          agentAttentionPriority(left.agent_status) -
-          agentAttentionPriority(right.agent_status);
-        if (priority || left.agent_status.toLowerCase() !== "idle")
+          attentionPriority(left.status) - attentionPriority(right.status);
+        if (priority || publishedStatus(left.status) !== "idle")
           return priority;
         return (
           (right.last_activity_at ?? 0) - (left.last_activity_at ?? 0) ||
@@ -209,7 +143,8 @@ export function groupOrderedAgentPanes<
     workspace_id: string;
     workspaceKey?: string;
     agent?: string;
-    agent_status: string;
+    /** World's published status (shared/agentStatus.ts). */
+    status?: WorldAgentStatus;
   },
 >(
   panes: readonly T[],
@@ -218,7 +153,7 @@ export function groupOrderedAgentPanes<
 ): { key: string; label: string; panes: T[] }[] {
   const groups = new Map<string, { key: string; label: string; panes: T[] }>();
   for (const pane of panes) {
-    const status = agentStatus(pane.agent_status);
+    const status = publishedStatus(pane.status);
     const key =
       grouping === "workspace"
         ? (pane.workspaceKey ?? pane.workspace_id)
@@ -249,7 +184,7 @@ export function groupOrderedAgentPanes<
   if (grouping === "status")
     result.sort(
       (left, right) =>
-        agentAttentionPriority(left.key) - agentAttentionPriority(right.key),
+        attentionPriority(left.key) - attentionPriority(right.key),
     );
   return result;
 }
