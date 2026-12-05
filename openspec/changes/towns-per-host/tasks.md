@@ -1,45 +1,41 @@
-## 1. Remote hosts stop breaking (readers), in this order
+High priority for the release. Section 1 comes first; after section 2, each building in section 3 ships on its own.
 
-- [ ] 1.1 #1654: University colleges read through D3 (herdr-core's `file.read`/`machine.exec`; plain `sh` over SSH only on Herdr-TUI-only hosts), with no Bun or Node on the host. Write the per-launch MCP file with `terminal.put` on core hosts, and record it in `world-remote-agents` as the one exception to "store nothing on the remote computer".
-- [x] 1.2 #1734: usage logs read through the runtime: done in #1743 (`usage-remote-runtime-read`).
-- [x] 1.3 #1734: account limits as the on-host request, World only where the host has no `curl`: done in #1743.
-- [ ] 1.3a Limits through the host's own World where one runs there and is reachable (numbers only); depends on reaching another World (`world-remote-agents` step 2).
-- [x] 1.4 #1734: the status-line cache read only on World's own computer: done in #1743.
-- [ ] 1.5 Library reads, searches and saves through D3. Drop the Python worker requirement; keep the revision checks, the limits and today's Windows refusal.
-- [ ] 1.6 World's `file.read` for herdr-core hosts through hc's `file.read` rather than SSH.
-- [ ] 1.7 One listing parser for `ls`/`find`/`stat` output on Linux and macOS, with fixtures for both.
-- [ ] 1.8 A capability gate: a herdr-core host missing a needed method, or answering `needs_update`, is `unavailable` with "update hc", with no SSH fallback.
+## 1. The per-host read layer
 
-## 2. The Second host check
+- [ ] 1.1 Host ids stay today's keys, in today's order (startup default first). Add core ids as aliases (from `hello`, or from `machine.list` for linked machines), join connections by alias or SSH destination, and never split a host that is one host today. One colour per host: its first runtime connection's.
+- [ ] 1.2 Per-host reach, probed once per connection generation.
+- [ ] 1.3 A capability gate: a herdr-core host missing a needed method, or answering `needs_update`, is `unavailable` with "update hc", with no SSH fallback.
+- [ ] 1.4 World's `file.read` for herdr-core hosts through hc's `file.read` rather than SSH. One listing parser for `ls`/`find`/`stat` output on Linux and macOS, with fixtures for both.
+- [ ] 1.5 Library without Python (design D3a): checks in Bun on World's own computer; on other hosts, type and link-count checks before and after each read, a revision recheck before each save, and a temporary file renamed into place, through hc or plain `sh`. Remove `worker.py` and the `python3` call in `server/src/memory/host.ts`. Keep the limits, the refusals and today's Windows refusal.
+- [ ] 1.6 File moves over SSH without Python: replace the `python3` exclusive rename in `server/src/workspace/remote-files.ts` with a move that never replaces an existing target, on Linux and macOS.
+- [ ] 1.7 Remote Hermes and Antigravity tab titles without Python (`server/src/connections/agent-tab-title.ts`): read the annotation file through the runtime; Hermes' database title is unavailable on other hosts until it can be read without Python.
+- [ ] 1.8 Two CI test hosts, each with plain `sh` but no Bun, Node, Python or `herdr-world` CLI: one running only herdr-core, one running only Herdr TUI (containers, like `test:install-linux`).
+- [x] 1.9 Usage logs and account limits through the runtime, and the status-line cache only on World's own computer: done in #1743 (`usage-remote-runtime-read`).
 
-- [ ] 2.1 Two CI test hosts, each with plain `sh` but no Bun, Node, Python or `herdr-world` CLI: one running only herdr-core, one running only Herdr TUI (containers, like `test:install-linux`).
-- [ ] 2.2 The Second host acceptance in every per-host building's tests (University, Library, Observatory, Apartments) and the offices, for both hosts, including hiring onto each.
-- [ ] 2.3 Add "1, 3 and 10 hosts, two remote with nothing extra installed" to the Town brief and review checklists (`docs/agent-development.md`).
+## 2. Sections, shared by every building
 
-## 3. Publication
+- [ ] 2.1 Publish sections per building and host (`<place>/<host id>`): label (the host's name), colour, state, reason, fix, `as_of`, the counts of design D1, allowed actions. Offline keeps the last facts with `as_of` and allows no actions.
+- [ ] 2.2 `herdr-world ls --json` lists reach and every section's status. Cross-view test: Town, the World view and the CLI show the same sections (`server/src/world/world-cross-view.test.ts`).
+- [ ] 2.3 One section strip: the host's colour and name, "this computer", counts and needs-you badges, grey offline and unavailable tabs, published order; no strip with one host; "Hosts (N)" list past six tabs (three on a phone); no sideways scrolling; phone bottom sheet.
+- [ ] 2.4 First section: the host the opener named, then the last used in this browser, then this computer's; unknown host ids count as none named. `[` and `]` as Town actions in Keyboard shortcuts, checked against existing bindings and the finder's keys.
+- [ ] 2.5 The Hosts filter hides a host's tab, flag, count and search results; a hidden open section falls back to the first shown one.
+- [ ] 2.6 Outside: a flag per shown host in its colour (grey when offline, "+N" after six), and the plaque's "N hosts" line. With one host, the building as today. The open section's host office stays lit while Town dims.
+- [ ] 2.7 Search: names kept ready per section at the slow cadence, bounded per host; Town's search naming building and host; each building's search grouped by host, lines inside files only in the open section, "This host only"; offline results "as of", reading or unavailable sections listed as not searched.
+- [ ] 2.8 Links `town/<place>?host=<host id>`, percent-encoded, from the Board's hub, Settings and agent windows.
+- [ ] 2.9 Storage catalog: confirm no service data is added; list the last-used section's browser key if one is stored.
 
-- [ ] 3.1 Host ids stay today's keys. Add core ids as aliases (from `hello`, or from `machine.list` for linked machines), join connections by alias or SSH destination, and never split a host that is one host today. This computer first in `host_grouping.hosts`.
-- [ ] 3.2 Per-host reach, probed once per connection generation.
-- [ ] 3.3 Sections per building and host (`<place>/<host id>`): label, the host's colour, state, reason, fix, `as_of`, plaque and needs-you counts, allowed actions. Offline keeps the last facts with `as_of` and allows no actions.
-- [ ] 3.4 Limits per host under its mission; optional opaque account id.
-- [ ] 3.5 `herdr-world ls --json` lists reach and every section's status.
-- [ ] 3.6 Cross-view test: Town, the World view and the CLI show the same sections (`server/src/world/world-cross-view.test.ts`).
-- [ ] 3.7 Storage catalog: confirm no service data is added; list the last-used section's browser key if one is stored.
+## 3. Each building's sections (each ships on its own, with the Second host acceptance for both CI test hosts)
 
-## 4. Town
+- [ ] 3.1 Library: the strip replaces the hall's host picker; update `town-library-inside`'s header requirement in the same PR (or modify it once archived).
+- [ ] 3.2 Observatory: a section's gauges and budget card show its host only; the sign shows this computer's limits and names it; update `town-observatory-inside` in the same PR.
+- [ ] 3.3 Apartments: each host's section holds its harness blocks and day floors (`town-apartments-blocks`).
+- [ ] 3.4 University (#1654): colleges read through the runtime with no Bun or Node; the per-launch MCP file written with `terminal.put` on core hosts and recorded in `world-remote-agents` as its one exception; hiring from a section defaults to that host; hire notes for hosts without the `herdr-world` CLI.
+- [ ] 3.5 Capability notes: Code lists for the strip, readers and publication, with each building's PR.
 
-- [ ] 4.1 One shared section strip for the four per-host buildings: the host's colour and name, "this computer", counts and needs-you badges, grey offline and unavailable tabs, published order. No strip with one host; a list button past six tabs (three on a phone); no sideways scrolling.
-- [ ] 4.2 The Library's host dropdown becomes the strip; the Observatory's cards become per-mission; the Apartments and the University (#1654) show one block or campus at a time.
-- [ ] 4.3 First section: the host the opener named, then the last used in this browser, then this computer's. `[` and `]` as Town actions in Keyboard shortcuts, checked against existing bindings and the finder's keys.
-- [ ] 4.4 Section status in place: still reading, unavailable with the fix, offline with "as of" and actions off. The open section's host office stays lit while Town dims.
-- [ ] 4.5 Outside: a flag per host in its colour (grey when offline, "+N" after six), and the plaque's section line. With one host, the building as today.
-- [ ] 4.6 Search: Town's search across every section, results naming building and section; each building's search grouped by section with a "this block only" toggle.
-- [ ] 4.7 Links `town/<place>?host=<host id>` from the Board's hub, Settings and agent windows.
-- [ ] 4.8 Phone: the strip in the bottom sheet's band, targets of at least 24 px.
-- [ ] 4.9 Capability notes: Code lists for the strip, readers and publication.
-- [ ] 4.10 Settle the open questions (design): section words, first section, building search, many hosts, the Front desk, the outside flags.
+## 4. Later
 
-## 5. Elsewhere
-
-- [ ] 5.1 The World view (`world-view`): islands per host stay; its per-host places' host picker becomes the same section strip.
-- [ ] 5.2 File upstream asks A1 to A7 (design D6) after searching each project's existing issues. Replace each fallback when its ask lands.
+- [ ] 4.1 Limits through the host's own World where one runs there and is reachable (numbers only); waits for `world-remote-agents` step 2.
+- [ ] 4.2 The World view (`world-view`): islands per host stay; its per-host places' host picker becomes the same section strip.
+- [ ] 4.3 File upstream asks A1 to A8 (design D6) after searching each project's existing issues. Replace each fallback when its ask lands.
+- [ ] 4.4 Add "1, 3 and 10 hosts, two remote with nothing extra installed" to the Town brief and review checklists (`docs/agent-development.md`).
+- [ ] 4.5 Settle the open questions (design).

@@ -2,12 +2,12 @@
 
 ### Requirement: A section per host in per-host buildings
 
-Town SHALL stay one town, with one building of each kind and an office per host. The University, Library, Observatory and Apartments SHALL each have one section per host World publishes: University campuses, Library blocks, Observatory missions and Apartments wings. A section SHALL show only its host's facts and offer only its host's actions. The shared places SHALL stay as they are.
+Town SHALL stay one town, with one building of each kind and an office per host. The University, Library, Observatory and Apartments SHALL each have one section per host World publishes, called a host and labelled with the host's name, the same word in every building. A section SHALL show only its host's facts and offer only its host's actions. The shared places SHALL stay as they are.
 
 #### Scenario: Three hosts
 
 - **WHEN** World publishes atlas, buildbox and pi-lab and the user opens the Library
-- **THEN** Town still has one Library, with three blocks: atlas, buildbox and pi-lab. The buildbox block shows only buildbox's memory files.
+- **THEN** Town still has one Library, with three hosts: atlas, buildbox and pi-lab. The buildbox section shows only buildbox's memory files.
 
 #### Scenario: Shared places unchanged
 
@@ -16,44 +16,44 @@ Town SHALL stay one town, with one building of each kind and an office per host.
 
 ### Requirement: What a section holds
 
-A section SHALL hold the building's existing inside for its host only: a campus holds a college per harness; a Library block holds that host's shelves; a mission holds that host's gauges and boards per harness, never another host's reading; an Apartments wing holds that host's harness blocks, each with a floor per day. Hiring from a campus SHALL default the destination to that campus's host.
+A section SHALL hold the building's existing inside for its host only: in the University, a college per harness; in the Library, that host's shelves; in the Observatory, that host's gauges and boards per harness, never another host's reading; in the Apartments, that host's harness blocks, each with a floor per day. Hiring from a University section SHALL default the destination to that section's host.
 
 #### Scenario: Apartments nesting
 
-- **WHEN** pi-lab has Claude and Codex conversations from Monday and Tuesday and the user opens the Apartments on the pi-lab wing
-- **THEN** the wing shows a Claude block and a Codex block, each with a Monday floor and a Tuesday floor, and nothing from another host
+- **WHEN** pi-lab has Claude and Codex conversations from Monday and Tuesday and the user opens the Apartments on the pi-lab section
+- **THEN** the section shows a Claude block and a Codex block, each with a Monday floor and a Tuesday floor, and nothing from another host
 
-#### Scenario: Hiring from a campus
+#### Scenario: Hiring from a host's University section
 
-- **WHEN** the user hires a Codex agent from the buildbox campus
+- **WHEN** the user hires a Codex agent from the University's buildbox section
 - **THEN** the hire card's destination host is buildbox
 
 ### Requirement: Section counts
 
 World SHALL publish each section's plaque count and needs-you count as follows:
-- campus: ready harnesses; needs you: installed harnesses that need sign-in;
-- Library block: memory files; no needs-you count;
-- mission: harnesses with limits read; needs you: harnesses whose limit is reached or runs out early;
-- Apartments wing: past conversations found; no needs-you count.
+- University: ready harnesses; needs you: installed harnesses that need sign-in;
+- Library: memory files; no needs-you count;
+- Observatory: harnesses with limits read; needs you: harnesses whose limit is reached or runs out early;
+- Apartments: past conversations found; no needs-you count.
 
 #### Scenario: A mission that needs you
 
 - **WHEN** buildbox's Claude limit is reached and its Codex limit is on pace
-- **THEN** the buildbox mission's tab shows 2 limits read and a needs-you count of 1, and the Observatory's plaque shows its needs-you mark
+- **THEN** the Observatory's buildbox tab shows 2 limits read and a needs-you count of 1, and the Observatory's plaque shows its needs-you mark
 
 ### Requirement: Sections shown outside a building
 
-With two or more hosts shown, each per-host building SHALL show a flag per shown host, in World's published host order and the host's published colour, grey when offline. After six flags, one "+N" flag SHALL stand for the rest. The plaque SHALL add the number of sections ("Library · 3 blocks") and a needs-you mark when a section has a needs-you count. With one host, the building SHALL look as it does today. The Observatory's sign SHALL show this computer's limits and name it.
+With two or more hosts shown, each per-host building SHALL show a flag per shown host, in World's published host order and the host's published colour, grey when offline. After six flags, one "+N" flag SHALL stand for the rest. The plaque SHALL add the number of hosts ("Library · 3 hosts") and a needs-you mark when a section has a needs-you count. With one host, the building SHALL look as it does today. The Observatory's sign SHALL show this computer's limits and name it.
 
 #### Scenario: Flags with an offline host
 
 - **WHEN** World publishes atlas, buildbox and pi-lab, and pi-lab is offline
-- **THEN** the Library shows three flags in published order, pi-lab's grey, and its plaque reads "Library · 3 blocks"
+- **THEN** the Library shows three flags in published order, pi-lab's grey, and its plaque reads "Library · 3 hosts"
 
 #### Scenario: Ten hosts outside
 
 - **WHEN** World publishes ten hosts, on a 1440 × 900 window or a 390 × 844 phone
-- **THEN** each per-host building shows six flags and a "+4" flag, and its plaque reads, for example, "Library · 10 blocks"
+- **THEN** each per-host building shows six flags and a "+4" flag, and its plaque reads, for example, "Library · 10 hosts"
 
 #### Scenario: One host
 
@@ -72,12 +72,12 @@ An open per-host building SHALL show its sections as one strip of tabs in its to
 #### Scenario: Three hosts on a laptop and a phone
 
 - **WHEN** World publishes atlas, buildbox and pi-lab and the user opens the Observatory, on a 1440 × 900 window or a 390 × 844 phone
-- **THEN** the band shows three tabs, "atlas mission · this computer", "buildbox" and "pi-lab", each with its counts
+- **THEN** the band shows three tabs, "atlas · this computer", "buildbox" and "pi-lab", each with its counts
 
 #### Scenario: Ten hosts
 
 - **WHEN** World publishes ten hosts and the user opens the University on a laptop
-- **THEN** the band shows six tabs and a "Campuses (10)" button, which lists all ten campuses with their status and counts
+- **THEN** the band shows six tabs and a "Hosts (10)" button, which lists all ten hosts with their status and counts
 - **AND** on a phone it shows three tabs and the same button
 
 ### Requirement: The first section shown
@@ -87,17 +87,17 @@ Opening a per-host building SHALL show, in this order: the section of the host t
 #### Scenario: Opened for an agent
 
 - **WHEN** the user opens Memory from the menu of an agent on buildbox
-- **THEN** the Library opens on the buildbox block
+- **THEN** the Library opens on the buildbox section
 
 #### Scenario: Reopened
 
-- **WHEN** the user last viewed the pi-lab block, closed the Library and opens it again from its building
-- **THEN** the Library opens on the pi-lab block
+- **WHEN** the user last viewed the pi-lab section, closed the Library and opens it again from its building
+- **THEN** the Library opens on the pi-lab section
 
 #### Scenario: Next section
 
-- **WHEN** the atlas block is shown and the user presses `]`
-- **THEN** the buildbox block shows and the Library stays open
+- **WHEN** the atlas section is shown and the user presses `]`
+- **THEN** the buildbox section shows and the Library stays open
 
 ### Requirement: Sections follow the Hosts filter
 
@@ -105,8 +105,8 @@ A host the Hosts filter hides SHALL have no tab, flag or plaque count in any per
 
 #### Scenario: The open section's host is hidden
 
-- **WHEN** the pi-lab block is open and the user unticks pi-lab in the Hosts filter
-- **THEN** pi-lab's tab and flag go, the plaque reads "Library · 2 blocks", and the Library shows the first shown block
+- **WHEN** the pi-lab section is open and the user unticks pi-lab in the Hosts filter
+- **THEN** pi-lab's tab and flag go, the plaque reads "Library · 2 hosts", and the Library shows the first shown host
 
 ### Requirement: Section status
 
@@ -121,17 +121,17 @@ While a section is open, its building and its host's office SHALL stay lit and t
 #### Scenario: A section still reading
 
 - **WHEN** World has connected to macbook and has not finished its first read of macbook's memory files
-- **THEN** the macbook block reads "Still reading", shows no count and offers no actions
+- **THEN** the macbook section reads "Still reading", shows no count and offers no actions
 
 #### Scenario: An unavailable section
 
-- **WHEN** buildbox's hc answers `needs_update` for `machine.exec` and the user opens the Library on the buildbox block
+- **WHEN** buildbox's hc answers `needs_update` for `machine.exec` and the user opens the Library on the buildbox section
 - **THEN** the block is greyed, reads the reason and "To fix: update hc on buildbox", and Edit and every other action are off
 
 #### Scenario: A Windows host
 
 - **WHEN** a host is a Windows computer with only a Herdr TUI runtime
-- **THEN** its Library block is unavailable with "Windows hosts aren't supported", as today; its campus shows harness readiness from Herdr's `integration.list`; its mission and Apartments wing are unavailable with "Needs a Unix shell"; its office stands as today
+- **THEN** its Library section is unavailable with "Windows hosts aren't supported", as today; its University section shows harness readiness from Herdr's `integration.list`; its Observatory and Apartments sections are unavailable with "Needs a Unix shell"; its office stands as today
 
 #### Scenario: An offline section
 
@@ -145,17 +145,17 @@ Town's search SHALL cover the names each shown section keeps ready (file, skill,
 #### Scenario: Town search
 
 - **WHEN** the user searches Town for "deploy notes" and a memory file of that name exists on buildbox
-- **THEN** the result reads "deploy notes · Library · buildbox block", and choosing it opens the Library on the buildbox block
+- **THEN** the result reads "deploy notes · Library · buildbox", and choosing it opens the Library on the buildbox section
 
 #### Scenario: Building search
 
 - **WHEN** the user searches the Library for "release" and matching file names exist on atlas and pi-lab, while macbook is still reading
-- **THEN** the results are grouped under the atlas block and the pi-lab block, and a line reads "macbook block: not searched, still reading"
+- **THEN** the results are grouped under the atlas section and the pi-lab section, and a line reads "macbook: not searched, still reading"
 
 #### Scenario: Offline results
 
 - **WHEN** pi-lab is offline and its last kept names include "release checklist"
-- **THEN** the result is listed under the pi-lab block, marked "as of 14:05"
+- **THEN** the result is listed under the pi-lab section, marked "as of 14:05"
 
 ### Requirement: Second host acceptance
 
@@ -163,7 +163,7 @@ Every per-host building's section SHALL work for a remote host that has plain `s
 
 #### Scenario: Second host, herdr-core only
 
-- **WHEN** World is connected to buildbox, which runs only herdr-core with none of Bun, Node, Python or the `herdr-world` CLI, and the user opens buildbox's campus, block, mission and wing
+- **WHEN** World is connected to buildbox, which runs only herdr-core with none of Bun, Node, Python or the `herdr-world` CLI, and the user opens buildbox's University, Library, Observatory and Apartments sections
 - **THEN** each shows buildbox's facts or is unavailable with a reason naming what is missing, and none fails with "neither Bun nor Node" or "Python 3"
 - **AND** hiring onto buildbox starts the agent through herdr-core with its parent link, or is refused with the reason. The hire card says that without the `herdr-world` CLI there, the agent can report only to its parent.
 
@@ -173,14 +173,14 @@ Every per-host building's section SHALL work for a remote host that has plain `s
 - **THEN** each shows pi-lab's facts read with plain `sh` over SSH, or is unavailable with its reason
 - **AND** hiring onto pi-lab starts the agent with today's Herdr launch and no parent link. The hire card says that without the `herdr-world` CLI there, the agent's asks and results can't reach World.
 
-### Requirement: Limits per host in Observatory missions
+### Requirement: Limits per host in the Observatory
 
-Each Observatory mission SHALL show its own host's usage and limits only, never a total or a gauge shared across hosts. Where World publishes the same opaque account id for two hosts, each mission MAY note it ("Same account as on macbook").
+Each Observatory section SHALL show its own host's usage and limits only, never a total or a gauge shared across hosts. Where World publishes the same opaque account id for two hosts, each section MAY note it ("Same account as on macbook").
 
 #### Scenario: Limits per host
 
 - **WHEN** atlas and macbook each have a Claude login, and World publishes the same account id for both
-- **THEN** each mission shows only its own host's limits and may note "Same account as on" the other host, and no view adds the two together
+- **THEN** each Observatory section shows only its own host's limits and may note "Same account as on" the other host, and no view adds the two together
 
 ### Requirement: Section links carry their host
 
@@ -189,12 +189,12 @@ A link to a per-host building SHALL name its host's published id, percent-encode
 #### Scenario: Open from another view
 
 - **WHEN** the user opens Memory for macbook from the Board's hub
-- **THEN** Town shows, and the Library opens in place on the macbook block
+- **THEN** Town shows, and the Library opens in place on the macbook section
 
 #### Scenario: A stale link
 
 - **WHEN** a link names `ssh:old-name`, and that host's profile now points at a new destination
-- **THEN** the Library opens on the last used block, else this computer's
+- **THEN** the Library opens on the last used section, else this computer's
 
 ### Requirement: The World view shows the same sections
 
@@ -203,4 +203,4 @@ The World view SHALL keep an island per host for its offices, and its per-host b
 #### Scenario: Opened from an island
 
 - **WHEN** the user opens the Library from buildbox's island in the World view
-- **THEN** the Library opens on the buildbox block, with the same tabs Town shows
+- **THEN** the Library opens on the buildbox section, with the same tabs Town shows

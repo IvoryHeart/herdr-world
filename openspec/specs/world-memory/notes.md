@@ -1,6 +1,6 @@
 # Memory notes
 
-[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-memory/spec.md) reads memory through the host's runtime, without Python 3.
+[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-memory/spec.md) reads memory through the host's runtime, with no Python on any host.
 
 **Surfaces:**
 

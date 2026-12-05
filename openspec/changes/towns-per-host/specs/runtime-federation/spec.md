@@ -25,7 +25,7 @@ World SHALL use plain `sh` over SSH only on a host whose only runtime is Herdr T
 
 ### Requirement: Nothing required on another host
 
-A read on another host SHALL NOT require Bun, Node or Python there; World MAY use them where present. World SHALL parse what it reads on its own computer, and SHALL keep each read bounded and fenced by connection ID and generation. World SHALL NOT install anything on another host.
+A read on another host SHALL NOT require Bun, Node or Python there, and World SHALL NOT run Python on any host. World SHALL parse what it reads on its own computer, and SHALL keep each read bounded and fenced by connection ID and generation. World SHALL NOT install anything on another host.
 
 #### Scenario: No interpreter on the host
 
@@ -71,7 +71,7 @@ Town, the World view and the CLI SHALL read the published hosts, reach and secti
 #### Scenario: Town and the World view agree
 
 - **WHEN** Town and the World view show the Library with the same four hosts
-- **THEN** both show the same four blocks, in the same order, with the same labels, counts and states
+- **THEN** both show the same four host sections, in the same order, with the same labels, counts and states
 
 #### Scenario: The CLI matches Town
 

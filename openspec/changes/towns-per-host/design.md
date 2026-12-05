@@ -20,12 +20,14 @@ Town draws office buildings per host: per machine, or per runtime under "Group r
 - Every host's own facts readable in Town, with nothing installed on that host.
 - One Town, as today: an office per host, one building of each kind, and each per-host building split into a section per host. Each building's UI changes only slightly.
 - One published answer for every view: sections, their status and counts, and each host's reach.
+- No Python on any host, World's own included. The Library's worker and the other Python uses go (D3a).
+- High priority for the release: the per-host read layer first, then each building's section ships on its own (tasks).
 - A check that keeps remote hosts working: the Second host acceptance.
 
 **Non-Goals**
 - A town or map per host. Round 3's one-map grid of towns is replaced by this design.
 - Changing the shared places (Board, Reception, Post office, Integrations, Vault, Warehouse, Shipyard, Harbour).
-- World nodes (a World on each host: #187, and step 2 of `world-remote-agents`).
+- World nodes (a World on each host: #187, and step 2 of `world-remote-agents`). The one ruled route that needs them, limits read by the host's own World, stays in the `world-usage` delta until step 2 lands, and nothing else waits for it.
 - Adding up usage, limits or memory across hosts.
 - Changing how agents are started on other hosts (`world-remote-agents`, #1647).
 
@@ -40,31 +42,48 @@ A fact whose source of record is on one host is shown in that host's **section**
 | Offices (rooms, desks, agents) | a building per host | unchanged |
 | Board, Reception, Post office, Integrations, Vault | shared | unchanged |
 | Warehouse, Shipyard, Harbour | shared | unchanged |
-| Library: memory files | one building, a host dropdown in its band | a **block** per host |
-| University: harnesses, skills, MCP servers (#1654) | one building, this computer only | a **campus** per host |
-| Observatory: usage, cost, limits | one building, hosts mixed inside its cards | a **mission** per host |
-| Apartments: past conversations | one building, hosts together | a **block** per host |
+| Library: memory files | one building, a host dropdown in its band | a section per host |
+| University: harnesses, skills, MCP servers (#1654) | one building, this computer only | a section per host |
+| Observatory: usage, cost, limits | one building, hosts mixed inside its cards | a section per host |
+| Apartments: past conversations | one building, hosts together | a section per host |
+
+**One word, "hosts", in every building.** A section is labelled with its host's name ("buildbox"); the strip's list button reads "Hosts (10)" and the plaque "Library · 3 hosts". The requested word was "blocks", with campuses and missions, but the Apartments' blocks are already one per harness (`town-apartments-blocks`), so a generic word keeps every level distinct.
+
+**What a section holds.** The building's existing inside, for its host only:
+
+| Building | Host section holds | Defined by |
+| --- | --- | --- |
+| University | a college per harness, with its floors | `agent-university` |
+| Library | that host's shelves and books | `town-library-inside` |
+| Observatory | a gauge and boards per harness | `town-observatory-inside` |
+| Apartments | a block per harness, a floor per day | `town-apartments-blocks` |
+
+**Counts.** World publishes each section's plaque count and needs-you count: the University counts ready harnesses, and installed harnesses that need sign-in need you; the Library counts memory files and has no needs-you count; the Observatory counts harnesses with limits read, and a limit reached or running out early needs you; the Apartments count past conversations and have no needs-you count.
 
 A section's id is `<place>/<host id>` (for example `library/ssh:buildbox`), with the host id World publishes today (`local` or `ssh:<destination>`). A section shows only its host's facts and offers only its host's actions.
 
 ### D2. How a building shows its sections
 
-- **Outside.** The building's art stays. A row of small flags stands in front of it, one per host in the host's colour as World publishes it for the Board, in published order. An offline host's flag hangs grey. After six flags comes a "+N" flag. The plaque adds a short line: "Library · 3 blocks", plus a needs-you mark when a section needs the user. With one host: no flags and no extra line, exactly as today.
+- **Outside.** The building's art stays. A row of small flags stands in front of it, one per shown host in the host's one published colour (D5), in published order. An offline host's flag hangs grey. After six flags comes a "+N" flag. The plaque adds a short line: "Library · 3 hosts", plus a needs-you mark when a section has a needs-you count. With one host: no flags and no extra line, exactly as today. The Observatory's sign shows this computer's limits and names it (open question).
 - **Inside: the section strip.** It sits in the building's top band, where the Library's host dropdown is today, and is the same in every per-host building. Each tab shows the host's colour swatch and name, a "this computer" tag on World's own host, its published count and needs-you badge. An offline or unavailable section's tab is grey with its tag. Tabs follow World's published host order.
 - **1, 3 and 10 hosts.**
   - 1 host: no strip; the band reads "Library · atlas", as today.
   - 3 hosts: three tabs in one row, on a laptop and a phone.
-  - 10 hosts: on a laptop the first six tabs and a "Blocks (10) ▾" button, which lists every section with its status and counts. On a phone, past three tabs, the same button. No swipes and no sideways scrolling.
+  - 10 hosts: on a laptop the first six tabs and a "Hosts (10) ▾" button, which lists every section with its status and counts. On a phone, past three tabs, the same button. No swipes and no sideways scrolling.
 - **Which section opens first:**
   1. the host the opener named (a link, an agent's or room's menu, a search result);
   2. otherwise the section last used in that building in this browser (presentation kept per browser, like the camera);
   3. otherwise this computer's section.
+
+  A named host World no longer publishes (for example after a profile's destination changed) counts as none named.
 - **Moving between sections:** a tab press, or `[` and `]` while a building is open. These keys are Town actions in Keyboard shortcuts, replace no binding and stay silent while the user types. Switching sections keeps the building open.
 - **Status.** A section is `live` (facts and actions), `reading` ("Still reading", never zero, no actions), `unavailable` (greyed, with the reason and what would fix it) or `offline` (greyed, "offline · as of 14:05", its last facts marked "as of", every action off with its reason).
 - **Dimming.** While a section is open, the building and that host's office stay lit and the rest of Town dims, as Town dims around an open place today.
-- **Search.** Town's search (World's one search) finds items in every section, each result naming its section ("CLAUDE.md · Library · buildbox block"); choosing one opens the building on that section. A building's own search covers every section, grouped by section, with a "This block only" toggle.
+- **Search.** Each section keeps its names ready at the slow cadence (file, skill, harness and conversation names), bounded per host. Town's search (World's one search) covers those names, each result naming its building and host ("CLAUDE.md · Library · buildbox"); choosing one opens the building on that section. A building's own search covers the names in every section, grouped by host, and lines inside files only in the open section, with a "This host only" toggle. Offline results are marked "as of"; a reading or unavailable section is listed as not searched, with why.
+- **Hosts filter.** A hidden host has no tab, flag or plaque count, and isn't searched. If the open section's host is hidden, the building shows the first shown section; if every host is hidden, it says so and offers the filter.
+- **Hiring** from a University section defaults the destination host to that section's host.
 - **Phone.** The building opens as today's bottom sheet with `‹ Back`, the strip in its band. Targets of at least 24 px, no text under 11 px.
-- **Links** carry the host: `town/<place>?host=<host id>`. Other views (the Board's Memory hub, Settings, agent windows) open the right section.
+- **Links** carry the host, percent-encoded: `town/<place>?host=<host id>`. Other views (the Board's Memory hub, Settings, agent windows) open the right section.
 - **The World view (3D).** Islands per host stay, each with its host's offices. The four per-host buildings stand once on the home island, as the World view's design places them, and open with the same section strip, which replaces its host picker. Opening one from another island's context opens that island's host's section.
 
 ### D3. Reading another host: the runtime's API
@@ -81,10 +100,31 @@ World's own `file.read` for herdr-core hosts runs over SSH today (`server/src/wo
 
 Per place:
 - **University:** readiness from `integration.list`, or from `machine.exec` of the harness's version and status commands. Skills come from listing the skill folders and reading each `SKILL.md`'s name. MCP servers come from reading the harness's own config files and parsing them on World's side (`codex mcp list --json` through `machine.exec`). Only names, sources, transports and states leave the parser (#1654 D5).
-- **Library:** list the memory folders and read each file. Edits use hc `file.write` and `file.edit`, which write a whole file atomically, or SSH on Herdr-TUI-only hosts, with today's revision checks. Python is no longer needed. Windows hosts still refuse, as today.
+- **Library:** list the memory folders and read each file, with the protections of D3a. Windows hosts still refuse, as today.
 - **Observatory, usage:** list the harness log folders and read the lines added since the last pass, then parse them on World's side. Read positions are kept in memory per connection generation.
 - **Observatory, account limits (#1685, #1734):** where a World also runs on that host and this World can reach it, that host's World reads its own limits locally and shares only the numbers. Otherwise, as `usage-remote-runtime-read` (#1743) specifies, the host makes the request with its own `curl`, the token never leaving the host and never appearing in a program's arguments. Only where the host has no `curl` does World make the request itself, holding the token in memory only. A login kept in a locked macOS keychain, or in a keyring World doesn't read, is "not read" with that reason. A limits command from the harnesses (ask A7) would replace the request.
 - **Apartments:** as today (`find`/`stat`), through `machine.exec` on core hosts.
+
+### D3a. No Python, and the Library's file protections
+
+No host runs Python, World's own included. Today three places do:
+- the Library's worker (`server/src/memory/host.ts` runs `worker.py` with `python3` on every host, local too);
+- file moves over SSH (`server/src/workspace/remote-files.ts` runs `python3` for an exclusive rename);
+- remote tab titles for Hermes and Antigravity (`server/src/connections/agent-tab-title.ts`).
+
+The Library's protections hold on every route without the worker:
+
+| Protection | World's own computer | herdr-core host | Herdr-TUI-only host |
+| --- | --- | --- | --- |
+| No links on the path or file; regular file, one link | Bun's own `lstat` and no-follow opens | `machine.exec` of `stat` (no `-L`) on the file and each folder up to the memory root, before the read | the same `stat` over plain `sh` |
+| Unchanged while reading | signature (device, inode, size, times, mode) before and after | `stat` before and after `file.read`; any difference refuses | the same, in one `sh` script around `cat` |
+| Size, UTF-8, no NUL, Markdown only | checked on World's side | checked on World's side | checked on World's side |
+| Revision on save | hash of signature and content, rechecked just before writing | recheck with `stat` and `file.read` just before writing | the same over `sh` |
+| Atomic save, never through a link | temporary file opened exclusively in the same folder, then rename | `file.write` to a new temporary name in the same folder, then `machine.exec` of `mv` | the same with `sh` (`set -C`, then `mv`) |
+
+The remote checks and the action are separate requests, which leaves a small check-then-act gap (Risks). Ask A8 asks herdr-core to close it.
+
+File moves over SSH keep a move that never replaces an existing target, without Python: for a file, `ln` then `rm` (`ln` fails if the target exists); for a folder, the method each platform supports, chosen in task 1.6. Hermes and Antigravity tab titles on other hosts are read through the runtime as files, and Hermes' database title is unavailable there until it can be read without Python.
 
 ### D4. Nothing stored on another host, with one exception
 
@@ -98,15 +138,16 @@ The Claude status-line tap's lasting cache (`~/.cache/herdr-world/claude-status-
 
 Every view reads these; none works out a section's label, status, count, order or colour itself.
 
-- **Hosts are machines:** `host_grouping.hosts`, with this computer first, then World's host order.
+- **Hosts are machines:** `host_grouping.hosts`, in today's order (the startup default first).
   - **The id stays stable.** A host keeps today's key (`local` or `ssh:<destination>`) as its published id.
   - **Core ids are aliases.** A permanent core id is added as an alias: from `hello` for a directly connected core, or from `machine.list` for a linked machine.
   - **Joining.** Core connections join the host whose alias matches their core id. A Herdr TUI connection joins the host with its SSH destination, or `local`.
   - **No splits.** Adding core ids never splits a host that is one host today.
   - "Group runtimes" decides only the office buildings.
 - **Reach, per host:** the route that answered, and what is missing. It is probed once per connection generation.
-- **Sections, per building and host** (`university`, `library`, `observatory`, `apartments`): the section id, host id, label (host name and the building's word), the host's colour, `state` (`live`, `reading`, `unavailable` or `offline`), `reason`, what would fix it, `as_of`, the plaque count, the needs-you count and the allowed actions.
-- **Limits per host,** published under that host's mission. Optionally, an opaque account id from the harness's own answer, never a name.
+- **One colour per host:** the colour of its first runtime connection in that order, so a machine reached by Herdr TUI and herdr-core has one colour.
+- **Sections, per building and host** (`university`, `library`, `observatory`, `apartments`): the section id, host id, label (the host's name), the host's colour, `state` (`live`, `reading`, `unavailable` or `offline`), `reason`, what would fix it, `as_of`, the plaque count, the needs-you count and the allowed actions.
+- **Limits per host,** published under that host's Observatory section. Optionally, an opaque account id from the harness's own answer, never a name.
 - **CLI:** `herdr-world ls --json` lists each host's reach and every section's status.
 - **Offline is non-actionable:** an offline host's sections keep their last facts with `as_of`, and allow no action.
 
@@ -123,6 +164,7 @@ Filing is approved, after a search of each project's existing issues. Nothing wa
 | A5. A permanent machine id | Herdr | the SSH destination as identity |
 | A6. Harness readiness next to `integration.list` | Herdr | probes over SSH |
 | A7. A non-interactive limits command | Claude Code, Codex | the on-host request line (D3) |
+| A8. A `file.read` that won't follow links and returns a revision; a `file.write` that checks an expected revision and writes through a temporary file | herdr-core | the checks and temporary-file rename of D3a |
 
 ### D7. The Second host check
 
@@ -138,33 +180,47 @@ Every per-host building's acceptance names two remote hosts, each with plain `sh
 - **More reads.** Every section reads its own host. Mitigation: plaque counts and states at the slow cadence, full contents only for the open section, and reads that are bounded, read-only and cached per connection generation.
 - **Parsing `ls` and `stat` output across Linux and macOS** is fragile until asks A1 and A2 land. Mitigation: one parser with fixtures from both systems, and an `unavailable` state instead of wrong numbers.
 - **One building hides other hosts' facts behind tabs.** Mitigation: the flags outside, the counts and needs-you badges on every tab, and Town's search across every section.
-- **Two buildings call their sections "blocks"** (Library and Apartments). Mitigation: the building's name is always beside the word (open question 1).
+- **Check-then-act gap on other hosts.** A remote check and the read or write it guards are separate requests, so a process on that host could swap a file for a link between them. World is local-first and single-user, the host is the user's own, and reads are checked again afterwards. Mitigation: the window is one request long, saves never write through a link (temporary file and rename), and ask A8 closes it.
+- **The Observatory's sign** shows one host's limits, so other hosts' limits are one press away. Mitigation: the needs-you mark on the plaque.
 - **Herdr TUI machine identity** waits on ask A5. Until then, a Herdr TUI connection joins by its SSH destination, so two SSH aliases for one Herdr-TUI-only machine are two sections.
 
 ## Migration Plan
 
-1. #1654: the University reads colleges through D3, with no Bun or Node. `world-remote-agents` records the per-launch MCP file as its one exception, written with `terminal.put` on core hosts.
-2. #1734: usage logs and account limits through the runtime, and the status-line cache only on World's own computer: done in #1743 (`usage-remote-runtime-read`). Limits through the host's own World follow once one World can reach another.
-3. The Library through D3.
-4. The Second host acceptance, with its two CI test hosts.
-5. Publish host ids and aliases, reach and sections (D5). Board and `herdr-world ls` show them first.
-6. Town: the section strip in each per-host building (the Library's dropdown becomes the strip), the flags and plaque line, search across sections. The World view replaces its host picker with the same strip.
-7. Replace each fallback as its upstream ask lands.
+High priority for the release. The order follows tasks.md:
+
+1. The per-host read layer: host ids and aliases, reach, the capability gate, the listing parser, `file.read` through hc, and no Python anywhere (D3a). The two CI test hosts come with it.
+2. Publication of sections, the shared section strip, first section, Hosts filter, flags, plaque, links and search.
+3. Each building's section, each shipping on its own: the Library, the Observatory, the Apartments, the University (#1654).
+4. Later: limits through the host's own World (after `world-remote-agents` step 2), the World view's strip, and replacing each fallback as its upstream ask lands.
+
+Usage and account limits through the runtime are done (#1743, `usage-remote-runtime-read`).
 
 Nothing to roll back in storage: no data is added or moved. The last-used section is per-browser presentation; if it needs storing, it joins the existing browser storage keys in `server/src/storage/catalog.ts`.
 
+## Reconciling with active changes
+
+| Active change | What it says today | With this change |
+| --- | --- | --- |
+| `town-library-inside` | the hall's header has a host picker | the section strip replaces the picker; task 3.1 updates that delta, or modifies the requirement once it archives |
+| `town-observatory-inside` | the budget card lists each host's reading; the sign shows 5 h and week per harness | a section's card shows its host only; the sign shows this computer's limits and names it; task 3.2 |
+| `town-apartments-blocks` | a block per harness, a floor per day | unchanged, inside each host's section; task 3.3 |
+| `agent-university` | the hire card's destination defaults to the town's current host | hiring from a section defaults to that section's host; task 3.4 |
+| `world-view` | per-host places use a host picker | the same strip, required here ("The World view shows the same sections"); task 4.2 |
+
 ## Settled questions
 
-- **Account limits:** where a World also runs on that host, that World reads its host's limits locally and shares only the numbers. Otherwise the request runs on the host, so the token never leaves it. World makes the request itself, holding the token in memory only, only where the host can't.
+- **One word, "hosts",** in every building, each section labelled with its host's name. Requested: blocks, campuses and missions; changed because the Apartments' blocks are per harness.
+- **No Python on any host,** World's own included; the Library's protections as D3a, with the check-then-act gap under Risks and ask A8 to herdr-core.
+- **Hosts in buildings are high priority** for the release; tasks put the read layer first and let each building ship alone.
+- **Account limits:** where a World also runs on that host, that World reads its host's limits locally and shares only the numbers. Otherwise the request runs on the host, so the token never leaves it, as `usage-remote-runtime-read` specifies.
 - **The shared places** stay as they are today (round 4). Round 3's placement answers (the Town square, the Waterfront's order, Integrations and Vault) no longer apply, because there is no grid of towns.
 
 ## Open Questions
 
 Each has a default the specs follow until it is answered.
 
-1. **Section words.** Library and Apartments both use "blocks". Default: keep the owner's words; the building's name is always beside them. Option: Apartments "floors".
-2. **Which section opens first.** Default: the host the opener named, then the last used in that building in this browser, then this computer's.
-3. **A building's own search.** Default: every section, grouped by section, with a "This block only" toggle.
-4. **Many hosts.** Default: a list button after six tabs on a laptop, or three on a phone; no sideways scrolling.
-5. **A Front desk per office** (yes in round 3). Default: dropped, since Reception stays shared.
-6. **Outside the building.** Default: a flag per host in the host's colour, grey when offline, "+N" after six.
+1. **Which section opens first.** Default: the host the opener named, then the last used in that building in this browser, then this computer's.
+2. **A building's own search.** Default: names in every section, grouped by host, lines inside files only in the open section, with a "This host only" toggle.
+3. **Many hosts.** Default: a list button after six tabs on a laptop, or three on a phone; no sideways scrolling.
+4. **Outside the building.** Default: a flag per host in the host's colour, grey when offline, "+N" after six.
+5. **The Observatory's sign.** Default: this computer's limits, naming it.

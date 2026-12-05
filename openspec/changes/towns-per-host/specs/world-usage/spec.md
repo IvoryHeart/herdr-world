@@ -7,7 +7,7 @@ Where a World also runs on a host and this World can reach it, that host's World
 #### Scenario: The host's own World reads its limits
 
 - **WHEN** a World also runs on macbook and this World can reach it
-- **THEN** macbook's World reads macbook's account limits locally, only the numbers reach this World, and they are shown in macbook's Observatory mission only
+- **THEN** macbook's World reads macbook's account limits locally, only the numbers reach this World, and they are shown in the Observatory's macbook section only
 
 ### Requirement: Opaque account ids
 
