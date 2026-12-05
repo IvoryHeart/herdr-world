@@ -6,7 +6,8 @@ import { declareData } from "./catalog";
  * server/src/world/world-finishes.ts keeps in memory, saved as the `turn`
  * fact of the agent seated in the terminal so a World restart keeps it.
  * Herdr TUI agents keep theirs in Desk's marks; a turn is saved only for a
- * terminal whose occupant core fingerprints (the program at the address).
+ * terminal whose program core prints (`core_program`: the program at the
+ * address, as any World start reads it).
  *
  * Only a turn a view shows or needs saves a row: working, waiting since
  * `blocked_at`, or finished at `finished_at` and not yet reviewed. A turn
@@ -20,8 +21,11 @@ export type AgentTurn = {
   terminal_id: string;
   /** The agent session fingerprint of its Desk identity, if any. */
   session: string | null;
-  /** herdr-core's occupant fingerprint: the program that took this turn. */
-  occupant: string;
+  /**
+   * The program that took this turn (herdr-core/occupant.ts
+   * `coreProgramPrint`): no process-local token, so a restart compares it.
+   */
+  program: string;
   status: "working" | "blocked" | "idle" | "done";
   finished_at: number | null;
   blocked_at: number | null;
@@ -56,7 +60,7 @@ export function agentTurn(body: unknown): AgentTurn {
     !Number.isSafeInteger(value.generation) ||
     !id(value.terminal_id) ||
     !(value.session === null || id(value.session)) ||
-    !id(value.occupant) ||
+    !id(value.program) ||
     !STATUSES.has(value.status as string) ||
     !time(value.finished_at) ||
     !time(value.blocked_at)
@@ -67,7 +71,7 @@ export function agentTurn(body: unknown): AgentTurn {
     generation: value.generation as number,
     terminal_id: value.terminal_id as string,
     session: value.session as string | null,
-    occupant: value.occupant as string,
+    program: value.program as string,
     status: value.status as AgentTurn["status"],
     finished_at: value.finished_at as number | null,
     blocked_at: value.blocked_at as number | null,

@@ -92,7 +92,10 @@
   waiting, or finished and not reviewed) through `storage.agents.saveTurns`
   (`server/src/storage/agent-turns.ts`), so after a restart or reconnect World
   publishes the same state once a read at the new generation shows the same
-  occupant and session in that terminal; Herdr TUI turns start afresh, as
+  program (the pane's restart-stable `core_program`, from
+  `server/src/herdr-core/occupant.ts`, not the occupant fingerprint whose
+  occupancy token is per mirror) and session in that terminal; a herdr-core
+  turn first read done finishes at that read; Herdr TUI turns start afresh, as
   Desk's marks keep theirs. `WorldFinishes` is owned by
   `server/src/features/desk/service.ts` and also gives a blocked herdr-core agent its waiting start
   (`waitingSinceOf` into `shared/needsYou.ts`) and holds review marks of

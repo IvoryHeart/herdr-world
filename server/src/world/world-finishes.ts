@@ -19,6 +19,8 @@ type Seen = {
   status: WorldAgentStatus;
   /** The program at the address (herdr-core's occupant fingerprint). */
   occupant: string | null;
+  /** The same program as any World start reads it (`core_program`). */
+  program: string | null;
   finishedAt: number | null;
   /** When a read first showed it blocked, while it stays blocked. */
   blockedAt: number | null;
@@ -45,13 +47,13 @@ export type TurnStore = {
 };
 
 /**
- * The turn saved for an entry: only a herdr-core one (its occupant proves
- * the program across a restart) that a view shows or needs: working,
+ * The turn saved for an entry: only a herdr-core one (its program print
+ * proves the program across a restart) that a view shows or needs: working,
  * waiting, or finished and not reviewed.
  */
 function savedTurn(entry: Seen): AgentTurn | null {
-  const { status, occupant } = entry;
-  if (occupant === null || status === "unknown") return null;
+  const { status, program } = entry;
+  if (program === null || status === "unknown") return null;
   if (
     !BUSY.has(status) &&
     (entry.finishedAt === null || entry.reviewed === seenStop(entry))
@@ -62,7 +64,7 @@ function savedTurn(entry: Seen): AgentTurn | null {
     generation: entry.generation,
     terminal_id: entry.terminal,
     session: entry.session,
-    occupant,
+    program,
     status,
     finished_at: entry.finishedAt,
     blocked_at: entry.blockedAt,
@@ -78,7 +80,9 @@ const terminalKey = (connectionId: string, terminal: string) =>
  * a new session or connection generation starts afresh:
  *
  * - its turn's end: a fresh read shows it idle after one showed it working
- *   or blocked; it is finished until a read shows it busy again;
+ *   or blocked, or (herdr-core) the first read that shows it done, as a
+ *   turn can end between two reads; it is finished until a read shows it
+ *   busy again;
  * - when it began waiting: the first read that showed it blocked, for the
  *   agents whose runtime reports no activity time (herdr-core);
  * - the review of a finish Desk has no stop for (herdr-core): the occupant
@@ -88,7 +92,8 @@ const terminalKey = (connectionId: string, terminal: string) =>
  * A herdr-core agent's turn outlives its connection generation and a World
  * restart (#1756): it is saved through `store`, and at a new generation it
  * is carried, unpublished, until a read at that generation shows the same
- * program (occupant fingerprint) and session in its terminal, which takes
+ * program (`core_program`, which, unlike the occupant fingerprint, holds no
+ * process-local occupancy token) and session in its terminal, which takes
  * it over; a turn no read of that generation takes over is dropped at the
  * next one. Herdr TUI agents' turns start afresh at each generation, as
  * Desk's own marks keep theirs.
@@ -133,13 +138,17 @@ export class WorldFinishes {
     if (this.generations.get(connectionId) !== generation)
       this.carry(connectionId, generation);
     const occupants = new Map<string, string>();
-    for (const pane of panes)
+    const programs = new Map<string, string>();
+    for (const pane of panes) {
+      if (typeof pane.terminal_id !== "string") continue;
       if (
-        typeof pane.terminal_id === "string" &&
         typeof pane.core_occupant_fingerprint === "string" &&
         pane.core_occupant_fingerprint
       )
         occupants.set(pane.terminal_id, pane.core_occupant_fingerprint);
+      if (typeof pane.core_program === "string" && pane.core_program)
+        programs.set(pane.terminal_id, pane.core_program);
+    }
     for (const { terminalId, session, status } of admittedAgentPanes(
       panes,
       agents,
@@ -153,9 +162,17 @@ export class WorldFinishes {
       if (!validDeskIdentity(identity)) continue;
       const key = deskKey(identity);
       const occupant = occupants.get(terminalId) ?? null;
+      const program = programs.get(terminalId) ?? null;
       const known =
         this.seen.get(key) ??
-        this.takeOver(connectionId, generation, terminalId, session, occupant);
+        this.takeOver(
+          connectionId,
+          generation,
+          terminalId,
+          session,
+          occupant,
+          program,
+        );
       // Another program at the address starts afresh.
       const before = known?.occupant === occupant ? known : undefined;
       // An unknown status tells nothing: the last known one stands.
@@ -164,7 +181,15 @@ export class WorldFinishes {
         ? null
         : now === "idle" && before && BUSY.has(before.status)
           ? observedAt
-          : (before?.finishedAt ?? null);
+          : // herdr-core: a turn that ended between two reads, or before
+            // this generation, is reported done; the first read showing it
+            // done is its finish, saved so that a restart, whose first
+            // sight reads the same turn idle, keeps it (#1756).
+            now === "done" &&
+              program !== null &&
+              (before?.status !== "done" || before.finishedAt === null)
+            ? observedAt
+            : (before?.finishedAt ?? null);
       // Re-inserted, so the least recently read entries are dropped first.
       this.seen.delete(key);
       const entry: Seen = {
@@ -174,6 +199,7 @@ export class WorldFinishes {
         session,
         status: now,
         occupant,
+        program,
         finishedAt,
         blockedAt:
           now === "blocked"
@@ -220,20 +246,24 @@ export class WorldFinishes {
       this.generations.delete(this.generations.keys().next().value!);
   }
 
-  /** A carried turn, when this read shows its program in its terminal. */
+  /**
+   * A carried turn, when this read shows its program in its terminal: the
+   * same program print, never the occupant fingerprint, whose occupancy
+   * token a fresh mirror numbers afresh.
+   */
   private takeOver(
     connectionId: string,
     generation: number,
     terminal: string,
     session: string | null,
     occupant: string | null,
+    program: string | null,
   ): Seen | undefined {
     const carried = this.carried.get(connectionId);
     const turn = carried?.get(terminal);
     if (!turn) return undefined;
     carried!.delete(terminal);
-    if (turn.occupant !== occupant || turn.session !== session)
-      return undefined;
+    if (turn.program !== program || turn.session !== session) return undefined;
     return {
       connectionId,
       generation,
@@ -241,6 +271,7 @@ export class WorldFinishes {
       session,
       status: turn.status,
       occupant,
+      program,
       finishedAt: turn.finished_at,
       blockedAt: turn.blocked_at,
       reviewed: null,

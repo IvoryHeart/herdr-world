@@ -285,8 +285,10 @@ type Fixture = {
    */
   branches?: Record<string, string>;
   /**
-   * herdr-core's occupant fingerprint for each core connection's agent:
-   * the program at its address (herdr-core/topology.ts).
+   * herdr-core's program print for each core connection's agent: the
+   * program at its address (herdr-core/topology.ts `core_program`). Its
+   * occupant fingerprint carries the service's own occupancy token, as a
+   * fresh mirror numbers it, so it differs on every service start.
    */
   occupants?: Record<string, string>;
 };
@@ -378,6 +380,9 @@ function agentStore(database: string) {
   };
 }
 
+/** Service starts so far: each one's mirror numbers occupancy afresh. */
+let serviceStarts = 0;
+
 function service(
   {
     catalogue,
@@ -403,6 +408,8 @@ function service(
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
+  /** This service start: a fresh mirror's occupancy tokens. */
+  const start = ++serviceStarts;
   /** Connections that answer, with their runtime generation. */
   const live = new Map([...catalogue, ...core].map(({ id }) => [id, 1]));
   /** Connections whose pane listing repeats a terminal. */
@@ -689,7 +696,10 @@ function service(
                     : {}),
                   agent_status: statusNow[id] ?? "idle",
                   ...(occupants?.[id]
-                    ? { core_occupant_fingerprint: occupants[id] }
+                    ? {
+                        core_occupant_fingerprint: `${occupants[id]}#${start}`,
+                        core_program: occupants[id],
+                      }
                     : {}),
                   ...(activity?.[id] ? { last_activity_at: activity[id] } : {}),
                   ...(names?.[id]?.paneAgentName
@@ -3770,9 +3780,10 @@ test("reception: a World restart keeps each herdr-core agent's finished and wait
   await world.reply();
   await world.finishes.settled();
 
-  // The core agent ends its turn and the lab agent asks for permission.
+  // The core agent's turn ends between two reads, so herdr-core reports it
+  // done, and the lab agent asks for permission.
   world.advance(1_000);
-  world.status("core", "idle");
+  world.status("core", "done");
   world.status("lab", "blocked");
   const before = await receptionInEveryView(world, [browser(world.reply)]);
   await world.finishes.settled();
@@ -3788,6 +3799,8 @@ test("reception: a World restart keeps each herdr-core agent's finished and wait
 
   // A service restart, while the lab host is down: its saved turn is not
   // published until a read at the new generation shows the same program.
+  // The restarted service's first sight reads the core agent's unchanged
+  // turn idle, and its mirror numbers occupancy afresh.
   store.close();
   store = agentStore(database);
   const now = { ...fixture.statuses!, core: "idle", lab: "blocked" };

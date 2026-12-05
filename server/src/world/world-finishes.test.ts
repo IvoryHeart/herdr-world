@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { deskKey } from "../../../shared/deskState";
 import { WorldFinishes, type TurnStore } from "./world-finishes";
 import type { AgentTurn } from "../storage/agent-turns";
+import { CoreMirror } from "../herdr-core/mirror";
+import { CoreFirstSight, coreTopology } from "../herdr-core/topology";
 
 const pane = (status: string, terminal = "terminal-a") => ({
   pane_id: `p-${terminal}`,
@@ -126,6 +128,7 @@ function turnStore(seated: (terminal: string) => boolean = () => true) {
 const core = (status: string, occupant = "one", terminal = "terminal-a") => ({
   ...pane(status, terminal),
   core_occupant_fingerprint: occupant,
+  core_program: `program-${occupant}`,
 });
 
 test("a restart keeps a herdr-core agent's finish and waiting start for the same program", async () => {
@@ -235,4 +238,97 @@ test("a turn whose agent World has not seated yet is saved with a later read", a
   finishes.observe("alpha", 2, [core("working")], 30);
   await finishes.settled();
   expect(writes).toHaveLength(2);
+});
+
+/**
+ * One World start's reads of a herdr-core host, through the real mirror,
+ * first sight and topology (herdr-core/runtime.ts): a restart is a fresh
+ * one, whose mirror numbers occupancy afresh and whose first sight takes
+ * every turn already ended as seen.
+ */
+function coreReads() {
+  const mirror = new CoreMirror();
+  const firstSight = new CoreFirstSight();
+  let seq = 0;
+  return (records: Record<string, unknown>[]) => {
+    const terminals = records.map((fields) => ({
+      labels: {},
+      argv: ["claude"],
+      state: "live",
+      ...fields,
+    }));
+    firstSight.observe("core-a", terminals);
+    expect(mirror.baseline(++seq, terminals)).toBe(true);
+    return coreTopology(mirror.terminals(), "box", {
+      coreId: "core-a",
+      occupancy: (address) => mirror.occupancy(address),
+      firstSight,
+      now: 0,
+    }).panes as Record<string, unknown>[];
+  };
+}
+const agent = (address: string, state: string, turn: number) => ({
+  address,
+  pid: Number(address.slice(1)) + 100,
+  status: { state, app: "claude" },
+  turn,
+});
+
+test("a restart keeps finishes and waiting starts through a fresh core mirror, after terminals come and go", async () => {
+  const { store } = turnStore();
+  const before = new WorldFinishes(undefined, store);
+  const read = coreReads();
+  before.observe(
+    "alpha",
+    2,
+    read([
+      agent("t1", "working", 1),
+      agent("t2", "working", 1),
+      agent("t3", "working", 1),
+    ]),
+    10,
+  );
+  // t2's turn ends between two reads: herdr-core reports it done.
+  const later = read([
+    agent("t1", "working", 1),
+    agent("t2", "done", 2),
+    agent("t3", "blocked", 1),
+  ]);
+  expect(later.map((pane) => pane.agent_status)).toEqual([
+    "working",
+    "done",
+    "blocked",
+  ]);
+  before.observe("alpha", 2, later, 20);
+  // t1 is removed; its turn is the mirror's, not the saved programs'.
+  before.observe(
+    "alpha",
+    2,
+    read([agent("t2", "done", 2), agent("t3", "blocked", 1)]),
+    30,
+  );
+  expect(finishedAt(before, key(2, "t2"))).toBe(20);
+  expect(before.waitingSince(key(2, "t3"))).toBe(20);
+  await before.settled();
+
+  // World restarts over the same t2 and t3: the fresh mirror numbers their
+  // occupancy afresh, and first sight reads t2's ended turn idle.
+  const after = new WorldFinishes(undefined, store);
+  const panes = coreReads()([
+    agent("t2", "done", 2),
+    agent("t3", "blocked", 1),
+  ]);
+  expect(panes.map((pane) => pane.agent_status)).toEqual(["idle", "blocked"]);
+  after.observe("alpha", 1, panes, 100);
+  expect(finishedAt(after, key(1, "t2"))).toBe(20);
+  expect(after.waitingSince(key(1, "t3"))).toBe(20);
+  // Another program in t2 (a new pid) is not the one that finished.
+  const other = new WorldFinishes(undefined, store);
+  other.observe(
+    "alpha",
+    1,
+    coreReads()([{ ...agent("t2", "done", 2), pid: 999 }]),
+    110,
+  );
+  expect(finishedAt(other, key(1, "t2"))).toBeNull();
 });

@@ -55,7 +55,7 @@ const turn = (terminal_id: string, at: number): AgentTurn => ({
   generation: 4,
   terminal_id,
   session: null,
-  occupant: `program-${terminal_id}`,
+  program: `program-${terminal_id}`,
   status: "idle",
   finished_at: at,
   blocked_at: null,
@@ -111,7 +111,7 @@ test("a turn naming another terminal or with a bad shape is refused", () => {
   );
   expect(result!.error).toBeDefined();
   expect(() => agentTurn({ ...turn("t1", 1), status: "unknown" })).toThrow();
-  expect(() => agentTurn({ ...turn("t1", 1), occupant: "" })).toThrow();
+  expect(() => agentTurn({ ...turn("t1", 1), program: "" })).toThrow();
   writer.close();
 });
 

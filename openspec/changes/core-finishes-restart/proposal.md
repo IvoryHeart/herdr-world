@@ -13,9 +13,14 @@ agent that had finished and not been reviewed, and restarted every wait
   World's existing agent store. No new table or file.
 - After a restart, or a reconnect at a new connection generation, the saved
   turn is carried unpublished until a read at the new generation shows the
-  same program (herdr-core's occupant fingerprint) and session in that
-  terminal; it then publishes the same finish and waiting start, at the times
-  the first service saw. A host that is offline or not yet read at its new
+  same program and session in that terminal. The program is compared by its
+  restart-stable print (`core_program`: core, address, pid, argv, template,
+  liveness), not by the occupant fingerprint, whose occupancy token a fresh
+  mirror numbers afresh. It then publishes the same finish and waiting start,
+  at the times the first service saw.
+- A herdr-core turn that ends between two reads is reported done; the first
+  read showing it done is its finish, saved like any other, so a restart
+  whose first sight reads the same turn idle still shows it finished. A host that is offline or not yet read at its new
   generation publishes nothing from it.
 - A reviewed or settled turn, or a new program in the terminal, deletes the
   saved row. Per connection at most `AGENT_TURN_LIMIT` (256) rows are kept;
@@ -30,7 +35,9 @@ agent that had finished and not been reviewed, and restarted every wait
 
 ## Impact
 
-- `server/src/storage/agent-turns.ts`, `server/src/storage/agent-store.ts`,
+- `server/src/herdr-core/occupant.ts`, `server/src/herdr-core/topology.ts`
+  (the `core_program` pane print),
+  `server/src/storage/agent-turns.ts`, `server/src/storage/agent-store.ts`,
   `server/src/world/world-finishes.ts`, `server/src/features/desk/service.ts`,
   `server/src/service/world-service.ts`
 - Storage: the `turn` item of `world.sqlite: facts` in

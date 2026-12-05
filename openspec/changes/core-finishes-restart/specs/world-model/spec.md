@@ -32,4 +32,6 @@ no view SHALL keep its own waiting times or record of who finished.
 #### Scenario: A World restart keeps herdr-core agents' state
 - **WHEN** World restarts, or a herdr-core host reconnects at a new connection generation, while a herdr-core agent is finished and not reviewed, or waiting
 - **THEN** once a read at the new generation shows the same program and session in that terminal, every view and the CLI show it finished or waiting from the same time as before; until then, and for another program in the terminal, World publishes nothing from the earlier turn
+- **AND** the program is the same when its core, address, process, command line and template are, even though the restarted service numbers its observation of terminals afresh and other terminals came and went
+- **AND** a turn that ended between two reads, which herdr-core reports done and a restarted service first sees idle, stays finished from the read that first showed it done
 - **AND** World keeps at most 256 such turns per connection, dropping the least recently changed first, and deletes a turn once it is reviewed or settles
