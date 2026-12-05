@@ -9,7 +9,7 @@ import type {
 } from "../places/shipyard/useShipyardInPlace";
 import type { TownInPlaceLevel } from "../spatial/inPlace";
 import { layoutIslands } from "../spatial/islands";
-import { islesHarbour } from "./islesHarbour";
+import { ISLES_PIER_LENGTH, islesHarbour } from "./islesHarbour";
 import { shipyardLane } from "./islesHarbour.fixture";
 import type { IslesRect } from "./islesPlaceController";
 import { islesShipyardPlace } from "./islesShipyard";
@@ -104,8 +104,8 @@ function across(rect: IslesRect, origin: { x: number; z: number }) {
 
 /**
  * A rectangle's span up the screen, from `origin` (the frame), as a camera
- * pitched `pitch` down from the sea sees it: higher is up, farther out to
- * sea is down.
+ * pitched `pitch` down from inland, looking out to sea, sees it: higher is
+ * up, farther out to sea is up too.
  */
 function upward(
   rect: IslesRect,
@@ -115,7 +115,7 @@ function upward(
   const out =
     (rect.x - origin.x) * Math.cos(harbour.angle) +
     (rect.z - origin.z) * Math.sin(harbour.angle);
-  const v = (rect.y - origin.y) * Math.cos(pitch) - out * Math.sin(pitch);
+  const v = (rect.y - origin.y) * Math.cos(pitch) + out * Math.sin(pitch);
   const half = (rect.h / 2) * Math.cos(pitch);
   return { y0: v - half, y1: v + half };
 }
@@ -140,7 +140,7 @@ const overlaps = (
 for (const phone of [false, true]) {
   const name = phone ? "a phone" : "a desktop";
 
-  test(`${name}: the first level faces the sea from the quay's root, ${phone ? "every board on its wall" : "each pier's board beside its lighthouse"}, none overlapping as the camera sees them`, () => {
+  test(`${name}: the first level looks out to sea along the quay, ${phone ? "every board on its wall" : "each pier's board beside its lighthouse"}, none overlapping as the camera sees them`, () => {
     const place = islesShipyardPlace(
       shared(),
       harbour,
@@ -157,9 +157,10 @@ for (const phone of [false, true]) {
       "another",
     ]);
     const turn = controls[0]!.rect.turn!;
-    // The wall faces the sea: the camera looks back inland along the quay.
-    expect(Math.sin(turn)).toBeCloseTo(Math.cos(harbour.angle), 9);
-    expect(Math.cos(turn)).toBeCloseTo(Math.sin(harbour.angle), 9);
+    // As the prototype's harbour: the camera stands inland and looks out
+    // to sea along the quay; the wall on the beach faces it.
+    expect(Math.sin(turn)).toBeCloseTo(-Math.cos(harbour.angle), 9);
+    expect(Math.cos(turn)).toBeCloseTo(-Math.sin(harbour.angle), 9);
     const wall = place.frame(1, null);
     // A phone looks at the wall square on; a desktop down over the piers.
     const pitch = wall.pitch ?? 0;
@@ -232,7 +233,7 @@ for (const phone of [false, true]) {
       const along =
         (rect.x - pier.root.x) * dir.x + (rect.z - pier.root.z) * dir.z;
       expect(along).toBeGreaterThan(-1);
-      expect(along).toBeLessThan(2.6);
+      expect(along).toBeLessThan(ISLES_PIER_LENGTH + 0.4);
       const side =
         -(rect.x - pier.root.x) * dir.z + (rect.z - pier.root.z) * dir.x;
       expect(Math.abs(side)).toBeLessThan(1);

@@ -63,7 +63,7 @@ function along(a: { x: number; z: number }, b: { x: number; z: number }) {
 }
 
 describe("the harbour", () => {
-  test("a pier per project, alternately each side of the quay, the rest in +N", () => {
+  test("a pier per project, side by side off one side of the quay, the rest in +N", () => {
     const layout = layoutIslands(groups(1));
     const harbour = islesHarbour(
       layout,
@@ -72,9 +72,11 @@ describe("the harbour", () => {
     expect(harbour.piers).toHaveLength(ISLES_PIERS);
     expect(harbour.more).toBe(2);
     const [a, b] = harbour.piers;
-    // The first two share a place on the quay, on opposite sides.
-    expect(a!.root).toEqual(b!.root);
-    expect(Math.cos(a!.angle - b!.angle)).toBeCloseTo(-1);
+    // Parallel, one after another along the quay, as the prototype's.
+    expect(Math.cos(a!.angle - b!.angle)).toBeCloseTo(1);
+    expect(
+      Math.hypot(b!.root.x - a!.root.x, b!.root.z - a!.root.z),
+    ).toBeGreaterThan(1);
     expect(
       Math.hypot(a!.head.x - a!.root.x, a!.head.z - a!.root.z),
     ).toBeCloseTo(ISLES_PIER_LENGTH);

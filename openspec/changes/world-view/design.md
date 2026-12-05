@@ -529,6 +529,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   and frames each level where its `viewFor` does. A Library requested
   from another view still opens Town's, until that request reaches the
   World view.
+- **As built (port, the Shipyard).** The harbour follows the prototype's:
+  the piers leave the quay side by side and parallel, each a long plank
+  deck on piles with a red-and-white lighthouse lit by main's checks and a
+  sailing boat per release in the project's colour; the camera stands
+  inland and looks out to sea over them, with each project's card beside
+  its lighthouse. Walking a pier frames it from root to lighthouse.
+  Differences kept: the piers leave a quay off the home beach rather than
+  the yard island's shore (World has no yard island); the other piers stay
+  in place when one is walked; boats are the releases the Shipyard lists,
+  three to a pier.
 - **As built (port, the Warehouse).** On a desktop the Warehouse opens as
   the prototype's loading floor: crates by bay on pallets, a card per bay
   on the plinth, the filter board over the back wall; upstairs a racked

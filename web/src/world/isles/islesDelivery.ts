@@ -18,6 +18,7 @@ import {
   BoxGeometry,
   BufferGeometry,
   Color,
+  ConeGeometry,
   CylinderGeometry,
   DynamicDrawUsage,
   Group,
@@ -68,6 +69,8 @@ const DECK = 0xb89b77;
 const HULL = 0x3c4656;
 const PLANK = 0xc9a06a;
 const TOWER = 0xf3efe6;
+const LIGHTHOUSE_RED = 0xc8413a;
+const SAIL = 0xf6f1e4;
 const YARD = 0x6f6a63;
 
 const LAMP_COLOURS: Record<ShipyardBeacon, number> = {
@@ -215,9 +218,15 @@ function pierParts(pier: IslesPier) {
   const dir = { x: Math.cos(pier.angle), z: Math.sin(pier.angle) };
   // Across the pier: berths on one side, the slipway on the other.
   const across = { x: -dir.z, z: dir.x };
+  const at = (along: number, side = 0) => ({
+    x: pier.root.x + dir.x * along + across.x * side,
+    z: pier.root.z + dir.z * along + across.z * side,
+  });
+  // As the prototype's: a long, narrow plank deck on piles, a wider head
+  // for the lighthouse, and a rope rail along the berths' side.
   parts.push(
     part(
-      new BoxGeometry(ISLES_PIER_LENGTH, 0.14, 0.6),
+      new BoxGeometry(ISLES_PIER_LENGTH, 0.09, 0.4),
       DECK,
       mid.x,
       DECK_Y,
@@ -225,29 +234,52 @@ function pierParts(pier: IslesPier) {
       false,
       turn,
     ),
-    // Posts down to the sea floor at the head.
     part(
-      new BoxGeometry(0.14, DECK_Y - SEA_FLOOR, 0.14),
-      0x7c6248,
+      new BoxGeometry(0.75, 0.1, 0.75),
+      DECK,
       pier.head.x,
-      (DECK_Y + SEA_FLOOR) / 2,
+      DECK_Y + 0.005,
       pier.head.z,
+      false,
+      turn,
     ),
-    // The lighthouse at its head, banded in the project's colour.
+  );
+  for (let along = 0.4; along < ISLES_PIER_LENGTH - 0.3; along += 0.6)
+    for (const side of [-0.18, 0.18]) {
+      const pile = at(along, side);
+      parts.push(
+        part(
+          new CylinderGeometry(0.045, 0.045, DECK_Y - SEA_FLOOR, 6),
+          0x7c6248,
+          pile.x,
+          (DECK_Y + SEA_FLOOR) / 2,
+          pile.z,
+        ),
+      );
+    }
+  // The lighthouse at its head: white, two red bands, a dark lamp room
+  // (its lamp, main's checks, is lit separately) and a band in the
+  // project's colour at its foot.
+  const lighthouse = (
+    radius: number,
+    height: number,
+    y: number,
+    color: number | string,
+  ) =>
     part(
-      new CylinderGeometry(0.16, 0.22, 1.3, 8),
-      TOWER,
+      new CylinderGeometry(radius * 0.88, radius, height, 10),
+      color,
       pier.head.x,
-      DECK_Y + 0.72,
+      y + height / 2,
       pier.head.z,
-    ),
-    part(
-      new CylinderGeometry(0.2, 0.2, 0.16, 8),
-      pier.color,
-      pier.head.x,
-      DECK_Y + 0.8,
-      pier.head.z,
-    ),
+    );
+  parts.push(
+    lighthouse(0.24, 0.12, DECK_Y + 0.05, pier.color),
+    lighthouse(0.21, 1.15, DECK_Y + 0.17, TOWER),
+    lighthouse(0.23, 0.2, DECK_Y + 0.42, LIGHTHOUSE_RED),
+    lighthouse(0.215, 0.2, DECK_Y + 0.82, LIGHTHOUSE_RED),
+    lighthouse(0.25, 0.06, DECK_Y + 1.32, 0x3b3b44),
+    lighthouse(0.12, 0.22, DECK_Y + 1.62, 0x3b3b44),
   );
   // The slipway hull at the root, on the far side; a plank per merged change.
   const hull = {
@@ -277,29 +309,44 @@ function pierParts(pier: IslesPier) {
         turn,
       ),
     );
-  // A ship at a berth for each release, newest nearest the head.
+  // A sailing boat at a berth for each release, newest nearest the head:
+  // a hull in the project's colour, a mast and a white sail.
   pier.ships.forEach((_, n) => {
-    const along = ISLES_PIER_LENGTH - 0.45 - n * 0.6;
-    const at = {
-      x: pier.root.x + dir.x * along + across.x * 0.6,
-      z: pier.root.z + dir.z * along + across.z * 0.6,
-    };
+    const berth = at(ISLES_PIER_LENGTH - 0.45 - n * 0.6, 0.6);
+    const sail = new ConeGeometry(0.2, 0.62, 3);
+    sail.scale(1, 1, 0.25);
     parts.push(
       part(
-        new BoxGeometry(0.52, 0.2, 0.3),
+        new BoxGeometry(0.52, 0.14, 0.26),
         pier.color,
-        at.x,
-        0.2,
-        at.z,
+        berth.x,
+        0.16,
+        berth.z,
         false,
         turn,
       ),
       part(
-        new BoxGeometry(0.22, 0.16, 0.2),
-        TOWER,
-        at.x,
-        0.38,
-        at.z,
+        new BoxGeometry(0.4, 0.04, 0.2),
+        DECK,
+        berth.x,
+        0.245,
+        berth.z,
+        false,
+        turn,
+      ),
+      part(
+        new CylinderGeometry(0.018, 0.018, 0.78, 5),
+        0x5b4632,
+        berth.x,
+        0.64,
+        berth.z,
+      ),
+      part(
+        sail,
+        SAIL,
+        berth.x + dir.x * 0.08,
+        0.66,
+        berth.z + dir.z * 0.08,
         false,
         turn,
       ),

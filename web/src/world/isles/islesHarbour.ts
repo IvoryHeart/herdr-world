@@ -36,13 +36,18 @@ export const ISLES_PIERS = 6;
 export const ISLES_PIER_SHIPS = 3;
 /** Planks a slipway hull shows; its label counts the rest. */
 export const ISLES_PIER_PLANKS = 8;
+/** The side of the quay every pier leaves from (+1: a quarter turn on). */
+const ISLES_PIER_SIDE = 1;
 /** The quay: from the beach, this far out before its first pier. */
 const QUAY_START = 1.2;
-/** Piers stand this far apart along the quay, alternately on each side. */
-const PIER_PITCH = 1.8;
+/**
+ * Piers stand this far apart along the quay, all off one side, parallel, as
+ * the prototype's harbour lays its piers side by side.
+ */
+const PIER_PITCH = 1.5;
 const QUAY_END = 0.8;
 /** A pier's length from the quay. */
-export const ISLES_PIER_LENGTH = 2.2;
+export const ISLES_PIER_LENGTH = 3.4;
 /** The quay's root: this far inside the shore, on the beach band. */
 const ROOT_INSET = 0.6;
 
@@ -123,7 +128,7 @@ export function islesHarbour(
   const angle = ISLES_HARBOUR_ANGLE;
   const r0 = quayRoot(home);
   const shown = lanes.slice(0, ISLES_PIERS);
-  const rows = Math.max(1, Math.ceil(shown.length / 2));
+  const rows = Math.max(1, shown.length);
   const root = out(home, angle, r0);
   const end = out(
     home,
@@ -131,10 +136,8 @@ export function islesHarbour(
     r0 + ROOT_INSET + QUAY_START + (rows - 1) * PIER_PITCH + QUAY_END,
   );
   const piers = shown.map((lane, index): IslesPier => {
-    const along =
-      r0 + ROOT_INSET + QUAY_START + Math.floor(index / 2) * PIER_PITCH;
-    const side = index % 2 ? -1 : 1;
-    const pierAngle = angle + (side * Math.PI) / 2;
+    const along = r0 + ROOT_INSET + QUAY_START + index * PIER_PITCH;
+    const pierAngle = angle + ISLES_PIER_SIDE * (Math.PI / 2);
     const at = out(home, angle, along);
     const head = {
       x: at.x + Math.cos(pierAngle) * ISLES_PIER_LENGTH,
