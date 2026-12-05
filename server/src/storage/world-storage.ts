@@ -127,6 +127,7 @@ export async function openWorldLedger(
           )
         : client.request<T>(request),
     (changes) => apartments.take(changes),
+    client.snapshot.agentTurns ?? [],
   );
   const coreTopology = createCoreTopologyPort(
     client.snapshot.coreTopology ?? [],

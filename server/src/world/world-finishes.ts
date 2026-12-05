@@ -6,12 +6,16 @@ import {
 } from "../../../shared/deskState";
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import type { FinishSeen } from "../../../shared/worldFinished";
+import type { AgentTurn } from "../storage/agent-turns";
 import { admittedAgentPanes } from "./desk-observation";
 
 const BUSY: ReadonlySet<WorldAgentStatus> = new Set(["working", "blocked"]);
 
 type Seen = {
   connectionId: string;
+  generation: number;
+  terminal: string;
+  session: string | null;
   status: WorldAgentStatus;
   /** The program at the address (herdr-core's occupant fingerprint). */
   occupant: string | null;
@@ -23,8 +27,50 @@ type Seen = {
 };
 
 /** The review stop of a finish only the service's reads saw. */
-const seenStop = (entry: Seen) =>
+const seenStop = (entry: Pick<Seen, "finishedAt" | "occupant">) =>
   `seen:${JSON.stringify([entry.finishedAt, entry.occupant])}`;
+
+/**
+ * Where herdr-core agents' turns are saved across a World restart: the
+ * `turn` fact of the agent seated in each terminal (storage/agent-turns.ts).
+ */
+export type TurnStore = {
+  /** The turns saved before this start. */
+  saved(): readonly AgentTurn[];
+  /** Saves one connection's changed turns; the terminals left unseated. */
+  save(operation: {
+    connection_id: string;
+    turns: { terminal_id: string; turn: AgentTurn | null }[];
+  }): Promise<string[]>;
+};
+
+/**
+ * The turn saved for an entry: only a herdr-core one (its occupant proves
+ * the program across a restart) that a view shows or needs: working,
+ * waiting, or finished and not reviewed.
+ */
+function savedTurn(entry: Seen): AgentTurn | null {
+  const { status, occupant } = entry;
+  if (occupant === null || status === "unknown") return null;
+  if (
+    !BUSY.has(status) &&
+    (entry.finishedAt === null || entry.reviewed === seenStop(entry))
+  )
+    return null;
+  return {
+    connection_id: entry.connectionId,
+    generation: entry.generation,
+    terminal_id: entry.terminal,
+    session: entry.session,
+    occupant,
+    status,
+    finished_at: entry.finishedAt,
+    blocked_at: entry.blockedAt,
+  };
+}
+
+const terminalKey = (connectionId: string, terminal: string) =>
+  JSON.stringify([connectionId, terminal]);
 
 /**
  * What the service's own reads saw of each agent (#1694), on both runtimes
@@ -39,15 +85,43 @@ const seenStop = (entry: Seen) =>
  *   that finished, at the generation it finished in, until it works again
  *   or another program takes the address.
  *
- * In memory and bounded: a service restart forgets these, and an agent
- * absent from a read keeps its entry until its connection's generation
- * changes or the oldest entries are dropped past the limit.
+ * A herdr-core agent's turn outlives its connection generation and a World
+ * restart (#1756): it is saved through `store`, and at a new generation it
+ * is carried, unpublished, until a read at that generation shows the same
+ * program (occupant fingerprint) and session in its terminal, which takes
+ * it over; a turn no read of that generation takes over is dropped at the
+ * next one. Herdr TUI agents' turns start afresh at each generation, as
+ * Desk's own marks keep theirs.
+ *
+ * Bounded: an agent absent from a read keeps its entry until its
+ * connection's generation changes or the oldest entries are dropped past
+ * the limit.
  */
 export class WorldFinishes {
   private readonly seen = new Map<string, Seen>();
   private readonly generations = new Map<string, number>();
+  /** Turns of an earlier generation, by connection and terminal. */
+  private readonly carried = new Map<string, Map<string, AgentTurn>>();
+  /** The turn last saved for each terminal (`terminalKey`). */
+  private readonly saved = new Map<string, string>();
+  /** Changes not yet sent, by connection and terminal. */
+  private readonly pending = new Map<string, Map<string, AgentTurn | null>>();
+  /** The newest change of each terminal still in flight or retried. */
+  private readonly latest = new Map<string, number>();
+  private sequence = 0;
+  private readonly inFlight = new Set<Promise<unknown>>();
 
-  constructor(private readonly limit = DESK_OBSERVATION_LIMIT) {}
+  constructor(
+    private readonly limit = DESK_OBSERVATION_LIMIT,
+    private readonly store?: TurnStore,
+  ) {
+    for (const turn of store?.saved() ?? []) {
+      const carried = this.carried.get(turn.connection_id) ?? new Map();
+      carried.set(turn.terminal_id, turn);
+      this.carried.set(turn.connection_id, carried);
+      this.remember(turn.connection_id, turn.terminal_id, turn);
+    }
+  }
 
   observe(
     connectionId: string,
@@ -56,14 +130,8 @@ export class WorldFinishes {
     observedAt: number,
     agents: readonly Record<string, unknown>[] = [],
   ) {
-    if (this.generations.get(connectionId) !== generation) {
-      for (const [key, entry] of this.seen)
-        if (entry.connectionId === connectionId) this.seen.delete(key);
-      this.generations.delete(connectionId);
-      this.generations.set(connectionId, generation);
-      while (this.generations.size > this.limit)
-        this.generations.delete(this.generations.keys().next().value!);
-    }
+    if (this.generations.get(connectionId) !== generation)
+      this.carry(connectionId, generation);
     const occupants = new Map<string, string>();
     for (const pane of panes)
       if (
@@ -85,7 +153,9 @@ export class WorldFinishes {
       if (!validDeskIdentity(identity)) continue;
       const key = deskKey(identity);
       const occupant = occupants.get(terminalId) ?? null;
-      const known = this.seen.get(key);
+      const known =
+        this.seen.get(key) ??
+        this.takeOver(connectionId, generation, terminalId, session, occupant);
       // Another program at the address starts afresh.
       const before = known?.occupant === occupant ? known : undefined;
       // An unknown status tells nothing: the last known one stands.
@@ -97,8 +167,11 @@ export class WorldFinishes {
           : (before?.finishedAt ?? null);
       // Re-inserted, so the least recently read entries are dropped first.
       this.seen.delete(key);
-      this.seen.set(key, {
+      const entry: Seen = {
         connectionId,
+        generation,
+        terminal: terminalId,
+        session,
         status: now,
         occupant,
         finishedAt,
@@ -109,10 +182,143 @@ export class WorldFinishes {
               : observedAt
             : null,
         reviewed: BUSY.has(now) ? null : (before?.reviewed ?? null),
-      });
+      };
+      this.seen.set(key, entry);
+      this.changed(connectionId, terminalId, savedTurn(entry));
     }
     while (this.seen.size > this.limit)
       this.seen.delete(this.seen.keys().next().value!);
+    this.flush(connectionId);
+  }
+
+  /**
+   * A new generation of a connection: its herdr-core turns are carried for
+   * a read at this generation to take over, the rest start afresh. The first
+   * generation this service reads keeps the turns saved before it started.
+   */
+  private carry(connectionId: string, generation: number) {
+    const first = !this.generations.has(connectionId);
+    const carried = first
+      ? (this.carried.get(connectionId) ?? new Map<string, AgentTurn>())
+      : new Map<string, AgentTurn>();
+    if (!first)
+      for (const terminal of this.carried.get(connectionId)?.keys() ?? [])
+        this.changed(connectionId, terminal, null);
+    for (const [key, entry] of this.seen)
+      if (entry.connectionId === connectionId) {
+        this.seen.delete(key);
+        const turn = savedTurn(entry);
+        if (turn) carried.set(entry.terminal, turn);
+      }
+    this.carried.delete(connectionId);
+    if (carried.size) this.carried.set(connectionId, carried);
+    while (this.carried.size > this.limit)
+      this.carried.delete(this.carried.keys().next().value!);
+    this.generations.delete(connectionId);
+    this.generations.set(connectionId, generation);
+    while (this.generations.size > this.limit)
+      this.generations.delete(this.generations.keys().next().value!);
+  }
+
+  /** A carried turn, when this read shows its program in its terminal. */
+  private takeOver(
+    connectionId: string,
+    generation: number,
+    terminal: string,
+    session: string | null,
+    occupant: string | null,
+  ): Seen | undefined {
+    const carried = this.carried.get(connectionId);
+    const turn = carried?.get(terminal);
+    if (!turn) return undefined;
+    carried!.delete(terminal);
+    if (turn.occupant !== occupant || turn.session !== session)
+      return undefined;
+    return {
+      connectionId,
+      generation,
+      terminal,
+      session,
+      status: turn.status,
+      occupant,
+      finishedAt: turn.finished_at,
+      blockedAt: turn.blocked_at,
+      reviewed: null,
+    };
+  }
+
+  private remember(connectionId: string, terminal: string, turn: AgentTurn) {
+    const key = terminalKey(connectionId, terminal);
+    this.saved.delete(key);
+    this.saved.set(key, JSON.stringify(turn));
+    while (this.saved.size > this.limit)
+      this.saved.delete(this.saved.keys().next().value!);
+  }
+
+  /** Queues a terminal's turn to save when it differs from the saved one. */
+  private changed(
+    connectionId: string,
+    terminal: string,
+    turn: AgentTurn | null,
+  ) {
+    if (!this.store) return;
+    const key = terminalKey(connectionId, terminal);
+    if ((this.saved.get(key) ?? null) === (turn && JSON.stringify(turn)))
+      return;
+    if (turn) this.remember(connectionId, terminal, turn);
+    else this.saved.delete(key);
+    const pending = this.pending.get(connectionId) ?? new Map();
+    pending.set(terminal, turn);
+    this.pending.set(connectionId, pending);
+    this.latest.set(key, ++this.sequence);
+  }
+
+  /**
+   * Sends one connection's queued changes. A turn whose agent World has not
+   * seated yet, or a failed write, is sent again with the next read unless
+   * a newer change replaced it.
+   */
+  private flush(connectionId: string) {
+    const pending = this.pending.get(connectionId);
+    if (!this.store || !pending?.size) return;
+    this.pending.delete(connectionId);
+    const turns = [...pending].map(([terminal_id, turn]) => ({
+      terminal_id,
+      turn,
+      sequence: this.latest.get(terminalKey(connectionId, terminal_id))!,
+    }));
+    const settle = (unsent: ReadonlySet<string>) => {
+      for (const { terminal_id, turn, sequence } of turns) {
+        const key = terminalKey(connectionId, terminal_id);
+        if (this.latest.get(key) !== sequence) continue;
+        if (!unsent.has(terminal_id)) {
+          this.latest.delete(key);
+          continue;
+        }
+        const again = this.pending.get(connectionId) ?? new Map();
+        again.set(terminal_id, turn);
+        this.pending.set(connectionId, again);
+      }
+    };
+    const task = this.store
+      .save({
+        connection_id: connectionId,
+        turns: turns.map(({ terminal_id, turn }) => ({ terminal_id, turn })),
+      })
+      .then(
+        (unseated) => settle(new Set(unseated)),
+        () => settle(new Set(turns.map((turn) => turn.terminal_id))),
+      )
+      .finally(() => this.inFlight.delete(task));
+    this.inFlight.add(task);
+  }
+
+  /**
+   * Settles once every save sent so far has settled.
+   * @internal
+   */
+  async settled() {
+    while (this.inFlight.size) await Promise.all([...this.inFlight]);
   }
 
   /** The finish the service saw for this identity, and its review stop. */
@@ -147,6 +353,8 @@ export class WorldFinishes {
     if (!entry || BUSY.has(entry.status) || seenStop(entry) !== stop)
       return false;
     entry.reviewed = reviewed ? stop : null;
+    this.changed(entry.connectionId, entry.terminal, savedTurn(entry));
+    this.flush(entry.connectionId);
     return true;
   }
 }

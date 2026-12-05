@@ -12,6 +12,12 @@ import {
   type AgentCopyOperation,
 } from "./agent-copy-store";
 import {
+  agentTurnField,
+  writeAgentTurns,
+  type AgentTurn,
+  type AgentTurnOperation,
+} from "./agent-turns";
+import {
   observedNames,
   resolveAgentObservation,
   type AgentAppearance,
@@ -158,6 +164,8 @@ export const agentFields = {
     lifetime: "native",
     syncScope: ["world"],
   }),
+  /** Its turn as World's reads saw it, herdr-core only (agent-turns.ts). */
+  turn: agentTurnField,
 } as const;
 type AgentField = keyof typeof agentFields;
 
@@ -190,7 +198,9 @@ export type AgentStoreOperation =
   /** Host, room and tab places (place-store.ts). */
   | PlaceOperation
   /** The Board values of the agents they name (agent-copy-store.ts). */
-  | AgentCopyOperation;
+  | AgentCopyOperation
+  /** World's reads of herdr-core agents' turns (agent-turns.ts). */
+  | AgentTurnOperation;
 
 export type AgentWriteResult = {
   /** Every record this write changed, ended ones included. */
@@ -201,6 +211,8 @@ export type AgentWriteResult = {
    * may change them (task 7.5). Never the whole list (#1740).
    */
   apartments?: ApartmentChanges;
+  /** The terminals a turns write found no seated agent for. */
+  unseated?: string[];
 };
 
 type Stores = {
@@ -776,6 +788,8 @@ export function writeAgents(
   operation: AgentStoreOperation,
   at: number,
 ): AgentWriteResult {
+  if (operation.type === "turns")
+    return { changed: [], ...writeAgentTurns(db, operation, at) };
   if (operation.type === "places" || operation.type === "place-closed") {
     writePlaces(db, stores, operation, at);
     return { changed: [] };
@@ -848,6 +862,10 @@ export type AgentsPort = {
    * (agent-copy-store.ts), or ends a closed place.
    */
   copy(operation: PlaceOperation | AgentCopyOperation): Promise<unknown>;
+  /** The turns saved before this start (agent-turns.ts). */
+  savedTurns(): AgentTurn[];
+  /** Saves one connection's changed turns; the terminals left unseated. */
+  saveTurns(operation: Omit<AgentTurnOperation, "type">): Promise<string[]>;
   close(): void;
 };
 
@@ -856,10 +874,13 @@ export function createAgentsPort(
   request: <T>(operation: StorageRequest) => Promise<T>,
   /** Apartments' port takes the residents an agent write changed. */
   onResidents?: (changes: ApartmentChanges) => void,
+  turns: readonly AgentTurn[] = [],
 ): AgentsPort {
   const agents = new Map(initial.map((agent) => [agent.id, agent]));
   let closed = false;
   let queue: Promise<unknown> = Promise.resolve();
+  const changedBy = async (result: Promise<AgentWriteResult>) =>
+    (await result).changed;
   const write = (operation: AgentStoreOperation) => {
     const run = async () => {
       if (closed) throw new StorageWriteRejected("World storage is closed");
@@ -872,7 +893,7 @@ export function createAgentsPort(
         if (agent.ended_at === null) agents.set(agent.id, agent);
         else agents.delete(agent.id);
       if (result.apartments) onResidents?.(result.apartments);
-      return changed;
+      return result;
     };
     const task = queue.then(run, run);
     queue = task.catch(() => undefined);
@@ -881,14 +902,18 @@ export function createAgentsPort(
   return {
     list: () => structuredClone([...agents.values()]),
     observe: (adapter, observation) =>
-      write({ type: "observe", adapter, observation }),
-    end: (agent) => write({ type: "end", agent }),
-    same: (agent, earlier) => write({ type: "same", agent, earlier }),
-    resume: (operation) => write({ type: "resume", ...operation }),
-    rename: (agent, name) => write({ type: "rename", agent, name }),
+      changedBy(write({ type: "observe", adapter, observation })),
+    end: (agent) => changedBy(write({ type: "end", agent })),
+    same: (agent, earlier) =>
+      changedBy(write({ type: "same", agent, earlier })),
+    resume: (operation) => changedBy(write({ type: "resume", ...operation })),
+    rename: (agent, name) => changedBy(write({ type: "rename", agent, name })),
     appearance: (agent, field, value) =>
-      write({ type: "appearance", agent, field, value }),
-    copy: (operation) => write(operation),
+      changedBy(write({ type: "appearance", agent, field, value })),
+    copy: (operation) => changedBy(write(operation)),
+    savedTurns: () => structuredClone([...turns]),
+    saveTurns: async (operation) =>
+      (await write({ type: "turns", ...operation })).unseated ?? [],
     close: () => {
       closed = true;
     },

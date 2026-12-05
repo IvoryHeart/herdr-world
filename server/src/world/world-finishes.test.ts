@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { deskKey } from "../../../shared/deskState";
-import { WorldFinishes } from "./world-finishes";
+import { WorldFinishes, type TurnStore } from "./world-finishes";
+import type { AgentTurn } from "../storage/agent-turns";
 
 const pane = (status: string, terminal = "terminal-a") => ({
   pane_id: `p-${terminal}`,
@@ -102,4 +103,136 @@ test("a finish is reviewed by its own stop, for the occupant that finished, unti
   finishes.observe("alpha", 2, [core("idle", "two")], 60);
   expect(finishedAt(finishes, key())).toBeNull();
   expect(finishes.review(identity(), before, true)).toBe(false);
+});
+
+/** World's saved turns, in memory: what a restart reads back. */
+function turnStore(seated: (terminal: string) => boolean = () => true) {
+  const rows = new Map<string, AgentTurn>();
+  const writes: { terminal_id: string; turn: AgentTurn | null }[][] = [];
+  const store: TurnStore = {
+    saved: () => [...rows.values()],
+    save: async ({ turns }) => {
+      writes.push(turns);
+      const unseated: string[] = [];
+      for (const { terminal_id, turn } of turns)
+        if (!turn) rows.delete(terminal_id);
+        else if (seated(terminal_id)) rows.set(terminal_id, turn);
+        else unseated.push(terminal_id);
+      return unseated;
+    },
+  };
+  return { store, rows, writes };
+}
+const core = (status: string, occupant = "one", terminal = "terminal-a") => ({
+  ...pane(status, terminal),
+  core_occupant_fingerprint: occupant,
+});
+
+test("a restart keeps a herdr-core agent's finish and waiting start for the same program", async () => {
+  const { store, rows } = turnStore();
+  const before = new WorldFinishes(undefined, store);
+  before.observe(
+    "alpha",
+    2,
+    [core("working"), core("working", "two", "terminal-b")],
+    10,
+  );
+  before.observe(
+    "alpha",
+    2,
+    [core("idle"), core("blocked", "two", "terminal-b")],
+    20,
+  );
+  await before.settled();
+  expect([...rows.keys()].sort()).toEqual(["terminal-a", "terminal-b"]);
+
+  // World restarts: its connection generations start again.
+  const after = new WorldFinishes(undefined, store);
+  // Nothing is published until a read at the new generation takes it over.
+  expect(after.finish(key(1))).toBeNull();
+  after.observe(
+    "alpha",
+    1,
+    [core("idle"), core("blocked", "two", "terminal-b")],
+    30,
+  );
+  expect(after.finish(key(1))).toMatchObject({ at: 20, reviewed: false });
+  expect(after.waitingSince(key(1, "terminal-b"))).toBe(20);
+  // Reviewing the finish settles it: its saved turn is deleted.
+  expect(after.review(identity(1), after.finish(key(1))!.stop, true)).toBe(
+    true,
+  );
+  await after.settled();
+  expect([...rows.keys()]).toEqual(["terminal-b"]);
+  const again = new WorldFinishes(undefined, store);
+  again.observe("alpha", 1, [core("idle")], 40);
+  expect(finishedAt(again, key(1))).toBeNull();
+});
+
+test("a turn saved while working finishes at the first read after a restart that shows it idle", async () => {
+  const { store } = turnStore();
+  const before = new WorldFinishes(undefined, store);
+  before.observe("alpha", 2, [core("working")], 10);
+  await before.settled();
+  const after = new WorldFinishes(undefined, store);
+  after.observe("alpha", 1, [core("idle")], 30);
+  expect(finishedAt(after, key(1))).toBe(30);
+});
+
+test("another program at the address after a restart starts afresh and clears the saved turn", async () => {
+  const { store, rows } = turnStore();
+  const before = new WorldFinishes(undefined, store);
+  before.observe("alpha", 2, [core("working")], 10);
+  before.observe("alpha", 2, [core("idle")], 20);
+  await before.settled();
+  const after = new WorldFinishes(undefined, store);
+  after.observe("alpha", 1, [core("idle", "other")], 30);
+  expect(finishedAt(after, key(1))).toBeNull();
+  await after.settled();
+  expect(rows.size).toBe(0);
+});
+
+test("a reconnect carries a herdr-core turn to the next generation; a turn no read takes over is dropped at the one after", async () => {
+  const { store, rows } = turnStore();
+  const finishes = new WorldFinishes(undefined, store);
+  finishes.observe("alpha", 2, [core("working")], 10);
+  finishes.observe("alpha", 2, [core("idle")], 20);
+  finishes.observe("alpha", 3, [core("idle")], 30);
+  expect(finishedAt(finishes, key(3))).toBe(20);
+  // Generation 4 does not show it; generation 5 drops it.
+  finishes.observe("alpha", 4, [], 40);
+  await finishes.settled();
+  expect(rows.size).toBe(1);
+  finishes.observe("alpha", 5, [core("idle")], 50);
+  expect(finishedAt(finishes, key(5))).toBeNull();
+  await finishes.settled();
+  expect(rows.size).toBe(0);
+});
+
+test("a Herdr TUI agent's turn is never saved", async () => {
+  const { store, writes } = turnStore();
+  const finishes = new WorldFinishes(undefined, store);
+  finishes.observe("alpha", 2, [pane("working")], 10);
+  finishes.observe("alpha", 2, [pane("idle")], 20);
+  await finishes.settled();
+  expect(writes).toEqual([]);
+});
+
+test("a turn whose agent World has not seated yet is saved with a later read", async () => {
+  let seated = false;
+  const { store, rows, writes } = turnStore(() => seated);
+  const finishes = new WorldFinishes(undefined, store);
+  finishes.observe("alpha", 2, [core("working")], 10);
+  await finishes.settled();
+  expect(rows.size).toBe(0);
+  seated = true;
+  // An unchanged read sends it again.
+  finishes.observe("alpha", 2, [core("working")], 20);
+  await finishes.settled();
+  expect(rows.get("terminal-a")).toMatchObject({ status: "working" });
+  expect(writes).toHaveLength(2);
+  // Once saved, an unchanged read writes nothing.
+  finishes.observe("alpha", 2, [core("working")], 30);
+  await finishes.settled();
+  expect(writes).toHaveLength(2);
 });

@@ -27,6 +27,7 @@ import { readRuntimeStatus, writeRuntimeStatus } from "./runtime-status";
 import { readCoreTopologies, writeCoreTopology } from "./core-topology";
 import { readApartments, writeApartments } from "./apartments";
 import { readAgents, writeAgents } from "./agent-store";
+import { readAgentTurns } from "./agent-turns";
 import { importLegacyProfiles } from "./profile-import";
 import { randomBytes } from "node:crypto";
 import { createWorldIds } from "./world-ids";
@@ -258,6 +259,7 @@ export function openWorldWriter(
       coreTopology,
       apartments: readApartments(db),
       agents: readAgents(db),
+      agentTurns: readAgentTurns(db),
       attention: (
         db.query("SELECT * FROM outbox ORDER BY rowid").all() as Record<
           string,

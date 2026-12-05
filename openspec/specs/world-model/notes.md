@@ -88,8 +88,13 @@
   agents whose turn ended, from Desk's records and the service's own reads in
   `server/src/world/world-finishes.ts`, minus reviewed stops; `world-commands.ts`
   publishes it as `finished` and republishes on a Desk review mark through
-  `deskChanged`). `WorldFinishes` is owned by `server/src/features/desk/service.ts`
-  and also gives a blocked herdr-core agent its waiting start
+  `deskChanged`). `WorldFinishes` saves a herdr-core agent's turn (working,
+  waiting, or finished and not reviewed) through `storage.agents.saveTurns`
+  (`server/src/storage/agent-turns.ts`), so after a restart or reconnect World
+  publishes the same state once a read at the new generation shows the same
+  occupant and session in that terminal; Herdr TUI turns start afresh, as
+  Desk's marks keep theirs. `WorldFinishes` is owned by
+  `server/src/features/desk/service.ts` and also gives a blocked herdr-core agent its waiting start
   (`waitingSinceOf` into `shared/needsYou.ts`) and holds review marks of
   finishes Desk has no stop for: such an entry carries `review`, and
   `world.desk.review` with its `seen:` stop goes to `reviewFinish`

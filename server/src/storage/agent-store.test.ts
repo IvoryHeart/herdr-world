@@ -450,8 +450,14 @@ test("facts refuse undeclared fields and values over the limit", () => {
     "world",
     // World's own resume result, pending until witnessed (task 9.2).
     "world",
+    // A herdr-core turn World's own reads saw, kept across a restart (#1756).
+    "world",
   ]);
-  expect(Object.keys(agentFields).slice(-2)).toEqual(["name", "resume"]);
+  expect(Object.keys(agentFields).slice(-3)).toEqual([
+    "name",
+    "resume",
+    "turn",
+  ]);
 });
 
 test("Apartments lists every recorded conversation: earlier ones, an away agent's and an ended agent's (7.5)", async () => {
