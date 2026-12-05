@@ -25,7 +25,10 @@ export function setApartmentsClient(client: ApartmentsClient) {
   shared = new WorldApartmentsStore(client);
 }
 
-/** Apartments, kept fresh while any component shows them. */
+/**
+ * Apartments' revision and connection epoch, heard while any component
+ * shows Apartments. It reads no residents: see useApartmentPage.
+ */
 export function useApartments(): WorldApartmentsState {
   const store = worldApartmentsStore();
   useEffect(() => {

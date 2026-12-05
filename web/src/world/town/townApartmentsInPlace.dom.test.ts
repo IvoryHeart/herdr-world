@@ -185,8 +185,11 @@ if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
     await act(async () => controller.stepTo(1));
     await settle();
     const slot = place().slot as Element;
+    // Shown while World publishes away agents; it reads its own pages.
+    expect(counts.away).toBeGreaterThan(0);
     const resume = (slot.props.children as (Element | null)[])[0]!;
-    const away = resume.props.residents as typeof residents;
+    expect(resume.props).not.toHaveProperty("residents");
+    const away = residents.filter((resident) => resident.away_agent_id);
     expect(away.length).toBeGreaterThan(0);
     const onStarted = resume.props.onStarted as (
       resident: (typeof residents)[number],

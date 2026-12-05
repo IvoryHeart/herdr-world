@@ -6,7 +6,7 @@
 
 - Town's building, its green sign and the town center ring (**Buildings**) open Apartments in place: a lobby and one block per harness (town-apartments-blocks). Board's hub (**Past sessions**), and the ring in a town too small for the building, open the Apartments dialog. Both show the same resident card (`ResidentCard.tsx`).
 - Search opens resident detail, Read history, Resume in room and confirmed Evict on desktop/phone.
-- ?apartments-preview=avatars supplies one-load synthetic appearance cases and removes itself; `=blocks` fills Town's blocks (four harnesses, 28 today, older days, two away) on the first ready host; `=reading` shows the same blocks with counts published as still reading; `=empty` has no one.
+- ?apartments-preview=avatars supplies one-load synthetic appearance cases and removes itself; `=blocks` fills Town's blocks (four harnesses, 28 today, older days, two away) on the first ready host; `=reading` shows the same blocks with counts published as still reading; `=many` adds 5,500 residents found asleep over 90 days, so the window pages (apartments-paged-reads); `=empty` has no one.
 - TUI resume opens the new terminal; core reports it back. Claude/Codex resume on the original host.
 - **Resume agents** (list view, when agents are away) resumes every away agent as the same agent.
 
@@ -14,34 +14,36 @@
 
 - `web/src/world/places/apartments/`
 - `shared/apartments.ts`
-- `shared/apartmentBlocks.ts` (counts by harness for `world.snapshot`, the floors/directory/day/away query, block order and names)
-- `server/src/features/apartments/service.ts` (`counts()` cached by list revision and the service's day; `blocks(query)`), `server/src/service/world-commands.ts` (`apartments` in the published values), `server/src/service/world-service.ts` (an Apartments change republishes World)
-- `web/src/world/places/apartments/ResidentCard.tsx` (the resident card the dialog and Town share), `web/src/world/places/apartments/residentLook.ts`, `web/src/world/places/apartments/useApartmentBlocks.ts` (published counts; a query's floors, fetched only while shown)
+- `shared/apartmentBlocks.ts` (counts by harness for `world.snapshot`, the floors/directory/day query within 256 KiB of residents, block order and names)
+- `shared/apartmentPages.ts` (the `{ page }` query of `world.apartments.list`: a search from an offset, IDs, terminals or away; at most 200 residents and 256 KiB per page, apartments-paged-reads)
+- `server/src/features/apartments/service.ts` (`counts()` cached by list revision and the service's day; `blocks(query)`; `page(query)` over a page source kept per list revision; `checkSources` moves the revision on a host label or profile change), `server/src/service/world-commands.ts` (`apartments` in the published values), `server/src/service/world-service.ts` (an Apartments change republishes World)
+- `web/src/world/places/apartments/ResidentCard.tsx` (the resident card the dialog and Town share), `web/src/world/places/apartments/residentLook.ts`, `web/src/world/places/apartments/useApartmentBlocks.ts` (published counts; a query's floors and `useApartmentPage`, asked only while shown and again only when the store's revision passes the answer's), `web/src/world/places/apartments/apartmentsStore.ts` (holds only the revision from `world_apartments_changed` and the connection's epoch; reads nothing on connect)
 - In place, shared by Town and the World view: `web/src/world/places/apartments/useApartmentsInPlace.tsx` (levels, controls by spot, cards, slot, path, resume) and `apartmentsInPlace.css`, `web/src/world/places/apartments/ApartmentsCards.tsx` (card bodies, loaded on first open)
 - Town in place: `web/src/world/town/TownApartments.tsx` (sign and entry), `web/src/world/town/TownApartmentsInPlace.tsx` (Town's layers: spots to boxes, painting, walk-out), `web/src/world/town/townApartmentsInside.ts` (geometry and close-up art), `web/src/world/town/townApartmentsInside.css`
 - World view in place: `web/src/world/isles/islesApartments.ts` (spots to rectangles on the building's front, beds, older floors), `web/src/world/isles/useIslesPlaces.tsx` (pressing the place opens it)
 - `server/src/features/apartments/` (construction, RPC declarations/handlers and close lifecycle)
-- `server/src/world/apartments.ts`
+- `server/src/world/apartments.ts` (decorated residents kept per stored resident object, so an unchanged resident keeps its object)
 - `server/src/world/apartment-census.ts` (`reading()`: a host's first census longer than one pass; `world.snapshot` counts carry `reading: true` until its last pass or a disconnect)
 - `server/src/world/apartment-resume.ts`
 - `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
-- `server/src/storage/apartments.ts` (residents are agent records: the `apartment*` facts keyed by conversation item; `readApartments` lists every agent's conversations and move-outs, live and ended, every one, newest first; the census writes a session no World agent ran as a new ended agent record; `moveResidentsToAgents` is the upgrade from the retired residents table)
+- `server/src/storage/apartments.ts` (residents are agent records: the `apartment*` facts keyed by conversation item; `readApartments` lists every agent's conversations and move-outs, live and ended, every one, newest first; a write returns only the slots it changed (`readApartmentChanges`), which the port applies slot by slot; the census writes a session no World agent ran as a new ended agent record; `moveResidentsToAgents` is the upgrade from the retired residents table)
+- `server/src/storage/apartments-port.ts` (the service's cached list: takes each write's changed residents slot by slot)
 - `server/src/storage/testing/apartments.ts` (the real store on an in-memory database, and `recordAgent` for tests)
 - `web/src/world/places/apartments/ApartmentsDialog.tsx`
-- `web/src/world/places/apartments/ResumeAgents.tsx`
+- `web/src/world/places/apartments/ResumeAgents.tsx` (the away line: its first away page while counts name away agents, the rest page by page on a press)
 - `web/src/features/apartments/mount.tsx`
 
 **Tests:**
 
 - `server/src/world/apartments.test.ts`
-- `server/src/storage/apartments.test.ts` (agent-record residents, listing bound, upgrade from the residents table)
-- `server/src/world/world-cross-view.test.ts` (a census session is an ended agent record listed from the one store)
-- `server/src/world/apartment-census.test.ts`
-- `server/src/world/apartment-history.test.ts`
-- `web/src/world/places/apartments/ApartmentsDialog.dom.test.ts`
-- `server/src/service/apartments-service.test.ts` (each resident's shown look; counts and a block query)
+- `server/src/storage/apartments.test.ts` (agent-record residents, listing bound, upgrade from the residents table; each write's changes make the list after it)
+- `server/src/storage/agent-store.test.ts` (an agent write among 5,500 residents returns only its own)
+- `web/src/world/TownStartup.browser.test.ts` (5,500 residents: Town connects with no Apartments list read, an agent ending reads nothing until a view shows a page, every reply under 1 MB)
+- `server/src/world/apartment-census.test.ts`, `server/src/world/apartment-history.test.ts`
+- `web/src/world/places/apartments/ApartmentsDialog.dom.test.ts` (pages of 200; a notice re-reads the shown page once, never in a loop; Resume agents reads away pages one at a time)
+- `server/src/service/apartments-service.test.ts` (each resident's shown look; counts, a block query and bounded pages; bounded away pages and day lists; host/profile changes move the revision; unchanged residents keep their objects)
 - `shared/apartmentBlocks.test.ts`, `web/src/world/town/townApartmentsInside.test.ts`, `web/src/world/places/apartments/apartmentsStore.test.ts`, `web/src/world/places/apartments/apartmentsPreview.test.ts`, `server/src/features/apartments/register.test.ts`
-- `server/src/world/world-cross-view.test.ts` (resume agents: published counts and away line in every browser)
+- `server/src/world/world-cross-view.test.ts` (a census session is an ended agent record listed from the one store; resume agents: published counts and away line in every browser)
 - `shared/worldAppearance.test.ts` (`residentShownLook`)
 
 **Pitfalls:**
@@ -55,7 +57,8 @@
 - Fallback looks disclose their basis instead of inventing captured appearance.
 - No Apartments CLI is specified; resume uses the shared launcher.
 - The browser never counts residents by harness or day, nor picks a floor's residents: counts come from `world.snapshot` (`apartments`), floors from `world.apartments.list` with a `query`. Days are the service's local days. No index or new store: the query runs over the listed residents, and the published counts are counted again only when the list or the day changes. Inside layers repaint only when their facts change.
-- Away residents come with every query, so the away line holds whatever floors show.
+- Away agents' residents are their own pages (`{ page: { away: true } }`), never part of a floors query; the away line reads them itself (`ResumeAgents`).
+- No view reads every resident (#1740). The window, a card, the concierge and the sign's arrivals each ask one page (`{ page }`); a page ends at 200 residents or 256 KiB. Floors and a day's list share 256 KiB of residents per reply. `world_apartments_changed` carries the revision, and a view asks again only when it passes its page's revision or the connection is new; the service also moves the revision when a host's label or the profiles change (`checkSources` in the service), so shown pages show it. Agent and Apartments writes return only the residents they changed, and the service keeps each unchanged resident's shown object (profiles compared by content).
 
 ## Usage reference
 
@@ -76,7 +79,12 @@ resumable: agents from before Apartments existed, on every connected host
   World looks through a host's histories when it first sees the host, then
   every 15 minutes, newest first and at most 400 transcripts read per pass
   (a longer history continues a minute later). It reads only each file's
-  first bytes, once per World run, and writes nothing on the host. Codex
+  first bytes, once per World run, and writes nothing on the host. On an SSH
+  host every transcript read, the census included, runs through `bash -lc`
+  (`server/src/agent/session-file-access.ts`): a host without bash finds no
+  one asleep (the log says "Apartments
+  could not read past agents on <host>: sh: bash: not found"), while agents
+  whose terminal ends still move in. Codex
   subagents and Claude sidechains are another agent's helpers, not agents.
 - **Its terminal ended**, seen by World while it observed the host.
 - **Retired by the bus** when the bus took it from the bin.
@@ -136,9 +144,9 @@ resident: an ending World sees replaces the found record of that session.
     **Resume agents** above the chooser, at either level. Each agent it
     confirms wakes and walks out like **Resume in room**: from its flat when
     one shows, else from its block's ground floor or the lobby, to the door
-    and on to its room. The service returns every away resident with each
-    floor query, so the line resumes all the agents the published count
-    names.
+    and on to its room. The line shows while World's published counts name
+    away agents; it reads the away agents' first page, and on a press the
+    rest page by page, so it resumes every agent the published count names.
   - With no residents the lobby says "No one lives here yet" and how agents
     move in.
 - Each resident shows its avatar, as Town and Inspector show a live agent:
@@ -195,8 +203,8 @@ resident: an ending World sees replaces the found record of that session.
   for a later pass, since its agent may still be running.
 - Search matches name, harness, project, folder, room, host, summary, report,
   `#42` or `PR 42`, repository and the day it ran or moved in (`2026-11-19`).
-  Residents list newest first; the newest 200 matches are shown, and a search
-  finds older ones.
+  Residents list newest first, 200 at a time; **Newer** and **Older** page
+  through every match.
 - Opening a resident shows its facts, how it moved in, summary, report and
   linked work. **Read history** reads its conversation from the harness
   transcript on its host, the same chat reading Inspector uses (the latest 200

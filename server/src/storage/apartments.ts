@@ -12,7 +12,6 @@ import {
 
 import { declareData } from "./catalog";
 import { createWorldIds } from "./world-ids";
-import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 
 /**
  * Durable apartment residents (shared/apartments.ts). Each row is one
@@ -59,35 +58,60 @@ export type ApartmentOperation =
   | { type: "report"; id: string; last_report: string }
   | { type: "evict"; ids: string[] };
 
-export type ApartmentWriteResult = {
+/**
+ * The residents a write may have changed, never the whole list (#1740):
+ * `slots` names every resident slot (apartmentSlot) it listed again, and
+ * `residents` holds those slots' residents now; a named slot with no
+ * resident here lists none any more.
+ */
+export type ApartmentChanges = {
+  slots: string[];
   residents: ApartmentResident[];
+};
+
+export type ApartmentWriteResult = {
+  changes: ApartmentChanges;
   /** A move-in's new resident ID, so concurrent move-ins keep their own. */
   id?: string;
 };
 
-export type ApartmentsPort = {
-  list(): ApartmentResident[];
-  get(id: string): ApartmentResident | undefined;
-  /** Residents' sessions (apartmentSessionKey), without copying them. */
-  sessionKeys(): ReadonlySet<string>;
-  moveIn(resident: ApartmentMoveIn): Promise<ApartmentResident>;
-  /**
-   * Residents found in harness histories. A session already resident or
-   * evicted is skipped; a found one written since is brought up to date.
-   */
-  found(residents: readonly ApartmentMoveIn[]): Promise<void>;
-  /** Adds the last report a resident left; a resident gone since is skipped. */
-  report(id: string, lastReport: string): Promise<void>;
-  evict(ids: readonly string[]): Promise<void>;
-  /**
-   * The list an agent write returned: Apartments reads the agent records,
-   * so ending, resuming or observing an agent changes it too.
-   */
-  replace(residents: readonly ApartmentResident[]): void;
-  /** Called after `replace` changed the list. */
-  onChange(listener: () => void): () => void;
-  close(): void;
-};
+/**
+ * A resident's slot: one conversation lists once whichever agent holds it,
+ * so its slot is the conversation item; a resident with none is its agent's
+ * own (`/<agent>`). Resident IDs are `<agent>/<item>` or `<agent>`.
+ */
+export function apartmentSlot(id: string) {
+  const slash = id.indexOf("/");
+  return slash < 0 ? `/${id}` : id.slice(slash + 1);
+}
+
+/**
+ * `residents` with `changes` applied, in the list's order (oldest first);
+ * the residents a write did not change keep their objects.
+ * @internal Tests check a write's changes against the list after it.
+ */
+export function applyApartmentChanges(
+  residents: readonly ApartmentResident[],
+  changes: ApartmentChanges,
+): ApartmentResident[] {
+  const slots = new Set(changes.slots);
+  return listOrder([
+    ...residents.filter((resident) => !slots.has(apartmentSlot(resident.id))),
+    ...changes.residents,
+  ]);
+}
+
+/** The list's order: oldest move-out first (readApartments). */
+export function listOrder(residents: ApartmentResident[]) {
+  return residents.sort(
+    (a, b) =>
+      listedAt(a) - listedAt(b) ||
+      compare(residentOf(a.id)!.agent, residentOf(b.id)!.agent) ||
+      compare(residentOf(a.id)!.item, residentOf(b.id)!.item),
+  );
+}
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const listedAt = (resident: ApartmentResident) => resident.moved_out_at;
 
 const fail = (why: string): never => {
   throw new Error(`invalid apartment resident: ${why}`);
@@ -311,6 +335,12 @@ function linkChunks(links: readonly ApartmentLink[]): ApartmentLink[][] {
   return chunks;
 }
 
+/**
+ * The agents the running write put facts on (writeApartments): it lists
+ * their residents again, and no others.
+ */
+let touched: Set<string> | null = null;
+
 function putFact(
   db: Database,
   agent: string,
@@ -321,6 +351,7 @@ function putFact(
 ) {
   if (field in apartmentFields)
     apartmentFields[field as ApartmentField].validate(value);
+  touched?.add(agent);
   const body = JSON.stringify(value);
   if (body.length > FACT_LIMIT)
     throw new Error(
@@ -446,6 +477,43 @@ const OPEN = Number.MAX_SAFE_INTEGER;
  * count or age bound hides one, and the records are never trimmed.
  */
 export function readApartments(db: Database): ApartmentResident[] {
+  return listOrder(listApartments(db, null));
+}
+
+/**
+ * The residents of `agents`' slots now: every conversation those agents
+ * hold, as whichever agent lists it, and each agent's own (#1740). A write
+ * reads these instead of the whole list.
+ */
+export function readApartmentChanges(
+  db: Database,
+  agents: Iterable<string>,
+): ApartmentChanges {
+  const ids = JSON.stringify([...new Set(agents)]);
+  const items = (
+    db
+      .query(
+        `SELECT DISTINCT item FROM facts WHERE field IN ('conversation','apartment')
+           AND item<>'' AND entity_id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(ids) as { item: string }[]
+  ).map((row) => row.item);
+  return {
+    slots: [
+      ...items,
+      ...(JSON.parse(ids) as string[]).map((agent) => apartmentSlot(agent)),
+    ],
+    residents: listOrder(
+      listApartments(db, { items: JSON.stringify(items), agents: ids }),
+    ),
+  };
+}
+
+/** Listed residents, of every slot or of the scope's items and agents. */
+function listApartments(
+  db: Database,
+  scope: { items: string; agents: string } | null,
+): ApartmentResident[] {
   const fact = (alias: string, field: string) =>
     `LEFT JOIN facts ${alias} ON ${alias}.entity_id=e.id AND ${alias}.field='${field}' AND ${alias}.item=k.item`;
   const own = (field: string) =>
@@ -454,7 +522,12 @@ export function readApartments(db: Database): ApartmentResident[] {
   // Each conversation is one row: records repeating it list it once.
   const query = db.query(
     `WITH k AS (SELECT DISTINCT entity_id,item FROM facts
-       WHERE field IN ('conversation','apartment')),
+       WHERE field IN ('conversation','apartment')${
+         scope
+           ? ` AND (item IN (SELECT value FROM json_each(?1))
+           OR (item='' AND entity_id IN (SELECT value FROM json_each(?2))))`
+           : ""
+       }),
      r AS (SELECT e.id agent,e.ended_at,k.item,c.value conversation,a.value apartment,
          s.value summary,v.value report,${at} at,
          row_number() OVER (PARTITION BY CASE WHEN k.item='' THEN '/'||e.id ELSE k.item END
@@ -478,11 +551,14 @@ export function readApartments(db: Database): ApartmentResident[] {
      FROM r WHERE r.rank=1 ORDER BY r.at DESC,r.agent DESC,r.item DESC`,
   );
   const listed: ApartmentResident[] = [];
-  for (const row of query.all() as ListedRow[]) {
+  const rows = (
+    scope ? query.all(scope.items, scope.agents) : query.all()
+  ) as ListedRow[];
+  for (const row of rows) {
     const resident = listedResident(row);
     if (resident) listed.push(resident);
   }
-  return listed.reverse();
+  return listed;
 }
 
 type Holder = {
@@ -766,6 +842,24 @@ export function writeApartments(
   operation: ApartmentOperation,
   at: number,
 ): ApartmentWriteResult {
+  touched = new Set();
+  try {
+    const added = applyApartmentOperation(db, operation, at);
+    return {
+      changes: readApartmentChanges(db, touched),
+      ...(added ? { id: added } : {}),
+    };
+  } finally {
+    touched = null;
+  }
+}
+
+/** One operation's facts; a move-in's new resident ID. */
+function applyApartmentOperation(
+  db: Database,
+  operation: ApartmentOperation,
+  at: number,
+): string | undefined {
   const ids = createWorldIds(db);
   let added: string | undefined;
   if (operation.type === "move-in")
@@ -802,10 +896,7 @@ export function writeApartments(
         setEvicted(db, target.item, target.agent, at, at);
     }
   } else throw new Error("unknown apartment operation");
-  return {
-    residents: readApartments(db),
-    ...(added ? { id: added } : {}),
-  };
+  return added;
 }
 
 /**
@@ -884,81 +975,4 @@ export function moveResidentsToAgents(db: Database, at: number) {
     throw new Error("apartment residents did not all move to agents");
   db.exec("DROP TABLE IF EXISTS apartment_evictions");
   db.exec("DROP TABLE apartment_residents");
-}
-
-/** The cached port the service reads; every write returns the whole list. */
-export function createApartmentsPort(
-  initial: readonly ApartmentResident[],
-  request: <T>(operation: StorageRequest) => Promise<T>,
-): ApartmentsPort {
-  let residents = structuredClone([...initial]);
-  const keysOf = (list: readonly ApartmentResident[]) =>
-    new Set(
-      list.map(apartmentSessionKey).filter((key): key is string => !!key),
-    );
-  let keys = keysOf(residents);
-  let closed = false;
-  let queue: Promise<unknown> = Promise.resolve();
-  const listeners = new Set<() => void>();
-  const write = (operation: ApartmentOperation) => {
-    const run = async () => {
-      if (closed) throw new StorageWriteRejected("World storage is closed");
-      const result = await request<ApartmentWriteResult>({
-        type: "apartments",
-        operation,
-      });
-      residents = result.residents;
-      keys = keysOf(residents);
-      return result;
-    };
-    const task = queue.then(run, run);
-    queue = task.catch(() => undefined);
-    return task;
-  };
-  return {
-    list: () => structuredClone(residents),
-    sessionKeys: () => keys,
-    get: (id) => {
-      const found = residents.find((resident) => resident.id === id);
-      return found && structuredClone(found);
-    },
-    async moveIn(resident) {
-      // The writer names the row it added: a list diff taken before the
-      // queued write would also see a concurrent move-in's row.
-      const result = await write({ type: "move-in", resident });
-      const added = result.id
-        ? result.residents.find((item) => item.id === result.id)
-        : undefined;
-      if (!added) throw new Error("The resident moved out at once");
-      return structuredClone(added);
-    },
-    async found(found) {
-      for (let at = 0; at < found.length; at += APARTMENT_FOUND_BATCH)
-        await write({
-          type: "found",
-          residents: found.slice(at, at + APARTMENT_FOUND_BATCH),
-        });
-    },
-    async report(id, lastReport) {
-      await write({ type: "report", id, last_report: lastReport });
-    },
-    async evict(ids) {
-      await write({ type: "evict", ids: [...ids] });
-    },
-    replace(next) {
-      if (closed) return;
-      if (JSON.stringify(next) === JSON.stringify(residents)) return;
-      residents = structuredClone([...next]);
-      keys = keysOf(residents);
-      for (const listener of [...listeners]) listener();
-    },
-    onChange(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    close: () => {
-      closed = true;
-      listeners.clear();
-    },
-  };
 }

@@ -3,12 +3,14 @@ import {
   mkdtempSync,
   mkdirSync,
   writeFileSync,
+  readdirSync,
   readFileSync,
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseJUnit } from "./test-retry";
+import { parseJUnit, retryTests } from "./test-retry";
+import { evidenceStore } from "./testing/browser-evidence";
 
 // Real runner fixtures prove the second process executes only the failed scope.
 test.each(["unit", "browser"] as const)(
@@ -157,3 +159,121 @@ test("a successful platform-only file with no cases stays green and records its 
     rmSync(root, { recursive: true, force: true });
   }
 }, 10000);
+
+test("a failed file's browser evidence is kept before its case is retried, and even when it cannot be", async () => {
+  const root = mkdtempSync(join(tmpdir(), "test-retry-evidence-"));
+  try {
+    const junit = join(root, "first.xml");
+    const suite = (failures: number, cases: string) =>
+      `<testsuites failures="${failures}" errors="0">${cases}</testsuites>`;
+    const failing = `<testcase file="./web/src/a.browser.test.ts" classname="table" name="row 1"><failure/></testcase>
+<testcase file="./web/src/a.browser.test.ts" classname="table" name="row 2"/>
+<testcase file="./web/src/b.browser.test.ts" name="other"><failure/></testcase>`;
+    for (const [firstCode, retries] of [
+      [1, 2],
+      [2, 0],
+    ] as const) {
+      const events: string[] = [];
+      const code = await retryTests({
+        kind: "browser",
+        report: join(root, "flakes.json"),
+        junit,
+        command: ["bun", "test", "./web/src/", `--reporter-outfile=${junit}`],
+        healthy: () => true,
+        keepEvidence: async (file, cases) => {
+          events.push(`keep ${file}: ${cases.join(", ")}`);
+        },
+        run: async (command) => {
+          const retry = command.find((arg) => arg.startsWith("./web/"));
+          events.push(retry && events.length ? `run ${retry}` : "run all");
+          writeFileSync(
+            command
+              .find((arg) => arg.startsWith("--reporter-outfile="))
+              ?.slice("--reporter-outfile=".length) ?? junit,
+            events.length === 1
+              ? suite(2, failing)
+              : suite(
+                  0,
+                  failing
+                    .split("\n")
+                    .filter((line) => line.includes(`"${retry}"`))
+                    .join("")
+                    .replaceAll("<failure/>", ""),
+                ),
+          );
+          return events.length === 1 ? firstCode : 0;
+        },
+      });
+      expect(code).toBe(firstCode === 1 ? 0 : firstCode);
+      expect(events.slice(0, 3)).toEqual([
+        "run all",
+        "keep web/src/a.browser.test.ts: table row 1",
+        "keep web/src/b.browser.test.ts: other",
+      ]);
+      expect(events.slice(3)).toHaveLength(retries);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a run killed before Bun wrote JUnit keeps its abandoned browser contexts, and its verdict is unchanged", async () => {
+  const root = mkdtempSync(join(tmpdir(), "test-retry-abandoned-"));
+  try {
+    const output = join(root, "evidence");
+    const store = evidenceStore(output, join(output, ".staging-session"));
+    const junit = join(root, "first.xml");
+    const file = "web/src/world/a.browser.test.ts";
+    const staged = (context: string, verdict: number) =>
+      store.stage(context, {
+        file,
+        url: "http://127.0.0.1/fixture",
+        console: { dropped: 0, entries: [] },
+        verdict,
+      });
+    for (const [exit, abandoned] of [
+      [124, true],
+      [0, false],
+    ] as const) {
+      const notes: string[] = [];
+      const runs: string[][] = [];
+      const code = await retryTests({
+        kind: "browser",
+        report: join(root, "flakes.json"),
+        junit,
+        command: ["bun", "test", `./${file}`, `--reporter-outfile=${junit}`],
+        healthy: () => true,
+        keepEvidence: async () => {
+          throw new Error("no case was named");
+        },
+        keepAbandonedEvidence: async (note) => {
+          notes.push(note);
+          store.keepAbandoned(note);
+        },
+        run: async (command) => {
+          runs.push(command);
+          // The file watchdog kills the worker mid-case: no JUnit is written,
+          // and the session stages the context it left behind as abandoned.
+          staged(`case-${exit}`, abandoned ? 1 : 0);
+          return exit;
+        },
+      });
+      expect(code).toBe(exit);
+      expect(runs).toHaveLength(1);
+      expect(notes).toEqual(
+        abandoned
+          ? [`${file} exited 124 before Bun wrote its JUnit report`]
+          : [],
+      );
+    }
+    store.discard();
+    expect(
+      readdirSync(join(output, file.replace(/[^\w.-]+/g, "_"))).sort(),
+    ).toEqual(["00001-case-124"]);
+    expect(readFileSync(join(output, "abandoned-runs.txt"), "utf8")).toBe(
+      `${file} exited 124 before Bun wrote its JUnit report\n`,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

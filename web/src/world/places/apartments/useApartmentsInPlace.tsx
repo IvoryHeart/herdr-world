@@ -29,8 +29,7 @@ import type {
 } from "../../spatial/inPlace";
 import type { WorldObject } from "../../worldObject";
 import { ResumeAgents } from "./ResumeAgents";
-import { useApartmentBlocks } from "./useApartmentBlocks";
-import { useApartments } from "./useApartments";
+import { useApartmentBlocks, useApartmentPage } from "./useApartmentBlocks";
 import "./apartmentsInPlace.css";
 
 /**
@@ -338,7 +337,6 @@ export function useApartmentsInPlace({
   const older = useApartmentBlocks(
     shown && target ? apartmentsQuery(target, upperFlats) : null,
   );
-  const { residents } = useApartments();
   const [chosen, setChosen] = useState<string | null>(null);
   /** Residents resumed at a revision: hidden until the next one. */
   const [gone, setGone] = useState<ReadonlyMap<string, number>>(new Map());
@@ -346,10 +344,17 @@ export function useApartmentsInPlace({
    * A resident picked from search or a day list that has no flat on screen:
    * its card pins to its floor's plate, or the block's directory.
    */
-  const [picked, setPicked] = useState<string | null>(null);
-  const pickedResident = picked
-    ? (residents.find((resident) => resident.id === picked) ?? null)
-    : null;
+  // The resident itself, as search or the day list gave it: no view holds a
+  // list to find it in (#1740); its card reads it fresh.
+  const [picked, setPicked] = useState<ApartmentResident | null>(null);
+  // Gone once the service no longer lists it (evicted, or running again).
+  const stillListed = useApartmentPage(
+    picked ? { ids: [picked.id] } : null,
+  ).result;
+  const pickedResident =
+    picked && stillListed?.found !== 0
+      ? (stillListed?.residents[0] ?? picked)
+      : null;
   /** A resident search jumped to, whose card opens once its floor shows. */
   const wanted = useRef<string | null>(null);
   /** The flats on screen, for search to open one in place. */
@@ -368,7 +373,7 @@ export function useApartmentsInPlace({
         driver.showCard(`flat:${resident.id}`);
         return;
       }
-      setPicked(resident.id);
+      setPicked(resident);
       const next = olderTarget({
         h: apartmentBlockOf(resident),
         r: resident.id,
@@ -720,7 +725,9 @@ export function useApartmentsInPlace({
       ];
     };
 
-    const away = (level === 2 ? older.result : result)?.away ?? [];
+    // The away line reads its own pages (ResumeAgents) while World
+    // publishes away agents.
+    const away = (counts?.away ?? 0) > 0;
     const chooser = phone || blocks.length > wide;
     return {
       name: "Apartments",
@@ -742,15 +749,10 @@ export function useApartmentsInPlace({
           : [];
       },
       slot:
-        (world && away.length) || (chooser && level === 1 && blocks.length) ? (
+        (world && away) || (chooser && level === 1 && blocks.length) ? (
           <div className="town-apartments-slot">
-            {world && away.length ? (
-              <ResumeAgents
-                world={world}
-                residents={away}
-                onDone={noop}
-                onStarted={walkOut}
-              />
+            {world && away ? (
+              <ResumeAgents world={world} onDone={noop} onStarted={walkOut} />
             ) : null}
             {chooser && level === 1 && blocks.length ? (
               <select

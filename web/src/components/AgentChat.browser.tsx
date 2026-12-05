@@ -1,4 +1,5 @@
 import { clock as fixtureTime } from "../world/testing/installTestClock";
+import { presentTestFrame } from "../world/testing/testClock";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { bridge, type BridgeControlMsg } from "../api";
@@ -1656,6 +1657,8 @@ async function run() {
       render("idle");
       await advance();
       await advance();
+      // Chat pins and keeps the reader's place after layout, before paint.
+      await presentTestFrame(fixtureTime);
       const list = container.querySelector<HTMLElement>(".agent-history-chat")!;
       check(
         list.scrollHeight > list.clientHeight * 2,
@@ -1667,6 +1670,8 @@ async function run() {
       );
       list.scrollTop = 0;
       list.dispatchEvent(new Event("scroll"));
+      // Chat reads the scroll after layout.
+      await presentTestFrame(fixtureTime);
       await advance();
       const jump = () =>
         container.querySelector<HTMLButtonElement>(".agent-history-chat-jump");
@@ -1680,6 +1685,8 @@ async function run() {
         }
         list.scrollTop = list.scrollHeight / 2;
         list.dispatchEvent(new Event("scroll"));
+        // Chat reads the scroll after layout.
+        await presentTestFrame(fixtureTime);
         await advance();
         const shown = jump()?.getBoundingClientRect();
         const view = list.getBoundingClientRect();
@@ -1696,6 +1703,8 @@ async function run() {
       }
       list.scrollTop = 0;
       list.dispatchEvent(new Event("scroll"));
+      // Chat reads the scroll after layout.
+      await presentTestFrame(fixtureTime);
       await advance();
       reply = conversation([
         ...long,
@@ -2338,6 +2347,8 @@ async function run() {
       );
       await advance();
       await advance();
+      // Chat pins and keeps the reader's place after layout, before paint.
+      await presentTestFrame(fixtureTime);
       const list = container.querySelector<HTMLElement>(".agent-history-chat")!;
       check(
         !!container.querySelector(".agent-history-chat-older"),
@@ -2346,8 +2357,11 @@ async function run() {
       const before = olderReads();
       list.scrollTop = 0;
       list.dispatchEvent(new Event("scroll"));
+      // Chat reads the scroll after layout.
+      await presentTestFrame(fixtureTime);
       await advance();
       await advance();
+      await presentTestFrame(fixtureTime);
       const anchor = [
         ...container.querySelectorAll<HTMLElement>(
           ".agent-history-chat-message",
@@ -2366,8 +2380,11 @@ async function run() {
       // The last page ends the offer.
       list.scrollTop = 0;
       list.dispatchEvent(new Event("scroll"));
+      // Chat reads the scroll after layout.
+      await presentTestFrame(fixtureTime);
       await advance();
       await advance();
+      await presentTestFrame(fixtureTime);
       check(
         (list.textContent ?? "").includes("Turn 0 ") &&
           !container.querySelector(".agent-history-chat-older"),
@@ -2447,7 +2464,7 @@ async function run() {
       );
       await advance();
       await advance();
-      const requestOlder = () => {
+      const requestOlder = async () => {
         if (mode === "hook") probe.current?.loadOlder();
         else {
           const list = container.querySelector<HTMLElement>(
@@ -2455,12 +2472,14 @@ async function run() {
           )!;
           list.scrollTop = 0;
           list.dispatchEvent(new Event("scroll"));
+          // Chat reads the scroll after layout.
+          await presentTestFrame(fixtureTime);
         }
       };
       const requestsBefore = olderReads();
-      requestOlder();
+      await requestOlder();
       await advance();
-      requestOlder();
+      await requestOlder();
       await advance();
       check(
         olderReads() === requestsBefore + 1,
@@ -2473,7 +2492,7 @@ async function run() {
       else probe.current?.refresh();
       await advance();
       await advance();
-      requestOlder();
+      await requestOlder();
       await advance();
       check(
         olderReads() === requestsBefore + 1,

@@ -379,7 +379,7 @@ test("numeric collector ignores symlink files and reads configured session roots
   ).toHaveLength(1);
 });
 
-test("the exact SSH program executes under Node and Bun with only numeric output", async () => {
+test("the exact host program executes under Node and Bun with only numeric output", async () => {
   const home = await fixture(),
     codex = join(home, "codex"),
     pi = join(home, "pi");
@@ -767,42 +767,6 @@ process.stdout.write(JSON.stringify(await readHostUsage({now:${now}})));`;
   expect(validateHostUsage(JSON.parse(stdout)).rows[0]?.tokens.input).toBe(10);
   expect(stdout).not.toContain("PRIVATE_SENTINEL");
   expect(stdout).not.toContain(home);
-});
-
-test("the SSH program's input lifetime channel ends blocked remote work", async () => {
-  const home = await fixture();
-  const source = usageHostProgram({ now }, "ssh").replace(
-    "value:await collect(request.options,project,ports,cache)",
-    "value:await (async()=>{process.stderr.write('ready');await new Promise(()=>{});})()",
-  );
-  const proc = Bun.spawn(["node", "--input-type=module", "-e", source], {
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-    env: {
-      ...process.env,
-      HOME: home,
-      CLAUDE_CONFIG_DIR: join(home, "claude"),
-      CODEX_HOME: join(home, "codex"),
-      PI_CODING_AGENT_DIR: join(home, "pi"),
-    },
-  });
-  await proc.stdin.write(JSON.stringify({ id: 1, options: { now } }) + "\n");
-  await proc.stdin.flush();
-  const fallback = setTimeout(() => proc.kill("SIGKILL"), 2000);
-  const reader = proc.stderr.getReader();
-  try {
-    expect(new TextDecoder().decode((await reader.read()).value)).toBe("ready");
-    await proc.stdin.end();
-    expect(await proc.exited).toBe(1);
-    expect(await new Response(proc.stdout).text()).toBe("");
-  } finally {
-    clearTimeout(fallback);
-    proc.kill();
-    await proc.exited;
-    await reader.cancel();
-    reader.releaseLock();
-  }
 });
 
 test("Codex title prefixes resolve only against a unique complete numeric session inventory", async () => {

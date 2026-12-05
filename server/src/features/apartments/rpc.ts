@@ -1,4 +1,5 @@
 import { parseApartmentBlocksQuery } from "../../../../shared/apartmentBlocks";
+import { parseApartmentPageQuery } from "../../../../shared/apartmentPages";
 import type { FeatureRpcHandler } from "../contract";
 import type { ApartmentsService } from "./service";
 
@@ -22,15 +23,19 @@ export async function handleApartmentsRpc(
       throw new Error("Apartments need World storage");
     const { apartments } = service;
     if (method === "world.apartments.list") {
-      // With a query: floors, a directory page or a day's list, and the
-      // away agents' residents (town-apartments-blocks D8, D10). Without
-      // one: every listed resident, as before.
+      // With a query: floors, a directory page or a day's list
+      // (town-apartments-blocks D8). Otherwise a page: a search, an open
+      // card's residents, the away agents' or the sign's arrivals; without
+      // one, the newest page. Never every resident, nor a reply past
+      // APARTMENT_PAGE_BYTES of residents (#1740).
       const query = parseApartmentBlocksQuery(p.query);
-      return reply(query ? service.blocks(query) : apartments.list());
+      if (query) return reply(service.blocks(query));
+      return reply(service.page(parseApartmentPageQuery(p.page) ?? {}));
     }
     if (method === "world.apartments.history")
       return reply(await service.history(String(p.id ?? "")));
     if (method === "world.apartments.evict")
+      // The revision only: each view asks again for the page it shows.
       return reply(
         await apartments.evict(
           Array.isArray(p.ids) ? p.ids.map((item) => String(item)) : [],

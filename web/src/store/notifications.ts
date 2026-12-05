@@ -27,7 +27,11 @@ import {
   leaseIsCurrent,
 } from "../store";
 import { connectionSnapshot } from "./sessions";
-import { announceChange, burstDetail } from "../chimes/chimeCenter";
+import {
+  announceChange,
+  burstDetail,
+  osNotificationSilent,
+} from "../chimes/chimeCenter";
 import { focusHeld } from "../world/focus";
 import { bridge } from "../api";
 import { type HerdrTaskNotification } from "../herdrTaskNotification";
@@ -229,7 +233,11 @@ function maybeShowBrowserTaskNotification(
   if (notificationPermission() !== "granted") return;
   void showTaskNotification(
     title,
-    { body, tag, ...(silent ? { silent: true } : {}) },
+    {
+      body,
+      tag,
+      ...(osNotificationSilent(silent) ? { silent: true } : {}),
+    },
     target,
     // Focus may begin while the worker is still being prepared (#1131).
     () =>

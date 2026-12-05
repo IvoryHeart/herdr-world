@@ -6,6 +6,7 @@ import {
   apartmentBlocks,
   apartmentCounts,
   parseApartmentBlocksQuery,
+  type WorldApartmentCounts,
 } from "../../../../shared/apartmentBlocks";
 import type {
   ApartmentAppearance,
@@ -13,7 +14,12 @@ import type {
   ApartmentResident,
   ApartmentState,
 } from "../../../../shared/apartments";
-import { EMPTY_APARTMENTS } from "../../../../shared/apartments";
+import {
+  type ApartmentPageSource,
+  apartmentPage,
+  apartmentPageSource,
+  parseApartmentPageQuery,
+} from "../../../../shared/apartmentPages";
 import { residentShownLook } from "../../../../shared/worldAppearance";
 import type { ApartmentsClient } from "../places/apartments/apartmentsStore";
 
@@ -328,6 +334,50 @@ export function fixtureBlockResidents(now: number): ApartmentResident[] {
   return residents;
 }
 
+/**
+ * Many synthetic residents (`?apartments-preview=many`, #1740): Town's
+ * blocks residents and `count` more found asleep over the last 90 days,
+ * across four harnesses, so the window pages and the blocks fill as on a
+ * long-used host. example.com and example paths only.
+ */
+export function fixtureManyResidents(
+  now: number,
+  count = 5_500,
+): ApartmentResident[] {
+  const harnesses = ["claude", "codex", "pi", "omp"] as const;
+  const span = 90 * 24 * HOUR;
+  const residents = fixtureBlockResidents(now);
+  for (let n = 0; n < count; n += 1) {
+    const at = Math.floor(now - 2 * HOUR - (span * (n + 1)) / count);
+    const harness = harnesses[n % harnesses.length]!;
+    residents.push({
+      id: `r-many${n + 1}`,
+      name: `${BLOCK_NAMES[n % BLOCK_NAMES.length]}-${n + 1}`,
+      harness,
+      cwd: `/srv/example/project-${(n % 7) + 1}`,
+      room: null,
+      tab: null,
+      connection_id: "fixture",
+      connection_label: "Fixture host",
+      runtime: "herdr",
+      terminal_id: `session:many-${n + 1}`,
+      first_seen_at: at - 30 * 60 * 1000,
+      moved_out_at: at,
+      move_out: "found",
+      summary: `Found asleep: synthetic task ${n + 1}`,
+      last_report: null,
+      links: n % 9 ? [] : [{ kind: "pr", number: n + 1 }],
+      session_id:
+        harness === "pi"
+          ? null
+          : `0f0e0d0c-0000-4000-9000-${String(n + 1).padStart(12, "0")}`,
+      appearance: null,
+      usage_agent_ids: [],
+    });
+  }
+  return residents;
+}
+
 /** The host a synthetic resident shows on, asked at each list. */
 export type FixtureApartmentsHost = () => Pick<
   ApartmentResident,
@@ -354,31 +404,61 @@ export function fixtureApartmentsClient(
   } = {},
 ): ApartmentsClient {
   let state: ApartmentState = {
-    ...EMPTY_APARTMENTS,
     revision: 1,
     residents: [...residents, ...extra],
   };
-  // As World lists them: each with the look it resolved from these
-  // profiles (residentShownLook, shared/worldAppearance.ts).
-  const listed = () => {
+  // As World lists them, oldest first: each with the look it resolved from
+  // these profiles (residentShownLook, shared/worldAppearance.ts). Kept per
+  // revision and host, as the service keeps its list (#1740).
+  let kept: {
+    key: string;
+    listed: ApartmentResident[];
+    source: ApartmentPageSource;
+  } | null = null;
+  const held = () => {
     const on = host?.() ?? null;
-    return state.residents.map((resident) => ({
-      ...resident,
-      ...(on ?? {}),
-      shown_look: residentShownLook(resident, profiles),
-    }));
+    const key = `${state.revision}\0${JSON.stringify(on)}`;
+    if (kept?.key !== key) {
+      const listed = state.residents
+        .map((resident) => ({
+          ...resident,
+          ...(on ?? {}),
+          shown_look: residentShownLook(resident, profiles),
+        }))
+        .sort(
+          (a, b) => a.moved_out_at - b.moved_out_at || b.id.localeCompare(a.id),
+        );
+      kept = {
+        key,
+        listed,
+        source: apartmentPageSource(state.revision, listed),
+      };
+    }
+    return kept;
   };
+  let counted: { revision: number; counts: WorldApartmentCounts } | null = null;
   return {
-    counts: () => ({
-      ...apartmentCounts(state.residents, now),
-      ...(reading ? { reading: true as const } : {}),
-    }),
+    counts: () => {
+      if (counted?.revision !== state.revision)
+        counted = {
+          revision: state.revision,
+          counts: {
+            ...apartmentCounts(state.residents, now),
+            ...(reading ? { reading: true as const } : {}),
+          },
+        };
+      return counted.counts;
+    },
     async call(method, params = {}) {
       if (method === "world.apartments.list") {
         const query = parseApartmentBlocksQuery(params.query);
-        return query
-          ? apartmentBlocks(listed(), query, now, state.revision)
-          : { ...state, residents: listed() };
+        if (query)
+          return apartmentBlocks(held().listed, query, now, state.revision);
+        // A page, as the service answers one: never every resident (#1740).
+        return apartmentPage(
+          held().source,
+          parseApartmentPageQuery(params.page) ?? {},
+        );
       }
       if (method === "world.apartments.evict") {
         const ids = new Set(params.ids as string[]);
@@ -387,7 +467,7 @@ export function fixtureApartmentsClient(
           revision: state.revision + 1,
           residents: state.residents.filter((item) => !ids.has(item.id)),
         };
-        return state;
+        return { revision: state.revision };
       }
       if (method === "world.apartments.history") {
         const resident = state.residents.find((item) => item.id === params.id);

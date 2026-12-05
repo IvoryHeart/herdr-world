@@ -26,7 +26,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/check-delivery.ts`, `scripts/gate-commands.test.ts` (static file-budget command, retained command groups and failure propagation)
 
 - `scripts/test-file-budgets.ts`, `scripts/test-file-budgets.test.ts`, `scripts/check-test-budgets.ts`, `scripts/test-file-budgets.json`, `scripts/test-file-timings.json` (per-file CI observations, lane ceilings, owner approval ratchet and current-run JUnit enforcement using the newest available attempt per shard; `scripts/unchanged-renames.ts` preserves proven source identity across exact moves and imports of byte-identical moved modules for both cached and current observations)
-- `scripts/ci-wall-time-report.ts`, `scripts/ci-wall-time-report.test.ts`, `.github/workflows/ci-wall-time.yml` (daily advisory wall-time/job percentiles and one managed tracking issue)
+- `scripts/ci-wall-time-report.ts`, `scripts/ci-wall-time-report.test.ts`, `.github/workflows/ci-wall-time.yml` (daily advisory wall-time/job percentiles, independent per-job queue/execution observations and one managed tracking issue); `scripts/ci-timing-data/1663-2026-12-04.csv` freezes the round-two sample
 - `scripts/check-clock-ports.ts`, `scripts/check-clock-ports.test.ts`, `scripts/clock-ports-allowlist.json` (existing production timer guard and shrinking exact counts)
 - `scripts/web-asset-headroom.ts`, `scripts/web-asset-headroom.test.ts`, `scripts/check-web-assets.mjs`, `scripts/check-web-assets.test.js` (reviewable same-PR budget edits and growth summaries)
 
@@ -45,6 +45,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/archive-changes.ts`, `scripts/archive-changes.test.ts`, `scripts/ci-workflow.test.ts`, `.github/workflows/ci.yml` (archive regression fixtures retain first-parent merge dates; combined runners fetch blob-filtered commit history before units and reuse it for static ratchets)
 - `quint/models.ts`
 - `scripts/ci-model-plan.ts`, `scripts/ci-model-inputs.ts`, `scripts/ci-model-cache.ts`, `scripts/ci-model-cache-roundtrip.test.ts` (independent model input closures, command-scoped graph reuse and complete main-only evidence round trips)
+- `scripts/ci-model-scope.ts`, `scripts/ci-model-scope.test.ts`, `.github/workflows/ci.yml` (unchanged-input scheduling hint and complete validated cache-only groups 3/4 admitted in PR scope; partial/missing evidence retains the original runner, groups 1/2 retain current-tree controls, and canonical Delivery aggregation is unchanged)
 - `scripts/ci-model-groups.ts`, `scripts/ci-model-groups.test.ts` (four time-packed runner groups, memory-bounded admission of up to four parts, shared resource receipts and per-part cache admission)
 - `scripts/ci-model-diagnostic.test.ts`, `.github/workflows/behavioral-verification.yml` (group-two diagnostic ownership after models, including cache-hit tool/checker setup; group one retains maintained tooling checks)
 - `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts`, `scripts/run-world-tests.test.ts` (shared pending World dispatch, exclusive-context cases first and alone, unchanged logical receipt identities and selectors; exhaustive four-task completion priorities, bounded scenes and crash drainage; fatal file deadlines stop admission, cancel held siblings before their loader and close the shared session)
@@ -149,7 +150,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `site/`
 
 - `scripts/verification-process.ts`, `scripts/verification-process.test.ts`, `scripts/verification-metadata.test.ts`, `scripts/verification-process.sanity.test.ts`, `scripts/testing/manual-clock.ts`, `scripts/testing/verification-process.fixture.ts` (injected time/process supervision, cold-metadata/deadline clock controls, native metadata failure/cancellation and two native port sanity checks)
-- `scripts/run-performance-tests.ts`, `scripts/run-performance-tests.test.ts`, `web/src/world/town/TownFrameBudget.browser.test.ts` (three serial quiet runs retaining native frame/raster budgets)
+- `scripts/run-performance-tests.ts`, `scripts/run-performance-tests.test.ts`, `web/src/world/town/TownFrameBudget.browser.test.ts`, `web/src/world/ChatFrameBudget.browser.test.ts` (three serial quiet runs retaining native frame/raster budgets)
 - `scripts/run-tests-performance.test.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts`, `scripts/world-browser-suites.ts` (ordinary selector exclusions and dedicated native budget admission)
 - `scripts/wait-for-quiet.ts`, `scripts/wait-for-quiet.test.ts` (stable workload CPU affinity, visible unlimited cgroup ancestry and refusal of unverifiable capacity)
 - `server/src/service/testing/services.ts`, `server/src/service/testing/services.test.ts`, `server/src/service/world-ask-peers.test.ts` (private test discovery and explicitly shared scratch registries)

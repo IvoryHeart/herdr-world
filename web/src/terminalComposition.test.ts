@@ -389,4 +389,17 @@ describe("pinned xterm composition repair", () => {
     expect(repair.installed).toBe(false);
     repair.dispose();
   });
+
+  test("dispose restores the shipped helper's unpatched finalization", () => {
+    withTerminal((h) => {
+      h.repair.dispose();
+      h.start();
+      h.update(text);
+      h.flush();
+      h.key(32, " ");
+      h.end();
+      h.flush();
+      expect(h.output).toEqual([text, text]);
+    });
+  });
 });

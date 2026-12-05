@@ -1,4 +1,3 @@
-import { afterTownStartup } from "../../townStartup";
 import type { BridgeControlMsg, ConnectionStatus } from "../../../api";
 import {
   APARTMENT_MOVE_OUTS,
@@ -6,11 +5,14 @@ import {
   type ApartmentLink,
   type ApartmentMoveOut,
   type ApartmentResident,
-  type ApartmentState,
   apartmentUsageAgentIds,
-  EMPTY_APARTMENTS,
   parseApartmentAppearance,
 } from "../../../../../shared/apartments";
+import type {
+  ApartmentPage,
+  ApartmentPageQuery,
+  ApartmentTerminal,
+} from "../../../../../shared/apartmentPages";
 import { parseResidentShownLook } from "../../../../../shared/worldAppearance";
 import type {
   ApartmentBlock,
@@ -21,8 +23,13 @@ import type {
   WorldApartmentCounts,
 } from "../../../../../shared/apartmentBlocks";
 
-/** The service's apartments as this page last read them. */
-export type WorldApartmentsState = ApartmentState & { verified: boolean };
+/**
+ * What this page knows of the service's Apartments: the newest list
+ * revision it heard of and its connection's epoch (one more per connect).
+ * It holds no residents (#1740): each view asks for the page it shows, again
+ * when the revision passes that page's or the connection is new.
+ */
+export type WorldApartmentsState = { revision: number; epoch: number };
 
 export type ApartmentsClient = {
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;
@@ -186,21 +193,45 @@ export function parseApartmentBlocks(
         }
       : {}),
     ...(dayList ? { day: dayList } : {}),
-    away: residents(value.away),
   };
 }
 
-/** A service reply, or null when it is not an apartments state. */
-export function parseApartmentState(value: unknown): ApartmentState | null {
+const terminalOf = (value: unknown): ApartmentTerminal | null =>
+  record(value) && text(value.connection_id) && text(value.terminal_id)
+    ? {
+        connection_id: text(value.connection_id)!,
+        terminal_id: text(value.terminal_id)!,
+      }
+    : null;
+
+/**
+ * A page reply (shared/apartmentPages.ts), or null when malformed.
+ * @internal
+ */
+export function parseApartmentPage(value: unknown): ApartmentPage | null {
   if (
     !record(value) ||
     !Number.isSafeInteger(value.revision) ||
     !Array.isArray(value.residents)
   )
     return null;
+  const shown = residents(value.residents);
+  const sharing: Record<string, number> = {};
+  if (record(value.sharing))
+    for (const resident of shown) {
+      const n = time(value.sharing[resident.id]);
+      if (n) sharing[resident.id] = n;
+    }
   return {
     revision: value.revision as number,
-    residents: residents(value.residents),
+    total: count(value.total),
+    found: count(value.found),
+    offset: count(value.offset),
+    residents: shown,
+    sharing,
+    listed: (Array.isArray(value.listed) ? value.listed : [])
+      .map(terminalOf)
+      .filter((item): item is ApartmentTerminal => item !== null),
   };
 }
 
@@ -233,19 +264,17 @@ export function parseApartmentHistory(value: unknown): ApartmentHistory {
 }
 
 /**
- * Apartments as every view shows them: refreshed on the service's revision
- * notices and on reconnect. Town's building and Board's list read this one
- * store.
+ * Apartments' connection for every view: the list revision from the
+ * service's change notices (`world_apartments_changed` carries it) and the
+ * connection's epoch. It reads nothing on connect or on a notice (#1740);
+ * Town's building, the cards and the window each ask for the page they show
+ * (useApartmentPage, useApartmentBlocks), and counts come from
+ * `world.snapshot`.
  */
 export class WorldApartmentsStore {
-  private state: WorldApartmentsState = {
-    ...EMPTY_APARTMENTS,
-    verified: false,
-  };
+  private state: WorldApartmentsState = { revision: 0, epoch: 0 };
   private listeners = new Set<() => void>();
   private users = 0;
-  private cancelStartup: (() => void) | undefined;
-  private generation = 0;
   private unlisten: (() => void)[] = [];
 
   constructor(private readonly client: ApartmentsClient) {}
@@ -262,45 +291,28 @@ export class WorldApartmentsStore {
   start() {
     this.users += 1;
     if (this.users > 1) return;
-    this.cancelStartup = afterTownStartup(() => {
-      let initialRead = false;
-      this.unlisten = [
-        this.client.onControl((control) => {
-          if (control.type === "world_apartments_changed") void this.refresh();
-        }),
-        this.client.onStatus((status) => {
-          if (status === "connected") {
-            initialRead = true;
-            void this.refresh();
-          }
-          if (status === "disconnected")
-            this.set({ ...this.state, verified: false });
-        }),
-      ];
-      if (!initialRead) void this.refresh();
-    });
+    this.unlisten = [
+      this.client.onControl((control) => {
+        if (control.type !== "world_apartments_changed") return;
+        const revision = Number.isSafeInteger(control.revision)
+          ? (control.revision as number)
+          : this.state.revision + 1;
+        this.heard(revision);
+      }),
+      this.client.onStatus((status) => {
+        // A new connection may be a restarted service with new revisions:
+        // every shown page asks again.
+        if (status === "connected")
+          this.set({ revision: 0, epoch: this.state.epoch + 1 });
+      }),
+    ];
   }
 
   stop() {
     this.users = Math.max(0, this.users - 1);
     if (this.users) return;
-    this.cancelStartup?.();
-    this.generation += 1;
     for (const unlisten of this.unlisten) unlisten();
     this.unlisten = [];
-  }
-
-  async refresh() {
-    const generation = this.generation;
-    try {
-      const next = parseApartmentState(
-        await this.client.call("world.apartments.list"),
-      );
-      if (next && generation === this.generation) this.accept(next);
-    } catch {
-      if (generation === this.generation)
-        this.set({ ...this.state, verified: false });
-    }
   }
 
   private preview: { key: string; counts: WorldApartmentCounts } | null = null;
@@ -318,14 +330,23 @@ export class WorldApartmentsStore {
   }
 
   /**
-   * The service's floors, directory or day list for `query`, with every
-   * away agent's resident (town-apartments-blocks D8, D10).
+   * The service's floors, directory or day list for `query`
+   * (town-apartments-blocks D8), within one reply's bytes (#1740).
    */
   async blocks(query: ApartmentBlocksQuery): Promise<ApartmentBlocksResult> {
     const result = parseApartmentBlocks(
       await this.client.call("world.apartments.list", { query }),
     );
     if (!result) throw new Error("World sent unreadable Apartments floors.");
+    return result;
+  }
+
+  /** A page of residents: a search, a card's resident, the sign's arrivals. */
+  async page(page: ApartmentPageQuery): Promise<ApartmentPage> {
+    const result = parseApartmentPage(
+      await this.client.call("world.apartments.list", { page }),
+    );
+    if (!result) throw new Error("World sent unreadable Apartments residents.");
     return result;
   }
 
@@ -338,10 +359,16 @@ export class WorldApartmentsStore {
   /** Removes these residents' records; the error's text, or null. */
   async evict(ids: readonly string[]): Promise<string | null> {
     try {
-      const next = parseApartmentState(
-        await this.client.call("world.apartments.evict", { ids: [...ids] }),
+      const reply = await this.client.call("world.apartments.evict", {
+        ids: [...ids],
+      });
+      // Its revision: every shown page asks again, the evicted gone.
+      const revision = record(reply) ? reply.revision : undefined;
+      this.heard(
+        Number.isSafeInteger(revision)
+          ? (revision as number)
+          : this.state.revision + 1,
       );
-      if (next) this.accept(next);
       return null;
     } catch (error) {
       return error instanceof Error && error.message
@@ -350,9 +377,9 @@ export class WorldApartmentsStore {
     }
   }
 
-  private accept(next: ApartmentState) {
-    if (this.state.verified && next.revision < this.state.revision) return;
-    this.set({ ...next, verified: true });
+  private heard(revision: number) {
+    if (revision <= this.state.revision) return;
+    this.set({ ...this.state, revision });
   }
 
   private set(next: WorldApartmentsState) {
