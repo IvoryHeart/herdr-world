@@ -52,6 +52,12 @@ const ROW = 0.36;
 const CARD_W = 1.85;
 const FRONT = 3.85;
 const bayX = (i: number) => -4.83 + i * 1.933;
+/** Upstairs, a repository's rack: its crates' size and step, its plaque's height. */
+const RACK_CRATE = 0.52;
+const RACK_STEP = 0.6;
+const RACK_PLAQUE = 2.95;
+/** The aisles' width, shared between the repositories' racks. */
+const AISLES = 11;
 
 const concrete = lit("#a9adaf");
 const brick = lit("#b0573f");
@@ -208,7 +214,7 @@ function upper(k: IslesKit, shared: WarehouseInPlace, base: number) {
     k.box(0.08, 0.72, 1.1, shelf, -5.55 + i * 1.586, y0 + 3.3, -1.9);
   // An aisle of racking per repository on show, its crates on the beams.
   const n = Math.max(1, shared.art.storeys.length);
-  const w = 11 / n;
+  const w = AISLES / n;
   shared.art.storeys.forEach((storey, i) => {
     const cx = -5.5 + w * (i + 0.5);
     for (const s of [-1, 1])
@@ -236,15 +242,26 @@ function upper(k: IslesKit, shared: WarehouseInPlace, base: number) {
       y0 + 1.45,
       -1.16,
     );
-    const per = Math.max(1, Math.floor((w - 0.3) / 0.48));
+    // Its plaque over the rack, where its sign stands (spotOf "sign").
+    k.box(w - 0.5, 0.42, 0.05, lit("#2a1d14"), cx, y0 + RACK_PLAQUE, -1.18);
+    k.box(
+      w - 0.6,
+      0.05,
+      0.06,
+      lit(storey.stripe),
+      cx,
+      y0 + RACK_PLAQUE - 0.17,
+      -1.16,
+    );
+    const per = Math.max(1, Math.floor((w - 0.3) / RACK_STEP));
     storey.crates.slice(0, per * 3).forEach((one, c) => {
       const level = Math.floor(c / per);
       crate(
         k,
-        cx - ((per - 1) * 0.48) / 2 + (c % per) * 0.48,
+        cx - ((per - 1) * RACK_STEP) / 2 + (c % per) * RACK_STEP,
         y0 + 0.2 + [0.45, 1.2, 1.95][level]! + 0.07,
-        -1.55,
-        0.4,
+        -1.6,
+        RACK_CRATE,
         storey.stripe,
         one.look === "unknown" ? null : stateColour(one.look),
       );
@@ -271,6 +288,7 @@ function upper(k: IslesKit, shared: WarehouseInPlace, base: number) {
 function spotOf(
   lines: Map<string, number>,
   level: 1 | 2,
+  racks: number,
 ): (spot: WarehouseSpot) => [number, number, number, number, number] {
   const card = (
     b: number,
@@ -296,8 +314,19 @@ function spotOf(
           spot.lane,
           lines.get(`more:${spot.storey}:${spot.lane}`) ?? 0,
         );
-      case "sign":
-        return [-7.4, 0.62 - spot.storey * 0.42, FRONT, 2.6, 0.36];
+      case "sign": {
+        // Upstairs a repository's sign is its rack's plaque.
+        if (level === 1)
+          return [-7.4, 0.62 - spot.storey * 0.42, FRONT, 2.6, 0.36];
+        const w = AISLES / Math.max(1, racks);
+        return [
+          -AISLES / 2 + w * (spot.storey + 0.5),
+          TOP + RACK_PLAQUE,
+          -1.05,
+          w - 0.6,
+          0.36,
+        ];
+      }
       case "board":
         return level === 2
           ? [0, TOP + L2H + 1.9, -0.1, 11.6, 1.1]
@@ -376,7 +405,8 @@ export function islesWarehouseFloorPlace(
   const base = (at.y + building.h - ISLES_GROUND) / P;
   const firstControls = shared.controls(1);
   const { lines, most } = cardLines(firstControls);
-  const where = (level: 1 | 2) => spotOf(lines, level);
+  const where = (level: 1 | 2) =>
+    spotOf(lines, level, shared.art.storeys.length);
   const stripes = new Map(
     shared.art.storeys.map((storey, i) => [i, storey.stripe]),
   );
@@ -413,10 +443,14 @@ export function islesWarehouseFloorPlace(
     1,
     shared.labels(1) as WarehouseLabel[],
   ) as IslesInPlaceLabel[];
-  const secondLabels = pin(
-    2,
-    shared.labels(2) as WarehouseLabel[],
-  ) as IslesInPlaceLabel[];
+  // Upstairs, each repository's floor sign stands again as its rack's plaque.
+  const plaques = (shared.labels(1) as WarehouseLabel[])
+    .filter((label) => label.spot.at === "sign")
+    .map((label) => ({ ...label, id: `aisle:${label.id}` }));
+  const secondLabels = pin(2, [
+    ...(shared.labels(2) as WarehouseLabel[]),
+    ...plaques,
+  ]) as IslesInPlaceLabel[];
   // Room under the plinth for the cards' lines, and right for the card.
   const low = 0.98 - (most + 1) * ROW;
   return {

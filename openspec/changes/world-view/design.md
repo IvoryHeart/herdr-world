@@ -543,7 +543,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   four repositories' storeys a page (was two), so every pull request's
   crate stands in its lane, as the prototype's one floor does; the crates
   stand larger on pallets mid-floor under their plaques, with yellow lane
-  lines and brick courses on the back wall.
+  lines and brick courses on the back wall. Upstairs, each repository's rack
+  carries its plaque (the floor's repository sign) and larger crates.
 - **As built (port, Shipyard cameras).** The harbour is seen as the
   prototype's: its first level looks out across the piers from above the
   beach (pitch 0.62, was 0.95), and a walked pier is seen low from its side
