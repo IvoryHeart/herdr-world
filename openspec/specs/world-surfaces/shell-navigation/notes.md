@@ -47,7 +47,7 @@
 - `web/src/world/runtimeGrouping.test.ts`
 - `web/src/world/navigatorGroups.test.ts`
 - `web/src/worldHosts.test.ts`
-- `server/src/terminal/runtime-grouping-schedules.test.ts`
+- `server/src/terminal/runtime-grouping-*.test.ts`, `server/src/terminal/runtime-grouping-schedules.fixture.ts`
 - `server/src/terminal/settings-rpc.test.ts`
 
 **Pitfalls:**
