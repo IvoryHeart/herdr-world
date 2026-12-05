@@ -29,8 +29,8 @@ its own connection identity for safe operations.
   TUI there, then add an **SSH** connection with its OpenSSH alias or
   `you@host.example`. Select **Windows** for a Windows SSH host.
 
-World 0.3.5's verified current Herdr TUI range is **0.9.0–0.9.5**; its verified
-core baseline is **herdr-core 0.1.21**. For older/newer versions, platform limits
+World's verified current Herdr TUI range is **0.9.0–0.9.5**; its verified
+core baseline is **herdr-core 0.1.22**. For older/newer versions, platform limits
 and each capability, see the [runtime support table](openspec/specs/herdr-core-runtime/notes.md#runtime-support).
 Connection and retry never install or start herdr-core.
 

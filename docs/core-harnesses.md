@@ -117,21 +117,21 @@ runs without a saved transcript remain unreadable. A caller-chosen `--debug-file
 name never establishes Claude's session ID. Kimi, OMP, Muse, Grok and
 Antigravity keep the paths below.
 Pi, Muse, Grok and Antigravity retain their directory discovery, visibly described
-as a possible guess. Otherwise use **Link a conversation for reading** and enter
-a session ID or an absolute transcript path on that host. Links last only while
-that Chat stays open. Opening a new agent starts with a new reading choice.
+as a possible guess. Otherwise Chat shows **Conversation unavailable** with
+**Refresh** and **Open Terminal**; a Codex agent also offers **Link Codex
+session** for the session ID that pane shows.
 
 On Unix SSH hosts, Claude/Codex/Pi support host-side ID lookup; Kimi/OMP/Muse
-need a reported or linked path. Grok and Antigravity readers are local-only.
+need a reported path. Grok and Antigravity readers are local-only.
 Windows transcript reading is unavailable, matching the TUI path; core launch,
 status and native input remain supported through the PowerShell relay.
 
 **Refresh conversation** reads the latest 200 entries; a status or turn change
-refreshes too. This is transcript history, separate from **Read question screen**.
+refreshes too. This is transcript history.
 The response is bounded to 16,000 characters per entry and 256,000 in total,
 with shortening disclosed. A disconnect, replacement, foreground or title change
-during the read discards the result. Linking history never changes the recipient
-captured when Chat opened. Core's queued-send replacement window remains Q3.
+during the read discards the result. Linking a session never changes the
+recipient captured when Chat opened. Core's queued-send replacement window remains Q3.
 
 For generic harnesses, profile role/brief delivery waits up to ten seconds for
 core's foreground observation, then uses the ordinary fenced native send with
