@@ -4,24 +4,29 @@
 
 Town SHALL show one town per host World publishes (`host_grouping.hosts`), all on one continuous map, as blocks in one street grid, each at working size. Each town SHALL hold its host's office buildings and the same row of per-host places in the same spots: University, Library, Observatory and Apartments. Town SHALL NOT have an overview, a town switcher or a separate view per town.
 
-#### Scenario: Three hosts on a laptop
+#### Scenario: Every town visible at once
 
-- **WHEN** World publishes atlas, buildbox and pi-lab in that order, and Town opens on a 1440 × 900 window
-- **THEN** the grid is one row of four cells: the Town square, atlas, buildbox, pi-lab. Every town's banner, buildings, desks and agents are visible without a press, at 1× or more.
+- **WHEN** World publishes atlas, buildbox and pi-lab and Town opens
+- **THEN** every town's banner, buildings, desks and agents are visible without a press, with no switcher or overview
 
-### Requirement: Town grid columns and order
+### Requirement: Town grid shape and order
 
-The grid SHALL have a fixed number of columns for the window's width: 4 at 1024 CSS px and wider, 3 from 600 to 1023 px, and 2 below 600 px. Cells SHALL be filled in reading order: the Town square first, then each town in the order World publishes its hosts. Town SHALL NOT reorder towns itself. The first row SHALL hold only the cells it needs until it is full; later rows SHALL be added below. Spare cells in the last row SHALL be parks.
+Cells SHALL be filled in reading order: the Town square first, then each town in the order World publishes its hosts. Town SHALL NOT reorder towns itself. The grid's shape SHALL follow the number of cells and the window: the columns and rows that show every block largest, with ties going to fewer parks. Below 600 CSS px the grid SHALL have two columns. Spare cells in the last row SHALL be parks. The Waterfront SHALL stand down the grid's right edge.
 
 #### Scenario: One host on a laptop
 
 - **WHEN** World publishes only atlas (this computer) and Town opens on a 1440 × 900 window
-- **THEN** the grid is one row: the Town square, then atlas, with the Waterfront down the map's right edge, all in view at 1.5× or more with every building plaque readable
+- **THEN** the grid is one row, the Town square then atlas, with the Waterfront down the map's right edge, all in view at 1.5× or more with every building plaque readable
 
 #### Scenario: One host on a phone
 
 - **WHEN** World publishes only atlas and Town opens on a 390 × 844 phone
 - **THEN** the grid is one row of two columns, the Town square then atlas, with the Waterfront at the right edge, sized to the width with both banners readable and every building pressable
+
+#### Scenario: Three hosts on a laptop
+
+- **WHEN** World publishes atlas, buildbox and pi-lab in that order, and Town opens on a 1440 × 900 window
+- **THEN** the grid is two by two: the Town square and atlas, then buildbox and pi-lab, at 1.5× with every building plaque readable
 
 #### Scenario: Ten hosts
 
@@ -31,22 +36,17 @@ The grid SHALL have a fixed number of columns for the window's width: 4 at 1024 
 
 ### Requirement: Adding and hiding hosts
 
-Adding a host SHALL add a cell at the end and SHALL NOT move any town or the Town square. Until the first row is full, the Waterfront SHALL move out with that row's right end; after that, adding a host SHALL NOT move it. Only a change of width class or of the Hosts filter SHALL reflow the grid, keeping the order. A host the Hosts filter hides SHALL leave the grid, and the towns after it SHALL close up.
-
-#### Scenario: The first row fills
-
-- **WHEN** World publishes a second host, buildbox, while Town shows only atlas on a laptop
-- **THEN** buildbox's town takes the third cell of the first row, the Town square and atlas stay where they were, and the Waterfront moves out with the row's right end
+Adding a host, or hiding one with the Hosts filter, MAY reshape the grid and move towns, but SHALL keep the Town square first and the towns in the published order. A hidden host SHALL leave the grid. The Waterfront SHALL stay on the right edge. Under calm or reduced motion, towns SHALL move without animation.
 
 #### Scenario: A host is added
 
-- **WHEN** World publishes a fourth host, macbook, while Town shows atlas, buildbox and pi-lab on a laptop
-- **THEN** macbook's town takes the first cell of a new second row, and no other town, the Town square nor the Waterfront moves
+- **WHEN** World publishes a fourth host, macbook, while Town shows atlas, buildbox and pi-lab in a 2 × 2 grid on a laptop
+- **THEN** the grid becomes three by two with one park, macbook's town comes after pi-lab's, and the order of the others is unchanged
 
 #### Scenario: A host is hidden
 
 - **WHEN** the user unticks buildbox in the Hosts filter while Town shows atlas, buildbox and pi-lab
-- **THEN** buildbox's town leaves the grid and pi-lab's town takes its cell
+- **THEN** buildbox's town leaves the grid and pi-lab's town follows atlas's
 
 ### Requirement: Town opens on the whole map
 
@@ -68,12 +68,21 @@ Moving between towns SHALL be panning. When zoomed in, edge markers SHALL name t
 
 ### Requirement: Shared places outside every town
 
-The Board, the Post office and Reception SHALL stand once, in the Town square, the grid's first cell. The Warehouse, the Shipyard and the Harbour SHALL stand once, on the Waterfront: a quay and sea strip down the map's whole right edge, outside the grid, as the harbour stands in today's Town. No shared place SHALL stand inside a host's town.
+The Board, the Post office, Reception, Integrations and the Vault SHALL stand once, in the Town square, the grid's first cell. The Warehouse, the Shipyard and the Harbour SHALL stand once, in that order from top to bottom, on the Waterfront: a quay and sea strip down the map's whole right edge, outside the grid, as the harbour stands in today's Town. No shared place SHALL stand inside a host's town.
 
 #### Scenario: Shared places with three hosts
 
 - **WHEN** Town shows atlas, buildbox and pi-lab
-- **THEN** the Board, the Post office and Reception stand once in the Town square, the Warehouse, the Shipyard and the Harbour stand once on the Waterfront, and no town contains any of them
+- **THEN** the Board, the Post office, Reception, Integrations and the Vault stand once in the Town square, the Warehouse, the Shipyard and the Harbour stand once on the Waterfront from top to bottom, and no town contains any of them
+
+### Requirement: A Front desk in every town
+
+Each town's office lobby SHALL have a Front desk showing Reception's queue for that host only, from World's published per-host counts. Pressing it SHALL open Reception filtered to that host, in that town, with every town one press away.
+
+#### Scenario: Front desk
+
+- **WHEN** two agents on buildbox and one on atlas wait at Reception, and the user presses buildbox's Front desk
+- **THEN** the Front desk reads 2, and Reception opens in buildbox's town listing only buildbox's two agents, with every town one press away
 
 ### Requirement: Place blocks
 

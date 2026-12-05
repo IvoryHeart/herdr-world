@@ -40,30 +40,30 @@ A fact lives in the town of the host where its source of record is. A fact whose
   - usage, cost and limits (the Observatory);
   - past conversations found on the host (Apartments);
   - folders, worktrees and the Code view.
-- **The Town square, the grid's top-left cell:** the Board, the Post office (Needs you, Outbox) and Reception, which stands in the Town hall. Where Integrations and Vault stand is an open question; the default is the Town square.
-- **The Waterfront, a quay and sea strip down the map's whole right edge** (as the harbour stands in today's Town): the Warehouse (pull requests), the Shipyard (merged, not yet released) and the Harbour (releases and running Worlds). Their order is an open question; the default is top to bottom.
+- **The Town square, the grid's top-left cell:** the Board, the Post office (Needs you, Outbox) and Reception, which stands in the Town hall, with Integrations and the Vault.
+- **The Waterfront, a quay and sea strip down the map's whole right edge** (as the harbour stands in today's Town): from top to bottom, the Warehouse (pull requests), the Shipyard (merged, not yet released) and the Harbour (releases and running Worlds).
 - **Not drawn in any town:** saved agent profiles (the University's hiring hall lists them, and hiring picks a town), search, weather, and the bus and bin.
 
 Every place carries its **block**: a host's published id, the Town square or the Waterfront. Focus, dimming and the open place's ring follow the block.
 
 ### D2. One map with a town per host
 
-- **The grid.** Town is one continuous map: a street grid of blocks, each at working size. The cells are filled in reading order: the Town square first, then the towns in the order World publishes (this computer first). The Waterfront stands outside the grid, on the right. Until the first row is full, it moves out with that row's right end (1 to 3 hosts on a laptop). After that it never moves.
-- **A fixed number of columns for the window's width:** 4 at 1024 CSS px and wider, 3 from 600 to 1023 px, 2 below 600 px. The first row holds only the cells it needs until it is full, and later rows are added below. Spare cells in the last row are parks. Adding a host adds a cell at the end and never moves a town. Only a change of width class, or a change in the Hosts filter, reflows the grid, keeping the order. A host the filter hides leaves the grid, and the towns after it close up.
+- **The grid.** Town is one continuous map: a street grid of blocks, each at working size. The cells are filled in reading order: the Town square first, then the towns in the order World publishes (this computer first). Spare cells in the last row are parks. The Waterfront stands outside the grid, down its right edge.
+- **The bigger opening view.** The grid's shape follows the number of cells (the Town square plus one per host) and the window: it takes the columns and rows that show every block largest, with ties going to fewer parks. A phone (below 600 CSS px) always has two columns. Adding or hiding a host may reshape the grid and move towns, but never changes their order. The Waterfront stays on the right edge.
 
-| Hosts | Laptop (4 columns) | Phone (2 columns) |
-| --- | --- | --- |
-| 1 | 2 × 1: Town square, atlas | 2 × 1 |
-| 3 | 4 × 1: Town square, atlas, buildbox, pi-lab | 2 × 2 |
-| 4 | 4 × 2, three parks | 2 × 3, one park |
-| 10 | 4 × 3, one park | 2 × 6, one park |
+| Hosts | Laptop (1440 × 900) | Opening zoom | Phone (2 columns) |
+| --- | --- | --- | --- |
+| 1 | 2 × 1: Town square, atlas | 1.5× | 2 × 1 |
+| 3 | 2 × 2: Town square, atlas; buildbox, pi-lab | 1.5× | 2 × 2 |
+| 4 | 3 × 2, one park | — | 2 × 3, one park |
+| 10 | 4 × 3, one park | 1× | 2 × 6, one park |
 
-- **This differs from the round-3 prototype.** The prototype picks columns by host count (2 × 2 for 3 hosts, 3 × 2 for 4), so going from 3 to 4 hosts moves a town. The design keeps fixed columns, so that towns never move. One cost: on a 1440 × 900 laptop, 3 hosts open at about 1× (four blocks in a row) instead of the prototype's 1.5×, so plaques need a zoom. Expected opening zooms on that laptop: 1 host about 1.5×, 3 and 10 hosts 1×. The builder measures them.
+The opening zooms are the round-3 prototype's measurements; the builder confirms them.
 - **Every town has the same row of places in the same spots.** A place a host can't serve stands greyed, with its reason and what would fix it.
 - **Opening:** the whole map, at the largest crisp zoom where it fits, whatever was shown last.
 - **Moving between towns is panning.** When zoomed in, edge markers name the nearest towns off screen, with their published needs-you counts. These sit alongside today's edge arrows for agents who need you. `[` and `]` pan to the previous and next town, `1`–`9` to the first nine towns, and `0` to the whole map. All of them are Town actions in Keyboard shortcuts, next to `N` and Shift+N. They replace no existing binding and stay silent while the user types. Search covers every town.
 - **Labels by zoom:** town banners (name, state, needs-you count, and offline with its as-of time) are always readable. Building plaques show from 1.5×, room plaques from 2×. Agents can be pressed from 1×.
-- **Places open in place inside their block,** with the other blocks dimmed. They stay open until Close, Escape or Back; zooming and panning never close them. A per-host place has `◂ town ▸` in its header, which opens the same place in the previous or next town. A Front desk in every town's lobby, showing and opening Reception for that host, is an open question; the default is yes.
+- **Places open in place inside their block,** with the other blocks dimmed. They stay open until Close, Escape or Back; zooming and panning never close them. A per-host place has `◂ town ▸` in its header, which opens the same place in the previous or next town. A Front desk in every town's lobby shows Reception's queue for that host and opens Reception filtered to that host, in that town.
 - **Phone:** the same map in two columns, sized to the width. With 10 hosts every banner is on the first screen, and the last row's buildings are one scroll down. Places open as a bottom sheet with `‹ Back`. No swipes, targets of at least 24 px, no text under 11 px.
 - **Links carry the host's published id:** `town/<host id>/<place>`. Other views (the Board's Memory hub, Settings, agent windows) open the right town's place.
 - **The 3D view** takes the same rules and the same layout function: one island per machine, shared places outside every island, the same order.
@@ -84,7 +84,7 @@ Per place:
 - **University:** readiness from `integration.list`, or from `machine.exec` of the harness's version and status commands. Skills come from listing the skill folders and reading each `SKILL.md`'s name. MCP servers come from reading the harness's own config files and parsing them on World's side (`codex mcp list --json` through `machine.exec`). Only names, sources, transports and states leave the parser (#1654 D5).
 - **Library:** list the memory folders and read each file. Edits use hc `file.write` and `file.edit`, which write a whole file atomically, or SSH on Herdr-TUI-only hosts, with today's revision checks. Python is no longer needed. Windows hosts still refuse, as today.
 - **Observatory, usage:** list the harness log folders and read the lines added since the last pass, then parse them on World's side. Read positions are kept in memory per connection generation.
-- **Observatory, account limits (#1685, #1734):** by default the request runs on the host, so the token never leaves it. One line through `machine.exec` (or `sh` over SSH on Herdr-TUI-only hosts) reads the token from the harness's own file and passes it to `curl` on standard input (`curl -K -`), never on a command line. Only the answer comes back. Only where the host can't run that line does World make the request itself, holding the token in memory for that one request, never storing, logging or publishing it. A login kept in a locked macOS keychain, or in a keyring World doesn't read, is "not read" with that reason. A limits command from the harnesses (ask A7) would replace the line.
+- **Observatory, account limits (#1685, #1734):** where a World also runs on that host and this World can reach it, that host's World reads its own limits locally and shares only the numbers. Otherwise the request runs on the host, so the token never leaves it. One line through `machine.exec` (or `sh` over SSH on Herdr-TUI-only hosts) reads the token from the harness's own file and passes it to `curl` on standard input (`curl -K -`), never on a command line. Only the answer comes back. Only where the host can't run that line does World make the request itself, holding the token in memory for that one request, never storing, logging or publishing it. A login kept in a locked macOS keychain, or in a keyring World doesn't read, is "not read" with that reason. A limits command from the harnesses (ask A7) would replace the line.
 - **Apartments:** as today (`find`/`stat`), through `machine.exec` on core hosts.
 
 ### D4. Nothing stored on another host, with one exception
@@ -109,7 +109,7 @@ Every view reads these; none works out a state, count, order or grouping itself.
 - **Place status, per host and place** (`university`, `library`, `observatory`, `apartments` and the office buildings): `state` (`live`, `reading`, `unavailable` or `offline`), `reason`, `as_of`, the plaque's counts, and the allowed actions. The shared places (`board`, `post`, `reception`, `warehouse`, `shipyard`, `harbour`) have the same shape.
 - **Counts per host:** each host's needs-you count (for banners and edge markers), and Reception's and the Post office's counts per host.
 - **Limits per host,** published under that host. Optionally, an opaque account id from the harness's own answer, never a name.
-- **Layout:** one shared function (in `shared/`) turns the published order, the count and the width class into cells. Town and the 3D view both use it.
+- **Layout:** one shared function (in `shared/`) turns the published order, the count and the window size into cells. Town and the 3D view both use it.
 - **CLI:** `herdr-world ls --json` lists each host's reach and place status.
 - **Offline is non-actionable:** an offline host's places keep their last facts with `as_of`, and allow no action.
 
@@ -140,7 +140,7 @@ Every Town place's acceptance names two remote hosts, each with plain `sh` but n
 
 - **More reads.** Every town reads its own places. Mitigation: plaque counts and states at the slow cadence, full contents only when a place is opened, and reads that are bounded, read-only and cached per connection generation.
 - **Parsing `ls` and `stat` output across Linux and macOS** is fragile until asks A1 and A2 land. Mitigation: one parser with fixtures from both systems, and an `unavailable` state instead of wrong numbers.
-- **Fixed columns open 3 hosts at about 1×** on a laptop, rather than 1.5×. This is the price of towns that never move (D2).
+- **Towns may move when a host is added or hidden,** because the grid's shape follows the host count (D2). Mitigation: the order never changes, the move is animated (instant under calm or reduced motion), and the Town square and the Waterfront keep their corners.
 - **The one-host Town changes.** The Board, Post office and Reception move into the Town square, top left. Mitigation: the Waterfront stays on the right edge, as today.
 - **Herdr TUI machine identity** waits on ask A5. Until then, a Herdr TUI connection joins by its SSH destination, so two SSH aliases for one Herdr-TUI-only machine are two towns.
 
@@ -156,13 +156,10 @@ Every Town place's acceptance names two remote hosts, each with plain `sh` but n
 
 Nothing to roll back in storage: no data is added or moved.
 
-## Open Questions
+## Settled questions
 
-Each has a default the specs follow until it is answered.
-
-- **Integrations and Vault:** stand in the Town square (default).
-- **A Front desk in every town,** showing and opening Reception for that host: yes (default).
-- **Waterfront order:** Warehouse, Shipyard, Harbour, top to bottom (default).
-- **Where the account-limit request runs:** on the host, so the token never leaves it. World makes the request only where the host can't, holding the token in memory only (default, as specified).
-- **Reception** stands in the Town square with the Board (default).
-- **Fixed columns or the prototype's larger opening zoom:** towns never move when a host is added (default). The cost: on a laptop, 3 hosts open at about 1× in one row of four cells, rather than at 1.5× in a 2 × 2 grid, and building plaques need a zoom. The alternative chooses the grid by host count and moves towns when the shape changes.
+- **Integrations and Vault** stand in the Town square, with the Board, the Post office and Reception.
+- **A Front desk in every town** shows and opens Reception for that host.
+- **The Waterfront's order** is Warehouse, Shipyard, Harbour, from top to bottom.
+- **The grid** takes the bigger opening view: its shape follows the host count (2 × 2 at 1.5× for 3 hosts on a laptop). Towns may move when a host is added, keeping their order.
+- **Account limits:** where a World also runs on that host, that World reads its host's limits locally and shares only the numbers. Otherwise the request runs on the host, so the token never leaves it. World makes the request itself, holding the token in memory only, only where the host can't.

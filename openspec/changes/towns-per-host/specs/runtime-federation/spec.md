@@ -43,11 +43,16 @@ World SHALL NOT store anything on another host except the University's per-launc
 
 ### Requirement: Sign-in tokens stay on their host
 
-A request that needs a harness's sign-in token SHALL run on that harness's host, and only its answer SHALL come back. Only where the host can't run that request SHALL World make it from its own computer, holding the token in memory only for that request and never storing, logging or publishing it.
+Where a World also runs on a harness's host and this World can reach it, that World SHALL make any request that needs the harness's sign-in token and share only the answer. Otherwise the request SHALL run on that host, and only its answer SHALL come back. Only where the host can't run it SHALL World make it, holding the token in memory only for that request, never storing, logging or publishing it.
+
+#### Scenario: The host's own World reads its limits
+
+- **WHEN** a World also runs on macbook and this World can reach it
+- **THEN** macbook's World reads macbook's account limits locally, and only the numbers reach this World
 
 #### Scenario: Secrets stay on the host
 
-- **WHEN** World reads a harness's account limits on buildbox, and buildbox can run the request
+- **WHEN** World reads a harness's account limits on buildbox, which runs no World, and buildbox can run the request
 - **THEN** the request that uses the sign-in token runs on buildbox, and only the limit numbers reach World
 
 ### Requirement: Publish one host per machine
@@ -75,11 +80,11 @@ In the same revision as its host grouping, World SHALL publish each host's reach
 
 ### Requirement: Views read the published towns
 
-Views and the CLI SHALL read the published hosts, reach, place status and counts, and SHALL NOT work out a state, count, order or grouping themselves. An offline host's places SHALL keep their last facts with their as-of time and allow no action. One shared layout function SHALL turn the published order, the host count and the window's width class into map cells for every view that draws towns.
+Views and the CLI SHALL read the published hosts, reach, place status and counts, and SHALL NOT work out a state, count, order or grouping themselves. An offline host's places SHALL keep their last facts with their as-of time and allow no action. One shared layout function SHALL turn the published order, the host count and the window size into map cells for every view that draws towns.
 
 #### Scenario: Town and the 3D view agree
 
-- **WHEN** Town and the 3D view draw the same four hosts on the same width class
+- **WHEN** Town and the 3D view draw the same four hosts in the same window size
 - **THEN** both place them with the shared layout function, in the same order, in the same cells
 
 #### Scenario: The CLI matches Town

@@ -20,7 +20,7 @@ Reading usage on a host other than World's own SHALL NOT require Bun, Node or Py
 
 ### Requirement: Account limits read on their host
 
-An account-limit request that uses a harness's sign-in token SHALL run on that host with the token on its standard input, never on a command line, and only the answer SHALL come back. Only where the host can't run it SHALL World make it, holding the token in memory only. Limits that can't be read SHALL show as not read with the reason (no way to make the request, a locked keychain, a keyring World doesn't read), never as zero.
+Where a World also runs on that host, that World SHALL read its host's limits locally and share only the numbers. Otherwise the account request SHALL run on that host with the token on standard input, never on a command line. Only where the host can't run it SHALL World make it, with the token in memory only. Unread limits SHALL show as not read with the reason (no way to make the request, a locked keychain, an unread keyring), never as zero.
 
 #### Scenario: The token never shows in a process list
 
