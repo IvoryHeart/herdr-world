@@ -69,14 +69,16 @@ test("each framing takes the prototype's turn and pitch at its subject", () => {
   )!;
   const studio = layout.islands.find((one) => one.home)!;
   const plot = studio.plots.find((one) => one.key === "room-api")!;
+  // The prototype's close-up of a house (`focusOnHouse`), at half scale:
+  // just in front of it, from above.
   expect([house.x, house.z, house.elevation]).toEqual([
     studio.x + plot.x,
-    studio.z + plot.z,
+    studio.z + plot.z + 0.2,
     1,
   ]);
-  // The prototype's `view=api` stands 19 away; the branch's house frame is
-  // within a metre of it.
-  expect(Math.abs(house.distance - 19)).toBeLessThan(1);
+  // The prototype's `view=api` stands 19 of its units away, 9.5 at half
+  // scale; the branch's close-up is within a metre of it.
+  expect(Math.abs(house.distance - 9.5)).toBeLessThan(1);
   // A name nothing here carries frames nothing.
   expect(
     islesPreviewPose(

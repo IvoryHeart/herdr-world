@@ -41,6 +41,18 @@ import { TOWN_LENS_HINTS, TOWN_LENS_NAMES } from "../spatial/lens";
 import { ISLES_LENSES, type IslesLensId, islesLensStep } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
 import type { IslesPinMark, IslesTarget } from "./islesTargets";
+import type { IslesWindow } from "./islesModel";
+import {
+  Anchor,
+  Building2,
+  GraduationCap,
+  Landmark,
+  LibraryBig,
+  type LucideIcon,
+  Mail,
+  Telescope,
+  Warehouse,
+} from "lucide-react";
 
 /** A client point beside a target, where its card stands. */
 export type IslesAnchor = { x: number; y: number };
@@ -151,6 +163,7 @@ export function IslesOverlay({
       element.hidden = !show;
       const fit = fits.get(key);
       element.dataset.signed = fit?.signed ? "true" : "false";
+      element.dataset.named = fit?.named ? "true" : "false";
       if (show && spot)
         element.style.transform = `translate(${Math.round(spot.x + (fit?.dx ?? 0))}px, ${Math.round(spot.y + (fit?.dy ?? 0))}px) translate(-50%, -100%)`;
     }
@@ -367,17 +380,12 @@ export function IslesOverlay({
                 : undefined
             }
             data-focused={target.key === focused ? "true" : undefined}
+            data-quiet={
+              target.kind === "agent" && !target.mark ? "true" : undefined
+            }
             onClick={() => onActivate(target, anchorOf(target))}
           >
-            {target.kind === "agent" && target.mark ? (
-              <span aria-hidden="true">{PIN_GLYPHS[target.mark]}</span>
-            ) : null}
-            <span className={target.kind === "agent" ? "world-sr-only" : ""}>
-              {target.text}
-            </span>
-            {target.sign ? (
-              <span className="isles-label-sign"> · {target.sign}</span>
-            ) : null}
+            <IslesLabelBody target={target} />
           </button>
         ))}
       </div>
@@ -707,4 +715,107 @@ function useStageFocusReturn(root: { current: HTMLElement | null }) {
       document.removeEventListener("focusin", focusin, true);
     };
   }, [root]);
+}
+
+/** A civic place's icon on its plate, as the prototype's landmarks carry. */
+const PLACE_ICONS: Record<string, LucideIcon> = {
+  apartments: Building2,
+  library: LibraryBig,
+  "post-office": Mail,
+  observatory: Telescope,
+  warehouse: Warehouse,
+  university: GraduationCap,
+  "town-centre": Landmark,
+  shipyard: Anchor,
+};
+
+/** The prototype's state dots: working, asking, finished, out of fuel, quiet. */
+const DOT_STATE: Record<NonNullable<IslesWindow>, string> = {
+  working: "w",
+  blocked: "a",
+  ask: "a",
+  done: "d",
+  fuel: "t",
+};
+
+/** An island's name, runtimes and status line, as the prototype's. */
+function IslandLabelBody({ target }: { target: IslesTarget }) {
+  const line = target.line;
+  return (
+    <>
+      <b className="isles-label-name">{target.text}</b>
+      {target.runtimes ? (
+        <span className="isles-label-runtimes">
+          {target.runtimes.map((runtime, index) => (
+            <span key={`${runtime.kind}:${index}`} data-lamp={runtime.lamp}>
+              {runtime.kind}
+            </span>
+          ))}
+        </span>
+      ) : null}
+      {line ? (
+        <span
+          className="isles-label-line"
+          data-state={line.down ? "down" : undefined}
+        >
+          {line.down ? (
+            <span>{line.state}</span>
+          ) : (
+            <>
+              <span>{line.busy} busy</span>
+              {line.needs ? (
+                <span className="isles-label-needs">
+                  {line.needs} {line.needs === 1 ? "needs" : "need"} you
+                </span>
+              ) : null}
+              {line.state ? (
+                <span className="isles-label-state">{line.state}</span>
+              ) : null}
+            </>
+          )}
+          {line.local ? <span>this machine</span> : null}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** A label's content in the prototype's styles (isles.css). */
+function IslesLabelBody({ target }: { target: IslesTarget }) {
+  if (target.kind === "island") return <IslandLabelBody target={target} />;
+  if (target.kind === "agent")
+    return (
+      <>
+        {target.mark ? (
+          <span className="isles-pin-glyph" aria-hidden="true">
+            {PIN_GLYPHS[target.mark]}
+          </span>
+        ) : null}
+        <span className="isles-pin-name">{target.text}</span>
+      </>
+    );
+  const Icon =
+    target.kind === "place" && target.plot
+      ? PLACE_ICONS[target.plot]
+      : undefined;
+  return (
+    <>
+      {Icon ? <Icon className="isles-label-icon" aria-hidden="true" /> : null}
+      <span>{target.text}</span>
+      {target.dots ? (
+        <span className="isles-label-dots" aria-hidden="true">
+          {target.dots.map((dot, index) => (
+            <i
+              // biome-ignore lint/suspicious/noArrayIndexKey: a desk's place
+              key={index}
+              data-state={dot ? DOT_STATE[dot] : undefined}
+            />
+          ))}
+        </span>
+      ) : null}
+      {target.sign ? (
+        <span className="isles-label-sign"> · {target.sign}</span>
+      ) : null}
+    </>
+  );
 }

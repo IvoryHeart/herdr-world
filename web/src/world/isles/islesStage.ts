@@ -27,6 +27,7 @@ import {
   ISLES_FOV,
   islesFitBox,
   islesFrame,
+  islesHousePose,
   islesIslandBox,
   ISLES_ISLAND_PITCH,
   islesLayoutBox,
@@ -104,8 +105,12 @@ const AMBIENT_FRAME_MS = 1000 / 30;
 /** Ambient motion sleeps this long after the last interaction or change. */
 const AMBIENT_AWAKE_MS = 30_000;
 const SKY_RADIUS = 1500;
-/** Roofs lift when the camera is closer than this, to show desks (D7). */
-const ROOF_LIFT = 42;
+/**
+ * Roofs lift and houses open when the camera is closer than this, to show
+ * desks (D7): nearer than an island framed whole, as the prototype's open
+ * close up (`updateHouses`: a focused house within 50 of its units).
+ */
+const ROOF_LIFT = 25;
 
 type IslesStats = {
   ready: boolean;
@@ -158,6 +163,7 @@ export type IslesStageHandle = Pick<
   | "distance"
   | "flying"
   | "focus"
+  | "focusHouse"
   | "frameIsland"
   | "frameAll"
   | "frame"
@@ -455,6 +461,7 @@ class IslesStage {
     const to = this.flight?.to ?? pose;
     if (this.cutaway.judge(this.layout, this.place.open, to)) this.refresh();
     this.islandMeshes.showRoofs(pose.distance >= ROOF_LIFT);
+    this.actors.openHouses(pose.distance < ROOF_LIFT);
     const height = this.canvas.clientHeight || 1;
     const width = this.canvas.clientWidth || 1;
     this.bridges.judge(this.camera, width, height);
@@ -486,6 +493,11 @@ class IslesStage {
     this.fly(
       islesFrame(x, z, radius, this.camera.aspect, this.pose?.azimuth ?? 0),
     );
+  }
+
+  /** Closes in on one room's house, as the prototype's `focusOnHouse`. */
+  focusHouse(x: number, z: number, tower: boolean) {
+    this.fly(islesHousePose(x, z, tower, this.pose?.azimuth ?? 0));
   }
 
   /** Frames one island, by key; false when there is no such island. */
@@ -550,6 +562,7 @@ class IslesStage {
   setLens(drawing: IslesLensDrawing, colors: IslesLensColors) {
     if (this.disposed || !this.lens.set(drawing, colors)) return;
     this.islandMaterial.color.setScalar(drawing.dim ? LENS_DIM : 1);
+    this.islandMeshes.tint(drawing.dim ? LENS_DIM : 1);
     this.request("state");
   }
 

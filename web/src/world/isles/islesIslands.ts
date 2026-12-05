@@ -1,4 +1,10 @@
-import { type BufferGeometry, type Material, Mesh, type Object3D } from "three";
+import {
+  type BufferGeometry,
+  type Material,
+  Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+} from "three";
 import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
 import {
   type IslandDress,
@@ -6,6 +12,7 @@ import {
   islandSignature,
 } from "./islesGeometry";
 import { islandGrass } from "./islesGround";
+import { createIslesOpenMaterials } from "./islesOpen";
 
 type Entry = {
   mesh: Mesh;
@@ -33,15 +40,26 @@ export const hasRooms = (layout: ArchipelagoLayout) =>
 export class IslesIslands {
   private readonly entries = new Map<string, Entry>();
   private roofsShown = true;
+  /** The lit and glow materials that open houses close up (islesOpen.ts). */
+  private readonly opening: ReturnType<
+    typeof createIslesOpenMaterials<MeshStandardMaterial>
+  >;
 
   constructor(
     private readonly parent: Object3D,
-    private readonly material: Material,
+    material: MeshStandardMaterial,
     private readonly glowMaterial: Material,
     private readonly grassMaterial: Material,
     /** The roofs' tiles (islesHouses.ts). */
     private readonly roofMaterial: Material,
-  ) {}
+  ) {
+    this.opening = createIslesOpenMaterials(material, glowMaterial);
+  }
+
+  /** The land's tint, as the shared island material's (a lens dims it). */
+  tint(scalar: number) {
+    this.opening.lit.color.setScalar(scalar);
+  }
 
   /** Puts `island` on the stage in `dress`; `shown` while it is drawn. */
   set(island: IslandLayout, dress: IslandDress, shown: boolean) {
@@ -49,8 +67,9 @@ export class IslesIslands {
     let entry = this.entries.get(island.key);
     if (!entry) {
       const { lit, glow, roof } = islandGeometry(island, dress);
-      const mesh = new Mesh(lit, this.material);
+      const mesh = new Mesh(lit, this.opening.lit);
       mesh.name = `isles-island:${island.key}`;
+      mesh.customDepthMaterial = this.opening.depth;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       const grass = new Mesh(
@@ -101,10 +120,11 @@ export class IslesIslands {
     return this.entries.get(key)?.mesh.visible ?? false;
   }
 
-  /** Roofs show from afar and lift close up. */
+  /** Roofs show from afar and lift close up, and the houses open. */
   showRoofs(roofs: boolean) {
     if (roofs === this.roofsShown) return;
     this.roofsShown = roofs;
+    this.opening.open.value = roofs ? 0 : 1;
     for (const entry of this.entries.values())
       if (entry.roof) entry.roof.visible = entry.mesh.visible && roofs;
   }
@@ -112,6 +132,7 @@ export class IslesIslands {
   dispose() {
     for (const entry of this.entries.values()) this.free(entry);
     this.entries.clear();
+    this.opening.dispose();
   }
 
   private free(entry: Entry) {

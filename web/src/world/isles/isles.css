@@ -46,21 +46,33 @@
   overflow: hidden;
 }
 
-/* Placed by a transform from the stage's projection, never per frame. */
+/*
+ * Placed by a transform from the stage's projection, never per frame. The
+ * prototype's label styles (docs/design/world-view/prototype.html, "projected
+ * labels"): rooms, places, gates and the reception on light glass plates.
+ */
 .isles-label {
   position: absolute;
   top: 0;
   left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   min-width: 24px;
   min-height: 24px;
   max-width: 220px;
-  padding: 2px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 3px 9px 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
   border-radius: 999px;
-  color: #f1efe6;
-  background: rgba(14, 17, 28, 0.8);
+  color: #17202a;
+  background: rgba(251, 250, 247, 0.84);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.6) inset,
+    0 10px 30px -12px rgba(18, 30, 42, 0.32),
+    0 2px 8px rgba(18, 30, 42, 0.08);
+  backdrop-filter: blur(12px) saturate(1.3);
   font:
-    600 12px / 18px system-ui,
+    600 12px / 16px system-ui,
     sans-serif;
   white-space: nowrap;
   overflow: hidden;
@@ -83,26 +95,188 @@
   display: none;
 }
 
-.isles-label-island {
-  font-size: 13px;
-  background: rgba(14, 17, 28, 0.88);
+.isles-label-sign {
+  color: #7a8491;
+  font-weight: 500;
+  font-size: 11px;
 }
 
-.isles-label-house,
-.isles-label-place,
-.isles-label-gate,
-.isles-label-reception {
+.isles-label-icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: #4a5462;
+}
+
+/* A room's desks, one dot each: working, asking, finished, out of fuel, quiet. */
+.isles-label-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.isles-label-dots i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8e98a4;
+}
+
+.isles-label-dots i[data-state="w"] {
+  background: #3f7fd9;
+}
+
+.isles-label-dots i[data-state="a"] {
+  background: #d98314;
+}
+
+.isles-label-dots i[data-state="d"] {
+  background: #2a9460;
+}
+
+.isles-label-dots i[data-state="t"] {
+  background: #8a6fd1;
+}
+
+/* An island: its name in spaced capitals over the sea, as the prototype's districts. */
+.isles-label-island {
+  flex-direction: column;
+  gap: 2px;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  color: #fff;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  text-align: center;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 0 14px rgba(0, 0, 0, 0.35);
+  overflow: visible;
+}
+
+.isles-label-name {
+  font:
+    600 15px / 18px "Bricolage Grotesque",
+    "Avenir Next",
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.isles-label-runtimes {
+  display: inline-flex;
+  gap: 10px;
   font-size: 11px;
   font-weight: 500;
+  opacity: 0.92;
 }
 
-/* An agent that needs you raises a pin over its head. */
+.isles-label-runtimes span::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: #5fd3c4;
+  vertical-align: 0;
+}
+
+.isles-label-runtimes span[data-lamp="dim"]::before {
+  background: #e8a33a;
+}
+
+.isles-label-runtimes span[data-lamp="dark"]::before {
+  background: #8e98a4;
+}
+
+/* The status line: a light pill under the name. */
+.isles-label-line {
+  display: inline-flex;
+  gap: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #4a5462;
+  background: rgba(251, 250, 247, 0.84);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-shadow: none;
+}
+
+.isles-label-line > span + span::before {
+  content: " · ";
+  white-space: pre;
+  color: #7a8491;
+}
+
+.isles-label-needs {
+  color: #d98314;
+}
+
+.isles-label-state {
+  color: #c0392b;
+}
+
+.isles-label-line[data-state="down"] {
+  color: #c0392b;
+}
+
+/* An agent that needs you raises a pin over its head; close up it names the agent. */
 .isles-label-agent {
-  width: 24px;
-  padding: 0;
-  color: #2a1a04;
-  background: #ffb547;
-  border-color: #2a1a04;
+  gap: 6px;
+  padding: 2px;
+  border: 0;
+  color: #1d1408;
+  background: #ffc46b;
+  box-shadow:
+    0 6px 18px -6px rgba(120, 70, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.55) inset;
+  backdrop-filter: none;
+  font-weight: 700;
+}
+
+/* An agent without a pin, named at its desk close up: a small light plate. */
+.isles-label-agent[data-quiet="true"] {
+  min-height: 18px;
+  padding: 1px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  color: #17202a;
+  background: rgba(251, 250, 247, 0.84);
+  box-shadow: 0 4px 12px -6px rgba(18, 30, 42, 0.4);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.isles-label-agent[data-quiet="true"] .isles-pin-name {
+  padding-right: 0;
+}
+
+.isles-pin-glyph {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.isles-pin-name {
+  display: none;
+  max-width: 110px;
+  padding-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.isles-label-agent[data-named="true"] .isles-pin-name {
+  display: inline;
 }
 
 .isles-label[data-focused="true"] {

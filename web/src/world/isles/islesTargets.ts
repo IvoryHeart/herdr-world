@@ -16,10 +16,17 @@ import {
 import type { PlacedFigure } from "./islesActors";
 import type { IslesHarbour } from "./islesHarbour";
 import { type IslesYard, ISLES_YARD_TOP, islesTruckWords } from "./islesYard";
-import type { IslesBridge, IslesScene } from "./islesModel";
+import type {
+  IslesBridge,
+  IslesLamp,
+  IslesScene,
+  IslesWindow,
+} from "./islesModel";
 import {
   gateSpot,
   HOUSE_HEIGHT,
+  ISLES_FLOOR,
+  TOWER_STOREY,
   type IslesBeach,
   receptionSpot,
 } from "./islesPlaces";
@@ -70,6 +77,25 @@ export type IslesTarget = {
   item?: string;
   /** An agent's pin: Town's mark over its head, when it has one. */
   mark?: IslesPinMark;
+  /**
+   * An island's status under its name, as the prototype's: who is busy and
+   * who needs you, from the agents World places there, and its machine's
+   * state while it is not ready.
+   */
+  line?: {
+    busy: number;
+    needs: number;
+    local: boolean;
+    /** Its machine's state while not ready; `down` while it is offline. */
+    state?: string;
+    down?: boolean;
+  };
+  /** An island's runtimes, as its bridge's lanes publish them. */
+  runtimes?: { kind: string; lamp: IslesLamp }[];
+  /** A room's desks: each one's window, in the prototype's dots. */
+  dots?: IslesWindow[];
+  /** A room in an apartment block, which the camera sees from the front. */
+  tower?: boolean;
 };
 
 /** The marks that raise a pin: an agent needs you, asks, is out of fuel or finished. */
@@ -178,12 +204,33 @@ export function islesTargets(input: {
       ...(bridge ? [`gate ${GATE_WORDS[bridge.gate]}`] : []),
       ...(grey ? ["offline, last known state"] : []),
     ].join(", ");
+    const busy = figures.filter(
+      (figure) => figure.agent.status === "working",
+    ).length;
     islands.push({
       key: `island:${island.key}`,
       kind: "island",
       island: island.key,
       name: `${island.label}: ${state}`,
       text: island.label,
+      line: {
+        busy,
+        needs: waiting,
+        local: island.home,
+        ...(grey
+          ? { state: "offline", down: true }
+          : bridge && bridge.gate !== "open"
+            ? { state: bridge.gateText }
+            : {}),
+      },
+      ...(bridge?.lanes.length
+        ? {
+            runtimes: bridge.lanes.map((lane) => ({
+              kind: lane.kind,
+              lamp: lane.lamp,
+            })),
+          }
+        : {}),
       // On the front beach, as the prototype names its islands, so it never
       // covers the plot at the island's middle.
       x: island.x,
@@ -237,12 +284,19 @@ export function islesTargets(input: {
         island: island.key,
         name: `${name}: ${plural(desks, "desk")}, ${lit} lit${look?.grey ? ", offline" : ""}`,
         text: name,
+        // Just over its roof's ridge, as the prototype's plates stand.
         x: island.x + plot.x,
-        y: HOUSE_HEIGHT * plot.floors + 1.6,
+        y:
+          ISLES_FLOOR +
+          (plot.kind === "tower"
+            ? plot.floors * TOWER_STOREY + 1.2
+            : HOUSE_HEIGHT + 1.3),
         z: island.z + plot.z,
         radius: 4,
         priority: PRIORITY.house,
         plot: plot.key,
+        ...(look?.windows.length ? { dots: look.windows } : {}),
+        ...(plot.kind === "tower" ? { tower: true } : {}),
       });
     }
     for (const figure of figures) {
@@ -262,11 +316,14 @@ export function islesTargets(input: {
         name: `${agent.displayLabel}, ${mark ?? townStatusText(agent)}, ${where}`,
         text: agent.displayLabel,
         x: figure.spot.x,
-        y: figure.spot.y + 2.1,
+        // A pin over its head; a name plate at its feet, as the prototype's
+        // desk names.
+        y: figure.spot.y + (mark ? 2.1 : 0.15),
         z: figure.spot.z,
         radius: 3,
-        // Only an agent that needs you raises a pin over its head.
-        priority: mark ? PRIORITY.agent : Number.POSITIVE_INFINITY,
+        // An agent that needs you raises a pin over its head; the rest are
+        // named close up, after the houses, as the prototype's desks are.
+        priority: mark ? PRIORITY.agent : PRIORITY.house + 0.5,
         agent: figure.agent.key,
         plot: figure.agent.plot,
         detail: where,

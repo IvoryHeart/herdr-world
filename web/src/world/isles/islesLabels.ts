@@ -34,24 +34,68 @@ const READS_FROM: Record<IslesTargetKind, number> = {
   rider: 15,
 };
 
+/**
+ * An agent without a pin is named only this close, where the houses open
+ * and their desks show (the stage's roof lift, at a 900-pixel screen).
+ */
+const DESK_NAMES_READ_FROM = 33;
+
+/** How close a target's label reads, in screen pixels per prototype unit. */
+const readsFrom = (target: IslesTarget) =>
+  target.kind === "agent" && !target.mark
+    ? DESK_NAMES_READ_FROM
+    : READS_FROM[target.kind];
+
 /** Screen pixels per prototype unit at `distance` on a screen `height` tall. */
 const unitPixels = (height: number, distance: number) =>
   (0.5 * height) / (2 * distance * Math.tan((ISLES_FOV * Math.PI) / 360));
 
 /**
- * A label's size on screen, in CSS pixels, from its text; one with its sign
- * may be wider (isles.css).
+ * A label's size on screen, in CSS pixels (isles.css): an island's name in
+ * spaced capitals over its runtimes and status line; a room's plate with a
+ * dot a desk; a place's with its icon; a pin, named close up. One with its
+ * sign may be wider.
  */
-function islesLabelSize(kind: IslesTargetKind, text: string, signed = false) {
-  if (kind === "agent") return { width: 26, height: 26 };
+function islesLabelSize(
+  target: IslesTarget,
+  text: string,
+  signed = false,
+  named = false,
+) {
+  if (target.kind === "agent")
+    return !target.mark
+      ? { width: Math.min(150, 18 + text.length * 6.5), height: 20 }
+      : named
+        ? { width: Math.min(150, 36 + text.length * 7), height: 26 }
+        : { width: 26, height: 26 };
+  if (target.kind === "island") {
+    const line = target.line
+      ? 40 + (String(target.line.busy).length + 24) * 6.2
+      : 0;
+    return {
+      width: Math.max(text.length * 13.5, line, 60),
+      height: target.line ? (target.runtimes ? 56 : 42) : 22,
+    };
+  }
+  const extra =
+    (target.dots ? 6 + target.dots.length * 9 : 0) +
+    (target.kind === "place" ? 20 : 0);
   return {
-    width: Math.min(signed ? 280 : 220, 18 + text.length * 7),
-    height: 22,
+    width: Math.min(signed ? 280 : 220, 20 + text.length * 7 + extra),
+    height: 24,
   };
 }
 
-/** How a shown label fits: moved aside, up or down, with its sign or without. */
-export type IslesLabelFit = { dx: number; dy: number; signed: boolean };
+/**
+ * How a shown label fits: moved aside, up or down, with its sign or
+ * without; a pin with its agent's name close up.
+ */
+export type IslesLabelFit = {
+  dx: number;
+  dy: number;
+  signed: boolean;
+  named?: boolean;
+};
 
 /**
  * Where a place's or island's label may move to clear another, in CSS
@@ -66,16 +110,28 @@ const PLACE_NUDGES: readonly [number, number][] = [
 ];
 
 /**
- * The ways a label may stand, tried in order: with its sign, then without,
+ * The ways a label may stand, tried in order: a pin named, then compact;
+ * another with its sign, then without,
  * then (a place, always named at island distance, or an island, named from
  * anywhere) nudged one label up, down or aside.
  */
-function fitsOf(target: IslesTarget): IslesLabelFit[] {
+function fitsOf(target: IslesTarget, near: boolean): IslesLabelFit[] {
+  // A pin names its agent once the houses read (`near`), compact (its mark
+  // alone) from afar and where names crowd, as the prototype's pins.
+  if (target.kind === "agent")
+    return target.mark && !near
+      ? [{ dx: 0, dy: 0, signed: false }]
+      : target.mark
+        ? [
+            { dx: 0, dy: 0, signed: false, named: true },
+            { dx: 0, dy: 0, signed: false },
+          ]
+        : [{ dx: 0, dy: 0, signed: false, named: true }];
   const fits: IslesLabelFit[] = [];
   if (target.sign) fits.push({ dx: 0, dy: 0, signed: true });
   fits.push({ dx: 0, dy: 0, signed: false });
   if (target.kind === "place" || target.kind === "island") {
-    const half = islesLabelSize(target.kind, target.text).width / 2 + 4;
+    const half = islesLabelSize(target, target.text).width / 2 + 4;
     for (const [dx, dy] of PLACE_NUDGES)
       fits.push({ dx: dx * half, dy, signed: false });
   }
@@ -106,12 +162,13 @@ export function islesVisibleLabels(
 ): Set<string> {
   const shown = new Set<string>();
   const taken: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  const near = unitPixels(view.height, view.distance) >= READS_FROM.house;
   const candidates = targets
     .filter(
       (target) =>
         target.key === focused ||
         (Number.isFinite(target.priority) &&
-          unitPixels(view.height, view.distance) >= READS_FROM[target.kind]),
+          unitPixels(view.height, view.distance) >= readsFrom(target)),
     )
     .map((target, order) => ({ target, order }))
     .sort(
@@ -124,9 +181,14 @@ export function islesVisibleLabels(
     if (shown.size >= cap) break;
     const spot = spots.get(target.key);
     if (!spot?.front) continue;
-    for (const fit of fitsOf(target)) {
+    for (const fit of fitsOf(target, near)) {
       const text = fit.signed ? `${target.text} · ${target.sign}` : target.text;
-      const { width, height } = islesLabelSize(target.kind, text, fit.signed);
+      const { width, height } = islesLabelSize(
+        target,
+        text,
+        fit.signed,
+        fit.named,
+      );
       // Labels stand above their anchor, centred on it.
       const x = spot.x + fit.dx;
       const box = {

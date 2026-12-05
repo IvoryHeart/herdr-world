@@ -165,6 +165,9 @@ export class IslesActors {
   private parts: Part[] = [];
   private marks: InstancedMesh;
   private lights: InstancedMesh;
+  private lastLights: readonly IslesDeskLight[] = [];
+  /** The houses are open close up: their window panes are down. */
+  private housesOpen = false;
   private figures: PlacedFigure[] = [];
   private readonly closeups = new Map<string, Sprite>();
   private readonly near = new Set<string>();
@@ -309,18 +312,19 @@ export class IslesActors {
     if (this.marks.instanceColor) this.marks.instanceColor.needsUpdate = true;
   }
 
+  /** Opens or closes the houses' window panes with their walls. */
+  openHouses(open: boolean) {
+    if (open === this.housesOpen) return;
+    this.housesOpen = open;
+    this.setLights(this.lastLights);
+  }
+
   /**
    * Every desk's screen and window: a lit screen while its agent works, and
    * its window in its most urgent agent's mark colour, else dark glass.
    */
-  setLights(
-    lights: readonly {
-      window: IslesSpot;
-      seat: IslesSpot;
-      light: IslesWindow;
-      grey: boolean;
-    }[],
-  ) {
+  setLights(lights: readonly IslesDeskLight[]) {
+    this.lastLights = lights;
     this.lights = this.sized(this.lights, lights.length * 2);
     this.lights.count = lights.length * 2;
     this.rotation.identity();
@@ -330,7 +334,9 @@ export class IslesActors {
       this.euler.set(0, Math.PI / 2 - window.face, 0);
       this.rotation.setFromEuler(this.euler);
       this.position.set(window.x, window.y, window.z);
-      this.scale.set(0.42, 0.4, 0.03);
+      // An open house's walls are down: its panes go with them (islesOpen.ts).
+      if (this.housesOpen) this.scale.set(0, 0, 0);
+      else this.scale.set(0.42, 0.4, 0.03);
       this.matrix.compose(this.position, this.rotation, this.scale);
       this.lights.setMatrixAt(index * 2, this.matrix);
       this.colour.set(lit ?? ISLES_PALETTE.glass);
@@ -442,6 +448,14 @@ export class IslesActors {
     this.closeups.clear();
   }
 }
+
+/** A desk's lights: its window pane and its screen. */
+type IslesDeskLight = {
+  window: IslesSpot;
+  seat: IslesSpot;
+  light: IslesWindow;
+  grey: boolean;
+};
 
 /** Every shown room's desks: its screen and its window, in world metres. */
 export function islesDeskLights(

@@ -30,6 +30,7 @@ import {
   TOWER_WIDTH,
 } from "./islesPlaces";
 import { ISLES_WINDOW } from "./islesCivicArt";
+import { type IslesOpening, islesOpens } from "./islesOpen";
 
 /**
  * A room's building as the prototype builds it (docs/design/world-view/
@@ -86,6 +87,8 @@ const rugOf = (colour: string | number) =>
 /** Builds parts in the prototype's units about a plot's centre. */
 function builder(plot: IslandPlot, grey: boolean) {
   const out: IslesBuildingParts = { lit: [], glow: [], roof: [] };
+  /** How the parts made now open close up (islesOpen.ts). */
+  let opens: IslesOpening = "stays";
   /** A part at prototype (x, y, z) from the plot's ground, turned by `turn`. */
   const at = (
     into: BufferGeometry[],
@@ -97,17 +100,17 @@ function builder(plot: IslandPlot, grey: boolean) {
     turn = 0,
   ) => {
     geometry.scale(S, S, S);
-    into.push(
-      (into === out.roof ? tiled : part)(
-        geometry,
-        colour,
-        plot.x + x * S,
-        ISLES_GROUND + y * S,
-        plot.z + z * S,
-        grey,
-        turn,
-      ),
+    const made = (into === out.roof ? tiled : part)(
+      geometry,
+      colour,
+      plot.x + x * S,
+      ISLES_GROUND + y * S,
+      plot.z + z * S,
+      grey,
+      turn,
     );
+    if (into !== out.roof) islesOpens(made, opens, ISLES_FLOOR);
+    into.push(made);
   };
   const box = (
     into: BufferGeometry[],
@@ -119,7 +122,11 @@ function builder(plot: IslandPlot, grey: boolean) {
     y: number,
     z: number,
   ) => at(into, new BoxGeometry(w, h, d), colour, x, y, z);
-  return { out, at, box };
+  /** Parts made from now on open close up so. */
+  const opening = (how: IslesOpening) => {
+    opens = how;
+  };
+  return { out, at, box, opening };
 }
 
 /** A roof part: as `part`, keeping the geometry's UVs for the roof's tiles. */
@@ -228,10 +235,13 @@ export function islesHouse(
   box(out.lit, 1.3, 1.1, 0.32, SHELF, -w / 2 + 1.0, F + 0.55, -d / 2 + 0.36);
   if (!walls) return out;
   const t = 0.18;
+  // Close up the walls drop to a fifth and the facade comes off (islesOpen.ts).
+  build.opening("lowers");
   box(out.lit, w, H, t, wall, 0, F + H / 2, d / 2 - t / 2);
   box(out.lit, w, H, t, wall, 0, F + H / 2, -d / 2 + t / 2);
   box(out.lit, t, H, d - 2 * t, wall, -w / 2 + t / 2, F + H / 2, 0);
   box(out.lit, t, H, d - 2 * t, wall, w / 2 - t / 2, F + H / 2, 0);
+  build.opening("hides");
   // Windows: framed glass, a mullion and a sill; flower boxes at the front.
   const winY = F + 1.3;
   const window = (x: number, z: number, turn: number, flowers: boolean) => {
@@ -286,10 +296,9 @@ export function islesHouse(
     window(-w / 2 - 0.01, z + 0.78, -Math.PI / 2, false);
     window(w / 2 + 0.01, z + 0.78, Math.PI / 2, false);
   }
-  // The door with its lintel, step and lamp.
+  // The door with its lintel and lamp, and its step.
   box(out.lit, 0.86, 1.5, 0.1, DOOR, 0, F + 0.75, d / 2 + 0.03);
   box(out.lit, 1.08, 0.1, 0.14, TRIM, 0, F + 1.55, d / 2 + 0.05);
-  box(out.lit, 1.4, 0.14, 0.6, PLINTH, 0, 0.07, d / 2 + 0.52);
   at(
     out.glow,
     new SphereGeometry(0.09, 10, 8),
@@ -298,6 +307,8 @@ export function islesHouse(
     F + 1.72,
     d / 2 + 0.16,
   );
+  build.opening("stays");
+  box(out.lit, 1.4, 0.14, 0.6, PLINTH, 0, 0.07, d / 2 + 0.52);
   // The roof: two tiled slopes, a ridge, the gables and a chimney.
   const rh = Math.min(1.7, d * 0.3);
   const half = d / 2 + 0.38;
@@ -375,12 +386,15 @@ export function islesTower(
   for (let k = 0; k < plot.floors; k++) {
     const y = F + k * FH;
     const wall = k % 2 ? ISLES_PALETTE.wall : BRICK;
+    build.opening("stays");
     box(out.lit, w - 0.1, 0.14, d - 0.1, WOOD_FLOOR, 0, y - 0.05, 0);
     box(out.lit, w - 1.2, 0.02, d - 1.6, rug, 0, y + 0.03, 0.2);
     box(out.lit, w, FH, t, wall, 0, y + FH / 2, -d / 2 + t / 2);
     box(out.lit, t, FH, d, wall, -(w / 2 - t / 2), y + FH / 2, 0);
     box(out.lit, t, FH, d, wall, w / 2 - t / 2, y + FH / 2, 0);
-    // The front wall in pieces round three windows (a door below the middle).
+    // The front wall in pieces round three windows (a door below the
+    // middle); close up it comes off, as the prototype's dollhouse front.
+    build.opening("hides");
     box(out.lit, w, 0.55, t, wall, 0, y + 0.275, fz);
     box(out.lit, w, 0.45, t, wall, 0, y + FH - 0.225, fz);
     const edges = [-w / 2];
@@ -435,12 +449,14 @@ export function islesTower(
       }
     }
   }
+  build.opening("stays");
   for (let i = 0; i < desks; i++) {
     const seat = seatOf(plot, i, desks);
     const floor = Math.floor(i / 3);
     deskParts(build, seat.x, F + floor * FH, seat.z, rug);
   }
-  // The entrance canopy and its lamp.
+  // The entrance canopy and its lamp, off with the front close up.
+  build.opening("hides");
   box(out.lit, 2.2, 0.1, 1, IRON, 0, F + 2.0, d / 2 + 0.45);
   at(
     out.glow,
@@ -450,6 +466,7 @@ export function islesTower(
     F + 1.9,
     d / 2 + 0.8,
   );
+  build.opening("stays");
   // The roof: slab, parapet, water tank and antenna.
   const top = F + plot.floors * FH;
   plainRoof(

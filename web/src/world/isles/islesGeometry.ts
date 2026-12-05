@@ -9,6 +9,7 @@ import { ISLES_PALETTE } from "./islesPalette";
 import { ISLES_APARTMENTS_BLOCK, islesCivicArt } from "./islesCivicArt";
 import { type IslesDressing, islesDressing } from "./islesDressing";
 import { islesHouse, islesTower } from "./islesHouses";
+import { withOpenings } from "./islesOpen";
 import { box, merge, part } from "./islesParts";
 import { islandLand } from "./islesGround";
 import {
@@ -215,6 +216,9 @@ export function islandGeometry(
     roof: [] as BufferGeometry[],
   };
   for (const plot of shown) plotParts(plot, dress, out);
+  withOpenings(parts);
+  withOpenings(out.lit);
+  withOpenings(out.glow);
   return {
     lit: merge([...parts, ...out.lit]),
     glow: out.glow.length ? merge(out.glow) : null,

@@ -345,6 +345,8 @@ export function IslesLayer(props: Props) {
     if (target.kind === "place" && target.plot && places.open(target.plot))
       return;
     if (target.kind === "island") stage?.frameIsland(target.island);
+    else if (target.kind === "house")
+      stage?.focusHouse(target.x, target.z, target.tower === true);
     else stage?.focus(target.x, target.z, target.radius * 4);
     // A room is selected as Town selects it; World shows its Inspector.
     if (target.kind === "house" && target.plot)
@@ -455,6 +457,8 @@ export function IslesLayer(props: Props) {
     setFocused(target.key);
     leavePlace();
     if (target.kind === "island") stage?.frameIsland(target.island);
+    else if (target.kind === "house")
+      stage?.focusHouse(target.x, target.z, target.tower === true);
     else stage?.focus(target.x, target.z, target.radius * 4);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen]);

@@ -19,7 +19,8 @@ export type IslesCameraPose = {
 
 /** The prototype's field of view (docs/design/world-view/prototype.html). */
 export const ISLES_FOV = 30;
-const MIN_DISTANCE = 14;
+/** The prototype's nearest zoom (6.5 of its units, at half scale). */
+const MIN_DISTANCE = 3.25;
 /** The prototype's overview pitch, 0.92 rad. */
 const ELEVATION = 0.92;
 /** A place opened in place is seen nearly from the front (design D7). */
@@ -50,6 +51,22 @@ export function islesFrame(
     azimuth,
     elevation: ELEVATION,
   };
+}
+
+/**
+ * The prototype's close-up of one room (`focusOnHouse`), at half scale: a
+ * house from above and a little in front, so its open walls show its
+ * desks; an apartment block from the front, low, so its open floors read.
+ */
+export function islesHousePose(
+  x: number,
+  z: number,
+  tower: boolean,
+  azimuth = 0,
+): IslesCameraPose {
+  return tower
+    ? { x, z: z + 0.5, distance: 13.5, azimuth: 0, elevation: 0.42 }
+    : { x, z: z + 0.2, distance: 10, azimuth, elevation: 1 };
 }
 
 /** A box on the sea, in metres. */

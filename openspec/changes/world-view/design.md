@@ -503,6 +503,19 @@ The *Places that open in place* rules apply, drawn in 3D:
   gable in the room's colour. The prototype's front windows and side
   windows are both drawn; a desk's light shows in the side window by its
   row, as before.
+- **As built (port commit 3: labels and camera).** Labels take the
+  prototype's styles: islands as its districts (name in spaced capitals,
+  runtimes, a status line from the agents World places there and the
+  machine's state), rooms as light plates with a dot a desk, civic places
+  with their icons, pins compact from afar and named close up, and every
+  other agent named at its desk once the houses open. Close up a house
+  opens as the prototype's: its roof lifts, its walls drop to a fifth and
+  its facade comes off; a tower loses its front. A room's close-up is the
+  prototype's `focusOnHouse` at half scale, and the nearest zoom is its
+  6.5 units. Differences from the prototype: the island line says "this
+  machine" for the home island and nothing for another (World publishes
+  no transport word yet); a tower's floors do not part; roofs lift by the
+  camera's distance, not by the focused house.
 - **As built (fidelity 3: the prototype's exterior).** Civic places stand
   as the prototype's silhouettes and houses carry windows and doors; each
   island has paving, paths to its gate and landings, lamps, bushes, flowers

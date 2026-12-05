@@ -3,7 +3,7 @@ import type { ArchipelagoLayout } from "../spatial/islands";
 import {
   type IslesCameraPose,
   islesFitBox,
-  islesFrame,
+  islesHousePose,
   islesIslandBox,
   islesLayoutBox,
 } from "./islesCamera";
@@ -26,9 +26,6 @@ type PreviewView =
 const TURN = 0.2;
 const OVERVIEW_PITCH = 0.92;
 const ISLAND_PITCH = 0.95;
-const HOUSE_PITCH = 1.0;
-/** A house's framed circle: the prototype's `view=api` distance (19). */
-const HOUSE_RADIUS = 4.8;
 
 /** @internal The framing the page asked for, or null. */
 export function islesPreviewView(search: string): PreviewView | null {
@@ -51,10 +48,6 @@ export function islesPreviewPose(
   aspect: number,
   roomKey: (name: string) => string | undefined,
 ): IslesCameraPose | null {
-  const pitched = (pose: IslesCameraPose, elevation: number) => ({
-    ...pose,
-    elevation,
-  });
   if (view.kind === "overview")
     return islesFitBox(islesLayoutBox(layout.islands), aspect, {
       elevation: OVERVIEW_PITCH,
@@ -65,15 +58,11 @@ export function islesPreviewPose(
     for (const island of layout.islands) {
       const plot = island.plots.find((one) => one.key === key);
       if (plot)
-        return pitched(
-          islesFrame(
-            island.x + plot.x,
-            island.z + plot.z,
-            HOUSE_RADIUS,
-            aspect,
-            TURN,
-          ),
-          HOUSE_PITCH,
+        return islesHousePose(
+          island.x + plot.x,
+          island.z + plot.z,
+          plot.kind === "tower",
+          TURN,
         );
     }
     return null;

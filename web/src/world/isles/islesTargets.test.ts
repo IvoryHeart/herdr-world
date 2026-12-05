@@ -117,12 +117,16 @@ describe("targets", () => {
       (target) => target.kind === "agent" && target.name.includes("waiting"),
     )!;
     expect(waiting.name).toMatch(/waiting for you, (at reception|in )/);
-    // Its pin outranks every name; an agent with nothing to say has none.
+    // Its pin outranks every name; an agent with nothing to say has no pin,
+    // and its name plate comes after the houses' (read close up only).
     expect(waiting.priority).toBe(0);
     const working = targets.find(
       (target) => target.kind === "agent" && target.name.includes("Working"),
+    )!;
+    expect(working.mark).toBeUndefined();
+    expect(working.priority).toBeGreaterThan(
+      targets.find((target) => target.kind === "house")!.priority,
     );
-    expect(working?.priority ?? Infinity).toBe(Number.POSITIVE_INFINITY);
   });
 
   test("the Hosts filter leaves out an island's targets but never the places", () => {
@@ -166,6 +170,8 @@ const at = (
     z: 0,
     radius: 1,
     priority,
+    // An agent's label here is its pin.
+    ...(kind === "agent" ? { mark: "ask" as const } : {}),
   } satisfies IslesTarget,
   spot: { key, x, y, front: true } as IslesLabelSpot,
 });
@@ -385,7 +391,13 @@ describe("labels", () => {
       fits,
     );
     expect([...shown]).toEqual(["pin", "island"]);
-    expect(fits.get("pin")).toEqual({ dx: 0, dy: 0, signed: false });
+    // The pin stands where it is, named, as the prototype's.
+    expect(fits.get("pin")).toEqual({
+      dx: 0,
+      dy: 0,
+      signed: false,
+      named: true,
+    });
     const moved = fits.get("island")!;
     expect(Math.abs(moved.dx) + Math.abs(moved.dy)).toBeGreaterThan(0);
     expect(Math.abs(moved.dy)).toBeLessThanOrEqual(26);
@@ -398,6 +410,31 @@ describe("labels", () => {
     ];
     expect([...visible(items, 60)].sort()).toEqual(["home", "house"]);
     expect([...visible(items, 400)]).toEqual(["home"]);
+  });
+
+  test("an agent without a pin is named only close up, where the houses open", () => {
+    const quiet = at("quiet", "agent", 400, 300);
+    const items = [{ ...quiet, target: { ...quiet.target, mark: undefined } }];
+    expect(visible(items, 60).has("quiet")).toBe(false);
+    expect(visible(items, 10).has("quiet")).toBe(true);
+  });
+
+  test("a pin is its mark alone from afar and names its agent once the houses read", () => {
+    const pin = [at("pin", "agent", 400, 300)];
+    const fitAt = (distance: number) => {
+      const fits = new Map<string, IslesLabelFit>();
+      islesVisibleLabels(
+        pin.map(({ target }) => target),
+        new Map(pin.map(({ spot }) => [spot.key, spot])),
+        { width: 800, height: 600, distance },
+        null,
+        undefined,
+        fits,
+      );
+      return fits.get("pin")?.named === true;
+    };
+    expect(fitAt(200)).toBe(false);
+    expect(fitAt(40)).toBe(true);
   });
 
   test("the keyboard's target always shows, even over another", () => {
