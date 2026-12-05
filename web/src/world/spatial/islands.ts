@@ -2,6 +2,7 @@ import type { HostGrouping } from "../../../../shared/hostGrouping";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import { TOWN_PRESENTATION_BOUNDS } from "../herdrOfficeProjection";
 import { townBuildingOf } from "./hostGroups";
+import { islandCoast } from "./islandCoast";
 import type { PublishedHost } from "./publishedHosts";
 
 /**
@@ -346,11 +347,6 @@ function plotsOf(rooms: readonly IslandRoomInput[]) {
   return { plots, cells: rooms.length };
 }
 
-const overlaps = (
-  a: { x: number; z: number; radius: number },
-  b: { x: number; z: number; radius: number },
-) => Math.hypot(a.x - b.x, a.z - b.z) < a.radius + b.radius + ISLES_GAP - 1e-9;
-
 /** The angle of slot `j` on ring `k`; even rings turn half a slot. */
 function slotAngle(k: number, j: number) {
   const count = RING_SLOTS * k;
@@ -375,6 +371,9 @@ export function layoutIslands(
     plots: homeGround,
   };
   const islands: IslandLayout[] = [home];
+  const coasts = new Map<IslandLayout, (angle: number) => number>([
+    [home, coastOf(home)],
+  ]);
   const side = ISLES_HARBOUR_ANGLE + Math.PI / 2;
   const harbour = HARBOUR_ALONG.map((along) => ({
     x:
@@ -389,6 +388,8 @@ export function layoutIslands(
   // Ring k's slots sit at least this far out: clear of everything before it,
   // and with neighbouring slots one gap apart.
   let floor = home.radius + ISLES_GAP + ISLES_SLOT_RADIUS;
+  // A ring's islands stand past the ring before it: rings keep their order.
+  let past = 0;
   let index = 0;
   for (let k = 1; index < others.length; k++) {
     const count = RING_SLOTS * k;
@@ -402,28 +403,31 @@ export function layoutIslands(
       const radius = islandRadius(cells);
       const angle = slotAngle(k, j);
       const ray = { x: Math.cos(angle), z: Math.sin(angle) };
+      const coast = islandCoast(group.key, plots.map(plotRect), radius);
       // As close to home as its slot's angle allows: the prototype's tight
-      // cluster, each island pushed out only as far as it must go.
-      let distance = Math.min(
-        base + Math.max(0, radius - ISLES_SLOT_RADIUS),
-        home.radius + ISLES_GAP + radius,
+      // cluster, the coasts drawn one gap apart, each island pushed out only
+      // as far as it must go.
+      let distance = Math.max(
+        past,
+        coasts.get(home)!(angle) + coast(angle + Math.PI) + ISLES_GAP - 2,
       );
       const at = (d: number) => ({
         x: ray.x * d,
         z: ray.z * d,
-        radius,
+        coast,
       });
       for (
         let tries = 0;
         tries < PUSH_LIMIT &&
-        [...islands, ...harbour].some((placed) =>
-          overlaps(placed, at(distance)),
-        );
+        (islands.some((placed) =>
+          coastsMeet({ ...placed, coast: coasts.get(placed)! }, at(distance)),
+        ) ||
+          harbour.some((water) => reaches(at(distance), water)));
         tries++
       )
         distance += PUSH_STEP;
       const { x, z } = at(distance);
-      islands.push({
+      const island: IslandLayout = {
         key: group.key,
         label: group.label,
         home: false,
@@ -433,10 +437,16 @@ export function layoutIslands(
         z,
         radius,
         plots,
-      });
+      };
+      islands.push(island);
+      coasts.set(island, coast);
       outer = Math.max(outer, distance + radius);
     }
     floor = outer + ISLES_GAP + ISLES_SLOT_RADIUS;
+    past = Math.max(
+      past,
+      ...islands.slice(1).map((one) => Math.hypot(one.x, one.z) + PUSH_STEP),
+    );
   }
   return {
     islands,
@@ -446,6 +456,59 @@ export function layoutIslands(
       ),
     ),
   };
+}
+
+type Coasted = { x: number; z: number; coast: Coast };
+type Coast = (angle: number) => number;
+
+const coastOf = (island: IslandLayout) =>
+  islandCoast(island.key, island.plots.map(plotRect), island.radius);
+
+const farthest = new WeakMap<Coast, number>();
+/** A coast's farthest point from its island's centre. */
+function reach(coast: Coast) {
+  let far = farthest.get(coast);
+  if (far === undefined) {
+    far = 0;
+    for (let k = 0; k < 360; k++)
+      far = Math.max(far, coast((k / 360) * Math.PI * 2));
+    farthest.set(coast, far);
+  }
+  return far;
+}
+
+/** Rays a coast is sampled along when two islands are checked. */
+const COAST_SAMPLES = 48;
+
+/** Whether `b`'s coast comes within a gap of `a`'s, either way round. */
+function coastsMeet(a: Coasted, b: Coasted) {
+  if (
+    Math.hypot(a.x - b.x, a.z - b.z) >=
+    reach(a.coast) + reach(b.coast) + ISLES_GAP
+  )
+    return false;
+  const into = (from: Coasted, to: Coasted) => {
+    for (let k = 0; k < COAST_SAMPLES; k++) {
+      const angle = (k / COAST_SAMPLES) * Math.PI * 2;
+      const r = from.coast(angle);
+      const x = from.x + Math.cos(angle) * r - to.x;
+      const z = from.z + Math.sin(angle) * r - to.z;
+      if (Math.hypot(x, z) < to.coast(Math.atan2(z, x)) + ISLES_GAP)
+        return true;
+    }
+    return false;
+  };
+  return into(a, b) || into(b, a);
+}
+
+/** Whether an island's coast reaches into the harbour's water. */
+function reaches(
+  island: Coasted,
+  water: { x: number; z: number; radius: number },
+) {
+  const dx = water.x - island.x;
+  const dz = water.z - island.z;
+  return Math.hypot(dx, dz) < water.radius + island.coast(Math.atan2(dz, dx));
 }
 
 /**

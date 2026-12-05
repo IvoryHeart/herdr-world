@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { islandCoast } from "./islandCoast";
 import {
   ISLES_BUS_DEPOT,
   ISLES_HOME_STREETS,
@@ -36,14 +37,27 @@ function groups(count: number, local = true): IslandInput[] {
 const byKey = (islands: readonly IslandLayout[]) =>
   new Map(islands.map((island) => [island.key, island]));
 
+/** The coasts drawn (islandCoast.ts) stand at least a gap apart, sampled finely. */
 function expectApart(islands: readonly IslandLayout[]) {
+  const coasts = islands.map((island) =>
+    islandCoast(island.key, island.plots.map(plotRect), island.radius),
+  );
+  const nearest = (from: number, to: number) => {
+    let least = Infinity;
+    for (let k = 0; k < 360; k++) {
+      const angle = (k / 360) * Math.PI * 2;
+      const r = coasts[from]!(angle);
+      const x = islands[from]!.x + Math.cos(angle) * r - islands[to]!.x;
+      const z = islands[from]!.z + Math.sin(angle) * r - islands[to]!.z;
+      least = Math.min(least, Math.hypot(x, z) - coasts[to]!(Math.atan2(z, x)));
+    }
+    return least;
+  };
   for (let a = 0; a < islands.length; a++)
     for (let b = a + 1; b < islands.length; b++) {
-      const one = islands[a]!;
-      const two = islands[b]!;
-      expect(
-        Math.hypot(one.x - two.x, one.z - two.z) + 1e-6,
-      ).toBeGreaterThanOrEqual(one.radius + two.radius + ISLES_GAP);
+      // Sampled 48 rays a side in the layout: allow its chord's sag.
+      expect(nearest(a, b)).toBeGreaterThanOrEqual(ISLES_GAP * 0.9);
+      expect(nearest(b, a)).toBeGreaterThanOrEqual(ISLES_GAP * 0.9);
     }
 }
 

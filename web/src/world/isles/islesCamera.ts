@@ -1,4 +1,6 @@
 import { MathUtils, type PerspectiveCamera } from "three";
+import type { IslandLayout } from "../spatial/islands";
+import { shoreWobble } from "./islesPlaces";
 
 /**
  * The World view's camera: it looks down at a point on the sea from a
@@ -133,21 +135,6 @@ export function islesFitBox(
   };
 }
 
-/** An island's box, grown by `pad` metres. */
-function islesIslandBox(
-  island: { x: number; z: number; radius: number },
-  pad = 0,
-): IslesBox {
-  // Its coast stands inside its radius on the axes (islesPlaces.ts).
-  const r = island.radius * 0.9 + pad;
-  return {
-    x0: island.x - r,
-    x1: island.x + r,
-    z0: island.z - r,
-    z1: island.z + r,
-  };
-}
-
 /**
  * The least half-width an island's framing takes: a small island (Pi lab's
  * one room) is seen among the water and its neighbours, at the distance
@@ -171,10 +158,23 @@ function islesIslandViewBox(island: {
 }
 
 /** The archipelago's box: every island's. */
-export function islesLayoutBox(
-  islands: readonly { x: number; z: number; radius: number }[],
-): IslesBox {
-  const boxes = islands.map((island) => islesIslandBox(island));
+export function islesLayoutBox(islands: readonly IslandLayout[]): IslesBox {
+  // Each island by its coast drawn (shoreWobble), as the layout spaces them.
+  const boxes = islands.map((island) => {
+    const shore = shoreWobble(island);
+    const box = { x0: island.x, x1: island.x, z0: island.z, z1: island.z };
+    for (let k = 0; k < 72; k++) {
+      const angle = (k / 72) * Math.PI * 2;
+      const r = island.radius + shore(angle);
+      const x = island.x + Math.cos(angle) * r;
+      const z = island.z + Math.sin(angle) * r;
+      box.x0 = Math.min(box.x0, x);
+      box.x1 = Math.max(box.x1, x);
+      box.z0 = Math.min(box.z0, z);
+      box.z1 = Math.max(box.z1, z);
+    }
+    return box;
+  });
   return {
     x0: Math.min(...boxes.map((b) => b.x0)),
     x1: Math.max(...boxes.map((b) => b.x1)),

@@ -566,8 +566,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   quay. The preview's closed Shipyard looks down over the harbour at the
   world's turn, as the prototype's `view=yard`.
 - **As built (port, tighter cluster).** Islands stand two metres of water
-  apart (was four), so bridges are short and the archipelago fills the
-  frame, as the prototype's cluster does. The harbour's water off the home
+  apart (was four), measured between the coasts drawn, not the circles
+  round them: the layout and the views share one coastline
+  (`spatial/islandCoast.ts`), so a squarish town's neighbours stand close
+  to its sides and bridges are short stubs. The overview frames the coasts
+  too, so the archipelago fills the frame, as the prototype's cluster does. The harbour's water off the home
   shore is reserved in the layout, so no island lands on the quay or its
   piers. Not yet: the prototype's street life (figures walking, café
   tables, a parked truck); World places figures and never walks them.
