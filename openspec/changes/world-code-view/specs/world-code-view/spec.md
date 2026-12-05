@@ -384,3 +384,18 @@ host/user/provider/profile instances and use measured active-server/window limit
 
 - **WHEN** the owner opens another project while the limit of servers runs
 - **THEN** World refuses the start, offers the running servers, and stops none of them
+
+#### Scenario: Host restarts while an IDE server runs
+
+- **WHEN** the computer an IDE server ran on restarted since World started it, and the server left no exit status
+- **THEN** Code says the IDE ended when that computer restarted, that the files are unchanged and that extensions, terminals and tasks that ran in it ended, with **Open again** as the main action; World starts nothing on its own, and Open again starts the server for that project in one click
+
+#### Scenario: A restored server that exited
+
+- **WHEN** World restarts and finds a server it started has exited with a status
+- **THEN** Code shows that server's last error line from its log, as for a server that exits while World runs
+
+#### Scenario: Try again on a stopped server
+
+- **WHEN** the owner presses Try again on a server that stopped
+- **THEN** the button shows it is working until World answers; World checks the server, starts it again if it no longer runs and says "The IDE server had stopped; World started it again", or, if refused, shows the refusal's reason in front of the stopped server until an Open succeeds; each Open's outcome (refusal code, or started or attached with the server's ID) is logged without folder, host or token

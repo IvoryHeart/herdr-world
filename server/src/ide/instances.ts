@@ -3,6 +3,8 @@ import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   definiteStartFailure,
+  exitCode,
+  exitReason,
   HOST_STOP_GRACE_MS,
   hostAttachScript,
   hostFailure,
@@ -10,9 +12,11 @@ import {
   hostStartScript,
   hostStopScript,
   type IdeHostRoot,
+  parseHostBoot,
   parseHostLines,
   parseHostList,
   parseHostPending,
+  recordExitReason,
   plainExitReason,
   startWaitReason,
 } from "./host";
@@ -49,6 +53,7 @@ import type {
   IdeProbe,
   IdeStopResult,
 } from "./instance-types";
+import { instanceView } from "./instance-types";
 
 /**
  * The IDE servers World started (#1009): at most one per (connection, host,
@@ -71,6 +76,8 @@ type Instance = IdeInstanceView & {
   epoch: number;
   /** The generation World last tried to reattach under on its own. */
   autoAttached?: number;
+  /** How the last Open went: it started the server, or attached to it. */
+  opened?: "started" | "attached";
 };
 
 export class IdeLimitError extends Error {}
@@ -264,12 +271,12 @@ export class IdeInstances {
   }
 
   list(): IdeInstanceView[] {
-    return [...this.byId.values()].map(view);
+    return [...this.byId.values()].map(instanceView);
   }
 
   get(id: string): IdeInstanceView | null {
     const instance = this.byId.get(id);
-    return instance ? view(instance) : null;
+    return instance ? instanceView(instance) : null;
   }
 
   /** The proxy target, only while World is attached and it answers. */
@@ -345,8 +352,10 @@ export class IdeInstances {
         !instance.stopping &&
         (instance.state === "ready" || instance.state === "starting") &&
         instance.generation === request.generation
-      )
-        return view(instance);
+      ) {
+        instance.opened = "attached";
+        return instanceView(instance);
+      }
       if (!instance || instance.state === "failed") {
         const running = this.live().filter((entry) => entry.id !== id).length;
         if (running >= this.maxInstances)
@@ -374,8 +383,9 @@ export class IdeInstances {
         };
         this.byId.set(id, instance);
         this.onChange();
+        instance.opened = "started";
         await this.start(instance, request);
-        return view(instance);
+        return instanceView(instance);
       }
       if (request.ssh) instance.hostLabel = request.ssh.hostLabel;
       // Retire an attachment under an older generation before re-stamping.
@@ -384,11 +394,18 @@ export class IdeInstances {
       const known = instance.state;
       instance.generation = request.generation;
       this.setState(instance, "starting");
-      if (known === "failed") await this.start(instance, request);
-      else if ((await this.attach(instance, request.generation)) === "gone")
-        // Gone from its host meanwhile: start it afresh.
+      instance.opened = "attached";
+      if (known === "failed") {
+        // It had stopped: start it again, and say so (a failure clears it).
+        instance.opened = "started";
+        instance.restarted = true;
         await this.start(instance, request);
-      return view(instance);
+      } else if ((await this.attach(instance, request.generation)) === "gone") {
+        // Gone from its host meanwhile: start it afresh.
+        instance.opened = "started";
+        await this.start(instance, request);
+      }
+      return instanceView(instance);
     });
   }
 
@@ -412,7 +429,8 @@ export class IdeInstances {
         this.byId.get(id) !== instance ||
         instance.state !== "detached" ||
         instance.stopping ||
-        this.options.admits?.({ ...view(instance), generation }) === false
+        this.options.admits?.({ ...instanceView(instance), generation }) ===
+          false
       )
         return;
       if (hostLabel) instance.hostLabel = hostLabel;
@@ -430,9 +448,13 @@ export class IdeInstances {
     instance: Instance,
     state: IdeInstanceState,
     reason?: string,
+    ended?: "restart",
   ) {
     instance.state = state;
     instance.reason = reason;
+    instance.ended = ended;
+    if (state !== "starting" && state !== "ready")
+      instance.restarted = undefined;
     if (state !== "starting") instance.downloading = undefined;
     if (state !== "ready" && state !== "starting") instance.generation = -1;
     this.onChange();
@@ -604,11 +626,14 @@ export class IdeInstances {
       );
       return "done";
     }
-    const code = values.get("exit");
-    this.fail(
-      instance,
-      plainExitReason(log, code && /^\d+$/.test(code) ? Number(code) : null),
+    const exited = exitReason(
+      instance.hostLabel,
+      instance.startedAt,
+      exitCode(values.get("exit")),
+      log,
+      parseHostBoot(result.stdout),
     );
+    this.fail(instance, exited.reason, exited.ended);
     return "done";
   }
 
@@ -732,12 +757,8 @@ export class IdeInstances {
     const { values, log } = parseHostLines(result.stdout);
     const state = values.get("state");
     if (state === "exited" || state === "gone") {
-      const code = values.get("exit");
       this.release(instance);
-      this.fail(
-        instance,
-        plainExitReason(log, code && /^\d+$/.test(code) ? Number(code) : null),
-      );
+      this.fail(instance, plainExitReason(log, exitCode(values.get("exit"))));
       return null;
     }
     return Number(values.get("downloads")) || 0;
@@ -762,10 +783,10 @@ export class IdeInstances {
     this.setState(instance, "detached", reason);
   }
 
-  private fail(instance: Instance, reason: string) {
+  private fail(instance: Instance, reason: string, ended?: "restart") {
     if (instance.state === "failed" && instance.reason === reason) return;
     this.release(instance);
-    this.setState(instance, "failed", reason);
+    this.setState(instance, "failed", reason, ended);
   }
 
   /**
@@ -778,7 +799,7 @@ export class IdeInstances {
       if (
         !instance.stopping &&
         (instance.state === "ready" || instance.state === "starting") &&
-        match(view(instance))
+        match(instanceView(instance))
       ) {
         this.detach(instance, reason);
         count++;
@@ -832,6 +853,11 @@ export class IdeInstances {
     });
   }
 
+  /** How the last Open of one went: it started the server, or attached. */
+  openedHow(id: string) {
+    return this.byId.get(id)?.opened;
+  }
+
   /**
    * Stops listing one World can't reach any more, after the person stopped
    * it by hand on its host. Nothing on the host changes.
@@ -848,7 +874,7 @@ export class IdeInstances {
   /** Stop every one that matches (tests clean up with it). */
   async stopWhere(match: (instance: IdeInstanceView) => boolean) {
     const matching = [...this.byId.values()].filter((entry) =>
-      match(view(entry)),
+      match(instanceView(entry)),
     );
     const results = await Promise.all(
       matching.map((entry) => this.stop(entry.id)),
@@ -881,6 +907,8 @@ export class IdeInstances {
     );
     if (result.code !== 0) return false;
     const records = parseHostList(result.stdout);
+    const boot = parseHostBoot(result.stdout);
+    const hostLabel = host.ssh?.hostLabel ?? "this computer";
     // A pending one may still be launching (or a Stop of it unfinished):
     // neither failed nor gone yet.
     const pending = parseHostPending(result.stdout);
@@ -899,7 +927,8 @@ export class IdeInstances {
           known.state !== "failed" &&
           !pending.has(known.id)
         ) {
-          this.fail(known, plainExitReason([], record.exitCode ?? null));
+          const why = recordExitReason(record, known.hostLabel, boot);
+          this.fail(known, why.reason, why.ended);
           changed = true;
         } else if (
           quiet &&
@@ -912,6 +941,10 @@ export class IdeInstances {
         }
         continue;
       }
+      const why =
+        record.state === "exited"
+          ? recordExitReason(record, hostLabel, boot)
+          : null;
       const connectionId = record.connectionId;
       const key = instanceKey(
         connectionId,
@@ -927,12 +960,11 @@ export class IdeInstances {
         connectionId,
         generation: -1,
         ...(sshDestination ? { sshDestination } : {}),
-        hostLabel: host.ssh?.hostLabel ?? "this computer",
+        hostLabel,
         folder: record.folder,
         state: record.state === "exited" ? "failed" : "detached",
-        ...(record.state === "exited"
-          ? { reason: plainExitReason([], record.exitCode ?? null) }
-          : {}),
+        ...(why ? { reason: why.reason } : {}),
+        ...(why?.ended ? { ended: why.ended } : {}),
         url: `${ideBasePath(record.id)}/`,
         startedAt: record.startedAt,
         upstream: null,
@@ -962,24 +994,4 @@ export class IdeInstances {
   closeAll() {
     for (const instance of this.byId.values()) this.release(instance);
   }
-}
-
-function view(instance: Instance): IdeInstanceView {
-  return {
-    id: instance.id,
-    provider: instance.provider,
-    connectionId: instance.connectionId,
-    generation: instance.generation,
-    ...(instance.sshDestination
-      ? { sshDestination: instance.sshDestination }
-      : {}),
-    hostLabel: instance.hostLabel,
-    folder: instance.folder,
-    state: instance.state,
-    url: instance.url,
-    startedAt: instance.startedAt,
-    ...(instance.reason ? { reason: instance.reason } : {}),
-    ...(instance.downloading ? { downloading: true } : {}),
-    ...(instance.stopping ? { stopping: true } : {}),
-  };
 }
