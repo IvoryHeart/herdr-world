@@ -79,6 +79,21 @@ test("each framing takes the prototype's turn and pitch at its subject", () => {
   // The prototype's `view=api` stands 19 of its units away, 9.5 at half
   // scale; the branch's close-up is within a metre of it.
   expect(Math.abs(house.distance - 9.5)).toBeLessThan(1);
+  // The prototype's `view=close`: the room's street, at 30 of its units.
+  expect(islesPreviewView("?scene=world-preview&view=close:api")).toEqual({
+    kind: "house",
+    room: "api",
+    close: true,
+  });
+  const street = islesPreviewPose(
+    { kind: "house", room: "api", close: true },
+    layout,
+    1.6,
+    roomKey,
+  )!;
+  expect([street.distance, street.azimuth, street.elevation]).toEqual([
+    15, 0.3, 0.9,
+  ]);
   // A name nothing here carries frames nothing.
   expect(
     islesPreviewPose(

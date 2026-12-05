@@ -403,13 +403,16 @@ describe("labels", () => {
     expect(Math.abs(moved.dy)).toBeLessThanOrEqual(26);
   });
 
-  test("names give way to the zoom: houses read only near, islands from anywhere", () => {
+  test("names give way to the zoom: houses read only near, islands until their houses read big, rooms until their desks are named", () => {
     const items = [
       at("home", "island", 100, 100),
       at("house", "house", 400, 400),
     ];
     expect([...visible(items, 60)].sort()).toEqual(["home", "house"]);
     expect([...visible(items, 400)]).toEqual(["home"]);
+    // 600 pixels tall: 24 pixels a unit at about 23, 33 (the desks named) at about 17.
+    expect([...visible(items, 20)]).toEqual(["house"]);
+    expect([...visible(items, 7)]).toEqual([]);
   });
 
   test("an agent without a pin is named only close up, where the houses open", () => {

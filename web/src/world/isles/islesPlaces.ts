@@ -37,6 +37,10 @@ export const TOWER_WIDTH = 3.4;
 export const TOWER_DEPTH = 2.9;
 export const TOWER_STOREY = 1.175;
 export const TOWER_UNIT = 1.05;
+
+/** A tower's height to its roof, 0 for a house (the camera aims halfway up). */
+export const towerHeight = (plot: Pick<IslandPlot, "kind" | "floors">) =>
+  plot.kind === "tower" ? ISLES_FLOOR + plot.floors * TOWER_STOREY : 0;
 const DESKS_PER_FLOOR = 3;
 
 /** A small deterministic hash of a string, 0–1: the same island always dresses the same. */

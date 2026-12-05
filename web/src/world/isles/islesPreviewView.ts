@@ -7,6 +7,7 @@ import {
   islesIslandBox,
   islesLayoutBox,
 } from "./islesCamera";
+import { towerHeight } from "./islesPlaces";
 
 /**
  * The preview scene's framings (`?scene=world-preview&view=…`), so each of
@@ -20,12 +21,14 @@ type PreviewView =
   | { kind: "overview" }
   | { kind: "island"; label: string }
   | { kind: "home" }
-  | { kind: "house"; room: string };
+  | { kind: "house"; room: string; close?: boolean };
 
 /** The prototype's turn for its framings: 0.2 rad. */
 const TURN = 0.2;
 const OVERVIEW_PITCH = 0.92;
 const ISLAND_PITCH = 0.95;
+/** The prototype's `view=close` stands 30 of its units away: 15 at half scale. */
+const CLOSE_DISTANCE = 15;
 
 /** @internal The framing the page asked for, or null. */
 export function islesPreviewView(search: string): PreviewView | null {
@@ -35,6 +38,9 @@ export function islesPreviewView(search: string): PreviewView | null {
   if (view === "overview") return { kind: "overview" };
   if (view === "home") return { kind: "home" };
   if (view.startsWith("house:")) return { kind: "house", room: view.slice(6) };
+  // The prototype's `view=close`: a room's street, its houses open.
+  if (view.startsWith("close:"))
+    return { kind: "house", room: view.slice(6), close: true };
   return { kind: "island", label: view };
 }
 
@@ -57,11 +63,19 @@ export function islesPreviewPose(
     const key = roomKey(view.room);
     for (const island of layout.islands) {
       const plot = island.plots.find((one) => one.key === key);
+      if (plot && view.close)
+        return {
+          x: island.x + plot.x,
+          z: island.z + plot.z,
+          distance: CLOSE_DISTANCE,
+          azimuth: 0.3,
+          elevation: 0.9,
+        };
       if (plot)
         return islesHousePose(
           island.x + plot.x,
           island.z + plot.z,
-          plot.kind === "tower",
+          towerHeight(plot),
           TURN,
         );
     }

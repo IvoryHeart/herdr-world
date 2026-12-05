@@ -29,6 +29,7 @@ import {
   TOWER_STOREY,
   type IslesBeach,
   receptionSpot,
+  towerHeight,
 } from "./islesPlaces";
 
 export type IslesTargetKind =
@@ -94,8 +95,8 @@ export type IslesTarget = {
   runtimes?: { kind: string; lamp: IslesLamp }[];
   /** A room's desks: each one's window, in the prototype's dots. */
   dots?: IslesWindow[];
-  /** A room in an apartment block, which the camera sees from the front. */
-  tower?: boolean;
+  /** A room's apartment block's height: the camera sees it from the front. */
+  tower?: number;
 };
 
 /** The marks that raise a pin: an agent needs you, asks, is out of fuel or finished. */
@@ -296,7 +297,7 @@ export function islesTargets(input: {
         priority: PRIORITY.house,
         plot: plot.key,
         ...(look?.windows.length ? { dots: look.windows } : {}),
-        ...(plot.kind === "tower" ? { tower: true } : {}),
+        ...(plot.kind === "tower" ? { tower: towerHeight(plot) } : {}),
       });
     }
     for (const figure of figures) {

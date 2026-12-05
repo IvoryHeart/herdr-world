@@ -61,11 +61,19 @@ export function islesFrame(
 export function islesHousePose(
   x: number,
   z: number,
-  tower: boolean,
+  /** A tower's height, which the camera aims halfway up; 0 for a house. */
+  tower: number,
   azimuth = 0,
 ): IslesCameraPose {
-  return tower
-    ? { x, z: z + 0.5, distance: 13.5, azimuth: 0, elevation: 0.42 }
+  return tower > 0
+    ? {
+        x,
+        y: tower / 2,
+        z: z + 0.5,
+        distance: 13.5,
+        azimuth: 0,
+        elevation: 0.42,
+      }
     : { x, z: z + 0.2, distance: 10, azimuth, elevation: 1 };
 }
 

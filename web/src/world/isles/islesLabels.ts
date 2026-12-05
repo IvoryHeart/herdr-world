@@ -40,6 +40,16 @@ const READS_FROM: Record<IslesTargetKind, number> = {
  */
 const DESK_NAMES_READ_FROM = 33;
 
+/**
+ * How close a kind's label still shows, as the prototype rules its labels:
+ * an island's name gives way once its houses read big (24), a room's plate
+ * once the houses open and their desks are named instead.
+ */
+const READS_UNTIL: Partial<Record<IslesTargetKind, number>> = {
+  island: 24,
+  house: DESK_NAMES_READ_FROM,
+};
+
 /** How close a target's label reads, in screen pixels per prototype unit. */
 const readsFrom = (target: IslesTarget) =>
   target.kind === "agent" && !target.mark
@@ -168,7 +178,9 @@ export function islesVisibleLabels(
       (target) =>
         target.key === focused ||
         (Number.isFinite(target.priority) &&
-          unitPixels(view.height, view.distance) >= readsFrom(target)),
+          unitPixels(view.height, view.distance) >= readsFrom(target) &&
+          unitPixels(view.height, view.distance) <
+            (READS_UNTIL[target.kind] ?? Number.POSITIVE_INFINITY)),
     )
     .map((target, order) => ({ target, order }))
     .sort(
