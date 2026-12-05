@@ -25,9 +25,12 @@ export function legacyPane(index = 0, known = true) {
 
 /** Historical schema-9 input, including the then-valid retired row/policy kind. */
 export function legacyReviewFixture(
-  receipts: { index: number; known?: boolean; sequence?: number | null }[] = [
-    { index: 0 },
-  ],
+  receipts: {
+    index: number;
+    known?: boolean;
+    sequence?: number | null;
+    instance?: string;
+  }[] = [{ index: 0 }],
 ) {
   const root = mkdtempSync(join(tmpdir(), "legacy-reviews-"));
   const paths = {
@@ -43,6 +46,7 @@ export function legacyReviewFixture(
     index: number,
     known = true,
     sequence: number | null = 4,
+    instance = "alpha",
   ) {
     const suffix = String(++counter).padStart(8, "0"),
       id = `${kind === "desk" ? "d" : kind === "watchlist" ? "w" : "c"}-${suffix}`,
@@ -58,7 +62,7 @@ export function legacyReviewFixture(
       checked_at: 1000,
       policy: kind,
       adapter: "herdr",
-      instance: "alpha",
+      instance,
       kind: "pane",
       native_id: `pane-${index}`,
       evidence: {
@@ -105,6 +109,7 @@ export function legacyReviewFixture(
       receipt.index,
       receipt.known !== false,
       receipt.sequence === undefined ? 4 : receipt.sequence,
+      receipt.instance,
     ),
   );
   db.exec("COMMIT");
