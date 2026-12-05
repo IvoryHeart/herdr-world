@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Eye } from "lucide-react";
 import { Terminal } from "@xterm/xterm";
 import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
@@ -365,7 +366,9 @@ export function CoreTerminalWatch({
       holdRef.current?.();
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    // A resized view commits inside the observer, before the frame paints
+    // (a deferred render would paint one frame at the old scale, #1750).
+    const observer = new ResizeObserver(() => flushSync(fit));
     observer.observe(view);
     return () => observer.disconnect();
   }, [drawn]);
