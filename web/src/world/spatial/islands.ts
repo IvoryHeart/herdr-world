@@ -83,12 +83,28 @@ export type IslandPlot = {
   floors: number;
   /** Desks beyond Town's fold, shown as "+N". */
   folded: number;
+  /** Desks drawn (Town's fold applied); absent for a civic place. */
+  desks?: number;
   /** Centre, relative to the island's centre. */
   x: number;
   z: number;
   /** Plots it covers along x, side by side (the Apartments: 2); else 1. */
   span?: number;
 };
+
+/**
+ * A house's walls as the prototype sizes them (`buildHouse`, at half
+ * scale), in metres: wider for three desks or more, deeper for each row of
+ * two. Tab counts of one size draw the same house.
+ */
+export function houseSize(plot: Pick<IslandPlot, "desks">) {
+  const desks = plot.desks ?? 2;
+  const rows = Math.max(1, Math.ceil(desks / 2));
+  return {
+    w: desks >= 3 ? 3 : 2.6,
+    d: rows >= 3 ? 3.3 : rows === 2 ? 2.9 : 2.3,
+  };
+}
 
 /** The centres of the plot cells a plot covers, relative to the island. */
 export function plotCells(plot: IslandPlot): { x: number; z: number }[] {
@@ -185,6 +201,7 @@ function roomPlot(room: IslandRoomInput, n: number): IslandPlot {
     kind: tower ? "tower" : "house",
     floors: tower ? Math.ceil(shown / DESKS_PER_FLOOR) : 1,
     folded: Math.max(0, room.desks - FOLDED_DESKS),
+    desks: shown,
     x: cx * ISLES_PLOT,
     z: cz * ISLES_PLOT,
   };
@@ -466,7 +483,10 @@ export function archipelagoKey(
       island.x,
       island.z,
       island.radius,
-      island.plots,
+      // A house's size, not its tab count: one size draws one house.
+      island.plots.map(({ desks, ...plot }) =>
+        plot.kind === "house" ? { ...plot, size: houseSize({ desks }) } : plot,
+      ),
       island.group === null || visible.has(island.key),
     ]),
   ]);

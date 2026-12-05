@@ -10,14 +10,14 @@ import {
   benchSpot,
   deskSpot,
   gateAngle,
-  HOUSE_WIDTH,
+  houseSize,
   islesBeaches,
   islesRoads,
   loungeSpot,
   queueSpot,
   receptionSpot,
   shoreWobble,
-  TOWER_WIDTH,
+  TOWER_DEPTH,
 } from "./islesPlaces";
 
 /*
@@ -158,13 +158,14 @@ describe("desks and windows", () => {
   test("a house's desks sit inside its walls and light the nearest wall", () => {
     const { island: shape } = island(1, 6);
     const plot = shape.plots[0]!;
+    const { w, d } = houseSize(plot);
     for (let desk = 0; desk < 6; desk++) {
       const { seat, window } = deskSpot(plot, desk, 6);
-      expect(Math.abs(seat.x - plot.x)).toBeLessThan(HOUSE_WIDTH / 2);
-      expect(Math.abs(seat.z - plot.z)).toBeLessThan(HOUSE_WIDTH / 2);
-      expect(
-        Math.max(Math.abs(window.x - plot.x), Math.abs(window.z - plot.z)),
-      ).toBeGreaterThan(HOUSE_WIDTH / 2);
+      expect(Math.abs(seat.x - plot.x)).toBeLessThan(w / 2);
+      expect(Math.abs(seat.z - plot.z)).toBeLessThan(d / 2);
+      // In a side wall, beside its desk's row.
+      expect(Math.abs(window.x - plot.x)).toBeGreaterThan(w / 2);
+      expect(Math.abs(window.z - plot.z)).toBeLessThan(d / 2);
     }
   });
 
@@ -175,7 +176,7 @@ describe("desks and windows", () => {
     const floors = new Set<number>();
     for (let desk = 0; desk < 12; desk++) {
       const { window } = deskSpot(plot, desk, 12);
-      expect(window.z - plot.z).toBeGreaterThan(TOWER_WIDTH / 2);
+      expect(window.z - plot.z).toBeGreaterThan(TOWER_DEPTH / 2);
       floors.add(Math.round(window.y * 100));
     }
     expect(floors.size).toBe(4);

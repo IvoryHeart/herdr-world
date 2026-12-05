@@ -9,7 +9,8 @@ import { civicBuilding } from "./islesGeometry";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
 import {
   HOUSE_HEIGHT,
-  HOUSE_WIDTH,
+  houseSize,
+  TOWER_DEPTH,
   ISLES_FLOOR,
   TOWER_STOREY,
   TOWER_WIDTH,
@@ -36,13 +37,13 @@ const eye = (pose: IslesCameraPose) => {
 function plotBox(island: IslandLayout, plot: IslandPlot) {
   const x = island.x + plot.x;
   const z = island.z + plot.z;
-  let w = HOUSE_WIDTH;
-  let d = HOUSE_WIDTH;
+  let { w, d } = houseSize(plot);
   let dz = 0;
-  let top = ISLES_FLOOR + HOUSE_HEIGHT + 0.9;
+  let top = ISLES_FLOOR + HOUSE_HEIGHT + 1.1;
   if (plot.kind === "tower") {
-    w = d = TOWER_WIDTH;
-    top = ISLES_FLOOR + plot.floors * TOWER_STOREY + 0.2;
+    w = TOWER_WIDTH;
+    d = TOWER_DEPTH;
+    top = ISLES_FLOOR + plot.floors * TOWER_STOREY + 0.3;
   } else if (plot.kind === "civic") {
     const building = civicBuilding(plot.key);
     w = building.w;

@@ -4,7 +4,6 @@ import {
   type IslandDress,
   islandGeometry,
   islandSignature,
-  roofGeometry,
 } from "./islesGeometry";
 import { islandGrass } from "./islesGround";
 
@@ -40,6 +39,8 @@ export class IslesIslands {
     private readonly material: Material,
     private readonly glowMaterial: Material,
     private readonly grassMaterial: Material,
+    /** The roofs' tiles (islesHouses.ts). */
+    private readonly roofMaterial: Material,
   ) {}
 
   /** Puts `island` on the stage in `dress`; `shown` while it is drawn. */
@@ -47,7 +48,7 @@ export class IslesIslands {
     const signature = islandSignature(island, dress);
     let entry = this.entries.get(island.key);
     if (!entry) {
-      const { lit, glow } = islandGeometry(island, dress);
+      const { lit, glow, roof } = islandGeometry(island, dress);
       const mesh = new Mesh(lit, this.material);
       mesh.name = `isles-island:${island.key}`;
       mesh.castShadow = true;
@@ -61,16 +62,16 @@ export class IslesIslands {
       entry = { mesh, grass, roof: null, glow: null, signature };
       this.entries.set(island.key, entry);
       this.parent.add(mesh, grass);
-      this.setRoof(entry, island, dress);
+      this.setRoof(entry, island, roof);
       this.setGlow(entry, island, glow);
     } else if (entry.signature !== signature) {
-      const { lit, glow } = islandGeometry(island, dress);
+      const { lit, glow, roof } = islandGeometry(island, dress);
       entry.mesh.geometry.dispose();
       entry.mesh.geometry = lit;
       entry.grass.geometry.dispose();
       entry.grass.geometry = islandGrass(island, dress.grey);
       entry.signature = signature;
-      this.setRoof(entry, island, dress);
+      this.setRoof(entry, island, roof);
       this.setGlow(entry, island, glow);
     }
     entry.mesh.position.set(island.x, 0, island.z);
@@ -146,8 +147,11 @@ export class IslesIslands {
     }
   }
 
-  private setRoof(entry: Entry, island: IslandLayout, dress: IslandDress) {
-    const geometry = roofGeometry(island, dress);
+  private setRoof(
+    entry: Entry,
+    island: IslandLayout,
+    geometry: BufferGeometry | null,
+  ) {
     if (entry.roof) {
       entry.roof.geometry.dispose();
       if (geometry) entry.roof.geometry = geometry;
@@ -156,7 +160,7 @@ export class IslesIslands {
         entry.roof = null;
       }
     } else if (geometry) {
-      entry.roof = new Mesh(geometry, this.material);
+      entry.roof = new Mesh(geometry, this.roofMaterial);
       entry.roof.name = `isles-roofs:${island.key}`;
       entry.roof.castShadow = true;
       this.parent.add(entry.roof);

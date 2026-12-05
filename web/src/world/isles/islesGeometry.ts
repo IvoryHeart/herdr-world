@@ -1,4 +1,4 @@
-import { type BufferGeometry, CylinderGeometry } from "three";
+import type { BufferGeometry } from "three";
 import {
   ISLES_PLOT,
   type IslandLayout,
@@ -6,39 +6,30 @@ import {
 } from "../spatial/islands";
 import type { IslesPlotLook } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
-import {
-  ISLES_APARTMENTS_BLOCK,
-  ISLES_WINDOW,
-  islesCivicArt,
-} from "./islesCivicArt";
+import { ISLES_APARTMENTS_BLOCK, islesCivicArt } from "./islesCivicArt";
 import { type IslesDressing, islesDressing } from "./islesDressing";
+import { islesHouse, islesTower } from "./islesHouses";
 import { box, merge, part } from "./islesParts";
 import { islandLand } from "./islesGround";
 import {
   benchCount,
   benchSpot,
-  deskSpot,
-  HOUSE_HEIGHT,
-  HOUSE_WIDTH,
   ISLES_BEACH,
-  ISLES_FLOOR,
   ISLES_GROUND,
   type IslesBeach,
   receptionSpot,
   tableBenches,
-  TOWER_STOREY,
-  TOWER_WIDTH,
 } from "./islesPlaces";
 
 /**
  * One island's static geometry, merged with vertex colours so it draws in
  * one call with the shared island material (design D2: merged per island
- * per material). Low-poly and flat-shaded. Houses have walls, a rug in the
- * room's colour and their desks; towers stack storeys of three desks; civic
- * places stand as massing until their places are drawn. The reception
- * pavilion stands on the beach by the gate and the lounge's benches around
- * the rest of the beach. Roofs are a second geometry, so the stage can lift
- * them when the camera comes close (D7).
+ * per material). Low-poly and flat-shaded. Houses and towers are the
+ * prototype's (islesHouses.ts); civic places stand as their silhouettes
+ * (islesCivicArt.ts). The reception pavilion stands on the beach by the gate
+ * and the lounge's benches around the rest of the beach. Roofs are a second
+ * geometry in the tiled roof material, so the stage can lift them when the
+ * camera comes close (D7).
  */
 
 /** What an island's geometry shows besides its layout. */
@@ -77,162 +68,6 @@ function pad(plot: IslandPlot, grey: boolean) {
   );
 }
 
-/** A desk and its chair at a desk spot. */
-function desk(plot: IslandPlot, index: number, desks: number, grey: boolean) {
-  const { seat } = deskSpot(plot, index, desks);
-  return [
-    part(
-      box(0.55, 0.06, 0.32),
-      ISLES_PALETTE.desk,
-      seat.x,
-      seat.y + 0.42,
-      seat.z + 0.34,
-      grey,
-    ),
-    part(
-      box(0.06, 0.4, 0.06),
-      ISLES_PALETTE.deskLeg,
-      seat.x,
-      seat.y + 0.2,
-      seat.z + 0.34,
-      grey,
-    ),
-    part(
-      box(0.3, 0.05, 0.28),
-      ISLES_PALETTE.chair,
-      seat.x,
-      seat.y + 0.26,
-      seat.z,
-      grey,
-    ),
-  ];
-}
-
-function house(
-  plot: IslandPlot,
-  look: IslesPlotLook | undefined,
-  greyAll: boolean,
-  walls = true,
-) {
-  const grey = greyAll || Boolean(look?.grey);
-  const w = HOUSE_WIDTH;
-  const t = 0.12;
-  const h = HOUSE_HEIGHT;
-  const y = ISLES_FLOOR + h / 2;
-  const wall = ISLES_PALETTE.wall;
-  const desks = look?.windows.length ?? 0;
-  return [
-    part(
-      box(w - 0.1, 0.04, w - 0.1),
-      ISLES_PALETTE.floor,
-      plot.x,
-      ISLES_FLOOR - 0.02,
-      plot.z,
-      grey,
-    ),
-    part(
-      box(w - 0.7, 0.02, w - 0.7),
-      look?.colour ?? ISLES_PALETTE.rug,
-      plot.x,
-      ISLES_FLOOR + 0.01,
-      plot.z,
-      grey,
-    ),
-    ...(walls
-      ? [
-          part(box(w, h, t), wall, plot.x, y, plot.z - w / 2 + t / 2, grey),
-          part(box(w, h, t), wall, plot.x, y, plot.z + w / 2 - t / 2, grey),
-          part(
-            box(t, h, w - 2 * t),
-            wall,
-            plot.x - w / 2 + t / 2,
-            y,
-            plot.z,
-            grey,
-          ),
-          part(
-            box(t, h, w - 2 * t),
-            wall,
-            plot.x + w / 2 - t / 2,
-            y,
-            plot.z,
-            grey,
-          ),
-          // The door, in the street (+z) wall, framed, with a step.
-          part(
-            box(0.62, 1.0, 0.03),
-            ISLES_PALETTE.trim,
-            plot.x,
-            ISLES_FLOOR + 0.5,
-            plot.z + w / 2 + 0.005,
-            grey,
-          ),
-          part(
-            box(0.5, 0.9, 0.04),
-            ISLES_PALETTE.door,
-            plot.x,
-            ISLES_FLOOR + 0.45,
-            plot.z + w / 2 + 0.01,
-            grey,
-          ),
-          part(
-            box(0.7, 0.06, 0.25),
-            ISLES_PALETTE.deck,
-            plot.x,
-            ISLES_FLOOR - 0.03,
-            plot.z + w / 2 + 0.13,
-            grey,
-          ),
-        ]
-      : []),
-    ...Array.from({ length: desks }, (_, i) =>
-      desk(plot, i, desks, grey),
-    ).flat(),
-  ];
-}
-
-function tower(
-  plot: IslandPlot,
-  look: IslesPlotLook | undefined,
-  greyAll: boolean,
-) {
-  const grey = greyAll || Boolean(look?.grey);
-  const w = TOWER_WIDTH;
-  const parts: BufferGeometry[] = [];
-  for (let k = 0; k < plot.floors; k++) {
-    const base = ISLES_FLOOR + k * TOWER_STOREY;
-    parts.push(
-      part(
-        box(w, TOWER_STOREY - 0.06, w),
-        k % 2 ? ISLES_PALETTE.wall : ISLES_PALETTE.brick,
-        plot.x,
-        base + TOWER_STOREY / 2 - 0.03,
-        plot.z,
-        grey,
-      ),
-      part(
-        box(w + 0.12, 0.06, w + 0.12),
-        ISLES_PALETTE.trim,
-        plot.x,
-        base + TOWER_STOREY - 0.03,
-        plot.z,
-        grey,
-      ),
-    );
-  }
-  parts.push(
-    part(
-      box(0.6, 0.85, 0.04),
-      ISLES_PALETTE.door,
-      plot.x,
-      ISLES_FLOOR + 0.42,
-      plot.z + w / 2 + 0.01,
-      grey,
-    ),
-  );
-  return parts;
-}
-
 /** The Warehouse's building ends here, leaving the front of its pad as its yard (islesYard.ts). */
 const WAREHOUSE_DEPTH = 1.5;
 
@@ -247,20 +82,11 @@ export function civicBuilding(key: string) {
   return { w: 2.8, h: 2.2, d, y: ISLES_GROUND + 0.12, dz: -(2.8 - d) / 2 };
 }
 
-/** A house's two front windows, either side of its door. */
-function houseWindows(plot: IslandPlot, grey: boolean) {
-  return [-0.95, 0.95].map((dx) =>
-    part(
-      box(0.38, 0.36, 0.04),
-      grey ? ISLES_PALETTE.glass : ISLES_WINDOW,
-      plot.x + dx,
-      ISLES_FLOOR + 0.85,
-      plot.z + HOUSE_WIDTH / 2 + 0.03,
-    ),
-  );
-}
-
-function plotParts(plot: IslandPlot, dress: IslandDress, out: IslesDressing) {
+function plotParts(
+  plot: IslandPlot,
+  dress: IslandDress,
+  out: IslesDressing & { roof: BufferGeometry[] },
+) {
   const look = dress.looks.get(plot.key);
   const grey = dress.grey || Boolean(look?.grey);
   if (plot.kind === "civic") {
@@ -273,18 +99,16 @@ function plotParts(plot: IslandPlot, dress: IslandDress, out: IslesDressing) {
     out.glow.push(...art.glow);
     return;
   }
-  out.lit.push(pad(plot, grey));
-  if (dress.cut?.includes(plot.key)) {
-    // Cut away: the room's floor, rug and desks stay, its walls go.
-    if (plot.kind === "house")
-      out.lit.push(...house(plot, look, dress.grey, false));
-    return;
-  }
-  if (plot.kind === "tower") out.lit.push(...tower(plot, look, dress.grey));
-  else {
-    out.lit.push(...house(plot, look, dress.grey));
-    out.glow.push(...houseWindows(plot, grey));
-  }
+  // Cut away: a house keeps its floor, rug and desks; its walls go.
+  const cut = dress.cut?.includes(plot.key) ?? false;
+  if (cut && plot.kind === "tower") return;
+  const building =
+    plot.kind === "tower"
+      ? islesTower(plot, look, dress.grey)
+      : islesHouse(plot, look, dress.grey, !cut);
+  out.lit.push(...building.lit);
+  out.glow.push(...building.glow);
+  out.roof.push(...building.roof);
 }
 
 /** The reception pavilion: a deck, four posts and a counter. */
@@ -373,7 +197,11 @@ function benches(dress: IslandDress) {
 export function islandGeometry(
   island: IslandLayout,
   dress: IslandDress,
-): { lit: BufferGeometry; glow: BufferGeometry | null } {
+): {
+  lit: BufferGeometry;
+  glow: BufferGeometry | null;
+  roof: BufferGeometry | null;
+} {
   const parts = [
     ...islandLand(island, dress.grey),
     ...(island.group !== null || island.home ? pavilion(dress) : []),
@@ -382,55 +210,16 @@ export function islandGeometry(
   const shown = island.plots.filter(
     (plot) => dress.rooms || plot.kind === "civic",
   );
-  const out = islesDressing(island, shown, dress.beach, dress.grey);
+  const out = {
+    ...islesDressing(island, shown, dress.beach, dress.grey),
+    roof: [] as BufferGeometry[],
+  };
   for (const plot of shown) plotParts(plot, dress, out);
   return {
     lit: merge([...parts, ...out.lit]),
     glow: out.glow.length ? merge(out.glow) : null,
+    roof: out.roof.length ? merge(out.roof) : null,
   };
-}
-
-/** The island's roofs: pitched in the room's colour, flat on towers. */
-export function roofGeometry(
-  island: IslandLayout,
-  dress: IslandDress,
-): BufferGeometry | null {
-  const parts: BufferGeometry[] = [];
-  for (const plot of island.plots) {
-    if (plot.kind === "civic" || !dress.rooms) continue;
-    if (dress.cut?.includes(plot.key)) continue;
-    const look = dress.looks.get(plot.key);
-    const grey = dress.grey || Boolean(look?.grey);
-    const colour = look?.colour ?? ISLES_PALETTE.roof;
-    if (plot.kind === "tower") {
-      const top = ISLES_FLOOR + plot.floors * TOWER_STOREY;
-      parts.push(
-        part(
-          box(TOWER_WIDTH + 0.2, 0.18, TOWER_WIDTH + 0.2),
-          colour,
-          plot.x,
-          top + 0.09,
-          plot.z,
-          grey,
-        ),
-      );
-      continue;
-    }
-    // A four-sided cone turned square to the walls: a hipped roof.
-    const roof = new CylinderGeometry(0, HOUSE_WIDTH * 0.82, 0.9, 4, 1);
-    roof.rotateY(Math.PI / 4);
-    parts.push(
-      part(
-        roof,
-        colour,
-        plot.x,
-        ISLES_FLOOR + HOUSE_HEIGHT + 0.45,
-        plot.z,
-        grey,
-      ),
-    );
-  }
-  return parts.length ? merge(parts) : null;
 }
 
 /** What an island's geometry depends on: rebuilt only when this changes. */

@@ -1,4 +1,7 @@
 import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
+import { houseSize } from "../spatial/islands";
+
+export { houseSize };
 import type {
   ArchipelagoLayout,
   IslandBridge,
@@ -24,12 +27,16 @@ export const ISLES_BEACH = 0.5;
 /** A plot's pad top, where house floors stand. */
 export const ISLES_FLOOR = ISLES_GROUND + 0.14;
 
-/** A house's walls: square, this wide, this high. */
-export const HOUSE_WIDTH = 2.8;
-export const HOUSE_HEIGHT = 1.35;
-/** A tower's footprint and storey height. */
-export const TOWER_WIDTH = 2.5;
-export const TOWER_STOREY = 1.1;
+/** A house's walls' height (the prototype's 2.25 at half scale). */
+export const HOUSE_HEIGHT = 1.125;
+/**
+ * A tower: the prototype's apartment block (`buildApartment`, at half
+ * scale), three flats a floor this far apart.
+ */
+export const TOWER_WIDTH = 3.4;
+export const TOWER_DEPTH = 2.9;
+export const TOWER_STOREY = 1.175;
+export const TOWER_UNIT = 1.05;
 const DESKS_PER_FLOOR = 3;
 
 /** A small deterministic hash of a string, 0–1: the same island always dresses the same. */
@@ -169,36 +176,42 @@ export function deskSpot(
   if (plot.kind === "tower") {
     const floor = Math.floor(desk / DESKS_PER_FLOOR);
     const unit = desk % DESKS_PER_FLOOR;
-    const x = plot.x + (unit - 1) * 0.75;
+    const x = plot.x + (unit - 1) * TOWER_UNIT;
     const y = ISLES_FLOOR + floor * TOWER_STOREY;
     return {
-      seat: { x, y, z: plot.z + 0.1, face: Math.PI / 2 },
+      // The prototype's desk a flat, set back from the window.
+      seat: { x, y, z: plot.z + 0.125 - 0.39, face: Math.PI / 2 },
       window: {
         x,
         y: y + TOWER_STOREY * 0.5,
-        z: plot.z + TOWER_WIDTH / 2 + 0.03,
+        z: plot.z + TOWER_DEPTH / 2 + 0.03,
         face: Math.PI / 2,
       },
     };
   }
+  // The prototype's two columns facing the street, a row of two behind the
+  // other; the chair 0.39 m behind its desk; the light in the side window.
+  const { w, d } = houseSize(plot);
+  const rows = Math.max(1, Math.ceil(desks / 2));
   const column = desks === 1 ? 0.5 : desk % 2;
   const row = Math.floor(desk / 2);
-  const x = plot.x + (column - 0.5) * 1.25;
-  const z = plot.z + 0.75 - row * 0.75;
-  const wall = HOUSE_WIDTH / 2 + 0.03;
+  const x = plot.x + (column - 0.5) * (w >= 3 ? 1.4 : 1.2);
+  const front = rows === 1 ? 0.175 : d / 2 - 0.8;
+  const z = plot.z + front - row * (rows >= 3 ? 0.9 : 1.15);
+  const wall = w / 2 + 0.03;
   return {
-    seat: { x, y: ISLES_FLOOR, z: z - 0.2, face: Math.PI / 2 },
+    seat: { x, y: ISLES_FLOOR, z: z - 0.39, face: Math.PI / 2 },
     window:
       desks === 1
         ? {
-            x,
-            y: ISLES_FLOOR + 0.8,
-            z: plot.z + wall,
-            face: Math.PI / 2,
+            x: plot.x + wall,
+            y: ISLES_FLOOR + 0.65,
+            z,
+            face: 0,
           }
         : {
             x: plot.x + (column ? wall : -wall),
-            y: ISLES_FLOOR + 0.8,
+            y: ISLES_FLOOR + 0.65,
             z,
             face: column ? 0 : Math.PI,
           },

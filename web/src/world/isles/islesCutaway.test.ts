@@ -13,7 +13,6 @@ import {
   civicBuilding,
   type IslandDress,
   islandGeometry,
-  roofGeometry,
 } from "./islesGeometry";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
 import { ISLES_FLOOR, islesBeaches } from "./islesPlaces";
@@ -77,10 +76,8 @@ function drawn(island: IslandLayout, open: string, cut: readonly string[]) {
     cut,
   };
   const material = new MeshBasicMaterial();
-  const meshes = [
-    islandGeometry(island, dress).lit,
-    roofGeometry(island, dress),
-  ].flatMap((geometry) => {
+  const { lit, roof } = islandGeometry(island, dress);
+  const meshes = [lit, roof].flatMap((geometry) => {
     if (!geometry) return [];
     const mesh = new Mesh(geometry, material);
     mesh.position.set(island.x, 0, island.z);

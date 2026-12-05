@@ -496,6 +496,13 @@ The *Places that open in place* rules apply, drawn in 3D:
   Islands are the prototype's superellipse slabs round their plots, with
   its grass texture, and sit as close to home as their slots allow; the
   camera frames the archipelago's or an island's box as its `fitView` does.
+- **As built (port commit 2: the prototype's buildings).** Houses and
+  towers are the prototype's `buildHouse` and `buildApartment` at half
+  scale: a house is wider from three desks and deeper for each row of two,
+  so a tab count within one size draws the same house; its roof is a tiled
+  gable in the room's colour. The prototype's front windows and side
+  windows are both drawn; a desk's light shows in the side window by its
+  row, as before.
 - **As built (fidelity 3: the prototype's exterior).** Civic places stand
   as the prototype's silhouettes and houses carry windows and doors; each
   island has paving, paths to its gate and landings, lamps, bushes, flowers

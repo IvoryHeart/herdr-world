@@ -39,6 +39,7 @@ import {
 import { IslesBloom } from "./islesBloom";
 import { createIslesGlow } from "./islesGlow";
 import { createIslesGrass } from "./islesGround";
+import { createIslesRoofMaterial } from "./islesHouses";
 import { IslesActors, islesDeskLights, placeFigures } from "./islesActors";
 import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslandDress } from "./islesGeometry";
@@ -199,11 +200,13 @@ class IslesStage {
   private readonly actors = new IslesActors();
   private readonly glow = createIslesGlow();
   private readonly grass = createIslesGrass();
+  private readonly roofs = createIslesRoofMaterial();
   private readonly islandMeshes = new IslesIslands(
     this.scene,
     this.islandMaterial,
     this.glow.material,
     this.grass.material,
+    this.roofs.material,
   );
   private readonly lens = new IslesLensMeshes();
   private readonly delivery = new IslesDelivery(
@@ -683,6 +686,7 @@ class IslesStage {
     this.lampMaterial.dispose();
     this.glow.material.dispose();
     this.grass.dispose();
+    this.roofs.dispose();
     this.islandMaterial.dispose();
     this.sea.dispose();
     this.sky.dispose();
