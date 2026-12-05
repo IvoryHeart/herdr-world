@@ -15,6 +15,7 @@ import type { WorldProfiles } from "../../../shared/worldProfiles";
 import type { WorldHostAuthority } from "../../../shared/worldFacts";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
+import type { TownSection } from "../../../shared/townSections";
 
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
 
@@ -217,6 +218,8 @@ export type WorldSnapshotResult = {
   apartments?: WorldApartmentCounts;
   /** Each host's harnesses: skills and MCP servers (shared/hostHarnesses.ts). */
   harnesses?: WorldHostHarnesses[];
+  /** Each per-host building's section per host (shared/townSections.ts). */
+  sections?: TownSection[];
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

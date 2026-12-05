@@ -16,6 +16,10 @@ import {
   type HarnessRunner,
   tuiHarnessRunner,
 } from "./host-harnesses";
+import {
+  CORE_LAUNCH_FILE_ARG,
+  CORE_LAUNCH_FILE_NAME,
+} from "../herdr-core/launch-file";
 import { shHost } from "./harness-host.fixture";
 import {
   LaunchRefused,
@@ -141,6 +145,55 @@ describe("a profile's skills and servers, resolved where it starts", () => {
     // Definitions travel on the write's input, never a command line.
     for (const script of on.scripts)
       expect(script).not.toContain("example-github");
+  });
+
+  test("on a herdr-core host, the per-launch file is handed to core and nothing is written on the host", async () => {
+    const on = host({
+      files: {
+        ".claude.json": {
+          mcpServers: {
+            github: { command: "example-github", env: { TOKEN: "t" } },
+            docs: { type: "http", url: "https://example.com/docs" },
+          },
+        },
+      },
+    });
+    const resolved = await resolveLaunchAttach(
+      profile({ harness: "claude", mcp_servers: ["github"] }),
+      { ...options(on), put: true },
+    );
+    expect(resolved.attach).toEqual({ claude_mcp_file: CORE_LAUNCH_FILE_ARG });
+    expect(resolved.file).toBeUndefined();
+    expect(resolved.put?.name).toBe(CORE_LAUNCH_FILE_NAME);
+    expect(JSON.parse(resolved.put!.content)).toEqual({
+      mcpServers: {
+        github: { command: "example-github", env: { TOKEN: "t" } },
+      },
+    });
+    // World's launch folder was never made there.
+    expect(
+      fs.existsSync(path.join(on.home, ".cache", "herdr-world", "launch")),
+    ).toBe(false);
+    for (const script of on.scripts)
+      expect(script).not.toContain("example-github");
+  });
+
+  test("a herdr-core host whose core cannot keep a file starts without its servers and says to update hc", async () => {
+    const on = host({
+      files: { ".claude.json": { mcpServers: { github: { command: "x" } } } },
+    });
+    const prepared = await resolveLaunchAttach(
+      profile({ harness: "claude", mcp_servers: ["github"] }),
+      { ...options(on), put: false },
+    );
+    expect(prepared.attach).toEqual({});
+    expect(prepared.put).toBeUndefined();
+    expect(prepared.note).toBe(
+      "Scout started on box without its MCP servers (github): this host's herdr-core cannot keep a per-launch MCP file; update hc there.",
+    );
+    expect(
+      fs.existsSync(path.join(on.home, ".cache", "herdr-world", "launch")),
+    ).toBe(false);
   });
 
   test("Codex turns every other skill and server off by name", async () => {

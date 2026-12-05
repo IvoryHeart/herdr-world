@@ -1,0 +1,227 @@
+import { describe, expect, test } from "bun:test";
+import type { HostGrouping } from "./hostGrouping";
+import type { WorldHostHarnesses } from "./hostHarnesses";
+import {
+  hireReachNote,
+  parseTownSections,
+  TOWN_SECTION_HOSTS_LIMIT,
+  townSectionRefusal,
+  universitySections,
+} from "./townSections";
+
+/*
+ * The University's sections as World publishes them (towns-per-host D1, D5):
+ * one per host in World's host order, labelled with the host's name and
+ * coloured with its colour, counting ready harnesses and the ones needing
+ * sign-in, and saying why a host is not live.
+ */
+
+const grouping = (
+  ...hosts: Array<[key: string, label: string, ids: string[]]>
+): Pick<HostGrouping, "hosts"> => ({
+  hosts: hosts.map(([key, label, ids]) => ({
+    key,
+    label,
+    members: ids.map((connection_id) => ({
+      connection_id,
+      runtime: "herdr" as const,
+      label,
+    })),
+  })),
+});
+const read = (
+  connection_id: string,
+  states: string[],
+  over: Partial<WorldHostHarnesses> = {},
+): WorldHostHarnesses =>
+  ({
+    connection_id,
+    generation: 4,
+    read_at: 1_000,
+    harnesses: states.map((state, at) => ({
+      harness: `h${at}`,
+      state,
+      skills: [],
+      servers: [],
+    })),
+    ...over,
+  }) as unknown as WorldHostHarnesses;
+const live = (...ids: string[]) =>
+  ids.map((connection_id) => ({ connection_id }));
+
+describe("the University's sections", () => {
+  test("one per host in World's order, named and coloured as the host, counting ready and needs-you", () => {
+    const sections = universitySections(
+      grouping(
+        ["local", "This computer", ["startup-default"]],
+        ["ssh:buildbox", "buildbox", ["tui-b", "core-b"]],
+      ),
+      [
+        read("startup-default", ["ready", "ready", "logged-out"]),
+        read("core-b", ["ready", "not-installed"]),
+      ],
+      live("startup-default", "tui-b", "core-b"),
+      { "@host:core-b": "teal" },
+    );
+    expect(sections.map((each) => each.id)).toEqual([
+      "university/local",
+      "university/ssh:buildbox",
+    ]);
+    expect(sections[0]).toMatchObject({
+      label: "This computer",
+      this_computer: true,
+      colour: null,
+      state: "live",
+      count: 2,
+      needs_you: 1,
+      actions: ["hire", "teach"],
+      as_of: 1_000,
+      connection_id: "startup-default",
+      generation: 4,
+    });
+    // A host's facts come from whichever of its runtimes World has read.
+    expect(sections[1]).toMatchObject({
+      label: "buildbox",
+      this_computer: false,
+      colour: "teal",
+      count: 1,
+      needs_you: 0,
+      connection_id: "core-b",
+    });
+  });
+
+  test("an offline host keeps its last facts as of their read, with its reason and no actions", () => {
+    const [offline] = universitySections(
+      grouping(["ssh:far", "far", ["far-1"]]),
+      [read("far-1", ["ready"], { read_at: 5_000 })],
+      [{ connection_id: "far-1", stale: true }],
+      {},
+    );
+    expect(offline).toMatchObject({
+      state: "offline",
+      reason: "This host is offline.",
+      fix: expect.stringContaining("Settings › Connections"),
+      as_of: 5_000,
+      count: 1,
+      actions: [],
+    });
+    expect(townSectionRefusal(offline, "hire")).toBe(
+      "far is offline: This host is offline.",
+    );
+  });
+
+  test("a host not read yet is reading, never zero; one World cannot read is unavailable with why", () => {
+    const [reading, unread, unavailable] = universitySections(
+      grouping(
+        ["ssh:a", "a", ["a"]],
+        ["ssh:b", "b", ["b"]],
+        ["ssh:c", "c", ["c"]],
+      ),
+      [
+        read("b", [], { read_at: null as unknown as number }),
+        read("c", ["ready"], { stale: { message: "hc needs an update." } }),
+      ],
+      live("a", "b", "c"),
+      {},
+    );
+    for (const section of [reading, unread]) {
+      expect(section).toMatchObject({ state: "reading", count: null });
+      expect(townSectionRefusal(section, "hire")).toBe(
+        `Still reading ${section!.label}.`,
+      );
+    }
+    expect(unavailable).toMatchObject({
+      state: "unavailable",
+      reason: "hc needs an update.",
+      actions: [],
+    });
+  });
+
+  test("at most the hosts limit is published, and every published section parses back", () => {
+    const many = Array.from(
+      { length: TOWN_SECTION_HOSTS_LIMIT + 5 },
+      (_, at): [string, string, string[]] => [
+        `ssh:h${at}`,
+        `h${at}`,
+        [`c${at}`],
+      ],
+    );
+    const sections = universitySections(
+      grouping(...many),
+      many.map(([, , [id]]) => read(id!, ["ready"])),
+      many.map(([, , [id]]) => ({ connection_id: id! })),
+      {},
+    );
+    expect(sections).toHaveLength(TOWN_SECTION_HOSTS_LIMIT);
+    expect(parseTownSections(JSON.parse(JSON.stringify(sections)))).toEqual(
+      sections,
+    );
+  });
+});
+
+describe("a published section, as views read it", () => {
+  const section = {
+    id: "university/ssh:a",
+    place: "university",
+    host: "ssh:a",
+    label: "a",
+    this_computer: false,
+    colour: "teal",
+    state: "live",
+    reason: null,
+    fix: null,
+    as_of: 1,
+    count: 2,
+    needs_you: 0,
+    actions: ["hire", "teach"],
+    connection_id: "c",
+    generation: 1,
+  };
+
+  test("a malformed or repeated section is dropped, never guessed", () => {
+    expect(parseTownSections(undefined)).toBeNull();
+    expect(
+      parseTownSections([
+        section,
+        section,
+        { ...section, id: "university/other" },
+        { ...section, host: "ssh:b", id: "university/ssh:b", state: "??" },
+        { ...section, host: "ssh:c", id: "university/ssh:c", place: "moon" },
+        "junk",
+      ]),
+    ).toEqual([section as never]);
+  });
+
+  test("only a live section has actions, and a reading one has no count", () => {
+    expect(
+      parseTownSections([
+        { ...section, state: "offline" },
+        {
+          ...section,
+          host: "ssh:b",
+          id: "university/ssh:b",
+          state: "reading",
+        },
+      ]),
+    ).toMatchObject([
+      { state: "offline", actions: [] },
+      { state: "reading", actions: [], count: null },
+    ]);
+  });
+});
+
+describe("the hire card's note for another host", () => {
+  test("says what the agent can reach without the herdr-world CLI, by runtime", () => {
+    expect(hireReachNote({ label: "box", this_computer: true }, "herdr")).toBe(
+      null,
+    );
+    expect(
+      hireReachNote({ label: "box", this_computer: false }, "herdr-core"),
+    ).toBe(
+      "Without the herdr-world CLI on box, this agent can report only to its parent.",
+    );
+    expect(hireReachNote({ label: "box", this_computer: false }, "herdr")).toBe(
+      "Without the herdr-world CLI on box, this agent's asks and results can't reach World.",
+    );
+  });
+});

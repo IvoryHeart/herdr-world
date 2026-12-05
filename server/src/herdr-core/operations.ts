@@ -1,3 +1,4 @@
+import { coreLaunchFileArgv } from "./launch-file";
 import {
   appIntentIds,
   appSpaceId,
@@ -153,9 +154,15 @@ export type CoreLaunchRequest = {
   /**
    * Resolve the arguments in the folder the launch starts in, or throw to
    * refuse it with that message before anything starts
-   * (agent/profile-attach.ts).
+   * (agent/profile-attach.ts). A `file` is the launch's per-launch file:
+   * the launch waits for it and core keeps it beside the terminal
+   * (launch-file.ts).
    */
-  prepare?(cwd: string | undefined): Promise<Pick<CoreLaunchRequest, "args">>;
+  prepare?(cwd: string | undefined): Promise<
+    Pick<CoreLaunchRequest, "args"> & {
+      file?: { name: string; content: string };
+    }
+  >;
   /**
    * Give a plain shell its own desk in the room, kept as an agent is: a
    * desk World moves here from another runtime stays a desk (#1620).
@@ -274,9 +281,12 @@ export async function launchCore(
   }
   const cwd = request.cwd ?? folderOf(lease, room);
   let launchArgs = request.args;
+  let launchFile: { name: string; content: string } | undefined;
   if (request.prepare)
     try {
-      launchArgs = (await request.prepare(cwd)).args ?? launchArgs;
+      const prepared = await request.prepare(cwd);
+      launchArgs = prepared.args ?? launchArgs;
+      launchFile = prepared.file;
     } catch (error) {
       return { status: "failed", runtime, message: (error as Error).message };
     }
@@ -298,6 +308,7 @@ export async function launchCore(
       record = await lease.runtime.run(fence, {
         argv: executable
           ? coreShellArgv([
+              ...(launchFile ? coreLaunchFileArgv([]) : []),
               executable,
               ...args,
               ...(sessionArgument &&
@@ -353,6 +364,13 @@ export async function launchCore(
       message: "herdr-core did not confirm the new terminal.",
     };
   const address = record.address;
+  if (launchFile)
+    try {
+      await lease.runtime.launchFile(fence, address, launchFile);
+    } catch (error) {
+      lease.runtime.layoutChanged();
+      return { status: "failed", runtime, message: (error as Error).message };
+    }
   let place = corePlaceOfRecord(
     { address, cwd: record.cwd ?? cwd },
     lease.runtime.appLayout.layout,

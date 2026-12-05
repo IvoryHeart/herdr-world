@@ -199,6 +199,18 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
     request: CoreRunRequest,
   ): Promise<CoreTerminalRecord>;
   kill(fence: CoreOperationFence<CoreConnectionRuntime>): Promise<void>;
+  /**
+   * Hands a terminal World just started its per-launch file: core keeps it
+   * beside the terminal (`terminal.put`) and removes it with the terminal,
+   * and its path is typed as the line the launch waits for. When either
+   * fails the terminal is ended, so nothing runs without its file; the
+   * error says which step failed, never what the file holds.
+   */
+  launchFile(
+    fence: CoreOperationFence<CoreConnectionRuntime>,
+    address: string,
+    file: { name: string; content: string },
+  ): Promise<void>;
   /** Native answer/prompt delivery; fresh get and foreground check before send. */
   send(
     fence: CoreOperationFence<CoreConnectionRuntime>,
@@ -877,6 +889,28 @@ export function createCoreConnectionRuntime(
     kill: (fence) =>
       write(fence, true, async (current) => {
         await current.kill(fence.occupant!.address);
+      }),
+    launchFile: (fence, address, file) =>
+      write(fence, false, async (current) => {
+        const end = (step: string) => async (error: unknown) => {
+          await current.kill(address).catch(() => undefined);
+          throw new Error(
+            `herdr-core could not ${step}, so the agent was ended: ${(error as Error).message}`,
+          );
+        };
+        const put = await current
+          .put(address, file.name, new TextEncoder().encode(file.content))
+          .catch(end("keep its MCP file"));
+        const path = put.path;
+        if (
+          typeof path !== "string" ||
+          !path.startsWith("/") ||
+          /[\x00-\x1f\x7f]/.test(path)
+        )
+          await end("keep its MCP file")(new Error("no file path came back"));
+        await current
+          .sendText(address, path as string, { force: true, timeoutMs: 15_000 })
+          .catch(end("hand it its MCP file"));
       }),
     send: async (
       fence,

@@ -237,10 +237,13 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                   prepare: async (cwd: string | undefined) => {
                     if (!runner)
                       throw new Error("World cannot reach that host");
+                    // Core keeps the per-launch file beside the
+                    // terminal (towns-per-host D4).
                     const prepared = await resolveLaunchAttach(profile, {
                       runner,
                       cwd: cwd ?? "",
                       hostLabel: host?.destination ?? "this computer",
+                      put: lease.runtime.offers("terminal.put"),
                     });
                     launchFile = prepared.file;
                     note = prepared.note;
@@ -250,6 +253,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                         { kind: "", label: "", text: "" },
                         prepared.attach,
                       ).args,
+                      ...(prepared.put ? { file: prepared.put } : {}),
                     };
                   },
                 }

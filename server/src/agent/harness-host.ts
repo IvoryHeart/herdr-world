@@ -44,6 +44,12 @@ export type HarnessHostInput =
       live?: LaunchLive;
     }
   | { mode: "claude-file"; cwd?: string; names: string[] }
+  /**
+   * The same file's content, written nowhere: herdr-core keeps it beside
+   * the agent's terminal (`terminal.put`, towns-per-host D4). It stays in
+   * memory for that one launch and is never logged, stored or published.
+   */
+  | { mode: "claude-config"; cwd?: string; names: string[] }
   | { mode: "claim"; file: string; terminal: string; owner: string }
   /** Only the sweep: a terminal with a per-launch file has ended. */
   | { mode: "sweep"; live: LaunchLive }
@@ -910,7 +916,8 @@ export async function runHarnessHost(
         ),
       };
     }
-    case "claude-file": {
+    case "claude-file":
+    case "claude-config": {
       const cwd = resolved(input.cwd);
       const g = await gather(
         runner,
@@ -932,11 +939,13 @@ export async function runHarnessHost(
         else chosen[name] = server.definition;
       }
       if (missing.length) return { missing };
+      const content = JSON.stringify({ mcpServers: chosen });
+      if (input.mode === "claude-config") return { content };
       return {
         file: await writeLaunchFile(
           runner,
           `${randomName()}.json`,
-          JSON.stringify({ mcpServers: chosen }),
+          content,
           timeoutMs,
         ),
       };

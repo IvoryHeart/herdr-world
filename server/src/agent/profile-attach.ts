@@ -5,6 +5,10 @@ import {
   sanitizeHostHarness,
   unattachable,
 } from "../../../shared/hostHarnesses";
+import {
+  CORE_LAUNCH_FILE_ARG,
+  CORE_LAUNCH_FILE_NAME,
+} from "../herdr-core/launch-file";
 import { shQuote } from "../utils/process-utils";
 import {
   HarnessHostError,
@@ -19,7 +23,13 @@ const list = (names: readonly string[]) => names.join(", ");
 
 export type PreparedLaunch = {
   attach: LaunchAttach;
+  /** The per-launch file written on the host (a Herdr TUI host). */
   file?: string;
+  /**
+   * A herdr-core host's per-launch file, for core to keep beside the
+   * terminal (`terminal.put`); held in memory for this launch only.
+   */
+  put?: { name: string; content: string };
   platform?: string;
   /** What the start left out, and why: shown with its outcome. */
   note?: string;
@@ -49,10 +59,20 @@ const reasonOf = (error: unknown) =>
  * A host whose harness files cannot be read or written (Windows too) never
  * stops the start: it starts without the profile's skills and servers, and
  * `note` says so.
+ *
+ * `put` is set for a herdr-core host: whether its core keeps a file beside
+ * a terminal (`terminal.put`). There World writes nothing itself
+ * (towns-per-host D4): the file's content is returned as `put`, and a core
+ * without `terminal.put` starts the agent without its servers.
  */
 export async function resolveLaunchAttach(
   profile: AgentProfile,
-  options: { runner: HarnessRunner; cwd: string; hostLabel: string },
+  options: {
+    runner: HarnessRunner;
+    cwd: string;
+    hostLabel: string;
+    put?: boolean;
+  },
 ): Promise<PreparedLaunch> {
   const servers = profile.mcp_servers ?? [];
   const host = options.hostLabel;
@@ -175,10 +195,15 @@ export async function resolveLaunchAttach(
     return { attach: { pi_skill_paths: paths as string[] }, platform };
   }
   if (profile.harness === "claude" && servers.length) {
+    if (options.put === false)
+      return skipped(
+        "this host's herdr-core cannot keep a per-launch MCP file; update hc there",
+        platform,
+      );
     let made: Record<string, unknown>;
     try {
       made = await runHarnessHost(options.runner, {
-        mode: "claude-file",
+        mode: options.put ? "claude-config" : "claude-file",
         ...(options.cwd ? { cwd: options.cwd } : {}),
         names: servers,
       });
@@ -193,6 +218,14 @@ export async function resolveLaunchAttach(
       throw new LaunchRefused(
         `${profile.name} was not started on ${host}: missing MCP server ${list(made.missing.map(String))}. Next: Check the harness's MCP servers, or Edit agent.`,
       );
+    if (options.put)
+      return typeof made.content === "string"
+        ? {
+            attach: { claude_mcp_file: CORE_LAUNCH_FILE_ARG },
+            put: { name: CORE_LAUNCH_FILE_NAME, content: made.content },
+            platform,
+          }
+        : skipped("World could not build its per-launch MCP file", platform);
     if (
       typeof file !== "string" ||
       !file.startsWith("/") ||

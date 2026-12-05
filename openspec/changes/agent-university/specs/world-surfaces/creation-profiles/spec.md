@@ -100,7 +100,7 @@ college.
 #### Scenario: A host with neither Bun nor Node
 
 - **WHEN** a remote host has its runtime and standard tools but neither Bun nor Node
-- **THEN** World reads its harnesses' skills and MCP servers, writes a per-launch file there and sweeps it, as on any other host
+- **THEN** World reads its harnesses' skills and MCP servers and starts a Claude agent with its per-launch file, as on any other host
 
 #### Scenario: A harness file that cannot be read
 
@@ -145,14 +145,16 @@ integration vault.
   without the profile's skills and servers, with a plain note naming what was
   skipped and why, and a start naming none SHALL NOT read them. An MCP server
   definition or secret SHALL travel only between the host and the service's
-  memory, reaching the host through core's `file.write` or a command's input, and SHALL NOT reach a
+  memory, reaching the host through core's `terminal.put` or a command's input, and SHALL NOT reach a
   browser, the published World object, a store or a log or be put on a
   command line, and no host path SHALL reach a browser; the path of a per-launch file and a harness's skill folder
   paths MAY appear in the launch command. A launch command longer than the
   terminal's line limit SHALL run from a per-launch file rather than be cut
-  short. A per-launch file on the host SHALL be readable only by the user in a
-  folder only the user can open, deleted when its terminal ends, and swept at
-  service start and host connection. The agent's window and the Inspector SHALL show what it was
+  short. On a herdr-core host core SHALL keep the per-launch file beside its
+  terminal (`terminal.put`) and remove it with the terminal; World SHALL write
+  nothing else there. On a Herdr TUI host a per-launch file SHALL be readable
+  only by the user in a folder only the user can open, deleted when its
+  terminal ends, and swept at service start and host connection. The agent's window and the Inspector SHALL show what it was
   given once the launch receipt is stored; until then they SHALL show the
   current profile marked as possibly changed since the start.
 
@@ -160,6 +162,12 @@ integration vault.
 
 - **WHEN** the Builder profile names github and playwright and the host's Claude also has linear
 - **THEN** Builder starts with github and playwright and without linear, and the user's Claude configuration files are unchanged
+
+#### Scenario: Claude servers on a herdr-core host
+
+- **WHEN** the Builder profile names github and is hired on a herdr-core host
+- **THEN** core keeps Builder's per-launch file beside its terminal and removes it with the terminal, World writes no file there itself, and neither the definition nor the file's content appears on the command line or in the start's message
+- **AND WHEN** that host's core has no `terminal.put`, Builder starts without github, and the start says to update hc there
 
 #### Scenario: A missing server
 

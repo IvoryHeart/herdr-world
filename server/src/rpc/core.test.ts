@@ -10,6 +10,11 @@ import { tabCardKey } from "../../../shared/terminalColor";
 import { BoardStore, emptyBoardDocument } from "../world/board-store";
 import { createMoveSettle } from "../world/move-settle";
 import { shHost } from "../agent/harness-host.fixture";
+import {
+  CORE_LAUNCH_FILE_ARG,
+  CORE_LAUNCH_FILE_NAME,
+  coreLaunchFileArgv,
+} from "../herdr-core/launch-file";
 import { handleCoreRpc } from "./core";
 import type { BridgeRpcContext } from "./context";
 
@@ -220,6 +225,133 @@ describe("world.core.* answers only the core connection it names", () => {
       expect((call.params as { argv: string[] }).argv[0]).not.toMatch(
         /(^|\/)(sh|bash|bun|node)$/,
       );
+  });
+
+  // A Claude profile naming one MCP server, on a core host whose home has it.
+  const claudeHome = () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "core-claude-home-"));
+    homes.push(home);
+    fs.writeFileSync(
+      path.join(home, ".claude.json"),
+      JSON.stringify({
+        mcpServers: {
+          github: { command: "example-github", env: { TOKEN: "t" } },
+          docs: { type: "http", url: "https://example.com/docs" },
+        },
+      }),
+    );
+    return { home, hostFiles: shHost(home).hostFiles };
+  };
+  const launchReviewer = (w: World) =>
+    call(
+      w,
+      "world.core.launch",
+      {
+        connection_id: "box",
+        connection_generation: w.lease().generation,
+        workspace_id: "hc:unplaced",
+        profile_id: "reviewer",
+        label: "Reviewer",
+      },
+      {
+        host: host(),
+        profiles: {
+          profile: () => ({
+            ...STARTER_PROFILES[0],
+            id: "reviewer",
+            harness: "claude",
+            skills: [],
+            mcp_servers: ["github"],
+          }),
+        },
+      },
+    );
+
+  test("a Claude launch's per-launch MCP file is kept beside its terminal by core, and the launch reads its path", async () => {
+    const claude = claudeHome();
+    const w = await world({
+      runStatus: "idle",
+      runForeground: "claude",
+      hostFiles: claude.hostFiles,
+      terminalPut: true,
+    });
+    const result = await launchReviewer(w);
+    expect(result.reply?.result).toMatchObject({
+      status: "started",
+      terminal_id: "t1",
+    });
+    expect(w.fake.puts).toEqual([
+      expect.objectContaining({ terminal: "t1", name: CORE_LAUNCH_FILE_NAME }),
+    ]);
+    expect(JSON.parse(w.fake.puts[0]!.content)).toEqual({
+      mcpServers: {
+        github: { command: "example-github", env: { TOKEN: "t" } },
+      },
+    });
+    // The launch waits for one line and puts it where the placeholder is.
+    const run = w.fake.calls.find((c) => c.method === "terminal.run");
+    const argv = (run!.params as { argv: string[] }).argv;
+    const waits = argv.indexOf("world-launch");
+    expect(argv.slice(waits - 3, waits)).toEqual(
+      coreLaunchFileArgv([]).slice(0, 3),
+    );
+    expect(argv[argv.indexOf("--mcp-config") + 1]).toBe(CORE_LAUNCH_FILE_ARG);
+    expect(argv.join(" ")).not.toContain("example-github");
+    const send = w.fake.calls.find((c) => c.method === "terminal.send");
+    expect(send?.params).toMatchObject({
+      terminal: "t1",
+      text: w.fake.puts[0]!.path,
+      force: true,
+    });
+    // Put before send; nothing written on the host itself.
+    const order = w.fake.calls.map((c) => c.method);
+    expect(order.indexOf("terminal.put")).toBeLessThan(
+      order.indexOf("terminal.send"),
+    );
+    expect(
+      fs.existsSync(path.join(claude.home, ".cache", "herdr-world", "launch")),
+    ).toBe(false);
+  });
+
+  test("when core cannot keep the file, the started terminal is ended and the launch fails", async () => {
+    const w = await world({
+      runStatus: "idle",
+      runForeground: "claude",
+      hostFiles: claudeHome().hostFiles,
+      terminalPut: "refuse",
+    });
+    const result = await launchReviewer(w);
+    expect(result.reply?.result).toMatchObject({
+      status: "failed",
+      message: expect.stringContaining(
+        "herdr-core could not keep its MCP file, so the agent was ended",
+      ),
+    });
+    expect(
+      String(
+        (result.reply?.result as { message?: string } | undefined)?.message,
+      ),
+    ).not.toContain("example-github");
+    const order = w.fake.calls.map((c) => c.method);
+    expect(order).toContain("terminal.kill");
+    expect(order).not.toContain("terminal.send");
+  });
+
+  test("a core without terminal.put starts the agent without its servers and says to update hc", async () => {
+    const w = await world({
+      runStatus: "idle",
+      runForeground: "claude",
+      hostFiles: claudeHome().hostFiles,
+    });
+    const result = await launchReviewer(w);
+    expect(result.reply?.result).toMatchObject({
+      status: "started",
+      note: expect.stringContaining("update hc there"),
+    });
+    const run = w.fake.calls.find((c) => c.method === "terminal.run");
+    const argv = (run!.params as { argv: string[] }).argv;
+    expect(argv).not.toContain("--mcp-config");
+    expect(argv).not.toContain("world-launch");
   });
 
   test("a profile naming a skill the host lacks starts nothing and says what is missing", async () => {

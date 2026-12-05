@@ -109,6 +109,8 @@ const descriptions: [ShortcutId, string, string][] = [
   ],
   ["town.next", "Go to the next thing that needs you", "Town"],
   ["town.previous", "Go back to the previous thing that needs you", "Town"],
+  ["town.sectionPrevious", "Show the previous host in a building", "Town"],
+  ["town.sectionNext", "Show the next host in a building", "Town"],
 ];
 export const SHORTCUT_CATALOG: ShortcutDescription[] = descriptions.map(
   ([id, label, group]) => ({ id, label, group }),

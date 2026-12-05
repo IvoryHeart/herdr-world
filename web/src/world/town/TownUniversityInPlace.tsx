@@ -20,6 +20,7 @@ import {
   hireWarning,
   type WorldHostHarnesses,
 } from "../../../../shared/hostHarnesses";
+import { townSectionRefusal } from "../../../../shared/townSections";
 import { importWithReload, lazyWithReload } from "../../lazyWithReload";
 import {
   takeProfileEditorInTown,
@@ -65,6 +66,8 @@ import {
 } from "./townUniversityInsidePaint";
 import { TOWN_COLLEGE_COLOURS } from "./townCollegeColours";
 import type { TownUniversityLot } from "./townUniversityLot";
+import { TownSectionStrip, type TownSectionNouns } from "./TownSectionStrip";
+import { useTownSection } from "./townSections";
 import { TownWorldObjectContext } from "./townWorldObject";
 import { useTownWalker } from "./useTownWalker";
 
@@ -303,8 +306,14 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
   const phone = useMediaQuery(TOWN_IN_PLACE_PHONE);
   const profiles = useAgentProfiles().document?.profiles ?? NO_PROFILES;
   const colleges = useWorldColleges();
-  const [chosenHost, setChosenHost] = useState<string | null>(null);
-  const host = worldCollegeHost(colleges, world, chosenHost);
+  // The host's section World published (towns-per-host D2): its colleges
+  // are that host's; before World publishes sections, the town's host.
+  const sections = useTownSection("university");
+  const section = sections.open;
+  const host = sections.sections.length
+    ? (colleges.find((each) => each.connection_id === section?.connection_id) ??
+      null)
+    : worldCollegeHost(colleges, world, null);
   const [page, setPage] = useState(0);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
 
@@ -476,6 +485,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
             profile={profile}
             world={world}
             host={host}
+            section={section}
             onHired={(hired) => walkOut(profile, hired, from)}
             onCollege={(harness) => {
               controller?.showCard(null);
@@ -514,7 +524,8 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
               },
         };
       const profile = spot.profile;
-      const warning = hireWarning(profile, host);
+      const warning =
+        townSectionRefusal(section, "hire") ?? hireWarning(profile, host);
       const model = profile.model || profile.effort || "default";
       return {
         id: `tag:${profile.id}`,
@@ -833,6 +844,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
                     profiles={profiles}
                     world={world}
                     host={host}
+                    section={section}
                     onHired={(profile, hired) =>
                       walkOut(profile, hired, geometry.lift)
                     }
@@ -900,7 +912,6 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
       box: floors.lift,
       run: () => controller?.stepTo(1, null),
     };
-    const hosts = colleges.length > 1;
     return {
       key: "university",
       name: "University",
@@ -927,22 +938,8 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
             : []),
         ];
       },
-      slot:
-        hosts && world ? (
-          <select
-            className="town-university-host"
-            aria-label="Host"
-            value={host?.connection_id ?? ""}
-            onChange={(event) => setChosenHost(event.currentTarget.value)}
-          >
-            {colleges.map((each) => (
-              <option key={each.connection_id} value={each.connection_id}>
-                {world.hosts.find((h) => h.connectionId === each.connection_id)
-                  ?.label ?? each.connection_id}
-              </option>
-            ))}
-          </select>
-        ) : undefined,
+      // The shared section strip: one tab per host (towns-per-host D2).
+      slot: <TownSectionStrip model={sections} nouns={UNIVERSITY_NOUNS} />,
       overlay: leaving.length
         ? leaving.map((each) => (
             <TownUniversityWalker
@@ -970,7 +967,8 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
     profiles,
     page,
     host,
-    colleges,
+    section,
+    sections,
     world,
     controller,
     walkOut,
@@ -983,6 +981,12 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
 }
 
 const NO_PROFILES: readonly AgentProfile[] = [];
+
+/** The University's counts: ready harnesses, and those that need sign-in. */
+const UNIVERSITY_NOUNS: TownSectionNouns = {
+  count: (n) => `${n} ready harness${n === 1 ? "" : "es"}`,
+  needs: (n) => `${n} need${n === 1 ? "s" : ""} sign-in`,
+};
 const noop = () => undefined;
 const noSubscribe = () => noop;
 const noSnapshot = () => 0;

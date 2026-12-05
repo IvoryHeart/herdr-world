@@ -235,6 +235,7 @@
 .town-in-place-slot {
   display: flex;
   align-items: center;
+  min-width: 0;
 }
 
 /* Close leaves the place at once; it ends the path on every place (#1665). */

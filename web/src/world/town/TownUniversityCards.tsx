@@ -29,6 +29,11 @@ import {
   skillCopyTargets,
   type WorldHostHarnesses,
 } from "../../../../shared/hostHarnesses";
+import {
+  hireReachNote,
+  type TownSection,
+  townSectionRefusal,
+} from "../../../../shared/townSections";
 import { copyTextWithFeedback } from "../../copyText";
 import { store } from "../../store";
 import {
@@ -103,12 +108,15 @@ export function TownUniversityHire({
   profile,
   world,
   host,
+  section,
   onHired,
   onCollege,
 }: {
   profile: AgentProfile;
   world: WorldObject;
   host: WorldHostHarnesses | null;
+  /** The section hired from: its host is the destination (towns-per-host D2). */
+  section?: TownSection | null;
   onHired(hired: TownUniversityHired): void;
   onCollege(harness: string): void;
 }) {
@@ -128,8 +136,12 @@ export function TownUniversityHire({
     },
     [],
   );
-  const warning = hireWarning(profile, host);
+  const warning =
+    townSectionRefusal(section, "hire") ?? hireWarning(profile, host);
   const note = warning ? null : hireNote(profile, host);
+  const reach = space
+    ? hireReachNote(section, space.coreControl ? "herdr-core" : "herdr")
+    : null;
   const loggedOut =
     host?.harnesses.find((c) => c.harness === profile.harness)?.state ===
     "logged-out";
@@ -232,6 +244,11 @@ export function TownUniversityHire({
       {note ? (
         <p className="town-university-note" role="note">
           {note}
+        </p>
+      ) : null}
+      {reach && !warning ? (
+        <p className="town-university-note" role="note" data-reach="">
+          {reach}
         </p>
       ) : null}
       {warning ? (
@@ -703,6 +720,7 @@ export function TownUniversityLecture({
   profiles,
   world,
   host,
+  section,
   onHired,
   onCollege,
 }: {
@@ -710,6 +728,7 @@ export function TownUniversityLecture({
   profiles: readonly AgentProfile[];
   world: WorldObject;
   host: WorldHostHarnesses | null;
+  section?: TownSection | null;
   onHired(profile: AgentProfile, hired: TownUniversityHired): void;
   onCollege(harness: string): void;
 }) {
@@ -775,6 +794,7 @@ export function TownUniversityLecture({
           profile={hiringProfile}
           world={world}
           host={host}
+          section={section}
           onHired={(hired) => onHired(hiringProfile, hired)}
           onCollege={onCollege}
         />

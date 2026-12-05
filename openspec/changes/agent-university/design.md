@@ -171,9 +171,9 @@ capabilities marked supported in D6. It goes through the runtimes' own APIs,
 never a script World ships, so a host needs neither Bun nor Node, and World
 parses everything in the service:
 
-- **herdr-core host:** core's `file.read` reads each harness file and
-  `file.write` writes a per-launch file (D7), through that core connection
-  and generation. `machine.exec` runs an argv (never a shell line) only for
+- **herdr-core host:** core's `file.read` reads each harness file, and
+  core keeps a launch's per-launch file beside its terminal with
+  `terminal.put` (D7), through that core connection and generation. `machine.exec` runs an argv (never a shell line) only for
   what no file holds: an environment value (`printenv HOME`), the system name
   (`uname -s`), a skill folder's listing (`find`) and `codex mcp list --json`.
 - **Herdr TUI host:** `integration.list` says which harnesses are installed
@@ -262,15 +262,23 @@ Claude's `--strict-mcp-config` uses only the servers in `--mcp-config`, so the
 file must hold the chosen servers' full definitions, including any inline
 secrets. World therefore:
 
-- reads Claude's own files from the host (D5), takes the named definitions
-  in the service's memory and writes them to a new file on the host through
-  core's `file.write` or, on a Herdr TUI host without core, `dd`'s standard
-  input, never a command line; definitions never reach a browser, the
-  published World object, a store or a log;
-- writes it to `~/.cache/herdr-world/launch/` (folder mode 0700, file mode 0600)
-  with a random name;
-- deletes it when its terminal ends, and at service start and on each host
-  connection deletes its own files whose terminal no longer exists;
+- reads Claude's own files from the host (D5) and takes the named
+  definitions in the service's memory; definitions never reach a browser,
+  the published World object, a store, a log or a command line;
+- **on a herdr-core host** (towns-per-host D4), hands them to core with
+  `terminal.put`, which keeps the file in the terminal's own folder and
+  removes it with the terminal, so World writes nothing there itself. Core
+  keeps a file only for a live terminal, so the launch starts first, waiting
+  without echo for one line; World then types the file's path, which stands
+  in for the placeholder in Claude's `--mcp-config`. If core cannot keep the
+  file or take the path, World ends the terminal and the launch fails with
+  the reason; a core without `terminal.put` starts the agent without its
+  servers, with a note to update hc there;
+- **on a Herdr TUI host,** writes them through `dd`'s standard input to a
+  new file in `~/.cache/herdr-world/launch/` (folder mode 0700, file mode
+  0600) with a random name, deletes it when its terminal ends, and at service
+  start and on each host connection deletes its own files whose terminal no
+  longer exists;
 - uses a file because Herdr TUI types the argv into a shell, whose line limit
   inline JSON exceeds.
 
@@ -447,15 +455,17 @@ since this agent started".
   integration vault (decided 2026-11-29: some servers suit only one harness).
 - MCP server definitions and their secrets travel only between the host and
   the service's memory: read from the harness's own files for one launch and
-  written back to the host through `file.write` or a command's standard input
-  (D7). None reaches a
+  handed to the host through core's `terminal.put` or a command's standard
+  input (D7). None reaches a
   browser, the published World object, a store, a log or a command line. Host
   paths never reach a browser.
   The per-launch file's path (D7) and Pi's skill folder paths (D6) may appear
   in the launch command; neither holds a definition or a secret.
 - The Claude per-launch file (D7) holds copies of the chosen definitions,
-  including inline secrets, on the host only: mode 0600 in a 0700 folder,
-  deleted with its terminal, and swept at service start and host connection.
+  including inline secrets, on the host only: on a herdr-core host in the
+  terminal's own folder, removed by core with the terminal; on a Herdr TUI
+  host mode 0600 in a 0700 folder, deleted with its terminal, and swept at
+  service start and host connection.
 - An agent's window and the Inspector show what it was given (see Storage).
 
 ## Risks / Trade-offs

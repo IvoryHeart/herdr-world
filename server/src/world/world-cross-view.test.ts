@@ -3420,6 +3420,51 @@ test("harnesses: World publishes each host's skills and MCP servers once; every 
   expect(shown()[0]).toEqual(shown()[1]);
 });
 
+// towns-per-host task 2.1: World publishes the University's section per
+// host (label, colour, state, as_of, counts, needs-you) once; every browser
+// reads the same, and an offline host keeps its last facts with its reason.
+test("sections: World publishes the University's section per host once; every browser reads the same, an offline one with its reason", async () => {
+  const world = service({ ...twoMachines, harnesses: true });
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const shown = () =>
+    replicas.map((replica) =>
+      (replica.get().sections ?? []).map(
+        (section) =>
+          `${section.id} ${section.label} ${section.state} ${section.count ?? "-"}/${section.needs_you} ${section.actions.join("+") || "none"}${section.reason ? ` ${section.reason}` : ""}`,
+      ),
+    );
+  // Before World has read a host, its section is reading, never zero.
+  for (const replica of replicas) await replica.refresh();
+  expect(shown()[0]!.map((line) => line.split(" ")[2])).toEqual([
+    "reading",
+    "reading",
+  ]);
+  await world.readHarnesses();
+  for (const replica of replicas) await replica.refresh();
+  const live = shown()[0]!;
+  // One section per host, in World's host order: the laptop's two
+  // runtimes are one host, the box another.
+  expect(live).toHaveLength(2);
+  expect(live.every((line) => line.includes(" live "))).toBe(true);
+  expect(shown()[1]).toEqual(live);
+  const asOf = replicas[0]!.get().sections!.map((section) => section.as_of);
+  expect(asOf.every((at) => typeof at === "number")).toBe(true);
+
+  world.offline("box");
+  for (const replica of replicas) await replica.refresh();
+  const [down, other] = shown();
+  expect(down).toEqual(other);
+  const boxAt = replicas[0]!
+    .get()
+    .sections!.findIndex((section) => section.connection_id === "box");
+  expect(boxAt).toBeGreaterThanOrEqual(0);
+  expect(down![boxAt]).toContain(" offline ");
+  expect(down![boxAt]).toContain(" none This host is offline.");
+  // Its last facts stay, as of their read.
+  expect(replicas[0]!.get().sections![boxAt]!.as_of).toBe(asOf[boxAt]!);
+  expect(down![1 - boxAt]).toBe(live[1 - boxAt]);
+});
+
 // Fact 6. needs you (world-one-object task 7.2): the service derives one
 // set of who needs you, its questions placed on their asking panes and its
 // blocked agents, under the snapshot's revision; Needs you, Town (reception

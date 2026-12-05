@@ -370,8 +370,7 @@
 }
 
 .town-university-hire textarea,
-.town-university-hire select,
-.town-university-host {
+.town-university-hire select {
   min-height: 32px;
   font: inherit;
 }

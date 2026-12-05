@@ -40,6 +40,11 @@ export type TownInPlaceEntry = {
   target?: string | null;
   /** A control whose card opens with the place. */
   card?: string | null;
+  /**
+   * The host whose section a per-host building opens on (towns-per-host
+   * D2); an id the building has no section for counts as none named.
+   */
+  host?: string | null;
 };
 
 /** Art pixels per Town pixel in a place's inside layers (style guide). */
@@ -338,6 +343,8 @@ export type TownInPlaceOpen<P> = {
   /** The control whose card is open, if any. */
   card: string | null;
   from: TownInPlaceFrom;
+  /** The host whose section is chosen (TownInPlaceEntry.host), if any. */
+  host: string | null;
 };
 
 /**
@@ -385,6 +392,7 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
       first: level === 1 ? target : null,
       card: entry.card ?? null,
       from: entry.from,
+      host: entry.host ?? null,
     };
     this.grown = level === 2 ? target : null;
     this.shown = place;
@@ -420,6 +428,16 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
   showCard(id: string | null) {
     if (!this.open || this.open.card === id) return;
     this.open = { ...this.open, card: id };
+    this.changed();
+  }
+
+  /**
+   * Show another host's section: the building stays open at its level, and
+   * a card, which shows one host's facts, closes.
+   */
+  showHost(host: string) {
+    if (!this.open || this.open.host === host) return;
+    this.open = { ...this.open, host, card: null };
     this.changed();
   }
 

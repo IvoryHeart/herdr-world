@@ -25,7 +25,7 @@
 - `server/src/rpc/launcher.ts` (a TUI start opens its tab in the room's project folder: `workspace.get`'s checkout, else the focused pane's folder; core rooms use `folderOf` in `server/src/herdr-core/operations.ts`)
 - `server/src/agent/profile-launch.ts`
 - `server/src/rpc/launcher-probe.ts`
-- `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals; `launchedProfile` starts without them, with a note, when the host's harness files cannot be read), `server/src/agent/harness-host.ts` (per-launch files on the host, written through core's `file.write` or `dd`'s standard input on a Herdr TUI host)
+- `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals; `launchedProfile` starts without them, with a note, when the host's harness files cannot be read), `server/src/agent/harness-host.ts` (per-launch files on a Herdr TUI host, written through `dd`'s standard input; for a herdr-core host only built in memory, `claude-config`), `server/src/herdr-core/launch-file.ts` (a herdr-core launch waits, without echo, for its file's path), `server/src/herdr-core/runtime.ts` `launchFile` (core keeps the file beside the terminal with `terminal.put`, then World types its path; on failure the terminal is ended), `server/src/herdr-core/operations.ts` (`launchCore`), `server/src/rpc/core.ts` (offers `terminal.put` or starts without the servers, "update hc there")
 - `web/src/world/colleges.ts` (each host's colleges: the University's name for World's published `harnesses` in the replica; `copySkillThroughWorld`, the Library's Copy to as a `world.command`), `web/src/world/town/TownUniversityCards.tsx` (the University's hire card, New agent, colleges' rooms; the Library and Laboratory manage a college's skills and MCP servers per student through `saveProfile`, and each skill's one **Copy to…** opens a chooser from `skillCopyTargets`: every other published harness, choosable where World would copy it, the rest with why not)
 - `web/src/world/AgentProfileLink.tsx`, `web/src/world/profileLink.ts` (the profile and its "may have changed" note)
 
@@ -39,7 +39,7 @@
 - `server/src/rpc/world-launch.test.ts`
 - `server/src/rpc/launcher-tap.test.ts`
 - `server/src/rpc/launcher-probe.test.ts`
-- `server/src/agent/profile-attach.test.ts`, `server/src/agent/harness-host.test.ts`, `server/src/rpc/launcher-attach.test.ts` (also: a hired agent starts in its room's folder, local and remote)
+- `server/src/agent/profile-attach.test.ts`, `server/src/agent/harness-host.test.ts`, `server/src/rpc/launcher-attach.test.ts` (also: a hired agent starts in its room's folder, local and remote), `server/src/rpc/core.test.ts` (a herdr-core Claude launch: `terminal.put` then its path typed, a refused file ends the terminal, a core without `terminal.put` starts without the servers)
 - `web/src/world/town/TownUniversityCards.dom.test.tsx` (hire through `world.launch`, Can't hire, logged out, repository-only note, refusal actions, a hire waiting on a question linking to the agent, the Library and Laboratory toggles, the Copy to… chooser with four choosable harnesses, a shared-folder harness left out with its reason, its toast and refusal, the diploma's Town routing)
 
 **Pitfalls:**
@@ -115,8 +115,12 @@
     `-s` and `-c` options with the role as developer instructions, and only
     the named skills and servers turned on; Pi gets `--no-skills --skill` for
     each named skill; other kinds start plainly and get the role in their
-    first prompt. Claude's servers come from a per-launch file on the host,
-    readable only by the user and deleted with its terminal. A profile that
+    first prompt. Claude's servers come from a per-launch file on the host:
+    on herdr-core, kept by core beside the terminal (`terminal.put`) and
+    removed with it, the one thing World leaves on another host; on Herdr
+    TUI, readable only by the user and deleted with its terminal. A core
+    without `terminal.put` starts the agent without its servers and says to
+    update hc there. A profile that
     names a skill or server found neither on the host nor in the room's
     repository, one that needs sign-in or
     approval, or one its harness cannot attach (planned, with the reason) is
