@@ -404,6 +404,56 @@ test.each(["signal", "rejection"])(
   },
 );
 
+test.each(
+  [1, 2].flatMap((concurrency) =>
+    ["exit", "rejection"].map((failure) => [concurrency, failure] as const),
+  ),
+)(
+  "a hard file deadline cancels held siblings and stops admission (concurrency=%i, cancellation=%s)",
+  async (concurrency, failure) => {
+    const queues = [
+      ["killed", "never"],
+      ["held", "later"],
+    ].map((files) =>
+      files.map((file) => ({ file, names: [], remaining: true, seconds: 1 })),
+    );
+    const arrived = Promise.withResolvers<void>();
+    const seen: string[] = [];
+    const stopped: string[] = [];
+    const result = await executeWorldBrowserCases(
+      queues,
+      queues.flat().map((task) => task.file),
+      async (task, _worker, _index, signal) => {
+        seen.push(task.file);
+        if (task.file === "killed") {
+          if (concurrency === 2) await arrived.promise;
+          return 124;
+        }
+        if (task.file === "held") {
+          return new Promise<number>((resolve, refused) => {
+            signal.addEventListener(
+              "abort",
+              () => {
+                stopped.push(task.file);
+                if (failure === "rejection")
+                  refused(new Error("synthetic cancellation"));
+                else resolve(143);
+              },
+              { once: true },
+            );
+            arrived.resolve();
+          });
+        }
+        throw new Error(`Admitted after file deadline: ${task.file}`);
+      },
+      concurrency,
+    );
+    expect(result).toBe(124);
+    expect(seen).toEqual(concurrency === 1 ? ["killed"] : ["killed", "held"]);
+    expect(stopped).toEqual(concurrency === 1 ? [] : ["held"]);
+  },
+);
+
 test("shared dispatch conserves cases and failures across every four-task completion priority", async () => {
   const permutations = (items: string[]): string[][] =>
     items.length

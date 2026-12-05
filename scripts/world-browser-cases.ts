@@ -168,7 +168,8 @@ export function exclusiveWorldCase(
 }
 
 /**
- * Finish every case group, even after a failed assertion; keep workers bounded.
+ * Finish every case group after failed assertions; a hard file deadline cancels
+ * the shared run, including siblings that have not reached their file loader.
  * Exclusive cases run first, one at a time, before any shared case starts. In
  * the shared Chrome's FIFO admission an exclusive request otherwise drains
  * every running scene and holds every later one: shared cases recorded the
@@ -177,7 +178,12 @@ export function exclusiveWorldCase(
 export async function executeWorldBrowserCases(
   workers: readonly (readonly WorldCaseTask[])[],
   files: readonly string[],
-  run: (task: WorldCaseTask, worker: number, index: number) => Promise<number>,
+  run: (
+    task: WorldCaseTask,
+    worker: number,
+    index: number,
+    signal: AbortSignal,
+  ) => Promise<number>,
   concurrency = WORLD_BROWSER_WORKERS,
   capacity = WORLD_BROWSER_WORKERS,
 ): Promise<number> {
@@ -204,17 +210,23 @@ export async function executeWorldBrowserCases(
   const exclusive = pending.filter(({ task }) => exclusiveWorldCase(task));
   const shared = pending.filter(({ task }) => !exclusiveWorldCase(task));
   const stopped = new Set<number>();
+  const fatalDeadline = new AbortController();
   const results: PromiseSettledResult<number>[] = [];
   const runCase = async ({ task, worker, index }: (typeof pending)[number]) => {
-    if (stopped.has(worker)) return;
+    if (stopped.has(worker) || fatalDeadline.signal.aborted) return;
     try {
-      const code = await run(task, worker, index);
+      const code = await run(task, worker, index, fatalDeadline.signal);
       results.push({ status: "fulfilled", value: code });
+      // A killed file can strand shared resources or a sibling before its
+      // loader publishes a watchdog marker. Cancel the entire owned run rather
+      // than waiting for that sibling or admitting more work into that session.
+      if (code === 124) fatalDeadline.abort();
       // Assertion failures retain later cases. A signal/crash retires
       // that logical queue; other queues still finish and report.
       if (code !== 0 && code !== 1) stopped.add(worker);
     } catch (reason) {
-      results.push({ status: "rejected", reason });
+      if (!fatalDeadline.signal.aborted)
+        results.push({ status: "rejected", reason });
       stopped.add(worker);
     }
   };

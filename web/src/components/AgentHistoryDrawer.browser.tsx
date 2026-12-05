@@ -111,6 +111,8 @@ async function run() {
           focused: true,
           agent: "pi",
           agent_status: "Idle",
+          // World's published status (Spaces' rows carry it); Chat reads it.
+          status: "idle",
           revision: 1,
         }}
         open

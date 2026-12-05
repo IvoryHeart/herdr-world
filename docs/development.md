@@ -137,6 +137,10 @@ bounded-work checks. No budget value, assertion or case is removed.
 Bun's file deadline markers belong to each loader start, including concurrent
 aliases of one resolved file. The preload carries that start token into cleanup;
 one alias completing cannot remove another alias's still-active watchdog.
+A hard file deadline in the World runner stops case admission and cancels active
+siblings before closing the shared browser session. This includes a sibling
+waiting before its loader publishes a deadline marker. The run fails with the
+killed file's name; ordinary assertion failures still run the remaining cases.
 
 Tests react instead of pausing. Await the event, promise, message, DOM change or
 counted read the case checks; when code gives no signal, add one to the code

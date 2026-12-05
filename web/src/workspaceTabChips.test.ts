@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Tab } from "./types";
+import type { WorldAgentStatus } from "../../shared/agentStatus";
 import {
   MAX_WORKSPACE_TAB_CHIPS,
   visibleWorkspaceTabChips,
@@ -19,10 +20,10 @@ const tab = (tab_id: string, workspace_id: string, number: number): Tab => ({
 const pane = (
   pane_id: string,
   tab_id: string,
-  agent_status: string,
+  status: WorldAgentStatus,
   agent: string | undefined = "claude",
   focused = false,
-) => ({ pane_id, tab_id, agent_status, agent, focused });
+) => ({ pane_id, tab_id, status, agent, focused });
 
 describe("workspace tab chips", () => {
   test("groups tabs per workspace with the most urgent agent state", () => {
