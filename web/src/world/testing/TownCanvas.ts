@@ -178,7 +178,9 @@ export function registerTownCanvasCases(group: keyof typeof townCanvasCases) {
           const state = await devtools!
             .command("Runtime.evaluate", {
               expression:
-                "JSON.stringify({progress: window.__townCheckProgress?.slice(-12), renderer: (({frames, flying, transitioning, level, buildingsDrawn}) => ({frames, flying, transitioning, level, buildingsDrawn}))(window.__HERDR_TOWN_RENDERER__ ?? {})})",
+                // Where a page that never drew Town stopped (#1750): its
+                // load state and what it shows.
+                "JSON.stringify({progress: window.__townCheckProgress?.slice(-12), renderer: (({frames, flying, transitioning, level, buildingsDrawn}) => ({frames, flying, transitioning, level, buildingsDrawn}))(window.__HERDR_TOWN_RENDERER__ ?? {}), page: {path: location.pathname + location.search, ready: document.readyState, canvases: document.querySelectorAll('canvas').length, text: (document.body?.innerText ?? '').replace(/\\s+/g, ' ').slice(0, 300)}})",
               returnByValue: true,
             })
             .catch(() => undefined);
