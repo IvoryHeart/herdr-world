@@ -48,11 +48,7 @@ function useIslesApartments(
   phone: boolean,
 ) {
   const spot = useMemo(() => islesCivicSpot(layout, "apartments"), [layout]);
-  const flats = useMemo(
-    () =>
-      islesApartmentsFlatsAsked(spot?.building ?? { w: 2.8, h: 2.2, d: 2.8 }),
-    [spot],
-  );
+  const flats = useMemo(() => islesApartmentsFlatsAsked(), []);
   const shared = useApartmentsInPlace({
     driver: controller,
     world,
@@ -65,8 +61,11 @@ function useIslesApartments(
       noteAgentStarted({ ...started, from: "elsewhere" }),
   });
   const place = useMemo(
-    () => (spot ? islesApartmentsPlace(shared, spot.at, spot.building) : null),
-    [shared, spot],
+    () =>
+      spot
+        ? islesApartmentsPlace(shared, spot.at, spot.building, spot.dz, phone)
+        : null,
+    [shared, spot, phone],
   );
   useIslesPlace(controller, place);
 }

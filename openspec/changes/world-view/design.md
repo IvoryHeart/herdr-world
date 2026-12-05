@@ -529,6 +529,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   and frames each level where its `viewFor` does. A Library requested
   from another view still opens Town's, until that request reaches the
   World view.
+- **As built (port, the Apartments).** The Apartments open as the
+  prototype's building: lobby and blocks at the prototype's measures, three
+  flats a floor (the service is asked for three residents a floor), the
+  residents asleep in their published looks, each flat tagged with its
+  resident's name and time. Differences kept: on the second level the
+  other blocks' plates stand in a column beside the grown tower rather
+  than over their own roofs, so the tower frames close; on later directory
+  pages the block's own two floors still show the first page's days; the
+  away line and the search everyone board stay in the shared place's
+  controls (the concierge and the path) rather than boards over the roof.
 - **As built (port, the University).** The University opens in place as
   the prototype's hiring hall and colleges instead of a "coming soon"
   card. The hall shows World's saved agent profiles (eight on a desktop,

@@ -595,3 +595,175 @@
   cursor: pointer;
   font: inherit;
 }
+
+/* The Apartments (islesApartments.tsx): the prototype's flat tags, block
+   plates, concierge, board, side plates and sleeper counts. */
+.isles-apt-tag,
+.isles-apt-plate,
+.isles-apt-desk,
+.isles-apt-board {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: #3a2618;
+  background: #fbf4e3;
+  border: 1.5px solid var(--c, #8a6420);
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9.5px / 1.15 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+
+.isles-apt-tag b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+}
+
+.isles-apt-tag small,
+.isles-apt-plate small,
+.isles-apt-desk small {
+  color: #6b5a48;
+}
+
+.isles-apt-tag[data-away] {
+  border-style: dashed;
+}
+
+.isles-apt-plate {
+  flex-direction: row;
+  gap: 4px;
+  color: var(--c, #8a6420);
+  border-radius: 999px;
+}
+
+.isles-apt-plate b {
+  color: #3a2618;
+}
+
+.isles-apt-desk {
+  flex-direction: row;
+  gap: 5px;
+  color: #f6eed6;
+  background: #4a3426;
+  border-color: #2a1d14;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.isles-apt-desk small {
+  color: #e0d4bc;
+  font-weight: 500;
+}
+
+.isles-apt-board {
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 4px 8px;
+  color: #f6eed6;
+  background: #2a1d14;
+  border-color: #7a5536;
+  border-radius: 3px;
+}
+
+.isles-apt-board > b {
+  color: #d9b24a;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.isles-apt-board > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.isles-apt-board i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 2px;
+}
+
+.isles-apt-board em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.isles-in-place-label:is([data-look="apt-side"], [data-look="apt-asleep"]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.isles-in-place-label[data-look="apt-side"] > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 10px;
+  color: #3a2618;
+  background: #f0c35a;
+  border: 1px solid #8a6420;
+  border-radius: 6px;
+  font:
+    700 11px / 1.1 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-in-place-label[data-look="apt-side"] small {
+  font-size: 9px;
+  font-weight: 500;
+}
+
+.isles-in-place-label[data-look="apt-asleep"] > span {
+  padding: 1px 7px;
+  color: #3a2618;
+  background: #fbf4e3;
+  border: 1px solid #c9a24a;
+  border-radius: 999px;
+  font:
+    600 9.5px / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-in-place-control[data-look="apt-day"] .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px;
+  color: #f6eed6;
+  background: #7a5536;
+  border-color: #4a3426;
+  border-radius: 7px;
+  font-weight: 700;
+}
+
+.isles-in-place-control[data-look="apt-older-day"] .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  max-width: 100%;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  padding: 3px 9px;
+  color: #3a2618;
+  background: #f0c35a;
+  border-color: #8a6420;
+  border-radius: 6px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}

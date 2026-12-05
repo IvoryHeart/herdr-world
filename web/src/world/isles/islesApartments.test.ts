@@ -12,17 +12,20 @@ import {
 } from "./islesApartments";
 
 /*
- * Apartments drawn open in the World view (task 6.2): every control of the
- * shared place stands on the building's front, inside the level it belongs
- * to; flats share their floor without overlapping; the second level stands
- * above the building; each resident shown has a bed.
+ * Apartments drawn open in the World view (task 6.2) as the prototype's
+ * building: every control of the shared place stands on the building's
+ * front, within its plinth, inside the level it belongs to; flats share
+ * their floor without overlapping; the second level stands above the
+ * building; a resident moving in redraws it.
  */
 
 const NOW = Date.UTC(2026, 11, 3, 12);
 const residents = fixtureBlockResidents(NOW);
-const building = { w: 2.8, h: 2.2, d: 2.8 };
+// The prototype's block: 21.8 by 4.9 units at half scale, 2.7 m to its roof.
+const building = { w: 10.9, h: 2.7, d: 2.45 };
 const at = { x: 10, y: 1, z: -4 };
-const asked = islesApartmentsFlatsAsked(building);
+const dz = 0;
+const asked = islesApartmentsFlatsAsked();
 
 const block = (
   harness: string,
@@ -42,7 +45,7 @@ function shared(
   blocks: ApartmentBlock[],
   older: ApartmentBlock | null,
 ): ApartmentsInPlace {
-  const flats = asked.lobby(blocks.length);
+  const flats = asked.lobby();
   const control = (id: string, spot: ApartmentsSpot): ApartmentsControl => ({
     id,
     label: id,
@@ -116,7 +119,13 @@ for (const count of [1, 2, 4]) {
       block(`h${n}`, 2, 3),
     );
     const older = block("h0", 5, 4);
-    const place = islesApartmentsPlace(shared(blocks, older), at, building);
+    const place = islesApartmentsPlace(
+      shared(blocks, older),
+      at,
+      building,
+      dz,
+      false,
+    );
     const rise = place.drawing.rise;
     for (const level of [1, 2] as const) {
       const controls = place.controls(level, null);
@@ -124,16 +133,21 @@ for (const count of [1, 2, 4]) {
         shared(blocks, older).controls(level).length,
       );
       for (const { id, rect } of controls) {
-        expect(rect.z).toBeCloseTo(at.z + building.d / 2 - 0.02, 9);
+        // On the front, within the plinth.
+        expect(rect.z).toBeCloseTo(at.z + 2.3 / 2, 9);
         expect(Math.abs(rect.x - at.x) + rect.w / 2).toBeLessThanOrEqual(
           building.w / 2 + EPS,
         );
         const bottom = rect.y - rect.h / 2;
         const top = rect.y + rect.h / 2;
-        if (level === 1 || id.startsWith("plate:")) {
-          expect(bottom).toBeGreaterThanOrEqual(at.y - EPS);
+        expect(bottom).toBeGreaterThanOrEqual(at.y - EPS);
+        if (id.startsWith("plate:")) continue;
+        // An older block's first two days stay on its own floors, as the
+        // prototype's; the rest stand above the building.
+        const own = /^(day|flat):2:[01](:|$)/.test(id);
+        if (level === 1 || own)
           expect(top).toBeLessThanOrEqual(at.y + building.h + EPS);
-        } else {
+        else {
           expect(bottom).toBeGreaterThanOrEqual(at.y + building.h - EPS);
           expect(top).toBeLessThanOrEqual(at.y + building.h + rise + EPS);
         }
@@ -159,26 +173,21 @@ for (const count of [1, 2, 4]) {
   });
 }
 
-test("every flat has a window and a bed: a resident sleeps under a blanket, an empty flat's bed is made", () => {
-  const blocks = [block("h0", 2, 2)];
-  const empty = islesApartmentsPlace(
-    shared([block("h0", 2, 0)], null),
-    at,
-    building,
-  );
-  const full = islesApartmentsPlace(shared(blocks, null), at, building);
-  const count = (
-    pieces: readonly { color: number | string }[],
-    color: number,
-  ) => pieces.filter((piece) => piece.color === color).length;
-  // One window a flat, on both floors (islesApartments.ts GLASS).
-  const flats = count(empty.drawing.inside, 0x9fc3d8);
-  expect(flats).toBeGreaterThanOrEqual(2);
-  expect(count(full.drawing.inside, 0x9fc3d8)).toBe(flats);
-  // With nobody in, every bed is made: its blanket folded (MADE).
-  expect(count(empty.drawing.inside, 0xe7e1d4)).toBe(flats);
-  // Each of the four residents takes a made bed and sleeps in it: its
-  // blanket, head and hair in place of the folded blanket.
-  expect(count(full.drawing.inside, 0xe7e1d4)).toBe(flats - 4);
-  expect(full.drawing.inside.length - empty.drawing.inside.length).toBe(4 * 2);
+test("a resident moving in, or a block growing, redraws the building", () => {
+  const draw = (perFloor: number, older: number) =>
+    islesApartmentsPlace(
+      shared([block("h0", 2, perFloor)], block("h0", older, 3)),
+      at,
+      building,
+      dz,
+      false,
+    ).drawing;
+  const empty = draw(0, 4);
+  expect(empty.art?.inside).toBeDefined();
+  expect(empty.art?.upper).toBeDefined();
+  expect(draw(0, 4).facts).toBe(empty.facts);
+  expect(draw(2, 4).facts).not.toBe(empty.facts);
+  // More older days than its own two floors and the four grown above
+  // grow the building upward.
+  expect(draw(0, 8).rise).toBeGreaterThan(empty.rise);
 });

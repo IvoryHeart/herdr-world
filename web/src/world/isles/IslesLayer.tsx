@@ -647,6 +647,7 @@ function IslesLegend({ view }: { view: TownLensView }) {
  */
 function usePreviewInside(places: ReturnType<typeof useIslesPlaces>) {
   const done = useRef(false);
+  const opened = useRef(false);
   useEffect(() => {
     if (done.current) return;
     const inside = islesPreviewInside(globalThis.location?.search ?? "");
@@ -654,8 +655,22 @@ function usePreviewInside(places: ReturnType<typeof useIslesPlaces>) {
       done.current = true;
       return;
     }
-    if (!places.open(inside.place)) return;
+    if (!opened.current) {
+      if (!places.open(inside.place)) return;
+      opened.current = true;
+    }
+    if (inside.level !== 2) {
+      done.current = true;
+      return;
+    }
+    // As the prototype's link does: up its first way up (Apartments' first
+    // block), once the place shows one.
+    const up = places.controller
+      .place(inside.place)
+      ?.controls(1, null)
+      .find((control) => control.up)?.up;
+    if (!up) return;
     done.current = true;
-    if (inside.level === 2) places.controller.stepTo(2);
+    places.controller.stepTo(2, up.target);
   });
 }
