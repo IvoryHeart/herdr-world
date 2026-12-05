@@ -1737,9 +1737,14 @@ async function namesInEveryView(
   // Spaces (the navigator): its tab chips and the rows it renders.
   // The row is React, which the service package does not resolve: the web
   // test-support module renders it from the web package.
-  const { spacesRowTitle: spacesRow } = (await import(
+  const { spacesRowTitle: spacesRow, commandPlaceNames } = (await import(
     join(import.meta.dir, SPACES_ROW_TITLE)
-  )) as { spacesRowTitle: (connectionId: string, pane: Pane) => string };
+  )) as {
+    spacesRowTitle: (connectionId: string, pane: Pane) => string;
+    commandPlaceNames: (
+      connections: ReturnType<typeof replica.get>["connections"],
+    ) => Names;
+  };
   const spaces: Names = {};
   for (const host of projectWorldTree(worldObject).hosts)
     for (const space of host.spaces) {
@@ -1795,7 +1800,16 @@ async function namesInEveryView(
           .filter((pane) => pane.tab_id === tab.tab_id)
           .map((pane) => worldPaneName(host.snapshot?.panes, pane)!),
       ];
-  const views = { published, town, board, spaces, desk, inspector, cli };
+  const views = {
+    published,
+    town,
+    board,
+    spaces,
+    desk,
+    inspector,
+    cli,
+    commandBox: commandPlaceNames(state.connections),
+  };
   return {
     views: Object.fromEntries(
       Object.entries(views).map(([view, names]) => [view, sortedNames(names)]),

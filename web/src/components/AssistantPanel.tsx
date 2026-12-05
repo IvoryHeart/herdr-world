@@ -1,3 +1,5 @@
+import { workspaceKey } from "./AssistantTaskForm";
+import { useWorldRoomNames } from "../world/runtimeHooks";
 import {
   ChevronDown,
   ChevronLeft,
@@ -88,10 +90,6 @@ import { credentialStatus } from "../assistantModels";
 
 const altEnter =
   detectShortcutPlatform() === "mac" ? "Option+Enter" : "Alt+Enter";
-
-function workspaceKey(workspace: AssistantWorkspaceRef) {
-  return JSON.stringify([workspace.connection_id, workspace.workspace_id]);
-}
 
 export function AssistantUserMessage({
   message,
@@ -954,6 +952,7 @@ export function AssistantPanel({
   );
   // Start with setup when needed, then respect the user's chosen panel.
   const [settingsOpen, setSettingsOpen] = useState<boolean | null>(null);
+  const roomName = useWorldRoomNames();
   const [config, setConfig] = useState<AssistantConfig | null>(null);
   const [workspaces, setWorkspaces] = useState<AssistantWorkspace[]>([]);
   const [contextErrors, setContextErrors] = useState<string[]>([]);
@@ -2150,7 +2149,7 @@ export function AssistantPanel({
                           }
                         />
                         <span>
-                          {workspace.label}
+                          {roomName(workspace)}
                           <small>{workspace.connection_label}</small>
                         </span>
                       </label>

@@ -1,5 +1,4 @@
 import { normalizeSearchText } from "./searchText";
-import { shortId } from "./utils";
 import {
   publishedStatus,
   type WorldAgentStatus,
@@ -114,7 +113,7 @@ export function serverPaneSearchEntries(
       .filter((pane) => pane.connectionId !== activeConnectionId)
       .map((pane) => ({
         paneId: pane.pane_id,
-        paneLabel: `Pane ${shortId(pane.pane_id)}`,
+        paneLabel: pane.name ?? "",
         title: pane.workspaceLabel,
         tabLabel: pane.tabLabel || pane.tab_id,
         cwd: pane.foreground_cwd ?? pane.cwd ?? "",
@@ -213,16 +212,12 @@ function paneJumpEntry(
   const workspace = workspaceById.get(pane.workspace_id);
   const tab = tabById.get(pane.tab_id);
   const cwd = pane.foreground_cwd ?? pane.cwd ?? "";
-  const workspaceLabel = workspace?.label ?? pane.workspace_id;
-  const tabLabel = tab
-    ? tab.label && tab.label !== String(tab.number)
-      ? tab.label
-      : `Tab ${tab.number}`
-    : pane.tab_id;
+  const workspaceLabel = workspace?.name ?? "";
+  const tabLabel = tab?.name ?? "";
 
   return {
     paneId: pane.pane_id,
-    paneLabel: `Pane ${shortId(pane.pane_id)}`,
+    paneLabel: pane.name ?? "",
     title: workspaceLabel,
     tabLabel,
     cwd,

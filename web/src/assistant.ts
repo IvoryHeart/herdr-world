@@ -250,7 +250,8 @@ export function parseAssistantContext(
         !!workspace.connection_id &&
         typeof workspace.workspace_id === "string" &&
         !!workspace.workspace_id &&
-        typeof workspace.label === "string" &&
+        typeof workspace.label /* world-read-allow runtime_label: Validate the Ranger wire schema */ ===
+          "string" &&
         typeof workspace.connection_label === "string" &&
         Number.isSafeInteger(workspace.runtime_generation) &&
         workspace.runtime_generation >= 0,

@@ -344,7 +344,9 @@ export function SettingsHome({
                   ?.focus();
               }}
             >
-              {item.label}
+              {
+                item.label /* world-read-allow runtime_label: Settings category, not a runtime tab */
+              }
               <span className="settings-home-tab-count">
                 {counts.get(item.id) ?? 0}
               </span>

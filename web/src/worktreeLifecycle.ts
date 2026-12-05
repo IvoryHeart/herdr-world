@@ -243,7 +243,7 @@ export function buildWorktreeLifecycleRows(
         is_prunable: false,
         is_linked_worktree: info.is_linked_worktree,
         open_workspace_id: workspace.workspace_id,
-        label: workspace.label || path.split("/").filter(Boolean).pop() || path,
+        label: workspace.name ?? "",
       },
       workspace,
       gitStatus: info.git_status,

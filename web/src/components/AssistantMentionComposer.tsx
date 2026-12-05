@@ -1,3 +1,4 @@
+import { useWorldRoomNames } from "../world/runtimeHooks";
 import { AtSign, Bot, Folder, LoaderCircle, RefreshCw, X } from "lucide-react";
 import {
   useEffect,
@@ -54,6 +55,7 @@ export function AssistantMentionComposer({
   onOpenMention: (target: AssistantMentionTarget) => void;
   onCompositionChange: (composing: boolean) => void;
 }) {
+  const roomName = useWorldRoomNames();
   const [picker, setPicker] =
     useState<ReturnType<typeof assistantMentionQuery>>(null);
   const [category, setCategory] = useState<"all" | "workspace" | "agent">(
@@ -119,8 +121,8 @@ export function AssistantMentionComposer({
           workspace_id: workspace.workspace_id,
           runtime_generation: workspace.runtime_generation,
           connection_label: workspace.connection_label,
-          workspace_label: workspace.label,
-          label: workspace.label,
+          workspace_label: "",
+          label: "",
         }),
       ),
     [workspaceSignature],
@@ -169,6 +171,11 @@ export function AssistantMentionComposer({
 
   const query = picker?.query.toLocaleLowerCase() ?? "";
   const candidates = (targets ?? immediate)
+    .map((target) => ({
+      ...target,
+      workspace_label: roomName(target) ?? "",
+      ...(target.kind === "workspace" ? { label: roomName(target) ?? "" } : {}),
+    }))
     .filter(
       (target) =>
         (category === "all" || target.kind === category) &&

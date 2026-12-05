@@ -1,3 +1,7 @@
+import { expect } from "bun:test";
+import { tabName, workspaceName } from "../../components/CommandCombobox";
+import { workspaceDisplayName } from "../../workspaceTreeBadges";
+import type { WorldRuntimeConnection } from "../runtimeStore";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AgentRow } from "../../components/WorkspaceAgentRows";
@@ -20,4 +24,26 @@ export function spacesRowTitle(connectionId: string, pane: Pane): string {
   const title = /class="agent-title-label">([^<]*)/.exec(markup)?.[1];
   if (title === undefined) throw new Error("Spaces row has no title");
   return title;
+}
+
+/** The command box reads the same published rooms and desks as Spaces. */
+export function commandPlaceNames(
+  connections: readonly WorldRuntimeConnection[],
+) {
+  const desks: Record<string, [string, string[]]> = {};
+  for (const host of connections) {
+    for (const room of host.snapshot?.workspaces ?? [])
+      expect([workspaceName(room), workspaceDisplayName(room)]).toEqual([
+        room.name ?? "",
+        room.name ?? "",
+      ]);
+    for (const tab of host.snapshot?.tabs ?? [])
+      desks[`${host.connectionId}/${tab.tab_id}`] = [
+        tabName(tab),
+        (host.snapshot?.panes ?? [])
+          .filter((pane) => pane.tab_id === tab.tab_id)
+          .map((pane) => pane.name ?? ""),
+      ];
+  }
+  return desks;
 }

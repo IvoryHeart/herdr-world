@@ -34,7 +34,7 @@ export function workspacePullRequest(status?: PullRequestSummary) {
 }
 
 export function workspaceDisplayName(workspace: Workspace): string {
-  return workspace.label || workspace.workspace_id;
+  return workspace.name ?? "";
 }
 
 export function showWorkspaceBranchBadge(workspace: Workspace): boolean {

@@ -67,10 +67,7 @@ interface TabMenuState {
 }
 
 export function tabName(tab?: Tab) {
-  if (!tab) return "";
-  return tab.label && tab.label !== String(tab.number)
-    ? tab.label
-    : `Tab ${tab.number}`;
+  return tab?.name ?? "";
 }
 
 /**
@@ -394,10 +391,7 @@ export function TabBar({
             data-overflow-end={stripScroll.overflow.end || undefined}
           >
             {tabs.map((t) => {
-              const name =
-                t.label && t.label !== String(t.number)
-                  ? t.label
-                  : `Tab ${t.number}`;
+              const name = tabName(t);
               const agentSummary = summarizeTabAgents(s.panes, t.tab_id);
               const selectedPane =
                 s.panes.find(
@@ -543,7 +537,7 @@ export function TabBar({
                 connectionId: s.activeConnectionId,
                 generation: s.serverRuntimeGeneration,
                 workspaceId: focusedWs.workspace_id,
-                workspaceLabel: focusedWs.label,
+                workspaceLabel: focusedWs.name ?? "",
               });
             }}
           >

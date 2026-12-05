@@ -229,6 +229,20 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   pending values; today also the browser builder; `useWorldPanes` and
   `worldPaneName` give Spaces' terminal, tree rows, mobile controls and Inspector
   the published pane names)
+- `scripts/check-world-reads.ts` (room and tab `runtime_label` allowance is zero;
+  every display, menu, toast and search uses the published `name`, including
+  `components/CommandCombobox.tsx`, `TabBar.tsx`, `MobileControls.tsx`,
+  `paneJump.ts`, `workspaceTreeBadges.ts` and `store/notifications.ts`.
+  Board's `board/boardRoom.ts` projects those names into its card `label`;
+  inline `world-read-allow runtime_label: <reason>` comments identify published
+  projections, prompt/Settings tabs or wire validation, never a display fallback.
+  Literal per-view harness name/colour tables also fail; brand-logo paint is
+  annotated separately. `shared/harnessLabels.ts` remains the one display table)
+- `web/src/world/runtimeHooks.ts` (`useWorldRoomNames`: Ranger catalogs and task
+  room references read the replica's room names on their connection and generation,
+  never the catalog's runtime label); `web/src/world/worldTerminalPresentation.ts`
+  (`terminalPlace`) supplies App's three terminal presentations with the same
+  published room name and their existing qualified identity
 - `web/src/world/publishedRows.ts` (React-free reads of one connection's published
   rows for components that hold a pane: room `name`, tab `name`, pane name and
   `status` through `publishedStatus`, `unknown` on a stale host; hooks
