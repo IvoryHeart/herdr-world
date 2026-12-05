@@ -171,11 +171,10 @@
   transform-origin: 50% 0;
 }
 
-/* A seated student's name over its head, as on the spec screens; a free
-   seat's Enrol. */
+/* A seated student's name over its head, as on the spec screens. */
 .town-world
   .town-in-place[data-place="university"]
-  :is([data-control^="seat:"], [data-control^="enrol:"])
+  [data-control^="seat:"]
   .town-in-place-tag {
   padding: 0 4px;
   font-size: 11px;
@@ -193,7 +192,7 @@
 
 .town-world
   .town-in-place[data-place="university"]
-  :is([data-control^="seat:"][data-look="front"], [data-control^="enrol:"])
+  [data-control^="seat:"][data-look="front"]
   .town-in-place-tag {
   top: 100%;
   bottom: auto;
@@ -201,16 +200,56 @@
   transform-origin: 50% 0;
 }
 
+/* A free seat's Enrol: a primary button, filled brass on the dark hall as
+   Set up agents is, at least 32 px tall on screen at every zoom (44 px on a
+   phone). */
 .town-world
   .town-in-place[data-place="university"]
   [data-control^="enrol:"]
   .town-in-place-tag {
   top: 50%;
-  color: #f3ead3;
-  background: #3a2719;
-  border: 1px dashed #c39a50;
+  bottom: auto;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 14px;
+  color: #2a1a0e;
+  background: #e8b84a;
+  border: 2px solid #6d4f22;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1px 0 #f7dc8f,
+    0 2px 0 rgb(42 26 14 / 0.6);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
   transform: translate(-50%, -50%) scale(var(--iz));
   transform-origin: 50% 50%;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="enrol:"]:is(:hover, :focus-visible)
+  .town-in-place-tag {
+  background: #f5c95c;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="enrol:"]:hover {
+  background: transparent;
+}
+
+@media (max-width: 640px) {
+  .town-world
+    .town-in-place[data-place="university"]
+    [data-control^="enrol:"]
+    .town-in-place-tag {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 16px;
+  }
 }
 
 /* A college's tag stands beside the tower, level with its floor: its
@@ -340,6 +379,40 @@
 .town-university-primary {
   min-height: 36px;
   font-weight: 700;
+}
+
+/* The Lecture hall's Enrol a new agent: its primary action, filled brass
+   like the seat's Enrol. */
+.town-university-primary.town-university-enrol {
+  justify-self: stretch;
+  min-height: 36px;
+  padding: 0 12px;
+  color: #2a1a0e;
+  background: #e8b84a;
+  border: 2px solid #6d4f22;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.town-university-primary.town-university-enrol:is(:hover, :focus-visible):not(
+  :disabled
+) {
+  background: #f5c95c;
+}
+
+.town-university-primary.town-university-enrol:disabled {
+  color: #5a4a3a;
+  background: #cdbb94;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .town-university-primary.town-university-enrol {
+    min-height: 44px;
+    font-size: 16px;
+  }
 }
 
 .town-university-link {

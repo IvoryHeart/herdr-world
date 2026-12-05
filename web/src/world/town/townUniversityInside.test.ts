@@ -278,3 +278,60 @@ test("the University's host: the chosen one, else the shown ready one, else any 
   expect(worldCollegeHost(both, null, null)).toBe(a);
   expect(worldCollegeHost([], null, null)).toBeNull();
 });
+
+test("Enrol is a primary-sized button: 32 px on desktop, 44 px on a phone", async () => {
+  const read = async (file: string) =>
+    (await Bun.file(new URL(file, import.meta.url)).text())
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\s+/g, " ");
+  const css = await read("./townUniversity.css");
+  const PHONE =
+    /@media \(max-width: 640px\) \{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g;
+  const phone = [...css.matchAll(PHONE)].map((match) => match[1]!).join(" ");
+  const desktop = css.replace(PHONE, "");
+  const rules = (selector: RegExp, within: string) =>
+    [...within.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, head]) => selector.test(head!.trim()))
+      .map(([, head, body]) => ({ head: head!.trim(), body: body! }));
+  const px = (property: string, list: { body: string }[]) =>
+    Math.max(
+      0,
+      ...list.map((rule) =>
+        Number(new RegExp(`${property}: (\\d+)px`).exec(rule.body)?.[1] ?? 0),
+      ),
+    );
+  /** Classes and attributes, then elements: enough for these selectors. */
+  const specificity = (selector: string) => {
+    const classes = selector.match(/\.[\w-]+|\[[^\]]+\]|:(?!is\()[\w-]+/g);
+    const elements = selector
+      .replace(/\.[\w-]+|\[[^\]]+\]|:[\w-]+(\([^)]*\))?/g, "")
+      .match(/\b[a-z]+\b/g);
+    return (classes?.length ?? 0) * 100 + (elements?.length ?? 0);
+  };
+  // In the hall: a free seat's Enrol, kept one size on screen at every zoom.
+  const seat = /\[data-control\^="enrol:"\] \.town-in-place-tag$/;
+  const seatRules = rules(seat, desktop);
+  expect(px("min-height", seatRules)).toBeGreaterThanOrEqual(32);
+  expect(seatRules.map((rule) => rule.body).join(" ")).toContain(
+    "scale(var(--iz))",
+  );
+  expect(px("min-height", rules(seat, phone))).toBeGreaterThanOrEqual(44);
+  // The Lecture hall card's Enrol a new agent.
+  const card = /^\.town-university-primary\.town-university-enrol$/;
+  const cardRules = rules(card, desktop);
+  expect(px("min-height", cardRules)).toBeGreaterThanOrEqual(32);
+  expect(px("min-height", rules(card, phone))).toBeGreaterThanOrEqual(44);
+  // Town's shell sets every button's font: the card's rule must outrank it.
+  const shell = /\.town-view-shell button \{/.exec(await read("./town.css"));
+  expect(shell).not.toBeNull();
+  for (const rule of [...cardRules, ...rules(card, phone)])
+    expect(specificity(rule.head)).toBeGreaterThan(
+      specificity(".town-view-shell button"),
+    );
+  // A readable label, dark on brass.
+  for (const rule of [...seatRules, ...cardRules]) {
+    expect(rule.body).toContain("color: #2a1a0e");
+    expect(rule.body).toContain("background: #e8b84a");
+    expect(px("font-size", [rule])).toBeGreaterThanOrEqual(14);
+  }
+});

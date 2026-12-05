@@ -588,7 +588,7 @@ export function TownUniversityLecture({
       ) : null}
       <button
         type="button"
-        className="town-university-link"
+        className="town-university-primary town-university-enrol"
         disabled={full}
         title={full ? TOWN_UNIVERSITY_FULL : undefined}
         onClick={() => void enrolNewAgent(harness, profiles)}
