@@ -87,12 +87,40 @@ const screenText = () =>
 const viewport = async (width: number, height: number) => {
   await fetch(`/viewport?width=${width}&height=${height}`);
   // The window takes the new size in a later native task, not after a
-  // counted number of frames (#1750): wait for it, then for a native frame
-  // whose layout the view's ResizeObserver reports.
+  // counted number of frames (#1750): wait for it.
   await fixtureTime.until(
     () => innerWidth === width && innerHeight === height,
     `the window takes ${width}x${height}`,
   );
+  // Then for the layout at that size: an observer's first report comes in
+  // the same rendering step as the view's own observer, whose fit schedules
+  // React's render as a posted task. Under load Chrome can run the next
+  // frame before that task, so counting frames could read the old scale;
+  // one posted task after the report runs after React's render instead.
+  const view = document.querySelector<HTMLElement>(".core-watch-view");
+  if (view) {
+    let laidOut = false;
+    const observer = new ResizeObserver(() => {
+      laidOut = true;
+    });
+    observer.observe(view);
+    try {
+      await fixtureTime.until(
+        () => laidOut,
+        `the view reports its layout at ${width}x${height}`,
+      );
+    } finally {
+      observer.disconnect();
+    }
+    await new Promise<void>((resolve) => {
+      const turn = new MessageChannel();
+      turn.port1.onmessage = () => {
+        turn.port1.close();
+        resolve();
+      };
+      turn.port2.postMessage(0);
+    });
+  }
   await presentTestFrame(fixtureTime);
 };
 /** A real key press (CDP), into whatever has focus. */
