@@ -17,7 +17,7 @@
 - `web/src/creationRequests.ts`
 - `web/src/world/useWorldCreatedTerminal.ts`, `web/src/world/createdTerminalAdmission.ts` (bounded qualified completion, publication/navigation versions, cancellation)
 - `web/src/world/runtimeStore.ts`, `web/src/store/sessions.ts` (World publication and per-connection navigation sources)
-- `web/src/world/agentProfiles.ts` (`openProfileEditor`; `takeProfileEditorInTown` while Town's University shows)
+- `web/src/world/agentProfiles.ts` (`openProfileEditor`; `takeProfileEditorInTown` while Town's University shows; `launchAgent` shows a start's note, such as skills skipped on a host whose harness files World could not read)
 - `web/src/world/AgentLauncherDialog.tsx`, `web/src/world/agentStarts.ts` (closes on a created outcome; Town arrival on a confirmed one)
 - `web/src/world/ProfileEditor.tsx` (a window, or `inPlace` as the University's diploma card; skills, servers and each harness's note from `worldCollegeHost` in `web/src/world/colleges.ts`: `profileHarnessNote` in `agentProfiles.ts` shows a college's published `state`, the same the University's floors show; `launcher.catalog` gives only kinds and readiness)
 - `web/src/features/appearance/AppearanceHost.tsx` (profile editor events and launcher handoff)
@@ -25,8 +25,8 @@
 - `server/src/rpc/launcher.ts`
 - `server/src/agent/profile-launch.ts`
 - `server/src/rpc/launcher-probe.ts`
-- `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals), `server/src/agent/harness-host.ts` (per-launch files on the host)
-- `web/src/world/colleges.ts` (each host's colleges from the World replica; teaching through `world.command`), `web/src/world/town/TownUniversityCards.tsx` (the University's hire card, New agent, colleges' rooms)
+- `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals; `launchedProfile` starts without them, with a note, when the host's harness files cannot be read), `server/src/agent/harness-host.ts` (per-launch files on the host, written by `sh` from standard input)
+- `web/src/world/colleges.ts` (each host's colleges: the University's name for World's published `harnesses` in the replica; teaching through `world.command`), `web/src/world/town/TownUniversityCards.tsx` (the University's hire card, New agent, colleges' rooms)
 - `web/src/world/AgentProfileLink.tsx`, `web/src/world/profileLink.ts` (the profile and its "may have changed" note)
 
 **Tests:**
@@ -39,7 +39,7 @@
 - `server/src/rpc/world-launch.test.ts`
 - `server/src/rpc/launcher-tap.test.ts`
 - `server/src/rpc/launcher-probe.test.ts`
-- `server/src/agent/profile-attach.test.ts`, `server/src/agent/harness-host.test.ts`
+- `server/src/agent/profile-attach.test.ts`, `server/src/agent/harness-host.test.ts`, `server/src/rpc/launcher-attach.test.ts`
 - `web/src/world/town/TownUniversityCards.dom.test.tsx` (hire through `world.launch`, Can't hire, logged out, repository-only note, refusal actions, teaching, the diploma's Town routing)
 
 **Pitfalls:**

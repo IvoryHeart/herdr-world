@@ -5,9 +5,18 @@
 **Surfaces:**
 
 - Settings Integrations Agents and local harness installation.
-- `herdr-world colleges [--connection <id>] [--json]` lists each host's
-  colleges as World published them: per harness, skill names with their
-  source and MCP servers with transport, scope and state.
+- `herdr-world harnesses [--connection <id>] [--json]` lists each host's
+  harnesses as World published them (`harnesses` in `world.snapshot`): per
+  harness, skill names with their source and MCP servers with transport,
+  scope and state. The service, CLI and their messages say harness; the
+  University's view names each a college.
+- A host needs neither Bun nor Node: World reads harness files with plain
+  POSIX `sh` and standard tools over the host's own connection (SSH for a
+  remote TUI or herdr-core host) and parses them in the service.
+- A start never fails because a host's harness files cannot be read (any
+  host, Windows too): the agent starts without the profile's skills and
+  servers, and the start's outcome carries a note that the browser shows.
+  The ordinary New agent start never reads them.
 
 **Code:**
 
@@ -16,9 +25,10 @@
 - `server/src/cli/integration.test.ts`
 - `server/src/integrations/`
 - `shared/hostHarnesses.ts` (the D6 table `HARNESS_ATTACH`: per-launch skills, MCP servers and teaching per harness, with reasons)
-- `server/src/agent/harness-host.ts`, `server/src/agent/host-harnesses.ts` (the college program run with Bun or Node on the host: reads, per-launch files, sweep, teach)
+- `server/src/agent/harness-host-sh.ts` (the `sh` scripts run on the host: reads, per-launch files written from standard input, claim, sweep, teach), `server/src/agent/harness-host.ts` (runs them and parses their frames), `server/src/agent/host-harnesses.ts` (TUI and herdr-core runners, `readHostHarnesses`)
+- Tests: `server/src/agent/harness-host.test.ts` with `harness-host.fixture.ts` (`shHost`: a host with only `/bin/sh` and standard tools, no Bun or Node; `harnessReadOutput` for a fake host's read), `server/src/rpc/launcher-attach.test.ts` and the unreadable-host case in `server/src/rpc/core.test.ts` (start with a note; New agent never reads)
 - `server/src/agent/profile-attach.ts` (a profile's skills and servers as launch options, refusals with next steps)
-- `server/src/world/harness-watch.ts` (colleges in `world.snapshot`), `server/src/world/skill-teach.ts` (`skill.teach`)
+- `server/src/world/harness-watch.ts` (`harnesses` in `world.snapshot`), `server/src/world/skill-teach.ts` (`skill.teach`)
 
 **Per-launch skills and MCP servers (agent-university D6):** each supported
 cell was checked on 2026-12-03 in isolation, with a scratch home, fake servers

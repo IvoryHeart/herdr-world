@@ -66,39 +66,48 @@ accessory).
 
 ## ADDED Requirements
 
-### Requirement: Harness colleges
+### Requirement: Harnesses on each host
 
-For each supported harness on each ready host, World SHALL derive a college:
-its readiness and state, the models or efforts and permission modes World maps
+For each supported harness on each ready host, World SHALL derive its
+readiness and state, the models or efforts and permission modes World maps
 for it, the skills and MCP servers it can read there, and what it can attach
-per launch. Colleges SHALL be published in the World object for every view and
-the CLI and SHALL NOT mix hosts.
+per launch. World SHALL publish them as that host's harnesses for every view
+and the CLI and SHALL NOT mix hosts. The University SHALL show each as a
+college.
 
-#### Scenario: Harness colleges acceptance rules
+#### Scenario: Host harnesses acceptance rules
 
-- **WHEN** World derives colleges for a host
-- **THEN** discovery SHALL run on the host, read-only, bounded and cached, from
-  each harness's own folders, files or list command, and only for capabilities
-  the harness can attach. Only a skill's folder name and source, and an MCP
-  server's name, transport, scope and state SHALL leave the host; commands,
-  arguments, environment values, headers, URLs and skill contents SHALL NOT. A
-  skill in a folder several harnesses read SHALL appear in each of their
-  colleges, marked shared. A host that cannot be read SHALL show its last
-  result as stale and offer no actions from it. A college's state (ready,
+- **WHEN** World derives a host's harnesses
+- **THEN** discovery SHALL run on the host, read-only, bounded and cached,
+  with plain POSIX `sh` and standard tools, needing neither Bun nor Node, from
+  each harness's own folders, files or list command, and only for
+  capabilities the harness can attach. Only a skill's folder name and source,
+  and an MCP server's name, transport, scope and state SHALL be published;
+  commands, arguments, environment values, headers, URLs and skill contents
+  SHALL NOT. A skill in a folder several harnesses read SHALL appear under
+  each of them, marked shared. A host that cannot be read SHALL show its last
+  result as stale and offer no actions from it. A harness's state (ready,
   logged out, not installed or unknown) SHALL be derived once from its
   readiness and published; every view and the CLI SHALL show that state, and
-  a college's name and colour SHALL be its harness's from World's one harness
-  table, never derived again in a view.
+  its name and colour SHALL come from World's one harness table, never
+  derived again in a view. The service, the CLI and their messages SHALL say
+  harness; a view SHALL name it from its own mapping of the published
+  harness.
 
-#### Scenario: Secrets stay on the host
+#### Scenario: A host with neither Bun nor Node
+
+- **WHEN** a remote host has only `sh` and standard tools
+- **THEN** World reads its harnesses' skills and MCP servers, writes a per-launch file there and sweeps it, as on any other host
+
+#### Scenario: Secrets never reach a view
 
 - **WHEN** a Claude MCP server is configured with a token in its environment
-- **THEN** the college lists the server's name, transport, scope and state, and the token never leaves the host
+- **THEN** the University lists the server's name, transport, scope and state, and the token never reaches a browser, the CLI, the published World object, a store or a log
 
 #### Scenario: Claude servers that cannot be re-declared
 
 - **WHEN** Claude has a plugin MCP server and a claude.ai connector
-- **THEN** the college lists both as not attachable and no profile can name them
+- **THEN** the harness lists both as not attachable and no profile can name them
 
 ### Requirement: Skills and MCP servers attached per launch
 
@@ -121,9 +130,14 @@ integration vault.
   launch whose host lacks a named item, whose named server needs sign-in or
   approval, or whose profile names something its college cannot attach SHALL
   be refused with the names, the host and the next step; World SHALL NOT start
-  the agent without them. No MCP server definition or secret SHALL pass through
-  the service or a browser or be put on a command line, and no host path SHALL
-  reach a browser; the path of a per-launch file and a harness's skill folder
+  the agent without them. A host whose harness files cannot be read at all
+  (any host, Windows too) SHALL NOT fail the start: the agent SHALL start
+  without the profile's skills and servers, with a plain note naming what was
+  skipped and why, and a start naming none SHALL NOT read them. An MCP server
+  definition or secret SHALL travel only between the host and the service's
+  memory, reaching the host on a script's input, and SHALL NOT reach a
+  browser, the published World object, a store or a log or be put on a
+  command line, and no host path SHALL reach a browser; the path of a per-launch file and a harness's skill folder
   paths MAY appear in the launch command. A launch command longer than the
   terminal's line limit SHALL run from a per-launch file rather than be cut
   short. A per-launch file on the host SHALL be readable only by the user in a
@@ -141,6 +155,16 @@ integration vault.
 
 - **WHEN** the Reviewer profile names github and the destination host's Codex has no github server
 - **THEN** the launch is refused, naming github and the host, and no agent starts
+
+#### Scenario: Harness files that cannot be read
+
+- **WHEN** the Scout profile names the gamma skill and World cannot read the destination host's harness files
+- **THEN** Scout starts without gamma, and the start says "Scout started on <host> without its skills (gamma): World could not read this host's harness files."
+
+#### Scenario: New agent reads no harness files
+
+- **WHEN** the user starts a Pi agent from New agent without a profile
+- **THEN** it starts without World reading the host's harness files
 
 #### Scenario: A planned capability
 

@@ -8,15 +8,16 @@
 
 - [x] 2.1 Check each supported cell of the D6 table with that harness's pinned version in isolation, and record the result in `world-harness-integration`; a failed check makes the cell planned.
 - [x] 2.2 Per-harness skill readers replacing the flat `discoverSkills` list (D5); verify shared folders appear in each college that reads them.
-- [x] 2.3 MCP readers for Claude (host-side file reader) and Codex (`codex mcp list --json`); verify that no command, argument, environment value, header or URL leaves the host.
+- [x] 2.3 MCP readers for Claude (its files read with plain `sh`, parsed by World) and Codex (`codex mcp list --json`); verify that no command, argument, environment value, header or URL is published, and that a host with neither Bun nor Node is read.
 - [x] 2.4 `mcp_servers` in the profile body with its bound and validation in `shared/agentProfile.ts`; list it in `server/src/storage/catalog.ts`.
 - [x] 2.5 Claude attachment: skills in the inline definition, servers through the host-side per-launch file (D7) with its modes, deletion and sweep; verify with a fake harness that only the named servers are given and the user's files are unchanged.
 - [x] 2.6 Codex attachment: `skills.config` and `mcp_servers` overrides; verify with a fake harness.
 - [x] 2.7 Pi and omp skills-only launch mappings; remove "Use these skills when they apply" for every harness.
 - [x] 2.8 Refusal before start for missing items, sign-in, approval and unattachable names, with next steps.
-- [x] 2.9 Colleges in `world.snapshot` and a CLI read command; add them to the cross-view test.
+- [x] 2.9 Each host's harnesses in `world.snapshot` and `herdr-world harnesses`; add them to the cross-view test. Service, CLI and messages say harness; the University names them colleges.
 - [ ] 2.10 Launch receipt, once the storage design approves it; until then the "may have changed" note on the window and Inspector. (The note ships; the receipt waits for storage approval.)
-- [x] 2.11 Teach a skill as a World command recorded in `ledger_changes`; verify no overwrite, no link escape, no offer between shared folders, and planned for omp and muse.
+- [x] 2.11 Teach a skill as a World command recorded in `ledger_changes`; verify no overwrite, no link copied, no offer between shared folders, and planned for omp and muse.
+- [x] 2.12 A start never fails because a host's harness files cannot be read: it starts without the profile's skills and servers, with a note; the ordinary New agent start never reads them.
 
 ## 3. Town
 

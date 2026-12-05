@@ -436,7 +436,10 @@
       agents. Choosing a floor frames it: plates name its Library,
       Laboratory and Lecture hall; the harness's saved agents sit on the
       lecture hall's six seats, back bench first, each with its name tag;
-      **+ Enrol** waits on the next free seat. A student opens its diploma
+      **+ Enrol** waits on the next free seat, a filled brass button like
+      **Set up agents**: at least 32 px tall on screen at every zoom (44 px
+      on a phone), as is the Lecture hall's **Enrol a new agent**
+      (`townUniversityInside.test.ts` checks both). A student opens its diploma
       docked beside the floor: every setting of the profile (College, name,
       Model, Effort, Permission, Host, skills, MCP servers, tools, charge,
       starting brief, home room, colour, look and sound) on one certificate

@@ -61,7 +61,7 @@ None.
   colleges, and one rule for places that open in place.
 - `world-surfaces/creation-profiles`: `Agent profiles` gains MCP servers, the
   University as the editor's home and attachment without prompt text; new
-  requirements for harness colleges, per-launch attachment and refusal, and
+  requirements for each host's harnesses, per-launch attachment and refusal, and
   teaching a skill at another college.
 
 ## Impact

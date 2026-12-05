@@ -158,11 +158,16 @@ than "Doctor of <field>".
 ### D5. Where skills and MCP servers come from, per harness
 
 Discovery runs on the host, read-only, bounded and cached, and only for
-capabilities marked supported in D6. Only these fields leave the host: a
-skill's folder name and its source (repository, user, shared, plugin, built in);
-an MCP server's name, transport, scope (user, local, project, plugin,
-connector) and state. Never a command, argument, environment value, header, URL
-or a skill's contents.
+capabilities marked supported in D6. It needs neither Bun nor Node: World runs
+plain POSIX `sh` with standard tools (`cat`, `wc`, `find`, `uname`) over the
+host's own connection (SSH for a remote Herdr TUI or herdr-core host), the
+script prints the harnesses' own files and skill folder listings, and World
+parses them in the service. Only these fields are published: a skill's folder
+name and its source (repository, user, shared, plugin, built in); an MCP
+server's name, transport, scope (user, local, project, plugin, connector) and
+state. Never a command, argument, environment value, header, URL or a skill's
+contents; a definition read for a launch stays in the service's memory for
+that launch (D7) and is never published, stored or logged.
 
 | Harness | Skill folders read | MCP servers read from |
 |---|---|---|
@@ -230,10 +235,11 @@ Claude's `--strict-mcp-config` uses only the servers in `--mcp-config`, so the
 file must hold the chosen servers' full definitions, including any inline
 secrets. World therefore:
 
-- builds the file **on the host** with a small script (the pattern of
-  `claudeLaunchTapArgs` in `server/src/usage/claude-launch-settings.ts`) that
-  copies the named definitions from Claude's own files and prints only the
-  path; definitions never pass through the World service or a browser;
+- reads Claude's own files from the host (D5), takes the named definitions
+  in the service's memory and writes them to a new file on the host through a
+  `sh` script's standard input, never its command line; the script prints
+  only the path, and definitions never reach a browser, the published World
+  object, a store or a log;
 - writes it to `~/.cache/herdr-world/launch/` (folder mode 0700, file mode 0600)
   with a random name;
 - deletes it when its terminal ends, and at service start and on each host
@@ -268,9 +274,19 @@ Actions menu all call `launcher.start` with the profile. The profile editor
 launcher, Board, Desk and the Inspector's profile link
 (`web/src/world/AgentProfileLink.tsx`); from outside Town it opens as a window,
 from Town it opens the University. The town center keeps **New agent** and the
-Town master and stops offering profile editing. The CLI reads colleges with a
-new read command (task 2.9) and edits profiles once `agent-profiles` task 3.1
-lands. This replaces #1063's planned Profiles settings page as the main home.
+Town master and stops offering profile editing. The CLI reads each host's
+harnesses with `herdr-world harnesses` (task 2.9) and edits profiles once
+`agent-profiles` task 3.1 lands. This replaces #1063's planned Profiles
+settings page as the main home.
+
+A start never fails because the host's harness files cannot be read (any
+host, Windows too): the agent starts without the profile's skills and
+servers, and the start's outcome carries a plain note naming what was skipped
+and why ("Scout started on <host> without its skills (gamma): World could not
+read this host's harness files."), which the browser shows. A start whose
+profile names no skill or server (the ordinary **New agent**) never reads
+them. A named item the host lacks, or one that needs sign-in or approval, is
+still refused before start (D6).
 
 ### D9. Profile lifecycle
 
@@ -300,11 +316,13 @@ lands. This replaces #1063's planned Profiles settings page as the main home.
 
 ### D11. One World object
 
-The University is a view. Colleges, skills and MCP servers are harness-file
-facts (the "Harness settings, status line, skills, memory files" row of
+The University is a view. A host's harnesses, skills and MCP servers are
+harness-file facts (the "Harness settings, status line, skills, memory files" row of
 `openspec/specs/world-model/sources.md`, which step 2 extends with MCP servers); the
 service derives them per host and publishes them in `world.snapshot` for every
-view and the CLI. Profiles are World-owned and change through World's profile
+view and the CLI as `harnesses`. "College" is the University's own name for
+a published harness: the service, the CLI and their messages say harness, and
+the view maps World's harness to its college. Profiles are World-owned and change through World's profile
 write path (`world-one-object` step 12). The open level, camera, open card and
 hire-card drafts are per-browser presentation.
 
@@ -319,7 +337,8 @@ between those three is never offered), `~/.gemini/config/skills` for agy,
 `~/.grok/skills` for grok. omp (no documented skill folder) and muse (not in
 the registry) are shown as planned for teaching, with that reason. After a confirmation naming the
 source and destination, the copy is a World command: it never overwrites an
-existing folder, never follows links outside the source folder, and is
+existing folder, copies no symbolic link (a link in the skill folder is
+left out, so nothing outside it is followed), and is
 recorded in `ledger_changes` as a `skill.teach` entry. Only the signed-in
 browser user can teach.
 
@@ -362,7 +381,7 @@ No change in this step. For the World storage design:
 | `agent_profiles` body | adds `mcp_servers: string[]`, at most 32 names matching `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` (safe TOML keys); `skills` keeps its shape | the body is validated JSON; the table, its 64-profile limit and its identity stay |
 | launch receipt (new, needs approval) | per launched terminal: profile ID and name, harness, model, effort, permission, and the skill and server names given or refused; bounded, removed with its terminal | the existing assignment holds only `profile_id` and `profile_name`, the profile store's revision is one counter for all profiles, and old bodies are not kept, so nothing today records what an agent was given |
 | `ledger_changes` | a `skill.teach` entry per teach (D12) | existing store and bound |
-| colleges | none stored | read from each host; in-memory cache only |
+| each host's harnesses (the University's colleges) | none stored | read from each host; in-memory cache only |
 
 Until the launch receipt exists, an agent's window and the Inspector show the
 profile it was started from as it is now, with "This profile may have changed
@@ -377,8 +396,11 @@ since this agent started".
 - Profiles hold names only; key-like text is refused, as today. A profile names
   only servers its harness already has; World never adds servers from the
   integration vault (decided 2026-11-29: some servers suit only one harness).
-- No MCP server definition or secret passes through the World service or a
-  browser, and none is put on a command line. Host paths never reach a browser.
+- MCP server definitions and their secrets travel only between the host and
+  the service's memory: read from the harness's own files for one launch and
+  written back to the host on a script's standard input (D7). None reaches a
+  browser, the published World object, a store, a log or a command line. Host
+  paths never reach a browser.
   The per-launch file's path (D7) and Pi's skill folder paths (D6) may appear
   in the launch command; neither holds a definition or a secret.
 - The Claude per-launch file (D7) holds copies of the chosen definitions,
