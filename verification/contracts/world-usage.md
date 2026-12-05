@@ -79,8 +79,12 @@ it does not expand the numeric projection or platform claims.
 - `remote-reader.test.ts`: a remote host with only `sh` and the runtime (no
   Bun, Node or Python) read through a Herdr TUI `sh` line and herdr-core
   `machine.exec`/`file.read`, matching the local collector; World's per-reader
-  cache across reads; BSD `stat`; a signed-out host; a synthetic token only in
-  the account request's header, never in a command or result; Windows refused.
+  cache across reads; BSD `stat`; a signed-out host; the account request made
+  by the host's own `curl` with a synthetic token only in its header input
+  (never its arguments, a command or the result), and World's request only
+  without `curl`; a transcript swapped for a link after its check is never
+  read; a 9 MiB whole-file read in ranges under core's 8 MiB answer cap;
+  Windows refused.
 - `summary.test.ts`: maximum 16-host/128-pane/seven-day frame clipping preserves
   city, host and today balances, including disjoint cache/reasoning counters.
 - `web/src/world/town/townEconomy.test.ts`: shared-window refresh, UTC rollover,

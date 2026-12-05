@@ -15,7 +15,8 @@ World SHALL collect usage by default from available Claude, Codex, Pi and Gemini
 
 #### Scenario: SSH collection
 - **WHEN** a remote host is collected, over SSH or through a herdr-core connection
-- **THEN** World SHALL run the numeric projection itself and read the host's files only through that host's qualified connection and generation: herdr-core's `file.read` and `machine.exec` with an argument list and no shell, or plain `sh` commands over the Herdr TUI connection's SSH
+- **THEN** World SHALL run the numeric projection itself and read the host's files only through that host's qualified connection and generation: herdr-core's `file.read` and `machine.exec` with an argument list (where it runs `sh`, only World's fixed scripts with every path and value a positional argument), or plain `sh` commands over the Herdr TUI connection's SSH
+- **AND** each log's bytes SHALL come from one open file on the host whose identity is the one the collector verified, never through a link or file that replaced it, in ranges no larger than the runtime returns in one answer
 - **AND** the host SHALL need nothing beyond `sh` and the runtime (no Bun, Node or Python); a missing capability SHALL make the read unavailable and never select another connection or local files
 
 ## ADDED Requirements
@@ -34,5 +35,7 @@ can differ between machines.
 #### Scenario: A remote account read keeps the token in the header
 
 - **WHEN** World reads a harness's limits through its login on a remote host
-- **THEN** World SHALL read only the harness's own credentials on that host through the host's connection and make the request itself; the token SHALL appear only in that request's header and never in a command line, log, event, RPC payload or store
+- **THEN** the host SHALL make the request with its own `curl`, reading the token from the harness's own login and sending it only in the request's header, so the token never leaves that host; World SHALL receive only the answer and keep only its numbers
+- **AND** only where the host has no `curl` SHALL World read the harness's own credentials through the host's connection and make the request itself, holding the token in memory only
+- **AND** the token SHALL appear only in that request's header and never in a program's arguments, a command World sends, a log, event, RPC payload or store
 - **AND** a host without the harness's login SHALL report it as not signed in, with no error

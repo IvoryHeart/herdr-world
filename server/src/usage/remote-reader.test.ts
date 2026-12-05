@@ -11,9 +11,11 @@ import { usageDigest } from "./host";
 import {
   commandUsageHost,
   coreUsageHost,
+  READ_VERIFIED,
   sshUsageHost,
   type UsageHost,
 } from "./host-fs";
+import { ACCOUNT_REQUEST } from "./host-account";
 import { RemoteUsageReader } from "./remote-reader";
 import { usageScope } from "./lifetime";
 
@@ -53,7 +55,7 @@ const assistant = (id: string) => ({
  * a Claude login, a Codex folder without one, and a status-line cache that a
  * remote read must not use.
  */
-async function shOnlyHost() {
+async function shOnlyHost(options: { curl?: boolean } = {}) {
   const root = await fs.mkdtemp(join(tmpdir(), "usage-sh-host-"));
   scratch.push(root);
   const home = join(root, "home"),
@@ -70,10 +72,29 @@ async function shOnlyHost() {
     "printenv",
     "uname",
     "head",
+    "tr",
+    "sed",
   ]) {
     const path = Bun.which(tool);
     if (!path) throw new Error(`${tool} is needed for this case`);
     await fs.symlink(path, join(bin, tool));
+  }
+  // The host's own `curl`, as a fixture: it keeps what it was given (shell
+  // builtins only) and answers like the usage endpoint.
+  const seen = join(root, "curl-seen");
+  if (options.curl) {
+    await fs.mkdir(seen);
+    await fs.writeFile(
+      join(bin, "curl"),
+      [
+        "#!/bin/sh",
+        'printf \'%s\\n\' "$@" >"$CURL_SEEN/args"',
+        'while IFS= read -r line; do printf \'%s\\n\' "$line"; done >"$CURL_SEEN/headers"',
+        `printf '%s\\n200' '${JSON.stringify(ENDPOINT_ANSWER)}'`,
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
   }
   await write(
     home,
@@ -123,9 +144,14 @@ async function shOnlyHost() {
       windows: [{ window_minutes: 300, used_percent: 99, resets_at: null }],
     }),
   );
-  const env = { PATH: bin, HOME: home };
-  return { home, bin, env };
+  const env = { PATH: bin, HOME: home, CURL_SEEN: seen };
+  return { root, home, bin, env, seen };
 }
+
+const ENDPOINT_ANSWER = {
+  five_hour: { utilization: 42, resets_at: "2026-12-05T14:00:00Z" },
+  seven_day: { utilization: 63.5, resets_at: "2026-12-08T09:00:00Z" },
+};
 
 /** The usage endpoint's answer, and every request World made. */
 function accountEndpoint() {
@@ -134,12 +160,45 @@ function accountEndpoint() {
     requests,
     fetch: async (url: string, init: { headers: Record<string, string> }) => {
       requests.push({ url, headers: { ...init.headers } });
-      return new Response(
-        JSON.stringify({
-          five_hour: { utilization: 42, resets_at: "2026-12-05T14:00:00Z" },
-          seven_day: { utilization: 63.5, resets_at: "2026-12-08T09:00:00Z" },
-        }),
-      );
+      return new Response(JSON.stringify(ENDPOINT_ANSWER));
+    },
+  };
+}
+
+/** A host whose commands run here by argv, with only the host's PATH. */
+function argvHost(
+  host: { bin: string; env: Record<string, string> },
+  before?: (argv: string[]) => Promise<void> | void,
+  commands: string[][] = [],
+): UsageHost {
+  return {
+    // Text reads (a login file, World's fallback) run as the TUI's lines do.
+    ...commandUsageHost({
+      windows: false,
+      run: async (line) => {
+        const proc = Bun.spawnSync([join(host.bin, "sh"), "-c", line], {
+          env: host.env,
+        });
+        return {
+          code: proc.exitCode,
+          stdout: Buffer.from(proc.stdout),
+          stderr: proc.stderr.toString(),
+        };
+      },
+    }),
+    async exec(argv) {
+      commands.push(argv);
+      await before?.(argv);
+      const program = Bun.which(argv[0]!, { PATH: host.bin });
+      if (!program) return { code: 127, stdout: Buffer.alloc(0), stderr: "" };
+      const proc = Bun.spawnSync([program, ...argv.slice(1)], {
+        env: { ...host.env, LC_ALL: "C" },
+      });
+      return {
+        code: proc.exitCode,
+        stdout: Buffer.from(proc.stdout),
+        stderr: proc.stderr.toString(),
+      };
     },
   };
 }
@@ -174,7 +233,7 @@ const local = (home: string) =>
   });
 
 test("a Herdr TUI host with only sh reads usage and its own limits through plain commands", async () => {
-  const host = await shOnlyHost();
+  const host = await shOnlyHost({ curl: true });
   const probe = Bun.spawnSync(
     ["sh", "-c", "command -v bun || command -v node || command -v python3"],
     { env: host.env },
@@ -212,16 +271,31 @@ test("a Herdr TUI host with only sh reads usage and its own limits through plain
     expect.objectContaining({ harness: "claude", state: "read" }),
     { harness: "codex", state: "signed-out" },
   ]);
-  expect(endpoint.requests).toEqual([
-    {
-      url: "https://api.anthropic.com/api/oauth/usage",
-      headers: expect.objectContaining({
-        Authorization: `Bearer ${TOKEN_MARKER}`,
-      }),
+  expect(result.accounts?.[0]).toMatchObject({
+    limit: {
+      source: "claude-account",
+      windows: [
+        expect.objectContaining({ window_minutes: 300, used_percent: 42 }),
+        expect.objectContaining({ window_minutes: 10080, used_percent: 63.5 }),
+      ],
     },
-  ]);
-  // The token crossed only as the request's header: never in a command,
-  // the result, or anything the reader returns.
+  });
+  // The host made the request with its own curl; World never asked.
+  expect(endpoint.requests).toEqual([]);
+  expect(await fs.readFile(join(host.seen, "headers"), "utf8")).toBe(
+    [
+      `Authorization: Bearer ${TOKEN_MARKER}`,
+      "anthropic-beta: oauth-2025-04-20",
+      "Accept: application/json",
+      "",
+    ].join("\n"),
+  );
+  const curlArgs = await fs.readFile(join(host.seen, "args"), "utf8");
+  expect(curlArgs).toContain("https://api.anthropic.com/api/oauth/usage");
+  expect(curlArgs).toContain("--proto\n=https");
+  // The token stayed on the host: only curl's stdin held it, never a
+  // program's arguments, a command World sent, or the result.
+  expect(curlArgs).not.toContain(TOKEN_MARKER);
   expect(commands.join("\n")).not.toContain(TOKEN_MARKER);
   expect(JSON.stringify(result)).not.toContain(TOKEN_MARKER);
   expect(JSON.stringify(result)).not.toContain("PRIVATE_");
@@ -230,7 +304,7 @@ test("a Herdr TUI host with only sh reads usage and its own limits through plain
     expect(line).not.toMatch(/\b(?:bun|node|python3?)\b/);
 });
 
-test("a herdr-core host with only sh reads through machine.exec and file.read, never a shell line", async () => {
+test("a herdr-core host with only sh reads through machine.exec and file.read, never a command line built from data", async () => {
   const host = await shOnlyHost();
   // Without its login, Claude says so; the read is still not an error.
   await fs.rm(join(host.home, ".claude/.credentials.json"));
@@ -290,8 +364,14 @@ test("a herdr-core host with only sh reads through machine.exec and file.read, n
       { harness: "codex", state: "signed-out" },
     ]);
     expect(argvs.length).toBeGreaterThan(0);
-    for (const argv of argvs)
-      expect(["sh", "bun", "node", "python3"]).not.toContain(argv[0]);
+    // Never a command line built from data: `sh` runs only World's fixed
+    // scripts, every path and value a positional argument.
+    for (const argv of argvs) {
+      expect(["bun", "node", "python3"]).not.toContain(argv[0]);
+      if (argv[0] === "sh")
+        expect([READ_VERIFIED, ACCOUNT_REQUEST]).toContain(argv[2]!);
+    }
+    expect(argvs.some((argv) => argv[2] === READ_VERIFIED)).toBe(true);
     expect(reads).toEqual([]);
   } finally {
     client.close();
@@ -302,22 +382,7 @@ test("a remote host keeps its parser cache between reads, reads appended bytes, 
   const host = await shOnlyHost();
   const path = join(host.home, ".claude/projects/synthetic/session.jsonl");
   const commands: string[][] = [];
-  const remote: UsageHost = {
-    ...commandUsageHost({ windows: false, run: async () => ({}) as never }),
-    async exec(argv) {
-      commands.push(argv);
-      const program = Bun.which(argv[0]!, { PATH: host.bin });
-      if (!program) return { code: 127, stdout: Buffer.alloc(0), stderr: "" };
-      const proc = Bun.spawnSync([program, ...argv.slice(1)], {
-        env: { ...host.env, LC_ALL: "C" },
-      });
-      return {
-        code: proc.exitCode,
-        stdout: Buffer.from(proc.stdout),
-        stderr: proc.stderr.toString(),
-      };
-    },
-  };
+  const remote = argvHost(host, undefined, commands);
   const reader = new RemoteUsageReader(remote);
   const owner = usageScope();
   const total = async () =>
@@ -344,6 +409,155 @@ test("a remote host keeps its parser cache between reads, reads appended bytes, 
   }
 });
 
+test("a host without curl: World asks itself, the token only in the request's header", async () => {
+  const host = await shOnlyHost();
+  const commands: string[][] = [];
+  const endpoint = accountEndpoint();
+  const result = await read(
+    argvHost(host, undefined, commands),
+    endpoint.fetch,
+  );
+  expect(result.accounts).toEqual([
+    expect.objectContaining({ harness: "claude", state: "read" }),
+    { harness: "codex", state: "signed-out" },
+  ]);
+  // The host was asked first and had no curl.
+  expect(commands.some((argv) => argv[2] === ACCOUNT_REQUEST)).toBe(true);
+  expect(endpoint.requests).toEqual([
+    {
+      url: "https://api.anthropic.com/api/oauth/usage",
+      headers: expect.objectContaining({
+        Authorization: `Bearer ${TOKEN_MARKER}`,
+      }),
+    },
+  ]);
+  expect(JSON.stringify(commands)).not.toContain(TOKEN_MARKER);
+  expect(JSON.stringify(result)).not.toContain(TOKEN_MARKER);
+});
+
+test("a host's Codex login is asked on the host with its account ID; an API-key login is skipped", async () => {
+  const host = await shOnlyHost({ curl: true });
+  await fs.rm(join(host.home, ".claude/.credentials.json"));
+  const auth = join(host.home, ".codex/auth.json");
+  await fs.writeFile(
+    auth,
+    JSON.stringify(
+      {
+        tokens: { access_token: TOKEN_MARKER, account_id: "ACCOUNT_MARKER" },
+      },
+      null,
+      2,
+    ),
+  );
+  const endpoint = accountEndpoint();
+  const commands: string[][] = [];
+  const result = await read(
+    argvHost(host, undefined, commands),
+    endpoint.fetch,
+  );
+  // The fixture answers in Claude's shape: Codex reads no windows from it.
+  expect(result.accounts).toEqual([
+    { harness: "claude", state: "signed-out" },
+    { harness: "codex", state: "failed" },
+  ]);
+  expect(endpoint.requests).toEqual([]);
+  expect(await fs.readFile(join(host.seen, "headers"), "utf8")).toBe(
+    [
+      `Authorization: Bearer ${TOKEN_MARKER}`,
+      "ChatGPT-Account-Id: ACCOUNT_MARKER",
+      "Accept: application/json",
+      "",
+    ].join("\n"),
+  );
+  expect(await fs.readFile(join(host.seen, "args"), "utf8")).toContain(
+    "https://chatgpt.com/backend-api/wham/usage",
+  );
+  expect(JSON.stringify(commands)).not.toContain(TOKEN_MARKER);
+
+  await fs.writeFile(auth, JSON.stringify({ OPENAI_API_KEY: "sk-synthetic" }));
+  expect((await read(argvHost(host), endpoint.fetch)).accounts?.[1]).toEqual({
+    harness: "codex",
+    state: "none",
+  });
+});
+
+test("a transcript swapped for a link after its check is never read through the link", async () => {
+  const host = await shOnlyHost();
+  const path = join(host.home, ".claude/projects/synthetic/session.jsonl");
+  const outside = join(host.root, "outside.jsonl");
+  await fs.writeFile(
+    outside,
+    lines([
+      {
+        ...assistant("x"),
+        message: {
+          ...assistant("x").message,
+          usage: { input_tokens: 99, output_tokens: 0 },
+        },
+      },
+    ]),
+  );
+  let swapped = false;
+  const remote = argvHost(host, async (argv) => {
+    // Right after the collector verified the file, before its bytes.
+    if (argv[2] === READ_VERIFIED && argv[4] === path && !swapped) {
+      swapped = true;
+      await fs.rm(path);
+      await fs.symlink(outside, path);
+    }
+  });
+  const result = await read(remote);
+  expect(swapped).toBe(true);
+  const claude = result.rows.filter((r) => r.harness === "claude");
+  expect(claude.reduce((n, r) => n + r.tokens.input, 0)).not.toBe(99);
+  expect(claude).toEqual([]);
+  expect(result.sources.find((s) => s.harness === "claude")?.state).not.toBe(
+    "available",
+  );
+});
+
+test("a whole-file read larger than one command's output is fetched in bounded ranges", async () => {
+  const host = await shOnlyHost();
+  // A 9 MiB Gemini conversation: one JSON document, parsed whole.
+  await write(
+    host.home,
+    ".gemini/tmp/example/chats/session-example.json",
+    JSON.stringify({
+      sessionId: "synthetic-session",
+      padding: "x".repeat(9 << 20),
+      messages: [
+        {
+          id: "response-a",
+          type: "gemini",
+          model: "m",
+          timestamp: new Date(now - 1).toISOString(),
+          tokens: { input: 14, output: 0 },
+        },
+      ],
+    }),
+  );
+  const ranges: number[] = [];
+  const inner = argvHost(host, (argv) => {
+    if (argv[2] === READ_VERIFIED) ranges.push(Number(argv[7]));
+  });
+  // Like herdr-core: output over 8 MiB is cut, and a cut answer fails.
+  const remote: UsageHost = {
+    ...inner,
+    async exec(argv, timeoutMs) {
+      const result = await inner.exec(argv, timeoutMs);
+      return result.stdout.length > 8 << 20
+        ? { code: 1, stdout: result.stdout.subarray(0, 8 << 20), stderr: "" }
+        : result;
+    },
+  };
+  const result = await read(remote);
+  const gemini = result.rows.filter((r) => r.harness === "gemini");
+  expect(gemini.reduce((n, r) => n + r.tokens.input, 0)).toBe(14);
+  expect(sorted(result.rows)).toEqual(sorted((await local(host.home)).rows));
+  expect(ranges.length).toBeGreaterThanOrEqual(3);
+  for (const count of ranges) expect(count).toBeLessThanOrEqual(1024);
+});
+
 test("BSD stat's dialect reads the same numbers; a Windows host is not read", async () => {
   const host = await shOnlyHost();
   const used: string[] = [];
@@ -352,7 +566,12 @@ test("BSD stat's dialect reads the same numbers; a Windows host is not read", as
     ...commandUsageHost({ windows: false, run: async () => ({}) as never }),
     async exec(argv) {
       let args = argv;
-      if (argv.includes("stat")) {
+      if (argv[2] === READ_VERIFIED) {
+        // An open descriptor's identity: `stat -L -f '%d %i'` on BSD.
+        used.push(argv.slice(9).join(" "));
+        expect(argv.slice(8)).toEqual(["stat", "-L", "-f", "%d %i"]);
+        args = [...argv.slice(0, 10), "-c", "%d %i"];
+      } else if (argv.includes("stat")) {
         const at = argv.indexOf("stat");
         used.push(argv[at + 1]!);
         if (argv[at + 1] === "-c")
@@ -379,6 +598,7 @@ test("BSD stat's dialect reads the same numbers; a Windows host is not read", as
   const result = await read(bsd);
   expect(sorted(result.rows)).toEqual(sorted((await local(host.home)).rows));
   expect(used).toContain("-f");
+  expect(used).toContain("-L -f %d %i");
 
   let runs = 0;
   const windows = commandUsageHost({

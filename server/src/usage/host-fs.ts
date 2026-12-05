@@ -167,6 +167,22 @@ const BLOCK = 4096;
 /** The environment values the collector resolves its roots from. */
 const ENV = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR"];
 
+/**
+ * `sh -c` script, every value a positional argument: path, expected
+ * "dev ino", skip and count in 4 KiB blocks, then the `stat` argv that
+ * prints an open descriptor's "dev ino" (`stat -L -c|-f '%d %i'`). It opens
+ * the path once, refuses a link or any other file than the expected one,
+ * and copies the range from that same descriptor.
+ * @internal Tests check a host only ever runs this fixed script.
+ */
+export const READ_VERIFIED = [
+  "p=$1 want=$2 skip=$3 count=$4; shift 4",
+  '[ -f "$p" ] && [ ! -h "$p" ] || exit 3',
+  'exec 3<"$p" || exit 3',
+  '[ "$("$@" /dev/fd/3)" = "$want" ] || exit 3',
+  'exec dd bs=4096 skip="$skip" count="$count" <&3',
+].join("\n");
+
 const unreadable = () => new Error("Usage host files unreadable");
 const missing = () =>
   Object.assign(new Error("No such file"), { code: "ENOENT" });
@@ -406,18 +422,24 @@ export function usageHostFs(
       })();
     },
     /**
-     * A handle with no descriptor: `stat` asks the host again (lstat, so a
-     * link that replaced the file fails the collector's identity check) and
-     * reads fetch block-aligned ranges with `dd`. `dd` opens the path anew,
-     * so a swap between the check and a read is not caught here; the
-     * collector reads only the user's own harness folders.
+     * A handle bound to one file identity, as O_NOFOLLOW and the collector's
+     * verified descriptor are: `stat` asks the host (lstat, so a link that
+     * replaced the file fails the collector's check) and fixes the identity
+     * the collector verified; every range read then opens the path once on
+     * the host and reads it with `dd` only when that open descriptor is the
+     * same file (`READ_VERIFIED`), so a swap after the check reads nothing.
      */
     async open(path: string) {
       let size = 0;
+      let identity: string | null = null;
       let window: { start: number; bytes: Buffer } | null = null;
       return {
         async stat() {
           const entry = await statOf(path);
+          const id = `${entry.dev} ${entry.ino}`;
+          // An open descriptor's identity never changes.
+          if (identity !== null && identity !== id) throw unreadable();
+          if (entry.kind === "file") identity = id;
           size = entry.size;
           return stats(entry);
         },
@@ -427,23 +449,33 @@ export function usageHostFs(
           length: number,
           position: number,
         ) {
+          if (identity === null) throw unreadable();
           if (
             !window ||
             position < window.start ||
             position >= window.start + window.bytes.length
           ) {
+            // At most RANGE per command (core returns at most 8 MiB); the
+            // collector's readAt asks again for the rest.
             const first = Math.floor(position / BLOCK);
-            const end = Math.max(
-              position + length,
-              Math.min(size, position + RANGE),
+            const end = Math.min(
+              first * BLOCK + RANGE,
+              Math.max(position + length, size),
             );
             const count = Math.ceil(end / BLOCK) - first;
             const result = await run([
-              "dd",
-              `if=${path}`,
-              `bs=${BLOCK}`,
-              `skip=${first}`,
-              `count=${count}`,
+              "sh",
+              "-c",
+              READ_VERIFIED,
+              "sh",
+              path,
+              identity,
+              String(first),
+              String(count),
+              facts.stat[0]!,
+              "-L",
+              facts.stat[1]!,
+              "%d %i",
             ]);
             if (result.code !== 0) throw unreadable();
             window = { start: first * BLOCK, bytes: result.stdout };

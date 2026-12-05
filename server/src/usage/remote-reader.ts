@@ -8,6 +8,7 @@ import {
 } from "./collector";
 import { createUsageProjection } from "./projection";
 import { readAccountLimits, type AccountPorts } from "./account";
+import { hostAccountRequest } from "./host-account";
 import { boundedUsageDecompress } from "./program";
 import { validateHostUsage } from "./validation";
 import {
@@ -24,6 +25,8 @@ import {
  *
  * Limits are this host's own: the account request uses this host's login
  * and the logs are this host's, never another host's or this computer's.
+ * The host makes that request itself (host-account.ts); World makes it only
+ * where the host has no `curl`.
  */
 export class RemoteUsageReader {
   #cache?: CollectorCache;
@@ -63,6 +66,9 @@ export class RemoteUsageReader {
         env: facts.env,
         join: posix.join,
         platform: facts.platform,
+        // The host asks with its own login; World's fetch only without curl.
+        hostRequest: (request) =>
+          hostAccountRequest(this.host, request, signal),
         fetch,
         // The read's own deadline and cancellation bound each request.
         deadline: () => signal,

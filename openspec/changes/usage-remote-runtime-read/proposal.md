@@ -10,12 +10,17 @@ through the runtime's own API, with nothing extra installed, and limits per host
 
 - World runs the usage collector itself for a remote host and reads the host's
   files through that host's own connection: herdr-core's `file.read` and
-  `machine.exec` (argument list, no shell), or plain `sh` commands over the
-  Herdr TUI connection's SSH. The remote Bun/Node program is removed.
+  `machine.exec` (argument list; `sh` only for World's fixed scripts, every
+  value a positional argument), or plain `sh` commands over the Herdr TUI
+  connection's SSH. The remote Bun/Node program is removed. Each log's bytes
+  come from one verified open file on the host, in bounded ranges.
 - The parser cache for a remote host is World's, in memory, per runtime
   generation.
-- The account request (#1685) reads only the harness's own login file on the
-  host; World makes the request. The token is used only as its header.
+- The account request (#1685) runs on the host with its own `curl`: the host
+  reads the token from the harness's own login and sends it only in the
+  request's header, so it never leaves that computer; World gets the status
+  and body and keeps only the numbers. Only where the host has no `curl` does
+  World read the login and make the request, the token in memory only.
 - Limits are per host: each host shows only its own account's limits.
 - The status-line cache file is read only on World's own computer.
 - The harness-access layer from #1654 (`server/src/agent/harness-access.ts`,

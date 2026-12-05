@@ -65,11 +65,41 @@ export type AccountPorts = {
       signal: AbortSignal;
     },
   ): Promise<AccountResponse>;
+  /**
+   * The host that holds the login makes the request itself (#1734), so the
+   * token never reaches the caller; absent where the caller is that host.
+   */
+  hostRequest?(request: AccountHostRequest): Promise<AccountHostAnswer>;
   /** macOS only: a generic password's value from the login keychain. */
   keychain?(service: string): Promise<string | null>;
   /** One request's deadline, from the host program's own timer. */
   deadline(): AbortSignal;
 };
+
+/**
+ * One account request made on the login's own host: the host reads the
+ * bearer token from `source` (the login file; null: Claude's macOS keychain
+ * item) under the field `token`, and `account` as ChatGPT-Account-Id, and
+ * sends them only in this request's headers. `headers` holds no secret.
+ */
+export type AccountHostRequest = {
+  url: string;
+  source: string | null;
+  token: "accessToken" | "access_token";
+  account?: "account_id";
+  headers: Record<string, string>;
+};
+/**
+ * The host's answer: the endpoint's status and body (null when the request
+ * itself failed); `no-login` when there was nothing to read, `no-token` when
+ * the login holds no token, `unavailable` when the host cannot make the
+ * request (no `curl`), so the caller reads the login and asks itself.
+ */
+export type AccountHostAnswer =
+  | "unavailable"
+  | "no-login"
+  | "no-token"
+  | { status: number; body: string | null };
 
 /**
  * Read one harness's subscription-limit windows through the login that
@@ -82,6 +112,10 @@ export type AccountPorts = {
  * but window lengths, percentages and reset times: no token, account ID,
  * plan, error text or raw body. It never writes the harness's files and
  * never refreshes a token: an expired or refused login reads `sign-in`.
+ *
+ * On a remote host (`hostRequest`), that host makes the request itself and
+ * the token never leaves it; only where it cannot (no `curl`) does the
+ * caller read the login and ask, holding the token in memory only.
  *
  * Self-contained: the exact same function runs in the local Worker and, for a remote host, in World.
  */
@@ -167,6 +201,23 @@ export async function readAccountLimits(
       return { status: 0, value: null };
     }
   };
+  // The login's own host asks; undefined: it cannot, so this caller asks.
+  const viaHost = async (request: AccountHostRequest) => {
+    if (typeof ports.hostRequest !== "function") return undefined;
+    let answer: AccountHostAnswer;
+    try {
+      answer = await ports.hostRequest(request);
+    } catch {
+      return { status: 0, value: null };
+    }
+    if (answer === "unavailable") return undefined;
+    if (typeof answer === "string") return answer;
+    // No answer, or an over-long one, is a failed request (64 KiB cap).
+    if (answer.body === null) return { status: 0, value: null };
+    if (answer.status !== 200) return { status: answer.status, value: null };
+    if (answer.body.length > 65536) return { status: 0, value: null };
+    return { status: 200, value: parse(answer.body) };
+  };
   const answered = (
     response: { status: number; value: any } | null,
     windows: LimitObservation["windows"] | null,
@@ -189,34 +240,50 @@ export async function readAccountLimits(
   try {
     if (harness === "claude") {
       const file = ports.join(root, ".credentials.json");
-      let text: string | null = null;
-      if (await isFile(file)) text = await ports.fs.readFile(file, "utf8");
-      else if (
-        ports.platform === "darwin" &&
-        !ports.env.CLAUDE_CONFIG_DIR &&
-        ports.keychain
-      )
-        text = await ports.keychain("Claude Code-credentials");
-      if (!text)
+      const url = "https://api.anthropic.com/api/oauth/usage";
+      const fixed = {
+        "anthropic-beta": "oauth-2025-04-20",
+        Accept: "application/json",
+      };
+      const inFile = await isFile(file);
+      const keychain =
+        !inFile && ports.platform === "darwin" && !ports.env.CLAUDE_CONFIG_DIR;
+      // On the login's own host the endpoint judges an expired token: 401.
+      const asked =
+        inFile || keychain
+          ? await viaHost({
+              url,
+              source: inFile ? file : null,
+              token: "accessToken",
+              headers: fixed,
+            })
+          : undefined;
+      if (asked === "no-login")
         return outcome((await isDirectory(root)) ? "signed-out" : "none");
-      const login = parse(text)?.claudeAiOauth;
-      text = null;
-      let token: string | null =
-        typeof login?.accessToken === "string" && login.accessToken.length
-          ? login.accessToken
-          : null;
-      if (!token) return outcome("signed-out");
-      const expires = number(login.expiresAt);
-      if (expires !== null && expires <= now) return outcome("sign-in");
-      const response = await request(
-        "https://api.anthropic.com/api/oauth/usage",
-        {
+      if (asked === "no-token") return outcome("signed-out");
+      let response = asked ?? null;
+      if (!asked) {
+        let text: string | null = null;
+        if (inFile) text = await ports.fs.readFile(file, "utf8");
+        else if (keychain && ports.keychain)
+          text = await ports.keychain("Claude Code-credentials");
+        if (!text)
+          return outcome((await isDirectory(root)) ? "signed-out" : "none");
+        const login = parse(text)?.claudeAiOauth;
+        text = null;
+        let token: string | null =
+          typeof login?.accessToken === "string" && login.accessToken.length
+            ? login.accessToken
+            : null;
+        if (!token) return outcome("signed-out");
+        const expires = number(login.expiresAt);
+        if (expires !== null && expires <= now) return outcome("sign-in");
+        response = await request(url, {
           Authorization: `Bearer ${token}`,
-          "anthropic-beta": "oauth-2025-04-20",
-          Accept: "application/json",
-        },
-      );
-      token = null;
+          ...fixed,
+        });
+        token = null;
+      }
       const windows: LimitObservation["windows"] = [];
       for (const [key, minutes] of [
         ["five_hour", 300],
@@ -264,25 +331,36 @@ export async function readAccountLimits(
             ? "signed-out"
             : "none",
       );
-    const tokens = parse(await ports.fs.readFile(file, "utf8"))?.tokens;
-    let token: string | null =
-      typeof tokens?.access_token === "string" && tokens.access_token.length
-        ? tokens.access_token
-        : null;
+    const url = "https://chatgpt.com/backend-api/wham/usage";
+    const asked = await viaHost({
+      url,
+      source: file,
+      token: "access_token",
+      account: "account_id",
+      headers: { Accept: "application/json" },
+    });
+    if (asked === "no-login")
+      return outcome((await isDirectory(root)) ? "signed-out" : "none");
     // An API-key login has no subscription windows to read.
-    if (!token) return outcome("none");
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json",
-    };
-    if (typeof tokens.account_id === "string" && tokens.account_id.length)
-      headers["ChatGPT-Account-Id"] = tokens.account_id;
-    token = null;
-    const response = await request(
-      "https://chatgpt.com/backend-api/wham/usage",
-      headers,
-    );
-    for (const key of Object.keys(headers)) delete headers[key];
+    if (asked === "no-token") return outcome("none");
+    let response = asked ?? null;
+    if (!asked) {
+      const tokens = parse(await ports.fs.readFile(file, "utf8"))?.tokens;
+      let token: string | null =
+        typeof tokens?.access_token === "string" && tokens.access_token.length
+          ? tokens.access_token
+          : null;
+      if (!token) return outcome("none");
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      };
+      if (typeof tokens.account_id === "string" && tokens.account_id.length)
+        headers["ChatGPT-Account-Id"] = tokens.account_id;
+      token = null;
+      response = await request(url, headers);
+      for (const key of Object.keys(headers)) delete headers[key];
+    }
     const windows: LimitObservation["windows"] = [];
     for (const key of ["primary_window", "secondary_window"]) {
       const window = response?.value?.rate_limit?.[key];

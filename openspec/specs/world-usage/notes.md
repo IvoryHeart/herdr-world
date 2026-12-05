@@ -103,15 +103,22 @@ Navigation and usage guidance; contracts live in OpenSpec.
   proof under Bun and Node)
 - Remote hosts (#1734): `server/src/usage/remote-reader.ts` runs the collector
   and account read in World, with World's own parser cache per runtime
-  generation, the status-line cache off (`statusLine: false`) and World's
-  `fetch`; `server/src/usage/host-fs.ts` is the host file port (`coreUsageHost`:
+  generation and the status-line cache off (`statusLine: false`);
+  `server/src/usage/host-fs.ts` is the host file port (`coreUsageHost`:
   `machine.exec` argv and `file.read`; `commandUsageHost`: one quoted `sh`
   command per fact over the TUI connection's SSH; one `find … -exec stat`
-  listing per root, `dd` byte ranges, GNU/busybox and BSD `stat`). Both reuse
+  listing per root, GNU/busybox and BSD `stat`; byte ranges of at most 4 MiB
+  through the fixed `READ_VERIFIED` script, which opens the file once and runs
+  `dd` only when that descriptor is the verified file);
+  `server/src/usage/host-account.ts` makes the account request on the host
+  (fixed `ACCOUNT_REQUEST` script: token from the login into `curl -H @-`),
+  World's `fetch` only where the host has no `curl`. Both reuse
   #1654's `server/src/agent/harness-access.ts` and `CoreClient.hostFiles`.
   Wiring: `server/src/usage/core.ts`, `server/src/connections/runtime.ts`.
   Test: `server/src/usage/remote-reader.test.ts` (a host with only `sh`, over
-  both runtimes; signed out; secret markers; BSD `stat`; Windows refused).
+  both runtimes; host-side request and the no-`curl` fallback; signed out;
+  secret markers; a link swapped in after the check; a 9 MiB JSON in ranges;
+  BSD `stat`; Windows refused).
 - `server/src/usage/reader.ts`, `server/src/usage/host.ts`: the local worker
   reader, or the remote reader for a remote host
 - `server/src/usage/service.ts` (account schedule per host scope and harness:

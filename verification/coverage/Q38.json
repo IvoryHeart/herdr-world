@@ -78,6 +78,7 @@
         "server/src/usage/host.ts",
         "server/src/usage/host-fs.ts",
         "server/src/usage/remote-reader.ts",
+        "server/src/usage/host-account.ts",
         "server/src/usage/service.ts",
         "server/src/usage/context-window.ts",
         "server/src/usage/claude-tap.ts",
