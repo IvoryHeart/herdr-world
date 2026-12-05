@@ -33,6 +33,35 @@ function validNotificationTarget(target) {
 // Any fresh playing or muted page silences push. Track each page separately,
 // so a suspended tab cannot override another tab that owns the sound.
 const chimePolicies = new Map();
+
+// Sounds off on this device must hold with no fresh page too: a closed or
+// throttled tab stops its heartbeat, and push would sound again (#1737).
+// Pages report it in every policy; the worker keeps the last word.
+const CHIME_CACHE = "herdr-world-chimes";
+const CHIME_MUTED_URL = "/__herdr-world/chimes-muted";
+let chimesMuted;
+async function rememberChimesMuted(muted) {
+  chimesMuted = muted;
+  try {
+    const cache = await self.caches?.open(CHIME_CACHE);
+    if (!cache) return;
+    if (muted) await cache.put(CHIME_MUTED_URL, new self.Response("muted"));
+    else await cache.delete(CHIME_MUTED_URL);
+  } catch {
+    /* Storage may be unavailable; the worker remembers until it stops. */
+  }
+}
+async function chimesMutedOnDevice() {
+  if (chimesMuted !== undefined) return chimesMuted;
+  try {
+    const cache = await self.caches?.open(CHIME_CACHE);
+    chimesMuted = Boolean(await cache?.match(CHIME_MUTED_URL));
+  } catch {
+    chimesMuted = false;
+  }
+  return chimesMuted;
+}
+
 self.addEventListener("message", (event) => {
   const data = event.data;
   if (
@@ -47,14 +76,21 @@ self.addEventListener("message", (event) => {
       until: data.until,
       silent: data.mode !== "fallback",
     });
+    if (data.type === "herdr-world:chime-policy") {
+      const remembered = rememberChimesMuted(data.mode === "muted");
+      event.waitUntil?.(remembered);
+    }
   }
 });
 
-function pushIsSilent() {
+async function pushIsSilent() {
   const now = Date.now();
   for (const [key, policy] of chimePolicies)
     if (policy.until <= now) chimePolicies.delete(key);
-  return [...chimePolicies.values()].some((policy) => policy.silent);
+  return (
+    [...chimePolicies.values()].some((policy) => policy.silent) ||
+    (await chimesMutedOnDevice())
+  );
 }
 
 self.addEventListener("push", (event) => {
@@ -79,7 +115,7 @@ self.addEventListener("push", (event) => {
               : "Open Herdr World to check your agents.",
           tag:
             typeof message?.tag === "string" ? message.tag : "herdr-world-task",
-          silent: pushIsSilent(),
+          silent: await pushIsSilent(),
           data: {
             type: "herdr-world:task-notification-activate",
             target: valid ? target : null,

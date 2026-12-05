@@ -6,10 +6,28 @@ import {
   LogOut,
   Search,
   Settings,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import {
+  CHIME_DEVICE_CHANGED_EVENT,
+  chimeDevice,
+  setChimeDevice,
+} from "../chimes/chimeCenter";
 import { ConfigMenuItem } from "../components/ConfigMenuItem";
 import { shortcutLabel } from "../shortcutPreferences";
 import { useFocusClock } from "../world/FocusControls";
+
+function subscribeChimes(listener: () => void) {
+  window.addEventListener(CHIME_DEVICE_CHANGED_EVENT, listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    window.removeEventListener(CHIME_DEVICE_CHANGED_EVENT, listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+const chimesOn = () => chimeDevice().on;
 
 /**
  * The Menu (#1035): the few things people do every day. Everything else is
@@ -50,6 +68,7 @@ export function ShortMenu({
   onLogOut: () => void;
 }) {
   const focus = useFocusClock();
+  const chimes = useSyncExternalStore(subscribeChimes, chimesOn);
   return (
     <div className="config-section config-short-menu">
       <ConfigMenuItem
@@ -81,6 +100,29 @@ export function ShortMenu({
         className="config-menu-item-row"
         onClick={onFocus}
       />
+      {/* Chimes off in one click (#1737): this device only, like Settings →
+          Sounds; off also keeps notifications silent. */}
+      <div className="config-preference-row">
+        <span className="config-item-icon">
+          {chimes ? <Volume2 size={15} /> : <VolumeX size={15} />}
+        </span>
+        <div className="config-item-copy">
+          <strong>Chimes</strong>
+          <span>
+            {chimes ? "On · this device only" : "Off · this device only"}
+          </span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Chimes"
+          aria-checked={chimes}
+          className={"settings-switch" + (chimes ? " is-on" : "")}
+          onClick={() => setChimeDevice({ ...chimeDevice(), on: !chimes })}
+        >
+          <span />
+        </button>
+      </div>
       {zenAvailable ? (
         <div className="config-preference-row">
           <span className="config-item-icon">

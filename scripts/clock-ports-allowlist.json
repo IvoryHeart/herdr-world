@@ -749,12 +749,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/chimes/player.ts": {
-      "counts": {
-        "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "web/src/components/ActionsMenu.tsx": {
       "counts": {
         "setTimeout": 1

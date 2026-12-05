@@ -3,7 +3,12 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import { startChimeHeartbeat } from "./chimeHost";
 import { CHIME_DEVICE_CHANGED_EVENT } from "./chimeCenter";
-import { CHIME_AUDIO_STATE_EVENT, installChimeUnlock } from "./player";
+import {
+  CHIME_AUDIO_STATE_EVENT,
+  installChimeUnlock,
+  playChime,
+  resetChimePlayer,
+} from "./player";
 
 test.each(["playing", "muted"])(
   "first worker installation receives %s policy without reloading",
@@ -100,13 +105,17 @@ test.each(["playing", "muted"])(
   },
 );
 
-test("audio unlock and suspension immediately refresh the worker policy", async () => {
+test("audio unlock and a refused chime immediately refresh the worker policy", async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
   class FakeAudioContext extends EventTarget {
-    state = "running";
+    state = "suspended";
+    allow = true;
     async resume() {
+      if (!this.allow) throw new Error("NotAllowedError");
       this.state = "running";
-      this.dispatchEvent(new Event("statechange"));
+    }
+    async suspend() {
+      this.state = "suspended";
     }
   }
   const audio = new FakeAudioContext();
@@ -116,6 +125,8 @@ test("audio unlock and suspension immediately refresh the worker policy", async 
         return audio;
       }
     },
+    // Create the audio at once instead of when the page is idle.
+    requestIdleCallback: (run: () => void) => run(),
   });
   Object.defineProperty(globalThis, "window", {
     configurable: true,
@@ -131,22 +142,30 @@ test("audio unlock and suspension immediately refresh the worker policy", async 
     on: true,
     volume: 0.5,
   }));
+  const changed = () =>
+    new Promise<void>((resolve) =>
+      page.addEventListener(CHIME_AUDIO_STATE_EVENT, () => resolve(), {
+        once: true,
+      }),
+    );
+  resetChimePlayer();
   try {
     expect(policies[policies.length - 1]).toBe("fallback");
     installChimeUnlock();
+    let next = changed();
     page.dispatchEvent(new Event("pointerdown"));
-    // The audio is created after the tap, not inside it.
-    expect(policies[policies.length - 1]).toBe("fallback");
-    await new Promise((done) => setTimeout(done, 0));
+    await next;
     expect(policies[policies.length - 1]).toBe("playing");
-    audio.state = "suspended";
-    audio.dispatchEvent(new Event("statechange"));
+    // Released between chimes, World can still play: push stays silent.
+    expect(audio.state).toBe("suspended");
+    expect(policies[policies.length - 1]).toBe("playing");
+    audio.allow = false;
+    next = changed();
+    expect(playChime("bell", "needs_you", 0.5)).toBe(true);
+    await next;
     expect(policies[policies.length - 1]).toBe("fallback");
   } finally {
-    if (audio) {
-      audio.state = "suspended";
-      audio.dispatchEvent(new Event("statechange"));
-    }
+    resetChimePlayer();
     stop();
     if (previous) Object.defineProperty(globalThis, "window", previous);
     else Reflect.deleteProperty(globalThis, "window");
@@ -199,4 +218,75 @@ test("a paused or disconnected page leaves the push its sound", () => {
     if (previous) Object.defineProperty(globalThis, "window", previous);
     else Reflect.deleteProperty(globalThis, "window");
   }
+});
+
+test("Sounds off keeps push silent with no fresh page, across worker restarts", async () => {
+  const source = await readFile(
+    new URL("../../public/task-notifications-sw.js", import.meta.url),
+    "utf8",
+  );
+  // The browser's Cache Storage, shared by every start of the worker.
+  const stored = new Map<string, Map<string, unknown>>();
+  const caches = {
+    open: async (name: string) => {
+      const cache = stored.get(name) ?? new Map<string, unknown>();
+      stored.set(name, cache);
+      return {
+        put: async (url: string, value: unknown) => void cache.set(url, value),
+        delete: async (url: string) => cache.delete(url),
+        match: async (url: string) => cache.get(url),
+      };
+    },
+  };
+  const start = () => {
+    const listeners: Record<string, (event: any) => void> = {};
+    const shown = mock(async () => {});
+    runInNewContext(source, {
+      self: {
+        Response,
+        addEventListener: (type: string, callback: (event: any) => void) => {
+          listeners[type] = callback;
+        },
+        caches,
+        registration: { showNotification: shown },
+      },
+    });
+    const post = async (mode: string, until: number) => {
+      let remembered: Promise<void> | undefined;
+      listeners.message({
+        source: { id: "page" },
+        data: { type: "herdr-world:chime-policy", mode, until },
+        waitUntil: (value: Promise<void>) => {
+          remembered = value;
+        },
+      });
+      await remembered;
+    };
+    const push = async () => {
+      let pending: Promise<void> | undefined;
+      listeners.push({
+        data: { json: () => ({ title: "Review ready" }) },
+        waitUntil: (value: Promise<void>) => {
+          pending = value;
+        },
+      });
+      await pending;
+      return (shown.mock.calls.slice(-1)[0] as unknown[])[1];
+    };
+    return { post, push };
+  };
+  let worker = start();
+  // No page has said anything yet: the OS sound stands in for chimes.
+  expect(await worker.push()).toMatchObject({ silent: false });
+  // A muted page whose heartbeat has lapsed (closed or throttled tab).
+  await worker.post("muted", Date.now() - 1);
+  expect(await worker.push()).toMatchObject({ silent: true });
+  // The browser stops and restarts the worker.
+  worker = start();
+  expect(await worker.push()).toMatchObject({ silent: true });
+  // Sounds back on: a lapsed fallback page leaves push its sound again.
+  await worker.post("fallback", Date.now() - 1);
+  expect(await worker.push()).toMatchObject({ silent: false });
+  worker = start();
+  expect(await worker.push()).toMatchObject({ silent: false });
 });

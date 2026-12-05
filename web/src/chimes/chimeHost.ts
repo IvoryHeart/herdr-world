@@ -5,6 +5,7 @@ import { chimeDevice, CHIME_DEVICE_CHANGED_EVENT } from "./chimeCenter";
 import {
   chimeAudioReady,
   installChimeUnlock,
+  CHIME_AUDIO_BLOCKED_EVENT,
   CHIME_AUDIO_STATE_EVENT,
 } from "./player";
 
@@ -82,6 +83,23 @@ export function startChimeHeartbeat(
   };
 }
 
+/** What World says, once, when the browser refuses a chime's sound. */
+const CHIMES_BLOCKED_NOTICE = {
+  kind: "info",
+  message: "The browser stopped World's chimes",
+  detail:
+    "Tap or press a key anywhere in World to hear them again. Until then, notifications use the system sound.",
+} as const;
+
+/** Say so when the player reports a refused chime (it reports each once). */
+function startChimeBlockedNotice(
+  notify: (notice: typeof CHIMES_BLOCKED_NOTICE) => void,
+) {
+  const onBlocked = () => notify(CHIMES_BLOCKED_NOTICE);
+  window.addEventListener(CHIME_AUDIO_BLOCKED_EVENT, onBlocked);
+  return () => window.removeEventListener(CHIME_AUDIO_BLOCKED_EVENT, onBlocked);
+}
+
 /**
  * Unlock audio on the page's first gesture, and tell the notification worker
  * while this page plays chimes, so push notifications stay silent instead of
@@ -91,6 +109,9 @@ export function useChimeHost() {
   useEffect(() => {
     installChimeUnlock();
     const stopInterest = startAgentChimeInterest();
+    const stopNotice = startChimeBlockedNotice((notice) =>
+      store.notify({ ...notice }),
+    );
     const stopHeartbeat = startChimeHeartbeat(
       navigator.serviceWorker,
       chimeDevice,
@@ -99,6 +120,7 @@ export function useChimeHost() {
     );
     return () => {
       stopInterest();
+      stopNotice();
       stopHeartbeat();
     };
   }, []);
