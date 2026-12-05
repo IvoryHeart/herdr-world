@@ -374,11 +374,15 @@ test("fixture", ${phase === "test" ? "hang" : "() => {}"});
 ${phase === "afterAll" ? "afterAll(hang);" : ""}
 `,
       );
-      // Each real loader/watchdog batch has the same 100 ms deadline. Await
-      // the healthy batch's exit before starting the hung one: parallel file
+      // Each file runs in its own real loader/watchdog batch. Await the
+      // healthy batch's exit before starting the hung one: parallel file
       // discovery never promised that "a-passing" would finish first. Calling
       // the batch directly also avoids another full repository inventory scan
       // inside the 1.5 s supervisor, which is unrelated to this boundary.
+      // Only the hung batch gets the 100 ms limit: a healthy file's load and
+      // cleanup take real time that grows with runner load, so judging it by
+      // 100 ms would make this a speed budget. It keeps the normal deadline,
+      // so a watchdog that misattributes its marker still fails the case.
       const driver = join(directory, "driver.ts");
       await writeFile(
         driver,
@@ -386,7 +390,10 @@ ${phase === "afterAll" ? "afterAll(hang);" : ""}
 import { spawnTestBatch } from ${JSON.stringify(join(import.meta.dir, "file-deadline.ts"))};
 let active: ReturnType<typeof spawnTestBatch> | undefined;
 process.on("SIGTERM", () => active?.kill("SIGKILL"));
-for (const file of ${JSON.stringify([passing, file])}) {
+for (const [file, limit] of [[${JSON.stringify(passing)}, undefined], [${JSON.stringify(file)}, "100"]] as const) {
+  // The batch's watchdog reads its limit from this process's environment.
+  if (limit) process.env.HERDR_TEST_FILE_TIMEOUT_MS = limit;
+  else delete process.env.HERDR_TEST_FILE_TIMEOUT_MS;
   active = spawnTestBatch([process.execPath, "test", "--preload", ${JSON.stringify(join(import.meta.dir, "../test-temp-preload.ts"))}, file, ${JSON.stringify(`--parallel=${parallel}`)}, "--max-concurrency=2"], { env: process.env, stdout: "inherit", stderr: "inherit" });
   const code = await active.exited;
   if (code) process.exit(code);
@@ -399,7 +406,6 @@ for (const file of ${JSON.stringify([passing, file])}) {
           CLAUDECODE: "1",
           AGENT: "1",
           HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
-          HERDR_TEST_FILE_TIMEOUT_MS: "100",
         },
         stdout: "pipe",
         stderr: "pipe",

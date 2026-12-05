@@ -247,6 +247,45 @@ async function registerDomTests() {
     expect(String(at())).toBe("http://localhost/d");
   });
 
+  test("a guard removal that lands late is not the user's Back", async () => {
+    await start();
+    // A place open in Town at its second level: two layers, two guards.
+    await set(["files", "more"]);
+    const realSetTimeout = globalThis.setTimeout;
+    const giveUp: (() => void)[] = [];
+    globalThis.setTimeout = ((handler: () => void, ms?: number) => {
+      if (ms !== 1_000) return realSetTimeout(handler, ms);
+      giveUp.push(handler);
+      return 0;
+    }) as unknown as typeof setTimeout;
+    try {
+      // The second level folds on screen; its guard's Back is slow to land.
+      await act(async () => show(["files"]));
+      await act(async () => Promise.resolve());
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+    }
+    expect([isBackPending(), traversals.length]).toEqual([true, 1]);
+    const late = traversals.splice(0);
+    await act(async () => giveUp[0]!());
+    expect(isBackPending()).toBe(false);
+    // The second level opens again before that traversal lands.
+    await set(["files", "more"]);
+    for (const land of late) await act(async () => land());
+    await flushTasks();
+    expect([closed, [...open].sort(), guarded()]).toEqual([
+      [],
+      ["files", "more"],
+      true,
+    ]);
+    await userBack();
+    expect(closed).toEqual(["more"]);
+    await userBack();
+    expect(closed).toEqual(["more", "files"]);
+    await userBack();
+    expect(at()).toBe("/a");
+  });
+
   test("one Back leaves the page after layers close together", async () => {
     await start();
     await set(["files", "composer"]);

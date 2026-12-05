@@ -505,6 +505,43 @@ test("retry summaries and flaky.json artifacts stay inside existing test jobs an
   }
 });
 
+test("browser lanes keep failure evidence as a bounded artifact even when the lane fails", () => {
+  const folder = ".agents/delivery/browser-failures";
+  const unitWeb = workflow.jobs["unit-tests"];
+  const world = worldWorkflow.jobs["world-browser"];
+  for (const [job, runStep, label] of [
+    [unitWeb, "Run web browser suites", "web-${{ matrix.web }}"],
+    [world, "Run World browser shard", "world-${{ matrix.shard }}"],
+  ] as const) {
+    const run = job.steps.find((step) => step.name === runStep);
+    expect(run?.env?.HERDR_BROWSER_EVIDENCE_DIR).toBe(folder);
+    const names = job.steps.map((step) => step.name);
+    const upload = job.steps.find(
+      (step) => step.name === "Retain browser failure evidence",
+    );
+    expect(names.indexOf("Retain browser failure evidence")).toBeGreaterThan(
+      names.indexOf(runStep),
+    );
+    expect(upload?.if?.startsWith("always()")).toBe(true);
+    expect(upload?.uses?.startsWith("actions/upload-artifact@")).toBe(true);
+    expect(upload?.with).toMatchObject({
+      name: `browser-failures-${label}-attempt-\${{ github.run_attempt }}`,
+      path: `${folder}/\n!${folder}/.staging-*\n`,
+      "if-no-files-found": "ignore",
+      "retention-days": 7,
+    });
+  }
+  expect(
+    workflow.jobs["unit-tests"].steps.find(
+      (step) => step.name === "Retain browser failure evidence",
+    )?.if,
+  ).toBe(
+    workflow.jobs["unit-tests"].steps.find(
+      (step) => step.name === "Upload web browser test results",
+    )?.if,
+  );
+});
+
 test("World stability label selects fresh full evidence and three consecutive passes", () => {
   const requested = `\${{ contains(github.event.pull_request.labels.*.name, '${STABILITY_LABEL}') }}`;
   expect(workflow.jobs["world-browser"].with?.stability).toBe(requested);

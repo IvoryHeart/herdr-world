@@ -1360,8 +1360,9 @@ async function run() {
   );
   const help = button("About terminal incremental transport");
   // Returning from Layout replays the parent dialog's entrance animation.
-  // Let its layout and hit-test regions advance before sending pointer input;
-  // movement or a pending scroll can otherwise cancel the hover tooltip.
+  // Let its layout and hit-test regions advance before sending pointer input,
+  // so the pointer lands on the help button. A scroll that settles meanwhile
+  // no longer cancels the pending tooltip (GlobalTooltip, #1705).
   await Promise.all(
     dialog.getAnimations().map((animation) => animation.finished),
   );
