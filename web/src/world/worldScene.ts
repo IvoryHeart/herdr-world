@@ -1,11 +1,12 @@
 import type { HostGrouping } from "../../../shared/hostGrouping";
 import type { WorldAppearance } from "../../../shared/worldAppearance";
+import type { WorldProfiles } from "../../../shared/worldProfiles";
 import type { WorldRuntimeState } from "./runtimeStore";
 import type { WorldNeedsYou } from "./worldNeedsYou";
 
 /**
  * What a synthetic scene publishes in World's place (scale/sceneRuntime.ts):
- * its machines, groups, colours and who needs you, as the service publishes
+ * its machines, groups, colours, profiles and who needs you, as the service publishes
  * World's. The scene's topology is its connections' snapshots
  * (scale/scaleScene.ts `publishSceneSnapshot`).
  */
@@ -15,6 +16,8 @@ export type WorldScenePublication = {
   hostGrouping?: HostGrouping;
   colours: WorldAppearance["colours"];
   needsYou?: WorldNeedsYou;
+  /** Its Town master and launch profiles; a scene with none keeps World's. */
+  profiles?: WorldProfiles;
 };
 
 /** A synthetic scene on this page: what it publishes, and when that changes. */
@@ -64,6 +67,7 @@ export class WorldScenePresentation {
       hosts: scene.hosts ?? base.hosts,
       hostGrouping: scene.hostGrouping ?? base.hostGrouping,
       needsYou: scene.needsYou ?? base.needsYou,
+      profiles: scene.profiles ?? base.profiles,
       appearance: {
         terminals: base.appearance?.terminals ?? NO_TERMINALS,
         colours: this.coloursOf(base.appearance?.colours, scene.colours),

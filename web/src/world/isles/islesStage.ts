@@ -489,10 +489,9 @@ class IslesStage {
   }
 
   /** Flies the camera to frame a circle of `radius` around (x, z). */
-  focus(x: number, z: number, radius: number) {
-    this.fly(
-      islesFrame(x, z, radius, this.camera.aspect, this.pose?.azimuth ?? 0),
-    );
+  focus(x: number, z: number, radius: number, azimuth?: number) {
+    const turn = azimuth ?? this.pose?.azimuth ?? 0;
+    this.fly(islesFrame(x, z, radius, this.camera.aspect, turn));
   }
 
   /** Closes in on one room's house, as the prototype's `focusOnHouse`. */

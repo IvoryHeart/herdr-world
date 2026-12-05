@@ -15,6 +15,7 @@ import {
   worldPreviewConnections,
   worldPreviewGrouping,
   worldPreviewHostRecords,
+  worldPreviewProfiles,
   worldPreviewLimits,
 } from "./previewScene";
 
@@ -284,4 +285,18 @@ test("the preview's hosts answer the launcher catalog with a harness in every co
   await expect(
     scale.client(id!)!.call("launcher.catalog", {}),
   ).rejects.toThrow();
+});
+
+test("the preview publishes a Town master on one of its own agents' terminals; the scale scene keeps World's", () => {
+  const master = worldPreviewProfiles().town_master!;
+  const studio = worldPreviewConnections(0).find(
+    (one) => one.connectionId === master.connection_id,
+  )!;
+  const pane = studio.snapshot!.panes.find(
+    (one) => one.terminal_id === master.terminal_id,
+  );
+  expect(pane?.agent).toBeTruthy();
+  const preview = new TownScaleRuntime(() => 0, 1, "world-preview");
+  expect(preview.publication().profiles?.town_master).toEqual(master);
+  expect(new TownScaleRuntime(() => 0).publication().profiles).toBeUndefined();
 });

@@ -22,6 +22,7 @@
  * page).
  */
 
+import type { WorldProfiles } from "../../../../shared/worldProfiles";
 import {
   deriveHostGrouping,
   type HostGrouping,
@@ -726,6 +727,23 @@ export function worldPreviewLimits(now: number): UsageLimit[] {
       observed_at: null,
     }),
   ];
+}
+
+/**
+ * The preview's profiles as World publishes them: the Town master the
+ * prototype's open Town hall shows, held by the Studio's checkout agent (a
+ * Town master is any terminal the owner chooses). No launch profiles.
+ */
+export function worldPreviewProfiles(): WorldProfiles {
+  const studio = HOSTS[0]!;
+  const room = studio.rooms[0]!;
+  return {
+    town_master: {
+      connection_id: connectionId(studio),
+      terminal_id: `${workspaceId(studio, room)}-${room.desks[0]!.name}-term0`,
+    },
+    agents: [],
+  };
 }
 
 /** The rooms' chosen colours, as World's colour store keys them. */

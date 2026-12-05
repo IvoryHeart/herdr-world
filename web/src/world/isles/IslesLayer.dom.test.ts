@@ -79,6 +79,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const { worldFinder } = await import("../worldFinder");
   const { openPlace } = await import("../spatial/openPlace");
   const { ISLES_TOWN_HALL } = await import("../spatial/islands");
+  const { publishProfilesForFixture } = await import("../useWorldProfiles");
   const { fixtureApartmentsClient, fixtureBlockResidents } = await import(
     "../testing/apartmentsFixture"
   );
@@ -105,6 +106,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   /** A stage that records the camera's flights and the place it holds. */
   function fakeStage() {
     const flights: string[] = [];
+    /** The turn each focus asked for, undefined to keep the camera's. */
+    const turns: (number | undefined)[] = [];
     const views = new Set<() => void>();
     let frame: IslesRect | null = null;
     const handle = {
@@ -116,8 +119,9 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         return () => views.delete(listener);
       },
       onTap: () => () => {},
-      focus(x: number, z: number) {
+      focus(x: number, z: number, _radius?: number, azimuth?: number) {
         flights.push(`focus ${Math.round(x)},${Math.round(z)}`);
+        turns.push(azimuth);
       },
       frameIsland(key: string) {
         flights.push(`island ${key}`);
@@ -144,6 +148,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     return {
       handle: handle as unknown as IslesStageHandle,
       flights,
+      turns,
       placed: () => frame,
     };
   }
@@ -188,7 +193,10 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       });
   }
 
-  async function mount(shown: typeof fixture = fixture) {
+  async function mount(
+    shown: typeof fixture = fixture,
+    extra: Partial<Props> = {},
+  ) {
     const { office, layout, scene, world } = shown;
     openPlace.set(null);
     commands.length = 0;
@@ -223,6 +231,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       now: Date.now(),
       look: (agent) => look(agent, agent.key),
       deskPins: {},
+      ...extra,
     };
     await act(async () => root.render(createElement(IslesLayer, props)));
     await settle();
@@ -469,6 +478,31 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(again.stage.flights).toContain("place university");
     expect(document.querySelector(".isles-card-note")).toBeNull();
     await again.unmount();
+  });
+
+  test("with a Town master held, the town centre flies square on to the hall's steps and opens its chat, with no ring over the hall", async () => {
+    const { agent } = fixture.office.roster[0]!;
+    const leaf = fixture.world.leaves.find((one) => one.id === agent.key)!;
+    publishProfilesForFixture({
+      town_master: {
+        connection_id: leaf.connectionId,
+        terminal_id: leaf.terminalId!,
+      },
+      agents: [],
+    });
+    const opened: string[] = [];
+    const view = await mount(fixture, {
+      onOpenInspectorView: (nodeId, tab) =>
+        void opened.push(`${nodeId} ${tab}`),
+    });
+    view.stage.flights.length = 0;
+    await view.press(view.entry("place:town-centre"));
+    expect(document.querySelector(".town-center-ring")).toBeNull();
+    expect(view.stage.flights).toHaveLength(1);
+    expect(view.stage.turns.at(-1)).toBe(0);
+    expect(opened).toEqual([`${agent.nodeId} history`]);
+    publishProfilesForFixture(null);
+    await view.unmount();
   });
 
   test("with GitHub off the quay stands empty, says to connect GitHub, and pressing it opens Integrations", async () => {

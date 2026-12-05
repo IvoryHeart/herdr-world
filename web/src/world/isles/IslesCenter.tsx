@@ -170,21 +170,23 @@ export function useIslesCenter({
     </div>
   ) : null;
   // As the prototype's open Town hall: the camera flies down to the hall's
-  // steps, and the ring opens there.
+  // steps, square on to its front. With a Town master held, its chat opens
+  // beside them and nothing covers the hall; with none, the ring opens there
+  // and offers "Choose one".
   const openAtHall = () => {
     const doors = centreDoors(layoutRef.current);
-    if (stage && doors) stage.focus(doors.x, doors.z - 1.2, 4.6);
-    setOpen(true);
-    // With a Town master held, its chat opens beside the steps, as the
-    // prototype's open Town hall; with none, the ring offers "Choose one".
-    if (holder)
-      void townMasterAction({
-        world,
-        roster: office.roster,
-        holder,
-        openChat,
-        toast,
-      }).run();
+    if (stage && doors) stage.focus(doors.x, doors.z - 1.2, 4.6, 0);
+    if (!holder) {
+      setOpen(true);
+      return;
+    }
+    void townMasterAction({
+      world,
+      roster: office.roster,
+      holder,
+      openChat,
+      toast,
+    }).run();
   };
   return { open: openAtHall, ring };
 }

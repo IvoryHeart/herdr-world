@@ -1,4 +1,5 @@
 import { WORLD_ACT_METHOD } from "../../../../shared/worldActions";
+import type { WorldProfiles } from "../../../../shared/worldProfiles";
 import { clock } from "../../clock";
 /**
  * The Town scale scene as a page-local runtime, so `?scene=town-scale` can
@@ -42,6 +43,7 @@ import {
   worldPreviewNeedsYou,
   worldPreviewScreens,
   worldPreviewCatalog,
+  worldPreviewProfiles,
 } from "./previewScene";
 import type { WorldAsk } from "../worldAsks";
 import type { WorldNeedsYou } from "../worldNeedsYou";
@@ -146,6 +148,8 @@ export class TownScaleRuntime {
   readonly colours: TerminalColors;
   /** The machines the preview publishes; the scale scene publishes none. */
   readonly hostRecords: readonly unknown[];
+  /** The preview's Town master; the scale scene keeps World's profiles. */
+  private readonly profiles: WorldProfiles | undefined;
   /**
    * How the preview groups its hosts (Studio local), shown instead of
    * World's; the scale scene keeps World's.
@@ -176,6 +180,7 @@ export class TownScaleRuntime {
       : townScaleConnections(loaded);
     this.colours = preview ? worldPreviewColours() : {};
     this.hostRecords = preview ? worldPreviewHostRecords() : [];
+    this.profiles = preview ? worldPreviewProfiles() : undefined;
     this.hostGrouping = preview ? worldPreviewGrouping() : undefined;
     this.preview = preview;
     this.bin = preview ? worldPreviewBin(`scene-${loaded}`) : null;
@@ -266,6 +271,7 @@ export class TownScaleRuntime {
       hostGrouping: this.hostGrouping,
       colours: this.colours,
       needsYou,
+      profiles: this.profiles,
     };
     this.published = { needsYou, value };
     return value;
