@@ -727,10 +727,6 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
         };
         if (floorState !== "open" || !college || !host) return [plaque];
         const [libraryBox, laboratoryBox, lectureBox] = floor.rooms;
-        const planned = (state: string, reason: string) =>
-          state === "supported" ? null : (
-            <p className="town-university-note">{reason}</p>
-          );
         const students = profiles.filter((p) => p.harness === harness);
         const seats = townUniversitySeats(floor.box);
         const seated: TownInPlaceControl[] = students
@@ -790,8 +786,11 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
               title: `${name} Library`,
               body: (
                 <Suspense fallback={reading}>
-                  {planned(attach.skills.state, attach.skills.reason)}
-                  <LibraryBody host={host} college={college} />
+                  <LibraryBody
+                    host={host}
+                    college={college}
+                    profiles={profiles}
+                  />
                 </Suspense>
               ),
             },
@@ -806,8 +805,11 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
               title: `${name} Laboratory`,
               body: (
                 <Suspense fallback={reading}>
-                  {planned(attach.mcp.state, attach.mcp.reason)}
-                  <LaboratoryBody college={college} />
+                  <LaboratoryBody
+                    host={host}
+                    college={college}
+                    profiles={profiles}
+                  />
                 </Suspense>
               ),
             },

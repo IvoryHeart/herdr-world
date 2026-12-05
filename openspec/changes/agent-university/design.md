@@ -138,8 +138,13 @@ chosen in the hire card, defaulting to the town's current host. Colleges never
 mix hosts. A floor shows its readiness (from the existing readiness probe) and
 its capabilities (D6):
 
-- **Installed and logged in:** Library (skills), Laboratory (MCP servers),
-  Lecture hall (models or efforts and permission modes, if World maps any, and
+- **Installed and logged in:** Library (skills) and Laboratory (MCP
+  servers), where the college's skills and servers are managed: each lists
+  what the harness has on this host and where each is defined (skill source;
+  server scope, transport and state), and per student whether that agent
+  gets it. A toggle saves that student's profile through World's profile
+  write path; the next start attaches only what is on (D5, D6). World never
+  edits the harness's own files here. Then the Lecture hall (models or efforts and permission modes, if World maps any, and
   that harness's profiles as students). **Enrol** is never hidden: it takes
   the next free seat, and once the six seats are full it stands at the
   lectern while the Lecture hall's card lists every student.
@@ -349,7 +354,12 @@ hire-card drafts are per-browser presentation.
 
 ### D12. Teach a skill at another college
 
-Decided 2026-11-29 (#1522). A book offers **Teach at <college>** for each other
+Paused 2026-12-05: the Library became the place to manage a college's skills
+and servers per agent (D4), and no view offers **Teach at** any more. The
+World command below stays until it is decided whether copying a skill between
+harnesses comes back.
+
+Decided 2026-11-29 (#1522). A book offered **Teach at <college>** for each other
 college on the same host that does not already read the skill. Teaching copies
 the skill folder into the destination harness's user skill folder from World's
 integration registry (`herdr-world integration status`, D6): `~/.claude/skills`

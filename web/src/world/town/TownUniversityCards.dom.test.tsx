@@ -5,11 +5,12 @@ import { expect, test } from "bun:test";
  * starts the saved agent through world.launch in the chosen room, a start
  * World refuses shows its reason with Log in / Open the college / Edit
  * agent, a start World already knows it would refuse reads Can't hire, and
- * teaching a skill asks first and then sends one world.command. Runs in its
+ * the Library and Laboratory turn a skill or server on per agent through the
+ * profile write path. Runs in its
  * own process with happy-dom, so its globals never reach other tests.
  */
 if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
-  test("the University's hire card and teaching go through World", async () => {
+  test("the University's hire card and shelves go through World", async () => {
     const child = Bun.spawn([process.execPath, "test", import.meta.path], {
       env: { ...process.env, HERDR_WORLD_UNIVERSITY_DOM_TEST: "1" },
       stdout: "pipe",
@@ -48,6 +49,10 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
   const { act } = React;
   const { createRoot } = await import("react-dom/client");
   const { bridge } = await import("../../api");
+  const { store } = await import("../../store");
+  const { taskNotificationTargetFromNotice } = await import(
+    "../../store/notifications"
+  );
   const { STARTER_PROFILES } = await import("../../../../shared/agentProfile");
   const {
     WORLD_AGENT_PROFILES_EVENT,
@@ -56,6 +61,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
   } = await import("../agentProfiles");
   const {
     TownUniversityHire,
+    TownUniversityLaboratory,
     TownUniversityLibrary,
     TownUniversityOtherHarnesses,
   } = await import("./TownUniversityCards");
@@ -206,6 +212,53 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     await act(async () => view.root.unmount());
   });
 
+  test("a hire that stops on a question says where it waits and links to it", async () => {
+    calls.length = 0;
+    answer = () => ({
+      status: "uncertain",
+      message:
+        "The agent is waiting on a question before it is ready; open it to answer. Nothing was sent.",
+      pane_id: "ws-one:p4",
+      terminal_id: "term-4",
+      agent_name: "reviewer-2",
+    });
+    const view = await mount(
+      <TownUniversityHire
+        profile={profile}
+        world={world}
+        host={host([college("codex")])}
+        onHired={() => {
+          throw new Error("an agent waiting on a question is not hired yet");
+        }}
+        onCollege={() => {}}
+      />,
+    );
+    await click(view.button("Hire and start in Alpha room"));
+    expect(store.get().notice).toMatchObject({
+      kind: "info",
+      message:
+        "reviewer-2 started in Alpha room but is not ready yet. If it asks a question, its desk and Needs you show it.",
+      detail:
+        "The agent is waiting on a question before it is ready; open it to answer. Nothing was sent.",
+      actionLabel: "Open reviewer-2",
+      actionConnectionId: "conn-a",
+      actionRuntimeGeneration: 3,
+      actionWorkspaceId: "ws-one",
+      actionPaneId: "ws-one:p4",
+      actionTerminalId: "term-4",
+    });
+    // The toast's link opens that very agent.
+    expect(taskNotificationTargetFromNotice(store.get().notice!)).toEqual({
+      connectionId: "conn-a",
+      runtimeGeneration: 3,
+      workspaceId: "ws-one",
+      paneId: "ws-one:p4",
+      terminalId: "term-4",
+    });
+    store.clearNotice();
+    await act(async () => view.root.unmount());
+  });
+
   test("a start World would refuse reads Can't hire with why and sends nothing", async () => {
     calls.length = 0;
     const view = await mount(
@@ -278,44 +331,132 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     await act(async () => view.root.unmount());
   });
 
-  test("teaching a skill asks first, then sends one world.command", async () => {
+  test("the Library lists the harness's skills with where each is defined and turns one on per agent", async () => {
     calls.length = 0;
-    answer = () => ({ id: "x", state: "taught" });
-    const skill = { name: "release-notes", source: "user" };
+    const saved = {
+      ...profile,
+      harness: "claude",
+      id: "builder",
+      name: "Builder",
+    };
+    answer = () => ({ revision: 2, profiles: [] });
     const colleges = [
-      college("claude", { skills: [skill] }),
-      college("grok"),
-      college("codex"),
+      college("claude", {
+        skills: [
+          { name: "release-notes", source: "user" },
+          { name: "lint", source: "repository" },
+          { name: "pdf", source: "plugin" },
+        ],
+      }),
     ];
     const view = await mount(
       <TownUniversityLibrary
         host={host(colleges)}
         college={colleges[0] as never}
+        profiles={[
+          { ...saved, skills: ["lint"] },
+          // Another college's student is not offered here.
+          { ...profile, id: "other", name: "Other" },
+        ]}
       />,
     );
-    await click(view.button("Teach at Grok"));
-    expect(calls).toHaveLength(0);
-    expect(
-      view.element.querySelector('[role="alertdialog"]')?.textContent,
-    ).toContain("Copy release-notes from Claude Code (user) into Grok's");
-    await click(view.button(/^Teach at Grok$/));
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.method).toBe("world.command");
-    expect(calls[0]!.params).toMatchObject({
-      entity: {
-        kind: "skill",
-        connection_id: "conn-a",
-        generation: 3,
-        harness: "claude",
-        source: "user",
-        name: "release-notes",
-      },
-      field: "teach",
-      value: "grok",
-    });
-    expect(view.element.querySelector('[role="status"]')?.textContent).toBe(
-      "Grok now reads release-notes.",
+    const rows = [...view.element.querySelectorAll("li")].map(
+      (each) => each.querySelector("span")?.textContent,
     );
+    expect(rows).toEqual([
+      "release-notes · user",
+      "lint · project",
+      "pdf · plugin",
+    ]);
+    expect(view.element.textContent).not.toContain("Teach");
+    expect(view.element.textContent).not.toContain("Other");
+    const toggle = (name: string) =>
+      view.element.querySelector(
+        `button[aria-label="${name} for Builder"]`,
+      ) as unknown as HTMLButtonElement;
+    expect(toggle("lint").getAttribute("aria-pressed")).toBe("true");
+    expect(toggle("release-notes").getAttribute("aria-pressed")).toBe("false");
+    await click(toggle("release-notes"));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.method).toBe("world.profiles.save");
+    expect(
+      calls[0]!.params.profile as { id: string; skills: string[] },
+    ).toMatchObject({ id: "builder", skills: ["lint", "release-notes"] });
+    await click(toggle("lint"));
+    expect((calls[1]!.params.profile as { skills: string[] }).skills).toEqual(
+      [],
+    );
+    await act(async () => view.root.unmount());
+  });
+
+  test("the Laboratory shows where each server is defined and never offers one no agent can have", async () => {
+    calls.length = 0;
+    const colleges = [
+      college("codex", {
+        servers: [
+          {
+            name: "github",
+            transport: "stdio",
+            scope: "user",
+            state: "enabled",
+          },
+          {
+            name: "linear",
+            transport: "http",
+            scope: "project",
+            state: "needs-sign-in",
+          },
+        ],
+      }),
+    ];
+    const view = await mount(
+      <TownUniversityLaboratory
+        host={host(colleges)}
+        college={colleges[0] as never}
+        profiles={[profile]}
+      />,
+    );
+    expect(
+      [...view.element.querySelectorAll("li")].map(
+        (each) => each.querySelector("span")?.textContent,
+      ),
+    ).toEqual([
+      "github · user · stdio",
+      "linear · project · http · needs sign in",
+    ]);
+    const linear = view.element.querySelector(
+      'button[aria-label="linear for Reviewer"]',
+    ) as unknown as HTMLButtonElement;
+    expect(linear.disabled).toBe(true);
+    await click(
+      view.element.querySelector(
+        'button[aria-label="github for Reviewer"]',
+      ) as unknown as HTMLButtonElement,
+    );
+    expect(calls.map((call) => call.method)).toEqual(["world.profiles.save"]);
+    expect(
+      (calls[0]!.params.profile as { mcp_servers: string[] }).mcp_servers,
+    ).toEqual(["github"]);
+    await act(async () => view.root.unmount());
+  });
+
+  test("a harness that cannot take skills per launch lists them with why, and no toggles", async () => {
+    calls.length = 0;
+    const colleges = [
+      college("grok", { skills: [{ name: "review", source: "user" }] }),
+    ];
+    const view = await mount(
+      <TownUniversityLibrary
+        host={host(colleges)}
+        college={colleges[0] as never}
+        profiles={[{ ...profile, harness: "grok" }]}
+      />,
+    );
+    expect(view.element.querySelector('[role="note"]')?.textContent).toContain(
+      "Turning skills on per agent is planned for Grok",
+    );
+    expect(view.element.querySelector("li")?.textContent).toBe("review · user");
+    expect(view.element.querySelectorAll("button")).toHaveLength(0);
     await act(async () => view.root.unmount());
   });
 

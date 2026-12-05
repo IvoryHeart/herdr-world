@@ -198,12 +198,12 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     id: "town.university",
     title: "University: hire saved agents",
     summary:
-      "The University beside the town center holds your saved agents. Hire one into a room from its Hiring hall, or press Set up agents to open each harness's college, read its skills and MCP servers and change an agent's diploma.",
+      "The University beside the town center holds your saved agents. Hire one into a room from its Hiring hall, or press Set up agents to open each harness's college, choose which of its skills and MCP servers each agent gets, and change an agent's diploma.",
     steps: [
       "Press the University or its sign right of the town center; press ALL if it is out of view.",
       "Press Hire on an agent's name tag, pick a room and press Hire and start: it walks out to that room.",
       "Press + New agent to save a new one, or Set up agents for a floor per installed harness; Other harnesses below the floors says how to install the rest.",
-      "On a floor, the Library lists skills and can teach one to another harness; the Laboratory lists MCP servers; the Lecture hall holds its agents' diplomas.",
+      "On a floor, the Library and Laboratory list the harness's skills and MCP servers with where each is defined; press an agent's name under one to turn it on or off for that agent. The Lecture hall holds its agents' diplomas.",
       "Press Escape to step back, and again to leave.",
     ],
     place: "town",

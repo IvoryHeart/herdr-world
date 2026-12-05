@@ -357,7 +357,7 @@
 
 .town-university-hire,
 .town-university-lecture,
-.town-university-library,
+.town-university-shelf,
 .town-university-new {
   display: grid;
   gap: 8px;
@@ -430,6 +430,17 @@
 .town-university-actions button,
 .town-university-list button {
   min-height: 32px;
+}
+
+/* A skill or server turned on for that agent. */
+.town-university-shelf-item button[aria-pressed="true"] {
+  color: #2a2014;
+  background: #f5c95c;
+  font-weight: 600;
+}
+
+.town-university-shelf-item button[aria-pressed="false"] {
+  opacity: 0.75;
 }
 
 .town-university-list {

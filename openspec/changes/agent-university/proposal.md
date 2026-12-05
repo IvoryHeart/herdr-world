@@ -35,10 +35,12 @@ filling a form (#1418).
   never by editing its configuration and never as text in a prompt. A launch
   whose host lacks a named item is refused. Only servers the harness already
   has are offered; World does not add servers from its vault.
-- **Teach a skill at another college.** A book offers to copy that skill's
-  folder to another harness's user skills folder on the same host, after a
-  confirmation, never overwriting, recorded in history. Only the signed-in
-  user can teach; a harness without a user skills folder shows it as planned.
+- **Manage a college's skills and MCP servers.** The Library and Laboratory
+  list what the harness has on the host and where each is defined, and turn
+  each on or off per agent hired from that college through its profile.
+- **Teach a skill at another college** (a World command; no view offers it
+  since 2026-12-05). It copies that skill's folder to another harness's user
+  skills folder on the same host, never overwriting, recorded in history.
 - A harness that is not installed has no floor: one Other harnesses list
   below the floors says how to install each; World never runs an installer.
 - The town center keeps **New agent** and the Town master and stops offering

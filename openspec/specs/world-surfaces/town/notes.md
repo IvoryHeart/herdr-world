@@ -424,12 +424,20 @@
       `shared/hostHarnesses.ts`); World never runs an installer, and with
       none missing the band is absent. The breadcrumb names the colleges
       **Set up agents**. Each floor
-      has a **Library** (skills by folder name and source; **Teach at
-      <college>** copies a skill's folder into another harness's skill
-      folder after a confirmation, one `world.command`, never into a
-      repository or a shared folder both already read), a **Laboratory**
-      (MCP servers by name, transport, scope and state; World never adds or
-      edits one) and a **Lecture hall** (the blackboard with the models,
+      has a **Library** and a **Laboratory**, where you manage that
+      harness's skills and MCP servers: each lists what the harness has on
+      this host and where each one is defined (a skill's project, user,
+      shared folder, plugin or built-in; a server's user, project, plugin
+      or connector scope, transport and state), and under each a button per
+      student of that college, pressed when that agent gets it. Pressing
+      one saves that student's profile through World's profile write path
+      (`world.profiles.save`); its next start attaches only what is on,
+      through the harness's own per-launch options. A server that needs
+      sign-in or approval, or that the harness cannot re-declare, cannot be
+      turned on. A harness that cannot attach skills or servers per launch
+      lists them with the reason and no buttons. World never adds, edits or
+      copies a skill or server in the harness's own files here (the
+      University no longer offers **Teach at**), and a **Lecture hall** (the blackboard with the models,
       efforts and permission modes World maps, or "Uses <harness>'s own
       model and settings", its students with **Diploma** and **Hire**, and
       **Enrol a new agent**). On a desktop each floor's tag stands left of

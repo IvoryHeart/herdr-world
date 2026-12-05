@@ -183,23 +183,25 @@ integration vault.
 
 ### Requirement: Teach a skill at another college
 
-The user SHALL be able to copy a skill from one harness's college to another
-harness's college on the same host, into the destination harness's user skill
-folder from World's integration registry.
+World SHALL keep a World command that copies a skill from one harness's
+college to another harness's college on the same host, into the destination
+harness's user skill folder from World's integration registry. No view SHALL
+offer it: the University's Library manages a college's own skills per agent
+instead.
 
 #### Scenario: Teach a skill acceptance rules
 
-- **WHEN** the user confirms teaching a skill to another college
-- **THEN** World SHALL copy the skill folder through a World command recorded
+- **WHEN** World receives a command teaching a skill to another college
+- **THEN** World SHALL copy the skill folder as that World command, recorded
   in history. It SHALL NOT overwrite an existing folder of that name or follow
   links outside the source folder, and SHALL NOT offer teaching to a college
   that already reads the skill through a shared folder. A harness without a
-  user skill folder in the registry SHALL be shown as planned for teaching.
-  Only the signed-in browser user SHALL be able to teach.
+  user skill folder in the registry SHALL refuse it as planned. Only the
+  signed-in browser user SHALL be able to teach.
 
 #### Scenario: Teach code-review to Claude
 
-- **WHEN** the user teaches code-review from the Codex college to the Claude college on a host where Claude lacks it
+- **WHEN** a command teaches code-review from the Codex college to the Claude college on a host where Claude lacks it
 - **THEN** the folder is copied into Claude's user skill folder and the Claude library shows code-review after the next discovery
 
 #### Scenario: The destination already has the skill

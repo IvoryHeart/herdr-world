@@ -187,12 +187,12 @@ Where: Town, the harbour on the east coast. Since 0.3.8.
 
 ![University: hire saved agents](../web/public/help/town.university.desktop.light.webp)
 
-The University beside the town center holds your saved agents. Hire one into a room from its Hiring hall, or press Set up agents to open each harness's college, read its skills and MCP servers and change an agent's diploma.
+The University beside the town center holds your saved agents. Hire one into a room from its Hiring hall, or press Set up agents to open each harness's college, choose which of its skills and MCP servers each agent gets, and change an agent's diploma.
 
 1. Press the University or its sign right of the town center; press ALL if it is out of view.
 2. Press Hire on an agent's name tag, pick a room and press Hire and start: it walks out to that room.
 3. Press + New agent to save a new one, or Set up agents for a floor per installed harness; Other harnesses below the floors says how to install the rest.
-4. On a floor, the Library lists skills and can teach one to another harness; the Laboratory lists MCP servers; the Lecture hall holds its agents' diplomas.
+4. On a floor, the Library and Laboratory list the harness's skills and MCP servers with where each is defined; press an agent's name under one to turn it on or off for that agent. The Lecture hall holds its agents' diplomas.
 5. Press Escape to step back, and again to leave.
 
 Where: Town, right of the town center; also University in the town center's Buildings ring. Since 0.3.8.

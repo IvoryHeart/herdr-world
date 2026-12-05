@@ -80,7 +80,10 @@ its second.
 
   Set up agents, the hall's primary action, SHALL open the second level, one
   floor per supported harness installed on the University's host: Library
-  (skills), Laboratory (MCP servers) and Lecture hall (models, efforts and
+  (skills) and Laboratory (MCP servers), each listing what that harness has
+  on the host, where each one is defined, and for each of its profiles
+  whether that profile gets it, changed through World's profile write path;
+  and Lecture hall (models, efforts and
   permission modes World maps, and that harness's profiles as students). A
   logged-out harness SHALL offer Log in, a stale one SHALL offer no actions,
   and a capability that is planned or not built SHALL show its reason.
@@ -108,6 +111,21 @@ its second.
 
 - **WHEN** the user hires an agent whose harness is logged out on the host
 - **THEN** the hire card says so and offers Log in, Open the college and Edit agent, and nobody leaves the hall
+
+#### Scenario: A hire that waits on a question
+
+- **WHEN** the user hires Builder and its harness stops on a question before it is ready
+- **THEN** the University's message names Builder and its room and opens Builder, and Builder's desk and Needs you show it waiting, from the agent status World publishes
+
+#### Scenario: Turn a skill on for one agent
+
+- **WHEN** the Claude Library lists release-notes (user) and lint (project), and the user turns release-notes on for Builder
+- **THEN** Builder's profile names release-notes through World's profile write path, its next start attaches it, and Claude's own files are unchanged
+
+#### Scenario: Enrol with every seat taken
+
+- **WHEN** a college already has six students
+- **THEN** Enrol stands at the lectern and the Lecture hall reads "6 of N students seated"; at the saved-agent limit Enrol says the limit and how to make room
 
 #### Scenario: Reduced motion
 
