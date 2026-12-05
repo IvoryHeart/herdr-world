@@ -25,7 +25,7 @@ Town draws office buildings per host: per machine, or per runtime under "Group r
 - A check that keeps remote hosts working: the Second host acceptance.
 
 **Non-Goals**
-- A town or map per host. Round 3's one-map grid of towns is replaced by this design.
+- Any change to Town's layout: no town or map per host, and no place added, moved or reshaped.
 - Changing the shared places (Board, Reception, Post office, Integrations, Vault, Warehouse, Shipyard, Harbour).
 - World nodes (a World on each host: #187, and step 2 of `world-remote-agents`). The one ruled route that needs them, limits read by the host's own World, stays in the `world-usage` delta until step 2 lands, and nothing else waits for it.
 - Adding up usage, limits or memory across hosts.
@@ -212,7 +212,7 @@ Nothing to roll back in storage: no data is added or moved. The last-used sectio
 - **No Python on any host,** World's own included; the Library's protections as D3a, with the check-then-act gap under Risks and ask A8 to herdr-core.
 - **Hosts in buildings are high priority** for the release; tasks put the read layer first and let each building ship alone.
 - **Account limits:** where a World also runs on that host, that World reads its host's limits locally and shares only the numbers. Otherwise the request runs on the host, so the token never leaves it, as `usage-remote-runtime-read` specifies.
-- **The shared places** stay as they are today (round 4). Round 3's placement answers (the Town square, the Waterfront's order, Integrations and Vault) no longer apply, because there is no grid of towns.
+- **Town's layout stays as it is.** The report and config side (the Board, the expense boards, the Post office) stays across the road from the work area, and the Board stays exactly where it is, above the Town hall.
 
 ## Open Questions
 
@@ -221,3 +221,7 @@ Each has a default the specs follow until it is answered.
 1. **Which section opens first.** Default: the host the opener named, then the last used in that building in this browser, then this computer's.
 2. **A building's own search.** Default: names in every section, grouped by host, lines inside files only in the open section, with a "This host only" toggle.
 3. **Many hosts.** Default: a list button after six tabs on a laptop, or three on a phone; no sideways scrolling.
+
+## Future note (out of scope, not a task)
+
+If the Town hall is later expanded, the Board would move to the left of the Post office as a fuller Town summary board.
