@@ -62,6 +62,27 @@
   busy; over 20 s reconnects the page.
 - `server/src/service/clients.ts`: each page socket's open and close log at
   info with its client id, and the close with its code and reason.
+- `scripts/load/` (`bun run load:finishes`, recipe and results in
+  `docs/load-finishes.md`): six tabs while 30 agents finish on an isolated
+  runtime kit, recording each tab's largest reply, longest main-thread task,
+  heartbeat delay, Chat read latency and World/Desk reads, and the service
+  log's slow-socket closes, disconnects and busy lines. Under that load a
+  page combines Desk change notices into one read in flight
+  (`web/src/world/deskStateStore.ts`), and a revision renders only what it
+  changed: the top bar's counts (`PresentedWorldStatus` in
+  `web/src/features/setup/WorldStatus.tsx`), a view's command-box extension
+  (`web/src/world/steadyCommandExtension.ts`), Town's toasts
+  (`web/src/world/town/TownToasts.tsx`) and the greeting's cover check
+  (`watchGreetingCover` in `web/src/world/townMasterGreeting.ts`). The page
+  shell does not follow World's revisions itself: the parts that show World do
+  (`web/src/world/foundationWorld.tsx`), the command box follows World only
+  while it has a search (`web/src/components/commandFindPages.tsx`), and the
+  Spaces windows re-render only on a topology change
+  (`web/src/world/spacesTabWindowArrangementModel.ts`). Town keeps its placed
+  layout while only statuses change (`sameTownInput` in
+  `web/src/world/town/townInput.ts`) and its host size until it resizes
+  (`web/src/world/town/townHostRect.ts`). The load run starts the finishes
+  only after each tab drew its view (`scripts/load/finishes.ts`).
 
 **Pitfalls:**
 

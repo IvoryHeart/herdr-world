@@ -370,7 +370,13 @@ export async function assertIsolation(kit: Kit, sockets = true) {
   return { processes: processes.length, core_socket: coreSocket };
 }
 
-export async function startKit(name: string): Promise<Kit> {
+export async function startKit(
+  name: string,
+  options: {
+    /** Prepares World's data folder before World starts (a load fixture). */
+    beforeWorld?: (dataDir: string) => void | Promise<void>;
+  } = {},
+): Promise<Kit> {
   if (process.platform !== "linux")
     throw new Error("isolation requires Linux /proc and pidfds");
   await processHelper("probe");
@@ -506,6 +512,7 @@ export async function startKit(name: string): Promise<Kit> {
       }),
       { mode: 0o600 },
     );
+    await options.beforeWorld?.(p.world);
     launch(kit, "world", [
       process.execPath,
       join(repository, "server/src/index.ts"),

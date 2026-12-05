@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { ConnectionSummary } from "./api";
 import { withAgentActivity } from "../../shared/agentActivity";
 import { paneHasAgentHistory } from "./components/agentSession";
@@ -6,9 +6,11 @@ import { shallowEqual, store, useStoreSelector } from "./store";
 import type { Pane, Tab, Workspace } from "./types";
 import { workspaceDisplayName } from "./workspaceTreeBadges";
 import {
-  useWorldRuntime,
+  worldRuntimeStore,
   type WorldRuntimeConnection,
 } from "./world/runtimeStore";
+
+const NO_CONNECTIONS: WorldRuntimeConnection[] = [];
 
 export interface ConnectionAgentSessions {
   connection_id: string;
@@ -153,21 +155,30 @@ export function useAllServerAgentSessions(enabled: boolean) {
     }),
     shallowEqual,
   );
-  const world = useWorldRuntime();
+  // The page shell asks only while a search or the all-servers tree shows
+  // these sessions; until then it follows no World revision.
+  const subscribe = worldRuntimeStore.subscribe;
+  const status = useSyncExternalStore(
+    subscribe,
+    () => worldRuntimeStore.get().status,
+  );
+  const error = useSyncExternalStore(
+    subscribe,
+    () => worldRuntimeStore.get().error,
+  );
+  const connections = useSyncExternalStore(subscribe, () =>
+    enabled ? worldRuntimeStore.get().connections : NO_CONNECTIONS,
+  );
   const connected = state.status === "connected" && !state.paused;
   // A failed observation shows its error, not the last rows it replaced.
-  const failed = world.status === "error";
+  const failed = status === "error";
   const snapshots = useMemo(
     () =>
-      enabled && connected && !failed
-        ? worldAgentSessions(world.connections)
-        : [],
-    [enabled, connected, failed, world.connections],
+      enabled && connected && !failed ? worldAgentSessions(connections) : [],
+    [enabled, connected, failed, connections],
   );
   const loading =
-    enabled &&
-    connected &&
-    (world.status === "idle" || world.status === "loading");
+    enabled && connected && (status === "idle" || status === "loading");
   // Stable while its inputs are: Pane Search derives its options from these
   // panes, and a new array on every render re-ran its selection effects and
   // undid arrow-key moves.
@@ -178,7 +189,7 @@ export function useAllServerAgentSessions(enabled: boolean) {
   const messages = !connected
     ? [state.paused ? "Connection paused." : "Connect to load sessions."]
     : failed
-      ? [`Could not load sessions: ${world.error ?? "unavailable"}`]
+      ? [`Could not load sessions: ${error ?? "unavailable"}`]
       : [];
   return { panes, snapshots, loading, messages };
 }

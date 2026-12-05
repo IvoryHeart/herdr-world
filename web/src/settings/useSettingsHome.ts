@@ -137,42 +137,47 @@ export function useSettingsHome({
     };
   }, [refreshSignedIn]);
 
-  const {
-    theme,
-    onThemeChange,
-    accentColor,
-    onAccentColorChange,
-    blackBackground,
-    onBlackBackgroundChange,
-    uiScale,
-    onUiScaleChange,
-    terminalFontScale,
-    onTerminalFontScaleChange,
-  } = configuration;
-  const { on: zenOn, available: zenAvailable, set: setZen } = zen;
-  const { shortcuts, sounds } = panels;
-  const profiles = panels["agent-profiles"];
+  const { theme, accentColor, blackBackground, uiScale, terminalFontScale } =
+    configuration;
+  const { on: zenOn, available: zenAvailable } = zen;
+  // App hands over new setters and panel openers whenever it renders; the
+  // host calls the latest through this ref, so it changes only when a value
+  // it shows does, and the command box is not re-rendered by every App render.
+  const actions = useRef({ configuration, zen, panels });
+  actions.current = { configuration, zen, panels };
   const host = useMemo<SettingsHost>(
     () => ({
       appearance: {
         theme,
-        setTheme: onThemeChange,
+        setTheme: (value) => actions.current.configuration.onThemeChange(value),
         accentColor,
-        setAccentColor: (accent) => onAccentColorChange(accent as AccentColor),
+        setAccentColor: (accent) =>
+          actions.current.configuration.onAccentColorChange(
+            accent as AccentColor,
+          ),
         blackBackground,
-        setBlackBackground: onBlackBackgroundChange,
+        setBlackBackground: (value) =>
+          actions.current.configuration.onBlackBackgroundChange(value),
         uiScale,
-        setUiScale: onUiScaleChange,
+        setUiScale: (value) =>
+          actions.current.configuration.onUiScaleChange(value),
         terminalFontScale,
-        setTerminalFontScale: onTerminalFontScaleChange,
+        setTerminalFontScale: (value) =>
+          actions.current.configuration.onTerminalFontScaleChange(value),
       },
-      zen: { on: zenOn, available: zenAvailable, set: setZen },
+      zen: {
+        on: zenOn,
+        available: zenAvailable,
+        set: (on) => actions.current.zen.set(on),
+      },
       openPanel: (panel) => {
         if (isDialog(panel)) {
           dialogFromSettings.current = settingsOpen.current;
           setDialog(panel);
           return;
         }
+        const { shortcuts, sounds } = actions.current.panels;
+        const profiles = actions.current.panels["agent-profiles"];
         ({ shortcuts, "agent-profiles": profiles, sounds })[panel]?.();
       },
       mobile,
@@ -181,21 +186,12 @@ export function useSettingsHome({
     }),
     [
       theme,
-      onThemeChange,
       accentColor,
-      onAccentColorChange,
       blackBackground,
-      onBlackBackgroundChange,
       uiScale,
-      onUiScaleChange,
       terminalFontScale,
-      onTerminalFontScaleChange,
       zenOn,
       zenAvailable,
-      setZen,
-      shortcuts,
-      profiles,
-      sounds,
       mobile,
       signedIn,
     ],
