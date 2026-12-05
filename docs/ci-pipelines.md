@@ -55,8 +55,19 @@ alongside non-browser shards. Its independent commands run concurrently, each
 with a separate `static-*.log` in `.agents/delivery/lanes/`; any failure fails the
 lane after all commands finish. The terminal names the first completed failure,
 and CI's Static checks summary lists every command, outcome, duration and log.
-Full CI fits sixteen runner jobs: Validation scope, four combined unit/static/web
+Full CI fits at most sixteen runner jobs: Validation scope, four combined unit/static/web
 runners, six World browser runners, four model groups, and Delivery checks. The
+PR scope can validate complete cache-only model groups 3/4 before fan-out,
+reducing the graph to fourteen or fifteen runners. An unchanged input closure
+only permits trying the existing content/tool/origin/resource validator; changed
+or deleted inputs and unreadable ancestry retain all four model runners without
+serial tool setup. Any missing or invalid part retains that group's runner.
+Scope uploads only complete groups through the existing behavioral artifact
+pattern; Delivery still requires every original part. Groups 1/2 keep their
+current-tree tooling and diagnostic checks even on cache hits. Main, queue and
+manual runs retain their existing fresh/default model scheduling. See the
+[round-two queue sample](../scripts/ci-timing-data/1663-2026-12-04.md) for the
+measured queue/execution split and the limits of timing projections. The
 three static groups remain separate: `types` follows unit shard 2, `build` follows
 unit shard 3, and `repository` plus shipped dependency security follows unit shard
 4. Web browser partitions 1 and 2 follow unit shards 1 and 2. Pinned real-core
@@ -734,6 +745,11 @@ latest attempt's start to exclude idle time between attempts. Matrix and reusabl
 runner leaves count; skipped jobs do not. It plainly flags p50 **>7 minutes** and
 every run with **>16 jobs**, with run links. Missing timestamps stay unknown and
 are excluded from timing percentiles; small or bounded samples are disclosed.
+Each job name also reports independent queue/execution p50/p90 and valid
+observation counts. Queue is job creation to start; execution is start to finish.
+Negative or missing timestamps stay unknown independently for each metric.
+Parallel queues overlap and dependency waits before job creation are separate,
+so those percentiles cannot be summed into wall time.
 Discovery is capped at 1,000 workflow runs, 500 jobs per run and 1,000 matching
 tracking issues. API failures fail only this advisory daily job.
 
