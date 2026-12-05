@@ -465,10 +465,7 @@ export class WorldRuntimeStore {
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     const stopScene = this.scene.subscribe(listener);
-    return () => {
-      this.listeners.delete(listener);
-      stopScene?.();
-    };
+    return (): void => void (this.listeners.delete(listener), stopScene?.());
   };
 
   start() {
