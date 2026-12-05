@@ -112,7 +112,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       connection_id: "conn-a",
       generation: 3,
       read_at: 1,
-      colleges,
+      harnesses: colleges,
     }) as unknown as NonNullable<Props["host"]>;
 
   const mount = async (node: React.ReactNode) => {

@@ -674,11 +674,11 @@ export function createWorldCli(
         return actor;
       case "ls":
         return worldLs(await deps.snapshot());
-      case "colleges": {
-        // Each host's colleges as World published them (agent-university D5).
+      case "harnesses": {
+        // Each host's harnesses as World published them (agent-university D5).
         const wanted =
           typeof params.connection === "string" ? params.connection : null;
-        const published = (await deps.snapshot()).colleges ?? [];
+        const published = (await deps.snapshot()).harnesses ?? [];
         return {
           hosts: published.filter(
             (host) => !wanted || host.connection_id === wanted,

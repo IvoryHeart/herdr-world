@@ -36,7 +36,7 @@ import {
 import { PROCESS_UNKNOWN_FIELD } from "../agent/process-transcript";
 import { hostReader } from "./host-read";
 import { PullRequestWatch } from "./pull-request-watch";
-import { CollegeWatch } from "./college-watch";
+import { HarnessWatch } from "./harness-watch";
 import { createWorldCli } from "./world-cli";
 import { clearHistory, historyPage } from "./world-history";
 import { WorldLedger } from "./world-ledger";
@@ -266,8 +266,8 @@ type Fixture = {
    * three changed files; World looks up its pull request (10.2).
    */
   branches?: Record<string, string>;
-  /** World reads each host's colleges (agent-university D5). */
-  colleges?: boolean;
+  /** World reads each host's harnesses (agent-university D5). */
+  harnesses?: boolean;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -367,7 +367,7 @@ function service(
     codexThreads,
     hostRead,
     branches,
-    colleges,
+    harnesses,
     folders,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
@@ -898,27 +898,27 @@ function service(
     },
     publish: () => world.publishWorld(),
   });
-  /** Each college read World made, by `connection generation terminals`. */
-  const collegeReads: string[] = [];
-  const collegeTimers: (() => unknown)[] = [];
-  const collegeWatch = new CollegeWatch({
+  /** Each harness read World made, by `connection generation terminals`. */
+  const harnessReads: string[] = [];
+  const harnessTimers: (() => unknown)[] = [];
+  const harnessWatch = new HarnessWatch({
     scheduler: {
       schedule(callback: () => unknown) {
-        collegeTimers.push(callback);
+        harnessTimers.push(callback);
         return { cancel: () => {} };
       },
     } as never,
     now: () => now,
     watching: () => true,
     async read(target) {
-      collegeReads.push(
+      harnessReads.push(
         `${target.connection_id} ${target.generation} ${target.terminals?.length ?? "-"}`,
       );
       return [
         {
           harness: "claude",
           readiness: null,
-          // Derived once on the service (collegeState); views read it.
+          // Derived once on the service (harnessState); views read it.
           state: target.connection_id === "box" ? "logged-out" : "ready",
           skills: [{ name: `review-${target.connection_id}`, source: "user" }],
           servers: [
@@ -936,7 +936,7 @@ function service(
   });
   const world = composeWorldPublication({
     ...(branches ? { pullRequests } : {}),
-    ...(colleges ? { colleges: collegeWatch } : {}),
+    ...(harnesses ? { harnesses: harnessWatch } : {}),
     now: () => (now += 1),
     board: () => board,
     publishBoard: () => void deskPins.refresh(),
@@ -1032,11 +1032,11 @@ function service(
     async lookUpPullRequests() {
       for (const timer of pullRequestTimers.splice(0)) await timer();
     },
-    /** Every college read World made, in order. */
-    collegeReads,
-    /** World's due college reads run and land. */
-    async readColleges() {
-      for (const timer of collegeTimers.splice(0)) await timer();
+    /** Every harness read World made, in order. */
+    harnessReads,
+    /** World's due harness reads run and land. */
+    async readHarnesses() {
+      for (const timer of harnessTimers.splice(0)) await timer();
     },
     /** The process reads World started have landed. */
     processesRead: () => records.processesRead(),
@@ -3113,26 +3113,26 @@ test("pull requests: World publishes each room's pull request and changed files 
   expect(world.pullRequestReads.at(-1)).toBe("tui 2 w1 feature/web");
 });
 
-// Colleges (agent-university D5): the service reads each host's skills and
+// Harnesses (agent-university D5): the service reads each host's skills and
 // MCP servers on that host's own connection and publishes them once, with
-// each college's state; the University, the diploma and `herdr-world
-// colleges` all read the same.
-test("colleges: World publishes each host's skills and MCP servers once; every browser and the CLI read the same", async () => {
-  const world = service({ ...twoMachines, colleges: true });
+// each harness's state; the University, the diploma and `herdr-world
+// harnesses` all read the same.
+test("harnesses: World publishes each host's skills and MCP servers once; every browser and the CLI read the same", async () => {
+  const world = service({ ...twoMachines, harnesses: true });
   const replicas = [browser(world.reply), browser(world.reply)];
   const shown = () =>
     replicas.map((replica) =>
       Object.fromEntries(
-        (replica.get().colleges ?? []).map((host) => [
+        (replica.get().harnesses ?? []).map((host) => [
           `${host.connection_id}#${host.generation}`,
-          host.colleges.flatMap((college) => [
-            `${college.harness} ${college.state}`,
-            ...college.skills.map(
-              (skill) => `${college.harness} ${skill.name}`,
+          host.harnesses.flatMap((hostHarness) => [
+            `${hostHarness.harness} ${hostHarness.state}`,
+            ...hostHarness.skills.map(
+              (skill) => `${hostHarness.harness} ${skill.name}`,
             ),
-            ...college.servers.map(
+            ...hostHarness.servers.map(
               (server) =>
-                `${college.harness} mcp ${server.name} ${server.state}`,
+                `${hostHarness.harness} mcp ${server.name} ${server.state}`,
             ),
           ]),
         ]),
@@ -3140,9 +3140,9 @@ test("colleges: World publishes each host's skills and MCP servers once; every b
     );
   for (const replica of replicas) await replica.refresh();
   expect(shown()).toEqual([{}, {}]);
-  await world.readColleges();
+  await world.readHarnesses();
   // One read per host, on its own connection, with its own live terminals.
-  expect([...world.collegeReads].sort()).toEqual([
+  expect([...world.harnessReads].sort()).toEqual([
     "box 1 1",
     "core 1 1",
     "tui 1 1",
@@ -3159,23 +3159,23 @@ test("colleges: World publishes each host's skills and MCP servers once; every b
     ]),
   );
   expect(shown()).toEqual([want, want]);
-  // The CLI prints the same published colleges.
-  const printed = JSON.parse(await world.cli(["colleges", "--json"]))
+  // The CLI prints the same published harnesses.
+  const printed = JSON.parse(await world.cli(["harnesses", "--json"]))
     .result as {
     hosts: {
       connection_id: string;
-      colleges: { skills: { name: string }[] }[];
+      harnesses: { skills: { name: string }[] }[];
     }[];
   };
   expect(
     Object.fromEntries(
       printed.hosts.map((host) => [
         host.connection_id,
-        host.colleges[0]?.skills[0]?.name,
+        host.harnesses[0]?.skills[0]?.name,
       ]),
     ),
   ).toEqual({ tui: "review-tui", box: "review-box", core: "review-core" });
-  expect(await world.cli(["colleges", "--connection", "box"])).toContain(
+  expect(await world.cli(["harnesses", "--connection", "box"])).toContain(
     "Claude Code (logged out): skills review-box; MCP servers docs (http, enabled)",
   );
   // A new generation inherits nothing: its host is read afresh.
@@ -3185,9 +3185,9 @@ test("colleges: World publishes each host's skills and MCP servers once; every b
     ["box#1", "core#1"],
     ["box#1", "core#1"],
   ]);
-  await world.readColleges();
+  await world.readHarnesses();
   for (const replica of replicas) await replica.refresh();
-  expect(world.collegeReads.at(-1)).toBe("tui 2 1");
+  expect(world.harnessReads.at(-1)).toBe("tui 2 1");
   expect(shown()[0]!["tui#2"]).toEqual(want["tui#1"]);
   expect(shown()[0]).toEqual(shown()[1]);
 });

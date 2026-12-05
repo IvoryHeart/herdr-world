@@ -15,10 +15,10 @@
 - `server/src/cli/integration.ts`
 - `server/src/cli/integration.test.ts`
 - `server/src/integrations/`
-- `shared/harnessColleges.ts` (the D6 table `HARNESS_ATTACH`: per-launch skills, MCP servers and teaching per harness, with reasons)
-- `server/src/agent/college-host.ts`, `server/src/agent/colleges.ts` (the college program run with Bun or Node on the host: reads, per-launch files, sweep, teach)
+- `shared/hostHarnesses.ts` (the D6 table `HARNESS_ATTACH`: per-launch skills, MCP servers and teaching per harness, with reasons)
+- `server/src/agent/harness-host.ts`, `server/src/agent/host-harnesses.ts` (the college program run with Bun or Node on the host: reads, per-launch files, sweep, teach)
 - `server/src/agent/profile-attach.ts` (a profile's skills and servers as launch options, refusals with next steps)
-- `server/src/world/college-watch.ts` (colleges in `world.snapshot`), `server/src/world/skill-teach.ts` (`skill.teach`)
+- `server/src/world/harness-watch.ts` (colleges in `world.snapshot`), `server/src/world/skill-teach.ts` (`skill.teach`)
 
 **Per-launch skills and MCP servers (agent-university D6):** each supported
 cell was checked on 2026-12-03 in isolation, with a scratch home, fake servers
@@ -47,7 +47,7 @@ host's cache. The script deletes itself and runs the harness with every
 option; World types only `sh '<script>'` once the new shell is ready, then
 names the agent Herdr detects (`agent.rename`). A launch's read is complete
 (no listing limits); Codex past even that is refused. Files are tied to their
-terminal and swept when it ends, also without a browser (CollegeWatch's
+terminal and swept when it ends, also without a browser (HarnessWatch's
 `claimed`/`invalidated`), and an unclaimed file after ten minutes.
 
 **Pitfalls:**

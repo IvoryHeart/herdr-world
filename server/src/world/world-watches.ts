@@ -1,10 +1,10 @@
 import type { Scheduler } from "../service/ports";
 import {
-  CollegeWatch,
-  hostCollegeReader,
+  HarnessWatch,
+  hostHarnessReader,
   hostLaunchSweeper,
   hostSkillTeacher,
-} from "./college-watch";
+} from "./harness-watch";
 import { watchPublishedHosts } from "./host-watch";
 import { PullRequestWatch, roomPullRequestReader } from "./pull-request-watch";
 
@@ -15,15 +15,15 @@ type Lease = { generation: number; isCurrent(): boolean; runtime: unknown };
 type RoomHosts<CoreLease extends Lease> = Parameters<
   typeof roomPullRequestReader<CoreLease>
 >[0];
-type CollegeHosts = Parameters<typeof hostCollegeReader>[0];
+type HarnessHosts = Parameters<typeof hostHarnessReader>[0];
 
 /**
  * What World watches while a browser is connected: every ready host, re-read
  * (server/src/world/host-watch.ts), and each room's pull request, looked up on
  * the room's own host (server/src/world/pull-request-watch.ts, 10.2), and each
- * host's colleges (server/src/world/college-watch.ts). They run only while
+ * host's harnesses (server/src/world/harness-watch.ts). They run only while
  * `watching()` holds and start or stop together; a new host generation's
- * colleges are read at once.
+ * harnesses are read at once.
  */
 export function watchWorld<
   Runtime extends { operations: unknown },
@@ -35,8 +35,8 @@ export function watchWorld<
     watching(): boolean;
     hosts: HostWatchDeps<Runtime>["hosts"] &
       RoomHosts<CoreLease>["tui"] &
-      CollegeHosts["tui"];
-    core: RoomHosts<CoreLease>["core"] & CollegeHosts["core"];
+      HarnessHosts["tui"];
+    core: RoomHosts<CoreLease>["core"] & HarnessHosts["core"];
     /** This World instance, whose per-launch files a host sweep may delete. */
     world?: string;
     /** Tells every browser; a re-read that advanced the revision is announced. */
@@ -44,7 +44,7 @@ export function watchWorld<
     /** A published pull request changed: advance World's revision. */
     publish(): void;
     /** World's connections now, for a launch-file sweep with no browser. */
-    connections?: ConstructorParameters<typeof CollegeWatch>[0]["connections"];
+    connections?: ConstructorParameters<typeof HarnessWatch>[0]["connections"];
   },
 ) {
   const hosts = watchPublishedHosts<Runtime>({
@@ -62,11 +62,11 @@ export function watchWorld<
     read: roomPullRequestReader({ tui: deps.hosts, core: deps.core }),
     publish: deps.publish,
   });
-  const colleges = new CollegeWatch({
+  const harnesses = new HarnessWatch({
     scheduler: deps.scheduler,
     now: deps.now,
     watching: deps.watching,
-    read: hostCollegeReader({
+    read: hostHarnessReader({
       ...(deps.world ? { world: deps.world } : {}),
       tui: deps.hosts,
       core: deps.core,
@@ -81,18 +81,18 @@ export function watchWorld<
   });
   return {
     pullRequests,
-    colleges,
+    harnesses,
     /** Teach a skill on a connection's own host (agent-university D12). */
     teach: hostSkillTeacher({ tui: deps.hosts, core: deps.core }),
     reconcile() {
       hosts.reconcile();
       pullRequests.reconcile();
-      colleges.reconcile();
+      harnesses.reconcile();
     },
     stop() {
       hosts.stop();
       pullRequests.stop();
-      colleges.stop();
+      harnesses.stop();
     },
   };
 }

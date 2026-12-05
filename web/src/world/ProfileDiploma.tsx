@@ -6,10 +6,10 @@ import {
   HARNESS_CHOICES,
 } from "../../../shared/agentProfile";
 import {
-  type CollegeHarness,
+  type AttachHarness,
   harnessAttach,
-  type WorldHostColleges,
-} from "../../../shared/harnessColleges";
+  type WorldHostHarnesses,
+} from "../../../shared/hostHarnesses";
 import {
   diplomaDegree,
   harnessLabel,
@@ -58,8 +58,8 @@ export function ProfileDiploma({
   kinds: readonly string[];
   catalog: LauncherCatalog | null;
   world: WorldObject;
-  colleges: readonly WorldHostColleges[];
-  collegeHost: WorldHostColleges | null | undefined;
+  colleges: readonly WorldHostHarnesses[];
+  collegeHost: WorldHostHarnesses | null | undefined;
   onHost(connectionId: string): void;
   rooms: readonly string[];
   parts: ProfileDiplomaParts;
@@ -97,7 +97,7 @@ export function ProfileDiploma({
   );
   const degree = diplomaDegree(draft);
   const crest =
-    TOWN_COLLEGE_COLOURS[draft.harness as CollegeHarness]?.main ?? "#8a6420";
+    TOWN_COLLEGE_COLOURS[draft.harness as AttachHarness]?.main ?? "#8a6420";
   const ready = profileHarnessNote(draft.harness, catalog, collegeHost ?? null);
   const permissionHelp = choices?.permissions.find(
     ([mode]) => mode === draft.permission,

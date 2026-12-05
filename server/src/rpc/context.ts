@@ -128,7 +128,7 @@ export type RpcServices = {
   worldCommands?: import("../world/commands").WorldCommands;
   /** World's own settings changed by command (world.command, setting). */
   settingCommands?: import("../world/setting-commands").SettingCommands;
-  /** Teach a skill at another college (agent-university D12). */
+  /** Teach a skill at another harness (agent-university D12). */
   skillTeach?: import("../world/skill-teach").SkillTeach;
   boardElements?: import("../world/board-element-service").BoardElementService;
   /** Installed web IDEs and their World-owned servers (world.ide.*). */

@@ -2,9 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { sanitizeHostCollege } from "../../../shared/harnessColleges";
-import type { CollegeHostInput } from "./college-host";
-import { runCollegeHost } from "./colleges";
+import { sanitizeHostHarness } from "../../../shared/hostHarnesses";
+import type { HarnessHostInput } from "./harness-host";
+import { runHarnessHost } from "./host-harnesses";
 import { shHost } from "./harness-host.fixture";
 
 const homes: string[] = [];
@@ -21,7 +21,7 @@ const skill = (dir: string) => write(path.join(dir, "SKILL.md"), "# skill\n");
 
 /** A synthetic home: skills and servers for Claude, Codex and Pi. */
 function scratchHome() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "college-home-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "harness-home-"));
   homes.push(home);
   const repo = path.join(home, "work", "repo");
   fs.mkdirSync(path.join(repo, ".git"), { recursive: true });
@@ -65,10 +65,10 @@ const CODEX_SERVERS = [
 
 const runners = new Map<string, ReturnType<typeof shHost>>();
 afterEach(() => runners.clear());
-const run = (input: CollegeHostInput, home: string) => {
+const run = (input: HarnessHostInput, home: string) => {
   const host = runners.get(home) ?? shHost(home, { codex: CODEX_SERVERS });
   runners.set(home, host);
-  return runCollegeHost(host.runner, input) as Promise<Record<string, any>>;
+  return runHarnessHost(host.runner, input) as Promise<Record<string, any>>;
 };
 const launchDir = (home: string) =>
   path.join(home, ".cache", "herdr-world", "launch");
@@ -135,15 +135,15 @@ describe("a host's harness files, read with plain sh", () => {
 
   test("without Codex its servers are unknown, not empty; a Windows host is not read", async () => {
     const { home } = scratchHome();
-    const read = await runCollegeHost(shHost(home, { codex: false }).runner, {
+    const read = await runHarnessHost(shHost(home, { codex: false }).runner, {
       mode: "read",
     });
-    expect(sanitizeHostCollege(read.claude).skills).toEqual([
+    expect(sanitizeHostHarness(read.claude).skills).toEqual([
       { name: "alpha", source: "user" },
     ]);
     expect((read.codex as { servers: unknown }).servers).toBeNull();
     await expect(
-      runCollegeHost(
+      runHarnessHost(
         { windows: true, run: () => Promise.reject(new Error("not run")) },
         { mode: "read" },
       ),
@@ -156,7 +156,7 @@ describe("a host's harness files, read with plain sh", () => {
     expect(read.pi.skills[0].path).toBe(
       path.join(home, ".pi", "agent", "skills", "gamma"),
     );
-    const published = sanitizeHostCollege(read.pi);
+    const published = sanitizeHostHarness(read.pi);
     expect(JSON.stringify(published)).not.toContain(home);
   });
 

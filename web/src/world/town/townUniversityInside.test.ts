@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import {
-  COLLEGE_HARNESSES,
-  type College,
-  type CollegeHarness,
-  collegeState,
-  type WorldHostColleges,
-} from "../../../../shared/harnessColleges";
+  ATTACH_HARNESSES,
+  type HostHarness,
+  type AttachHarness,
+  harnessState,
+  type WorldHostHarnesses,
+} from "../../../../shared/hostHarnesses";
 import type { WorldObject } from "../worldObject";
 import { worldCollegeHost } from "../colleges";
 import {
@@ -80,14 +80,14 @@ test("the hall's spots, arrows and lift stand inside it and apart", () => {
 });
 
 test("only an installed college has a floor, bottom up, over one Other harnesses band", () => {
-  const missing = new Set<CollegeHarness>(["grok", "agy"]);
+  const missing = new Set<AttachHarness>(["grok", "agy"]);
   const box = townUniversityBox(lot);
   const rise = townUniversityRise(missing);
   expect(rise).toBeLessThan(townUniversityRise(new Set()));
   const upper = { x0: box.x0, y0: box.y0 - rise, x1: box.x1, y1: box.y0 };
   const { floors, others, lift, roof } = townUniversityFloors(upper, missing);
   expect(floors.map((floor) => floor.harness)).toEqual(
-    COLLEGE_HARNESSES.filter((harness) => !missing.has(harness)),
+    ATTACH_HARNESSES.filter((harness) => !missing.has(harness)),
   );
   // The band stands right above the hall, below every floor.
   expect(others).not.toBeNull();
@@ -125,13 +125,13 @@ test("with every harness installed there is no Other harnesses band", () => {
   const upper = { x0: box.x0, y0: box.y0 - rise, x1: box.x1, y1: box.y0 };
   const { floors, others, roof } = townUniversityFloors(upper, new Set());
   expect(others).toBeNull();
-  expect(floors.map((floor) => floor.harness)).toEqual([...COLLEGE_HARNESSES]);
+  expect(floors.map((floor) => floor.harness)).toEqual([...ATTACH_HARNESSES]);
   expect(floors[0]!.box.y1).toBe(upper.y1);
   expect(roof.y1).toBe(floors.at(-1)!.box.y0);
 });
 
 test("a college's students sit in its lecture hall; opening on it frames its floor", () => {
-  const missing = new Set<CollegeHarness>(["grok"]);
+  const missing = new Set<AttachHarness>(["grok"]);
   const box = townUniversityBox(lot);
   const rise = townUniversityRise(missing);
   const upper = { x0: box.x0, y0: box.y0 - rise, x1: box.x1, y1: box.y0 };
@@ -170,8 +170,8 @@ test("a hired agent walks along the hall to its doors, then out to the gate", ()
 });
 
 const readiness = (
-  over: Partial<NonNullable<College["readiness"]>> = {},
-): College["readiness"] => ({
+  over: Partial<NonNullable<HostHarness["readiness"]>> = {},
+): HostHarness["readiness"] => ({
   kind: "claude",
   installed: true,
   logged_in: true,
@@ -185,24 +185,24 @@ const readiness = (
   ...over,
 });
 const college = (
-  harness: CollegeHarness,
-  ready: College["readiness"] = readiness(),
-): College => ({
+  harness: AttachHarness,
+  ready: HostHarness["readiness"] = readiness(),
+): HostHarness => ({
   harness,
   readiness: ready,
-  state: collegeState(ready),
+  state: harnessState(ready),
   skills: [],
   servers: [],
 });
 const host = (
   id: string,
-  colleges: College[],
-  over: Partial<WorldHostColleges> = {},
-): WorldHostColleges => ({
+  colleges: HostHarness[],
+  over: Partial<WorldHostHarnesses> = {},
+): WorldHostHarnesses => ({
   connection_id: id,
   generation: 1,
   read_at: 1,
-  colleges,
+  harnesses: colleges,
   ...over,
 });
 

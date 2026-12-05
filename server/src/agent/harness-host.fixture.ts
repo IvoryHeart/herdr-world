@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { tuiCollegeRunner } from "./colleges";
+import { tuiHarnessRunner } from "./host-harnesses";
 
 /** The standard tools the scripts use; nothing else is on the host's PATH. */
 const TOOLS = [
@@ -61,7 +61,7 @@ export function shHost(
   return {
     env,
     scripts,
-    runner: tuiCollegeRunner({
+    runner: tuiHarnessRunner({
       windows: false,
       run: (argv) => spawn(argv),
       runInput: (argv, input) => spawn(argv, input),
@@ -83,7 +83,8 @@ export function harnessReadOutput(
     files?: Record<string, string>;
   },
 ) {
-  const mark = /^B=(\S+)/.exec(script)?.[1];
+  // The script itself, or quoted inside an SSH command.
+  const mark = /(?:^|')B=([^\s']+)/.exec(script)?.[1];
   if (!mark) return null;
   const { home } = host;
   const frame = (header: string, body: string) =>

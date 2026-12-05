@@ -1,30 +1,30 @@
 /**
- * Teach a skill at another college (openspec agent-university D12): a World
+ * Teach a skill at another harness (openspec agent-university D12): a World
  * command that copies one skill folder, on the connection's own host and
  * generation, into the destination harness's user skill folder from World's
  * integration registry (`HARNESS_ATTACH[...].teach`). World refuses a
- * planned destination, a skill's own college, a repository skill, two
- * colleges that read the same shared folder, a destination that already
+ * planned destination, a skill's own harness, a repository skill, two
+ * harnesses that read the same shared folder, a destination that already
  * reads the skill and a host that reconnected since the view looked; the host
  * program refuses an existing folder and never follows a link out of the
  * skill. An accepted command is one `skill.teach` entry in the ledger's change
  * history, recorded before the copy and settled in place with its outcome;
- * a taught skill re-reads that host's colleges. Only browsers may send
+ * a taught skill re-reads that host's harnesses. Only browsers may send
  * `world.command` (server/src/verbs/policy-baseline.json), so only the
  * signed-in browser user can teach.
  */
 
 import {
-  COLLEGE_HARNESSES,
-  type College,
-  type CollegeHarness,
+  ATTACH_HARNESSES,
+  type HostHarness,
+  type AttachHarness,
   HARNESS_ATTACH,
   SKILL_NAME,
   SKILL_SOURCES,
   type SkillSource,
   skillTeachRefusal,
-} from "../../../shared/harnessColleges";
-import type { CollegeHostInput } from "../agent/college-host";
+} from "../../../shared/hostHarnesses";
+import type { HarnessHostInput } from "../agent/harness-host";
 import type { LedgerChange, LedgerStore } from "./world-ledger";
 
 export type SkillTeachCommand = {
@@ -33,13 +33,13 @@ export type SkillTeachCommand = {
     kind: "skill";
     connection_id: string;
     generation: number;
-    /** The college the skill is in. */
-    harness: CollegeHarness;
+    /** The harness the skill is in. */
+    harness: AttachHarness;
     source: SkillSource;
     name: string;
   };
   field: "teach";
-  /** The college to teach it at. */
+  /** The harness to teach it at. */
   value: string;
 };
 
@@ -68,7 +68,7 @@ export function parseSkillTeachCommand(
     !isText(entity.connection_id, 256) ||
     !Number.isInteger(entity.generation) ||
     (entity.generation as number) < 0 ||
-    !(COLLEGE_HARNESSES as readonly unknown[]).includes(entity.harness) ||
+    !(ATTACH_HARNESSES as readonly unknown[]).includes(entity.harness) ||
     !(SKILL_SOURCES as readonly unknown[]).includes(entity.source) ||
     !isText(entity.name, 64) ||
     !SKILL_NAME.test(entity.name)
@@ -79,32 +79,32 @@ export function parseSkillTeachCommand(
 
 /**
  * Why World will not teach this skill there, or null when it will. `read` is
- * the host's colleges as World last read them (shared/harnessColleges.ts,
+ * the host's harnesses as World last read them (shared/hostHarnesses.ts,
  * where the University's Library card asks the same question).
  * @internal exported for its tests
  */
 export function teachRefusal(
   command: SkillTeachCommand,
-  read: { generation: number; colleges: College[] } | null,
+  read: { generation: number; harnesses: HostHarness[] } | null,
 ): string | null {
   return skillTeachRefusal(command.entity, command.value, read);
 }
 
-type Teach = Extract<CollegeHostInput, { mode: "teach" }>;
+type Teach = Extract<HarnessHostInput, { mode: "teach" }>;
 
 export function createSkillTeach(deps: {
   now(): number;
   ledger: () => LedgerStore;
-  /** The host's colleges as World last read them. */
+  /** The host's harnesses as World last read them. */
   read(
     connectionId: string,
-  ): { generation: number; colleges: College[] } | null;
+  ): { generation: number; harnesses: HostHarness[] } | null;
   /** Run the copy on the connection's own host; null when its generation is gone. */
   teach(
     target: { connection_id: string; generation: number },
     input: Teach,
   ): Promise<Record<string, unknown> | null>;
-  /** Read the host's colleges again and publish them. */
+  /** Read the host's harnesses again and publish them. */
   refresh(connectionId: string): void;
   log(message: string): void;
 }) {
@@ -140,7 +140,7 @@ export function createSkillTeach(deps: {
       );
       if (refused) return { id: command.id, state: "refused", detail: refused };
       const { entity } = command;
-      const to = HARNESS_ATTACH[command.value as CollegeHarness];
+      const to = HARNESS_ATTACH[command.value as AttachHarness];
       const from = HARNESS_ATTACH[entity.harness];
       const what = `skill “${entity.name}” from ${from.label} to ${to.label}`;
       const at = deps.now();

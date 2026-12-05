@@ -1,8 +1,8 @@
 import {
-  COLLEGE_HARNESSES,
-  type CollegeHarness,
-  collegeKind,
-} from "../../../../shared/harnessColleges";
+  ATTACH_HARNESSES,
+  type AttachHarness,
+  attachKind,
+} from "../../../../shared/hostHarnesses";
 import { harnessColour } from "../../../../shared/harnessLabels";
 
 /** A colour `amount` of the way from `from` to `to` (both #rrggbb). */
@@ -26,8 +26,8 @@ export function mix(from: string, to: string, amount: number) {
  * its colour without outshouting the Town around it.
  */
 export const TOWN_COLLEGE_COLOURS = Object.fromEntries(
-  COLLEGE_HARNESSES.map((harness) => {
-    const base = harnessColour(collegeKind(harness));
+  ATTACH_HARNESSES.map((harness) => {
+    const base = harnessColour(attachKind(harness));
     return [
       harness,
       {
@@ -39,6 +39,6 @@ export const TOWN_COLLEGE_COLOURS = Object.fromEntries(
     ];
   }),
 ) as Record<
-  CollegeHarness,
+  AttachHarness,
   { main: string; light: string; dark: string; wall: string }
 >;

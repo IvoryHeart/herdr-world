@@ -1,16 +1,16 @@
 import type {
-  College,
-  WorldHostColleges,
-} from "../../../shared/harnessColleges";
-import { COLLEGE_HARNESSES } from "../../../shared/harnessColleges";
+  HostHarness,
+  WorldHostHarnesses,
+} from "../../../shared/hostHarnesses";
+import { ATTACH_HARNESSES } from "../../../shared/hostHarnesses";
 import { harnessReadiness } from "../agent/harness-readiness";
-import type { CollegeHostInput } from "../agent/college-host";
+import type { HarnessHostInput } from "../agent/harness-host";
 import {
-  coreCollegeRunner,
-  readHostColleges,
-  runCollegeHost,
-  tuiCollegeRunner,
-} from "../agent/colleges";
+  coreHarnessRunner,
+  readHostHarnesses,
+  runHarnessHost,
+  tuiHarnessRunner,
+} from "../agent/host-harnesses";
 import { launchFileOwner } from "../agent/profile-attach";
 import type { CoreHost } from "../herdr-core/host";
 import { coreHarnessReadiness } from "../herdr-core/host";
@@ -19,12 +19,12 @@ import { shQuote } from "../utils/process-utils";
 import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
 
 /**
- * How often World reads each host's colleges again while a browser is
+ * How often World reads each host's harnesses again while a browser is
  * connected. Skills and MCP servers change when someone installs one, on the
  * scale of minutes; a teach re-reads its host at once.
  * @internal
  */
-export const COLLEGE_WATCH_MS = 5 * 60_000;
+export const HARNESS_WATCH_MS = 5 * 60_000;
 /** Reads run at most this many at a time; each starts a process on a host. */
 const READS_AT_ONCE = 2;
 
@@ -36,8 +36,8 @@ type PublishedConnection = {
   snapshot: { panes?: Record<string, unknown>[] } | null;
 };
 
-/** One host whose colleges World reads, on its own connection. */
-export type CollegeTarget = {
+/** One host whose harnesses World reads, on its own connection. */
+export type HarnessTarget = {
   connection_id: string;
   generation: number;
   /**
@@ -49,25 +49,25 @@ export type CollegeTarget = {
 
 type Entry = {
   generation: number;
-  colleges: College[] | null;
+  harnesses: HostHarness[] | null;
   readAt: number;
   stale?: string;
 };
 
 /**
- * Each connection's colleges (agent-university D5): World reads every
+ * Each connection's harnesses (agent-university D5): World reads every
  * supported harness's skills and MCP servers on each published connection's
  * own host, once when its generation first appears (with or without a
  * browser, so the per-launch files are swept on each connection) and then
  * every five minutes while a browser is connected, and publishes them as
- * `colleges`. A failed read keeps the last colleges, marked stale; only a
- * changed college advances the revision.
+ * `harnesses`. A failed read keeps the last harnesses, marked stale; only a
+ * changed harness advances the revision.
  */
 /** How long a claimed terminal may go unlisted while it starts (D7). */
 const CLAIM_GRACE_MS = 60_000;
 
-export class CollegeWatch {
-  private targets = new Map<string, CollegeTarget>();
+export class HarnessWatch {
+  private targets = new Map<string, HarnessTarget>();
   private readonly entries = new Map<string, Entry>();
   private readonly due = new Set<string>();
   /**
@@ -85,7 +85,7 @@ export class CollegeWatch {
   /** Each connection's terminals as last listed, for a sweep. */
   private readonly live = new Map<
     string,
-    CollegeTarget & { terminals: string[] }
+    HarnessTarget & { terminals: string[] }
   >();
   private checking = false;
   private checkAgain = false;
@@ -103,25 +103,25 @@ export class CollegeWatch {
       /** True while at least one browser is connected. */
       watching(): boolean;
       /**
-       * Read one host's colleges on its own connection and generation; null
+       * Read one host's harnesses on its own connection and generation; null
        * when that generation is no longer current.
        */
-      read(target: CollegeTarget): Promise<College[] | null>;
-      /** A published college changed: advance World's revision. */
+      read(target: HarnessTarget): Promise<HostHarness[] | null>;
+      /** A published harness changed: advance World's revision. */
       publish(): void;
       /**
        * Sweep one connection's per-launch files whose terminals ended, on
        * its own host and generation (D7); with or without a browser.
        */
-      sweep?(target: CollegeTarget & { gone: string[] }): Promise<void>;
+      sweep?(target: HarnessTarget & { gone: string[] }): Promise<void>;
       /** World's connections now, read when no browser derives them. */
       connections?(): Promise<readonly PublishedConnection[]>;
     },
   ) {}
 
-  /** Every connection's colleges as World last read them. */
-  published(connections: readonly PublishedConnection[]): WorldHostColleges[] {
-    const targets = new Map<string, CollegeTarget>();
+  /** Every connection's harnesses as World last read them. */
+  published(connections: readonly PublishedConnection[]): WorldHostHarnesses[] {
+    const targets = new Map<string, HarnessTarget>();
     let fresh = false;
     for (const connection of connections) {
       if (!connection.snapshot) continue;
@@ -156,10 +156,10 @@ export class CollegeWatch {
     for (const id of this.entries.keys())
       if (!targets.has(id)) this.entries.delete(id);
     if (fresh) this.soon();
-    const published: WorldHostColleges[] = [];
+    const published: WorldHostHarnesses[] = [];
     for (const [id, target] of targets) {
       const entry = this.entries.get(id);
-      if (!entry?.colleges || entry.generation !== target.generation) continue;
+      if (!entry?.harnesses || entry.generation !== target.generation) continue;
       const stale =
         entry.stale ??
         (connections.find((c) => c.connection_id === id)?.stale
@@ -170,19 +170,19 @@ export class CollegeWatch {
         generation: target.generation,
         read_at: entry.readAt,
         ...(stale ? { stale: { message: stale } } : {}),
-        colleges: entry.colleges,
+        harnesses: entry.harnesses,
       });
     }
     return published;
   }
 
-  /** One host's colleges as World last read them, at the generation read. */
+  /** One host's harnesses as World last read them, at the generation read. */
   read(
     connectionId: string,
-  ): { generation: number; colleges: College[] } | null {
+  ): { generation: number; harnesses: HostHarness[] } | null {
     const entry = this.entries.get(connectionId);
-    return entry?.colleges
-      ? { generation: entry.generation, colleges: entry.colleges }
+    return entry?.harnesses
+      ? { generation: entry.generation, harnesses: entry.harnesses }
       : null;
   }
 
@@ -343,11 +343,11 @@ export class CollegeWatch {
   }
 
   /** Whether a host is due now, without a browser too for a new generation. */
-  private isDue(id: string, target: CollegeTarget, now: number) {
+  private isDue(id: string, target: HarnessTarget, now: number) {
     const entry = this.entries.get(id);
     if (!entry || entry.generation !== target.generation || this.due.has(id))
       return true;
-    return this.deps.watching() && now - entry.readAt >= COLLEGE_WATCH_MS;
+    return this.deps.watching() && now - entry.readAt >= HARNESS_WATCH_MS;
   }
 
   /** Until the first host is due; null when nothing will be. */
@@ -358,7 +358,7 @@ export class CollegeWatch {
       if (this.isDue(id, target, now)) return 0;
       if (!this.deps.watching()) continue;
       const entry = this.entries.get(id)!;
-      const wait = Math.max(0, entry.readAt + COLLEGE_WATCH_MS - now);
+      const wait = Math.max(0, entry.readAt + HARNESS_WATCH_MS - now);
       delay = delay === null ? wait : Math.min(delay, wait);
     }
     return delay;
@@ -404,15 +404,15 @@ export class CollegeWatch {
           const previous = this.entries.get(id);
           const before =
             previous?.generation === target.generation ? previous : undefined;
-          let colleges: College[] | null;
+          let harnesses: HostHarness[] | null;
           let stale: string | undefined;
           try {
             // A generation that is no longer current answers nothing: the
             // host keeps what it had until the next publication drops it.
-            colleges =
-              (await this.deps.read(target)) ?? before?.colleges ?? null;
+            harnesses =
+              (await this.deps.read(target)) ?? before?.harnesses ?? null;
           } catch (error) {
-            colleges = before?.colleges ?? null;
+            harnesses = before?.harnesses ?? null;
             const message =
               error instanceof Error ? error.message : String(error);
             stale = (
@@ -422,11 +422,11 @@ export class CollegeWatch {
             ).slice(0, 200);
           }
           if (this.targets.get(id)?.generation !== target.generation) continue;
-          const shown = (entry?: Pick<Entry, "colleges" | "stale">) =>
-            JSON.stringify([entry?.colleges ?? null, entry?.stale ?? ""]);
+          const shown = (entry?: Pick<Entry, "harnesses" | "stale">) =>
+            JSON.stringify([entry?.harnesses ?? null, entry?.stale ?? ""]);
           const next = {
             generation: target.generation,
-            colleges,
+            harnesses,
             readAt: this.deps.now(),
             ...(stale ? { stale } : {}),
           };
@@ -457,7 +457,7 @@ type TuiHost = {
   runProcessWithCodeTimeout: RunProcessWithCodeTimeout;
 };
 
-type CollegeHostPorts = {
+type HarnessHostPorts = {
   world?: string;
   tui: {
     has(id: string): boolean;
@@ -476,16 +476,16 @@ type CollegeHostPorts = {
 };
 
 /**
- * The college program's runner on one connection's own host, at the target's
+ * The harness program's runner on one connection's own host, at the target's
  * generation and never another: the Herdr TUI connection's machine or the
  * herdr-core host. Null when that generation is not current.
  */
-function hostCollegeRunner(
-  hosts: CollegeHostPorts,
+function hostHarnessRunner(
+  hosts: HarnessHostPorts,
   target: { connection_id: string; generation: number },
 ) {
   const id = target.connection_id;
-  const kinds = [...COLLEGE_HARNESSES];
+  const kinds = [...ATTACH_HARNESSES];
   if (hosts.tui.has(id)) {
     const lease = hosts.tui.readyRuntimeLease(id);
     if (!lease?.isCurrent() || lease.generation !== target.generation)
@@ -498,7 +498,7 @@ function hostCollegeRunner(
     const run = runtime.runProcessWithCodeTimeout;
     return {
       lease,
-      runner: tuiCollegeRunner({ ...(host ? { host } : {}), windows, run }),
+      runner: tuiHarnessRunner({ ...(host ? { host } : {}), windows, run }),
       readiness: () =>
         harnessReadiness({
           kinds,
@@ -517,7 +517,7 @@ function hostCollegeRunner(
       return null;
     return {
       lease,
-      runner: coreCollegeRunner(host),
+      runner: coreHarnessRunner(host),
       readiness: () => coreHarnessReadiness(host, kinds),
     };
   }
@@ -525,16 +525,16 @@ function hostCollegeRunner(
 }
 
 /**
- * A host's colleges read on that connection's own host, at the target's
+ * A host's harnesses read on that connection's own host, at the target's
  * generation and never another (null when that generation is gone). The read
  * also sweeps this World connection's per-launch files (`world` names this
  * World).
  */
-export function hostCollegeReader(hosts: CollegeHostPorts) {
-  return async (target: CollegeTarget) => {
-    const on = hostCollegeRunner(hosts, target);
+export function hostHarnessReader(hosts: HarnessHostPorts) {
+  return async (target: HarnessTarget) => {
+    const on = hostHarnessRunner(hosts, target);
     if (!on) return null;
-    const colleges = await readHostColleges(
+    const harnesses = await readHostHarnesses(
       on.runner,
       on.readiness,
       target.terminals
@@ -546,7 +546,7 @@ export function hostCollegeReader(hosts: CollegeHostPorts) {
           }
         : {},
     );
-    return on.lease.isCurrent() ? colleges : null;
+    return on.lease.isCurrent() ? harnesses : null;
   };
 }
 
@@ -554,11 +554,11 @@ export function hostCollegeReader(hosts: CollegeHostPorts) {
  * Sweep one World connection's per-launch files whose terminals ended, on
  * that connection's own host and generation (agent-university D7).
  */
-export function hostLaunchSweeper(hosts: CollegeHostPorts) {
-  return async (target: CollegeTarget & { gone: string[] }) => {
-    const on = hostCollegeRunner(hosts, target);
+export function hostLaunchSweeper(hosts: HarnessHostPorts) {
+  return async (target: HarnessTarget & { gone: string[] }) => {
+    const on = hostHarnessRunner(hosts, target);
     if (!on || !target.terminals) return;
-    await runCollegeHost(on.runner, {
+    await runHarnessHost(on.runner, {
       mode: "sweep",
       live: {
         owner: launchFileOwner(hosts.world, target.connection_id),
@@ -571,15 +571,15 @@ export function hostLaunchSweeper(hosts: CollegeHostPorts) {
 
 /**
  * Teach a skill on one connection's own host and generation (D12): the
- * college program's answer, or null when that generation is gone.
+ * harness program's answer, or null when that generation is gone.
  */
-export function hostSkillTeacher(hosts: CollegeHostPorts) {
+export function hostSkillTeacher(hosts: HarnessHostPorts) {
   return async (
     target: { connection_id: string; generation: number },
-    input: Extract<CollegeHostInput, { mode: "teach" }>,
+    input: Extract<HarnessHostInput, { mode: "teach" }>,
   ) => {
-    const on = hostCollegeRunner(hosts, target);
+    const on = hostHarnessRunner(hosts, target);
     if (!on) return null;
-    return runCollegeHost(on.runner, input);
+    return runHarnessHost(on.runner, input);
   };
 }

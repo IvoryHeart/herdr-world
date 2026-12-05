@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import type { College } from "../../../shared/harnessColleges";
+import type { HostHarness } from "../../../shared/hostHarnesses";
 import {
-  COLLEGE_WATCH_MS,
-  CollegeWatch,
-  type CollegeTarget,
-  hostCollegeReader,
-} from "./college-watch";
+  HARNESS_WATCH_MS,
+  HarnessWatch,
+  type HarnessTarget,
+  hostHarnessReader,
+} from "./harness-watch";
+import { harnessReadOutput } from "../agent/harness-host.fixture";
 
 /**
  * A scheduler the test fires by hand; firing awaits the reads it ran. Given
@@ -32,7 +33,7 @@ function fakeScheduler(now?: () => number) {
   };
 }
 
-const college = (skill: string): College[] => [
+const hostHarness = (skill: string): HostHarness[] => [
   {
     harness: "claude",
     readiness: null,
@@ -56,13 +57,15 @@ const connection = ({
   snapshot: { panes: terminals.map((terminal_id) => ({ terminal_id })) },
 });
 
-function harness(read: (target: CollegeTarget) => Promise<College[] | null>) {
+function harness(
+  read: (target: HarnessTarget) => Promise<HostHarness[] | null>,
+) {
   const scheduler = fakeScheduler();
   let now = 0;
   let watching = false;
   let publishes = 0;
-  const reads: CollegeTarget[] = [];
-  const watch = new CollegeWatch({
+  const reads: HarnessTarget[] = [];
+  const watch = new HarnessWatch({
     scheduler,
     now: () => now,
     watching: () => watching,
@@ -90,7 +93,7 @@ function harness(read: (target: CollegeTarget) => Promise<College[] | null>) {
 
 test("a new host is read at once, without a browser, sweeping its own launch files", async () => {
   let skill = "alpha";
-  const h = harness(async () => college(skill));
+  const h = harness(async () => hostHarness(skill));
   expect(h.watch.published([connection()])).toEqual([]);
   await h.scheduler.fire();
   expect(h.reads).toEqual([
@@ -102,16 +105,16 @@ test("a new host is read at once, without a browser, sweeping its own launch fil
       connection_id: "host-a",
       generation: 1,
       read_at: 0,
-      colleges: college("alpha"),
+      harnesses: hostHarness("alpha"),
     },
   ]);
   // No browser: nothing more is read.
   expect(h.scheduler.delays()).toEqual([]);
-  // A browser: re-read every five minutes; an unchanged college is no change.
+  // A browser: re-read every five minutes; an unchanged harness is no change.
   h.setWatching(true);
   h.watch.reconcile();
-  expect(h.scheduler.delays()).toEqual([COLLEGE_WATCH_MS]);
-  h.advance(COLLEGE_WATCH_MS);
+  expect(h.scheduler.delays()).toEqual([HARNESS_WATCH_MS]);
+  h.advance(HARNESS_WATCH_MS);
   await h.scheduler.fire();
   expect(h.reads.length).toBe(2);
   expect(h.publishes()).toBe(1);
@@ -120,16 +123,16 @@ test("a new host is read at once, without a browser, sweeping its own launch fil
   h.watch.refresh("host-a");
   await h.scheduler.fire();
   expect(h.publishes()).toBe(2);
-  expect(h.watch.published([connection()])[0]?.colleges).toEqual(
-    college("beta"),
+  expect(h.watch.published([connection()])[0]?.harnesses).toEqual(
+    hostHarness("beta"),
   );
 });
 
-test("a failed read keeps the last colleges, marked stale; a stale connection is not swept", async () => {
+test("a failed read keeps the last harnesses, marked stale; a stale connection is not swept", async () => {
   let fail = false;
   const h = harness(async () => {
     if (fail) throw new Error("ssh: connection refused");
-    return college("alpha");
+    return hostHarness("alpha");
   });
   h.watch.published([connection()]);
   await h.scheduler.fire();
@@ -137,7 +140,7 @@ test("a failed read keeps the last colleges, marked stale; a stale connection is
   h.watch.refresh("host-a");
   await h.scheduler.fire();
   const [shown] = h.watch.published([connection()]);
-  expect(shown?.colleges).toEqual(college("alpha"));
+  expect(shown?.harnesses).toEqual(hostHarness("alpha"));
   expect(shown?.stale?.message).toContain("connection refused");
   // A stale connection's listing is incomplete: no terminals, no sweep.
   h.watch.published([connection({ stale: true })]);
@@ -149,17 +152,17 @@ test("a failed read keeps the last colleges, marked stale; a stale connection is
 test("a new generation reads again and a gone generation keeps no answer", async () => {
   let current = 1;
   const h = harness(async (target) =>
-    target.generation === current ? college(`g${target.generation}`) : null,
+    target.generation === current ? hostHarness(`g${target.generation}`) : null,
   );
   h.watch.published([connection()]);
   await h.scheduler.fire();
   current = 2;
-  // The old generation's college is not shown under the new one.
+  // The old generation's harness is not shown under the new one.
   expect(h.watch.published([connection({ generation: 2 })])).toEqual([]);
   await h.scheduler.fire();
   expect(
-    h.watch.published([connection({ generation: 2 })])[0]?.colleges,
-  ).toEqual(college("g2"));
+    h.watch.published([connection({ generation: 2 })])[0]?.harnesses,
+  ).toEqual(hostHarness("g2"));
   // A host that left is forgotten.
   expect(h.watch.published([])).toEqual([]);
   expect(h.scheduler.delays()).toEqual([]);
@@ -175,12 +178,15 @@ test("the reader runs on the connection's own host and generation, never another
       remotePlatform: "linux",
       runProcessWithCodeTimeout: async (argv: string[]) => {
         runs.push(argv);
-        return { code: 0, stdout: "{}", stderr: "" };
+        const read = harnessReadOutput(argv.at(-1) ?? "", {
+          home: "/home/example",
+        });
+        return { code: 0, stdout: read ?? "{}", stderr: "" };
       },
     },
   });
   let current = lease(3);
-  const read = hostCollegeReader({
+  const read = hostHarnessReader({
     world: "w1",
     tui: {
       has: (id) => id === "host-a",
@@ -194,17 +200,21 @@ test("the reader runs on the connection's own host and generation, never another
     await read({ connection_id: "host-a", generation: 2, terminals: [] }),
   ).toBeNull();
   expect(runs).toEqual([]);
-  const colleges = await read({
+  const harnesses = await read({
     connection_id: "host-a",
     generation: 3,
     terminals: ["t9"],
   });
-  expect(colleges?.map((row) => row.harness)).toContain("claude");
-  const program = runs.find((argv) => argv.join(" ").includes("--no-env-file"));
-  expect(program?.[0]).toBe("ssh");
+  expect(harnesses?.map((row) => row.harness)).toContain("claude");
+  // Plain sh over SSH: neither Bun nor Node on the host.
+  const script = runs.find((argv) =>
+    argv.join(" ").includes("B=--herdr-world-"),
+  );
+  expect(script?.[0]).toBe("ssh");
+  expect(script?.join(" ")).not.toMatch(/\b(bun|node)\b/);
   // The sweep names this World's own connection and its live terminals.
-  expect(program?.join(" ")).toContain('"owner":"w1/host-a"');
-  expect(program?.join(" ")).toContain('"terminals":["t9"]');
+  expect(script?.join(" ")).toContain("O='\\''w1/host-a'\\''");
+  expect(script?.join(" ")).toContain("A='\\''t9'\\''");
   // A generation replaced during the read answers nothing.
   current = lease(3, false);
   expect(
@@ -217,11 +227,11 @@ test("a claimed launch file goes with its terminal, without a browser", async ()
   const scheduler = fakeScheduler(() => now);
   let listed = ["t1", "t2"];
   const sweeps: unknown[] = [];
-  const watch = new CollegeWatch({
+  const watch = new HarnessWatch({
     scheduler,
     now: () => now,
     watching: () => false,
-    read: async () => college("alpha"),
+    read: async () => hostHarness("alpha"),
     publish: () => {},
     connections: async () => [connection({ terminals: listed })],
     sweep: async (target) => {
@@ -270,11 +280,11 @@ test("a claim whose terminal ends before it is ever listed is swept when its gra
     const scheduler = fakeScheduler(() => now);
     let listed = ["t1"];
     const sweeps: { gone: string[] }[] = [];
-    const watch = new CollegeWatch({
+    const watch = new HarnessWatch({
       scheduler,
       now: () => now,
       watching: () => browser,
-      read: async () => college("alpha"),
+      read: async () => hostHarness("alpha"),
       publish: () => {},
       connections: async () => [connection({ terminals: listed })],
       sweep: async (target) => {
@@ -300,7 +310,7 @@ test("a claim whose terminal ends before it is ever listed is swept when its gra
     await scheduler.fire();
     expect(sweeps.map((sweep) => sweep.gone)).toEqual([["t2"]]);
     expect(scheduler.delays().filter((delay) => delay > 0)).toEqual(
-      browser ? [COLLEGE_WATCH_MS] : [],
+      browser ? [HARNESS_WATCH_MS] : [],
     );
     watch.stop();
   }
@@ -310,11 +320,11 @@ test("a claim listed before its grace ends is kept, and stop cancels its grace",
   let now = 0;
   const scheduler = fakeScheduler(() => now);
   const sweeps: unknown[] = [];
-  const watch = new CollegeWatch({
+  const watch = new HarnessWatch({
     scheduler,
     now: () => now,
     watching: () => false,
-    read: async () => college("alpha"),
+    read: async () => hostHarness("alpha"),
     publish: () => {},
     connections: async () => [connection({ terminals: ["t1", "t2"] })],
     sweep: async (target) => {

@@ -35,7 +35,7 @@ Commands:
   open         agents: show the owner a part of World, or print its link
   whoami       agents: show who World thinks is calling
   ls           agents: list hosts, rooms, desks and agents
-  colleges     agents: list each host's harness skills and MCP servers
+  harnesses    agents: list each host's harness skills and MCP servers
   history      agents: show recorded World changes
   undo         agents: undo a recorded World-side change
   completion   print a bash, zsh or fish completion script
@@ -461,7 +461,7 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
       "--json",
       "--connection",
     ],
-    "name": "colleges",
+    "name": "harnesses",
     "summary": "agents: list each host's harness skills and MCP servers",
   },
   {
@@ -516,7 +516,7 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
   "group import",
   "whoami",
   "ls",
-  "colleges",
+  "harnesses",
   "open",
   "usage",
   "history",
@@ -1171,7 +1171,7 @@ exports[`every command retains its full help bytes and help-topic route 20`] = `
     16,
   ],
   [
-    "colleges",
+    "harnesses",
     16,
   ],
   [

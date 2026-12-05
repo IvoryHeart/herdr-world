@@ -25,7 +25,7 @@
 - `server/src/rpc/launcher.ts`
 - `server/src/agent/profile-launch.ts`
 - `server/src/rpc/launcher-probe.ts`
-- `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals), `server/src/agent/college-host.ts` (per-launch files on the host)
+- `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals), `server/src/agent/harness-host.ts` (per-launch files on the host)
 - `web/src/world/colleges.ts` (each host's colleges from the World replica; teaching through `world.command`), `web/src/world/town/TownUniversityCards.tsx` (the University's hire card, New agent, colleges' rooms)
 - `web/src/world/AgentProfileLink.tsx`, `web/src/world/profileLink.ts` (the profile and its "may have changed" note)
 
@@ -39,7 +39,7 @@
 - `server/src/rpc/world-launch.test.ts`
 - `server/src/rpc/launcher-tap.test.ts`
 - `server/src/rpc/launcher-probe.test.ts`
-- `server/src/agent/profile-attach.test.ts`, `server/src/agent/college-host.test.ts`
+- `server/src/agent/profile-attach.test.ts`, `server/src/agent/harness-host.test.ts`
 - `web/src/world/town/TownUniversityCards.dom.test.tsx` (hire through `world.launch`, Can't hire, logged out, repository-only note, refusal actions, teaching, the diploma's Town routing)
 
 **Pitfalls:**

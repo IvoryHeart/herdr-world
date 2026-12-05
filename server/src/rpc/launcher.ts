@@ -17,7 +17,7 @@ import {
   resolveLaunchAttach,
   typedLaunchLine,
 } from "../agent/profile-attach";
-import { tuiCollegeRunner } from "../agent/colleges";
+import { tuiHarnessRunner } from "../agent/host-harnesses";
 import type { ConnectionRpcContext } from "./context";
 import { probeLauncher } from "./launcher-probe";
 import { claudeTapRuntime } from "../usage/claude-tap";
@@ -128,7 +128,7 @@ async function dispatchLauncherRpc(
       const windows = host
         ? connection.remotePlatform === "windows"
         : process.platform === "win32";
-      const runner = tuiCollegeRunner({
+      const runner = tuiHarnessRunner({
         ...(host ? { host } : {}),
         windows,
         run: connection.runProcessWithCodeTimeout,

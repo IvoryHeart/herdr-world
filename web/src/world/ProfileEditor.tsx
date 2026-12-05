@@ -18,7 +18,7 @@ import {
   type AgentProfile,
 } from "../../../shared/agentProfile";
 import { DEFAULT_CHIMES } from "../../../shared/chimes";
-import { harnessAttach } from "../../../shared/harnessColleges";
+import { harnessAttach } from "../../../shared/hostHarnesses";
 import { ColorSwatches } from "../components/ColorSwatch";
 import { CloseButton } from "../components/CloseButton";
 import { useLayer } from "../layerStack";
@@ -188,7 +188,7 @@ export function ProfileEditor({
     initialHost ?? null,
   );
   const collegeHost = worldCollegeHost(colleges, world, chosenHost);
-  const college = collegeHost?.colleges.find(
+  const college = collegeHost?.harnesses.find(
     (c) => c.harness === draft?.harness,
   );
   const attach = draft ? harnessAttach(draft.harness) : null;

@@ -10,8 +10,8 @@ import {
   hireNote,
   hireWarning,
   unattachable,
-} from "../../../shared/harnessColleges";
-import { type CollegeRunner, tuiCollegeRunner } from "./colleges";
+} from "../../../shared/hostHarnesses";
+import { type HarnessRunner, tuiHarnessRunner } from "./host-harnesses";
 import { shHost } from "./harness-host.fixture";
 import {
   LaunchRefused,
@@ -66,7 +66,7 @@ function host(
   });
   return { home, repo, runner, scripts };
 }
-const options = (on: { runner: CollegeRunner; repo: string }) => ({
+const options = (on: { runner: HarnessRunner; repo: string }) => ({
   runner: on.runner,
   cwd: on.repo,
   hostLabel: "box",
@@ -250,7 +250,7 @@ describe("a start whose harness files cannot be read", () => {
   });
 
   test("starts without the attachments, with a plain note of what was skipped and why", async () => {
-    const failing: CollegeRunner = {
+    const failing: HarnessRunner = {
       windows: false,
       run: async () => ({ code: 1, stdout: "" }),
     };
@@ -265,7 +265,7 @@ describe("a start whose harness files cannot be read", () => {
       note: "Scout started on box without its skills (alpha) and MCP servers (github): World could not read this host's harness files.",
     });
     // A runner that cannot reach the host at all: the same.
-    const unreachable: CollegeRunner = {
+    const unreachable: HarnessRunner = {
       windows: false,
       run: () => Promise.reject(new Error("ssh: connect refused")),
     };
@@ -282,7 +282,7 @@ describe("a start whose harness files cannot be read", () => {
 
   test("a Windows host starts without them too", async () => {
     let ran = 0;
-    const windows: CollegeRunner = {
+    const windows: HarnessRunner = {
       windows: true,
       run: async () => {
         ran++;
@@ -305,7 +305,7 @@ describe("a start whose harness files cannot be read", () => {
       files: { ".claude.json": { mcpServers: { github: { command: "x" } } } },
     });
     // This host takes no input: the per-launch file cannot be written.
-    const noInput = tuiCollegeRunner({
+    const noInput = tuiHarnessRunner({
       windows: false,
       run: async (argv, timeoutMs) => ({
         ...(await on.runner.run(argv.at(-1)!, timeoutMs)),
@@ -325,11 +325,11 @@ describe("a start whose harness files cannot be read", () => {
 });
 
 describe("what the hall knows before a hire", () => {
-  const colleges = (state: string) => ({
+  const harnesses = (state: string) => ({
     connection_id: "c",
     generation: 1,
     read_at: 0,
-    colleges: [
+    harnesses: [
       {
         harness: "claude" as const,
         readiness: null,
@@ -352,17 +352,17 @@ describe("what the hall knows before a hire", () => {
       skills: ["alpha"],
       mcp_servers: ["github"],
     });
-    expect(hireWarning(claude, colleges("enabled"))).toBeNull();
-    expect(hireWarning(claude, colleges("needs-approval"))).toBe(
+    expect(hireWarning(claude, harnesses("enabled"))).toBeNull();
+    expect(hireWarning(claude, harnesses("needs-approval"))).toBe(
       "MCP server github needs approval on this host.",
     );
     // An item only the room's repository may hold never blocks a hire.
     const repoOnly = { ...claude, skills: ["zeta"], mcp_servers: ["project"] };
-    expect(hireWarning(repoOnly, colleges("enabled"))).toBeNull();
-    expect(hireNote(repoOnly, colleges("enabled"))).toBe(
+    expect(hireWarning(repoOnly, harnesses("enabled"))).toBeNull();
+    expect(hireNote(repoOnly, harnesses("enabled"))).toBe(
       "Not in this host's own folders: skill zeta, MCP server project. The start looks in the room's repository too.",
     );
-    expect(hireNote(claude, colleges("enabled"))).toBeNull();
+    expect(hireNote(claude, harnesses("enabled"))).toBeNull();
     expect(
       unattachable(profile({ harness: "agy", mcp_servers: ["x"] })),
     ).toHaveLength(1);
@@ -431,7 +431,7 @@ describe("a launch Herdr types into a shell", () => {
     );
     expect(launchScript(on, line)).toContain("skill198");
     expect(on.scripts).toHaveLength(1);
-    const broken: CollegeRunner = {
+    const broken: HarnessRunner = {
       windows: false,
       run: async () => ({ code: 1, stdout: "" }),
     };

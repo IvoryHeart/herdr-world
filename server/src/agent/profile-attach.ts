@@ -2,15 +2,15 @@ import { createHash } from "node:crypto";
 import type { AgentProfile, LaunchAttach } from "../../../shared/agentProfile";
 import {
   harnessAttach,
-  sanitizeHostCollege,
+  sanitizeHostHarness,
   unattachable,
-} from "../../../shared/harnessColleges";
+} from "../../../shared/hostHarnesses";
 import { shQuote } from "../utils/process-utils";
 import {
-  CollegeHostError,
-  type CollegeRunner,
-  runCollegeHost,
-} from "./colleges";
+  HarnessHostError,
+  type HarnessRunner,
+  runHarnessHost,
+} from "./host-harnesses";
 
 /** A launch World refuses before anything starts, with the next step. */
 export class LaunchRefused extends Error {}
@@ -36,7 +36,7 @@ export const launchedProfile = (
   prepared?.note ? { ...profile, skills: [], mcp_servers: [] } : profile;
 
 const reasonOf = (error: unknown) =>
-  error instanceof CollegeHostError
+  error instanceof HarnessHostError
     ? error.message
     : "World could not read this host's harness files.";
 
@@ -52,7 +52,7 @@ const reasonOf = (error: unknown) =>
  */
 export async function resolveLaunchAttach(
   profile: AgentProfile,
-  options: { runner: CollegeRunner; cwd: string; hostLabel: string },
+  options: { runner: HarnessRunner; cwd: string; hostLabel: string },
 ): Promise<PreparedLaunch> {
   const servers = profile.mcp_servers ?? [];
   const host = options.hostLabel;
@@ -72,7 +72,7 @@ export async function resolveLaunchAttach(
   if (!profile.skills.length && !servers.length) return { attach: {} };
   let read: Record<string, unknown>;
   try {
-    read = await runCollegeHost(options.runner, {
+    read = await runHarnessHost(options.runner, {
       mode: "read",
       ...(options.cwd ? { cwd: options.cwd } : {}),
       paths: profile.harness === "pi",
@@ -88,7 +88,7 @@ export async function resolveLaunchAttach(
         truncated?: unknown;
       }
     | undefined;
-  const college = sanitizeHostCollege(harness, {
+  const hostHarness = sanitizeHostHarness(harness, {
     skills: Number.MAX_SAFE_INTEGER,
     servers: Number.MAX_SAFE_INTEGER,
   });
@@ -99,10 +99,10 @@ export async function resolveLaunchAttach(
       `World could not list ${harnessAttach(profile.harness)?.label}'s MCP servers there`,
       platform,
     );
-  const skillNames = new Set(college.skills.map((skill) => skill.name));
+  const skillNames = new Set(hostHarness.skills.map((skill) => skill.name));
   const missingSkills = profile.skills.filter((name) => !skillNames.has(name));
   const byName = new Map(
-    college.servers.map((server) => [server.name, server]),
+    hostHarness.servers.map((server) => [server.name, server]),
   );
   const missingServers = servers.filter((name) => !byName.has(name));
   const blocked = servers.flatMap((name) => {
@@ -138,10 +138,10 @@ export async function resolveLaunchAttach(
     if (
       harness?.truncated === true ||
       (profile.skills.length &&
-        distinct(harness?.skills) > college.skills.length) ||
+        distinct(harness?.skills) > hostHarness.skills.length) ||
       (servers.length &&
-        (distinct(harness?.servers) > college.servers.length ||
-          college.servers.some((server) => server.name.includes("."))))
+        (distinct(harness?.servers) > hostHarness.servers.length ||
+          hostHarness.servers.some((server) => server.name.includes("."))))
     )
       throw new LaunchRefused(
         `${profile.name} was not started on ${host}: Codex there has a skill or MCP server World cannot turn off for this launch. Next: Check Codex's skills and MCP servers there, or Edit agent.`,
@@ -151,14 +151,14 @@ export async function resolveLaunchAttach(
       attach: {
         ...(profile.skills.length
           ? {
-              codex_other_skills: college.skills
+              codex_other_skills: hostHarness.skills
                 .map((skill) => skill.name)
                 .filter((name) => !profile.skills.includes(name)),
             }
           : {}),
         ...(servers.length
           ? {
-              codex_other_servers: college.servers
+              codex_other_servers: hostHarness.servers
                 .map((server) => server.name)
                 .filter((name) => !servers.includes(name)),
             }
@@ -177,7 +177,7 @@ export async function resolveLaunchAttach(
   if (profile.harness === "claude" && servers.length) {
     let made: Record<string, unknown>;
     try {
-      made = await runCollegeHost(options.runner, {
+      made = await runHarnessHost(options.runner, {
         mode: "claude-file",
         ...(options.cwd ? { cwd: options.cwd } : {}),
         names: servers,
@@ -209,12 +209,12 @@ export async function resolveLaunchAttach(
  * runs; `owner` is this World and connection (`launchFileOwner`).
  */
 export async function claimLaunchFile(
-  runner: CollegeRunner,
+  runner: HarnessRunner,
   file: string,
   terminal: string,
   owner: string,
 ) {
-  await runCollegeHost(runner, { mode: "claim", file, terminal, owner });
+  await runHarnessHost(runner, { mode: "claim", file, terminal, owner });
 }
 
 /** Whose per-launch files a sweep may delete: one World's one connection. */
@@ -252,7 +252,7 @@ export function typedLaunchFits(
  * option. Refused, with the reason, when that script cannot be written.
  */
 export async function typedLaunchLine(
-  runner: CollegeRunner,
+  runner: HarnessRunner,
   launch: { binary: string; args: readonly string[]; platform?: string },
   refuse: (reason: string) => LaunchRefused,
 ): Promise<string | null> {
@@ -266,13 +266,13 @@ export async function typedLaunchLine(
   }
   const platform =
     launch.platform ??
-    (await runCollegeHost(runner, { mode: "platform" })
+    (await runHarnessHost(runner, { mode: "platform" })
       .then((read) =>
         typeof read.platform === "string" ? read.platform : undefined,
       )
       .catch(() => undefined));
   if (platform && typedLaunchFits(binary, args, platform)) return null;
-  const made = await runCollegeHost(runner, {
+  const made = await runHarnessHost(runner, {
     mode: "script",
     binary,
     args: [...args],

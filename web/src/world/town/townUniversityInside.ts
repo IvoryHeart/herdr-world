@@ -9,9 +9,9 @@
 
 import { PROFILE_LIMITS } from "../../../../shared/agentProfile";
 import {
-  COLLEGE_HARNESSES,
-  type CollegeHarness,
-} from "../../../../shared/harnessColleges";
+  ATTACH_HARNESSES,
+  type AttachHarness,
+} from "../../../../shared/hostHarnesses";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   type TownBox,
@@ -117,8 +117,8 @@ export function townUniversityHall(box: TownBox): TownBox {
  * any harness is not installed, the Other harnesses band, under their roof.
  * @internal Exported for tests.
  */
-export function townUniversityRise(missing: ReadonlySet<CollegeHarness>) {
-  const floors = COLLEGE_HARNESSES.filter((h) => !missing.has(h)).length;
+export function townUniversityRise(missing: ReadonlySet<AttachHarness>) {
+  const floors = ATTACH_HARNESSES.filter((h) => !missing.has(h)).length;
   return ROOF + floors * FLOOR + (missing.size ? NARROW : 0);
 }
 
@@ -129,7 +129,7 @@ export function townUniversityRise(missing: ReadonlySet<CollegeHarness>) {
  */
 export function townUniversityShape(
   lot: TownUniversityLot,
-  missing: ReadonlySet<CollegeHarness>,
+  missing: ReadonlySet<AttachHarness>,
   phone = false,
 ): TownInPlaceShape {
   const box = townUniversityBox(lot);
@@ -253,7 +253,7 @@ export function townUniversityPage<T>(
 }
 
 type TownUniversityFloorBox = {
-  harness: CollegeHarness;
+  harness: AttachHarness;
   box: TownBox;
   /** Its band: the stone band along the floor's front edge, left of the lift. */
   plaque: TownBox;
@@ -276,7 +276,7 @@ export type TownUniversityFloorsBox = {
 /** The colleges' floors in the second level's box, bottom up. */
 export function townUniversityFloors(
   upper: TownBox,
-  missing: ReadonlySet<CollegeHarness>,
+  missing: ReadonlySet<AttachHarness>,
 ): TownUniversityFloorsBox {
   const floors: TownUniversityFloorBox[] = [];
   let y1 = upper.y1;
@@ -295,7 +295,7 @@ export function townUniversityFloors(
     others = { box, plaque: { x0: across.x(6), y0, x1: lift.x0, y1 } };
     y1 = y0;
   }
-  for (const harness of COLLEGE_HARNESSES) {
+  for (const harness of ATTACH_HARNESSES) {
     if (missing.has(harness)) continue;
     const y0 = y1 - FLOOR;
     const box = { x0, y0, x1, y1 };

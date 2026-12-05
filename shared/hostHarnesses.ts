@@ -1,5 +1,5 @@
 /**
- * Harness colleges (openspec/changes/agent-university D4–D6, D12): what each
+ * Harness harnesses (openspec/changes/agent-university D4–D6, D12): what each
  * supported harness can be given per launch, and what World read on a host
  * about its skills and MCP servers. Data only, beside the harness specs, so
  * the service, every view and the CLI read one table.
@@ -16,7 +16,7 @@ import {
 } from "./harnessReadiness";
 
 /** Every harness World integrates (server/src/agent/chat-harnesses.ts). */
-export const COLLEGE_HARNESSES = [
+export const ATTACH_HARNESSES = [
   "claude",
   "codex",
   "kimi",
@@ -26,7 +26,7 @@ export const COLLEGE_HARNESSES = [
   "muse",
   "agy",
 ] as const;
-export type CollegeHarness = (typeof COLLEGE_HARNESSES)[number];
+export type AttachHarness = (typeof ATTACH_HARNESSES)[number];
 
 /**
  * Supported: a per-launch option attaches exactly the profile's set, checked
@@ -67,7 +67,7 @@ const NOT_BUILT = (reason: string): Attach => ({ state: "not-built", reason });
  * see openspec/specs/world-harness-integration/notes.md, "Per-launch skills
  * and MCP servers". A failed or impossible check makes a cell planned.
  */
-const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
+const ATTACH: Record<AttachHarness, Omit<HarnessAttach, "label">> = {
   claude: {
     skills: SUPPORTED(
       "Loaded at start through the agent definition; Claude can still find the other skills on this host.",
@@ -172,25 +172,25 @@ const ATTACH: Record<CollegeHarness, Omit<HarnessAttach, "label">> = {
 };
 
 /**
- * Herdr's agent id for a college harness where it differs, so a college's
+ * Herdr's agent id for a harness harness where it differs, so a harness's
  * name and colour come from shared/harnessLabels.ts like every other view's.
  */
-const HERDR_KIND: Partial<Record<CollegeHarness, string>> = {
+const HERDR_KIND: Partial<Record<AttachHarness, string>> = {
   agy: "antigravity-cli",
 };
-export const collegeKind = (harness: CollegeHarness) =>
+export const attachKind = (harness: AttachHarness) =>
   HERDR_KIND[harness] ?? harness;
 
-/** Each college's attachment, named as harnessName names its harness. */
+/** Each harness's attachment, named as harnessName names its harness. */
 export const HARNESS_ATTACH = Object.fromEntries(
-  COLLEGE_HARNESSES.map((harness) => [
+  ATTACH_HARNESSES.map((harness) => [
     harness,
     {
-      label: harnessName(collegeKind(harness)),
+      label: harnessName(attachKind(harness)),
       ...ATTACH[harness],
     },
   ]),
-) as Record<CollegeHarness, HarnessAttach>;
+) as Record<AttachHarness, HarnessAttach>;
 
 export function harnessAttach(harness: string): HarnessAttach | null {
   return (HARNESS_ATTACH as Record<string, HarnessAttach>)[harness] ?? null;
@@ -220,8 +220,8 @@ const SERVER_STATES = [
   "not-attachable",
 ] as const;
 
-export type CollegeSkill = { name: string; source: SkillSource };
-export type CollegeServer = {
+export type HarnessSkill = { name: string; source: SkillSource };
+export type HarnessServer = {
   name: string;
   transport: (typeof SERVER_TRANSPORTS)[number];
   scope: (typeof SERVER_SCOPES)[number];
@@ -229,19 +229,19 @@ export type CollegeServer = {
 };
 
 /**
- * How a college stands on its host (D4), derived once on the service from
+ * How a harness stands on its host (D4), derived once on the service from
  * its harness's readiness and published with it: every view and the CLI
  * read this, never the readiness fields themselves.
  */
-const COLLEGE_STATES = [
+const HARNESS_STATES = [
   "ready",
   "logged-out",
   "not-installed",
   "unknown",
 ] as const;
-export type CollegeState = (typeof COLLEGE_STATES)[number];
+export type HarnessState = (typeof HARNESS_STATES)[number];
 
-export function collegeState(readiness: HarnessReadiness | null): CollegeState {
+export function harnessState(readiness: HarnessReadiness | null): HarnessState {
   if (readiness?.installed === false) return "not-installed";
   if (!readiness || readiness.probe.state !== "ok") return "unknown";
   if (readiness.logged_in === false) return "logged-out";
@@ -249,31 +249,31 @@ export function collegeState(readiness: HarnessReadiness | null): CollegeState {
 }
 
 /** One harness on one host. */
-export type College = {
-  harness: CollegeHarness;
+export type HostHarness = {
+  harness: AttachHarness;
   readiness: HarnessReadiness | null;
-  /** collegeState(readiness), as the service published it. */
-  state: CollegeState;
-  skills: CollegeSkill[];
-  servers: CollegeServer[];
+  /** harnessState(readiness), as the service published it. */
+  state: HarnessState;
+  skills: HarnessSkill[];
+  servers: HarnessServer[];
 };
 
-/** Every college of one host (connection and generation), as last read. */
-export type WorldHostColleges = {
+/** Every harness of one host (connection and generation), as last read. */
+export type WorldHostHarnesses = {
   connection_id: string;
   generation: number;
   /** When World last read this host; null before the first read. */
   read_at: number | null;
   /** The last read failed or the host is offline: shown, but no actions. */
   stale?: { message: string };
-  colleges: College[];
+  harnesses: HostHarness[];
 };
 
 /** A skill or server name a profile may hold, and a safe TOML key. */
 export const ATTACH_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 /** Skill folder names as harnesses allow them. */
 export const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const COLLEGE_LIMITS = { skills: 200, servers: 64 } as const;
+const HARNESS_LIMITS = { skills: 200, servers: 64 } as const;
 
 const oneOf = <T extends string>(
   value: unknown,
@@ -285,17 +285,17 @@ const oneOf = <T extends string>(
  * Keep only the published fields of what a host printed: anything else, or
  * any name outside the rules, is dropped. Used by the service on every read.
  */
-export function sanitizeHostCollege(
+export function sanitizeHostHarness(
   value: unknown,
   /** A launch's resolve keeps every item (it must turn each other off). */
-  limits: { skills: number; servers: number } = COLLEGE_LIMITS,
+  limits: { skills: number; servers: number } = HARNESS_LIMITS,
 ): {
-  skills: CollegeSkill[];
-  servers: CollegeServer[];
+  skills: HarnessSkill[];
+  servers: HarnessServer[];
 } {
   const row = (value ?? {}) as { skills?: unknown; servers?: unknown };
   const seenSkills = new Set<string>();
-  const skills: CollegeSkill[] = [];
+  const skills: HarnessSkill[] = [];
   for (const item of Array.isArray(row.skills) ? row.skills : []) {
     const skill = item as Record<string, unknown>;
     const name = skill?.name;
@@ -306,7 +306,7 @@ export function sanitizeHostCollege(
     if (skills.length >= limits.skills) break;
   }
   const seenServers = new Set<string>();
-  const servers: CollegeServer[] = [];
+  const servers: HarnessServer[] = [];
   for (const item of Array.isArray(row.servers) ? row.servers : []) {
     const server = item as Record<string, unknown>;
     const name = server?.name;
@@ -327,7 +327,7 @@ export function sanitizeHostCollege(
   return { skills, servers };
 }
 
-/** What a profile names that its college cannot attach, with the reason. */
+/** What a profile names that its harness cannot attach, with the reason. */
 export function unattachable(profile: {
   harness: string;
   skills: readonly string[];
@@ -359,19 +359,21 @@ export function hireWarning(
     skills: readonly string[];
     mcp_servers: readonly string[];
   },
-  host: WorldHostColleges | null | undefined,
+  host: WorldHostHarnesses | null | undefined,
 ): string | null {
   const problem = unattachable(profile)[0];
   if (problem) return problem;
-  const college = host?.colleges.find((c) => c.harness === profile.harness);
-  if (!college) return null;
+  const hostHarness = host?.harnesses.find(
+    (c) => c.harness === profile.harness,
+  );
+  if (!hostHarness) return null;
   const label = harnessAttach(profile.harness)?.label ?? profile.harness;
-  if (college.state === "not-installed")
+  if (hostHarness.state === "not-installed")
     return `${label} is not installed on this host.`;
-  if (college.state === "logged-out")
+  if (hostHarness.state === "logged-out")
     return `${label} is logged out on this host.`;
   if (host?.stale) return null;
-  const servers = new Map(college.servers.map((s) => [s.name, s]));
+  const servers = new Map(hostHarness.servers.map((s) => [s.name, s]));
   for (const name of profile.mcp_servers) {
     const state = servers.get(name)?.state;
     if (state && state !== "enabled" && state !== "disabled")
@@ -391,12 +393,14 @@ export function hireNote(
     skills: readonly string[];
     mcp_servers: readonly string[];
   },
-  host: WorldHostColleges | null | undefined,
+  host: WorldHostHarnesses | null | undefined,
 ): string | null {
-  const college = host?.colleges.find((c) => c.harness === profile.harness);
-  if (!college || host?.stale) return null;
-  const skills = new Set(college.skills.map((s) => s.name));
-  const servers = new Set(college.servers.map((s) => s.name));
+  const hostHarness = host?.harnesses.find(
+    (c) => c.harness === profile.harness,
+  );
+  if (!hostHarness || host?.stale) return null;
+  const skills = new Set(hostHarness.skills.map((s) => s.name));
+  const servers = new Set(hostHarness.servers.map((s) => s.name));
   const missing = [
     ...profile.skills
       .filter((name) => !skills.has(name))
@@ -410,46 +414,48 @@ export function hireNote(
     : null;
 }
 
-/** At most this many hosts' colleges in one publication. */
-const WORLD_COLLEGE_HOSTS_LIMIT = 64;
+/** At most this many hosts' harnesses in one publication. */
+const WORLD_HARNESS_HOSTS_LIMIT = 64;
 
 /**
- * `colleges` in `world.snapshot`, as every view and the CLI read it; anything
+ * `harnesses` in `world.snapshot`, as every view and the CLI read it; anything
  * malformed is dropped, never guessed (null when the field is absent).
  */
-export function parseWorldColleges(value: unknown): WorldHostColleges[] | null {
+export function parseWorldHarnesses(
+  value: unknown,
+): WorldHostHarnesses[] | null {
   if (!Array.isArray(value)) return null;
-  const hosts: WorldHostColleges[] = [];
-  for (const item of value.slice(0, WORLD_COLLEGE_HOSTS_LIMIT)) {
+  const hosts: WorldHostHarnesses[] = [];
+  for (const item of value.slice(0, WORLD_HARNESS_HOSTS_LIMIT)) {
     if (!item || typeof item !== "object") continue;
     const host = item as Record<string, unknown>;
     if (
       typeof host.connection_id !== "string" ||
       !Number.isSafeInteger(host.generation) ||
-      !Array.isArray(host.colleges)
+      !Array.isArray(host.harnesses)
     )
       continue;
     const stale = host.stale as { message?: unknown } | undefined;
-    const colleges: College[] = [];
-    for (const row of host.colleges) {
+    const harnesses: HostHarness[] = [];
+    for (const row of host.harnesses) {
       const harness = (row as { harness?: unknown })?.harness;
       if (
-        !(COLLEGE_HARNESSES as readonly string[]).includes(harness as string) ||
-        colleges.some((college) => college.harness === harness)
+        !(ATTACH_HARNESSES as readonly string[]).includes(harness as string) ||
+        harnesses.some((hostHarness) => hostHarness.harness === harness)
       )
         continue;
       const readiness = (row as { readiness?: unknown }).readiness;
-      colleges.push({
-        harness: harness as CollegeHarness,
+      harnesses.push({
+        harness: harness as AttachHarness,
         readiness: readiness
           ? parseHarnessReadiness(harness as string, readiness)
           : null,
         state: oneOf(
           (row as { state?: unknown }).state,
-          COLLEGE_STATES,
+          HARNESS_STATES,
           "unknown",
         ),
-        ...sanitizeHostCollege(row),
+        ...sanitizeHostHarness(row),
       });
     }
     hosts.push({
@@ -462,29 +468,29 @@ export function parseWorldColleges(value: unknown): WorldHostColleges[] | null {
       ...(stale && typeof stale.message === "string"
         ? { stale: { message: stale.message.slice(0, 200) } }
         : {}),
-      colleges,
+      harnesses,
     });
   }
   return hosts;
 }
 
 /**
- * Why World will not teach a skill at college `to`, or null when it will
- * (D12): a planned destination, the skill's own college, a repository's
- * skill, two colleges that read the same shared folder, a host that
+ * Why World will not teach a skill at harness `to`, or null when it will
+ * (D12): a planned destination, the skill's own harness, a repository's
+ * skill, two harnesses that read the same shared folder, a host that
  * reconnected, a skill no longer there, or a destination that already reads
  * it. The service decides with this; the University's Library card asks it
- * first so it offers only colleges that would take the skill.
+ * first so it offers only harnesses that would take the skill.
  */
 export function skillTeachRefusal(
   entity: {
-    harness: CollegeHarness;
+    harness: AttachHarness;
     source: SkillSource;
     name: string;
     generation: number;
   },
   to: string,
-  read: { generation: number; colleges: College[] } | null,
+  read: { generation: number; harnesses: HostHarness[] } | null,
 ): string | null {
   const into = harnessAttach(to);
   if (!into) return "World does not know that harness.";
@@ -503,15 +509,15 @@ export function skillTeachRefusal(
   if (!read) return "World has not read this host's harnesses yet.";
   if (read.generation !== entity.generation)
     return "This host reconnected since; look again.";
-  const college = (harness: string) =>
-    read.colleges.find((each) => each.harness === harness);
+  const hostHarness = (harness: string) =>
+    read.harnesses.find((each) => each.harness === harness);
   if (
-    !college(entity.harness)?.skills?.some(
+    !hostHarness(entity.harness)?.skills?.some(
       (skill) => skill.name === entity.name && skill.source === entity.source,
     )
   )
     return "The skill is no longer in its harness.";
-  if (college(to)?.skills?.some((skill) => skill.name === entity.name))
+  if (hostHarness(to)?.skills?.some((skill) => skill.name === entity.name))
     return `${into.label} already reads this skill.`;
   return null;
 }

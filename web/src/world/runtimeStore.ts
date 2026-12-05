@@ -1,5 +1,5 @@
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
-import type { WorldHostColleges } from "../../../shared/harnessColleges";
+import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import {
   unreachedAuthority,
@@ -188,8 +188,8 @@ export type WorldRuntimeState = {
   pullRequests?: WorldPullRequest[];
   /** Apartments' resident counts by harness (shared/apartmentBlocks.ts). */
   apartments?: WorldApartmentCounts;
-  /** Each host's colleges: skills and MCP servers (shared/harnessColleges.ts). */
-  colleges?: WorldHostColleges[];
+  /** Each host's harnesses: skills and MCP servers (shared/hostHarnesses.ts). */
+  harnesses?: WorldHostHarnesses[];
   error: string | null;
 };
 

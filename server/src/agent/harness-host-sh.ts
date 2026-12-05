@@ -3,7 +3,7 @@
  * D5, D7, D12): plain POSIX `sh` and standard tools (`cat`, `wc`, `find`,
  * `uname`, `mkdir`, `chmod`, `cp`, `mv`, `rm`), so a host needs neither Bun
  * nor Node. They print raw file text and folder listings in frames; World
- * parses them (`college-host.ts`). File contents World writes arrive on the
+ * parses them (`harness-host.ts`). File contents World writes arrive on the
  * script's input, never on a command line.
  */
 import { shQuote } from "../utils/process-utils";

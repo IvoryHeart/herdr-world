@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { College } from "../../../shared/harnessColleges";
+import type { HostHarness } from "../../../shared/hostHarnesses";
 import {
   createSkillTeach,
   parseSkillTeachCommand,
@@ -8,7 +8,7 @@ import {
 } from "./skill-teach";
 import { WorldLedger } from "./world-ledger";
 
-const colleges: College[] = [
+const harnesses: HostHarness[] = [
   {
     harness: "claude",
     readiness: null,
@@ -64,7 +64,7 @@ test("a teach command is parsed only for a skill entity, and only when valid", (
 });
 
 test("World offers teaching only where the registry has a folder that does not already read the skill", () => {
-  const read = { generation: 1, colleges };
+  const read = { generation: 1, harnesses };
   expect(teachRefusal(command(), read)).toBeNull();
   // Planned for omp and muse, with the reason.
   expect(teachRefusal(command({}, "omp"), read)).toContain("planned");
@@ -107,7 +107,7 @@ function harness(answer: () => Promise<Record<string, unknown> | null>) {
   const teach = createSkillTeach({
     now: () => now++,
     ledger: () => ledger,
-    read: (id) => (id === "host-a" ? { generation: 1, colleges } : null),
+    read: (id) => (id === "host-a" ? { generation: 1, harnesses } : null),
     teach: async (target, input) => {
       runs.push({ target, input });
       return answer();
@@ -151,16 +151,16 @@ test("a refusal before the copy records nothing; the host's refusal and a failur
   expect(refused.ledger.get().changes).toEqual([]);
 
   const exists = harness(async () => ({
-    refused: "That college already has a skill of this name.",
+    refused: "That hostHarness already has a skill of this name.",
   }));
   expect(await exists.teach.submit(command())).toEqual({
     id: "cmd-1",
     state: "refused",
-    detail: "That college already has a skill of this name.",
+    detail: "That hostHarness already has a skill of this name.",
   });
   expect(exists.refreshed).toEqual([]);
   expect(exists.ledger.get().changes.map((c) => c.summary)).toEqual([
-    "Did not teach skill “code-review” from Codex to Claude Code: That college already has a skill of this name.",
+    "Did not teach skill “code-review” from Codex to Claude Code: That hostHarness already has a skill of this name.",
   ]);
 
   const gone = harness(async () => null);

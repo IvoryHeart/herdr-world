@@ -14,12 +14,12 @@ import {
   PROFILE_LIMITS,
 } from "../../../../shared/agentProfile";
 import {
-  COLLEGE_HARNESSES,
-  type CollegeHarness,
+  ATTACH_HARNESSES,
+  type AttachHarness,
   HARNESS_ATTACH,
   hireWarning,
-  type WorldHostColleges,
-} from "../../../../shared/harnessColleges";
+  type WorldHostHarnesses,
+} from "../../../../shared/hostHarnesses";
 import { importWithReload, lazyWithReload } from "../../lazyWithReload";
 import {
   takeProfileEditorInTown,
@@ -153,7 +153,7 @@ const TOWN_UNIVERSITY_SET_UP = "Set up agents";
 const reading = <p className="town-university-note">Reading…</p>;
 
 const label = (harness: string) =>
-  HARNESS_ATTACH[harness as CollegeHarness]?.label ?? harness;
+  HARNESS_ATTACH[harness as AttachHarness]?.label ?? harness;
 
 const short = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -163,9 +163,9 @@ const reducedMotion = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A college's floor target at the second level: its harness, or none. */
-const asHarness = (value: string | null): CollegeHarness | null =>
-  (COLLEGE_HARNESSES as readonly (string | null)[]).includes(value)
-    ? (value as CollegeHarness)
+const asHarness = (value: string | null): AttachHarness | null =>
+  (ATTACH_HARNESSES as readonly (string | null)[]).includes(value)
+    ? (value as AttachHarness)
     : null;
 
 /** A hall tag's trim: its college's colour, when it has a college. */
@@ -184,10 +184,10 @@ const collegeColour = (harness: string): CSSProperties | undefined => {
  * @internal exported for tests.
  */
 export function townUniversityFloorState(
-  host: WorldHostColleges | null,
-  harness: CollegeHarness,
+  host: WorldHostHarnesses | null,
+  harness: AttachHarness,
 ): TownUniversityFloorState {
-  const college = host?.colleges.find((c) => c.harness === harness);
+  const college = host?.harnesses.find((c) => c.harness === harness);
   if (college?.state === "not-installed") return "missing";
   if (!host || host.stale || !college || college.state === "unknown")
     return "stale";
@@ -197,14 +197,14 @@ export function townUniversityFloorState(
 
 /**
  * Other harnesses: the ones World published as not installed on the
- * University's host, in COLLEGE_HARNESSES order. They get no floor; one
+ * University's host, in ATTACH_HARNESSES order. They get no floor; one
  * band below the floors lists them with how to install each.
  * @internal exported for tests.
  */
 export function townUniversityOthers(
-  host: WorldHostColleges | null,
-): CollegeHarness[] {
-  return COLLEGE_HARNESSES.filter(
+  host: WorldHostHarnesses | null,
+): AttachHarness[] {
+  return ATTACH_HARNESSES.filter(
     (harness) => townUniversityFloorState(host, harness) === "missing",
   );
 }
@@ -307,15 +307,13 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
   const [page, setPage] = useState(0);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
 
-  const states = COLLEGE_HARNESSES.map((h) =>
-    townUniversityFloorState(host, h),
-  );
+  const states = ATTACH_HARNESSES.map((h) => townUniversityFloorState(host, h));
   const missingKey = townUniversityOthers(host).join(",");
   const shape = useMemo(
     () =>
       townUniversityShape(
         lot,
-        new Set(missingKey.split(",").filter(Boolean) as CollegeHarness[]),
+        new Set(missingKey.split(",").filter(Boolean) as AttachHarness[]),
         phone,
       ),
     [lot, missingKey, phone],
@@ -360,7 +358,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
     const harness = asHarness(openedOn || null);
     if (!controller || !harness) return;
     if (controller.state.open?.card) return;
-    const state = states[COLLEGE_HARNESSES.indexOf(harness)];
+    const state = states[ATTACH_HARNESSES.indexOf(harness)];
     if (state === "missing") controller.showCard("others");
     else if (state !== "open") controller.showCard(`plaque:${harness}`);
     // Only when the target changes, not on every read of the colleges.
@@ -416,13 +414,13 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
     const upper = townInPlaceUpper(shape)!;
     const floors = townUniversityFloors(
       upper,
-      new Set(missingKey.split(",").filter(Boolean) as CollegeHarness[]),
+      new Set(missingKey.split(",").filter(Boolean) as AttachHarness[]),
     );
-    const stateOf = (harness: CollegeHarness) =>
-      states[COLLEGE_HARNESSES.indexOf(harness)]!;
+    const stateOf = (harness: AttachHarness) =>
+      states[ATTACH_HARNESSES.indexOf(harness)]!;
     const floorPaint: TownUniversityFloorPaint[] = floors.floors.map(
       ({ harness }) => {
-        const college = host?.colleges.find((c) => c.harness === harness);
+        const college = host?.harnesses.find((c) => c.harness === harness);
         const attach = HARNESS_ATTACH[harness];
         return {
           harness,
@@ -601,8 +599,8 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
     // college's tag beside the tower; on one college, its plaque, rooms,
     // seated students and a free seat's Enrol, the other floors still a
     // press away.
-    const summaryOf = (harness: CollegeHarness, floorState: string) => {
-      const college = host?.colleges.find((c) => c.harness === harness);
+    const summaryOf = (harness: AttachHarness, floorState: string) => {
+      const college = host?.harnesses.find((c) => c.harness === harness);
       const students = profiles.filter((p) => p.harness === harness).length;
       if (floorState === "locked") return "logged out · Log in";
       if (floorState === "stale") return "stale";
@@ -622,7 +620,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
     // Beside the tower on the colleges; on its own floor's band once that
     // floor is chosen, where the camera keeps it in view.
     const collegeTag = (
-      harness: CollegeHarness,
+      harness: AttachHarness,
       floorState: string,
       on: "beside" | "band" = "beside",
     ) =>
@@ -646,7 +644,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
     // Other harnesses: the harnesses World published as not installed on
     // this host, in one band below the floors; its card lists each with how
     // to install it. No band when every harness is installed.
-    const missing = missingKey.split(",").filter(Boolean) as CollegeHarness[];
+    const missing = missingKey.split(",").filter(Boolean) as AttachHarness[];
     const othersNames = missing.map(label).join(", ");
     const others: TownInPlaceControl[] = floors.others
       ? [
@@ -695,7 +693,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
             },
           ];
         const attach = HARNESS_ATTACH[harness];
-        const college = host?.colleges.find((c) => c.harness === harness);
+        const college = host?.harnesses.find((c) => c.harness === harness);
         const plaque: TownInPlaceControl = {
           id: `plaque:${harness}`,
           label: `${name}: ${summaryOf(harness, floorState)}`,

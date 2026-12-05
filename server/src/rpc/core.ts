@@ -9,7 +9,7 @@ import {
   launchedProfile,
   resolveLaunchAttach,
 } from "../agent/profile-attach";
-import { coreCollegeRunner } from "../agent/colleges";
+import { coreHarnessRunner } from "../agent/host-harnesses";
 import { coreHarnessNames } from "../herdr-core/harness";
 import type { ConnectionManager } from "../connections/manager";
 import type { CoreHost } from "../herdr-core/host";
@@ -209,7 +209,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                 text: String(p.text ?? "").slice(0, 16_000),
               });
         const host = core.host(connectionId);
-        const runner = host ? coreCollegeRunner(host) : null;
+        const runner = host ? coreHarnessRunner(host) : null;
         let launchFile: string | undefined;
         let note: string | undefined;
         const launched = await launchCore(

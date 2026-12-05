@@ -353,7 +353,7 @@ async function compose(
     if (kind !== "late" && kind !== "activity") {
       worldUsage?.activity.invalidate(connectionId, clock.now());
       // A per-launch file goes with its terminal, browser or not (D7).
-      watch.now?.colleges.invalidated(connectionId);
+      watch.now?.harnesses.invalidated(connectionId);
     }
     const revision = worldSnapshots?.invalidate(connectionId, kind);
     if (revision === undefined) return;
@@ -481,7 +481,7 @@ async function compose(
   const publication = composeWorldPublication({
     agents: agentRecords,
     pullRequests: watch.now.pullRequests,
-    colleges: watch.now.colleges,
+    harnesses: watch.now.harnesses,
     asks: () => worldCli.openAsks(),
     settings,
     broadcast,
@@ -730,13 +730,13 @@ async function compose(
     serviceIncarnation,
     worldKey,
     launchClaimed: (connectionId, terminalId) =>
-      watch.now?.colleges.claimed(connectionId, terminalId),
+      watch.now?.harnesses.claimed(connectionId, terminalId),
     skillTeach: createSkillTeach({
       now: () => clock.now(),
       ledger: () => storage.ledger(),
-      read: (id) => watch.now?.colleges.read(id) ?? null,
+      read: (id) => watch.now?.harnesses.read(id) ?? null,
       teach: (target, input) => watch.now!.teach(target, input),
-      refresh: (id) => watch.now?.colleges.refresh(id),
+      refresh: (id) => watch.now?.harnesses.refresh(id),
       log: (message) => logger.warn(message),
     }),
     bindBoardRecipients,

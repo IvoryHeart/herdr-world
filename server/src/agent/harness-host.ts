@@ -20,7 +20,7 @@ import {
   teachScript,
 } from "./harness-host-sh";
 
-export type CollegeHostInput =
+export type HarnessHostInput =
   | {
       mode: "read";
       /** The room's folder, for repository skills and servers at launch. */
@@ -71,7 +71,7 @@ type LaunchLive = { owner: string; terminals: string[]; gone?: string[] };
  * Where the scripts run: `sh` on the host, locally or over SSH, for a Herdr
  * TUI connection or a herdr-core host alike. `input` is the script's input.
  */
-export type CollegeRunner = {
+export type HarnessRunner = {
   windows: boolean;
   run(
     script: string,
@@ -81,7 +81,7 @@ export type CollegeRunner = {
 };
 
 /** A host's harness files could not be read or written. */
-export class CollegeHostError extends Error {}
+export class HarnessHostError extends Error {}
 
 const P = path.posix;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -134,20 +134,20 @@ function framesOf(stdout: string, mark: string): Frame[] {
 }
 
 async function runScript(
-  runner: CollegeRunner,
+  runner: HarnessRunner,
   build: (mark: string) => string,
   timeoutMs: number,
   input?: string,
 ) {
   if (runner.windows)
-    throw new CollegeHostError(
+    throw new HarnessHostError(
       "World cannot read harness files on a Windows host yet.",
     );
   const mark = boundary();
   const result = await runner.run(build(mark), timeoutMs, input);
   const frames = framesOf(result.stdout, mark);
   if (result.code !== 0 || !frames.some((frame) => frame.kind === "e"))
-    throw new CollegeHostError(
+    throw new HarnessHostError(
       "World could not read this host's harness files.",
     );
   return frames;
@@ -176,7 +176,7 @@ function gathered(frames: Frame[], into?: Gathered): Gathered {
   if (
     ![home, claudeHome, claudeJson, codexHome].every((p) => p.startsWith("/"))
   )
-    throw new CollegeHostError(
+    throw new HarnessHostError(
       "World could not read this host's harness files.",
     );
   const g: Gathered = into ?? {
@@ -246,7 +246,7 @@ function claudePlugins(g: Gathered) {
  * for enabled Claude plugins' folders, once their paths are known.
  */
 async function gather(
-  runner: CollegeRunner,
+  runner: HarnessRunner,
   options: { cwd?: string; codex: boolean; live?: LaunchLive },
   timeoutMs: number,
 ) {
@@ -438,8 +438,8 @@ const resolved = (cwd: string | undefined) =>
 
 /** Every harness's skills and servers on the host, without definitions. */
 async function readHost(
-  runner: CollegeRunner,
-  input: Extract<CollegeHostInput, { mode: "read" }>,
+  runner: HarnessRunner,
+  input: Extract<HarnessHostInput, { mode: "read" }>,
   timeoutMs: number,
 ) {
   const cwd = resolved(input.cwd);
@@ -484,7 +484,7 @@ async function readHost(
 
 /** Write a new private launch file on the host; its path. */
 async function writeLaunchFile(
-  runner: CollegeRunner,
+  runner: HarnessRunner,
   name: string,
   content: string,
   timeoutMs: number,
@@ -497,7 +497,7 @@ async function writeLaunchFile(
   );
   const file = frames.find((frame) => frame.kind === "p")?.body.trim();
   if (!file || !file.startsWith("/") || CONTROL.test(file))
-    throw new CollegeHostError("World could not write a launch file there.");
+    throw new HarnessHostError("World could not write a launch file there.");
   return file;
 }
 
@@ -507,8 +507,8 @@ async function writeLaunchFile(
  * link out of the source folder.
  */
 async function teach(
-  runner: CollegeRunner,
-  input: Extract<CollegeHostInput, { mode: "teach" }>,
+  runner: HarnessRunner,
+  input: Extract<HarnessHostInput, { mode: "teach" }>,
   timeoutMs: number,
 ) {
   if (!NAME.test(input.skill))
@@ -549,17 +549,17 @@ async function teach(
     return { refused: "That harness no longer has this skill." };
   if (kinds.has("many")) return { refused: "That skill has too many files." };
   const done = frames.find((frame) => frame.kind === "ok");
-  if (!done) throw new CollegeHostError("World could not copy that skill.");
+  if (!done) throw new HarnessHostError("World could not copy that skill.");
   return { taught: true, files: Number.parseInt(done.body, 10) || 0 };
 }
 
 /**
  * One request to the host's harness files, answered with plain `sh` there.
- * Throws a CollegeHostError when the host cannot be read or written.
+ * Throws a HarnessHostError when the host cannot be read or written.
  */
-export async function runCollegeHost(
-  runner: CollegeRunner,
-  input: CollegeHostInput,
+export async function runHarnessHost(
+  runner: HarnessRunner,
+  input: HarnessHostInput,
   timeoutMs = 15_000,
 ): Promise<Record<string, unknown>> {
   switch (input.mode) {
@@ -584,11 +584,11 @@ export async function runCollegeHost(
         timeoutMs,
       ).then((frames) => {
         if (!frames.some((frame) => frame.kind === "ok"))
-          throw new CollegeHostError("not a launch file");
+          throw new HarnessHostError("not a launch file");
       });
       return { claimed: true };
     case "script": {
-      if (!NAME.test(input.binary)) throw new CollegeHostError("not a harness");
+      if (!NAME.test(input.binary)) throw new HarnessHostError("not a harness");
       const quote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
       // It deletes itself first: only the typed line ever names it.
       const content = `rm -f -- "$0"\nexec ${[input.binary, ...input.args.map(String)].map(quote).join(" ")}\n`;

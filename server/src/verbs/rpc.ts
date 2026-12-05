@@ -717,7 +717,7 @@ export const rpcVerbs = [
         expected: Type.Union([agentOrder, Type.Null()]),
         value: agentOrder,
       }),
-      // Teach a skill at another college (agent-university D12).
+      // Teach a skill at another harness (agent-university D12).
       object({
         id: text,
         entity: object({

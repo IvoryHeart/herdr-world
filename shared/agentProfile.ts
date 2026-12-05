@@ -12,7 +12,7 @@
  */
 
 import { isTimbre, type Timbre } from "./chimes";
-import { ATTACH_NAME } from "./harnessColleges";
+import { ATTACH_NAME } from "./hostHarnesses";
 import { TERMINAL_COLOR_NAMES, type TerminalColorName } from "./terminalColor";
 
 export const HAIR_STYLES = ["short", "long", "bun", "cap", "shaved"] as const;
@@ -54,7 +54,7 @@ export type AgentProfile = {
   skills: string[];
   /**
    * MCP servers the harness already has on the host, by name; attached per
-   * launch only where its college supports it (shared/harnessColleges.ts).
+   * launch only where its harness supports it (shared/hostHarnesses.ts).
    */
   mcp_servers: string[];
   tools: string[];
@@ -468,7 +468,7 @@ const tomlString = (value: string) => JSON.stringify(value);
 /**
  * Map a profile to its harness's own configuration for one launch. Skills and
  * MCP servers are attached only through the harness's own per-launch options
- * (shared/harnessColleges.ts); they are never named in a prompt or in
+ * (shared/hostHarnesses.ts); they are never named in a prompt or in
  * developer instructions.
  */
 export function launchPlan(

@@ -18,16 +18,16 @@ import {
   STARTER_PROFILES,
 } from "../../../../shared/agentProfile";
 import {
-  COLLEGE_HARNESSES,
-  type College,
-  type CollegeHarness,
-  type CollegeSkill,
+  ATTACH_HARNESSES,
+  type HostHarness,
+  type AttachHarness,
+  type HarnessSkill,
   HARNESS_ATTACH,
   hireNote,
   hireWarning,
   skillTeachRefusal,
-  type WorldHostColleges,
-} from "../../../../shared/harnessColleges";
+  type WorldHostHarnesses,
+} from "../../../../shared/hostHarnesses";
 import { copyTextWithFeedback } from "../../copyText";
 import { store } from "../../store";
 import {
@@ -61,7 +61,7 @@ const roomTarget = (space: WorldSpaceObject): LaunchTarget => ({
 /** The rooms an agent can start in on the University's host. */
 export function townUniversityRooms(
   world: Pick<WorldObject, "spaces" | "hosts">,
-  host: Pick<WorldHostColleges, "connection_id"> | null,
+  host: Pick<WorldHostHarnesses, "connection_id"> | null,
 ) {
   return host ? resumeRooms(world, { connection_id: host.connection_id }) : [];
 }
@@ -90,7 +90,7 @@ async function logIn(space: WorldSpaceObject | undefined, harness: string) {
 }
 
 const label = (harness: string) =>
-  HARNESS_ATTACH[harness as CollegeHarness]?.label ?? harness;
+  HARNESS_ATTACH[harness as AttachHarness]?.label ?? harness;
 
 /**
  * The hire card: a first assignment, a room on the University's host, and
@@ -107,7 +107,7 @@ export function TownUniversityHire({
 }: {
   profile: AgentProfile;
   world: WorldObject;
-  host: WorldHostColleges | null;
+  host: WorldHostHarnesses | null;
   onHired(hired: TownUniversityHired): void;
   onCollege(harness: string): void;
 }) {
@@ -130,7 +130,7 @@ export function TownUniversityHire({
   const warning = hireWarning(profile, host);
   const note = warning ? null : hireNote(profile, host);
   const loggedOut =
-    host?.colleges.find((c) => c.harness === profile.harness)?.state ===
+    host?.harnesses.find((c) => c.harness === profile.harness)?.state ===
     "logged-out";
   const hire = async () => {
     if (!space || busy || warning) return;
@@ -316,15 +316,15 @@ export function TownUniversityNewAgent({
   host,
 }: {
   profiles: readonly AgentProfile[];
-  host: WorldHostColleges | null;
+  host: WorldHostHarnesses | null;
 }) {
   const [busy, setBusy] = useState(false);
   return (
     <div className="town-university-new">
       <p>Which harness does it use?</p>
       <ul className="town-university-list">
-        {COLLEGE_HARNESSES.map((harness) => {
-          const college = host?.colleges.find((c) => c.harness === harness);
+        {ATTACH_HARNESSES.map((harness) => {
+          const college = host?.harnesses.find((c) => c.harness === harness);
           const missing = college?.state === "not-installed";
           return (
             <li key={harness}>
@@ -358,13 +358,13 @@ export function TownUniversityLibrary({
   host,
   college,
 }: {
-  host: WorldHostColleges;
-  college: College;
+  host: WorldHostHarnesses;
+  college: HostHarness;
 }) {
   const attach = HARNESS_ATTACH[college.harness];
   const [asked, setAsked] = useState<{
-    skill: CollegeSkill;
-    to: CollegeHarness;
+    skill: HarnessSkill;
+    to: AttachHarness;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -372,11 +372,11 @@ export function TownUniversityLibrary({
     return <p className="town-university-note">{attach.skills.reason}</p>;
   if (!college.skills.length)
     return <p className="town-university-note">No skills found here.</p>;
-  const read = { generation: host.generation, colleges: host.colleges };
-  const teachable = (skill: CollegeSkill) =>
+  const read = { generation: host.generation, harnesses: host.harnesses };
+  const teachable = (skill: HarnessSkill) =>
     host.stale
       ? []
-      : COLLEGE_HARNESSES.filter(
+      : ATTACH_HARNESSES.filter(
           (to) =>
             !skillTeachRefusal(
               {
@@ -456,7 +456,7 @@ export function TownUniversityLibrary({
           </li>
         ))}
       </ul>
-      {COLLEGE_HARNESSES.flatMap((to) => {
+      {ATTACH_HARNESSES.flatMap((to) => {
         const teach = HARNESS_ATTACH[to].teach;
         return teach.folder === null
           ? [
@@ -471,7 +471,11 @@ export function TownUniversityLibrary({
 }
 
 /** A college's Laboratory: its MCP servers by name, transport, scope, state. */
-export function TownUniversityLaboratory({ college }: { college: College }) {
+export function TownUniversityLaboratory({
+  college,
+}: {
+  college: HostHarness;
+}) {
   const attach = HARNESS_ATTACH[college.harness];
   if (!college.servers.length)
     return (
@@ -509,10 +513,10 @@ export function TownUniversityLecture({
   onHired,
   onCollege,
 }: {
-  harness: CollegeHarness;
+  harness: AttachHarness;
   profiles: readonly AgentProfile[];
   world: WorldObject;
-  host: WorldHostColleges | null;
+  host: WorldHostHarnesses | null;
   onHired(profile: AgentProfile, hired: TownUniversityHired): void;
   onCollege(harness: string): void;
 }) {
@@ -601,9 +605,9 @@ export function TownUniversityLogin({
   world,
   host,
 }: {
-  harness: CollegeHarness;
+  harness: AttachHarness;
   world: WorldObject;
-  host: WorldHostColleges;
+  host: WorldHostHarnesses;
 }) {
   const spaces = townUniversityRooms(world, host);
   return (
@@ -624,7 +628,7 @@ export function TownUniversityLogin({
 export function TownUniversityOtherHarnesses({
   harnesses,
 }: {
-  harnesses: readonly CollegeHarness[];
+  harnesses: readonly AttachHarness[];
 }) {
   return (
     <div className="town-university-others">

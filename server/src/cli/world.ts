@@ -1,7 +1,7 @@
 import {
   harnessAttach,
-  type WorldHostColleges,
-} from "../../../shared/harnessColleges";
+  type WorldHostHarnesses,
+} from "../../../shared/hostHarnesses";
 import { featureCli } from "../features/cli-catalog";
 import { parseBoardElementArgs } from "./world-elements";
 import {
@@ -323,7 +323,7 @@ export function parseWorldArgs(
   switch (word) {
     case "whoami":
     case "ls":
-    case "colleges": {
+    case "harnesses": {
       const { values } = parsed(args, {}, 0);
       return {
         command: word,
@@ -614,8 +614,8 @@ function human(command: string, reply: Reply): string {
   const entry = (result ?? {}) as Record<string, unknown>;
   if (command === "ls" && Array.isArray(entry.hosts))
     return lsHuman(entry as unknown as LsResult);
-  if (command === "colleges" && Array.isArray(entry.hosts))
-    return collegesHuman(entry.hosts as WorldHostColleges[]);
+  if (command === "harnesses" && Array.isArray(entry.hosts))
+    return harnessesHuman(entry.hosts as WorldHostHarnesses[]);
   if (command.startsWith("ask")) {
     const answer = entry.answer as { text?: string } | undefined;
     if (command === "ask withdraw" || entry.withdrawn)
@@ -631,18 +631,18 @@ function human(command: string, reply: Reply): string {
   return JSON.stringify(result);
 }
 
-/** One line per college: its state, skills and MCP servers, as World published them. */
-function collegesHuman(hosts: WorldHostColleges[]) {
+/** One line per harness: its state, skills and MCP servers, as World published them. */
+function harnessesHuman(hosts: WorldHostHarnesses[]) {
   const lines = hosts.flatMap((host) => [
     `${host.connection_id}${host.stale ? ` (stale: ${host.stale.message})` : ""}`,
-    ...host.colleges.map((college) => {
-      const skills = college.skills.map((skill) => skill.name).join(", ");
-      const servers = college.servers
+    ...host.harnesses.map((hostHarness) => {
+      const skills = hostHarness.skills.map((skill) => skill.name).join(", ");
+      const servers = hostHarness.servers
         .map(
           (server) => `${server.name} (${server.transport}, ${server.state})`,
         )
         .join(", ");
-      return `  ${harnessAttach(college.harness)?.label ?? college.harness} (${college.state.replace(/-/g, " ")}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
+      return `  ${harnessAttach(hostHarness.harness)?.label ?? hostHarness.harness} (${hostHarness.state.replace(/-/g, " ")}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
     }),
   ]);
   return lines.join("\n") || "(none)";
@@ -863,7 +863,7 @@ const WORDS: { name: string; summary: string; actions?: string[] }[] = [
   { name: "whoami", summary: "agents: show who World thinks is calling" },
   { name: "ls", summary: "agents: list hosts, rooms, desks and agents" },
   {
-    name: "colleges",
+    name: "harnesses",
     summary: "agents: list each host's harness skills and MCP servers",
   },
   { name: "history", summary: "agents: show recorded World changes" },

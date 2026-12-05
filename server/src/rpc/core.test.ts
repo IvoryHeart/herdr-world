@@ -144,7 +144,7 @@ describe("world.core.* answers only the core connection it names", () => {
   });
 
   // The host's harness files: Pi's user skills, read with plain sh.
-  const collegeHost = (
+  const harnessHost = (
     skills: { name: string; source?: string; path?: string }[],
   ) =>
     host({
@@ -189,7 +189,7 @@ describe("world.core.* answers only the core connection it names", () => {
   test("a saved generic core profile delivers its role and brief through native send, with only its skills", async () => {
     const w = await world({ runStatus: "idle", runForeground: "pi" });
     const result = await launchScout(w, {
-      host: collegeHost([
+      host: harnessHost([
         {
           name: "code-review",
           source: "user",
@@ -219,7 +219,7 @@ describe("world.core.* answers only the core connection it names", () => {
 
   test("a profile naming a skill the host lacks starts nothing and says what is missing", async () => {
     const w = await world({ runStatus: "idle", runForeground: "pi" });
-    const result = await launchScout(w, { host: collegeHost([]) });
+    const result = await launchScout(w, { host: harnessHost([]) });
     expect(result.reply?.result).toMatchObject({ status: "failed" });
     expect(
       String(
@@ -362,11 +362,11 @@ describe("world.core.* answers only the core connection it names", () => {
         }),
       ]),
     });
-    // One readiness probe through the login shell; colleges are World's
+    // One readiness probe through the login shell; harnesses are World's
     // published fact (world.snapshot), never part of the catalog.
     expect(scripts).toHaveLength(1);
     expect(scripts[0]).toContain("shell=${SHELL:-/bin/sh}");
-    expect(result.reply?.result).not.toHaveProperty("colleges");
+    expect(result.reply?.result).not.toHaveProperty("harnesses");
   });
 
   test.each([1, 20])(

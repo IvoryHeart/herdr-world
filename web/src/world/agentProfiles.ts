@@ -3,7 +3,6 @@ import { worldAct } from "../../../shared/worldActions";
 import { useEffect, useSyncExternalStore } from "react";
 import type { WorldCreated } from "../../../shared/worldCreated";
 import { bridge } from "../api";
-import { store } from "../store";
 import { coreCatalog } from "./coreControl";
 import {
   HARNESS_CHOICES,
@@ -16,7 +15,7 @@ import {
 } from "../../../shared/harnessReadiness";
 export type { HarnessReadiness } from "../../../shared/harnessReadiness";
 import type { ChimeSettings } from "../../../shared/chimes";
-import type { WorldHostColleges } from "../../../shared/harnessColleges";
+import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownLook } from "./town/townSprites";
 import type { AgentStartFrom } from "./agentStarts";
 
@@ -294,9 +293,13 @@ export async function launchAgent(
     // Host resolution + run + foreground observation + native send window.
     150_000,
   )) as LaunchOutcome;
-  // Every view that starts an agent shows what its start left out.
-  if (typeof outcome?.note === "string" && outcome.note)
-    store.notify({ kind: "info", message: outcome.note });
+  // Every view that starts an agent shows what its start left out. The
+  // store is loaded late: it imports this module.
+  const note = typeof outcome?.note === "string" ? outcome.note : "";
+  if (note)
+    void import("../store").then(({ store }) =>
+      store.notify({ kind: "info", message: note }),
+    );
   return outcome;
 }
 
@@ -403,11 +406,11 @@ export function diplomaDegree(
 export function profileHarnessNote(
   kind: string,
   catalog: LauncherCatalog | null,
-  host: WorldHostColleges | null,
+  host: WorldHostHarnesses | null,
 ): { blocked: boolean; text: string; login: boolean } | null {
   if (catalog && !catalog.kinds.includes(kind))
     return readinessNote(kind, catalog);
-  const college = host?.colleges.find((c) => c.harness === kind);
+  const college = host?.harnesses.find((c) => c.harness === kind);
   if (!college) return readinessNote(kind, catalog);
   if (college.state === "not-installed")
     return { blocked: true, text: "Not installed on this host", login: false };

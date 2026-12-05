@@ -1,9 +1,9 @@
 import {
-  COLLEGE_HARNESSES,
-  type College,
-  collegeState,
-  sanitizeHostCollege,
-} from "../../../shared/harnessColleges";
+  ATTACH_HARNESSES,
+  type HostHarness,
+  harnessState,
+  sanitizeHostHarness,
+} from "../../../shared/hostHarnesses";
 import type { HarnessReadiness } from "../../../shared/harnessReadiness";
 import { sshCommandArgv } from "../terminal/ssh-command";
 import type { CoreHost } from "../herdr-core/host";
@@ -13,25 +13,25 @@ import type {
   RunProcessWithInputTimeout,
 } from "../workspace/file-types";
 import {
-  CollegeHostError,
-  type CollegeRunner,
-  runCollegeHost,
-} from "./college-host";
+  HarnessHostError,
+  type HarnessRunner,
+  runHarnessHost,
+} from "./harness-host";
 
-export { CollegeHostError, type CollegeRunner, runCollegeHost };
+export { HarnessHostError, type HarnessRunner, runHarnessHost };
 
 /** A host's harness files can take input only where World can send it. */
 const noInput = () =>
   Promise.reject(
-    new CollegeHostError("World cannot write harness files on this host."),
+    new HarnessHostError("World cannot write harness files on this host."),
   );
 
-export function tuiCollegeRunner(options: {
+export function tuiHarnessRunner(options: {
   host?: string;
   windows: boolean;
   run: RunProcessWithCodeTimeout;
   runInput?: RunProcessWithInputTimeout;
-}): CollegeRunner {
+}): HarnessRunner {
   const { host, windows, run, runInput } = options;
   const argv = (script: string) =>
     host
@@ -48,7 +48,7 @@ export function tuiCollegeRunner(options: {
   };
 }
 
-export function coreCollegeRunner(host: CoreHost): CollegeRunner {
+export function coreHarnessRunner(host: CoreHost): HarnessRunner {
   return {
     windows: host.windows,
     run: (script, timeoutMs, input) =>
@@ -61,23 +61,23 @@ export function coreCollegeRunner(host: CoreHost): CollegeRunner {
 }
 
 /**
- * Every college on one host: readiness for each harness, and the skills and
+ * Every harness on one host: readiness for each harness, and the skills and
  * servers of the harnesses whose attachment World supports (D5). Without a
  * room, only user, shared, plugin and built-in items: repository items
  * depend on the room and are read again at each launch. `live` sweeps
  * per-launch files.
  */
-export async function readHostColleges(
-  runner: CollegeRunner,
+export async function readHostHarnesses(
+  runner: HarnessRunner,
   readiness: () => Promise<HarnessReadiness[]>,
   options: {
     cwd?: string;
     live?: { owner: string; terminals: readonly string[] };
   } = {},
-): Promise<College[]> {
+): Promise<HostHarness[]> {
   const [ready, read] = await Promise.all([
     readiness().catch(() => [] as HarnessReadiness[]),
-    runCollegeHost(runner, {
+    runHarnessHost(runner, {
       mode: "read",
       ...(options.cwd ? { cwd: options.cwd } : {}),
       ...(options.live
@@ -90,13 +90,13 @@ export async function readHostColleges(
         : {}),
     }),
   ]);
-  return COLLEGE_HARNESSES.map((harness) => {
-    const listed = sanitizeHostCollege(read[harness]);
+  return ATTACH_HARNESSES.map((harness) => {
+    const listed = sanitizeHostHarness(read[harness]);
     const readiness = ready.find((row) => row.kind === harness) ?? null;
     return {
       harness,
       readiness,
-      state: collegeState(readiness),
+      state: harnessState(readiness),
       ...listed,
     };
   });

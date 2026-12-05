@@ -8,20 +8,20 @@
 
 import { useSyncExternalStore } from "react";
 import type {
-  CollegeHarness,
+  AttachHarness,
   SkillSource,
-  WorldHostColleges,
-} from "../../../shared/harnessColleges";
+  WorldHostHarnesses,
+} from "../../../shared/hostHarnesses";
 import { bridge } from "../api";
 import { worldRuntimeStore } from "./runtimeStore";
 import type { WorldObject } from "./worldObject";
 import { newId } from "./worldCommands";
 
-const NONE: readonly WorldHostColleges[] = [];
-const published = () => worldRuntimeStore.get().colleges ?? NONE;
+const NONE: readonly WorldHostHarnesses[] = [];
+const published = () => worldRuntimeStore.get().harnesses ?? NONE;
 
 /** Every host's colleges as World last published them. */
-export function useWorldColleges(): readonly WorldHostColleges[] {
+export function useWorldColleges(): readonly WorldHostHarnesses[] {
   return useSyncExternalStore(
     worldRuntimeStore.subscribe,
     published,
@@ -42,9 +42,9 @@ export type SkillTeachOutcome = {
  * so the next snapshot shows the skill in both.
  */
 export async function teachSkillThroughWorld(
-  host: Pick<WorldHostColleges, "connection_id" | "generation">,
-  skill: { harness: CollegeHarness; source: SkillSource; name: string },
-  to: CollegeHarness,
+  host: Pick<WorldHostHarnesses, "connection_id" | "generation">,
+  skill: { harness: AttachHarness; source: SkillSource; name: string },
+  to: AttachHarness,
 ): Promise<SkillTeachOutcome> {
   return (await bridge.call(
     "world.command",
@@ -71,11 +71,11 @@ export async function teachSkillThroughWorld(
  * connection is ready.
  */
 export function worldCollegeHost(
-  colleges: readonly WorldHostColleges[],
+  colleges: readonly WorldHostHarnesses[],
   world: Pick<WorldObject, "hosts"> | null,
   chosen: string | null,
-): WorldHostColleges | null {
-  const ready = (host: WorldHostColleges) =>
+): WorldHostHarnesses | null {
+  const ready = (host: WorldHostHarnesses) =>
     world?.hosts.some(
       (h) =>
         h.connectionId === host.connection_id &&
