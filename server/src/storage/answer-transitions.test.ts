@@ -152,6 +152,30 @@ const begin = (f: ReturnType<typeof fixture>, entry: AttentionEntry) =>
     fence,
   })!;
 
+test("the writer refuses an agent's answer-delivery intent for an owner-only question", () => {
+  const answering: AnswerActor = {
+    kind: "agent",
+    actor: {
+      ...actor,
+      label: "Other agent",
+      pane_id: "w1:p2",
+      terminal_id: "term-other",
+      agent_session_fingerprint: "c".repeat(64),
+    },
+  };
+  expect(() => fixture({ answering, ownerOnly: true })).toThrow(
+    "Answer intent must reference its stored answer occurrence without copied text",
+  );
+  // Both adjacent permissions must remain valid: another verified agent may
+  // answer an ordinary question, and the owner may answer an owner-only one.
+  expect(fixture({ answering, ownerOnly: false }).entry.intent?.actor).toEqual(
+    answering,
+  );
+  expect(fixture({ ownerOnly: true }).entry.intent?.actor).toEqual({
+    kind: "owner",
+  });
+});
+
 test("reference-only answer intent persists delay and claims separately from dispatching", () => {
   const f = fixture();
   expect(f.entry.due_at).toBe(4000);

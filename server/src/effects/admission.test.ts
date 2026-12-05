@@ -93,6 +93,83 @@ for (const revoke of [false, true])
     expect((await f.store.get(f.id))?.not_sent).toBe(false);
   });
 
+test.each(["unchanged", "stop", "cancel", "guard"] as const)(
+  "beforeSubmit rechecks %s after the marker without a second driver guard",
+  async (change) => {
+    let stopping: Promise<void> | undefined;
+    const f: ReturnType<typeof fixture> = fixture({
+      checkpoint: async (phase, entry) => {
+        if (phase !== "dispatching") return;
+        if (change === "stop") stopping = f.runner.stop();
+        if (change === "guard") f.set("authorized", "0");
+        if (change === "cancel")
+          await f.store.transition({
+            action: "cancel",
+            id: entry.id,
+            actor: OWNER,
+            reason: "Owner cancelled at the durable dispatch boundary",
+          });
+      },
+    });
+    let submissions = 0;
+    // Native core Bin kills rely on beforeSubmit's final check. A driver
+    // which calls guard again would hide a missing runner check here.
+    f.driver.invoke = async (_entry, context) => {
+      if (!(await context.beforeSubmit()))
+        return { state: "wait", reason: "Submission was not admitted" };
+      submissions += 1;
+      return { state: "delivered", receipt: { source: "synthetic" } };
+    };
+    const result = await f.runner.run(f.id);
+    await stopping;
+    expect(submissions).toBe(change === "unchanged" ? 1 : 0);
+    expect(result).toMatchObject({
+      state: change === "unchanged" ? "delivered" : "uncertain",
+      ever_dispatched: true,
+      not_sent: false,
+    });
+  },
+);
+
+test("a dispatch guard expires when a newer attempt begins in the same incarnation", async () => {
+  const f = fixture();
+  const guards: boolean[] = [];
+  f.driver.invoke = async (_entry, context) => {
+    guards.push(await context.beforeSubmit(), context.guard());
+    const first = (await f.store.get(f.id))!;
+    await f.store.transition({
+      action: "finish",
+      id: f.id,
+      fence: first.attempt_fence!,
+      state: "pending",
+      due_at: f.clock.now(),
+      reason: "The previous source attempt did not complete",
+    });
+    const second = (await f.store.transition({
+      action: "claim",
+      id: f.id,
+      incarnation: f.incarnation,
+    }))!;
+    await f.store.transition({
+      action: "begin",
+      id: f.id,
+      fence: second.attempt_fence!,
+      targets: first.targets,
+    });
+    // State, incarnation, targets and authorization all still match; only
+    // the attempt number revokes the first dispatch context's authority.
+    guards.push(context.guard());
+    return { state: "wait", reason: "Old source callback withheld" };
+  };
+  expect(await f.runner.run(f.id)).toMatchObject({
+    state: "dispatching",
+    attempt: 2,
+    attempt_fence: { service_incarnation: f.incarnation, attempt: 2 },
+  });
+  expect(guards).toEqual([true, true, false]);
+  expect(f.applied()).toEqual([]);
+});
+
 test("claims are compare-and-set and every later transition uses the full attempt fence", async () => {
   const f = fixture();
   const [one, two] = await Promise.all([

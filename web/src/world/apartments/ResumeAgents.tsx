@@ -4,10 +4,13 @@ import {
   type ApartmentResident,
   apartmentResumeArgs,
 } from "../../../../shared/apartments";
+import type { ApartmentPage } from "../../../../shared/apartmentPages";
 import { store } from "../../store";
 import { launchAgent, type LaunchTarget } from "../agentProfiles";
 import { launchConfirmedTerminal, noteAgentStarted } from "../agentStarts";
 import type { WorldObject, WorldSpaceObject } from "../worldObject";
+import { useApartmentCounts, useApartmentPage } from "./useApartmentBlocks";
+import { worldApartmentsStore } from "./useApartments";
 
 /** Rooms that can start an agent on this resident's host. */
 export function resumeRooms(
@@ -73,19 +76,23 @@ type ResumeStarted = (
  */
 function useResumeAgents({
   world,
-  residents,
   onDone,
   onStarted,
 }: {
   world: WorldObject;
-  residents: readonly ApartmentResident[];
   onDone(): void;
   onStarted?: ResumeStarted;
 }) {
+  // The away agents' first page, read only while World publishes some;
+  // the rest are read page by page when Resume agents is pressed (#1740).
+  const away = useApartmentCounts()?.away ?? 0;
+  const first = useApartmentPage(away ? { away: true } : null).result;
   const resumes = useMemo(
-    () => awayAgentResumes(world, residents),
-    [world, residents],
+    () => awayAgentResumes(world, first?.residents ?? []),
+    [world, first],
   );
+  // Away agents past the first page, offered until a press reads them.
+  const later = first ? Math.max(0, first.found - first.residents.length) : 0;
   const mounted = useRef(true);
   useEffect(
     () => () => {
@@ -101,7 +108,14 @@ function useResumeAgents({
     setBusy(true);
     setError(null);
     const failed: string[] = [];
-    for (const { resident, room } of resumes) {
+    let all = resumes;
+    if (later && first)
+      try {
+        all = awayAgentResumes(world, await awayResidents(first));
+      } catch (cause) {
+        failed.push(cause instanceof Error ? cause.message : String(cause));
+      }
+    for (const { resident, room } of all) {
       const target: LaunchTarget = {
         connectionId: room.connectionId,
         generation: room.generation,
@@ -136,7 +150,7 @@ function useResumeAgents({
         );
       }
     }
-    const back = resumes.length - failed.length;
+    const back = all.length - failed.length;
     if (back)
       store.notify({
         kind: "info",
@@ -147,26 +161,43 @@ function useResumeAgents({
     if (failed.length) setError(failed.join("\n"));
     else onDone();
   };
-  return { resumes, busy, error, resumeAll };
+  return { shown: resumes.length + later, busy, error, resumeAll };
+}
+
+/**
+ * Every away agent's resident: `first` and the pages after it, read one
+ * bounded page at a time (shared/apartmentPages.ts).
+ */
+async function awayResidents(
+  first: ApartmentPage,
+): Promise<ApartmentResident[]> {
+  const residents = [...first.residents];
+  let offset = first.offset + first.residents.length;
+  // Each page holds one resident at least; the found count bounds the reads.
+  for (let asked = 0; offset < first.found && asked <= first.found; asked++) {
+    const page = await worldApartmentsStore().page({ away: true, offset });
+    if (!page.residents.length) break;
+    residents.push(...page.residents);
+    offset = page.offset + page.residents.length;
+  }
+  return residents;
 }
 
 /** The away line with **Resume agents** (useResumeAgents), and its reasons. */
 export function ResumeAgents(props: {
   world: WorldObject;
-  residents: readonly ApartmentResident[];
   onDone(): void;
   onStarted?: ResumeStarted;
 }) {
-  const { resumes, busy, error, resumeAll } = useResumeAgents(props);
-  if (!resumes.length && !error) return null;
+  const { shown, busy, error, resumeAll } = useResumeAgents(props);
+  if (!shown && !error) return null;
 
   return (
     <section className="apartments-resume-agents" aria-label="Away agents">
-      {resumes.length ? (
+      {shown ? (
         <div className="apartments-resume">
           <span>
-            {resumes.length} {resumes.length === 1 ? "agent is" : "agents are"}{" "}
-            away
+            {shown} {shown === 1 ? "agent is" : "agents are"} away
           </span>
           <button
             type="button"
