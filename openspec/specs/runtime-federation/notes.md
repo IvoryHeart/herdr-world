@@ -103,7 +103,9 @@
   directory only if core uses a custom `XDG_STATE_HOME`. World reads
   `core.lock` on every attempt and opens that existing socket or named pipe;
   it never starts core during connection or retry. Unix socket directories
-  must be private (0700). Windows needs PowerShell and SSH key login; the
+  must be private (0700) with no other mode bits: a setgid folder (`drwx--S---`,
+  as under Alpine's default home) is refused with "the remote core socket
+  directory must be private (mode 0700)"; clear it with `chmod g-s`. Windows needs PowerShell and SSH key login; the
   pipe must be accessible only to your account, SYSTEM and Administrators.
   Start core without elevation so the SSH account can open it.
   The card shows the version and live terminals. **Hosts** filters core and

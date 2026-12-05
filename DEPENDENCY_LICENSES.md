@@ -14,17 +14,17 @@ Manifest author metadata is retained here when provided.
 - `@aws-sdk/credential-provider-http@3.972.74` — AWS SDK for JavaScript Team (https://aws.amazon.com/sdk-for-javascript/)
 - `@aws-sdk/credential-provider-login@3.972.79` — AWS SDK for JavaScript Team (https://aws.amazon.com/sdk-for-javascript/)
 - `@aws-sdk/nested-clients@3.997.46` — AWS SDK for JavaScript Team (https://aws.amazon.com/sdk-for-javascript/)
-- `@earendil-works/chord@1.6.1` — Earendil Works
-- `@earendil-works/pi-agent-core@1.6.1` — Mario Zechner
-- `@earendil-works/pi-ai@1.6.1` — Mario Zechner
-- `@earendil-works/pi-codemode@1.6.1` — Earendil Works
-- `@earendil-works/pi-coding-agent@1.6.1` — Mario Zechner
-- `@earendil-works/pi-durable@1.6.1` — Earendil Works
-- `@earendil-works/pi-mcp@1.6.1` — Earendil Works
-- `@earendil-works/pi-schema@1.6.1` — Earendil Works
-- `@earendil-works/pi-telemetry@1.6.1` — Mario Zechner
-- `@earendil-works/pi-tui@1.6.1` — Mario Zechner
-- `@lobehub/icons-static-svg@1.106.0` — LobeHub <i@lobehub.com>
+- `@earendil-works/chord@1.7.0` — Earendil Works
+- `@earendil-works/pi-agent-core@1.7.0` — Mario Zechner
+- `@earendil-works/pi-ai@1.7.0` — Mario Zechner
+- `@earendil-works/pi-codemode@1.7.0` — Earendil Works
+- `@earendil-works/pi-coding-agent@1.7.0` — Mario Zechner
+- `@earendil-works/pi-durable@1.7.0` — Earendil Works
+- `@earendil-works/pi-mcp@1.7.0` — Earendil Works
+- `@earendil-works/pi-schema@1.7.0` — Earendil Works
+- `@earendil-works/pi-telemetry@1.7.0` — Mario Zechner
+- `@earendil-works/pi-tui@1.7.0` — Mario Zechner
+- `@lobehub/icons-static-svg@1.107.0` — LobeHub <i@lobehub.com>
 - `bun-types@1.4.5`
 - `data-uri-to-buffer@4.0.1` — Nathan Rajlich <nathan@tootallnate.net> (http://n8.io/)
 - `http_ece@1.2.1` — Martin Thomson <martin.thomson@gmail.com>
@@ -3169,6 +3169,34 @@ Sources:
     will be liable to anyone for any damages related to this
     software or this license, under any kind of legal claim.***
 
+### 1b5f37fd06c10b0f
+
+Sources:
+
+- `tinyexec@1.4.0` — `LICENSE`
+
+    MIT License
+
+    Copyright (c) 2024 Tinylibs
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
 ### 1d35ca8a8228a6d8
 
 Sources:
@@ -4737,7 +4765,7 @@ Sources:
 
 Sources:
 
-- `@xterm/xterm@6.1.0-beta.339` — `LICENSE`
+- `@xterm/xterm@6.1.0-beta.340` — `LICENSE`
 
     Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)
     Copyright (c) 2014-2016, SourceLair Private Company (https://www.sourcelair.com)
@@ -6396,11 +6424,10 @@ Sources:
 
 Sources:
 
-- `@oxc-project/types@0.156.0` — `LICENSE`
 - `@oxc-project/types@0.160.0` — `LICENSE`
-- `oxc-parser@0.156.0` — `LICENSE`
+- `oxc-parser@0.160.0` — `LICENSE`
 - `oxc-resolver@11.24.2` — `LICENSE`
-- `oxlint@1.95.0` — `LICENSE`
+- `oxlint@1.96.0` — `LICENSE`
 
     MIT License
 
@@ -6715,6 +6742,34 @@ Sources:
     The MIT License (MIT)
 
     Copyright (c) 2026-present Vercel Inc.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+### 653b779005a3a4d6
+
+Sources:
+
+- `@standard-schema/spec@1.1.0` — `LICENSE`
+
+    MIT License
+
+    Copyright (c) 2024 Colin McDonnell
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -8515,7 +8570,7 @@ Sources:
 
 Sources:
 
-- `minimatch@11.0.9` — `LICENSE.md`
+- `minimatch@11.0.10` — `LICENSE.md`
 
     # Blue Oak Model License
 
@@ -8998,7 +9053,7 @@ Sources:
 
 Sources:
 
-- `diff2html@3.4.56` — `LICENSE.md`
+- `diff2html@3.5.0` — `LICENSE.md`
 
     Copyright 2014-2016 Rodrigo Fernandes https://rtfpessoa.github.io/
 
@@ -9084,7 +9139,7 @@ Sources:
 - `@codemirror/lang-java@6.0.2` — `LICENSE`
 - `@codemirror/lang-javascript@6.2.5` — `LICENSE`
 - `@codemirror/lang-json@6.0.2` — `LICENSE`
-- `@codemirror/lang-markdown@6.5.2` — `LICENSE`
+- `@codemirror/lang-markdown@6.5.3` — `LICENSE`
 - `@codemirror/lang-php@6.0.2` — `LICENSE`
 - `@codemirror/lang-python@6.2.1` — `LICENSE`
 - `@codemirror/lang-rust@6.0.2` — `LICENSE`
@@ -9222,7 +9277,8 @@ Sources:
 
 Sources:
 
-- `formatly@0.11.4` — `LICENSE.md`
+- `formatly@0.12.3` — `LICENSE.md`
+- `parse-standard-args@0.3.0` — `LICENSE.md`
 
     # MIT License
 
@@ -9309,7 +9365,7 @@ Sources:
 
 Sources:
 
-- `@xterm/addon-fit@0.12.0-beta.335` — `LICENSE`
+- `@xterm/addon-fit@0.12.0-beta.336` — `LICENSE`
 
     Copyright (c) 2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)
 
@@ -10269,7 +10325,7 @@ Sources:
 
 Sources:
 
-- `knip@6.48.0` — `LICENSE`
+- `knip@6.49.0` — `LICENSE`
 
     ISC License (ISC)
 
@@ -10427,7 +10483,7 @@ Sources:
 Sources:
 
 - `marked@18.0.11` — `LICENSE`
-- `marked@18.3.0` — `LICENSE`
+- `marked@18.4.0` — `LICENSE`
 
     # License information
 
@@ -11796,7 +11852,7 @@ Sources:
 
 Sources:
 
-- `lucide-react@1.81.0` — `LICENSE`
+- `lucide-react@1.85.0` — `LICENSE`
 
     ISC License
 
@@ -12569,7 +12625,7 @@ Sources:
 
 - `undici-types@8.11.2` — `LICENSE`
 - `undici-types@8.3.0` — `LICENSE`
-- `undici@8.12.3` — `LICENSE`
+- `undici@8.14.0` — `LICENSE`
 
     MIT License
 

@@ -19,8 +19,8 @@ import {
   APARTMENT_FOUND_BATCH,
   type ApartmentMoveIn,
   residentMoveIn,
-  type ApartmentsPort,
 } from "../storage/apartments";
+import { type ApartmentsPort } from "../storage/apartments-port";
 import type { AgentRecord } from "./agent-resolver";
 
 type Row = Record<string, unknown>;
@@ -289,6 +289,10 @@ export class WorldApartments {
       if (agent.ended_at === null && agent.seat && agent.conversation)
         live.add(agent.conversation);
     const profiles = this.deps.profiles?.() ?? [];
+    // By content: the profile port gives a new copy on every read (#1740).
+    if (this.looks?.profiles !== profiles)
+      this.looks = { profiles, key: JSON.stringify(profiles) };
+    const looks = this.looks.key;
     const away = awayAgents(agents);
     return {
       revision: this.revision,
@@ -307,7 +311,13 @@ export class WorldApartments {
           const usage = resident.usage_agent_ids?.length
             ? null
             : this.watched.get(key);
-          return {
+          // The same resident, host, usage, agent and profiles list as the
+          // same object: a write rebuilds only the residents it changed (#1740).
+          const stamp = `${host ? `${host.label}\0${host.runtime}` : ""}\0${usage?.join(" ") ?? ""}\0${agent ?? ""}`;
+          const known = this.shown.get(resident);
+          if (known?.stamp === stamp && known.profiles === looks)
+            return known.value;
+          const value: ApartmentResident = {
             ...resident,
             ...(host
               ? { connection_label: host.label, runtime: host.runtime }
@@ -316,8 +326,34 @@ export class WorldApartments {
             shown_look: residentShownLook(resident, profiles),
             ...(agent ? { away_agent_id: agent } : {}),
           };
+          this.shown.set(resident, { stamp, profiles: looks, value });
+          return value;
         }),
     };
+  }
+
+  /** Each stored resident as list() last showed it. */
+  private readonly shown = new WeakMap<
+    ApartmentResident,
+    {
+      stamp: string;
+      /** The profiles' content its look was found from (profilesKey). */
+      profiles: string;
+      value: ApartmentResident;
+    }
+  >();
+
+  /** The profiles list() last read, and their content key. */
+  private looks: { profiles: readonly AgentProfile[]; key: string } | null =
+    null;
+
+  /**
+   * A source the listed residents show changed (a host's label, a
+   * profile's look): the revision moves, so every shown page reads again
+   * (#1740).
+   */
+  sourcesChanged() {
+    this.changed();
   }
 
   /** Sessions agents at a desk hold now, by apartmentSessionKey. */
@@ -535,7 +571,8 @@ export class WorldApartments {
     if (!this.deps.port) throw new Error("Apartments need World storage");
     await this.deps.port.evict(ids);
     this.changed();
-    return this.list();
+    // The revision only: each view asks again for the page it shows (#1740).
+    return { revision: this.revision };
   }
 
   /** Waits for every move-in and report read so far. */
