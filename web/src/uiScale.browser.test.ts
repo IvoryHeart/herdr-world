@@ -89,6 +89,13 @@ test.skipIf(!chrome).concurrent.each([
       string,
       ReturnType<typeof Promise.withResolvers<void>>
     >();
+    // The page's progress as this process sees it: each trusted input it asks
+    // for, and its request for each held dialog's chunk (#1750).
+    let pageInput = Promise.withResolvers<void>();
+    const chunkRequests = new Map<
+      string,
+      ReturnType<typeof Promise.withResolvers<void>>
+    >();
     let cdp: (method: string, params?: Record<string, unknown>) => Promise<any>;
     const server = Bun.serve({
       hostname: "127.0.0.1",
@@ -149,6 +156,8 @@ test.skipIf(!chrome).concurrent.each([
         if (path === "/input" && request.method === "POST") {
           const { method, params } = await request.json();
           await cdp(method, params);
+          pageInput.resolve();
+          pageInput = Promise.withResolvers<void>();
           return new Response("ok");
         }
         if (
@@ -160,6 +169,7 @@ test.skipIf(!chrome).concurrent.each([
           );
         const asset = assets.get(path);
         if (asset) {
+          chunkRequests.get(path)?.resolve();
           await heldChunks.get(path)?.promise;
           return new Response(asset);
         }
@@ -173,7 +183,6 @@ test.skipIf(!chrome).concurrent.each([
     });
     let child: TestBrowser | undefined;
     let socket: WebSocket | undefined;
-    const timers = new Set<ReturnType<typeof setTimeout>>();
     try {
       if (fixture === "diffViewer") {
         // Exercise the production aliases and real diff worker, which Bun's
@@ -246,8 +255,10 @@ test.skipIf(!chrome).concurrent.each([
             /function (SettingsHome|MobileLayoutDialog)\(/.test(
               await asset.text(),
             )
-          )
+          ) {
             heldChunks.set(path, Promise.withResolvers<void>());
+            chunkRequests.set(path, Promise.withResolvers<void>());
+          }
         }
       }
       const errorOutput = join(dir, "browser.log");
@@ -358,6 +369,53 @@ test.skipIf(!chrome).concurrent.each([
             `The page finished before ${expression}: ${JSON.stringify(finished.failures)}`,
           );
       };
+      // Before it opens a held dialog, and before it posts its result, the
+      // page runs its own checks: as many trusted inputs as they need, each a
+      // round trip through this process and CDP. A loaded machine spaces
+      // them out, so the limit counts from the page's latest input: a page
+      // that stops asking for input has stalled, and says where (#1750).
+      const untilPage = async <T>(
+        event: Promise<T>,
+        what: string,
+        limitMs: number,
+      ): Promise<T> => {
+        for (;;) {
+          const next = await withBrowserDeadline(
+            Promise.race([
+              event.then((value) => ({ value })),
+              pageInput.promise.then(() => null),
+            ]),
+            `${what}, with no input from the page,`,
+            limitMs,
+          ).catch(async (error: Error) => {
+            throw new Error(
+              `${error.message} (page: ${JSON.stringify(await pageState())})`,
+            );
+          });
+          if (next) return next.value;
+        }
+      };
+      // The page asks for a held dialog's chunk when it opens that dialog.
+      const dialogRequested = async (name: string) => {
+        for (const [path, requested] of chunkRequests) {
+          if (!(await assets.get(path)!.text()).includes(`function ${name}(`))
+            continue;
+          const finished = await untilPage(
+            Promise.race([
+              requested.promise.then(() => null),
+              promise.then((failures) => ({ failures })),
+            ]),
+            `Waiting for the page to open ${name}`,
+            20_000,
+          );
+          if (finished)
+            throw new Error(
+              `The page finished before it opened ${name}: ${JSON.stringify(finished.failures)}`,
+            );
+          return;
+        }
+        throw new Error(`No held chunk defines ${name}`);
+      };
       const key = async (value: string, code: number, shift = false) => {
         for (const type of ["keyDown", "keyUp"])
           await cdp("Input.dispatchKeyEvent", {
@@ -398,6 +456,7 @@ test.skipIf(!chrome).concurrent.each([
         expect(heldChunks.size).toBe(2);
         for (const detail of [false, true]) {
           const selector = '[aria-label="Loading Settings"]';
+          await dialogRequested(detail ? "MobileLayoutDialog" : "SettingsHome");
           await waitFor(`!!document.querySelector('${selector}')`);
           await waitFor(
             `document.querySelector('${selector}').contains(document.activeElement)`,
@@ -500,16 +559,12 @@ test.skipIf(!chrome).concurrent.each([
           }
         }
       }
-      const deadline = new Promise<never>((_, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error("Browser regression checks timed out")),
-          entry === "terminalLinks" && width < 400 ? 40000 : 30000,
-        );
-        timers.add(timer);
-      });
       const failures = await Promise.race([
-        promise,
-        deadline,
+        untilPage(
+          promise,
+          "Browser regression checks",
+          entry === "terminalLinks" && width < 400 ? 40000 : 30000,
+        ),
         child.exited.then(async (code) => {
           throw new Error(
             `Browser exited (${code}): ${await readFile(errorOutput, "utf8")}`,
@@ -518,7 +573,6 @@ test.skipIf(!chrome).concurrent.each([
       ]);
       expect(failures).toEqual([]);
     } finally {
-      for (const timer of timers) clearTimeout(timer);
       for (const gate of heldChunks.values()) gate.resolve();
       socket?.close();
       server.stop(true);
