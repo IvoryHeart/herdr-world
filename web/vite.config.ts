@@ -179,6 +179,16 @@ export default defineConfig(({ mode }) => {
                 test: /src[\\/]world[\\/]memory[\\/](?:memoryClient|artefactShelfClient)\.ts$/,
               },
               {
+                // Town and the World view share the small helpers of
+                // world/spatial and world/places (look, state colours,
+                // daylight, lenses, fuel, usage and limits) and what they
+                // read: one asset keeps
+                // Town's first frame to the requests it had alone.
+                name: "spatial-shared",
+                includeDependenciesRecursively: false,
+                test: /(?:src[\\/]world[\\/](?:spatial[\\/](?:outOfFuel|look|stateColors|daylight|lens|lensHarness)|places[\\/](?:limits|usage|usagePreview|usageScale)|scale[\\/]scaleValues|testing[\\/]usageFixture|officeObservability|coreSeen)|shared[\\/](?:usageStop|usageLimitText))\.ts$/,
+              },
+              {
                 // Feature-only icons and name dictionaries share one lazy asset.
                 name: "feature-icons",
                 test: /node_modules[\\/](?:lucide-react|unique-names-generator)[\\/]/,
