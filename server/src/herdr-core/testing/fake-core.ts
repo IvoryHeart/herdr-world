@@ -95,6 +95,14 @@ export type FakeCoreOptions = {
    * attach and leave re-applies it, moving an unviewed terminal to headless.
    */
   observerKeepsSize?: boolean;
+  /**
+   * The host's `file.read`, `file.write` and `machine.exec` (core 0.1.23):
+   * offered only when given. Throw `{ kind, message }` for core's refusal.
+   */
+  hostFiles?: (
+    method: "file.read" | "file.write" | "machine.exec",
+    params: Record<string, unknown>,
+  ) => unknown;
 };
 
 /** What an observe-only core leaves out of `hello`. */
@@ -1049,6 +1057,9 @@ export class FakeCore {
         "doc.get",
         "doc.set",
         "terminal.keep",
+        ...(this.options.hostFiles
+          ? ["file.read", "file.write", "machine.exec"]
+          : []),
       ].filter(
         (method) =>
           !this.withoutMethods.has(method) &&
@@ -1387,6 +1398,18 @@ export class FakeCore {
           return;
         }
         return reply({ ...this.terminals.get(address)! });
+      }
+      case "file.read":
+      case "file.write":
+      case "machine.exec": {
+        const files = this.options.hostFiles;
+        if (!files) break;
+        void Promise.resolve()
+          .then(() => files(request.method as never, request.params ?? {}))
+          .then(reply, (refusal: { kind?: string; message?: string }) =>
+            error(-32000, refusal?.message ?? "refused", refusal?.kind ?? "io"),
+          );
+        return;
       }
       default:
         return error(-32601, `method not found: ${request.method}`, "usage");

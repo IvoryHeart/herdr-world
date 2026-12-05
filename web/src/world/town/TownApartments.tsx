@@ -1,9 +1,12 @@
 import { memo, useMemo } from "react";
 import { openApartments } from "../apartments/apartmentsStore";
-import { useApartmentCounts } from "../apartments/useApartmentBlocks";
-import { useApartments } from "../apartments/useApartments";
+import {
+  useApartmentCounts,
+  useApartmentPage,
+} from "../apartments/useApartmentBlocks";
 import { useTownApartmentsInPlace } from "./TownApartmentsInPlace";
 import {
+  townApartmentsArrivalQuery,
   townApartmentsCount,
   useTownApartmentsArrivals,
 } from "./townApartmentsArrivals";
@@ -43,9 +46,13 @@ const TownApartmentsBuilding = memo(function TownApartmentsBuilding({
 }: {
   lot: TownApartmentsLot;
 }) {
-  const { residents, verified } = useApartments();
   const counts = useApartmentCounts();
   const { pending, now } = useTownApartmentsArrivals();
+  // Only while agents walk in: which of them Apartments lists already. The
+  // sign reads no residents otherwise (#1740).
+  const listed =
+    useApartmentPage(townApartmentsArrivalQuery(pending, now)).result?.listed ??
+    [];
   const { x, y, w, h } = lot;
   const box = useMemo(
     () => ({ x0: x * T, y0: y * T - T, x1: (x + w) * T, y1: (y + h) * T }),
@@ -54,12 +61,7 @@ const TownApartmentsBuilding = memo(function TownApartmentsBuilding({
   const door = useMemo(() => townApartmentsDoor({ x, y, w, h }), [x, y, w, h]);
   const open = useTownApartmentsInPlace({ box, door, counts });
   const press = () => (open ? open({ from: "sign" }) : openTownApartments());
-  const count = townApartmentsCount(
-    counts?.total ?? 0,
-    residents,
-    pending,
-    now,
-  );
+  const count = townApartmentsCount(counts?.total ?? 0, listed, pending, now);
   // While World's first census still reads the hosts' histories, the sign
   // says so rather than show a number that keeps climbing.
   const reading = counts?.reading === true;
@@ -67,7 +69,7 @@ const TownApartmentsBuilding = memo(function TownApartmentsBuilding({
     ? "Still reading…"
     : count
       ? `${count} resident${count === 1 ? "" : "s"}`
-      : verified
+      : counts
         ? "No one yet"
         : "…";
   return (

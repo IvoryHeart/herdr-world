@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +7,13 @@ import { openWorldWriter } from "./world-writer";
 import { worldMigrations } from "./world-schema";
 import type { AgentStoreOperation, AgentWriteResult } from "./agent-store";
 import { agentFields, createAgentsPort, setAgentFact } from "./agent-store";
-import { readApartments } from "./apartments";
+import * as apartmentsModule from "./apartments";
+import {
+  type ApartmentMoveIn,
+  applyApartmentChanges,
+  readApartments,
+} from "./apartments";
+import { createApartmentsPort } from "./apartments-port";
 import {
   AGENT_RESUME_START_MS,
   type AgentObservation,
@@ -29,12 +35,21 @@ function fresh() {
 }
 type Writer = ReturnType<ReturnType<typeof fresh>["open"]>;
 function write(writer: Writer, operation: AgentStoreOperation, at = 2000) {
+  const before = writer.read().apartments ?? [];
   const [result] = writer.batch(
     [{ ticket: 0, request: { type: "agents", operation } }],
     at,
   );
   expect(result!.error).toBeUndefined();
-  return (result!.result as AgentWriteResult).changed;
+  const written = result!.result as AgentWriteResult;
+  // The residents it returned are every change it made to Apartments
+  // (#1740: never the whole list).
+  expect(
+    written.apartments
+      ? applyApartmentChanges(before, written.apartments)
+      : before,
+  ).toEqual(writer.read().apartments ?? []);
+  return written.changed;
 }
 const occupant = (
   terminal_id: string,
@@ -457,16 +472,16 @@ test("Apartments lists every recorded conversation: earlier ones, an away agent'
   // The user ends the second agent: its conversation stays recorded.
   write(writer, { type: "end", agent: second!.id }, 4000);
   const listed = writer.read().apartments!;
-  // A running conversation sorts newest; the service hides it while it runs.
+  // Oldest move-out first; the service hides a running one while it runs.
   expect(
     listed.map((each) => [each.id, each.move_out, each.moved_out_at]),
   ).toEqual([
     [`${first!.id}/claude/c1`, "found", 3000],
-    [`${second!.id}/claude/d1`, "ended", 4000],
     [`${first!.id}/claude/c2`, "found", 3000],
+    [`${second!.id}/claude/d1`, "ended", 4000],
   ]);
-  // A write's result carries Apartments as it left it, and the port hands
-  // it to Apartments' port.
+  // A write's result carries only the residents it changed (#1740), and
+  // the port hands them to Apartments' port.
   const [result] = writer.batch(
     [
       {
@@ -484,26 +499,30 @@ test("Apartments lists every recorded conversation: earlier ones, an away agent'
     5000,
   );
   const renamed = result!.result as AgentWriteResult;
+  expect(renamed.apartments!.slots.sort()).toEqual([
+    `/${first!.id}`,
+    "claude/c1",
+    "claude/c2",
+  ]);
   expect(
-    renamed.residents!.map((each) => [each.session_id, each.name]),
+    renamed.apartments!.residents.map((each) => [each.session_id, each.name]),
   ).toEqual([
     ["c1", "ada"],
-    ["d1", "claude"],
     ["c2", "ada"],
   ]);
   const handed: unknown[] = [];
   const port = createAgentsPort(
     [],
     async <T>() => renamed as T,
-    (residents) => handed.push(residents),
+    (changes) => handed.push(changes),
   );
   await port.rename(first!.id, { name: "ada", mirror: null });
-  expect(handed).toEqual([renamed.residents]);
+  expect(handed).toEqual([renamed.apartments]);
   // A write that changed no agent hands nothing.
   const quiet = createAgentsPort(
     [],
     async <T>() => ({ changed: [] }) as T,
-    (residents) => handed.push(residents),
+    (changes) => handed.push(changes),
   );
   await quiet.rename(first!.id, { name: "ada", mirror: null });
   expect(handed).toHaveLength(1);
@@ -513,10 +532,100 @@ test("Apartments lists every recorded conversation: earlier ones, an away agent'
   try {
     expect(readApartments(db).map((each) => each.session_id)).toEqual([
       "c1",
-      "d1",
       "c2",
+      "d1",
     ]);
   } finally {
     db.close();
+  }
+});
+
+test("with 5,500 residents an agent's end returns only its own resident and never reads the whole list (#1740)", () => {
+  const { open } = fresh();
+  const writer = open();
+  const at = 100 * 24 * 60 * 60 * 1000;
+  const past = Array.from(
+    { length: 5_500 },
+    (_, index): ApartmentMoveIn => ({
+      name: "claude",
+      harness: "claude",
+      cwd: "/srv/example/project-alpha",
+      room: null,
+      tab: null,
+      connection_id: "studio",
+      connection_label: "Studio",
+      runtime: "herdr",
+      terminal_id: `session:past-${index}`,
+      first_seen_at: at - index - 60_000,
+      moved_out_at: at - index,
+      move_out: "found",
+      summary: `Synthetic summary ${index}`,
+      last_report: null,
+      links: [],
+      session_id: `past-${index}`,
+      appearance: null,
+    }),
+  );
+  for (let from = 0; from < past.length; from += 500)
+    writer.batch(
+      [
+        {
+          ticket: 0,
+          request: {
+            type: "apartments",
+            operation: {
+              type: "found",
+              residents: past.slice(from, from + 500),
+            },
+          },
+        },
+      ],
+      at,
+    );
+  const before = writer.read().apartments!;
+  expect(before).toHaveLength(5_500);
+  const [agent] = observe(
+    writer,
+    ["t1"],
+    [occupant("t1", "claude/c1")],
+    at + 1000,
+  );
+  const reads = spyOn(apartmentsModule, "readApartments");
+  try {
+    // The agent's terminal closes: it ends with nothing to resume.
+    const [result] = writer.batch(
+      [
+        {
+          ticket: 0,
+          request: {
+            type: "agents",
+            operation: { type: "end", agent: agent!.id },
+          },
+        },
+      ],
+      at + 2000,
+    );
+    const written = result!.result as AgentWriteResult;
+    expect(reads).not.toHaveBeenCalled();
+    // Only the agent's own resident travels, not 5,500.
+    expect(
+      written.apartments!.residents.map((each) => each.session_id),
+    ).toEqual(["c1"]);
+    expect(JSON.stringify(written).length).toBeLessThan(4096);
+    // Apartments' port takes it slot by slot: every other resident keeps its
+    // object, so the service re-reads only what changed.
+    const port = createApartmentsPort(before, async <T>() => ({}) as T);
+    const listed = port.list();
+    port.take(written.apartments!);
+    const after = port.list();
+    expect(after).toHaveLength(5_501);
+    expect(
+      after
+        .filter((each) => !listed.includes(each))
+        .map((each) => each.session_id),
+    ).toEqual(["c1"]);
+  } finally {
+    reads.mockRestore();
+    writer.close();
   }
 });

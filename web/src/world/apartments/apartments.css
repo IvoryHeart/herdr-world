@@ -25,6 +25,12 @@
   padding: 0;
   overflow-y: auto;
 }
+/* Newer and older pages of residents (#1740). */
+.apartments-pages {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
 /* A resident: its avatar beside what it did. */
 button.apartments-row {
   display: grid;

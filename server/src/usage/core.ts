@@ -6,15 +6,23 @@ import {
 } from "../agent/published-conversation";
 import { createRuntimeUsage } from "./host";
 import type { readHostUsage } from "./host";
+import { coreUsageHost } from "./host-fs";
 
-/** Same numeric reader on the core's exact host, bound to World's conversation. */
+/**
+ * Same numeric reader for the core's exact host, bound to World's
+ * conversation. A remote core's files are read through that core's own
+ * `machine.exec` and `file.read` on this lease's connection (#1734).
+ */
 export function createCoreUsageRuntime(
   lease: ReadyRuntimeLease<CoreConnectionRuntime>,
   conversations: PublishedConversations,
-  sshHost?: string,
+  remote = false,
   collect?: typeof readHostUsage,
 ) {
-  const collector = createRuntimeUsage({ sshHost, collect });
+  const collector = createRuntimeUsage({
+    host: remote ? coreUsageHost(lease.runtime) : undefined,
+    collect,
+  });
   lease.runtime.signal.addEventListener(
     "abort",
     () => {

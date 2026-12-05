@@ -173,11 +173,6 @@ export type ApartmentState = {
   residents: ApartmentResident[];
 };
 
-export const EMPTY_APARTMENTS: ApartmentState = {
-  revision: 0,
-  residents: [],
-};
-
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 
 /** A well-formed harness session ID: the only kind World resumes or lists. */
@@ -260,27 +255,6 @@ export function apartmentSearchText(resident: ApartmentResident): string {
     .filter((part): part is string => typeof part === "string" && !!part)
     .join("\n")
     .toLowerCase();
-}
-
-/**
- * Residents matching every word of `query`, newest first. A word matches
- * name, harness, folder, room, host, summary, report, session, a date
- * (`2026-11-19`, or a prefix such as `2026-11`) or a linked PR/issue
- * (`#42`, `42`).
- */
-export function searchApartments(
-  residents: readonly ApartmentResident[],
-  query: string,
-): ApartmentResident[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const sorted = [...residents].sort(
-    (a, b) => b.moved_out_at - a.moved_out_at || a.id.localeCompare(b.id),
-  );
-  if (!words.length) return sorted;
-  return sorted.filter((resident) => {
-    const text = apartmentSearchText(resident);
-    return words.every((word) => text.includes(word));
-  });
 }
 
 /** At most this many of a resident's last messages are returned. */

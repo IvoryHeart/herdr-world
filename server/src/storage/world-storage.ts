@@ -3,7 +3,7 @@ import { createEffectStore } from "./effect-client";
 import { createBoardPort } from "./board-port";
 import { createRuntimeStatusPort } from "./runtime-status";
 import { createCoreTopologyPort } from "./core-topology";
-import { createApartmentsPort } from "./apartments";
+import { createApartmentsPort } from "./apartments-port";
 import { createAgentsPort } from "./agent-store";
 import { createProfilePort } from "./profile-port";
 import { ANSWER_DELIVERY_VERB } from "../world/ask-delivery-types";
@@ -126,7 +126,7 @@ export async function openWorldLedger(
             new StorageWriteRejected("World storage is closing"),
           )
         : client.request<T>(request),
-    (residents) => apartments.replace(residents),
+    (changes) => apartments.take(changes),
   );
   const coreTopology = createCoreTopologyPort(
     client.snapshot.coreTopology ?? [],

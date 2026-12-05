@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createRuntimeUsage, usageDigest } from "./host";
+import { commandUsageHost, type UsageHost } from "./host-fs";
 
 const agent = {
   agent: "claude",
@@ -9,6 +10,13 @@ const agent = {
   terminal_id: "term1",
   agent_session: { kind: "id", value: "synthetic-session" },
 };
+/** A remote host's runtime access; never reached in these cases. */
+const remote: UsageHost = commandUsageHost({
+  windows: false,
+  run: async () => {
+    throw new Error("not reached");
+  },
+});
 const empty = () => ({
   rows: [],
   sources: ["claude", "codex", "pi", "gemini"].map((harness) => ({
@@ -18,17 +26,17 @@ const empty = () => ({
   truncated: false,
 });
 
-test("runtime usage stays on the exact SSH host and prepares a qualified binding", async () => {
-  let collectedHost: string | undefined;
+test("runtime usage stays on the exact remote host and prepares a qualified binding", async () => {
+  let collectedHost: UsageHost | undefined;
   const usage = createRuntimeUsage({
-    sshHost: "operator@example.test",
+    host: remote,
     collect: async (_options, host) => {
       collectedHost = host;
       return empty();
     },
   });
   const result = await usage([agent], Date.now());
-  expect(collectedHost).toBe("operator@example.test");
+  expect(collectedHost).toBe(remote);
   expect(result.bindings[0]).toMatchObject({
     session_key: usageDigest("claude\0synthetic-session"),
     pane_id: "p1",
@@ -54,11 +62,10 @@ test("unlinked Codex remains unattributed without cwd-based session guessing", a
   expect(result.bindings).toEqual([]);
 });
 
-test("an unavailable SSH collector never retries through local files", async () => {
-  const hosts: (string | undefined)[] = [];
+test("an unavailable remote collector never retries through local files", async () => {
+  const hosts: (UsageHost | undefined)[] = [];
   const usage = createRuntimeUsage({
-    sshHost: "operator@example.test",
-
+    host: remote,
     collect: async (_options, host) => {
       hosts.push(host);
       throw new Error("missing remote tooling");
@@ -67,7 +74,7 @@ test("an unavailable SSH collector never retries through local files", async () 
   await expect(usage([agent], Date.now())).rejects.toThrow(
     "missing remote tooling",
   );
-  expect(hosts).toEqual(["operator@example.test"]);
+  expect(hosts).toEqual([remote]);
 });
 
 test("retiring a runtime during collection prevents further pane reads", async () => {
