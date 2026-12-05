@@ -84,7 +84,7 @@ Per place:
 - **University:** readiness from `integration.list`, or from `machine.exec` of the harness's version and status commands. Skills come from listing the skill folders and reading each `SKILL.md`'s name. MCP servers come from reading the harness's own config files and parsing them on World's side (`codex mcp list --json` through `machine.exec`). Only names, sources, transports and states leave the parser (#1654 D5).
 - **Library:** list the memory folders and read each file. Edits use hc `file.write` and `file.edit`, which write a whole file atomically, or SSH on Herdr-TUI-only hosts, with today's revision checks. Python is no longer needed. Windows hosts still refuse, as today.
 - **Observatory, usage:** list the harness log folders and read the lines added since the last pass, then parse them on World's side. Read positions are kept in memory per connection generation.
-- **Observatory, account limits (#1685, #1734):** where a World also runs on that host and this World can reach it, that host's World reads its own limits locally and shares only the numbers. Otherwise the request runs on the host, so the token never leaves it. One line through `machine.exec` (or `sh` over SSH on Herdr-TUI-only hosts) reads the token from the harness's own file and passes it to `curl` on standard input (`curl -K -`), never on a command line. Only the answer comes back. Only where the host can't run that line does World make the request itself, holding the token in memory for that one request, never storing, logging or publishing it. A login kept in a locked macOS keychain, or in a keyring World doesn't read, is "not read" with that reason. A limits command from the harnesses (ask A7) would replace the line.
+- **Observatory, account limits (#1685, #1734):** where a World also runs on that host and this World can reach it, that host's World reads its own limits locally and shares only the numbers. Otherwise, as `usage-remote-runtime-read` (#1743) specifies, the host makes the request with its own `curl`, the token never leaving the host and never appearing in a program's arguments. Only where the host has no `curl` does World make the request itself, holding the token in memory only. A login kept in a locked macOS keychain, or in a keyring World doesn't read, is "not read" with that reason. A limits command from the harnesses (ask A7) would replace the request.
 - **Apartments:** as today (`find`/`stat`), through `machine.exec` on core hosts.
 
 ### D4. Nothing stored on another host, with one exception
@@ -147,7 +147,7 @@ Every Town place's acceptance names two remote hosts, each with plain `sh` but n
 ## Migration Plan
 
 1. #1654: the University reads colleges through D3, with no Bun or Node. `world-remote-agents` records the per-launch MCP file as its one exception, written with `terminal.put` on core hosts.
-2. #1734: usage logs and account limits through D3 (tasks 1.3 to 1.5), and the tap's lasting cache no longer used on other hosts.
+2. #1734: usage logs and account limits through the runtime, and the status-line cache only on World's own computer: done in #1743 (`usage-remote-runtime-read`). Limits through the host's own World follow once one World can reach another.
 3. The Library through D3.
 4. The Second host acceptance, with its two CI test hosts.
 5. Publish host ids and aliases, reach, place status and counts (D5). Board and `herdr-world ls` show them first.

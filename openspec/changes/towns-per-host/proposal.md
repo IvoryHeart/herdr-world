@@ -24,7 +24,7 @@ None.
 - `world-surfaces/town`: adds one town per host on one map, the Town square and the Waterfront, place states, and the Second host acceptance.
 - `runtime-federation`: adds reading a host through its runtime with nothing installed, and publishes towns as machines, host reach and place status.
 - `world-memory`: the Library no longer requires Python 3 on the host.
-- `world-usage`: usage and limits per host, read without Bun or Node on the host.
+- `world-usage`: limits read through the host's own World where one runs there, and opaque account ids; the rest of reading usage per host without Bun or Node is `usage-remote-runtime-read` (#1743).
 
 ## Impact
 

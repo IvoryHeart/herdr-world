@@ -1,9 +1,10 @@
 ## 1. Remote hosts stop breaking (readers), in this order
 
 - [ ] 1.1 #1654: University colleges read through D3 (herdr-core's `file.read`/`machine.exec`; plain `sh` over SSH only on Herdr-TUI-only hosts), with no Bun or Node on the host. Write the per-launch MCP file with `terminal.put` on core hosts, and record it in `world-remote-agents` as the one exception to "store nothing on the remote computer".
-- [ ] 1.2 #1734: usage logs listed and read through D3, from the last read position per connection generation, and parsed on World's computer.
-- [ ] 1.3 #1734: account limits read by that host's World where one runs there (numbers only); otherwise the on-host request, with the token on `curl`'s standard input. World makes the request only where the host can't, with the token in memory only. "Not read" reasons for a locked keychain, an unread keyring, and no way to make the request.
-- [ ] 1.4 #1734: stop using the Claude status-line tap's lasting cache on other hosts. The tap on World's own computer is unchanged.
+- [x] 1.2 #1734: usage logs read through the runtime: done in #1743 (`usage-remote-runtime-read`).
+- [x] 1.3 #1734: account limits as the on-host request, World only where the host has no `curl`: done in #1743.
+- [ ] 1.3a Limits through the host's own World where one runs there and is reachable (numbers only); depends on reaching another World (`world-remote-agents` step 2).
+- [x] 1.4 #1734: the status-line cache read only on World's own computer: done in #1743.
 - [ ] 1.5 Library reads, searches and saves through D3. Drop the Python worker requirement; keep the revision checks, the limits and today's Windows refusal.
 - [ ] 1.6 World's `file.read` for herdr-core hosts through hc's `file.read` rather than SSH.
 - [ ] 1.7 One listing parser for `ls`/`find`/`stat` output on Linux and macOS, with fixtures for both.

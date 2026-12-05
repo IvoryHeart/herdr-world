@@ -4,7 +4,7 @@
 [account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md)
 [at-work count delta](../../changes/observatory-at-work-count/specs/world-usage/spec.md)
 and [remote runtime read delta](../../changes/usage-remote-runtime-read/specs/world-usage/spec.md).
-Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-usage/spec.md): usage and limits per host, read without Bun or Node on the host.
+Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-usage/spec.md): limits through the host's own World where one runs there, and opaque account ids.
 
 **Surfaces:**
 

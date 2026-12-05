@@ -1,45 +1,13 @@
 ## ADDED Requirements
 
-### Requirement: Usage and limits per host
+### Requirement: Limits through the host's own World
 
-Usage, cost and subscription limits SHALL be read, kept and shown per host. No total or shared gauge SHALL combine hosts, because a host may use a different account.
+Where a World also runs on a host and this World can reach it, that host's World SHALL read its own host's usage limits locally and share only the numbers. This World SHALL NOT make an account request for that host, and SHALL publish the numbers under that host only. Elsewhere, limits SHALL be read as `usage-remote-runtime-read` requires.
 
-#### Scenario: A remote host without Bun or Node
+#### Scenario: The host's own World reads its limits
 
-- **WHEN** macbook has Claude and Codex logs and file-kept logins, and none of Bun, Node or Python
-- **THEN** macbook's usage and limits are read and shown in macbook's town, and no other host's numbers are added to them
-
-### Requirement: Usage read without installed programs
-
-Reading usage on a host other than World's own SHALL NOT require Bun, Node or Python there. Log files SHALL be listed and read through the host's runtime, as `runtime-federation` requires, from where the last pass stopped, and SHALL be parsed on World's computer.
-
-#### Scenario: Reading from the last position
-
-- **WHEN** buildbox's Codex log has grown since World's last pass
-- **THEN** World reads only the new lines, through buildbox's runtime, and parses them on its own computer
-
-### Requirement: Account limits read on their host
-
-Where a World also runs on that host, that World SHALL read its host's limits locally and share only the numbers. Otherwise the account request SHALL run on that host with the token on standard input, never on a command line. Only where the host can't run it SHALL World make it, with the token in memory only. Unread limits SHALL show as not read with the reason (no way to make the request, a locked keychain, an unread keyring), never as zero.
-
-#### Scenario: The token never shows in a process list
-
-- **WHEN** World reads Claude's limits on buildbox
-- **THEN** the request runs on buildbox with the token on its standard input, and no process argument on buildbox or on World's computer contains the token
-
-#### Scenario: A locked keychain
-
-- **WHEN** macbook keeps Claude's login in its login keychain and the keychain is locked for the SSH session
-- **THEN** macbook's Claude limits read "not read: keychain locked", and its usage from logs is still shown
-
-### Requirement: No status-line tap cache on other hosts
-
-World SHALL NOT keep the Claude status-line tap's lasting cache on any host other than its own computer. On its own computer the tap is unchanged.
-
-#### Scenario: No tap cache on another host
-
-- **WHEN** World starts Claude agents on buildbox
-- **THEN** no status-line tap cache file is created or kept on buildbox
+- **WHEN** a World also runs on macbook and this World can reach it
+- **THEN** macbook's World reads macbook's account limits locally, only the numbers reach this World, and they are shown in macbook's town only
 
 ### Requirement: Opaque account ids
 
