@@ -1,4 +1,9 @@
-import { verificationJobs, modelPartScope } from "./ci-model-plan";
+import {
+  verificationJobs,
+  modelPartScope,
+  verificationGroup,
+} from "./ci-model-plan";
+import { cacheOnlyGroupsUnchanged, scopeModelGroups } from "./ci-model-scope";
 import {
   spaceAdmissionOrders,
   spaceAdmissionPart,
@@ -7,6 +12,7 @@ import { expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
   mkdir,
+  cp,
   mkdtemp,
   readFile,
   rm,
@@ -178,8 +184,30 @@ test("cached groups survive unrelated revisions and aggregate with origin receip
     await write("web/unrelated.ts", "after");
     git("add", ".");
     git("commit", "-qm", "unrelated revision");
-    for (const index of verificationJobs.map((_, index) => index + 1))
+    expect(cacheOnlyGroupsUnchanged(root, "HEAD^1")).toBe(true);
+    expect(cacheOnlyGroupsUnchanged(root, "missing-ref")).toBe(false);
+    await write("package.json", '{"changed":true}');
+    expect(cacheOnlyGroupsUnchanged(root, "HEAD^1")).toBe(false);
+    await write("package.json", "{}");
+    const scopedModel = verificationJobs[verificationGroup(3)[0]! - 1]!.model;
+    await write(`quint/${scopedModel}.qnt`, "changed model");
+    expect(cacheOnlyGroupsUnchanged(root, "HEAD^1")).toBe(false);
+    await write(`quint/${scopedModel}.qnt`, "model");
+    await rm(resolve(root, "web/unrelated.ts"));
+    expect(cacheOnlyGroupsUnchanged(root, "HEAD^1")).toBe(false);
+    await write("web/unrelated.ts", "after");
+    // Scope publishes only complete cache-only groups. Simulate separate
+    // runners/artifact download: no unuploaded scope files may help Delivery.
+    const scoped = await scopeModelGroups(root, async (index) =>
+      modelCache(root, "restore", index),
+    );
+    expect(scoped.shards).toEqual([1, 2]);
+    await rm(resolve(root, ".agents/verification"), { recursive: true });
+    for (const index of [1, 2].flatMap(verificationGroup))
       await modelCache(root, "restore", index);
+    await cp(scoped.evidence, resolve(root, ".agents/verification"), {
+      recursive: true,
+    });
     await aggregateCIShards(
       root,
       new AbortController().signal,
@@ -213,7 +241,7 @@ test("cached groups survive unrelated revisions and aggregate with origin receip
       .entries())
       expect(args[0]).toMatch(
         new RegExp(
-          `^Reused model group ${index + 1}: [a-f0-9]{64}; origin run old-run$`,
+          `^Reused model group ${[3, 4, 1, 2].flatMap(verificationGroup)[index]}: [a-f0-9]{64}; origin run old-run$`,
         ),
       );
     expect(output.mock.calls.at(-1)?.[0]).toContain(
