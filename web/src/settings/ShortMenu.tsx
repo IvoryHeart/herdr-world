@@ -100,29 +100,6 @@ export function ShortMenu({
         className="config-menu-item-row"
         onClick={onFocus}
       />
-      {/* Chimes off in one click (#1737): this device only, like Settings →
-          Sounds; off also keeps notifications silent. */}
-      <div className="config-preference-row">
-        <span className="config-item-icon">
-          {chimes ? <Volume2 size={15} /> : <VolumeX size={15} />}
-        </span>
-        <div className="config-item-copy">
-          <strong>Chimes</strong>
-          <span>
-            {chimes ? "On · this device only" : "Off · this device only"}
-          </span>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-label="Chimes"
-          aria-checked={chimes}
-          className={"settings-switch" + (chimes ? " is-on" : "")}
-          onClick={() => setChimeDevice({ ...chimeDevice(), on: !chimes })}
-        >
-          <span />
-        </button>
-      </div>
       {zenAvailable ? (
         <div className="config-preference-row">
           <span className="config-item-icon">
@@ -147,6 +124,30 @@ export function ShortMenu({
           </button>
         </div>
       ) : null}
+      {/* Chimes off in one click (#1737): this device only, like Settings →
+          Sounds; off also keeps notifications silent. Below Zen mode so the
+          rows above keep their places in a short phone sheet. */}
+      <div className="config-preference-row">
+        <span className="config-item-icon">
+          {chimes ? <Volume2 size={15} /> : <VolumeX size={15} />}
+        </span>
+        <div className="config-item-copy">
+          <strong>Chimes</strong>
+          <span>
+            {chimes ? "On · this device only" : "Off · this device only"}
+          </span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Chimes"
+          aria-checked={chimes}
+          className={"settings-switch" + (chimes ? " is-on" : "")}
+          onClick={() => setChimeDevice({ ...chimeDevice(), on: !chimes })}
+        >
+          <span />
+        </button>
+      </div>
       {updateLabel ? (
         <ConfigMenuItem
           icon={<Download size={15} />}
