@@ -106,6 +106,55 @@ export function spacesTabWindowContext(snapshot: {
   };
 }
 
+export type SpacesTabWindowSnapshot = Parameters<
+  typeof spacesTabWindowContext
+>[0];
+
+/**
+ * Whether two snapshots give the Spaces windows the same topology: rooms,
+ * focus, and each tab's id, room and name. World republishes the tabs on every
+ * agent status change; those alone must not re-render the page shell, which
+ * holds this arrangement in every view.
+ */
+export function sameSpacesTabWindowTopology(
+  a: SpacesTabWindowSnapshot,
+  b: SpacesTabWindowSnapshot,
+): boolean {
+  if (
+    a.activeConnectionId !== b.activeConnectionId ||
+    a.serverRuntimeGeneration !== b.serverRuntimeGeneration
+  )
+    return false;
+  if (a.workspaces !== b.workspaces) {
+    if (a.workspaces.length !== b.workspaces.length) return false;
+    for (let i = 0; i < a.workspaces.length; i++) {
+      const x = a.workspaces[i]!;
+      const y = b.workspaces[i]!;
+      if (
+        x.workspace_id !== y.workspace_id ||
+        x.focused !== y.focused ||
+        x.active_tab_id !== y.active_tab_id
+      )
+        return false;
+    }
+  }
+  if (a.tabs !== b.tabs) {
+    if (a.tabs.length !== b.tabs.length) return false;
+    for (let i = 0; i < a.tabs.length; i++) {
+      const x = a.tabs[i]!;
+      const y = b.tabs[i]!;
+      if (
+        x.tab_id !== y.tab_id ||
+        x.workspace_id !== y.workspace_id ||
+        x.name !== y.name ||
+        x.focused !== y.focused
+      )
+        return false;
+    }
+  }
+  return true;
+}
+
 /** Back-to-front order with the active tab raised without moving any geometry. */
 export function orderedSpacesTabs(
   tabs: readonly Tab[],

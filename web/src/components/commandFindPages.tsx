@@ -6,13 +6,34 @@
  * even ones no further word tells apart, while the list stays bounded.
  */
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { worldRuntimeStore } from "../world/runtimeStore";
 import type {
   ActionGroupDefinition,
   CommandExtension,
 } from "./CommandCombobox";
 
+/**
+ * The finds, followed as World changes while a search shows them. The find
+ * reads the World current when it runs, and the page around the box does
+ * not render again with each revision, so the box follows World itself, and
+ * only while it has a search.
+ */
+export function useFindPages(
+  find: CommandExtension["find"],
+  search: string,
+  from: number,
+  showFrom: (from: number) => void,
+): ActionGroupDefinition[] {
+  const searching = Boolean(find && search.trim());
+  useSyncExternalStore(worldRuntimeStore.subscribe, () =>
+    searching ? worldRuntimeStore.get() : null,
+  );
+  return findPages(find, search, from, showFrom);
+}
+
 /** The search's find groups from the `from`th find, each with its page rows. */
-export function findPages(
+function findPages(
   find: CommandExtension["find"],
   search: string,
   from: number,

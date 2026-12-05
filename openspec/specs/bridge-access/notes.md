@@ -73,7 +73,16 @@
   `web/src/features/setup/WorldStatus.tsx`), a view's command-box extension
   (`web/src/world/steadyCommandExtension.ts`), Town's toasts
   (`web/src/world/town/TownToasts.tsx`) and the greeting's cover check
-  (`watchGreetingCover` in `web/src/world/townMasterGreeting.ts`).
+  (`watchGreetingCover` in `web/src/world/townMasterGreeting.ts`). The page
+  shell does not follow World's revisions itself: the parts that show World do
+  (`web/src/world/foundationWorld.tsx`), the command box follows World only
+  while it has a search (`web/src/components/commandFindPages.tsx`), and the
+  Spaces windows re-render only on a topology change
+  (`web/src/world/spacesTabWindowArrangementModel.ts`). Town keeps its placed
+  layout while only statuses change (`sameTownInput` in
+  `web/src/world/town/townInput.ts`) and its host size until it resizes
+  (`web/src/world/town/townHostRect.ts`). The load run starts the finishes
+  only after each tab drew its view (`scripts/load/finishes.ts`).
 
 **Pitfalls:**
 

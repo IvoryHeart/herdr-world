@@ -290,8 +290,35 @@ async function openTab(
       "Apartments page read",
     );
   }
+  // The finishes measure updates, not a page's first build: wait until its
+  // view has drawn (World's draw receipt, web/src/world/useDrawReadiness.ts).
+  const view = DRAWN_VIEWS[spec.path];
+  if (view) await tab.evaluate(drawn(view, spec.width, spec.height));
   return tab;
 }
+
+/** The views that publish a draw receipt, by path. */
+const DRAWN_VIEWS: Record<string, "town" | "board" | undefined> = {
+  "/town": "town",
+  "/board": "board",
+};
+
+/** Resolves once the page's `view` has drawn its scene at its size. */
+const drawn = (view: string, width: number, height: number) => `
+  new Promise((resolve, reject) => {
+    const surface = () => document.querySelector("[data-world-capture-owner]");
+    const wait = () =>
+      window.__HERDR_WORLD_CAPTURE__
+        .wait({ view: ${JSON.stringify(view)}, width: ${width}, height: ${height}, timeoutMs: 60000 })
+        .then(resolve, reject);
+    if (surface()) return wait();
+    const mounted = new MutationObserver(() => {
+      if (!surface()) return;
+      mounted.disconnect();
+      wait();
+    });
+    mounted.observe(document, { subtree: true, childList: true, attributes: true });
+  })`;
 
 /** Service log lines after `offset` that show a slow, lost or busy page. */
 function logEvidence(file: string, offset: number) {
@@ -352,6 +379,8 @@ async function measureFinishes(options: {
         since: await tab.now(),
       })),
     );
+    if (process.env.LOAD_RENDERS)
+      for (const tab of tabs) await tab.evaluate("window.__renders?.reset()");
     const profiled = tabs.find((tab) => tab.spec.id === options.profile?.tab);
     if (profiled) {
       await profiled.cdp.call("Profiler.enable");
@@ -393,6 +422,16 @@ async function measureFinishes(options: {
         options.profile.file,
         JSON.stringify((await profiled.cdp.call("Profiler.stop")).profile),
       );
+    if (process.env.LOAD_RENDERS)
+      for (const tab of tabs)
+        writeFileSync(
+          `${process.env.LOAD_RENDERS}-${tab.spec.id}.json`,
+          JSON.stringify(
+            await tab.evaluate(
+              "({ commits: window.__renders?.commits, counts: [...(window.__renders?.counts ?? [])].sort((a, b) => b[1] - a[1]), changed: Object.fromEntries(window.__renders?.changed ?? []), roots: [...(window.__renders?.roots ?? [])].sort((a, b) => b[1] - a[1]) })",
+            ),
+          ),
+        );
     const results: TabResult[] = [];
     for (const [n, tab] of tabs.entries()) {
       const account = tab.frames.phase();

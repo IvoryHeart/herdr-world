@@ -153,7 +153,7 @@ export class TabFrames {
   }
 }
 
-/** A text frame's size on the wire: its UTF-8 encoding. */
+/** @internal A text frame's size on the wire: its UTF-8 encoding. */
 export const utf8Bytes = (payload: string) =>
   Buffer.byteLength(payload, "utf8");
 

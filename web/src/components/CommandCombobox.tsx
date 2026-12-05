@@ -29,7 +29,7 @@ import { COMMAND_BOX_OPEN_EVENT, commandBoxKey } from "../commandBoxKey";
 import { type TextAction, runTextAction } from "./commandTextActions";
 import { useViewSearchShortcut } from "../world/viewSearchShortcut";
 import { type FinderSearch, useFinderBoxClosed } from "../world/worldFinder";
-import { findPages } from "./commandFindPages";
+import { useFindPages } from "./commandFindPages";
 import { luckyWorktreeBranchName } from "../luckyName";
 import { normalizeSearchText } from "../searchText";
 import { SHORTCUT_NUMBERS } from "../shortcutBindings";
@@ -1057,7 +1057,7 @@ function OwnedCommandCombobox({
         },
       )
     : [];
-  const findGroups = findPages(find, search, findFrom, setFindFrom);
+  const findGroups = useFindPages(find, search, findFrom, setFindFrom);
   const actionGroups: ActionGroupDefinition[] = [
     ...(!extension.groups.length || extension.context
       ? [

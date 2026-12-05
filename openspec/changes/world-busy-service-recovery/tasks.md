@@ -9,4 +9,4 @@
 
 - [x] 2.1 Unit tests for admission, socket logs, session-loss log and late-ping switch.
 - [x] 2.2 Browser fixtures for a late ping and a bound pane through reconnect and spent re-checks.
-- [x] 2.3 Six tabs × 30 agents finish measurement on a preview (`bun run load:finishes`, docs/load-finishes.md).
+- [ ] 2.3 Six tabs × 30 agents finish measurement on a preview (`bun run load:finishes`, docs/load-finishes.md).

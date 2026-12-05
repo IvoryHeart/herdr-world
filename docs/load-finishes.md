@@ -22,7 +22,8 @@ runners do not control. The pure accounting it relies on
 4. Opens six tabs in a private context of the repository's shared, pinned
    Chrome (`CHROME_BIN` or the cached pin; queued with other browser work): Town with an agent's Chat open,
    Town with Apartments open in place, Board, Spaces and two phone-width Town
-   tabs (390 × 844).
+   tabs (390 × 844). Each tab must have drawn its view (World's draw receipt)
+   before the finishes start, so they measure updates, not a page's first build.
 5. Marks every agent working, then makes all 30 finish within one minute (one
    about every second).
 6. Records per tab: the largest WebSocket reply, the longest main-thread task,
@@ -43,7 +44,9 @@ The command exits non-zero and lists the tab and value when a limit is broken:
 no reply over 1 MB, no main-thread task over 50 ms, no reconnect, no
 slow-socket close, heartbeat answered within its grace. `--agents`,
 `--residents` and `--spread-ms` change the scenario. `--profile <tab>` saves a
-CPU profile of that tab's finish window.
+CPU profile of that tab's finish window. `LOAD_RENDERS=<prefix>` also writes
+`<prefix>-<tab>.json` per tab: React commits over the finish window, renders
+per component and what changed for each (props, state or context).
 
 Use the GPU for verdicts. SwiftShader (`--graphics software`) draws Town's
 canvas on the CPU, which adds hundreds of milliseconds per frame that a real
@@ -86,19 +89,41 @@ Desk reads are one per control: each of the 30 controls is a different
 agent's finish, a second apart. Notices that arrive while a read is in flight
 share it.
 
-A run of an earlier step of this change at a quieter moment (same scenario)
-measured 56 / 0 / 0 / 0 / 63 / 65 ms longest finish task for the six tabs.
-Task times at load 40 on 20 CPUs are two to four times that, so the 50 ms
-main-thread limit is not shown to hold on this machine; it needs a quiet
-machine run. Rendering work per World revision, counted in React commits
-rather than milliseconds, fell as follows:
+Third step (30 agents finish in 30.0 s, revisions 201 → 344, load average
+38.5). Town keeps its placed town while only statuses change, the Spaces
+windows follow only their tabs' names and rooms, and the page shell reads the
+all-servers agent list only while a search shows it. Earlier runs started the
+finishes before the phone tabs had drawn Town, so those counted Town's first
+build; this run waits for every view's draw receipt:
+
+| Tab | Largest reply | Longest task open / finish | Heartbeat | Chat read | `world.snapshot` reads | Desk reads | Reconnects |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| town | 132.4 KB | 312 / 144 ms | 21 ms | 192 ms | 116 | 29 | 0 |
+| town-in-place | 132.4 KB | 210 / 94 ms | 12 ms | — | 121 | 30 | 0 |
+| board | 132.4 KB | 142 / 61 ms | 3 ms | — | 132 | 30 | 0 |
+| spaces | 132.4 KB | 240 / 0 ms | 41 ms | — | 130 | 0 | 0 |
+| phone-1 | 132.4 KB | 238 / 97 ms | 25 ms | — | 123 | 30 | 0 |
+| phone-2 | 132.4 KB | 166 / 125 ms | 3 ms | — | 128 | 30 | 0 |
+
+The 50 ms main-thread limit is not shown to hold on this machine. At load 40
+on 20 CPUs a page's thread waits for a CPU: CPU profiles of the long tasks
+show much of their length outside any script. Rendering work per World
+revision, counted in React commits rather than milliseconds, fell as follows:
 
 | Per revision | Before | After |
 | --- | --- | --- |
 | Board | 5 commits (560 + 295 + 31 + 269 + 295 components) | 2 (556 + 31) |
 | Town, an agent finishing | Town rendered again for its toast (about 553 components) | only the toast list |
+| Town, any status change | town placed again; its atmosphere and landscape planned and drawn again | kept as placed |
+| Spaces, any status change | the page shell rendered again | unchanged |
 | Top bar status | the whole page again when the shown World changed | only when a count changes |
 | Town greeting cover check | layout read on every render | only when a window, the card or the screen changes |
+
+What remains per revision: the page shell (`App`) reads the legacy operational
+store's tabs, panes and workspaces (`web/src/appShellState.ts`), which World
+projects again on every publication, so `App` renders again (about 260
+components) and the mobile controls measure their layout after that commit
+(`useMobileControlsDrag`).
 
 ## Remote host with only `sh`
 

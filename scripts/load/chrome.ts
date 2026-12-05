@@ -97,6 +97,85 @@ const INSTRUMENT = `(() => {
   } catch {}
 })();`;
 
+/**
+ * Which components React rendered, counted per commit through the DevTools
+ * hook: a component rendered when its fiber is new to the committed tree and
+ * did work (a bailed-out or untouched fiber is not counted).
+ */
+const RENDERS = `(() => {
+  const counts = new Map();
+  let previous = new WeakSet();
+  const nameOf = (f) => {
+    const t = f.type;
+    if (!t || typeof t === "string") return null;
+    return t.displayName || t.name || (t.render && (t.render.displayName || t.render.name)) || (t.type && (t.type.displayName || t.type.name)) || null;
+  };
+  const changed = new Map();
+  const roots = new Map();
+  window.__renders = { counts, changed, roots, commits: 0, reset() { counts.clear(); changed.clear(); roots.clear(); this.commits = 0; } };
+  const renderedIn = (f) => !previous.has(f) && (f.flags & 1);
+  const why = (n, f) => {
+    const a = f.alternate;
+    if (!a) return;
+    let by = changed.get(n);
+    if (!by) changed.set(n, (by = {}));
+    const p = f.memoizedProps || {}, q = a.memoizedProps || {};
+    let any = false;
+    if (p !== q && typeof p === "object" && typeof q === "object")
+      for (const k of new Set([...Object.keys(p), ...Object.keys(q)]))
+        if (k !== "children" && p[k] !== q[k]) { by[k] = (by[k] || 0) + 1; any = true; }
+    if (!any && p === q) {
+      let h = f.memoizedState, g = a.memoizedState, i = 0, key = "(context)";
+      while (h && g && typeof h === "object" && "next" in h) {
+        const m = h.memoizedState;
+        const effect = m && typeof m === "object" && "create" in m && "tag" in m;
+        if (!effect && m !== g.memoizedState) {
+          const s = h.queue && h.queue.getSnapshot;
+          let v;
+          try { v = Array.isArray(m) ? "array(" + m.length + ")" + JSON.stringify(m[0]).slice(0, 50) : JSON.stringify(m).slice(0, 70); } catch { v = typeof m; }
+          key = "(hook " + i + (s ? " " + String(s).slice(0, 60) : "") + " = " + v + ")";
+          break;
+        }
+        h = h.next; g = g.next; i++;
+      }
+      by[key] = (by[key] || 0) + 1;
+      return;
+    }
+    if (!any) by["(children)"] = (by["(children)"] || 0) + 1;
+  };
+  window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    supportsFiber: true, renderers: new Map(), isDisabled: false,
+    inject(r) { this.renderers.set(this.renderers.size + 1, r); return this.renderers.size; },
+    onScheduleFiberRoot() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}, checkDCE() {},
+    onCommitFiberRoot(_id, root) {
+      window.__renders.commits += 1;
+      const seen = new WeakSet();
+      const stack = [root.current];
+      while (stack.length) {
+        const f = stack.pop();
+        seen.add(f);
+        if (!previous.has(f) && (f.flags & 1)) {
+          const n = nameOf(f);
+          if (n) {
+            counts.set(n, (counts.get(n) || 0) + 1);
+            why(n, f);
+            let up = f.return;
+            while (up && !(nameOf(up) && [0, 1, 11, 14, 15].includes(up.tag))) up = up.return;
+            if (!up || !renderedIn(up)) {
+              const by = changed.get(n);
+              const k = n + " < " + (up ? nameOf(up) : "root");
+              roots.set(k, (roots.get(k) || 0) + 1);
+            }
+          }
+        }
+        if (f.sibling) stack.push(f.sibling);
+        if (f.child) stack.push(f.child);
+      }
+      previous = seen;
+    },
+  };
+})();`;
+
 /** A long animation frame and where its time went. */
 export type LongFrame = {
   at: number;
@@ -156,7 +235,7 @@ export class LoadTab {
       sameSite: "Lax",
     });
     await cdp.call("Page.addScriptToEvaluateOnNewDocument", {
-      source: INSTRUMENT,
+      source: process.env.LOAD_RENDERS ? INSTRUMENT + RENDERS : INSTRUMENT,
     });
     await cdp.call("Page.navigate", { url: new URL(spec.path, base).href });
     return tab;
