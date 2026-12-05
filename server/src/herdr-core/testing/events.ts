@@ -3,9 +3,14 @@ const changes = new EventTarget();
 export const notifyCoreFixtureChange = () =>
   changes.dispatchEvent(new Event("change"));
 
+/**
+ * Resolves once `predicate` holds. `what` names the condition in the failure
+ * (a function describes the state at the deadline), so a retry says why.
+ */
 export function until(
   predicate: () => boolean | Promise<boolean>,
   ms = 3_000,
+  what?: string | (() => string | Promise<string>),
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let turn: ReturnType<typeof setImmediate> | undefined;
@@ -42,10 +47,16 @@ export function until(
         }
       }
     };
-    const deadline = setTimeout(
-      () => finish(new Error("condition not reached")),
-      ms,
-    );
+    const deadline = setTimeout(() => {
+      if (!what) return finish(new Error("condition not reached"));
+      void Promise.resolve()
+        .then(() => (typeof what === "function" ? what() : what))
+        .then(
+          (text) => finish(new Error(`condition not reached: ${text}`)),
+          (error) =>
+            finish(new Error(`condition not reached (${String(error)})`)),
+        );
+    }, ms);
     changes.addEventListener("change", read);
     void read();
   });
