@@ -1,5 +1,5 @@
 import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
-import { houseSize, plotRect } from "../spatial/islands";
+import { houseSize, ISLES_HARBOUR_ANGLE, plotRect } from "../spatial/islands";
 
 export { houseSize };
 import type {
@@ -399,12 +399,7 @@ export function islesBeaches(
   );
 }
 
-/**
- * The harbour quay's angle from the home island's centre (islesHarbour.ts):
- * on the gate's clockwise side, halfway between two first-ring bridge
- * directions. The home beach keeps it clear, as a bridge's landing.
- */
-export const ISLES_HARBOUR_ANGLE = (3 * Math.PI) / 8;
+export { ISLES_HARBOUR_ANGLE };
 
 /** Where the gate stands on the beach. */
 export function gateSpot(beachOf: IslesBeach): IslesSpot {

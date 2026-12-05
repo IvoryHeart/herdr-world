@@ -233,7 +233,22 @@ const MIN_RADIUS = 5.4;
  * them are squarish (isles/islesPlaces.ts `shoreWobble`), so the water
  * between shores is wider: the prototype's tight cluster of short bridges.
  */
-export const ISLES_GAP = 4;
+export const ISLES_GAP = 2;
+/**
+ * The harbour quay's angle from the home island's centre (isles/islesHarbour.ts):
+ * on the gate's clockwise side, halfway between two first-ring bridge
+ * directions. The home beach keeps it clear, as a bridge's landing.
+ */
+export const ISLES_HARBOUR_ANGLE = (3 * Math.PI) / 8;
+/**
+ * The harbour's water, kept clear of islands: the quay runs about ten metres
+ * out from the home shore with its piers off one side, so a circle this far
+ * out and this wide holds it (isles/islesHarbour.ts, its tests).
+ */
+const HARBOUR_OUT = 5;
+const HARBOUR_SIDE = 1.7;
+const HARBOUR_RADIUS = 6.5;
+
 /** @internal A slot's radius: an island of up to nine plots fits it. */
 export const ISLES_SLOT_RADIUS = islandRadius(9);
 /** A room with more than this many tabs is a tower (D3). */
@@ -359,6 +374,13 @@ export function layoutIslands(
     plots: homeGround,
   };
   const islands: IslandLayout[] = [home];
+  const along = home.radius + HARBOUR_OUT;
+  const side = ISLES_HARBOUR_ANGLE + Math.PI / 2;
+  const harbour = {
+    x: Math.cos(ISLES_HARBOUR_ANGLE) * along + Math.cos(side) * HARBOUR_SIDE,
+    z: Math.sin(ISLES_HARBOUR_ANGLE) * along + Math.sin(side) * HARBOUR_SIDE,
+    radius: HARBOUR_RADIUS,
+  };
   const others = groups.filter((group) => group !== homeGroup);
   // Ring k's slots sit at least this far out: clear of everything before it,
   // and with neighbouring slots one gap apart.
@@ -390,7 +412,7 @@ export function layoutIslands(
       for (
         let tries = 0;
         tries < PUSH_LIMIT &&
-        islands.some((placed) => overlaps(placed, at(distance)));
+        [...islands, harbour].some((placed) => overlaps(placed, at(distance)));
         tries++
       )
         distance += PUSH_STEP;

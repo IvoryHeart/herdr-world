@@ -539,6 +539,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   prototype's open Town hall. The center ring stays at the steps, since it
   holds the actions Town's centre offers (D7); with no Town master held the
   chat waits and the ring's Town master offers Choose one.
+- **As built (port, tighter cluster).** Islands stand two metres of water
+  apart (was four), so bridges are short and the archipelago fills the
+  frame, as the prototype's cluster does. The harbour's water off the home
+  shore is reserved in the layout, so no island lands on the quay or its
+  piers. Not yet: the prototype's street life (figures walking, café
+  tables, a parked truck); World places figures and never walks them.
 - **As built (port, small islands).** A one-room island is little more
   than its cell (the least radius 6 → 5.4 m, the smallest that still seats
   its reception, queue and lounge clear of every bridge), and an island's
