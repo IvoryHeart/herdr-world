@@ -93,6 +93,8 @@ type IslesObservatoryRun = {
   at: number;
   tokens: number | null;
   live: boolean;
+  /** The pull request the run worked on, as World linked it; else null. */
+  pr: number | null;
 };
 
 export type IslesObservatoryFacts = {
@@ -340,6 +342,59 @@ function hall(k: IslesKit, facts: IslesObservatoryFacts) {
 const starsOf = (facts: IslesObservatoryFacts) =>
   [...facts.runs].sort((a, b) => b.at - a.at).slice(0, STARS);
 
+/** A run's star: across by when it started, up by the tokens it read. */
+function starAt(
+  window: { from: number; until: number },
+  run: IslesObservatoryRun,
+  scale: { lo: number; hi: number },
+) {
+  const fill =
+    run.tokens === null
+      ? null
+      : clamp(
+          (Math.log10(Math.max(1, run.tokens)) - scale.lo) /
+            Math.max(0.5, scale.hi - scale.lo),
+          0,
+          1,
+        );
+  const x = xAt(window, run.at);
+  // Never above the dome's rim at its edges.
+  const top = Math.sqrt(R * R - x * x) - 1.0;
+  return {
+    x,
+    y: fill === null ? 2.2 : Math.min(top, 2.7 + fill * 5.2),
+    size: fill === null ? 0.07 : 0.07 + fill * 0.13,
+    fill,
+  };
+}
+
+/**
+ * The chart's height scale: the week's fewest and most tokens a run read,
+ * on a log scale, so a week of small runs and a week of large ones both
+ * fill the sky.
+ */
+function tokenScale(facts: IslesObservatoryFacts) {
+  const logs = starsOf(facts).flatMap((run) =>
+    run.tokens === null ? [] : [Math.log10(Math.max(1, run.tokens))],
+  );
+  return logs.length
+    ? { lo: Math.min(...logs), hi: Math.max(...logs) }
+    : { lo: 4.2, hi: 6.2 };
+}
+
+/** The shown runs of each pull request with more than one, oldest first. */
+function chains(facts: IslesObservatoryFacts) {
+  const by = new Map<number, IslesObservatoryRun[]>();
+  for (const run of starsOf(facts))
+    if (run.pr !== null) by.set(run.pr, [...(by.get(run.pr) ?? []), run]);
+  return [...by.values()]
+    .filter((runs) => runs.length > 1)
+    .map((runs) => [...runs].sort((a, b) => a.at - b.at));
+}
+
+/** Pull requests labelled on the chart: the ones whose runs read the most. */
+const LABELLED = 5;
+
 /** Where a time stands across the chart. */
 function xAt(window: { from: number; until: number }, at: number) {
   const span = Math.max(1, window.until - window.from);
@@ -396,14 +451,28 @@ function sky(k: IslesKit, facts: IslesObservatoryFacts) {
     const h = Math.sqrt(R * R - x * x) - 1.9;
     k.box(0.025, h, 0.01, lit("#3a4a86"), x, 1.62 + h / 2, DZ + 0.01, g);
   }
+  // As the prototype's: a faint line joins the runs that worked on one
+  // pull request, oldest to newest.
+  const scale = tokenScale(facts);
+  for (const chain of chains(facts))
+    chain.slice(1).forEach((run, n) => {
+      const a = starAt(window, chain[n]!, scale);
+      const b = starAt(window, run, scale);
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const line = k.box(
+        len,
+        0.022,
+        0.005,
+        lit("#8fa2e0"),
+        (a.x + b.x) / 2,
+        (a.y + b.y) / 2,
+        DZ + 0.02,
+        g,
+      );
+      line.rotation.z = Math.atan2(b.y - a.y, b.x - a.x);
+    });
   starsOf(facts).forEach((run, i) => {
-    const x = xAt(window, run.at);
-    const fill =
-      run.tokens === null
-        ? null
-        : clamp((Math.log10(Math.max(1, run.tokens)) - 4.2) / 2, 0, 1);
-    const y = fill === null ? 2.2 : 2.7 + fill * 4.2;
-    const size = fill === null ? 0.07 : 0.07 + fill * 0.13;
+    const { x, y, size, fill } = starAt(window, run, scale);
     const z = DZ + 0.03 + i * 0.0005;
     const colour = (run.role && ROLE[run.role]?.[1]) || NO_ROLE;
     if (fill === null) {
@@ -703,6 +772,42 @@ export function islesObservatoryPlace(
       });
     });
   }
+  // The pull requests that read the most carry "#N · tokens" over their
+  // biggest star, as the prototype's chart labels its larger stars.
+  if (facts.window) {
+    const window = facts.window;
+    const byPr = new Map<number, IslesObservatoryRun[]>();
+    for (const run of starsOf(facts))
+      if (run.pr !== null) byPr.set(run.pr, [...(byPr.get(run.pr) ?? []), run]);
+    [...byPr.entries()]
+      .map(([pr, runs]) => ({
+        pr,
+        total: runs.reduce((sum, run) => sum + (run.tokens ?? 0), 0),
+        top: [...runs].sort((a, b) => (b.tokens ?? 0) - (a.tokens ?? 0))[0]!,
+      }))
+      .filter((entry) => entry.total > 0)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, LABELLED)
+      .forEach(({ pr, total, top }) => {
+        const star = starAt(window, top, tokenScale(facts));
+        secondLabels.push({
+          id: `pr:${pr}`,
+          look: "obs-star",
+          rect: rect(
+            star.x,
+            UP + star.y + star.size + 0.28,
+            DZ + 0.05,
+            1.9,
+            0.3,
+          ),
+          content: (
+            <span>
+              #{pr} · {tok(total)}
+            </span>
+          ),
+        });
+      });
+  }
   secondLabels.push({
     id: "hollow",
     look: "obs-sky",
@@ -763,7 +868,7 @@ export function islesObservatoryPlace(
           h,
           list.slice(0, AX.length).map((a) => a.look),
         ]),
-        starsOf(facts).map((r) => [r.at, r.tokens, r.role, r.live]),
+        starsOf(facts).map((r) => [r.at, r.tokens, r.role, r.live, r.pr]),
         facts.window,
       ]),
       inside: [],

@@ -332,7 +332,8 @@
   [data-look="obs-plate"],
   [data-look="obs-dial"],
   [data-look="obs-agent"],
-  [data-look="obs-sky"]
+  [data-look="obs-sky"],
+  [data-look="obs-star"]
 ) {
   display: flex;
   align-items: center;
@@ -388,6 +389,18 @@
   background: rgb(10 16 44 / 0.85);
   border-radius: 4px;
   font-size: 9.5px;
+}
+
+/* A pull request's label over its biggest star, as the prototype's. */
+.isles-in-place-label[data-look="obs-star"] > span {
+  padding: 1px 7px;
+  color: #fff6dc;
+  background: rgb(10 16 44 / 0.9);
+  border: 1px solid rgb(255 214 120 / 0.55);
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .isles-obs-tag {

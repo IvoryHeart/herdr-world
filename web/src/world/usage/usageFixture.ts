@@ -1,3 +1,4 @@
+import { syntheticScene } from "../scale/scaleScene";
 import type { UsageLimit, UsageRunRole } from "../../../../shared/usage";
 import {
   USAGE_RUN_GROUPINGS,
@@ -47,7 +48,8 @@ export type UsageFixtureMode =
   | "reached"
   | "empty"
   | "many"
-  | "signin";
+  | "signin"
+  | "week";
 
 const PARAM = "usageFixture";
 let mode: UsageFixtureMode | null | undefined;
@@ -65,9 +67,13 @@ export function usageFixtureMode(): UsageFixtureMode | null {
     value === "empty" ||
     value === "stale" ||
     value === "many" ||
-    value === "signin"
+    value === "signin" ||
+    value === "week"
       ? value
-      : "busy";
+      : // The World view's preview scene shows a whole week (its sky chart).
+        syntheticScene(url.search) === "world-preview"
+        ? "week"
+        : "busy";
   url.searchParams.delete(PARAM);
   history.replaceState(history.state, "", url);
   return mode;
@@ -406,6 +412,41 @@ const MANY_RUNS: Run[] = [
   ),
 ];
 
+/**
+ * A fuller week for the World view's sky chart (`usageFixture=week`): the
+ * busy runs and a crew's earlier days, so the chart spreads from the week's
+ * first day to today as the prototype's does.
+ */
+const WEEK_RUNS: Run[] = (
+  [
+    ["claude", "worker", 96, 150, 146, 8_800_000],
+    ["codex", "reviewer", 96, 145, 144, 1_900_000],
+    ["claude", "fixer", 96, 143, 141, 3_600_000],
+    ["claude", "worker", 97, 125, 120, 12_400_000],
+    ["codex", "checker", 97, 119, 118, 900_000],
+    ["claude", "scout", null, 110, 108, 2_600_000],
+    ["codex", "worker", 98, 100, 95, 6_100_000],
+    ["claude", "reviewer", 98, 94, 93, 1_500_000],
+    ["codex", "fixer", 98, 92, 90, 3_100_000],
+    ["claude", "worker", 99, 75, 70, 7_700_000],
+    ["codex", "reviewer", 99, 69, 68, 2_400_000],
+    ["claude", "scout", null, 60, 59, 400_000],
+    ["claude", "worker", 100, 52, 47, 10_200_000],
+    ["codex", "checker", 100, 46, 45, 700_000],
+  ] as const
+).map(
+  ([harness, role, pr, from, to, tokens]): Run => ({
+    harness,
+    role,
+    ...(pr ? { pr } : {}),
+    from,
+    to,
+    tokens,
+    calls: Math.round(tokens / 75_000),
+    prompt: Math.round(tokens / 60),
+  }),
+);
+
 /** The service's reason; "Needs a sign-in" comes from `needs_sign_in`. */
 const SIGN_IN =
   "Claude Code's sign-in on this host has expired; sign in again, or start Claude Code once to renew it.";
@@ -496,7 +537,13 @@ export function usageFixture(
   const today = Math.floor(now / DAY) * DAY;
   const from = window === "7d" ? today - 6 * DAY : today;
   const runs =
-    mode === "empty" ? [] : mode === "many" ? [...RUNS, ...MANY_RUNS] : RUNS;
+    mode === "empty"
+      ? []
+      : mode === "many"
+        ? [...RUNS, ...MANY_RUNS]
+        : mode === "week"
+          ? [...WEEK_RUNS, ...RUNS]
+          : RUNS;
   const onPage = livePanes(runs, panes);
   const runRows: UsageAnalyticsReadRow[] = runs.map((run, index) => {
     const first = now - run.from * HOUR - 7 * 60_000;

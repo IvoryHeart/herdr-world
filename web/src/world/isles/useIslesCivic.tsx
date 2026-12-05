@@ -283,6 +283,7 @@ export function useIslesObservatory(
                 at: row.run.first_at,
                 tokens: row.total_tokens.value,
                 live: row.run.live,
+                pr: row.run.pull_request?.number ?? null,
               },
             ]
           : [],

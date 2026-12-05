@@ -32,9 +32,11 @@ type PreviewView =
 const PLACE_FRAMES: Record<string, { distance: number; y: number }> = {
   apartments: { distance: 15, y: 1.65 },
   warehouse: { distance: 12.5, y: 1.5 },
-  observatory: { distance: 12.5, y: 1.75 },
+  // Taller here than the prototype draws them: aimed higher, from
+  // farther, so the dome and the clock tower stay in the frame.
+  observatory: { distance: 15.5, y: 2.6 },
   library: { distance: 9.5, y: 0.75 },
-  university: { distance: 9.5, y: 1.15 },
+  university: { distance: 12.5, y: 1.7 },
   "post-office": { distance: 8.75, y: 1 },
 };
 

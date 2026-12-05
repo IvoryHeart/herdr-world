@@ -529,6 +529,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   and frames each level where its `viewFor` does. A Library requested
   from another view still opens Town's, until that request reaches the
   World view.
+- **As built (port, the sky chart and two framings).** The sky chart
+  spreads the week's runs by the day they started and joins the runs of one
+  pull request with a line, labelling the five pull requests that read most
+  "#N · tokens", as the prototype's chart does. Its heights use the week's
+  own range of tokens, so a week of large runs fills the sky as a week of
+  small ones does. Not built: the prototype's "Stars by Day / Agent /
+  Project / Room" bar, since World has no regrouping of the chart yet; its
+  live runs' agent names. The Observatory and University closed framings
+  stand farther back and aim higher than the prototype's, as their towers
+  stand taller here, so the dome and the clock stay in the frame.
 - **As built (port, the Shipyard).** The harbour follows the prototype's:
   the piers leave the quay side by side and parallel, each a long plank
   deck on piles with a red-and-white lighthouse lit by main's checks and a
