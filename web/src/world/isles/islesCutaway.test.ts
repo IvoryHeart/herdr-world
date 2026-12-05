@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
 import type { IslandLayout } from "../spatial/islands";
@@ -64,8 +64,16 @@ function poseFor(open: IslesInPlaceDrawing): IslesCameraPose {
   );
 }
 
-/** The island and its roofs as drawn with `cut`, in world metres. */
+/**
+ * The island and its roofs as drawn with `cut`, in world metres, built once
+ * per open place and cut: most turn steps share a cut, and the geometry is
+ * the same for the same inputs.
+ */
+const built = new Map<string, Mesh[]>();
 function drawn(island: IslandLayout, open: string, cut: readonly string[]) {
+  const key = `${island.key}|${open}|${cut.join(",")}`;
+  const kept = built.get(key);
+  if (kept) return kept;
   const dress: IslandDress = {
     looks: scene.plots,
     beach,
@@ -84,8 +92,14 @@ function drawn(island: IslandLayout, open: string, cut: readonly string[]) {
     mesh.updateMatrixWorld();
     return [mesh];
   });
+  built.set(key, meshes);
   return meshes;
 }
+afterAll(() => {
+  for (const meshes of built.values())
+    for (const mesh of meshes) mesh.geometry.dispose();
+  built.clear();
+});
 
 /** Whether `point` is on another plot's building, above its floor. */
 function onBuilding(point: Vector3, open: string) {
@@ -129,7 +143,6 @@ function covering(
         if (key) found.add(key);
       }
     }
-  for (const mesh of meshes) mesh.geometry.dispose();
   return [...found].sort();
 }
 
