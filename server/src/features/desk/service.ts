@@ -3,7 +3,7 @@ import type { FeatureKernel } from "../contract";
 import { createWorldDeskService } from "../../world/desk-service";
 import { DeskWatches } from "../../world/desk-watches";
 import { readDeskWatch } from "../../world/desk-watch-read";
-import { WorldFinishes } from "../../world/world-finishes";
+import { WorldFinishes, type TurnStore } from "../../world/world-finishes";
 import type { DeskIdentity } from "../../../../shared/deskState";
 
 export function createDesk(
@@ -14,6 +14,8 @@ export function createDesk(
     Partial<Pick<FeatureKernel, "core">> & {
       /** Desk's records changed; every browser has been told. */
       changed?: () => void;
+      /** Where herdr-core agents' turns outlive a World restart (#1756). */
+      turns?: TurnStore;
     },
 ) {
   const service = createWorldDeskService((line) => {
@@ -43,8 +45,9 @@ export function createDesk(
       kernel.send(socket, JSON.stringify({ control }), "world-desk-reads"),
   });
   // What the service's reads saw of each agent, on both runtimes: finishes,
-  // their review where Desk has no stop, and waiting starts (#1694).
-  const finishes = new WorldFinishes();
+  // their review where Desk has no stop, and waiting starts (#1694);
+  // herdr-core agents' turns are saved across a restart (#1756).
+  const finishes = new WorldFinishes(undefined, kernel.turns);
   // A review is admitted only while its host is ready at the identity's
   // generation now, on the manager that owns the connection: an offline or
   // stale host, or one reconnected since World's last read, refuses it
