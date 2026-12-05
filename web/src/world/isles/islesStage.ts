@@ -105,11 +105,7 @@ const AMBIENT_FRAME_MS = 1000 / 30;
 /** Ambient motion sleeps this long after the last interaction or change. */
 const AMBIENT_AWAKE_MS = 30_000;
 const SKY_RADIUS = 1500;
-/**
- * Roofs lift and houses open when the camera is closer than this, to show
- * desks (D7): nearer than an island framed whole, as the prototype's open
- * close up (`updateHouses`: a focused house within 50 of its units).
- */
+/** Closer than this roofs lift and houses open (D7; prototype `updateHouses`). */
 const ROOF_LIFT = 25;
 
 type IslesStats = {
