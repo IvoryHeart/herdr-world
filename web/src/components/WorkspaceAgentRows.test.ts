@@ -4,7 +4,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as storeModule from "../store";
 import type { Pane, Tab } from "../types";
-import { AgentRow, nestedAgentPaneIds } from "./WorkspaceAgentRows";
+import { worldRuntimeStore } from "../world/runtimeStore";
+import {
+  AgentContextMenu,
+  AgentRow,
+  nestedAgentPaneIds,
+} from "./WorkspaceAgentRows";
 
 function pane(overrides: Partial<Pane> = {}): Pane {
   return {
@@ -16,6 +21,7 @@ function pane(overrides: Partial<Pane> = {}): Pane {
     cwd: "/projects/Alice",
     agent: "claude",
     agent_status: "working",
+    status: "working",
     revision: 1,
     ...overrides,
   };
@@ -175,6 +181,72 @@ test("nested details preserve names, pane IDs, full paths, default tabs and stat
   expect(markup).toContain('role="treeitem"');
   expect(title(markup)).toBe("claude · Alice");
   expect(renderRow(target)).toContain("tab t1");
+});
+
+test("a row shows World's published status, never the runtime's word", () => {
+  // A stale host's agent: its cached row still says working; World says unknown.
+  const markup = renderRow(pane({ name: "claude", status: "unknown" }), [
+    tab("Tab 1"),
+  ]);
+  expect(markup).toContain("status unknown");
+  expect(markup).toContain("agent-status-icon-dot is-unknown");
+  expect(markup).not.toContain("working");
+});
+
+// #1710 review: the menu keeps the row it opened on; it shows World's
+// current status for that agent, never the status it captured.
+test("an open agent menu shows World's current status, not the row it opened on", () => {
+  const opened = pane({ name: "claude", status: "working" });
+  const menuStatus = (stale: boolean, status: Pane["status"]) => {
+    const state = { ...storeModule.store.get(), activeConnectionId: "alpha" };
+    const selector = spyOn(storeModule, "useStoreSelector").mockImplementation(
+      (select) => select(state),
+    );
+    const runtime = {
+      ...worldRuntimeStore.get(),
+      connections: [
+        {
+          connectionId: "alpha",
+          stale,
+          snapshot: {
+            workspaces: [],
+            tabs: [],
+            panes: [{ ...opened, status }],
+          },
+        },
+      ],
+    } as unknown as ReturnType<typeof worldRuntimeStore.get>;
+    const published = spyOn(worldRuntimeStore, "get").mockImplementation(
+      () => runtime,
+    );
+    try {
+      const markup = renderToStaticMarkup(
+        createElement(AgentContextMenu, {
+          state: { pane: opened, x: 0, y: 0 },
+          onClose() {},
+          onFocus() {},
+          onExportSession() {},
+          onClosePane() {},
+        }),
+      );
+      const document = new parserWindow.DOMParser().parseFromString(
+        markup,
+        "text/html",
+      );
+      return document
+        .querySelector(".context-menu-header small")
+        ?.textContent.split(" · ")[0];
+    } finally {
+      published.mockRestore();
+      selector.mockRestore();
+    }
+  };
+  expect(menuStatus(false, "working")).toBe("working");
+  // Its host goes stale while the menu is open: World's cached row still
+  // carries working, and the menu reads unknown.
+  expect(menuStatus(true, "working")).toBe("unknown");
+  // Its agent finishes while the menu is open.
+  expect(menuStatus(false, "idle")).toBe("idle");
 });
 
 test("standalone Agents rows retain their title, subtitle and details", () => {

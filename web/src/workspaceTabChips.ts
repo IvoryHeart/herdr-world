@@ -24,7 +24,7 @@ export function workspaceTabChips(
   tabs: readonly Tab[],
   panes: readonly Pick<
     Pane,
-    "pane_id" | "tab_id" | "focused" | "agent" | "agent_status"
+    "pane_id" | "tab_id" | "focused" | "agent" | "status"
   >[],
 ): Map<string, WorkspaceTabChip[]> {
   const panesByTab = new Map<string, typeof panes>();
@@ -34,10 +34,10 @@ export function workspaceTabChips(
   const chips = new Map<string, WorkspaceTabChip[]>();
   for (const tab of tabs) {
     const tabPanes = panesByTab.get(tab.tab_id) ?? [];
-    // The most urgent of its agents, by World's one order and mapping.
+    // The most urgent of its agents' published statuses, in World's one order.
     const statuses = tabPanes
       .filter(paneHasAgentHistory)
-      .map((pane) => agentStateKind(pane.agent_status));
+      .map((pane) => agentStateKind(pane.status));
     const status: AgentStateKind = statuses.length
       ? mostUrgentStatus(statuses)
       : "unknown";

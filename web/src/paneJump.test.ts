@@ -50,6 +50,7 @@ function pane(
     cwd: `/repos/${workspaceId}`,
     agent,
     agent_status: agent ? "working" : "unknown",
+    status: agent ? "working" : "unknown",
     revision: 1,
   };
 }

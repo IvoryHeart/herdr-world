@@ -42,6 +42,7 @@ function agentSnapshot(id: string, generation = 1): ConnectionAgentSessions {
         terminal_id: "term1",
         agent: "codex",
         agent_status: "working",
+        status: "working",
         focused: true,
         revision: 1,
       },
@@ -91,6 +92,7 @@ test("all-server attention order uses durable activity across overlapping server
   const snapshots = connections.map(({ id }, index) => {
     const snapshot = agentSnapshot(id);
     snapshot.panes[0].agent_status = "idle";
+    snapshot.panes[0].status = "idle";
     snapshot.agents = {
       agents: [
         {
