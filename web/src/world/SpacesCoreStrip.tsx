@@ -58,7 +58,9 @@ export function SpacesCoreStrip({
             ) : null}
             {group.tabs.map(({ choice: tab, leaf }) => {
               const open = tab.nodeId === choice.nodeId;
-              const label = leaf?.label ?? tab.label;
+              const label =
+                leaf?.label /* world-read-allow runtime_label: Published World projection */ ??
+                tab.label /* world-read-allow runtime_label: Published World projection */;
               return (
                 <button
                   key={tab.nodeId}

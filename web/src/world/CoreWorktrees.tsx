@@ -140,8 +140,8 @@ export async function removeCoreWorktreeConfirmed(room: CoreWorktreeRoom) {
     const confirmed = await confirmCoreKill({
       title: "Remove worktree",
       message: count
-        ? `Remove worktree “${room.label}”? ${count === 1 ? "This terminal ends" : `These ${count} terminals end`}, in World and in Herdr's apps, then its checkout is deleted:`
-        : `Remove worktree “${room.label}”? Its checkout is deleted and the room closes. It has no running terminals.`,
+        ? `Remove worktree “${room.label /* world-read-allow runtime_label: Published World projection */}”? ${count === 1 ? "This terminal ends" : `These ${count} terminals end`}, in World and in Herdr's apps, then its checkout is deleted:`
+        : `Remove worktree “${room.label /* world-read-allow runtime_label: Published World projection */}”? Its checkout is deleted and the room closes. It has no running terminals.`,
       confirmLabel: "Remove worktree",
       plan,
       listRoots: true,
@@ -247,11 +247,16 @@ function CoreWorktreeDialog({ room }: { room: CoreWorktreeRoom }) {
         className="modal compact-modal core-worktrees"
         role="dialog"
         aria-modal="true"
-        aria-label={`Worktrees of ${room.label}`}
+        aria-label={`Worktrees of ${room.label /* world-read-allow runtime_label: Published World projection */}`}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="modal-head">
-          <h2>Worktrees · {room.label}</h2>
+          <h2>
+            Worktrees ·{" "}
+            {
+              room.label /* world-read-allow runtime_label: Published World projection */
+            }
+          </h2>
           <CloseButton onClick={closeDialog} />
         </div>
         <form

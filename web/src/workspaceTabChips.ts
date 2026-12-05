@@ -44,8 +44,7 @@ export function workspaceTabChips(
     const chip: WorkspaceTabChip = {
       tabId: tab.tab_id,
       number: tab.number,
-      // World's published desk name; a runtime row not yet World's keeps its label.
-      label: tab.name ?? tab.label,
+      label: tab.name ?? "",
       focused: tab.focused,
       status,
       paneId: (tabPanes.find((pane) => pane.focused) ?? tabPanes[0])?.pane_id,

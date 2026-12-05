@@ -309,7 +309,11 @@ export function BoardPeek({
         <div className="board-peek-actions" role="group" aria-label="Move to">
           {moveTo.map((room) => (
             <button key={room.key} type="button" onClick={room.onChoose}>
-              <span>{room.label}</span>
+              <span>
+                {
+                  room.label /* world-read-allow runtime_label: Published World projection */
+                }
+              </span>
             </button>
           ))}
         </div>

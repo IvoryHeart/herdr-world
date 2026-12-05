@@ -74,10 +74,7 @@ function createStore<T>() {
 // TabBar's tabName, kept here so the terminal does not load the tab bar's
 // agent icons.
 function tabName(tab?: Tab) {
-  if (!tab) return "";
-  return tab.label && tab.label !== String(tab.number)
-    ? tab.label
-    : `Tab ${tab.number}`;
+  return tab?.name ?? "";
 }
 
 const controlsStore = createStore<MobileControls>();

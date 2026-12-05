@@ -110,7 +110,8 @@ function parseTabs(
     return found.map((tab, index) => {
       const moves = index - current;
       return {
-        label: tab.label,
+        label:
+          tab.label /* world-read-allow runtime_label: Prompt question, not a runtime tab */,
         done: tab.done,
         current: index === current,
         input: (moves > 0 ? RIGHT : LEFT).repeat(Math.abs(moves)),

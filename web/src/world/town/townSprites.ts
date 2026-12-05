@@ -418,7 +418,7 @@ export const TOWN_KIND_LOGOS: Record<string, string> = {
   claude: "#e0835f",
   codex: "#f0f0f0",
   gemini: "#7aa5ff",
-};
+} /* world-read-allow harness_display: Brand logo paint */;
 
 /** Every status bubble, over the head or (`side`) beside it. */
 function townBubbles(side: boolean) {

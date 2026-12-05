@@ -13,7 +13,7 @@ export function checkoutLabel(workspace?: Workspace) {
   return (
     workspace.worktree?.git_status?.branch ||
     workspace.worktree?.repo_name ||
-    workspace.label ||
+    workspace.name ||
     workspace.workspace_id
   );
 }

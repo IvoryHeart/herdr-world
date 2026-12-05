@@ -63,11 +63,6 @@ function agentLocationName(pane: Pane): string {
   return location ? basename(location.replace(/\\/g, "/")) : "";
 }
 
-function meaningfulTabLabel(label: string): string {
-  const trimmed = label.trim();
-  return /^(?:Tab )?\d+$/.test(trimmed) ? "" : trimmed;
-}
-
 /**
  * A pane's one name as World publishes it (shared/worldNames.ts): the row's
  * own `name`, else World's row for the same terminal on that connection.
@@ -158,19 +153,15 @@ export function AgentRow({
   };
 }) {
   const store = useOperationalStore();
-  const rawTabLabel = useStoreSelector(
+  const tabLabel = useStoreSelector(
     (state) =>
       sourceTabLabel ??
-      state.tabs
-        .find(
-          (tab) =>
-            tab.tab_id === pane.tab_id &&
-            tab.workspace_id === pane.workspace_id,
-        )
-        ?.label.trim() ??
+      state.tabs.find(
+        (tab) =>
+          tab.tab_id === pane.tab_id && tab.workspace_id === pane.workspace_id,
+      )?.name ??
       "",
   );
-  const tabLabel = meaningfulTabLabel(rawTabLabel);
   const name = usePublishedPaneName(
     "connectionId" in pane && typeof pane.connectionId === "string"
       ? pane.connectionId
@@ -206,7 +197,7 @@ export function AgentRow({
   const [primaryTitle, ...secondaryTitles] = nestedAgentTitle(pane, name);
   const details = [
     `${agentLabel} pane ${pane.pane_id}`,
-    rawTabLabel ? `tab ${rawTabLabel}` : `tab ${pane.tab_id}`,
+    tabLabel ? `tab ${tabLabel}` : `tab ${pane.tab_id}`,
     `status ${status}`,
     ...new Set([pane.foreground_cwd, pane.cwd].filter(Boolean)),
   ].join(", ");

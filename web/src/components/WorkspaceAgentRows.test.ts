@@ -33,6 +33,7 @@ function tab(label: string, tabId = "t1", workspaceId = "w1"): Tab {
     workspace_id: workspaceId,
     number: 1,
     label,
+    name: label,
     focused: false,
     pane_count: 1,
     agent_status: "working",

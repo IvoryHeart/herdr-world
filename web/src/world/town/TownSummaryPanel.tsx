@@ -161,10 +161,14 @@ export function TownSummaryPanel({
                   key={room.key}
                   type="button"
                   className="town-summary-room"
-                  aria-label={`Show room ${room.label} in Town`}
+                  aria-label={`Show room ${room.label /* world-read-allow runtime_label: Published World projection */} in Town`}
                   onClick={() => onShowRoom(room.key)}
                 >
-                  <span>{room.label}</span>
+                  <span>
+                    {
+                      room.label /* world-read-allow runtime_label: Published World projection */
+                    }
+                  </span>
                   <Counts counts={room.counts} />
                 </button>
               ))}

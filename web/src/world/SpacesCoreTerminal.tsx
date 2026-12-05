@@ -25,7 +25,13 @@ export function SpacesCoreTerminal({
   const leaf = spacesCoreLeaf(world, choice);
   const room = leaf ? world.nodeById.get(leaf.parentId) : undefined;
   const place = leaf
-    ? [leaf.hostLabel, room?.label, leaf.tabLabel].filter(Boolean).join(" › ")
+    ? [
+        leaf.hostLabel,
+        room?.label /* world-read-allow runtime_label: Published World projection */,
+        leaf.tabLabel,
+      ]
+        .filter(Boolean)
+        .join(" › ")
     : null;
   const mark = leaf?.kind === "agent" ? agentMarkKind(leaf.status) : null;
   return (
