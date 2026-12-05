@@ -11,14 +11,15 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { unchangedRenames } from "./unchanged-renames";
 
+/** @internal */
 export const LIMIT = 1000;
-export const EXCEPTIONS = "scripts/file-size-exceptions.json";
-export type Exceptions = {
+const EXCEPTIONS = "scripts/file-size-exceptions.json";
+type Exceptions = {
   limits: Record<string, number>;
   unratcheted: Record<string, string>;
 };
 
-/** Source files the ratchet covers: code and styles, not tests or generated output. */
+/** @internal Source files the ratchet covers: code and styles, not tests or generated output. */
 export function ratcheted(path: string): boolean {
   return (
     /\.(ts|tsx|js|mjs|cjs|css)$/.test(path) &&
@@ -28,7 +29,7 @@ export function ratcheted(path: string): boolean {
   );
 }
 
-/** The policy file, rejected unless every ceiling is a positive integer. */
+/** @internal The policy file, rejected unless every ceiling is a positive integer. */
 export function parseExceptions(text: string, label: string): Exceptions {
   const value = JSON.parse(text) as unknown;
   const object = (item: unknown): item is Record<string, unknown> =>
@@ -53,7 +54,7 @@ export function parseExceptions(text: string, label: string): Exceptions {
   return value as Exceptions;
 }
 
-/**
+/** @internal
  * `baseLines` holds the base revision's size of each file over its limit:
  * growth already on main (or the merge base) is not this change's to answer
  * for, so a file is allowed the larger of its limit and its base size.
@@ -102,7 +103,7 @@ export function checkSizes(
   return problems;
 }
 
-/** Recorded sizes with room to spare: lower them so the ratchet keeps the gain. */
+/** @internal Recorded sizes with room to spare: lower them so the ratchet keeps the gain. */
 export function slack(
   lines: Record<string, number>,
   current: Exceptions,

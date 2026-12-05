@@ -21,7 +21,7 @@ import {
 import type { CoreTransport } from "./runtime";
 import { windowsLocalCoreTransport, windowsSshCoreTransport } from "./windows";
 
-/** A local core: the lock is read again on every connect. */
+/** @internal A local core: the lock is read again on every connect. */
 export function localCoreTransport(stateDir: string): CoreTransport<string> {
   return {
     open: async (signal) => {
@@ -32,13 +32,14 @@ export function localCoreTransport(stateDir: string): CoreTransport<string> {
   };
 }
 
+/** @internal */
 export type SshCoreTransportDependencies = {
   readRemote?: (argv: string[]) => Promise<{ code: number; stdout: string }>;
   createConfig?: (profile: CoreConnectionProfile) => SshTunnelConfig;
   createTunnel?: typeof createSshTunnelManager;
 };
 
-/**
+/** @internal
  * A Unix SSH core: a plain remote `cat` of the lock on every connect, then a
  * stream-local forward to exactly that socket. A changed path is a new
  * forward, because each connect builds its own.

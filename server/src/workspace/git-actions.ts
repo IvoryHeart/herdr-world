@@ -3,7 +3,7 @@ import { GIT_DIFF_TIMEOUT_MS } from "./file-constants";
 import { sanitizeExplorerPath } from "./file-paths";
 import type { RunProcessWithCodeTimeout } from "./file-types";
 
-export const GIT_FILE_ACTIONS = [
+const GIT_FILE_ACTIONS = [
   "stage",
   "unstage",
   "discard_unstaged",
@@ -11,13 +11,12 @@ export const GIT_FILE_ACTIONS = [
 ] as const;
 export type GitFileAction = (typeof GIT_FILE_ACTIONS)[number];
 
-export const GIT_REPO_ACTIONS = [
+const GIT_REPO_ACTIONS = [
   "stage_all",
   "unstage_all",
   "discard_all_unstaged",
   "delete_all_untracked",
 ] as const;
-export type GitRepoAction = (typeof GIT_REPO_ACTIONS)[number];
 
 const FINGERPRINT_BATCH_SIZE = 100;
 const MAX_ACTION_OUTPUT = 1000;
@@ -96,6 +95,7 @@ function isConflictedStatus(x: string, y: string) {
   );
 }
 
+/** @internal */
 export function porcelainAllowsFileAction(
   action: GitFileAction,
   porcelainOutput: string,
@@ -121,6 +121,7 @@ export function porcelainAllowsFileAction(
   }
 }
 
+/** @internal */
 export function parseFingerprintListing(output: string) {
   const fingerprints = new Map<string, WorktreeFingerprint>();
   for (const line of output.split(/\r?\n/)) {
@@ -309,6 +310,7 @@ export type WorkingTreeCounts = {
   conflicted: number;
 };
 
+/** @internal */
 export function parseWorkingTreeCounts(output: string): WorkingTreeCounts {
   const counts: WorkingTreeCounts = {
     staged: 0,

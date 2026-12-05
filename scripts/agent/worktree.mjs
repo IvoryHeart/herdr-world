@@ -92,7 +92,7 @@ function warnIfInstallCacheElsewhere(destination) {
 }
 
 /** Build output a live agent's worktree can lose without losing work. */
-export const BUILD_OUTPUTS = [
+const BUILD_OUTPUTS = [
   "node_modules",
   "web/node_modules",
   "server/node_modules",
@@ -122,7 +122,7 @@ const regenerable = (path) =>
   );
 
 /** Ignored paths in a worktree that are not regenerable build output. */
-export function ignoredWork(path) {
+function ignoredWork(path) {
   const found = new Set();
   const visit = (relative) => {
     if (regenerable(relative)) return;
@@ -157,7 +157,7 @@ export function ignoredWork(path) {
 // A detached checkout (a review) is only pruned after it has been idle.
 const DETACHED_IDLE_MS = 12 * 60 * 60 * 1000;
 
-export function listWorktrees(cwd = process.cwd()) {
+function listWorktrees(cwd = process.cwd()) {
   const entries = [];
   let entry = null;
   for (const line of git(["worktree", "list", "--porcelain"], cwd).split(
@@ -192,7 +192,7 @@ const SHELLS = new Set(["bash", "zsh", "fish", "sh", "dash"]);
  * executable, open files, command lines naming a path, and the working
  * directory of any process that is not a shell, like a dev server).
  */
-export function processUse() {
+function processUse() {
   const cwds = new Set();
   const uses = new Set();
   const commands = [];
@@ -259,7 +259,7 @@ function inside(path, directory) {
   return path === directory || path.startsWith(directory + sep);
 }
 
-export function commandUses(command, directory) {
+function commandUses(command, directory) {
   let index = command.indexOf(directory);
   while (index !== -1) {
     const next = command[index + directory.length];
@@ -343,7 +343,7 @@ function mergedState(entry, now) {
  * keeps its checkout and loses only build output. Unmerged, dirty, locked,
  * fresh and current worktrees are never touched.
  */
-export function pruneWorktrees({
+function pruneWorktrees({
   cwd = process.cwd(),
   dryRun = false,
   live = processUse(),

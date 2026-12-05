@@ -8,7 +8,7 @@ import type {
 } from "../adapters/runtime-ports";
 import { AGENT_NAME } from "../../../shared/agentProfile";
 
-export const TERMINAL_SETTINGS_SOURCE = "herdr-world:terminal-settings";
+const TERMINAL_SETTINGS_SOURCE = "herdr-world:terminal-settings";
 const KEYS = [
   "world_terminal",
   "world_profile",
@@ -33,7 +33,7 @@ export type MasterClaim = {
 };
 export type PaneRow = Record<string, unknown>;
 const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/;
-export function validToken(value: unknown): value is string {
+function validToken(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.length > 0 &&
@@ -105,7 +105,7 @@ export function masterWinner(
     null,
   );
 }
-export function paneOf(value: unknown): PaneRow {
+function paneOf(value: unknown): PaneRow {
   const result = value as { pane?: PaneRow } | null;
   if (!result?.pane || typeof result.pane !== "object")
     throw new Error("Herdr did not return a terminal");

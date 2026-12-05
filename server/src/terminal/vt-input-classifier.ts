@@ -11,12 +11,16 @@ import { BinWriter } from "./bincode";
 // Kitty keyboard protocol extensions and pixel mouse are not supported.
 
 // crossterm KeyModifiers bits used on the wire.
+/** @internal */
 export const MOD_SHIFT = 0x1;
+/** @internal */
 export const MOD_CONTROL = 0x2;
+/** @internal */
 export const MOD_ALT = 0x4;
-export const MOD_SUPER = 0x8;
+const MOD_SUPER = 0x8;
 
 // ClientKeyCode variant indices (frozen wire order).
+/** @internal */
 export const KEY = {
   Backspace: 0,
   Enter: 1,
@@ -50,7 +54,7 @@ export const MOUSE_KIND = {
   ScrollRight: 7,
 } as const;
 
-export type PaneMouseEvent = {
+type PaneMouseEvent = {
   type: "mouse";
   kind: number;
   button?: number; // ClientMouseButton: Left=0, Right=1, Middle=2

@@ -19,8 +19,9 @@ export type HerdrCall = (
   params: Record<string, unknown>,
 ) => Promise<unknown>;
 
-export type SplitDirection = "right" | "down";
+type SplitDirection = "right" | "down";
 
+/** @internal */
 export type LayoutNode =
   | { type: "pane"; pane_id: string }
   | {
@@ -32,7 +33,7 @@ export type LayoutNode =
     };
 
 /** One pane move of a desk replay, addressed by the pane's original ID. */
-export type DeskMoveStep =
+type DeskMoveStep =
   | { pane: string; kind: "anchor" }
   | {
       pane: string;
@@ -43,7 +44,7 @@ export type DeskMoveStep =
       ratio: number;
     };
 
-export type MovedPane = { previous: string; current: string };
+type MovedPane = { previous: string; current: string };
 
 export type MoveOutcome =
   | {
@@ -72,7 +73,7 @@ export type MoveOutcome =
       topology: { terminal_id: string; pane_id: string; tab_id: string }[];
     };
 
-export type MoveRefusal =
+type MoveRefusal =
   | "unsupported"
   | "same_room"
   | "desk_changed"
@@ -87,6 +88,7 @@ type PaneRecord = {
   workspace_id: string;
 };
 
+/** @internal */
 export function leavesOf(node: LayoutNode, out: string[] = []): string[] {
   if (node.type === "pane") out.push(node.pane_id);
   else {
@@ -99,7 +101,7 @@ export function leavesOf(node: LayoutNode, out: string[] = []): string[] {
 const anchorOf = (node: LayoutNode): string =>
   node.type === "pane" ? node.pane_id : anchorOf(node.first);
 
-/** The ordered pane moves that rebuild `root` in a new tab. */
+/** @internal The ordered pane moves that rebuild `root` in a new tab. */
 export function planDeskMove(root: LayoutNode): DeskMoveStep[] {
   const steps: DeskMoveStep[] = [{ pane: anchorOf(root), kind: "anchor" }];
   const place = (node: LayoutNode) => {

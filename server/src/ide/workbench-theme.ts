@@ -1,4 +1,4 @@
-/**
+/** @internal
  * VS Code's light/dark follows World's theme.
  *
  * The Code view sets the frame's `color-scheme` to World's resolved theme,
@@ -18,7 +18,7 @@ export const IDE_THEME_DEFAULTS: Readonly<Record<string, unknown>> = {
   "window.autoDetectColorScheme": true,
 };
 
-/** Workbench pages are a few KB; anything larger is not one. */
+/** @internal Workbench pages are a few KB; anything larger is not one. */
 export const WORKBENCH_PAGE_LIMIT = 1024 * 1024;
 
 const CONFIG_META =
@@ -44,7 +44,7 @@ function escapeAttribute(value: string) {
   return value.replace(/[<>"'&]/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-/**
+/** @internal
  * The page with World's theme defaults added to the workbench
  * configuration; any page without one, or one World cannot read, is
  * returned unchanged.

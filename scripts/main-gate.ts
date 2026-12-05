@@ -1,16 +1,17 @@
 /** Keep one red-main issue, retry infrastructure once, never create reverts. */
 import { retryInfrastructure } from "./pipeline-retry";
 
-export const MAIN_RED_LABEL = "main-red";
+const MAIN_RED_LABEL = "main-red";
 
-/** Hidden in the issue body: which commit turned main red. */
+/** @internal Hidden in the issue body: which commit turned main red. */
 export const redShaMarker = (sha: string) => `<!-- main-gate-sha: ${sha} -->`;
 
+/** @internal */
 export function redShaOf(body: string): string | undefined {
   return /<!-- main-gate-sha: ([0-9a-f]{40}) -->/.exec(body)?.[1];
 }
 
-export type MainGateFacts = {
+type MainGateFacts = {
   sha: string;
   runUrl: string;
   owner: string;
@@ -26,7 +27,7 @@ export type MainGateFacts = {
   omitted?: number;
 };
 
-export type MainGatePlan =
+type MainGatePlan =
   | { kind: "none" }
   | { kind: "comment"; issue: number; body: string }
   | { kind: "resolve"; issue: number; body: string }
@@ -37,6 +38,7 @@ export type MainGatePlan =
       issueBody: string;
     };
 
+/** @internal */
 export function planMainGate(facts: MainGateFacts): MainGatePlan {
   const short = facts.sha.slice(0, 8);
   const source = facts.pr

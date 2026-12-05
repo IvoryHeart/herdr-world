@@ -108,7 +108,7 @@ export function checkAssetOwner(path: string, files: ReadonlySet<string>) {
 }
 
 /** Every relative import, bundled fixture or named data file a file refers to. */
-export function references(
+function references(
   path: string,
   text: string,
   files: ReadonlySet<string>,
@@ -209,7 +209,7 @@ function reverseOf(graph: Graph) {
 }
 
 /** Every file that reaches `from`, with its distance in references. */
-export function distances(
+function distances(
   reverse: ReadonlyMap<string, readonly string[]>,
   from: string,
 ) {
@@ -298,14 +298,6 @@ export function affected(
     browser: [...browser].sort(),
     verification,
   };
-}
-
-/**
- * Whether verification/coverage/ names a path as a contract owner: a
- * file, or a directory written with a trailing slash.
- */
-export function coverageOwners(root: string) {
-  return readCoverageScope(root).owns;
 }
 
 /** Tracked files, and the files changed since `base` (committed or not). */

@@ -6,7 +6,7 @@ import {
 } from "./ssh-tunnel";
 import { type Logger, silentLogger } from "../utils/logger";
 
-/**
+/** @internal
  * On-demand `-L` forwards for a connection's SSH transport, one supervised
  * process each.
  *
@@ -23,7 +23,7 @@ import { type Logger, silentLogger } from "../utils/logger";
  */
 export const FORWARD_BIND_HOST = "127.0.0.1";
 
-export type SshForwardState = "starting" | "open" | "failed" | "closed";
+type SshForwardState = "starting" | "open" | "failed" | "closed";
 
 /**
  * Which way the tunnel runs.
@@ -68,7 +68,7 @@ export type ForwardProcess = {
  * authentication and the forward request. Past this it is killed and reported
  * failed rather than left "starting" forever.
  */
-export const FORWARD_READY_TIMEOUT_MS = 20_000;
+const FORWARD_READY_TIMEOUT_MS = 20_000;
 const FORWARD_READY_POLL_MS = 100;
 
 /**
@@ -76,7 +76,7 @@ const FORWARD_READY_POLL_MS = 100;
  * logs "remote forward success for: listen [host:]PORT, connect ..." at
  * debug1 once the server confirms the bind; nothing else on stderr does.
  */
-export function remoteForwardSucceeded(stderr: string, port: number): boolean {
+function remoteForwardSucceeded(stderr: string, port: number): boolean {
   for (const match of stderr.matchAll(
     /remote forward success for: listen (?:\S*:)?(\d+),/g,
   )) {
@@ -85,6 +85,7 @@ export function remoteForwardSucceeded(stderr: string, port: number): boolean {
   return false;
 }
 
+/** @internal */
 export function sshForwardArgv(
   destination: string,
   localPort: number,
@@ -129,7 +130,7 @@ export function validateForwardPort(value: unknown): number {
   return port;
 }
 
-/**
+/** @internal
  * Prefers the remote's own number so the address a user reads in terminal
  * output is the address they type, and falls back upwards when it is taken:
  * the mapping is then reported rather than hidden, since the URL changes.
@@ -176,6 +177,7 @@ export function forwardToWire(record: SshForwardRecord): ForwardWire {
   };
 }
 
+/** @internal */
 export function forwardId(
   connectionId: string,
   remotePort: number,
@@ -186,7 +188,7 @@ export function forwardId(
 
 export type SshForwards = ReturnType<typeof createSshForwards>;
 
-/**
+/** @internal
  * Live forwards the server keeps at once, across connections: each is an ssh
  * process and a bound port, and nothing else limits how many a page asks for.
  */
@@ -194,7 +196,7 @@ export const MAX_LIVE_FORWARDS = 32;
 
 /** The Vite dev server's port (web/vite.config.ts), which proxies to the
  * bridge without authentication in development. */
-export const VITE_DEV_PORT = 5173;
+const VITE_DEV_PORT = 5173;
 
 /**
  * Ports a remote forward must never expose: World's own listener, which
@@ -653,7 +655,7 @@ async function defaultProbePort(port: number): Promise<boolean> {
   }
 }
 
-/**
+/** @internal
  * Free on both loopbacks: the forward binds 127.0.0.1, but the browser opens
  * http://localhost:PORT, which resolves to ::1 first on many systems and
  * would reach whatever already listens there instead of the forward.

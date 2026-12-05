@@ -4,7 +4,7 @@ import { yieldWorldTask } from "../worldObject";
 type NamedAgent = Pick<OfficeAgent, "key" | "agentName" | "displayLabel">;
 const LOOKUP_BATCH = 256;
 
-/** Preserve native-name priority and roster order without a long render task. */
+/** @internal Preserve native-name priority and roster order without a long render task. */
 export async function findTownMaster<T extends NamedAgent>(
   roster: readonly { agent: T }[],
   name: string,

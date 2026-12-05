@@ -350,6 +350,7 @@ export function createAgentSessionHandlers(args: {
   };
 }
 
+/** @internal */
 export async function readAgentMessageHistory(
   rawParams: Record<string, unknown>,
   herdrCall: HerdrCall,
@@ -382,6 +383,7 @@ export async function readAgentMessageHistory(
   };
 }
 
+/** @internal */
 export async function readAgentSessionSummary(
   rawParams: Record<string, unknown>,
   herdrCall: HerdrCall,
@@ -470,6 +472,7 @@ function contentDispositionAtifFilename(file: SessionFile) {
   return `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
+/** @internal */
 export async function downloadAgentSessionFile(
   rawParams: Record<string, unknown>,
   herdrCall: HerdrCall,
@@ -523,6 +526,7 @@ export async function downloadAgentSessionFile(
   });
 }
 
+/** @internal */
 export async function downloadAgentSessionAtif(
   rawParams: Record<string, unknown>,
   herdrCall: HerdrCall,

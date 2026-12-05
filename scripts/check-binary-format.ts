@@ -15,10 +15,11 @@ const EXPECTED: Record<Platform, { format: Format; machine: number }> = {
 };
 
 // Enough for every header field read below in any binary Bun produces.
-export const HEADER_BYTES = 64 * 1024;
+const HEADER_BYTES = 64 * 1024;
 
 const hex = (value: number) => `0x${value.toString(16)}`;
 
+/** @internal */
 export function readBinaryHeader(bytes: Uint8Array): {
   format: Format;
   machine: number;
@@ -52,6 +53,7 @@ export function readBinaryHeader(bytes: Uint8Array): {
   throw new Error("not an ELF, Mach-O or PE executable");
 }
 
+/** @internal */
 export function checkBinaryFormat(platform: string, bytes: Uint8Array) {
   const expected = EXPECTED[platform as Platform];
   if (!expected) throw new Error(`unsupported platform: ${platform}`);
