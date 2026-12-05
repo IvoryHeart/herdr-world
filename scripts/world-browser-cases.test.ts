@@ -610,7 +610,13 @@ test("the exclusive list names the cases whose fixtures ask for an exclusive con
     exclusive.some((entry) => entry.startsWith("ComposerTypingStyle")),
   ).toBe(true);
   // The World view's scale lane (islesScaleCase.ts) and its fallback.
-  for (const file of ["IslesScaleTown", "IslesScaleThirty", "IslesFallback"])
+  for (const file of [
+    "IslesScaleTown",
+    "IslesScaleThirty",
+    "IslesPlacesTown",
+    "IslesPlacesThirty",
+    "IslesFallback",
+  ])
     expect(
       exclusive.some((entry) => entry.startsWith(`isles/${file}.browser`)),
     ).toBe(true);

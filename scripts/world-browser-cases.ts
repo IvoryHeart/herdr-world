@@ -161,7 +161,7 @@ export function exclusiveWorldCase(
     ) ||
     // isles-scale/islesScaleCase.ts: the World view's software-GL stage
     // draws only with the browser to itself.
-    /\/isles\/(?:IslesScaleTown|IslesScaleThirty|IslesFallback)\.browser\.test\.ts$/.test(
+    /\/isles\/(?:IslesScaleTown|IslesScaleThirty|IslesPlacesTown|IslesPlacesThirty|IslesFallback)\.browser\.test\.ts$/.test(
       task.file,
     )
   );

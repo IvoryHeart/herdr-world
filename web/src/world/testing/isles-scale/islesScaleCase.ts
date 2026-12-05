@@ -29,8 +29,9 @@ import type { IslesScaleFixture } from "./islesScaleFixture";
  * which is measured on a real GPU. Without the override the hardware probe
  * fails on software GL, and the view shows its fallback with Town and
  * Retry. Each case runs from a fresh fixture in a file of its own
- * (web/src/world/isles/Isles*.browser.test.ts), so each file stays within
- * the browser file budget on CI.
+ * (web/src/world/isles/Isles*.browser.test.ts): the counts at rest and
+ * after the switches, the places opened and closed, and the fallback, so
+ * each file stays within the browser file budget on CI.
  */
 
 const chrome =
@@ -163,7 +164,7 @@ const PLACE_DRAW_CALLS = 4;
 /** One scale case: `fixture` at rest and after the switches. */
 export function islesScaleTest(fixture: IslesScaleFixture) {
   test.skipIf(!chrome)(
-    `World view scale (${fixture}): draw calls and labels at rest, one context and steady memory after ${SWITCHES} switches and places opened and closed`,
+    `World view scale (${fixture}): draw calls and labels at rest, one context and steady memory after ${SWITCHES} switches`,
     () =>
       scaleCase(`fixture=${fixture}`, async (evaluate) => {
         const ready = await evaluate("window.islesScale.ready");
@@ -191,7 +192,25 @@ export function islesScaleTest(fixture: IslesScaleFixture) {
         expect(last.textures).toBe(first.textures);
         expect(last.programs).toBe(first.programs);
         expect(last.calls).toBe(rest.calls);
-        // Places opened in place and closed again, PLACE_CYCLES times each.
+        // Recorded for the checkpoint report: the counts and the heap.
+        console.log(
+          `World view scale (${fixture}) ${JSON.stringify({ rest, first, last })}`,
+        );
+      }),
+    180000 + BROWSER_STARTUP_TIMEOUT_MS,
+  );
+}
+
+/**
+ * One places case, from a fresh fixture of its own: each place opened in
+ * place and closed again, `PLACE_CYCLES` times.
+ */
+export function islesPlacesTest(fixture: IslesScaleFixture) {
+  test.skipIf(!chrome)(
+    `World view places (${fixture}): each place opened ${PLACE_CYCLES} times within its draw calls and no new shader, and back to rest when closed`,
+    () =>
+      scaleCase(`fixture=${fixture}`, async (evaluate) => {
+        await evaluate("window.islesScale.ready");
         const places = (await evaluate(
           `window.islesScale.places(${PLACE_CYCLES})`,
         )) as { rest: Counts; open: Counts[]; closed: Counts[] };
@@ -213,10 +232,6 @@ export function islesScaleTest(fixture: IslesScaleFixture) {
           expect(closed.textures).toBe(places.rest.textures);
           expect(closed.programs).toBe(places.rest.programs);
         }
-        // Recorded for the checkpoint report: the counts and the heap.
-        console.log(
-          `World view scale (${fixture}) ${JSON.stringify({ rest, first, last })}`,
-        );
       }),
     180000 + BROWSER_STARTUP_TIMEOUT_MS,
   );
