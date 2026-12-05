@@ -502,3 +502,90 @@ test("the exact upload size limit is accepted with the five-minute deadline", as
   expect(response.status).toBe(200);
   expect(await readFile((await response.json()).path, "utf8")).toBe("123");
 });
+
+test("an SSH upload without an injected timeout gives its process the five-minute deadline", async () => {
+  const temp = await root();
+  const originalSpawn = Bun.spawn;
+  const timeouts: Array<number | undefined> = [];
+  type SpawnOptions = NonNullable<Parameters<typeof Bun.spawn>[1]>;
+  const spawn = spyOn(Bun, "spawn").mockImplementation(((
+    argv: string[],
+    options: SpawnOptions,
+  ) => {
+    expect(argv[0]).toBe("ssh");
+    timeouts.push(options.timeout);
+    // A local stand-in for the remote script: it prints the staged path.
+    return originalSpawn(
+      [process.execPath, "-e", "process.stdout.write('/synthetic/up/a.txt')"],
+      options,
+    );
+  }) as unknown as typeof Bun.spawn);
+  try {
+    const handle = createTerminalUploadHandler({
+      sshHost: () => "deadline.example",
+      tempRoot: () => temp,
+    });
+    const response = await handle(request("payload"), "a.txt");
+    expect(response.status).toBe(200);
+    expect((await response.json()).path).toBe("/synthetic/up/a.txt");
+    expect(timeouts).toEqual([300_000]);
+  } finally {
+    spawn.mockRestore();
+  }
+});
+
+test("an upload whose connection retires while it waits for an SSH session is never sent", async () => {
+  const temp = await root();
+  const destination = "waiting-upload.example";
+  const held = await Promise.all(
+    Array.from({ length: SSH_SESSION_LIMIT }, () =>
+      acquireSshSession(destination),
+    ),
+  );
+  const reached = Promise.withResolvers<void>();
+  const owner = {};
+  const controlPath = "/synthetic/upload/w.ctl";
+  registerSshMaster(owner, {
+    destination,
+    controlPath,
+    isListening: () => {
+      reached.resolve();
+      return true;
+    },
+    isAlive: async () => true,
+  });
+  const handle = createTerminalUploadHandler({
+    sshHost: () => destination,
+    sshControlPath: controlPath,
+    tempRoot: () => temp,
+  });
+  const spawned: unknown[] = [];
+  const spawn = spyOn(Bun, "spawn").mockImplementation(((argv: unknown) => {
+    spawned.push(argv);
+    throw new Error("no SSH in this test");
+  }) as unknown as typeof Bun.spawn);
+  let current = true;
+  try {
+    const pending = handle(request("payload"), "sample.txt", () => current);
+    await reached.promise;
+    // The connection stops being current while the upload waits for a slot;
+    // its runtime signal never fires.
+    current = false;
+    held[0]!();
+    const response = await pending;
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: "connection runtime retired",
+    });
+    expect(spawned).toEqual([]);
+    expect(
+      await readdir(
+        join(temp, `herdr-world-uploads-${process.getuid?.() ?? "user"}`),
+      ),
+    ).toEqual([]);
+  } finally {
+    for (const release of held.slice(1)) release();
+    spawn.mockRestore();
+    unregisterSshMaster(owner);
+  }
+});

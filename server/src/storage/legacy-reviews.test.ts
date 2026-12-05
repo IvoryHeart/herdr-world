@@ -523,3 +523,129 @@ test("real post-resolution capacity refusal restores the archived receipt and ev
     writer.close();
   }
 });
+
+/** The fixture's Desk row, its proof and the put that would review it. */
+function deskReview(
+  storage: Awaited<ReturnType<typeof openWorldLedger>>,
+  body: Partial<{ stateChangeSeq: number }> = {},
+) {
+  const row = storage.terminalMarks
+    .list()
+    .find((entry) => entry.kind === "desk")!;
+  const input = terminalMarkInput("desk"),
+    target = {
+      adapter: row.binding.adapter,
+      instance: row.binding.instance,
+      kind: row.binding.kind,
+      native_id: row.binding.native_id,
+      evidence: row.binding.evidence,
+    };
+  const proof = {
+    terminal_id: "terminal-0",
+    session: target.evidence.session!,
+    sequence: 4,
+    status: "done" as const,
+    last_activity_at: 1000,
+    activity_matches: true,
+  };
+  const put = () =>
+    storage.terminalMarks.put({
+      ...input,
+      id: row.id,
+      revision: row.revision,
+      body: { ...row.body, ...body },
+      target,
+      event: {
+        type: "listing",
+        complete: true,
+        fence: input.current,
+        entities: [
+          {
+            native_id: target.native_id,
+            terminals: ["terminal-0"],
+            session: proof.session,
+          },
+        ],
+      },
+      legacy_review: { ...proof, review_changed: false },
+    });
+  return { row, proof, put };
+}
+
+test("a Desk put for a different state change never resolves the archived review", async () => {
+  const f = legacyReviewFixture();
+  roots.push(f.root);
+  const storage = await openWorldLedger(f.paths, {
+    clock: clock(2000),
+    scheduler: systemScheduler,
+  });
+  try {
+    // The proof is for state change 4; the agent has since moved on to 5.
+    const { row, proof, put } = deskReview(storage, { stateChangeSeq: 5 });
+    expect(
+      await storage.terminalMarks.observeLegacy(
+        "alpha",
+        ["terminal-0"],
+        [proof],
+        () => true,
+      ),
+    ).toEqual(new Set(["terminal-0"]));
+    const saved = await put();
+    expect(saved.body.reviewed_stop).toBeNull();
+    expect(
+      storage.terminalMarks.list().find((entry) => entry.id === row.id)?.body
+        .reviewed_stop,
+    ).toBeNull();
+    // The receipt stays archived, but can no longer review anything.
+    expect(storage.terminalMarks.archiveStatus().count).toBe(1);
+    expect(
+      await storage.terminalMarks.observeLegacy(
+        "alpha",
+        ["terminal-0"],
+        [proof],
+        () => true,
+      ),
+    ).toEqual(new Set());
+  } finally {
+    await storage.close();
+  }
+});
+
+test("archived receipts answer only proofs from their own connection", async () => {
+  const f = legacyReviewFixture([{ index: 0 }, { index: 1, instance: "beta" }]);
+  roots.push(f.root);
+  const storage = await openWorldLedger(f.paths, {
+    clock: clock(2000),
+    scheduler: systemScheduler,
+  });
+  try {
+    const { proof } = deskReview(storage);
+    // Another connection reports a terminal with the same ID: its proofs
+    // neither resolve nor disqualify the receipt archived for `alpha`.
+    expect(
+      await storage.terminalMarks.observeLegacy(
+        "beta",
+        ["terminal-0", "terminal-1"],
+        [proof],
+        () => true,
+      ),
+    ).toEqual(new Set());
+    await storage.terminalMarks.observeLegacy(
+      "beta",
+      ["terminal-0", "terminal-1"],
+      [{ ...proof, status: "working" }],
+      () => true,
+    );
+    expect(storage.terminalMarks.archiveStatus().count).toBe(2);
+    expect(
+      await storage.terminalMarks.observeLegacy(
+        "alpha",
+        ["terminal-0"],
+        [proof],
+        () => true,
+      ),
+    ).toEqual(new Set(["terminal-0"]));
+  } finally {
+    await storage.close();
+  }
+});

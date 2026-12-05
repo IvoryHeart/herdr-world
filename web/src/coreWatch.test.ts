@@ -4,6 +4,7 @@ import {
   CoreWatchScreen,
   type CoreWatchReply,
   MIN_WATCH_SCALE,
+  parseCoreTerminalPush,
   watchGridText,
   watchOverflow,
   watchScale,
@@ -140,4 +141,11 @@ describe("the grid line while World holds the view's size", () => {
     expect(MIN_WATCH_SCALE).toBeGreaterThanOrEqual(0.85);
     expect(watchScale(drawn, { width: 1800, height: 1000 })).toBe(0.9);
   });
+});
+
+test("a pushed grid keeps its columns and rows apart", () => {
+  // A wide terminal: swapping the two would draw it 40 columns by 132 rows.
+  expect(
+    parseCoreTerminalPush({ stream: "w", grid: { cols: 132, rows: 40 } }),
+  ).toEqual({ stream: "w", grid: { cols: 132, rows: 40 } });
 });
