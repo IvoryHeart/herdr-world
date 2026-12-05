@@ -8,6 +8,7 @@ import { tabCardKey } from "../../../shared/terminalColor";
 import { agentNameFor } from "../../../shared/agentProfile";
 import { openHarnessLogin } from "../agent/harness-readiness";
 import { launchAgent } from "../agent/launch";
+import { checkoutPath } from "../workspace/utils";
 import { profileLaunch, withClaudeLimitsTap } from "../agent/profile-launch";
 import {
   claimLaunchFile,
@@ -141,6 +142,11 @@ async function dispatchLauncherRpc(
       const label = String(p.label ?? "")
         .trim()
         .slice(0, 64);
+      // The room's project folder on this host, asked once when first
+      // needed: the new tab starts there, never in Herdr's default (home).
+      let asked: Promise<string> | null = null;
+      const folder = () =>
+        (asked ??= roomFolder(call, String(p.workspace_id ?? "")));
       // What the profile names, resolved on this host in this room, or
       // refused before anything starts (agent-university D7).
       let prepared: Awaited<ReturnType<typeof resolveLaunchAttach>> | null =
@@ -149,7 +155,7 @@ async function dispatchLauncherRpc(
         try {
           prepared = await resolveLaunchAttach(profile, {
             runner,
-            cwd: await roomFolder(call, String(p.workspace_id ?? "")),
+            cwd: await folder(),
             hostLabel: host ?? "this computer",
           });
         } catch (error) {
@@ -220,10 +226,12 @@ async function dispatchLauncherRpc(
         );
         return;
       }
+      const cwd = await folder();
       let result: Awaited<ReturnType<typeof launchAgent>> & {
         note?: string;
       } = await launchAgent(call, {
         workspace_id: String(p.workspace_id ?? ""),
+        ...(cwd ? { cwd } : {}),
         ...started,
         ...(typed ? { args: startArgs, typed } : {}),
         isCurrent: requestIsCurrent,
@@ -370,11 +378,28 @@ async function dispatchLauncherRpc(
   return false;
 }
 
-/** The room's folder, as a new tab there starts in: its focused pane's. */
+/**
+ * The room's folder, where an agent started in it works: its checkout (or
+ * its own folder) as Herdr reports the workspace, else its focused pane's.
+ * Herdr's tab.create without one opens the home folder.
+ */
 async function roomFolder(
   call: (method: string, params: Record<string, unknown>) => Promise<unknown>,
   workspaceId: string,
 ): Promise<string> {
+  const absolute = (value: unknown) =>
+    typeof value === "string" && /^(\/|[A-Za-z]:[\\/])/.test(value)
+      ? value
+      : "";
+  try {
+    const got = (await call("workspace.get", {
+      workspace_id: workspaceId,
+    })) as { workspace?: unknown } | null;
+    const folder = absolute(checkoutPath(got?.workspace ?? got));
+    if (folder) return folder;
+  } catch {
+    // An older Herdr without workspace.get: the panes say where it is.
+  }
   try {
     const listed = (await call("pane.list", { workspace_id: workspaceId })) as {
       panes?: { workspace_id?: unknown; focused?: unknown; cwd?: unknown }[];
@@ -382,8 +407,7 @@ async function roomFolder(
     const panes = (listed?.panes ?? []).filter(
       (pane) => pane.workspace_id === workspaceId,
     );
-    const cwd = (panes.find((pane) => pane.focused) ?? panes[0])?.cwd;
-    return typeof cwd === "string" && cwd.startsWith("/") ? cwd : "";
+    return absolute((panes.find((pane) => pane.focused) ?? panes[0])?.cwd);
   } catch {
     return "";
   }

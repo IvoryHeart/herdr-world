@@ -11,18 +11,32 @@ import type { ConnectionRpcContext } from "./context";
  * A Herdr TUI start (launcher.start) on a host whose harness files cannot
  * be read: `scripts` records every command line World ran on the host.
  */
-async function start(params: Record<string, unknown>, profile?: AgentProfile) {
+async function start(
+  params: Record<string, unknown>,
+  profile?: AgentProfile,
+  where: {
+    host?: string | null;
+    workspace?: Record<string, unknown>;
+    panes?: Record<string, unknown>[];
+  } = {},
+) {
   const scripts: string[] = [];
   const started: Record<string, unknown>[] = [];
+  const tabs: Record<string, unknown>[] = [];
   let result: Record<string, unknown> | undefined;
   const errors: unknown[] = [];
   const call = async (method: string, rpcParams: Record<string, unknown>) => {
     if (method === "agent.list") return { agents: [] };
-    if (method === "tab.create")
+    if (method === "workspace.get" && where.workspace)
+      return { workspace: where.workspace };
+    if (method === "pane.list" && where.panes) return { panes: where.panes };
+    if (method === "tab.create") {
+      tabs.push(rpcParams);
       return {
         tab: { tab_id: "w1:t1" },
         root_pane: { pane_id: "w1:p1", terminal_id: "new-terminal" },
       };
+    }
     if (method === "agent.start") {
       started.push(rpcParams);
       return {};
@@ -64,7 +78,7 @@ async function start(params: Record<string, unknown>, profile?: AgentProfile) {
     requestIsCurrent: () => true,
     connection: {
       ...herdrRuntimeFixture({ call }),
-      sshHost: () => "box.example",
+      sshHost: () => (where.host === undefined ? "box.example" : where.host),
       remotePlatform: "linux",
       runProcessWithCodeTimeout: failing,
       runProcessWithInputTimeout: failing,
@@ -85,7 +99,7 @@ async function start(params: Record<string, unknown>, profile?: AgentProfile) {
     },
   } as unknown as ConnectionRpcContext);
   expect(errors).toEqual([]);
-  return { result, scripts, started };
+  return { result, scripts, started, tabs };
 }
 
 describe("a start never waits on a host's harness files", () => {
@@ -127,5 +141,58 @@ describe("a start never waits on a host's harness files", () => {
     expect(result).not.toHaveProperty("note");
     expect(started).toHaveLength(1);
     expect(scripts).toEqual([]);
+  });
+});
+
+describe("a hired agent starts in its room's project folder", () => {
+  const builder: AgentProfile = {
+    ...STARTER_PROFILES[0]!,
+    id: "builder",
+    name: "Builder",
+    harness: "pi",
+    skills: [],
+    mcp_servers: [],
+    color: null,
+    send_brief: false,
+    role: "",
+    brief: "",
+  };
+
+  test.each([
+    ["on this computer", null],
+    ["on a remote host", "box.example"],
+  ])("%s, the new tab opens in the room's checkout", async (_, host) => {
+    const { result, tabs } = await start({ profile_id: "builder" }, builder, {
+      host,
+      workspace: {
+        workspace_id: "w1",
+        cwd: "/srv/example/orbit/sub",
+        worktree: { checkout_path: "/srv/example/orbit" },
+      },
+    });
+    expect(result?.status).not.toBe("failed");
+    expect(tabs).toEqual([
+      expect.objectContaining({
+        workspace_id: "w1",
+        cwd: "/srv/example/orbit",
+      }),
+    ]);
+  });
+
+  test("without a reported folder, the focused pane's folder", async () => {
+    const { tabs } = await start({ profile_id: "builder" }, builder, {
+      panes: [
+        { workspace_id: "w1", focused: false, cwd: "/srv/example/other" },
+        { workspace_id: "w1", focused: true, cwd: "/srv/example/orbit" },
+        { workspace_id: "w2", focused: true, cwd: "/srv/example/elsewhere" },
+      ],
+    });
+    expect(tabs[0]).toMatchObject({ cwd: "/srv/example/orbit" });
+  });
+
+  test("a room whose folder nobody knows leaves the choice to Herdr", async () => {
+    const { tabs } = await start({ profile_id: "builder" }, builder);
+    expect(tabs).toHaveLength(1);
+    expect(tabs[0]).not.toHaveProperty("cwd");
   });
 });
