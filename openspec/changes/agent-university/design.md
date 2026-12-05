@@ -168,7 +168,9 @@ parses everything in the service:
   what no file holds: an environment value (`printenv HOME`), the system name
   (`uname -s`), a skill folder's listing (`find`) and `codex mcp list --json`.
 - **Herdr TUI host:** `integration.list` says which harnesses are installed
-  (login state stays the readiness probe's). Herdr has no file API, so where
+  (login state stays the readiness probe's); it is asked only while a browser
+  is connected, so a new generation's read with no browser (which sweeps
+  per-launch files) calls no runtime and keeps the probe's answer. Herdr has no file API, so where
   World also has a ready herdr-core connection to the same host (the same SSH
   destination, or both on this computer) it reads through that core
   connection's own current lease; otherwise one plain command per file or

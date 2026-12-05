@@ -252,8 +252,10 @@ test("a Herdr TUI host with herdr-core on it is read through core's file API, an
   const { home } = launchHome([]);
   const sh = shHost(home);
   const tuiCalls: string[] = [];
+  let watching = true;
   const read = hostHarnessReader({
     world: "w1",
+    watching: () => watching,
     tui: {
       has: (id) => id === "host-a",
       readyRuntimeLease: () => ({
@@ -310,6 +312,11 @@ test("a Herdr TUI host with herdr-core on it is read through core's file API, an
     harnesses?.find((row) => row.harness === kind)?.readiness?.installed;
   expect(installed("claude")).toBe(true);
   expect(installed("codex")).toBe(false);
+  // With no browser connected, World calls no runtime: the read still
+  // answers (the probe's readiness), and Herdr is not asked.
+  watching = false;
+  expect(await read({ connection_id: "host-a", generation: 1 })).not.toBeNull();
+  expect(tuiCalls).toEqual(["integration.list"]);
 });
 
 test("a claimed launch file goes with its terminal, without a browser", async () => {

@@ -70,6 +70,7 @@ export function watchWorld<
       ...(deps.world ? { world: deps.world } : {}),
       tui: deps.hosts,
       core: deps.core,
+      watching: deps.watching,
     }),
     publish: deps.publish,
     ...(deps.connections ? { connections: deps.connections } : {}),

@@ -470,6 +470,12 @@ type TuiHost = {
 
 type HarnessHostPorts = {
   world?: string;
+  /**
+   * True while a browser is connected. Without one, World calls no runtime
+   * (a new generation's read only sweeps and probes over SSH): Herdr's
+   * `integration.list` waits for a browser and the probe answers meanwhile.
+   */
+  watching?: () => boolean;
   tui: {
     has(id: string): boolean;
     readyRuntimeLease(id: string): Lease<TuiHost> | null;
@@ -524,13 +530,13 @@ function hostHarnessRunner(
       runner:
         sameHostCoreRunner(hosts.core?.(), host, windows) ??
         tuiHarnessRunner({ ...(host ? { host } : {}), windows, run }),
-      readiness: tui
-        ? () =>
-            withHerdrIntegrations(
+      readiness: () =>
+        tui && (hosts.watching?.() ?? true)
+          ? withHerdrIntegrations(
               (method, params) => tui.call(method, params, 10_000),
               probe,
             )
-        : probe,
+          : probe(),
     };
   }
   const core = hosts.core?.();
