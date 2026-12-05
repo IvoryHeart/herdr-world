@@ -715,14 +715,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/App.tsx": {
-      "counts": {
-        "setInterval": 1,
-        "setTimeout": 2,
-        "requestAnimationFrame": 8
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "web/src/attachmentUploads.ts": {
       "counts": {
         "setTimeout": 1
@@ -981,15 +973,6 @@
     },
     "web/src/components/TerminalThemeDialog.tsx": {
       "counts": {
-        "Date.now": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/components/TerminalView.tsx": {
-      "counts": {
-        "setTimeout": 4,
-        "requestAnimationFrame": 1,
-        "performance.now": 7,
         "Date.now": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."

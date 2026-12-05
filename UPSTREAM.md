@@ -214,3 +214,17 @@ runtime and foreground process; the external runtime does not offer an atomic
 process-and-link operation. World release versions and asset budgets remain
 independent of Roamgate's release bookkeeping. Herdr 0.9.5 remains the latest
 compatible setup target checked for this refresh.
+
+## Proposed outgoing contributions
+
+These are proposals World may send upstream. None is posted yet; each stays here
+until it is posted, adopted or withdrawn.
+
+- Herdr: [a session-bound agent summary](docs/upstream/herdr-agent-status.md).
+  It proposes an `applies_to_session` guard on `pane.report_metadata`, so a clear
+  never removes a newer session's value, and a documented `agent_summary` token
+  key that every Herdr client can show. Checked against Herdr 0.9.5 on 4 December
+  2026: Herdr has per-source titles with agent-kind guards and expiring tokens,
+  but nothing bound to the agent session. Until it lands, `herdr-world
+  task-summary` binds its `task_summary` token to a `task_summary_session`
+  fingerprint and has no `--clear`.
