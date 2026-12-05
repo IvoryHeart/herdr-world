@@ -63,6 +63,43 @@ describe("desk move planning", () => {
 });
 
 describe("desk moves", () => {
+  test.each([false, true])(
+    "compares the preview's terminal IDs when the pane count is unchanged; replaced=%j",
+    async (replaced) => {
+      const herdr = fakeHerdr({});
+      const desk = threePaneDesk(herdr);
+      const expected = desk.ids.map((id) => herdr.panes.get(id)!.terminal);
+      const call: HerdrCall = async (method, params) => {
+        const result = await herdr.call(method, params);
+        if (method === "layout.export" && replaced)
+          herdr.panes.get(desk.p1)!.terminal = "term-replacement";
+        return result;
+      };
+      const outcome = await moveDesk(call, {
+        tab_id: desk.tab,
+        workspace_id: "w2",
+        expected_source_workspace_id: "w1",
+        expected_terminal_ids: expected.toReversed(),
+        isCurrent: current,
+      });
+      if (replaced) {
+        expect(outcome).toMatchObject({
+          status: "refused",
+          reason: "desk_changed",
+        });
+        expect(herdr.moves()).toBe(0);
+        for (const id of desk.ids)
+          expect(herdr.panes.get(id)).toMatchObject({
+            tab: desk.tab,
+            workspace: "w1",
+          });
+      } else {
+        expect(outcome.status).toBe("moved");
+        expect(herdr.moves()).toBe(3);
+      }
+    },
+  );
+
   test("moves every live pane into one new tab in the target room", async () => {
     const herdr = fakeHerdr({});
     const desk = threePaneDesk(herdr);
