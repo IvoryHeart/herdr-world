@@ -390,8 +390,9 @@
       `harness · model` and **Hire**. Tab moves through the tags,
       **+ New agent**, **Set up agents**, then the floors upward. Arrows
       page through more agents than fit. The empty hall says "No saved
-      agents yet"; at 64 profiles + New agent says "64 saved agents is the
-      limit; remove one first". + New agent asks which harness the agent
+      agents yet"; at 64 profiles + New agent and every Enrol stay in place and
+      say "64 of 64 saved agents. Remove one from its diploma to add
+      another". + New agent asks which harness the agent
       uses, then opens its diploma (the profile editor).
     - In Town every entry to a profile (**Diploma**, **Edit agent**, an
       agent's profile link, Edit profiles) opens its diploma in place: the
@@ -436,7 +437,9 @@
       agents. Choosing a floor frames it: plates name its Library,
       Laboratory and Lecture hall; the harness's saved agents sit on the
       lecture hall's six seats, back bench first, each with its name tag;
-      **+ Enrol** waits on the next free seat, a filled brass button like
+      **+ Enrol** is always there: on the next free seat, or at the lectern
+      once all six are taken (the Lecture hall's plate then reads "6 of N
+      students seated", and its card lists every student), a filled brass button like
       **Set up agents**: at least 32 px tall on screen at every zoom (44 px
       on a phone), as is the Lecture hall's **Enrol a new agent**
       (`townUniversityInside.test.ts` checks both). A student opens its diploma

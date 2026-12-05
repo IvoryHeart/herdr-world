@@ -117,8 +117,9 @@ and opens a new diploma in that college.
   agent**. Nothing leaves the hall (`screens/6-hire-refused.webp`).
 - **No profiles:** the hall shows only **+ New agent** and the line "No saved
   agents yet".
-- **At the 64-profile limit:** **+ New agent** is disabled with "64 saved agents
-  is the limit; remove one first".
+- **At the 64-profile limit:** **+ New agent** and **Enrol** stay where they
+  are and say "64 of 64 saved agents. Remove one from its diploma to add
+  another".
 - **Hired:** after the launcher confirms the start, Town shows the agent, cap
   on, walk from its spot to the doors, cross the forecourt, throw the cap at the
   gate and walk to its room, at the size it stood in the hall. This replaces
@@ -139,7 +140,9 @@ its capabilities (D6):
 
 - **Installed and logged in:** Library (skills), Laboratory (MCP servers),
   Lecture hall (models or efforts and permission modes, if World maps any, and
-  that harness's profiles as students). A free seat offers **Enrol**.
+  that harness's profiles as students). **Enrol** is never hidden: it takes
+  the next free seat, and once the six seats are full it stands at the
+  lectern while the Lecture hall's card lists every student.
 - **Logged out:** the floor is shown with its doors locked and **Log in**.
 - **Not installed:** no floor. One **Other harnesses** band below the floors
   lists each with how to install it, from World's harness table: a command to
@@ -308,7 +311,7 @@ still refused before start (D6).
 
 ### D9. Profile lifecycle
 
-- **Create:** **+ New agent** in the hall, or **Enrol** at a free seat.
+- **Create:** **+ New agent** in the hall, or **Enrol** in a Lecture hall.
 - **Edit:** the diploma. Saves through World's profile write path and reaches
   every view.
 - **Copy:** **Duplicate** on the diploma.

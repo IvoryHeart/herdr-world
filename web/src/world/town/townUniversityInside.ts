@@ -75,8 +75,11 @@ const DOCK = 8 * T;
 /** Spots in the hall's row per page, the + New agent spot included. */
 export const TOWN_UNIVERSITY_SPOTS = { wide: 6, phone: 3 } as const;
 
-/** At the profile limit, + New agent and Enrol are disabled with this. */
-export const TOWN_UNIVERSITY_FULL = `${PROFILE_LIMITS.profiles} saved agents is the limit; remove one first`;
+/**
+ * At the profile limit, + New agent and Enrol stay in place and say this
+ * when pressed: the limit and what to do.
+ */
+export const TOWN_UNIVERSITY_FULL = `${PROFILE_LIMITS.profiles} of ${PROFILE_LIMITS.profiles} saved agents. Remove one from its diploma to add another`;
 
 /**
  * The building's box (its house rows, without the tower).
@@ -337,6 +340,31 @@ export function townUniversitySeats(floor: TownBox): TownBox[] {
       };
     }),
   );
+}
+
+/**
+ * Where a floor's Enrol stands: the next free seat, or once every seat is
+ * taken, the lectern beside the benches. Enrol is never hidden; students
+ * beyond the seats are all in the Lecture hall's card.
+ */
+export function townUniversityEnrolBox(
+  floor: TownBox,
+  students: number,
+): TownBox {
+  return townUniversitySeats(floor)[students] ?? townUniversityLectern(floor);
+}
+
+function townUniversityLectern(floor: TownBox): TownBox {
+  // The lectern's floor right of the benches, from the back bench's heads
+  // to the front bench's feet.
+  const at = plan(floor, [0, PLAN.w], [0, PLAN.h]);
+  const seat = townUniversitySeats(floor);
+  return {
+    x0: seat[PLAN_SEATS.length - 1]!.x1,
+    y0: seat[0]!.y0,
+    x1: at.x(PLAN_ROOMS[2][1]),
+    y1: at.y(PLAN_BENCHES[1] + 3),
+  };
 }
 
 export function townUniversityWalk(

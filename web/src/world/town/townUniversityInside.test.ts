@@ -17,6 +17,7 @@ import {
   TOWN_UNIVERSITY_SEATS,
   TOWN_UNIVERSITY_SPOTS,
   townUniversityBox,
+  townUniversityEnrolBox,
   townUniversityFloors,
   townUniversityGate,
   townUniversityHall,
@@ -56,7 +57,7 @@ test("the hall pages its saved agents, + New agent among the spots", () => {
   expect(townUniversityPage(items, -1, 6).page).toBe(0);
   expect(TOWN_UNIVERSITY_SPOTS.phone).toBeLessThan(TOWN_UNIVERSITY_SPOTS.wide);
   expect(TOWN_UNIVERSITY_FULL).toBe(
-    "64 saved agents is the limit; remove one first",
+    "64 of 64 saved agents. Remove one from its diploma to add another",
   );
 });
 
@@ -146,6 +147,15 @@ test("a college's students sit in its lecture hall; opening on it frames its flo
       if (other.y1 === seat.y1) expect(apart(seat, other)).toBe(true);
       else expect(other.y1).toBeGreaterThan(seat.y1);
     }
+  }
+  // Enrol never goes: the next free seat, then the lectern, clear of every
+  // seat and inside the Lecture hall, however many students there are.
+  expect(townUniversityEnrolBox(claude.box, 0)).toEqual(seats[0]!);
+  expect(townUniversityEnrolBox(claude.box, 5)).toEqual(seats[5]!);
+  for (const count of [TOWN_UNIVERSITY_SEATS, TOWN_UNIVERSITY_SEATS + 7]) {
+    const lectern = townUniversityEnrolBox(claude.box, count);
+    expect(inside(lectern, claude.rooms![2]!)).toBe(true);
+    for (const seat of seats) expect(apart(lectern, seat)).toBe(true);
   }
   // Wide: the floor and the room its diploma docks in; a phone: the floor.
   const wide = townUniversityShape(lot, missing).focus!("claude")!;

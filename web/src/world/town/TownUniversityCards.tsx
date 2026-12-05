@@ -586,11 +586,15 @@ export function TownUniversityLecture({
           onCollege={onCollege}
         />
       ) : null}
+      {full ? (
+        <p className="town-university-note" role="note">
+          {TOWN_UNIVERSITY_FULL}.
+        </p>
+      ) : null}
       <button
         type="button"
         className="town-university-primary town-university-enrol"
         disabled={full}
-        title={full ? TOWN_UNIVERSITY_FULL : undefined}
         onClick={() => void enrolNewAgent(harness, profiles)}
       >
         Enrol a new agent

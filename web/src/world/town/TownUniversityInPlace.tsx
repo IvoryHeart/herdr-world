@@ -44,6 +44,7 @@ import type { TownPoint } from "./townLayout";
 import type { TownLook } from "./townSprites";
 import {
   TOWN_UNIVERSITY_FULL,
+  townUniversityEnrolBox,
   TOWN_UNIVERSITY_SEATS,
   TOWN_UNIVERSITY_SPOTS,
   TOWN_UNIVERSITY_WALKER,
@@ -743,24 +744,35 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
             text: short(student.name, 12),
             run: () => controller?.showCard(`diploma:${student.id}`),
           }));
-        const free = seats[students.length];
+        // Enrol is always there: on the next free seat, else the lectern.
+        // At the saved-agent limit it says the limit and what to do.
         const full = profiles.length >= PROFILE_LIMITS.profiles;
-        const enrol: TownInPlaceControl[] =
-          free && !full
-            ? [
-                {
-                  id: `enrol:${harness}`,
-                  label: `Enrol a new agent in ${name}`,
-                  box: free,
-                  look: "enrol",
-                  text: "+ Enrol",
-                  run: () =>
-                    void cards().then((module) =>
-                      module.enrolNewAgent(harness, profiles),
-                    ),
+        const enrol: TownInPlaceControl = {
+          id: `enrol:${harness}`,
+          label: full
+            ? `Enrol a new agent in ${name}: ${TOWN_UNIVERSITY_FULL}`
+            : `Enrol a new agent in ${name}`,
+          box: townUniversityEnrolBox(floor.box, students.length),
+          look: "enrol",
+          text: "+ Enrol",
+          ...(full
+            ? {
+                card: {
+                  title: `Enrol in ${name}`,
+                  body: <p>{TOWN_UNIVERSITY_FULL}.</p>,
                 },
-              ]
-            : [];
+              }
+            : {
+                run: () =>
+                  void cards().then((module) =>
+                    module.enrolNewAgent(harness, profiles),
+                  ),
+              }),
+        };
+        const seatedNote =
+          students.length > TOWN_UNIVERSITY_SEATS
+            ? `${TOWN_UNIVERSITY_SEATS} of ${students.length} students seated`
+            : null;
         return [
           plaque,
           {
@@ -802,10 +814,14 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
           },
           {
             id: `lecture:${harness}`,
-            label: `${name} Lecture hall`,
+            label: seatedNote
+              ? `${name} Lecture hall: ${seatedNote}, every student listed here`
+              : `${name} Lecture hall`,
             box: lectureBox,
             look: "room",
-            text: phone ? "Lecture hall" : "Lecture hall · intelligence",
+            text: phone
+              ? "Lecture hall"
+              : `Lecture hall · ${seatedNote ?? "intelligence"}`,
             card: {
               title: `${name} Lecture hall`,
               body: world ? (
@@ -830,7 +846,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
             },
           },
           ...seated,
-          ...enrol,
+          enrol,
         ];
       });
       // Bottom up, like the floors: the band first; with a college chosen,
