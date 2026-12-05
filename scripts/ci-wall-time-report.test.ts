@@ -32,6 +32,39 @@ test("p50 averages the middle observations; p90 interpolates without mutating sa
   expect(percentile([], 0.5)).toBeNull();
 });
 
+test("daily job split measures queue separately from execution and excludes invalid observations", async () => {
+  const report = await wallTimeReport(async (path) => {
+    if (path.includes("workflows/ci.yml"))
+      return {
+        workflow_runs: path.endsWith("page=1") ? [run(3), run(2), run(1)] : [],
+      };
+    const id = Number(path.match(/runs\/(\d+)/)![1]);
+    return {
+      jobs: [
+        {
+          name: "Models | group",
+          conclusion: "success",
+          created_at: at(20),
+          started_at: at(id === 1 ? 10 : id * 30),
+          completed_at: at(id * 30 + 60),
+        },
+        {
+          name: "Skipped",
+          conclusion: "skipped",
+          created_at: at(0),
+          started_at: at(0),
+          completed_at: at(9999),
+        },
+      ],
+    };
+  }, "example/world");
+  expect(report).toContain(
+    "| Models   group | 2/3 | 0.92 min | 1.12 min | 3/3 | 1.00 min | 1.27 min |",
+  );
+  expect(report).toContain("Parallel job waits overlap");
+  expect(report).not.toContain("| Skipped |");
+});
+
 test("last 50 completed PR runs exclude cancellations, keep failures and report >7m and >16 jobs", async () => {
   const paths: string[] = [];
   const runs = [
