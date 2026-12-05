@@ -1,0 +1,681 @@
+{
+  "version": 1,
+  "files": {
+    "server/src/agent/agent-activity.ts": {
+      "lines": 4,
+      "move": "which resolvers search local folders branches on grok/agy/pi/codex; ask each session reader adapter"
+    },
+    "server/src/agent/agent-claims.ts": {
+      "lines": 10,
+      "move": "Codex thread-occupant rule; move to the Codex adapter's claim hook"
+    },
+    "server/src/agent/agent-sessions.ts": {
+      "lines": 12,
+      "move": "wires Codex linker, Antigravity records and CLAUDE_CONFIG_DIR by name; take them from the harness adapters"
+    },
+    "server/src/agent/artefacts.ts": {
+      "lines": 5,
+      "move": "Claude/Codex transcript shapes and dot folders; each adapter declares its artefact records and folders"
+    },
+    "server/src/agent/asked-questions.ts": {
+      "lines": 4,
+      "move": "Claude's ask-the-user record and wording; Claude adapter, with generic Chat wording"
+    },
+    "server/src/agent/conversation-binding.ts": {
+      "lines": 10,
+      "move": "Codex title binding branch; Codex adapter's binding hook"
+    },
+    "server/src/agent/conversation-delivery.ts": {
+      "lines": 2,
+      "move": "comments name Claude Code's paste/image records; name the harness generically or move with its adapter"
+    },
+    "server/src/agent/conversation.ts": {
+      "lines": 4,
+      "move": "codex_unlinked reason and Claude folder-trust; generic unlinked reason, trust via the adapter"
+    },
+    "server/src/agent/directory-session.ts": {
+      "lines": 20,
+      "move": "folder-session readers for Grok, Antigravity, Muse and Pi by name; a registry of adapter folder readers"
+    },
+    "server/src/agent/harness-access.ts": {
+      "lines": 1,
+      "move": "comment names Codex's server list as the example; generic wording"
+    },
+    "server/src/agent/harness-readiness.ts": {
+      "lines": 20,
+      "move": "per-harness binaries, install paths and login commands; each harness adapter declares them"
+    },
+    "server/src/agent/harness-session-id.ts": {
+      "lines": 11,
+      "move": "per-harness transcript file-name rules; each session reader adapter names its id rule"
+    },
+    "server/src/agent/herdr-conversation.ts": {
+      "lines": 36,
+      "move": "Codex title/daemon/watch branches in shared Chat; Codex adapter hooks"
+    },
+    "server/src/agent/launch.ts": {
+      "lines": 1,
+      "move": "default launch kinds hard-coded to claude and codex; read the published harness list"
+    },
+    "server/src/agent/menu-send-guard.ts": {
+      "lines": 4,
+      "move": "Claude/Codex menu shapes; each adapter declares its menu markers"
+    },
+    "server/src/agent/pending-prompt.ts": {
+      "lines": 38,
+      "move": "Claude and Codex prompt and menu parsers; per-adapter prompt readers"
+    },
+    "server/src/agent/process-session.ts": {
+      "lines": 15,
+      "move": "Claude/Codex process-record branches; adapters' process-session hooks"
+    },
+    "server/src/agent/process-transcript.ts": {
+      "lines": 42,
+      "move": "Claude/Codex transcript file patterns and lock rules; their session adapters"
+    },
+    "server/src/agent/profile-launch.ts": {
+      "lines": 6,
+      "move": "Claude limits-tap launch wrapper; the Claude adapter's launch hook"
+    },
+    "server/src/agent/prompt-answer.ts": {
+      "lines": 5,
+      "move": "Claude composer shape and Codex binding check; adapter hooks with generic refusal wording"
+    },
+    "server/src/agent/published-conversation.ts": {
+      "lines": 2,
+      "move": "comments name the Codex linked-session source; generic linked-session wording"
+    },
+    "server/src/agent/quest.ts": {
+      "lines": 7,
+      "move": "checklist/plan/loop tool names per harness; each adapter maps its tools to quest items"
+    },
+    "server/src/agent/session-artifacts.ts": {
+      "lines": 3,
+      "move": "Claude Artifact tool URL and records; Claude adapter"
+    },
+    "server/src/agent/session-census-files.ts": {
+      "lines": 28,
+      "move": "census file rules for claude/codex/pi/omp; census readers per adapter"
+    },
+    "server/src/agent/session-commands.ts": {
+      "lines": 3,
+      "move": "Claude's recorded /command listings; Claude adapter, generic command type"
+    },
+    "server/src/agent/session-file-access.ts": {
+      "lines": 90,
+      "move": "session file access branches on every harness by name; route through the session adapters"
+    },
+    "server/src/agent/session-images.ts": {
+      "lines": 3,
+      "move": "Claude Code's image records; Claude adapter"
+    },
+    "server/src/agent/session-projection-cache.ts": {
+      "lines": 7,
+      "move": "Antigravity record reader branch; adapter's record reader"
+    },
+    "server/src/agent/session-resolver.ts": {
+      "lines": 133,
+      "move": "session resolution per harness by name; one resolver adapter per harness"
+    },
+    "server/src/agent/session-tail.ts": {
+      "lines": 13,
+      "move": "per-harness tail record filters; each adapter declares its tail records"
+    },
+    "server/src/agent/session-title.ts": {
+      "lines": 2,
+      "move": "Claude session title rule; Claude adapter"
+    },
+    "server/src/agent/session-trajectory.ts": {
+      "lines": 48,
+      "move": "per-harness trajectory projections in one switch; per-adapter projector"
+    },
+    "server/src/agent/session-types.ts": {
+      "lines": 1,
+      "move": "codex_unlinked reason literal; a generic unlinked reason"
+    },
+    "server/src/agent/session-utils.ts": {
+      "lines": 2,
+      "move": "agy install hint and Claude notes filter; adapter install hint and record filter"
+    },
+    "server/src/agent/skills.ts": {
+      "lines": 2,
+      "move": "skill folder list (.claude, .codex); each adapter declares its skill folders"
+    },
+    "server/src/agent/token-usage.ts": {
+      "lines": 20,
+      "move": "per-harness token field names; usage reader adapters"
+    },
+    "server/src/agent/trajectory-common.ts": {
+      "lines": 18,
+      "move": "per-harness record shapes for cwd/session; adapter record readers"
+    },
+    "server/src/agent/trust-prompt.ts": {
+      "lines": 8,
+      "move": "Claude folder-trust question; Claude adapter's trust hook, generic wording"
+    },
+    "server/src/agent/turn-receipt.ts": {
+      "lines": 1,
+      "move": "comment names Kimi's wire.jsonl as the example; generic wording"
+    },
+    "server/src/agent/usage-stop.ts": {
+      "lines": 27,
+      "move": "Codex/Claude usage-stop detection; usage reader adapters"
+    },
+    "server/src/agent/worktree-session.ts": {
+      "lines": 2,
+      "move": "Codex rollout cwd branch; adapter's cwd evidence"
+    },
+    "server/src/assistant/actions.ts": {
+      "lines": 2,
+      "move": "Codex unknown-status exception and Pi abort note; adapter capability"
+    },
+    "server/src/assistant/assistant-state.ts": {
+      "lines": 2,
+      "move": "credential source 'pi'; a credential-source registry from the driver adapters"
+    },
+    "server/src/assistant/ranger-driver.ts": {
+      "lines": 43,
+      "move": "Ranger picks Claude Code or Pi driver by name; a driver registry"
+    },
+    "server/src/assistant/service.ts": {
+      "lines": 1,
+      "move": "imports the driver type from the Pi driver; move the type to a neutral module"
+    },
+    "server/src/assistant/task-validation.ts": {
+      "lines": 1,
+      "move": "credential source 'pi'; the driver credential-source registry"
+    },
+    "server/src/cli/integration-paths.ts": {
+      "lines": 25,
+      "move": "per-harness config folders and env vars; each harness adapter declares them"
+    },
+    "server/src/cli/integration-preferences.ts": {
+      "lines": 1,
+      "move": "comment names Codex/Pi/Kimi; generic wording"
+    },
+    "server/src/cli/integration.ts": {
+      "lines": 12,
+      "move": "Claude limits-tap install branch; the Claude adapter's integration hook"
+    },
+    "server/src/cli/update.ts": {
+      "lines": 1,
+      "move": "help text names the Claude limits tap; generic wording or adapter-supplied"
+    },
+    "server/src/connections/agent-tab-title.ts": {
+      "lines": 11,
+      "move": "Hermes/Antigravity title readers and paths; their adapters' title hooks"
+    },
+    "server/src/connections/tab-auto-rename.ts": {
+      "lines": 1,
+      "move": "shell/harness command list hard-coded; read harness commands from the registry"
+    },
+    "server/src/features/apartments/service.ts": {
+      "lines": 2,
+      "move": "comment names Codex/Claude session sources; generic wording"
+    },
+    "server/src/herdr-core/agent-sessions.ts": {
+      "lines": 19,
+      "move": "core session discovery branches on Claude/Codex; adapter hooks"
+    },
+    "server/src/herdr-core/operations.ts": {
+      "lines": 5,
+      "move": "per-harness prompt and --session-id launch args; adapter launch mapping"
+    },
+    "server/src/herdr-core/process-group.ts": {
+      "lines": 1,
+      "move": "comment uses claude -p as the example; generic wording"
+    },
+    "server/src/herdr-core/shared-state.ts": {
+      "lines": 3,
+      "move": "harnesses that report done (claude, codex); adapter capability"
+    },
+    "server/src/herdr-core/topology.ts": {
+      "lines": 2,
+      "move": "comments cite Codex/Claude headless runs; generic wording"
+    },
+    "server/src/herdr/cli.ts": {
+      "lines": 1,
+      "move": "help text names codex, claude and pi integrations; generic wording"
+    },
+    "server/src/herdr/upgrade.ts": {
+      "lines": 5,
+      "move": "integration upgrade targets codex/claude/pi; read from the registry"
+    },
+    "server/src/memory/adapters.ts": {
+      "lines": 183,
+      "move": "every harness's memory layout in one shared table; split into per-harness adapters (with #1736's Library host work)"
+    },
+    "server/src/memory/load-evidence.ts": {
+      "lines": 10,
+      "move": "Claude/Codex memory load rules; their memory adapters"
+    },
+    "server/src/memory/service.ts": {
+      "lines": 2,
+      "move": "rules-folder branch on omp (and cursor); memory adapter capability"
+    },
+    "server/src/memory/worker.py": {
+      "lines": 17,
+      "move": "harness folders and env vars in the host worker; adapters supply them (with #1736's Python-free rewrite)"
+    },
+    "server/src/rpc/core-host.ts": {
+      "lines": 1,
+      "move": "comment names the Codex linked session; generic wording"
+    },
+    "server/src/rpc/launcher.ts": {
+      "lines": 7,
+      "move": "Claude limits-tap launch branch; Claude adapter launch hook"
+    },
+    "server/src/usage/account.ts": {
+      "lines": 11,
+      "move": "account readers for claude and codex; usage account adapters"
+    },
+    "server/src/usage/collector-types.ts": {
+      "lines": 1,
+      "move": "codex_prefixes field; a generic per-harness reader input"
+    },
+    "server/src/usage/collector.ts": {
+      "lines": 37,
+      "move": "session-log folders and env vars per harness; usage reader adapters"
+    },
+    "server/src/usage/context-window.ts": {
+      "lines": 8,
+      "move": "Claude model-name window table; adapter-declared context windows"
+    },
+    "server/src/usage/host-account.ts": {
+      "lines": 2,
+      "move": "Claude keychain item in the host script; Claude usage account adapter"
+    },
+    "server/src/usage/host-fs.ts": {
+      "lines": 1,
+      "move": "harness env var list; adapters declare their env vars"
+    },
+    "server/src/usage/host.ts": {
+      "lines": 5,
+      "move": "Codex title-id branch; Codex usage adapter"
+    },
+    "server/src/usage/projection.ts": {
+      "lines": 20,
+      "move": "limit source literals per harness; sources declared by usage adapters"
+    },
+    "server/src/usage/service.ts": {
+      "lines": 12,
+      "move": "per-harness sign-in wording and Codex ids; usage adapters"
+    },
+    "server/src/usage/validation.ts": {
+      "lines": 5,
+      "move": "allowed limit sources per harness; usage adapters declare them"
+    },
+    "server/src/world/agent-move-sides.ts": {
+      "lines": 5,
+      "move": "Codex saved-thread check; adapter resume capability"
+    },
+    "server/src/world/agent-move.ts": {
+      "lines": 5,
+      "move": "close-first harness set (codex); adapter move capability"
+    },
+    "server/src/world/apartment-census.ts": {
+      "lines": 13,
+      "move": "per-harness transcript read sizes; census adapters"
+    },
+    "server/src/world/ask-delivery-types.ts": {
+      "lines": 2,
+      "move": "codex-title-v1 delivery scheme; a generic title-binding scheme"
+    },
+    "server/src/world/ask-recipient.ts": {
+      "lines": 2,
+      "move": "Codex title-binding branch; adapter binding capability"
+    },
+    "server/src/world/observability.ts": {
+      "lines": 6,
+      "move": "OpenAI/Anthropic metric names for Codex/Claude telemetry; per-harness telemetry adapters"
+    },
+    "server/src/world/process-conversations.ts": {
+      "lines": 10,
+      "move": "Claude/Codex process records and folder-session harness list; adapter hooks"
+    },
+    "server/src/world/world-ledger.ts": {
+      "lines": 1,
+      "move": "comment example names claude; generic wording"
+    },
+    "shared/agentArtefacts.ts": {
+      "lines": 1,
+      "move": "comment examples name claude/codex; generic wording"
+    },
+    "shared/agentMetadata.ts": {
+      "lines": 1,
+      "move": "comment example names claude; generic wording"
+    },
+    "shared/agentProfile.ts": {
+      "lines": 13,
+      "move": "Claude/Codex profile launch mapping and tool names; each adapter maps a profile to its launch"
+    },
+    "shared/apartmentBlocks.ts": {
+      "lines": 2,
+      "move": "block order hard-codes claude, codex, pi, omp; order from the registry"
+    },
+    "shared/apartments.ts": {
+      "lines": 3,
+      "move": "resume args per harness; adapter resume mapping published by World"
+    },
+    "shared/assistant.ts": {
+      "lines": 7,
+      "move": "Claude Code provider id and pi credential source; assistant driver registry"
+    },
+    "shared/harnessReadiness.ts": {
+      "lines": 1,
+      "move": "auth-method label list includes claude.ai; adapters declare auth methods"
+    },
+    "shared/integrations.ts": {
+      "lines": 2,
+      "move": "comment examples name claude; generic wording"
+    },
+    "shared/memory.ts": {
+      "lines": 31,
+      "move": "memory harness list; from the memory adapters"
+    },
+    "shared/usage.ts": {
+      "lines": 8,
+      "move": "limit source literals per harness; sources declared by usage adapters"
+    },
+    "shared/usageAnalytics.ts": {
+      "lines": 2,
+      "move": "Claude and Codex listed first; registry order"
+    },
+    "shared/usageAtOnce.ts": {
+      "lines": 1,
+      "move": "Claude-then-Codex order; registry order"
+    },
+    "shared/usageDerived.ts": {
+      "lines": 3,
+      "move": "comment examples name Claude/Codex; generic wording"
+    },
+    "shared/usageLimitText.ts": {
+      "lines": 6,
+      "move": "limit source labels per harness; usage adapters name their sources"
+    },
+    "shared/usageRunGroups.ts": {
+      "lines": 2,
+      "move": "Claude-then-Codex order; registry order"
+    },
+    "shared/usageStop.ts": {
+      "lines": 2,
+      "move": "usage stop harness typed as codex|claude; any harness id"
+    },
+    "shared/worldFacts.ts": {
+      "lines": 1,
+      "move": "comment example names claude; generic wording"
+    },
+    "web/src/agentArtifacts.ts": {
+      "lines": 5,
+      "move": "artifacts fetched only for Claude panes; a published harness capability"
+    },
+    "web/src/agentLauncher.ts": {
+      "lines": 3,
+      "move": "Codex --no-daemon launch flag in the browser; Codex adapter launch mapping"
+    },
+    "web/src/agentName.ts": {
+      "lines": 1,
+      "move": "comment example names claude; generic wording"
+    },
+    "web/src/agentPrompt.ts": {
+      "lines": 3,
+      "move": "comments cite Claude Code's menus; generic wording"
+    },
+    "web/src/assistantModels.ts": {
+      "lines": 4,
+      "move": "Claude Code provider wording; driver-supplied provider labels"
+    },
+    "web/src/chatImages.ts": {
+      "lines": 2,
+      "move": "Claude Code's [Image #N] marks; a published harness image-mark rule"
+    },
+    "web/src/claudeCommands.ts": {
+      "lines": 11,
+      "move": "Claude's built-in command list in the browser; published per-harness commands from the adapter"
+    },
+    "web/src/components/AgentChat.tsx": {
+      "lines": 3,
+      "move": "codex_unlinked branch and Codex wording; generic unlinked state"
+    },
+    "web/src/components/AgentHistoryChat.css": {
+      "lines": 1,
+      "move": "comment names Claude Code compaction; generic wording"
+    },
+    "web/src/components/AgentHistoryComposer.tsx": {
+      "lines": 1,
+      "move": "imports the Claude command module; generic command module"
+    },
+    "web/src/components/AgentHistoryDrawer.tsx": {
+      "lines": 4,
+      "move": "Codex-only session link control; one generic link control from published capability"
+    },
+    "web/src/components/AgentIcon.css": {
+      "lines": 7,
+      "move": "per-harness icon tints; registry-fed icon data"
+    },
+    "web/src/components/AgentIcon.tsx": {
+      "lines": 69,
+      "move": "icon table plus its own harness alias rules; aliases from the registry, icons as registry data"
+    },
+    "web/src/components/AssistantPanel.tsx": {
+      "lines": 10,
+      "move": "OpenAI/Anthropic API kinds and pi credential source; driver-supplied options"
+    },
+    "web/src/components/CodexSessionLink.css": {
+      "lines": 8,
+      "move": "Codex-only session link styles; generic session link control"
+    },
+    "web/src/components/CodexSessionLink.tsx": {
+      "lines": 7,
+      "move": "Codex-only session link control; one generic control fed by published capability"
+    },
+    "web/src/components/CoreConnections.tsx": {
+      "lines": 1,
+      "move": "headless scenario text names codex exec and claude -p; generic wording"
+    },
+    "web/src/components/HistoryChatBubbles.tsx": {
+      "lines": 1,
+      "move": "comment names Claude Code compaction; generic wording"
+    },
+    "web/src/components/agentSession.ts": {
+      "lines": 2,
+      "move": "comments name Codex/Claude behaviour; generic wording"
+    },
+    "web/src/components/chat/ChatUnavailable.tsx": {
+      "lines": 3,
+      "move": "codex_unlinked branch to the Codex link control; generic control"
+    },
+    "web/src/components/chat/blocks/after.tsx": {
+      "lines": 1,
+      "move": "comment names Claude's trust choice; generic wording"
+    },
+    "web/src/components/chat/blocks/ask.css": {
+      "lines": 1,
+      "move": "comment names Claude's recorded questions; generic wording"
+    },
+    "web/src/components/chat/blocks/ask.tsx": {
+      "lines": 3,
+      "move": "comments name Claude's question records; generic wording"
+    },
+    "web/src/components/chat/blocks/now.ts": {
+      "lines": 1,
+      "move": "harnesses that stop with Escape hard-coded; published adapter capability"
+    },
+    "web/src/components/chat/blocks/trust.tsx": {
+      "lines": 8,
+      "move": "Claude folder-trust wording; harness name from the registry"
+    },
+    "web/src/components/chat/types.ts": {
+      "lines": 2,
+      "move": "comments name Claude's questions and trust; generic wording"
+    },
+    "web/src/components/pastedContent.ts": {
+      "lines": 1,
+      "move": "Claude Code's pasted_content tag; published harness record rule"
+    },
+    "web/src/components/terminalViewState.ts": {
+      "lines": 1,
+      "move": "comment names Claude's hooks; generic wording"
+    },
+    "web/src/components/useHistoryMetadata.ts": {
+      "lines": 1,
+      "move": "comment names Claude Code's pasted images; generic wording"
+    },
+    "web/src/components/usePaneChat.tsx": {
+      "lines": 1,
+      "move": "imports the Claude command module; generic command module"
+    },
+    "web/src/composerAttachments.ts": {
+      "lines": 1,
+      "move": "comment cites Claude Code's image marks; generic wording"
+    },
+    "web/src/main.tsx": {
+      "lines": 8,
+      "move": "Claude limits-tap preview fixture switch; a generic usage-tap fixture name"
+    },
+    "web/src/settings/catalog/rest.settings.tsx": {
+      "lines": 1,
+      "move": "search words name claude and codex; words from the registry"
+    },
+    "web/src/terminalComposerCommands.ts": {
+      "lines": 48,
+      "move": "slash-command lists per harness in the browser; published per-harness commands from adapters"
+    },
+    "web/src/terminalComposerSend.ts": {
+      "lines": 2,
+      "move": "comments cite Claude Code's paste handling; generic wording"
+    },
+    "web/src/terminalSubmitKey.ts": {
+      "lines": 1,
+      "move": "comment uses oh-my-pi as the example; generic wording"
+    },
+    "web/src/world/BoardView.tsx": {
+      "lines": 1,
+      "move": "fallback harness kinds claude and codex; the published harness list"
+    },
+    "web/src/world/NeedsYouItem.tsx": {
+      "lines": 1,
+      "move": "comment names Claude's trust question; generic wording"
+    },
+    "web/src/world/ProfileEditor.tsx": {
+      "lines": 3,
+      "move": "fallback kinds claude/codex and Claude/Codex tool wording; published harness list and adapter tool notes"
+    },
+    "web/src/world/WorldInspectorConversation.tsx": {
+      "lines": 1,
+      "move": "comment names the Codex title; generic wording"
+    },
+    "web/src/world/agentContextFill.ts": {
+      "lines": 1,
+      "move": "comment example names a claude model; generic wording"
+    },
+    "web/src/world/apartments/ApartmentsDialog.tsx": {
+      "lines": 1,
+      "move": "empty-state text names Claude, Codex and Pi histories; harness names from the registry"
+    },
+    "web/src/world/board/boardFactsText.ts": {
+      "lines": 2,
+      "move": "comment examples name Claude/Codex; generic wording"
+    },
+    "web/src/world/memory/MemoryBook.tsx": {
+      "lines": 5,
+      "move": "Claude MEMORY.md index branch; memory adapter capability published by World"
+    },
+    "web/src/world/memory/memory.settings.tsx": {
+      "lines": 1,
+      "move": "search words name CLAUDE.md; words from the memory adapters"
+    },
+    "web/src/world/moveBoardRefuses.ts": {
+      "lines": 1,
+      "move": "comment names a Codex move; generic wording"
+    },
+    "web/src/world/officeObservability.ts": {
+      "lines": 2,
+      "move": "strips claude-/codex- model prefixes; published model labels"
+    },
+    "web/src/world/officeProjectionTypes.ts": {
+      "lines": 1,
+      "move": "comment examples name claude/codex; generic wording"
+    },
+    "web/src/world/town/TownFuelGauge.tsx": {
+      "lines": 2,
+      "move": "comment examples name Codex; generic wording"
+    },
+    "web/src/world/town/town.help.ts": {
+      "lines": 1,
+      "move": "help names Claude or Codex resume; generic wording"
+    },
+    "web/src/world/town/townEconomyPreview.ts": {
+      "lines": 5,
+      "move": "economy preview fixtures for claude/codex; four-harness fixture data"
+    },
+    "web/src/world/town/townLens.css": {
+      "lines": 1,
+      "move": "comment names Claude, Codex and Pi colours; generic wording"
+    },
+    "web/src/world/town/townLens.ts": {
+      "lines": 2,
+      "move": "comment examples name Claude/Codex; generic wording"
+    },
+    "web/src/world/town/townLensHarness.ts": {
+      "lines": 6,
+      "move": "lens categories fixed to claude, codex, pi; categories from the registry"
+    },
+    "web/src/world/town/townLibraryHallModel.ts": {
+      "lines": 1,
+      "move": "comment example names .claude/rules; generic wording"
+    },
+    "web/src/world/town/townLimits.ts": {
+      "lines": 14,
+      "move": "per-harness subscription windows; usage adapters publish their windows"
+    },
+    "web/src/world/town/townNameplates.ts": {
+      "lines": 1,
+      "move": "comment example names claude; generic wording"
+    },
+    "web/src/world/town/townOutOfFuelTrial.ts": {
+      "lines": 3,
+      "move": "out-of-fuel trial marks claude and codex; any published harnesses"
+    },
+    "web/src/world/town/townRenderer.ts": {
+      "lines": 5,
+      "move": "artwork picked by label containing codex/gemini, else claude; artwork keyed by published harness"
+    },
+    "web/src/world/town/townRendererScene.ts": {
+      "lines": 1,
+      "move": "counter lid uses the claude sprite; a neutral sprite"
+    },
+    "web/src/world/town/townScaleScene.ts": {
+      "lines": 1,
+      "move": "scale scene harness set claude/codex/pi; four-harness scene data incl. a made-up one"
+    },
+    "web/src/world/town/townScaleUsage.ts": {
+      "lines": 10,
+      "move": "scale usage defaults to claude; four-harness scene data"
+    },
+    "web/src/world/town/townSprites.ts": {
+      "lines": 3,
+      "move": "own harness colour table; harnessColour from shared/harnessLabels.ts"
+    },
+    "web/src/world/town/townSteps.ts": {
+      "lines": 7,
+      "move": "step parsing per harness tool names; adapter-published tool names"
+    },
+    "web/src/world/town/townSummary.ts": {
+      "lines": 1,
+      "move": "comment examples name claude/codex; generic wording"
+    },
+    "web/src/world/world.help.ts": {
+      "lines": 1,
+      "move": "help example names Claude Code and Codex; generic wording"
+    },
+    "web/src/world/worldSearch.ts": {
+      "lines": 1,
+      "move": "comment example names Claude Code; generic wording"
+    },
+    "web/src/worldIntegrations.ts": {
+      "lines": 1,
+      "move": "comment example names antigravity_cli; generic wording"
+    }
+  }
+}

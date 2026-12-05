@@ -278,6 +278,8 @@ only reports size slack; it is not a reason to block publication. Use
 `check:dead --prune` explicitly to retire resolved allowances.
 World's automatic guards are oxlint's named derivation import restrictions,
 `check:world-reads` (shrinking raw-read baseline; retire entries with `--prune`),
+`check:harness-names` (harness names in shared code outside adapters and the
+registry; shrinking per-file baseline, `--list` shows each line, `--prune` retires),
 and `server/src/world/world-cross-view-coverage.test.ts` (publication keys named
 in cross-view cases or reasoned exemptions).
 Validation scope checks merge history and size before heavy CI fan-out. Unit
