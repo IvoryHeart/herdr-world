@@ -11,7 +11,11 @@ import {
   hireWarning,
   unattachable,
 } from "../../../shared/hostHarnesses";
-import { type HarnessRunner, tuiHarnessRunner } from "./host-harnesses";
+import {
+  HarnessHostError,
+  type HarnessRunner,
+  tuiHarnessRunner,
+} from "./host-harnesses";
 import { shHost } from "./harness-host.fixture";
 import {
   LaunchRefused,
@@ -42,7 +46,8 @@ const write = (file: string, text: string) => {
 /**
  * A synthetic host with neither Bun nor Node: `skills` are folders under
  * its home holding a SKILL.md, `files` its files, `codex` its Codex's
- * server list. `scripts` records each script World ran there.
+ * server list. `scripts` records each command line World ran there; `core`
+ * reads the same host through herdr-core's file API.
  */
 function host(
   setup: {
@@ -60,11 +65,18 @@ function host(
     write(path.join(home, dir, "SKILL.md"), "# skill\n");
   for (const [file, value] of Object.entries(setup.files ?? {}))
     write(path.join(home, file), JSON.stringify(value));
-  const { runner, scripts } = shHost(home, {
+  const sh = shHost(home, {
     ...(setup.codex ? { codex: setup.codex } : {}),
     ...(setup.uname ? { uname: setup.uname } : {}),
   });
-  return { home, repo, runner, scripts };
+  return {
+    home,
+    repo,
+    runner: sh.runner,
+    core: sh.core,
+    run: sh.run,
+    scripts: sh.lines,
+  };
 }
 const options = (on: { runner: HarnessRunner; repo: string }) => ({
   runner: on.runner,
@@ -126,7 +138,7 @@ describe("a profile's skills and servers, resolved where it starts", () => {
         github: { command: "example-github", env: { TOKEN: "t" } },
       },
     });
-    // Definitions travel on the script's input, never its command line.
+    // Definitions travel on the write's input, never a command line.
     for (const script of on.scripts)
       expect(script).not.toContain("example-github");
   });
@@ -252,7 +264,11 @@ describe("a start whose harness files cannot be read", () => {
   test("starts without the attachments, with a plain note of what was skipped and why", async () => {
     const failing: HarnessRunner = {
       windows: false,
-      run: async () => ({ code: 1, stdout: "" }),
+      exec: async () => ({ code: 1, stdout: "", stderr: "" }),
+      read: async () => {
+        throw new HarnessHostError("unreadable");
+      },
+      write: async () => {},
     };
     expect(
       await resolveLaunchAttach(named, {
@@ -265,9 +281,12 @@ describe("a start whose harness files cannot be read", () => {
       note: "Scout started on box without its skills (alpha) and MCP servers (github): World could not read this host's harness files.",
     });
     // A runner that cannot reach the host at all: the same.
+    const down = () => Promise.reject(new Error("ssh: connect refused"));
     const unreachable: HarnessRunner = {
       windows: false,
-      run: () => Promise.reject(new Error("ssh: connect refused")),
+      exec: down,
+      read: down,
+      write: down,
     };
     const skipped = await resolveLaunchAttach(named, {
       runner: unreachable,
@@ -280,13 +299,40 @@ describe("a start whose harness files cannot be read", () => {
     );
   });
 
+  test("a harness file that is there but unreadable starts without them, never refused as missing", async () => {
+    const on = host({
+      skills: [".claude/skills/alpha"],
+      files: { ".claude.json": { mcpServers: { github: { command: "x" } } } },
+    });
+    fs.chmodSync(path.join(on.home, ".claude.json"), 0o000);
+    // Through the plain commands of a Herdr TUI host and through core's file.read.
+    for (const runner of [on.runner, on.core])
+      expect(
+        await resolveLaunchAttach(named, {
+          runner,
+          cwd: on.repo,
+          hostLabel: "box",
+        }),
+      ).toEqual({
+        attach: {},
+        note: "Scout started on box without its skills (alpha) and MCP servers (github): World could not read this host's harness files.",
+      });
+  });
+
   test("a Windows host starts without them too", async () => {
     let ran = 0;
     const windows: HarnessRunner = {
       windows: true,
-      run: async () => {
+      exec: async () => {
         ran++;
-        return { code: 0, stdout: "" };
+        return { code: 0, stdout: "", stderr: "" };
+      },
+      read: async () => {
+        ran++;
+        return null;
+      },
+      write: async () => {
+        ran++;
       },
     };
     const prepared = await resolveLaunchAttach(
@@ -305,13 +351,7 @@ describe("a start whose harness files cannot be read", () => {
       files: { ".claude.json": { mcpServers: { github: { command: "x" } } } },
     });
     // This host takes no input: the per-launch file cannot be written.
-    const noInput = tuiHarnessRunner({
-      windows: false,
-      run: async (argv, timeoutMs) => ({
-        ...(await on.runner.run(argv.at(-1)!, timeoutMs)),
-        stderr: "",
-      }),
-    });
+    const noInput = tuiHarnessRunner({ windows: false, run: on.run });
     const prepared = await resolveLaunchAttach(
       profile({ harness: "claude", mcp_servers: ["github"] }),
       { runner: noInput, cwd: on.repo, hostLabel: "box" },
@@ -412,9 +452,10 @@ describe("a launch Herdr types into a shell", () => {
       refuse,
     );
     expect(launchScript(mac, line)).toContain("exec 'codex' '-c'");
-    expect(mac.scripts).toHaveLength(2);
-    // The options travel on the script's input, never its command line.
-    expect(mac.scripts[1]).not.toContain("developer_instructions");
+    expect(mac.scripts.length).toBeGreaterThan(1);
+    // The options travel on the write's input, never a command line.
+    for (const script of mac.scripts)
+      expect(script).not.toContain("developer_instructions");
   });
 
   test("a launch past the line runs from a per-launch script, or is refused", async () => {
@@ -430,10 +471,12 @@ describe("a launch Herdr types into a shell", () => {
       refuse,
     );
     expect(launchScript(on, line)).toContain("skill198");
-    expect(on.scripts).toHaveLength(1);
+    for (const script of on.scripts) expect(script).not.toContain("skill198");
     const broken: HarnessRunner = {
       windows: false,
-      run: async () => ({ code: 1, stdout: "" }),
+      exec: async () => ({ code: 1, stdout: "", stderr: "" }),
+      read: async () => null,
+      write: () => Promise.reject(new HarnessHostError("unwritable")),
     };
     expect(
       await refusal(

@@ -158,11 +158,27 @@ than "Doctor of <field>".
 ### D5. Where skills and MCP servers come from, per harness
 
 Discovery runs on the host, read-only, bounded and cached, and only for
-capabilities marked supported in D6. It needs neither Bun nor Node: World runs
-plain POSIX `sh` with standard tools (`cat`, `wc`, `find`, `uname`) over the
-host's own connection (SSH for a remote Herdr TUI or herdr-core host), the
-script prints the harnesses' own files and skill folder listings, and World
-parses them in the service. Only these fields are published: a skill's folder
+capabilities marked supported in D6. It goes through the runtimes' own APIs,
+never a script World ships, so a host needs neither Bun nor Node, and World
+parses everything in the service:
+
+- **herdr-core host:** core's `file.read` reads each harness file and
+  `file.write` writes a per-launch file (D7), through that core connection
+  and generation. `machine.exec` runs an argv (never a shell line) only for
+  what no file holds: an environment value (`printenv HOME`), the system name
+  (`uname -s`), a skill folder's listing (`find`) and `codex mcp list --json`.
+- **Herdr TUI host:** `integration.list` says which harnesses are installed
+  (login state stays the readiness probe's). Herdr has no file API, so where
+  World also has a ready herdr-core connection to the same host (the same SSH
+  destination, or both on this computer) it reads through that core
+  connection's own current lease; otherwise one plain command per file or
+  listing (`head -c`, `find`, `printenv`, `uname`, every argument quoted) over
+  the connection's SSH, or `sh` on this computer.
+
+A file that is absent is left out; one that is there but cannot be read (no
+permission, a folder, too large), or a skill folder that cannot be listed,
+fails the whole read rather than pass for absent, and a launch then starts
+without its attachments, with a note (D7). Only these fields are published: a skill's folder
 name and its source (repository, user, shared, plugin, built in); an MCP
 server's name, transport, scope (user, local, project, plugin, connector) and
 state. Never a command, argument, environment value, header, URL or a skill's
@@ -171,7 +187,7 @@ that launch (D7) and is never published, stored or logged.
 
 | Harness | Skill folders read | MCP servers read from |
 |---|---|---|
-| `claude` | `<room>/.claude/skills`, `$CLAUDE_CONFIG_DIR` or `~/.claude/skills`, plugin skills [C1] | `~/.claude.json` (user and local scopes) and `<room>/.mcp.json` (project), read by a script on the host; plugin servers and claude.ai connectors are listed as not attachable. Never `claude mcp list`, which starts servers to check them [C2] |
+| `claude` | `<room>/.claude/skills`, `$CLAUDE_CONFIG_DIR` or `~/.claude/skills`, plugin skills [C1] | `~/.claude.json` (user and local scopes) and `<room>/.mcp.json` (project), read through the host's runtime; plugin servers and claude.ai connectors are listed as not attachable. Never `claude mcp list`, which starts servers to check them [C2] |
 | `codex` | `.agents/skills` from the room up to the repository root, `<repo>/.codex/skills`, `~/.agents/skills`, `$CODEX_HOME/skills` [X1] | `codex mcp list --json`, which starts no stdio server [X2] |
 | `pi` | `.pi/skills` and `.agents/skills` up to the repository root, `~/.pi/agent/skills`, `~/.agents/skills` [P1] | none (planned) |
 | `omp` | `omp skill list --json` [O1] | none (planned) |
@@ -236,10 +252,10 @@ file must hold the chosen servers' full definitions, including any inline
 secrets. World therefore:
 
 - reads Claude's own files from the host (D5), takes the named definitions
-  in the service's memory and writes them to a new file on the host through a
-  `sh` script's standard input, never its command line; the script prints
-  only the path, and definitions never reach a browser, the published World
-  object, a store or a log;
+  in the service's memory and writes them to a new file on the host through
+  core's `file.write` or, on a Herdr TUI host without core, `dd`'s standard
+  input, never a command line; definitions never reach a browser, the
+  published World object, a store or a log;
 - writes it to `~/.cache/herdr-world/launch/` (folder mode 0700, file mode 0600)
   with a random name;
 - deletes it when its terminal ends, and at service start and on each host
@@ -340,7 +356,9 @@ source and destination, the copy is a World command: it never overwrites an
 existing folder, copies no symbolic link (a link in the skill folder is
 left out, so nothing outside it is followed), and is
 recorded in `ledger_changes` as a `skill.teach` entry. Only the signed-in
-browser user can teach.
+browser user can teach. The copy runs as argv steps through the host's
+runtime as in D5 (`cp -RP` into a temporary folder, its links removed, then
+`mv`), never a script.
 
 ### D13. Rendering and art
 
@@ -398,7 +416,8 @@ since this agent started".
   integration vault (decided 2026-11-29: some servers suit only one harness).
 - MCP server definitions and their secrets travel only between the host and
   the service's memory: read from the harness's own files for one launch and
-  written back to the host on a script's standard input (D7). None reaches a
+  written back to the host through `file.write` or a command's standard input
+  (D7). None reaches a
   browser, the published World object, a store, a log or a command line. Host
   paths never reach a browser.
   The per-launch file's path (D7) and Pi's skill folder paths (D6) may appear

@@ -6,10 +6,13 @@ import { ATTACH_HARNESSES } from "../../../shared/hostHarnesses";
 import { harnessReadiness } from "../agent/harness-readiness";
 import type { HarnessHostInput } from "../agent/harness-host";
 import {
+  coreFiles,
   coreHarnessRunner,
   readHostHarnesses,
   runHarnessHost,
+  sameHostCoreRunner,
   tuiHarnessRunner,
+  withHerdrIntegrations,
 } from "../agent/host-harnesses";
 import { launchFileOwner } from "../agent/profile-attach";
 import type { CoreHost } from "../herdr-core/host";
@@ -455,6 +458,14 @@ type TuiHost = {
   sshHost(): string | undefined;
   remotePlatform?: string;
   runProcessWithCodeTimeout: RunProcessWithCodeTimeout;
+  /** Herdr's own RPC: `integration.list` answers which harnesses are installed. */
+  tui?: {
+    call(
+      method: string,
+      params: Record<string, unknown>,
+      timeoutMs?: number,
+    ): Promise<unknown>;
+  };
 };
 
 type HarnessHostPorts = {
@@ -467,6 +478,7 @@ type HarnessHostPorts = {
     | {
         manager: {
           has(id: string): boolean;
+          list(): { id: string }[];
           readyRuntimeLease(id: string): Lease<unknown> | null;
         };
         host(connectionId: string): CoreHost | null;
@@ -496,28 +508,46 @@ function hostHarnessRunner(
       ? runtime.remotePlatform === "windows"
       : process.platform === "win32";
     const run = runtime.runProcessWithCodeTimeout;
+    const probe = () =>
+      harnessReadiness({
+        kinds,
+        ...(host ? { host } : {}),
+        windows,
+        run,
+        shQuote,
+      });
+    const tui = runtime.tui;
     return {
       lease,
-      runner: tuiHarnessRunner({ ...(host ? { host } : {}), windows, run }),
-      readiness: () =>
-        harnessReadiness({
-          kinds,
-          ...(host ? { host } : {}),
-          windows,
-          run,
-          shQuote,
-        }),
+      // herdr-core's file API where World has core on the same host, else
+      // plain commands over this connection's SSH (agent-university D5).
+      runner:
+        sameHostCoreRunner(hosts.core?.(), host, windows) ??
+        tuiHarnessRunner({ ...(host ? { host } : {}), windows, run }),
+      readiness: tui
+        ? () =>
+            withHerdrIntegrations(
+              (method, params) => tui.call(method, params, 10_000),
+              probe,
+            )
+        : probe,
     };
   }
   const core = hosts.core?.();
   if (core?.manager.has(id)) {
     const lease = core.manager.readyRuntimeLease(id);
     const host = core.host(id);
-    if (!host || !lease?.isCurrent() || lease.generation !== target.generation)
+    const files = coreFiles(lease?.runtime);
+    if (
+      !host ||
+      !files ||
+      !lease?.isCurrent() ||
+      lease.generation !== target.generation
+    )
       return null;
     return {
       lease,
-      runner: coreHarnessRunner(host),
+      runner: coreHarnessRunner(files, host.windows),
       readiness: () => coreHarnessReadiness(host, kinds),
     };
   }

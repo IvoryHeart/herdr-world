@@ -25,7 +25,7 @@
 - `server/src/rpc/launcher.ts`
 - `server/src/agent/profile-launch.ts`
 - `server/src/rpc/launcher-probe.ts`
-- `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals; `launchedProfile` starts without them, with a note, when the host's harness files cannot be read), `server/src/agent/harness-host.ts` (per-launch files on the host, written by `sh` from standard input)
+- `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals; `launchedProfile` starts without them, with a note, when the host's harness files cannot be read), `server/src/agent/harness-host.ts` (per-launch files on the host, written through core's `file.write` or `dd`'s standard input on a Herdr TUI host)
 - `web/src/world/colleges.ts` (each host's colleges: the University's name for World's published `harnesses` in the replica; teaching through `world.command`), `web/src/world/town/TownUniversityCards.tsx` (the University's hire card, New agent, colleges' rooms)
 - `web/src/world/AgentProfileLink.tsx`, `web/src/world/profileLink.ts` (the profile and its "may have changed" note)
 

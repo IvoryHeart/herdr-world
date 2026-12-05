@@ -1,24 +1,23 @@
 /**
  * A host's harness files (agent-university D5, D7, D12), read and written
- * with plain POSIX `sh` (`harness-host-sh.ts`), so a host needs neither Bun
- * nor Node, and parsed here. World reads each harness's own skill folders and
+ * through the host's runtime (`harness-access.ts`: herdr-core's file API, or
+ * plain commands where Herdr has none), so a host needs neither Bun nor
+ * Node, and parsed here. World reads each harness's own skill folders and
  * MCP files read-only and publishes only names, sources, transports, scopes
  * and states. Server definitions (commands, arguments, environment values,
  * headers, URLs) are read only to copy the named ones into a per-launch file
- * on the host, sent on the script's input; they are never published, stored,
- * logged or put on a command line.
+ * on the host, written as a file's content; they are never published,
+ * stored, logged or put on a command line.
  */
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import {
-  claimScript,
-  launchFileScript,
-  platformScript,
-  pluginScript,
-  readScript,
-  sweepScript,
-  teachScript,
-} from "./harness-host-sh";
+  HarnessHostError,
+  type HarnessRunner,
+  onlyMissing,
+} from "./harness-access";
+
+export type { HarnessRunner };
 
 export type HarnessHostInput =
   | {
@@ -67,22 +66,6 @@ export type HarnessHostInput =
  */
 type LaunchLive = { owner: string; terminals: string[]; gone?: string[] };
 
-/**
- * Where the scripts run: `sh` on the host, locally or over SSH, for a Herdr
- * TUI connection or a herdr-core host alike. `input` is the script's input.
- */
-export type HarnessRunner = {
-  windows: boolean;
-  run(
-    script: string,
-    timeoutMs: number,
-    input?: string,
-  ): Promise<{ code: number; stdout: string }>;
-};
-
-/** A host's harness files could not be read or written. */
-export class HarnessHostError extends Error {}
-
 const P = path.posix;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const CONTROL = /[\x00-\x1f\x7f]/;
@@ -96,7 +79,10 @@ const strings = (value: unknown) =>
     : [];
 /** A random name for a per-launch file: World's, never the host's. */
 const randomName = () => randomBytes(16).toString("hex");
-const boundary = () => `--herdr-world-${randomBytes(12).toString("hex")}`;
+/** Terminal IDs and owners of per-launch claims. */
+const WORD = /^[A-Za-z0-9._:/@-]{1,200}$/;
+const absolute = (value: string) =>
+  value.startsWith("/") && !CONTROL.test(value);
 
 /** `uname -s` as the platform names Node uses. */
 function platformOf(uname: string) {
@@ -114,44 +100,37 @@ function platformOf(uname: string) {
   return uname.toLowerCase().slice(0, 16) || "unknown";
 }
 
-type Frame = { kind: string; label: string; body: string };
-
-/** A script's output, split at its random boundary into frames. */
-function framesOf(stdout: string, mark: string): Frame[] {
-  return stdout
-    .split(`\n${mark} `)
-    .slice(1)
-    .map((chunk) => {
-      const end = chunk.indexOf("\n");
-      const header = end < 0 ? chunk : chunk.slice(0, end);
-      const space = header.indexOf(" ");
-      return {
-        kind: space < 0 ? header : header.slice(0, space),
-        label: space < 0 ? "" : header.slice(space + 1),
-        body: end < 0 ? "" : chunk.slice(end + 1),
-      };
-    });
-}
-
-async function runScript(
-  runner: HarnessRunner,
-  build: (mark: string) => string,
-  timeoutMs: number,
-  input?: string,
-) {
+function noWindows(runner: HarnessRunner) {
   if (runner.windows)
     throw new HarnessHostError(
       "World cannot read harness files on a Windows host yet.",
     );
-  const mark = boundary();
-  const result = await runner.run(build(mark), timeoutMs, input);
-  const frames = framesOf(result.stdout, mark);
-  if (result.code !== 0 || !frames.some((frame) => frame.kind === "e"))
+}
+
+/** One environment value on the host; "" when unset. */
+async function hostValue(
+  runner: HarnessRunner,
+  name: string,
+  timeoutMs: number,
+) {
+  const result = await runner.exec(["printenv", name], timeoutMs);
+  return result.code === 0 ? result.stdout.replace(/\n$/, "") : "";
+}
+
+/** The host user's home: every harness folder and the launch folder start there. */
+async function hostHome(runner: HarnessRunner, timeoutMs: number) {
+  noWindows(runner);
+  const home = await hostValue(runner, "HOME", timeoutMs);
+  if (!absolute(home))
     throw new HarnessHostError(
       "World could not read this host's harness files.",
     );
-  return frames;
+  return P.normalize(home);
 }
+
+/** The launch folder, under World's cache on the host: 0700, files 0600. */
+const launchFolder = (home: string) =>
+  P.join(home, ".cache", "herdr-world", "launch");
 
 /** What one read of a host gathered: its files and skill folders. */
 type Gathered = {
@@ -160,6 +139,7 @@ type Gathered = {
   claudeJson: string;
   codexHome: string;
   platform: string;
+  /** Files read; an absent file is not here. */
   files: Map<string, string>;
   skills: Map<string, string[]>;
   /** From the room's folder up to its repository root. */
@@ -167,47 +147,160 @@ type Gathered = {
   repoRoot: string | null;
   /** `codex mcp list --json`; null when Codex is not found or failed. */
   codex: unknown;
-  swept: number;
 };
 
-function gathered(frames: Frame[], into?: Gathered): Gathered {
-  const env = frames.find((frame) => frame.kind === "e")!.body.split("\n");
-  const [home = "", claudeHome = "", claudeJson = "", codexHome = ""] = env;
-  if (
-    ![home, claudeHome, claudeJson, codexHome].every((p) => p.startsWith("/"))
-  )
+/** Where each harness keeps its files, as it reads its environment. */
+async function hostFolders(runner: HarnessRunner, timeoutMs: number) {
+  noWindows(runner);
+  const [home, claudeConfig, codexHome, uname] = await Promise.all([
+    hostHome(runner, timeoutMs),
+    hostValue(runner, "CLAUDE_CONFIG_DIR", timeoutMs),
+    hostValue(runner, "CODEX_HOME", timeoutMs),
+    runner
+      .exec(["uname", "-s"], timeoutMs)
+      .then((result) => (result.code === 0 ? result.stdout.trim() : "")),
+  ]);
+  const claudeHome = claudeConfig || P.join(home, ".claude");
+  const folders = {
+    home,
+    claudeHome,
+    claudeJson: claudeConfig
+      ? P.join(claudeConfig, ".claude.json")
+      : P.join(home, ".claude.json"),
+    codexHome: codexHome || P.join(home, ".codex"),
+  };
+  if (!Object.values(folders).every(absolute))
     throw new HarnessHostError(
       "World could not read this host's harness files.",
     );
-  const g: Gathered = into ?? {
-    home: P.normalize(home),
-    claudeHome: P.normalize(claudeHome),
-    claudeJson: P.normalize(claudeJson),
-    codexHome: P.normalize(codexHome),
-    platform: platformOf(env[4] ?? ""),
-    files: new Map(),
-    skills: new Map(),
-    walk: [],
-    repoRoot: null,
-    codex: null,
-    swept: 0,
+  return {
+    home,
+    claudeHome: P.normalize(folders.claudeHome),
+    claudeJson: P.normalize(folders.claudeJson),
+    codexHome: P.normalize(folders.codexHome),
+    platform: platformOf(uname),
   };
-  for (const frame of frames) {
-    const label = frame.label ? P.normalize(frame.label) : "";
-    if (frame.kind === "f") g.files.set(label, frame.body);
-    else if (frame.kind === "k")
-      g.skills.set(label, frame.body.split("\n").filter(Boolean));
-    else if (frame.kind === "w") g.walk.push(label);
-    else if (frame.kind === "r") g.repoRoot = label;
-    else if (frame.kind === "s") g.swept = Number.parseInt(frame.body, 10) || 0;
-    else if (frame.kind === "c")
-      try {
-        g.codex = JSON.parse(frame.body);
-      } catch {
-        g.codex = null;
-      }
+}
+
+/**
+ * Read files into `g`: an absent one is left out; one that is there but
+ * cannot be read fails the whole read (a launch then starts without
+ * attachments, with a note).
+ */
+async function readFiles(
+  runner: HarnessRunner,
+  g: Gathered,
+  files: string[],
+  timeoutMs: number,
+) {
+  const texts = await Promise.all(
+    files.map((file) => runner.read(file, timeoutMs)),
+  );
+  files.forEach((file, index) => {
+    const text = texts[index];
+    if (typeof text === "string") g.files.set(P.normalize(file), text);
+  });
+}
+
+/**
+ * Each skill folder's skills: its `<name>/SKILL.md` entries, listed by the
+ * host's `find`. An absent folder lists nothing; an unreadable one fails.
+ */
+async function listSkills(
+  runner: HarnessRunner,
+  g: Gathered,
+  dirs: string[],
+  timeoutMs: number,
+) {
+  const roots = [...new Set(dirs.map((dir) => P.normalize(dir)))];
+  if (!roots.length) return;
+  const result = await runner.exec(
+    [
+      "find",
+      "-L",
+      ...roots,
+      "-mindepth",
+      "2",
+      "-maxdepth",
+      "2",
+      "-name",
+      "SKILL.md",
+      "-type",
+      "f",
+    ],
+    timeoutMs,
+  );
+  if (result.code !== 0 && !onlyMissing(result.stderr))
+    throw new HarnessHostError(
+      "World could not read this host's skill folders.",
+    );
+  const wanted = new Set(roots);
+  for (const line of result.stdout.split("\n")) {
+    if (!line.endsWith("/SKILL.md")) continue;
+    const folder = P.dirname(line);
+    const root = P.dirname(folder);
+    if (!wanted.has(root)) continue;
+    const names = g.skills.get(root) ?? [];
+    if (names.length > 10_000) continue;
+    names.push(P.basename(folder));
+    g.skills.set(root, names);
   }
-  return g;
+}
+
+/** The room's folder and its parents, up to 64, as far as `/`. */
+function parentsOf(cwd: string) {
+  const dirs = [cwd];
+  while (dirs.length < 64 && dirs.at(-1) !== "/")
+    dirs.push(P.dirname(dirs.at(-1)!));
+  return dirs;
+}
+
+/** Which of `paths` exist (as `find` sees them); errors leave them out. */
+async function existing(
+  runner: HarnessRunner,
+  paths: string[],
+  timeoutMs: number,
+) {
+  if (!paths.length) return new Set<string>();
+  const result = await runner.exec(
+    ["find", ...paths, "-maxdepth", "0"],
+    timeoutMs,
+  );
+  return new Set(result.stdout.split("\n").filter(Boolean));
+}
+
+/**
+ * Codex lists its own servers; its list command starts no stdio server.
+ * On the PATH, else where its installers put it; null when it is not there
+ * or fails.
+ */
+async function codexList(
+  runner: HarnessRunner,
+  home: string,
+  cwd: string | null,
+  timeoutMs: number,
+) {
+  for (const binary of [
+    "codex",
+    P.join(home, ".local", "bin", "codex"),
+    "/opt/homebrew/bin/codex",
+    "/usr/local/bin/codex",
+  ]) {
+    const result = await runner
+      .exec([binary, "mcp", "list", "--json"], Math.min(timeoutMs, 8_000), {
+        cwd: cwd ?? home,
+      })
+      .catch(() => null);
+    if (!result) return null;
+    if (result.code === 126 || result.code === 127) continue;
+    if (result.code !== 0) return null;
+    try {
+      return JSON.parse(result.stdout) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 const readJson = (g: Gathered, file: string): Record<string, any> => {
@@ -234,31 +327,80 @@ function claudePlugins(g: Gathered) {
     if (enabled[id] !== true || !Array.isArray(rows)) continue;
     for (const row of rows) {
       const dir = object(row).installPath;
-      if (typeof dir === "string" && dir.startsWith("/") && !CONTROL.test(dir))
-        dirs.push(P.normalize(dir));
+      if (typeof dir === "string" && absolute(dir)) dirs.push(P.normalize(dir));
     }
   }
   return dirs.slice(0, 64);
 }
 
 /**
- * Read the host: every harness's files and folders in one run, and a second
- * for enabled Claude plugins' folders, once their paths are known.
+ * Read the host through its runtime: every harness's files, then enabled
+ * Claude plugins' files once their paths are known, then every skill folder
+ * in one listing. Codex's list runs alongside.
  */
 async function gather(
   runner: HarnessRunner,
-  options: { cwd?: string; codex: boolean; live?: LaunchLive },
+  options: { cwd?: string; codex: boolean },
   timeoutMs: number,
-) {
-  const g = gathered(
-    await runScript(runner, (mark) => readScript(mark, options), timeoutMs),
-  );
-  const plugins = claudePlugins(g);
-  if (plugins.length)
-    gathered(
-      await runScript(runner, (mark) => pluginScript(mark, plugins), timeoutMs),
+): Promise<Gathered> {
+  const g: Gathered = {
+    ...(await hostFolders(runner, timeoutMs)),
+    files: new Map(),
+    skills: new Map(),
+    walk: [],
+    repoRoot: null,
+    codex: null,
+  };
+  const cwd = options.cwd ?? null;
+  const parents = cwd ? parentsOf(cwd) : [];
+  const [, gits, codex] = await Promise.all([
+    readFiles(
+      runner,
       g,
-    );
+      [
+        g.claudeJson,
+        P.join(g.claudeHome, "settings.json"),
+        P.join(g.claudeHome, "plugins", "installed_plugins.json"),
+        ...(cwd
+          ? [
+              P.join(cwd, ".claude", "settings.local.json"),
+              P.join(cwd, ".mcp.json"),
+            ]
+          : []),
+      ],
+      timeoutMs,
+    ),
+    existing(
+      runner,
+      parents.map((dir) => P.join(dir, ".git")),
+      timeoutMs,
+    ),
+    options.codex ? codexList(runner, g.home, cwd, timeoutMs) : null,
+  ]);
+  g.codex = codex;
+  // From the room's folder up to the nearest repository root.
+  for (const dir of parents) {
+    g.walk.push(dir);
+    if (gits.has(P.join(dir, ".git"))) {
+      g.repoRoot = dir;
+      break;
+    }
+  }
+  const plugins = claudePlugins(g);
+  await readFiles(
+    runner,
+    g,
+    plugins.map((dir) => P.join(dir, ".mcp.json")),
+    timeoutMs,
+  );
+  await listSkills(
+    runner,
+    g,
+    Object.values(skillDirs(g, cwd)).flatMap((rows) =>
+      rows.map((row) => row.dir),
+    ),
+    timeoutMs,
+  );
   return g;
 }
 
@@ -443,15 +585,10 @@ async function readHost(
   timeoutMs: number,
 ) {
   const cwd = resolved(input.cwd);
-  const g = await gather(
-    runner,
-    {
-      ...(cwd ? { cwd } : {}),
-      codex: true,
-      ...(input.live ? { live: input.live } : {}),
-    },
-    timeoutMs,
-  );
+  const [g, swept] = await Promise.all([
+    gather(runner, { ...(cwd ? { cwd } : {}), codex: true }, timeoutMs),
+    input.live ? sweep(runner, input.live, timeoutMs) : 0,
+  ]);
   const options = { all: input.all === true, paths: input.paths === true };
   const dirs = skillDirs(g, cwd);
   const claude = readSkills(g, dirs.claude!, options);
@@ -459,7 +596,7 @@ async function readHost(
   const codexListed = codexServers(g, options.all);
   const pi = readSkills(g, dirs.pi!, options);
   return {
-    swept: g.swept,
+    swept,
     platform: g.platform,
     claude: {
       skills: claude.skills,
@@ -482,29 +619,127 @@ async function readHost(
   };
 }
 
-/** Write a new private launch file on the host; its path. */
+/** Fails as a write: a step the host refused. */
+async function step(
+  runner: HarnessRunner,
+  argv: string[],
+  timeoutMs: number,
+  message = "World could not write a launch file there.",
+) {
+  const result = await runner.exec(argv, timeoutMs);
+  if (result.code !== 0) throw new HarnessHostError(message);
+  return result;
+}
+
+/**
+ * A new private file in the launch folder: the folder made 0700 (never a
+ * link, never another's), the file 0600 under a random name. Its path.
+ */
 async function writeLaunchFile(
   runner: HarnessRunner,
   name: string,
   content: string,
   timeoutMs: number,
 ) {
-  const frames = await runScript(
-    runner,
-    (mark) => launchFileScript(mark, name),
+  const folder = launchFolder(await hostHome(runner, timeoutMs));
+  await step(runner, ["mkdir", "-p", "-m", "700", "--", folder], timeoutMs);
+  // Without -L, `find` names the folder only as a real folder, not a link.
+  const real = await runner.exec(
+    ["find", folder, "-maxdepth", "0", "-type", "d"],
     timeoutMs,
-    content,
   );
-  const file = frames.find((frame) => frame.kind === "p")?.body.trim();
-  if (!file || !file.startsWith("/") || CONTROL.test(file))
+  if (real.stdout.trim() !== folder)
     throw new HarnessHostError("World could not write a launch file there.");
+  await step(runner, ["chmod", "700", "--", folder], timeoutMs);
+  const file = P.join(folder, name);
+  await runner.write(file, content, timeoutMs);
+  await step(runner, ["chmod", "600", "--", file], timeoutMs);
   return file;
 }
 
 /**
+ * One World connection's per-launch files whose terminal is gone are
+ * deleted: a claimed file once its terminal is in `gone`, or a minute after
+ * its claim once the connection no longer lists it; an unclaimed one after
+ * ten minutes (a launch still starting). Another World's or connection's
+ * claims are left to it. A sweep that cannot name every live terminal
+ * sweeps nothing.
+ */
+async function sweep(
+  runner: HarnessRunner,
+  live: LaunchLive,
+  timeoutMs: number,
+): Promise<number> {
+  if (!WORD.test(live.owner) || !live.terminals.every((id) => WORD.test(id)))
+    return 0;
+  const folder = launchFolder(await hostHome(runner, timeoutMs));
+  // Without -L: a linked folder or file is never followed.
+  const files = (age: string[]) =>
+    runner
+      .exec(["find", folder, "-maxdepth", "1", "-type", "f", ...age], timeoutMs)
+      .then(
+        (result) =>
+          new Set(
+            result.stdout
+              .split("\n")
+              .filter((file) => P.dirname(file) === folder),
+          ),
+      );
+  const [all, old, minute] = await Promise.all([
+    files([]),
+    files(["-mmin", "+10"]),
+    files(["-mmin", "+1"]),
+  ]);
+  const gone = new Set(live.gone ?? []);
+  let swept = 0;
+  for (const file of all) {
+    const id = /^([a-z0-9]{8,64})\.(?:json|sh)$/.exec(P.basename(file))?.[1];
+    if (!id) continue;
+    const claim = P.join(folder, `${id}.terminal`);
+    let drop = old.has(file);
+    if (all.has(claim)) {
+      const text = await runner.read(claim, timeoutMs).catch(() => null);
+      if (text === null) continue;
+      const [owner = "", terminal = ""] = text.split("\n");
+      drop = owner.startsWith("{")
+        ? old.has(file)
+        : owner === live.owner &&
+          !live.terminals.includes(terminal) &&
+          (gone.has(terminal) || minute.has(claim));
+    }
+    if (!drop) continue;
+    const removed = await runner.exec(
+      ["rm", "-f", "--", file, claim],
+      timeoutMs,
+    );
+    if (removed.code === 0) swept++;
+  }
+  return swept;
+}
+
+/** Tie a launch file to its terminal: `owner` and `terminal`, one a line. */
+async function claim(
+  runner: HarnessRunner,
+  input: { file: string; owner: string; terminal: string },
+  timeoutMs: number,
+) {
+  if (!WORD.test(input.owner) || !WORD.test(input.terminal))
+    throw new HarnessHostError("not a launch claim");
+  const folder = launchFolder(await hostHome(runner, timeoutMs));
+  const id = /^([a-z0-9]+)\.json$/.exec(P.basename(input.file))?.[1];
+  if (!id || P.dirname(input.file) !== folder)
+    throw new HarnessHostError("not a launch file");
+  await runner.write(
+    P.join(folder, `${id}.terminal`),
+    `${input.owner}\n${input.terminal}\n`,
+    timeoutMs,
+  );
+}
+
+/**
  * Teach: copy one user-level skill folder to another harness's user folder.
- * Never over an existing folder, never from a repository, never following a
- * link out of the source folder.
+ * Never over an existing folder, never from a repository, never keeping a
+ * symbolic link, so nothing outside the source folder is followed.
  */
 async function teach(
   runner: HarnessRunner,
@@ -531,30 +766,63 @@ async function teach(
       (g.skills.get(P.normalize(each.dir)) ?? []).includes(input.skill),
   );
   if (!from) return { refused: "That harness no longer has this skill." };
-  const frames = await runScript(
-    runner,
-    (mark) =>
-      teachScript(mark, {
-        source: P.join(from.dir, input.skill),
-        to,
-        skill: input.skill,
-        temporary: `.${input.skill}.${randomName()}.teach`,
-      }),
-    timeoutMs,
-  );
-  const kinds = new Set(frames.map((frame) => frame.kind));
-  if (kinds.has("x"))
-    return { refused: "That harness already has a skill of this name." };
-  if (kinds.has("g"))
+  const source = P.join(from.dir, input.skill);
+  const target = P.join(to, input.skill);
+  const work = P.join(to, `.${input.skill}.${randomName()}.teach`);
+  const there = async (file: string) =>
+    (await existing(runner, [file], timeoutMs)).has(file);
+  const fail = "World could not copy that skill.";
+  const discard = () =>
+    runner.exec(["rm", "-rf", "--", work], timeoutMs).catch(() => null);
+  const taken = { refused: "That harness already has a skill of this name." };
+  if (await there(target)) return taken;
+  const count = async (argv: string[]) => {
+    const result = await runner.exec(argv, timeoutMs);
+    return result.stdout.split("\n").filter(Boolean).length;
+  };
+  if (
+    !(await existing(runner, [P.join(source, "SKILL.md")], timeoutMs)).has(
+      P.join(source, "SKILL.md"),
+    )
+  )
     return { refused: "That harness no longer has this skill." };
-  if (kinds.has("many")) return { refused: "That skill has too many files." };
-  const done = frames.find((frame) => frame.kind === "ok");
-  if (!done) throw new HarnessHostError("World could not copy that skill.");
-  return { taught: true, files: Number.parseInt(done.body, 10) || 0 };
+  if ((await count(["find", `${source}/`])) > 2001)
+    return { refused: "That skill has too many files." };
+  await step(runner, ["mkdir", "-p", "--", to], timeoutMs, fail);
+  await step(runner, ["mkdir", "--", work], timeoutMs, fail);
+  try {
+    await step(
+      runner,
+      ["cp", "-RP", `${source}/.`, `${work}/`],
+      timeoutMs,
+      fail,
+    );
+    await step(
+      runner,
+      ["find", work, "-type", "l", "-exec", "rm", "-f", "{}", "+"],
+      timeoutMs,
+      fail,
+    );
+    if (await there(target)) {
+      await discard();
+      return taken;
+    }
+    await step(runner, ["mv", "--", work, target], timeoutMs, fail);
+  } catch (error) {
+    await discard();
+    throw error;
+  }
+  // A folder that appeared meanwhile took the copy inside it.
+  const nested = P.join(target, P.basename(work));
+  if (await there(nested)) {
+    await runner.exec(["rm", "-rf", "--", nested], timeoutMs).catch(() => null);
+    return taken;
+  }
+  return { taught: true, files: await count(["find", target, "-type", "f"]) };
 }
 
 /**
- * One request to the host's harness files, answered with plain `sh` there.
+ * One request to the host's harness files, through the host's runtime.
  * Throws a HarnessHostError when the host cannot be read or written.
  */
 export async function runHarnessHost(
@@ -566,26 +834,18 @@ export async function runHarnessHost(
     case "read":
       return readHost(runner, input, timeoutMs);
     case "platform": {
-      const frames = await runScript(runner, platformScript, timeoutMs);
-      return { platform: gathered(frames).platform };
+      noWindows(runner);
+      const result = await runner.exec(["uname", "-s"], timeoutMs);
+      if (result.code !== 0)
+        throw new HarnessHostError(
+          "World could not read this host's harness files.",
+        );
+      return { platform: platformOf(result.stdout.trim()) };
     }
-    case "sweep": {
-      const frames = await runScript(
-        runner,
-        (mark) => sweepScript(mark, input.live),
-        timeoutMs,
-      );
-      return { swept: gathered(frames).swept };
-    }
+    case "sweep":
+      return { swept: await sweep(runner, input.live, timeoutMs) };
     case "claim":
-      await runScript(
-        runner,
-        (mark) => claimScript(mark, input),
-        timeoutMs,
-      ).then((frames) => {
-        if (!frames.some((frame) => frame.kind === "ok"))
-          throw new HarnessHostError("not a launch file");
-      });
+      await claim(runner, input, timeoutMs);
       return { claimed: true };
     case "script": {
       if (!NAME.test(input.binary)) throw new HarnessHostError("not a harness");

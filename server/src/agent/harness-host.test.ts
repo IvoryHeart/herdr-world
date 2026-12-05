@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { sanitizeHostHarness } from "../../../shared/hostHarnesses";
 import type { HarnessHostInput } from "./harness-host";
-import { runHarnessHost } from "./host-harnesses";
+import { HarnessHostError, runHarnessHost } from "./host-harnesses";
 import { shHost } from "./harness-host.fixture";
 
 const homes: string[] = [];
@@ -78,7 +78,7 @@ const age = (file: string, ms: number) => {
   fs.utimesSync(file, at, at);
 };
 
-describe("a host's harness files, read with plain sh", () => {
+describe("a host's harness files, read through its runtime", () => {
   test("a host with neither Bun nor Node: each harness's skills and servers, and no definition", async () => {
     const { home, repo } = scratchHome();
     const host = shHost(home, { codex: CODEX_SERVERS });
@@ -144,10 +144,88 @@ describe("a host's harness files, read with plain sh", () => {
     expect((read.codex as { servers: unknown }).servers).toBeNull();
     await expect(
       runHarnessHost(
-        { windows: true, run: () => Promise.reject(new Error("not run")) },
+        {
+          windows: true,
+          exec: () => Promise.reject(new Error("not run")),
+          read: () => Promise.reject(new Error("not run")),
+          write: () => Promise.reject(new Error("not run")),
+        },
         { mode: "read" },
       ),
     ).rejects.toThrow("World cannot read harness files on a Windows host yet.");
+  });
+
+  test("herdr-core: the same read through core's file.read and argv exec, never a shell line", async () => {
+    const { home, repo } = scratchHome();
+    const host = shHost(home, { codex: CODEX_SERVERS });
+    const viaSh = await runHarnessHost(host.runner, {
+      mode: "read",
+      cwd: repo,
+    });
+    const viaCore = await runHarnessHost(host.core, {
+      mode: "read",
+      cwd: repo,
+    });
+    expect(viaCore).toEqual(viaSh);
+    const lines = host.lines.length;
+    // A launch file through core's file.write: still 0600 in a 0700 folder.
+    const made = (await runHarnessHost(host.core, {
+      mode: "claude-file",
+      names: ["github"],
+    })) as { file: string };
+    expect(fs.statSync(launchDir(home)).mode & 0o777).toBe(0o700);
+    expect(fs.statSync(made.file).mode & 0o777).toBe(0o600);
+    expect(host.lines.length).toBe(lines);
+    // Files by file.read; programs by argv only, none a shell, Bun or Node.
+    expect(host.calls).toContainEqual({
+      method: "file.read",
+      target: path.join(home, ".claude.json"),
+    });
+    expect(host.calls).toContainEqual({
+      method: "file.write",
+      target: made.file,
+    });
+    for (const call of host.calls.filter((c) => c.method === "machine.exec"))
+      expect(path.basename(String(call.target[0]))).not.toMatch(
+        /^(sh|bash|bun|node)$/,
+      );
+  });
+
+  test("a harness file or skill folder that is there but unreadable fails the read; an absent one is left out", async () => {
+    const { home } = scratchHome();
+    const host = shHost(home, { codex: false });
+    const claudeJson = path.join(home, ".claude.json");
+    fs.chmodSync(claudeJson, 0o000);
+    for (const runner of [host.runner, host.core])
+      await expect(
+        runHarnessHost(runner, { mode: "read" }),
+      ).rejects.toBeInstanceOf(HarnessHostError);
+    fs.rmSync(claudeJson);
+    for (const runner of [host.runner, host.core]) {
+      const read = (await runHarnessHost(runner, { mode: "read" })) as Record<
+        string,
+        { servers: unknown[]; skills: unknown[] }
+      >;
+      expect(read.claude!.servers).toEqual([]);
+      expect(read.claude!.skills).toEqual([{ name: "alpha", source: "user" }]);
+    }
+    const skills = path.join(home, ".claude", "skills");
+    fs.chmodSync(skills, 0o000);
+    try {
+      for (const runner of [host.runner, host.core])
+        await expect(
+          runHarnessHost(runner, { mode: "read" }),
+        ).rejects.toBeInstanceOf(HarnessHostError);
+    } finally {
+      fs.chmodSync(skills, 0o755);
+    }
+    // A folder that is not there at all lists nothing.
+    fs.rmSync(skills, { recursive: true });
+    const read = (await runHarnessHost(host.core, { mode: "read" })) as Record<
+      string,
+      { skills: unknown[] }
+    >;
+    expect(read.claude!.skills).toEqual([]);
   });
 
   test("the published listing keeps only public fields", async () => {

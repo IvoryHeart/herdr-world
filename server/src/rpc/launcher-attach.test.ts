@@ -9,7 +9,7 @@ import type { ConnectionRpcContext } from "./context";
 
 /**
  * A Herdr TUI start (launcher.start) on a host whose harness files cannot
- * be read: `scripts` records every script World ran on the host.
+ * be read: `scripts` records every command line World ran on the host.
  */
 async function start(params: Record<string, unknown>, profile?: AgentProfile) {
   const scripts: string[] = [];
@@ -46,7 +46,7 @@ async function start(params: Record<string, unknown>, profile?: AgentProfile) {
       };
     throw new Error(`unexpected ${method}`);
   };
-  // Every script on this host fails: its harness files cannot be read.
+  // Every command on this host fails: its harness files cannot be read.
   const failing = async (argv: string[]) => {
     scripts.push(argv.at(-1) ?? "");
     return { code: 1, stdout: "", stderr: "" };

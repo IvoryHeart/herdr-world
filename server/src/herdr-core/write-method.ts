@@ -6,7 +6,8 @@
  * World keeps observing. World's own float shells (`float-shell.ts`) also
  * view theirs (`terminal.attach`). Agent input uses native send/keys
  * (delivery.ts). Never `machine.*`, `file.*`, `server.stop`/`restart` or
- * `terminal.put`.
+ * `terminal.put` here; a host's harness files are read and per-launch files
+ * written through `CoreClient.hostFiles` alone (agent-university D5, D7).
  */
 export type CoreWriteMethod =
   | "doc.set"

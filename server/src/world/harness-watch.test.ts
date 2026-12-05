@@ -6,7 +6,17 @@ import {
   type HarnessTarget,
   hostHarnessReader,
 } from "./harness-watch";
-import { harnessReadOutput } from "../agent/harness-host.fixture";
+import { afterEach } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { shHost } from "../agent/harness-host.fixture";
+
+const homes: string[] = [];
+afterEach(() => {
+  for (const home of homes.splice(0))
+    fs.rmSync(home, { recursive: true, force: true });
+});
 
 /**
  * A scheduler the test fires by hand; firing awaits the reads it ran. Given
@@ -168,21 +178,36 @@ test("a new generation reads again and a gone generation keeps no answer", async
   expect(h.scheduler.delays()).toEqual([]);
 });
 
+/** A scratch host home with one claimed launch file per owner, aged past a minute. */
+function launchHome(owners: string[]) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "watch-home-"));
+  homes.push(home);
+  const dir = path.join(home, ".cache", "herdr-world", "launch");
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const files = owners.map((owner, i) => {
+    const id = `${String(i).padStart(2, "0")}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`;
+    const file = path.join(dir, `${id}.json`);
+    fs.writeFileSync(file, "{}", { mode: 0o600 });
+    const claim = path.join(dir, `${id}.terminal`);
+    fs.writeFileSync(claim, `${owner}\nt-old\n`, { mode: 0o600 });
+    const at = new Date(Date.now() - 2 * 60_000);
+    fs.utimesSync(claim, at, at);
+    fs.utimesSync(file, at, at);
+    return file;
+  });
+  return { home, files };
+}
+
 test("the reader runs on the connection's own host and generation, never another", async () => {
-  const runs: string[][] = [];
+  const { home, files } = launchHome(["w1/host-a", "other/host-a"]);
+  const sh = shHost(home);
   const lease = (generation: number, current = true) => ({
     generation,
     isCurrent: () => current,
     runtime: {
       sshHost: () => "example-host",
       remotePlatform: "linux",
-      runProcessWithCodeTimeout: async (argv: string[]) => {
-        runs.push(argv);
-        const read = harnessReadOutput(argv.at(-1) ?? "", {
-          home: "/home/example",
-        });
-        return { code: 0, stdout: read ?? "{}", stderr: "" };
-      },
+      runProcessWithCodeTimeout: sh.run,
     },
   });
   let current = lease(3);
@@ -199,27 +224,92 @@ test("the reader runs on the connection's own host and generation, never another
   expect(
     await read({ connection_id: "host-a", generation: 2, terminals: [] }),
   ).toBeNull();
-  expect(runs).toEqual([]);
+  expect(sh.argvs).toEqual([]);
   const harnesses = await read({
     connection_id: "host-a",
     generation: 3,
     terminals: ["t9"],
   });
   expect(harnesses?.map((row) => row.harness)).toContain("claude");
-  // Plain sh over SSH: neither Bun nor Node on the host.
-  const script = runs.find((argv) =>
-    argv.join(" ").includes("B=--herdr-world-"),
-  );
-  expect(script?.[0]).toBe("ssh");
-  expect(script?.join(" ")).not.toMatch(/\b(bun|node)\b/);
-  // The sweep names this World's own connection and its live terminals.
-  expect(script?.join(" ")).toContain("O='\\''w1/host-a'\\''");
-  expect(script?.join(" ")).toContain("A='\\''t9'\\''");
+  // Plain commands over SSH: neither Bun nor Node on the host.
+  expect(sh.argvs.length).toBeGreaterThan(0);
+  for (const argv of sh.argvs) {
+    expect(argv[0]).toBe("ssh");
+    expect(argv.join(" ")).not.toMatch(/\b(bun|node)\b/);
+  }
+  // The sweep took only this World connection's file whose terminal is not
+  // listed; another World's stays.
+  expect(fs.existsSync(files[0]!)).toBe(false);
+  expect(fs.existsSync(files[1]!)).toBe(true);
   // A generation replaced during the read answers nothing.
   current = lease(3, false);
   expect(
     await read({ connection_id: "host-a", generation: 3, terminals: [] }),
   ).toBeNull();
+});
+
+test("a Herdr TUI host with herdr-core on it is read through core's file API, and Herdr names what is installed", async () => {
+  const { home } = launchHome([]);
+  const sh = shHost(home);
+  const tuiCalls: string[] = [];
+  const read = hostHarnessReader({
+    world: "w1",
+    tui: {
+      has: (id) => id === "host-a",
+      readyRuntimeLease: () => ({
+        generation: 1,
+        isCurrent: () => true,
+        runtime: {
+          sshHost: () => "example-host",
+          remotePlatform: "linux",
+          runProcessWithCodeTimeout: sh.run,
+          tui: {
+            call: async (method: string) => {
+              tuiCalls.push(method);
+              return {
+                integrations: [
+                  { target: "claude", available: true, state: "installed" },
+                  { target: "codex", available: false, state: "missing" },
+                ],
+              };
+            },
+          },
+        },
+      }),
+    },
+    core: () => ({
+      manager: {
+        has: () => false,
+        list: () => [{ id: "elsewhere" }, { id: "core-a" }],
+        readyRuntimeLease: (id: string) => ({
+          generation: 1,
+          isCurrent: () => true,
+          runtime: {
+            hostFiles: (method: never, params: Record<string, unknown>) =>
+              id === "core-a"
+                ? sh.coreFiles.hostFiles(method, params)
+                : Promise.reject(new Error("another host")),
+          },
+        }),
+      },
+      host: (id: string) =>
+        ({
+          windows: false,
+          destination: id === "core-a" ? "example-host" : "other-host",
+        }) as never,
+    }),
+  });
+  const harnesses = await read({ connection_id: "host-a", generation: 1 });
+  expect(harnesses).not.toBeNull();
+  expect(sh.calls.length).toBeGreaterThan(0);
+  // Only the readiness probe's own script went over SSH: no file reads.
+  for (const line of sh.lines)
+    expect(line).not.toMatch(/\bhead\b|\bprintenv\b|\bfind\b/);
+  expect(tuiCalls).toEqual(["integration.list"]);
+  const installed = (kind: string) =>
+    harnesses?.find((row) => row.harness === kind)?.readiness?.installed;
+  expect(installed("claude")).toBe(true);
+  expect(installed("codex")).toBe(false);
 });
 
 test("a claimed launch file goes with its terminal, without a browser", async () => {

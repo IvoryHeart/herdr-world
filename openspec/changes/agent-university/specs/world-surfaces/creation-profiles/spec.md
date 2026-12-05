@@ -79,7 +79,10 @@ college.
 
 - **WHEN** World derives a host's harnesses
 - **THEN** discovery SHALL run on the host, read-only, bounded and cached,
-  with plain POSIX `sh` and standard tools, needing neither Bun nor Node, from
+  through the runtimes' own APIs (herdr-core's `file.read`, and
+  `machine.exec` with an argv only for what no file holds; on a Herdr TUI
+  host, `integration.list` for what is installed and, without herdr-core,
+  plain commands per file over its SSH), needing neither Bun nor Node, from
   each harness's own folders, files or list command, and only for
   capabilities the harness can attach. Only a skill's folder name and source,
   and an MCP server's name, transport, scope and state SHALL be published;
@@ -96,8 +99,13 @@ college.
 
 #### Scenario: A host with neither Bun nor Node
 
-- **WHEN** a remote host has only `sh` and standard tools
+- **WHEN** a remote host has its runtime and standard tools but neither Bun nor Node
 - **THEN** World reads its harnesses' skills and MCP servers, writes a per-launch file there and sweeps it, as on any other host
+
+#### Scenario: A harness file that cannot be read
+
+- **WHEN** a profile names Claude skills and servers and the host's `~/.claude.json` is there but cannot be read
+- **THEN** the agent starts without them, with a note that World could not read the host's harness files, and the start is never refused as missing
 
 #### Scenario: Secrets never reach a view
 
@@ -131,11 +139,13 @@ integration vault.
   approval, or whose profile names something its college cannot attach SHALL
   be refused with the names, the host and the next step; World SHALL NOT start
   the agent without them. A host whose harness files cannot be read at all
-  (any host, Windows too) SHALL NOT fail the start: the agent SHALL start
+  (any host, Windows too), including a harness file or skill folder that is
+  there but cannot be read, which SHALL never count as absent, SHALL NOT fail
+  the start: the agent SHALL start
   without the profile's skills and servers, with a plain note naming what was
   skipped and why, and a start naming none SHALL NOT read them. An MCP server
   definition or secret SHALL travel only between the host and the service's
-  memory, reaching the host on a script's input, and SHALL NOT reach a
+  memory, reaching the host through core's `file.write` or a command's input, and SHALL NOT reach a
   browser, the published World object, a store or a log or be put on a
   command line, and no host path SHALL reach a browser; the path of a per-launch file and a harness's skill folder
   paths MAY appear in the launch command. A launch command longer than the

@@ -8,7 +8,7 @@
 
 - [x] 2.1 Check each supported cell of the D6 table with that harness's pinned version in isolation, and record the result in `world-harness-integration`; a failed check makes the cell planned.
 - [x] 2.2 Per-harness skill readers replacing the flat `discoverSkills` list (D5); verify shared folders appear in each college that reads them.
-- [x] 2.3 MCP readers for Claude (its files read with plain `sh`, parsed by World) and Codex (`codex mcp list --json`); verify that no command, argument, environment value, header or URL is published, and that a host with neither Bun nor Node is read.
+- [x] 2.3 MCP readers for Claude (its files read through the host's runtime: herdr-core's `file.read`, or plain commands over a Herdr TUI connection's SSH; parsed by World) and Codex (`codex mcp list --json`); verify that no command, argument, environment value, header or URL is published, and that a host with neither Bun nor Node is read.
 - [x] 2.4 `mcp_servers` in the profile body with its bound and validation in `shared/agentProfile.ts`; list it in `server/src/storage/catalog.ts`.
 - [x] 2.5 Claude attachment: skills in the inline definition, servers through the host-side per-launch file (D7) with its modes, deletion and sweep; verify with a fake harness that only the named servers are given and the user's files are unchanged.
 - [x] 2.6 Codex attachment: `skills.config` and `mcp_servers` overrides; verify with a fake harness.

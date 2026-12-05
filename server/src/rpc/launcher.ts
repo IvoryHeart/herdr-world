@@ -17,7 +17,7 @@ import {
   resolveLaunchAttach,
   typedLaunchLine,
 } from "../agent/profile-attach";
-import { tuiHarnessRunner } from "../agent/host-harnesses";
+import { sameHostCoreRunner, tuiHarnessRunner } from "../agent/host-harnesses";
 import type { ConnectionRpcContext } from "./context";
 import { probeLauncher } from "./launcher-probe";
 import { claudeTapRuntime } from "../usage/claude-tap";
@@ -128,12 +128,16 @@ async function dispatchLauncherRpc(
       const windows = host
         ? connection.remotePlatform === "windows"
         : process.platform === "win32";
-      const runner = tuiHarnessRunner({
-        ...(host ? { host } : {}),
-        windows,
-        run: connection.runProcessWithCodeTimeout,
-        runInput: connection.runProcessWithInputTimeout,
-      });
+      // herdr-core's file API where World has core on this host, else
+      // plain commands over this connection's SSH (agent-university D5).
+      const runner =
+        sameHostCoreRunner(rpc.services.coreControl, host, windows) ??
+        tuiHarnessRunner({
+          ...(host ? { host } : {}),
+          windows,
+          run: connection.runProcessWithCodeTimeout,
+          runInput: connection.runProcessWithInputTimeout,
+        });
       const label = String(p.label ?? "")
         .trim()
         .slice(0, 64);
