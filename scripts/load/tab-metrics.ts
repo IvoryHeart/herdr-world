@@ -2,16 +2,17 @@
  * One page's World socket, accounted from the frames Chrome saw (CDP
  * Network.webSocketFrame*), so nothing is parsed on the page's own thread.
  * A reply is every frame sharing a request id: a chunked `world.snapshot`
- * counts as one reply of all its chunks.
+ * counts as one reply of all its chunks. Sizes are bytes on the wire (a
+ * text frame's UTF-8 encoding), since World's reply limit is in bytes.
  */
 export type FrameAccount = {
   /** Requests sent, by method. */
   requests: Record<string, number>;
-  /** Reply characters received, by method. */
-  replyChars: Record<string, number>;
-  /** Largest reply in characters, with its method. */
-  largestReply: { method: string; chars: number };
-  /** Largest single frame in characters. */
+  /** Reply bytes received, by method. */
+  replyBytes: Record<string, number>;
+  /** Largest reply in bytes, with its method. */
+  largestReply: { method: string; bytes: number };
+  /** Largest single frame in bytes. */
   largestFrame: number;
   /** Round trips in ms by method (request sent to last reply frame). */
   roundTrips: Record<string, number[]>;
@@ -25,12 +26,12 @@ export type FrameAccount = {
   closes: number;
 };
 
-type Pending = { method: string; at: number; chars: number; parts: string[] };
+type Pending = { method: string; at: number; bytes: number; parts: string[] };
 
 const emptyAccount = (snapshotRevision = 0): FrameAccount => ({
   requests: {},
-  replyChars: {},
-  largestReply: { method: "", chars: 0 },
+  replyBytes: {},
+  largestReply: { method: "", bytes: 0 },
   largestFrame: 0,
   roundTrips: {},
   controls: {},
@@ -84,21 +85,28 @@ export class TabFrames {
     this.pending.set(message.id, {
       method: message.method,
       at,
-      chars: 0,
+      bytes: 0,
       parts: [],
     });
   }
 
   received(payload: string, at: number) {
-    this.count(payload, at);
+    this.count(payload, utf8Bytes(payload), at);
     this.changed();
   }
 
-  private count(payload: string, at: number) {
-    this.account.largestFrame = Math.max(
-      this.account.largestFrame,
-      payload.length,
-    );
+  /** A binary frame: CDP hands its bytes over as base64. */
+  receivedBinary(base64: string) {
+    this.frame(Buffer.from(base64, "base64").byteLength);
+    this.changed();
+  }
+
+  private frame(bytes: number) {
+    this.account.largestFrame = Math.max(this.account.largestFrame, bytes);
+  }
+
+  private count(payload: string, bytes: number, at: number) {
+    this.frame(bytes);
     const message = parse(payload);
     if (!message) return;
     const control = message.control as { type?: unknown } | undefined;
@@ -110,7 +118,7 @@ export class TabFrames {
     if (typeof message.id !== "string") return;
     const pending = this.pending.get(message.id);
     if (!pending) return;
-    pending.chars += payload.length;
+    pending.bytes += bytes;
     const chunk = message.world_snapshot_chunk as
       | { index: number; total: number; data: string }
       | undefined;
@@ -119,11 +127,11 @@ export class TabFrames {
       if (chunk.index + 1 < chunk.total) return;
     }
     this.pending.delete(message.id);
-    const { method, chars } = pending;
-    this.account.replyChars[method] =
-      (this.account.replyChars[method] ?? 0) + chars;
-    if (chars > this.account.largestReply.chars)
-      this.account.largestReply = { method, chars };
+    const { method, bytes: replyBytes } = pending;
+    this.account.replyBytes[method] =
+      (this.account.replyBytes[method] ?? 0) + replyBytes;
+    if (replyBytes > this.account.largestReply.bytes)
+      this.account.largestReply = { method, bytes: replyBytes };
     (this.account.roundTrips[method] ??= []).push(
       Math.round((at - pending.at) * 1000),
     );
@@ -144,6 +152,10 @@ export class TabFrames {
     return [...this.pending.values()].map((p) => p.method);
   }
 }
+
+/** A text frame's size on the wire: its UTF-8 encoding. */
+export const utf8Bytes = (payload: string) =>
+  Buffer.byteLength(payload, "utf8");
 
 function parse(payload: string): Record<string, unknown> | null {
   try {

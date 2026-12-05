@@ -36,12 +36,14 @@ import {
   launchChrome,
   type TabSpec,
 } from "./chrome";
+import { agentStates, allIn, FINISHED } from "./agent-states";
 import { seedApartments } from "./seed";
 import { type FrameAccount, largest } from "./tab-metrics";
 
 /** World's limits this measurement holds every tab to. */
 const LIMITS = {
-  replyChars: 1_000_000,
+  /** No reply over 1 MB, counted in bytes. */
+  replyBytes: 1_000_000,
   longTaskMs: 50,
   /** A ping answered later than this shows "World is busy". */
   heartbeatMs: 6_000,
@@ -90,7 +92,7 @@ type TabResult = {
     deskControls: number;
     reconnects: number;
     requests: Record<string, number>;
-    replyChars: Record<string, number>;
+    replyBytes: Record<string, number>;
   };
 };
 
@@ -243,16 +245,18 @@ async function startAgents(kit: Kit, count: number, at: number) {
 const screen = (agent: Agent, state: "working" | "idle") =>
   appendFile(agent.fifo, `${state}\n`);
 
-/** Our agents' panes on the kit's Herdr connection, by status. */
-function statuses(snapshot: WorldSnapshotResult, agents: Agent[]) {
-  const panes = new Map(
-    (
-      snapshot.connections.find((c) => c.connection_id === "startup-default")
-        ?.snapshot?.panes ?? []
-    ).map((pane) => [pane.pane_id, pane.agent_status]),
+/** Our agents on the kit's Herdr connection, from a fresh read only. */
+const states = (
+  snapshot: WorldSnapshotResult,
+  agents: Agent[],
+  generation?: number,
+) =>
+  agentStates(
+    snapshot,
+    "startup-default",
+    agents.map((agent) => agent.pane),
+    generation,
   );
-  return agents.map(({ pane }) => panes.get(pane));
-}
 
 const settled = (tab: LoadTab, revision: number) => () =>
   tab.frames.account.snapshotRevision >= revision &&
@@ -322,7 +326,7 @@ async function measureFinishes(options: {
     probe = await worldProbe(kit);
     const agents = await startAgents(kit, options.agents, at - 3_600_000);
     const working = await probe.until(
-      (s) => statuses(s, agents).every((status) => status === "working"),
+      (s) => allIn(states(s, agents), ["working"]),
       `${agents.length} working agents`,
       60_000,
     );
@@ -369,8 +373,11 @@ async function measureFinishes(options: {
         await screen(agent, "idle");
       }),
     );
+    // Every agent present on the generation it started working on, and seen
+    // finished there: a lost host or pane never ends the run early.
+    const generation = states(working, agents)!.generation;
     const finished = await probe.until(
-      (s) => statuses(s, agents).every((status) => status !== "working"),
+      (s) => allIn(states(s, agents, generation), FINISHED),
       `${agents.length} finished agents`,
       60_000,
     );
@@ -410,7 +417,7 @@ async function measureFinishes(options: {
           deskControls: account.controls.world_desk_changed ?? 0,
           reconnects: account.sockets,
           requests: account.requests,
-          replyChars: account.replyChars,
+          replyBytes: account.replyBytes,
         },
       });
     }
@@ -441,9 +448,9 @@ function breaches(result: LoadResult): string[] {
       ["open", tab.open.largestReply],
       ["finish", tab.finish.largestReply],
     ] as const)
-      if (reply.chars > LIMITS.replyChars)
+      if (reply.bytes > LIMITS.replyBytes)
         found.push(
-          `${tab.id}: ${phase} reply ${reply.method} ${reply.chars} chars`,
+          `${tab.id}: ${phase} reply ${reply.method} ${reply.bytes} bytes`,
         );
     if (tab.finish.longestTaskMs > LIMITS.longTaskMs)
       found.push(`${tab.id}: main-thread task ${tab.finish.longestTaskMs} ms`);
@@ -460,15 +467,15 @@ function breaches(result: LoadResult): string[] {
   return found;
 }
 
-const kb = (chars: number) => `${(chars / 1024).toFixed(1)} KB`;
+const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
 /** The per-tab table the PR and the recipe show. */
 function table(result: LoadResult) {
   const rows = result.tabs.map((tab) =>
     [
       tab.id,
-      `${kb(tab.open.largestReply.chars)} ${tab.open.largestReply.method}`,
-      `${kb(tab.finish.largestReply.chars)} ${tab.finish.largestReply.method}`,
+      `${kb(tab.open.largestReply.bytes)} ${tab.open.largestReply.method}`,
+      `${kb(tab.finish.largestReply.bytes)} ${tab.finish.largestReply.method}`,
       `${tab.open.longestTaskMs} / ${tab.finish.longestTaskMs} ms`,
       `${tab.finish.heartbeatMs} ms`,
       tab.finish.chatReadMs === null ? "—" : `${tab.finish.chatReadMs} ms`,

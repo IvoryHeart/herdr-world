@@ -130,6 +130,8 @@ export class LoadTab {
     cdp.on("Network.webSocketFrameReceived", (p) => {
       if (p.response.opcode === 1)
         this.frames.received(p.response.payloadData, p.timestamp);
+      else if (p.response.opcode === 2)
+        this.frames.receivedBinary(p.response.payloadData);
     });
   }
   static async open(page: string, spec: TabSpec, base: string, cookie: string) {

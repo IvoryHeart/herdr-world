@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { largest, TabFrames } from "./tab-metrics";
+import { largest, TabFrames, utf8Bytes } from "./tab-metrics";
 
 const sent = (id: string, method: string) => JSON.stringify({ id, method });
 
@@ -32,7 +32,7 @@ test("a chunked snapshot is one reply of all its chunks, and sets the revision",
   expect(frames.account.snapshotRevision).toBe(42);
   expect(frames.account.largestReply).toEqual({
     method: "world.snapshot",
-    chars: chunks[0]!.length + chunks[1]!.length,
+    bytes: utf8Bytes(chunks[0]!) + utf8Bytes(chunks[1]!),
   });
 });
 
@@ -66,4 +66,27 @@ test("listeners hear every frame and close until removed", () => {
   expect(frames.account.closes).toBe(1);
   expect(largest([])).toBe(0);
   expect(largest([3, 9, 4])).toBe(9);
+});
+
+test("a reply is measured in UTF-8 bytes, not characters", () => {
+  const frames = new TabFrames();
+  frames.sent(sent("w", "world.snapshot"), 0);
+  const reply = JSON.stringify({
+    id: "w",
+    result: { name: "名".repeat(400_000) },
+  });
+  frames.received(reply, 0.1);
+  expect(reply.length).toBeLessThan(1_000_000);
+  expect(frames.account.largestReply).toEqual({
+    method: "world.snapshot",
+    bytes: reply.length + 2 * 400_000,
+  });
+  expect(frames.account.largestReply.bytes).toBeGreaterThan(1_000_000);
+  expect(frames.account.largestFrame).toBe(reply.length + 2 * 400_000);
+});
+
+test("a binary frame counts its decoded bytes as a frame", () => {
+  const frames = new TabFrames();
+  frames.receivedBinary(Buffer.alloc(3_000).toString("base64"));
+  expect(frames.account.largestFrame).toBe(3_000);
 });
