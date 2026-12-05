@@ -25,8 +25,11 @@ this design. The workflow authoring model remains undecided. Runtime support fol
 - **The Herdr observation baseline**, as today. Herdr events only invalidate.
   - Reads may start before the subscription is acknowledged, and every acknowledgement
     forces a reconciling re-list.
-  - A dirty read may be published, and another read follows.
-  - Loss or re-acknowledgement invalidates and re-lists the host.
+  - A topology-dirtied read fails closed; follow-up reads progress and a clean read
+    restores actionability once topology settles. Activity-only dirty reads may
+    publish, and another read follows.
+  - Lost events or re-acknowledgement invalidate and re-list the host. Subscription
+    closure only logs and retries today; changing that is follow-up #1774.
 
   Patching from event payloads is deferred until it is measured after v1 and shared
   acquisition.

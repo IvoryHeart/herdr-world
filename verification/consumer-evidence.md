@@ -81,7 +81,7 @@ This reconciles the remaining baseline entries without treating a component mode
 | --- | --- | --- |
 | Q02 Profile service and persistence | Manager replacement and drain guarantees are consumed by profile persistence/retry admission; real profile tests retain default persistence, rollback and cancellation during cleanup. Local recovery consumers cover capped backoff, explicit Reconnect, cancellation tokens and manager generations; the production native-socket fixture covers late readiness, non-actionable failed topology and fresh qualified admission. Offline ownership adds [direct CLI/process evidence](contracts/connection-registry.md): all 24 independent edit admission orders, real two-process writers, startup/discovery races and process-death recovery. Models: runtime-control, runtime-drain (unchanged scope). | Persistence atomicity and retry clock/jitter remain real integration evidence; manager readiness alone does not prove catalogue consistency. |
 | Q03 SSH supervision | Manager currency and drain fence late transport completion. Real supervisor/tunnel tests exercise process exits, cancellation, reconnect classification and private path ownership. Models: runtime-leases, runtime-drain. | Real OpenSSH, OS process and Windows transport semantics remain platform checks; the manager model does not simulate SSH. |
-| Q04 Subscriptions | Retired manager owners cannot publish readiness. Subscription tests independently exercise stop-before-ready, stop-during-retry, coalesced drain and callback suppression. Models: runtime-leases, runtime-drain. | Subscription retry progress requires actual timers and transport behavior; model producer guarantees do not prove callback consumers. |
+| Q04 Subscriptions | Retired manager owners cannot publish readiness. Subscription tests independently exercise stop-before-ready, stop-during-retry, coalesced drain and callback suppression. The [Herdr observation baseline](#herdr-observation-baseline-q04) adds direct runtime/snapshot consumers for `world-protocol-identity` task 4.1. Models: runtime-leases, runtime-drain. | Subscription retry progress requires actual timers and transport behavior; model producer guarantees do not prove callback consumers. Baseline tests characterize log-only closure handling; changing it is #1774. |
 | Q05 RPC/HTTP routing | Qualified manager leases supply dispatch authority. Protocol and HTTP tests check malformed/stale generations, explicit rejection, legacy omission and cancellation of stale streams. The session-link routing fixture combines the real manager, RPC dispatcher, runtime handlers and filesystem lookup with a synthetic external transport; identical pane IDs stay isolated, and replacement during confirmation or immediately before transport dispatch cannot report a link. Models: runtime-leases, runtime-control. | No model substitutes for endpoint parsing or HTTP stream cancellation; legacy compatibility is scoped separately from explicit admission. |
 | Q07 Terminal input/reconnect | Real Bridge replay covers transport retirement and late-socket replies; creation replay covers uncertain dispatched mutation without retry. API and terminal recovery tests supply input-specific consumers. Models: chunk-assembly, creation-flow. | Creation is not a model of terminal bytes or resume clocks; uncertain input, compressed frames and browser lifecycle remain direct/browser tests. |
 | Q15 Focused operational contexts | Captured owner/generation and colliding native IDs are exercised through real store/Bridge replay. Store and concurrent-context tests verify inactive-host operations and context isolation. Models: creation-flow, browser-preparation. | React context binding and all operation kinds remain actual consumer tests; generic readiness is insufficient to select an operational target. |
@@ -92,6 +92,43 @@ This reconciles the remaining baseline entries without treating a component mode
 | Q25 History/task/checkout reports | Captured runtime authority applies to checkout report reads. Real history/task parsers and checkout tests check transcript order and exact live session identity. Chat infers no conversation: session-resolver, conversation-matrix and process-conversations fixtures check that it reads only World's publication (process record, runtime report, launch arguments, then the agent's folder), that neither a Codex title nor a folder search replaces it, that a folder claim names nothing when two agents of the harness share the folder and is never Send authority, and that contradictory reports refuse input. Compressed Codex fixtures cover local/SSH representation changes, plain-file precedence, duplicate rejection, bounded decoded prefixes, malformed data and original exports through History/Chat handlers. Claude SSH fixtures exercise production POSIX discovery/stat/read payloads on a disposable filesystem with synthetic Herdr read/send/receipt and stale-session guards, refusing duplicate or malformed results and isolating connection targets. This is adapter evidence, not native SSH/Claude acceptance. Models: runtime-leases. `conversation-send-menu.test.ts` (send guard): with a captured menu on screen, a message or command is refused with nothing typed, and sent once the menu closes; a command queued while the agent works is not queued twice. `conversation-send-boundaries.test.ts`: unreadable, malformed, cut-off, stale-working and mid-preparation menu screens refuse typing; identical commands are reserved before dispatch, kept after a lost acknowledgement, scoped to session and busy interval, not cancelled by dismissal. `conversation-send-repair.test.ts`: definite native refusals permit retry; malformed/unknown/blocked and pre-dispatch observations preserve both reservations and waiting, with controlled-promise schedules rather than timing guesses. Its local/SSH controls and browser-baseline regressions preserve same-session assistant quotes, including the recognized Claude message prefix; boxed/cut-off or blank-padded menu evidence still refuses without offered answers, and a changed terminal/state witness in the final native read refuses just as a changed session does. Actual menus and unreadable screens still refuse. `pendingSends.test.ts`: waiting is shown only for service-held commands (static render; no native execution claimed). | Session identity is a distinct consumer guard; parsing external formats uses direct fixture tests, not a manager guarantee. A folder claim can name another earlier agent's session in that folder; it never proves client identity, cannot send or answer, and cannot persist a link. |
 | Q32 File search and annotation drafts | Runtime-qualified late-result admission is the shared rule; real File Explorer tests exercise retired prefetch/preview and annotation tests retain durable checkout identity and stale anchors. Models: browser-preparation, runtime-leases. | Draft persistence intentionally uses durable checkout identity rather than transient generation; glob expansion and anchor reconstruction remain pure/fixture tests. |
 | Q37 Whole-service startup/shutdown | Manager shutdown prevents new starts and drains retained owners. Startup/shutdown tests verify listener availability, one shared drain and forced exit deadline. Models: runtime-control, runtime-drain. | Actual listener/process/service-manager lifecycle and forced-exit policy are integration/platform evidence; models do not prove OS termination. |
+
+### Herdr observation baseline (Q04)
+
+`world-protocol-identity` task 4.1 pins existing behaviour without changing the
+subscription protocol. `server/src/connections/runtime-observation.test.ts` runs
+the actual legacy runtime, subscription loop, runtime operations and
+`WorldSnapshotService` against a fake Herdr transport. A synthetic ready registry
+keeps the runtime generation fixed, and the event consumer invalidates the owning
+snapshot service as the service does. Completion promises establish ordering;
+fake timers advance the legacy subscription retry, and a controlled snapshot
+clock crosses cache expiry without a wall-clock wait.
+
+Every test below starts with `Q04 baseline:`. The runtime file contains the
+subscription cases; `server/src/world/snapshot.test.ts` contains both dirty-read
+cases.
+
+| Baseline | Direct case |
+| --- | --- |
+| A read can finish before ACK; ACK forces all four lists again | `reads start before ACK and every ACK forces a reconciling re-list` |
+| Hard invalidation rejects each of two successive topology-dirtied reads, emits follow-up notices, then admits and caches a clean, actionable read | `topology-dirtied reads are rejected and follow-up reads progress until clean` |
+| Activity-only invalidations permit both successive reads to publish but keep them dirty for the next read | `activity-dirtied reads are published and follow-up reads progress until clean` |
+| Lost events and re-ACK advance the host epoch and re-list on the same ready generation; closure only logs/retries and retains the cached actionable snapshot | `events_lost and re-ACK re-list without retiring actionability; closure only logs (#1774)` |
+| Two refused subscription attempts leave fallback snapshots readable and actionable | `repeated subscription failure leaves a ready host readable and actionable through fallback` |
+| Conflicting workspace and pane-move payloads before ACK and live do not alter retained or freshly read topology | `pre-ACK and live event payloads never replace the listed model` |
+
+The hard-invalidation fence predates this task
+(`0ee0ad2b6ce39f73d30a1022a8a2fbb2df54a193`); unconditional dirty-read
+publication was outdated planning text. Closure invalidation remains product
+follow-up [#1774](https://github.com/IvoryHeart/herdr-world/issues/1774).
+Event payload patching remains an open question in the active change.
+
+These finite characterization cases add consumer evidence to Q04's unchanged
+runtime-leases/runtime-drain models; a duplicate model would not test these
+callbacks and cache reads. They do not establish arbitrary transport liveness,
+wire buffering, native reconnect timing, or a clean snapshot while topology
+never settles. The full verification gate in PR CI and independent review remain
+required; focused tests alone do not constitute that acceptance.
 
 ### Hosts scope admission (Q15)
 
