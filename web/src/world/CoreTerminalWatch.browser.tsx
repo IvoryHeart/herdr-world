@@ -39,7 +39,10 @@ const frames = async (n: number) => {
   for (let i = 0; i < n; i++) await frame();
 };
 const pause = (ms: number) => fixtureTime.advance(ms);
-window.addEventListener("error", (event) => failures.push(String(event.error)));
+// A ResizeObserver loop reports no error object, only its message (#1750).
+window.addEventListener("error", (event) =>
+  failures.push(String(event.error ?? event.message)),
+);
 const capture = new URL(location.href).searchParams.get("capture");
 const until = async (condition: () => boolean, ms = 2000) => {
   const end = performance.now() + ms;

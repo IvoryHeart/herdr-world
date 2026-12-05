@@ -330,7 +330,34 @@ test.skipIf(!chrome).concurrent.each([
           throw new Error(JSON.stringify(result.exceptionDetails));
         return result.result.value;
       };
-      const waitFor = (expression: string) => waitForPage(cdp, expression);
+      // Where the page stands when a wait expires.
+      const pageState = () =>
+        evaluate(`({
+          ready: document.readyState,
+          visible: document.visibilityState,
+          focused: document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName,
+          dialogs: [...document.querySelectorAll('[role="dialog"]')].map((dialog) => dialog.getAttribute("aria-label")),
+          menu: !!document.getElementById("herdr-world-config-menu"),
+        })`).catch((error: Error) => error.message);
+      // A page that already posted its result (an earlier step failed) can
+      // never meet the condition: say so with its failures (#1750).
+      const waitFor = async (expression: string) => {
+        const finished = await Promise.race([
+          waitForPage(cdp, expression).then(
+            () => null,
+            async (error: Error) => {
+              throw new Error(
+                `${error.message.split(": {")[0]} (page: ${JSON.stringify(await pageState())})`,
+              );
+            },
+          ),
+          promise.then((failures) => ({ failures })),
+        ]);
+        if (finished)
+          throw new Error(
+            `The page finished before ${expression}: ${JSON.stringify(finished.failures)}`,
+          );
+      };
       const key = async (value: string, code: number, shift = false) => {
         for (const type of ["keyDown", "keyUp"])
           await cdp("Input.dispatchKeyEvent", {
