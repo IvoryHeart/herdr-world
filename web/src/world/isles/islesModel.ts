@@ -144,7 +144,7 @@ export type IslesScene = {
   counts: ReadonlyMap<string, IslesIslandCounts>;
 };
 
-export type IslesIslandCounts = { busy: number; needs: number };
+type IslesIslandCounts = { busy: number; needs: number };
 
 /** World's published per-connection figures the islands sum. */
 export type IslesPublishedCounts = {
