@@ -251,8 +251,12 @@ export function useMobileControlsDrag({
     }
     setAppliedOffset(clampMobileControlsOffset(requestedOffset, bounds));
   };
-  // After every commit: headers and Composer may mount after the first paint.
-  useLayoutEffect(() => reclamp.current());
+  // Geometry observers handle mounts and viewport changes. An unrelated App
+  // commit must not synchronously measure layout.
+  useLayoutEffect(
+    () => reclamp.current(),
+    [enabled, placement.side, placement.offsetY],
+  );
   useEffect(() => {
     const app = appRef.current;
     if (!enabled || !app) return;
