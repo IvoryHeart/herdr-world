@@ -199,7 +199,6 @@ original issue #1086 counterexample remains a rejected fault control.
 - **WHEN** the newest observation passes a window's reset, grows old, cannot be refreshed, or its logs are removed
 - **THEN** it is reported stale, or missing once a successful read finds none, and Town shows stale or no gauge rather than a level
 
-
 ### Requirement: Fresh uniquely attributed context fill
 
 World SHALL report a pane's newest main-thread prompt size only for the one
@@ -324,3 +323,118 @@ paths, credentials, account identifiers or raw source errors.
 #### Scenario: Unqualified or injected query
 - **WHEN** a caller supplies a pane without connection identity or a transcript path/fixture API parameter
 - **THEN** the read refuses rather than selecting a default runtime or reading caller-selected files
+
+### Requirement: Usage facts derived once for every view
+
+The shared usage read SHALL carry the derived facts views show: the pace of
+each limit window, each run's item, fixer round and flags, runs at once
+per harness and for every harness together per hour over the last 24
+hours, and, on a read of runs, each grouping's groups (day, agent, project,
+room) with their runs and facts, and how far back each harness's logs
+were read. No view SHALL derive these itself, so every view and the CLI
+show the same words.
+
+#### Scenario: Pace of a limit window
+
+- **WHEN** a window reports percent used and its reset
+- **THEN** the read gives where even use would be now and one verdict: reached, early with the projected run-out time, on track, unused with the projected unused percent, too soon to tell, or unknown; a reading too old or without a reset time is unknown, never another verdict
+
+#### Scenario: Run flags
+
+- **WHEN** a fixer run is its item's second or later fixer round, or a run's calls reach a set multiple of the typical run of the same role and harness, or its context is nearly full
+- **THEN** the run carries that flag with its numbers, and a run whose calls are not read carries no calls flag
+
+#### Scenario: Runs at once
+
+- **WHEN** the read covers the last 24 hours
+- **THEN** it gives, per harness and per hour, the most runs going at the same moment in that hour, split into building, reviewing and checking, and other or no crew role, where a run is going during its spans
+- **AND** it gives, per hour, the most runs of every harness going at the same moment, which is never the harnesses' own peaks added when they were not at the same moment
+
+#### Scenario: Groups of runs
+
+- **WHEN** a read of runs is grouped by agent and an agent opened a pull request its session is linked to
+- **THEN** the agent's group lists that agent's runs and counts the pull request opened, though no run carries it, and a group the service has no facts for is unknown, never zero
+
+#### Scenario: The week's runs summed
+
+- **WHEN** a read of runs has runs whose tokens were read and runs whose tokens were not
+- **THEN** the read itself gives the number of runs and their read tokens summed as partly read, and tokens unknown when no run's tokens were read, never zero
+
+#### Scenario: The week by day and harness
+
+- **WHEN** a read of runs covers the week
+- **THEN** it gives each day's tokens and time at work per harness and how many runs began that day, each harness's tokens, time at work and share, each group's run count and its runs' tokens and time at work added up, and the supported harnesses not used this week
+- **AND** `herdr-world usage` prints each day's tokens, time at work and runs, each harness's week and the harnesses not used
+- **AND** a day without runs is 0 tokens only when every host's token logs were read and every log after the day began was read and listed; with a host unavailable or stale, or no token source, that day's tokens are unknown, never 0
+- **AND** when the read lists fewer runs than it counts (its transport limit), the counts and totals stay those of every run
+
+#### Scenario: How far back the logs were read
+
+- **WHEN** a host has more of the week's Claude session logs than the bounded reader admits, and it reads the newest 64
+- **THEN** the read gives, for Claude, the number of logs read, the number of the week's logs left unread, the time before which they were left unread, and whether the walk listed every log; a log that could not be parsed counts as unread
+- **AND** `herdr-world usage` prints "Logs read: Claude: newest 64 logs read, back to <time>; <n> older this week not read", and a harness whose week was read whole prints "all <n> logs this week read"
+
+### Requirement: Incremental coverage of the log window
+
+Usage refreshes SHALL advance through discovered logs within the seven-UTC-day window, reusing unchanged numeric results, with at most eight bounded passes per refresh and 32,768 listed entries per harness. The private host cache SHALL retain at most 8,192 files and 32 MiB of encoded state. Collection and response bounds SHALL remain fixed and disclose incomplete coverage to every consumer.
+
+#### Scenario: A week exceeds one refresh's parsing allowance
+
+- **WHEN** a stable discovered week contains more than 64 ordinary logs per harness, fits the cache and response bounds, and refreshes continue within the UTC day
+- **THEN** later refreshes SHALL read remaining logs and eventually return all their retained numeric usage without rereading unchanged logs or discarding earlier results
+- **AND** each refresh SHALL parse at most 64 ordinary files per harness, within 384 numeric files including at most 128 exact bound files, plus at most 64 older Codex identity-only files; existing discovery, byte, line and deadline bounds still apply
+
+#### Scenario: One refresh reads a busy week
+
+- **WHEN** a refresh's collector pass leaves logs of the window unread and has read more of them than the previous observation
+- **THEN** the same refresh SHALL start another pass with every collector bound, publishing each pass's observation, until no log is left unread, a pass reads no further, the refresh is cancelled or eight passes have run
+- **AND** a later read SHALL start the next refresh under the same rules
+
+#### Scenario: A harness folder keeps months of logs
+
+- **WHEN** a harness's log folder holds more entries than the week's logs (older logs and other files) but at most 32,768 entries
+- **THEN** discovery SHALL list every entry, so the read can report every log of the week read and days without runs as zero rather than unknown
+
+#### Scenario: A remaining bound prevents full coverage
+
+- **WHEN** discovery, parsing, cache continuity or response capacity prevents a complete observation
+- **THEN** the shared read SHALL disclose partial or truncated coverage, never claim an unread log was read, and never treat unknown usage as measured zero
+
+#### Scenario: Cached files change, disappear or cross UTC midnight
+
+- **WHEN** a previously read file changes, disappears, or its daily verification expires
+- **THEN** the same containment, identity, rewrite and UTC rebuild rules SHALL apply; deferred work SHALL remain retryable and earlier numeric parser state SHALL NOT silently substitute for a complete fresh read
+
+### Requirement: One published at-work count
+
+World SHALL derive on the service how many agents of each harness are at
+work: agents published `working`, counted by their published harness. Usage
+runs SHALL NOT count, and agents on a stale host SHALL NOT count.
+`world.snapshot` SHALL publish each host's count; `world.usage.analytics`
+SHALL return their sum over the hosts it covers as `at_work`, a map from
+harness to a positive count.
+
+#### Scenario: Every view shows the one count
+
+- **WHEN** two Claude Code agents and one Codex agent are published `working`
+- **THEN** the closed Observatory's lit windows, the open boards' "N at work"
+  and the `herdr-world usage` "At work now" line SHALL all say Claude Code 2
+  and Codex 1, and no view SHALL count agents at work itself
+
+#### Scenario: An agent between turns with a live run
+
+- **WHEN** an agent finished its turn, so it is no longer published `working`,
+  while its usage run answered in the last ten minutes
+- **THEN** it SHALL NOT be at work in any view or in the usage read
+
+#### Scenario: A host goes stale
+
+- **WHEN** the host of an agent at work goes stale
+- **THEN** its agents SHALL leave the count in every view and in the next
+  usage read
+
+#### Scenario: No agent at work
+
+- **WHEN** no agent is published `working`
+- **THEN** `at_work` SHALL be empty, no Observatory window SHALL be lit for
+  work, and the CLI SHALL print "At work now: none"

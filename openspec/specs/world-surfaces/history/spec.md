@@ -76,44 +76,45 @@ History SHALL offer Chat and Timeline over the same bounded loaded transcript.
   The external runtime does not offer an atomic process-and-link operation; this
   contract does not exclude a process change during the final report RPC.
 
-  Codex title IDs SHALL take precedence over hook reports. A report contradicted
-  by another pane claiming or naming its thread SHALL NOT bind a conversation.
-  Without a title or report, World MAY infer a read-only conversation from the
-  selected runtime's existing app-server only when exactly one Codex pane and one
-  loaded interactive thread share an exact directory, recent activity and matching
-  status, with no recently updated unloaded interactive competitor. Inference SHALL require complete bounded discovery and unchanged pane
-  evidence, SHALL be recomputed per snapshot, and SHALL NOT persist a session link.
-  Chat SHALL label this evidence `guessed`, with no session fingerprint, Send or
-  answer keys. Missing, stale, conflicting or ambiguous evidence SHALL yield no
-  inferred conversation; remote discovery SHALL NOT fall back to a local daemon.
-  Uniqueness covers visible panes in the selected connection, not every client
-  sharing that daemon or Codex home. An unseen client MAY make a guess incorrect;
-  this evidence SHALL remain read-only. Quest snapshots SHALL share discovery and
-  take a final pane snapshot after the daemon read. Successful metadata SHALL NOT
-  survive the snapshot; unavailable discovery MAY suppress guesses for 60 seconds.
-  Discovery state SHALL belong to one connection ID and runtime generation and
-  SHALL be discarded on generation replacement. Exact/reported binding and Send
-  SHALL NOT depend on this cached metadata.
+  Chat and History SHALL read the conversation World publishes for the agent
+  and SHALL NOT find one themselves: no Codex title, app-server thread or
+  folder search SHALL replace or stand in for it. When World names none, they
+  SHALL show World's reason. For Send, Codex title IDs SHALL take precedence
+  over hook reports, binding only a complete thread ID that matches exactly
+  one saved transcript. A report contradicted by another pane claiming or
+  naming its thread SHALL NOT bind a conversation. A conversation World found
+  by the agent's folder SHALL be labelled `guessed`, with no session
+  fingerprint, Send or answer keys.
 
 #### Scenario: Shared daemon with one eligible pane and thread
 
 - **WHEN** an unlinked Codex pane uniquely matches one loaded thread on its own runtime by directory and recent matching activity
-- **THEN** Chat and History read that thread as a guess, without granting message or answer authority
+- **THEN** Chat and History do not read that thread; they show the reason World publishes for naming no conversation
 
 #### Scenario: A second pane or thread makes inference ambiguous
 
-- **WHEN** another Codex pane or loaded thread shares the directory, or the evidence changes during discovery
-- **THEN** the next snapshot withholds the inferred conversation, including any previously inferred match
+- **WHEN** another Codex pane or loaded thread shares the directory, or the evidence changes
+- **THEN** Chat and History still infer no conversation and show World's reason
 
 #### Scenario: The pane's own recently active thread has been unloaded
 
 - **WHEN** one visible idle pane shares its directory with a recent unloaded interactive thread and another client's loaded idle thread
-- **THEN** both threads count as competitors and World shows no inferred conversation
+- **THEN** World shows no inferred conversation
 
 #### Scenario: A daemon client is outside the selected connection
 
 - **WHEN** an unseen client shares the daemon and visible metadata leaves one eligible thread
-- **THEN** any inferred conversation remains an explicitly fallible guess with no message or answer authority
+- **THEN** no conversation is inferred from it, so nothing it does can give a guess message or answer authority
+
+#### Scenario: Chat reads only what World publishes
+
+- **WHEN** an agent's row carries World's conversation, or World's reason for naming none
+- **THEN** Chat and History read that conversation or show that reason; a Codex title, a shared daemon's thread or the newest session in the agent's folder never replaces it
+
+#### Scenario: A folder claim is read-only
+
+- **WHEN** World names a Grok Build, Antigravity, Pi or Muse Code agent's conversation by its folder
+- **THEN** Chat shows it as `guessed`, with no message or answer authority
 
 #### Scenario: A pane changes after preview
 
@@ -153,3 +154,35 @@ in-memory terminal Message draft and single-submission lock.
 - **WHEN** Codex has an unknown, absent or unrecognized status and the user presses Enter or Send in History
 - **THEN** History SHALL show the terminal-input warning without dispatching the draft
 - **AND** repeated Enter or Send SHALL NOT confirm; a separate **Send anyway** activation SHALL be required
+
+### Requirement: Qualified agent pane chat
+
+A Herdr agent pane MAY display its bounded conversation in place of its terminal.
+The terminal SHALL continue running and SHALL NOT take keyboard focus while hidden.
+Questions and activity MAY be derived from its screen; keys, text, uploads and
+image-path reads SHALL remain bound to the captured connection and runtime.
+World SHALL retain its Town phone entry and shared top app bar.
+
+#### Scenario: Switch between terminal and chat
+
+- **WHEN** the owner chooses Show as a chat or Show the terminal
+- **THEN** the pane retains its in-memory draft and bounded History cursor
+- **AND** a missing transcript SHALL NOT remove or replace its message editor
+
+#### Scenario: Send fails after text arrives
+
+- **WHEN** an agent-specific modified submit key fails after its text is typed
+- **THEN** World reports the failure without restoring or replaying that text
+- **AND** a retired runtime SHALL receive no subsequent input
+
+#### Scenario: Default tab title ownership
+
+- **WHEN** automatic naming reads a bound agent session or terminal title
+- **THEN** only default or still-owned automatic labels MAY change
+- **AND** manual naming, a changed occupant or disposal SHALL prevent a stale rename
+
+#### Scenario: Bounded chat metadata
+
+- **WHEN** a Claude pane exposes recorded commands, published artifacts or images
+- **THEN** reads SHALL use its qualified runtime and bounded transcript projection
+- **AND** image data SHALL load on demand and be released when its message scope leaves

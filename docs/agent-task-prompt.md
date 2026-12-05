@@ -19,7 +19,7 @@ repeated here so a copied task prompt can apply it directly.
 > Do not regenerate Help pictures unless adding or changing a help entry;
 > then use `HELP_PICTURES_IDS="<id>" bun run help:pictures` and commit only
 > that entry's pictures and manifest record. Stale fingerprints only warn;
-> main owns the full refresh through a bot PR.
+> no bot refreshes them, so capture changed entries explicitly.
 >
 > In Codex, when a command returns a running session, call `write_stdin` on
 > that session with empty `chars` and `yield_time_ms: 300000`; wait again only

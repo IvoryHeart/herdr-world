@@ -29,8 +29,11 @@ peek after a short delay, and tapping one SHALL open a pinned peek.
   exist, and the peek card SHALL only preview an agent on hover. In Town the
   Inspector SHALL dock right by default and keep the dock each window was left
   with. Its top selector SHALL list Chat, Terminal, Changes and Files (Commits
-  last) and follow the window's own width: labelled from 640px, icons below, and
-  below 360px the active view with the others under ⋯. On a phone the Chat view
+  last) and follow the window's own width: labelled from 640px, icons below, and,
+  when even the icons do not fit (always below 360px), one view menu in place of
+  the tabs, drawn as the active view's tab. Choosing a view in that menu SHALL
+  show it at once, as its tab does, and the window's ⋯ SHALL NOT list the views
+  as a second menu. On a phone the Chat view
   SHALL show one composer and no terminal key bar. The Town master's chat, named
   by a setting, SHALL open docked on Chat once per visit on wide screens without
   focusing its pane. A table SHALL stand for its agent that needs the user (waiting, then
@@ -49,6 +52,13 @@ peek after a short delay, and tapping one SHALL open a pinned peek.
   input path. If the target closes, moves away or its runtime generation retires,
   the peek SHALL close or show it as unavailable and SHALL NOT send input elsewhere.
   Opening the terminal from a peek SHALL follow the Inspector presentation preference.
+
+#### Scenario: Choose a view in a narrow desktop window
+
+- **WHEN** the user narrows an agent window on desktop until its tabs fold into
+  the view menu and chooses Terminal, then Files, then Chat there
+- **THEN** each view shows at once without widening the window, and widening it
+  again brings the tabs back on the view last chosen
 
 #### Scenario: Answer from a hover
 

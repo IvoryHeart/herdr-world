@@ -559,7 +559,7 @@ affecting WorldObject refreshes, terminal routing or Inspector work.
 World is one object. It is derived from the sources of record and given to the views
 to display; every change goes back through World to its source of record:
 sources of record → observation → World object → views → World command → source of
-record. The [design](../openspec/changes/world-one-object/design.md#the-rule-in-one-picture)
+record. The [design](../openspec/specs/world-model/design.md#the-rule-in-one-picture)
 draws it.
 
 - **Derived on the service.** The service derives the object once, so the CLI,
@@ -580,9 +580,10 @@ draws it.
   the fact changed since.
 
 Today the browser builds the object and several views still derive or write facts on
-their own. The design, the list of sources, the audit of current breaks and the
-step-by-step migration are in the
-[`world-one-object` change](../openspec/changes/world-one-object/design.md).
+their own. The [design](../openspec/specs/world-model/design.md), the list of sources
+and the audit of current breaks sit beside the world-model spec; the step-by-step
+migration is in the archived `world-one-object` change's
+[tasks](../openspec/changes/archive/2026-12-04-world-one-object/tasks.md).
 
 ## Agent activity
 

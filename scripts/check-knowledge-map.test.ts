@@ -116,6 +116,32 @@ test("feature contracts stay in deltas; an archive-only batch can synchronize sp
   ).toHaveLength(1);
 });
 
+test("an archive batch may repair references into the archived change folders", () => {
+  const spec = "openspec/specs/example/spec.md";
+  const archive = "openspec/changes/archive/2026-12-04-feature/tasks.md";
+  expect(
+    assessSpecEdits([
+      spec,
+      archive,
+      "openspec/specs/example/design.md",
+      "AGENTS.md",
+      "docs/ARCHITECTURE.md",
+      "docs/design/example/prototype.html",
+      "verification/coverage/example.json",
+    ]),
+  ).toEqual([]);
+  for (const other of [
+    "web/src/a.ts",
+    "scripts/check.ts",
+    "server/src/a.ts",
+    "quint/example.qnt",
+  ])
+    expect(assessSpecEdits([spec, archive, other])).toHaveLength(1);
+  expect(
+    assessSpecEdits([spec, "AGENTS.md", "verification/coverage/example.json"]),
+  ).toHaveLength(1);
+});
+
 test("current specs allow only lossless shortening into one additional scenario", () => {
   const path = "openspec/specs/example/spec.md";
   const prefix =

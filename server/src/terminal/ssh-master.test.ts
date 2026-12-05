@@ -212,6 +212,24 @@ describe("SSH command master lifecycle", () => {
     expect(spawned).toHaveLength(2);
   });
 
+  test("a master the host refuses is never started again on a timer", async () => {
+    jest.useFakeTimers();
+    const { master, spawned } = harness();
+    const ready = master.ensure();
+    // The login is refused: the master exits before it ever listens.
+    spawned[0].exit(255);
+    await flushMicrotasks();
+    // Readiness polls on a timer; its next poll sees the exit.
+    jest.advanceTimersByTime(1);
+    // Its start has settled, so a timed restart could not join it.
+    expect(await ready).toBeFalse();
+    for (let round = 0; round < 3; round += 1) {
+      jest.advanceTimersByTime(10_000);
+      await flushMicrotasks();
+    }
+    expect(spawned).toHaveLength(1);
+  });
+
   test("stops for good on dispose and removes its socket", async () => {
     jest.useFakeTimers();
     const { master, spawned, removed, listen, crash } = harness();

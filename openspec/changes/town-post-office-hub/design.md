@@ -196,5 +196,5 @@ entry in `server/src/storage/catalog.ts`:
   `server/src/notifications/web-push.ts`
 - `docs/design/style-guide.md`: "Town art at every zoom"
 - `openspec/changes/agent-university/`: Places that open in place
-- `openspec/changes/town-closeup-agents/`: close-up characters
+- `openspec/changes/archive/2026-12-04-town-closeup-agents/`: close-up characters
 - `openspec/changes/archive/2026-12-01-town-phone-civic-buildings/`

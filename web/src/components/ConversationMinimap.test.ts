@@ -213,6 +213,9 @@ async function registerDomTests() {
         "entry-13",
         "entry-14",
       ]);
+      // The strip follows after the next layout, so reading it forces none.
+      expect(trackLeft).toBe(0);
+      await flushFrames();
       // Marks 11-14 span 44-60px, so the strip centers them.
       expect(trackLeft).toBe(32);
 
@@ -260,6 +263,7 @@ async function registerDomTests() {
       await act(async () => {
         scroller.dispatchEvent(new browser.Event("scroll") as unknown as Event);
       });
+      await flushFrames();
       await flushFrames();
       expect(visible()).toEqual(["entry-0", "entry-1", "entry-2"]);
       expect(trackLeft).toBe(40);

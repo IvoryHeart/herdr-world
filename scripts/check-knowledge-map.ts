@@ -87,7 +87,9 @@ function losslessShortening(before: string, after: string): boolean {
   });
 }
 
-/** Feature contracts are deltas; archives and lossless length repairs are exceptions. */
+/** Feature contracts are deltas; archives and lossless length repairs are exceptions.
+ * An archive batch also repairs references into the moved change folders: documents
+ * kept beside a capability, Markdown and docs links, and coverage requirement paths. */
 export function assessSpecEdits(
   paths: readonly string[],
   readSpec?: (path: string) => readonly [string, string] | undefined,
@@ -98,7 +100,10 @@ export function assessSpecEdits(
     paths.every(
       (p) =>
         p.startsWith("openspec/changes/") ||
-        /^openspec\/specs\/.+\/(spec|notes)\.md$/.test(p),
+        p.startsWith("openspec/specs/") ||
+        p.endsWith(".md") ||
+        p.startsWith("docs/") ||
+        /^verification\/coverage\/[^/]+\.json$/.test(p),
     );
   const invalid = archiveOnly
     ? []

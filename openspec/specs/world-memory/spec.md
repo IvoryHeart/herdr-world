@@ -91,9 +91,11 @@ same components for TUI and core connections.
   size, age, staleness and sharing, and one open entry read fresh from its host.
   Contents SHALL live only in the dialog; only catalog metadata may be cached, for
   counts. Every call SHALL name the Library's chosen connection and generation.
-  The Library's host, project and agent choices, entry points and Town sign SHALL
-  appear only where an observed harness has an adapter; unsupported harnesses
-  SHALL NOT appear with zero memory counts. Visibility SHALL depend on adapter
+  The Library's memory (its project and agent choices and memory shelves) and
+  its memory counts SHALL appear only where an observed harness has an adapter;
+  unsupported harnesses SHALL NOT appear with zero memory counts. A host
+  without one SHALL appear (host choice, entry points, Town sign) only while
+  agents made something there, showing only that (world-artefacts). Visibility SHALL depend on adapter
   support rather than the presence or count of files. A missing, non-refused
   source within the managed `.md` format SHALL offer explicit creation of its
   first entry. Browse-only rule formats SHALL NOT offer ineffective creation.
@@ -104,7 +106,7 @@ same components for TUI and core connections.
 
 #### Scenario: Unsupported-only host
 - **WHEN** a live host has no agent whose harness has a memory adapter
-- **THEN** it has no Library host choice, Town sign, Town/Board Library entry or Settings Library entry
+- **THEN** its memory is not read, and it has no Library host choice, Town sign, Town/Board Library entry or Settings Library entry unless agents made something there
 
 #### Scenario: Mixed project readers
 - **WHEN** a supported and an unsupported agent share a project
