@@ -158,7 +158,7 @@ export async function mutateImplementation(
             : name === "herdr-core-runtime" &&
                 (fault === "core-watch-interactive" ||
                   fault === "core-watch-unconfirmed")
-              ? "server/src/herdr-core/client.ts"
+              ? "server/src/herdr-core/watch-params.ts"
               : name === "herdr-core-runtime" && fault === "core-watch-order"
                 ? "web/src/coreWatch.ts"
                 : name === "herdr-core-runtime" &&
