@@ -83,7 +83,7 @@ export type AccountPorts = {
  * plan, error text or raw body. It never writes the harness's files and
  * never refreshes a token: an expired or refused login reads `sign-in`.
  *
- * Self-contained: the exact same function runs on the harness's SSH host.
+ * Self-contained: the exact same function runs in the local Worker and, for a remote host, in World.
  */
 export async function readAccountLimits(
   harness: UsageAccountHarness,

@@ -2,7 +2,8 @@
 
 [Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md),
 [account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md)
-and [at-work count delta](../../changes/observatory-at-work-count/specs/world-usage/spec.md).
+[at-work count delta](../../changes/observatory-at-work-count/specs/world-usage/spec.md)
+and [remote runtime read delta](../../changes/usage-remote-runtime-read/specs/world-usage/spec.md).
 Navigation and usage guidance; contracts live in OpenSpec.
 
 **Surfaces:**
@@ -98,8 +99,21 @@ Navigation and usage guidance; contracts live in OpenSpec.
   open `?claudeTapLockFixture`, then click **Accept same-window reset**)
 - `server/src/usage/account.ts`, `server/src/usage/account.test.ts` (limits
   through the harness's own login: Claude's and Codex's account request,
-  numbers only; embedded in the host program, `program.ts`; marker-leak proof
-  under Bun and Node)
+  numbers only; embedded in the local worker program, `program.ts`; marker-leak
+  proof under Bun and Node)
+- Remote hosts (#1734): `server/src/usage/remote-reader.ts` runs the collector
+  and account read in World, with World's own parser cache per runtime
+  generation, the status-line cache off (`statusLine: false`) and World's
+  `fetch`; `server/src/usage/host-fs.ts` is the host file port (`coreUsageHost`:
+  `machine.exec` argv and `file.read`; `commandUsageHost`: one quoted `sh`
+  command per fact over the TUI connection's SSH; one `find … -exec stat`
+  listing per root, `dd` byte ranges, GNU/busybox and BSD `stat`). Both reuse
+  #1654's `server/src/agent/harness-access.ts` and `CoreClient.hostFiles`.
+  Wiring: `server/src/usage/core.ts`, `server/src/connections/runtime.ts`.
+  Test: `server/src/usage/remote-reader.test.ts` (a host with only `sh`, over
+  both runtimes; signed out; secret markers; BSD `stat`; Windows refused).
+- `server/src/usage/reader.ts`, `server/src/usage/host.ts`: the local worker
+  reader, or the remote reader for a remote host
 - `server/src/usage/service.ts` (account schedule per host scope and harness:
   five minutes after a reading, fifteen after an answer without one; newest
   source wins; account numbers after a failed refresh are stale; a sign-in

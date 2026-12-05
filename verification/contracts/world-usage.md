@@ -73,10 +73,14 @@ it does not expand the numeric projection or platform claims.
   verified-descriptor containment, old-date activity and conservative
   prefix ambiguity across current and older evidence. Generated programs also run
   under Bun/Node and after minified bundling.
-- `reader.test.ts`, `process.test.ts`, `host.test.ts`: persistent host-owned local
-  and SSH caches, stdin request privacy, exact host selection, incomplete claims,
-  cancellation/deadline termination, stream overflow, invalid/idle reply failure
-  teardown and exit/reap ownership.
+- `reader.test.ts`, `host.test.ts`: the persistent local Worker cache, exact
+  host selection, incomplete claims, cancellation/deadline termination,
+  invalid/idle reply failure teardown and exit ownership.
+- `remote-reader.test.ts`: a remote host with only `sh` and the runtime (no
+  Bun, Node or Python) read through a Herdr TUI `sh` line and herdr-core
+  `machine.exec`/`file.read`, matching the local collector; World's per-reader
+  cache across reads; BSD `stat`; a signed-out host; a synthetic token only in
+  the account request's header, never in a command or result; Windows refused.
 - `summary.test.ts`: maximum 16-host/128-pane/seven-day frame clipping preserves
   city, host and today balances, including disjoint cache/reasoning counters.
 - `web/src/world/town/townEconomy.test.ts`: shared-window refresh, UTC rollover,
@@ -88,14 +92,15 @@ it does not expand the numeric projection or platform claims.
   close, each under its own collector deadline.
 - `limits.test.ts`: Codex limit parsing (null secondary, missing and malformed
   windows, foreign limit IDs, future timestamps), newest-per-host collection
-  locally and through the SSH program, remote reply validation and staleness;
+  locally and through the generated host program, reply validation and staleness;
   Claude refusals (cancelled by a later answer, malformed and future-dated
   records, no account fields) and the tap reading versus refusal precedence,
-  including rejected and symlinked readings, locally and over SSH;
+  including rejected and symlinked readings, locally and in the host program; a
+remote host never reads the tap's file (`remote-reader.test.ts`);
   `service.test.ts` covers per-host limit states and failed-read retention.
 - `context.test.ts`: per-harness prompt sizes (sidechain, API-error, synthetic
   and future records skipped; an older line never wins), the model-window
-  table, collection locally and through the SSH program, and remote reply
+  table, collection locally and through the generated host program, and reply
   validation; `service.test.ts` covers unique fresh attribution, unknown
   windows, duplicate claims and failed hosts.
 - `claude-tap.test.ts`: the tap records only numbers, keeps the highest
