@@ -7,11 +7,19 @@ import type { FeatureKernel, FeatureRpcHandler } from "../contract";
 import { apartmentsKey } from "./register";
 
 test("discovered Apartments handlers retain list, history, eviction and error replies", async () => {
+  // No hosts connected: Apartments reads their labels on each page.
+  const none = {
+    has: () => false,
+    list: () => [],
+    readyRuntimeLease: () => null,
+  };
   const features = composeFeatures(
     testFeatureKernel({
       storage: {
         apartments: memoryApartmentsPort([], () => 0) as ApartmentsPort,
       } as FeatureKernel["storage"],
+      connections: () => none as never,
+      core: () => none as never,
     }),
   );
   const service = features.get(apartmentsKey);

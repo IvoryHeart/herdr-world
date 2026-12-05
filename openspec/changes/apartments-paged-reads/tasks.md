@@ -6,6 +6,8 @@
 - [x] 1.4 Page the Apartments window with Newer and Older; read Town's sign, cards and search from pages and counts from `world.snapshot`.
 - [x] 1.5 Cover storage deltas, pages, the store's revisions and the paged window with unit and DOM tests, and Town with 5,500 residents in a browser test; add `?apartments-preview=many`.
 - [x] 1.6 Document the behaviour in the Apartments notes.
+- [x] 1.7 Page the away agents' residents (`{ page: { away: true } }`); Resume agents reads the rest page by page when pressed; floors and day lists carry at most 256 KiB of residents.
+- [x] 1.8 Move the revision when a host's label or the profiles change; keep shown residents by the profiles' content, not their copy.
 
 ## 2. Synchronize
 

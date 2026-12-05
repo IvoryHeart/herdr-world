@@ -254,9 +254,37 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
 
   /** The counts as last published, by list revision and today's day. */
   let counted: { key: string; counts: WorldApartmentCounts } | null = null;
+  /**
+   * What residents show besides their records: the hosts' labels and
+   * runtimes, and the profiles their looks come from. Few hosts and
+   * profiles, so read on each use.
+   */
+  const sourcesKey = () => {
+    const hosts = [
+      ...deps
+        .tui()
+        .list()
+        .map((status) => `tui\0${status.id}\0${status.label}`),
+      ...(deps.core()?.manager.list() ?? []).map(
+        (status) => `core\0${status.id}\0${status.label}`,
+      ),
+    ].sort();
+    return `${hosts.join("\n")}\n\n${JSON.stringify(deps.profiles?.().get().profiles ?? [])}`;
+  };
+  let sources: string | null = null;
+  /**
+   * When a source residents show changed, Apartments' revision moves: the
+   * listing is read again and every shown page asks again (#1740).
+   */
+  const checkSources = () => {
+    const key = sourcesKey();
+    if (sources !== null && sources !== key) apartments.sourcesChanged();
+    sources = key;
+  };
   /** The listed residents, read once per list revision (#1740). */
   let listing: ReturnType<WorldApartments["list"]> | null = null;
   const listed = () => {
+    checkSources();
     if (listing?.revision !== apartments.listed) listing = apartments.list();
     return listing;
   };
@@ -279,6 +307,8 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
      */
     counts(): WorldApartmentCounts | null {
       if (!apartments.available) return null;
+      // Each publication sees a renamed host or a changed profile.
+      checkSources();
       const now = deps.now();
       const reading = census?.reading() ?? false;
       const key = `${apartments.listed} ${apartmentDays(now).today} ${reading}`;
@@ -293,10 +323,19 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
         };
       return counted.counts;
     },
-    /** A floors, directory or day query on the listed residents (D8). */
+    /**
+     * A floors, directory or day query on the listed residents (D8), within
+     * APARTMENT_PAGE_BYTES of residents, sized once per resident (#1740).
+     */
     blocks(query: ApartmentBlocksQuery) {
-      const { residents, revision } = listed();
-      return apartmentBlocks(residents, query, deps.now(), revision);
+      const source = pages();
+      return apartmentBlocks(
+        listed().residents,
+        query,
+        deps.now(),
+        source.revision,
+        source.bytes,
+      );
     },
     /**
      * A page of the listed residents: a search, an open card's residents or

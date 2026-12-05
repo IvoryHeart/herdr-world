@@ -52,7 +52,6 @@ export function ApartmentsDialog({
   const { result: page, error } = useApartmentPage({
     ...(text ? { text } : {}),
     ...(offset ? { offset } : {}),
-    away: true,
   });
   // The open resident as the service lists it now; gone once it is not.
   const fresh = useApartmentPage(opened ? { ids: [opened.id] } : null).result;
@@ -124,11 +123,7 @@ export function ApartmentsDialog({
               ? ` · ${from + 1}–${from + shown.length} shown, newest first`
               : ""}
           </p>
-          <ResumeAgents
-            world={world}
-            residents={page?.away ?? []}
-            onDone={onClose}
-          />
+          <ResumeAgents world={world} onDone={onClose} />
           {shown.length ? (
             <ul className="apartments-list" aria-label="Residents">
               {shown.map((resident) => (

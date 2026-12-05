@@ -193,7 +193,6 @@ export function parseApartmentBlocks(
         }
       : {}),
     ...(dayList ? { day: dayList } : {}),
-    away: residents(value.away),
   };
 }
 
@@ -230,7 +229,6 @@ export function parseApartmentPage(value: unknown): ApartmentPage | null {
     offset: count(value.offset),
     residents: shown,
     sharing,
-    away: residents(value.away),
     listed: (Array.isArray(value.listed) ? value.listed : [])
       .map(terminalOf)
       .filter((item): item is ApartmentTerminal => item !== null),
@@ -332,8 +330,8 @@ export class WorldApartmentsStore {
   }
 
   /**
-   * The service's floors, directory or day list for `query`, with every
-   * away agent's resident (town-apartments-blocks D8, D10).
+   * The service's floors, directory or day list for `query`
+   * (town-apartments-blocks D8), within one reply's bytes (#1740).
    */
   async blocks(query: ApartmentBlocksQuery): Promise<ApartmentBlocksResult> {
     const result = parseApartmentBlocks(

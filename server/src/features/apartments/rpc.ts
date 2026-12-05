@@ -23,10 +23,11 @@ export async function handleApartmentsRpc(
       throw new Error("Apartments need World storage");
     const { apartments } = service;
     if (method === "world.apartments.list") {
-      // With a query: floors, a directory page or a day's list, and the
-      // away agents' residents (town-apartments-blocks D8, D10). Otherwise
-      // a page: a search, an open card's residents or the sign's arrivals;
-      // without one, the newest page. Never every resident (#1740).
+      // With a query: floors, a directory page or a day's list
+      // (town-apartments-blocks D8). Otherwise a page: a search, an open
+      // card's residents, the away agents' or the sign's arrivals; without
+      // one, the newest page. Never every resident, nor a reply past
+      // APARTMENT_PAGE_BYTES of residents (#1740).
       const query = parseApartmentBlocksQuery(p.query);
       if (query) return reply(service.blocks(query));
       return reply(service.page(parseApartmentPageQuery(p.page) ?? {}));

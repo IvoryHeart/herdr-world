@@ -489,6 +489,135 @@ test("pages hold at most 200 residents and 256 KiB, and answer a search, a card 
   ).not.toBe(bounded.residents.at(-1)?.id);
 });
 
+test("away agents, floors and a day's list are bounded pages; host and profile changes reach shown pages (#1740)", async () => {
+  const { APARTMENT_PAGE_BYTES } = await import(
+    "../../../shared/apartmentPages"
+  );
+  const session = (n: number) =>
+    `0a1b2c3d-4e5f-4a6b-8c7d-${String(n).padStart(12, "0")}`;
+  const resident = (
+    n: number,
+    long: string | null,
+  ): import("../../../shared/apartments").ApartmentResident => ({
+    id: `r${n}`,
+    name: `agent-${n}`,
+    harness: "claude",
+    cwd: null,
+    room: null,
+    tab: null,
+    connection_id: "local",
+    connection_label: "local",
+    runtime: "herdr",
+    terminal_id: `t-${n}`,
+    first_seen_at: NOW - 10_000 + n,
+    moved_out_at: NOW - 5_000 + n,
+    move_out: "ended",
+    summary: long,
+    last_report: long,
+    links: [],
+    session_id: session(n),
+    appearance: null,
+  });
+  // 400 residents of today with long summaries and reports, each one the
+  // conversation of an away World agent.
+  const long = "x".repeat(8000);
+  const port = memoryApartmentsPort(
+    Array.from({ length: 400 }, (_, n) => resident(n, long)),
+    () => NOW,
+  );
+  let label = "Original host";
+  // The profile port gives a new copy on every read.
+  let profiles = [{ id: "builder", harness: "claude" }];
+  const revisions: number[] = [];
+  const service = createApartmentsService({
+    port,
+    now: () => NOW,
+    tui: () => ({
+      has: (id: string) => id === "local",
+      list: () => [{ id: "local", label }],
+      readyRuntimeLease: () => null,
+    }),
+    core: () => null,
+    profiles: () => ({
+      get: () => structuredClone({ profiles, assignments: {} }) as never,
+    }),
+    agents: () =>
+      Array.from({ length: 400 }, (_, n) => ({
+        id: `agent-${n}`,
+        seat: null,
+        appearance: null,
+        conversation: `claude/${session(n)}`,
+        ended_at: null,
+        harness: "claude",
+        folder: null,
+        name: null,
+      })) as never,
+    publish: (revision) => revisions.push(revision),
+    log: () => {},
+  });
+  const size = (value: unknown) => JSON.stringify(value).length;
+  // Away agents come page by page, never in one reply.
+  expect(service.counts()?.away).toBe(400);
+  const away = service.page({ away: true });
+  expect(away.found).toBe(400);
+  expect(away.residents.length).toBeLessThan(400);
+  expect(size(away)).toBeLessThan(APARTMENT_PAGE_BYTES + 4096);
+  const seen = new Set<string>();
+  for (let offset = 0; offset < away.found; ) {
+    const page = service.page({ away: true, offset });
+    expect(page.residents.length).toBeGreaterThan(0);
+    expect(size(page)).toBeLessThan(APARTMENT_PAGE_BYTES + 4096);
+    for (const item of page.residents) seen.add(item.away_agent_id!);
+    offset += page.residents.length;
+  }
+  expect(seen.size).toBe(400);
+  // Floors and a day's list share one reply's bytes; counts stay whole.
+  const lobby = service.blocks({ flats: 3 });
+  expect(lobby).not.toHaveProperty("away");
+  const day = service.blocks({
+    harness: "claude",
+    day: lobby.today,
+    flats: 3,
+  });
+  expect(day.day?.count).toBe(400);
+  expect(day.day!.residents.length).toBeLessThan(200);
+  expect(size(day)).toBeLessThan(APARTMENT_PAGE_BYTES + 4096);
+
+  // A write keeps every unchanged resident the same object, though the
+  // profile port copies its document on each read.
+  const before = service.page({});
+  const revision = before.revision;
+  // The oldest resident: not on the newest page.
+  const oldest = service.page({ offset: 399 }).residents[0]!.id;
+  await service.apartments.evict([oldest]);
+  const after = service.page({});
+  expect(after.revision).toBeGreaterThan(revision);
+  expect(after.total).toBe(399);
+  expect(after.residents.length).toBe(before.residents.length);
+  for (const [at, item] of after.residents.entries())
+    expect(item).toBe(before.residents[at]!);
+
+  // A renamed host moves the revision: shown pages ask again and see it.
+  const id = after.residents[5]!.id;
+  const shown = service.page({ ids: [id] });
+  expect(shown.residents[0]?.connection_label).toBe("Original host");
+  label = "Renamed host";
+  service.counts();
+  expect(revisions.at(-1)).toBeGreaterThan(shown.revision);
+  const renamed = service.page({ ids: [id] });
+  expect(renamed.revision).toBe(revisions.at(-1)!);
+  expect(renamed.residents[0]?.connection_label).toBe("Renamed host");
+  // So does a changed profile; an unchanged one moves nothing.
+  const quiet = revisions.length;
+  service.counts();
+  service.page({});
+  expect(revisions).toHaveLength(quiet);
+  profiles = [{ id: "builder", harness: "codex" }];
+  service.page({ ids: [id] });
+  expect(revisions.length).toBe(quiet + 1);
+  expect(revision).toBeLessThan(revisions.at(-1)!);
+});
+
 test("without World storage there are no counts to publish", () => {
   const none = {
     has: () => false,

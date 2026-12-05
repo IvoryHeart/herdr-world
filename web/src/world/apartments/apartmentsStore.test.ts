@@ -124,7 +124,7 @@ describe("Apartments in the browser", () => {
 
   test("a page is one list call with its query; an eviction moves the revision", async () => {
     const store = new WorldApartmentsStore(fixtureApartmentsClient(NOW));
-    const page = await store.page({ text: "", away: true });
+    const page = await store.page({ text: "" });
     expect(page.total).toBe(fixtureResidents(NOW).length);
     expect(page.residents.length).toBe(page.total);
     const id = page.residents[0]!.id;
@@ -214,7 +214,6 @@ describe("Apartments in the browser", () => {
         { harness: null, count: 0, floors: [] },
       ],
       directory: { page: 0, pages: [], earlier: 0 },
-      away: [],
     });
   });
 
@@ -233,7 +232,14 @@ describe("Apartments in the browser", () => {
     ]);
     expect(lobby.blocks[0]!.floors[0]!.count).toBe(28);
     expect(lobby.blocks[0]!.floors[0]!.residents).toHaveLength(1);
-    expect(lobby.away.map((item) => item.id)).toEqual(["r-away1", "r-away2"]);
+    // The away agents are their own page, never part of the floors (#1740).
+    expect(lobby).not.toHaveProperty("away");
+    const away = await store.page({ away: true });
+    expect(away.residents.map((item) => item.id)).toEqual([
+      "r-away1",
+      "r-away2",
+    ]);
+    expect(away.found).toBe(2);
     const broken = client(["floors"]);
     await expect(
       new WorldApartmentsStore(broken.fake).blocks({ flats: 1 }),

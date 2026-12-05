@@ -6,7 +6,11 @@
  * APARTMENT_PAGE_BYTES of JSON, so no reply stalls the connection Chat and
  * the heartbeat share.
  */
-import { APARTMENT_ROWS_SHOWN } from "./apartmentBlocks";
+import {
+  APARTMENT_PAGE_BYTES,
+  APARTMENT_ROWS_SHOWN,
+  apartmentResidentsWithin,
+} from "./apartmentBlocks";
 import {
   type ApartmentResident,
   apartmentResumeArgs,
@@ -14,8 +18,7 @@ import {
 } from "./apartments";
 import { residentUsageSharing } from "./usageDerived";
 
-/** A page's residents stop before their JSON passes this many bytes. @internal */
-export const APARTMENT_PAGE_BYTES = 256 * 1024;
+export { APARTMENT_PAGE_BYTES };
 /** IDs or terminals one page asks about at most. */
 const APARTMENT_PAGE_ASKS = APARTMENT_ROWS_SHOWN;
 /** A search's text at most. */
@@ -29,9 +32,10 @@ export type ApartmentTerminal = { connection_id: string; terminal_id: string };
  * asks for the residents matching every word of `text` (apartmentSearchText:
  * name, harness, folder, room, host, summary, report, session, day, PR),
  * newest first, from `offset`. With `ids` it asks for those residents only
- * (an open card). `terminals` asks which of them Apartments lists (the
- * sign's arrivals); `away` asks for the away agents' residents (Resume
- * agents), the newest per agent.
+ * (an open card). With `away` it asks for the newest resident of each away
+ * agent World can resume (Resume agents), from `offset`: paged like any
+ * other page, so thousands of away agents never make one large reply.
+ * `terminals` asks which of them Apartments lists (the sign's arrivals).
  */
 export type ApartmentPageQuery = {
   text?: string;
@@ -45,7 +49,7 @@ export type ApartmentPage = {
   revision: number;
   /** Residents listed now. */
   total: number;
-  /** Of them, those matching `text`, or found of `ids`. */
+  /** Of them, those matching `text`, found of `ids`, or the away agents'. */
   found: number;
   offset: number;
   /** Newest first: at most APARTMENT_ROWS_SHOWN and APARTMENT_PAGE_BYTES. */
@@ -55,8 +59,6 @@ export type ApartmentPage = {
    * usage agent IDs (residentUsageSharing); absent when none.
    */
   sharing: Record<string, number>;
-  /** The newest resident of each away agent World can resume, when asked. */
-  away: ApartmentResident[];
   /** Of the terminals asked, those Apartments lists. */
   listed: ApartmentTerminal[];
 };
@@ -170,25 +172,20 @@ export function apartmentPage(
 ): ApartmentPage {
   const words = (query.text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const ids = query.ids ? new Set(query.ids) : null;
-  const matches = source.newest.filter((resident) => {
-    if (ids) return ids.has(resident.id);
-    if (!words.length) return true;
-    const text = source.search(resident);
-    return words.every((word) => text.includes(word));
-  });
+  const matches = query.away
+    ? source.away()
+    : source.newest.filter((resident) => {
+        if (ids) return ids.has(resident.id);
+        if (!words.length) return true;
+        const text = source.search(resident);
+        return words.every((word) => text.includes(word));
+      });
   const offset = Math.min(query.offset ?? 0, matches.length);
-  const residents: ApartmentResident[] = [];
-  let bytes = 0;
-  for (const resident of matches.slice(offset)) {
-    const size = source.bytes(resident);
-    if (
-      residents.length >= APARTMENT_ROWS_SHOWN ||
-      (residents.length && bytes + size > APARTMENT_PAGE_BYTES)
-    )
-      break;
-    residents.push(resident);
-    bytes += size;
-  }
+  const { residents } = apartmentResidentsWithin(
+    source.bytes,
+    matches.slice(offset),
+    { rows: APARTMENT_ROWS_SHOWN, bytes: APARTMENT_PAGE_BYTES, first: true },
+  );
   const sharing: Record<string, number> = {};
   const shared = source.sharing();
   for (const resident of residents) {
@@ -203,7 +200,6 @@ export function apartmentPage(
     offset,
     residents,
     sharing,
-    away: query.away ? [...source.away()] : [],
     listed: listed
       ? (query.terminals ?? []).filter((item) => listed.has(terminal(item)))
       : [],

@@ -54,7 +54,31 @@ if (process.env.APARTMENTS_DOM !== "1") {
   const { fixtureApartmentsClient } = await import(
     "../testing/apartmentsFixture"
   );
-  const { setApartmentsClient } = await import("./useApartments");
+  const useApartments = await import("./useApartments");
+  /** Apartments reads still out, so a step awaits their answers (#1740). */
+  const reading = new Set<Promise<unknown>>();
+  const setApartmentsClient = (
+    client: Parameters<typeof useApartments.setApartmentsClient>[0],
+  ) =>
+    useApartments.setApartmentsClient({
+      ...client,
+      call(method, params) {
+        const read = client.call(method, params);
+        reading.add(read);
+        void read.then(
+          () => reading.delete(read),
+          () => reading.delete(read),
+        );
+        return read;
+      },
+    });
+  /** Until every read the view asked for, and those its answers ask, is in. */
+  async function answered() {
+    while (reading.size)
+      await act(async () => {
+        await Promise.allSettled([...reading]);
+      });
+  }
   const { fixtureLoglessResident, fixtureResidents } = await import(
     "../testing/apartmentsFixture"
   );
@@ -126,8 +150,8 @@ if (process.env.APARTMENTS_DOM !== "1") {
           setter.call(input, text);
           input.dispatchEvent(new window.Event("input", { bubbles: true }));
         });
-        // The service's page for it answers on the next tick.
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+        // The service's page for it.
+        await answered();
       },
       async turn(label: "Older" | "Newer") {
         const nav = document.body.querySelector<HTMLElement>(
@@ -137,7 +161,7 @@ if (process.env.APARTMENTS_DOM !== "1") {
           (item) => item.textContent === label,
         )!;
         await act(async () => button.click());
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+        await answered();
       },
       async unmount() {
         await act(async () => root.unmount());
@@ -389,8 +413,7 @@ if (process.env.APARTMENTS_DOM !== "1") {
       for (const callback of controls)
         callback({ type: "world_apartments_changed", revision: 1_000_000 });
     });
-    for (let turn = 0; turn < 5; turn++)
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    await answered();
     expect(reads).toBe(2);
     expect(view.names()).toHaveLength(6);
     await view.unmount();
@@ -565,6 +588,50 @@ if (process.env.APARTMENTS_DOM !== "1") {
       [ada!.id, "alpha"],
       ["r-other", "alpha"],
     ]);
+  });
+
+  test("Resume agents reads the away agents one bounded page at a time, and resumes every one (#1740)", async () => {
+    const now = Date.now();
+    // Long records: one page holds a few, so the rest are later pages.
+    const away = Array.from({ length: 30 }, (_, n) => ({
+      ...fixtureResidents(now)[0]!,
+      id: `r-away-${n}`,
+      name: `away-${n}`,
+      connection_id: "local",
+      room: null,
+      move_out: "found" as const,
+      summary: "x".repeat(20_000),
+      moved_out_at: now - 1_000 * (n + 1),
+      session_id: `0f0e0d0c-0000-4000-8000-${String(n).padStart(12, "0")}`,
+      away_agent_id: `a-away-${n}`,
+    }));
+    const base = fixtureApartmentsClient(now, away);
+    const asked: Record<string, unknown>[] = [];
+    setApartmentsClient({
+      ...base,
+      async call(method, params) {
+        const page = (params as { page?: { away?: true } } | undefined)?.page;
+        if (method === "world.apartments.list" && page?.away) asked.push(page);
+        return base.call(method, params);
+      },
+    });
+    const view = await mount();
+    const panel = () =>
+      document.body.querySelector<HTMLElement>('[aria-label="Away agents"]');
+    expect(panel()?.textContent).toContain("30 agents are away");
+    // One away page before the press.
+    expect(asked).toEqual([{ away: true }]);
+    await act(async () => view.button("Resume agents").click());
+    await answered();
+    // Then the rest, page by page, and a resume for every one.
+    expect(asked.length).toBeGreaterThan(2);
+    expect(asked.slice(1).every((page) => (page.offset as number) > 0)).toBe(
+      true,
+    );
+    const failed = panel()?.querySelector('[role="alert"]')?.textContent ?? "";
+    for (const resident of away) expect(failed).toContain(`${resident.name}:`);
+    await view.unmount();
+    setApartmentsClient(fixtureApartmentsClient(Date.now()));
   });
 
   test("an away agent's resident shows Resume agents; a failed resume says why and stays", async () => {

@@ -791,7 +791,9 @@ export function useTownApartmentsInPlace({
       level === 2 ? olderRevision : revision,
     ];
 
-    const away = (level === 2 ? older.result : result)?.away ?? [];
+    // The away line reads its own pages (ResumeAgents) while World
+    // publishes away agents.
+    const away = (counts?.away ?? 0) > 0;
     const chooser = phone || blocks.length > wide;
     return {
       key: "apartments",
@@ -813,15 +815,10 @@ export function useTownApartmentsInPlace({
           : [];
       },
       slot:
-        (world && away.length) || (chooser && level === 1 && blocks.length) ? (
+        (world && away) || (chooser && level === 1 && blocks.length) ? (
           <div className="town-apartments-slot">
-            {world && away.length ? (
-              <ResumeAgents
-                world={world}
-                residents={away}
-                onDone={noop}
-                onStarted={walkOut}
-              />
+            {world && away ? (
+              <ResumeAgents world={world} onDone={noop} onStarted={walkOut} />
             ) : null}
             {chooser && level === 1 && blocks.length ? (
               <select

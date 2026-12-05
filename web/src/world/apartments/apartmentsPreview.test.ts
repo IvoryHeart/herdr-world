@@ -73,9 +73,13 @@ test("the blocks preview fills Town's blocks; the empty preview has no one", asy
   });
   const lobby = (await blocks.call("world.apartments.list", {
     query: { flats: 3 },
-  })) as { blocks: { floors: { count: number }[] }[]; away: unknown[] };
+  })) as { blocks: { floors: { count: number }[] }[] };
   expect(lobby.blocks[0]!.floors[0]!.count).toBe(28);
-  expect(lobby.away).toHaveLength(2);
+  const away = (await blocks.call("world.apartments.list", {
+    page: { away: true },
+  })) as { residents: unknown[]; found: number };
+  expect(away.residents).toHaveLength(2);
+  expect(away.found).toBe(2);
   page("https://world.example.com/?apartments-preview=empty");
   const empty = apartmentsPreviewClient(real);
   expect(empty.counts?.()).toMatchObject({ total: 0, harnesses: [] });

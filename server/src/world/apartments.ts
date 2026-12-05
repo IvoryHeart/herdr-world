@@ -289,6 +289,10 @@ export class WorldApartments {
       if (agent.ended_at === null && agent.seat && agent.conversation)
         live.add(agent.conversation);
     const profiles = this.deps.profiles?.() ?? [];
+    // By content: the profile port gives a new copy on every read (#1740).
+    if (this.looks?.profiles !== profiles)
+      this.looks = { profiles, key: JSON.stringify(profiles) };
+    const looks = this.looks.key;
     const away = awayAgents(agents);
     return {
       revision: this.revision,
@@ -311,7 +315,7 @@ export class WorldApartments {
           // same object: a write rebuilds only the residents it changed (#1740).
           const stamp = `${host ? `${host.label}\0${host.runtime}` : ""}\0${usage?.join(" ") ?? ""}\0${agent ?? ""}`;
           const known = this.shown.get(resident);
-          if (known?.stamp === stamp && known.profiles === profiles)
+          if (known?.stamp === stamp && known.profiles === looks)
             return known.value;
           const value: ApartmentResident = {
             ...resident,
@@ -322,7 +326,7 @@ export class WorldApartments {
             shown_look: residentShownLook(resident, profiles),
             ...(agent ? { away_agent_id: agent } : {}),
           };
-          this.shown.set(resident, { stamp, profiles, value });
+          this.shown.set(resident, { stamp, profiles: looks, value });
           return value;
         }),
     };
@@ -333,10 +337,24 @@ export class WorldApartments {
     ApartmentResident,
     {
       stamp: string;
-      profiles: readonly AgentProfile[];
+      /** The profiles' content its look was found from (profilesKey). */
+      profiles: string;
       value: ApartmentResident;
     }
   >();
+
+  /** The profiles list() last read, and their content key. */
+  private looks: { profiles: readonly AgentProfile[]; key: string } | null =
+    null;
+
+  /**
+   * A source the listed residents show changed (a host's label, a
+   * profile's look): the revision moves, so every shown page reads again
+   * (#1740).
+   */
+  sourcesChanged() {
+    this.changed();
+  }
 
   /** Sessions agents at a desk hold now, by apartmentSessionKey. */
   liveSessions(): Set<string> {
