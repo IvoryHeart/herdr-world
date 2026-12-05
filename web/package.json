@@ -55,7 +55,7 @@
     "highlight.js": "11.12.0",
     "lucide-react": "^1.81.0",
     "marked": "^18.3.0",
-    "minimatch": "11.0.9",
+    "minimatch": "11.0.10",
     "pdfjs-dist": "6.5.438",
     "pixi.js": "8.23.0",
     "react": "^19.3.1",
