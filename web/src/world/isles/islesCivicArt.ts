@@ -533,26 +533,28 @@ function warehouse(k: IslesKit, part: IslesCivicPart) {
       1.05,
       -1.6,
     );
-    // The roof's back slope, gables, ridge and the WAREHOUSE board on it.
-    k.box(
-      12.6,
-      0.1,
-      L,
-      roofM,
-      0,
-      TOP + rise / 2 + 0.04,
-      -0.1 - run / 2,
-    ).rotation.x = -a;
-    for (const s of [-1, 1])
-      k.mesh(gableGeo(0.24, 5.8, rise), brick, s * 5.68, TOP, -0.1);
-    k.box(12.7, 0.14, 0.22, lit("#6c757c"), 0, TOP + rise + 0.04, -0.1);
-    k.box(5.4, 1.05, 0.16, lit("#1c2531"), 0, TOP + rise + 0.62, -0.1);
-    for (const s of [-1, 1])
-      k.box(0.12, 0.5, 0.12, IRON, s * 2.2, TOP + rise + 0.1, -0.1);
-    letters(k, "WAREHOUSE", 0.13, 0, TOP + rise + 0.62, 0.0, lit("#f3ecdf"));
-    k.box(0.8, 0.5, 0.8, lit("#7d868e"), 3.6, TOP + rise - 0.15, -1.4);
     return;
   }
+  // The roof's back slope, gables, ridge and the WAREHOUSE board on it, in
+  // the shell: an open Warehouse shows its floors from above, as the
+  // prototype lifts its roof away.
+  k.box(
+    12.6,
+    0.1,
+    L,
+    roofM,
+    0,
+    TOP + rise / 2 + 0.04,
+    -0.1 - run / 2,
+  ).rotation.x = -a;
+  for (const s of [-1, 1])
+    k.mesh(gableGeo(0.24, 5.8, rise), brick, s * 5.68, TOP, -0.1);
+  k.box(12.7, 0.14, 0.22, lit("#6c757c"), 0, TOP + rise + 0.04, -0.1);
+  k.box(5.4, 1.05, 0.16, lit("#1c2531"), 0, TOP + rise + 0.62, -0.1);
+  for (const s of [-1, 1])
+    k.box(0.12, 0.5, 0.12, IRON, s * 2.2, TOP + rise + 0.1, -0.1);
+  letters(k, "WAREHOUSE", 0.13, 0, TOP + rise + 0.62, 0.0, lit("#f3ecdf"));
+  k.box(0.8, 0.5, 0.8, lit("#7d868e"), 3.6, TOP + rise - 0.15, -1.4);
   k.box(11.6, H, 0.24, brick, 0, 0.26 + H / 2, 2.7);
   for (let i = 0; i < 6; i++) {
     const x = -4.83 + i * 1.933;

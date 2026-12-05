@@ -767,3 +767,18 @@
   font-weight: 700;
   text-overflow: ellipsis;
 }
+
+/* The Warehouse on a desktop (islesWarehouseFloor.tsx): a bay card's row
+   carries its repository's stripe. */
+.isles-wh-row {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-left: 4px solid var(--stripe, transparent);
+  border-radius: 3px;
+}
+
+.isles-wh-row .town-warehouse-in.town-warehouse-in-row {
+  background: #fffaf0;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}

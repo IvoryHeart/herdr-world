@@ -7,6 +7,10 @@ import type {
   WarehouseStoreyFit,
 } from "../places/warehouse/useWarehouseInPlace";
 import type { IslesInPlaceDrawing, IslesPiece } from "./islesInPlaceMeshes";
+import {
+  islesWarehouseFloorFit,
+  islesWarehouseFloorPlace,
+} from "./islesWarehouseFloor";
 import type {
   IslesInPlaceControl,
   IslesInPlaceLabel,
@@ -22,7 +26,8 @@ import type {
  * request on its bay's shelves; the foot holds the floor pager, the way up
  * and (on a phone) the filter; the filter board stands over the roof on a
  * desktop. Upstairs the building grows a board per merged day and the open
- * day's list.
+ * day's list. This is the phone's layout; a desktop draws the prototype's
+ * loading floor (islesWarehouseFloor.tsx).
  */
 
 type Building = { w: number; h: number; d: number };
@@ -250,6 +255,8 @@ export function islesWarehouseFit(
   building: Building,
   phone: boolean,
 ): WarehouseFit {
+  // A desktop draws the prototype's loading floor (islesWarehouseFloor.tsx).
+  if (!phone) return islesWarehouseFloorFit();
   const g = geometry(building, phone);
   return {
     // Two storeys a page on a desktop: a crate's two lines stay readable.
@@ -386,7 +393,9 @@ export function islesWarehousePlace(
   at: { x: number; y: number; z: number },
   building: Building,
   phone: boolean,
+  dz = 0,
 ): IslesInPlacePlace {
+  if (!phone) return islesWarehouseFloorPlace(shared, at, building, dz);
   const g = geometry(building, phone);
   const { w, h, d } = { ...building };
   const storeyAt = storeys(g, shared.counts);

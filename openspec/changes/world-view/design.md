@@ -529,6 +529,17 @@ The *Places that open in place* rules apply, drawn in 3D:
   and frames each level where its `viewFor` does. A Library requested
   from another view still opens Town's, until that request reaches the
   World view.
+- **As built (port, the Warehouse).** On a desktop the Warehouse opens as
+  the prototype's loading floor: crates by bay on pallets, a card per bay
+  on the plinth, the filter board over the back wall; upstairs a racked
+  aisle per repository and the merged-this-week shelf. The shared place
+  still pages its pull requests by repository (two storeys at a time, two
+  rows a bay each); this view only places them by bay, each row striped in
+  its repository's colour. Differences kept: the cards are the shared
+  rows (title, author and age) rather than the prototype's longer lines;
+  the open day's list stands in front of the shelf; the WAREHOUSE sign
+  rides the second floor, as the roof lifts away; a phone keeps its stacked
+  layout.
 - **As built (port, the Apartments).** The Apartments open as the
   prototype's building: lobby and blocks at the prototype's measures, three
   flats a floor (the service is asked for three residents a floor), the

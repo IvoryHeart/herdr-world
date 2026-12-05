@@ -95,7 +95,7 @@ function useIslesWarehouse(
   const place = useMemo(
     () =>
       spot && shared
-        ? islesWarehousePlace(shared, spot.at, spot.building, phone)
+        ? islesWarehousePlace(shared, spot.at, spot.building, phone, spot.dz)
         : null,
     [shared, spot, phone],
   );
