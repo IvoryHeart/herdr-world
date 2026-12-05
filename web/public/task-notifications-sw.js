@@ -40,25 +40,33 @@ const chimePolicies = new Map();
 const CHIME_CACHE = "herdr-world-chimes";
 const CHIME_MUTED_URL = "/__herdr-world/chimes-muted";
 let chimesMuted;
-async function rememberChimesMuted(muted) {
+let chimeMuteWrites = Promise.resolve();
+function rememberChimesMuted(muted) {
   chimesMuted = muted;
-  try {
-    const cache = await self.caches?.open(CHIME_CACHE);
-    if (!cache) return;
-    if (muted) await cache.put(CHIME_MUTED_URL, new self.Response("muted"));
-    else await cache.delete(CHIME_MUTED_URL);
-  } catch {
-    /* Storage may be unavailable; the worker remembers until it stops. */
-  }
+  // Writes land in the order pages sent them, so storage keeps the last word.
+  chimeMuteWrites = chimeMuteWrites.then(async () => {
+    try {
+      const cache = await self.caches?.open(CHIME_CACHE);
+      if (!cache) return;
+      if (muted) await cache.put(CHIME_MUTED_URL, new self.Response("muted"));
+      else await cache.delete(CHIME_MUTED_URL);
+    } catch {
+      /* Storage may be unavailable; the worker remembers until it stops. */
+    }
+  });
+  return chimeMuteWrites;
 }
 async function chimesMutedOnDevice() {
   if (chimesMuted !== undefined) return chimesMuted;
+  let stored = false;
   try {
     const cache = await self.caches?.open(CHIME_CACHE);
-    chimesMuted = Boolean(await cache?.match(CHIME_MUTED_URL));
+    stored = Boolean(await cache?.match(CHIME_MUTED_URL));
   } catch {
-    chimesMuted = false;
+    /* Unreadable storage: the OS sound stands in for chimes. */
   }
+  // A policy that arrived while storage was read is newer: keep it.
+  chimesMuted ??= stored;
   return chimesMuted;
 }
 

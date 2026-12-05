@@ -290,3 +290,81 @@ test("Sounds off keeps push silent with no fresh page, across worker restarts", 
   worker = start();
   expect(await worker.push()).toMatchObject({ silent: false });
 });
+
+test("a Sounds-off message during the worker's first storage read wins over the stale read", async () => {
+  const source = await readFile(
+    new URL("../../public/task-notifications-sw.js", import.meta.url),
+    "utf8",
+  );
+  const stored = new Map<string, unknown>();
+  // Hold the first read, as a slow Cache Storage does on worker startup.
+  let releaseRead: (() => void) | undefined;
+  let readStarted: () => void = () => {};
+  const firstReadHeld = new Promise<void>((resolve) => {
+    readStarted = resolve;
+  });
+  let reads = 0;
+  const caches = {
+    open: async () => ({
+      put: async (url: string, value: unknown) => void stored.set(url, value),
+      delete: async (url: string) => stored.delete(url),
+      match: async (url: string) => {
+        const value = stored.get(url);
+        if (reads++ === 0)
+          await new Promise<void>((resolve) => {
+            releaseRead = resolve;
+            readStarted();
+          });
+        return value;
+      },
+    }),
+  };
+  const listeners: Record<string, (event: any) => void> = {};
+  const shown = mock(async () => {});
+  runInNewContext(source, {
+    self: {
+      Response,
+      addEventListener: (type: string, callback: (event: any) => void) => {
+        listeners[type] = callback;
+      },
+      caches,
+      registration: { showNotification: shown },
+    },
+  });
+  const push = () => {
+    let pending: Promise<void> | undefined;
+    listeners.push({
+      data: { json: () => ({ title: "Review ready" }) },
+      waitUntil: (value: Promise<void>) => {
+        pending = value;
+      },
+    });
+    return pending as Promise<void>;
+  };
+  // A push starts reading the empty store and is held there.
+  const first = push();
+  await firstReadHeld;
+  // A page turns Sounds off; its heartbeat has already lapsed.
+  let remembered: Promise<void> | undefined;
+  listeners.message({
+    source: { id: "page" },
+    data: {
+      type: "herdr-world:chime-policy",
+      mode: "muted",
+      until: Date.now() - 1,
+    },
+    waitUntil: (value: Promise<void>) => {
+      remembered = value;
+    },
+  });
+  await remembered;
+  expect(stored.size).toBe(1);
+  // The stale read finishes empty after the newer Sounds off.
+  releaseRead?.();
+  await first;
+  await push();
+  const silent = shown.mock.calls.map(
+    (call) => ((call as unknown[])[1] as { silent: boolean }).silent,
+  );
+  expect(silent).toEqual([true, true]);
+});
