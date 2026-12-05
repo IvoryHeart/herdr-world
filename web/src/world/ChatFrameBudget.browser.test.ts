@@ -33,7 +33,10 @@ import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
  * raster the last one, so a new message must not repaint more than it shows:
  * until #1746 the conversation minimap eased the marks a new message brings
  * into view, which gave the rail layers of its own for 120 ms and re-rastered
- * 20–24 page tiles per message, a 51–69 ms frame on two CPUs.
+ * 20–24 page tiles per message, a 51–69 ms frame on two CPUs. The minimap
+ * also read its track in an effect, which forced a layout whenever React ran
+ * it before the browser had laid out the new message; it now reads after
+ * layout.
  */
 
 const chrome =
