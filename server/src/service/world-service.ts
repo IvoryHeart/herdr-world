@@ -362,8 +362,7 @@ async function compose(
   ) {
     if (kind !== "late" && kind !== "activity") {
       worldUsage?.activity.invalidate(connectionId, clock.now());
-      // A per-launch file goes with its terminal, browser or not (D7).
-      watch.now?.harnesses.invalidated(connectionId);
+      watch.now?.harnesses.invalidated(connectionId); // launch files (D7)
     }
     const revision = worldSnapshots?.invalidate(connectionId, kind);
     if (revision === undefined) return;
@@ -745,8 +744,7 @@ async function compose(
     agents: () => storage.agents,
     serviceIncarnation,
     worldKey,
-    launchClaimed: (connectionId, terminalId) =>
-      watch.now?.harnesses.claimed(connectionId, terminalId),
+    launchClaimed: (id, terminal) => watch.now?.harnesses.claimed(id, terminal),
     skillTeach: createSkillTeach({
       now: () => clock.now(),
       ledger: () => storage.ledger(),

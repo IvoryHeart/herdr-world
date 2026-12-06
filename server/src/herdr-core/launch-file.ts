@@ -7,6 +7,8 @@
  * written it; the path then stands in for `CORE_LAUNCH_FILE_ARG`.
  */
 
+import type { CoreClient } from "./client";
+
 /** Stands for the file's path in a launch's arguments until it is known. */
 export const CORE_LAUNCH_FILE_ARG = "@world-launch-file@";
 
@@ -35,3 +37,36 @@ export const coreLaunchFileArgv = (argv: readonly string[]): string[] => [
   "world-launch",
   ...argv,
 ];
+
+/**
+ * Hands a terminal World just started its per-launch file: core keeps it
+ * beside the terminal (`terminal.put`) and removes it with the terminal,
+ * and its path is typed as the line the launch waits for. When either
+ * fails the terminal is ended, so nothing runs without its file; the
+ * error says which step failed, never what the file holds.
+ */
+export async function keepCoreLaunchFile(
+  client: Pick<CoreClient, "put" | "sendText" | "kill">,
+  address: string,
+  file: { name: string; content: string },
+): Promise<void> {
+  const end = (step: string) => async (error: unknown) => {
+    await client.kill(address).catch(() => undefined);
+    throw new Error(
+      `herdr-core could not ${step}, so the agent was ended: ${(error as Error).message}`,
+    );
+  };
+  const put = await client
+    .put(address, file.name, new TextEncoder().encode(file.content))
+    .catch(end("keep its MCP file"));
+  const path = put.path;
+  if (
+    typeof path !== "string" ||
+    !path.startsWith("/") ||
+    /[\x00-\x1f\x7f]/.test(path)
+  )
+    await end("keep its MCP file")(new Error("no file path came back"));
+  await client
+    .sendText(address, path as string, { force: true, timeoutMs: 15_000 })
+    .catch(end("hand it its MCP file"));
+}
