@@ -41,6 +41,10 @@
       "lines": 1,
       "move": "comment names Codex's server list as the example; generic wording"
     },
+    "server/src/agent/harness-host.ts": {
+      "lines": 87,
+      "move": "per-harness skill folders, MCP files and launch-file formats; each harness adapter declares its skill and MCP layout"
+    },
     "server/src/agent/harness-readiness.ts": {
       "lines": 21,
       "move": "per-harness binaries, install paths and login commands; each harness adapter declares them"
@@ -52,6 +56,10 @@
     "server/src/agent/herdr-conversation.ts": {
       "lines": 36,
       "move": "Codex title/daemon/watch branches in shared Chat; Codex adapter hooks"
+    },
+    "server/src/agent/host-harnesses.ts": {
+      "lines": 1,
+      "move": "antigravity-to-agy id alias; the registry's alias field"
     },
     "server/src/agent/launch.ts": {
       "lines": 1,
@@ -65,13 +73,21 @@
       "lines": 38,
       "move": "Claude and Codex prompt and menu parsers; per-adapter prompt readers"
     },
+    "server/src/agent/process-file-evidence.ts": {
+      "lines": 5,
+      "move": "Claude config folder and process records; the Claude adapter's process-evidence hook"
+    },
     "server/src/agent/process-session.ts": {
       "lines": 15,
       "move": "Claude/Codex process-record branches; adapters' process-session hooks"
     },
     "server/src/agent/process-transcript.ts": {
-      "lines": 42,
+      "lines": 38,
       "move": "Claude/Codex transcript file patterns and lock rules; their session adapters"
+    },
+    "server/src/agent/profile-attach.ts": {
+      "lines": 12,
+      "move": "per-harness launch flags for skills and MCP servers; each adapter maps a profile's attachments to its launch"
     },
     "server/src/agent/profile-launch.ts": {
       "lines": 6,
@@ -89,12 +105,16 @@
       "lines": 7,
       "move": "checklist/plan/loop tool names per harness; each adapter maps its tools to quest items"
     },
+    "server/src/agent/runtime-session-files.ts": {
+      "lines": 47,
+      "move": "per-harness session file folders and environment variables read through the runtime; each session reader adapter supplies them"
+    },
     "server/src/agent/session-artifacts.ts": {
       "lines": 3,
       "move": "Claude Artifact tool URL and records; Claude adapter"
     },
     "server/src/agent/session-census-files.ts": {
-      "lines": 28,
+      "lines": 18,
       "move": "census file rules for claude/codex/pi/omp; census readers per adapter"
     },
     "server/src/agent/session-commands.ts": {
@@ -102,7 +122,7 @@
       "move": "Claude's recorded /command listings; Claude adapter, generic command type"
     },
     "server/src/agent/session-file-access.ts": {
-      "lines": 90,
+      "lines": 53,
       "move": "session file access branches on every harness by name; route through the session adapters"
     },
     "server/src/agent/session-images.ts": {
@@ -136,10 +156,6 @@
     "server/src/agent/session-utils.ts": {
       "lines": 2,
       "move": "agy install hint and Claude notes filter; adapter install hint and record filter"
-    },
-    "server/src/agent/skills.ts": {
-      "lines": 2,
-      "move": "skill folder list (.claude, .codex); each adapter declares its skill folders"
     },
     "server/src/agent/token-usage.ts": {
       "lines": 20,
@@ -202,8 +218,8 @@
       "move": "help text names the Claude limits tap; generic wording or adapter-supplied"
     },
     "server/src/connections/agent-tab-title.ts": {
-      "lines": 11,
-      "move": "Hermes/Antigravity title readers and paths; their adapters' title hooks"
+      "lines": 12,
+      "move": "Hermes/Antigravity and other harnesses title readers and paths; their adapters' title hooks"
     },
     "server/src/connections/tab-auto-rename.ts": {
       "lines": 1,
@@ -242,8 +258,12 @@
       "move": "integration upgrade targets codex/claude/pi; read from the registry"
     },
     "server/src/memory/adapters.ts": {
-      "lines": 188,
-      "move": "every harness's memory layout in one shared table; split into per-harness adapters (with #1736's Library host work)"
+      "lines": 201,
+      "move": "every harness's memory layout in one shared table, now with the host worker's folders and file rules; split into per-harness adapters (with #1736's Library host work)"
+    },
+    "server/src/memory/engine.ts": {
+      "lines": 12,
+      "move": "Claude memory file names and harness folders in the Library's file rules; each harness adapter declares its memory layout"
     },
     "server/src/memory/load-evidence.ts": {
       "lines": 10,
@@ -253,9 +273,9 @@
       "lines": 2,
       "move": "rules-folder branch on omp (and cursor); memory adapter capability"
     },
-    "server/src/memory/worker.py": {
-      "lines": 18,
-      "move": "harness folders and env vars in the host worker; adapters supply them (with #1736's Python-free rewrite)"
+    "server/src/memory/windows.ts": {
+      "lines": 5,
+      "move": "per-harness memory window keys; read the harness list from the registry"
     },
     "server/src/rpc/core-host.ts": {
       "lines": 1,
@@ -264,6 +284,10 @@
     "server/src/rpc/launcher.ts": {
       "lines": 7,
       "move": "Claude limits-tap launch branch; Claude adapter launch hook"
+    },
+    "server/src/storage/catalog.ts": {
+      "lines": 1,
+      "move": "a catalog row names Claude's per-launch MCP files; name the harness generically once launch files come from adapters"
     },
     "server/src/usage/account.ts": {
       "lines": 11,
@@ -346,8 +370,8 @@
       "move": "comment example names claude; generic wording"
     },
     "shared/agentProfile.ts": {
-      "lines": 13,
-      "move": "Claude/Codex profile launch mapping and tool names; each adapter maps a profile to its launch"
+      "lines": 28,
+      "move": "Claude/Codex profile launch mapping, tool names and per-harness attach options; each adapter maps a profile to its launch"
     },
     "shared/apartmentBlocks.ts": {
       "lines": 2,
@@ -364,6 +388,10 @@
     "shared/harnessReadiness.ts": {
       "lines": 1,
       "move": "auth-method label list includes claude.ai; adapters declare auth methods"
+    },
+    "shared/hostHarnesses.ts": {
+      "lines": 42,
+      "move": "ATTACH_HARNESSES is a separate harness list; fold it into the one harness registry as capability fields (after #1785)"
     },
     "shared/integrations.ts": {
       "lines": 2,
@@ -594,7 +622,7 @@
       "move": "comment examples name claude/codex; generic wording"
     },
     "web/src/world/ProfileEditor.tsx": {
-      "lines": 3,
+      "lines": 2,
       "move": "fallback kinds claude/codex and Claude/Codex tool wording; published harness list and adapter tool notes"
     },
     "web/src/world/town/town.help.ts": {
