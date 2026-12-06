@@ -1,0 +1,598 @@
+/*
+ * The University opened in place (TownUniversityInPlace.tsx): the hall's
+ * name tags over its agents, the floors' plaques and rooms, the cards, and a
+ * hired agent's walk out to the gate with its cap.
+ */
+
+/* A name card above its agent, as on the spec-stage hall: cream card in its
+   college's colour, name, harness · model, and a Hire button. */
+.town-world .town-university-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  width: max-content;
+  max-width: 150px;
+  padding: 2px 6px 3px;
+  color: #3a2719;
+  background: #f3ead3;
+  border: 2px solid var(--college, #957033);
+  border-radius: 3px;
+  box-shadow: 0 1px 0 rgb(42 33 27 / 0.45);
+  transform: translate(-50%, -2px) scale(var(--iz));
+  transform-origin: 50% 100%;
+  font:
+    500 11px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.town-university-tag b,
+.town-university-tag small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town-university-tag small {
+  font-size: 11px;
+  color: #6d5a43;
+}
+
+.town-university-tag em {
+  margin-top: 1px;
+  padding: 0 8px;
+  font-style: normal;
+  font-weight: 700;
+  color: #f3ead3;
+  background: var(--college, #957033);
+  border-radius: 2px;
+}
+
+/* The spare spot's card: a dashed brass "+ New agent". */
+.town-world .town-university-tag[data-new] {
+  color: #f3ead3;
+  background: #3a2719;
+  border: 1px dashed #c39a50;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-look="warning"]
+  .town-university-tag
+  em {
+  color: #f3ead3;
+  background: #7d7468;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-look="warning"]
+  .town-university-tag
+  small {
+  color: #9a3a2a;
+}
+
+.town-world .town-in-place[data-place="university"] [data-look="disabled"] {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.town-world .town-in-place[data-place="university"] [data-look="planned"] {
+  background: rgb(60 60 70 / 0.25);
+}
+
+/* Set up agents: the hall's primary action, a filled brass button above
+   the lift, the strongest on the ground floor. */
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control="up"]
+  .town-in-place-tag {
+  padding: 4px 12px 5px;
+  color: #2a1a0e;
+  background: #e8b84a;
+  border: 2px solid #6d4f22;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1px 0 #f7dc8f,
+    0 2px 0 rgb(42 26 14 / 0.6);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control="up"]:is(:hover, :focus-visible)
+  .town-in-place-tag {
+  background: #f5c95c;
+}
+
+.town-world .town-in-place[data-place="university"] [data-control="up"]:hover {
+  background: transparent;
+}
+
+/* Other harnesses: each not installed, with its command to copy or its
+   install page. */
+.town-university-others {
+  display: grid;
+  gap: 8px;
+}
+
+.town-university-others code {
+  padding: 1px 4px;
+  font-size: 11px;
+  background: rgb(0 0 0 / 0.08);
+  border-radius: 2px;
+  user-select: all;
+}
+
+/* A phone's college plaque sits on its floor's front edge (D10), its name
+   in 14 px bold, the phone's label size. */
+.town-world
+  .town-in-place[data-place="university"]
+  :is(
+    [data-control^="plaque:"],
+    [data-control^="college:"],
+    [data-control="others"]
+  )
+  .town-in-place-tag {
+  top: auto;
+  bottom: 0;
+  padding: 2px 8px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  transform: translate(-50%, 0) scale(var(--iz));
+  transform-origin: 50% 100%;
+}
+
+/* A room's plate hangs from the top of its room, as on the spec screens:
+   a brass plate with dark lettering. */
+.town-world
+  .town-in-place[data-place="university"]
+  :is(
+    [data-control^="library:"],
+    [data-control^="laboratory:"],
+    [data-control^="lecture:"]
+  )
+  .town-in-place-tag {
+  top: 0;
+  bottom: auto;
+  color: #2a211b;
+  background: #c39a50;
+  border-color: #6d4f22;
+  transform: translate(-50%, 1px) scale(var(--iz));
+  transform-origin: 50% 0;
+}
+
+/* A seated student's name over its head, as on the spec screens. */
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="seat:"]
+  .town-in-place-tag {
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+/* A student's name on a small cream card. */
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="seat:"]
+  .town-in-place-tag {
+  color: #3a2719;
+  background: #f3ead3;
+  border-color: #957033;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="seat:"][data-look="front"]
+  .town-in-place-tag {
+  top: 100%;
+  bottom: auto;
+  transform: translate(-50%, 1px) scale(var(--iz));
+  transform-origin: 50% 0;
+}
+
+/* The lectern's Enrol: a primary button, filled brass on the dark hall as
+   Set up agents is, at least 32 px tall on screen at every zoom (44 px on a
+   phone). */
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="enrol:"]
+  .town-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 14px;
+  color: #2a1a0e;
+  background: #e8b84a;
+  border: 2px solid #6d4f22;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1px 0 #f7dc8f,
+    0 2px 0 rgb(42 26 14 / 0.6);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  transform: translate(-50%, -50%) scale(var(--iz));
+  transform-origin: 50% 50%;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="enrol:"]:is(:hover, :focus-visible)
+  .town-in-place-tag {
+  background: #f5c95c;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="enrol:"]:hover {
+  background: transparent;
+}
+
+@media (max-width: 640px) {
+  .town-world
+    .town-in-place[data-place="university"]
+    [data-control^="enrol:"]
+    .town-in-place-tag {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 16px;
+  }
+}
+
+/* A college's tag stands beside the tower, level with its floor: its
+   crest in the college's colour, its name and what it holds. It keeps one
+   size on screen at every zoom the University opens at, its name in 16 px
+   bold cream on dark wood, as on the spec-stage colleges. */
+.town-world .town-university-college {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 2px);
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+/* On its chosen floor, the tag sits on the floor's band, inside the view. */
+.town-world .town-university-college[data-on="band"] {
+  right: 0;
+  left: 0;
+  justify-content: center;
+}
+
+.town-world .town-university-college-tag {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  align-items: center;
+  padding: 4px 10px 5px 7px;
+  color: #f3ead3;
+  background: #3a2719;
+  border: 1px solid #c39a50;
+  border-left: 4px solid var(--college, #8a6420);
+  border-radius: 3px;
+  box-shadow: 0 1px 0 rgb(20 14 10 / 0.6);
+  transform: scale(var(--iz));
+  transform-origin: 100% 50%;
+  font:
+    500 12px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.town-world
+  .town-university-college[data-on="band"]
+  .town-university-college-tag {
+  transform-origin: 50% 50%;
+}
+
+.town-world .town-university-college i {
+  grid-row: span 2;
+  width: 14px;
+  height: 17px;
+  background: var(--college, #8a6420);
+  border: 1px solid #c39a50;
+  border-radius: 1px 1px 7px 7px;
+}
+
+.town-world .town-university-college b {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+}
+
+.town-world .town-university-college small {
+  font-size: 12px;
+  color: #e3d6b8;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  :is([data-look="stale"], [data-look="missing"])
+  .town-university-college-tag {
+  border-left-color: #4a4a52;
+  opacity: 0.85;
+}
+
+.town-world .town-in-place[data-place="university"] .town-in-place-card {
+  width: 300px;
+  max-height: 480px;
+  overflow: auto;
+}
+
+/* A diploma docks beside its college, a little wider: the whole profile. */
+.town-world
+  .town-in-place[data-place="university"]
+  .town-in-place-card:has(.profile-diploma) {
+  width: 360px;
+  max-height: 560px;
+}
+
+.town-university-empty {
+  display: block;
+  text-align: center;
+  font:
+    600 11px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  color: #5b3a24;
+}
+
+.town-university-hire,
+.town-university-lecture,
+.town-university-shelf,
+.town-university-new {
+  display: grid;
+  gap: 8px;
+}
+
+.town-university-hire label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.town-university-hire textarea,
+.town-university-hire select {
+  min-height: 32px;
+  font: inherit;
+}
+
+.town-university-primary {
+  min-height: 36px;
+  font-weight: 700;
+}
+
+/* The Lecture hall's Enrol a new agent: its primary action, filled brass
+   like the seat's Enrol. */
+.town-university-primary.town-university-enrol {
+  justify-self: stretch;
+  min-height: 36px;
+  padding: 0 12px;
+  color: #2a1a0e;
+  background: #e8b84a;
+  border: 2px solid #6d4f22;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.town-university-primary.town-university-enrol:is(:hover, :focus-visible):not(
+  :disabled
+) {
+  background: #f5c95c;
+}
+
+.town-university-primary.town-university-enrol:disabled {
+  color: #5a4a3a;
+  background: #cdbb94;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .town-university-primary.town-university-enrol {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+.town-university-link {
+  justify-self: start;
+  min-height: 32px;
+  text-align: left;
+}
+
+.town-university-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.town-university-actions button,
+.town-university-list button {
+  min-height: 32px;
+}
+
+/* A skill or server turned on for that agent. */
+.town-university-shelf-item button[aria-pressed="true"] {
+  color: #2a2014;
+  background: #f5c95c;
+  font-weight: 600;
+}
+
+.town-university-shelf-item button[aria-pressed="false"] {
+  opacity: 0.75;
+}
+
+.town-university-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-university-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.town-university-warning,
+.town-university-refused p {
+  margin: 0;
+  color: #b3412c;
+}
+
+.town-university-note {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.town-university-blackboard {
+  padding: 6px 8px;
+  color: #eef3ea;
+  background: #2c3a34;
+  border: 2px solid #8a6420;
+  border-radius: 2px;
+  font-size: 12px;
+}
+
+.town-university-blackboard p {
+  margin: 0;
+}
+
+/* A hired agent walks out at Town's size, the size it stood in the hall:
+   it crosses to the doors and down the forecourt, its two walking frames
+   stepping as it goes. */
+.town-university-walker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  transform-origin: 50% 100%;
+  animation:
+    town-university-walk var(--walk-ms) linear forwards,
+    town-university-step 0.36s steps(2, jump-none) infinite;
+}
+
+@keyframes town-university-walk {
+  0% {
+    transform: translate(var(--from-x), var(--from-y));
+  }
+  50% {
+    transform: translate(var(--turn-x), var(--from-y));
+  }
+  100% {
+    transform: translate(var(--turn-x), var(--to-y));
+  }
+}
+
+@keyframes town-university-step {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+
+/* At the gate the cap goes up. */
+.town-university-cap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 6px;
+  height: 3px;
+  background: #1d2440;
+  box-shadow: 0 -1px 0 #e8c75a;
+  animation: town-university-toss 0.6s ease-out forwards;
+}
+
+@keyframes town-university-toss {
+  0% {
+    transform: translate(var(--cap-x), var(--cap-y)) rotate(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--cap-x), calc(var(--cap-y) - 24px)) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-university-walker,
+  .town-university-cap {
+    animation-duration: 1ms, 0s;
+  }
+}
+
+/* A Library skill's Copy to… chooser: its own row under the skill. */
+.town-university-copy {
+  display: grid;
+  flex-basis: 100%;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+
+.town-university-copy legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.town-university-copy-choices {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-university-copy-choices label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+
+.town-university-copy-out {
+  opacity: 0.75;
+}
+
+.town-university-copy-open {
+  min-height: 32px;
+}
+
+@media (max-width: 640px) {
+  .town-university-copy-choices label,
+  .town-university-copy-open,
+  .town-university-copy button {
+    min-height: 44px;
+  }
+}

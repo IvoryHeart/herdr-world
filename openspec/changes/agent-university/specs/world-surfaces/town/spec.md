@@ -78,13 +78,19 @@ its second.
   hire card. A New agent spot SHALL end the row; profiles that do not fit SHALL
   be paged.
 
-  Up to the colleges SHALL open the second level, one floor per supported
-  harness on the University's host: Library (skills), Laboratory (MCP servers)
-  and Lecture hall (models, efforts and permission modes World maps, and that
-  harness's profiles as students). A logged-out harness SHALL offer Log in, one
-  not installed SHALL show its install guidance as text, a stale one SHALL offer
-  no actions, and a capability that is planned or not built SHALL show its
-  reason. Pressing a student SHALL open its diploma, the profile editor.
+  Set up agents, the hall's primary action, SHALL open the second level, one
+  floor per supported harness installed on the University's host: Library
+  (skills) and Laboratory (MCP servers), each listing what that harness has
+  on the host, where each one is defined, and for each of its profiles
+  whether that profile gets it, changed through World's profile write path;
+  and Lecture hall (models, efforts and
+  permission modes World maps, and that harness's profiles as students). A
+  logged-out harness SHALL offer Log in, a stale one SHALL offer no actions,
+  and a capability that is planned or not built SHALL show its reason.
+  Harnesses World publishes as not installed SHALL get no floor: one Other
+  harnesses list below the floors SHALL name each with how to install it (a
+  command to copy or an install page where World's harness table has one,
+  otherwise its documentation), and SHALL not appear when none is missing. Pressing a student SHALL open its diploma, the profile editor.
   Colleges SHALL come from the published World object.
 
   The Hiring hall SHALL draw each agent as its close-up character. A hire
@@ -106,10 +112,30 @@ its second.
 - **WHEN** the user hires an agent whose harness is logged out on the host
 - **THEN** the hire card says so and offers Log in, Open the college and Edit agent, and nobody leaves the hall
 
+#### Scenario: A hire that waits on a question
+
+- **WHEN** the user hires Builder and its harness stops on a question before it is ready
+- **THEN** the University's message names Builder and its room and opens Builder, and Builder's desk and Needs you show it waiting, from the agent status World publishes
+
+#### Scenario: Turn a skill on for one agent
+
+- **WHEN** the Claude Library lists release-notes (user) and lint (project), and the user turns release-notes on for Builder
+- **THEN** Builder's profile names release-notes through World's profile write path, its next start attaches it, and Claude's own files are unchanged
+
+#### Scenario: Enrol stays in one place
+
+- **WHEN** a college has no students, then three, then more than six
+- **THEN** Enrol stands at the lectern each time, in the same place on every floor, wide and on a phone; the seats hold only students, and with more than six the Lecture hall reads "6 of N students seated" and its card lists them all; at the saved-agent limit Enrol says the limit and how to make room
+
 #### Scenario: Reduced motion
 
-- **WHEN** reduced motion is on and the user goes up to the colleges, then hires an agent
+- **WHEN** reduced motion is on and the user presses Set up agents, then hires an agent
 - **THEN** the floors appear without growing, and the agent appears at its desk with a still highlight
+
+#### Scenario: Other harnesses
+
+- **WHEN** World publishes Codex as not installed on the University's host and the user presses Set up agents
+- **THEN** Codex has no floor, and the Other harnesses list below the floors names Codex with its install command to copy
 
 #### Scenario: Phone
 

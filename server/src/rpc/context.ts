@@ -42,6 +42,13 @@ export type RpcServices = {
   scheduler?: import("../service/clock").Scheduler;
   bindings?: import("../storage/world-bindings").WorldBindings;
   serviceIncarnation?: string;
+  /**
+   * This World instance, as a short hash of its data folder: whose per-launch
+   * files on a shared host a sweep may delete (agent-university D7).
+   */
+  worldKey?: string;
+  /** A launch tied a per-launch file to its terminal: sweep it when it ends. */
+  launchClaimed?(connectionId: string, terminalId: string): void;
   bindBoardRecipients(
     ops: readonly BoardOp[],
     observed: ReadonlyMap<string, ObservedAgent>,
@@ -121,6 +128,8 @@ export type RpcServices = {
   worldCommands?: import("../world/commands").WorldCommands;
   /** World's own settings changed by command (world.command, setting). */
   settingCommands?: import("../world/setting-commands").SettingCommands;
+  /** Teach a skill at another harness (agent-university D12). */
+  skillTeach?: import("../world/skill-teach").SkillTeach;
   boardElements?: import("../world/board-element-service").BoardElementService;
   /** Installed web IDEs and their World-owned servers (world.ide.*). */
   ide?: import("../ide/service").IdeService;

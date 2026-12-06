@@ -567,6 +567,10 @@
   justify-self: start;
   min-height: 28px;
 }
+.workspace-inspector-agent-profile-note {
+  color: var(--muted);
+  font-size: 12px;
+}
 .workspace-inspector-agent-identity {
   display: grid;
   justify-items: start;

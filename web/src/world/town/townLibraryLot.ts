@@ -1,7 +1,8 @@
 /**
- * Where Town's library (#1027) stands, as tiles: right of the town center,
- * fronting the first street as the center and the post office do, so the
- * three make one civic row at the top of the town. Its reading garden fronts
+ * Where Town's library (#1027) stands, as tiles: right of the University,
+ * which stands right of the town center (townUniversityLot.ts), fronting the
+ * first street as the center and the post office do, so they make one civic
+ * row at the top of the town. Its reading garden fronts
  * the street; the house holds every agent's and project's memory as books.
  * Pure geometry with no layout import, so the lots can make room for it
  * (townLots.ts) and everything else reads it from the laid-out center.
@@ -9,6 +10,7 @@
  */
 
 import type { TownCenterLot } from "./townCenter";
+import { TOWN_UNIVERSITY_ROOM } from "./townUniversityLot";
 
 /** The lot's width in tiles: the building and its garden share it. */
 export const TOWN_LIBRARY_WIDTH = 12;
@@ -16,9 +18,9 @@ export const TOWN_LIBRARY_WIDTH = 12;
 export const TOWN_LIBRARY_HOUSE_ROWS = 6;
 /** The reading garden's rows, in front of the door. */
 export const TOWN_LIBRARY_YARD_ROWS = 4;
-/** Lawn between the center's east wing and the library. */
+/** Lawn between the University's lot and the library. */
 export const TOWN_LIBRARY_GAP = 2;
-/** Columns a wide town keeps right of its center for the lot and its lawn. */
+/** Columns a wide town keeps right of the University for the lot and its lawn. */
 export const TOWN_LIBRARY_ROOM = TOWN_LIBRARY_GAP + TOWN_LIBRARY_WIDTH;
 
 export type TownLibraryLot = {
@@ -31,14 +33,14 @@ export type TownLibraryLot = {
 };
 
 /**
- * The lot right of the town center's east wing, its garden's front edge on
+ * The lot right of the University's, its garden's front edge on
  * the first street's pavement. A wide town is always wide enough to hold it
  * (townLots.ts), and nothing stands there, so it never moves anything.
  */
 export function townLibraryLotBeside(center: TownCenterLot): TownLibraryLot {
   const yardY = center.street - TOWN_LIBRARY_YARD_ROWS;
   return {
-    x: center.x + center.w + TOWN_LIBRARY_GAP,
+    x: center.x + center.w + TOWN_UNIVERSITY_ROOM + TOWN_LIBRARY_GAP,
     y: yardY - TOWN_LIBRARY_HOUSE_ROWS,
     w: TOWN_LIBRARY_WIDTH,
     yardY,

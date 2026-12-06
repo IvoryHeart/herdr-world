@@ -10,6 +10,7 @@ import {
   createPublishedConversations,
 } from "./world-agents";
 import { AgentActivityCache } from "../world/agent-activity-cache";
+import { createSkillTeach } from "../world/skill-teach";
 import { watchWorld } from "../world/world-watches";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
@@ -86,6 +87,7 @@ import { listen } from "./listener";
 import type { WorldServiceDeps } from "./ports";
 import { createRpcDispatcher } from "./rpc-dispatch";
 import type { WorldStorage } from "./storage";
+import { launchWorldKey } from "../agent/profile-attach";
 
 export type { WorldServiceDeps } from "./ports";
 
@@ -358,8 +360,10 @@ async function compose(
     connectionGeneration: number,
     kind?: "late" | "activity",
   ) {
-    if (kind !== "late" && kind !== "activity")
+    if (kind !== "late" && kind !== "activity") {
       worldUsage?.activity.invalidate(connectionId, clock.now());
+      watch.now?.harnesses.invalidated(connectionId); // launch files (D7)
+    }
     const revision = worldSnapshots?.invalidate(connectionId, kind);
     if (revision === undefined) return;
     const line = serializeWorldInvalidation(
@@ -469,6 +473,7 @@ async function compose(
     serviceIncarnation,
     deps.scheduler,
   );
+  const worldKey = launchWorldKey(paths.root);
   // Hosts re-read and each room's pull request (10.2) while a browser is open.
   watch.now = watchWorld({
     scheduler: deps.scheduler,
@@ -476,14 +481,17 @@ async function compose(
     watching: () => !stopping && clients.size > 0,
     hosts: connectionManager,
     core: () => coreRpc,
+    world: worldKey,
     activity: agentActivity,
     snapshots: worldSnapshots,
+    connections: async () => (await worldSnapshots!.snapshot()).connections,
     broadcast,
     publish: republishWorld,
   });
   const publication = composeWorldPublication({
     agents: agentRecords,
     pullRequests: watch.now.pullRequests,
+    harnesses: watch.now.harnesses,
     asks: () => worldCli.openAsks(),
     finishes: {
       records: () => desk.service.registry.list().records,
@@ -735,6 +743,16 @@ async function compose(
     bindings: storage.bindings,
     agents: () => storage.agents,
     serviceIncarnation,
+    worldKey,
+    launchClaimed: (id, terminal) => watch.now?.harnesses.claimed(id, terminal),
+    skillTeach: createSkillTeach({
+      now: () => clock.now(),
+      ledger: () => storage.ledger(),
+      read: (id) => watch.now?.harnesses.read(id) ?? null,
+      teach: (target, input) => watch.now!.teach(target, input),
+      refresh: (id) => watch.now?.harnesses.refresh(id),
+      log: (message) => logger.warn(message),
+    }),
     bindBoardRecipients,
     board,
     clients,

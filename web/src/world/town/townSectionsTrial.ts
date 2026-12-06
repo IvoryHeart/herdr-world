@@ -1,0 +1,96 @@
+/**
+ * Testing only: `?townHosts=10` (2 to 20) adds stand-in hosts after the
+ * ones World publishes, so a preview with one or two hosts can show the
+ * section strip with 3 or 10 hosts, its Hosts (N) list, an offline tab and
+ * an unavailable one. The parameter is removed at once, as `?awaySince=`
+ * and `?outOfFuel=` are; the stand-ins live in this page only, allow no
+ * hire or copy, and go on reload. It is not a user-facing control.
+ */
+
+import {
+  TERMINAL_COLOR_NAMES,
+  type TerminalColorName,
+} from "../../../../shared/terminalColor";
+import type { TownSection } from "../../../../shared/townSections";
+
+const PARAM = "townHosts";
+const MAX = 20;
+
+/**
+ * How many hosts the switch asks for, or null without it.
+ * @internal Exported for tests.
+ */
+export function townHostsParam(search: string): number | null {
+  const value = new URLSearchParams(search).get(PARAM);
+  const match = value?.match(/^(\d{1,2})$/u);
+  if (!match) return null;
+  const hosts = Number(match[1]);
+  return hosts >= 2 && hosts <= MAX ? hosts : null;
+}
+
+let taken: number | null | undefined;
+
+/** Reads and removes the switch once per page load. */
+export function takeTownHostsParam(): number | null {
+  if (taken !== undefined) return taken;
+  if (typeof location === "undefined") return null;
+  taken = townHostsParam(location.search);
+  if (taken !== null) {
+    const url = new URL(location.href);
+    url.searchParams.delete(PARAM);
+    history.replaceState(history.state, "", url);
+  }
+  return taken;
+}
+
+const NO_ACTIONS =
+  "a testing stand-in from ?townHosts; nothing can be hired or copied there.";
+
+/**
+ * World's University sections with stand-ins added up to `hosts`: the
+ * second stand-in is offline as of a quarter of an hour ago, the third is
+ * unavailable, the rest look live with counts. Never more than World's.
+ */
+export function townSectionsTrial(
+  published: readonly TownSection[],
+  hosts: number,
+  now: number,
+): TownSection[] {
+  const university = published.filter((each) => each.place === "university");
+  const added = Math.max(0, hosts - university.length);
+  const stand = Array.from({ length: added }, (_, index): TownSection => {
+    const n = index + 1;
+    const host = `trial:host-${n}.example`;
+    const state = n === 2 ? "offline" : n === 3 ? "unavailable" : "live";
+    return {
+      id: `university/${host}`,
+      place: "university",
+      host,
+      label: `host-${n}.example`,
+      this_computer: false,
+      colour: TERMINAL_COLOR_NAMES[
+        n % TERMINAL_COLOR_NAMES.length
+      ] as TerminalColorName,
+      state,
+      reason:
+        state === "offline"
+          ? "World lost its connection to host-2.example."
+          : state === "unavailable"
+            ? "World cannot read this host's harness files."
+            : NO_ACTIONS,
+      fix:
+        state === "offline"
+          ? "Reconnect it in Settings → Hosts."
+          : state === "unavailable"
+            ? "Make the harness folders readable for your account there."
+            : null,
+      as_of: state === "unavailable" ? null : now - 15 * 60_000,
+      count: state === "unavailable" ? null : (n * 2) % 7,
+      needs_you: n % 4 === 1 ? 1 : 0,
+      actions: [],
+      connection_id: `trial-host-${n}`,
+      generation: null,
+    };
+  });
+  return [...published, ...stand];
+}

@@ -159,7 +159,7 @@ export type TownInPlacePlace = {
     level: TownInPlaceLevel,
     target: string | null,
   ): readonly TownInPlaceStep[];
-  /** A control in the location path, such as a host picker. */
+  /** A control in the location path: a per-host building's section strip. */
   slot?: ReactNode;
   /**
    * What moves inside the place for a moment, in world pixels, such as an
@@ -259,6 +259,11 @@ export class TownInPlaceController {
     this.state.showCard(id);
   }
 
+  /** Show another host's section of the open building. */
+  showHost(host: string) {
+    this.state.showHost(host);
+  }
+
   /** A phone's sheet now covers `below` screen pixels: frame above it. */
   cover(below: number) {
     if (below === this.below) return;
@@ -278,7 +283,8 @@ export class TownInPlaceController {
     const open = this.state.open;
     if (!open) return null;
     const { shape } = this.place(open.place.key) ?? open.place;
-    const part = open.level === 2 && shape.part ? this.state.grown : null;
+    const part =
+      open.level === 2 && (shape.part || shape.focus) ? this.state.grown : null;
     return { shape, part };
   }
 

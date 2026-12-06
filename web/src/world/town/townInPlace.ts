@@ -40,6 +40,11 @@ export type TownInPlaceEntry = {
   target?: string | null;
   /** A control whose card opens with the place. */
   card?: string | null;
+  /**
+   * The host whose section a per-host building opens on (towns-per-host
+   * D2); an id the building has no section for counts as none named.
+   */
+  host?: string | null;
 };
 
 /** Art pixels per Town pixel in a place's inside layers (style guide). */
@@ -92,6 +97,11 @@ export type TownInPlaceShape = {
    * the box (a harbour's walked pier, from its lane's lowest berth row).
    */
   part?(target: string | null): TownBox;
+  /**
+   * What the second level frames when it opens on `target`, if only part
+   * of it (one college's floor): null frames the whole growth.
+   */
+  focus?(target: string | null): TownBox | null;
 };
 
 /**
@@ -129,7 +139,7 @@ export function townInPlaceUpper(
 /**
  * What the camera frames at `level`: the building, and grown when at 2 (on
  * `target`: only the part it grows from and its growth, for a place with
- * parts).
+ * parts, or only what it focuses on, for a place with a focus).
  */
 export function townInPlaceFrame(
   shape: TownInPlaceShape,
@@ -138,6 +148,13 @@ export function townInPlaceFrame(
 ): TownBox {
   const upper = level === 2 ? townInPlaceUpper(shape, target) : null;
   const { room } = shape;
+  const focus = upper && shape.focus?.(target);
+  if (focus)
+    return {
+      ...focus,
+      y0: focus.y0 - (room?.top ?? 0),
+      x1: focus.x1 + (room?.right ?? 0),
+    };
   const box =
     (upper && shape.part?.(target)) ||
     (level === 1 && shape.first) ||
@@ -326,6 +343,8 @@ export type TownInPlaceOpen<P> = {
   /** The control whose card is open, if any. */
   card: string | null;
   from: TownInPlaceFrom;
+  /** The host whose section is chosen (TownInPlaceEntry.host), if any. */
+  host: string | null;
 };
 
 /**
@@ -373,6 +392,7 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
       first: level === 1 ? target : null,
       card: entry.card ?? null,
       from: entry.from,
+      host: entry.host ?? null,
     };
     this.grown = level === 2 ? target : null;
     this.shown = place;
@@ -408,6 +428,16 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
   showCard(id: string | null) {
     if (!this.open || this.open.card === id) return;
     this.open = { ...this.open, card: id };
+    this.changed();
+  }
+
+  /**
+   * Show another host's section: the building stays open at its level, and
+   * a card, which shows one host's facts, closes.
+   */
+  showHost(host: string) {
+    if (!this.open || this.open.host === host) return;
+    this.open = { ...this.open, host, card: null };
     this.changed();
   }
 

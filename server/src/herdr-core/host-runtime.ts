@@ -58,6 +58,8 @@ export type CoreHostProcesses = {
  * as a Herdr (TUI) connection runtime offers them. Rows come from World's
  * read model of that core, never from core's own `file.*`; files and Git
  * run through World's existing guarded host helpers on the core's host.
+ * (Harness files are the exception: `CoreClient.hostFiles`, agent-university
+ * D5.)
  *
  * Every operation belongs to the lease it was built from: once that
  * generation is retired, nothing here reads or answers again, and a request

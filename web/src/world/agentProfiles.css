@@ -451,3 +451,179 @@ button.profile-primary {
   font: inherit;
   font-size: 13px;
 }
+
+/* The University's diploma: one profile on one certificate inside its card
+   (agent-university D8, screen 5), in Town's skin: navy, gold rules, cream
+   words, plaque lettering for its headings (docs/design/style-guide.md). */
+.profile-editor-in-place {
+  width: 100%;
+}
+.profile-diploma {
+  display: grid;
+  gap: 10px;
+  padding: 12px 12px 10px;
+  color: #f3ecd8;
+  background: #1d2440;
+  border: 1px solid #8a6420;
+  outline: 1px solid #8a6420;
+  outline-offset: -5px;
+  border-radius: 4px;
+}
+.profile-diploma-head {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  text-align: center;
+}
+.profile-diploma-crest {
+  width: 22px;
+  height: 26px;
+  background: var(--college, #8a6420);
+  border: 2px solid #ffd166;
+  border-radius: 2px 2px 11px 11px;
+}
+.profile-diploma-head h4 {
+  margin: 2px 0 0;
+  font:
+    700 15px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  color: #ffd166;
+}
+.profile-diploma-college {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font:
+    500 12px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  color: #cfd6ea;
+}
+.profile-diploma-words {
+  margin: 4px 0 0;
+  font-style: italic;
+  font-size: 12px;
+  color: #cfd6ea;
+}
+.profile-diploma .profile-diploma-name {
+  width: 100%;
+  font-size: 20px;
+  font-weight: 600;
+  text-align: center;
+  color: #f3ecd8;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #8a6420;
+  border-radius: 0;
+}
+.profile-diploma-degree {
+  margin: 0;
+  font:
+    600 13px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  color: #ffd166;
+}
+.profile-diploma-section {
+  display: grid;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid rgb(138 100 32 / 0.6);
+}
+.profile-diploma-section h5 {
+  margin: 0;
+  font:
+    600 11px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.04em;
+  color: #ffd166;
+}
+.profile-diploma small {
+  font-size: 11px;
+  color: #cfd6ea;
+}
+.profile-diploma
+  :is(select, textarea, input:not([type], .profile-diploma-name)) {
+  min-width: 0;
+  padding: 5px 7px;
+  color: #f3ecd8;
+  background: rgb(0 0 0 / 0.25);
+  border: 1px solid #8a6420;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+}
+.profile-diploma .profile-chips input {
+  flex: 1 1 90px;
+}
+.profile-diploma .profile-chips button {
+  color: #f3ecd8;
+  background: transparent;
+  border-color: #8a6420;
+}
+.profile-diploma .profile-chips button[aria-pressed="true"] {
+  color: #1d2440;
+  background: #ffd166;
+  border-color: #ffd166;
+}
+.profile-diploma-own {
+  margin: 0;
+  font:
+    500 12px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+}
+.profile-diploma-look {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+.profile-diploma-seal .profile-launch pre {
+  max-height: 140px;
+}
+.profile-diploma
+  :is(.profile-form-foot, .profile-diploma-actions, .profile-diploma-remove) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.profile-diploma :is(.profile-diploma-actions, .profile-diploma-remove) button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  color: #f3ecd8;
+  background: transparent;
+  border: 1px solid #8a6420;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.profile-diploma button.profile-primary {
+  color: #1d2440;
+  background: #ffd166;
+  border-color: #ffd166;
+}
+.profile-diploma-remove {
+  padding: 6px;
+  border: 1px solid #8a3a2c;
+  border-radius: 4px;
+}
+.profile-diploma-remove span {
+  flex: 1 1 100%;
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .profile-diploma :is(button, select, input:not([type="checkbox"])) {
+    min-height: 44px;
+  }
+}
+.profile-diploma .profile-chips button[aria-pressed="true"] small {
+  color: #4a3a1c;
+}

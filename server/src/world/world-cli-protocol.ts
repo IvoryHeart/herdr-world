@@ -37,6 +37,7 @@ const LEGACY_WORLD_CLI_COMMANDS = [
   ...GROUP_CLI_COMMANDS,
   "whoami",
   "ls",
+  "harnesses",
   "history",
   "undo",
   ...BOARD_ELEMENT_CLI_COMMANDS,

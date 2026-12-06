@@ -1,5 +1,6 @@
 import type { CoreKeysResult, CoreSendResult } from "./delivery-params";
 import { coreOccupantFingerprint } from "./occupant";
+import { keepCoreLaunchFile } from "./launch-file";
 import { foregroundInputRefusal } from "../adapters/agent-input";
 import type {
   ConnectionRuntime,
@@ -128,6 +129,8 @@ export type CoreRuntimeOptions = {
   groupRefreshMs?: number;
 };
 
+type CoreFence = CoreOperationFence<CoreConnectionRuntime>;
+
 export type CoreConnectionRuntime = ConnectionRuntime & {
   readonly runtime: "herdr-core";
   readonly local: boolean;
@@ -143,9 +146,7 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
    * occupant must hold when the read is sent and again when its reply is
    * published; a reply that outlives them is refused, never returned.
    */
-  readScreen(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
-  ): Promise<Record<string, unknown>>;
+  readScreen(fence: CoreFence): Promise<Record<string, unknown>>;
   /** Legacy topology/checkout metadata, or null before a core is known. */
   layout(): CoreTopologyDocument | null;
   /**
@@ -158,15 +159,13 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
     readonly layout: CoreAppLayout | null;
     refresh(): Promise<void>;
   };
-  documentRead(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
-  ): Promise<{ value: unknown; version: number }>;
+  documentRead(fence: CoreFence): Promise<{ value: unknown; version: number }>;
   documentWrite(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
+    fence: CoreFence,
     value: unknown,
     version: number,
   ): Promise<{ version: number }>;
-  keep(fence: CoreOperationFence<CoreConnectionRuntime>): Promise<void>;
+  keep(fence: CoreFence): Promise<void>;
   now(): number;
   /** World's layout of this core changed: re-read the read model. */
   layoutChanged(): void;
@@ -182,45 +181,37 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
   /** Harness files on core's host: `CoreClient.hostFiles`. */
   hostFiles: CoreClient["hostFiles"];
   hostMethods(): readonly string[];
-  inspect(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
-  ): Promise<CoreTerminalRecord>;
+  inspect(fence: CoreFence): Promise<CoreTerminalRecord>;
   /**
    * Core answers `not_found` for the address: the terminal was removed
    * (core never reuses an address). Any other reply or error is not gone.
    */
-  terminalGone(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
-    address: string,
-  ): Promise<boolean>;
+  terminalGone(fence: CoreFence, address: string): Promise<boolean>;
   /** Not checked at publication: the caller checks before following up. */
-  run(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
-    request: CoreRunRequest,
-  ): Promise<CoreTerminalRecord>;
-  kill(fence: CoreOperationFence<CoreConnectionRuntime>): Promise<void>;
+  run(fence: CoreFence, request: CoreRunRequest): Promise<CoreTerminalRecord>;
+  kill(fence: CoreFence): Promise<void>;
+  /** Hands a started terminal its per-launch file: `keepCoreLaunchFile`. */
+  launchFile(
+    fence: CoreFence,
+    address: string,
+    file: { name: string; content: string },
+  ): Promise<void>;
   /** Native answer/prompt delivery; fresh get and foreground check before send. */
   send(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
+    fence: CoreFence,
     text: string,
     beforeSubmit: () => Promise<boolean>,
     timeoutMs?: number,
     authorized?: () => boolean,
   ): Promise<{ status: string | null; turn: number; started: boolean | null }>;
-  label(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
-    labels: Record<string, string>,
-  ): Promise<void>;
+  label(fence: CoreFence, labels: Record<string, string>): Promise<void>;
   /**
    * Watches the fenced terminal as an observer on this connection, with its
    * own credit. The fence's lease, core process and program must hold at
    * dispatch and when the reply is published; the caller re-checks them for
    * every frame it passes on.
    */
-  watchTerminal(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
-    sink: CoreWatchSink,
-  ): Promise<CoreWatch>;
+  watchTerminal(fence: CoreFence, sink: CoreWatchSink): Promise<CoreWatch>;
   /**
    * World's keyboard on the fenced terminal (`CoreClient.keyboard`): an
    * interactive viewer for input only. Lease, core process and program must
@@ -228,7 +219,7 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
    * every frame it sends. Refused where core offers no interactive attach.
    */
   keyboard(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
+    fence: CoreFence,
     size: CoreCellSize,
     ended: (reason: string) => void,
   ): Promise<CoreKeyboard>;
@@ -238,13 +229,13 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
    * core to drop a send it still holds.
    */
   send(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
+    fence: CoreFence,
     request: { text: string; force: boolean; onlyIfIdle?: boolean },
     options: { cancel: AbortSignal; timeoutMs?: number },
   ): Promise<CoreSendResult>;
   /** `control`: a key the person pressed (delivery.ts), not an answer key. */
   keys(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
+    fence: CoreFence,
     keys: readonly string[],
     control?: boolean,
   ): Promise<CoreKeysResult>;
@@ -260,7 +251,7 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
    * The fence must hold at dispatch; the write is never retried.
    */
   shareLabel(
-    fence: CoreOperationFence<CoreConnectionRuntime>,
+    fence: CoreFence,
     decide: (
       record: CoreMirrorTerminal | undefined,
     ) => SharedLabelChange | null,
@@ -872,6 +863,10 @@ export function createCoreConnectionRuntime(
       write(fence, true, async (current) => {
         await current.kill(fence.occupant!.address);
       }),
+    launchFile: (fence, address, file) =>
+      write(fence, false, (current) =>
+        keepCoreLaunchFile(current, address, file),
+      ),
     send: async (
       fence,
       request: string | { text: string; force: boolean; onlyIfIdle?: boolean },

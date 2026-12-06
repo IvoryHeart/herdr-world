@@ -96,7 +96,7 @@ test.each(towns)(
   },
 );
 
-test("a wide town and a phone's both have all five buildings (#1351)", () => {
+test("a wide town and a phone's both have all six buildings (#1351, agent-university)", () => {
   const wide = townPlaceBoxes(
     layoutTown(town({ a: [1] }), TOWN_SHAPES.wide).layout,
   );
@@ -105,6 +105,7 @@ test("a wide town and a phone's both have all five buildings (#1351)", () => {
     "library",
     "observatory",
     "post",
+    "university",
     "warehouse",
   ]);
   for (const shape of [TOWN_SHAPES.phone, TOWN_SHAPES.portrait])
@@ -112,7 +113,14 @@ test("a wide town and a phone's both have all five buildings (#1351)", () => {
       townPlaceBoxes(layoutTown(town({ a: [1] }), shape).layout)
         .map(([key]) => key)
         .sort(),
-    ).toEqual(["apartments", "library", "observatory", "post", "warehouse"]);
+    ).toEqual([
+      "apartments",
+      "library",
+      "observatory",
+      "post",
+      "university",
+      "warehouse",
+    ]);
 });
 
 test("a building is a place target only while its place opens something", () => {

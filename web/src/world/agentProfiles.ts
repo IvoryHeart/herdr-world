@@ -4,13 +4,18 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { WorldCreated } from "../../../shared/worldCreated";
 import { bridge } from "../api";
 import { coreCatalog } from "./coreControl";
-import type { AgentLook, AgentProfile } from "../../../shared/agentProfile";
+import {
+  HARNESS_CHOICES,
+  type AgentLook,
+  type AgentProfile,
+} from "../../../shared/agentProfile";
 import {
   parseHarnessReadiness,
   type HarnessReadiness,
 } from "../../../shared/harnessReadiness";
 export type { HarnessReadiness } from "../../../shared/harnessReadiness";
 import type { ChimeSettings } from "../../../shared/chimes";
+import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownLook } from "./town/townSprites";
 import type { AgentStartFrom } from "./agentStarts";
 
@@ -132,6 +137,8 @@ export type LaunchTarget = {
 export type LaunchOutcome = {
   status: "sent" | "started" | "uncertain" | "failed";
   message?: string;
+  /** What the start left out, and why (harness files could not be read). */
+  note?: string;
   tab_id?: string;
   pane_id?: string;
   terminal_id?: string;
@@ -179,11 +186,10 @@ export const retainedOutcome = (
 
 export type LauncherCatalog = {
   kinds: string[];
-  skills: string[];
   readiness: HarnessReadiness[];
 };
 
-/** Kinds, skills and harness readiness on a host (for a workspace's folder). */
+/** Kinds and harness readiness on a host. */
 export async function launcherCatalog(
   target: Pick<LaunchTarget, "connectionId" | "generation" | "runtime"> & {
     workspaceId?: string;
@@ -215,7 +221,6 @@ export function parseLauncherCatalog(value: unknown): LauncherCatalog {
   const rows = Array.isArray(result?.readiness) ? result.readiness : [];
   return {
     kinds,
-    skills: strings(result?.skills),
     readiness: kinds.map((kind) => {
       const matches = rows.filter(
         (row) => row && typeof row === "object" && row.kind === kind,
@@ -263,7 +268,7 @@ export async function launchAgent(
     resumeResident?: string;
   },
 ): Promise<LaunchOutcome> {
-  return (await bridge.call(
+  const outcome = (await bridge.call(
     "world.launch",
     {
       connection_id: target.connectionId,
@@ -288,6 +293,19 @@ export async function launchAgent(
     // Host resolution + run + foreground observation + native send window.
     150_000,
   )) as LaunchOutcome;
+  // Every view that starts an agent shows what its start left out.
+  const note = typeof outcome?.note === "string" ? outcome.note : "";
+  if (note) startNoteSink?.(note);
+  return outcome;
+}
+
+/**
+ * Where a start's note is shown: the app's notice, set by the store (which
+ * imports this module, so this one cannot import it).
+ */
+let startNoteSink: ((note: string) => void) | null = null;
+export function setStartNoteSink(sink: ((note: string) => void) | null) {
+  startNoteSink = sink;
 }
 
 export const WORLD_AGENT_LAUNCH_EVENT = "herdr-world:agent-launch";
@@ -308,8 +326,26 @@ export function requestAgentLaunch(
     ),
   );
 }
-/** Open the profile editor (World settings, Town's tailor, Board). */
+/**
+ * While Town shows, the University takes the profile editor in place, as a
+ * diploma (agent-university D8); null outside Town.
+ */
+let diplomaInTown: ((profileId?: string) => boolean) | null = null;
+
+/** Town's University takes the editor while it shows; returns the undo. */
+export function takeProfileEditorInTown(open: (profileId?: string) => boolean) {
+  diplomaInTown = open;
+  return () => {
+    if (diplomaInTown === open) diplomaInTown = null;
+  };
+}
+
+/**
+ * Open the profile editor: in Town, the University's diploma in place;
+ * from anywhere else (Settings, Board, Desk, the launcher), a window.
+ */
 export function openProfileEditor(profileId?: string) {
+  if (diplomaInTown?.(profileId)) return;
   window.dispatchEvent(
     new CustomEvent<string | undefined>(WORLD_AGENT_PROFILES_EVENT, {
       detail: profileId,
@@ -338,6 +374,57 @@ export function townLookOf(look: AgentLook): TownLook {
 
 /** A harness's one display name (shared/harnessLabels.ts), as every view shows it. */
 export const harnessLabel = harnessName;
+
+/** The rank a model or effort confers (agent-university D4). */
+const RANKS: Record<string, string> = {
+  haiku: "Bachelor",
+  low: "Bachelor",
+  sonnet: "Master",
+  medium: "Master",
+  opus: "Doctor",
+  high: "Doctor",
+};
+
+/**
+ * A diploma's degree, read from the profile: the rank its model or effort
+ * confers and its field from its name ("Reviewer" reads "Review"). A
+ * harness World maps no options for has no rank (D4): "<Name>, <field>".
+ */
+export function diplomaDegree(
+  profile: Pick<AgentProfile, "name" | "harness" | "model" | "effort">,
+): { rank: string | null; field: string } {
+  const name = profile.name.trim() || "Unnamed";
+  const stem = name.replace(/(?:er|or)$/i, "");
+  const field = stem.length >= 5 ? stem : name;
+  const rank = HARNESS_CHOICES[profile.harness]
+    ? (RANKS[profile.model] ?? RANKS[profile.effort] ?? null)
+    : null;
+  return { rank, field };
+}
+
+/**
+ * A profile harness's note on one host: whether this host's Herdr has the
+ * kind (the catalog), then, for a harness with a college, the college state
+ * World published (agent-university D4), the same fact the University's
+ * floors show; any other kind keeps the launcher's readiness.
+ */
+export function profileHarnessNote(
+  kind: string,
+  catalog: LauncherCatalog | null,
+  host: WorldHostHarnesses | null,
+): { blocked: boolean; text: string; login: boolean } | null {
+  if (catalog && !catalog.kinds.includes(kind))
+    return readinessNote(kind, catalog);
+  const college = host?.harnesses.find((c) => c.harness === kind);
+  if (!college) return readinessNote(kind, catalog);
+  if (college.state === "not-installed")
+    return { blocked: true, text: "Not installed on this host", login: false };
+  if (host?.stale || college.state === "unknown")
+    return { blocked: false, text: "Readiness unknown", login: false };
+  if (college.state === "logged-out")
+    return { blocked: false, text: "Logged out", login: false };
+  return null;
+}
 
 /** What the user needs to know before starting a harness on this host. */
 export function readinessNote(

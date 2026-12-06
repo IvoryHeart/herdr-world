@@ -15,10 +15,19 @@ import {
   townLibraryLot,
   townLibraryReserve,
 } from "./townLibraryLot";
-import { townCivicSigns, TOWN_CIVIC_SIGN_GAP } from "./townCivicSigns";
+import {
+  townCivicSigns,
+  TOWN_CIVIC_SIGN_GAP,
+  TOWN_UNIVERSITY_SIGN_INSET,
+} from "./townCivicSigns";
 import { townObservatoryLot } from "./townObservatoryLot";
 import { townPlaceBoxes } from "./townPlaces";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
+import {
+  TOWN_UNIVERSITY_ROOM,
+  townUniversityLot,
+  townUniversityReserve,
+} from "./townUniversityLot";
 
 const town = (spec: Record<string, number[]>): TownInput => ({
   hosts: Object.keys(spec).map((key, displayOrder) => ({ key, displayOrder })),
@@ -63,9 +72,13 @@ test.each(towns)(
     const area = townLibraryReserve(lot);
     const { center } = layout;
     const firstStreet = Math.min(...layout.roads);
-    // Right of the center's east wing, a short lawn between, inside the town.
-    expect(area.x0).toBeGreaterThanOrEqual(center.x + center.w);
-    expect(lot.x - (center.x + center.w)).toBeLessThanOrEqual(3);
+    // Right of the University, which stands right of the center's east
+    // wing, a short lawn between, inside the town (agent-university D2).
+    const university = townUniversityReserve(townUniversityLot(layout));
+    expect(area.x0).toBeGreaterThanOrEqual(university.x1);
+    expect(
+      lot.x - (center.x + center.w + TOWN_UNIVERSITY_ROOM),
+    ).toBeLessThanOrEqual(3);
     expect(area.x1).toBeLessThanOrEqual(layout.width);
     // Its garden fronts the first street, as the center and post office do.
     expect(lot.yardY + TOWN_LIBRARY_YARD_ROWS).toBe(firstStreet);
@@ -99,7 +112,9 @@ test("making room for the library moves nothing that stands", () => {
   expect(two.buildings[0]!.x).toBe(one.buildings[0]!.x);
   for (const layout of [one, two]) {
     const lot = townLibraryLot(layout);
-    expect(lot.x).toBe(layout.center.x + layout.center.w + 2);
+    expect(lot.x).toBe(
+      layout.center.x + layout.center.w + TOWN_UNIVERSITY_ROOM + 2,
+    );
     expect(townPostLotBeside(layout.center).x).toBeLessThan(layout.center.x);
   }
 });
@@ -138,9 +153,12 @@ test("a narrow town stands the library as a building, as a wide one does", () =>
   for (const input of [town({ a: [2] }), town({ a: [1], b: [3] })]) {
     const { layout } = layoutTown(input, TOWN_SHAPES.phone);
     const lot = townLibraryLot(layout);
-    // The wide town's civic row: right of the center's east wing, a short
-    // lawn between, its garden on the first street (#1351).
-    expect(lot.x).toBe(layout.center.x + layout.center.w + 2);
+    // The wide town's civic row: right of the University beside the
+    // center's east wing, a short lawn between, its garden on the first
+    // street (#1351, agent-university D2).
+    expect(lot.x).toBe(
+      layout.center.x + layout.center.w + TOWN_UNIVERSITY_ROOM + 2,
+    );
     expect(lot.yardY + TOWN_LIBRARY_YARD_ROWS).toBe(layout.center.street);
     expect(townLibraryReserve(lot).x1).toBeLessThanOrEqual(layout.width);
     // Its house is a target, as on a wide town.
@@ -220,5 +238,36 @@ test.each(towns)(
     // over the library's house, not its garden or the street.
     expect(signs.library.y).toBeGreaterThanOrEqual((library.y - 2) * T);
     expect(signs.library.y + 30 * 2.4).toBeLessThanOrEqual(library.yardY * T);
+  },
+);
+
+test.each(towns)(
+  "the University's sign never reaches the observatory's at any zoom (%s)",
+  (_, input, shape) => {
+    const { layout } = layoutTown(input, shape);
+    const signs = townCivicSigns(layout, T);
+    const university = townUniversityLot(layout);
+    const y = university.y * T + 34;
+    if (layout.formFactor === "wide") {
+      // A wide town centres it on its eave under the clock tower.
+      expect(signs.university).toEqual({
+        x: (university.x + university.w / 2) * T,
+        y,
+        fromRight: false,
+      });
+      return;
+    }
+    // On a phone the observatory's filled-in sign reaches left over the
+    // library's lot onto the University's (CI: 9 screen pixels at home,
+    // about 37 world pixels at every zoom), so the University's stands by
+    // its bottom-right corner, short of its lot's east end, growing left.
+    expect(signs.university).toEqual({
+      x: (university.x + university.w - TOWN_UNIVERSITY_SIGN_INSET) * T,
+      y,
+      fromRight: true,
+    });
+    expect(TOWN_UNIVERSITY_SIGN_INSET * T).toBeGreaterThan(37);
+    // Its corner stays on the University's own house.
+    expect(signs.university.x).toBeGreaterThan(university.x * T);
   },
 );

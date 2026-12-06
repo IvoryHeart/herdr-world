@@ -6,7 +6,7 @@
 
 - Actions New workspace/tab/agent, Town room +, Board New tab/note launcher and Spaces reach creation.
 - Shared tab-strip, mobile creation and Inspector shortcuts use the same preparation/completion path.
-- Settings, Actions, launcher and Board reach profile editing and harness readiness/login guidance.
+- Settings, Actions, launcher, Board and Town's University reach profile editing and harness readiness/login guidance; the University's hall and colleges hire saved agents (see the [Town notes](../town/notes.md)).
 - Every view starts an agent with `world.launch`; TUI uses bounded native starts and first-prompt delivery, core its own launch admission.
 
 **Code:**
@@ -17,14 +17,17 @@
 - `web/src/creationRequests.ts`
 - `web/src/world/useWorldCreatedTerminal.ts`, `web/src/world/createdTerminalAdmission.ts` (bounded qualified completion, publication/navigation versions, cancellation)
 - `web/src/world/runtimeStore.ts`, `web/src/store/sessions.ts` (World publication and per-connection navigation sources)
-- `web/src/world/agentProfiles.ts`
+- `web/src/world/agentProfiles.ts` (`openProfileEditor`; `takeProfileEditorInTown` while Town's University shows; `launchAgent` shows a start's note, such as skills skipped on a host whose harness files World could not read)
 - `web/src/world/AgentLauncherDialog.tsx`, `web/src/world/agentStarts.ts` (closes on a created outcome; Town arrival on a confirmed one)
-- `web/src/world/ProfileEditor.tsx`
+- `web/src/world/ProfileEditor.tsx` (a window, or `inPlace` as the University's diploma card; skills, servers and each harness's note from `worldCollegeHost` in `web/src/world/colleges.ts`: `profileHarnessNote` in `agentProfiles.ts` shows a college's published `state`, the same the University's floors show; `launcher.catalog` gives only kinds and readiness)
 - `web/src/features/appearance/AppearanceHost.tsx` (profile editor events and launcher handoff)
 - `server/src/rpc/world-launch.ts` (`world.launch`: the one agent launch route; runs the core launch or the Herdr launcher on the room's own connection and records history)
-- `server/src/rpc/launcher.ts`
+- `server/src/rpc/launcher.ts` (a TUI start opens its tab in the room's project folder: `workspace.get`'s checkout, else the focused pane's folder; core rooms use `folderOf` in `server/src/herdr-core/operations.ts`)
 - `server/src/agent/profile-launch.ts`
 - `server/src/rpc/launcher-probe.ts`
+- `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals; `launchedProfile` starts without them, with a note, when the host's harness files cannot be read), `server/src/agent/harness-host.ts` (per-launch files on a Herdr TUI host, written through `dd`'s standard input; for a herdr-core host only built in memory, `claude-config`), `server/src/herdr-core/launch-file.ts` (a herdr-core launch waits, without echo, for its file's path), `server/src/herdr-core/runtime.ts` `launchFile` (core keeps the file beside the terminal with `terminal.put`, then World types its path; on failure the terminal is ended), `server/src/herdr-core/operations.ts` (`launchCore`), `server/src/rpc/core.ts` (offers `terminal.put` or starts without the servers, "update hc there")
+- `web/src/world/colleges.ts` (each host's colleges: the University's name for World's published `harnesses` in the replica; `copySkillThroughWorld`, the Library's Copy to as a `world.command`), `web/src/world/town/TownUniversityCards.tsx` (the University's hire card, New agent, colleges' rooms; the Library and Laboratory manage a college's skills and MCP servers per student through `saveProfile`, and each skill's one **Copy to…** opens a chooser from `skillCopyTargets`: every other published harness, choosable where World would copy it, the rest with why not)
+- `web/src/world/AgentProfileLink.tsx`, `web/src/world/profileLink.ts` (the profile and its "may have changed" note)
 
 **Tests:**
 
@@ -36,6 +39,8 @@
 - `server/src/rpc/world-launch.test.ts`
 - `server/src/rpc/launcher-tap.test.ts`
 - `server/src/rpc/launcher-probe.test.ts`
+- `server/src/agent/profile-attach.test.ts`, `server/src/agent/harness-host.test.ts`, `server/src/rpc/launcher-attach.test.ts` (also: a hired agent starts in its room's folder, local and remote), `server/src/rpc/core.test.ts` (a herdr-core Claude launch: `terminal.put` then its path typed, a refused file ends the terminal, a core without `terminal.put` starts without the servers)
+- `web/src/world/town/TownUniversityCards.dom.test.tsx` (hire through `world.launch`, Can't hire, logged out, repository-only note, refusal actions, a hire waiting on a question linking to the agent, the Library and Laboratory toggles, the Copy to… chooser with four choosable harnesses, a shared-folder harness left out with its reason, its toast and refusal, the diploma's Town routing)
 
 **Pitfalls:**
 
@@ -91,10 +96,15 @@
     check source/time, **Check again** and existing **Edit profiles** controls;
     only confirmed absence blocks a supported harness. Windows probes remain
     unsupported. See [readiness evidence](../../../../docs/harness-readiness.md).
-  - **Agent profiles** (Settings → Agent profiles, Actions → Agent profiles, or
-    Edit profiles in the launcher and Board) set a name, home room, role,
+  - **Agent profiles** (Settings → Agent profiles, Actions → Agent profiles,
+    Edit profiles in the launcher and Board, or a diploma in Town's
+    University; the town center ring no longer has Profiles) set a name, home room, role,
     colour, brain (harness, model, Codex reasoning effort, permission mode),
-    skills (the room's and host's `SKILL.md` folders), tools, a starting brief
+    skills (the `SKILL.md` folders that harness reads on the host and in the
+    room's repository), MCP servers (the ones that harness already has on the
+    host; World never adds or edits one; both pickers list World's
+    published colleges for the host chosen on the Skills tab), tools, a
+    starting brief
     with `{{name}}`, `{{task}}`, `{{room}}` and `{{spawned_by}}`, and a Town
     look: skin, hair, outfit (including a dress or a captain's jacket),
     colours and an accessory, with a live preview. Reviewer, Builder,
@@ -102,9 +112,22 @@
   - At launch a profile becomes the harness's own configuration: Claude Code
     gets an inline subagent definition (`--agents` and `--agent`, the fields of
     `.claude/agents/*.md`) and `--permission-mode`; Codex gets `-m`, `-a`,
-    `-s` and `-c` options with the role as developer instructions; other kinds
-    start plainly and get the role in their first prompt. The editor shows the
-    exact command. The new tab takes the profile's colour and its agent wears
+    `-s` and `-c` options with the role as developer instructions, and only
+    the named skills and servers turned on; Pi gets `--no-skills --skill` for
+    each named skill; other kinds start plainly and get the role in their
+    first prompt. Claude's servers come from a per-launch file on the host:
+    on herdr-core, kept by core beside the terminal (`terminal.put`) and
+    removed with it, the one thing World leaves on another host; on Herdr
+    TUI, readable only by the user and deleted with its terminal. A core
+    without `terminal.put` starts the agent without its servers and says to
+    update hc there. A profile that
+    names a skill or server found neither on the host nor in the room's
+    repository, one that needs sign-in or
+    approval, or one its harness cannot attach (planned, with the reason) is
+    refused before start, with the names, the host and the next step. The
+    editor shows the exact command. The agent's window and the Inspector show
+    the profile as it is now, with "This profile may have changed since this
+    agent started": World keeps no launch receipt yet. The new tab takes the profile's colour and its agent wears
     the profile's look in Town.
   - Profile assignments and the Town master travel with their terminal in Herdr
     and are shared by Worlds connected to that Herdr. Profiles and chimes stay

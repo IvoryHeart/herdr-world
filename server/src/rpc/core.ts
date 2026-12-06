@@ -3,6 +3,13 @@ import type { PublishedConversations } from "../agent/published-conversation";
 import { apartmentResumeLaunch } from "../world/apartment-resume";
 import { isLocalCoreAddress } from "../../../shared/coreAddress";
 import { profileLaunch } from "../agent/profile-launch";
+import {
+  claimLaunchFile,
+  launchFileOwner,
+  launchedProfile,
+  resolveLaunchAttach,
+} from "../agent/profile-attach";
+import { coreFiles, coreHarnessRunner } from "../agent/host-harnesses";
 import { coreHarnessNames } from "../herdr-core/harness";
 import type { ConnectionManager } from "../connections/manager";
 import type { CoreHost } from "../herdr-core/host";
@@ -175,7 +182,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
           throw new CoreOperationRefused("World cannot reach that host");
         const kinds = coreHarnessNames();
         const readiness = await coreHarnessReadiness(host, kinds);
-        return reply({ kinds, readiness, skills: [] });
+        return reply({ kinds, readiness });
       }
       case "world.core.launch": {
         const profileId = typeof p.profile_id === "string" ? p.profile_id : "";
@@ -202,7 +209,13 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                 text: String(p.text ?? "").slice(0, 16_000),
               });
         const host = core.host(connectionId);
-        const result = await launchCore(
+        // The core's own file API on its host (agent-university D5).
+        const files = coreFiles(lease.runtime);
+        const runner =
+          host && files ? coreHarnessRunner(files, host.windows) : null;
+        let launchFile: string | undefined;
+        let note: string | undefined;
+        const launched = await launchCore(
           lease,
           {
             workspaceId: String(p.workspace_id ?? ""),
@@ -217,6 +230,34 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             ...(typeof p.parent_pane_id === "string"
               ? { spawnedBy: p.parent_pane_id }
               : {}),
+            // What the profile names, resolved on the core's host in the
+            // room's folder, or refused before start (agent-university D7).
+            ...(profile && launch && !resume
+              ? {
+                  prepare: async (cwd: string | undefined) => {
+                    if (!runner)
+                      throw new Error("World cannot reach that host");
+                    // Core keeps the per-launch file beside the
+                    // terminal (towns-per-host D4).
+                    const prepared = await resolveLaunchAttach(profile, {
+                      runner,
+                      cwd: cwd ?? "",
+                      hostLabel: host?.destination ?? "this computer",
+                      put: lease.runtime.offers("terminal.put"),
+                    });
+                    launchFile = prepared.file;
+                    note = prepared.note;
+                    return {
+                      args: profileLaunch(
+                        launchedProfile(profile, prepared),
+                        { kind: "", label: "", text: "" },
+                        prepared.attach,
+                      ).args,
+                      ...(prepared.put ? { file: prepared.put } : {}),
+                    };
+                  },
+                }
+              : {}),
           },
           {
             topology: core.topology,
@@ -226,6 +267,28 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             },
           },
         );
+        // What the start left out (the host's harness files could not be read).
+        const result =
+          note && launched.status !== "failed"
+            ? { ...launched, note }
+            : launched;
+        // The per-launch MCP file lives as long as its terminal.
+        if (runner && launchFile && "terminal_id" in result)
+          await claimLaunchFile(
+            runner,
+            launchFile,
+            result.terminal_id,
+            launchFileOwner(rpc.services.worldKey, connectionId),
+          )
+            .then(() =>
+              rpc.services.launchClaimed?.(connectionId, result.terminal_id),
+            )
+            .catch((error: unknown) =>
+              rpc.services.logger?.warn(
+                "World could not tie a launch file to its agent",
+                { detail: String(error) },
+              ),
+            );
         invalidate();
         return reply(result);
       }

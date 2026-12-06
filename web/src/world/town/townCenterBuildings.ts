@@ -7,6 +7,7 @@
 
 import {
   Building2,
+  GraduationCap,
   Landmark,
   LibraryBig,
   Mail,
@@ -33,6 +34,7 @@ export const TOWN_CENTER_BUILDINGS: readonly {
   { key: "post", label: "Post office", icon: Mail, detail: "Needs you" },
   { key: "observatory", label: "Observatory", icon: Telescope },
   { key: "warehouse", label: "Warehouse", icon: Warehouse },
+  { key: "university", label: "University", icon: GraduationCap },
 ];
 
 /**

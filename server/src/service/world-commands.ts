@@ -2,6 +2,7 @@ import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { HostReachPublication } from "../host-access/reach";
 import type { PublishedHostReach } from "../../../shared/hostGrouping";
 import type { PullRequestWatch } from "../world/pull-request-watch";
+import type { HarnessWatch } from "../world/harness-watch";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
@@ -68,6 +69,7 @@ import {
   type WorldPins,
 } from "../../../shared/worldPins";
 import { tabCardKey, hostColorKey } from "../../../shared/terminalColor";
+import { universitySections } from "../../../shared/townSections";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import {
   publishedProfiles,
@@ -150,6 +152,8 @@ export function composeWorldPublication(
     terminalProfiles?(): ProfileInputs;
     /** Each room's pull request, as World last looked it up (10.2). */
     pullRequests?: Pick<PullRequestWatch, "published">;
+    /** Each host's harnesses, as World last read them (agent-university D5). */
+    harnesses?: Pick<HarnessWatch, "published">;
     /**
      * Apartments' resident counts by harness (town-apartments-blocks D8);
      * null without World storage.
@@ -296,6 +300,17 @@ export function composeWorldPublication(
           };
         });
       }
+      // Every colour and look, by the one resolver
+      // (shared/worldAppearance.ts).
+      const appearance = resolveWorldAppearance(
+        appearanceInputs(
+          boardAppearance(),
+          deps.agentProfiles?.() ?? null,
+          deps.agentStore?.()?.list() ?? [],
+        ),
+        connections,
+      );
+      const harnesses = deps.harnesses?.published(connections);
       return {
         ...(grouping ? { host_grouping: grouping } : {}),
         // Who needs you, from the questions and the connections this
@@ -324,16 +339,7 @@ export function composeWorldPublication(
           pins: publishedPins(connections, deps.deskPins(), anchors),
           connections,
         }).pins,
-        // Every colour and look, by the one resolver
-        // (shared/worldAppearance.ts).
-        appearance: resolveWorldAppearance(
-          appearanceInputs(
-            boardAppearance(),
-            deps.agentProfiles?.() ?? null,
-            deps.agentStore?.()?.list() ?? [],
-          ),
-          connections,
-        ),
+        appearance,
         // Each agent's launch profile and the one Town master
         // (shared/worldProfiles.ts).
         profiles: publishedProfiles(
@@ -343,6 +349,19 @@ export function composeWorldPublication(
         // Each room's pull request (shared/worldPullRequests.ts).
         ...(deps.pullRequests
           ? { pull_requests: deps.pullRequests.published(connections) }
+          : {}),
+        // Each host's harnesses (shared/hostHarnesses.ts).
+        ...(harnesses ? { harnesses } : {}),
+        // The University's section per host (shared/townSections.ts).
+        ...(harnesses && grouping
+          ? {
+              sections: universitySections(
+                grouping,
+                harnesses,
+                connections,
+                appearance.colours,
+              ),
+            }
           : {}),
         // Which agents know each other, World's groups and teams, and each
         // agent's effective interest (shared/worldGroups.ts,
