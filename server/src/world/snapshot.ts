@@ -490,29 +490,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
         !lease.isCurrent()
       )
         return [this.fallback(status, "connection changed during snapshot")];
-      return [
-        this.sourced(
-          {
-            connection_id: status.id,
-            label: status.label,
-            source: status.source,
-            ...runtimeOf(status),
-            is_default: status.is_default,
-            state: status.state,
-            generation: status.generation,
-            snapshot_generation: status.generation,
-            stale: false,
-            actionable: true,
-            snapshot: this.projectSnapshot(
-              status,
-              cached.raw,
-              priorities,
-              this.watchlist(),
-            ),
-          },
-          cached.readNumber,
-        ),
-      ];
+      return [this.live(status, cached.raw, priorities, cached.readNumber)];
     });
   }
 
@@ -778,8 +756,26 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       this.wasInvalidatedSinceStart(work) ||
       this.lastApplied.get(status.id) !== work.readNumber
     ) {
-      return this.fallback(status, "observation changed during snapshot");
+      // The epoch fence kept this read out, and a fresh read follows. The
+      // host is live, so World's copy stays what it was: the newest admitted
+      // read of this generation, still live (quint/world-write-path.qnt
+      // applyRead). Publishing the host stale here made every agent on it
+      // vanish for one revision whenever a source event crossed a read.
+      const cached = this.cache.get(status.id);
+      if (cached?.generation !== work.lease.generation)
+        return this.fallback(status, "observation changed during snapshot");
+      return this.live(status, cached.raw, priorities, cached.readNumber);
     }
+    return this.live(status, outcome.raw, priorities, work.readNumber);
+  }
+
+  /** A live host's row, projected from one of its admitted reads. */
+  private live(
+    status: WorldRuntimeStatus,
+    raw: RawHostSnapshot,
+    priorities: readonly WorldSnapshotPriority[],
+    read: number,
+  ) {
     return this.sourced(
       {
         connection_id: status.id,
@@ -788,18 +784,18 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
         ...runtimeOf(status),
         is_default: status.is_default,
         state: status.state,
-        generation: work.lease.generation,
-        snapshot_generation: work.lease.generation,
+        generation: status.generation,
+        snapshot_generation: status.generation,
         stale: false,
         actionable: true,
         snapshot: this.projectSnapshot(
           status,
-          outcome.raw,
+          raw,
           priorities,
           this.watchlist(),
         ),
       },
-      work.readNumber,
+      read,
     );
   }
 

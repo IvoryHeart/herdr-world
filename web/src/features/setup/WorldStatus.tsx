@@ -1,29 +1,95 @@
+import { useMemo, useSyncExternalStore } from "react";
 import { ConnectionSwitcher } from "../../components/ConnectionSwitcher";
 import { openIntegrations } from "../../integrations";
 import type { WorldRuntimeState } from "../../world/runtimeStore";
 import type { WorldObject } from "../../world/worldObject";
 import { useServiceBusy } from "../../serviceBusy";
 
+/** What the top bar says about the World a view presents. */
+type WorldStatusCounts = {
+  ready: number;
+  stale: number;
+  unknown: number;
+  spaces: number;
+  agents: number;
+};
+
+function worldStatusCounts(world: WorldObject): WorldStatusCounts {
+  return {
+    ready: world.hosts.filter(
+      (host) =>
+        host.hostState === "active" || host.hostState === "ready-inactive",
+    ).length,
+    stale: world.hosts.filter((host) => host.stale).length,
+    unknown: world.hosts.filter((host) => !host.connection.snapshot).length,
+    spaces: world.coverage.spaces,
+    agents: world.coverage.agents,
+  };
+}
+
+/**
+ * The status of the World the mounted view presents (its Hosts, pins and
+ * appearance applied). The view hands over each presented World; only the
+ * top bar's status hears of it, and only when a count changes, so a new
+ * revision never renders the page a second time (#1749).
+ */
+export class PresentedWorldStatus {
+  #counts: WorldStatusCounts | null = null;
+  #listeners = new Set<() => void>();
+
+  get = () => this.#counts;
+
+  subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+
+  present = (world: WorldObject) => {
+    const next = worldStatusCounts(world);
+    const current = this.#counts;
+    if (
+      current &&
+      current.ready === next.ready &&
+      current.stale === next.stale &&
+      current.unknown === next.unknown &&
+      current.spaces === next.spaces &&
+      current.agents === next.agents
+    )
+      return;
+    this.#counts = next;
+    for (const listener of this.#listeners) listener();
+  };
+}
+
+const nothingPresented = new PresentedWorldStatus();
+
 export function WorldTopbarStatus({
   runtime,
   world,
+  presented = nothingPresented,
   selectedHostLabel,
 }: {
   runtime: WorldRuntimeState;
+  /** Shown until a view presents its own World. */
   world: WorldObject;
+  presented?: PresentedWorldStatus;
   selectedHostLabel: string;
 }) {
   // A ping is late on the open socket: shown as busy, never as a reload.
   const busy = useServiceBusy();
-  const ready = world.hosts.filter(
-    (host) =>
-      host.hostState === "active" || host.hostState === "ready-inactive",
-  ).length;
-  const stale = world.hosts.filter((host) => host.stale).length;
-  const unknown = world.hosts.filter(
-    (host) => !host.connection.snapshot,
-  ).length;
-  const summary = `${selectedHostLabel} · ${ready} ready · ${world.coverage.spaces} observed spaces · ${world.coverage.agents} observed agents${stale ? ` · ${stale} stale` : ""}${unknown ? ` · ${unknown} hosts unobserved; counts unknown` : ""}${busy ? " · World is busy" : ""}${runtime.error ? " · World error" : ""}`;
+  const shown = useSyncExternalStore(
+    presented.subscribe,
+    presented.get,
+    presented.get,
+  );
+  const fallback = useMemo(
+    () => (shown ? null : worldStatusCounts(world)),
+    [shown, world],
+  );
+  const { ready, stale, unknown, spaces, agents } = (shown ?? fallback)!;
+  const summary = `${selectedHostLabel} · ${ready} ready · ${spaces} observed spaces · ${agents} observed agents${stale ? ` · ${stale} stale` : ""}${unknown ? ` · ${unknown} hosts unobserved; counts unknown` : ""}${busy ? " · World is busy" : ""}${runtime.error ? " · World error" : ""}`;
   return (
     <div
       className="world-topbar-status"
