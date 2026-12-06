@@ -200,7 +200,7 @@ Tap the domed **town center** at the top of the town for a ring of actions:
 **New agent**, **Town master** (your coordinating agent's Chat),
 **Buildings**, **Focus**, **Summary**, **Lenses**, **Profiles** and **New
 room**. **Buildings** opens Apartments, the Library, the Post office, the
-Observatory or the Warehouse, wherever they stand.
+Observatory, Warehouse, Harbour or University.
 
 Around it you will find:
 
@@ -225,8 +225,7 @@ you see inside. It stays open while you zoom or pan. **×** (Close) at the end
 of the path at the top leaves at once; **Escape** or the path steps back one
 level.
 
-Each building also says what it shows for a remote host that has only `sh` and
-its runtime: no Bun, Node, Python, Git or bash.
+Choose a host in Apartments, Library, Observatory or University; the Hosts filter controls which hosts appear.
 
 - **Warehouse.** Connect GitHub first; until then its sign opens
   **Integrations**. Inside, your open pull requests sit as crates by bay and
@@ -239,26 +238,24 @@ its runtime: no Bun, Node, Python, Git or bash.
   gets a pier only when its host has Git.
 - **Observatory.** A board per harness shows how much of each limit is used,
   when it resets and whether you are on pace. **This week's usage** opens tokens
-  by day and what used the most. A remote host needs only `sh` for usage; if
-  its logs cannot be read, the Town board says "No data from 1 host … Missing,
-  not zero."
+  by day and what used the most. If usage is unavailable, the Town board says so.
 - **Library.** Search the instructions, rules and memory your agents read,
-  per host, and press a reader's name to light its books. A remote host
-  without Python 3 says its memory cannot be read; **Made by agents** still
-  shows.
+  and press a reader's name to light its books. **Made by agents** keeps past work.
 - **Apartments.** Finished agents sleep here, one block per harness and one
   floor per day. Tap a name for its card, **Read history** and **Resume in
   room**. After a runtime restart, **Resume agents** brings away agents back.
-  On a remote host without bash, agents still move in, but World cannot look
-  through older sessions there.
+- **University.** Choose a host, hire a saved agent or enrol a new one.
+  **Set up agents** shows installed harnesses, skills and MCP servers.
+
+The Library, file moves and Chat no longer need Python 3 or scripts on other hosts.
 
 ### Rearrange Town
 
-These moves change the real Herdr TUI tabs and panes, and agents keep running.
-Core rooms keep their own World layout; Herdr’s app layout stays separate.
+Within a runtime, agents keep running when moved. Between runtimes, idle agents resume their conversations.
+Core rooms and tabs share their layout with the Herdr app. To import an old World layout, use **Hosts → Manage connections → Publish legacy layout**.
 
 - **Move a table to another room:** zoom in until you see tables, then drag
-  one onto another room of the same building. On a phone, hold it first. From
+  one onto another room, even on the other runtime. On a phone, hold it first. From
   the keyboard, focus it and press **M**.
 - **Move one agent:** drag it onto another table.
 - **Reorder tables:** drag a table onto another table in the same room.

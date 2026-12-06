@@ -613,10 +613,6 @@
       "lines": 2,
       "move": "fallback kinds claude/codex and Claude/Codex tool wording; published harness list and adapter tool notes"
     },
-    "web/src/world/town/town.help.ts": {
-      "lines": 1,
-      "move": "help names Claude or Codex resume; generic wording"
-    },
     "web/src/world/town/townEconomyPreview.ts": {
       "lines": 5,
       "move": "economy preview fixtures for claude/codex; four-harness fixture data"
@@ -680,10 +676,6 @@
     "web/src/world/town/townSummary.ts": {
       "lines": 1,
       "move": "comment examples name claude/codex; generic wording"
-    },
-    "web/src/world/world.help.ts": {
-      "lines": 1,
-      "move": "help example names Claude Code and Codex; generic wording"
     },
     "web/src/world/WorldInspectorConversation.tsx": {
       "lines": 1,
