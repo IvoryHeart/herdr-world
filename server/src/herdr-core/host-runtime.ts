@@ -5,7 +5,8 @@ import type {
   TerminalRow,
   WorkspaceRow,
 } from "../adapters/runtime-ports";
-import { createMemoryHost } from "../memory/host";
+import { coreMemoryFiles, createMemoryHost } from "../memory/host";
+import { coreHostShell, hostReach } from "../host-access/host";
 import { createWorktreeGit } from "../agent/worktree-git";
 import { createAgentWorktree } from "../agent/worktree";
 import { bindSshCommand } from "../terminal/ssh-sessions";
@@ -36,7 +37,8 @@ import { createCoreAgentSessions } from "./agent-sessions";
 import type { PublishedConversations } from "../agent/published-conversation";
 import { CoreUnavailableError } from "./client";
 import type { CoreHost } from "./host";
-import { readCoreScreen, type CoreConnectionRuntime } from "./runtime";
+import type { CoreConnectionRuntime } from "./runtime";
+import { readCoreScreen } from "./screen";
 import { createCoreUploads } from "./uploads";
 
 type Lease = ReadyRuntimeLease<CoreConnectionRuntime>;
@@ -323,6 +325,17 @@ export function createCoreHostRuntime(args: {
       readSessionMetadata: async () => null,
     }),
   );
+  // Another host's files through hc, probed once per connection generation.
+  const hostShell = destination
+    ? coreHostShell(
+        {
+          hostMethods: () => lease.runtime.hostMethods(),
+          hostFiles: (method, params, timeout) =>
+            guarded(() => lease.runtime.hostFiles(method, params, timeout)),
+        },
+        remotePlatform === "windows",
+      )
+    : undefined;
   const files = unixOnlyHandlers(
     remotePlatform,
     "Workspace file and Git access",
@@ -335,6 +348,7 @@ export function createCoreHostRuntime(args: {
       bindProcess: forConnection,
       shQuote,
       resolveAgentWorktreeTarget: agentWorktree.resolve,
+      hostShell: () => hostShell,
     }),
   );
   const worktreeHooks = unixOnlyHandlers(
@@ -357,6 +371,8 @@ export function createCoreHostRuntime(args: {
     args.agentSessionFiles ??
     createAgentSessionFileAccess({
       sshHost: destination,
+      shell: hostShell,
+      now: () => lease.runtime.now(),
       runBinaryProcessWithTimeout,
       shQuote,
     });
@@ -384,10 +400,14 @@ export function createCoreHostRuntime(args: {
     sshHost,
     runProcessWithCodeTimeout,
     readSettings,
+    fileReach: () =>
+      guarded(async () =>
+        hostShell
+          ? await hostReach(hostShell)
+          : { route: "local" as const, windows: process.platform === "win32" },
+      ),
     memoryHost: createMemoryHost({
-      sshHost,
-      remotePlatform,
-      run: runProcessWithInputTimeout,
+      files: coreMemoryFiles(hostShell),
     }),
     operations,
     resources,

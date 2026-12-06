@@ -1,6 +1,6 @@
 # Memory notes
 
-[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-memory/spec.md) reads memory through the host's runtime, with no Python on any host.
+[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file. Per-host file access is delivered; sections remain planned: [towns-per-host](../../changes/towns-per-host/specs/world-memory/spec.md) reads memory through the host's runtime, with no Python on any host.
 
 **Surfaces:**
 
@@ -8,7 +8,7 @@
 - Inside: a lamplit reading hall: the circulation desk (search and project chips), the Reading room (a table per project, every reader with its Instructions · Rules · Memory counts, the Visitors' book of past readers), the Stacks (bookcases for Yours, each project and Agents) and the desk (open book, reader's card, results, or the **Made by agents** notice board); the board lists artefacts (world-artefacts), and search covers them alongside memory.
 - Pressing a reader lights the books it reads and opens its card; search is live, books are read fresh and edits are explicit and revision-checked.
 - CLI memory list/search/read/create/update/delete shares the API; memory demo --json is synthetic.
-- TUI/core share adapters and host routing; Unix hosts need Python 3, Windows refuses.
+- TUI/core share adapters and host routing. No interpreter is needed on a host. Linux/macOS support full editing; Windows core has native project-file reads and a read-only Library until safe file operations arrive.
 
 **Code:**
 
@@ -25,7 +25,9 @@
 - `server/src/memory/adapters.test.ts`
 - `shared/memory.ts`
 - `server/src/memory/service.ts`
-- `server/src/memory/worker.py`
+- `server/src/memory/engine.ts`, `files.ts`, `windows.ts` (Bun file checks, runtime file ports and native Windows reads); `adapters.ts` owns harness folder discovery
+- `server/src/host-access/{host,stat,facts,reach}.ts` (generation-bound routes, capability gate, shared GNU/BSD parser and published reach)
+- `server/src/memory/remote.test.ts`, `windows.test.ts`, `library.cases.ts`; `server/src/host-access/{core,tui}-{library-read,library-update,library-create,host-operations}.live.test.ts`, `scripts/test-hosts.ts`, `scripts/test-hosts/suites.ts`, `.github/workflows/host-files.yml` (both minimal runtime hosts)
 - `server/src/features/memory/cli.ts`, `server/src/features/memory/cli-args.ts`, `server/src/features/memory/cli-handler.ts` (CLI parsing, help, demo and admitted endpoint dispatch)
 - `web/src/world/memory/LibraryArtefacts.tsx`, `artefactShelfClient.ts`, `artefactShelfModel.ts`, `artefactFixture.ts` (the "Made by agents" wing; see world-artefacts notes)
 - `web/src/features/memory/mount.tsx`
@@ -75,8 +77,7 @@ requires a fresh read. Nothing retries a write automatically. Contents stay on
 the owning host and in private responses, without a World content cache, index,
 Board copy or telemetry. The Library (below) is the browser's view of this data.
 
-The Unix host needs Python 3; Windows, symlinks, hardlinks, special/binary/non-UTF-8
-files and non-Markdown entries refuse. Cursor/oh-my-pi `.mdc` rules are readable
+World uses Bun on its own computer, hc file APIs and argv commands on other core hosts, and individual quoted commands on TUI-only hosts. Contained project links work; external links, hardlinks, special/binary/non-UTF-8 files and non-Markdown entries refuse. Windows core reads known project instruction files through the native API and shows an explicit read-only reason; unavailable folders and metadata are named. Try the read-only view with `?memoryFixture=windows`. Cursor/oh-my-pi `.mdc` rules are readable
 and searchable with those same protections; editing remains limited to `.md`. Discovery stops at 32 projects, 128 agents,
 256 sources and 512 entries, four directory levels, and 256 KiB per file. Search
 is literal and case-insensitive, with a 2 MiB scan budget and 100 results. Partial

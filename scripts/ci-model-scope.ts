@@ -11,6 +11,23 @@ import { prepareModelInputs } from "./ci-model-inputs";
 // Groups 1 and 2 retain their current-tree tooling and diagnostic controls.
 const cacheOnlyGroups = [3, 4];
 
+/** The scope's keys must remain compatible with the original group producer.
+ * @internal `key` lets compatibility checks share one immutable input graph.
+ */
+export async function scopeModelKeys(
+  root: string,
+  key = prepareModelCacheKeys(root),
+) {
+  const hashes: Record<string, string> = {};
+  for (const group of cacheOnlyGroups) {
+    const keys = await Promise.all(verificationGroup(group).map(key));
+    hashes[`hash${group}`] = createHash("sha256")
+      .update(JSON.stringify(keys.map((key) => key.hash)))
+      .digest("hex");
+  }
+  return hashes;
+}
+
 /** Avoid serial setup on model-changing PRs. This is only a scheduling hint:
  * unchanged inputs still require the real tool/content/origin validator.
  * Unreadable ancestry or deleted inputs conservatively keep all runners.
@@ -123,13 +140,8 @@ if (import.meta.main) {
   }
   const key = prepareModelCacheKeys(root);
   if (action === "key") {
-    for (const group of cacheOnlyGroups) {
-      const keys = await Promise.all(verificationGroup(group).map(key));
-      const hash = createHash("sha256")
-        .update(JSON.stringify(keys.map((key) => key.hash)))
-        .digest("hex");
-      appendFileSync(process.env.GITHUB_OUTPUT, `hash${group}=${hash}\n`);
-    }
+    for (const [name, hash] of Object.entries(await scopeModelKeys(root, key)))
+      appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${hash}\n`);
   } else {
     const result = await scopeModelGroups(root, async (index) =>
       modelCache(root, "restore", index, await key(index)),

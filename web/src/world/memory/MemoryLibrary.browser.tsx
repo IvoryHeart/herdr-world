@@ -14,6 +14,8 @@ import "../../styles/tokens.css";
 import "../../styles/base.css";
 import { requestLibrary } from "./libraryRequest";
 import { memoryFixtureTouch, setMemoryFixtureForTests } from "./memoryFixture";
+import { MEMORY_FIXTURE_TARGET } from "./memoryFixture";
+import { memoryCatalogState } from "./memoryClient";
 
 /*
  * Town's Library, the Lamplight hall (#1593), against its synthetic host
@@ -837,7 +839,30 @@ async function crowd() {
   );
 }
 
+async function windowsHost() {
+  flushSync(() => root.render(null));
+  setMemoryFixtureForTests(true, false, false, false, true);
+  requestLibrary({ connectionId: "memory-fixture" });
+  root.render(<LibraryInPlaceFixture layout={libraryFixtureLayout()} />);
+  await waitFor(
+    () => memoryCatalogState(MEMORY_FIXTURE_TARGET)?.catalog?.read_only_reason,
+    "read-only host did not publish its editing authority",
+  );
+  await waitFor(() => file("CLAUDE.md"), "read-only host has no book");
+  await room("Shelves");
+  file("CLAUDE.md")!.click();
+  await waitFor(() => content().length > 0, "read-only book did not read");
+  check(!action("Edit") && !action("Delete"), "read-only host offered an edit");
+  check(
+    document.body.textContent?.includes(
+      "Editing on this Windows host needs herdr-core's safe file operations (requested upstream)",
+    ),
+    "read-only host has no reason",
+  );
+}
+
 run()
+  .then(windowsHost)
   .catch((error) => failures.push(`${label}: ${String(error)}`))
   .finally(() =>
     fetch("/result", {

@@ -443,7 +443,6 @@ describe("workspace file handlers", () => {
 
 test("file location metadata stays on the file's SSH host", async () => {
   const processes: string[][] = [];
-  const encode = (value: string) => Buffer.from(value).toString("base64");
   const files = createFileHandlers({
     runBinaryProcessWithTimeout,
     bindProcess: (argv) => argv,
@@ -455,14 +454,25 @@ test("file location metadata stays on the file's SSH host", async () => {
     shQuote,
     runProcessWithCodeTimeout: async (argv) => {
       processes.push(argv);
-      return {
-        code: 0,
-        stderr: "",
-        stdout:
-          processes.length === 1
-            ? `META\t${encode("/remote/origin")}\t5\t0\t${encode("/remote/reference/main.ts")}\n${encode("hello")}`
-            : "/remote/reference\nfeature\n",
-      };
+      const command = argv.at(-1)!;
+      const stdout = command.startsWith("git -C ")
+        ? "/remote/reference\nfeature\n"
+        : command.includes("'stat' ")
+          ? command.includes("'/'")
+            ? "41ed 1 0 0 0 1 1 /\n"
+            : "81a4 1 5 0 0 1 2 /remote/reference/main.ts\n"
+          : command.includes("'realpath' ")
+            ? command.includes("'/remote/origin'")
+              ? "/remote/origin\n"
+              : command.includes("'/remote/reference/main.ts'")
+                ? "/remote/reference/main.ts\n"
+                : "/\n"
+            : command.includes("'od' ")
+              ? " 68 65 6c 6c 6f\n"
+              : undefined;
+      if (stdout === undefined)
+        throw new Error(`Unexpected host command: ${command}`);
+      return { code: 0, stderr: "", stdout };
     },
   });
   const read = await files.readWorkspaceFile({
@@ -475,10 +485,10 @@ test("file location metadata stays on the file's SSH host", async () => {
     label: "reference",
     branch: "feature",
   });
-  expect(processes.length).toBe(2);
+  expect(processes).toHaveLength(7);
   for (const argv of processes) {
     expect(argv[0]).toBe("ssh");
     expect(argv).toContain("example-host");
   }
-  expect(processes[1]!.join(" ")).toContain("git -C '/remote/reference'");
+  expect(processes.at(-1)!.join(" ")).toContain("git -C '/remote/reference'");
 });

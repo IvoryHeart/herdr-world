@@ -1,4 +1,5 @@
 // Keep Files, Changes and SSH reads on the same image-format contract.
+/** @internal Exported for exhaustive format regressions; readers use imageMimeForPath. */
 export const IMAGE_MIME_TYPES: ReadonlyMap<string, string> = new Map([
   ["svg", "image/svg+xml"],
   ["apng", "image/apng"],
@@ -15,6 +16,7 @@ export const IMAGE_MIME_TYPES: ReadonlyMap<string, string> = new Map([
 ]);
 
 // Served inline for <audio>; whether a codec plays depends on the browser.
+/** @internal Exported for exhaustive format regressions; readers use audioMimeForPath. */
 export const AUDIO_MIME_TYPES: ReadonlyMap<string, string> = new Map([
   ["mp3", "audio/mpeg"],
   ["wav", "audio/wav"],

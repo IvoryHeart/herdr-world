@@ -1,7 +1,9 @@
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
-import { sshReadCommandArgv } from "../terminal/ssh-command";
+import type { HostShell } from "../host-access/host";
+import { hostFacts } from "../host-access/facts";
+import { remoteFileShell, readBytes } from "./remote-files";
 import { assertInsideRoot, relativePreviewPath } from "./file-paths";
 import type { RunProcessWithCodeTimeout } from "./file-types";
 import { PREVIEW_TIMEOUT_MS } from "./file-constants";
@@ -24,7 +26,7 @@ export async function readHtmlPreviewFile({
   limit,
   host,
   runProcessWithCodeTimeout,
-  shQuote,
+  shell,
 }: {
   rootPath: string;
   path: string;
@@ -32,42 +34,30 @@ export async function readHtmlPreviewFile({
   host?: string;
   runProcessWithCodeTimeout: RunProcessWithCodeTimeout;
   shQuote: (value: string) => string;
+  shell?: HostShell;
 }): Promise<PreviewResource> {
-  if (host) {
-    const command = `
-set -euo pipefail
-root_real="$(cd ${shQuote(rootPath)} && pwd -P)"
-request=${shQuote(path)}
-case "$request" in /*) target="$request" ;; *) target="$root_real/$request" ;; esac
-target_real="$(realpath "$target")"
-case "$target_real" in "$root_real"/*) ;; *) echo "HTML preview path is outside the workspace" >&2; exit 13 ;; esac
-[ -f "$target_real" ] || { echo "HTML preview requires a regular file" >&2; exit 14; }
-size="$(stat -c %s "$target_real" 2>/dev/null || stat -f %z "$target_real")"
-[ "$size" -le ${limit} ] || exit 15
-rel="\${target_real#"$root_real"/}"
-printf '%s\\n' "$(printf '%s' "$rel" | base64 | tr -d '\\n')"
-head -c ${limit + 1} "$target_real" | base64 | tr -d '\\n'
-`;
-    const result = await runProcessWithCodeTimeout(
-      sshReadCommandArgv(host, `bash -lc ${shQuote(command)}`),
-      PREVIEW_TIMEOUT_MS,
-    );
-    if (result.code === 15)
-      throw new HtmlPreviewError("Preview file is too large", 413);
-    if (result.code !== 0)
+  if (host || shell) {
+    const port = shell ?? remoteFileShell(host!, runProcessWithCodeTimeout);
+    const facts = hostFacts(port, PREVIEW_TIMEOUT_MS);
+    const root = await facts.real(rootPath);
+    const target =
+      root && (await facts.real(isAbsolute(path) ? path : `${root}/${path}`));
+    if (!root || !target)
       throw new HtmlPreviewError("Unable to read HTML preview file");
-    const separator = result.stdout.indexOf("\n");
-    if (separator < 0)
-      throw new HtmlPreviewError("Invalid HTML preview response");
-    const bytes = Buffer.from(result.stdout.slice(separator + 1), "base64");
+    assertInsideRoot(root, target);
+    const info = (await facts.stat([target])).get(target);
+    if (info?.kind !== "file")
+      throw new HtmlPreviewError("HTML preview requires a regular file");
+    if (info.size > limit)
+      throw new HtmlPreviewError("Preview file is too large", 413);
+    const text = await port.readText?.(target, PREVIEW_TIMEOUT_MS);
+    const bytes =
+      typeof text === "string"
+        ? Buffer.from(text)
+        : await readBytes(port, target, limit + 1, PREVIEW_TIMEOUT_MS);
     if (bytes.length > limit)
       throw new HtmlPreviewError("Preview file is too large", 413);
-    return {
-      path: Buffer.from(result.stdout.slice(0, separator), "base64").toString(
-        "utf8",
-      ),
-      bytes,
-    };
+    return { path: relativePreviewPath(root, target), bytes };
   }
 
   const rootReal = await realpath(rootPath);

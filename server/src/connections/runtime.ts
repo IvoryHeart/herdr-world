@@ -1,5 +1,8 @@
+import { DEFAULT_EVENTS } from "./runtime-events";
 import { herdrAdapter } from "../adapters/herdr";
-import { createMemoryHost } from "../memory/host";
+import { createMemoryHost, tuiMemoryFiles } from "../memory/host";
+import { hostReach } from "../host-access/host";
+import { tuiHostShell } from "../host-access/tui";
 import { createTuiPassThrough } from "../adapters/herdr-runtime";
 import type { Clock, Scheduler } from "../service/ports";
 import {
@@ -105,31 +108,6 @@ import { unixOnlyHandlers } from "./unix-only";
 import { createRuntimeUsage } from "../usage/host";
 import { sshUsageHost } from "../usage/host-fs";
 
-const DEFAULT_EVENTS = [
-  "workspace.created",
-  "workspace.updated",
-  "workspace.renamed",
-  "workspace.closed",
-  "workspace.focused",
-  "workspace.moved",
-  "workspace.reordered",
-  "tab.created",
-  "tab.closed",
-  "tab.renamed",
-  "tab.focused",
-  "pane.created",
-  "pane.updated",
-  "pane.closed",
-  "pane.focused",
-  "pane.moved",
-  "pane.exited",
-  "pane.agent_detected",
-  "layout.updated",
-  "worktree.created",
-  "worktree.opened",
-  "worktree.removed",
-];
-
 export function createLegacyConnectionRuntime(args: {
   clock: Clock;
   scheduler: Scheduler;
@@ -207,8 +185,16 @@ export function createLegacyConnectionRuntime(args: {
     terminalBridge: () => terminalBridge,
   });
   const tui = createTuiPassThrough("herdr", herdr);
+  // This object is owned by this connection generation, shared by every reader.
+  const hostShell = tuiHostShell(
+    config.sshHost,
+    remotePlatform === "windows",
+    runBinaryProcessWithTimeout,
+  );
   const agentSessionFiles = createAgentSessionFileAccess({
+    shell: hostShell,
     sshHost: config.sshHost,
+    now: () => args.clock.now(),
     runBinaryProcessWithTimeout,
     shQuote,
   });
@@ -287,6 +273,7 @@ export function createLegacyConnectionRuntime(args: {
     remotePlatform,
     "Workspace file and Git access",
     createFileHandlers({
+      hostShell: () => hostShell,
       resources,
       sshHost,
       runProcessWithCodeTimeout,
@@ -757,6 +744,7 @@ export function createLegacyConnectionRuntime(args: {
     // Off without World: only a World command renames a runtime tab.
     rename: (tabId, seen, label) => renameTab!(tabId, seen, label),
     getAgentTitleForPane: createAgentTabTitleReader({
+      shell: hostShell,
       herdrCall: (method, params) => herdr.call(method, params, 5000),
       readSummary: agentSessions.readSummary,
       sshHost: config.sshHost,
@@ -952,10 +940,20 @@ export function createLegacyConnectionRuntime(args: {
     remotePlatform,
     sshHost,
     runProcessWithCodeTimeout,
+    fileReach: () =>
+      hostShell
+        ? hostReach(hostShell)
+        : Promise.resolve({
+            route: "local" as const,
+            windows: process.platform === "win32",
+          }),
     memoryHost: createMemoryHost({
-      sshHost,
-      remotePlatform,
-      run: runProcessWithInputTimeout,
+      files: tuiMemoryFiles({
+        shell: hostShell,
+        sshHost,
+        remotePlatform,
+        run: runProcessWithInputTimeout,
+      }),
     }),
     herdr,
     tui,

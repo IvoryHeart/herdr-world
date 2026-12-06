@@ -16,7 +16,7 @@ import {
   type MemoryRead,
   type MemorySearch,
 } from "../../../shared/memory";
-import { runProcessWithInputTimeout } from "../workspace/process";
+import { localMemoryFiles } from "./files";
 import { createMemoryHost, type MemoryHost } from "./host";
 import { MemoryService } from "./service";
 
@@ -52,26 +52,21 @@ export async function memoryDemo() {
     await writeFile(join(folder, "old.md"), "A synthetic decision to find.\n");
     await utimes(join(folder, "old.md"), new Date(0), new Date(0));
     const filesystem = createMemoryHost({
-      sshHost: () => undefined,
-      run: (argv, input, timeout) =>
-        runProcessWithInputTimeout(
-          [
-            "env",
-            `HOME=${home}`,
-            `CODEX_HOME=${home}/.codex`,
-            `CLAUDE_CONFIG_DIR=${home}/.claude`,
-            `PI_CODING_AGENT_DIR=${home}/.pi/agent`,
-            `XDG_CONFIG_HOME=${home}/.config`,
-            `COPILOT_HOME=${home}/.copilot`,
-            `HERMES_HOME=${home}/.hermes`,
-            `QWEN_HOME=${home}/.qwen`,
-            `KIMI_CODE_HOME=${home}/.kimi-code`,
-            "CLAUDE_CODE_PROJECT_DIR_NAME=",
-            ...argv,
-          ],
-          input,
-          timeout,
-        ),
+      files: () =>
+        localMemoryFiles({
+          environment: {
+            HOME: home,
+            CODEX_HOME: `${home}/.codex`,
+            CLAUDE_CONFIG_DIR: `${home}/.claude`,
+            PI_CODING_AGENT_DIR: `${home}/.pi/agent`,
+            XDG_CONFIG_HOME: `${home}/.config`,
+            COPILOT_HOME: `${home}/.copilot`,
+            HERMES_HOME: `${home}/.hermes`,
+            QWEN_HOME: `${home}/.qwen`,
+            KIMI_CODE_HOME: `${home}/.kimi-code`,
+            CLAUDE_CODE_PROJECT_DIR_NAME: "",
+          },
+        }),
     });
     // Production adapters inspect ancestor instructions as harnesses do. The
     // demo must not inspect a real /AGENTS.md or /tmp/CLAUDE.md above its fixture.
