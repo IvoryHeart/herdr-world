@@ -403,6 +403,32 @@ export function parseProfile(value: unknown): AgentProfile {
   return profile;
 }
 
+/**
+ * A profile as World reads it from its store. A profile an earlier World
+ * saved lacks the fields added since (`mcp_servers` came with the
+ * University), so every field reads with its default, through the same
+ * check as a save. A stored body that check now refuses keeps its own
+ * fields, with every list present. Reading never rewrites the store
+ * (server/src/storage/world-profiles.ts).
+ */
+export function storedProfile(value: unknown): AgentProfile {
+  try {
+    return parseProfile(value);
+  } catch (error) {
+    if (!(error instanceof ProfileError) || !isObject(value)) throw error;
+    const items = (field: unknown) =>
+      Array.isArray(field)
+        ? field.filter((item): item is string => typeof item === "string")
+        : [];
+    return {
+      ...(value as AgentProfile),
+      skills: items(value.skills),
+      mcp_servers: items(value.mcp_servers),
+      tools: items(value.tools),
+    };
+  }
+}
+
 /** Herdr's agent name for a profile name: lower-case, unique among `taken`. */
 export function agentNameFor(
   name: string,
