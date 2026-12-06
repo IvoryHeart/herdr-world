@@ -137,9 +137,9 @@ export type HarnessState = (typeof HARNESS_STATES)[number];
 
 /**
  * Installed and not known to be signed out is ready: a harness without a
- * sign-in check (Pi, Kimi, Antigravity…) is as usable as one that is signed
- * in, and every view says "sign-in not checked" from its readiness. Only an
- * unanswered probe is unknown.
+ * sign-in check (the registry has no login probe for it) is as usable as
+ * one that is signed in, and every view says "sign-in not checked" from its
+ * readiness. Only an unanswered probe is unknown.
  */
 export function harnessState(readiness: HarnessReadiness | null): HarnessState {
   if (readiness?.installed === false) return "not-installed";
