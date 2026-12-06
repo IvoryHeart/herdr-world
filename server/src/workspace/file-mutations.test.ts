@@ -11,6 +11,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   readlink,
   rm,
   symlink,
@@ -253,14 +254,6 @@ for (const remote of [false, true]) {
               writeFileSync(source, "later save");
             },
           );
-      const script = atomicMove.REMOTE_EXCLUSIVE_RENAME.replace(
-        "result = rename(*args)",
-        `os.replace(source + ".save", source)
-result = rename(*args)
-if result == 0:
-    with open(source, "w") as saved:
-        saved.write("later save")`,
-      );
       try {
         await fixture(
           async (files, root) => {
@@ -278,11 +271,13 @@ if result == 0:
             expect(await readFile(join(root, "a"), "utf8")).toBe("later save");
             if (spy) expect(spy).toHaveBeenCalledTimes(1);
           },
-          (command) =>
-            command.replace(
-              shQuote(atomicMove.REMOTE_EXCLUSIVE_RENAME),
-              shQuote(script),
-            ),
+          // The SSH host's hold rename: a save lands just before, another after.
+          (command) => {
+            const hold = /^env LC_ALL=C 'mv' '--' ('[^']*')/.exec(command);
+            if (!hold) return command;
+            const source = hold[1]!.slice(1, -1);
+            return `mv -- ${shQuote(`${source}.save`)} ${shQuote(source)} && ${command} && printf 'later save' > ${shQuote(source)}`;
+          },
         );
       } finally {
         spy?.mockRestore();
@@ -348,11 +343,7 @@ if result == 0:
     });
 
     if (remote) {
-      test("unsupported atomic primitives fail without changing either path", async () => {
-        const script = atomicMove.REMOTE_EXCLUSIVE_RENAME.replace(
-          "import ctypes, os, sys",
-          'import ctypes, os, sys\nsys.platform = "unsupported"',
-        );
+      test("a host without realpath fails before changing either path", async () => {
         await fixture(
           async (files, root) => {
             await mkdir(join(root, "target"));
@@ -363,19 +354,18 @@ if result == 0:
                 path: "a",
                 directory: "target",
               }),
-            ).rejects.toThrow("unsupported");
+            ).rejects.toThrow("no standard stat or realpath");
             expect(await readFile(join(root, "a"), "utf8")).toBe("keep");
             await expect(lstat(join(root, "target/a"))).rejects.toThrow();
           },
           (command) =>
-            command.replace(
-              shQuote(atomicMove.REMOTE_EXCLUSIVE_RENAME),
-              shQuote(script),
-            ),
+            command
+              .replace("'realpath'", "'no-such-realpath'")
+              .replace("'readlink' '-f'", "'no-such-readlink' '-f'"),
         );
       });
 
-      test("missing Python fails before changing either path", async () => {
+      test("a destination taken during the move puts the source back", async () => {
         await fixture(
           async (files, root) => {
             await mkdir(join(root, "target"));
@@ -386,11 +376,26 @@ if result == 0:
                 path: "a",
                 directory: "target",
               }),
-            ).rejects.toThrow("requires Python 3");
+            ).rejects.toThrow("already exists");
             expect(await readFile(join(root, "a"), "utf8")).toBe("keep");
-            await expect(lstat(join(root, "target/a"))).rejects.toThrow();
+            expect(await readFile(join(root, "target/a"), "utf8")).toBe(
+              "raced",
+            );
+            expect(
+              (await readdir(root)).filter((entry) =>
+                entry.startsWith(".world-move-"),
+              ),
+            ).toEqual([]);
           },
-          (command) => command.replace("command -v python3", "false"),
+          // Another writer takes the name between the hold and the link.
+          (command) => {
+            const link = /^env LC_ALL=C 'ln' '--' '[^']*' ('[^']*')/.exec(
+              command,
+            );
+            if (!link || !link[1]!.endsWith("/target'")) return command;
+            const folder = link[1]!.slice(1, -1);
+            return `printf raced > ${shQuote(`${folder}/a`)} && ${command}`;
+          },
         );
       });
     }

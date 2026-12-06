@@ -182,6 +182,7 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
   offers(method: CoreWriteMethod): boolean;
   /** Harness files on core's host: `CoreClient.hostFiles`. */
   hostFiles: CoreClient["hostFiles"];
+  hostMethods(): readonly string[];
   inspect(
     fence: CoreOperationFence<CoreConnectionRuntime>,
   ): Promise<CoreTerminalRecord>;
@@ -852,6 +853,7 @@ export function createCoreConnectionRuntime(
         await current.keep(fence.occupant!.address);
       }),
     offers: (method) => client?.offers(method) ?? false,
+    hostMethods: () => client?.hello.methods ?? [],
     hostFiles: (method, params, timeoutMs) =>
       client
         ? client.hostFiles(method, params, timeoutMs)

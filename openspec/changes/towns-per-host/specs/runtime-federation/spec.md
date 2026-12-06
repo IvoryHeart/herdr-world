@@ -16,7 +16,7 @@ World SHALL use plain `sh` over SSH only on a host whose only runtime is Herdr T
 #### Scenario: A Herdr-TUI-only host
 
 - **WHEN** World reads pi-lab's memory files, and pi-lab runs only Herdr TUI
-- **THEN** World reads them with plain `sh` over SSH, using only standard commands
+- **THEN** World reads them with plain `sh` over SSH, using only individual quoted standard commands, never a multi-line shell script
 
 #### Scenario: An hc too old for a read
 
@@ -77,3 +77,17 @@ Town, the World view and the CLI SHALL read the published hosts, reach and secti
 
 - **WHEN** the user runs `herdr-world ls --json` while pi-lab is offline
 - **THEN** it lists pi-lab's reach and each of its sections: offline, with the same as-of time Town shows, and no allowed actions
+
+### Requirement: Host file reach is generation-scoped
+
+World SHALL probe file reach once per immutable connection ID and runtime generation, retain failures for that generation and discard retired replies. `host_grouping.hosts` SHALL publish aliases, first-runtime colour and the selected route, generation, state, missing facts and fix. Missing core methods or `needs_update` SHALL say "update hc" without SSH fallback.
+
+#### Scenario: An unavailable generation is read repeatedly
+
+- **WHEN** several consumers ask for a host's reach and the probe fails
+- **THEN** that generation is probed once, all consumers see that failure, and only a new generation probes again
+
+#### Scenario: A generation ends before its probe replies
+
+- **WHEN** a host reconnects while its old probe is still running
+- **THEN** the old reply changes neither the new reach nor the published revision

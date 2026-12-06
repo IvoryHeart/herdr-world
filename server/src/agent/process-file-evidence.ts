@@ -1,0 +1,144 @@
+/** Process-bound Chat evidence, read with individual commands and parsed in World. */
+import { posix } from "node:path";
+import type { HostShell } from "../host-access/host";
+import { hostReach } from "../host-access/host";
+import { statArgv } from "../host-access/stat";
+import { CLAUDE_PROCESS_RECORD_LIMIT } from "./claude-process-session";
+import { PROCESS_TRANSCRIPT_LIMIT } from "./process-transcript";
+
+/** @internal PID validation is shared by the evidence regression cases. */
+export function processId(pid: number): number {
+  if (!Number.isSafeInteger(pid) || pid <= 1)
+    throw new Error("Expected a process ID.");
+  return pid;
+}
+
+export function processFileEvidence(shell: HostShell) {
+  const exec = async (argv: string[]) => shell.exec(argv, 3000);
+  const head = async (file: string, limit: number) => {
+    if (shell.readText) {
+      const text = await shell.readText(file, 3000);
+      return typeof text === "string" ? text.slice(0, limit) : "";
+    }
+    const reply = await exec(["head", "-c", String(limit), "--", file]);
+    return reply.code === 0 ? reply.stdout.toString("utf8") : "";
+  };
+  const start = async (pid: number) => {
+    const linux = await exec(["cat", "--", `/proc/${pid}/stat`]);
+    if (linux.code === 0) {
+      const text = linux.stdout.toString("utf8");
+      return text.slice(text.lastIndexOf(")") + 2).split(" ")[19] ?? "";
+    }
+    const mac = await exec([
+      "env",
+      "TZ=UTC",
+      "ps",
+      "-o",
+      "lstart=",
+      "-p",
+      String(pid),
+    ]);
+    return mac.code === 0 ? mac.stdout.toString("utf8").trim() : "";
+  };
+  const config = async () => {
+    const env = await shell.variables(["HOME", "CLAUDE_CONFIG_DIR"], 3000);
+    const raw = env.CLAUDE_CONFIG_DIR || (env.HOME && `${env.HOME}/.claude`);
+    if (!raw) return "";
+    const reach = await hostReach(shell);
+    if (!reach.realpath) return "";
+    const real = await exec([...reach.realpath, "--", raw]);
+    return real.code === 0
+      ? real.stdout.toString("utf8").replace(/\n$/, "")
+      : "";
+  };
+  return {
+    async claudeRecord(pid: number): Promise<string> {
+      processId(pid);
+      if (shell.windows) return "";
+      const root = await config();
+      if (!root) return "";
+      const before = await start(pid);
+      const record = await head(
+        `${root}/sessions/${pid}.json`,
+        CLAUDE_PROCESS_RECORD_LIMIT + 1,
+      );
+      const after = await start(pid);
+      return `${before}\n${after}\n${record}`;
+    },
+    async transcript(pid: number): Promise<Buffer> {
+      processId(pid);
+      if (shell.windows) return Buffer.alloc(0);
+      const before = await start(pid);
+      if (!before) return Buffer.alloc(0);
+      const root = await config();
+      const listing = await exec([
+        "find",
+        `/proc/${pid}/fd`,
+        "-mindepth",
+        "1",
+        "-maxdepth",
+        "1",
+        "-type",
+        "l",
+        "-print0",
+      ]);
+      let descriptors = "";
+      if (listing.code === 0) {
+        const names = listing.stdout
+          .toString("utf8")
+          .split("\0")
+          .filter(Boolean);
+        if (names.length > 512) return Buffer.alloc(0);
+        const reach = await hostReach(shell);
+        if (!reach.stat) return Buffer.alloc(0);
+        for (const file of names) {
+          const flags = /^flags:\s*([0-7]+)$/m.exec(
+            await head(`/proc/${pid}/fdinfo/${posix.basename(file)}`, 4096),
+          )?.[1];
+          if (!flags || ![1, 2].includes(parseInt(flags, 8) & 3)) continue;
+          const info = await exec([
+            "stat",
+            "-L",
+            ...statArgv(reach.stat, [file]).slice(1),
+          ]);
+          if (
+            info.code !== 0 ||
+            (parseInt(info.stdout.toString("utf8").split(" ")[0]!, 16) &
+              0o170000) !==
+              0o100000
+          )
+            continue;
+          const link = await exec(["readlink", "--", file]);
+          if (link.code !== 0) continue;
+          const target = link.stdout.toString("utf8").replace(/\n$/, "");
+          descriptors += `f${posix.basename(file)}\0au\0tREG\0n${target}\0`;
+          if (/^rollout-.*\.jsonl$/.test(posix.basename(target))) {
+            const first = (await head(target, 4096)).split("\n")[0] ?? "";
+            descriptors +=
+              first.includes('"thread_source":"subagent"') ||
+              first.includes('"source":{"subagent":')
+                ? "hs\0"
+                : "hm\0";
+          }
+          if (Buffer.byteLength(descriptors) > PROCESS_TRANSCRIPT_LIMIT)
+            return Buffer.alloc(0);
+        }
+      } else {
+        const lsof = await exec([
+          "lsof",
+          "-nP",
+          "-a",
+          "-p",
+          String(pid),
+          "-F0fatn",
+        ]);
+        if (lsof.code !== 0 || lsof.stdout.length > PROCESS_TRANSCRIPT_LIMIT)
+          return Buffer.alloc(0);
+        descriptors = lsof.stdout.toString("utf8");
+      }
+      return Buffer.from(
+        `${before}\0c${root}\0${descriptors}s${await start(pid)}\0`,
+      );
+    },
+  };
+}

@@ -8,14 +8,22 @@ import {
   stringValue,
 } from "../agent/session-utils";
 import { antigravityHome } from "../agent/antigravity-session";
-import { sshCommandArgv } from "../terminal/ssh-command";
-import { shQuote } from "../utils/process-utils";
+import {
+  commandHostShell,
+  NOT_TEXT,
+  type HostShell,
+} from "../host-access/host";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
 import { isGenericTerminalTitle } from "./tab-auto-rename";
 
 type Run = (
   argv: string[],
   timeoutMs: number,
 ) => Promise<{ code: number; stdout: Buffer; stderr: string }>;
+
+const REMOTE_MS = 3000;
+/** An annotation is a few lines; its title comes first. */
+const ANNOTATION_BYTES = 64 * 1024;
 
 function cleanTitle(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -49,27 +57,58 @@ export function createAgentTabTitleReader(args: {
   readSummary: (params: Record<string, unknown>) => Promise<unknown>;
   sshHost?: string;
   remotePlatform?: string;
+  shell?: HostShell;
   run: Run;
 }) {
+  let shell: ReturnType<typeof commandHostShell> | undefined;
+  /** The session's annotation on the SSH host: one plain command per fact. */
+  async function remoteAnnotation(id: string) {
+    const host = args.sshHost!;
+    shell ??=
+      args.shell ??
+      commandHostShell({
+        windows: false,
+        run: (line, timeoutMs) =>
+          args.run(sshReadCommandArgv(host, line, [], "tab-title"), timeoutMs),
+      });
+    const env = await shell.variables(
+      ["ANTIGRAVITY_HOME", "GEMINI_HOME", "HOME"],
+      REMOTE_MS,
+    );
+    const home = env.HOME?.trim();
+    const configured = (env.ANTIGRAVITY_HOME ?? env.GEMINI_HOME)?.trim();
+    const root = !configured
+      ? home && `${home}/.gemini/antigravity-cli`
+      : configured === "~"
+        ? home
+        : configured.startsWith("~/")
+          ? home && `${home}/${configured.slice(2)}`
+          : configured;
+    // A relative folder depends on the login's cwd: never guess it.
+    if (!root?.startsWith("/")) return null;
+    const file = `${root}/annotations/${id}.pbtxt`;
+    if (shell.readText) {
+      const text = await shell.readText(file, REMOTE_MS);
+      return text === NOT_TEXT ||
+        (text !== null && Buffer.byteLength(text) > ANNOTATION_BYTES)
+        ? null
+        : text;
+    }
+    const result = await shell.exec(
+      ["head", "-c", String(ANNOTATION_BYTES), "--", file],
+      REMOTE_MS,
+    );
+    return result.code === 0 ? result.stdout.toString("utf8") : null;
+  }
   async function readBoundTitle(agent: string, id: string) {
     // IDs become annotation filenames and remote command arguments. Never guess a session.
     if (!/^[a-zA-Z0-9_-]{1,200}$/.test(id)) return null;
     if (args.sshHost) {
-      if (args.remotePlatform === "windows") return null;
-      const script =
-        agent === "hermes"
-          ? 'import os, sqlite3, sys, pathlib\np = pathlib.Path(os.path.expanduser("~/.hermes/state.db"))\nwith sqlite3.connect(p.as_uri() + "?mode=ro", uri=True) as db:\n row = db.execute("SELECT title FROM sessions WHERE id = ?", (sys.argv[1],)).fetchone()\n print(row[0] if row and row[0] else "")'
-          : 'import os, sys\np = os.path.expanduser("~/.gemini/antigravity-cli/annotations/") + sys.argv[1] + ".pbtxt"\nwith open(p, encoding="utf-8") as f:\n print(f.read())';
-      const result = await args.run(
-        sshCommandArgv(
-          args.sshHost,
-          `python3 -c ${shQuote(script)} ${shQuote(id)}`,
-        ),
-        3000,
-      );
-      if (result.code !== 0) return null;
-      const text = result.stdout.toString("utf8");
-      return agent === "hermes" ? cleanTitle(text) : annotationTitle(text);
+      // Hermes keeps titles in SQLite, which a host without Python or
+      // sqlite3 cannot answer from: its tab keeps the terminal title.
+      if (args.remotePlatform === "windows" || agent === "hermes") return null;
+      const text = await remoteAnnotation(id);
+      return text === null ? null : annotationTitle(text);
     }
     return agent === "hermes"
       ? readHermesSessionTitle(join(homedir(), ".hermes", "state.db"), id)

@@ -63,6 +63,8 @@ import {
 import { HtmlPreviewError, readHtmlPreviewFile } from "./html-preview-files";
 import { HTML_PREVIEW_CSP, renderHtmlPreview } from "./html-preview";
 import { searchWorkspaceFiles } from "./search";
+import { readHostFile } from "./host-file-read";
+import type { HostShell } from "../host-access/host";
 
 const agentRoot = Symbol("agent worktree root");
 const MAX_FILE_RESOLUTION_CANDIDATES = 32;
@@ -79,6 +81,7 @@ export function createFileHandlers({
   lastStepBaselines,
   revealPath = revealLocalPath,
   resolveAgentWorktreeTarget,
+  hostShell,
 }: {
   resources: HostResources;
   sshHost: () => string | undefined;
@@ -92,6 +95,8 @@ export function createFileHandlers({
   resolveAgentWorktreeTarget?: (
     target: unknown,
   ) => Promise<{ root: string; workspaceId: string }>;
+  /** A herdr-core host other than World's computer: reads go through hc. */
+  hostShell?: () => HostShell | undefined;
 }) {
   async function explorerRoot(
     workspaceId: string,
@@ -201,6 +206,7 @@ export function createFileHandlers({
     const host = sshHost();
     const list = host
       ? await listRemoteFiles({
+          shell: hostShell?.(),
           host,
           rootPath,
           relativePath,
@@ -210,13 +216,34 @@ export function createFileHandlers({
         })
       : await listLocalFiles(rootPath, relativePath, showHidden, filesystem);
     if (list.entries.length) {
-      const ignored = await collectIgnoredNames({
-        runProcess: runProcessWithInputTimeout,
-        host,
-        directory: relativePath ? `${list.root}/${relativePath}` : list.root,
-        names: list.entries.map((entry) => entry.name),
-        shQuote,
-      });
+      const shell = hostShell?.();
+      const directory = relativePath
+        ? `${list.root}/${relativePath}`
+        : list.root;
+      const ignored = shell
+        ? await shell
+            .exec(
+              ["git", "-C", directory, "check-ignore", "--stdin", "-z"],
+              GIT_DIFF_TIMEOUT_MS,
+              Buffer.from(
+                list.entries.map((entry) => entry.name).join("\0") + "\0",
+              ),
+            )
+            .then(
+              (reply) =>
+                new Set(
+                  reply.code === 0
+                    ? reply.stdout.toString("utf8").split("\0").filter(Boolean)
+                    : [],
+                ),
+            )
+        : await collectIgnoredNames({
+            runProcess: runProcessWithInputTimeout,
+            host,
+            directory,
+            names: list.entries.map((entry) => entry.name),
+            shQuote,
+          });
       if (ignored.size) {
         list.entries = list.entries.map((entry) =>
           ignored.has(entry.name) ? { ...entry, ignored: true } : entry,
@@ -245,15 +272,18 @@ export function createFileHandlers({
       "file.read",
     );
     const host = sshHost();
-    const preview = await (host
-      ? readRemoteFile({
-          host,
-          rootPath: checkoutPath,
-          requestedPath: path,
-          runProcessWithCodeTimeout,
-          shQuote,
-        })
-      : readLocalFile(checkoutPath, path)
+    const shell = hostShell?.();
+    const preview = await (shell
+      ? readHostFile({ shell, rootPath: checkoutPath, requestedPath: path })
+      : host
+        ? readRemoteFile({
+            host,
+            rootPath: checkoutPath,
+            requestedPath: path,
+            runProcessWithCodeTimeout,
+            shQuote,
+          })
+        : readLocalFile(checkoutPath, path)
     ).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
       if (/ENOENT|No such file/i.test(message))
@@ -268,26 +298,33 @@ export function createFileHandlers({
       : `${preview.root}/${preview.path}`;
     const directory =
       preview.type === "directory" ? absolute : dirname(absolute);
-    const location = await runProcessWithCodeTimeout(
-      bindProcess(
-        host
-          ? sshReadCommandArgv(
-              host,
-              `git -C ${shQuote(directory)} rev-parse --show-toplevel --abbrev-ref HEAD`,
-              [],
-              "files.location",
-            )
-          : [
-              "git",
-              "-C",
-              directory,
-              "rev-parse",
-              "--show-toplevel",
-              "--abbrev-ref",
-              "HEAD",
-            ],
-      ),
-      GIT_DIFF_TIMEOUT_MS,
+    const gitLocation = [
+      "git",
+      "-C",
+      directory,
+      "rev-parse",
+      "--show-toplevel",
+      "--abbrev-ref",
+      "HEAD",
+    ];
+    const location = await (shell
+      ? shell.exec(gitLocation, GIT_DIFF_TIMEOUT_MS).then((result) => ({
+          ...result,
+          stdout: result.stdout.toString("utf8"),
+        }))
+      : runProcessWithCodeTimeout(
+          bindProcess(
+            host
+              ? sshReadCommandArgv(
+                  host,
+                  `git -C ${shQuote(directory)} rev-parse --show-toplevel --abbrev-ref HEAD`,
+                  [],
+                  "files.location",
+                )
+              : gitLocation,
+          ),
+          GIT_DIFF_TIMEOUT_MS,
+        )
     ).catch(() => null);
     // An unborn repository reports its root before failing to resolve HEAD.
     const [repoRoot, branch] = location?.stdout.trim().split("\n") ?? [];
@@ -411,6 +448,7 @@ export function createFileHandlers({
     const host = sshHost();
     const existing = host
       ? await resolveRemoteFilePaths({
+          shell: hostShell?.(),
           host,
           rootPath: checkoutPath,
           requestedPaths: paths,
@@ -441,6 +479,7 @@ export function createFileHandlers({
       try {
         const readResource = (resourcePath: string, limit: number) =>
           readHtmlPreviewFile({
+            shell: hostShell?.(),
             rootPath: checkoutPath,
             path: resourcePath,
             limit,
@@ -474,6 +513,7 @@ export function createFileHandlers({
     try {
       download = host
         ? await downloadRemoteFile({
+            shell: hostShell?.(),
             host,
             rootPath: checkoutPath,
             requestedPath: path,
@@ -537,6 +577,7 @@ export function createFileHandlers({
     const host = sshHost();
     const upload = host
       ? await uploadRemoteFile({
+          shell: hostShell?.(),
           runProcessWithInputTimeout,
           host,
           rootPath: checkoutPath,
@@ -559,6 +600,7 @@ export function createFileHandlers({
     const host = sshHost();
     const deleted = host
       ? await deleteRemoteFile({
+          shell: hostShell?.(),
           host,
           rootPath: checkoutPath,
           requestedPath: path,
@@ -591,13 +633,13 @@ export function createFileHandlers({
     const host = sshHost();
     const result = host
       ? await mutateRemoteFile({
+          shell: hostShell?.(),
           host,
           rootPath,
           directory,
           name,
           path,
           runProcessWithCodeTimeout,
-          shQuote,
         })
       : path === undefined
         ? await createLocalDirectory(rootPath, directory, name)

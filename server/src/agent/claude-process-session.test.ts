@@ -1,3 +1,5 @@
+import { processFileEvidence, processId } from "./process-file-evidence";
+import { shTestHost } from "../host-access/testing/hosts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   mkdtempSync,
@@ -12,7 +14,6 @@ import { join } from "node:path";
 import {
   CLAUDE_PROCESS_RECORD_LIMIT,
   claudeConfigDirectory,
-  claudeProcessRecordCommand,
   claudeProcessSession,
 } from "./claude-process-session";
 import { createAgentSessionFileAccess } from "./session-file-access";
@@ -97,10 +98,8 @@ describe("Claude's own process record", () => {
 
   test("only a process ID is formatted into the host command", () => {
     for (const pid of [0, 1, -5, 1.5, Number.NaN, 2 ** 60])
-      expect(() => claudeProcessRecordCommand(pid)).toThrow(
-        "Expected a process ID.",
-      );
-    expect(claudeProcessRecordCommand(4242)).toContain("pid=4242\n");
+      expect(() => processId(pid)).toThrow("Expected a process ID.");
+    expect(processId(4242)).toBe(4242);
   });
 });
 
@@ -116,17 +115,10 @@ describe.skipIf(process.platform !== "linux")(
   "the host command on Linux",
   () => {
     async function run(pid: number, config: string) {
-      const child = Bun.spawn(["sh", "-c", claudeProcessRecordCommand(pid)], {
-        env: {
-          PATH: process.env.PATH ?? "/usr/bin:/bin",
-          HOME: config,
-          CLAUDE_CONFIG_DIR: config,
-        },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const stdout = await new Response(child.stdout).text();
-      return { code: await child.exited, stdout };
+      const stdout = await processFileEvidence(
+        shTestHost({ HOME: config, CLAUDE_CONFIG_DIR: config }).shell,
+      ).claudeRecord(pid);
+      return { code: stdout.endsWith("\n") ? 44 : 0, stdout };
     }
 
     test("binds the record to the live process, whatever its name", async () => {
@@ -183,24 +175,48 @@ describe.skipIf(process.platform !== "linux")(
 test("an SSH host runs the same command through its login shell", async () => {
   const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
   const seen: string[][] = [];
-  let reply = { code: 0, stdout: "", stderr: "" };
+  let state = "live";
   const files = createAgentSessionFileAccess({
     sshHost: "host.example",
     shQuote: quote,
     async runBinaryProcessWithTimeout(argv) {
       seen.push(argv);
-      return { ...reply, stdout: Buffer.from(reply.stdout) };
+      const line = argv.at(-1)!;
+      if (state === "denied") throw new Error("permission denied");
+      if (line.includes("'printenv'"))
+        return { code: 0, stdout: Buffer.from("/config\n"), stderr: "" };
+      if (line.includes("'realpath'"))
+        return { code: 0, stdout: Buffer.from("/config\n"), stderr: "" };
+      if (line.includes("'stat'"))
+        return {
+          code: 0,
+          stdout: Buffer.from("41ed 1 0 1 1 1 1 /\n"),
+          stderr: "",
+        };
+      if (line.includes("'cat'"))
+        return {
+          code: 0,
+          stdout: Buffer.from(
+            `4242 (synthetic) ${Array(19).fill("0").join(" ")} 987654`,
+          ),
+          stderr: "",
+        };
+      return {
+        code: state === "missing" ? 1 : 0,
+        stdout: Buffer.from(state === "missing" ? "" : record()),
+        stderr: "",
+      };
     },
   });
-  reply = { code: 0, stdout: output("987654", "987654", record()), stderr: "" };
   expect(await files.findClaudeSessionForProcess!(4242)).toBe(SESSION);
-  expect(seen[0]).toContain("host.example");
-  expect(seen[0]!.at(-1)).toContain(
-    `bash -lc ${quote(claudeProcessRecordCommand(4242))}`,
-  );
-  reply = { code: 44, stdout: "", stderr: "" };
+  expect(
+    seen.every(
+      (argv) => argv.includes("host.example") && !argv.at(-1)!.includes("\n"),
+    ),
+  ).toBe(true);
+  state = "missing";
   expect(await files.findClaudeSessionForProcess!(4242)).toBeNull();
-  reply = { code: 1, stdout: "", stderr: "permission denied" };
+  state = "denied";
   await expect(files.findClaudeSessionForProcess!(4242)).rejects.toThrow(
     "permission denied",
   );

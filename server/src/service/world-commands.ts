@@ -1,4 +1,6 @@
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
+import { HostReachPublication } from "../host-access/reach";
+import type { PublishedHostReach } from "../../../shared/hostGrouping";
 import type { PullRequestWatch } from "../world/pull-request-watch";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
@@ -65,7 +67,7 @@ import {
   type SavedPins,
   type WorldPins,
 } from "../../../shared/worldPins";
-import { tabCardKey } from "../../../shared/terminalColor";
+import { tabCardKey, hostColorKey } from "../../../shared/terminalColor";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import {
   publishedProfiles,
@@ -206,10 +208,55 @@ export function composeWorldPublication(
     deps.boardAppearance ?? (() => boardAppearanceOf(deps.board().get()));
   const boardRelations =
     deps.boardRelations ?? (() => boardRelationsOf(deps.board().get()));
+  const reach = new HostReachPublication(() => publishWorld());
   deps.snapshots.publishWith({
     values: async () => {
       const apartments = deps.apartments?.() ?? null;
+      const file_reach: PublishedHostReach[] = [];
+      const core = deps.core?.();
+      reach.retain(
+        new Set(
+          [
+            ...(deps.connectionManager.list?.() ?? []),
+            ...(core?.manager.list?.() ?? []),
+          ].map((one) => one.id),
+        ),
+      );
+      for (const [manager, isCore] of [
+        [deps.connectionManager, false],
+        [core?.manager, true],
+      ] as const) {
+        if (!manager) continue;
+        for (const status of manager.list?.() ?? []) {
+          const route = isCore ? ("core" as const) : ("command" as const);
+          const lease = manager.readyRuntimeLease(status.id);
+          if (!lease || !lease.isCurrent()) {
+            file_reach.push({
+              connection_id: status.id,
+              generation: status.generation,
+              route,
+              state: "offline",
+            });
+            continue;
+          }
+          const runtime = isCore
+            ? core!.hostRuntime(lease as never)
+            : (lease.runtime as LegacyConnectionRuntime);
+          if (typeof runtime.fileReach !== "function") continue;
+          file_reach.push(
+            reach.read({
+              runtime,
+              id: status.id,
+              generation: lease.generation,
+              route,
+              isCurrent: lease.isCurrent,
+              probe: () => runtime.fileReach(),
+            }),
+          );
+        }
+      }
       return {
+        file_reach,
         ui_settings: await uiSettings("bridge.ui_settings.get", {}),
         commands: worldCommands.published(),
         // Apartments' counts by harness, so the sign, Board's hub and the
@@ -231,6 +278,24 @@ export function composeWorldPublication(
           )
         : undefined;
       anchors = endpointAnchors(grouping);
+      if (grouping) {
+        const reaches = published.file_reach as PublishedHostReach[];
+        const colours = boardAppearance().layout.colors ?? {};
+        grouping.hosts = grouping.hosts.map((host) => {
+          const owner =
+            host.members.find((member) => member.runtime === "herdr-core") ??
+            host.members[0]!;
+          const access = reaches?.find(
+            (one) => one.connection_id === owner.connection_id,
+          );
+          return {
+            ...host,
+            colour:
+              colours[hostColorKey(host.members[0]!.connection_id)] ?? null,
+            ...(access ? { reach: access } : {}),
+          };
+        });
+      }
       return {
         ...(grouping ? { host_grouping: grouping } : {}),
         // Who needs you, from the questions and the connections this

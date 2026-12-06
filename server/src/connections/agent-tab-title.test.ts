@@ -67,7 +67,11 @@ function fixture(
       const child = Bun.spawn(["sh", "-c", argv.at(-1)!], {
         stdout: "pipe",
         stderr: "pipe",
-        env: process.env,
+        // The synthetic host: only its HOME, never this computer's settings.
+        env: {
+          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          HOME: process.env.HOME,
+        },
       });
       const [stdout, stderr, code] = await Promise.all([
         new Response(child.stdout).arrayBuffer(),
@@ -134,20 +138,17 @@ test("missing or unmatched ids never adopt an unrelated Hermes session", async (
     expect(await localTitle(root, "hermes", id ?? "")).toBeNull();
   }
 });
-test.skipIf(process.platform === "win32")(
-  "the actual SSH SQLite command is scoped and read-only",
-  async () => {
-    const { root, path } = await home();
-    const f = fixture("hermes", "older", true);
-    expect(await f.reader("p")).toBe("Correct older title");
-    expect(f.commands[0]).toContain("fixture-host");
-    const missing = fixture("hermes", "missing", true);
-    expect(await missing.reader("p")).toBeNull();
-    await rm(path);
-    expect(await f.reader("p")).toBeNull();
-    expect(await Bun.file(join(root, ".hermes/state.db")).exists()).toBe(false);
-  },
-);
+test("a Hermes tab on an SSH host keeps its terminal title: no command runs there", async () => {
+  await home();
+  const f = fixture("hermes", "older", true);
+  f.setInfo({
+    agent: "hermes",
+    agent_session: { agent: "hermes", kind: "id", value: "older" },
+    terminal_title: "Hermes: synthetic task",
+  });
+  expect(await f.reader("p")).toBe("Hermes: synthetic task");
+  expect(f.commands).toEqual([]);
+});
 test("Antigravity reads only the reported session annotation and handles escaped titles", async () => {
   const { root } = await home();
   const dir = join(root, ".gemini/antigravity-cli/annotations");
@@ -159,10 +160,17 @@ test("Antigravity reads only the reported session annotation and handles escaped
   await writeFile(join(dir, "newer.pbtxt"), 'title: "Wrong session"');
   expect(await localTitle(root, "agy", "older")).toBe('Correct "quoted" title');
   expect(await localTitle(root, "agy", "missing")).toBeNull();
-  if (process.platform !== "win32")
-    expect(await fixture("agy", "older", true).reader("p")).toBe(
-      'Correct "quoted" title',
-    );
+  if (process.platform !== "win32") {
+    const remote = fixture("agy", "older", true);
+    expect(await remote.reader("p")).toBe('Correct "quoted" title');
+    expect(remote.commands.length).toBeGreaterThan(0);
+    for (const argv of remote.commands) {
+      expect(argv).toContain("fixture-host");
+      expect(argv.at(-1)).not.toContain("\n");
+      expect(argv.at(-1)).not.toMatch(/python/);
+    }
+    expect(await fixture("agy", "missing", true).reader("p")).toBeNull();
+  }
 });
 test("Claude uses the existing bound summary and rejects a different session", async () => {
   const f = fixture("claude");

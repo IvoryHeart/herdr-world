@@ -1,3 +1,5 @@
+import { processFileEvidence, processId } from "./process-file-evidence";
+import { shTestHost } from "../host-access/testing/hosts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,7 +8,6 @@ import {
   CODEX_NO_THREAD,
   CODEX_SEVERAL_THREADS,
   PROCESS_TRANSCRIPT_LIMIT,
-  processTranscriptCommand,
   processTranscriptSession,
 } from "./process-transcript";
 import { createAgentSessionFileAccess } from "./session-file-access";
@@ -247,9 +248,7 @@ test("gone/reused processes, torn records and bounded lookup failure are no evid
     expect(processTranscriptSession("codex", output)).toBeNull();
   }
   for (const pid of [0, 1, -1, 1.1, NaN, 2 ** 60])
-    expect(() => processTranscriptCommand(pid)).toThrow(
-      "Expected a process ID",
-    );
+    expect(() => processId(pid)).toThrow("Expected a process ID");
 });
 
 const cleanups: (() => Promise<unknown>)[] = [];
@@ -288,25 +287,20 @@ test.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
       const reader = child.stdout.getReader();
       await reader.read();
       reader.releaseLock();
-      const command = Bun.spawn(
-        ["sh", "-c", processTranscriptCommand(child.pid)],
-        { stdout: "pipe", stderr: "pipe" },
-      );
-      const output = Buffer.from(
-        await new Response(command.stdout).arrayBuffer(),
-      );
-      expect(await command.exited).toBe(0);
+      const output = await processFileEvidence(
+        shTestHost({ HOME: root, CLAUDE_CONFIG_DIR: root }).shell,
+      ).transcript(child.pid);
       expect(processTranscriptSession(agent, output)).toEqual({
         kind: "path",
         value: transcript,
       });
       child.kill();
       await child.exited;
-      const gone = Bun.spawn(
-        ["sh", "-c", processTranscriptCommand(child.pid)],
-        { stdout: "pipe", stderr: "pipe" },
-      );
-      expect(await gone.exited).toBe(44);
+      expect(
+        await processFileEvidence(shTestHost({ HOME: root }).shell).transcript(
+          child.pid,
+        ),
+      ).toEqual(Buffer.alloc(0));
     }
   },
 );
@@ -340,14 +334,9 @@ test.skipIf(process.platform !== "linux")(
     const reader = child.stdout.getReader();
     await reader.read();
     reader.releaseLock();
-    const command = Bun.spawn(
-      ["sh", "-c", processTranscriptCommand(child.pid)],
-      { stdout: "pipe", stderr: "pipe" },
-    );
-    const output = Buffer.from(
-      await new Response(command.stdout).arrayBuffer(),
-    );
-    expect(await command.exited).toBe(0);
+    const output = await processFileEvidence(
+      shTestHost({ HOME: root, CLAUDE_CONFIG_DIR: root }).shell,
+    ).transcript(child.pid);
     expect(processTranscriptSession("codex", output)).toEqual({
       kind: "path",
       value: main,
@@ -386,14 +375,9 @@ test.skipIf(process.platform !== "linux")(
     const reader = child.stdout.getReader();
     await reader.read();
     reader.releaseLock();
-    const command = Bun.spawn(
-      ["sh", "-c", processTranscriptCommand(child.pid)],
-      { stdout: "pipe", stderr: "pipe" },
-    );
-    const output = Buffer.from(
-      await new Response(command.stdout).arrayBuffer(),
-    );
-    expect(await command.exited).toBe(0);
+    const output = await processFileEvidence(
+      shTestHost({ HOME: root, CLAUDE_CONFIG_DIR: root }).shell,
+    ).transcript(child.pid);
     expect(processTranscriptSession("codex", output)).toEqual({
       kind: "unknown",
       reason: CODEX_SEVERAL_THREADS,
@@ -402,25 +386,40 @@ test.skipIf(process.platform !== "linux")(
 );
 
 test("SSH discovery runs against the captured agent host and fails closed", async () => {
-  let result = { code: 0, stdout: evidence(descriptor(rollout())), stderr: "" };
+  let failed = false;
   const files = createAgentSessionFileAccess({
     sshHost: "agent@example.com",
     shQuote: quote,
-    async runBinaryProcessWithTimeout(argv, timeout) {
+    async runBinaryProcessWithTimeout(argv) {
       expect(argv).toContain("agent@example.com");
-      expect(argv.at(-1)).toContain("pid=4242");
-      expect(timeout).toBe(3000);
-      return result;
+      const line = argv.at(-1)!;
+      expect(line).not.toContain("\n");
+      if (failed)
+        return {
+          code: 1,
+          stdout: Buffer.alloc(0),
+          stderr: "permission denied",
+        };
+      let text = "";
+      if (line.includes("'/proc/4242/stat'"))
+        text = `4242 (synthetic) ${Array(19).fill("0").join(" ")} 12345`;
+      else if (line.includes("'printenv'"))
+        text = line.includes("'HOME'") ? "/srv/example\n" : "/config\n";
+      else if (line.includes("'realpath'")) text = "/config\n";
+      else if (line.includes("'find'")) text = "/proc/4242/fd/7\0";
+      else if (line.includes("'fdinfo/7'")) text = "flags:\t02002\n";
+      else if (line.includes("'stat'"))
+        text = `81a4 1 1 1 1 1 42 ${line.includes("'-L'") ? "/proc/4242/fd/7" : "/"}\n`;
+      else if (line.includes("'readlink'")) text = `${rollout()}\n`;
+      else if (line.includes("'head'"))
+        text = line.includes("fdinfo") ? "flags:\t02002\n" : meta("user");
+      return { code: 0, stdout: Buffer.from(text), stderr: "" };
     },
   });
   expect(await files.findAgentSessionForProcess!("codex", 4242)).toEqual({
     kind: "path",
     value: rollout(),
   });
-  result = {
-    code: 1,
-    stdout: evidence(descriptor(rollout())),
-    stderr: "permission denied",
-  };
+  failed = true;
   expect(await files.findAgentSessionForProcess!("codex", 4242)).toBeNull();
 });

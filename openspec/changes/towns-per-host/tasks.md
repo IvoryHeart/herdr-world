@@ -2,15 +2,17 @@ High priority for the release. Section 1 comes first; after section 2, each buil
 
 ## 1. The per-host read layer
 
-- [ ] 1.1 Host ids stay today's keys, in today's order (startup default first). Add core ids as aliases (from `hello`, or from `machine.list` for linked machines), join connections by alias or SSH destination, and never split a host that is one host today. One colour per host: its first runtime connection's.
-- [ ] 1.2 Per-host reach, probed once per connection generation.
-- [ ] 1.3 A capability gate: a herdr-core host missing a needed method, or answering `needs_update`, is `unavailable` with "update hc", with no SSH fallback.
-- [ ] 1.4 World's `file.read` for herdr-core hosts through hc's `file.read` rather than SSH. One listing parser for `ls`/`find`/`stat` output on Linux and macOS, with fixtures for both.
-- [ ] 1.5 Library without Python (design D3a): checks in Bun on World's own computer; on other hosts, type and link-count checks before and after each read, a revision recheck before each save, and a temporary file renamed into place, through hc or plain `sh`. Remove `worker.py` and the `python3` call in `server/src/memory/host.ts`. Keep the limits, the refusals and today's Windows refusal.
-- [ ] 1.6 File moves over SSH without Python: replace the `python3` exclusive rename in `server/src/workspace/remote-files.ts` with a move that never replaces an existing target, on Linux and macOS.
-- [ ] 1.7 Remote Hermes and Antigravity tab titles without Python (`server/src/connections/agent-tab-title.ts`): read the annotation file through the runtime; Hermes' database title is unavailable on other hosts until it can be read without Python.
-- [ ] 1.8 Two CI test hosts, each with plain `sh` but no Bun, Node, Python or `herdr-world` CLI: one running only herdr-core, one running only Herdr TUI (containers, like `test:install-linux`).
+- [x] 1.1 Host ids stay today's keys, in today's order (startup default first). Add core ids as aliases (from `hello`, or from `machine.list` for linked machines), join connections by alias or SSH destination, and never split a host that is one host today. One colour per host: its first runtime connection's.
+- [x] 1.2 Per-host reach, probed once per connection generation.
+- [x] 1.3 A capability gate: a herdr-core host missing a needed method, or answering `needs_update`, is `unavailable` with "update hc", with no SSH fallback.
+- [x] 1.4 World's `file.read` for herdr-core hosts through hc's `file.read` rather than SSH. One listing parser for `ls`/`find`/`stat` output on Linux and macOS, with fixtures for both.
+- [x] 1.5 Library without Python (design D3a): checks in Bun on World's own computer; on other hosts, type and link-count checks before and after each read, a revision recheck before each save, and a temporary file renamed into place, through hc or plain `sh`. Remove `worker.py` and the `python3` call in `server/src/memory/host.ts`. Keep the limits and file protections; contained project links work. Windows core uses native reads and refuses edits until A8's safe operations land (owner decision 2026-12-06).
+- [x] 1.6 File moves over SSH without Python: replace the `python3` exclusive rename in `server/src/workspace/remote-files.ts` with a move that never replaces an existing target, on Linux and macOS.
+- [x] 1.7 Remote Hermes and Antigravity tab titles without Python (`server/src/connections/agent-tab-title.ts`): read the annotation file through the runtime; Hermes' database title is unavailable on other hosts until it can be read without Python.
+- [x] 1.8 Two CI test hosts, each with plain `sh` but no Bun, Node, Python or `herdr-world` CLI: one running only herdr-core, one running only Herdr TUI (containers, like `test:install-linux`).
 - [x] 1.9 Usage logs and account limits through the runtime, and the status-line cache only on World's own computer: done in #1743 (`usage-remote-runtime-read`).
+
+Evidence for 1.1–1.8: `shared/hostGrouping.test.ts`, `server/src/world/world-cross-view.test.ts`, `server/src/host-access/host.test.ts`, the Library route/Windows cases, Chat process/file cases and workspace/title regressions. `scripts/test-hosts.ts` builds both interpreter-free hosts; `.github/workflows/host-files.yml` runs their shared `server/src/host-access/hosts.live.test.ts` acceptance in PR CI. Later items build on `host_grouping.hosts` aliases/colour/reach, the generation-bound host ports and these containers. Sections and their UI remain tasks 2 onward.
 
 ## 2. Sections, shared by every building
 
