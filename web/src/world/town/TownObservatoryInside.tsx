@@ -14,7 +14,11 @@ import {
 import { clock } from "../../clock";
 import { useMediaQuery } from "../deskMediaQuery";
 import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
-import type { UsageReadState } from "../usage/usageStore";
+import {
+  type UsageReadState,
+  usageAnalyticsStore,
+  useUsageAnalytics,
+} from "../usage/usageStore";
 import { createTownLookResolver, usePublishedLooks } from "./townAppearance";
 import { townCloseupFrame } from "./townCloseup";
 import {
@@ -46,6 +50,7 @@ import {
   type TownWeekMeasure,
   type TownWeekNames,
 } from "./townObservatoryInsideModel";
+import { townObservatoryAtWork } from "./townObservatoryModel";
 import { paintDomeRoom } from "./townObservatoryInsidePaint";
 import { townPlaceBoxes } from "./townPlaces";
 import { TownSectionStrip, type TownSectionNouns } from "./TownSectionStrip";
@@ -98,8 +103,9 @@ type TownObservatoryInsideInput = {
   phone?: boolean;
   /**
    * The open host's section when World publishes more than one
-   * (towns-per-host 3.2): its gauges and budget cards read only its
-   * connections, and its strip sits in the slot. The sign stays.
+   * (towns-per-host 3.2): `state` and `atWork` are then that host's own
+   * read, only its agents stand, and its strip sits in the slot. The sign
+   * stays.
    */
   sections?: TownSectionModel;
 };
@@ -177,9 +183,15 @@ export function townObservatoryPlace(
   // ── Limits ──────────────────────────────────────────────────────────
   // World counts who is at work; Town stands the ones it shows, by the
   // status and harness World published for them.
+  // In one host's section, only the agents on its connections stand.
+  const onHost = many ? new Set(input.sections?.open?.connections ?? []) : null;
   const standing = new Map<string, OfficeAgent[]>();
   for (const agent of agents.values())
-    if (agent.semanticStatus === "working" && agent.harness)
+    if (
+      agent.semanticStatus === "working" &&
+      agent.harness &&
+      (!onHost || onHost.has(agent.currentPaneRef.connectionId))
+    )
       standing.set(agent.harness, [
         ...(standing.get(agent.harness) ?? []),
         agent,
@@ -665,6 +677,40 @@ export function useTownObservatoryInside({
   const looks = usePublishedLooks();
   const resolveLook = useMemo(() => createTownLookResolver(), []);
   const sections = useTownSection("observatory");
+  // One host's section reads that host's usage alone (towns-per-host 3.2):
+  // its gauges, budget cards, This week and who is at work. The sign keeps
+  // the whole read.
+  const host =
+    sections.sections.length > 1
+      ? (sections.open?.connections.join("\n") ?? "")
+      : null;
+  const hostStore = useMemo(
+    () =>
+      host === null
+        ? null
+        : usageAnalyticsStore("run", "7d", host ? host.split("\n") : []),
+    [host],
+  );
+  const hostState = useUsageAnalytics(
+    "run",
+    "7d",
+    enabled && !!host,
+    hostStore ?? undefined,
+  );
+  const shownState = hostStore
+    ? host
+      ? hostState
+      : ({ status: "loading" } as const)
+    : state;
+  const hostAtWork = useMemo(
+    () =>
+      hostStore
+        ? townObservatoryAtWork(
+            hostState.status === "ready" ? hostState.data.at_work : undefined,
+          )
+        : null,
+    [hostStore, hostState],
+  );
   const place = useMemo(
     () =>
       enabled
@@ -672,8 +718,8 @@ export function useTownObservatoryInside({
             layout,
             agents,
             rooms,
-            state,
-            atWork,
+            state: shownState,
+            atWork: hostAtWork ?? atWork,
             now: clock.now(),
             target,
             measure,
@@ -690,8 +736,9 @@ export function useTownObservatoryInside({
       layout,
       agents,
       rooms,
-      state,
+      shownState,
       atWork,
+      hostAtWork,
       target,
       measure,
       resolveLook,

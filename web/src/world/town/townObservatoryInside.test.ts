@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { TownSection } from "../../../../shared/townSections";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
@@ -233,7 +234,8 @@ test("a host's section shows only its own gauges and budget card; without sectio
   const none = townObservatorySectionRead(data, ["gamma"]);
   expect(none.limits).toEqual([]);
   expect(hallOf(none).full.find((h) => h.harness === "claude")).toBeUndefined();
-  // Only limits and paces narrow: the week's runs stay the read's.
+  // Only limits and paces narrow here: a section's runs come from its own
+  // host's read (useTownObservatoryInside).
   expect(beta.rows).toBe(data.rows);
 });
 
@@ -522,6 +524,64 @@ test("the place: boards, agents and the plaque at level 1; This week's days, row
       .map((s) => s.label),
   ).toEqual(["This week"]);
   expect(first.steps(1, null).map((s) => s.label)).toEqual(["Limits"]);
+});
+
+test("a host's section stands only its own agents at work", () => {
+  const { layout } = town();
+  const state: UsageReadState = {
+    status: "ready",
+    data: read("busy"),
+    receivedAt: NOW,
+  } as UsageReadState;
+  const section = (host: string, connection: string): TownSection => ({
+    id: `observatory/${host}`,
+    place: "observatory",
+    host,
+    label: host,
+    this_computer: host === "local",
+    colour: null,
+    state: "live",
+    reason: null,
+    fix: null,
+    as_of: NOW,
+    count: null,
+    needs_you: 0,
+    actions: [],
+    connection_id: connection,
+    generation: 1,
+    connections: [connection],
+  });
+  const local = section("local", "fixture");
+  const box = section("ssh:box", "box");
+  const agentsOn = (open: TownSection) =>
+    townObservatoryPlace({
+      layout,
+      agents: AGENTS,
+      rooms: new Map<string, OfficeRoom>(),
+      state,
+      atWork: new Map([
+        ["claude", 1],
+        ["pi", 1],
+      ]),
+      now: NOW,
+      target: null,
+      measure: "tokens",
+      setMeasure: () => {},
+      lookOf: () => ({}) as TownLook,
+      sections: {
+        place: "observatory",
+        sections: [local, box],
+        shown: [local, box],
+        open,
+        choose: () => {},
+      },
+    })
+      .controls(1, null)
+      .map((control) => control.id)
+      .filter((id) => id.startsWith("agent:"));
+  expect(agentsOn(local).sort()).toEqual(["agent:a13", "agent:a15"]);
+  // The other host's section: this host's agents never stand in it.
+  expect(agentsOn(box)).toEqual([]);
 });
 
 test("Other harnesses lists every row (they scroll on the board), each opening its card; N not used opens the full list", () => {
