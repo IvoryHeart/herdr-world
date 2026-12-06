@@ -4,7 +4,6 @@ import { foregroundInputRefusal } from "../adapters/agent-input";
 import type {
   ConnectionRuntime,
   ConnectionRuntimeContext,
-  ReadyRuntimeLease,
 } from "../connections/manager";
 import type { ConnectionIdentity } from "../connections/types";
 import {
@@ -293,18 +292,6 @@ export type CoreShellControl = {
     fence: CoreOperationFence<CoreConnectionRuntime>,
   ): Promise<CoreTerminalRecord>;
 };
-
-/** Admits a screen read of `address` under `lease` and runs it fenced. */
-export function readCoreScreen(
-  lease: ReadyRuntimeLease<CoreConnectionRuntime>,
-  address: string,
-): Promise<Record<string, unknown>> {
-  try {
-    return lease.runtime.readScreen(CoreOperationFence.admit(lease, address));
-  } catch (error) {
-    return Promise.reject(error);
-  }
-}
 
 export class CoreMirrorRetiredError extends CoreUnavailableError {
   constructor(reason: string) {

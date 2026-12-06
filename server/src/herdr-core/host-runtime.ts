@@ -37,7 +37,8 @@ import { createCoreAgentSessions } from "./agent-sessions";
 import type { PublishedConversations } from "../agent/published-conversation";
 import { CoreUnavailableError } from "./client";
 import type { CoreHost } from "./host";
-import { readCoreScreen, type CoreConnectionRuntime } from "./runtime";
+import type { CoreConnectionRuntime } from "./runtime";
+import { readCoreScreen } from "./screen";
 import { createCoreUploads } from "./uploads";
 
 type Lease = ReadyRuntimeLease<CoreConnectionRuntime>;
