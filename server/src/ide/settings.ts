@@ -13,7 +13,7 @@ import { type IdeProviderId, isIdeProviderId } from "./providers";
  * of World's connections. Nothing here is a secret; tokens live only in the
  * private folder of a running server.
  */
-export type IdeProviderSetting = {
+type IdeProviderSetting = {
   /** Enabled for opening projects. */
   enabled: boolean;
   /** ISO time the owner accepted the provider's upstream terms, if any. */
@@ -40,7 +40,7 @@ export type IdeServerRecord = {
   started_at: string;
 };
 
-export type IdeSettings = {
+type IdeSettings = {
   version: 1;
   providers: Partial<Record<IdeProviderId, IdeProviderSetting>>;
   /** Set when World first starts an IDE server; never changes after. */
@@ -115,7 +115,7 @@ export function isValidBinaryPath(value: unknown): value is string {
   );
 }
 
-export function parseIdeSettings(text: string): IdeSettings {
+function parseIdeSettings(text: string): IdeSettings {
   try {
     const value = JSON.parse(text) as Record<string, unknown>;
     if (value?.version !== 1 || typeof value.providers !== "object")
@@ -169,6 +169,7 @@ export function fileIdeSettingsStore(path: string): IdeSettingsStore {
   };
 }
 
+/** @internal */
 export function memoryIdeSettingsStore(
   initial: IdeSettings = EMPTY,
 ): IdeSettingsStore {

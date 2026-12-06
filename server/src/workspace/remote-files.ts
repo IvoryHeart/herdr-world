@@ -33,6 +33,7 @@ import type {
 import { decodePreviewBuffer, previewLimitForPath } from "./preview";
 import { REMOTE_EXCLUSIVE_RENAME } from "./atomic-file-move";
 
+/** @internal */
 export function parseRemoteFileList(
   stdout: string,
   relativePath: string,
@@ -68,6 +69,7 @@ export function parseRemoteFileList(
   return { root, path: relativePath, entries, truncated };
 }
 
+/** @internal */
 export function parseRemoteFileResolutions(stdout: string) {
   const paths: string[] = [];
   for (const line of stdout.split(/\r?\n/)) {
@@ -192,6 +194,7 @@ done
   return parseRemoteFileResolutions(result.stdout);
 }
 
+/** @internal */
 export function parseRemoteFilePreview(
   stdout: string,
   requestedPath: string,
@@ -307,6 +310,7 @@ printf '\\n'
   return parseRemoteFilePreview(result.stdout, requestedPath);
 }
 
+/** @internal */
 export function parseRemoteFileDownload(stdout: string, requestedPath: string) {
   const lines = stdout.split(/\r?\n/);
   const meta = lines.shift() ?? "";
@@ -467,6 +471,7 @@ printf '\\n'
   };
 }
 
+/** @internal */
 export function parseRemoteFileUpload(stdout: string): FileUploadResult {
   const [kind, rawPath, rawSize, rawOverwritten] = stdout.trim().split("\t");
   if (kind !== "META") {
@@ -541,6 +546,7 @@ printf 'META\\t%s\\t%s\\t%s\\n' "$(printf '%s' "$rel_path" | base64 | tr -d '\\n
   return parseRemoteFileUpload(result.stdout);
 }
 
+/** @internal */
 export function parseRemoteFileDelete(stdout: string): FileDeleteResult {
   const [kind, rawPath, type] = stdout.trim().split("\t");
   if (kind !== "META") {

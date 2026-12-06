@@ -71,7 +71,7 @@ type GitCommandContext = {
 // Git quotes paths containing spaces, quotes, backslashes, or control
 // characters C-style ("a\nb"). core.quotepath=false only keeps non-ASCII
 // raw, so undo the quoting before using paths as file identities.
-export function unquoteGitPath(path: string): string {
+function unquoteGitPath(path: string): string {
   if (path.length < 2 || !path.startsWith('"') || !path.endsWith('"')) {
     return path;
   }
@@ -158,7 +158,7 @@ function isConflictedStatus(x: string, y: string) {
     (x === "D" && y === "D")
   );
 }
-
+/** @internal */
 export function parseStatusSummary(output: string): GitDiffEntry[] {
   const entries: GitDiffEntry[] = [];
   for (const line of output.split(/\r?\n/)) {
@@ -214,7 +214,7 @@ export function parseStatusSummary(output: string): GitDiffEntry[] {
       a.kind.localeCompare(b.kind),
   );
 }
-
+/** @internal */
 export function parseBranchSummary(
   output: string,
   kind: "branch" | "last-step" = "branch",
@@ -281,7 +281,7 @@ function parseNumstat(output: string) {
   }
   return stats;
 }
-
+/** @internal */
 export function parseGeneratedAttributes(output: string) {
   const generatedPaths = new Map<string, boolean>();
   const fields = output.split("\0");
@@ -421,7 +421,7 @@ exit "$git_code"
     deferred: automatic && patchSize >= LARGE_DIFF_PATCH_BYTES,
   };
 }
-
+/** @internal */
 export async function snapshotWorktreeTree({
   root,
   host,

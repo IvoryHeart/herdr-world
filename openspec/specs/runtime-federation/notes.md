@@ -21,6 +21,11 @@
 - `server/src/world/agent-activity-cache.test.ts`
 - `server/src/world/snapshot.ts`
 - `server/src/world/snapshot.test.ts`
+- `server/src/connections/runtime.ts` (subscription ACK, closure and event forwarding)
+- `server/src/connections/runtime-observation.test.ts` (Q04 baseline characterization)
+- `server/src/connections/subscription-loop.ts`
+- `server/src/terminal/herdr-client.ts` (subscription transport)
+- `server/src/utils/herdr-events.ts` (activity-only invalidation classification)
 - `server/src/connections/registry-ownership.ts`
 - `server/src/connections/profiles.ts`
 - `server/src/connections/first-run.ts`

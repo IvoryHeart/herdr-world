@@ -16,11 +16,11 @@ import {
   toolArguments,
 } from "./trajectory-common";
 
-export const CLAUDE_COMPACTED = "Conversation compacted";
+const CLAUDE_COMPACTED = "Conversation compacted";
 
-export const CLAUDE_TASK_NOTIFICATION = "Background task update";
+const CLAUDE_TASK_NOTIFICATION = "Background task update";
 
-export function isClaudePrompt(record: Record<string, unknown>) {
+function isClaudePrompt(record: Record<string, unknown>) {
   if (record.type !== "user" || record.isMeta === true) return false;
   const message = isRecord(record.message) ? record.message : record;
   return !(
@@ -37,7 +37,7 @@ export function isClaudePrompt(record: Record<string, unknown>) {
  * sibling prompt and everything after it is dead. Parallel tool calls also
  * fork the tree, but never into two prompts, so they are kept.
  */
-export function abandonedClaudeRecords(records: Record<string, unknown>[]) {
+function abandonedClaudeRecords(records: Record<string, unknown>[]) {
   const children = new Map<string, Record<string, unknown>[]>();
   for (const record of records) {
     const parent = stringValue(record.parentUuid);
@@ -66,7 +66,7 @@ export type ClaudeQueued = { content: string };
  * A queued message as Claude Code may write it again when it takes it out:
  * another session's message loses attributes of its tag (hop-chain).
  */
-export function queuedKey(content: string) {
+function queuedKey(content: string) {
   const tag = /^\s*<([a-z-]+)[\s>]/i.exec(content);
   return tag
     ? `${tag[1]}\u0000${content.slice(content.indexOf(">") + 1)}`
@@ -74,7 +74,7 @@ export function queuedKey(content: string) {
 }
 
 /** Takes the queued message written as `content` out; false if none is. */
-export function takeQueued(queue: ClaudeQueued[], content: string): boolean {
+function takeQueued(queue: ClaudeQueued[], content: string): boolean {
   let at = queue.findIndex((queued) => queued.content === content);
   if (at < 0) {
     const key = queuedKey(content);
@@ -91,11 +91,7 @@ export function takeQueued(queue: ClaudeQueued[], content: string): boolean {
  * queued. The dequeues before it take what it shows (several messages may
  * go as one turn), else the oldest, as a guess.
  */
-export function dequeueQueued(
-  queue: ClaudeQueued[],
-  dequeued: number,
-  text: string,
-) {
+function dequeueQueued(queue: ClaudeQueued[], dequeued: number, text: string) {
   let left = takeQueued(queue, text) ? dequeued - 1 : dequeued;
   const words = text.replace(/\s+/g, " ").trim();
   for (; left > 0; left--) {

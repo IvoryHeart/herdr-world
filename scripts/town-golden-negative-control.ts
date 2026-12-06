@@ -6,7 +6,7 @@ import { townGoldenCaptures } from "./town-golden";
 
 const sourcePath = "web/src/world/town/town.css";
 
-/** Move the production zoom control one CSS pixel; preserve every other byte. */
+/** @internal Move the production zoom control one CSS pixel; preserve every other byte. */
 export function townVisualMutant(source: string) {
   const position = /(\.town-zoom\s*\{[^}]*\n[ \t]+right:[ \t]*)16px;/g;
   if ([...source.matchAll(position)].length !== 1)
@@ -20,6 +20,7 @@ type Report = {
   receipts: { name: string; changedPixels: number; gpu: string }[];
 };
 
+/** @internal */
 export function verifyVisualControl(
   mutant: Report,
   mutantExit: number,
@@ -82,7 +83,7 @@ export function controlChildEnv(
   };
 }
 
-/** Full child test exits, reports and mismatch artifacts are retained for review. */
+/** @internal Full child test exits, reports and mismatch artifacts are retained for review. */
 export async function runTownVisualControl(directory: string) {
   const output = resolve(directory);
   await mkdir(output, { recursive: true });

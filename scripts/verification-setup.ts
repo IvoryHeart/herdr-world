@@ -17,7 +17,7 @@ export const lockedQuintVersion =
 import { runVerificationProcess } from "./verification-process";
 
 export const verificationRoot = resolve(import.meta.dir, "..");
-/**
+/** @internal
  * The verified checker (about 190 MB unpacked) is shared by every worktree
  * and clone of this user instead of being downloaded into each one. Its
  * contents are verified against the committed digests before use, so a
@@ -35,12 +35,13 @@ export function verificationCacheDirectory(
 }
 
 export const checkerHome = resolve(verificationCacheDirectory(), "checker");
-export const checkerDirectory = resolve(
+const checkerDirectory = resolve(
   checkerHome,
   `apalache-dist-${checker.version}`,
   "apalache",
 );
 export const checkerJar = resolve(checkerDirectory, "lib/apalache.jar");
+/** @internal */
 export const quintCli = resolve(
   verificationRoot,
   "tools/quint/node_modules/@informalsystems/quint/dist/src/cli.js",
@@ -50,6 +51,7 @@ export function sha256(bytes: Uint8Array | string) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+/** @internal */
 export async function assertVerificationInstalled() {
   const manifest = JSON.parse(
     await readFile(
@@ -76,7 +78,7 @@ export async function assertVerificationInstalled() {
   };
 }
 
-export async function setupVerification() {
+async function setupVerification() {
   const install = await runVerificationProcess(
     [
       "npm",

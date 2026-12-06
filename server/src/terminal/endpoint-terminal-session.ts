@@ -836,7 +836,7 @@ function scrollResult(result: unknown, paneId: string) {
   return { offset, maxOffset };
 }
 
-/** Crop one pane's content rect out of the tab surface. */
+/** @internal Crop one pane's content rect out of the tab surface. */
 export function cropFrame(
   frame: FrameData,
   rect: { x: number; y: number; width: number; height: number },
@@ -860,7 +860,7 @@ export function cropFrame(
   return { cells, width, height, cursor, hyperlinks: frame.hyperlinks };
 }
 
-/** Undefined means no OSC8; null means an invalid ID and must suppress labels. */
+/** @internal Undefined means no OSC8; null means an invalid ID and must suppress labels. */
 export function frameHyperlinkAt(
   frame: FrameData,
   row: number,
@@ -879,7 +879,7 @@ export function frameHyperlinkAt(
   return undefined;
 }
 
-/** resolve returns regions, not a target; activate is unsafe (it runs plugins). */
+/** @internal resolve returns regions, not a target; activate is unsafe (it runs plugins). */
 export function resolvedFrameLink(
   result: unknown,
   frame: FrameData,

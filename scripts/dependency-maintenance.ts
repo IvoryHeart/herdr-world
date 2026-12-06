@@ -6,6 +6,7 @@ import { generateDependencyArtifacts } from "./dependency-notices";
 import { verificationNotices } from "./verification-notices";
 import { githubJson } from "./dependency-security-issues";
 
+/** @internal */
 export type DependencyPR = {
   number: number;
   body: string | null;
@@ -14,7 +15,7 @@ export type DependencyPR = {
   base: { sha: string; ref: string; repo: { full_name: string } };
   head: { sha: string; ref: string; repo: { full_name: string } };
 };
-export type Maintenance = {
+type Maintenance = {
   head: string;
   body: string;
   files: Record<string, string>;
@@ -34,6 +35,7 @@ const notices = [
   "tools/quint/DEPENDENCY_NOTICES.md",
 ];
 
+/** @internal */
 export function acceptsDependencyPR(pr: DependencyPR, paths: string[]) {
   return (
     pr.user.login === "dependabot[bot]" &&
@@ -52,6 +54,7 @@ export function acceptsDependencyPR(pr: DependencyPR, paths: string[]) {
   );
 }
 
+/** @internal */
 export function shippedGraphChanged(base: AppLock, head: AppLock) {
   const runtime = (deps: AppLock["workspaces"][string]) =>
     ["dependencies", "optionalDependencies", "peerDependencies"].map((kind) => [
@@ -80,6 +83,7 @@ export function shippedGraphChanged(base: AppLock, head: AppLock) {
   return shipped(base) !== shipped(head);
 }
 
+/** @internal */
 export function maintenanceBody(body: string | null) {
   const clean = (body ?? "")
     .replace(
@@ -100,7 +104,7 @@ function git(root: string, ...args: string[]) {
 /** Executed from the trusted base checkout, without a write token. Only
  * dependency data is read from the candidate; candidate code/hooks never run.
  */
-export async function prepareMaintenance(
+async function prepareMaintenance(
   candidate: string,
   pr: DependencyPR,
   output: string,
@@ -173,7 +177,7 @@ export async function prepareMaintenance(
   );
 }
 
-/** Write job checks out only trusted main, installs nothing, executes no PR
+/** @internal Write job checks out only trusted main, installs nothing, executes no PR
  * code, validates the artifact allowlist and advances the bot branch by CAS.
  */
 export async function publishMaintenance(

@@ -6,12 +6,12 @@ import { createSshTunnelManager } from "../terminal/ssh-tunnel";
 import { loadServerConfig, type ServerConfig } from "../config/server-config";
 import { runProcess } from "../utils/process-utils";
 
-export const AGENT_CHECKOUT_SOURCE = "herdr-world:agent-checkout";
+const AGENT_CHECKOUT_SOURCE = "herdr-world:agent-checkout";
 export const AGENT_CHECKOUT_VERSION = "1";
-export const AGENT_CHECKOUT_PATH_CHUNKS = 9;
-export const AGENT_CHECKOUT_PR_CHUNKS = 4;
-export const AGENT_CHECKOUT_MAX_PATH_BYTES = 540;
-export const AGENT_CHECKOUT_MAX_PR_BYTES = 240;
+const AGENT_CHECKOUT_PATH_CHUNKS = 9;
+const AGENT_CHECKOUT_PR_CHUNKS = 4;
+const AGENT_CHECKOUT_MAX_PATH_BYTES = 540;
+const AGENT_CHECKOUT_MAX_PR_BYTES = 240;
 
 type AgentSession = {
   source: string;
@@ -93,6 +93,7 @@ function chunks(value: string, count: number) {
   return result;
 }
 
+/** @internal */
 export function agentCheckoutTokens(
   session: AgentSession,
   checkoutPath: string,

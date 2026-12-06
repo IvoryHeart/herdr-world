@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-export type PullRequestLabel =
+type PullRequestLabel =
   | "breaking-change"
   | "bug"
   | "dependencies"
@@ -8,6 +8,7 @@ export type PullRequestLabel =
   | "enhancement"
   | "skip-changelog";
 
+/** @internal */
 export type PullRequestLabelInput = {
   title: string;
   author: string;
@@ -41,6 +42,7 @@ function isDependencyFile(path: string) {
   );
 }
 
+/** @internal */
 export function classifyPullRequestLabel({
   title,
   author,

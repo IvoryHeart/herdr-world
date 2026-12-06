@@ -5,6 +5,7 @@ import process from "node:process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** @internal */
 export function releaseAssetNames(version) {
   if (
     !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.[1-9]\d*)?$/.test(
@@ -28,7 +29,7 @@ export function releaseAssetNames(version) {
   ]);
 }
 
-/** A release must never accidentally reopen the legacy clients' update feed. */
+/** @internal A release must never accidentally reopen the legacy clients' update feed. */
 export function verifyReleaseAssetNames(names, version) {
   const expected = releaseAssetNames(version);
   const unexpected = names.filter((name) => !expected.includes(name));
@@ -40,7 +41,7 @@ export function verifyReleaseAssetNames(names, version) {
   }
 }
 
-/** Validate the actual GitHub release, including the update feed and installer. */
+/** @internal Validate the actual GitHub release, including the update feed and installer. */
 export async function verifyPublishedReleaseAssets(directory, version) {
   const names = await readdir(directory);
   const installer = "install-herdr-world.sh";

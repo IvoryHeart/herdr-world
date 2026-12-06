@@ -10,7 +10,7 @@ import { join, relative } from "node:path";
 const BROAD =
   /(?:^|[^\w-])(?:body|html)(?![\w-])|:root(?![\w-])|\.(?:app|world-foundation-shell|world-view-layout)(?![\w-])/;
 
-/**
+/** @internal
  * Existing broad `:has()` compounds, each measured with the composer typing
  * trace (web/src/world/ComposerTypingStyle.quick.browser.test.ts) to restyle at
  * most a few elements per key: their right-hand sides name specific classes.
@@ -138,7 +138,7 @@ function withoutArguments(compound: string) {
 }
 
 /** Normalised `:has()` compounds of `selector` on a page or shell subject. */
-export function broadCompounds(selector: string) {
+function broadCompounds(selector: string) {
   return compounds(selector)
     .filter((compound) => {
       if (!compound.includes(":has(")) return false;
@@ -151,7 +151,7 @@ export function broadCompounds(selector: string) {
 }
 
 /** Full selectors of every style rule, with CSS nesting resolved. */
-export function styleSelectors(css: string) {
+function styleSelectors(css: string) {
   const source = css.replace(/\/\*[\s\S]*?\*\//g, " ");
   const found: string[] = [];
   const stack: (string[] | null)[] = [];
@@ -195,10 +195,12 @@ export function styleSelectors(css: string) {
   return found;
 }
 
+/** @internal */
 export function broadHasCompounds(css: string) {
   return [...new Set(styleSelectors(css).flatMap(broadCompounds))];
 }
 
+/** @internal */
 export function problems(files: { path: string; css: string }[]) {
   const allowed = new Set(
     ALLOWED.map((entry) => `${entry.file}\n${entry.has}`),

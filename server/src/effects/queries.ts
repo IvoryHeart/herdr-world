@@ -1,6 +1,6 @@
 import type { WorldLedgerStorage } from "../storage/world-protocol";
 
-/** Server query contract for the substrate. No workflow authoring or new wire API. */
+/** @internal Server query contract for the substrate. No workflow authoring or new wire API. */
 export function createWorldEffectQueries(
   storage: Pick<WorldLedgerStorage, "ledger" | "outbox" | "effects">,
 ) {
