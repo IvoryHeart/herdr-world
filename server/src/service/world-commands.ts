@@ -3,6 +3,12 @@ import { HostReachPublication } from "../host-access/reach";
 import type { PublishedHostReach } from "../../../shared/hostGrouping";
 import type { PullRequestWatch } from "../world/pull-request-watch";
 import type { HarnessWatch } from "../world/harness-watch";
+import type { MemoryWatch } from "../world/memory-watch";
+import {
+  observatoryCountsKey,
+  observatorySectionCounts,
+} from "../world/observatory-sections";
+import type { UsageLimit } from "../../../shared/usage";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
@@ -168,7 +174,21 @@ export function composeWorldPublication(
        */
       hostCounts(
         hosts: readonly { key: string; connections: readonly string[] }[],
-      ): { at: number; counts: Record<string, WorldApartmentCounts> } | null;
+      ): {
+        at: number;
+        counts: Record<string, WorldApartmentCounts>;
+        names?: Record<string, string[]>;
+      } | null;
+    } | null;
+    /** Each host's Library shelves, as World last listed them (2.7, 3.1). */
+    library?: Pick<MemoryWatch, "published">;
+    /**
+     * The account limits World last read, for the Observatory's sections
+     * (3.2); null without usage.
+     */
+    usage?(): {
+      lastLimits(): { at: number; limits: readonly UsageLimit[] } | null;
+      onLimits(listener: () => void): () => void;
     } | null;
   },
 ) {
@@ -224,6 +244,27 @@ export function composeWorldPublication(
   const boardRelations =
     deps.boardRelations ?? (() => boardRelationsOf(deps.board().get()));
   const reach = new HostReachPublication(() => publishWorld());
+  /** The Observatory's counts as last published; a read that changes them republishes. */
+  let observatoryKey = "";
+  let limitsHeard = false;
+  const observatoryCounts = () => {
+    const usage = deps.usage?.() ?? null;
+    if (usage && !limitsHeard) {
+      limitsHeard = true;
+      usage.onLimits(() => {
+        const key = observatoryCountsKey(
+          observatorySectionCounts(usage.lastLimits(), deps.now()),
+        );
+        if (key !== observatoryKey) publishWorld();
+      });
+    }
+    const counts = observatorySectionCounts(
+      usage?.lastLimits() ?? null,
+      deps.now(),
+    );
+    observatoryKey = observatoryCountsKey(counts);
+    return counts;
+  };
   deps.snapshots.publishWith({
     values: async () => {
       const apartments = deps.apartments?.()?.counts() ?? null;
@@ -396,14 +437,14 @@ export function composeWorldPublication(
                   grouping,
                   connections,
                   appearance.colours,
-                  NO_COUNTS,
+                  deps.library?.published(connections) ?? NO_COUNTS,
                 ),
                 ...placeSectionsOf(
                   "observatory",
                   grouping,
                   connections,
                   appearance.colours,
-                  NO_COUNTS,
+                  observatoryCounts(),
                 ),
                 ...placeSectionsOf(
                   "apartments",
@@ -820,11 +861,20 @@ function apartmentSectionCounts(
     stale?: boolean;
     generation?: number;
   }[],
-  perHost: { at: number; counts: Record<string, WorldApartmentCounts> } | null,
+  perHost: {
+    at: number;
+    counts: Record<string, WorldApartmentCounts>;
+    names?: Record<string, string[]>;
+  } | null,
 ): TownSectionCounts {
   const counts = new Map<
     string,
-    { generation: number | null; as_of: number | null; count: number }
+    {
+      generation: number | null;
+      as_of: number | null;
+      count: number;
+      names?: string[];
+    }
   >();
   if (!perHost) return counts;
   const current = new Map(
@@ -843,6 +893,7 @@ function apartmentSectionCounts(
       // Read while the first census still reads a long history.
       as_of: counted.reading ? null : perHost.at,
       count: counted.total,
+      ...(perHost.names?.[host.key] ? { names: perHost.names[host.key] } : {}),
     });
   }
   return counts;

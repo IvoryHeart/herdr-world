@@ -413,6 +413,9 @@ test("World counts residents by harness and answers a block query", async () => 
     away: 0,
     harnesses: [{ harness: "pi", total: 1, today: 0, yesterday: 0 }],
   });
+  // Its residents' names, newest first, for search.
+  expect(perHost.names?.["ssh:box"]).toEqual(["p1"]);
+  expect(perHost.names?.local).toHaveLength(4);
   // Unchanged: not counted again.
   expect(service.hostCounts(hosts)).toEqual(perHost);
   expect(service.hostCounts(hosts)!.counts).toBe(perHost.counts);

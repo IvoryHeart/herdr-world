@@ -6,6 +6,7 @@ import {
   parseTownSections,
   placeSectionsOf,
   TOWN_SECTION_HOSTS_LIMIT,
+  TOWN_SECTION_NAMES_LIMIT,
   townSectionRefusal,
   universitySections,
 } from "./townSections";
@@ -312,5 +313,46 @@ describe("the Library's, Observatory's and Apartments' sections", () => {
     expect(parseTownSections(JSON.parse(JSON.stringify([counted])))).toEqual([
       counted!,
     ]);
+  });
+
+  test("a section carries its host's names for search, bounded; a reading one carries none", () => {
+    const many = Array.from({ length: 150 }, (_, i) => `note ${i}`);
+    const [reading, named] = placeSectionsOf(
+      "library",
+      hosts,
+      connections.map((each) => ({ ...each, stale: false })),
+      {},
+      new Map([
+        [
+          "startup-default",
+          { generation: 2, as_of: null, count: null, names: ["early"] },
+        ],
+        [
+          "tui-b",
+          {
+            generation: 3,
+            as_of: 4,
+            count: 150,
+            names: [" deploy notes ", "deploy notes", "", ...many],
+          },
+        ],
+      ]),
+    );
+    expect(reading).not.toHaveProperty("names");
+    expect(named!.names?.[0]).toBe("deploy notes");
+    expect(named!.names).toHaveLength(TOWN_SECTION_NAMES_LIMIT);
+    const parsed = parseTownSections(
+      JSON.parse(
+        JSON.stringify([
+          { ...named, names: [...many, "x".repeat(500), 7] },
+          { ...reading, names: ["early"] },
+        ]),
+      ),
+    )!;
+    expect(parsed[0]!.names).toHaveLength(TOWN_SECTION_NAMES_LIMIT);
+    expect(parsed[0]!.names!.every((name) => typeof name === "string")).toBe(
+      true,
+    );
+    expect(parsed[1]).not.toHaveProperty("names");
   });
 });

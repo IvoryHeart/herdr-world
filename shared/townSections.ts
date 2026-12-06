@@ -8,6 +8,7 @@
  * Observatory and Apartments each have a section per host.
  */
 
+import { harnessName } from "./harnessLabels";
 import type { HostGrouping } from "./hostGrouping";
 import type { WorldHostHarnesses } from "./hostHarnesses";
 import {
@@ -78,7 +79,31 @@ export type TownSection = {
    * shows the facts read through these, and no other host's.
    */
   connections: string[];
+  /**
+   * The names the section keeps ready for search (file, skill, harness and
+   * conversation names), as last read, bounded per host; absent when it
+   * keeps none.
+   */
+  names?: string[];
 };
+
+/**
+ * At most this many names a section keeps ready for search, each at most
+ * TOWN_SECTION_NAME_LENGTH characters.
+ */
+export const TOWN_SECTION_NAMES_LIMIT = 100;
+const TOWN_SECTION_NAME_LENGTH = 200;
+
+/** A host's names for search, deduplicated and bounded. */
+export function townSectionNames(names: Iterable<string>): string[] {
+  const kept = new Set<string>();
+  for (const name of names) {
+    const one = name.trim().slice(0, TOWN_SECTION_NAME_LENGTH);
+    if (one) kept.add(one);
+    if (kept.size >= TOWN_SECTION_NAMES_LIMIT) break;
+  }
+  return [...kept];
+}
 
 /**
  * At most this many hosts are published per building.
@@ -111,6 +136,7 @@ type SectionRead = {
   unavailable: string | null;
   count: number | null;
   needs_you: number;
+  names?: readonly string[];
 };
 
 type SectionConnections = readonly {
@@ -181,6 +207,9 @@ function hostSections(
         read?.connection_id ?? ids.find((id) => live.has(id)) ?? ids[0] ?? "",
       generation: read?.generation ?? null,
       connections: ids,
+      ...(status.state !== "reading" && read?.names?.length
+        ? { names: townSectionNames(read.names) }
+        : {}),
     };
   });
 }
@@ -212,6 +241,13 @@ export function universitySections(
       count: read.harnesses.filter((each) => each.state === "ready").length,
       needs_you: read.harnesses.filter((each) => each.state === "logged-out")
         .length,
+      // Harness names first, then their skills.
+      names: [
+        ...read.harnesses.map((each) => harnessName(each.harness)),
+        ...read.harnesses.flatMap((each) =>
+          each.skills.map((skill) => skill.name),
+        ),
+      ],
     };
   });
 }
@@ -229,6 +265,8 @@ export type TownSectionCounts = ReadonlyMap<
     count: number | null;
     needs_you?: number;
     unavailable?: string | null;
+    /** The names kept ready for search, as last read. */
+    names?: readonly string[];
   }
 >;
 
@@ -262,6 +300,7 @@ export function placeSectionsOf(
         unavailable: counted.unavailable ?? null,
         count: counted.count,
         needs_you: counted.needs_you ?? 0,
+        ...(counted.names ? { names: counted.names } : {}),
       };
     const up = ids.find(
       (each) => current.has(each) && !current.get(each)?.stale,
@@ -354,6 +393,15 @@ export function parseTownSections(value: unknown): TownSection[] | null {
         : connection
           ? [connection]
           : [],
+      ...(Array.isArray(row.names) && state !== "reading"
+        ? {
+            names: townSectionNames(
+              row.names
+                .slice(0, TOWN_SECTION_NAMES_LIMIT)
+                .flatMap((each) => (typeof each === "string" ? [each] : [])),
+            ),
+          }
+        : {}),
     });
   }
   return sections;

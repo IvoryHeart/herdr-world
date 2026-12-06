@@ -12,6 +12,7 @@ import {
   apartmentPage,
   apartmentPageSource,
 } from "../../../../shared/apartmentPages";
+import { townSectionNames } from "../../../../shared/townSections";
 import type {
   ApartmentAppearance,
   ApartmentLink,
@@ -259,6 +260,7 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
     key: string;
     at: number;
     counts: Record<string, WorldApartmentCounts>;
+    names: Record<string, string[]>;
   } | null = null;
   /**
    * What residents show besides their records: the hosts' labels and
@@ -337,7 +339,12 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
      */
     hostCounts(
       hosts: readonly { key: string; connections: readonly string[] }[],
-    ): { at: number; counts: Record<string, WorldApartmentCounts> } | null {
+    ): {
+      at: number;
+      counts: Record<string, WorldApartmentCounts>;
+      /** Each host's newest residents' names, kept ready for search (2.7). */
+      names: Record<string, string[]>;
+    } | null {
       if (!apartments.available) return null;
       checkSources();
       const now = deps.now();
@@ -345,24 +352,42 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
       const key = `${apartments.listed} ${apartmentDays(now).today} ${reading} ${JSON.stringify(hosts)}`;
       if (hostsCounted?.key !== key) {
         const { residents } = listed();
+        const of = hosts.map(
+          (host) =>
+            [
+              host.key,
+              apartmentResidentsOf(residents, host.connections),
+            ] as const,
+        );
         hostsCounted = {
           key,
           at: now,
           counts: Object.fromEntries(
-            hosts.map((host) => [
-              host.key,
+            of.map(([host, own]) => [
+              host,
               {
-                ...apartmentCounts(
-                  apartmentResidentsOf(residents, host.connections),
-                  now,
-                ),
+                ...apartmentCounts(own, now),
                 ...(reading ? { reading: true as const } : {}),
               },
             ]),
           ),
+          names: Object.fromEntries(
+            of.map(([host, own]) => [
+              host,
+              townSectionNames(
+                [...own]
+                  .sort((a, b) => b.moved_out_at - a.moved_out_at)
+                  .map((resident) => resident.name),
+              ),
+            ]),
+          ),
         };
       }
-      return { at: hostsCounted.at, counts: hostsCounted.counts };
+      return {
+        at: hostsCounted.at,
+        counts: hostsCounted.counts,
+        names: hostsCounted.names,
+      };
     },
     /**
      * A floors, directory or day query on the listed residents (D8), within

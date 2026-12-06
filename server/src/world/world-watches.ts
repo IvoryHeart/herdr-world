@@ -6,6 +6,8 @@ import {
   hostSkillTeacher,
 } from "./harness-watch";
 import { watchPublishedHosts } from "./host-watch";
+import { memoryKey } from "../features/memory/register";
+import { MemoryWatch, type MemoryShelves } from "./memory-watch";
 import { PullRequestWatch, roomPullRequestReader } from "./pull-request-watch";
 
 type HostWatchDeps<Runtime extends { operations: unknown }> = Parameters<
@@ -21,7 +23,8 @@ type HarnessHosts = Parameters<typeof hostHarnessReader>[0];
  * What World watches while a browser is connected: every ready host, re-read
  * (server/src/world/host-watch.ts), and each room's pull request, looked up on
  * the room's own host (server/src/world/pull-request-watch.ts, 10.2), and each
- * host's harnesses (server/src/world/harness-watch.ts). They run only while
+ * host's harnesses (server/src/world/harness-watch.ts) and Library shelves
+ * (server/src/world/memory-watch.ts). They run only while
  * `watching()` holds and start or stop together; a new host generation's
  * harnesses are read at once.
  */
@@ -45,6 +48,18 @@ export function watchWorld<
     publish(): void;
     /** World's connections now, for a launch-file sweep with no browser. */
     connections?: ConstructorParameters<typeof HarnessWatch>[0]["connections"];
+    /** World's features; its Library lists a host's memory files. */
+    features?():
+      | {
+          get(key: typeof memoryKey): {
+            call(
+              action: "list",
+              params: Record<string, unknown>,
+            ): Promise<unknown>;
+          };
+        }
+      | null
+      | undefined;
   },
 ) {
   const hosts = watchPublishedHosts<Runtime>({
@@ -80,20 +95,38 @@ export function watchWorld<
       core: deps.core,
     }),
   });
+  const library = new MemoryWatch({
+    scheduler: deps.scheduler,
+    now: deps.now,
+    watching: deps.watching,
+    async list(target) {
+      const memory = deps.features?.()?.get(memoryKey);
+      if (!memory) return null;
+      return (await memory.call("list", {
+        connection_id: target.connection_id,
+        connection_generation: target.generation,
+      })) as MemoryShelves;
+    },
+    publish: deps.publish,
+  });
   return {
     pullRequests,
     harnesses,
+    /** What World publishes from these watches (towns-per-host 2.7). */
+    published: { pullRequests, harnesses, library },
     /** Teach a skill on a connection's own host (agent-university D12). */
     teach: hostSkillTeacher({ tui: deps.hosts, core: deps.core }),
     reconcile() {
       hosts.reconcile();
       pullRequests.reconcile();
       harnesses.reconcile();
+      library.reconcile();
     },
     stop() {
       hosts.stop();
       pullRequests.stop();
       harnesses.stop();
+      library.stop();
     },
   };
 }
