@@ -47,18 +47,17 @@ export const WORLD_HELP: readonly HelpEntry[] = [
       "Tick the hosts to show.",
     ],
     place: "world",
-    where: "On a phone, the views button in the bottom corner",
+    where: "Top bar, or the phone views menu",
     control: "world.phone-hosts",
-    since: "0.4.0",
+    since: "0.3.7",
     picture: {
       scene: "town",
-      sizes: ["phone"],
       press: ['[data-help-opens~="world.phone-hosts"]'],
     },
   },
   {
     id: "world.spaces",
-    title: "Switch core terminals in Spaces",
+    title: "Switch terminals in Spaces",
     summary: "Spaces opens terminals from Herdr TUI and herdr-core.",
     steps: [
       "Choose Spaces and select a host in the sidebar.",
@@ -80,12 +79,8 @@ export const WORLD_HELP: readonly HelpEntry[] = [
     ],
     place: "world",
     where: "Hosts, Manage connections",
-    control: "world.phone-hosts",
+    control: "world.core-layout",
     since: "0.4.0",
-    picture: {
-      scene: "town",
-      sizes: ["phone"],
-      press: ['[data-help-opens~="world.phone-hosts"]'],
-    },
+    picture: { scene: "connections" },
   },
 ];

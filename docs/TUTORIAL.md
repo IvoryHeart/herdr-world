@@ -200,7 +200,7 @@ Tap the domed **town center** at the top of the town for a ring of actions:
 **New agent**, **Town master** (your coordinating agent's Chat),
 **Buildings**, **Focus**, **Summary**, **Lenses**, **Profiles** and **New
 room**. **Buildings** opens Apartments, the Library, the Post office, the
-Observatory, Warehouse, Harbour or University.
+Observatory, Warehouse or University.
 
 Around it you will find:
 
@@ -225,14 +225,15 @@ you see inside. It stays open while you zoom or pan. **×** (Close) at the end
 of the path at the top leaves at once; **Escape** or the path steps back one
 level.
 
-Choose a host in Apartments, Library, Observatory or University; the Hosts filter controls which hosts appear.
+Choose a host in Apartments, Library, Observatory or University; the Hosts
+filter controls which hosts appear.
 
 - **Warehouse.** Connect GitHub first; until then its sign opens
-  **Integrations**. Inside, your open pull requests sit as crates by bay and
+  **Integrations**. Inside, your open pull requests sit as crates by status and
   repository. Tap one for its card and **Merge…**; **Merged this week** goes up
   a floor. It reads GitHub from World's computer, but without Git on a remote
   host, rooms there cannot show their branch.
-- **Harbour.** At the town's right edge, the **Shipyard** sign opens every
+- **Shipyard.** At the town's right edge, the **Shipyard** sign opens every
   project that has a GitHub release as a pier. **Walk the pier** shows its
   releases, what waits since the last one and main's checks. A remote folder
   gets a pier only when its host has Git.
@@ -251,8 +252,10 @@ The Library, file moves and Chat no longer need Python 3 or scripts on other hos
 
 ### Rearrange Town
 
-Within a runtime, agents keep running when moved. Between runtimes, idle agents resume their conversations.
-Core rooms and tabs share their layout with the Herdr app. To import an old World layout, use **Hosts → Manage connections → Publish legacy layout**.
+Within a runtime, agents keep running when moved. Between runtimes, idle
+agents resume their conversations.
+Core rooms and tabs share their layout with the Herdr app. To import an old
+World layout, use **Hosts → Manage connections → Publish legacy layout**.
 
 - **Move a table to another room:** zoom in until you see tables, then drag
   one onto another room, even on the other runtime. On a phone, hold it first. From

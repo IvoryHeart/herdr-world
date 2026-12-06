@@ -239,6 +239,7 @@ function PhoneViewPicker({
               role="menuitem"
               aria-haspopup="true"
               data-help="world.phone-hosts"
+              data-help-opens="world.core-layout"
               onClick={() => setPanel("hosts")}
             >
               <Server size={18} aria-hidden />
@@ -285,7 +286,7 @@ function PhoneViewPicker({
         className="world-view-picker-fab"
         // Try spotlights this button for help entries inside its menu; the
         // menu's every data-help control is listed (WorldViewPicker.test.tsx).
-        data-help-opens="world.help world.phone-hosts world.command-box world.spaces"
+        data-help-opens="world.help world.phone-hosts world.command-box world.spaces world.core-layout"
         aria-label={`Switch view, now ${worldViewLabel(view)}`}
         aria-haspopup="menu"
         aria-expanded={open}

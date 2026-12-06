@@ -102,7 +102,11 @@ test("the testing switch sets what was seen and leaves the address at once", () 
 
 test("stable release news is shown once to stable and prerelease users", () => {
   const stable = whatsNew("0.3.7", true);
-  const candidate = whatsNew("0.3.8", true);
+  // The 0.3.8 release candidate also stored the newest help version, 0.3.7.
+  const candidate = whatsNew(
+    readHelpSeen(memory({ "help.seen": "0.3.7" })),
+    true,
+  );
   expect(stable?.entries.map((entry) => entry.id)).toEqual(
     candidate?.entries.map((entry) => entry.id),
   );

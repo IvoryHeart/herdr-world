@@ -5,7 +5,7 @@ export const CHAT_HELP: readonly HelpEntry[] = [
   {
     id: "chat.composer",
     title: "Talk to an agent",
-    summary: "Chat opens immediately and shows conversations on both runtimes.",
+    summary: "Read an agent's conversation and write to it here.",
     steps: [
       "Open an agent and type a message.",
       "Use Timeline or Session beside Refresh for details.",

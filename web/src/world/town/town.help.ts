@@ -109,7 +109,7 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     steps: [
       "Open Apartments and choose a host.",
       "Tap a resident to read, resume or evict.",
-      "Use the concierge to search or Resume agents after a runtime restart.",
+      "Search with the concierge; after a runtime restart, press Resume agents.",
     ],
     place: "town",
     where:
@@ -175,14 +175,14 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     id: "town.shipyard",
     title: "Shipyard: your projects' releases",
     summary:
-      "The harbour shows releases, pending changes and checks on each project pier.",
+      "Each project's pier shows its releases, waiting changes and checks.",
     steps: [
       "Open Shipyard and choose Walk the pier.",
       "Tap a ship or checks board for details.",
       "Tap crates to open the Warehouse.",
     ],
     place: "town",
-    where: "Town, the harbour on the east coast",
+    where: "Town, the Shipyard on the east coast",
     control: "town.shipyard",
     since: "0.4.0",
     picture: { scene: "town", press: [".town-zoom-all"] },
@@ -207,7 +207,7 @@ export const TOWN_HELP: readonly HelpEntry[] = [
   {
     id: "town.observatory",
     title: "Observatory: limits and usage",
-    summary: "See each host’s fuel limits and weekly usage.",
+    summary: "See each host's usage limits and this week's usage.",
     steps: [
       "Open Observatory and choose a host.",
       "Read limits and reset times.",
@@ -222,11 +222,11 @@ export const TOWN_HELP: readonly HelpEntry[] = [
   {
     id: "town.warehouse",
     title: "Warehouse: pull requests",
-    summary: "Browse pull requests by bay and repository.",
+    summary: "Browse pull requests by status and repository.",
     steps: [
       "Open Warehouse.",
       "Use the filter board to find a pull request.",
-      "Tap a crate to review or merge.",
+      "Tap a crate for its card and Merge…",
     ],
     place: "town",
     where: "Town, the warehouse sign",

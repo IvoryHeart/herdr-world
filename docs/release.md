@@ -40,8 +40,11 @@ the pinned release-please CLI's `release-pr` command. Automation never creates t
    An existing proposal is reused on reruns. Pages deploys independently of tap.
 
 These are the only owner steps. There are no run IDs, receipts, authorization
-inputs, copied values or separate release-note files. GitHub generates release
-notes; the release PR's changelog is produced by release-please.
+inputs or copied values. GitHub generates release notes; release-please
+produces the release PR's changelog.
+For 0.4.0, replace its generated entries with the [curated stable changelog](changelog/v0.4.0.md)
+covering all changes since 0.3.7; do not append the old fragments. Use the
+[release notes](releases/v0.4.0.md) for the GitHub release.
 
 For `vX.Y.Z-rc.N`, GitHub marks a prerelease, npm uses `next`, and Homebrew uses
 `herdr-world-rc`; stable Latest stays unchanged. Rehearse with `0.3.8-rc.1`.

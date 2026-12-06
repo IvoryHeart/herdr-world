@@ -8,7 +8,7 @@ Every World screen answers this too: press ? beside the views (on a phone, the v
 
 1. [Move around Town](#town-zoom): Town shows every agent at its desk. The camera buttons step between the whole town, one building, one room and one desk.
 2. [Next agent needing you](#board-next): Board lays out every host, room and agent as cards. Next opens the next agent that needs you, shared questions too.
-3. [Talk to an agent](#chat-composer): Chat opens immediately and shows conversations on both runtimes.
+3. [Talk to an agent](#chat-composer): Read an agent's conversation and write to it here.
 4. [What can I do here?](#world-help): Every screen answers what you can do on it, with a picture and a Try button for each thing.
 
 ## New in 0.4.0
@@ -24,8 +24,7 @@ Every World screen answers this too: press ? beside the views (on a phone, the v
 - [Your VS Code in World](#code-project)
 - [Talk to an agent](#chat-composer)
 - [Find or act](#world-command-box)
-- [Filter by host](#world-phone-hosts)
-- [Switch core terminals in Spaces](#world-spaces)
+- [Switch terminals in Spaces](#world-spaces)
 - [Share layouts with the Herdr app](#world-core-layout)
 
 ## Town
@@ -125,7 +124,7 @@ Finished agents live in blocks by harness and floors by day on each host.
 
 1. Open Apartments and choose a host.
 2. Tap a resident to read, resume or evict.
-3. Use the concierge to search or Resume agents after a runtime restart.
+3. Search with the concierge; after a runtime restart, press Resume agents.
 
 Where: Town, the building beside the town center; also Apartments in the town center ring, and Past sessions in Board's hub. Since 0.4.0.
 
@@ -178,13 +177,13 @@ Where: Town, before a room's name on its plate and its card. Since 0.3.7.
 
 ![Shipyard: your projects' releases](../web/public/help/town.shipyard.desktop.light.webp)
 
-The harbour shows releases, pending changes and checks on each project pier.
+Each project's pier shows its releases, waiting changes and checks.
 
 1. Open Shipyard and choose Walk the pier.
 2. Tap a ship or checks board for details.
 3. Tap crates to open the Warehouse.
 
-Where: Town, the harbour on the east coast. Since 0.4.0.
+Where: Town, the Shipyard on the east coast. Since 0.4.0.
 
 <a id="town-university"></a>
 
@@ -206,7 +205,7 @@ Where: Town, right of the town center; also University in the town center's Buil
 
 ![Observatory: limits and usage](../web/public/help/town.observatory.desktop.light.webp)
 
-See each host’s fuel limits and weekly usage.
+See each host's usage limits and this week's usage.
 
 1. Open Observatory and choose a host.
 2. Read limits and reset times.
@@ -220,11 +219,11 @@ Where: Town, the observatory sign. Since 0.4.0.
 
 ![Warehouse: pull requests](../web/public/help/town.warehouse.desktop.light.webp)
 
-Browse pull requests by bay and repository.
+Browse pull requests by status and repository.
 
 1. Open Warehouse.
 2. Use the filter board to find a pull request.
-3. Tap a crate to review or merge.
+3. Tap a crate for its card and Merge…
 
 Where: Town, the warehouse sign. Since 0.4.0.
 
@@ -281,7 +280,7 @@ Move panes between tabs or agents between Herdr TUI and herdr-core.
 
 1. Drag a card to place it.
 2. Drag a pane row onto another tab to move that pane.
-3. Open an agent’s peek and choose Move to… for another runtime.
+3. Open an agent's peek and choose Move to… for another runtime.
 
 Where: Board, any card. Since 0.4.0.
 
@@ -309,9 +308,9 @@ Add issues from selected repositories to your todo list.
 
 1. Open Settings, Integrations, then GitHub.
 2. Enter repository names under Issues from repositories.
-3. Open Board’s Work lens and choose Tickets.
+3. Open Board's Work lens and choose Tickets.
 
-Where: Board, Lenses. Since 0.4.0.
+Where: Board, Work. Since 0.4.0.
 
 ## Code
 
@@ -321,11 +320,11 @@ Where: Board, Lenses. Since 0.4.0.
 
 ![Your VS Code in World](../web/public/help/code.project.desktop.light.webp)
 
-Open your project’s VS Code beside its agents and terminals.
+Open your project's VS Code beside its agents and terminals.
 
 1. Choose Code beside the views; on a phone, in the views menu.
 2. Pick a project in the bar at the top.
-3. Press Open, or Try again if the IDE server has stopped.
+3. Press Open (enable an IDE the first time), or Try again if it stopped.
 
 Where: Code, the project picker at the left of its top bar. Since 0.4.0.
 
@@ -337,7 +336,7 @@ Where: Code, the project picker at the left of its top bar. Since 0.4.0.
 
 ![Talk to an agent](../web/public/help/chat.composer.desktop.light.webp)
 
-Chat opens immediately and shows conversations on both runtimes.
+Read an agent's conversation and write to it here.
 
 1. Open an agent and type a message.
 2. Use Timeline or Session beside Refresh for details.
@@ -392,20 +391,20 @@ Where: Beside the views at the top; on a phone, in the views menu. Since 0.4.0.
 
 ### Filter by host
 
-![Filter by host](../web/public/help/world.phone-hosts.phone.light.webp)
+![Filter by host](../web/public/help/world.phone-hosts.desktop.light.webp)
 
 The Hosts filter chooses which computers World shows.
 
 1. Open Hosts in the top bar or phone views menu.
 2. Tick the hosts to show.
 
-Where: On a phone, the views button in the bottom corner. Since 0.4.0.
+Where: Top bar, or the phone views menu. Since 0.3.7.
 
 <a id="world-spaces"></a>
 
-### Switch core terminals in Spaces
+### Switch terminals in Spaces
 
-![Switch core terminals in Spaces](../web/public/help/world.spaces.desktop.light.webp)
+![Switch terminals in Spaces](../web/public/help/world.spaces.desktop.light.webp)
 
 Spaces opens terminals from Herdr TUI and herdr-core.
 
@@ -418,7 +417,7 @@ Where: World views, Spaces. Since 0.4.0.
 
 ### Share layouts with the Herdr app
 
-![Share layouts with the Herdr app](../web/public/help/world.core-layout.phone.light.webp)
+![Share layouts with the Herdr app](../web/public/help/world.core-layout.desktop.light.webp)
 
 Core rooms and tabs share their layout with the Herdr app.
 

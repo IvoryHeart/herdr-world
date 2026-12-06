@@ -59,7 +59,7 @@ export const BOARD_HELP: readonly HelpEntry[] = [
     steps: [
       "Drag a card to place it.",
       "Drag a pane row onto another tab to move that pane.",
-      "Open an agent’s peek and choose Move to… for another runtime.",
+      "Open an agent's peek and choose Move to… for another runtime.",
     ],
     place: "board",
     where: "Board, any card",
@@ -90,12 +90,15 @@ export const BOARD_HELP: readonly HelpEntry[] = [
     steps: [
       "Open Settings, Integrations, then GitHub.",
       "Enter repository names under Issues from repositories.",
-      "Open Board’s Work lens and choose Tickets.",
+      "Open Board's Work lens and choose Tickets.",
     ],
     place: "board",
-    where: "Board, Lenses",
-    control: "board.lenses",
+    where: "Board, Work",
+    control: "board.github-issues",
     since: "0.4.0",
-    picture: { scene: "board", press: ['[data-help-opens~="board.lenses"]'] },
+    picture: {
+      scene: "board",
+      press: ['[data-help-opens~="board.github-issues"]'],
+    },
   },
 ];
