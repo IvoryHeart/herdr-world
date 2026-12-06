@@ -32,8 +32,10 @@
     "web/src/world/ComposerTypingStyle.quick.browser.test.ts": {
       "typing in a World-sized chat composer restyles only the composer": 2.528776
     },
-    "web/src/world/ConcurrentContexts.quick.browser.test.ts": {
-      "two mounted runtimes retain terminals and Files across focus and host retirement at 1440 pixels": 17.073039,
+    "web/src/world/ConcurrentContexts.desktop.quick.browser.test.ts": {
+      "two mounted runtimes retain terminals and Files across focus and host retirement at 1440 pixels": 17.073039
+    },
+    "web/src/world/ConcurrentContexts.phone.quick.browser.test.ts": {
       "two mounted runtimes retain terminals and Files across focus and host retirement at 390 pixels": 15.336922
     },
     "web/src/world/CoreControl.quick.browser.test.ts": {
@@ -437,7 +439,8 @@
     "ApartmentsAvatars.browser": 2.156933,
     "BoardView": 109.596571,
     "ComposerTypingStyle.browser": 2.528776,
-    "ConcurrentContexts": 32.409961,
+    "ConcurrentContexts.desktop": 17.073039,
+    "ConcurrentContexts.phone": 15.336922,
     "CoreControl.browser": 46.692705,
     "CoreTerminalWatch.browser": 5.568817,
     "CoreViewOnly.browser": 1.629111,

@@ -372,7 +372,7 @@ across many rooms. Each agent keeps its square and each shell its hollow contour
 with the same status colours, pulse controls and close-up/overview geometry.
 Empty rooms add no drawing surface. Smaller boards keep individual squares up to
 64 panes, then use the same batching.
-`ConcurrentContexts.quick.browser.test.ts` records Board render time and observer work by phase
+`ConcurrentContexts.{desktop,phone}.quick.browser.test.ts` record Board render time and observer work by phase
 at 1440 and 390 pixels. Its refresh also updates the mounted terminal stores and
 checks that no terminals open, dispose or fit, and no retained cards re-register.
 It also bounds summary drawing nodes.
@@ -413,7 +413,7 @@ when `window.__HERDR_WORLD_RENDERER_DEBUG__` is enabled. The `"counters"` mode
 collects acceptance counters without allocating debug node snapshots.
 
 The `ProductionContexts*.test.ts` cases drive a synthetic desktop and mobile
-transport workload through each view, and `ConcurrentContexts.quick.browser.test.ts` drives
+transport workload through each view, and `ConcurrentContexts.{desktop,phone}.quick.browser.test.ts` drive
 two mounted runtimes through dense projection, rendering, refresh and noisy
 output. Production transport acceptance negotiates observation v1 with the real
 service incarnation and reply adapter: cold reads transfer complete topology,

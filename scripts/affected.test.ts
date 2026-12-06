@@ -46,7 +46,7 @@ const files: Record<string, string> = {
   "scripts/data.test.ts": 'readFileSync("fixtures/expected.json");\n',
   "fixtures/expected.json": "{}\n",
   "web/src/links.browser.tsx": 'import "./world/Town";\n',
-  "web/src/uiScale.browser.test.ts": 'const cases = [[390, "links"]];\n',
+  "web/src/uiScale.panes.browser.test.ts": 'const cases = [[390, "links"]];\n',
   "web/src/world/world.css": '@import "./world-responsive.css";\n',
   "web/src/world/world-responsive.css": "a {}\n",
   "web/src/world/Town.tsx": 'import "./world.css";\nexport {};\n',
@@ -271,7 +271,7 @@ describe("scoped pre-push selection", () => {
 
   test("fixtures by lower-case name, CSS imports and build aliases count", () => {
     expect(run(["web/src/links.browser.tsx"])).toMatchObject({
-      unit: ["web/src/uiScale.browser.test.ts"],
+      unit: ["web/src/uiScale.panes.browser.test.ts"],
     });
     // world-responsive.css ← world.css ← Town ← App ← App.test.
     expect(run(["web/src/world/world-responsive.css"])).toMatchObject({
