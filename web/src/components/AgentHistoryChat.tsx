@@ -49,9 +49,15 @@ import { chatRows } from "./chat/chatSenders";
 
 import "./AgentHistoryChat.css";
 
-// Treat the list as pinned while the reader is within this distance of the
-// newest message, so polling refreshes keep following live output.
-const FOLLOW_THRESHOLD_PX = 48;
+/**
+ * Near the end, Chat follows: a new message goes to the bottom. Only a reader
+ * clearly reading back, more than half the list's height above the newest
+ * line, keeps their place. A 48px band let a finger's nudge stop Chat
+ * following, so new messages landed below the view (#1719).
+ */
+const nearEnd = (list: HTMLElement) =>
+  list.scrollHeight - list.scrollTop - list.clientHeight <
+  Math.max(120, list.clientHeight / 2);
 // Scrolling this close to the top loads the next older page.
 const OLDER_THRESHOLD_PX = 240;
 
@@ -765,22 +771,19 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
       onLoadOlder();
   };
 
-  // The reader scrolled: follow while at the newest line, else note the
-  // row being read and fetch older history near the top.
+  // The reader scrolled: follow while near the end, else note the row
+  // being read and fetch older history near the top.
   const readScroll = (list: HTMLDivElement) => {
     // A hidden list reports zero geometry; keep the last pin state.
     if (list.clientHeight === 0) return;
-    const atBottom =
-      list.scrollHeight - list.scrollTop - list.clientHeight <
-      FOLLOW_THRESHOLD_PX;
     // A scroll event arrives a frame after the scroll that caused it.
     // Content that grew in between (an image loading, late markdown, a
     // block's payload, the next commit) shows a gap the reader never made,
     // after the resize re-pin already ran. While following, only the reader
-    // moving up leaves the newest message.
-    if (followRef.current && !atBottom && list.scrollTop >= topRef.current)
-      pin(list);
-    else followRef.current = atBottom;
+    // moving up leaves the newest line, and only beyond the end's band stops
+    // following.
+    if (followRef.current && list.scrollTop >= topRef.current) pin(list);
+    else followRef.current = nearEnd(list);
     topRef.current = list.scrollTop;
     setAway(!followRef.current);
     anchorRef.current = followRef.current
