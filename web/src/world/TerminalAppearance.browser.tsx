@@ -634,7 +634,7 @@ async function run() {
     check(
       document.querySelector<HTMLElement>('[data-tab-id="tab-1"]')?.title ===
         "Shared native tab · Ready for review",
-      "Spaces tooltip did not show the native name and shared status",
+      `Spaces tooltip did not show the native name and shared status: ${document.querySelector<HTMLElement>('[data-tab-id="tab-1"]')?.title ?? "no tab"}`,
     );
     check(
       document.querySelector(
