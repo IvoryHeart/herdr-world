@@ -90,6 +90,7 @@ export type TownSection = {
 /**
  * At most this many names a section keeps ready for search, each at most
  * TOWN_SECTION_NAME_LENGTH characters.
+ * @internal
  */
 export const TOWN_SECTION_NAMES_LIMIT = 100;
 const TOWN_SECTION_NAME_LENGTH = 200;

@@ -21,6 +21,7 @@ import {
 } from "../memory/libraryRequest";
 import { useLibrary, type Library } from "../memory/useLibrary";
 import { HallBand, HallDesk } from "./LibraryHallDesk";
+import { LibrarySectionsFound } from "./LibrarySectionsFound";
 import { LightBar, ReaderCard, ReadingRoom, Stacks } from "./LibraryHallPanes";
 import { HallIcon, plural, type HallView } from "./LibraryHallParts";
 import { Board, OpenBook, Results, useResults } from "./LibraryHallSide";
@@ -645,7 +646,19 @@ function HallBody({
   );
 
   const board = <Board lib={lib} names={names} tips={!phone} />;
-  const resultsPane = <Results lib={lib} view={view} items={results} kb={kb} />;
+  const resultsPane = (
+    <>
+      <Results lib={lib} view={view} items={results} kb={kb} />
+      {synced ? (
+        <LibrarySectionsFound
+          shown={sections.shown}
+          open={sectionOpen}
+          query={lib.query}
+          onOpen={sections.choose}
+        />
+      ) : null}
+    </>
+  );
 
   const readersMeta = `${view ? view.readers.filter((r) => chip === "all" || r.projectId === chip).length : 0} readers`;
   const readingRoom = view ? (

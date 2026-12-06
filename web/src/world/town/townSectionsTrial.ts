@@ -2,7 +2,7 @@
  * Testing only: `?townHosts=10` (2 to 20) adds stand-in hosts after the
  * ones World publishes in every per-host building, so a preview with one or
  * two hosts can show the section strip with 3 or 10 hosts, its Hosts (N) list, an offline tab and
- * an unavailable one. The parameter is removed at once, as `?awaySince=`
+ * an unavailable one, and names for search to find ("deploy notes"). The parameter is removed at once, as `?awaySince=`
  * and `?outOfFuel=` are; the stand-ins live in this page only, allow no
  * hire or copy, and go on reload. It is not a user-facing control.
  */
@@ -46,6 +46,14 @@ export function takeTownHostsParam(): number | null {
   }
   return taken;
 }
+
+/** What a stand-in keeps ready for search, by building. */
+const TRIAL_NAMES: Record<TownSectionPlace, (n: number) => string[]> = {
+  university: () => ["Claude Code", "release-review"],
+  library: (n) => ["deploy notes.md", `release checklist ${n}.md`],
+  observatory: () => ["Codex"],
+  apartments: (n) => [`agent-${n}`],
+};
 
 const NO_ACTIONS =
   "a testing stand-in from ?townHosts; nothing can be done there.";
@@ -110,6 +118,7 @@ function standIns(
       connection_id: `trial-host-${n}`,
       generation: null,
       connections: [`trial-host-${n}`],
+      ...(state === "unavailable" ? {} : { names: TRIAL_NAMES[place](n) }),
     };
   });
 }

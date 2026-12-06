@@ -28,10 +28,7 @@ import { takeTownHostsParam, townSectionsTrial } from "./townSectionsTrial";
  */
 export const TOWN_SECTION_TABS = { wide: 6, phone: 3 } as const;
 
-/**
- * The sections the Hosts filter leaves shown, in World's order.
- * @internal Exported for tests.
- */
+/** The sections the Hosts filter leaves shown, in World's order. */
 export function townSectionsShown(
   sections: readonly TownSection[],
   filter: HostsFilter,
@@ -158,6 +155,14 @@ export function townSectionHostOf(
       section.connections.includes(connection),
     )?.host ?? null
   );
+}
+
+/** Every building's sections as World published them now, with any stand-ins. */
+export function townSectionsNow(): readonly TownSection[] {
+  const trial = takeTownHostsParam();
+  return trial === null
+    ? publishedSections()
+    : townSectionsTrial(publishedSections(), trial, clock.now());
 }
 const noop = () => undefined;
 const noSubscribe = () => noop;
