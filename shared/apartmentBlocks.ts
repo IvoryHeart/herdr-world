@@ -291,6 +291,17 @@ export type ApartmentBlocksQuery = {
 /** At most this many connections name one host's section in a query. */
 const APARTMENT_QUERY_CONNECTIONS = 16;
 
+/** A query's host section connections from untrusted params, bounded. */
+export function apartmentQueryConnections(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return value
+    .slice(0, APARTMENT_QUERY_CONNECTIONS)
+    .filter(
+      (id): id is string =>
+        typeof id === "string" && id.length > 0 && id.length <= 300,
+    );
+}
+
 /** One floor: a move-in day, how many moved in, and its newest residents. */
 export type ApartmentFloor = {
   day: string;
@@ -366,13 +377,8 @@ export function parseApartmentBlocksQuery(
     )
       query.resident = item.resident;
   }
-  if (Array.isArray(item.connections))
-    query.connections = item.connections
-      .slice(0, APARTMENT_QUERY_CONNECTIONS)
-      .filter(
-        (id): id is string =>
-          typeof id === "string" && id.length > 0 && id.length <= 300,
-      );
+  const connections = apartmentQueryConnections(item.connections);
+  if (connections) query.connections = connections;
   return query;
 }
 

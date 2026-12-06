@@ -252,6 +252,7 @@ function floorControls({
   residents,
   residentCard,
   pick,
+  connections,
 }: {
   floor: ApartmentFloor;
   box: TownApartmentsFloorBox;
@@ -263,6 +264,8 @@ function floorControls({
   residents: readonly ApartmentResident[];
   residentCard(resident: ApartmentResident, flat: TownBox): TownInPlaceControl;
   pick(resident: ApartmentResident): void;
+  /** The open section's connections, or null for the whole census. */
+  connections: readonly string[] | null;
 }): TownInPlaceControl[] {
   const label = townApartmentsDayLabel(floor.day, today, yesterday);
   const full = townApartmentsFloorText(label, floor.count, residents.length);
@@ -283,6 +286,7 @@ function floorControls({
             harness={harness}
             day={floor.day}
             page={page}
+            connections={connections}
             onPick={pick}
           />
         </Suspense>
@@ -699,6 +703,7 @@ export function useTownApartmentsInPlace({
                 residents: visible(floor.residents, revision),
                 residentCard,
                 pick,
+                connections,
               }),
             ),
           ];
@@ -774,6 +779,7 @@ export function useTownApartmentsInPlace({
             residents: olderFloors[at] ?? [],
             residentCard,
             pick,
+            connections,
           }),
         ),
         ...plates(true),
@@ -806,8 +812,11 @@ export function useTownApartmentsInPlace({
     ];
 
     // The away line reads its own pages (ResumeAgents) while World
-    // publishes away agents.
-    const away = (counts?.away ?? 0) > 0;
+    // publishes away agents; in one host's section, that host's only, and
+    // only while World allows that section to resume.
+    const away =
+      (counts?.away ?? 0) > 0 &&
+      (!section || section.actions.includes("resume"));
     const chooser = phone || blocks.length > wide;
     return {
       key: "apartments",
@@ -835,7 +844,12 @@ export function useTownApartmentsInPlace({
               <TownSectionStrip model={sections} nouns={APARTMENTS_NOUNS} />
             ) : null}
             {world && away ? (
-              <ResumeAgents world={world} onDone={noop} onStarted={walkOut} />
+              <ResumeAgents
+                world={world}
+                connections={connections}
+                onDone={noop}
+                onStarted={walkOut}
+              />
             ) : null}
             {chooser && level === 1 && blocks.length ? (
               <select

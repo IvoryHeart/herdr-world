@@ -210,6 +210,74 @@ if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
     );
   });
 
+  test("a host's section lists its own day and resumes only its away agents, when World allows", async () => {
+    const { spyOn } = await import("bun:test");
+    const { worldRuntimeStore } = await import("../runtimeStore");
+    type Section = import("../../../../shared/townSections").TownSection;
+    const section = (
+      host: string,
+      connection: string,
+      actions: Section["actions"],
+    ): Section => ({
+      id: `apartments/${host}`,
+      place: "apartments",
+      host,
+      label: host,
+      this_computer: host === "local",
+      colour: null,
+      state: "live",
+      reason: null,
+      fix: null,
+      as_of: NOW,
+      count: counts.total,
+      needs_you: 0,
+      actions,
+      connection_id: connection,
+      generation: 1,
+      connections: [connection],
+    });
+    const real = worldRuntimeStore.get();
+    let published = real;
+    const get = spyOn(worldRuntimeStore, "get").mockImplementation(
+      () => published,
+    );
+    const whole = counts;
+    const publish = async (actions: Section["actions"]) => {
+      published = {
+        ...real,
+        sections: [
+          section("local", "fixture", actions),
+          section("ssh:box", "box", ["resume"]),
+        ],
+      };
+      counts = { ...whole, hosts: { local: whole, "ssh:box": whole } };
+      await render();
+      await settle();
+    };
+    try {
+      await act(async () => controller.stepTo(1));
+      await publish(["resume"]);
+      const day = controls().find((c) => c.id.startsWith("day:"))!;
+      const list = (day.card!.body as Element).props.children as Element;
+      expect(list.props.connections).toEqual(["fixture"]);
+      const children = () =>
+        ((place().slot as Element).props.children as (Element | null)[])
+          .filter(Boolean)
+          .filter((child) => child!.props && "onStarted" in child!.props);
+      expect(children().map((child) => child!.props.connections)).toEqual([
+        ["fixture"],
+      ]);
+      // World publishes no resume for this host's section: no Resume agents.
+      await publish([]);
+      expect(children()).toEqual([]);
+    } finally {
+      get.mockRestore();
+      counts = whole;
+      await render();
+      await settle();
+    }
+  });
+
   test("while World's first census reads, the board says so and an empty lobby is not called empty", async () => {
     /** A card's body as the page shows it. */
     const shown = async (control: TownInPlaceControl | undefined) => {

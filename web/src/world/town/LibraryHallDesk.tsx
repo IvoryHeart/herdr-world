@@ -47,9 +47,12 @@ export function HallBand({
   const bandScale = phone ? 2 : 3;
   const bandH = phone ? 29 : 32;
   const bandW = Math.max(40, Math.ceil(bandWidth / bandScale));
-  const hostLabel =
-    sections.open?.label ?? host?.label ?? lib.hostLabel ?? "No host";
   const strip = sections.sections.length > 1;
+  // Every host hidden: no host's name stays in the band.
+  const hostLabel =
+    strip && !sections.open
+      ? "No host shown"
+      : (sections.open?.label ?? host?.label ?? lib.hostLabel ?? "No host");
   return (
     <>
       <header className="lamp-hallband" ref={bandRef}>

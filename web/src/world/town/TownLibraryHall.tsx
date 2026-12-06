@@ -581,6 +581,19 @@ function HallBody({
     />
   );
 
+  // The Hosts filter hides every host: the strip says so, and no host's
+  // shelves or search show.
+  if (synced && !sectionOpen)
+    return (
+      <div
+        className="lamp"
+        data-theme={night ? "night" : "day"}
+        data-phone={phone || undefined}
+      >
+        {header}
+      </div>
+    );
+
   // No host, or the open section's host has no memory World can read now:
   // nothing of another host shows under its tab.
   if (!host || (sectionOpen && !sectionHost))

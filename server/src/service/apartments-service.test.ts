@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { parseApartmentPageQuery } from "../../../shared/apartmentPages";
 import { memoryApartmentsPort } from "../storage/testing/apartments";
 import { createApartmentsService } from "../features/apartments/service";
 
@@ -420,6 +421,29 @@ test("World counts residents by harness and answers a block query", async () => 
       .blocks({ flats: 1, connections: ["box"] })
       .blocks.map((block) => block.harness),
   ).toEqual(["pi"]);
+  // A section's day list and pages hold its own residents only.
+  expect(
+    service.blocks({
+      harness: "claude",
+      day: apartmentDay(at(0)),
+      flats: 1,
+      connections: ["box"],
+    }).day?.count ?? 0,
+  ).toBe(0);
+  expect(
+    service.blocks({
+      harness: "claude",
+      day: apartmentDay(at(0)),
+      flats: 1,
+      connections: ["local"],
+    }).day?.count,
+  ).toBe(1);
+  const boxPage = service.page(
+    parseApartmentPageQuery({ connections: ["box"] }) ?? {},
+  );
+  expect(boxPage.residents.map((r) => r.name)).toEqual(["p1"]);
+  expect(boxPage.found).toBe(1);
+  expect(service.page({}).found).toBe(5);
 });
 
 test("pages hold at most 200 residents and 256 KiB, and answer a search, a card and the sign's arrivals (#1740)", async () => {
@@ -597,6 +621,9 @@ test("away agents, floors and a day's list are bounded pages; host and profile c
     offset += page.residents.length;
   }
   expect(seen.size).toBe(400);
+  // Another host's section has none of this host's away agents.
+  expect(service.page({ away: true, connections: ["box"] }).found).toBe(0);
+  expect(service.page({ away: true, connections: ["local"] }).found).toBe(400);
   // Floors and a day's list share one reply's bytes; counts stay whole.
   const lobby = service.blocks({ flats: 3 });
   expect(lobby).not.toHaveProperty("away");
