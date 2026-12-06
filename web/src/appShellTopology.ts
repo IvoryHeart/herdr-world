@@ -5,6 +5,7 @@ import { jsonDeepEqual } from "./store/sessions";
 import { worldRuntimeStore } from "./world/runtimeStore";
 import { publishedPanes } from "./world/publishedRows";
 import { publishedStatus } from "../../shared/agentStatus";
+import { withAgentActivity } from "../../shared/agentActivity";
 
 type Navigation = Pick<
   State,
@@ -94,6 +95,14 @@ export function useAppShellTopology(navigation: Navigation, details = false) {
           host.snapshotGeneration === navigation.serverRuntimeGeneration,
       );
     const snapshot = host?.snapshot;
+    // Project the same published rows as Spaces: agent-list names and the
+    // stale-host status rule also apply while the pane switcher is closed.
+    const panes = snapshot
+      ? publishedPanes(
+          withAgentActivity(snapshot.panes, { agents: snapshot.agents }),
+          host.stale,
+        )
+      : EMPTY.panes;
     const topology: Topology = snapshot
       ? {
           ...(navigation.navigationMode === "browser-local"
@@ -101,15 +110,13 @@ export function useAppShellTopology(navigation: Navigation, details = false) {
                 navigation.browserNavigation,
                 snapshot.workspaces,
                 snapshot.tabs,
-                snapshot.panes,
+                panes,
               )
-            : snapshot),
+            : { ...snapshot, panes }),
           // Consumers need first observation, never a per-revision timestamp.
           lastRefresh: 1,
         }
       : EMPTY;
-    if (details && snapshot)
-      topology.panes = publishedPanes(topology.panes, host.stale);
     const owner = JSON.stringify([
       navigation.activeConnectionId,
       navigation.serverRuntimeGeneration,

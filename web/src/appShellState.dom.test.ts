@@ -49,6 +49,7 @@ if (process.env.APP_SHELL_DOM_TEST !== "1") {
     const { useAppInspectorActions } = await import("./appInspectorActions");
     const { useWorldPaneStatus } = await import("./world/runtimeHooks");
     const { useAppShellAttention } = await import("./appShellTopology");
+    const { terminalAnnotationTitle } = await import("./annotations");
     type Session =
       import("./useAllServerAgentSessions").ConnectionAgentSessions;
     let session: Session = {
@@ -83,13 +84,19 @@ if (process.env.APP_SHELL_DOM_TEST !== "1") {
         workspace_id: "room",
         tab_id: `tab-${id}`,
         focused: index === 0,
-        agent: "codex",
+        agent: "claude",
         name: `Builder ${id}`,
         status: "working",
         agent_status: "working",
         revision: 1,
       })),
       agents: null,
+    };
+    session.agents = {
+      agents: session.panes.map((pane, index) => ({
+        ...pane,
+        name: ["otter", "scout"][index],
+      })),
     };
     const initial = store.get();
     __storeTesting.replaceState({
@@ -121,6 +128,7 @@ if (process.env.APP_SHELL_DOM_TEST !== "1") {
     let shell!: ReturnType<typeof useAppInspectorActions>;
     let shownStatus = "";
     let attention = false;
+    let operationalShortcutsEnabled = true;
     function Status() {
       shownStatus = useWorldPaneStatus("alpha", session.panes[1]!);
       attention = useAppShellAttention(shell.tabNavigation, "room");
@@ -129,7 +137,9 @@ if (process.env.APP_SHELL_DOM_TEST !== "1") {
     function Shell() {
       renders++;
       shell = useAppInspectorActions(
-        useAppTerminalPresentations(useAppShellState({})),
+        useAppTerminalPresentations(
+          useAppShellState({ operationalShortcutsEnabled }),
+        ),
       );
       return h(Status);
     }
@@ -141,6 +151,16 @@ if (process.env.APP_SHELL_DOM_TEST !== "1") {
       await act(async () => root.render(h(Shell)));
       expect(shell.focusedWorkspace?.workspace_id).toBe("room");
       expect(shell.focusedWorkspaceTabCount).toBe(2);
+      await act(async () =>
+        shell.setAnnotationDraftScope(
+          { kind: "workspace", connectionId: "alpha", workspaceId: "room" },
+          true,
+        ),
+      );
+      expect(shell.annotationAgentPanes.map(terminalAnnotationTitle)).toEqual([
+        "otter · claude · pane-a",
+        "scout · claude · pane-b",
+      ]);
       const mounted = renders;
       session = {
         ...session,
@@ -158,6 +178,15 @@ if (process.env.APP_SHELL_DOM_TEST !== "1") {
           last_activity_at: 200,
           facts: { kind: "agent", title: "Agent", last_activity_at: 200 },
         })),
+        agents: {
+          agents: session.panes.map((row, index) => ({
+            ...row,
+            name: ["otter", "scout"][index],
+            agent_status: "done",
+            state_change_seq: 2,
+            last_activity_at: 200,
+          })),
+        },
       };
       await publish();
       expect(shownStatus).toBe("done");
@@ -205,6 +234,7 @@ if (process.env.APP_SHELL_DOM_TEST !== "1") {
         "pane-b",
       );
 
+      operationalShortcutsEnabled = false;
       await act(async () =>
         __storeTesting.replaceState({
           ...store.get(),
@@ -233,6 +263,20 @@ if (process.env.APP_SHELL_DOM_TEST !== "1") {
         "pane-a",
       );
       expect(renders).toBe(locallySelected);
+
+      expect(shell.worldPresentationsForView[0]?.label).toBe("otter · claude");
+      session.agents = {
+        agents: session.panes.map((pane, index) => ({
+          ...pane,
+          name: ["badger", "scout"][index],
+        })),
+      };
+      await publish();
+      expect(shell.annotationAgentPanes.map(terminalAnnotationTitle)).toEqual([
+        "badger · claude · pane-a",
+        "scout · claude · pane-b",
+      ]);
+      expect(shell.worldPresentationsForView[0]?.label).toBe("badger · claude");
 
       // Another generation's same IDs must never supply topology to this shell.
       session = { ...session, connection_generation: 2 };
