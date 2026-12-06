@@ -100,3 +100,77 @@ test("the change key moves with a count, a need or a harness", () => {
     ]),
   ).not.toBe(one);
 });
+
+test("a live section says which harness's limits were not read, and why", () => {
+  const keyring =
+    "Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.";
+  const counts = observatorySectionCounts(
+    {
+      at: now - 1000,
+      limits: [
+        // Codex's login is in the keyring; Claude Code's limits are read.
+        limit("alpha", "claude"),
+        limit("alpha", "codex", {
+          state: "unsupported",
+          source: null,
+          reason: keyring,
+          observed_at: null,
+          windows: [],
+        }),
+        // Nothing read: every harness says why, a sign-in first in words.
+        limit("beta", "codex", {
+          state: "missing",
+          source: null,
+          observed_at: null,
+          windows: [],
+        }),
+        limit("beta", "claude", {
+          state: "missing",
+          source: null,
+          reason: "Claude Code's sign-in on this host has expired",
+          needs_sign_in: true,
+          observed_at: null,
+          windows: [],
+        }),
+        // Read through its session log despite the keyring: nothing to say.
+        limit("gamma", "codex"),
+        limit("gamma", "claude", {
+          state: "missing",
+          source: null,
+          observed_at: null,
+          windows: [],
+        }),
+      ],
+    },
+    now,
+  );
+  expect(counts.get("alpha")).toMatchObject({
+    count: 1,
+    not_read: `Codex limits not read: ${keyring}`,
+  });
+  expect(counts.get("beta")).toMatchObject({
+    count: 0,
+    not_read:
+      "Codex limits not read: none recorded on this host yet. Claude Code limits not read: Needs a sign-in: Claude Code's sign-in on this host has expired.",
+  });
+  expect(counts.get("gamma")?.count).toBe(1);
+  expect(counts.get("gamma")?.not_read).toBeUndefined();
+});
+
+test("the change key moves when a harness's limits stop being read", () => {
+  const read = (limits: UsageLimit[]) =>
+    observatoryCountsKey(observatorySectionCounts({ at: now, limits }, now));
+  const missing = (reason: string | null) =>
+    limit("alpha", "codex", {
+      state: "unsupported",
+      source: null,
+      reason,
+      observed_at: null,
+      windows: [],
+    });
+  const one = read([limit("alpha", "claude"), missing("kept in the keyring")]);
+  expect(read([limit("alpha", "claude"), missing(null)])).not.toBe(one);
+  expect(read([limit("alpha", "claude"), missing("kept in the keyring")])).toBe(
+    one,
+  );
+});

@@ -43,6 +43,10 @@ describe("the ?townHosts testing switch", () => {
     expect(sections.every((each) => each.label.endsWith(".example"))).toBe(
       true,
     );
+    // A live Observatory stand-in stays live and says whose limits were not read.
+    const [observatory] = placeSections(all, "observatory");
+    expect(observatory).toMatchObject({ state: "live" });
+    expect(observatory!.reason).toStartWith("Codex limits not read: ");
   });
 
   test("keeps World's published sections first and never adds past the number asked", () => {

@@ -7,7 +7,7 @@
  * hire or copy, and go on reload. It is not a user-facing control.
  */
 
-import { HARNESS_REGISTRY } from "../../../../shared/harnessRegistry";
+import { harnessName, WORLD_HARNESSES } from "../../../../shared/harnessLabels";
 import {
   TERMINAL_COLOR_NAMES,
   type TerminalColorName,
@@ -51,19 +51,27 @@ export function takeTownHostsParam(): number | null {
 /** What a stand-in keeps ready for search, by building. */
 // Harness names come from World's one registry, never written here.
 const TRIAL_NAMES: Record<TownSectionPlace, (n: number) => string[]> = {
-  university: () => [HARNESS_REGISTRY[0]!.name, "release-review"],
+  university: () => [harnessName(WORLD_HARNESSES[0]!), "release-review"],
   library: (n) => ["deploy notes.md", `release checklist ${n}.md`],
-  observatory: () => [HARNESS_REGISTRY[1]!.name],
+  observatory: () => [harnessName(WORLD_HARNESSES[1]!)],
   apartments: (n) => [`agent-${n}`],
 };
 
 const NO_ACTIONS =
   "a testing stand-in from ?townHosts; nothing can be done there.";
+/**
+ * A live Observatory stand-in says whose limits were not read, as World does
+ * for a harness that keeps its sign-in in the keyring: the stand-in's own
+ * harness, from the registry.
+ */
+const KEYRING_HARNESS = harnessName(WORLD_HARNESSES[1]!);
+const OBSERVATORY_NOT_READ = `${KEYRING_HARNESS} limits not read: ${KEYRING_HARNESS} keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from ${KEYRING_HARNESS}'s session logs.`;
 
 /**
  * World's sections with stand-ins added to each building up to `hosts`:
  * the second stand-in is offline as of a quarter of an hour ago, the third
- * is unavailable, the rest look live with counts. Never fewer than World's.
+ * is unavailable, the rest look live with counts (a live Observatory one
+ * saying its harness's limits were not read). Never fewer than World's.
  */
 export function townSectionsTrial(
   published: readonly TownSection[],
@@ -106,7 +114,9 @@ function standIns(
           ? "World lost its connection to host-2.example."
           : state === "unavailable"
             ? "World cannot read this host's files."
-            : NO_ACTIONS,
+            : place === "observatory"
+              ? OBSERVATORY_NOT_READ
+              : NO_ACTIONS,
       fix:
         state === "offline"
           ? "Reconnect it in Settings → Hosts."

@@ -584,6 +584,64 @@ test("a host's section stands only its own agents at work", () => {
   expect(agentsOn(box)).toEqual([]);
 });
 
+test("one host's live section still says which harness's limits were not read; with nothing to say, only many hosts get a strip", () => {
+  const { layout } = town();
+  const section = (host: string, reason: string | null): TownSection => ({
+    id: `observatory/${host}`,
+    place: "observatory",
+    host,
+    label: host,
+    this_computer: host === "local",
+    colour: null,
+    state: "live",
+    reason,
+    fix: null,
+    as_of: NOW,
+    count: 0,
+    needs_you: 0,
+    actions: [],
+    connection_id: host,
+    generation: 1,
+    connections: [host],
+  });
+  const keyring = "Codex limits not read: login kept in the keyring";
+  // No runs and nobody at work: no board explains the missing limits.
+  const slotOf = (sections: TownSection[]) => {
+    const place = townObservatoryPlace({
+      layout,
+      agents: new Map(),
+      rooms: new Map<string, OfficeRoom>(),
+      state: {
+        status: "ready",
+        data: read("empty"),
+        receivedAt: NOW,
+      } as UsageReadState,
+      atWork: new Map(),
+      now: NOW,
+      target: null,
+      measure: "tokens",
+      setMeasure: () => {},
+      lookOf: () => ({}) as TownLook,
+      sections: {
+        place: "observatory",
+        sections,
+        shown: sections,
+        open: sections[0]!,
+        choose: () => {},
+      },
+    });
+    return place.slot ? renderToStaticMarkup(place.slot as ReactElement) : null;
+  };
+  const one = slotOf([section("macbook", keyring)]);
+  expect(one).toContain(`macbook: ${keyring}`);
+  expect(one).toContain('data-one=""');
+  expect(slotOf([section("macbook", keyring), section("box", null)])).toContain(
+    `macbook: ${keyring}`,
+  );
+  // One host with nothing to say keeps its plain view: no strip.
+  expect(slotOf([section("macbook", null)])).toBeNull();
+});
+
 test("Other harnesses lists every row (they scroll on the board), each opening its card; N not used opens the full list", () => {
   const { layout } = town();
   const data = read("many");

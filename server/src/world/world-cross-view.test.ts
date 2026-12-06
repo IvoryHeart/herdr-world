@@ -3823,6 +3823,108 @@ test("sections: each host's Library, Observatory and Apartments counts are its o
     expect(cli[section.id]).toBe(section.count);
 });
 
+// runtime-federation "An unavailable section": an Observatory section whose
+// harness's limits World could not read stays live, with its count, and
+// says which harness and why; a host read with none says so for each
+// harness, never a bare 0. Every browser and the CLI show the same reason.
+test("sections: a live Observatory section says which harness's limits were not read, and why, alike in every browser and the CLI", async () => {
+  const keyring =
+    "Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.";
+  const limit = (
+    connection_id: string,
+    harness: UsageLimit["harness"],
+    over: Partial<UsageLimit> = {},
+  ): UsageLimit => ({
+    connection_id,
+    connection_generation: 1,
+    harness,
+    state: "available",
+    source: harness === "claude" ? "claude-status-line" : "codex-session-log",
+    reason: null,
+    needs_sign_in: false,
+    observed_at: 90,
+    windows: [{ window_minutes: 10080, used_percent: 1, resets_at: 9e12 }],
+    reached: null,
+    ...over,
+  });
+  const none = { source: null, observed_at: null, windows: [] };
+  let limits: { at: number; limits: UsageLimit[] } | null = null;
+  let heard: (() => void) | undefined;
+  const world = service(
+    { ...twoMachines, harnesses: true },
+    undefined,
+    undefined,
+    undefined,
+    {
+      usage: {
+        lastLimits: () => limits,
+        onLimits(listener) {
+          heard = listener;
+          return () => {
+            heard = undefined;
+          };
+        },
+      },
+    },
+  );
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const observatory = (replica: (typeof replicas)[number]) =>
+    (replica.get().sections ?? [])
+      .filter((section) => section.place === "observatory")
+      .map(
+        (section) =>
+          `${section.connections.includes("box") ? "box" : "laptop"} ${section.state} ${section.count ?? "-"} ${section.reason ?? "-"}`,
+      );
+  for (const replica of replicas) await replica.refresh();
+  // Never read: live with no count and nothing said.
+  expect(observatory(replicas[0]!)).toEqual([
+    "laptop live - -",
+    "box live - -",
+  ]);
+  limits = {
+    at: 95,
+    limits: [
+      // The laptop's Codex keeps its login in the keyring; Claude Code's
+      // limits are read.
+      limit("tui", "claude"),
+      limit("tui", "codex", { ...none, state: "unsupported", reason: keyring }),
+      // The box: nothing recorded by either harness.
+      limit("box", "codex", { ...none, state: "missing" }),
+      limit("box", "claude", { ...none, state: "missing" }),
+    ],
+  };
+  heard!();
+  for (const replica of replicas) await replica.refresh();
+  const want = [
+    `laptop live 1 Codex limits not read: ${keyring}`,
+    "box live 0 Codex limits not read: none recorded on this host yet. Claude Code limits not read: none recorded on this host yet.",
+  ];
+  expect(observatory(replicas[0]!)).toEqual(want);
+  expect(observatory(replicas[1]!)).toEqual(want);
+  // The CLI lists each section's reason beside its live state and count.
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    groups: {
+      sections: {
+        id: string;
+        state: string;
+        count: number | null;
+        reason?: string;
+      }[];
+    }[];
+  };
+  const cli = listed.groups.flatMap((group) =>
+    group.sections.filter((section) => section.id.startsWith("observatory/")),
+  );
+  for (const section of (replicas[0]!.get().sections ?? []).filter(
+    (each) => each.place === "observatory",
+  ))
+    expect(cli.find((each) => each.id === section.id)).toMatchObject({
+      state: "live",
+      count: section.count,
+      reason: section.reason!,
+    });
+});
+
 // Fact 6. needs you (world-one-object task 7.2): the service derives one
 // set of who needs you, its questions placed on their asking panes and its
 // blocked agents, under the snapshot's revision; Needs you, Town (reception
