@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { CloseButton } from "../components/CloseButton";
 import { useLayer } from "../layerStack";
+import { PlaceClose } from "./PlaceClose";
 import "./placeWindow.css";
 
 /**
@@ -80,7 +80,7 @@ export function PlaceWindow({
           {actions ? (
             <div className="place-window-actions">{actions}</div>
           ) : null}
-          <CloseButton onClick={onClose} label={closeLabel} />
+          <PlaceClose name={label} label={closeLabel} onClose={onClose} />
         </div>
         <div
           className={

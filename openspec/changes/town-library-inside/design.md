@@ -60,10 +60,11 @@ that open in place* (change `agent-university`) describes, from its building,
 its sign, the town center ring and every entry point (D9). It is one level, a
 **hall** at screen size: the place brings its own header, so Town shows no
 location path for it. The header reads Town › Library, the host picker (D10),
-and **Close** (`Esc`); on a phone **‹ Town** at the top left. The hall stays
-open until it is closed: zooming and panning Town go on underneath and never
-close it, and a press around it closes nothing (#1665, #1671). Close is the
-shared in-place Close (`stepTo(0)`). The lot, exterior and sign do not move.
+and **Close** (`Esc`) at the top right, on a phone too, where **‹ Town**
+also stands at the top left. The hall stays open until it is closed: zooming
+and panning Town go on underneath and never close it, and a press around it
+closes nothing (#1665, #1671). Close is the shared Close of every building
+(`PlaceClose`, `stepTo(0)`). The lot, exterior and sign do not move.
 The Library no longer uses the place window frame (see Synchronization).
 
 ### D2. The circulation desk (search)

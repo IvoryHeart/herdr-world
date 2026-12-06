@@ -245,12 +245,23 @@ async function run() {
     search().placeholder === "Search books, lines and readers",
     `search says "${search().placeholder}"`,
   );
-  check(
-    phone
-      ? shown($(".lamp-back")) && !shown($(".lamp-close"))
-      : shown($(".lamp-close")) && !$(".lamp-back"),
-    "Close is not in the header on a laptop, or Back to Town on a phone",
+  // The shared Close (PlaceClose) at the hall's top right, on a phone too,
+  // beside a phone's ‹ Town.
+  const close = $<HTMLButtonElement>(
+    '.place-close[aria-label="Close Library"]',
   );
+  check(
+    shown(close) && (phone ? shown($(".lamp-back")) : !$(".lamp-back")),
+    "Close is not at the hall's top right, or Back to Town not on a phone",
+  );
+  if (close) {
+    const hall = $(".town-in-place-hall")!.getBoundingClientRect();
+    const box = close.getBoundingClientRect();
+    check(
+      hall.right - box.right <= 16 && box.top - hall.top <= 16,
+      `Close is not at the hall's top right: ${JSON.stringify([hall, box])}`,
+    );
+  }
   check(
     Boolean($(".lamp-segs")) === phone,
     "the Readers, Shelves and Made tabs are not a phone's alone",
@@ -832,7 +843,7 @@ async function crowd() {
   if (phone) {
     await closeCard();
     $(".lamp-back")!.click();
-  } else $(".lamp-close")!.click();
+  } else $<HTMLButtonElement>(".town-in-place-hall .place-close")!.click();
   await waitFor(
     () => !$(".town-in-place-chrome"),
     "Close never closed the Library",

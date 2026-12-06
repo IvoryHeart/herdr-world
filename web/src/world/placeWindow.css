@@ -25,8 +25,15 @@
   padding: 14px 18px 14px;
 }
 
+/* The header lays itself out as base.css's modal head does (title left,
+   Close at the top right), whichever stylesheet loads first. */
 .place-window-head {
   flex: none;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 10px;
 }
 

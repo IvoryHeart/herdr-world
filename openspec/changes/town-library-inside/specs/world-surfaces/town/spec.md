@@ -13,7 +13,8 @@ as they are.
 - **THEN** the Library SHALL open in place with the search field focused.
 
   The hall SHALL show, under a header with Town › Library, the open host's
-  name and Close (‹ Town on a phone), and with more than one host the
+  name and the shared Close at its top right (also ‹ Town at the top left
+  on a phone), and with more than one host the
   shared section strip of hosts (towns-per-host) in place of a host picker:
   the circulation desk with the search field
   and project chips (five, then More projects); the **Reading room**, one
