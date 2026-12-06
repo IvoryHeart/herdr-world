@@ -23,6 +23,7 @@ import {
   type TownSectionModel,
   townSectionStatus,
   townSectionStep,
+  townSectionNoted,
   townSectionTabs,
   townSectionTime,
 } from "./townSections";
@@ -85,12 +86,13 @@ function SectionFace({ section }: { section: TownSection }) {
  * section's "Codex limits not read: …").
  */
 function SectionNote({ section }: { section: TownSection }) {
+  if (!townSectionNoted(section)) return null;
   if (section.state === "live")
-    return section.reason ? (
+    return (
       <p className="town-section-note" role="status" data-state="live">
         {`${section.label}: ${section.reason}`}
       </p>
-    ) : null;
+    );
   const asOf =
     section.as_of !== null && section.state !== "reading"
       ? ` Its facts are as of ${townSectionTime(section.as_of)}.`

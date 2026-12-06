@@ -407,7 +407,8 @@
     host whose limits World could not read stays live, and its note says
     which harness and why: "Codex limits not read: …"), and
     the Apartments show that host's residents and blocks. With one host
-    none of them shows a strip. A link `/town/<place>?host=<host id>`
+    none of them shows a strip; a one-host Observatory whose section has a
+    note shows the host's name and that note in the strip's place. A link `/town/<place>?host=<host id>`
     (`library`, `observatory`, `apartments`, `university`; the id
     percent-encoded) opens that section; the address then reads `/town`.
     - The **Hiring hall** shows every saved agent profile at Town's size
