@@ -7,7 +7,7 @@ import { shQuote } from "../utils/process-utils";
  * placeholder becomes a double-quoted expansion of its variable, so a branch
  * or path cannot be read as shell syntax whatever it contains.
  */
-export const WORKTREE_COMMAND_VARIABLES = {
+const WORKTREE_COMMAND_VARIABLES = {
   path: "ROAMGATE_WORKTREE_PATH",
   branch: "ROAMGATE_WORKTREE_BRANCH",
   base: "ROAMGATE_WORKTREE_BASE",
@@ -53,7 +53,7 @@ export function worktreeCommandTemplateError(
 }
 
 /** Quotes a path for the shell, leaving a leading `~/` to the host's $HOME. */
-export function shQuotePath(path: string) {
+function shQuotePath(path: string) {
   return path.startsWith("~/")
     ? `"$HOME"/${shQuote(path.slice(2))}`
     : shQuote(path);
@@ -124,7 +124,7 @@ export function validateWorktreeBranchName(branch: string) {
   return branch;
 }
 
-/**
+/** @internal
  * The first program a template runs (and its git subcommand), when the
  * template starts with a plain word; undefined when Roamgate cannot tell.
  */
@@ -144,7 +144,7 @@ export function worktreeCommandProgram(
   return subcommand ? { program, subcommand } : { program };
 }
 
-/**
+/** @internal
  * A script that exits 127 when the template's program (or git subcommand,
  * builtin, installed or alias) is missing, 0 otherwise. Checked apart from
  * the command, so an exit 127 from inside the command is reported as a
@@ -181,7 +181,7 @@ type RunWorktreeProcess = (
 ) => Promise<{ code: number; stdout: string; stderr: string }>;
 
 /** The install check is a `command -v`; it should never take long. */
-export const WORKTREE_COMMAND_PROBE_TIMEOUT_MS = 30_000;
+const WORKTREE_COMMAND_PROBE_TIMEOUT_MS = 30_000;
 
 /**
  * Checks, apart from the command itself, whether the template's program is

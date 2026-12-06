@@ -10,7 +10,7 @@ import type { HistoryEntry } from "./session-history";
  * offers the screen's keys only when the live screen shows the same question
  * and the same options.
  */
-export type AskedQuestion = {
+type AskedQuestion = {
   question: string;
   header?: string;
   options: { label: string; description?: string }[];
@@ -124,10 +124,13 @@ const optionText = (
 ) =>
   `${(recorded ? plain : literal)(label)} ${(recorded ? plain : literal)(description ?? "")}`.trim();
 
+/** @internal */
 export const UNMATCHED =
   "Chat could not match this question to what the terminal shows (it may be cut off, still drawing or changed), so it does not press a key.";
+/** @internal */
 export const MULTI_SELECT =
   "Chat cannot pick several options safely yet. Answer this question in the Terminal.";
+/** @internal */
 export const TYPED =
   "This question takes typed text or a number, which Chat cannot enter safely yet. Answer it in the Terminal.";
 

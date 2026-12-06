@@ -451,18 +451,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/probe-endpoint.ts": {
-      "counts": {
-        "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "server/src/probe-thin.ts": {
-      "counts": {
-        "setTimeout": 2
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "server/src/rpc/agent-move.ts": {
       "counts": {
         "Date.now": 1
@@ -1061,12 +1049,6 @@
     "web/src/layerStack.ts": {
       "counts": {
         "performance.now": 2
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/promiseTimeout.ts": {
-      "counts": {
-        "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },

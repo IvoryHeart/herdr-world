@@ -23,7 +23,7 @@ function positiveInteger(value: string | undefined, fallback: number) {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-export function terminalUploadMaxBytes() {
+function terminalUploadMaxBytes() {
   return positiveInteger(worldEnv("UPLOAD_MAX_BYTES"), DEFAULT_MAX_BYTES);
 }
 
@@ -31,6 +31,7 @@ export function terminalUploadRequestBodyLimit() {
   return Math.max(128 * 1024 * 1024, terminalUploadMaxBytes());
 }
 
+/** @internal */
 export function sanitizeTerminalUploadName(
   input: string,
   platform: NodeJS.Platform = process.platform,
@@ -56,6 +57,7 @@ export function sanitizeTerminalUploadName(
     : windowsName;
 }
 
+/** @internal */
 export function remoteTerminalCleanupScript(retentionMinutes: number) {
   return `set -eu
 umask 077
@@ -70,6 +72,7 @@ mode=$(stat -c %a "$root" 2>/dev/null || stat -f %Lp "$root")
 find "$root" -mindepth 1 -maxdepth 1 -type d -name 'upload-*' -mmin +${retentionMinutes} -exec rm -rf -- {} +`;
 }
 
+/** @internal */
 export function remoteTerminalUploadScript(
   name: string,
   retentionMinutes: number,

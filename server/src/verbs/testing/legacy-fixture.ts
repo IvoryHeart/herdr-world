@@ -1,17 +1,17 @@
-import legacyBaseline from "./legacy-outcomes.json";
+import legacyBaseline from "../legacy-outcomes.json";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentAddress } from "../../../shared/groups";
-import { BoardStore } from "../world/board-store";
-import { WorldLedger } from "../world/world-ledger";
+import { agentAddress } from "../../../../shared/groups";
+import { BoardStore } from "../../world/board-store";
+import { WorldLedger } from "../../world/world-ledger";
 import {
   createWorldCli,
   WORLD_CLI_COMMANDS,
   type WorldCliCommand,
   type CliHost,
-} from "../world/world-cli";
-import type { WorldSnapshotResult } from "../world/snapshot";
+} from "../../world/world-cli";
+import type { WorldSnapshotResult } from "../../world/snapshot";
 
 const panes = [1, 2].map((id) => ({
   pane_id: `w1:p${id}`,

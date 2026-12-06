@@ -7,8 +7,8 @@ import {
 } from "../../../shared/assistant";
 import { AssistantUserError, surfaceAssistantUserError } from "./errors";
 
-export const ASSISTANT_DEFAULT_TERMINAL_LINES = 120;
-export const ASSISTANT_MAX_TERMINAL_LINES = 1000;
+const ASSISTANT_DEFAULT_TERMINAL_LINES = 120;
+const ASSISTANT_MAX_TERMINAL_LINES = 1000;
 
 export function terminalReadLines(value: unknown): number {
   if (
@@ -27,7 +27,7 @@ export function terminalReadLines(value: unknown): number {
 const UNIX_ONLY_NOTE =
   'Unavailable for workspaces that workspace_status reports with remote_platform "windows".';
 
-export type WorkspaceToolKind = (typeof workspaceTools)[number]["kind"];
+type WorkspaceToolKind = (typeof workspaceTools)[number]["kind"];
 export type WorkspaceToolResult = {
   text: string;
   sources?: AssistantSource[];
@@ -37,13 +37,13 @@ export type WorkspaceToolReader = (
   params: Record<string, unknown>,
   signal?: AbortSignal,
 ) => Promise<WorkspaceToolResult>;
-export type ActionToolKind = (typeof actionTools)[number]["kind"];
+type ActionToolKind = (typeof actionTools)[number]["kind"];
 export type ActionToolProposer = (
   kind: ActionToolKind,
   params: Record<string, unknown>,
   signal?: AbortSignal,
 ) => Promise<WorkspaceToolResult>;
-export type TaskToolKind = (typeof taskTools)[number]["kind"];
+type TaskToolKind = (typeof taskTools)[number]["kind"];
 export type TaskToolHandler = (
   kind: TaskToolKind,
   params: Record<string, unknown>,

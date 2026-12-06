@@ -89,6 +89,7 @@ export async function verifyResourceCancellation(
   }
 }
 
+/** @internal */
 export function parseCgroupResources(
   peak: string,
   events: string,
@@ -118,7 +119,7 @@ export function parseCgroupResources(
   return { peakBytes, memoryMaxBytes, oomKills };
 }
 
-/** systemd services start with a separate environment; pass only public CI identity. */
+/** @internal systemd services start with a separate environment; pass only public CI identity. */
 export function verificationIdentityEnvironment(
   env: Record<string, string | undefined> = process.env,
 ): string[] {
@@ -371,7 +372,7 @@ export async function runConstrainedVerification(
   return { code, failure, evidence, directory };
 }
 
-/** Live regression: an entire over-budget payload dies while its observer survives. */
+/** @internal Live regression: an entire over-budget payload dies while its observer survives. */
 export async function verifyResourceOOMIsolation(
   root: string,
   system: boolean,
@@ -417,7 +418,7 @@ setInterval(() => blocks.push(Buffer.alloc(16 * 1024 * 1024, 1)), 10);`,
   );
 }
 
-/** Live regression: a child that outlives its deadline is still measured and reported as a timeout. */
+/** @internal Live regression: a child that outlives its deadline is still measured and reported as a timeout. */
 export async function verifyTimeoutAccounting(root: string, system: boolean) {
   const result = await runConstrainedVerification(
     root,
@@ -439,7 +440,7 @@ export async function verifyTimeoutAccounting(root: string, system: boolean) {
   assert(result.evidence.peakBytes > 0, "Timed-out run skipped accounting");
 }
 
-/** Deterministic live regression: zero-exit child, then cancellation at a held boundary. */
+/** @internal Deterministic live regression: zero-exit child, then cancellation at a held boundary. */
 export async function verifyPostExitCancellation(
   root: string,
   system: boolean,

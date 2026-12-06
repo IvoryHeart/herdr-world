@@ -7,6 +7,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
+/** @internal */
 export const FIXTURE_CORE_VERSION = "0.1.22";
 const TARGETS = [
   "linux-x86_64",
@@ -15,7 +16,7 @@ const TARGETS = [
   "macos-aarch64",
 ];
 
-export const fakeCoreScript = (version = FIXTURE_CORE_VERSION) => `#!/bin/sh
+const fakeCoreScript = (version = FIXTURE_CORE_VERSION) => `#!/bin/sh
 case "\${1:-}" in
   --version) echo 'hc ${version}' ;;
   server) echo "core server \${2:-} session=\${HC_SESSION:-}" >> "\${HC_FIXTURE_LOG:-/dev/null}"; exit "\${HC_FIXTURE_START_EXIT:-0}" ;;
@@ -23,6 +24,7 @@ case "\${1:-}" in
 esac
 `;
 
+/** @internal */
 export function writeCoreRelease(
   assets: string,
   fakeBin: string,
@@ -87,11 +89,11 @@ echo "systemctl $*" >> "\${HC_FIXTURE_LOG:-/dev/null}"
   return { version, sha256, archive };
 }
 
-/** A PATH holding the fakes and system tools only, never the user's own core. */
+/** @internal A PATH holding the fakes and system tools only, never the user's own core. */
 export const isolatedPath = (fakeBin: string) =>
   `${fakeBin}:${process.env.PATH}`;
 
-/** Where a real login entry would be, inside the fixture's HOME. */
+/** @internal Where a real login entry would be, inside the fixture's HOME. */
 export const loginEntry = (home: string, session = "default") => {
   const suffix = session === "default" ? "" : `-${session}`;
   return process.platform === "darwin"

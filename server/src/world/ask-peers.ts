@@ -40,6 +40,7 @@ import type { LedgerAsk } from "./world-ledger";
  */
 
 export const ASK_PEER_PATH = "/api/world/ask-peers";
+/** @internal */
 export const ASK_PEER_LIMITS = {
   peers: 8,
   runtimes: 16,
@@ -117,7 +118,7 @@ function peerBlock(value: unknown): AskPeerBlock | null {
   };
 }
 
-/**
+/** @internal
  * Fresh loopback reports in the shared registry with an `asks` block, this
  * World's own excluded. Same bounds as Shipyard's reader: 64 entries, 4 KiB
  * each, no symlinks; anything else is skipped.
@@ -193,15 +194,14 @@ const homeOf = (peer: Peer): AskHome => ({
 });
 
 /** A sibling's ID for a home ask: `peer~<instance>~<ask>`. */
-export const peerAskId = (instance: string, id: string) =>
-  `peer~${instance}~${id}`;
+const peerAskId = (instance: string, id: string) => `peer~${instance}~${id}`;
 const parsePeerId = (id: string) => {
   const match = /^peer~([a-f0-9]{24})~(.{1,200})$/su.exec(id);
   return match ? { instance: match[1]!, id: match[2]! } : null;
 };
 const ALERT_PREFIX = "alert~";
 
-/**
+/** @internal
  * Herdr's notification decoder keeps at most this many characters of a body
  * (`MAX_TEXT_CHARS` in terminal/semantic-notification.ts); World keeps the whole
  * alert body within it so the routing suffix always arrives.
@@ -237,6 +237,7 @@ export function sameAlertQuestion(alerted: string, question: string) {
     : alerted === full;
 }
 
+/** @internal */
 export function parseAskAlert(
   title: string | undefined,
   body: string | undefined,
@@ -613,7 +614,7 @@ function peerAsk(
 }
 
 /** What a home shares of one open ask: its words and who asked, no places. */
-export function sharedAsk(ask: LedgerAsk) {
+function sharedAsk(ask: LedgerAsk) {
   return {
     id: ask.id,
     at: ask.at,

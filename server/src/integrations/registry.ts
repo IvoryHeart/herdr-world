@@ -54,6 +54,7 @@ const RUNTIME_LABELS = {
   "herdr-core": "herdr-core",
 } as const;
 
+/** @internal */
 export function runtimeEntry(input: RuntimeInput): IntegrationEntry {
   const settings: IntegrationSetting[] = [
     {
@@ -113,6 +114,7 @@ function runtimeState(input: RuntimeInput): {
   }
 }
 
+/** @internal */
 export function metricsEntry(
   config: OfficeObservabilityConfiguration,
 ): IntegrationEntry {
@@ -153,7 +155,7 @@ export function metricsEntry(
   };
 }
 
-/**
+/** @internal
  * A harness is listed once it is installed here or carries World's skill. A
  * skill file several harnesses share proves none of them is installed.
  */

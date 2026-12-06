@@ -48,9 +48,9 @@ import {
   runtimeDataRoot,
 } from "./service-context";
 
-export type CheckStatus = "ok" | "warn" | "fail" | "skip";
+type CheckStatus = "ok" | "warn" | "fail" | "skip";
 
-export interface Check {
+interface Check {
   name: string;
   status: CheckStatus;
   detail: string;
@@ -90,7 +90,7 @@ output (it contains no secrets) when reporting an issue.
 }
 
 /** Bind and release the address to learn whether another process holds it. */
-export function defaultPortInUse(host: string, port: number): boolean {
+function defaultPortInUse(host: string, port: number): boolean {
   try {
     const listener = Bun.listen({
       hostname: host,
@@ -468,7 +468,7 @@ async function updateCheck(
   }
 }
 
-export async function runDoctorChecks(
+async function runDoctorChecks(
   context: CliContext,
   options: { offline: boolean },
   dependencies: DoctorDependencies = {},

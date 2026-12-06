@@ -6,10 +6,13 @@ import {
   OfficeObservabilityService,
 } from "./observability";
 
+/** @internal */
 export const OFFICE_OBSERVABILITY_CONFIG_PATH =
   "/api/world/observability/configuration";
+/** @internal */
 export const OFFICE_OBSERVABILITY_SNAPSHOT_PATH =
   "/api/world/observability/snapshot";
+/** @internal */
 export const OFFICE_OBSERVABILITY_SETTINGS_KEY =
   "office_observability_prometheus_url";
 

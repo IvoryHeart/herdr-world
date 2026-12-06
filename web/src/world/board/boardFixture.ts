@@ -8,12 +8,14 @@ import type {
 } from "../worldObject";
 import type { WorldTab } from "../worldNamed";
 
-/**
+/** @internal
  * Synthetic World objects for Board tests, shaped like Herdr's own IDs
  * (`w1`, `w1:t1`, `w1:p1`). A pane spec is `[status, isAgent?]`.
  */
 export type FixturePane = [WorldAgentStatus, boolean?];
+/** @internal */
 export type FixtureTab = { label: string; panes: FixturePane[] };
+/** @internal */
 export type FixtureSpace = { label: string; tabs: FixtureTab[] };
 
 const emptyStatus = () => ({
@@ -63,6 +65,7 @@ function base(connectionId: string, stale: boolean) {
   } as const;
 }
 
+/** @internal */
 export function fixtureHost(
   connectionId: string,
   spaces: FixtureSpace[],
@@ -158,6 +161,7 @@ export function fixtureHost(
   };
 }
 
+/** @internal */
 export function fixtureWorld(hosts: WorldHostObject[]): WorldObject {
   const spaces = hosts.flatMap((host) => host.spaces);
   const leaves = spaces.flatMap((space) => space.children);

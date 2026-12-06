@@ -16,7 +16,7 @@ import {
 } from "./testing/chrome-sandbox";
 export { smokeTestChrome } from "./testing/browser-session";
 
-/**
+/** @internal
  * The Chrome that CI's browser suites and the latency trend run on: one
  * Chrome for Testing build, pinned with its checksum, instead of whatever the
  * runner image ships. A browser update is then a reviewed change to
@@ -28,7 +28,7 @@ export function verifyArchive(bytes: Uint8Array, sha256 = pin.sha256) {
     throw new Error(`Test Chrome checksum mismatch: ${actual} != ${sha256}`);
 }
 
-/** The pinned binary under `directory`, downloaded and verified when absent. */
+/** @internal The pinned binary under `directory`, downloaded and verified when absent. */
 export async function installTestChrome(
   directory: string,
   download: (url: string) => Promise<Uint8Array> = async (url) => {
@@ -90,7 +90,7 @@ export async function localTestChrome(
   );
 }
 
-/**
+/** @internal
  * The profile the Chrome package installs, for the pinned binary's path: it
  * names the program and allows user namespaces; Chrome keeps its sandbox
  * (see localChromeLaunch for why restricted hosts need it).
@@ -126,7 +126,7 @@ function allowSandbox(chrome: string) {
 
 /** Start the pinned browser headless once, as the suites do, sandbox on. */
 /** What the timing depends on: the browser build and the runner's CPU. */
-export function describeMachine(chrome: string): string {
+function describeMachine(chrome: string): string {
   const version = Bun.spawnSync([chrome, "--version"]).stdout.toString().trim();
   const lscpu = Bun.spawnSync(["lscpu"]).stdout.toString();
   const cpu = lscpu

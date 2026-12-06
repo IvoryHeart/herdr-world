@@ -17,19 +17,19 @@
 
 import { parse } from "@babel/parser";
 
-export const MIN_RUN = 3;
+const MIN_RUN = 3;
 
 const PLUMBING =
   /^(import\s+(?:type\s+)?[\w*{]|export \{|export \* from|export type \{|\} from ["']|["'][^"']+["'];?$|\};?$)/;
 
-/** A diff line's comparable text, or undefined when it is plumbing. */
+/** @internal A diff line's comparable text, or undefined when it is plumbing. */
 export function normalize(line: string): string | undefined {
   const text = line.trim();
   if (!text || PLUMBING.test(text)) return undefined;
   return text.replace(/^export (default )?/, "");
 }
 
-/**
+/** @internal
  * 1-based line numbers of a file's import and export-list statements,
  * including every member line of a multi-line `import { … } from`. A -U0 diff
  * can change one member without showing the statement around it, so plumbing
@@ -69,13 +69,14 @@ export function statementLines(text: string, file = "source.ts"): Set<number> {
   return found;
 }
 
-/** Whether a removed or added line of `file` is import/export plumbing. */
+/** @internal Whether a removed or added line of `file` is import/export plumbing. */
 export type Plumbing = (file: string, sign: "-" | "+", line: number) => boolean;
 
-export type Line = { text: string; at: number };
+type Line = { text: string; at: number };
+/** @internal */
 export type Hunk = { file: string; sign: "-" | "+"; lines: Line[] };
 
-/** Removed and added hunks of a unified diff, plumbing skipped, with line numbers. */
+/** @internal Removed and added hunks of a unified diff, plumbing skipped, with line numbers. */
 export function diffHunks(diff: string, plumbing?: Plumbing): Hunk[] {
   const hunks: Hunk[] = [];
   let file = "";
@@ -136,7 +137,7 @@ export function diffHunks(diff: string, plumbing?: Plumbing): Hunk[] {
   return hunks;
 }
 
-export type Run = {
+type Run = {
   from: string;
   fromLine: number;
   to: string;
@@ -145,13 +146,13 @@ export type Run = {
   first: string;
   anchored?: true;
 };
-export type MoveReport = {
+type MoveReport = {
   lost: Array<{ file: string; line: string }>;
   extra: Array<{ file: string; line: string }>;
   runs: Run[];
 };
 
-/**
+/** @internal
  * Match removed hunks to added hunks as in-order runs; report what did not
  * move. A run that stays in its own file, or lands out of order relative to
  * the other runs between the same two files, is a reorder, not a move.

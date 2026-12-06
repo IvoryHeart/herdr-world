@@ -128,6 +128,7 @@ const CANONICAL_VERSION =
   /^\d{1,4}(?:\.\d{1,6}){1,3}(?:-(?:alpha|beta|rc|dev|pre|preview|nightly|canary)(?:\.?\d{1,6})?)?$/;
 const READER_VERSION_NAMES = new Set(["kimi-code", "antigravity-cli"]);
 
+/** @internal */
 export function versionToken(value: string | undefined) {
   if (!value || value === "unknown") return "unknown";
   return CANONICAL_VERSION.test(value) || READER_VERSION_NAMES.has(value)
@@ -136,10 +137,10 @@ export function versionToken(value: string | undefined) {
 }
 
 /** Failures are reader bugs; notes describe the transcript, not the reader. */
-export type ConformanceCheck = "read" | "injected_user_text";
-export type ConformanceNote = "no_exchange" | "timestamps_out_of_order";
+type ConformanceCheck = "read" | "injected_user_text";
+type ConformanceNote = "no_exchange" | "timestamps_out_of_order";
 
-/** Checks one projected conversation; no failures means it passed. */
+/** @internal Checks one projected conversation; no failures means it passed. */
 export function conformance(messages: readonly ConversationMessage[]) {
   const failures: ConformanceCheck[] = [];
   const notes: ConformanceNote[] = [];
