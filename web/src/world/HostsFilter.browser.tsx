@@ -1692,8 +1692,26 @@ async function operationalScenario(unmount: () => void) {
     return;
   }
   if (operation === "hidden-selection") {
+    const inspectors = () =>
+      [...document.querySelectorAll<HTMLElement>(".workspace-inspector-head")]
+        .map(
+          (header) =>
+            header.closest<HTMLElement>("[data-window-id]")?.dataset.windowId ??
+            "(no window)",
+        )
+        .join(" ") || "none";
+    const selectedInspector = () =>
+      [
+        ...document.querySelectorAll<HTMLElement>(".workspace-inspector-head"),
+      ].some((header) => inspectorForHost(header, "alpha"));
     leaf("alpha")!.click();
-    await frame();
+    // Filtering can only keep an Inspector that opened (#1750).
+    await waitFor(
+      selectedInspector,
+      "Selecting alpha did not open its Inspector",
+    ).catch((error: Error) => {
+      throw new Error(`${error.message} (open: ${inspectors()})`);
+    });
     await shellCommands();
     check(
       !!command("visual-files"),
@@ -1707,10 +1725,8 @@ async function operationalScenario(unmount: () => void) {
       "Filtering did not clear the open visual Actions capture",
     );
     check(
-      [
-        ...document.querySelectorAll<HTMLElement>(".workspace-inspector-head"),
-      ].some((header) => inspectorForHost(header, "alpha")),
-      "Filtering retired the selected Inspector rather than its visual menu capture",
+      selectedInspector(),
+      `Filtering retired the selected Inspector rather than its visual menu capture (open: ${inspectors()})`,
     );
     check(
       !dispatches

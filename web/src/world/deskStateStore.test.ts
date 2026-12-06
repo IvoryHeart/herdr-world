@@ -138,3 +138,63 @@ for (const token of [17, "", "x".repeat(513)])
     await store.refresh();
     expect(store.get().verified).toBe(false);
   });
+
+test("a burst of change notices costs one read in flight and one after it", async () => {
+  const pending: ((value: unknown) => void)[] = [];
+  let asked = Promise.withResolvers<void>();
+  // Resolves once the store has sent its next read.
+  const nextRead = async () => {
+    if (!pending.length) await asked.promise;
+    asked = Promise.withResolvers<void>();
+    return pending.shift()!;
+  };
+  let notify: (control: BridgeControlMsg) => void = () => {};
+  let reads = 0;
+  const store = new WorldDeskStore({
+    call: () =>
+      new Promise((resolve) => {
+        reads += 1;
+        pending.push(resolve);
+        asked.resolve();
+      }),
+    onControl: (callback) => {
+      notify = callback;
+      return () => {};
+    },
+    onStatus: () => () => {},
+  });
+  const landed = (revision: number) =>
+    new Promise<void>((resolve) => {
+      const stop = store.subscribe(() => {
+        if (store.get().revision < revision) return;
+        stop();
+        resolve();
+      });
+    });
+  store.start();
+  let held = landed(1);
+  (await nextRead())(state(1));
+  await held;
+  // A notice for a revision this page already holds needs no read.
+  notify({ type: "world_desk_changed", revision: 1 });
+  expect(reads).toBe(1);
+  // Thirty stops: one read is sent, and one more answers those that arrive
+  // while it is in flight.
+  for (let revision = 2; revision <= 31; revision += 1)
+    notify({ type: "world_desk_changed", revision });
+  expect(reads).toBe(2);
+  held = landed(5);
+  (await nextRead())(state(5));
+  await held;
+  held = landed(31);
+  (await nextRead())(state(31));
+  await held;
+  expect(reads).toBe(3);
+  // A notice without a revision (an older service) still reads.
+  notify({ type: "world_desk_changed" });
+  held = landed(32);
+  (await nextRead())(state(32));
+  await held;
+  expect(reads).toBe(4);
+  store.stop();
+});

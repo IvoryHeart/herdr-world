@@ -7,7 +7,7 @@
   "existingTests": [
     "web/src/updateNotifications.test.ts",
     "web/src/store.test.ts",
-    "web/src/uiScale.browser.test.ts",
+    "web/src/uiScale.connections.browser.test.ts",
     "server/src/cli/index.test.ts",
     "server/src/cli/doctor.test.ts",
     "server/src/cli/connections.test.ts",

@@ -33,13 +33,14 @@ import {
   writeInspectorPreferences,
 } from "../workspaceResource";
 import { coreAuthorityFrom, provideFloatShellAuthority } from "./floatShell";
-import { useWorldRuntime, worldRuntimeStore } from "./runtimeStore";
+import { worldRuntimeStore } from "./runtimeStore";
+import type { WorldObjectNode } from "./worldObject";
 import {
-  readWorldObject,
-  type WorldObject,
-  type WorldObjectNode,
-} from "./worldObject";
-import { worldObjectForHosts } from "./worldFilters";
+  currentFoundationWorld,
+  FoundationStartupRelease,
+  FoundationWorldOpen,
+  WithFoundationWorld,
+} from "./foundationWorld";
 import { useHostsFilter } from "./hostsFilter";
 import { HostsControl, selectedHostCount } from "./HostsControl";
 import { useHostGrouping } from "./useHostGroups";
@@ -52,7 +53,10 @@ import { uploadLegacyAgentOrder } from "./worldAgentOrder";
 import { worldHosts } from "../worldHosts";
 import { lazyWithReload } from "../lazyWithReload";
 import { useSpacesTabWindowArrangement } from "./useSpacesTabWindowArrangement";
-import { WorldTopbarStatus } from "../features/setup/WorldStatus";
+import {
+  PresentedWorldStatus,
+  WorldTopbarStatus,
+} from "../features/setup/WorldStatus";
 import {
   retainWorldInspectorConversations,
   worldInspectorWindowId,
@@ -98,13 +102,8 @@ import { townLandmarkResults } from "./town/townSearch";
 import { terminalColor } from "./terminalColor";
 import { NeedsYouCounter } from "./NeedsYouTab";
 import { needsYouAskKey, needsYouInTopbar, openNeedsYou } from "./needsYou";
-import { useWorldOpen } from "./worldOpen";
 import { openMemoryLibrary } from "./memory/memoryEvents";
-import {
-  libraryAvailable,
-  libraryDecided,
-  subscribeLibrary,
-} from "./memory/memoryTargets";
+import { subscribeLibrary } from "./memory/memoryTargets";
 import { WorldControlPlane } from "./WorldControlPlane";
 import { SpacesCoreTerminal } from "./SpacesCoreTerminal";
 import { spacesCoreStrip, spacesCoreStripStep } from "./spacesCore";
@@ -199,12 +198,8 @@ export default function WorldFoundationApp() {
     },
     [],
   );
-  const topbarRuntime = useWorldRuntime();
-  const [presentedStatusWorld, setPresentedStatusWorld] =
-    useState<WorldObject | null>(null);
-  const topbarConnectionId = useStoreSelector(
-    (snapshot) => snapshot.activeConnectionId,
-  );
+  // The mounted view's presented World reaches only the top bar's status.
+  const [presentedStatus] = useState(() => new PresentedWorldStatus());
   const hosts = useStoreSelector(worldHosts);
   const hostGrouping = useHostGrouping();
   const catalogueReady = useStoreSelector(
@@ -212,33 +207,6 @@ export default function WorldFoundationApp() {
   );
   const hostsFilter = useHostsFilter(hosts, catalogueReady);
 
-  // Every connected host's World; the finds search it whatever Hosts shows.
-  const fullWorld = useMemo(
-    () => readWorldObject(topbarRuntime.connections, topbarConnectionId),
-    [topbarConnectionId, topbarRuntime.connections],
-  );
-  const topbarWorld = useMemo(
-    () => worldObjectForHosts(fullWorld, hostsFilter.ids),
-    [fullWorld, hostsFilter.ids],
-  );
-  useEffect(() => {
-    if (
-      catalogueReady &&
-      (hosts.length === 0 ||
-        (topbarRuntime.revision > 0 && topbarWorld.hosts.length === 0))
-    )
-      releaseTownStartup();
-  }, [
-    catalogueReady,
-    hosts.length,
-    topbarRuntime.revision,
-    topbarWorld.hosts.length,
-  ]);
-  // The strip of the shown core terminal's host (#1390), live from World.
-  const spacesCoreGroups = useMemo(
-    () => (spacesCore ? spacesCoreStrip(fullWorld, spacesCore) : []),
-    [fullWorld, spacesCore],
-  );
   const conversationStatus = useStoreSelector((snapshot) => snapshot.status);
   const workspaceSurfaceInspectorConversation = inspectorConversations.find(
     (conversation) =>
@@ -465,24 +433,13 @@ export default function WorldFoundationApp() {
           notify: (message, detail) =>
             store.notify({ kind: "error", message, detail }),
         });
-  // `herdr-world open` and its links (#1383) show one part of World here.
-  useWorldOpen({
-    view,
-    world: fullWorld,
-    setView,
-    openFound,
-    openQuestion: (askId) => openNeedsYou(needsYouAskKey(askId)),
-    openLibrary: (request) => {
-      if (!libraryAvailable(fullWorld, request)) return false;
-      openMemoryLibrary(request);
-      return true;
-    },
-    libraryReady: (request) => libraryDecided(fullWorld, request),
-    onLibraryChange: subscribeLibrary,
-    notify: (kind, message, detail) => store.notify({ kind, message, detail }),
-  });
-  const worldFind = (search: string, from: number) =>
-    worldFindGroup(
+  // A find reads the World current when it runs: every connected host's
+  // (searched whatever Hosts shows) and the hosts Hosts shows.
+  const worldFind = (search: string, from: number) => {
+    const fullWorld = currentFoundationWorld(hostsFilter.ids).full;
+    const shows = (nodeId: string) =>
+      currentFoundationWorld(hostsFilter.ids).shown.nodeById.has(nodeId);
+    return worldFindGroup(
       fullWorld,
       search,
       {
@@ -491,16 +448,12 @@ export default function WorldFoundationApp() {
         ...(showNode
           ? {
               go: {
-                shows: (node) => topbarWorld.nodeById.has(node.id),
+                shows: (node) => shows(node.id),
                 // On a map (Town, Board) the first choice keeps the list
                 // open; choosing the same find again closes it and opens its
                 // Inspector. Desk has no map and opens at once.
                 stays: lights
-                  ? (result) =>
-                      !(
-                        chosenAgain(result) &&
-                        topbarWorld.nodeById.has(result.nodeId)
-                      )
+                  ? (result) => !(chosenAgain(result) && shows(result.nodeId))
                   : undefined,
                 run: (result) => {
                   const again = chosenAgain(result);
@@ -509,10 +462,7 @@ export default function WorldFoundationApp() {
                   // to its card (useBoardSearch), and each selects it when it
                   // is chosen again, as `/` did; Desk selects it at once. A
                   // landmark has no node to select.
-                  if (
-                    (!lights || again) &&
-                    topbarWorld.nodeById.has(result.nodeId)
-                  )
+                  if ((!lights || again) && shows(result.nodeId))
                     showNode(result.nodeId);
                 },
               },
@@ -525,6 +475,7 @@ export default function WorldFoundationApp() {
       },
       from,
     );
+  };
 
   // Panel windows (Town's summary and the like) beside the Inspectors.
   const panelRegistry = useWorldPanelRegistry();
@@ -610,6 +561,23 @@ export default function WorldFoundationApp() {
       data-zen={zenActive ? "" : undefined}
     >
       <div className="world-topbar-host" ref={setTopbarPortal} />
+      <FoundationStartupRelease
+        catalogueReady={catalogueReady}
+        hostCount={hosts.length}
+        hostIds={hostsFilter.ids}
+      />
+      {/* `herdr-world open` and its links (#1383) show one part of World here. */}
+      <FoundationWorldOpen
+        view={view}
+        setView={setView}
+        openFound={openFound}
+        openQuestion={(askId) => openNeedsYou(needsYouAskKey(askId))}
+        openMemoryLibrary={openMemoryLibrary}
+        onLibraryChange={subscribeLibrary}
+        notify={(kind, message, detail) =>
+          store.notify({ kind, message, detail })
+        }
+      />
       <div className="world-spaces-layer is-active">
         <App
           operationalShortcutsEnabled={view === "spaces"}
@@ -660,72 +628,85 @@ export default function WorldFoundationApp() {
           )}
           connectionControl={<HostsControl {...hostsControl} />}
           workspaceNavigator={(onSelectionAdmitted) => (
-            <WorldNavigator
-              world={topbarWorld}
-              onSelect={async (node, requestedView) => {
-                if (node.kind === "host") return;
-                if (view === "spaces") {
-                  // A live herdr-core terminal shows in Spaces as Cmd+K's
-                  // Enter shows it (#1329); a Herdr one leaves it.
-                  const coreLeaf = requestedView
-                    ? undefined
-                    : coreSpacesLeaf(node);
-                  if (coreLeaf) {
-                    showCoreInSpaces(coreLeaf);
-                    onSelectionAdmitted();
-                    return;
-                  }
-                  // A core node with no live terminal says why, as Cmd+K
-                  // does; it has no Herdr host to make Spaces' own.
-                  if (node.coreControl)
-                    throw new Error(
-                      worldFindOpenReason(node) ??
-                        `${node.label} has no live terminal on herdr-core.`,
-                    );
-                  closeSpacesCore();
-                  if (store.get().activeConnectionId !== node.connectionId)
-                    await activateWorldNodeHost(node);
-                  const resourceView =
-                    requestedView ?? (node.kind === "space" ? "files" : null);
-                  if (resourceView)
-                    await dispatchWorldInspectorRequest(
-                      node,
-                      resourceView,
-                      store,
-                      window,
-                      () => {
+            <WithFoundationWorld hostIds={hostsFilter.ids}>
+              {({ shown }) => (
+                <WorldNavigator
+                  world={shown}
+                  onSelect={async (node, requestedView) => {
+                    if (node.kind === "host") return;
+                    if (view === "spaces") {
+                      // A live herdr-core terminal shows in Spaces as Cmd+K's
+                      // Enter shows it (#1329); a Herdr one leaves it.
+                      const coreLeaf = requestedView
+                        ? undefined
+                        : coreSpacesLeaf(node);
+                      if (coreLeaf) {
+                        showCoreInSpaces(coreLeaf);
+                        onSelectionAdmitted();
+                        return;
+                      }
+                      // A core node with no live terminal says why, as Cmd+K
+                      // does; it has no Herdr host to make Spaces' own.
+                      if (node.coreControl)
+                        throw new Error(
+                          worldFindOpenReason(node) ??
+                            `${node.label} has no live terminal on herdr-core.`,
+                        );
+                      closeSpacesCore();
+                      if (store.get().activeConnectionId !== node.connectionId)
+                        await activateWorldNodeHost(node);
+                      const resourceView =
+                        requestedView ??
+                        (node.kind === "space" ? "files" : null);
+                      if (resourceView)
+                        await dispatchWorldInspectorRequest(
+                          node,
+                          resourceView,
+                          store,
+                          window,
+                          () => {
+                            if (
+                              store.get().activeConnectionId !==
+                              node.connectionId
+                            )
+                              throw new Error(
+                                "The selected host changed while it was opening",
+                              );
+                          },
+                        );
+                      else {
+                        window.dispatchEvent(
+                          new Event(WORKSPACE_INSPECTOR_CLOSE_EVENT),
+                        );
+                        await focusWorldNode(node);
                         if (
                           store.get().activeConnectionId !== node.connectionId
                         )
                           throw new Error(
                             "The selected host changed while it was opening",
                           );
-                      },
-                    );
-                  else {
-                    window.dispatchEvent(
-                      new Event(WORKSPACE_INSPECTOR_CLOSE_EVENT),
-                    );
-                    await focusWorldNode(node);
-                    if (store.get().activeConnectionId !== node.connectionId)
-                      throw new Error(
-                        "The selected host changed while it was opening",
-                      );
-                    onSelectionAdmitted();
-                  }
-                  return;
-                }
-                const admitted = await workspaceSurfaceSelectionRef.current?.({
-                  connectionId: node.connectionId,
-                  runtimeGeneration: node.generation,
-                  view: requestedView,
-                  workspaceId:
-                    node.kind === "space" ? node.nativeId : node.workspaceId,
-                  ...(node.kind === "space" ? {} : { paneId: node.nativeId }),
-                });
-                if (admitted) onSelectionAdmitted();
-              }}
-            />
+                        onSelectionAdmitted();
+                      }
+                      return;
+                    }
+                    const admitted =
+                      await workspaceSurfaceSelectionRef.current?.({
+                        connectionId: node.connectionId,
+                        runtimeGeneration: node.generation,
+                        view: requestedView,
+                        workspaceId:
+                          node.kind === "space"
+                            ? node.nativeId
+                            : node.workspaceId,
+                        ...(node.kind === "space"
+                          ? {}
+                          : { paneId: node.nativeId }),
+                      });
+                    if (admitted) onSelectionAdmitted();
+                  }}
+                />
+              )}
+            </WithFoundationWorld>
           )}
           primaryViewControl={
             <div className="world-topbar-control-plane">
@@ -793,15 +774,20 @@ export default function WorldFoundationApp() {
               ) : null}
               {view !== "spaces" ? (
                 <>
-                  <WorldTopbarStatus
-                    runtime={topbarRuntime}
-                    world={presentedStatusWorld ?? topbarWorld}
-                    selectedHostLabel={
-                      hostsFilter.ids === null
-                        ? "All hosts"
-                        : `${selectedHostCount(hosts, hostsFilter.ids, hostGrouping)} selected hosts`
-                    }
-                  />
+                  <WithFoundationWorld hostIds={hostsFilter.ids}>
+                    {({ runtime, shown }) => (
+                      <WorldTopbarStatus
+                        runtime={runtime}
+                        world={shown}
+                        presented={presentedStatus}
+                        selectedHostLabel={
+                          hostsFilter.ids === null
+                            ? "All hosts"
+                            : `${selectedHostCount(hosts, hostsFilter.ids, hostGrouping)} selected hosts`
+                        }
+                      />
+                    )}
+                  </WithFoundationWorld>
                   <div
                     className="world-view-toolbar-host"
                     ref={setTopbarToolbarHost}
@@ -839,7 +825,7 @@ export default function WorldFoundationApp() {
                 viewToolbarPortal={viewToolbarPortal}
                 onGoToSpaces={() => setView("spaces")}
                 onGoToTown={() => setView("town")}
-                onPresentedWorldChange={setPresentedStatusWorld}
+                onPresentedWorldChange={presentedStatus.present}
               />
             </WorldPanelsContext.Provider>
           }
@@ -861,22 +847,35 @@ export default function WorldFoundationApp() {
               ? {
                   key: String(spacesCore.opened),
                   content: (
-                    <SpacesCoreTerminal
-                      world={fullWorld}
-                      choice={spacesCore}
-                      onClose={() => closeSpacesCore()}
-                    />
+                    <WithFoundationWorld hostIds={null}>
+                      {({ full }) => (
+                        <SpacesCoreTerminal
+                          world={full}
+                          choice={spacesCore}
+                          onClose={() => closeSpacesCore()}
+                        />
+                      )}
+                    </WithFoundationWorld>
                   ),
+                  // The strip of the shown core terminal's host (#1390),
+                  // live from World.
                   tabs: (
-                    <SpacesCoreStrip
-                      groups={spacesCoreGroups}
-                      choice={spacesCore}
-                      onChoose={chooseSpacesCore}
-                    />
+                    <WithFoundationWorld hostIds={null}>
+                      {({ full }) => (
+                        <SpacesCoreStrip
+                          groups={spacesCoreStrip(full, spacesCore)}
+                          choice={spacesCore}
+                          onChoose={chooseSpacesCore}
+                        />
+                      )}
+                    </WithFoundationWorld>
                   ),
                   selectTab: (step: "previous" | "next" | number) => {
                     const next = spacesCoreStripStep(
-                      spacesCoreGroups,
+                      spacesCoreStrip(
+                        currentFoundationWorld(null).full,
+                        spacesCore,
+                      ),
                       spacesCore.nodeId,
                       step,
                     );

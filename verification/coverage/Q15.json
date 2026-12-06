@@ -24,7 +24,8 @@
     "web/src/world/HostsFilter.quick.browser.test.ts",
     "web/src/store.test.ts",
     "web/src/useConnectionClient.test.ts",
-    "web/src/world/ConcurrentContexts.quick.browser.test.ts",
+    "web/src/world/ConcurrentContexts.desktop.quick.browser.test.ts",
+    "web/src/world/ConcurrentContexts.phone.quick.browser.test.ts",
     "web/src/world/observationBase.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/145",
@@ -65,7 +66,8 @@
       "web/src/world/HostsFilter.quick.browser.test.ts",
       "web/src/store.test.ts",
       "web/src/useConnectionClient.test.ts",
-      "web/src/world/ConcurrentContexts.quick.browser.test.ts",
+      "web/src/world/ConcurrentContexts.desktop.quick.browser.test.ts",
+      "web/src/world/ConcurrentContexts.phone.quick.browser.test.ts",
       "web/src/world/observationBase.test.ts"
     ],
     "checks": ["bun run check", "bun run verification:check"],
