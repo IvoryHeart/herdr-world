@@ -123,7 +123,9 @@ What remains per revision: the page shell (`App`) reads the legacy operational
 store's tabs, panes and workspaces (`web/src/appShellState.ts`), which World
 projects again on every publication, so `App` renders again (about 260
 components) and the mobile controls measure their layout after that commit
-(`useMobileControlsDrag`).
+(`useMobileControlsDrag`). Moving the page shell off the legacy store is its
+own item (#1775); task 2.3 stays open until a run after it meets the 50 ms
+limit.
 
 ## Remote host with only `sh`
 
