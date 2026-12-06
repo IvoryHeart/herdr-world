@@ -786,3 +786,27 @@ select.lamp-chip {
 .lamp :is(.lamp-visitors, .lamp-card, .lamp-book) :focus-visible {
   outline-color: #8a5a00;
 }
+
+/* The hosts' section strip under the band (towns-per-host 3.1), the one
+   every per-host building shows (townSectionStrip.css). */
+.lamp-sections {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 4px 12px;
+  color: var(--text);
+  background: var(--panel-solid);
+  border-bottom: 2px solid var(--edge);
+  font: 600 12px var(--ui);
+}
+
+.lamp-sections button {
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lamp[data-phone] .lamp-sections {
+  padding: 4px 8px;
+}

@@ -58,6 +58,7 @@ import {
   worldInspectorWindowId,
   type WorldInspectorConversation,
 } from "./worldTerminalPresentation";
+import { takeTownSectionLink } from "./town/townSectionLink";
 import {
   type WorldView,
   WORLD_VIEWS,
@@ -123,6 +124,9 @@ const WorldNavigator = lazyWithReload("world-navigator", () =>
 );
 
 export default function WorldFoundationApp() {
+  // A section link (`/town/<place>?host=<host id>`) opens its building on
+  // that host's section and leaves the address as `/town`.
+  useState(takeTownSectionLink);
   useState(() => {
     if (initialView() === "town") beginTownStartup();
     return null;

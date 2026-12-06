@@ -142,6 +142,23 @@ function writeLast(place: TownSectionPlace, host: string) {
 
 const NONE: readonly TownSection[] = [];
 const publishedSections = () => worldRuntimeStore.get().sections ?? NONE;
+
+/**
+ * The host whose section in `place` shows `connection`, as World
+ * published it, for an opener that names a runtime connection; null when
+ * no section does.
+ */
+export function townSectionHostOf(
+  place: TownSectionPlace,
+  connection: string | null | undefined,
+): string | null {
+  if (!connection) return null;
+  return (
+    placeSections(publishedSections(), place).find((section) =>
+      section.connections.includes(connection),
+    )?.host ?? null
+  );
+}
 const noop = () => undefined;
 const noSubscribe = () => noop;
 const noSnapshot = () => 0;
