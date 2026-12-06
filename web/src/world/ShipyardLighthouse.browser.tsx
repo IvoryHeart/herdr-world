@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { shipyardStore } from "./shipyard/shipyardStore";
 import {
@@ -140,7 +141,11 @@ async function run() {
   stage.style.cssText = "position:fixed;inset:0;overflow:hidden";
   const world = document.createElement("div");
   world.className = "town-world";
-  stage.append(world);
+  // The open place's chrome (its path and Close) is on screen, beside the
+  // zoomed world, as in Town (TownCanvas.tsx), never scaled by the camera.
+  const chrome = document.createElement("div");
+  chrome.style.cssText = "position:absolute;inset:0;pointer-events:none";
+  stage.append(world, chrome);
   document.body.append(stage);
   // Hit-test by what is painted on top: the harbour's art lets presses
   // through to the town, so make every part of it a target here.
@@ -179,7 +184,7 @@ async function run() {
         { value: controller },
         createElement(TownShipyard, { layout, renderer: { current: null } }),
         createElement(TownInPlaceStage, { controller, layout }),
-        createElement(TownInPlaceChrome, { controller }),
+        createPortal(createElement(TownInPlaceChrome, { controller }), chrome),
       ),
     ),
   );
@@ -337,7 +342,7 @@ async function run() {
     checkControls(where);
     // Its Close: the one every building shows (PlaceClose), named, at the
     // top right of the open harbour, on screen, and it closes the harbour.
-    const close = world.querySelector<HTMLButtonElement>(
+    const close = chrome.querySelector<HTMLButtonElement>(
       ".town-in-place-chrome > .place-close",
     );
     check(
