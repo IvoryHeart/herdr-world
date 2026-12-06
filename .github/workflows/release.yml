@@ -62,6 +62,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      url: ${{ steps.release.outputs.url }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -87,6 +89,7 @@ jobs:
             fi
           fi
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        id: release
         with:
           files: candidate/github/*
           fail_on_unmatched_files: true
@@ -94,6 +97,20 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-rc.') }}
           make_latest: ${{ !contains(github.ref_name, '-rc.') }}
+
+  # A release published here with the workflow token starts no release event,
+  # so the Discord post is called once GitHub has the release.
+  discord:
+    name: Post the release to Discord
+    needs: publish
+    permissions: {}
+    uses: ./.github/workflows/discord-release.yml
+    with:
+      tag: ${{ github.ref_name }}
+      url: ${{ needs.publish.outputs.url }}
+      prerelease: ${{ contains(github.ref_name, '-rc.') }}
+    secrets:
+      DISCORD_RELEASES_WEBHOOK: ${{ secrets.DISCORD_RELEASES_WEBHOOK }}
 
   npm-publish:
     name: Publish npm with provenance
