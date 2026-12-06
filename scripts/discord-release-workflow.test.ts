@@ -38,6 +38,7 @@ const release = Bun.YAML.parse(
   jobs: Record<
     string,
     {
+      name?: string;
       needs?: string | string[];
       permissions?: unknown;
       uses?: string;
