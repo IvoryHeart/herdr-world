@@ -386,4 +386,39 @@ describe("the Library's, Observatory's and Apartments' sections", () => {
     );
     expect(parsed[1]).not.toHaveProperty("names");
   });
+
+  test("a live section carries what it could not read, and why; a reading one never does", () => {
+    const why =
+      "Codex limits not read: Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.";
+    const [reading, keyring, nothing] = placeSectionsOf(
+      "observatory",
+      hosts,
+      connections.map((each) => ({ ...each, stale: false })),
+      {},
+      new Map([
+        [
+          "startup-default",
+          { generation: 2, as_of: null, count: null, not_read: why },
+        ],
+        ["tui-b", { generation: 3, as_of: 4, count: 1, not_read: why }],
+        ["tui-p", { generation: 1, as_of: 6, count: 1 }],
+      ]),
+    );
+    expect(reading).toMatchObject({ state: "reading", reason: null });
+    // Still live, with its count and the reason for what it could not read.
+    expect(keyring).toMatchObject({
+      state: "live",
+      count: 1,
+      reason: why,
+      fix: null,
+    });
+    expect(nothing).toMatchObject({ state: "live", reason: null });
+    // Two harnesses' reasons stay whole in every view and the CLI.
+    const both = `${why} ${why}`;
+    expect(
+      parseTownSections(
+        JSON.parse(JSON.stringify([{ ...keyring, reason: both }])),
+      )![0]!.reason,
+    ).toBe(both);
+  });
 });

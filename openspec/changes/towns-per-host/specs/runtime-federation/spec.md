@@ -68,6 +68,21 @@ In the same revision as its host grouping, World SHALL publish each host's reach
 
 - **WHEN** macbook's Codex keeps its login in the system keyring
 - **THEN** macbook's Observatory section carries "Codex limits not read: login kept in the keyring", while its usage from logs stays `live`
+- **AND** Town, the World view and `herdr-world ls --json` show that section `live`, with its count and that reason
+
+### Requirement: A live section says what it could not read
+
+A section's reason SHALL say why it is not live; a live section's reason SHALL say what World could not read there and why. A live section read with nothing to count SHALL NOT show a count of 0 without that reason. An Observatory section whose limits World has never read SHALL be `live` with no count and no reason, its limits read when it opens.
+
+#### Scenario: No limits recorded on a host
+
+- **WHEN** World reads macbook's limits and neither Codex nor Claude Code has recorded any there
+- **THEN** macbook's Observatory section is `live` with a count of 0 and a reason naming each harness whose limits were not read
+
+#### Scenario: Limits never read
+
+- **WHEN** World has not yet read macbook's limits
+- **THEN** macbook's Observatory section is `live` with no count and no reason, and its limits are read when the section opens
 
 ### Requirement: Views read the published sections
 
