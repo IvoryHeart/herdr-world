@@ -64,6 +64,18 @@
   color: var(--text);
 }
 
+/* The band the phone's floating controls (this corner button, Needs you and
+   search) take at the bottom of the screen: corner gap, button, gap. Bottom
+   sheets and full-screen panels end above it so the controls never cover
+   what they show (townInPlace.css). Typing hides the controls and the band. */
+:root {
+  --world-phone-controls-band: calc(76px + env(safe-area-inset-bottom, 0px));
+}
+
+.keyboard-open {
+  --world-phone-controls-band: 0px;
+}
+
 /* Phone: one corner button where the bottom navigation was. */
 .world-view-picker-phone {
   position: fixed;

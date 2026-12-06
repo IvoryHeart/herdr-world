@@ -68,17 +68,28 @@ accessory).
 
 ### Requirement: Harnesses on each host
 
-For each supported harness on each ready host, World SHALL derive its
-readiness and state, the models or efforts and permission modes World maps
-for it, the skills and MCP servers it can read there, and what it can attach
-per launch. World SHALL publish them as that host's harnesses for every view
-and the CLI and SHALL NOT mix hosts. The University SHALL show each as a
-college.
+World SHALL keep one harness registry holding each harness's identity, name
+and capabilities as data. For each ready host World SHALL list every
+registry harness and every kind the host's runtime reports, derive each
+one's readiness, state, what it supports, and the skills and MCP servers it
+can read and attach there, and publish them once as that host's harnesses
+without mixing hosts. Every view and the CLI SHALL read that one list, and
+no view SHALL keep a harness list of its own.
 
 #### Scenario: Host harnesses acceptance rules
 
 - **WHEN** World derives a host's harnesses
-- **THEN** discovery SHALL run on the host, read-only, bounded and cached,
+- **THEN** the registry SHALL hold, per harness, Herdr's id and aliases, its
+  display name and colour, and its install and login probe, transcript,
+  usage, memory, skill folder, MCP configuration and add command, per-launch
+  options and install, as data. The University, the saved agent's editor,
+  the New agent dialog and the CLI SHALL list harnesses from the published
+  list: on either runtime, every registry harness and every kind that
+  runtime reports, each probed, the New agent dialog taking that host's
+  published harnesses and readiness at its own generation. A view SHALL keep
+  every published capability as published, and SHALL call a harness not
+  installed only when World found it missing; one World could not check is
+  not checked yet. Discovery SHALL run on the host, read-only, bounded and cached,
   through the runtimes' own APIs (herdr-core's `file.read`, and
   `machine.exec` with an argv only for what no file holds; on a Herdr TUI
   host, `integration.list` for what is installed and, without herdr-core,
@@ -90,10 +101,16 @@ college.
   SHALL NOT. A skill in a folder several harnesses read SHALL appear under
   each of them, marked shared. A host that cannot be read SHALL show its last
   result as stale and offer no actions from it. A harness's state (ready,
-  logged out, not installed or unknown) SHALL be derived once from its
-  readiness and published; every view and the CLI SHALL show that state, and
-  its name and colour SHALL come from World's one harness table, never
-  derived again in a view. The service, the CLI and their messages SHALL say
+  signed out, not installed or unknown) SHALL be derived once from its
+  readiness and published: a harness found installed whose sign-in cannot be
+  checked SHALL be ready, never unknown. On a Herdr TUI host, Herdr's
+  `integration.list` SHALL only fill in what the probe could not tell and
+  SHALL NOT mark a program the probe found as not installed. Every view and
+  the CLI SHALL show that state in the same words, and a harness's name,
+  colour and capabilities SHALL come from World's one harness registry, never
+  derived again in a view. A harness a runtime reports that the registry
+  lacks SHALL still be listed, by its id, with no capabilities. The New agent
+  dialog's readiness SHALL be the same read World publishes. The service, the CLI and their messages SHALL say
   harness; a view SHALL name it from its own mapping of the published
   harness.
 
@@ -111,6 +128,16 @@ college.
 
 - **WHEN** a Claude MCP server is configured with a token in its environment
 - **THEN** the University lists the server's name, transport, scope and state, and the token never reaches a browser, the CLI, the published World object, a store or a log
+
+#### Scenario: Five installed harnesses, one made up
+
+- **WHEN** Claude Code, Codex, Pi, Gemini CLI and a harness the registry does not know (zephyr, reported by the host's runtime) are installed on a host and Kimi Code is not
+- **THEN** World publishes all of them for that host, the University has a floor for each of the five, + New agent and the saved agent's editor list the five first and Kimi Code under Not installed, `herdr-world harnesses` lists the five as installed, and zephyr is listed by its name with no skill folder or add command
+
+#### Scenario: Installed without a sign-in check
+
+- **WHEN** Pi is installed and World has no way to check its sign-in
+- **THEN** every view shows Pi as "Installed · sign-in not checked", it has a floor, and Copy to… offers it
 
 #### Scenario: Claude servers that cannot be re-declared
 
@@ -191,13 +218,12 @@ integration vault.
 
 ### Requirement: Copy a skill to another harness
 
-World SHALL offer one **Copy to…** button on each skill in a college's
-Library, opening a chooser of every other harness World publishes for that
-host. Confirming a choice sends a World command that copies the skill folder
-into that harness's user skill folder on the same host. Only a harness
-installed there, not reading the same folder and without a skill of that
-name SHALL be choosable; every other one SHALL be listed with a short note
-saying why not.
+World SHALL offer one **Copy to…** button on each skill in a harness's
+panel, opening a menu of the other harnesses installed on that host.
+Choosing one sends a World command that copies the skill folder into that
+harness's user skill folder on the same host. A harness World would not copy
+to SHALL be disabled with a one-line reason; harnesses not installed SHALL
+sit behind a collapsed Not installed line.
 
 #### Scenario: Copy acceptance rules
 
@@ -207,25 +233,27 @@ saying why not.
   an existing skill of that name, SHALL refuse a skill whose folder is or
   holds a symbolic link, and SHALL refuse a harness that is not installed or
   reads the same shared folder. A harness without a user skill folder in the
-  registry SHALL refuse it as planned. World SHALL read the skills of every
+  registry SHALL refuse it with the registry's reason. World SHALL read the skills of every
   harness with a user skill folder in its registry, so a copied skill is
   listed in its Library. Only the signed-in browser user SHALL be able to
-  copy, on local and remote hosts alike.
+  copy, on local and remote hosts alike. A harness is disabled in the menu
+  when it already has a skill of that name, reads the same shared folder, or
+  has no known skill folder.
 
 #### Scenario: Copy code-review to Claude
 
-- **WHEN** the user presses Copy to… on code-review in the Codex Library on a host where Claude lacks it, chooses Claude Code and confirms
-- **THEN** the folder is copied into Claude's user skill folder, a toast names Claude Code and that folder, and the Claude Library shows code-review after World republishes
+- **WHEN** the user presses Copy to… on code-review in Codex's panel on a host where Claude lacks it and chooses Claude Code
+- **THEN** the folder is copied into Claude's user skill folder, a toast names Claude Code and that folder, and Claude's panel shows code-review after World republishes
 
-#### Scenario: Many harnesses in the chooser
+#### Scenario: Many harnesses in the menu
 
-- **WHEN** Claude Code's Library skill review is on a host where Codex, Kimi Code, Grok and Antigravity are installed and none has review
-- **THEN** Copy to… lists all four as choices; for a Kimi Code shared skill, Codex is listed with the note that it reads the same shared folder, and cannot be chosen
+- **WHEN** Claude Code's skill review is on a host where Codex, Kimi Code, Grok, Antigravity and zephyr are installed, none has review, and Gemini CLI is not installed
+- **THEN** Copy to… offers Codex, Kimi Code, Grok and Antigravity, lists zephyr disabled because World knows no skill folder for it, and shows Gemini CLI only under a collapsed Not installed (1); for a Kimi Code shared skill, Codex is disabled with the note that it already reads it from the shared folder
 
 #### Scenario: The destination already has the skill
 
 - **WHEN** Claude's user skill folder already has a code-review folder
-- **THEN** the chooser lists Claude Code with the note that it already has a skill named code-review, and it cannot be chosen, and a command World receives anyway is refused, leaving both folders unchanged
+- **THEN** the menu lists Claude Code disabled with the note that it already has a skill named code-review, and a command World receives anyway is refused, leaving both folders unchanged
 
 #### Scenario: A linked skill
 

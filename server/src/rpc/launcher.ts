@@ -248,10 +248,9 @@ async function dispatchLauncherRpc(
           launchFileOwner(rpc.services.worldKey, route.connectionId),
         )
           .then(() =>
-            rpc.services.launchClaimed?.(
-              route.connectionId,
-              result.terminal_id!,
-            ),
+            rpc.services
+              .hostHarnesses?.()
+              ?.claimed(route.connectionId, result.terminal_id!),
           )
           .catch((error: unknown) =>
             logger.warn("World could not tie a launch file to its agent", {

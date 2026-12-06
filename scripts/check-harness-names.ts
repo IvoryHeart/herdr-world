@@ -98,6 +98,8 @@ type Exempt = {
 const TEST =
   /(?:\.(?:test|spec|browser|fixture|cases|browserMock|live|integration)\.[^/]+$|\/(?:testing|__tests__|fixtures)\/|[Ff]ixtures?\.[^/.]+$|\.d\.ts$)/;
 const REGISTRY: Readonly<Record<string, string>> = {
+  "shared/harnessRegistry.ts":
+    "World's one harness registry: each harness's identity, name and capabilities as data",
   "shared/harnessLabels.ts": "each harness's one display name and colour",
   "shared/usageHarnesses.ts":
     "the usage reader seam: which harness has which reader",

@@ -42,12 +42,8 @@
       "move": "comment names Codex's server list as the example; generic wording"
     },
     "server/src/agent/harness-host.ts": {
-      "lines": 87,
+      "lines": 84,
       "move": "per-harness skill folders, MCP files and launch-file formats; each harness adapter declares its skill and MCP layout"
-    },
-    "server/src/agent/harness-readiness.ts": {
-      "lines": 21,
-      "move": "per-harness binaries, install paths and login commands; each harness adapter declares them"
     },
     "server/src/agent/harness-session-id.ts": {
       "lines": 11,
@@ -56,10 +52,6 @@
     "server/src/agent/herdr-conversation.ts": {
       "lines": 36,
       "move": "Codex title/daemon/watch branches in shared Chat; Codex adapter hooks"
-    },
-    "server/src/agent/host-harnesses.ts": {
-      "lines": 1,
-      "move": "antigravity-to-agy id alias; the registry's alias field"
     },
     "server/src/agent/launch.ts": {
       "lines": 1,
@@ -370,7 +362,7 @@
       "move": "comment example names claude; generic wording"
     },
     "shared/agentProfile.ts": {
-      "lines": 28,
+      "lines": 26,
       "move": "Claude/Codex profile launch mapping, tool names and per-harness attach options; each adapter maps a profile to its launch"
     },
     "shared/apartmentBlocks.ts": {
@@ -388,10 +380,6 @@
     "shared/harnessReadiness.ts": {
       "lines": 1,
       "move": "auth-method label list includes claude.ai; adapters declare auth methods"
-    },
-    "shared/hostHarnesses.ts": {
-      "lines": 42,
-      "move": "ATTACH_HARNESSES is a separate harness list; fold it into the one harness registry as capability fields (after #1785)"
     },
     "shared/integrations.ts": {
       "lines": 2,

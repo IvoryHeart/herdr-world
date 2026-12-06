@@ -12,9 +12,9 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import {
-  ATTACH_HARNESSES,
-  HARNESS_ATTACH,
-} from "../../../shared/hostHarnesses";
+  HARNESS_REGISTRY,
+  harnessEntry,
+} from "../../../shared/harnessRegistry";
 import {
   HarnessHostError,
   type HarnessRunner,
@@ -290,11 +290,12 @@ async function codexList(
   cwd: string | null,
   timeoutMs: number,
 ) {
+  const { probe } = harnessEntry("codex");
   for (const binary of [
-    "codex",
-    P.join(home, ".local", "bin", "codex"),
-    "/opt/homebrew/bin/codex",
-    "/usr/local/bin/codex",
+    probe.binary,
+    ...probe.paths.map((each) =>
+      each.startsWith("$HOME/") ? P.join(home, each.slice(6)) : each,
+    ),
   ]) {
     const result = await runner
       .exec([binary, "mcp", "list", "--json"], Math.min(timeoutMs, 8_000), {
@@ -532,15 +533,15 @@ function skillDirs(g: Gathered, cwd: string | null) {
       { dir: P.join(g.home, ".agents", "skills"), source: "shared" },
     ],
   } as Record<string, { dir: string; source: string }[]>;
-  // Every other harness with a user skill folder in World's table: that
+  // Every other harness with a user skill folder in World's registry: that
   // folder, so a skill copied there is listed in its Library like any other.
-  for (const harness of ATTACH_HARNESSES) {
-    const { teach } = HARNESS_ATTACH[harness];
-    if (harness in dirs || teach.folder === null) continue;
-    dirs[harness] = [
+  for (const { id, skills } of HARNESS_REGISTRY) {
+    const { folder } = skills;
+    if (id in dirs || folder.path === null) continue;
+    dirs[id] = [
       {
-        dir: userSkillFolder(g, teach.folder),
-        source: teach.shared ? "shared" : "user",
+        dir: userSkillFolder(g, folder.path),
+        source: folder.shared ? "shared" : "user",
       },
     ];
   }

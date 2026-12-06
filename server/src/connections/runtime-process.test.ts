@@ -296,7 +296,12 @@ test.each(
         );
       if (operation === "launcher-readiness")
         return probeLauncher(
-          { connection: value, params, requestIsCurrent: () => true } as any,
+          {
+            connection: value,
+            params,
+            requestIsCurrent: () => true,
+            route: { scope: "connection", generation: 1 },
+          } as any,
           value.runProcessWithCodeTimeout,
         );
       if (operation === "integration-versions")

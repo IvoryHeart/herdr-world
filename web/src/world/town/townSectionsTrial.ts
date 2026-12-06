@@ -7,6 +7,7 @@
  * hire or copy, and go on reload. It is not a user-facing control.
  */
 
+import { HARNESS_REGISTRY } from "../../../../shared/harnessRegistry";
 import {
   TERMINAL_COLOR_NAMES,
   type TerminalColorName,
@@ -48,10 +49,11 @@ export function takeTownHostsParam(): number | null {
 }
 
 /** What a stand-in keeps ready for search, by building. */
+// Harness names come from World's one registry, never written here.
 const TRIAL_NAMES: Record<TownSectionPlace, (n: number) => string[]> = {
-  university: () => ["Claude Code", "release-review"],
+  university: () => [HARNESS_REGISTRY[0]!.name, "release-review"],
   library: (n) => ["deploy notes.md", `release checklist ${n}.md`],
-  observatory: () => ["Codex"],
+  observatory: () => [HARNESS_REGISTRY[1]!.name],
   apartments: (n) => [`agent-${n}`],
 };
 

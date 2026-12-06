@@ -458,6 +458,26 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
 const TOWN_SCROLL_THUMB_MIN = 0.12;
 
 /**
+ * How far a desktop card is lifted (in its parent's pixels) so the whole
+ * card stays inside the window: it stands at its object's top, and when its
+ * bottom would pass the window's bottom it rises by that much, never above
+ * `top` (below the location path). `card` is its screen box as drawn with
+ * `lifted` already applied; `scale` is screen pixels per parent pixel.
+ */
+export function townInPlaceCardLift(
+  card: { top: number; bottom: number },
+  window: { top: number; bottom: number },
+  scale: number,
+  lifted: number,
+): number {
+  if (!(scale > 0)) return lifted;
+  const top = card.top + lifted * scale;
+  const bottom = card.bottom + lifted * scale;
+  const over = Math.min(bottom - window.bottom, top - window.top);
+  return Math.max(0, over) / scale;
+}
+
+/**
  * Where a place's scroll bar thumb lies (TownInPlaceScroll.tsx), as shares
  * of its track; null when the content fits and there is nothing to scroll.
  */

@@ -21,6 +21,7 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimPath,
   townDimRects,
+  townInPlaceCardLift,
   townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlacePath,
@@ -199,6 +200,11 @@ export class TownInPlaceController {
   private aimed = "";
   private frame: (() => void) | null = null;
   private crisp = false;
+  /** The open desktop card, kept inside the window (`fitCard`). */
+  private cardFrame: HTMLElement | null = null;
+  private cardLift = 0;
+  private cardSize: ResizeObserver | null = null;
+  private cardFrameRequest: number | null = null;
 
   constructor(
     private readonly renderer: RefObject<TownRendererHandle | null>,
@@ -212,6 +218,7 @@ export class TownInPlaceController {
       stop();
       this.frame?.();
       this.frame = null;
+      this.card(null);
     };
   }
 
@@ -350,6 +357,76 @@ export class TownInPlaceController {
     stage.toggleAttribute("data-crisp", this.crisp && !this.motion.moving);
   }
 
+  /** The open desktop card's frame, or null when none is open. */
+  readonly card = (frame: HTMLElement | null) => {
+    if (frame === this.cardFrame) return;
+    this.cardSize?.disconnect();
+    this.cardSize = null;
+    if (this.cardFrameRequest !== null)
+      clock.cancelAnimationFrame(this.cardFrameRequest);
+    this.cardFrameRequest = null;
+    // A frame starts where its object is: no lift carried from before.
+    if (this.cardFrame) this.cardFrame.style.translate = "";
+    this.cardFrame = frame;
+    this.cardLift = 0;
+    if (!frame) return;
+    frame.style.translate = "";
+    if (typeof ResizeObserver === "function") {
+      this.cardSize = new ResizeObserver(() => this.fitCardSoon());
+      this.cardSize.observe(frame);
+    }
+    this.fitCardSoon();
+  };
+
+  /**
+   * Fit the card on the next frame, once: by then Town's zoom readers have
+   * their zoom (`--iz`, written after React's commit) and the camera's last
+   * move is applied, so it measures the card as painted.
+   */
+  private fitCardSoon() {
+    if (this.cardFrameRequest !== null || !this.cardFrame) return;
+    this.cardFrameRequest = clock.requestAnimationFrame(() => {
+      this.cardFrameRequest = null;
+      this.fitCard();
+    });
+  }
+
+  /**
+   * Keep the whole open card inside the window, so a question it asks (a
+   * Remove's Keep / Remove) is never below the visible area: it rises when
+   * its bottom would pass the window's, never above the location path.
+   * Runs a frame after it opens, changes size or Town draws (`fitCardSoon`).
+   */
+  private fitCard() {
+    const frame = this.cardFrame;
+    if (!frame?.offsetHeight) return;
+    // Town's area on screen, below its location path.
+    const area = this.chrome?.getBoundingClientRect();
+    if (!area?.height) return;
+    const path = this.chrome
+      ?.querySelector(".town-in-place-path")
+      ?.getBoundingClientRect();
+    // Screen pixels per pixel of the card's parent: its drawn height over
+    // its own height, less its own zoom (`--iz`).
+    const box = frame.getBoundingClientRect();
+    const zoom = Number(getComputedStyle(frame).getPropertyValue("--iz")) || 1;
+    const scale = box.height / frame.offsetHeight / zoom;
+    const lift = townInPlaceCardLift(
+      box,
+      { top: (path?.bottom ?? area.top) + 8, bottom: area.bottom - 8 },
+      scale,
+      this.cardLift,
+    );
+    // Within half a screen pixel is where it is; none is exactly none.
+    if (
+      lift === this.cardLift ||
+      (lift && Math.abs(lift - this.cardLift) * scale < 0.5)
+    )
+      return;
+    this.cardLift = lift;
+    frame.style.translate = lift ? `0 ${-lift}px` : "";
+  }
+
   /**
    * Once per drawn frame: the inside layers are sampled crisp only at rest,
    * by the close-up art's rule (`townArtSharp`: two or more canvas pixels,
@@ -360,6 +437,7 @@ export class TownInPlaceController {
    */
   drew(camera: TownCamera) {
     this.settle();
+    this.fitCardSoon();
     if (!this.state.shown) return;
     const crisp =
       !camera.moving && townArtSharp((camera.z * (devicePixelRatio || 1)) / D);
@@ -623,6 +701,7 @@ export function TownInPlaceStage({
         ) : null}
         {card?.card && !phone ? (
           <div
+            ref={controller.card}
             className="town-in-place-card"
             role="dialog"
             aria-label={card.card.title}
@@ -750,7 +829,12 @@ export function TownInPlaceChrome({
   useLayer(!!open?.card, () => controller.showCard(null), { element, anchors });
   useLayoutEffect(() => {
     controller.chrome = ref.current;
-    controller.cover(sheet.current?.offsetHeight ?? 0);
+    // The screen the sheet takes from the bottom, the band below it too.
+    controller.cover(
+      sheet.current && ref.current
+        ? ref.current.clientHeight - sheet.current.offsetTop
+        : 0,
+    );
   });
   // Each level starts at its first control, so Tab and Enter work at once.
   const level = open ? `${open.place.key}:${open.level}` : "";

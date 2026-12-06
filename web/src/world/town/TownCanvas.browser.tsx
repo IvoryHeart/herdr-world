@@ -26,6 +26,10 @@ import {
 } from "../runtimeStore";
 import { resolveWorldAppearance } from "../../../../shared/worldAppearance";
 import {
+  harnessSupports,
+  type WorldHostHarnesses,
+} from "../../../../shared/hostHarnesses";
+import {
   hostColorKey,
   type TerminalColorName,
   workspaceColorKey,
@@ -770,6 +774,35 @@ const publishedConnections = () =>
       },
     },
   }));
+/**
+ * Each shown host's harnesses as World publishes them (one list,
+ * shared/harnessRegistry.ts), in World's order: registry harnesses first,
+ * then one only the runtime reports. Claude, Codex, Pi and the made-up
+ * Zephyr are installed; Oh My Pi and Kimi Code are not.
+ */
+const publishedHarnesses = (): WorldHostHarnesses[] =>
+  shownConnections.map((connection) => ({
+    connection_id: connection.connectionId,
+    generation: connection.generation,
+    read_at: 1,
+    harnesses: (
+      [
+        ["claude", "ready"],
+        ["codex", "ready"],
+        ["pi", "ready"],
+        ["omp", "not-installed"],
+        ["kimi", "not-installed"],
+        ["zephyr", "ready"],
+      ] as const
+    ).map(([harness, state]) => ({
+      harness,
+      readiness: null,
+      state,
+      supports: harnessSupports(harness),
+      skills: [],
+      servers: [],
+    })),
+  }));
 const publishedAppearance = () =>
   resolveWorldAppearance(
     { board: boardDocument, profileOf: () => null },
@@ -786,6 +819,7 @@ worldBridge.call = async (method, params) => {
       observed_at: 1,
       connections: publishedConnections(),
       appearance: publishedAppearance(),
+      harnesses: publishedHarnesses(),
       ...publishedRelationsAndTeams(
         boardDocument.relations,
         connectionObservations(shownConnections),
