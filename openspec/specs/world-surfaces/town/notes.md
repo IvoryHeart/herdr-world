@@ -399,6 +399,14 @@
     adds stand-in hosts after World's, one offline and one unavailable, in
     this page only and allowing nothing
     (`web/src/world/town/townSectionsTrial.ts`); the page removes it at once.
+    The Library, Observatory and Apartments open on a host's section the
+    same way, with the same strip, keys and filter: the Library's hall
+    reads that host's memory (the strip replaces its host picker), the
+    Observatory's boards and budget card show only that host's limits, and
+    the Apartments show that host's residents and blocks. With one host
+    none of them shows a strip. A link `/town/<place>?host=<host id>`
+    (`library`, `observatory`, `apartments`, `university`; the id
+    percent-encoded) opens that section; the address then reads `/town`.
     - The **Hiring hall** shows every saved agent profile at Town's size
       under a cream name card in its college's colour: its name,
       `harness · model` and **Hire**. Tab moves through the tags,
