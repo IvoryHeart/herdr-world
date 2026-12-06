@@ -107,10 +107,10 @@ test("stable release news is shown once to stable and prerelease users", () => {
     candidate?.entries.map((entry) => entry.id),
   );
   expect(stable?.entries.length).toBeGreaterThan(0);
-  expect(stable?.entries.every((entry) => entry.since === "0.3.9")).toBe(true);
+  expect(stable?.entries.every((entry) => entry.since === "0.4.0")).toBe(true);
   expect(stable?.entries.every((entry) => entry.steps.length <= 3)).toBe(true);
   const storage = memory();
   markHelpSeen(storage);
-  expect(readHelpSeen(storage)).toBe("0.3.9");
+  expect(readHelpSeen(storage)).toBe("0.4.0");
   expect(whatsNew(readHelpSeen(storage), true)).toBeNull();
 });

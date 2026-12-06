@@ -115,7 +115,7 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     where:
       "Town, the building beside the town center; also Apartments in the town center ring, and Past sessions in Board's hub",
     control: "town.apartments",
-    since: "0.3.9",
+    since: "0.4.0",
     // On a phone the building is below the first view: ALL brings it in.
     picture: { scene: "town", press: [".town-zoom-all"] },
   },
@@ -132,7 +132,7 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     where:
       "Town, the library right of the town center; also Memory in Board's hub and in an agent window's settings",
     control: "town.library",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: { scene: "town", press: ['[data-town-place="library"]'] },
   },
   {
@@ -184,7 +184,7 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     place: "town",
     where: "Town, the harbour on the east coast",
     control: "town.shipyard",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: { scene: "town", press: [".town-zoom-all"] },
   },
   {
@@ -201,7 +201,7 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     where:
       "Town, right of the town center; also University in the town center's Buildings ring",
     control: "town.university",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: { scene: "town", press: [".town-zoom-all"] },
   },
   {
@@ -216,7 +216,7 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     place: "town",
     where: "Town, the observatory sign",
     control: "town.observatory",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: { scene: "town", press: [".town-zoom-all"] },
   },
   {
@@ -231,7 +231,7 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     place: "town",
     where: "Town, the warehouse sign",
     control: "town.warehouse",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: { scene: "town", press: [".town-zoom-all"] },
   },
 ];

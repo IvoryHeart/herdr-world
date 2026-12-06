@@ -64,7 +64,7 @@ export const BOARD_HELP: readonly HelpEntry[] = [
     place: "board",
     where: "Board, any card",
     control: "board.surface",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: { scene: "board" },
   },
   {
@@ -95,7 +95,7 @@ export const BOARD_HELP: readonly HelpEntry[] = [
     place: "board",
     where: "Board, Lenses",
     control: "board.lenses",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: { scene: "board", press: ['[data-help-opens~="board.lenses"]'] },
   },
 ];

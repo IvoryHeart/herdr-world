@@ -11,7 +11,7 @@ Every World screen answers this too: press ? beside the views (on a phone, the v
 3. [Talk to an agent](#chat-composer): Chat opens immediately and shows conversations on both runtimes.
 4. [What can I do here?](#world-help): Every screen answers what you can do on it, with a picture and a Try button for each thing.
 
-## New in 0.3.9
+## New in 0.4.0
 
 - [Apartments: finished agents](#town-apartments)
 - [The Library: what agents read](#town-library)
@@ -127,7 +127,7 @@ Finished agents live in blocks by harness and floors by day on each host.
 2. Tap a resident to read, resume or evict.
 3. Use the concierge to search or Resume agents after a runtime restart.
 
-Where: Town, the building beside the town center; also Apartments in the town center ring, and Past sessions in Board's hub. Since 0.3.9.
+Where: Town, the building beside the town center; also Apartments in the town center ring, and Past sessions in Board's hub. Since 0.4.0.
 
 <a id="town-library"></a>
 
@@ -141,7 +141,7 @@ Read and compare agent memory, instructions and rules by host.
 2. Search or select a reader to light its books.
 3. Open a book to edit it or browse Made by agents.
 
-Where: Town, the library right of the town center; also Memory in Board's hub and in an agent window's settings. Since 0.3.9.
+Where: Town, the library right of the town center; also Memory in Board's hub and in an agent window's settings. Since 0.4.0.
 
 <a id="town-quiet"></a>
 
@@ -184,7 +184,7 @@ The harbour shows releases, pending changes and checks on each project pier.
 2. Tap a ship or checks board for details.
 3. Tap crates to open the Warehouse.
 
-Where: Town, the harbour on the east coast. Since 0.3.9.
+Where: Town, the harbour on the east coast. Since 0.4.0.
 
 <a id="town-university"></a>
 
@@ -198,7 +198,7 @@ Hire saved agents and manage skills and MCP servers for installed harnesses.
 2. Select Hire or enrol a new agent.
 3. Open Set up agents to manage harnesses, skills and servers.
 
-Where: Town, right of the town center; also University in the town center's Buildings ring. Since 0.3.9.
+Where: Town, right of the town center; also University in the town center's Buildings ring. Since 0.4.0.
 
 <a id="town-observatory"></a>
 
@@ -212,7 +212,7 @@ See each host’s fuel limits and weekly usage.
 2. Read limits and reset times.
 3. Open This week to see usage.
 
-Where: Town, the observatory sign. Since 0.3.9.
+Where: Town, the observatory sign. Since 0.4.0.
 
 <a id="town-warehouse"></a>
 
@@ -226,7 +226,7 @@ Browse pull requests by bay and repository.
 2. Use the filter board to find a pull request.
 3. Tap a crate to review or merge.
 
-Where: Town, the warehouse sign. Since 0.3.9.
+Where: Town, the warehouse sign. Since 0.4.0.
 
 ## Board
 
@@ -283,7 +283,7 @@ Move panes between tabs or agents between Herdr TUI and herdr-core.
 2. Drag a pane row onto another tab to move that pane.
 3. Open an agent’s peek and choose Move to… for another runtime.
 
-Where: Board, any card. Since 0.3.9.
+Where: Board, any card. Since 0.4.0.
 
 <a id="board-notes"></a>
 
@@ -311,7 +311,7 @@ Add issues from selected repositories to your todo list.
 2. Enter repository names under Issues from repositories.
 3. Open Board’s Work lens and choose Tickets.
 
-Where: Board, Lenses. Since 0.3.9.
+Where: Board, Lenses. Since 0.4.0.
 
 ## Code
 
@@ -327,7 +327,7 @@ Open your project’s VS Code beside its agents and terminals.
 2. Pick a project in the bar at the top.
 3. Press Open, or Try again if the IDE server has stopped.
 
-Where: Code, the project picker at the left of its top bar. Since 0.3.9.
+Where: Code, the project picker at the left of its top bar. Since 0.4.0.
 
 ## Chat
 
@@ -343,7 +343,7 @@ Chat opens immediately and shows conversations on both runtimes.
 2. Use Timeline or Session beside Refresh for details.
 3. Click file links to open them in Files.
 
-Where: Chat, the box at the bottom of an agent's window. Since 0.3.9.
+Where: Chat, the box at the bottom of an agent's window. Since 0.4.0.
 
 <a id="chat-speak"></a>
 
@@ -386,7 +386,7 @@ One search finds agents, rooms and actions on every host and runtime, from every
 2. Type a name, task or action.
 3. Press Enter to find it; Shift+Enter opens its terminal.
 
-Where: Beside the views at the top; on a phone, in the views menu. Since 0.3.9.
+Where: Beside the views at the top; on a phone, in the views menu. Since 0.4.0.
 
 <a id="world-phone-hosts"></a>
 
@@ -399,7 +399,7 @@ The Hosts filter chooses which computers World shows.
 1. Open Hosts in the top bar or phone views menu.
 2. Tick the hosts to show.
 
-Where: On a phone, the views button in the bottom corner. Since 0.3.9.
+Where: On a phone, the views button in the bottom corner. Since 0.4.0.
 
 <a id="world-spaces"></a>
 
@@ -412,7 +412,7 @@ Spaces opens terminals from Herdr TUI and herdr-core.
 1. Choose Spaces and select a host in the sidebar.
 2. Open a terminal and use its tabs to switch.
 
-Where: World views, Spaces. Since 0.3.9.
+Where: World views, Spaces. Since 0.4.0.
 
 <a id="world-core-layout"></a>
 
@@ -425,4 +425,4 @@ Core rooms and tabs share their layout with the Herdr app.
 1. Open Hosts, then Manage connections.
 2. On a core connection, choose Publish legacy layout to import old rooms.
 
-Where: Hosts, Manage connections. Since 0.3.9.
+Where: Hosts, Manage connections. Since 0.4.0.

@@ -35,7 +35,7 @@ export const WORLD_HELP: readonly HelpEntry[] = [
     place: "world",
     where: "Beside the views at the top; on a phone, in the views menu",
     control: "world.command-box",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: { scene: "town", sizes: ["desktop"] },
   },
   {
@@ -49,7 +49,7 @@ export const WORLD_HELP: readonly HelpEntry[] = [
     place: "world",
     where: "On a phone, the views button in the bottom corner",
     control: "world.phone-hosts",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: {
       scene: "town",
       sizes: ["phone"],
@@ -67,7 +67,7 @@ export const WORLD_HELP: readonly HelpEntry[] = [
     place: "world",
     where: "World views, Spaces",
     control: "world.spaces",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: { scene: "town", press: ['[data-help-opens~="world.spaces"]'] },
   },
   {
@@ -81,7 +81,7 @@ export const WORLD_HELP: readonly HelpEntry[] = [
     place: "world",
     where: "Hosts, Manage connections",
     control: "world.phone-hosts",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: {
       scene: "town",
       sizes: ["phone"],

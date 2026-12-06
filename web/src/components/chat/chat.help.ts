@@ -14,7 +14,7 @@ export const CHAT_HELP: readonly HelpEntry[] = [
     place: "chat",
     where: "Chat, the box at the bottom of an agent's window",
     control: "chat.composer",
-    since: "0.3.9",
+    since: "0.4.0",
     picture: { scene: "chat" },
     firstRun: 3,
   },
