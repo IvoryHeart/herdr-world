@@ -189,7 +189,7 @@ export function createLegacyConnectionRuntime(args: {
   const hostShell = tuiHostShell(
     config.sshHost,
     remotePlatform === "windows",
-    runProcessWithInputTimeout,
+    runBinaryProcessWithTimeout,
   );
   const agentSessionFiles = createAgentSessionFileAccess({
     shell: hostShell,

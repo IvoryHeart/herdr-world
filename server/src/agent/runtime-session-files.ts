@@ -126,7 +126,7 @@ export function runtimeSessionFiles(args: {
       };
     })());
   async function found(root: string, options: string[]) {
-    return [...(await facts.list(root, options)).entries()]
+    return [...(await facts.stat(await facts.paths(root, options))).entries()]
       .filter(([, info]) => info.kind === "file")
       .map(([file, info]) => metadata(file, info));
   }
@@ -290,27 +290,50 @@ export function runtimeSessionFiles(args: {
       const roots = await folders();
       const root = await facts.real(`${roots.claude}/projects`);
       if (!root) return null;
-      const matches = await found(root, [
-        "-mindepth",
-        "2",
-        "-maxdepth",
-        "2",
-        "-type",
-        "f",
-        "-name",
-        `${id}.jsonl`,
-      ]);
+      let matches: string[];
+      try {
+        matches = await facts.paths(root, [
+          "-mindepth",
+          "2",
+          "-maxdepth",
+          "2",
+          "-type",
+          "f",
+          "-name",
+          `${id}.jsonl`,
+        ]);
+      } catch (error) {
+        throw new Error(
+          `Invalid Claude session lookup response: ${String(error)}`,
+          { cause: error },
+        );
+      }
       if (matches.length > 1)
         throw new Error("Multiple transcripts match this Claude session ID.");
       const only = matches[0];
+      const prefix = root === "/" ? root : `${root}/`;
+      const parts = only?.startsWith(prefix)
+        ? only.slice(prefix.length).split("/")
+        : [];
       if (
         only &&
-        (!only.path.startsWith(`${root}/`) ||
-          only.path.slice(root.length + 1).split("/").length !== 2 ||
-          path.basename(only.path) !== `${id}.jsonl`)
+        (parts.length !== 2 ||
+          !parts[0] ||
+          parts[0] === "." ||
+          parts[0] === ".." ||
+          parts[1] !== `${id}.jsonl`)
       )
         throw new Error("Invalid Claude session lookup path");
-      return only ?? null;
+      if (!only) return null;
+      try {
+        const info = (await facts.stat([only])).get(only);
+        return info?.kind === "file" ? metadata(only, info) : null;
+      } catch (error) {
+        throw new Error(
+          `Invalid Claude session lookup path: ${String(error)}`,
+          { cause: error },
+        );
+      }
     },
     async findCodexSessionById(id) {
       validateCodexSessionId(id);

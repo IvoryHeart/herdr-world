@@ -18,6 +18,11 @@ World SHALL use plain `sh` over SSH only on a host whose only runtime is Herdr T
 - **WHEN** World reads pi-lab's memory files, and pi-lab runs only Herdr TUI
 - **THEN** World reads them with plain `sh` over SSH, using only individual quoted standard commands, never a multi-line shell script
 
+#### Scenario: Compressed transcripts on a Herdr-TUI-only host
+
+- **WHEN** World reads a Codex `.jsonl.zst` transcript on a Herdr-TUI-only host without a zstd tool
+- **THEN** whole, prefix and incremental reads preserve the compressed bytes before World decompresses them locally for Chat, History and the transcript census; downloads retain the original bytes
+
 #### Scenario: An hc too old for a read
 
 - **WHEN** buildbox's hc answers `needs_update` for `machine.exec`

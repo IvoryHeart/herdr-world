@@ -4,7 +4,7 @@ import { runtimeSessionFiles } from "./runtime-session-files";
 import { systemClock } from "../service/clock";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { sshReadCommandArgv } from "../terminal/ssh-command";
 import type { SessionFile } from "./session-types";
 import { type CensusFile, listLocalCensusFiles } from "./session-census-files";
@@ -303,8 +303,42 @@ export function createAgentSessionFileAccess(args: {
       claudeProcessSession(pid, await evidence.claudeRecord(pid));
     local.findAgentSessionForProcess = async (agent, pid) =>
       processTranscriptSession(agent, await evidence.transcript(pid));
-    local.findClaudeSuccessor = async (path, id) =>
-      findClaudeSuccessor(local, path, id);
+    local.findClaudeSuccessor = async (path, id) => {
+      if (process.platform === "win32") return null;
+      return findClaudeSuccessor(local, path, id, async () => {
+        // Keep discovery on this runtime's cancellable runner, without a script.
+        const result = await args.runBinaryProcessWithTimeout(
+          [
+            "find",
+            dirname(path),
+            "-maxdepth",
+            "1",
+            "-type",
+            "f",
+            "-name",
+            "*.jsonl",
+            "-newer",
+            path,
+            "-print0",
+          ],
+          15_000,
+        );
+        if (result.code !== 0)
+          throw new Error(
+            result.stderr || "Claude successor discovery failed.",
+          );
+        if (!result.stdout.length) return [];
+        if (result.stdout.length > 1024 * 1024 || result.stdout.at(-1) !== 0)
+          throw new Error("Invalid Claude successor discovery response.");
+        const paths = result.stdout.toString("utf8").split("\0");
+        paths.pop();
+        if (new Set(paths).size !== paths.length)
+          throw new Error(
+            "Claude successor discovery exceeds its bounded scope.",
+          );
+        return paths;
+      });
+    };
     return local;
   }
   return runtimeSessionFiles({

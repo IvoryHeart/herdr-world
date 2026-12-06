@@ -1,12 +1,12 @@
 import { commandHostShell } from "./host";
 import { sshCommandArgv, sshReadCommandArgv } from "../terminal/ssh-command";
-import type { runProcessWithInputTimeout } from "../workspace/process";
+import type { runBinaryProcessWithTimeout } from "../workspace/process";
 
 /** One TUI connection generation's command port; local files use Bun instead. */
 export function tuiHostShell(
   destination: string | undefined,
   windows: boolean,
-  run: typeof runProcessWithInputTimeout,
+  run: typeof runBinaryProcessWithTimeout,
 ) {
   if (!destination) return undefined;
   return commandHostShell({
@@ -19,8 +19,8 @@ export function tuiHostShell(
           [],
           "host.files",
         ),
-        input ?? "",
         timeoutMs,
+        input,
       ),
   });
 }

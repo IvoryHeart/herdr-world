@@ -9,8 +9,8 @@ export function hostFacts(shell: HostShell, timeoutMs = 15_000) {
       throw new Error(result.stderr || `Host command failed (${result.code})`);
     return result;
   };
-  const parse = (bytes: Buffer) => {
-    const result = parseStatLines(bytes.toString("utf8"));
+  const parse = (bytes: Buffer, paths?: readonly string[]) => {
+    const result = parseStatLines(bytes.toString("utf8"), paths);
     if (result.malformed)
       throw new Error("The host's file listing is unreadable");
     return result.entries;
@@ -18,7 +18,31 @@ export function hostFacts(shell: HostShell, timeoutMs = 15_000) {
   return {
     async stat(paths: readonly string[]): Promise<Map<string, HostFileInfo>> {
       const reach = await unixReach(shell);
-      return parse((await run(statArgv(reach.stat, paths))).stdout);
+      const found = new Map<string, HostFileInfo>();
+      for (let offset = 0; offset < paths.length; offset += 128) {
+        const batch = paths.slice(offset, offset + 128);
+        for (const [path, info] of parse(
+          (await run(statArgv(reach.stat, batch))).stdout,
+          batch,
+        ))
+          found.set(path, info);
+      }
+      return found;
+    },
+    async paths(root: string, args: string[], limit = 10_000) {
+      const output = (await run(["find", "-L", root, ...args, "-print0"]))
+        .stdout;
+      if (!output.length) return [];
+      const paths = output.toString("utf8").split("\0");
+      if (
+        output.length > 1024 * 1024 ||
+        paths.pop() !== "" ||
+        paths.length > limit ||
+        paths.some((path) => !path.startsWith("/")) ||
+        new Set(paths).size !== paths.length
+      )
+        throw new Error("Invalid host file listing");
+      return paths;
     },
     async list(root: string, args: string[], limit = 10_000) {
       const reach = await unixReach(shell);

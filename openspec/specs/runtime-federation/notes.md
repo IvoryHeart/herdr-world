@@ -12,6 +12,8 @@
 - `server/src/host-access/{host,stat,facts,reach}.ts` (one runtime route per generation, capability refusal with "update hc", GNU/BSD listing parser and reach publication)
 - `shared/hostGrouping.ts`, `server/src/service/world-commands.ts`, `server/src/world/world-cli-ls.ts` (stable machine keys, hello/linked-row aliases, first-runtime colour and published reach shared by every view and CLI)
 - `server/src/agent/runtime-session-files.ts`, `process-file-evidence.ts`, `session-file-access.ts`; `server/src/workspace/{remote-files,host-file-read,html-preview-files}.ts`; `server/src/connections/agent-tab-title.ts` (native core and single-command TUI file access)
+- `server/src/host-access/tui.ts`, `server/src/workspace/process.ts`, `server/src/agent/codex-compression.test.ts`, `server/src/host-access/tui.test.ts` (binary TUI command output, including stdin, compressed Chat/History/census reads and downloads without a remote zstd tool)
+- `server/src/host-access/{facts,stat}.ts`, `server/src/agent/claude-ssh.test.ts`, `server/src/connections/runtime-process.test.ts` (NUL-delimited transcript discovery, metadata checked against requested paths including newline names, and cancellable local continuation discovery)
 - `scripts/test-hosts.ts`, `.github/workflows/host-files.yml`, `server/src/host-access/hosts.live.test.ts` (core-only and TUI-only BusyBox containers without interpreters or World)
 
 - `server/src/notifications/herdr-notification-listener.ts`

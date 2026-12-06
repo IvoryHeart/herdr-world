@@ -73,7 +73,7 @@ export type HostFileInfo = {
   signature: string;
 };
 
-const LINE = /^([0-9a-fA-F]+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\/.*)$/;
+const LINE = /^([0-9a-fA-F]+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\/[^\0]*)$/;
 
 export function kindOfMode(mode: number): HostFileKind {
   const type = mode & 0o170000;
@@ -96,10 +96,28 @@ export type StatListing = {
 };
 
 /** Parses `stat` lines of either dialect, keyed by the absolute path. */
-export function parseStatLines(text: string): StatListing {
+export function parseStatLines(
+  text: string,
+  expectedPaths?: readonly string[],
+): StatListing {
   const entries = new Map<string, HostFileInfo>();
   let malformed = 0;
-  for (const line of text.split("\n")) {
+  const records: string[] = expectedPaths ? [] : text.split("\n");
+  if (expectedPaths) {
+    // A stat command reports its arguments in order. Known names let us
+    // delimit even a name containing newlines, without guessing its length.
+    let remaining = text;
+    for (const path of expectedPaths) {
+      const fields = /^[0-9a-fA-F]+(?: \d+){6} /.exec(remaining)?.[0];
+      if (!fields || !remaining.startsWith(`${path}\n`, fields.length))
+        continue; // A missing argument produces stderr, not a record.
+      const length = fields.length + path.length;
+      records.push(remaining.slice(0, length));
+      remaining = remaining.slice(length + 1);
+    }
+    if (remaining) malformed++;
+  }
+  for (const line of records) {
     if (!line) continue;
     const match = LINE.exec(line);
     if (!match) {

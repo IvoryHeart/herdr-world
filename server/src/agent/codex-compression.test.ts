@@ -17,6 +17,8 @@ import {
   type AgentSessionFileAccess,
 } from "./session-file-access";
 import { shQuote } from "../utils/process-utils";
+import { tuiHostShell } from "../host-access/tui";
+import { runBinaryProcessWithTimeout } from "../workspace/process";
 
 const id = "019a0000-0000-7000-8000-000000000001";
 const answer = "Synthetic compressed reply.";
@@ -114,27 +116,46 @@ async function assertHistoryAndChat(files: AgentSessionFileAccess, title = "") {
 async function shellHost(observeRead?: (bytes: number) => void) {
   const bin = join(root, "bin");
   await mkdir(bin);
-  for (const name of ["bash", "find", "stat", "base64", "tr", "cat", "head"])
+  for (const name of [
+    "env",
+    "find",
+    "stat",
+    "realpath",
+    "readlink",
+    "printenv",
+    "cat",
+    "head",
+    "tail",
+  ])
     await symlink(Bun.which(name)!, join(bin, name));
+  const shell = tuiHostShell(
+    "fixture.example",
+    false,
+    async (argv, timeoutMs, input) => {
+      const command = argv.at(-1)!;
+      expect(command).not.toContain("\n");
+      const result = await runBinaryProcessWithTimeout(
+        [
+          Bun.which("env")!,
+          `PATH=${bin}`,
+          `HOME=${root}`,
+          "/bin/sh",
+          "-c",
+          command,
+        ],
+        timeoutMs,
+        input,
+      );
+      if (/^env LC_ALL=C '(?:cat|head|tail)' /.test(command))
+        observeRead?.(result.stdout.length);
+      return result;
+    },
+  );
   return createAgentSessionFileAccess({
+    shell,
     sshHost: "fixture.example",
     shQuote,
-    async runBinaryProcessWithTimeout(argv) {
-      const command = argv.at(-1)!.replace(/^bash -lc /, "bash -c ");
-      const proc = Bun.spawn(["/bin/sh", "-c", command], {
-        env: { ...process.env, PATH: bin },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [stdout, stderr, code] = await Promise.all([
-        new Response(proc.stdout).arrayBuffer(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ]);
-      if (command.includes("cat ") || command.includes("head -c"))
-        observeRead?.(stdout.byteLength);
-      return { code, stdout: Buffer.from(stdout), stderr };
-    },
+    runBinaryProcessWithTimeout,
   });
 }
 
@@ -156,11 +177,13 @@ test("SSH compressed metadata prefixes bound transfer for large cold rollouts", 
   expect(
     Buffer.from(await files.readPrefix(plain + ".zst", 37)).toString(),
   ).toBe(transcript.slice(0, 37));
+  expect(transferred).toBeGreaterThan(0);
   expect(transferred).toBeLessThanOrEqual(1024 * 1024);
   transferred = 0;
   await expect(
     files.readPrefix(plain + ".zst", 4 * 1024 * 1024),
   ).rejects.toThrow("transfer budget");
+  expect(transferred).toBeGreaterThan(0);
   expect(transferred).toBeLessThanOrEqual(1024 * 1024);
 });
 
@@ -176,6 +199,20 @@ for (const remote of [false, true]) {
     expect(
       Buffer.from(await files.readPrefix(plain + ".zst", 37)).toString(),
     ).toBe(transcript.slice(0, 37));
+    expect(await files.listCensusFiles!()).toContainEqual(
+      expect.objectContaining({ harness: "codex", path: plain + ".zst" }),
+    );
+    const prefixes = await files.readPrefixes!([plain + ".zst"], 37);
+    expect(Buffer.from(prefixes.get(plain + ".zst")!).toString()).toBe(
+      transcript.slice(0, 37),
+    );
+    expect(
+      Buffer.from(
+        await new Response(
+          await files.readDownloadBody(plain + ".zst"),
+        ).arrayBuffer(),
+      ),
+    ).toEqual(await readFile(plain + ".zst"));
     await assertHistoryAndChat(files);
     await assertHistoryAndChat(files, id);
   });
@@ -207,6 +244,22 @@ for (const remote of [false, true]) {
     );
   });
 }
+
+test("SSH compressed reads preserve appended frames through binary head and tail", async () => {
+  await compressed();
+  const files = await shellHost();
+  expect(await files.readText(plain + ".zst")).toBe(transcript);
+  const next =
+    JSON.stringify({ type: "fixture_noise", data: "Appended frame" }) + "\n";
+  await writeFile(
+    plain + ".zst",
+    Buffer.concat([
+      Bun.zstdCompressSync(transcript),
+      Bun.zstdCompressSync(next),
+    ]),
+  );
+  expect(await files.readText(plain + ".zst")).toBe(transcript + next);
+});
 
 test("one History/Chat source follows cold compression and plain materialization", async () => {
   await writeFile(plain, transcript);

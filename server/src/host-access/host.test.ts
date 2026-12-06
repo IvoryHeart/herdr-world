@@ -45,6 +45,29 @@ test("missing core methods and needs_update say update hc, with no command fallb
   }
 });
 
+test("stat records retain known newline paths and reject substituted metadata paths", () => {
+  const paths = ["/project/line\nbreak.md", "/project/trailing\n"];
+  for (const device of [8, 16777220]) {
+    const result = parseStatLines(
+      paths
+        .map(
+          (path, index) =>
+            `81a4 1 12 1790000000 1790000001 ${device} ${index} ${path}\n`,
+        )
+        .join(""),
+      paths,
+    );
+    expect(result.malformed).toBe(0);
+    expect([...result.entries.keys()]).toEqual(paths);
+    const substituted = parseStatLines(
+      `81a4 1 12 1790000000 1790000001 ${device} 1 /project/another.md\n`,
+      paths,
+    );
+    expect(substituted.malformed).toBe(1);
+    expect(substituted.entries.size).toBe(0);
+  }
+});
+
 test("core text pages preserve exact contents and a refusal marker is not file text", async () => {
   const offsets: unknown[] = [];
   const shell = coreHostShell({
