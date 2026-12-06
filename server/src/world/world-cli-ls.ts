@@ -24,7 +24,9 @@ import { worldReception } from "../../../shared/worldFinished";
  * from and whether it is the Town master, as World published them
  * (shared/worldProfiles.ts). An agent shows its conversation with its source
  * or reason (world-agent-identity 2.3), and the earlier agent World offers
- * it as ("Same agent as …?", 9.1).
+ * it as ("Same agent as …?", 9.1). Each host lists its sections in the
+ * per-host buildings (towns-per-host D1) with their status, as Town shows
+ * them, beside each runtime's state on it.
  */
 export function worldLs(snapshot: WorldSnapshotResult) {
   // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
@@ -147,6 +149,19 @@ export function worldLs(snapshot: WorldSnapshotResult) {
   const groups = grouping?.hosts.map((group) => ({
     key: group.key,
     label: group.label,
+    sections: (snapshot.sections ?? [])
+      .filter((section) => section.host === group.key)
+      .map((section) => ({
+        id: section.id,
+        place: section.place,
+        state: section.state,
+        count: section.count,
+        needs_you: section.needs_you,
+        as_of: section.as_of,
+        ...(section.reason ? { reason: section.reason } : {}),
+        ...(section.fix ? { fix: section.fix } : {}),
+        actions: section.actions,
+      })),
     runtimes: group.members.map((member) => ({
       ...member,
       building: buildingOf.get(member.connection_id) ?? null,

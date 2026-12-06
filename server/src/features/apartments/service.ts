@@ -2,6 +2,7 @@ import {
   type ApartmentBlocksQuery,
   apartmentBlocks,
   apartmentCounts,
+  apartmentResidentsOf,
   apartmentDays,
   type WorldApartmentCounts,
 } from "../../../../shared/apartmentBlocks";
@@ -254,6 +255,11 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
 
   /** The counts as last published, by list revision and today's day. */
   let counted: { key: string; counts: WorldApartmentCounts } | null = null;
+  let hostsCounted: {
+    key: string;
+    at: number;
+    counts: Record<string, WorldApartmentCounts>;
+  } | null = null;
   /**
    * What residents show besides their records: the hosts' labels and
    * runtimes, and the profiles their looks come from. Few hosts and
@@ -322,6 +328,41 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
           },
         };
       return counted.counts;
+    },
+    /**
+     * Each host's counts by harness, for its Apartments section
+     * (towns-per-host D1): the residents found through the host's
+     * connections, and when they were counted; null without World storage.
+     * Counted again only when the list, the day or the hosts changed.
+     */
+    hostCounts(
+      hosts: readonly { key: string; connections: readonly string[] }[],
+    ): { at: number; counts: Record<string, WorldApartmentCounts> } | null {
+      if (!apartments.available) return null;
+      checkSources();
+      const now = deps.now();
+      const reading = census?.reading() ?? false;
+      const key = `${apartments.listed} ${apartmentDays(now).today} ${reading} ${JSON.stringify(hosts)}`;
+      if (hostsCounted?.key !== key) {
+        const { residents } = listed();
+        hostsCounted = {
+          key,
+          at: now,
+          counts: Object.fromEntries(
+            hosts.map((host) => [
+              host.key,
+              {
+                ...apartmentCounts(
+                  apartmentResidentsOf(residents, host.connections),
+                  now,
+                ),
+                ...(reading ? { reading: true as const } : {}),
+              },
+            ]),
+          ),
+        };
+      }
+      return { at: hostsCounted.at, counts: hostsCounted.counts };
     },
     /**
      * A floors, directory or day query on the listed residents (D8), within

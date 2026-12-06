@@ -4,6 +4,7 @@ import type { WorldHostHarnesses } from "./hostHarnesses";
 import {
   hireReachNote,
   parseTownSections,
+  placeSectionsOf,
   TOWN_SECTION_HOSTS_LIMIT,
   townSectionRefusal,
   universitySections,
@@ -176,6 +177,7 @@ describe("a published section, as views read it", () => {
     actions: ["hire", "teach"],
     connection_id: "c",
     generation: 1,
+    connections: ["c"],
   };
 
   test("a malformed or repeated section is dropped, never guessed", () => {
@@ -223,5 +225,92 @@ describe("the hire card's note for another host", () => {
     expect(hireReachNote({ label: "box", this_computer: false }, "herdr")).toBe(
       "Without the herdr-world CLI on box, this agent's asks and results can't reach World.",
     );
+  });
+});
+
+describe("the Library's, Observatory's and Apartments' sections", () => {
+  const hosts = grouping(
+    ["local", "atlas", ["startup-default"]],
+    ["ssh:buildbox", "buildbox", ["tui-b", "core-b"]],
+    ["ssh:pi-lab", "pi-lab", ["tui-p"]],
+  );
+  const connections = [
+    { connection_id: "startup-default", generation: 2 },
+    { connection_id: "tui-b", generation: 3 },
+    { connection_id: "core-b", generation: 5 },
+    { connection_id: "tui-p", generation: 1, stale: true },
+  ];
+
+  test("each host's counts from its own connections, with its host's connections named", () => {
+    const sections = placeSectionsOf(
+      "apartments",
+      hosts,
+      connections,
+      {},
+      new Map([
+        ["core-b", { generation: 5, as_of: 9, count: 4 }],
+        ["tui-p", { generation: 1, as_of: 7, count: 2 }],
+      ]),
+    );
+    expect(sections.map((each) => each.id)).toEqual([
+      "apartments/local",
+      "apartments/ssh:buildbox",
+      "apartments/ssh:pi-lab",
+    ]);
+    // Nothing counted yet for atlas: live, no count, never zero.
+    expect(sections[0]).toMatchObject({
+      state: "live",
+      count: null,
+      actions: ["resume"],
+      connection_id: "startup-default",
+      generation: 2,
+      connections: ["startup-default"],
+    });
+    expect(sections[1]).toMatchObject({
+      state: "live",
+      count: 4,
+      as_of: 9,
+      connection_id: "core-b",
+      connections: ["tui-b", "core-b"],
+    });
+    // Offline keeps its last count as of its read, with no action.
+    expect(sections[2]).toMatchObject({
+      state: "offline",
+      count: 2,
+      as_of: 7,
+      actions: [],
+    });
+  });
+
+  test("a first read under way is reading; one World cannot read is unavailable; needs-you comes with the count", () => {
+    const [reading, unavailable, counted] = placeSectionsOf(
+      "observatory",
+      hosts,
+      connections.map((each) => ({ ...each, stale: false })),
+      {},
+      new Map([
+        ["startup-default", { generation: 2, as_of: null, count: null }],
+        [
+          "tui-b",
+          {
+            generation: 3,
+            as_of: 4,
+            count: 0,
+            unavailable: "Needs a Unix shell",
+          },
+        ],
+        ["tui-p", { generation: 1, as_of: 6, count: 2, needs_you: 1 }],
+      ]),
+    );
+    expect(reading).toMatchObject({ state: "reading", count: null });
+    expect(unavailable).toMatchObject({
+      state: "unavailable",
+      reason: "Needs a Unix shell",
+      actions: [],
+    });
+    expect(counted).toMatchObject({ state: "live", count: 2, needs_you: 1 });
+    expect(parseTownSections(JSON.parse(JSON.stringify([counted])))).toEqual([
+      counted!,
+    ]);
   });
 });

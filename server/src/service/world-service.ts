@@ -518,6 +518,8 @@ async function compose(
     agentProfiles: () => storage.profiles().get(),
     terminalProfiles: () => appearance().terminalSettings().get(),
     apartments: () => features?.get(apartmentsKey).counts() ?? null,
+    apartmentHosts: (hosts) =>
+      features?.get(apartmentsKey).hostCounts(hosts) ?? null,
   });
   late.world = publication;
 

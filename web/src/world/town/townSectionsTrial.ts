@@ -1,7 +1,7 @@
 /**
  * Testing only: `?townHosts=10` (2 to 20) adds stand-in hosts after the
- * ones World publishes, so a preview with one or two hosts can show the
- * section strip with 3 or 10 hosts, its Hosts (N) list, an offline tab and
+ * ones World publishes in every per-host building, so a preview with one or
+ * two hosts can show the section strip with 3 or 10 hosts, its Hosts (N) list, an offline tab and
  * an unavailable one. The parameter is removed at once, as `?awaySince=`
  * and `?outOfFuel=` are; the stand-ins live in this page only, allow no
  * hire or copy, and go on reload. It is not a user-facing control.
@@ -11,7 +11,11 @@ import {
   TERMINAL_COLOR_NAMES,
   type TerminalColorName,
 } from "../../../../shared/terminalColor";
-import type { TownSection } from "../../../../shared/townSections";
+import {
+  TOWN_SECTION_PLACES,
+  type TownSection,
+  type TownSectionPlace,
+} from "../../../../shared/townSections";
 
 const PARAM = "townHosts";
 const MAX = 20;
@@ -44,27 +48,42 @@ export function takeTownHostsParam(): number | null {
 }
 
 const NO_ACTIONS =
-  "a testing stand-in from ?townHosts; nothing can be hired or copied there.";
+  "a testing stand-in from ?townHosts; nothing can be done there.";
 
 /**
- * World's University sections with stand-ins added up to `hosts`: the
- * second stand-in is offline as of a quarter of an hour ago, the third is
- * unavailable, the rest look live with counts. Never more than World's.
+ * World's sections with stand-ins added to each building up to `hosts`:
+ * the second stand-in is offline as of a quarter of an hour ago, the third
+ * is unavailable, the rest look live with counts. Never fewer than World's.
  */
 export function townSectionsTrial(
   published: readonly TownSection[],
   hosts: number,
   now: number,
 ): TownSection[] {
-  const university = published.filter((each) => each.place === "university");
-  const added = Math.max(0, hosts - university.length);
-  const stand = Array.from({ length: added }, (_, index): TownSection => {
+  return [
+    ...published,
+    ...TOWN_SECTION_PLACES.flatMap((place) =>
+      standIns(
+        place,
+        hosts - published.filter((each) => each.place === place).length,
+        now,
+      ),
+    ),
+  ];
+}
+
+function standIns(
+  place: TownSectionPlace,
+  added: number,
+  now: number,
+): TownSection[] {
+  return Array.from({ length: Math.max(0, added) }, (_, index): TownSection => {
     const n = index + 1;
     const host = `trial:host-${n}.example`;
     const state = n === 2 ? "offline" : n === 3 ? "unavailable" : "live";
     return {
-      id: `university/${host}`,
-      place: "university",
+      id: `${place}/${host}`,
+      place,
       host,
       label: `host-${n}.example`,
       this_computer: false,
@@ -76,13 +95,13 @@ export function townSectionsTrial(
         state === "offline"
           ? "World lost its connection to host-2.example."
           : state === "unavailable"
-            ? "World cannot read this host's harness files."
+            ? "World cannot read this host's files."
             : NO_ACTIONS,
       fix:
         state === "offline"
           ? "Reconnect it in Settings → Hosts."
           : state === "unavailable"
-            ? "Make the harness folders readable for your account there."
+            ? "Make the folders readable for your account there."
             : null,
       as_of: state === "unavailable" ? null : now - 15 * 60_000,
       count: state === "unavailable" ? null : (n * 2) % 7,
@@ -90,7 +109,7 @@ export function townSectionsTrial(
       actions: [],
       connection_id: `trial-host-${n}`,
       generation: null,
+      connections: [`trial-host-${n}`],
     };
   });
-  return [...published, ...stand];
 }

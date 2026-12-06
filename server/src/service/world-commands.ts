@@ -67,7 +67,11 @@ import {
   type WorldPins,
 } from "../../../shared/worldPins";
 import { tabCardKey } from "../../../shared/terminalColor";
-import { universitySections } from "../../../shared/townSections";
+import {
+  placeSectionsOf,
+  type TownSectionCounts,
+  universitySections,
+} from "../../../shared/townSections";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import {
   publishedProfiles,
@@ -157,6 +161,13 @@ export function composeWorldPublication(
      * null without World storage.
      */
     apartments?(): WorldApartmentCounts | null;
+    /**
+     * Each host's Apartments counts, found through its connections, and
+     * when they were counted (towns-per-host D1); null without storage.
+     */
+    apartmentHosts?(
+      hosts: readonly { key: string; connections: readonly string[] }[],
+    ): { at: number; counts: Record<string, WorldApartmentCounts> } | null;
   },
 ) {
   const uiSettings = createUiSettingsRpcHandler({
@@ -246,6 +257,18 @@ export function composeWorldPublication(
         connections,
       );
       const harnesses = deps.harnesses?.published(connections);
+      const apartments = published.apartments as
+        | WorldApartmentCounts
+        | undefined;
+      const perHost =
+        grouping && apartments
+          ? (deps.apartmentHosts?.(
+              grouping.hosts.map((host) => ({
+                key: host.key,
+                connections: host.members.map((member) => member.connection_id),
+              })),
+            ) ?? null)
+          : null;
       return {
         ...(grouping ? { host_grouping: grouping } : {}),
         // Who needs you, from the questions and the connections this
@@ -287,15 +310,44 @@ export function composeWorldPublication(
           : {}),
         // Each host's harnesses (shared/hostHarnesses.ts).
         ...(harnesses ? { harnesses } : {}),
-        // The University's section per host (shared/townSections.ts).
-        ...(harnesses && grouping
+        // Each host's Apartments counts, beside the whole town's.
+        ...(apartments && perHost && grouping!.hosts.length > 1
+          ? { apartments: { ...apartments, hosts: perHost.counts } }
+          : {}),
+        // Each per-host building's section per host (shared/townSections.ts).
+        ...(grouping
           ? {
-              sections: universitySections(
-                grouping,
-                harnesses,
-                connections,
-                appearance.colours,
-              ),
+              sections: [
+                ...(harnesses
+                  ? universitySections(
+                      grouping,
+                      harnesses,
+                      connections,
+                      appearance.colours,
+                    )
+                  : []),
+                ...placeSectionsOf(
+                  "library",
+                  grouping,
+                  connections,
+                  appearance.colours,
+                  NO_COUNTS,
+                ),
+                ...placeSectionsOf(
+                  "observatory",
+                  grouping,
+                  connections,
+                  appearance.colours,
+                  NO_COUNTS,
+                ),
+                ...placeSectionsOf(
+                  "apartments",
+                  grouping,
+                  connections,
+                  appearance.colours,
+                  apartmentSectionCounts(grouping, connections, perHost),
+                ),
+              ],
             }
           : {}),
         // Which agents know each other, World's groups and teams, and each
@@ -684,3 +736,49 @@ const RENAMED = new Set(["host", "room", "tab", "agent", "pane"]);
 const isRenameCommand = (
   command: LedgerChange["world_command"],
 ): command is PublishedCommand => !!command && RENAMED.has(command.entity.kind);
+
+const NO_COUNTS: TownSectionCounts = new Map();
+
+/**
+ * The Apartments' count per host for its section, under the connection the
+ * host's residents are read through.
+ */
+function apartmentSectionCounts(
+  grouping: {
+    hosts: readonly {
+      key: string;
+      members: readonly { connection_id: string }[];
+    }[];
+  },
+  connections: readonly {
+    connection_id: string;
+    stale?: boolean;
+    generation?: number;
+  }[],
+  perHost: { at: number; counts: Record<string, WorldApartmentCounts> } | null,
+): TownSectionCounts {
+  const counts = new Map<
+    string,
+    { generation: number | null; as_of: number | null; count: number }
+  >();
+  if (!perHost) return counts;
+  const current = new Map(
+    connections.map((each) => [each.connection_id, each]),
+  );
+  for (const host of grouping.hosts) {
+    const counted = perHost.counts[host.key];
+    if (!counted) continue;
+    const ids = host.members.map((member) => member.connection_id);
+    const id =
+      ids.find((each) => current.has(each) && !current.get(each)?.stale) ??
+      ids[0];
+    if (id === undefined) continue;
+    counts.set(id, {
+      generation: current.get(id)?.generation ?? null,
+      // Read while the first census still reads a long history.
+      as_of: counted.reading ? null : perHost.at,
+      count: counted.total,
+    });
+  }
+  return counts;
+}

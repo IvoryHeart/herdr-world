@@ -3449,12 +3449,16 @@ test("harnesses: World publishes each host's skills and MCP servers once; every 
 // towns-per-host task 2.1: World publishes the University's section per
 // host (label, colour, state, as_of, counts, needs-you) once; every browser
 // reads the same, and an offline host keeps its last facts with its reason.
-test("sections: World publishes the University's section per host once; every browser reads the same, an offline one with its reason", async () => {
+test("sections: World publishes each per-host building's section per host once; every browser and the CLI read the same, an offline one with its reason", async () => {
   const world = service({ ...twoMachines, harnesses: true });
   const replicas = [browser(world.reply), browser(world.reply)];
+  const university = (replica: (typeof replicas)[number]) =>
+    (replica.get().sections ?? []).filter(
+      (section) => section.place === "university",
+    );
   const shown = () =>
     replicas.map((replica) =>
-      (replica.get().sections ?? []).map(
+      university(replica).map(
         (section) =>
           `${section.id} ${section.label} ${section.state} ${section.count ?? "-"}/${section.needs_you} ${section.actions.join("+") || "none"}${section.reason ? ` ${section.reason}` : ""}`,
       ),
@@ -3473,22 +3477,73 @@ test("sections: World publishes the University's section per host once; every br
   expect(live).toHaveLength(2);
   expect(live.every((line) => line.includes(" live "))).toBe(true);
   expect(shown()[1]).toEqual(live);
-  const asOf = replicas[0]!.get().sections!.map((section) => section.as_of);
+  const asOf = university(replicas[0]!).map((section) => section.as_of);
   expect(asOf.every((at) => typeof at === "number")).toBe(true);
+
+  // The Library, the Observatory and the Apartments: one section per host
+  // too, in the same host order, live with what they can do there.
+  const every = () => replicas[0]!.get().sections ?? [];
+  const hostsOf = (place: string) =>
+    every()
+      .filter((section) => section.place === place)
+      .map((section) => `${section.host} ${section.label}`);
+  for (const place of ["library", "observatory", "apartments"]) {
+    expect(hostsOf(place)).toEqual(hostsOf("university"));
+    expect(
+      every()
+        .filter((section) => section.place === place)
+        .map((section) => section.state),
+    ).toEqual(["live", "live"]);
+  }
+  expect(
+    every().find((section) => section.place === "library")!.actions,
+  ).toEqual(["edit"]);
+  // The CLI lists every host's sections with their status, as Town does.
+  const cliSections = async () => {
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      groups: {
+        key: string;
+        sections: { id: string; state: string; count: number | null }[];
+      }[];
+    };
+    return listed.groups.flatMap((group) =>
+      group.sections.map(
+        (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+      ),
+    );
+  };
+  const published = () =>
+    every().map(
+      (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+    );
+  expect((await cliSections()).sort()).toEqual(published().sort());
+  expect(published()).toHaveLength(8);
 
   world.offline("box");
   for (const replica of replicas) await replica.refresh();
   const [down, other] = shown();
   expect(down).toEqual(other);
-  const boxAt = replicas[0]!
-    .get()
-    .sections!.findIndex((section) => section.connection_id === "box");
+  const boxAt = university(replicas[0]!).findIndex(
+    (section) => section.connection_id === "box",
+  );
   expect(boxAt).toBeGreaterThanOrEqual(0);
   expect(down![boxAt]).toContain(" offline ");
   expect(down![boxAt]).toContain(" none This host is offline.");
   // Its last facts stay, as of their read.
-  expect(replicas[0]!.get().sections![boxAt]!.as_of).toBe(asOf[boxAt]!);
+  expect(university(replicas[0]!)[boxAt]!.as_of).toBe(asOf[boxAt]!);
   expect(down![1 - boxAt]).toBe(live[1 - boxAt]);
+  // The box is offline in every building, with no actions, and the CLI
+  // says the same.
+  const box = every().filter((section) => section.connections.includes("box"));
+  expect(box.map((section) => section.place).sort()).toEqual([
+    "apartments",
+    "library",
+    "observatory",
+    "university",
+  ]);
+  expect(box.every((section) => section.state === "offline")).toBe(true);
+  expect(box.every((section) => section.actions.length === 0)).toBe(true);
+  expect((await cliSections()).sort()).toEqual(published().sort());
 });
 
 // Fact 6. needs you (world-one-object task 7.2): the service derives one
