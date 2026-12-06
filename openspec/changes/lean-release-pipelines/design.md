@@ -129,8 +129,9 @@ serial/parallel boundary pairs, but complete mixed delivery did not finish
 within the earlier measurement bound. It is not accepted or enabled automatically.
 Native pressure and complete mixed delivery remain required safety evidence
 for any increase. A standalone timing is insufficient.
-The five disjoint uiScale browser groups share the two existing web runners,
-including table-only selections; every other file keeps its original partition. Space admission overlaps independent exhaustive
+The uiScale browser cases are split into `web/src/uiScale.*.browser.test.ts`
+files that each fit the browser file budget; the two existing web runners
+alternate selected files, each file once. Space admission overlaps independent exhaustive
 verification and sampling. Partial scopes never substitute for canonical evidence;
 Delivery requires every expected part, complete origin receipts and resource proof.
 Only main saves caches; PRs validate them before tool installation, and misses

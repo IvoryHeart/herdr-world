@@ -1085,8 +1085,12 @@ async function run() {
     "preferences still live in Menu",
   );
   const mobile = document.documentElement.dataset.layout === "mobile";
+  // The phone Menu's drags run in their own case (configurationMenu), so the
+  // full case reaches Settings without first spending eight trusted gestures.
+  const menuGestures =
+    new URLSearchParams(location.search).get("menuGestures") !== "0";
   if (mobile && !viewportSmoke) {
-    for (const theme of ["dark", "light"]) {
+    for (const theme of menuGestures ? ["dark", "light"] : []) {
       document.documentElement.dataset.theme = theme;
       const menu = document.querySelector<HTMLElement>(".config-dropdown")!;
       const handle = menu.querySelector(".mobile-sheet-handle")!;

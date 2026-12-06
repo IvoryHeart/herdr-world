@@ -664,7 +664,8 @@ test("World CI isolates full scenes while keeping lightweight files parallel, wi
   );
   const isolated = batches[0]!.files;
   for (const file of [
-    "ConcurrentContexts",
+    "ConcurrentContexts.desktop",
+    "ConcurrentContexts.phone",
     "ProductionContexts.town",
     "ProductionContexts.animated",
     "town/TownCanvas",
