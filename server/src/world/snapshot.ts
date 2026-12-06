@@ -1,5 +1,7 @@
 import { groupHostSnapshots } from "./host-snapshots";
+import { HostInvalidations } from "./snapshot-invalidation";
 import type {
+  CachedSnapshot,
   HostReader,
   RawHostSnapshot,
   RuntimeLease,
@@ -46,7 +48,10 @@ import {
 } from "../adapters/runtime-ports";
 import { createHash } from "node:crypto";
 import { sanitizeConnectionError } from "../connections/manager";
-import type { ConnectionId } from "../connections/types";
+import type {
+  ConnectionId,
+  RuntimeEventInvalidation,
+} from "../connections/types";
 import type { WorldWatchlist } from "./watchlist";
 import type { WorldRuntimeStatus } from "./runtime-registry";
 import type { WorldHost } from "../../../shared/hosts";
@@ -69,22 +74,6 @@ type Registry<Runtime> = {
   list(): WorldRuntimeStatus[];
   hosts?(): WorldHost[];
   readyRuntimeLease(connectionId: ConnectionId): RuntimeLease<Runtime> | null;
-};
-
-type CachedSnapshot = {
-  generation: number;
-  snapshot: WorldSnapshot;
-  rawDigest: string;
-  priorityKey: string;
-  watchRevision: number;
-  freshUntil: number;
-  dirty: boolean;
-  /** Every room the admitted read returned, before any view bound. */
-  rooms: readonly Record<string, unknown>[];
-  /** The admitted read this entry holds, its host epoch and raw result. */
-  readNumber: number;
-  epoch: number;
-  raw: RawHostSnapshot;
 };
 
 /**
@@ -128,8 +117,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     RawHostSnapshot,
     Map<string, WorldSnapshot>
   >();
-  private readonly invalidationVersions = new Map<string, number>();
-  private readonly activityVersions = new Map<string, number>();
+  private readonly invalidations = new HostInvalidations();
   private readonly workByConnection = new Map<string, HostWork<Runtime>>();
   private readonly queue: HostWork<Runtime>[] = [];
   private readonly lateInvalidations = new Map<string, number>();
@@ -214,7 +202,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
 
   /** The host's epoch: reads that began before it are never applied. */
   epoch(connectionId: string): number {
-    return this.invalidationVersions.get(connectionId) ?? 0;
+    return this.invalidations.epoch(connectionId);
   }
 
   /** Rooms from the newest admitted read of this generation, if any. */
@@ -238,12 +226,19 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
   }
 
   /** Activity refreshes the cache without rejecting a read; late results only notify. */
-  invalidate(connectionId?: string, kind?: "activity" | "late"): number {
+  invalidate(
+    connectionId?: string,
+    kind?: RuntimeEventInvalidation | "late",
+  ): number {
     this.revision += 1;
     if (connectionId && kind !== "late") {
-      const versions =
-        kind === "activity" ? this.activityVersions : this.invalidationVersions;
-      versions.set(connectionId, (versions.get(connectionId) ?? 0) + 1);
+      this.invalidations.invalidate(
+        connectionId,
+        kind,
+        kind === "subscription-closed" || kind === "subscription-ready"
+          ? this.registry.list().find(({ id }) => id === connectionId)
+          : undefined,
+      );
       const cached = this.cache.get(connectionId);
       if (cached) cached.dirty = true;
     }
@@ -279,14 +274,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     for (const cachedId of this.cache.keys()) {
       if (!managedIds.has(cachedId)) this.cache.delete(cachedId);
     }
-    for (const invalidatedId of this.invalidationVersions.keys()) {
-      if (!managedIds.has(invalidatedId)) {
-        this.invalidationVersions.delete(invalidatedId);
-      }
-    }
-    for (const activeId of this.activityVersions.keys()) {
-      if (!managedIds.has(activeId)) this.activityVersions.delete(activeId);
-    }
+    this.invalidations.prune(statuses);
     for (const appliedId of this.lastApplied.keys()) {
       if (!managedIds.has(appliedId)) this.lastApplied.delete(appliedId);
     }
@@ -400,6 +388,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     const cached = this.cache.get(status.id);
     if (
       status.state !== "ready" ||
+      this.invalidations.recovery(status) ||
       !cached ||
       cached.generation !== status.generation ||
       cached.dirty ||
@@ -459,6 +448,16 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     return gathered.flatMap((connection) => {
       const status = statuses.get(connection.connection_id);
       if (!status) return [];
+      const recovery = this.invalidations.recovery(status);
+      if (recovery)
+        return [
+          this.fallback(
+            status,
+            recovery.acknowledged
+              ? "awaiting subscription reconciliation"
+              : "event subscription closed",
+          ),
+        ];
       const cached = this.cache.get(status.id);
       const sameRead = this.sourceReads.get(connection) === cached?.readNumber;
       const sameStatus =
@@ -521,6 +520,8 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     priorities: readonly WorldSnapshotPriority[],
     selected: boolean,
   ): HostWork<Runtime> | null {
+    if (this.invalidations.recovery(status)?.acknowledged === false)
+      return null;
     let lease: RuntimeLease<Runtime> | null;
     try {
       lease = this.registry.readyRuntimeLease(status.id);
@@ -554,8 +555,8 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       status,
       lease,
       priorities,
-      invalidationVersion: this.invalidationVersions.get(status.id) ?? 0,
-      activityVersion: this.activityVersions.get(status.id) ?? 0,
+      invalidationVersion: this.invalidations.epoch(status.id),
+      activityVersion: this.invalidations.activity(status.id),
       readNumber: 0,
       selected,
       state: "queued",
@@ -647,6 +648,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
           .digest("hex");
         const previous = this.cache.get(work.status.id);
         const changed =
+          Boolean(this.invalidations.recovery(work.status)) ||
           previous?.generation !== work.lease.generation ||
           previous.rawDigest !== rawDigest;
         const rooms = records(raw[0], "workspaces");
@@ -658,13 +660,14 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
           watchRevision: this.watchlist().revision,
           freshUntil: this.now() + SNAPSHOT_FRESH_MS,
           dirty:
-            (this.activityVersions.get(work.status.id) ?? 0) !==
+            this.invalidations.activity(work.status.id) !==
             work.activityVersion,
           rooms,
           readNumber: work.readNumber,
           epoch: work.invalidationVersion,
           raw,
         });
+        this.invalidations.observed(work.status);
         observation.complete(
           this.onCompleteObservation,
           work.lease,
@@ -720,6 +723,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
 
   private current(work: HostWork<Runtime>) {
     return (
+      this.invalidations.recovery(work.status)?.acknowledged !== false &&
       work.lease.isCurrent() &&
       this.registry
         .list()
@@ -734,8 +738,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
 
   private wasInvalidatedSinceStart(work: HostWork<Runtime>) {
     return (
-      (this.invalidationVersions.get(work.status.id) ?? 0) !==
-      work.invalidationVersion
+      this.invalidations.epoch(work.status.id) !== work.invalidationVersion
     );
   }
 

@@ -81,6 +81,23 @@ export type RawHostSnapshot = readonly [
   WorldHostFacts?,
 ];
 
+/** Service cache entry, including the read fence used for reuse. */
+export type CachedSnapshot = {
+  generation: number;
+  snapshot: WorldSnapshot;
+  rawDigest: string;
+  priorityKey: string;
+  watchRevision: number;
+  freshUntil: number;
+  dirty: boolean;
+  /** Every room the admitted read returned, before any view bound. */
+  rooms: readonly Record<string, unknown>[];
+  /** The admitted read this entry holds, its host epoch and raw result. */
+  readNumber: number;
+  epoch: number;
+  raw: RawHostSnapshot;
+};
+
 /**
  * Reads one host. `previous` is this generation's newest admitted read when
  * no change event arrived since (only activity), so a reader may reuse facts

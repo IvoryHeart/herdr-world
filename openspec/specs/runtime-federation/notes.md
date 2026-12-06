@@ -29,8 +29,12 @@
 - `server/src/world/agent-activity-cache.test.ts`
 - `server/src/world/snapshot.ts`
 - `server/src/world/snapshot.test.ts`
-- `server/src/connections/runtime.ts` (subscription ACK, closure and event forwarding)
-- `server/src/connections/runtime-observation.test.ts` (Q04 baseline characterization)
+- `server/src/connections/runtime.ts` (event forwarding)
+- `server/src/connections/event-subscription.ts` (subscription ACK and closure lifecycle invalidations)
+- `server/src/world/snapshot-invalidation.ts` (read epochs and generation-scoped subscription recovery)
+- `server/src/world/snapshot-types.ts` (published snapshot and service cache types)
+- `server/src/connections/runtime-observation.test.ts` (Q04 baseline and closure recovery)
+- `server/src/world/world-cross-view.test.ts` (Town, Desk and CLI stale authority parity)
 - `server/src/connections/subscription-loop.ts`
 - `server/src/terminal/herdr-client.ts` (subscription transport)
 - `server/src/utils/herdr-events.ts` (activity-only invalidation classification)
@@ -66,6 +70,10 @@
 **Pitfalls:**
 
 - Connection identity and generation cannot fall back to another runtime.
+- Closing an acknowledged Herdr event stream keeps the last rooms and agents
+  visible, marked stale, with actions unavailable in every view and the CLI.
+  Automatic retry restores actions only after a new ACK and admitted re-list;
+  initial pre-ACK fallback reads remain available. No reconnect click is required.
 
 ## Usage reference
 

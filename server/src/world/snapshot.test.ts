@@ -1,3 +1,4 @@
+import { readRuntimeSnapshot } from "../adapters/runtime-ports";
 import { herdrRuntimeFixture } from "../adapters/testing/runtime";
 import { describe, expect, test } from "bun:test";
 import type { ConnectionStatus } from "../connections/types";
@@ -158,6 +159,118 @@ describe("WorldSnapshotService", () => {
       expect(workspaceReads).toBe(3);
     });
   }
+
+  for (const kind of [undefined, "activity"] as const) {
+    test(`Q04 recovery: ${kind ?? "topology"} events preserve follow-up progress after closure`, async () => {
+      const host = runtime("Retained");
+      const service = new WorldSnapshotService<Runtime>(
+        {
+          list: () => [status("alpha")],
+          readyRuntimeLease: (connectionId) => ({
+            connectionId,
+            generation: 1,
+            runtime: host,
+            isCurrent: () => true,
+          }),
+        },
+        () => 1,
+      );
+      const before = await service.snapshot();
+      const raw = await readRuntimeSnapshot(host.operations);
+      let gate: {
+        started: ReturnType<typeof deferred<void>>;
+        release: ReturnType<typeof deferred<void>>;
+      };
+      let reads = 0;
+      service.readWith(async () => {
+        reads++;
+        const held = gate;
+        held.started.resolve();
+        await held.release.promise;
+        return raw;
+      });
+      const hold = () =>
+        (gate = { started: deferred<void>(), release: deferred<void>() });
+      service.expire("alpha");
+      hold();
+      const oldRead = service.snapshot();
+      await gate!.started.promise;
+      service.invalidate("alpha", "subscription-closed");
+      const closed = await service.snapshot();
+      expect(closed.connections[0]).toMatchObject({
+        stale: true,
+        actionable: false,
+        snapshot: before.connections[0]!.snapshot,
+      });
+      expect(reads).toBe(1);
+      service.invalidate("alpha", "subscription-ready");
+      gate!.release.resolve();
+      expect((await oldRead).connections[0]!.actionable).toBe(false);
+      for (let index = 0; index < 2; index++) {
+        hold();
+        const pending = service.snapshot();
+        await gate!.started.promise;
+        service.invalidate("alpha", kind);
+        service.invalidate("alpha", kind);
+        gate!.release.resolve();
+        const result = await pending;
+        expect(result.connections[0]!.actionable).toBe(kind === "activity");
+        expect(result.connections[0]!.snapshot).toEqual(
+          before.connections[0]!.snapshot,
+        );
+      }
+      hold();
+      const clean = service.snapshot();
+      await gate!.started.promise;
+      gate!.release.resolve();
+      expect((await clean).connections[0]).toMatchObject({
+        stale: false,
+        actionable: true,
+      });
+      expect(reads).toBe(4);
+      await service.snapshot();
+      expect(reads).toBe(4);
+    });
+  }
+
+  test("Q04 recovery: closure fences a cached reply gathered before publication", async () => {
+    let generation = 1;
+    const host = runtime("Retained");
+    const service = new WorldSnapshotService<Runtime>({
+      list: () => [status("alpha", "ready", generation)],
+      readyRuntimeLease: (connectionId) => ({
+        connectionId,
+        generation,
+        runtime: host,
+        isCurrent: () => true,
+      }),
+    });
+    await service.snapshot();
+    const started = deferred<void>();
+    const release = deferred<void>();
+    service.publishWith({
+      values: async () => {
+        started.resolve();
+        await release.promise;
+        return {};
+      },
+    });
+    const pending = service.snapshot();
+    await started.promise;
+    service.invalidate("alpha", "subscription-closed");
+    release.resolve();
+    expect((await pending).connections[0]).toMatchObject({
+      stale: true,
+      actionable: false,
+    });
+    // A replacement generation is independent of the retired stream's barrier.
+    generation++;
+    expect((await service.snapshot()).connections[0]).toMatchObject({
+      generation: 2,
+      stale: false,
+      actionable: true,
+    });
+  });
 
   test("fresh observers run once per admitted host read, never for cache, invalidation or retirement", async () => {
     let now = 1,

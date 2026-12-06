@@ -115,9 +115,11 @@ and SHALL NOT apply event payloads, buffered or live, to the observed model.
   - Lost events and re-acknowledgement SHALL invalidate the host and re-list it without
     retiring runtime ownership. Runtime replacement and connection loss retire
     actionability under the existing qualified-admission rules.
-  - Subscription closure SHALL retain today's log-only retry handling, leaving cached
-    topology and actionability intact. Closure invalidation is a separate product
-    question tracked in #1774.
+  - Closure of an acknowledged subscription SHALL immediately invalidate the owning
+    connection's observation and retain its last topology as stale and non-actionable.
+    Only a new acknowledgement followed by an admitted reconciling re-list SHALL
+    restore actionability; neither continuing events nor fallback refreshes SHALL
+    restore it before that boundary. Closure SHALL NOT retire runtime ownership.
 
 #### Scenario: A pane moves
 - **WHEN** Herdr reports a pane move, which can change the pane's ID
@@ -125,8 +127,9 @@ and SHALL NOT apply event payloads, buffered or live, to the observed model.
 
 #### Scenario: Events were lost
 - **WHEN** Herdr reports lost events or the subscription is re-acknowledged
-- **THEN** the service invalidates and re-lists that host, and its controls stay
-  available unless its runtime was replaced
+- **THEN** the service invalidates and re-lists that host without retiring runtime
+  ownership; after a subscription closure its controls stay unavailable until the
+  re-acknowledgement's reconciling re-list is admitted
 
 #### Scenario: Topology events during successive reads
 - **WHEN** topology events arrive during a host read and its follow-up
@@ -140,13 +143,20 @@ and SHALL NOT apply event payloads, buffered or live, to the observed model.
 
 #### Scenario: Subscription closes
 - **WHEN** a ready host's subscription closes after its acknowledgement
-- **THEN** closure is logged and retried without invalidating the cached snapshot or
-  retiring actionability, and a later acknowledgement forces a reconciling re-list
+- **THEN** closure is logged and retried, and Town, Desk and the CLI keep the last
+  topology visible as stale and non-actionable, including when a read or publication
+  was already in flight
+- **AND** re-acknowledgement forces a complete re-list; only its admitted result
+  restores current topology and actions, with the same connection and generation
+- **AND** healthy sibling connections retain their own authority; a replacement
+  generation never inherits the retired subscription's recovery barrier
 
 #### Scenario: Event subscription keeps failing
-- **WHEN** a ready host's event subscription keeps failing
+- **WHEN** a ready host's event subscription has not yet been acknowledged and keeps failing
 - **THEN** the host stays readable and actionable through the existing fallback refresh,
   and each later acknowledgement forces a reconciling re-list
+- **BUT** retries after an acknowledged subscription closes SHALL retain stale,
+  non-actionable topology until a new acknowledgement and admitted re-list
 
 ### Requirement: World subscriptions with cursors
 

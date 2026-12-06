@@ -8,6 +8,7 @@ import { silentLogger } from "../utils/logger";
 import { createLastStepBaselineStore } from "../workspace/git-diff";
 import { serializeHerdrEventEnvelope } from "./protocol";
 import { createLegacyConnectionRuntime } from "./runtime";
+import type { RuntimeEventInvalidation } from "./types";
 import { parseHerdrTaskNotification } from "../../../web/src/herdrTaskNotification";
 import { createChimeCenter } from "../../../web/src/chimes/chimeCenter";
 import { createGuiSettingsStore } from "../config/gui-settings";
@@ -17,7 +18,7 @@ const settings = createGuiSettingsStore(
 );
 
 test("runtime forwards pane activity and resets its baseline at the subscription ACK", async () => {
-  const kinds: Array<"activity" | undefined> = [];
+  const kinds: Array<RuntimeEventInvalidation | undefined> = [];
   let acknowledge!: () => void;
   const ready = new Promise<void>((resolve) => {
     acknowledge = resolve;
@@ -42,7 +43,7 @@ test("runtime forwards pane activity and resets its baseline at the subscription
     markRpcError: () => undefined,
     onEvent: (event, _identity, kind) => {
       if ((event as { event: string }).event === "session.resync_required") {
-        expect(kind).toBeUndefined();
+        expect(kind).toBe("subscription-ready");
         resynced();
       } else {
         kinds.push(kind);
@@ -499,15 +500,19 @@ test("layout subscription ACK and reconnect request browser reconciliation", asy
     while (subscriptions.length < 2 && Date.now() < deadline)
       await new Promise<void>((resolve) => setImmediate(resolve));
     expect(subscriptions).toHaveLength(2);
-    expect(events).toHaveLength(2);
+    expect(events).toHaveLength(3);
+    expect(events.at(-1)).toEqual({
+      event: "session.subscription_closed",
+      data: {},
+    });
     subscriptions[1]!.ack();
-    for (let i = 0; i < 3000 && events.length < 3; i++)
+    for (let i = 0; i < 3000 && events.length < 4; i++)
       await new Promise<void>((resolve) => setImmediate(resolve));
     expect(events.at(-1)).toEqual({
       event: "session.resync_required",
       data: {},
     });
-    expect(events).toHaveLength(3);
+    expect(events).toHaveLength(4);
   } finally {
     await runtime.stop();
   }

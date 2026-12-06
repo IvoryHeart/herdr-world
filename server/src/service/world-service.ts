@@ -45,7 +45,10 @@ import { ownedBy, worldRuntimeRegistry } from "../world/runtime-registry";
 import { createLegacyRoutingLogger } from "../connections/protocol";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
 import { bindListenerBeforeConnectionStart } from "../connections/startup";
-import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
+import {
+  STARTUP_DEFAULT_CONNECTION_ID,
+  type RuntimeEventInvalidation,
+} from "../connections/types";
 import type { IdeService } from "../ide/service";
 import { createWorldIde } from "../ide/world-ide";
 import { createWebPushService } from "../notifications/web-push";
@@ -356,7 +359,7 @@ async function compose(
   function publishWorldInvalidation(
     connectionId: string,
     connectionGeneration: number,
-    kind?: "late" | "activity",
+    kind?: "late" | RuntimeEventInvalidation,
   ) {
     if (kind !== "late" && kind !== "activity")
       worldUsage?.activity.invalidate(connectionId, clock.now());
