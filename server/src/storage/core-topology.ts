@@ -15,6 +15,7 @@ export {
   type CoreTopologyRoom,
 } from "../herdr-core/layout";
 
+/** @internal */
 export class CoreTopologyConflict extends Error {
   constructor() {
     super("World's layout of this core changed; try again");
@@ -40,11 +41,11 @@ const HOST_PATH = /^\/[^\0\r\n]{0,4095}$/;
 const ROOM_FOLDER =
   /^(?:\/|[A-Za-z]:[\\/]|[\\/]{2}[^\\/\0\r\n])[^\0\r\n]{0,4093}$/;
 
-export function emptyCoreTopology(coreId: string): CoreTopologyDocument {
+function emptyCoreTopology(coreId: string): CoreTopologyDocument {
   return { core_id: coreId, revision: 0, rooms: [] };
 }
 
-/** Validates a whole document; every write replaces the last. */
+/** @internal Validates a whole document; every write replaces the last. */
 export function parseCoreTopology(value: unknown): CoreTopologyDocument {
   const fail = (why: string): never => {
     throw new Error(`invalid core topology: ${why}`);

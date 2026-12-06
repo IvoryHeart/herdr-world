@@ -34,7 +34,7 @@ export function copySshAnnotation(from: readonly string[], to: string[]): void {
   if (annotation) annotations.set(to, annotation);
 }
 
-/**
+/** @internal
  * Debug accounting for ssh child processes: live count, startup drops and
  * one log line per exit.
  */
@@ -91,7 +91,7 @@ export function createSshProcessMonitor(
   };
 }
 
-export const sshProcessMonitor = createSshProcessMonitor();
+const sshProcessMonitor = createSshProcessMonitor();
 
 export function trackSshProcess(
   argv: readonly string[],
@@ -99,9 +99,4 @@ export function trackSshProcess(
   stderr?: Promise<string>,
 ): void {
   sshProcessMonitor.track(argv, exited, stderr);
-}
-
-/** Live ssh children spawned through the tracked process helpers. */
-export function liveSshProcessCount(): number {
-  return sshProcessMonitor.liveCount();
 }

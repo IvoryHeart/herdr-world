@@ -30,7 +30,7 @@ import type { ForegroundGroupReader } from "./process-group";
 import type { CoreMirror, CoreMirrorTerminal } from "./mirror";
 import { coreSpawnedBy, coreSummaryOf } from "./labels";
 import { coreRecipientToken } from "./recipient";
-import { coreOccupantFingerprint } from "./occupant";
+import { coreOccupantFingerprint, coreProgramPrint } from "./occupant";
 import type {
   CoreRoomCheckout,
   CoreTopologyDocument,
@@ -75,12 +75,7 @@ const MAX_LABEL = 120;
 /** The name of an app space core gives no name and World can derive none for. */
 const CORE_UNNAMED_SPACE = "Herdr space";
 
-export type CoreAgentStatus =
-  | "working"
-  | "idle"
-  | "blocked"
-  | "done"
-  | "unknown";
+type CoreAgentStatus = "working" | "idle" | "blocked" | "done" | "unknown";
 
 function text(value: unknown, max = MAX_LABEL): string | null {
   if (typeof value !== "string") return null;
@@ -95,7 +90,7 @@ function object(value: unknown): Record<string, unknown> | null {
 }
 
 /** The program's own 7501 root report, or null when it reports none. */
-export function coreStatusReport(record: CoreMirrorTerminal) {
+function coreStatusReport(record: CoreMirrorTerminal) {
   const status = object(record.status);
   const word = text(status?.state, 32);
   if (!status || !word) return null;
@@ -145,7 +140,7 @@ export class CoreFirstSight {
   }
 }
 
-/**
+/** @internal
  * Herdr's display rule (desktop app `docs/labels.md`): blocked or error
  * needs you; working is working; otherwise done when the turn is above the
  * shared `herdr.seen`, else idle. Without a shared seen, World's own first
@@ -204,7 +199,7 @@ export type CoreDeskProcess = {
   gone: boolean;
 };
 
-/**
+/** @internal
  * The agent process in a terminal's foreground, as Herdr's TUI finds it
  * (the job's leader first, then its other processes): `group` lists the
  * leader's group members, nearest first, when the host could read them.
@@ -252,7 +247,7 @@ export type CoreDeskSeen = {
 const NOTHING_SEEN: CoreDeskSeen = { left: null, stale: false, held: null };
 
 /** The desk's process evidence, with a harness `seen` holds through an unread group. */
-export function coreDeskHeld(
+function coreDeskHeld(
   desk: CoreDeskProcess,
   seen: CoreDeskSeen,
 ): CoreDeskProcess {
@@ -335,7 +330,7 @@ export class CoreDeskMemory {
   }
 }
 
-/**
+/** @internal
  * A desk's status: its program's report checked against the process. A
  * headless run (`claude -p`, `codex exec`) works for as long as it lives,
  * report or none. A report speaks only for the harness that runs there: one
@@ -486,7 +481,7 @@ export function corePlaceOfRecord(
  * hooks and Ranger read a room's checkout from `worktree`, as they read a
  * Herdr workspace's.
  */
-export function coreCheckoutFields(
+function coreCheckoutFields(
   checkout: CoreRoomCheckout | undefined,
 ): Pick<WorkspaceRow, "cwd" | "worktree"> {
   if (!checkout) return {};
@@ -751,6 +746,10 @@ export function coreTopology(
         )
       : null;
     if (occupant) pane.core_occupant_fingerprint = occupant;
+    // The same program as a fresh mirror after a World restart reads it:
+    // the evidence a saved turn is taken over by (#1756).
+    const program = coreId ? coreProgramPrint(coreId, record) : null;
+    if (program) pane.core_program = program;
     panes.push(pane);
     if (!harness) continue;
     pane.agent = harness;
@@ -940,7 +939,7 @@ export type CoreReadModelSource = {
   roomNames?: CoreRoomNames;
 };
 
-/**
+/** @internal
  * World's rows for one core, only while its observation is current. A
  * retired or unbaselined mirror refuses: World then shows the last
  * observation as stale and never as current (the model's `ready`).

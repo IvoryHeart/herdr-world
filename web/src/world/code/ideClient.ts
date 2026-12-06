@@ -7,12 +7,13 @@
  * shows that state from synthetic data instead of the service's:
  * `missing` (no IDE installed), `detected` (installed, not enabled),
  * `ssh` (starting on an SSH host), `downloading` (first start), `failed`
- * (the server exited), `not-installed` (only OpenVSCode Server is enabled
+ * (the server exited; Try again starts it again), `not-installed` (only OpenVSCode Server is enabled
  * and it isn't installed where the project is, so opening is refused; the
  * others are installed and can be enabled instead) or `restored` (World
  * restarted and found the IDE
  * servers it had started still running: one here, one on an SSH host, and
- * one on a host whose connection was removed, which World can't reach).
+ * one on a host whose connection was removed, which World can't reach; and
+ * one that ended when its computer restarted).
  * Nothing is detected, started or stored.
  * The page drops the parameter at once; the switch lasts until a reload.
  */
@@ -67,6 +68,10 @@ export type IdeInstance = {
   url: string;
   startedAt: string;
   reason?: string;
+  /** `restart`: it failed because its computer restarted, nothing broke. */
+  ended?: "restart";
+  /** Set when an Open found it stopped and World started it again. */
+  restarted?: boolean;
   downloading?: boolean;
   /** Set while World is stopping it. */
   stopping?: boolean;
@@ -222,6 +227,8 @@ export function parseIdeInstance(value: unknown): IdeInstance | null {
     url: value.url,
     startedAt: text(value.startedAt) ? value.startedAt : "",
     ...(text(value.reason) ? { reason: value.reason } : {}),
+    ...(value.ended === "restart" ? { ended: "restart" as const } : {}),
+    ...(value.restarted === true ? { restarted: true } : {}),
     ...(value.downloading === true ? { downloading: true } : {}),
     ...(value.stopping === true ? { stopping: true } : {}),
     ...(text(value.sshDestination)
@@ -532,10 +539,13 @@ export function fixtureIdeClient(kind: IdeFixture): IdeClient {
       );
       if (known) {
         // Reattaching: there is no server to reach, so it stays starting.
+        // A failed one World starts again, and says so.
         const instance: IdeInstance = {
           ...known,
           state: "starting",
           reason: undefined,
+          ended: undefined,
+          ...(known.state === "failed" ? { restarted: true } : {}),
         };
         instances = instances.map((entry) =>
           entry.id === known.id ? instance : entry,
@@ -632,6 +642,18 @@ const RESTORED = (): IdeInstance[] => {
         "Its connection was removed, so World can't reach oldbox to stop it. It runs there until you stop it by hand.",
       stopByHand:
         'd="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-world/ide/fixtureRestoredGone000"; kill -TERM -- -"$(cat "$d/pid")" && rm -rf "$d"',
+    },
+    {
+      id: "fixtureRestoredEnded0",
+      provider: "code-server",
+      connectionId: "fixture-local",
+      folder: "/srv/example/notes",
+      state: "failed",
+      url: "/ide/fixtureRestoredEnded0/",
+      startedAt: earlier(30),
+      ended: "restart",
+      reason:
+        "It ended when this computer restarted. Your files are unchanged; extensions, terminals and tasks that ran in it ended.",
     },
   ];
 };

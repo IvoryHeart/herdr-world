@@ -75,6 +75,90 @@ function deferred<T>() {
 }
 
 describe("WorldSnapshotService", () => {
+  for (const kind of [undefined, "activity"] as const) {
+    test(`Q04 baseline: ${kind ? "activity-dirtied reads are published" : "topology-dirtied reads are rejected"} and follow-up reads progress until clean`, async () => {
+      const reads = [deferred<unknown>(), deferred<unknown>()];
+      const started = [deferred<void>(), deferred<void>()];
+      const invalidated = [deferred<void>(), deferred<void>()];
+      const host = runtime("Before event");
+      const call = host.herdr.call;
+      let workspaceReads = 0;
+      let notifications = 0;
+      host.herdr.call = async (method) => {
+        if (method === "workspace.list") {
+          const index = workspaceReads++;
+          if (index < reads.length) {
+            started[index]!.resolve();
+            return reads[index]!.promise;
+          }
+          return {
+            workspaces: [
+              { workspace_id: "shared-workspace", label: "After event" },
+            ],
+          };
+        }
+        return call(method);
+      };
+      const service = new WorldSnapshotService<Runtime>(
+        {
+          list: () => [status("alpha")],
+          readyRuntimeLease: (connectionId) => ({
+            connectionId,
+            generation: 1,
+            runtime: host,
+            isCurrent: () => true,
+          }),
+        },
+        () => 1,
+        () => invalidated[notifications++]?.resolve(),
+      );
+
+      for (let index = 0; index < reads.length; index++) {
+        const pending = service.snapshot();
+        await started[index]!.promise;
+        // Events continue during both the original and the follow-up read.
+        service.invalidate("alpha", kind);
+        service.invalidate("alpha", kind);
+        reads[index]!.resolve({
+          workspaces: [
+            { workspace_id: "shared-workspace", label: "Before event" },
+          ],
+        });
+        const dirty = await pending;
+        expect(dirty.connections[0]).toMatchObject(
+          kind
+            ? {
+                state: "ready",
+                generation: 1,
+                actionable: true,
+                snapshot: { workspaces: [{ label: "Before event" }] },
+              }
+            : {
+                state: "ready",
+                generation: 1,
+                actionable: false,
+                snapshot: null,
+                snapshot_generation: null,
+                snapshot_error: "observation changed during snapshot",
+              },
+        );
+        if (!kind) await invalidated[index]!.promise;
+        expect(workspaceReads).toBe(index + 1);
+      }
+
+      // Once topology settles, the next requested read restores authority.
+      const reconciled = await service.snapshot();
+      expect(workspaceReads).toBe(3);
+      expect(reconciled.connections[0]).toMatchObject({
+        stale: false,
+        actionable: true,
+        snapshot: { workspaces: [{ label: "After event" }] },
+      });
+      await service.snapshot();
+      expect(workspaceReads).toBe(3);
+    });
+  }
+
   test("fresh observers run once per admitted host read, never for cache, invalidation or retirement", async () => {
     let now = 1,
       current = true;

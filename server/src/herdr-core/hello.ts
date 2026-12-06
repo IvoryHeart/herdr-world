@@ -9,7 +9,7 @@ import { CoreIncompatibleError } from "./errors";
 /** The protocol generation World speaks; core refuses any other in `hello`. */
 export const CORE_PROTOCOL_GENERATION = 1;
 /** Methods observation needs, built from typed verbs. */
-export const OBSERVATION_METHODS = [
+const OBSERVATION_METHODS = [
   "server.status",
   "terminal.list",
   "terminal.get",

@@ -395,7 +395,24 @@ ACK retain hard invalidation; other events and ACKs also clear the per-pane
 comparison history. Payload comparison ignores object key order at every depth
 (including Herdr's metadata maps), while preserving values and array order.
 A real change during the same read still rejects it even
-when activity also arrives. The browser
+when activity also arrives. With no admitted snapshot that rejection exposes null,
+non-actionable topology and queues a follow-up notification. Follow-up reads can
+still start while events arrive; once topology settles, a clean read restores
+actionability. An activity-only dirty read can publish, and the next request
+re-lists it.
+
+Reads may start before the Herdr subscription ACK. Every ACK, including after a
+reconnect, emits `session.resync_required` and forces a complete host re-list.
+`events_lost` also invalidates the host without retiring its runtime ownership.
+Subscription closure currently only logs and retries: it leaves cached topology
+and actionability intact. Whether closure should invalidate that topology is
+[follow-up #1774](https://github.com/IvoryHeart/herdr-world/issues/1774).
+A ready host remains readable and actionable when its subscription keeps failing,
+using the host watch and the browser's 15-second fallback. Event payloads never
+patch observed topology; payload patching remains an open question in
+`world-protocol-identity`. Direct baseline evidence is mapped to Q04 in
+[consumer evidence](../verification/consumer-evidence.md#herdr-observation-baseline-q04).
+The browser
 uses one World WebSocket with a transport epoch independent of runtime generations.
 The hello advertises `world_observation_v1` and a random `service_incarnation`
 shared with snapshot replies. A caller may send `base: { service_incarnation,
@@ -559,7 +576,7 @@ affecting WorldObject refreshes, terminal routing or Inspector work.
 World is one object. It is derived from the sources of record and given to the views
 to display; every change goes back through World to its source of record:
 sources of record → observation → World object → views → World command → source of
-record. The [design](../openspec/changes/world-one-object/design.md#the-rule-in-one-picture)
+record. The [design](../openspec/specs/world-model/design.md#the-rule-in-one-picture)
 draws it.
 
 - **Derived on the service.** The service derives the object once, so the CLI,
@@ -580,9 +597,10 @@ draws it.
   the fact changed since.
 
 Today the browser builds the object and several views still derive or write facts on
-their own. The design, the list of sources, the audit of current breaks and the
-step-by-step migration are in the
-[`world-one-object` change](../openspec/changes/world-one-object/design.md).
+their own. The [design](../openspec/specs/world-model/design.md), the list of sources
+and the audit of current breaks sit beside the world-model spec; the step-by-step
+migration is in the archived `world-one-object` change's
+[tasks](../openspec/changes/archive/2026-12-04-world-one-object/tasks.md).
 
 ## Agent activity
 

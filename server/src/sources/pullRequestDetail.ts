@@ -18,7 +18,7 @@ import { crewMark, record } from "./github";
 
 /** Pull requests per GraphQL request. */
 export const DETAIL_BATCH = 10;
-/** Pull requests read in detail per refresh; the rest wait for the next one. */
+/** @internal Pull requests read in detail per refresh; the rest wait for the next one. */
 export const DETAIL_PER_REFRESH = 20;
 /** Read again after this long even when nothing on it changed. */
 export const DETAIL_MAX_AGE_MS = PULL_REQUEST_DETAIL_MAX_AGE_MS;
@@ -146,6 +146,7 @@ function completeDetail(item: WorkItem, pr: Record<string, unknown>) {
 /** Comments from people with standing in the repository, not passers-by. */
 const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
+/** @internal */
 export function parseDetail(
   item: WorkItem,
   pr: Record<string, unknown>,
@@ -199,7 +200,7 @@ export function parseDetail(
 }
 
 /** Formal reviews and comments as dated posts; reviews carry their commit. */
-export function postsOf(pr: Record<string, unknown>): Post[] {
+function postsOf(pr: Record<string, unknown>): Post[] {
   return [
     ...nodes(pr.reviews).map((node) => ({
       ...node,
@@ -213,17 +214,18 @@ export function postsOf(pr: Record<string, unknown>): Post[] {
   ];
 }
 
-export function trustedPosts(posts: Post[]) {
+function trustedPosts(posts: Post[]) {
   return posts.filter((post) => TRUSTED.has(post.authorAssociation as string));
 }
 
-/** The web app or site, not its tests. */
+/** @internal The web app or site, not its tests. */
 export function uiPath(path: string) {
   return (
     /^(web\/src|site)\//u.test(path) && !/\.(test|browser)\.[^/]*$/u.test(path)
   );
 }
 
+/** @internal */
 export function countImages(body: unknown) {
   if (typeof body !== "string") return 0;
   return (
@@ -263,9 +265,9 @@ function statusState(state: unknown): PullRequestCheckState {
   return "fail";
 }
 
-export type Post = Record<string, unknown> & { at: number; commit?: unknown };
+type Post = Record<string, unknown> & { at: number; commit?: unknown };
 
-/**
+/** @internal
  * Latest explicit sender claim per reviewer, plus source-keyed unattributed
  * RESULT posts. Claims are not verified identities: a shared login supplies
  * no crew name. Only review metadata or explicit, unambiguous SHA text binds
@@ -334,7 +336,7 @@ function unquoted(body: string) {
     .join("\n");
 }
 
-/**
+/** @internal
  * Explicit sender claims only, never a login or a mention in an author reply.
  * Named seats (`rev-opus`) count only on a `Reviewer:` line: as a header they
  * would read git words such as `rev-parse:` as reviewers.
@@ -355,7 +357,7 @@ export function reviewerOf(body: string) {
   return claims.size === 1 ? [...claims][0]! : null;
 }
 
-export function resultLine(body: string, number: number) {
+function resultLine(body: string, number: number) {
   const text = unquoted(body);
   const pattern = new RegExp(
     `^\\s*(?:[*_#]+\\s*)?RESULT #${number}:([^\\n]*)`,
@@ -392,7 +394,7 @@ const WORDS: Record<string, number> = {
   ten: 10,
 };
 
-/**
+/** @internal
  * Reviewers write results in their own words. Anything still open wins:
  * `1 remaining`, `1 original P2 remains`, `1 P2 open`, `1 new P2`,
  * `2/3 resolved`, `3 findings`, `not confirmed`. Otherwise `3/3 resolved`,

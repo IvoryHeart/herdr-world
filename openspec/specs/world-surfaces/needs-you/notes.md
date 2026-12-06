@@ -130,8 +130,12 @@ Uninstall restores the original settings bytes when unchanged and preserves late
 user edits. See [settings safety and preview](../../../../docs/harness-integrations.md#claude-limits-tap).
 
 Agents change World objects themselves from their pane, through the running
-World service. `herdr-world --skill` prints the guide; commands answer in JSON
-when piped, with stable exit codes:
+World service. The guide's **If you hold the Town master seat** section is for
+the agent made Town master in **Settings → Chimes and who plays them**: how it
+confirms the seat, picks the control plane (`herdr-world`, `herdr` or `hc`) for
+each desk from `ls --json`, and runs its census, steer, delegate, wait and
+report routine without overstepping. `herdr-world --skill` prints the guide;
+commands answer in JSON when piped, with stable exit codes:
 
 - `colour set|reset`, `board card pin|unpin|move|group|ungroup|colour`: Board
   cards and tab or workspace colours. Recorded with the agent and time;

@@ -22,6 +22,7 @@ import {
   hostStopByHand,
   hostStopScript,
   type IdeHostStart,
+  parseHostBoot,
   parseHostLines,
   parseHostList,
   parseHostPending,
@@ -309,6 +310,91 @@ test("a missing folder and a root that isn't World's own are refused", async () 
   const refused = await h.run(h.start({ root: { path: linked } }), "token\n");
   expect(refused.code).toBe(HOST_EXIT.dir);
   expect(existsSync(join(h.top, ID))).toBe(false);
+});
+
+/**
+ * A server's folder as a host keeps it after its processes ended: after a
+ * restart (no exit file) or an exit its supervisor recorded.
+ */
+function endedServer(
+  h: ReturnType<typeof setup>,
+  id: string,
+  options: { exit?: number; log: string; started: string },
+) {
+  mkdirSync(h.root, { recursive: true, mode: 0o700 });
+  const d = join(h.root, id);
+  mkdirSync(d, { mode: 0o700 });
+  writeFileSync(
+    join(d, "record"),
+    [
+      `world=${WORLD}`,
+      "provider=vscode",
+      `folder=${h.project}`,
+      "connection=box",
+      `started=${options.started}`,
+      `nonce=${randomBytes(16).toString("base64url")}`,
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(join(d, "pid"), "999999\n");
+  writeFileSync(join(d, "log"), options.log);
+  if (options.exit !== undefined)
+    writeFileSync(join(d, "exit"), `${options.exit}\n`);
+}
+
+test("a list says when the host booted and what an exited server logged last, as an attach does", async () => {
+  const h = setup();
+  endedServer(h, ID, {
+    started: "1970-01-02T00:00:00.000Z",
+    log: "[10:00:00] info Extension host started\r\n",
+  });
+  const failed = "server-cccccccccccccccc";
+  endedServer(h, failed, {
+    started: "2026-11-19T10:00:00.000Z",
+    exit: 1,
+    log: "[10:00:00] info starting\n[10:00:01] error: listen EADDRINUSE\n",
+  });
+  // A log whose last line has no newline still ends its record.
+  const unterminated = "server-dddddddddddddddd";
+  endedServer(h, unterminated, {
+    started: "2026-11-19T10:00:00.000Z",
+    exit: 1,
+    log: "fatal: cannot bind socket",
+  });
+  const list = await h.run(hostListScript({ remote: true }, WORLD, GRACE));
+  expect(list.code).toBe(0);
+  const boot = parseHostBoot(list.stdout);
+  // This host's own boot, in seconds since 1970.
+  expect(boot).toBeGreaterThan(Date.parse("1970-01-02T00:00:00.000Z") / 1000);
+  expect(list.stdout.match(/^boot=/gm)).toHaveLength(1);
+  const byId = new Map(
+    parseHostList(list.stdout).map((record) => [record.id, record]),
+  );
+  expect(byId.get(ID)).toEqual({
+    id: ID,
+    provider: "vscode",
+    folder: h.project,
+    connectionId: "box",
+    startedAt: "1970-01-02T00:00:00.000Z",
+    state: "exited",
+    log: ["[10:00:00] info Extension host started"],
+  });
+  expect(byId.get(failed)).toMatchObject({
+    state: "exited",
+    exitCode: 1,
+    log: ["[10:00:00] info starting", "[10:00:01] error: listen EADDRINUSE"],
+  });
+  expect(byId.get(unterminated)).toMatchObject({
+    state: "exited",
+    exitCode: 1,
+    log: ["fatal: cannot bind socket"],
+  });
+  expect(list.stdout).toMatch(/^log=fatal: cannot bind socket\nend$/m);
+
+  const attached = await h.attach();
+  expect(attached.values.get("state")).toBe("exited");
+  expect(attached.values.get("boot")).toBe(String(boot));
+  expect(attached.log).toEqual(["[10:00:00] info Extension host started"]);
 });
 
 test("looking and stopping create nothing on a host World never used", async () => {

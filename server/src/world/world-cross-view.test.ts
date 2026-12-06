@@ -150,7 +150,7 @@ import {
 import { createChimeCenter } from "../../../web/src/chimes/chimeCenter";
 import { interestKey } from "../../../shared/interest";
 import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
-import { WorldFinishes } from "./world-finishes";
+import { WorldFinishes, type TurnStore } from "./world-finishes";
 import { WorldDeskRegistry } from "./desk-state";
 import { handleDeskRpc } from "../features/desk/rpc";
 import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
@@ -284,6 +284,13 @@ type Fixture = {
    * three changed files; World looks up its pull request (10.2).
    */
   branches?: Record<string, string>;
+  /**
+   * herdr-core's program print for each core connection's agent: the
+   * program at its address (herdr-core/topology.ts `core_program`). Its
+   * occupant fingerprint carries the service's own occupancy token, as a
+   * fresh mirror numbers it, so it differs on every service start.
+   */
+  occupants?: Record<string, string>;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -343,8 +350,11 @@ function agentStore(database: string) {
     writer.read().apartments ?? [],
     request,
   );
-  const port = createAgentsPort(writer.read().agents ?? [], request, (each) =>
-    apartments.take(each),
+  const port = createAgentsPort(
+    writer.read().agents ?? [],
+    request,
+    (each) => apartments.take(each),
+    writer.read().agentTurns ?? [],
   );
   return {
     apartments,
@@ -370,6 +380,9 @@ function agentStore(database: string) {
   };
 }
 
+/** Service starts so far: each one's mirror numbers occupancy afresh. */
+let serviceStarts = 0;
+
 function service(
   {
     catalogue,
@@ -385,13 +398,18 @@ function service(
     hostRead,
     branches,
     folders,
+    occupants,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
   /** Apartments' counts by harness, as the service publishes them. */
   apartments?: () => WorldApartmentCounts | null,
+  /** Where herdr-core turns are saved across a restart (world-service.ts). */
+  turns?: TurnStore,
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
+  /** This service start: a fresh mirror's occupancy tokens. */
+  const start = ++serviceStarts;
   /** Connections that answer, with their runtime generation. */
   const live = new Map([...catalogue, ...core].map(({ id }) => [id, 1]));
   /** Connections whose pane listing repeats a terminal. */
@@ -677,6 +695,12 @@ function service(
                       }
                     : {}),
                   agent_status: statusNow[id] ?? "idle",
+                  ...(occupants?.[id]
+                    ? {
+                        core_occupant_fingerprint: `${occupants[id]}#${start}`,
+                        core_program: occupants[id],
+                      }
+                    : {}),
                   ...(activity?.[id] ? { last_activity_at: activity[id] } : {}),
                   ...(names?.[id]?.paneAgentName
                     ? { agent_name: names[id].paneAgentName }
@@ -817,7 +841,7 @@ function service(
     clock: { now: () => now },
   });
   // What World's reads saw, and Desk's records (features/desk/service.ts).
-  const finishes = new WorldFinishes();
+  const finishes = new WorldFinishes(undefined, turns);
   const deskRegistry = new WorldDeskRegistry();
   /** A browser's Desk client: `world.desk.*` through the Desk feature. */
   const deskClient = {
@@ -1023,6 +1047,8 @@ function service(
   });
   return {
     snapshots,
+    /** What World's reads saw of each agent's turn. */
+    finishes,
     /** One `world.snapshot` reply, as the service sends it. */
     async reply(params?: unknown) {
       return snapshots.observation.reply(
@@ -3713,6 +3739,117 @@ test("reception: World's queue order and finished agents are the same in two bro
     }),
   ).toBe(false);
   expect(first.get().finished!.entries).toHaveLength(1);
+});
+
+// #1756: herdr-core agents' turns, which only World's own reads see, are
+// saved with their agents; a service restart publishes the same finished and
+// waiting agents, at the times the first service saw, in every view.
+test("reception: a World restart keeps each herdr-core agent's finished and waiting state in every view and the CLI", async () => {
+  const database = join(root, "world.sqlite");
+  const turnsOf = (port: AgentsPort): TurnStore => ({
+    saved: () => port.savedTurns(),
+    save: (operation) => port.saveTurns(operation),
+  });
+  const fixture: Fixture = {
+    ...twoMachines,
+    core: [
+      ...twoMachines.core,
+      {
+        ...twoMachines.core[0]!,
+        id: "lab",
+        label: "Lab core",
+        core_state_dir: "/run/herdr-fixture/lab",
+        core_session: "fixture-lab",
+      },
+    ],
+    rooms: { ...twoMachines.rooms, lab: ["Bench"] },
+    statuses: {
+      tui: "working",
+      box: "working",
+      core: "working",
+      lab: "working",
+    },
+    occupants: { core: "program-core", lab: "program-lab" },
+  };
+  let store = agentStore(database);
+  let world = service(fixture, store.port, undefined, turnsOf(store.port));
+  // The first complete listing seats each agent; the next read saves the
+  // herdr-core agents' working turns with them.
+  await world.reply();
+  await store.settled();
+  await world.reply();
+  await world.finishes.settled();
+
+  // The core agent's turn ends between two reads, so herdr-core reports it
+  // done, and the lab agent asks for permission.
+  world.advance(1_000);
+  world.status("core", "done");
+  world.status("lab", "blocked");
+  const before = await receptionInEveryView(world, [browser(world.reply)]);
+  await world.finishes.settled();
+  const finishedAt = Number(before.service[1]?.split("@")[1]);
+  const blockedAt = Number(before.service[0]?.split("@")[1]);
+  expect(before.service).toEqual([
+    `blocked lab/w1:p1 @${blockedAt}`,
+    `done core/w1:p1 @${finishedAt}`,
+  ]);
+  expect(before.cli.finished).toEqual(["core/w1:p1"]);
+  expect(before.cli.needsYou).toEqual(["lab/w1:p1"]);
+  expect(before.browsers[0]!.board).toEqual(["core/w1:p1"]);
+
+  // A service restart, while the lab host is down: its saved turn is not
+  // published until a read at the new generation shows the same program.
+  // The restarted service's first sight reads the core agent's unchanged
+  // turn idle, and its mirror numbers occupancy afresh.
+  store.close();
+  store = agentStore(database);
+  const now = { ...fixture.statuses!, core: "idle", lab: "blocked" };
+  world = service(
+    { ...fixture, statuses: now },
+    store.port,
+    undefined,
+    turnsOf(store.port),
+  );
+  world.offline("lab");
+  const down = await receptionInEveryView(world, [browser(world.reply)]);
+  expect(down.service).toEqual([`done core/w1:p1 @${finishedAt}`]);
+  expect(down.cli.needsYou).toEqual([]);
+
+  // The lab host answers again: every view and the CLI show what the first
+  // service showed, at the times it saw, not the restarted service's now.
+  world.reconnect("lab", 1);
+  const desk = browser(world.reply);
+  const after = await receptionInEveryView(world, [desk, browser(world.reply)]);
+  expect(after).toEqual({
+    ...before,
+    browsers: [before.browsers[0], before.browsers[0]],
+  });
+
+  // Desk reviews the restored finish by the stop World published for it.
+  const coreLeaf = readWorldObject(desk.get().connections).leaves.find(
+    (leaf) => leaf.connectionId === "core",
+  )!;
+  const deskStore = world.desk();
+  await deskStore.refresh();
+  expect(
+    await reviewPublishedFinish(deskStore, coreLeaf, desk.get().finished),
+  ).toBe(true);
+  await world.finishes.settled();
+  expect((await receptionInEveryView(world, [desk])).cli.finished).toEqual([]);
+
+  // Reviewed, the finish is not saved: another restart keeps only the wait.
+  store.close();
+  store = agentStore(database);
+  world = service(
+    { ...fixture, statuses: now },
+    store.port,
+    undefined,
+    turnsOf(store.port),
+  );
+  const again = await receptionInEveryView(world, [browser(world.reply)]);
+  expect(again.service).toEqual([`blocked lab/w1:p1 @${blockedAt}`]);
+  expect(again.cli.finished).toEqual([]);
+  store.close();
 });
 
 /**

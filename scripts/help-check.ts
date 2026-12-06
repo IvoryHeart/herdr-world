@@ -32,7 +32,7 @@ import {
 } from "./help-declarations";
 import { helpDocCurrent } from "./help-docs";
 
-export type HelpCheckInput = {
+type HelpCheckInput = {
   entries: readonly HelpEntry[];
   anchors: Map<string, HelpAnchor[]>;
   manifest: HelpPictureManifest;
@@ -52,7 +52,7 @@ function importPath(file: string) {
   return path.startsWith(".") ? path : `./${path}`;
 }
 
-/** Every problem, as a sentence naming the entry or file and the fix. */
+/** @internal Every problem, as a sentence naming the entry or file and the fix. */
 export function helpCheckProblems(
   input: HelpCheckInput,
   strict = false,
@@ -109,7 +109,7 @@ export function helpCheckProblems(
   return problems;
 }
 
-/** Freshness is owned by the post-merge bot, not each feature PR. */
+/** @internal Freshness is owned by the post-merge bot, not each feature PR. */
 export function helpCheckWarnings(input: HelpCheckInput): string[] {
   return input.entries.flatMap((entry) => {
     const made = input.manifest[entry.id];
@@ -120,7 +120,7 @@ export function helpCheckWarnings(input: HelpCheckInput): string[] {
   });
 }
 
-/** The repository's help, as the check sees it. */
+/** @internal The repository's help, as the check sees it. */
 export function repositoryHelp(root = ROOT): HelpCheckInput {
   const anchors = scanHelpAnchors(root);
   const directory = join(root, HELP_PICTURE_DIRECTORY);

@@ -1,6 +1,6 @@
 # Artefacts notes
 
-[Contract](../../changes/agent-artefacts/specs/world-artefacts/spec.md). Navigation and usage guidance; contracts live in OpenSpec.
+[Contract](spec.md). Navigation and usage guidance; contracts live in OpenSpec.
 
 **Surfaces:**
 

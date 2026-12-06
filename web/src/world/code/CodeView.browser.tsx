@@ -17,6 +17,7 @@ import {
   type IdeClient,
   type IdeInstance,
   type IdeOpenRequest,
+  type IdeOpenResult,
   type IdeProviderStatus,
   type IdeStatus,
 } from "./ideClient";
@@ -748,7 +749,10 @@ async function run() {
   flushSync(() => plain.unmount());
 
   await checkShowPicksServer(host, fake);
+  await checkBarClearOfDock(host, fake);
   await checkFailures(host);
+  await checkRestartEnded(host);
+  await checkTryAgain(host);
 
   // Settings shows the same rows.
   const settings = createRoot(host);
@@ -1064,6 +1068,353 @@ async function checkFailures(host: HTMLElement) {
   await until(
     () => Boolean(ideRow("code-server")),
     "Choose another IDE after a refusal shows the IDE list",
+  );
+  flushSync(() => root.unmount());
+}
+
+/**
+ * Zen's floating dock (view picker, Exit Zen) hangs over the top centre: a
+ * ready workbench's bar moves its controls below it, and back up once the
+ * dock goes. Synthetic dock, as the shell places it.
+ */
+async function checkBarClearOfDock(
+  host: HTMLElement,
+  fake: ReturnType<typeof fakeClient>,
+) {
+  localStorage.clear();
+  const [, codeServer] = (await fake.client.status()).providers;
+  const running: IdeInstance = {
+    id: "browserFixture0005",
+    provider: "code-server",
+    connectionId: "local",
+    folder: "/srv/example/api",
+    state: "ready",
+    url: "/ide/browserFixture0005/",
+    startedAt: new Date().toISOString(),
+  };
+  const client: IdeClient = {
+    ...fake.client,
+    status: async () => ({
+      providers: [
+        { ...fake.vscode, enabled: true },
+        { ...codeServer!, enabled: true },
+      ],
+      instances: [running],
+      localConnections: ["local"],
+    }),
+  };
+  const root = createRoot(host);
+  flushSync(() =>
+    root.render(
+      <CodeView
+        world={world}
+        client={client}
+        secure
+        onOpenAgent={() => {}}
+        onOpenTerminal={() => {}}
+      />,
+    ),
+  );
+  await until(
+    () => Boolean($('.code-view-frame[data-front="true"]')),
+    "a ready server shows its workbench under the bar",
+  );
+  const bar = $(".code-view-bar")!;
+  const controls = () =>
+    [...bar.children]
+      .filter((child) => !child.classList.contains("code-view-bar-spacer"))
+      .map((child) => child.getBoundingClientRect())
+      .filter((rect) => rect.width > 0);
+  const barTop = bar.getBoundingClientRect().top;
+  const freeTop = Math.min(...controls().map((rect) => rect.top));
+  check(
+    !bar.hasAttribute("data-dock"),
+    "without Zen's dock the bar keeps its place",
+  );
+
+  const dock = document.createElement("div");
+  dock.className = "zen-dock";
+  Object.assign(dock.style, {
+    position: "fixed",
+    top: `${barTop}px`,
+    left: "50%",
+    transform: "translateX(-50%)",
+    width: "420px",
+    height: "44px",
+  });
+  document.body.append(dock);
+  const over = dock.getBoundingClientRect();
+  const across = (rect: DOMRect) =>
+    rect.left < over.right && over.left < rect.right;
+  const under = (rect: DOMRect) =>
+    across(rect) && rect.top < over.bottom && over.top < rect.bottom;
+  // The control the dock would cover: else this check proves nothing.
+  check(
+    controls().some(across),
+    "the synthetic dock spans a bar control, as the view picker does",
+  );
+  await until(
+    () => bar.getAttribute("data-dock") === "below",
+    "the bar moves below Zen's dock",
+  );
+  await advance();
+  const covered = controls().filter(under);
+  check(
+    covered.length === 0,
+    `no bar control is under Zen's dock: ${covered.map((rect) => `${rect.left}-${rect.right}×${rect.top}`).join(", ")}`,
+  );
+  check(
+    Boolean($('.code-view-frame[data-front="true"]')),
+    "the workbench stays while the bar moves",
+  );
+  dock.remove();
+  await until(
+    () => !bar.hasAttribute("data-dock"),
+    "the bar moves back up once the dock goes",
+  );
+  await advance();
+  check(
+    near(Math.min(...controls().map((rect) => rect.top)), freeTop),
+    "the bar's controls return to their place",
+  );
+  flushSync(() => root.unmount());
+}
+
+/**
+ * A server that ended when its computer restarted (the restored fixture)
+ * says so, plainly, and Open again opens that project in one click.
+ */
+async function checkRestartEnded(host: HTMLElement) {
+  localStorage.clear();
+  const restored = fixtureIdeClient("restored");
+  const opens: IdeOpenRequest[] = [];
+  const client: IdeClient = {
+    ...restored,
+    status: async (refresh) => ({
+      ...(await restored.status(refresh)),
+      localConnections: ["fixture-local"],
+    }),
+    open: async (request) => {
+      opens.push(request);
+      return restored.open(request);
+    },
+  };
+  const notes = {
+    spaces: [
+      room(
+        "s-notes",
+        "fixture-local",
+        "This computer",
+        "notes",
+        "/srv/example/notes",
+      ),
+    ],
+    leaves: [],
+  } as unknown as WorldObject;
+  const root = createRoot(host);
+  flushSync(() =>
+    root.render(
+      <CodeView
+        world={notes}
+        client={client}
+        onOpenAgent={() => {}}
+        onOpenTerminal={() => {}}
+      />,
+    ),
+  );
+  await until(
+    () => $(".code-view-failed")?.getAttribute("data-ended") === "restart",
+    "a server that ended with its computer's restart says so",
+  );
+  const ended = $(".code-view-failed")?.textContent ?? "";
+  check(
+    $(".code-view-failed h2")?.textContent ===
+      "code-server ended when the computer World runs on restarted" &&
+      ended.includes(
+        "Your files are unchanged; extensions, terminals and tasks that ran in it ended.",
+      ) &&
+      !ended.includes("stopped"),
+    `the restart screen names the restart, not a bare stop: ${ended}`,
+  );
+  check(
+    $(".code-view-failed button.primary")?.textContent === "Open again" &&
+      Boolean(button("Choose another IDE")),
+    "Open again is the main button, beside Choose another IDE",
+  );
+  check(opens.length === 0, "nothing opens on its own after a restart");
+  button("Open again")?.click();
+  await until(() => opens.length === 1, "Open again opens");
+  check(
+    opens[0]?.connectionId === "fixture-local" &&
+      opens[0]?.folder === "/srv/example/notes" &&
+      opens[0]?.provider === "code-server",
+    `Open again opens that project in its IDE: ${JSON.stringify(opens[0])}`,
+  );
+  await until(
+    () => $(".code-view")?.getAttribute("data-state") === "starting",
+    "Open again starts the server",
+  );
+  check(
+    $(".code-view-starting")?.textContent?.includes(
+      "The IDE server had stopped; World started it again.",
+    ) === true,
+    "the start says World started the stopped server again",
+  );
+  flushSync(() => root.unmount());
+}
+
+/**
+ * Try again on a stopped server: busy while it runs; a refusal stands in
+ * front of the failed server and names why; once it opens, the workbench
+ * loads and says World started it again.
+ */
+async function checkTryAgain(host: HTMLElement) {
+  localStorage.clear();
+  const failed = onThisComputer(fixtureIdeClient("failed"));
+  const listeners = new Set<() => void>();
+  let ready = false;
+  let answer: ((request: IdeOpenRequest) => Promise<IdeOpenResult>) | null =
+    null;
+  const held: Array<() => void> = [];
+  const opens: IdeOpenRequest[] = [];
+  const client: IdeClient = {
+    ...failed,
+    status: async (refresh) => {
+      const status = await failed.status(refresh);
+      return ready
+        ? {
+            ...status,
+            instances: status.instances.map((entry) => ({
+              ...entry,
+              state: "ready",
+            })),
+          }
+        : status;
+    },
+    open: async (request) => {
+      opens.push(request);
+      await new Promise<void>((resolve) => held.push(resolve));
+      return answer ? answer(request) : failed.open(request);
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const release = () => held.shift()?.();
+  const root = createRoot(host);
+  flushSync(() =>
+    root.render(
+      <CodeView
+        world={world}
+        client={client}
+        onOpenAgent={() => {}}
+        onOpenTerminal={() => {}}
+      />,
+    ),
+  );
+  await until(
+    () => Boolean(button("Open in code-server")),
+    "the failed fixture offers Open",
+  );
+  button("Open in code-server")?.click();
+  await until(() => held.length === 1, "Open asks the service");
+  release();
+  await until(
+    () => $(".code-view")?.getAttribute("data-state") === "failed",
+    "the server stops: the failure shows",
+  );
+
+  // Refused: the project folder is gone. It stands in front of the failure.
+  answer = async () => ({
+    ok: false,
+    refusal: {
+      code: "folder",
+      message:
+        "World can't open api in code-server: the project folder doesn't exist on this computer.",
+    },
+  });
+  button("Try again")?.click();
+  await until(() => held.length === 1, "Try again asks the service");
+  const busy = button("Try again");
+  check(
+    busy?.getAttribute("aria-busy") === "true" && busy.disabled,
+    "Try again shows it is working while World checks and starts",
+  );
+  release();
+  await until(
+    () => $(".code-view")?.getAttribute("data-state") === "refused",
+    "a refused Try again shows the refusal, not the failed server",
+  );
+  const folder = $(".code-view-refusal")?.textContent ?? "";
+  check(
+    $(".code-view-refusal")?.getAttribute("data-code") === "folder" &&
+      folder.includes("the project folder doesn't exist on this computer") &&
+      folder.includes("Check that its drive is mounted.") &&
+      !$(".code-view-failed"),
+    `the folder refusal names the reason: ${folder}`,
+  );
+  check(
+    !button("Try again")?.hasAttribute("aria-busy"),
+    "Try again is ready again once answered",
+  );
+
+  // Refused again, for another reason: the latest one shows.
+  answer = async () => ({
+    ok: false,
+    refusal: {
+      code: "limit",
+      message: "World runs 4 IDE servers, its most. Stop one to open another.",
+    },
+  });
+  button("Try again")?.click();
+  await until(() => held.length === 1, "Try again asks again");
+  release();
+  await until(
+    () => $(".code-view-refusal")?.getAttribute("data-code") === "limit",
+    "the next refusal replaces the last",
+  );
+  check(
+    $(".code-view")?.getAttribute("data-state") === "refused" &&
+      ($(".code-view-refusal")?.textContent ?? "").includes(
+        "World runs 4 IDE servers, its most.",
+      ),
+    "the limit refusal shows its message",
+  );
+
+  // It opens: World started the stopped server again; it loads.
+  answer = null;
+  button("Try again")?.click();
+  await until(() => held.length === 1, "Try again asks once more");
+  release();
+  await until(
+    () => $(".code-view")?.getAttribute("data-state") === "starting",
+    "Try again starts the stopped server",
+  );
+  check(
+    $(".code-view-starting")?.textContent?.includes(
+      "The IDE server had stopped; World started it again.",
+    ) === true,
+    "the start says World started it again",
+  );
+  ready = true;
+  for (const listener of listeners) listener();
+  await until(
+    () => Boolean($('.code-view-frame[data-front="true"]')),
+    "the started server's workbench loads",
+  );
+  check(
+    $(".code-view-reloaded")?.textContent?.includes(
+      "The IDE server had stopped; World started it again.",
+    ) === true,
+    "the workbench says World started its server again",
+  );
+  button("Close", $(".code-view-reloaded")!)?.click();
+  await until(() => !$(".code-view-reloaded"), "the note closes");
+  check(
+    opens.length === 4 &&
+      opens.every((request) => request.folder === "/srv/example/api"),
+    "every Try again opened that project",
   );
   flushSync(() => root.unmount());
 }

@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/**
+/** @internal
  * The World latency trend report. Each measurement line comes from
  * recordLatency (web/src/world/testing/latencyTrend.ts). The report sets this
  * run beside the median of recent main runs on the same CPU model, because
@@ -18,9 +18,10 @@ export type Measurement = {
 };
 
 /** A change this large against at least three main runs is flagged. */
-export const FLAG_RATIO = 1.25;
+const FLAG_RATIO = 1.25;
 const MIN_BASELINE = 3;
 
+/** @internal */
 export function parseMeasurements(text: string): Measurement[] {
   return text
     .split("\n")
@@ -43,7 +44,7 @@ function median(values: number[]) {
     : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
-/** A Markdown table: this run, main's median on the same CPU, and the change. */
+/** @internal A Markdown table: this run, main's median on the same CPU, and the change. */
 export function trendReport(
   current: Measurement[],
   baseline: Measurement[],

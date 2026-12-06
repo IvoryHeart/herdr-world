@@ -2,10 +2,10 @@
  * herdr-core framed mode: `[channel u32 LE][kind u8][len u32 LE][payload]`.
  * Frames may arrive split anywhere, including inside the header.
  */
-export const FRAME_HEADER_BYTES = 9;
-/** Core refuses larger frames on decode; World refuses them too. */
+const FRAME_HEADER_BYTES = 9;
+/** @internal Core refuses larger frames on decode; World refuses them too. */
 export const MAX_FRAME_PAYLOAD = 16 << 20;
-/** A stream (attach or events) starts with this much credit. */
+/** @internal A stream (attach or events) starts with this much credit. */
 export const STREAM_WINDOW = 256 * 1024;
 
 export const FrameKind = {

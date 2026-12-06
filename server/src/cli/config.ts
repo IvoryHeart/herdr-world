@@ -62,7 +62,7 @@ function assertAbsolutePath(value: string) {
   if (!isAbsolute(value)) throw new Error("must be an absolute path");
 }
 
-export const SETTINGS: readonly Setting[] = [
+const SETTINGS: readonly Setting[] = [
   {
     key: "HOST",
     description: "listen address",
@@ -198,7 +198,7 @@ function effectiveValue(env: Record<string, string>, key: string) {
 
 const BARE_VALUE = /^[A-Za-z0-9_./:@%+,=-]*$/;
 
-/**
+/** @internal
  * Quote so systemd's EnvironmentFile, launchd's sh source and the Windows
  * parser all read the same value: single quotes are literal everywhere, and
  * double quotes are literal when the value has no $, `, \\ or ".
@@ -218,7 +218,7 @@ function assignmentPattern(key: string): RegExp {
   return new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=`);
 }
 
-/**
+/** @internal
  * Apply updates (null removes) while preserving comments and order. A new
  * value replaces the last assignment, lands below its commented placeholder,
  * or is appended; earlier duplicate assignments are removed.

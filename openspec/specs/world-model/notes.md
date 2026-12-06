@@ -1,8 +1,6 @@
 # world-model notes
 
-Contract: the active change delta
-[`openspec/changes/world-one-object/specs/world-model/spec.md`](../../changes/world-one-object/specs/world-model/spec.md)
-until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
+[Contract](spec.md). Navigation and usage guidance; contracts live in OpenSpec.
 
 **Surfaces:**
 
@@ -10,8 +8,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   views, the write path, offline hosts, history and undo.
 - Sources and the facts they own: [sources.md](sources.md) (kept here, beside these
   notes, so it outlives the change).
-- Known breaks by fact, as found: [audit.md](../../changes/world-one-object/audit.md)
-  (moves with the change when it is archived; update this link then).
+- The design (target, write path, refusals, offline hosts, history and undo):
+  [design.md](design.md), kept here from the archived `world-one-object` change,
+  whose migration steps are in its
+  [tasks.md](../../changes/archive/2026-12-04-world-one-object/tasks.md).
+- Known breaks by fact, as found: [audit.md](audit.md).
 
 **Code:**
 
@@ -87,8 +88,16 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   agents whose turn ended, from Desk's records and the service's own reads in
   `server/src/world/world-finishes.ts`, minus reviewed stops; `world-commands.ts`
   publishes it as `finished` and republishes on a Desk review mark through
-  `deskChanged`). `WorldFinishes` is owned by `server/src/features/desk/service.ts`
-  and also gives a blocked herdr-core agent its waiting start
+  `deskChanged`). `WorldFinishes` saves a herdr-core agent's turn (working,
+  waiting, or finished and not reviewed) through `storage.agents.saveTurns`
+  (`server/src/storage/agent-turns.ts`), so after a restart or reconnect World
+  publishes the same state once a read at the new generation shows the same
+  program (the pane's restart-stable `core_program`, from
+  `server/src/herdr-core/occupant.ts`, not the occupant fingerprint whose
+  occupancy token is per mirror) and session in that terminal; a herdr-core
+  turn first read done finishes at that read; Herdr TUI turns start afresh, as
+  Desk's marks keep theirs. `WorldFinishes` is owned by
+  `server/src/features/desk/service.ts` and also gives a blocked herdr-core agent its waiting start
   (`waitingSinceOf` into `shared/needsYou.ts`) and holds review marks of
   finishes Desk has no stop for: such an entry carries `review`, and
   `world.desk.review` with its `seen:` stop goes to `reviewFinish`

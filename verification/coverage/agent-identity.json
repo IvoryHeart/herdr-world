@@ -2,7 +2,7 @@
   "id": "agent-identity",
   "area": "World agent identity (agent store, resolver, snapshot)",
   "owner": "server/src/world/agent-resolver.ts",
-  "requirement": "openspec/changes/world-agent-identity/specs/world-identity/spec.md",
+  "requirement": "openspec/specs/world-identity/spec.md",
   "properties": "One agent per seat; a seat is set only by a witnessed newcomer, a held seat seen again, World's own result or the user's confirmation; a partial or duplicate listing binds, moves and ends nothing and leaves the seated agent unresolved; an agent with a conversation whose terminal closes is away, one with nothing to resume ends, and an ended agent never returns; a hand-started terminal running an away agent's conversation is a new agent with an offer, never merged; one conversation claimed by two live agents is a conflict for both; an agent keeps its ID across a new conversation, a World restart and a reload",
   "existingTests": [
     "quint/agent-identity.test.ts",

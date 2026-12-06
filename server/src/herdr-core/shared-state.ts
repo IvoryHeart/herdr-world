@@ -17,8 +17,8 @@ import type { CoreMirrorTerminal } from "./mirror";
  * write, writes seen only while it still holds the value the browser decided
  * on, and never writes a seen value that would lower it.
  */
-export const SEEN_LABEL = "herdr.seen";
-export const PINNED_LABEL = "herdr.pinned";
+const SEEN_LABEL = "herdr.seen";
+const PINNED_LABEL = "herdr.pinned";
 
 /** The shared-state changes; launch and explicit moves also set placement. */
 export type SharedLabelChange =
@@ -133,12 +133,12 @@ export function favouriteToShare(
   return { [PINNED_LABEL]: favourite ? "1" : "" };
 }
 
-export type CoreAlertKind = "blocked" | "completed";
+type CoreAlertKind = "blocked" | "completed";
 
 const stuck = (word: string | null) => word === "blocked" || word === "error";
 const busy = (word: string | null) => word === "working" || stuck(word);
 
-/**
+/** @internal
  * Herdr's attention rule (desktop app `Model::alert`) for one change of a
  * program's OSC 7501 word: needing you always alerts; finishing alerts when
  * it was busy. World's service cannot know whether a person is looking, so
