@@ -1,5 +1,9 @@
 import { sshCommandArgv } from "../terminal/ssh-command";
 import { AGENT_KIND } from "../../../shared/agentProfile";
+import {
+  harnessEntry,
+  type HarnessProbe,
+} from "../../../shared/harnessRegistry";
 import type { HerdrCall } from "./launch";
 import {
   harnessAuthMethod,
@@ -15,62 +19,13 @@ export type { HarnessReadiness } from "../../../shared/harnessReadiness";
  * account). Logging in runs the harness's own login command in a small
  * Herdr terminal, where the user completes the browser or device flow.
  *
- * The table is data: add a harness here, not logic.
+ * How each harness is found and checked is data in World's one harness
+ * registry (`probe` in shared/harnessRegistry.ts): add a harness there.
  */
-export type HarnessSpec = {
-  /** The executable, as Herdr starts it for the kind. */
-  binary: string;
-  aliases?: string[];
-  /** Default install locations, for service PATHs that lack them. */
-  paths: string[];
-  /**
-   * Its status command (arguments after the binary) and how to read it:
-   * `json` reads `loggedIn`; `exit` requires a recognized message and exit.
-   */
-  status?: { args: string[]; read: "json" | "exit" };
-  /** Its login command (arguments after the binary). */
-  login?: string[];
-};
-
-const HARNESS_SPECS: Record<string, HarnessSpec> = {
-  claude: {
-    binary: "claude",
-    paths: ["$HOME/.local/bin/claude", "$HOME/.claude/local/claude"],
-    status: { args: ["auth", "status"], read: "json" },
-    login: ["auth", "login"],
-  },
-  codex: {
-    binary: "codex",
-    paths: [
-      "$HOME/.local/bin/codex",
-      "/opt/homebrew/bin/codex",
-      "/usr/local/bin/codex",
-    ],
-    status: { args: ["login", "status"], read: "exit" },
-    // The device flow also works when the host has no browser (SSH).
-    login: ["login", "--device-auth"],
-  },
-  // Pi checks readiness per provider (`pi auth check --provider`), so World
-  // reports only whether it is installed.
-  pi: { binary: "pi", paths: ["$HOME/.local/bin/pi"] },
-  // Herdr's integration registry / desktop programs use these commands.
-  cursor: { binary: "cursor-agent", paths: ["$HOME/.local/bin/cursor-agent"] },
-  "antigravity-cli": { binary: "agy", paths: ["$HOME/.local/bin/agy"] },
-  kilo: {
-    binary: "kilo",
-    aliases: ["kilo-code"],
-    paths: ["$HOME/.local/bin/kilo", "$HOME/.local/bin/kilo-code"],
-  },
-  qodercli: {
-    binary: "qodercli",
-    aliases: ["qoder", "qoderclicn", "qodercn"],
-    paths: ["$HOME/.local/bin/qodercli"],
-  },
-  kiro: { binary: "kiro-cli", paths: ["$HOME/.local/bin/kiro-cli"] },
-};
+export type HarnessSpec = HarnessProbe;
 
 export const harnessSpec = (kind: string): HarnessSpec =>
-  HARNESS_SPECS[kind] ?? { binary: kind, paths: [`$HOME/.local/bin/${kind}`] };
+  harnessEntry(kind).probe;
 
 type Run = (
   argv: string[],
@@ -260,8 +215,8 @@ export async function harnessReadiness(options: {
  * the browser but the kind.
  */
 export function loginCommand(kind: string) {
-  const spec = HARNESS_SPECS[kind];
-  if (!spec?.login) return null;
+  const spec = harnessSpec(kind);
+  if (!spec.login) return null;
   const script = [
     ...resolveExecutable(spec),
     `[ -z "$b" ] && { echo ${q(`${spec.binary} is not installed here.`)}; exit 127; }`,

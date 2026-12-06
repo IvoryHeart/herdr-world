@@ -3,8 +3,8 @@
  * Library's **Copy to**): a World command (field `teach`) that copies one
  * skill folder, on the connection's own host and generation, through that
  * host's runtime, into the destination harness's user skill folder from
- * World's integration registry (`HARNESS_ATTACH[...].teach`). World refuses
- * a planned destination, a skill's own harness, a repository skill, two
+ * World's one harness registry (`skills.folder` in shared/harnessRegistry.ts).
+ * World refuses a destination without a known folder, a skill's own harness, a repository skill, two
  * harnesses that read the same shared folder, a destination not installed on
  * that host or that already has a skill of that name, and a host that
  * reconnected since the view looked; the host refuses an existing folder and
@@ -16,11 +16,11 @@
  * signed-in browser user can copy a skill.
  */
 
+import { AGENT_KIND } from "../../../shared/agentProfile";
+import { harnessName } from "../../../shared/harnessLabels";
+import { harnessEntry } from "../../../shared/harnessRegistry";
 import {
-  ATTACH_HARNESSES,
   type HostHarness,
-  type AttachHarness,
-  HARNESS_ATTACH,
   SKILL_NAME,
   SKILL_SOURCES,
   type SkillSource,
@@ -35,8 +35,8 @@ export type SkillTeachCommand = {
     kind: "skill";
     connection_id: string;
     generation: number;
-    /** The harness the skill is in. */
-    harness: AttachHarness;
+    /** The harness the skill is in (Herdr's id). */
+    harness: string;
     source: SkillSource;
     name: string;
   };
@@ -70,7 +70,8 @@ export function parseSkillTeachCommand(
     !isText(entity.connection_id, 256) ||
     !Number.isInteger(entity.generation) ||
     (entity.generation as number) < 0 ||
-    !(ATTACH_HARNESSES as readonly unknown[]).includes(entity.harness) ||
+    !isText(entity.harness, 32) ||
+    !AGENT_KIND.test(entity.harness as string) ||
     !(SKILL_SOURCES as readonly unknown[]).includes(entity.source) ||
     !isText(entity.name, 64) ||
     !SKILL_NAME.test(entity.name)
@@ -142,9 +143,8 @@ export function createSkillTeach(deps: {
       );
       if (refused) return { id: command.id, state: "refused", detail: refused };
       const { entity } = command;
-      const to = HARNESS_ATTACH[command.value as AttachHarness];
-      const from = HARNESS_ATTACH[entity.harness];
-      const what = `skill “${entity.name}” from ${from.label} to ${to.label}`;
+      const folder = harnessEntry(command.value).skills.folder;
+      const what = `skill “${entity.name}” from ${harnessName(entity.harness)} to ${harnessName(command.value)}`;
       const at = deps.now();
       const changeId = await record(command, `Copying ${what}`, undefined, at);
       let result: SkillTeachResult;
@@ -158,7 +158,7 @@ export function createSkillTeach(deps: {
             mode: "teach",
             skill: entity.name,
             from: { harness: entity.harness, source: entity.source },
-            to: to.teach.folder as string,
+            to: folder.path as string,
           },
         );
         result = !answer

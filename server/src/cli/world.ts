@@ -1,5 +1,7 @@
+import { harnessName } from "../../../shared/harnessLabels";
 import {
-  harnessAttach,
+  harnessInstalled,
+  harnessStatusText,
   type WorldHostHarnesses,
 } from "../../../shared/hostHarnesses";
 import { featureCli } from "../features/cli-catalog";
@@ -631,20 +633,34 @@ function human(command: string, reply: Reply): string {
   return JSON.stringify(result);
 }
 
-/** One line per harness: its state, skills and MCP servers, as World published them. */
+/**
+ * One line per installed harness (its status, skills and MCP servers) and
+ * one line naming the rest, as World published them.
+ */
 function harnessesHuman(hosts: WorldHostHarnesses[]) {
-  const lines = hosts.flatMap((host) => [
-    `${host.connection_id}${host.stale ? ` (stale: ${host.stale.message})` : ""}`,
-    ...host.harnesses.map((hostHarness) => {
-      const skills = hostHarness.skills.map((skill) => skill.name).join(", ");
-      const servers = hostHarness.servers
-        .map(
-          (server) => `${server.name} (${server.transport}, ${server.state})`,
-        )
-        .join(", ");
-      return `  ${harnessAttach(hostHarness.harness)?.label ?? hostHarness.harness} (${hostHarness.state.replace(/-/g, " ")}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
-    }),
-  ]);
+  const lines = hosts.flatMap((host) => {
+    const missing = host.harnesses
+      .filter((row) => !harnessInstalled(row.state))
+      .map((row) => harnessName(row.harness));
+    return [
+      `${host.connection_id}${host.stale ? ` (stale: ${host.stale.message})` : ""}`,
+      ...host.harnesses
+        .filter((row) => harnessInstalled(row.state))
+        .map((hostHarness) => {
+          const skills = hostHarness.skills
+            .map((skill) => skill.name)
+            .join(", ");
+          const servers = hostHarness.servers
+            .map(
+              (server) =>
+                `${server.name} (${server.transport}, ${server.state})`,
+            )
+            .join(", ");
+          return `  ${harnessName(hostHarness.harness)} (${harnessStatusText(hostHarness)}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
+        }),
+      ...(missing.length ? [`  Not installed: ${missing.join(", ")}`] : []),
+    ];
+  });
   return lines.join("\n") || "(none)";
 }
 

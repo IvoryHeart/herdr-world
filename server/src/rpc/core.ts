@@ -1,3 +1,4 @@
+import { publishedReadiness } from "./launcher-probe";
 import { moveCore } from "../herdr-core/town-move";
 import type { PublishedConversations } from "../agent/published-conversation";
 import { apartmentResumeLaunch } from "../world/apartment-resume";
@@ -181,7 +182,12 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
         if (!host)
           throw new CoreOperationRefused("World cannot reach that host");
         const kinds = coreHarnessNames();
-        const readiness = await coreHarnessReadiness(host, kinds);
+        // The same read World publishes for this host (launcher-probe.ts).
+        const readiness = await publishedReadiness(
+          { services: rpc.services, connectionId },
+          kinds,
+          () => coreHarnessReadiness(host, kinds),
+        );
         return reply({ kinds, readiness });
       }
       case "world.core.launch": {
@@ -281,7 +287,9 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             launchFileOwner(rpc.services.worldKey, connectionId),
           )
             .then(() =>
-              rpc.services.launchClaimed?.(connectionId, result.terminal_id),
+              rpc.services
+                .hostHarnesses?.()
+                ?.claimed(connectionId, result.terminal_id),
             )
             .catch((error: unknown) =>
               rpc.services.logger?.warn(

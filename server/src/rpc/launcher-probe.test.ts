@@ -164,3 +164,75 @@ test("actual RPC rejects a retired result with its original envelope", async () 
     ]);
   }
 });
+
+test("with World's harness watch, the launcher reads the same answer World publishes", async () => {
+  const { publishedReadiness } = await import("./launcher-probe");
+  const asked: string[] = [];
+  const row = (harness: string, installed: boolean) => ({
+    harness,
+    readiness: {
+      kind: harness,
+      installed,
+      logged_in: installed ? true : null,
+      can_log_in: false,
+      probe: {
+        source: "world-harness-probe" as const,
+        state: "ok" as const,
+        reason: "complete" as const,
+        observed_at: 5,
+      },
+    },
+    state: installed ? ("ready" as const) : ("not-installed" as const),
+    supports: {} as never,
+    skills: [],
+    servers: [],
+  });
+  const rpc = {
+    connectionId: "host-a",
+    services: {
+      clock: { now: () => 42 },
+      hostHarnesses: () => ({
+        claimed: () => {},
+        fresh: async (id: string) => {
+          asked.push(id);
+          return {
+            generation: 7,
+            harnesses: [
+              row("claude", true),
+              row("antigravity-cli", false),
+              row("zephyr", true),
+            ],
+          };
+        },
+      }),
+    },
+  } as never;
+  const probe = async () => {
+    throw new Error("the launcher never probes on its own");
+  };
+  const ready = await publishedReadiness(
+    rpc,
+    ["claude", "agy", "zephyr", "kimi"],
+    probe,
+  );
+  expect(asked).toEqual(["host-a"]);
+  // By the launcher's own kind names; Herdr's alias reads its row.
+  expect(ready.map((each) => [each.kind, each.installed])).toEqual([
+    ["claude", true],
+    ["agy", false],
+    ["zephyr", true],
+    ["kimi", null],
+  ]);
+  expect(ready[3]!.probe).toMatchObject({
+    state: "unknown",
+    reason: "missing-section",
+    observed_at: 42,
+  });
+  // Without the watch (a narrow service), the probe answers.
+  const own = await publishedReadiness(
+    { connectionId: "host-a", services: { clock: { now: () => 1 } } } as never,
+    ["claude"],
+    async () => [ready[0]!],
+  );
+  expect(own).toEqual([ready[0]!]);
+});

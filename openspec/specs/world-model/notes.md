@@ -14,6 +14,42 @@
   [tasks.md](../../changes/archive/2026-12-04-world-one-object/tasks.md).
 - Known breaks by fact, as found: [audit.md](audit.md).
 
+**Harnesses (one list for all of World):**
+
+- The registry `shared/harnessRegistry.ts` (`HARNESS_REGISTRY`, `harnessEntry`,
+  `harnessId`) is the one place a harness's identity and capabilities live, as
+  data: Herdr's id and aliases, display name and colour, install and login probe
+  (`probe`, read by `server/src/agent/harness-readiness.ts`), transcript reader,
+  usage, memory, skills (per-launch attach and the user `skills.folder`), MCP
+  (per-launch attach, where it keeps servers, and its own `mcp.add` command),
+  per-launch options (`launch`: models, efforts, permission modes), plugins and
+  install. A harness the registry lacks (one only a runtime reports) gets a plain
+  entry, so it is still listed everywhere. `shared/harnessLabels.ts` reads its
+  names and colours from it; `HARNESS_CHOICES` in `shared/agentProfile.ts` is its
+  `launch`.
+- The per-host list is published once as `harnesses` in `world.snapshot`
+  (`WorldHostHarnesses[]`, parsed by `parseWorldHarnesses` in
+  `shared/hostHarnesses.ts`): for each host every registry harness and every kind
+  the host's runtime reports (`hostHarnessKinds`), each with `readiness`
+  (installed, signed in), `state` (`harnessState`), `supports`
+  (`harnessSupports`: skills, MCP, skill folder, where servers live, the add
+  command, launch options, install) and its skills and MCP servers. The service
+  owns it: `server/src/world/harness-watch.ts` reads each host on its own
+  connection and generation (`server/src/agent/host-harnesses.ts`; on a Herdr TUI
+  host Herdr's `integration.list` fills in only what the probe could not tell)
+  and publishes changes; `fresh(connectionId)` reads one host again and answers
+  with what it then publishes.
+- Every view reads that one field: the University, its panels and the saved
+  agent's editor (`web/src/world/colleges.ts`), the New agent dialog and Board
+  (`launcher.catalog` / `launcher.readiness` and `world.core.catalog` answer from
+  the same read through `publishedReadiness` in
+  `server/src/rpc/launcher-probe.ts`) and `herdr-world harnesses`
+  (`server/src/cli/world.ts`, with `harnessStatusText`). No view keeps a harness
+  list of its own; per-feature lists still outside the registry move onto it
+  under issue #1764.
+- Adding a harness: its adapter and one registry entry, see the
+  [world-adapters notes](../world-adapters/notes.md).
+
 **Code:**
 
 - `server/src/world/snapshot.ts` (aggregate observation, per-host epoch fence, one

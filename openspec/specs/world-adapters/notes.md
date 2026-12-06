@@ -8,6 +8,10 @@
 
 **Code:**
 
+- `shared/harnessRegistry.ts` (World's one harness registry; see
+  [Adding a harness](#adding-a-harness))
+- `server/src/agent/harness-registry.test.ts` (the registry's flags agree with
+  World's transcript readers and memory adapters)
 - `server/src/adapters/registry.ts`
 - `server/src/adapters/conformance.test.ts`
 - `server/src/agent/`
@@ -26,6 +30,33 @@ session-qualified description of current work for an exact local or fixed-policy
 Herdr pane. The Inspector shows it only while the current
 agent session matches the report. Herdr owns expiry; the command does not infer work,
 assign tasks, or provide a Clear operation.
+
+### Adding a harness
+
+A harness is its adapter plus one entry in `shared/harnessRegistry.ts`; no view
+or list elsewhere names it.
+
+1. Add the entry: Herdr's agent id (`id`) and any other spellings Herdr or a
+   transcript uses (`aliases`), its display `name` and `colour`, whether Herdr
+   lists it in `integration.list` (`integration`), the install and login
+   `probe` (binary, other paths, and the `status`/`login` commands if it has
+   them), and what World supports for it: `transcript` (the reader's name),
+   `usage`, `memory`, `skills` (`attach` and the user `folder`, or `path: null`
+   with the reason), `mcp` (`attach`, `where` it keeps servers, and `add`: its
+   own command and docs URL, or the reason there is none), `launch` (models,
+   efforts and permission modes World passes, or `null` when it keeps its own
+   settings), `plugins` and `install` (a command or a URL). Anything World
+   cannot do yet is `planned` or `not-built` with a one-line reason.
+2. Add the adapter for each capability you marked: a transcript reader in
+   `server/src/agent/` (listed in `chat-harnesses.ts`), a memory adapter in
+   `server/src/memory/adapters.ts`, per-launch options in
+   `server/src/agent/launch.ts`. `harness-registry.test.ts` fails while a flag
+   and its adapter disagree.
+3. Nothing else: World publishes the harness on every host in `harnesses`
+   (`world.snapshot`), and the University, the saved agent's editor, the New
+   agent dialog and `herdr-world harnesses` list it. A harness a runtime
+   reports before it has an entry is already listed, by its id, with no
+   capabilities.
 
 ## Latest upstream additions
 
