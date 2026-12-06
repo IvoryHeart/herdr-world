@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useStableCallback } from "../useStableCallback";
 import { yieldWorldAdmissionTask } from "../worldObject";
 import type { TownTarget } from "./townTargets";
 
@@ -43,6 +44,13 @@ export function TownTargets({
   /** Keyboard move (key M) for a focused desk or agent target. */
   onMoveTarget(kind: "desk" | "agent", key: string): void;
 }) {
+  // Town passes new handlers on every World revision; the buttons keep one
+  // identity each, calling the latest, so a revision re-renders only the
+  // targets it changed.
+  const select = useStableCallback(onSelect);
+  const activate = useStableCallback(onActivate);
+  const activateRoom = useStableCallback(onActivateRoom);
+  const focusTarget = useStableCallback(onFocusTarget);
   const identity = useMemo(
     () => targets.map(({ kind, key }) => `${kind}:${key}`).join("|"),
     [targets],
@@ -105,10 +113,10 @@ export function TownTargets({
           key={`${target.kind}:${target.key}`}
           target={target}
           selected={selectedKey === target.key}
-          onSelect={onSelect}
-          onActivate={onActivate}
-          onActivateRoom={onActivateRoom}
-          onFocusTarget={onFocusTarget}
+          onSelect={select}
+          onActivate={activate}
+          onActivateRoom={activateRoom}
+          onFocusTarget={focusTarget}
         />
       ))}
     </div>

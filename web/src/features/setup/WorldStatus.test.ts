@@ -5,7 +5,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { WorldRuntimeConnection } from "../../world/runtimeStore";
 import { readWorldObject, type WorldObject } from "../../world/worldObject";
 import { worldObjectForHosts } from "../../world/worldFilters";
-import { TownNoHosts, WorldWelcomeText } from "./WorldStatus";
+import {
+  PresentedWorldStatus,
+  TownNoHosts,
+  WorldTopbarStatus,
+  WorldWelcomeText,
+} from "./WorldStatus";
 
 function host(connection: Partial<WorldRuntimeConnection>) {
   return {
@@ -126,4 +131,42 @@ test("a ready host hidden by Hosts still suppresses Town setup", () => {
       createElement(TownHerdrSetupOffer, { world: presented, aggregate }),
     ),
   ).toBe("");
+});
+
+test("the top bar shows the presented World's counts, told only when a count changes", () => {
+  const both = readWorldObject([
+    host({ state: "ready" }).connection,
+    host({ ...remote, state: "ready" }).connection,
+  ]);
+  const runtime = { status: "ready", error: null } as never;
+  const label = (presented?: PresentedWorldStatus) =>
+    renderToStaticMarkup(
+      createElement(WorldTopbarStatus, {
+        runtime,
+        world: both,
+        presented,
+        selectedHostLabel: "All hosts",
+      }),
+    );
+  // Nothing presented yet: the top bar's own World.
+  const status = new PresentedWorldStatus();
+  expect(label(status)).toContain("· 2 hosts unobserved");
+  let told = 0;
+  const stop = status.subscribe(() => (told += 1));
+  status.present(worldObjectForHosts(both, ["local"]));
+  expect(told).toBe(1);
+  expect(label(status)).toContain("· 1 hosts unobserved");
+  // A new revision with the same counts (an agent finished): nobody hears.
+  const again = readWorldObject([
+    host({ state: "ready" }).connection,
+    host({ ...remote, state: "ready" }).connection,
+  ]);
+  status.present(worldObjectForHosts(again, ["local"]));
+  expect(told).toBe(1);
+  status.present(again);
+  expect(told).toBe(2);
+  expect(label(status)).toContain("· 2 hosts unobserved");
+  stop();
+  status.present(worldObjectForHosts(both, ["remote"]));
+  expect(told).toBe(2);
 });

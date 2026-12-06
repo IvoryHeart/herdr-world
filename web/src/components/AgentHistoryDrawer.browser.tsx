@@ -227,6 +227,9 @@ async function run() {
         !!container.querySelector(".agent-history-chat"),
       "History must initially show Chat with its labeled view switch",
     );
+    // What a send check saw, so a failure names it (#1750).
+    const seen = () =>
+      `sends ${sends.length}, draft ${JSON.stringify(readTerminalComposerDraft(draftKey))}, composer ${JSON.stringify(composer()?.value ?? null)}`;
     const composer = () =>
       container.querySelector<HTMLTextAreaElement>(
         ".agent-history-composer textarea",
@@ -241,7 +244,7 @@ async function run() {
     await advance();
     check(
       sends.length === 1 && readTerminalComposerDraft(draftKey) === "",
-      "History must submit the captured pane draft exactly once",
+      `History must submit the captured pane draft exactly once (${seen()})`,
     );
     writeTerminalComposerDraft(draftKey, "Keep after retirement");
     await advance();
@@ -253,7 +256,7 @@ async function run() {
     check(
       sends.length === 1 &&
         readTerminalComposerDraft(draftKey) === "Keep after retirement",
-      "Retired History input must refuse dispatch and restore the original draft",
+      `Retired History input must refuse dispatch and restore the original draft (${seen()})`,
     );
     current = true;
     // Exercise Chat at the same narrow desktop width before retaining the

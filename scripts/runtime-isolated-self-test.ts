@@ -11,7 +11,7 @@ import {
 } from "./runtime-isolated-kit";
 
 /** Browser RPC, with a bounded event-driven snapshot wait instead of polling. */
-async function worldProbe(kit: Kit) {
+export async function worldProbe(kit: Kit) {
   const base = `http://127.0.0.1:${kit.port}`;
   const password = readFileSync(
     `${paths(kit).world}/auth-token`,
@@ -68,7 +68,11 @@ async function worldProbe(kit: Kit) {
     close() {
       ws.close();
     },
-    until(predicate: (value: WorldSnapshotResult) => boolean) {
+    until(
+      predicate: (value: WorldSnapshotResult) => boolean,
+      what = "both isolated shell agents",
+      timeoutMs = 20_000,
+    ) {
       return new Promise<WorldSnapshotResult>((resolve, reject) => {
         let inFlight = false;
         let dirty = false;
@@ -78,10 +82,10 @@ async function worldProbe(kit: Kit) {
           () =>
             finish(
               new Error(
-                `World did not observe both isolated shell agents: ${JSON.stringify(last)?.slice(0, 8000)}`,
+                `World did not observe ${what}: ${JSON.stringify(last)?.slice(0, 8000)}`,
               ),
             ),
-          20_000,
+          timeoutMs,
         );
         const finish = (error?: Error, value?: WorldSnapshotResult) => {
           if (finished) return;

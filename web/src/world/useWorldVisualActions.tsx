@@ -30,6 +30,7 @@ import { WORLD_COMMAND_PLACEHOLDER } from "./worldCommandBox";
 import { focusWorldNode } from "./worldInspectorSelection";
 import { type WorldInspectorController } from "./useWorldInspectorController";
 import { EMPTY_VISUAL_ACTION_EXTENSION } from "./worldControlPlaneContract";
+import { useSteadyCommandExtension } from "./steadyCommandExtension";
 
 export function useWorldVisualActions(controller: WorldInspectorController) {
   const {
@@ -464,12 +465,14 @@ export function useWorldVisualActions(controller: WorldInspectorController) {
     watchlistStore,
     runVisualResource,
   ]);
+  // Handed to the shell only when what the box shows changes (#1749).
+  const steadyExtension = useSteadyCommandExtension(visualActionExtension);
   useLayoutEffect(() => {
     onVisualActionExtensionReady(
-      active ? visualActionExtension : EMPTY_VISUAL_ACTION_EXTENSION,
+      active ? steadyExtension : EMPTY_VISUAL_ACTION_EXTENSION,
     );
     return () => onVisualActionExtensionReady(EMPTY_VISUAL_ACTION_EXTENSION);
-  }, [active, onVisualActionExtensionReady, visualActionExtension]);
+  }, [active, onVisualActionExtensionReady, steadyExtension]);
   return {
     workspaceCreationOpen,
     setWorkspaceCreationOpen,

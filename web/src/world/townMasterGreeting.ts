@@ -204,13 +204,14 @@ export const GREETING_CARD_ESTIMATE: Size = Object.freeze({
  * Open windows and sheets on wide screens: agent windows such as Chat,
  * panels, the context rail (an intent or docked window) and Needs you.
  */
-export const GREETING_COVERS =
+const GREETING_COVERS =
   ".world-managed-window, .world-context-rail, .needs-you-tab";
 
 /**
  * Whether an open window or sheet lies over the greeting's place: its anchor
  * and the card where it opens. A window docked or floating elsewhere on a
  * wide screen leaves the place free, so the greeting still opens.
+ * @internal Exported for its unit test.
  */
 export function greetingCovered(
   anchor: Box,
@@ -235,6 +236,85 @@ export function greetingCovered(
           cover.top < box.bottom,
       ),
   );
+}
+
+/** The open greeting card (TownMasterCard.tsx). */
+const GREETING_CARD = ".town-master-greeting";
+
+/**
+ * Tells `over` whether an open window or sheet lies over the greeting's
+ * place on a wide screen, measuring only when that can change: a window or
+ * sheet opens or closes, the anchor, a cover or the card is resized or
+ * moved (a window moves by its own style), or the screen resizes. A burst
+ * of World updates that re-renders the view around them reads no layout.
+ * `card` keeps the card's last measured size, so one that stepped aside is
+ * not predicted smaller and shown again under the same window. Returns the
+ * stop.
+ */
+export function watchGreetingCover(
+  anchor: HTMLElement,
+  card: { current: Size },
+  over: (covered: boolean) => void,
+) {
+  const check = () => {
+    if (!anchor.isConnected) return over(false);
+    const open = document.querySelector<HTMLElement>(GREETING_CARD);
+    if (open?.offsetWidth)
+      card.current = {
+        width: open.offsetWidth,
+        height: Math.max(card.current.height, open.offsetHeight),
+      };
+    const covers = [
+      ...document.querySelectorAll<HTMLElement>(GREETING_COVERS),
+    ].map((element) => element.getBoundingClientRect());
+    over(
+      greetingCovered(
+        anchor.getBoundingClientRect(),
+        card.current,
+        { width: window.innerWidth, height: window.innerHeight },
+        covers,
+      ),
+    );
+  };
+  const sizes = new ResizeObserver(check);
+  const moves = new MutationObserver(check);
+  let watched: Element[] = [];
+  // Selector matching only, no layout: true when the set changed.
+  const watch = () => {
+    const next = [
+      anchor,
+      ...document.querySelectorAll(`${GREETING_COVERS}, ${GREETING_CARD}`),
+    ];
+    if (
+      next.length === watched.length &&
+      next.every((element, index) => element === watched[index])
+    )
+      return false;
+    sizes.disconnect();
+    moves.disconnect();
+    for (const element of next) {
+      sizes.observe(element);
+      moves.observe(element, {
+        attributes: true,
+        attributeFilter: ["style", "class"],
+      });
+    }
+    watched = next;
+    return true;
+  };
+  const opens = new MutationObserver(() => {
+    if (watch() || !anchor.isConnected) check();
+  });
+  opens.observe(document.body, { childList: true, subtree: true });
+  watch();
+  check();
+  window.addEventListener("resize", check);
+  return () => {
+    opens.disconnect();
+    sizes.disconnect();
+    moves.disconnect();
+    window.removeEventListener("resize", check);
+  };
 }
 
 /** The Town Master's look: Town's sprites, a captain with a badge. */

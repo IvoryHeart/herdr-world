@@ -669,7 +669,7 @@ installation offer. Maintained history and store tests cover repeated/manual
 checks, simulated page reinitialization, later versions, restricted storage,
 dismissal, disabled automatic checking, failed installation retry and successful
 installation clearing. `updateNotification.browser.tsx`, selected by
-`uiScale.browser.test.ts`, exercises the real App/Toast/Menu at the five reference sizes,
+`uiScale.connections.browser.test.ts`, exercises the real App/Toast/Menu at the five reference sizes,
 including accessible attention, visible Upgrade, a blocked channel and the
 existing explicit install request header. These bounded UI/storage transitions
 use direct tests rather than an OS update model. Fake update replies do not prove

@@ -828,6 +828,11 @@ export function createCoreConnectionRuntime(
       foregroundGroup,
       desks,
       roomNames,
+      // Rows served unlike the last notice make the next check notify.
+      served: (cut) => {
+        if (lastReadModel && JSON.stringify(cut) !== lastReadModel)
+          lastReadModel = "";
+      },
     }),
     readScreen,
     layout,

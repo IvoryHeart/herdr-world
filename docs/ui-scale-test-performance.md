@@ -2,7 +2,8 @@
 
 # What the matrix protects
 
-`web/src/uiScale.browser.test.ts` is a browser harness for nine fixture families across
+The UI scale browser harness (`web/src/testing/uiScaleBrowserCase.ts`, with its
+case tables in `web/src/uiScale.*.browser.test.ts`) covers nine fixture families across
 21 viewport, pixel-density and interface-scale combinations. It checks more
 than a scale setting: terminal cell selection and mouse coordinates; keyboard
 and focus behavior; pane navigation and task actions; connection profiles;
@@ -76,3 +77,21 @@ two menu-only high-scale/short-height cases (16.2 and 16.3 seconds). Any
 further shortcut needs a check-by-check coverage map for those layouts before
 reducing their gesture paths. The full browser suite remains in the repository
 gate; this repair does not skip it locally or in CI.
+
+## Split tables and the phone Menu case
+
+The single table later grew to 41 cases and about 154 seconds of CI file time,
+against the 60-second browser file budget. Its cases now live in seven
+`web/src/uiScale.*.browser.test.ts` tables that share one harness and are each
+sized from CI JUnit case times: panes, connections, configuration, terminal,
+and Terminal links in the Terminal view, Town and Board. CI alternates these
+files across its two web runners like any other file; it no longer divides one
+file by test name.
+
+The 390 px, DPR 1.25 Configuration case used to run the phone Menu's eight
+drags (swipe up, cancelled drag, swipe-down dismissal and a tap, in both
+themes) before opening Settings. Under CPU pressure the page's 20-second wait
+for "Loading Settings" could expire during those drags. The drags now run in
+their own `configurationMenu` case at the same size; the Configuration case
+passes `menuGestures=0` so the fixture skips them and opens Settings at once.
+Every gesture and check still runs, once, in the Menu case.

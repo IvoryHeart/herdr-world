@@ -32,8 +32,7 @@ const selection = ciWeb
     ) as ValidationSelection)
   : undefined;
 if (ciWeb) assert(selection, "Missing web CI selection");
-// Either web runner can own a batch of the same large table. Admission must
-// inspect the complete selection, including a table selected on its own.
+// Admission inspects exactly the files this web runner owns.
 const files = ciWeb
   ? webShardBatches(selectedCITests(selection!, "web"), ciWeb).flatMap(
       (batch) => batch.files,

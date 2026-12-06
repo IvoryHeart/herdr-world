@@ -156,7 +156,7 @@ export function exclusiveWorldCase(
     /"operation":"town-idle/.test(name) ||
     // captureReadinessBrowser.ts: bounded readiness/screenshot window.
     name.startsWith("capture readiness") ||
-    /\/(?:ConcurrentContexts|ComposerTypingStyle|CoreAppLayout)\.quick\.browser\.test\.ts$/.test(
+    /\/(?:ConcurrentContexts\.(?:desktop|phone)|ComposerTypingStyle|CoreAppLayout)\.quick\.browser\.test\.ts$/.test(
       task.file,
     )
   );
