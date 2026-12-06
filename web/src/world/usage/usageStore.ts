@@ -99,11 +99,17 @@ export class UsageAnalyticsStore extends ServiceUsageRead<WorldUsageAnalytics> {
     readonly group: UsageAnalyticsGroup,
     readonly window: "today" | "7d",
     clock: () => number = () => webClock.now(),
+    /** One host's connections (a Town section); null for every host. */
+    connections: readonly string[] | null = null,
   ) {
     super(
       client,
       "world.usage.analytics",
-      { window, group_by: group },
+      {
+        window,
+        group_by: group,
+        ...(connections ? { connection_ids: [...connections] } : {}),
+      },
       isAnalytics,
       clock,
     );
@@ -126,15 +132,29 @@ export function sharedUsageRead<T, R extends ServiceUsageRead<T>>(
   return read;
 }
 
-/** The shared store for one grouping and window. */
+/**
+ * The shared store for one grouping and window; with `connections`, the
+ * read of one host's connections only (a Town section, towns-per-host 3.2).
+ */
 export function usageAnalyticsStore(
   group: UsageAnalyticsGroup,
   window: "today" | "7d" = "7d",
+  connections: readonly string[] | null = null,
 ) {
-  return sharedUsageRead(`world.usage.analytics:${window}:${group}`, () => {
-    client ??= usageFixtureClient(bridge, () => webClock.now(), fixturePanes);
-    return new UsageAnalyticsStore(client, group, window);
-  });
+  const host = connections ? `:${connections.join(",")}` : "";
+  return sharedUsageRead(
+    `world.usage.analytics:${window}:${group}${host}`,
+    () => {
+      client ??= usageFixtureClient(bridge, () => webClock.now(), fixturePanes);
+      return new UsageAnalyticsStore(
+        client,
+        group,
+        window,
+        () => webClock.now(),
+        connections,
+      );
+    },
+  );
 }
 
 /** The page's agent panes, for the testing-only usage fixture. */

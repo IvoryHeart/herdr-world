@@ -205,7 +205,6 @@ export function NeedsYouHost({
           name="needs-you"
           label="Needs you"
           className="needs-you-window"
-          closeLabel="Hide Needs you"
           onClose={closeNeedsYou}
           title={
             <>

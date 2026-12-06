@@ -188,7 +188,24 @@ export class WorldUsageService {
   >();
   #draining = new Set<Promise<void>>();
   #closed = false;
+  /** The account limits the last read composed, and when. */
+  #limits: { at: number; limits: UsageLimit[] } | null = null;
+  #limitsRead = new Set<() => void>();
   constructor(private options: Options) {}
+
+  /**
+   * The account limits World last read, for the Observatory's sections
+   * (towns-per-host 3.2); null before the first read. Reads stay on demand.
+   */
+  lastLimits(): { at: number; limits: readonly UsageLimit[] } | null {
+    return this.#limits;
+  }
+
+  /** Call `listener` after each read composes its limits; returns a stop. */
+  onLimits(listener: () => void): () => void {
+    this.#limitsRead.add(listener);
+    return () => this.#limitsRead.delete(listener);
+  }
 
   async close() {
     this.#closed = true;
@@ -804,6 +821,13 @@ export class WorldUsageService {
         total_tokens: telemetry.totalUsage,
       },
     };
+    this.#limits = { at: now, limits: limits.map((limit) => ({ ...limit })) };
+    for (const listener of this.#limitsRead)
+      try {
+        listener();
+      } catch {
+        // A listener's failure never fails the read.
+      }
     if (boundDetails) boundUsageDetails(response);
     return response;
   }
