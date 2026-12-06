@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runtimeHostSuites } from "./test-hosts/suites";
 import {
   VERIFIED_HERDR_SHA256,
   herdrReleaseUrl,
@@ -74,7 +75,7 @@ try {
       process.execPath,
       "scripts/run-tests.ts",
       "--live",
-      "server/src/host-access/hosts.live.test.ts",
+      ...runtimeHostSuites,
     ]);
 } finally {
   // A test deadline can stop its finally block; remove only this run's hosts.

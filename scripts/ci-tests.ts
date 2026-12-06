@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { runtimeHostSuites } from "./test-hosts/suites";
 import type { ValidationSelection } from "./validation-scope";
 import {
   UNIT_PARALLEL,
@@ -79,7 +80,7 @@ if (import.meta.main) {
     );
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `build=${unitNeedsBuild(selectedCITests(selection, lane, shard))}\nhosts=${selectedCITests(selection, lane, shard).includes("server/src/host-access/hosts.live.test.ts")}\n`,
+      `build=${unitNeedsBuild(selectedCITests(selection, lane, shard))}\nhosts=${runtimeHostSuites.some((file) => selectedCITests(selection, lane, shard).includes(file))}\n`,
     );
     process.exit(0);
   }

@@ -11,6 +11,18 @@ import { junitFileTimings } from "./ci-unit-timings";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { runtimeHostSuites } from "./test-hosts/suites";
+
+test("the minimal host entry point and image plan cover every live host suite", async () => {
+  const suites = await Array.fromAsync(
+    new Bun.Glob("server/src/host-access/*.live.test.ts").scan({
+      cwd: join(import.meta.dir, ".."),
+    }),
+  );
+  expect([...runtimeHostSuites].sort()).toEqual(suites.sort());
+  const entry = readFileSync(join(import.meta.dir, "test-hosts.ts"), "utf8");
+  expect(entry).toContain("...runtimeHostSuites");
+});
 
 test("CI runs four non-browser files at a time without changing case concurrency", () => {
   const selection = {
@@ -107,7 +119,7 @@ test("the workflow plan requests a build only for its selected build consumers a
     for (const files of [
       [...unitBuildSuites],
       ["scripts/new.test.ts"],
-      ["server/src/host-access/hosts.live.test.ts"],
+      ...runtimeHostSuites.map((file) => [file]),
       [],
     ]) {
       const output = join(root, "outputs");
@@ -135,7 +147,7 @@ test("the workflow plan requests a build only for its selected build consumers a
         readFileSync(output, "utf8").trimEnd().split("\n").slice(-2),
       ).toEqual([
         `build=${files.some((file) => unitBuildSuites.includes(file))}`,
-        `hosts=${files.includes("server/src/host-access/hosts.live.test.ts")}`,
+        `hosts=${runtimeHostSuites.some((file) => files.includes(file))}`,
       ]);
     }
   } finally {

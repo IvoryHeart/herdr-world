@@ -14,7 +14,7 @@
 - `server/src/agent/runtime-session-files.ts`, `process-file-evidence.ts`, `session-file-access.ts`; `server/src/workspace/{remote-files,host-file-read,html-preview-files}.ts`; `server/src/connections/agent-tab-title.ts` (native core and single-command TUI file access)
 - `server/src/host-access/tui.ts`, `server/src/workspace/process.ts`, `server/src/agent/codex-compression.test.ts`, `server/src/host-access/tui.test.ts` (binary TUI command output, including stdin, compressed Chat/History/census reads and downloads without a remote zstd tool)
 - `server/src/host-access/{facts,stat}.ts`, `server/src/agent/claude-ssh.test.ts`, `server/src/connections/runtime-process.test.ts` (NUL-delimited transcript discovery, metadata checked against requested paths including newline names, and cancellable local continuation discovery)
-- `scripts/test-hosts.ts`, `.github/workflows/host-files.yml`, `server/src/host-access/hosts.live.test.ts` (core-only and TUI-only BusyBox containers without interpreters or World)
+- `scripts/test-hosts.ts`, `scripts/test-hosts/suites.ts`, `.github/workflows/host-files.yml`, `server/src/host-access/{core,tui}-{library-read,library-update,library-create,host-operations}.live.test.ts` (core-only and TUI-only BusyBox containers without interpreters or World; fresh-container setup in `server/src/host-access/testing/live-host.ts`)
 
 - `server/src/notifications/herdr-notification-listener.ts`
 - `server/src/notifications/web-push.test.ts`
