@@ -79,7 +79,8 @@ also find by typing its name.
 - **This World** holds **Herdr and connection details** (Herdr version,
   upgrade or setup, connection address), **World name**, update checks,
   **Reload page** and **Log out**. **Help** opens the tutorial, this file,
-  troubleshooting, issues and the changelog in a new tab. **Features and shortcuts**
+  troubleshooting, issues, the community Discord
+  (**Join our Discord**) and the changelog in a new tab. **Features and shortcuts**
   opens the [generated public feature reference](https://herdr.world/features/).
 - **Commands** lists what Cmd+K offers for the open workspace, tab and pane
   (**new workspace** finds **Create workspace**). A command Cmd+K refuses is

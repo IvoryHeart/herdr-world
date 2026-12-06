@@ -145,6 +145,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `.github/workflows/behavioral-verification.yml`, `scripts/ci-workflow.test.ts` (current-tree type/notices checks on group 1, complete model evidence, and the sixteen-job full graph budget)
 - `scripts/ci-model-plan.ts`, `scripts/ci-model-plan.test.ts`, `scripts/ci-model-groups.ts`, `scripts/ci-model-groups.test.ts` (memory-safe pools packed by recorded memory and time, diagnostic allowance on runner 1, complete cache-subset inventory and failure/cancellation admission)
 - `.github/workflows/cancel-closed.yml` (trusted base-only cancellation, no PR checkout or test execution)
+- `.github/workflows/discord-release.yml`, `scripts/discord-release-workflow.test.ts` (on `release: published`, posts only the tag and release URL to the `DISCORD_RELEASES_WEBHOOK` channel; no permissions or checkout; skips without the secret; releases published by `release.yml`'s own token do not start it)
 - `.github/workflows/`
 - `.githooks/`
 - `site/`

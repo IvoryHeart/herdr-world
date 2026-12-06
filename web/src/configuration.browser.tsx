@@ -2147,6 +2147,7 @@ async function run() {
         "https://github.com/IvoryHeart/herdr-world/blob/main/docs/DEPLOYMENT.md#troubleshooting",
       ],
       ["Report an issue", "https://github.com/IvoryHeart/herdr-world/issues"],
+      ["Join our Discord", "https://discord.gg/7E82afgBTQ"],
     ]) {
       click("Menu");
       click("Help");

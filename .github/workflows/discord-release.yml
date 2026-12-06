@@ -1,0 +1,34 @@
+name: Discord release post
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  announce:
+    name: Post the release to Discord
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Only the tag name and release URL reach Discord, never the release body.
+      # Forks have no webhook secret, so the job skips without failing.
+      # GitHub starts no workflow for a release that another workflow publishes
+      # with its own token, so release.yml's releases do not reach this yet.
+      - name: Post to the announcements channel
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_RELEASES_WEBHOOK }}
+          TAG: ${{ github.event.release.tag_name }}
+          URL: ${{ github.event.release.html_url }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WEBHOOK" ]; then
+            echo "No Discord webhook configured; skipping."
+            exit 0
+          fi
+          jq -n --arg tag "$TAG" --arg url "$URL" --arg pre "$PRERELEASE" \
+            '{content: "Herdr World \($tag)\(if $pre == "true" then " (prerelease)" else "" end) is out: \($url)", allowed_mentions: {parse: []}}' |
+            curl --silent --show-error --fail --max-time 30 --output /dev/null \
+              --header "Content-Type: application/json" --data-binary @- "$WEBHOOK"

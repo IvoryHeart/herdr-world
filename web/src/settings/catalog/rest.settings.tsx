@@ -17,6 +17,7 @@ import {
   History,
   Keyboard,
   MessageSquare,
+  MessagesSquare,
   LayoutList,
   LifeBuoy,
   LogOut,
@@ -72,6 +73,8 @@ function openLink(url: string) {
 }
 
 const REPOSITORY = "https://github.com/IvoryHeart/herdr-world";
+/** The community Discord; its invite never expires. */
+const DISCORD = "https://discord.gg/7E82afgBTQ";
 
 defineSettings("agents", [
   {
@@ -500,6 +503,16 @@ defineSettings("help", [
     words: ["bug", "feedback", "github issue"],
     icon: <Bug size={15} />,
     run: () => openLink(`${REPOSITORY}/issues`),
+  },
+  {
+    kind: "command",
+    id: "help.discord",
+    category: "help",
+    title: "Join our Discord",
+    description: "Chat with other World users",
+    words: ["discord", "community", "chat"],
+    icon: <MessagesSquare size={15} />,
+    run: () => openLink(DISCORD),
   },
   {
     kind: "command",
