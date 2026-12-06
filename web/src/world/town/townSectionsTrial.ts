@@ -7,6 +7,7 @@
  * hire or copy, and go on reload. It is not a user-facing control.
  */
 
+import { harnessName, WORLD_HARNESSES } from "../../../../shared/harnessLabels";
 import {
   TERMINAL_COLOR_NAMES,
   type TerminalColorName,
@@ -48,18 +49,19 @@ export function takeTownHostsParam(): number | null {
 }
 
 /** What a stand-in keeps ready for search, by building. */
+// Harness names come from World's one registry, never written here.
 const TRIAL_NAMES: Record<TownSectionPlace, (n: number) => string[]> = {
-  university: () => ["Claude Code", "release-review"],
+  university: () => [harnessName(WORLD_HARNESSES[0]!), "release-review"],
   library: (n) => ["deploy notes.md", `release checklist ${n}.md`],
-  observatory: () => ["Codex"],
+  observatory: () => [harnessName(WORLD_HARNESSES[1]!)],
   apartments: (n) => [`agent-${n}`],
 };
 
 const NO_ACTIONS =
   "a testing stand-in from ?townHosts; nothing can be done there.";
 /** A live Observatory stand-in says whose limits were not read, as World does. */
-const OBSERVATORY_NOT_READ =
-  "Codex limits not read: Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.";
+const KEYRING_HARNESS = harnessName("codex");
+const OBSERVATORY_NOT_READ = `${KEYRING_HARNESS} limits not read: ${KEYRING_HARNESS} keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from ${KEYRING_HARNESS}'s session logs.`;
 
 /**
  * World's sections with stand-ins added to each building up to `hosts`:
