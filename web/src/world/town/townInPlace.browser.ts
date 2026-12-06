@@ -425,7 +425,9 @@ export async function checkTownInPlace(
   check(level() === "2", `panning stepped the place out to ${level()}`);
   check(motion("--open") === 1, "panning closed the place");
   // Close leaves the place at once, from either level.
-  const close = host.querySelector<HTMLButtonElement>(".town-in-place-close");
+  const close = host.querySelector<HTMLButtonElement>(
+    ".town-in-place-chrome > .place-close",
+  );
   check(
     close?.getAttribute("aria-label") === "Close Test place" &&
       close.getAttribute("title") === "Close Test place",

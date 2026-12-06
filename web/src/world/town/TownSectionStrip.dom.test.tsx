@@ -100,6 +100,7 @@ if (process.env.HERDR_WORLD_SECTION_STRIP_DOM_TEST !== "1") {
       actions: ["hire", "teach"],
       connection_id: `conn-${at}`,
       generation: 1,
+      connections: [`conn-${at}`],
       ...over,
     };
   };

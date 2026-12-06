@@ -474,7 +474,6 @@ async function compose(
     deps.scheduler,
   );
   const worldKey = launchWorldKey(paths.root);
-  // Hosts re-read and each room's pull request (10.2) while a browser is open.
   watch.now = watchWorld({
     scheduler: deps.scheduler,
     now: () => clock.now(),
@@ -487,11 +486,12 @@ async function compose(
     connections: async () => (await worldSnapshots!.snapshot()).connections,
     broadcast,
     publish: republishWorld,
+    features: () => features,
   });
   const publication = composeWorldPublication({
     agents: agentRecords,
-    pullRequests: watch.now.pullRequests,
-    harnesses: watch.now.harnesses,
+    ...watch.now.published,
+    usage: () => worldUsage,
     asks: () => worldCli.openAsks(),
     finishes: {
       records: () => desk.service.registry.list().records,
@@ -517,7 +517,7 @@ async function compose(
     boardRelations: boardRows.relations,
     agentProfiles: () => storage.profiles().get(),
     terminalProfiles: () => appearance().terminalSettings().get(),
-    apartments: () => features?.get(apartmentsKey).counts() ?? null,
+    apartments: () => features?.get(apartmentsKey) ?? null,
   });
   late.world = publication;
 

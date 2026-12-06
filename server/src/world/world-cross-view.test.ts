@@ -21,7 +21,7 @@ import { BoardStore } from "./board-store";
 import { savedBoardRows } from "../service/world-appearance";
 import { parseObservationBase } from "./observation-v1";
 import { WorldSnapshotService, type WorldSnapshotResult } from "./snapshot";
-import type { WorldUsageSnapshot } from "../../../shared/usage";
+import type { UsageLimit, WorldUsageSnapshot } from "../../../shared/usage";
 import { AgentActivityCache } from "./agent-activity-cache";
 import {
   readingPublishedConversations,
@@ -37,6 +37,7 @@ import { PROCESS_UNKNOWN_FIELD } from "../agent/process-transcript";
 import { hostReader } from "./host-read";
 import { PullRequestWatch } from "./pull-request-watch";
 import { HarnessWatch } from "./harness-watch";
+import { MemoryWatch, type MemoryShelves } from "./memory-watch";
 import { createWorldCli } from "./world-cli";
 import { clearHistory, historyPage } from "./world-history";
 import { WorldLedger } from "./world-ledger";
@@ -411,6 +412,28 @@ function service(
   apartments?: () => WorldApartmentCounts | null,
   /** Where herdr-core turns are saved across a restart (world-service.ts). */
   turns?: TurnStore,
+  /**
+   * Each host's own reads for the Library, Observatory and Apartments
+   * sections (towns-per-host 2.7, 3.1–3.3).
+   */
+  towns?: {
+    hostCounts?: ReturnType<
+      NonNullable<Parameters<typeof composeWorldPublication>[0]["apartments"]>
+    > extends infer A
+      ? A extends { hostCounts: infer H }
+        ? H
+        : never
+      : never;
+    shelves?(target: {
+      connection_id: string;
+      generation: number;
+    }): Promise<MemoryShelves | null>;
+    usage?: NonNullable<
+      ReturnType<
+        NonNullable<Parameters<typeof composeWorldPublication>[0]["usage"]>
+      >
+    >;
+  },
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -1026,8 +1049,30 @@ function service(
     },
     publish: () => world.publishWorld(),
   });
+  /** Each Library read World made, by `connection generation`. */
+  const shelfReads: string[] = [];
+  const shelfTimers: (() => unknown)[] = [];
+  const library = towns?.shelves
+    ? new MemoryWatch({
+        scheduler: {
+          schedule(callback: () => unknown) {
+            shelfTimers.push(callback);
+            return { cancel: () => {} };
+          },
+        } as never,
+        now: () => now,
+        watching: () => true,
+        list(target) {
+          shelfReads.push(`${target.connection_id} ${target.generation}`);
+          return towns.shelves!(target);
+        },
+        publish: () => world.publishWorld(),
+      })
+    : undefined;
   const world = composeWorldPublication({
     ...(branches ? { pullRequests } : {}),
+    ...(library ? { library } : {}),
+    ...(towns?.usage ? { usage: () => towns.usage! } : {}),
     ...(harnesses ? { harnesses: harnessWatch } : {}),
     now: () => (now += 1),
     board: () => board,
@@ -1066,7 +1111,14 @@ function service(
     // Desk and agent moves run on the entity's own lease (world-moves.ts).
     moves: { queues: new Map(), board: () => board },
     terminalProfiles: () => profileInputs,
-    ...(apartments ? { apartments } : {}),
+    ...(apartments
+      ? {
+          apartments: () => ({
+            counts: apartments,
+            hostCounts: towns?.hostCounts ?? (() => null),
+          }),
+        }
+      : {}),
   });
   const cli = createWorldCli({
     board,
@@ -1143,6 +1195,12 @@ function service(
     /** World's due harness reads run and land. */
     async readHarnesses() {
       for (const timer of harnessTimers.splice(0)) await timer();
+    },
+    /** Every Library read World made, in order. */
+    shelfReads,
+    /** World's due Library reads run and land. */
+    async readShelves() {
+      for (const timer of shelfTimers.splice(0)) await timer();
     },
     /** The process reads World started have landed. */
     processesRead: () => records.processesRead(),
@@ -3503,12 +3561,16 @@ test("harnesses: World publishes each host's skills and MCP servers once; every 
 // towns-per-host task 2.1: World publishes the University's section per
 // host (label, colour, state, as_of, counts, needs-you) once; every browser
 // reads the same, and an offline host keeps its last facts with its reason.
-test("sections: World publishes the University's section per host once; every browser reads the same, an offline one with its reason", async () => {
+test("sections: World publishes each per-host building's section per host once; every browser and the CLI read the same, an offline one with its reason", async () => {
   const world = service({ ...twoMachines, harnesses: true });
   const replicas = [browser(world.reply), browser(world.reply)];
+  const university = (replica: (typeof replicas)[number]) =>
+    (replica.get().sections ?? []).filter(
+      (section) => section.place === "university",
+    );
   const shown = () =>
     replicas.map((replica) =>
-      (replica.get().sections ?? []).map(
+      university(replica).map(
         (section) =>
           `${section.id} ${section.label} ${section.state} ${section.count ?? "-"}/${section.needs_you} ${section.actions.join("+") || "none"}${section.reason ? ` ${section.reason}` : ""}`,
       ),
@@ -3527,22 +3589,236 @@ test("sections: World publishes the University's section per host once; every br
   expect(live).toHaveLength(2);
   expect(live.every((line) => line.includes(" live "))).toBe(true);
   expect(shown()[1]).toEqual(live);
-  const asOf = replicas[0]!.get().sections!.map((section) => section.as_of);
+  const asOf = university(replicas[0]!).map((section) => section.as_of);
   expect(asOf.every((at) => typeof at === "number")).toBe(true);
+
+  // The Library, the Observatory and the Apartments: one section per host
+  // too, in the same host order, live with what they can do there.
+  const every = () => replicas[0]!.get().sections ?? [];
+  const hostsOf = (place: string) =>
+    every()
+      .filter((section) => section.place === place)
+      .map((section) => `${section.host} ${section.label}`);
+  for (const place of ["library", "observatory", "apartments"]) {
+    expect(hostsOf(place)).toEqual(hostsOf("university"));
+    expect(
+      every()
+        .filter((section) => section.place === place)
+        .map((section) => section.state),
+    ).toEqual(["live", "live"]);
+  }
+  expect(
+    every().find((section) => section.place === "library")!.actions,
+  ).toEqual(["edit"]);
+  // The CLI lists every host's sections with their status, as Town does.
+  const cliSections = async () => {
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      groups: {
+        key: string;
+        sections: { id: string; state: string; count: number | null }[];
+      }[];
+    };
+    return listed.groups.flatMap((group) =>
+      group.sections.map(
+        (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+      ),
+    );
+  };
+  const published = () =>
+    every().map(
+      (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+    );
+  expect((await cliSections()).sort()).toEqual(published().sort());
+  expect(published()).toHaveLength(8);
 
   world.offline("box");
   for (const replica of replicas) await replica.refresh();
   const [down, other] = shown();
   expect(down).toEqual(other);
-  const boxAt = replicas[0]!
-    .get()
-    .sections!.findIndex((section) => section.connection_id === "box");
+  const boxAt = university(replicas[0]!).findIndex(
+    (section) => section.connection_id === "box",
+  );
   expect(boxAt).toBeGreaterThanOrEqual(0);
   expect(down![boxAt]).toContain(" offline ");
   expect(down![boxAt]).toContain(" none This host is offline.");
   // Its last facts stay, as of their read.
-  expect(replicas[0]!.get().sections![boxAt]!.as_of).toBe(asOf[boxAt]!);
+  expect(university(replicas[0]!)[boxAt]!.as_of).toBe(asOf[boxAt]!);
   expect(down![1 - boxAt]).toBe(live[1 - boxAt]);
+  // The box is offline in every building, with no actions, and the CLI
+  // says the same.
+  const box = every().filter((section) => section.connections.includes("box"));
+  expect(box.map((section) => section.place).sort()).toEqual([
+    "apartments",
+    "library",
+    "observatory",
+    "university",
+  ]);
+  expect(box.every((section) => section.state === "offline")).toBe(true);
+  expect(box.every((section) => section.actions.length === 0)).toBe(true);
+  expect((await cliSections()).sort()).toEqual(published().sort());
+});
+
+// towns-per-host 2.7 and 3.1–3.3: the Library, the Observatory and the
+// Apartments publish each host's own counts, read on that host's own
+// connection; the snapshot's `apartments.hosts`, the sections, every browser
+// and the CLI agree, and no host shows another's.
+test("sections: each host's Library, Observatory and Apartments counts are its own, alike in every browser and the CLI", async () => {
+  const own = (total: number, harness: string): WorldApartmentCounts => ({
+    total,
+    today: total,
+    yesterday: 0,
+    away: 0,
+    harnesses: [{ harness, total, today: total, yesterday: 0 }],
+  });
+  const whole: WorldApartmentCounts = {
+    total: 5,
+    today: 5,
+    yesterday: 0,
+    away: 0,
+    harnesses: [
+      { harness: "claude", total: 4, today: 4, yesterday: 0 },
+      { harness: "pi", total: 1, today: 1, yesterday: 0 },
+    ],
+  };
+  const onBox = (connections: readonly string[]) => connections.includes("box");
+  let limits: { at: number; limits: UsageLimit[] } | null = null;
+  let heard: (() => void) | undefined;
+  const limit = (
+    connection_id: string,
+    harness: UsageLimit["harness"],
+    reached: UsageLimit["reached"] = null,
+  ): UsageLimit => ({
+    connection_id,
+    connection_generation: 1,
+    harness,
+    state: "available",
+    source: harness === "claude" ? "claude-status-line" : "codex-session-log",
+    reason: null,
+    needs_sign_in: false,
+    observed_at: 90,
+    windows: reached
+      ? []
+      : [{ window_minutes: 10080, used_percent: 1, resets_at: 9e12 }],
+    reached,
+  });
+  const world = service(
+    { ...twoMachines, harnesses: true },
+    undefined,
+    () => whole,
+    undefined,
+    {
+      hostCounts: (hosts) => ({
+        at: 70,
+        counts: Object.fromEntries(
+          hosts.map((host) => [
+            host.key,
+            onBox(host.connections) ? own(1, "pi") : own(4, "claude"),
+          ]),
+        ),
+        names: Object.fromEntries(
+          hosts.map((host) => [
+            host.key,
+            onBox(host.connections) ? ["p1"] : ["c4", "c3", "c2", "c1"],
+          ]),
+        ),
+      }),
+      async shelves(target) {
+        return {
+          entries:
+            target.connection_id === "box"
+              ? [{ path: "notes/deploy notes.md" }]
+              : [{ path: "a.md" }, { path: "b.md" }, { path: "c.md" }],
+        };
+      },
+      usage: {
+        lastLimits: () => limits,
+        onLimits(listener) {
+          heard = listener;
+          return () => {
+            heard = undefined;
+          };
+        },
+      },
+    },
+  );
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const refresh = async () => {
+    for (const replica of replicas) await replica.refresh();
+  };
+  type Line = string;
+  const shown = (replica: (typeof replicas)[number]): Line[] =>
+    (replica.get().sections ?? [])
+      .filter((section) => section.place !== "university")
+      .map(
+        (section) =>
+          `${section.place} ${section.connections.includes("box") ? "box" : "laptop"} ${section.state} ${section.count ?? "-"}/${section.needs_you} ${(section.names ?? []).join(",")}`,
+      );
+  await refresh();
+  // Before World has read a host's shelves its Library section is reading;
+  // no usage read yet: the Observatory is live with no count, never zero.
+  expect(
+    shown(replicas[0]!).filter((line) => line.startsWith("library")),
+  ).toEqual(["library laptop reading -/0 ", "library box reading -/0 "]);
+  expect(
+    shown(replicas[0]!).filter((line) => line.startsWith("observatory")),
+  ).toEqual(["observatory laptop live -/0 ", "observatory box live -/0 "]);
+  // Each host's shelves are read on each of its own connections.
+  await world.readShelves();
+  expect([...world.shelfReads].sort()).toEqual(["box 1", "core 1", "tui 1"]);
+  // A usage read: World hears it and republishes, with no browser asking.
+  const before = (await world.reply()) as { revision: number };
+  limits = {
+    at: 95,
+    limits: [
+      limit("tui", "claude"),
+      limit("tui", "codex", { window_minutes: 300, resets_at: 9e12 }),
+      limit("box", "codex"),
+    ],
+  };
+  heard!();
+  const after = (await world.reply()) as { revision: number };
+  expect(after.revision).toBeGreaterThan(before.revision);
+  await refresh();
+  const want = [
+    "library laptop live 3/0 a.md,b.md,c.md",
+    "library box live 1/0 deploy notes.md",
+    "observatory laptop live 2/1 Claude Code,Codex",
+    "observatory box live 1/0 Codex",
+    "apartments laptop live 4/0 c4,c3,c2,c1",
+    "apartments box live 1/0 p1",
+  ];
+  expect(shown(replicas[0]!)).toEqual(want);
+  expect(shown(replicas[1]!)).toEqual(want);
+  // `apartments.hosts`: each host's own counts beside the whole town's, and
+  // each Apartments section's count is its host's.
+  const published = (await world.reply()) as {
+    apartments?: WorldApartmentCounts;
+  };
+  const hosts = published.apartments?.hosts ?? {};
+  expect(published.apartments?.total).toBe(5);
+  expect(
+    Object.values(hosts)
+      .map((counts) => counts.total)
+      .sort(),
+  ).toEqual([1, 4]);
+  for (const replica of replicas) {
+    expect(replica.get().apartments?.hosts).toEqual(hosts);
+    for (const section of (replica.get().sections ?? []).filter(
+      (each) => each.place === "apartments",
+    ))
+      expect(hosts[section.host]?.total).toBe(section.count!);
+  }
+  // The CLI lists the same counts per host.
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    groups: { sections: { id: string; count: number | null }[] }[];
+  };
+  const cli = Object.fromEntries(
+    listed.groups.flatMap((group) =>
+      group.sections.map((section) => [section.id, section.count]),
+    ),
+  );
+  for (const section of replicas[0]!.get().sections ?? [])
+    expect(cli[section.id]).toBe(section.count);
 });
 
 // Fact 6. needs you (world-one-object task 7.2): the service derives one

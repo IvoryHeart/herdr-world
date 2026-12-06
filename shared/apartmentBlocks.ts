@@ -121,7 +121,15 @@ export type WorldApartmentCounts = {
    * views say so instead of showing the count as final.
    */
   reading?: true;
+  /**
+   * Each host's counts, by World's host key (towns-per-host D1): what that
+   * host's Apartments section shows. Absent with one host.
+   */
+  hosts?: Record<string, WorldApartmentCounts>;
 };
+
+/** At most this many hosts' counts are published. */
+const APARTMENT_HOSTS = 64;
 
 /** The service's today and yesterday at `now`, as move-in day keys. */
 export function apartmentDays(now: number) {
@@ -188,6 +196,7 @@ const count = (value: unknown) =>
 /** A published `apartments`, bounded; null when malformed. */
 export function parseWorldApartmentCounts(
   value: unknown,
+  nested = false,
 ): WorldApartmentCounts | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Record<string, unknown>;
@@ -231,7 +240,24 @@ export function parseWorldApartmentCounts(
     away,
     harnesses,
     ...(item.reading === true ? { reading: true as const } : {}),
+    ...(nested ? {} : hostCountsOf(item.hosts)),
   };
+}
+
+/** A publication's per-host counts; a malformed host is dropped. */
+function hostCountsOf(value: unknown): {
+  hosts?: Record<string, WorldApartmentCounts>;
+} {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const hosts: Record<string, WorldApartmentCounts> = {};
+  for (const [key, counts] of Object.entries(value).slice(0, APARTMENT_HOSTS)) {
+    const parsed =
+      key.length > 0 && key.length <= 300
+        ? parseWorldApartmentCounts(counts, true)
+        : null;
+    if (parsed) hosts[key] = parsed;
+  }
+  return { hosts };
 }
 
 /**
@@ -255,7 +281,26 @@ export type ApartmentBlocksQuery = {
   resident?: string;
   /** Flats per floor, 1 to APARTMENT_FLATS_MAX. */
   flats: number;
+  /**
+   * One host's section (towns-per-host D1): only residents found through
+   * these connections, the section's published `connections`.
+   */
+  connections?: string[];
 };
+
+/** At most this many connections name one host's section in a query. */
+const APARTMENT_QUERY_CONNECTIONS = 16;
+
+/** A query's host section connections from untrusted params, bounded. */
+export function apartmentQueryConnections(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return value
+    .slice(0, APARTMENT_QUERY_CONNECTIONS)
+    .filter(
+      (id): id is string =>
+        typeof id === "string" && id.length > 0 && id.length <= 300,
+    );
+}
 
 /** One floor: a move-in day, how many moved in, and its newest residents. */
 export type ApartmentFloor = {
@@ -332,7 +377,19 @@ export function parseApartmentBlocksQuery(
     )
       query.resident = item.resident;
   }
+  const connections = apartmentQueryConnections(item.connections);
+  if (connections) query.connections = connections;
   return query;
+}
+
+/** The residents of one host's section, or every resident without one. */
+export function apartmentResidentsOf(
+  residents: readonly ApartmentResident[],
+  connections: readonly string[] | undefined,
+): readonly ApartmentResident[] {
+  if (!connections) return residents;
+  const ids = new Set(connections);
+  return residents.filter((resident) => ids.has(resident.connection_id));
 }
 
 const newestFirst = (a: ApartmentResident, b: ApartmentResident) =>
@@ -341,7 +398,8 @@ const newestFirst = (a: ApartmentResident, b: ApartmentResident) =>
 /**
  * The floors, directory and day list a query asks for. Floors and the day
  * list share APARTMENT_PAGE_BYTES of residents (`bytes` sizes one), floors
- * first; a count always counts every resident.
+ * first; a count always counts every resident (of the query's host, when
+ * it names one).
  */
 export function apartmentBlocks(
   residents: readonly ApartmentResident[],
@@ -351,7 +409,9 @@ export function apartmentBlocks(
   bytes: (resident: ApartmentResident) => number = jsonBytes,
 ): ApartmentBlocksResult {
   const { today, yesterday } = apartmentDays(now);
-  const sorted = [...residents].sort(newestFirst);
+  const sorted = [...apartmentResidentsOf(residents, query.connections)].sort(
+    newestFirst,
+  );
   const blocks = new Map<string | null, Map<string, ApartmentResident[]>>();
   for (const resident of sorted) {
     const harness = apartmentBlockOf(resident);

@@ -8,6 +8,9 @@ import {
   type MemoryCatalog,
   type MemoryTarget,
 } from "../../../../shared/memory";
+import type { TownSection } from "../../../../shared/townSections";
+import { writeHostsFilter } from "../hostsFilter";
+import { worldRuntimeStore } from "../runtimeStore";
 import {
   LibraryInPlaceFixture,
   libraryFixtureLayout,
@@ -30,7 +33,10 @@ import {
  * - a named host that disconnects becomes unavailable, never another host's
  *   agent with the same native ID;
  * - a search still under way when the reader or host changes never shows
- *   its matches, and live search runs again for the new one;
+ *   its matches, and live search runs again for the new one; another host
+ *   is chosen on the hosts' section strip (towns-per-host 3.1), which World
+ *   publishes for the two hosts; with the Hosts filter hiding both, no
+ *   host's shelves or search show;
  * - a search reply arriving while a book is open keeps the book and its
  *   unsaved draft; going back from the book shows the results;
  * - a room World renames while the Library is open is renamed on its
@@ -56,6 +62,50 @@ type Held = Call & { release(): void; fail(error: Error): void };
 const A: MemoryTarget = { connection_id: "host-a", connection_generation: 1 };
 const B: MemoryTarget = { connection_id: "host-b", connection_generation: 1 };
 const names = { p1: "alpha-agent", p2: "beta-agent" };
+
+/** World's Library section for a host, as the replica holds it. */
+const section = (
+  host: string,
+  target: MemoryTarget,
+  label: string,
+  state: TownSection["state"] = "live",
+): TownSection => ({
+  id: `library/${host}`,
+  place: "library",
+  host,
+  label,
+  this_computer: host === "local",
+  colour: null,
+  state,
+  reason: state === "offline" ? "This host is offline." : null,
+  fix: null,
+  as_of: null,
+  count: null,
+  needs_you: 0,
+  actions: state === "live" ? ["edit"] : [],
+  connection_id: target.connection_id,
+  generation: 1,
+  connections: [target.connection_id],
+});
+let sections: TownSection[] = [];
+const publishSections = (aState: TownSection["state"] = "live") => {
+  sections = [
+    section("local", A, "Host A", aState),
+    section("ssh:host-b", B, "Host B"),
+  ];
+};
+// The page's replica holds no World: the sections ride on its state.
+const replicaGet = worldRuntimeStore.get;
+let seen: unknown;
+let withSections = replicaGet();
+worldRuntimeStore.get = () => {
+  const state = replicaGet();
+  if (state !== seen || withSections.sections !== sections) {
+    seen = state;
+    withSections = { ...state, sections };
+  }
+  return withSections;
+};
 
 /** One synthetic note per host; `external` edits it behind the page. */
 const files = new Map<string, { content: string; revision: number }>();
@@ -283,6 +333,7 @@ async function open(request: MemoryLibraryRequest) {
   calls.length = 0;
   held.length = 0;
   hold.clear();
+  publishSections();
   publishMemoryHosts([
     { ...A, label: "Host A", names },
     { ...B, label: "Host B", names },
@@ -364,6 +415,7 @@ async function uncertainLanded() {
 
 async function hostGoes() {
   await open({ connectionId: "host-a", agentId: "p1" });
+  publishSections("offline");
   publishMemoryHosts([{ ...B, label: "Host B", names }]);
   await waitFor(
     () => byText(".lamp-notice", "Host A is no longer connected"),
@@ -444,9 +496,15 @@ async function hostChangesMidSearch() {
   await closeCard();
   hold.add("search");
   await search("note");
-  const select = $<HTMLSelectElement>('select[aria-label="Host"]')!;
-  select.value = "host-b";
-  select.dispatchEvent(new Event("change", { bubbles: true }));
+  check(
+    $(
+      '.lamp-sections [role="tab"][data-section="library/local"]',
+    )?.getAttribute("aria-selected") === "true",
+    "the Library did not open on the named host's section",
+  );
+  $<HTMLButtonElement>(
+    '.lamp-sections [role="tab"][data-section="library/ssh:host-b"]',
+  )!.click();
   await waitFor(
     () =>
       calls.some(
@@ -463,6 +521,32 @@ async function hostChangesMidSearch() {
   );
   next.release();
   await waitFor(() => match(), "host B's matches never showed");
+}
+
+async function everyHostHidden() {
+  await open({ connectionId: "host-a", agentId: "p1" });
+  await closeCard();
+  hold.add("search");
+  await search("note");
+  searches()[0]!.release();
+  await waitFor(() => match(), "host A's matches never showed");
+  writeHostsFilter([]);
+  try {
+    await waitFor(
+      () => byText(".lamp-sections", "The Hosts filter hides every host."),
+      "the strip never said every host is hidden",
+    );
+    check(
+      !$(".lamp-file") && !$(".lamp-search") && !match(),
+      "the previous host's shelves or search stayed with every host hidden",
+    );
+    check(
+      !$(".lamp-host")?.textContent?.includes("Host A"),
+      "the band kept the previous host's name",
+    );
+  } finally {
+    writeHostsFilter(null);
+  }
 }
 
 async function searchReplyKeepsDraft() {
@@ -536,6 +620,7 @@ async function run() {
     ["named host disconnects", hostGoes],
     ["reader changes mid-search", readerChangesMidSearch],
     ["host changes mid-search", hostChangesMidSearch],
+    ["every host hidden", everyHostHidden],
     ["search reply over an open draft", searchReplyKeepsDraft],
     ["room renamed while open", roomRenamed],
   ] as const) {
