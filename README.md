@@ -85,9 +85,11 @@ unchanged. See [deployment](./docs/DEPLOYMENT.md) for upgrades, services and SSH
 | **Spaces** | Focus one Herdr TUI workspace's terminals and repository tools. |
 
 **Hosts** filters the overview. It never disconnects a host or redirects an
-open terminal. **Ctrl+K** (**Cmd+K** on Mac) opens **Find or act**; on phones,
+open terminal. **/**, **Ctrl+F** or **Ctrl+K** (**Cmd+K** on Mac) opens **Find or act**; on phones,
 use the corner view menu. Town's sky button below **ALL** sets the time of day
 and the weather. Amber light means someone needs you.
+
+Town’s Buildings ring opens Apartments, Library, Observatory, Warehouse, Harbour and University. Choose a host inside the per-host buildings. The Library, file moves and Chat need no Python on other hosts.
 
 GitHub pull requests appear after `gh auth login` for the account running
 World. Add Jira in **Settings → Integrations**.

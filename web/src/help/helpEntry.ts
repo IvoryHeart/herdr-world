@@ -67,9 +67,9 @@ export type HelpEntry = {
   /** Stable, unique: `<place>.<name>`, lower-case words and hyphens. */
   id: string;
   title: string;
-  /** What it is, in one or two plain sentences. */
+  /** What it is, in one plain sentence. */
   summary: string;
-  /** The steps to try it, each one short. */
+  /** Up to three short steps to try it. */
   steps: readonly string[];
   place: HelpPlace;
   /** Where it lives on screen, in words, for when it is not on screen. */

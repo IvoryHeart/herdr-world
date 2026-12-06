@@ -55,16 +55,16 @@ export const BOARD_HELP: readonly HelpEntry[] = [
     id: "board.arrange",
     title: "Arrange cards and move panes",
     summary:
-      "Cards stay where you put them. Dragging a pane row onto another tab moves only that pane, on the same host.",
+      "Move panes between tabs or agents between Herdr TUI and herdr-core.",
     steps: [
       "Drag a card to place it.",
       "Drag a pane row onto another tab to move that pane.",
-      "On a phone, hold a card or pane row to lift it; a quick swipe pans.",
+      "Open an agent’s peek and choose Move to… for another runtime.",
     ],
     place: "board",
     where: "Board, any card",
     control: "board.surface",
-    since: "0.3.0",
+    since: "0.3.9",
     picture: { scene: "board" },
   },
   {
@@ -82,5 +82,20 @@ export const BOARD_HELP: readonly HelpEntry[] = [
     control: "board.surface",
     since: "0.2.6",
     picture: { scene: "board" },
+  },
+  {
+    id: "board.github-issues",
+    title: "Follow GitHub issues",
+    summary: "Add issues from selected repositories to your todo list.",
+    steps: [
+      "Open Settings, Integrations, then GitHub.",
+      "Enter repository names under Issues from repositories.",
+      "Open Board’s Work lens and choose Tickets.",
+    ],
+    place: "board",
+    where: "Board, Lenses",
+    control: "board.lenses",
+    since: "0.3.9",
+    picture: { scene: "board", press: ['[data-help-opens~="board.lenses"]'] },
   },
 ];
