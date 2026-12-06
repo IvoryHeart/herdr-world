@@ -71,17 +71,23 @@ No v2 subscriptions or persisted-capture fences are implemented here.
 
 ## 4. Herdr observation baseline
 
-- [ ] 4.1 Add direct tests for today's baseline, and map them to Q04:
+- [x] 4.1 Add direct tests for today's baseline, and map them to Q04:
   - a read may start before the acknowledgement, and every acknowledgement forces a
     reconciling re-list;
-  - a dirty read is published and followed by another read, so continuing events don't
-    starve the host;
-  - loss and re-acknowledgement invalidate and re-list without retiring actionability;
+  - a topology-dirtied read fails the hard-invalidation epoch fence and returns null,
+    non-actionable topology when no admitted snapshot exists; follow-up reads still
+    progress while events arrive, and a clean read restores actionability once
+    topology settles; activity-only dirty reads are published and followed by a read;
+  - `events_lost` and re-acknowledgement invalidate and re-list without retiring
+    runtime ownership; subscription closure only logs and retries today, retaining
+    cached topology and actionability (closure invalidation is follow-up #1774);
   - a ready host with a failing subscription stays readable and actionable;
   - event payloads are never applied.
 
   Sync the baseline requirement with stage 3's docs. Event payload patching stays an
   open question until a measurement after v1 and shared acquisition.
+  Baseline correction: hard invalidation already rejected topology-dirtied reads in
+  `0ee0ad2b6ce39f73d30a1022a8a2fbb2df54a193`; this task pins that behaviour.
 
 ## 5. Per-terminal settings
 

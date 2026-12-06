@@ -32,7 +32,8 @@ session; verified against the
 - Payloads cover different subsets, and `pane.moved` changes the pane ID.
 - The inventory recommends a stricter discipline: subscribe, wait for the ACK, read
   while draining, and treat an event during a read as dirty. World today reads before
-  the ACK, reconciles after every ACK and publishes dirty reads before reading again
+  the ACK and reconciles after every ACK. Its hard-invalidation epoch fence rejects
+  topology-dirtied reads; activity-only dirty reads may publish before another read
   (§4). Four separate lists are not an atomic host snapshot.
 - No event carries World's agent recency (session-file times), its connection
   catalogue or its endpoint availability. `PaneInfo` has no activity time, so recency
@@ -231,20 +232,28 @@ The baseline is today's behaviour, written down:
 - **Reads before the ACK.** Reads may start before the subscription's ACK, and every
   ACK, including after a reconnect, forces a reconciling re-list
   (`session.resync_required`, `server/src/connections/runtime.ts`).
-- **Dirty reads.** A read with an event during it is still published; it is cached as
-  dirty, and a late invalidation queues another read (`server/src/world/snapshot.ts`).
-  Continuing events therefore never starve a host of current readings.
-- **Loss and re-acknowledgement.** Subscription loss, `events_lost` and
-  re-acknowledgement invalidate and re-list the host. They do not retire actionability.
-  A host whose subscription keeps failing stays readable and actionable through the 15 s
-  fallback. Runtime replacement and connection loss retire actionability, under the
-  existing qualified-admission rules.
+- **Topology-dirtied reads.** The hard-invalidation epoch fence rejects a read crossed
+  by a topology event (`server/src/world/snapshot.ts`). Without an admitted snapshot,
+  the host returns null, non-actionable topology. A late invalidation requests another
+  read. Events do not block follow-up attempts; once topology settles, a clean read
+  restores actionability.
+- **Activity-only dirty reads.** Repaint-only consecutive pane updates dirty the cache
+  without advancing the hard-invalidation epoch. Their in-flight read is published,
+  and the next request re-reads it. A real topology event still rejects the read.
+- **Lost events and re-acknowledgement.** `events_lost` and re-acknowledgement invalidate
+  and re-list the host without retiring its runtime ownership. Runtime replacement and
+  connection loss retire actionability under the existing qualified-admission rules.
+- **Subscription closure and failure.** Closure only logs and retries today; it does
+  not invalidate cached topology or retire actionability. Whether closure should make
+  retained topology stale and non-actionable is follow-up #1774. A ready host whose
+  subscription keeps failing stays readable and actionable through the host watch and
+  the browser's 15 s fallback; a later ACK forces reconciliation.
 
-The inventory's stricter discipline would change behaviour: wait for the ACK before
-reading, never publish a dirty read, retire actionability on loss. A ready host whose
-subscription keeps failing would then get no reads, and a busy SSH host could starve.
-Adopting any part of it needs its own requirement and a progress bound; it is not
-proposed here.
+Baseline correction: `0ee0ad2b6ce39f73d30a1022a8a2fbb2df54a193` already fenced
+topology-dirtied reads; the earlier unconditional dirty-publication text was outdated.
+Task 4.1 characterizes today's fence and log-only closure handling without changing
+product behaviour. Waiting for the ACK before reading or retiring a ready runtime on
+subscription failure would require separate product decisions and progress bounds.
 
 Patching the model from event payloads (for example renames, order lists, one tab's
 layout or one pane's status) is **deferred**. The measured cost is browsers × events,
