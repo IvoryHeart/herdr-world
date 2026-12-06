@@ -165,8 +165,10 @@ One Library, one presentation.
 
 ### D10. Host
 
-The host picker sits in the hall's header. A disconnected host shows its
-memory as unavailable and never substitutes another (existing requirement).
+The hall's header names the open host. With more than one host, the shared
+section strip of hosts (towns-per-host) replaces the host picker. A
+disconnected host shows its memory as unavailable and never substitutes
+another (existing requirement).
 
 ### D11. Phone, keyboard, light and motion
 

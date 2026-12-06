@@ -12,8 +12,10 @@ as they are.
 - **WHEN** the user presses the library, its sign or Library in the town center ring
 - **THEN** the Library SHALL open in place with the search field focused.
 
-  The hall SHALL show, under a header with Town › Library, the host picker
-  and Close (‹ Town on a phone): the circulation desk with the search field
+  The hall SHALL show, under a header with Town › Library, the open host's
+  name and Close (‹ Town on a phone), and with more than one host the
+  shared section strip of hosts (towns-per-host) in place of a host picker:
+  the circulation desk with the search field
   and project chips (five, then More projects); the **Reading room**, one
   table per project with every reader of a supported harness, each name tag
   showing its name, harness and Instructions, Rules and Memory counts, and
