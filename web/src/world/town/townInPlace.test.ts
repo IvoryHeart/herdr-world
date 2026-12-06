@@ -9,6 +9,7 @@ import {
   townInPlaceFrame,
   townInPlacePath,
   townInPlaceScrollDrag,
+  townInPlaceCardLift,
   townInPlaceScrollThumb,
   townInPlaceUpper,
   TownInPlaceMotion,
@@ -377,4 +378,25 @@ test("a place's scroll bar: no thumb when the content fits, a thumb its share of
   expect(townInPlaceScrollDrag(100, 500, 100, 100, 400)).toBe(300);
   expect(townInPlaceScrollDrag(100, -500, 100, 100, 400)).toBe(0);
   expect(townInPlaceScrollDrag(40, 10, 100, 100, 100)).toBe(40);
+});
+
+test("a desktop card rises just enough to stay inside the window, never above the path", () => {
+  const window = { top: 60, bottom: 900 };
+  // Fits: stays at its object's top.
+  expect(townInPlaceCardLift({ top: 300, bottom: 700 }, window, 2, 0)).toBe(0);
+  // 100 screen px past the bottom at 2 screen px per parent px: 50 up.
+  expect(townInPlaceCardLift({ top: 500, bottom: 1000 }, window, 2, 0)).toBe(
+    50,
+  );
+  // Measured again once lifted, it holds that lift.
+  expect(townInPlaceCardLift({ top: 400, bottom: 900 }, window, 2, 50)).toBe(
+    50,
+  );
+  // Never above the path: a card taller than the room keeps its top there.
+  expect(townInPlaceCardLift({ top: 100, bottom: 1200 }, window, 1, 0)).toBe(
+    40,
+  );
+  // Room again below (the camera moved): it comes back down.
+  expect(townInPlaceCardLift({ top: 200, bottom: 400 }, window, 1, 30)).toBe(0);
+  expect(townInPlaceCardLift({ top: 0, bottom: 10 }, window, 0, 7)).toBe(7);
 });

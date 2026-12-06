@@ -125,7 +125,7 @@ const unchecked = (name: string) => ({
     where: null,
     add: {
       command: null,
-      reason: `World does not know a ${name} command that adds a server; see its own documentation.`,
+      reason: `World knows no command that adds a server to ${name}; see its own documentation.`,
     },
   },
   plugins: notBuilt(`World does not browse ${name}'s plugins.`),

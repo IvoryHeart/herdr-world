@@ -20,6 +20,7 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimPath,
   townDimRects,
+  townInPlaceCardLift,
   townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlacePath,
@@ -197,6 +198,10 @@ export class TownInPlaceController {
   private aimed = "";
   private frame: (() => void) | null = null;
   private crisp = false;
+  /** The open desktop card, kept inside the window (`fitCard`). */
+  private cardFrame: HTMLElement | null = null;
+  private cardLift = 0;
+  private cardSize: ResizeObserver | null = null;
 
   constructor(
     private readonly renderer: RefObject<TownRendererHandle | null>,
@@ -348,6 +353,51 @@ export class TownInPlaceController {
     stage.toggleAttribute("data-crisp", this.crisp && !this.motion.moving);
   }
 
+  /** The open desktop card's frame, or null when none is open. */
+  readonly card = (frame: HTMLElement | null) => {
+    if (frame === this.cardFrame) return;
+    this.cardSize?.disconnect();
+    this.cardSize = null;
+    this.cardFrame = frame;
+    this.cardLift = 0;
+    if (!frame) return;
+    if (typeof ResizeObserver === "function") {
+      this.cardSize = new ResizeObserver(() => this.fitCard());
+      this.cardSize.observe(frame);
+    }
+    this.fitCard();
+  };
+
+  /**
+   * Keep the whole open card inside the window, so a question it asks (a
+   * Remove's Keep / Remove) is never below the visible area: it rises when
+   * its bottom would pass the window's, never above the location path.
+   * Runs when it opens or changes size and on every drawn frame.
+   */
+  private fitCard() {
+    const frame = this.cardFrame;
+    if (!frame?.offsetHeight) return;
+    // Town's area on screen, below its location path.
+    const area = this.chrome?.getBoundingClientRect();
+    if (!area?.height) return;
+    const path = this.chrome
+      ?.querySelector(".town-in-place-path")
+      ?.getBoundingClientRect();
+    // Screen pixels per pixel of the card's parent: its drawn height over
+    // its own height, less its own zoom (`--iz`).
+    const box = frame.getBoundingClientRect();
+    const zoom = Number(getComputedStyle(frame).getPropertyValue("--iz")) || 1;
+    const lift = townInPlaceCardLift(
+      box,
+      { top: (path?.bottom ?? area.top) + 8, bottom: area.bottom - 8 },
+      box.height / frame.offsetHeight / zoom,
+      this.cardLift,
+    );
+    if (Math.abs(lift - this.cardLift) < 0.5) return;
+    this.cardLift = lift;
+    frame.style.translate = lift ? `0 ${-lift}px` : "";
+  }
+
   /**
    * Once per drawn frame: the inside layers are sampled crisp only at rest,
    * by the close-up art's rule (`townArtSharp`: two or more canvas pixels,
@@ -358,6 +408,7 @@ export class TownInPlaceController {
    */
   drew(camera: TownCamera) {
     this.settle();
+    this.fitCard();
     if (!this.state.shown) return;
     const crisp =
       !camera.moving && townArtSharp((camera.z * (devicePixelRatio || 1)) / D);
@@ -621,6 +672,7 @@ export function TownInPlaceStage({
         ) : null}
         {card?.card && !phone ? (
           <div
+            ref={controller.card}
             className="town-in-place-card"
             role="dialog"
             aria-label={card.card.title}
