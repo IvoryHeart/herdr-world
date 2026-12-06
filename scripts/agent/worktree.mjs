@@ -186,13 +186,13 @@ const real = (path) => {
 /** Interactive shells: the only processes whose cwd alone allows stripping. */
 const SHELLS = new Set(["bash", "zsh", "fish", "sh", "dash"]);
 
-/**
+/** @internal
  * How this user's processes touch the file system: working directories of
  * shells (an idle agent pane, say) and everything else they use (their
  * executable, open files, command lines naming a path, and the working
  * directory of any process that is not a shell, like a dev server).
  */
-function processUse() {
+export function processUse() {
   const cwds = new Set();
   const uses = new Set();
   const commands = [];
@@ -259,7 +259,8 @@ function inside(path, directory) {
   return path === directory || path.startsWith(directory + sep);
 }
 
-function commandUses(command, directory) {
+/** @internal Dynamically imported by worktree.test.ts. */
+export function commandUses(command, directory) {
   let index = command.indexOf(directory);
   while (index !== -1) {
     const next = command[index + directory.length];
@@ -337,13 +338,13 @@ function mergedState(entry, now) {
   return { merged: true, reason: "detached at a commit in origin/main" };
 }
 
-/**
+/** @internal
  * Remove agent worktrees whose work is merged into origin/main and that are
  * clean. A worktree a live process still works in (an agent's pane, say)
  * keeps its checkout and loses only build output. Unmerged, dirty, locked,
  * fresh and current worktrees are never touched.
  */
-function pruneWorktrees({
+export function pruneWorktrees({
   cwd = process.cwd(),
   dryRun = false,
   live = processUse(),
