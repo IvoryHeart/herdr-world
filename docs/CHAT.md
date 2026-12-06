@@ -15,16 +15,15 @@ SSH connections inspect the process on the agent's host. Missing, unreadable,
 deleted or ambiguous files do not identify a session; directory recency never
 identifies a Claude or Codex conversation. Disabling persistence leaves no
 transcript to read. Native resume arguments and Codex titles can identify a conversation; other harnesses' directory discovery is
-marked as a possible guess. If no readable conversation is identified, expand
-**Link a conversation for reading**, choose **Session ID** or **Transcript path**,
-enter the reference on the agent's host, and choose **Read linked conversation**.
-The link is a reading choice only, forgotten when Chat closes. **Refresh
+marked as a possible guess. If no readable conversation is identified, Chat
+shows **Conversation unavailable** with the reason, **Refresh** and **Open
+Terminal**; for Codex it also offers **Link Codex session**, where you enter the
+session ID of the conversation that pane shows. **Refresh
 conversation** reads new messages; changes of status or turn refresh too. Chat
 shows the latest 200 entries, shortening entries over 16,000 characters or a
 256,000-character total with an explicit note. It discards a read if the
 connection, occupant, foreground or title changes while reading.
-**Read question screen** is a separate, screen-only read with no history or
-injected input. Windows transcript reading remains unavailable; native input
+Windows transcript reading remains unavailable; native input
 works there.
 
 World keeps the recipient you opened, checks a fresh native terminal record and

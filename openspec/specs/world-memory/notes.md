@@ -1,6 +1,6 @@
 # Memory notes
 
-[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file.
+[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-memory/spec.md) reads memory through the host's runtime, with no Python on any host.
 
 **Surfaces:**
 
@@ -109,8 +109,8 @@ isolated synthetic fixture for sharing, old memory, CRUD, refusals and limits.
   pan right from Town's first view. The library's sign counts files, stale
   files and shared files across up to four hosts, read at most every five
   minutes; it never shows contents.
-- The hall has its own header: Town › Library, the host picker and **Close**
-  (`Esc`; **‹ Town** on a phone). It stays open while Town zooms and pans
+- The hall uses Town's shared location path: **Back**, Town › Library, the
+  host picker and **Close** (`Esc` steps back). It stays open while Town zooms and pans
   underneath and closes only through Close (the shared in-place `stepTo(0)`).
 - The **circulation desk** holds search and the project chips (the first
   five, then **More projects**; **All** shows every one). A chip narrows the

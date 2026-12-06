@@ -2,7 +2,7 @@
 
 ## How World works
 
-World is one object. The service derives it from the sources of record, every view only displays it, and every change goes back through it to its source. Design: [`openspec/changes/world-one-object/`](openspec/changes/world-one-object/design.md); code map: [world-model notes](openspec/specs/world-model/notes.md).
+World is one object. The service derives it from the sources of record, every view only displays it, and every change goes back through it to its source. Design: [`openspec/specs/world-model/design.md`](openspec/specs/world-model/design.md); code map: [world-model notes](openspec/specs/world-model/notes.md).
 
 **Sources of record.** Each fact has one owner, and the owner wins when World disagrees; [sources.md](openspec/specs/world-model/sources.md) lists every fact. Every external system is an integration. Some are available by default, others are connected when needed:
 
@@ -29,7 +29,7 @@ Example: a room's name is owned by the Herdr TUI (or by the shared `herdr-app` d
 
 **Where things are.** Derivation, revision and epoch fence: `server/src/world/snapshot.ts`, shared derivations in `shared/` (`shared/hostGrouping.ts`). Commands: `server/src/world/commands.ts`, `server/src/service/world-commands.ts`. History: `server/src/world/world-ledger.ts`. Browser replica and pending values: `web/src/world/runtimeStore.ts`, `web/src/world/worldReplica.ts`, `web/src/world/worldCommands.ts`. Model: `quint/world-write-path.qnt`. Cross-view test (one snapshot; every view and the CLI agree): `server/src/world/world-cross-view.test.ts`.
 
-**Migration status.** The move is under way, one fact per step; [tasks.md](openspec/changes/world-one-object/tasks.md) is the only status, so this guide keeps no list of finished steps. A fact is on the World path when its step is ticked there and views change it only through `world.command`; until then its view-side derivation or direct runtime write is legacy, and you never add to it. Every World-as-one step PR ticks its step in tasks.md and, if the step changes how agents must work, updates this section in the same PR.
+**Migration status.** The move went one fact per step; every step is ticked in the archived change's [tasks.md](openspec/changes/archive/2026-12-04-world-one-object/tasks.md), so this guide keeps no list of finished steps. A fact is on the World path when its step is ticked there and views change it only through `world.command`; any view-side derivation or direct runtime write left is legacy, and you never add to it. A further World-as-one step is a new OpenSpec change and, if it changes how agents must work, updates this section in the same PR.
 
 **When you change something.** New state joins the World object and its source of record, not a view: derive it on the service, publish it in `world.snapshot`, write it through a World command and add it to the cross-view test. A fix that works in one view only is not a fix.
 

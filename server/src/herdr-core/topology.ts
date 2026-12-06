@@ -30,7 +30,7 @@ import type { ForegroundGroupReader } from "./process-group";
 import type { CoreMirror, CoreMirrorTerminal } from "./mirror";
 import { coreSpawnedBy, coreSummaryOf } from "./labels";
 import { coreRecipientToken } from "./recipient";
-import { coreOccupantFingerprint } from "./occupant";
+import { coreOccupantFingerprint, coreProgramPrint } from "./occupant";
 import type {
   CoreRoomCheckout,
   CoreTopologyDocument,
@@ -746,6 +746,10 @@ export function coreTopology(
         )
       : null;
     if (occupant) pane.core_occupant_fingerprint = occupant;
+    // The same program as a fresh mirror after a World restart reads it:
+    // the evidence a saved turn is taken over by (#1756).
+    const program = coreId ? coreProgramPrint(coreId, record) : null;
+    if (program) pane.core_program = program;
     panes.push(pane);
     if (!harness) continue;
     pane.agent = harness;

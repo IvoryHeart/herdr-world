@@ -29,7 +29,14 @@ import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
  * replaced every row. Now no frame from the append until the message shows
  * is a long animation frame (LoAF, 50 ms and over), and no script forces
  * style or layout: Chat follows and keeps the reader's place after layout,
- * in its resize observer.
+ * in its resize observer. A frame also lasts while it waits for the GPU to
+ * raster the last one, so a new message must not repaint more than it shows:
+ * until #1746 the conversation minimap eased the marks a new message brings
+ * into view, which gave the rail layers of its own for 120 ms and re-rastered
+ * 20–24 page tiles per message, a 51–69 ms frame on two CPUs. The minimap
+ * also read its track in an effect, which forced a layout whenever React ran
+ * it before the browser had laid out the new message; it now reads after
+ * layout.
  */
 
 const chrome =

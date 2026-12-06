@@ -52,14 +52,26 @@
   outline-offset: 2px;
 }
 
+/* How far a mark magnifies beyond its base size while the reader previews a
+   nearby one. Registered, so it alone eases: a new message or a scroll of the
+   conversation changes which marks are in view, and easing their width,
+   colour and opacity promoted the marks and the track to layers of their own
+   for 120 ms and repainted the page behind the rail, a long frame on every
+   new message (#1746). Those changes now show at once. */
+@property --mark-magnify {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* Marks keep a minimum stride; past it the track scrolls instead of
    squeezing marks below a readable size. */
 .conversation-minimap-mark {
   /* Marks near the previewed one magnify; with no preview the track's
      --preview-index is far away, so every mark keeps its base size. */
   --mark-base: 8px;
-  --mark-size: max(
-    var(--mark-base),
+  --mark-magnify: max(
+    0px,
     calc(
       22px -
       4px *
@@ -71,11 +83,13 @@
       )
     )
   );
+  --mark-size: max(var(--mark-base), var(--mark-magnify));
   flex: 1 0 4px;
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  transition: --mark-magnify 120ms ease;
 }
 
 .conversation-minimap-mark::before {
@@ -85,11 +99,6 @@
   border-radius: 1px;
   background: var(--muted);
   opacity: 0.4;
-  transition:
-    width 120ms ease,
-    height 120ms ease,
-    background 120ms ease,
-    opacity 120ms ease;
 }
 
 .conversation-minimap-mark.is-user {
@@ -202,7 +211,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .conversation-minimap-track,
-  .conversation-minimap-mark::before {
+  .conversation-minimap-mark {
     transition: none;
   }
 }

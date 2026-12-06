@@ -29,6 +29,8 @@ Navigation guidance only; OpenSpec ignores this file.
 - `server/src/ide/webview-origin.quick.browser.test.ts`
 - `server/src/ide/remote.test.ts`
 - `server/src/ide/instances.test.ts`
+- `server/src/ide/host.test.ts`
+- `server/src/rpc/ide.test.ts`
 - `server/src/ide/workbench-theme.test.ts`
 - `?ideFixture=` preview states (below).
 - `quint/ide-lifecycle.qnt` with its replay (`quint/ide-lifecycle.ts`) and
@@ -220,8 +222,20 @@ installs or updates one, and nothing in Code opens an IDE on a desktop.
 - **Failures.** Every failure screen says what went wrong and on which
   computer (the project's host, or the computer World runs on): **<IDE> isn't
   installed on <computer>**, **<IDE> stopped on <computer>** with its last
-  error line, **World can't open <project> in <IDE> on <computer>** with why,
-  and the secure-address screen. Each offers **Try again** (on the
+  error line (also for a server found exited after World restarts; the host
+  list returns each exited server's log tail), **World can't open <project>
+  in <IDE> on <computer>** with why (a missing folder adds "Check that its
+  drive is mounted"), and the secure-address screen. A server that left no
+  exit status on a host that booted after it started ended with the restart
+  (`hostListScript` and the attach script print `boot=` from `/proc/stat`
+  or macOS `kern.boottime`): **<IDE> ended when <computer> restarted**, files
+  unchanged, with **Open again**; nothing starts on its own. A refusal
+  answered to Open or Try again stands in front of the stopped server until
+  an Open succeeds. Try again is busy while it runs; when it started the
+  server again, Code says **The IDE server had stopped; World started it
+  again** while it starts and over the workbench until closed. The service
+  logs each `world.ide.open` outcome at info (refusal code, or started or
+  attached, with the server ID), never the folder or token. Each offers **Try again** (on the
   secure-address screen it checks again, and the screen stays until World is
   opened over HTTPS or at localhost) and **Choose another IDE**, which opens the IDE list over the view without leaving Code: disable
   the failing IDE, enable another, and the screen becomes **Open in** that
@@ -233,5 +247,6 @@ installs or updates one, and nothing in Code opens an IDE on a desktop.
   `downloading`, `failed`, `not-installed` (only OpenVSCode Server enabled,
   and opening refused because it isn't installed; the others can be enabled
   instead) or `restored` (servers listed after a restart: one here, one on an
-  SSH host, one on a removed SSH host) to a World address; World removes it at
+  SSH host, one on a removed SSH host, and one on `/srv/example/notes` that
+  ended when this computer restarted) to a World address; World removes it at
   once and shows synthetic integration state until the next reload.
