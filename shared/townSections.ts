@@ -287,10 +287,22 @@ export function placeSectionsOf(
   const current = new Map(
     connections.map((each) => [each.connection_id, each]),
   );
+  // A count read on an earlier generation of a connection is not this
+  // generation's: World waits for this generation's read instead.
+  const isCurrent = (id: string) => {
+    const count = counts.get(id);
+    const generation = current.get(id)?.generation;
+    return (
+      count !== undefined &&
+      (count.generation === null ||
+        generation === undefined ||
+        count.generation === generation)
+    );
+  };
   return hostSections(place, grouping, connections, colours, (ids) => {
     const id =
-      ids.find((each) => counts.has(each) && !current.get(each)?.stale) ??
-      ids.find((each) => counts.has(each));
+      ids.find((each) => isCurrent(each) && !current.get(each)?.stale) ??
+      ids.find((each) => isCurrent(each));
     const counted = id === undefined ? undefined : counts.get(id);
     if (id !== undefined && counted)
       return {

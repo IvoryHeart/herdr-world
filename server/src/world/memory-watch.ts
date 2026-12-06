@@ -24,7 +24,10 @@ type Entry = {
   generation: number;
   count: number | null;
   names: string[];
+  /** When World last tried to read this host: schedules the next read. */
   readAt: number;
+  /** When the count and names shown were read (published as as_of). */
+  observedAt: number;
   unavailable: string | null;
 };
 
@@ -98,7 +101,7 @@ export class MemoryWatch {
         entry && entry.generation === target.generation
           ? {
               generation: entry.generation,
-              as_of: entry.readAt,
+              as_of: entry.observedAt,
               count: entry.count,
               unavailable: entry.unavailable,
               names: entry.names,
@@ -114,10 +117,15 @@ export class MemoryWatch {
     return counts;
   }
 
-  /** Start or stop with the browser count. */
+  /**
+   * Start or stop with the browser count. With no browser World reads a host
+   * only when a snapshot asks for its new generation (published()): a read
+   * queued while a browser was connected is dropped when the last one
+   * leaves, and the next snapshot asks again.
+   */
   reconcile(): void {
     if (this.stopped || this.running) return;
-    const delay = this.nextDelay();
+    const delay = this.deps.watching() ? this.nextDelay() : null;
     if (delay === null) {
       this.timer?.cancel();
       this.timer = undefined;
@@ -139,13 +147,12 @@ export class MemoryWatch {
     return this.deps.watching() && now - entry.readAt >= MEMORY_WATCH_MS;
   }
 
-  /** Until the first host is due; null when nothing will be. */
+  /** While a browser is connected, until the first host is due. */
   private nextDelay(): number | null {
     const now = this.deps.now();
     let delay: number | null = null;
     for (const [id, target] of this.targets) {
       if (this.isDue(id, target, now)) return 0;
-      if (!this.deps.watching()) continue;
       const wait = Math.max(
         0,
         this.entries.get(id)!.readAt + MEMORY_WATCH_MS - now,
@@ -193,7 +200,8 @@ export class MemoryWatch {
           const previous = this.entries.get(id);
           const before =
             previous?.generation === target.generation ? previous : undefined;
-          let next: Omit<Entry, "readAt" | "generation">;
+          let next: Omit<Entry, "readAt" | "observedAt" | "generation">;
+          let read = true;
           try {
             const shelves = await this.deps.list(target);
             next = shelves
@@ -210,6 +218,7 @@ export class MemoryWatch {
                   unavailable: "World keeps no Library here.",
                 };
           } catch (error) {
+            read = false;
             const message =
               error instanceof Error ? error.message : String(error);
             next = {
@@ -223,17 +232,23 @@ export class MemoryWatch {
             };
           }
           if (this.targets.get(id)?.generation !== target.generation) continue;
-          const shown = (entry?: Omit<Entry, "readAt" | "generation">) =>
+          const shown = (
+            entry?: Omit<Entry, "readAt" | "observedAt" | "generation">,
+          ) =>
             JSON.stringify([
               entry?.count ?? null,
               entry?.names ?? [],
               entry?.unavailable ?? null,
             ]);
           if (!before || shown(next) !== shown(before)) changed = true;
+          const at = this.deps.now();
           this.entries.set(id, {
             ...next,
             generation: target.generation,
-            readAt: this.deps.now(),
+            readAt: at,
+            // A failed refresh keeps the last count and names, and so the
+            // time they were read; a host never read is as of this attempt.
+            observedAt: read || !before ? at : before.observedAt,
           });
         }
       };

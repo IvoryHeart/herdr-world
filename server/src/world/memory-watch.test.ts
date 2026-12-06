@@ -135,7 +135,11 @@ test("a failed read keeps the last count and says why; no Library is unavailable
   expect(shown.count).toBe(1);
   expect(shown.names).toEqual(["one.md"]);
   expect(shown.unavailable).toContain("connection refused");
+  // The count and names shown are still as of the read that found them.
+  expect(shown.as_of).toBe(1_000);
   expect(h.publishes()).toBe(2);
+  // The next read is five minutes after the failed one, not the last success.
+  expect(h.scheduler.delays()).toEqual([MEMORY_WATCH_MS]);
 
   const none = library(async () => null);
   none.watch.published([host()]);
@@ -174,4 +178,25 @@ test("names are bounded per host", async () => {
   const shown = h.watch.published([host()]).get("host-a")!;
   expect(shown.count).toBe(150);
   expect(shown.names?.length).toBe(100);
+});
+
+test("a read queued for a browser that has gone is dropped; the next snapshot asks again", async () => {
+  const h = library(async () => shelves("one.md"));
+  h.setWatching(true);
+  h.watch.published([host()]);
+  await h.scheduler.fire();
+  // A new generation is asked for while a browser is connected …
+  h.watch.published([host("host-a", 2)]);
+  expect(h.scheduler.delays()).toEqual([0]);
+  // … and the last browser leaves before the read starts: World reads no host.
+  h.setWatching(false);
+  h.watch.reconcile();
+  expect(h.scheduler.delays()).toEqual([]);
+  expect(h.reads).toEqual([{ connection_id: "host-a", generation: 1 }]);
+  // A later snapshot asks for the unread generation, and it is read once.
+  h.watch.published([host("host-a", 2)]);
+  await h.scheduler.fire();
+  expect(h.reads.at(-1)).toEqual({ connection_id: "host-a", generation: 2 });
+  expect(h.watch.published([host("host-a", 2)]).get("host-a")?.count).toBe(1);
+  expect(h.scheduler.delays()).toEqual([]);
 });

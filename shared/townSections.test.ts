@@ -315,6 +315,37 @@ describe("the Library's, Observatory's and Apartments' sections", () => {
     ]);
   });
 
+  test("a count read on an earlier generation is not published as this generation's", () => {
+    const [atlas, buildbox] = placeSectionsOf(
+      "observatory",
+      hosts,
+      connections,
+      {},
+      new Map([
+        // Read on generation 1; the connection is now on generation 2.
+        [
+          "startup-default",
+          { generation: 1, as_of: 3, count: 1, names: ["Codex"] },
+        ],
+        // buildbox's TUI read is old, its core read is current.
+        ["tui-b", { generation: 2, as_of: 3, count: 9 }],
+        ["core-b", { generation: 5, as_of: 8, count: 4 }],
+      ]),
+    );
+    expect(atlas).toMatchObject({
+      state: "live",
+      count: null,
+      generation: 2,
+      as_of: null,
+    });
+    expect(atlas).not.toHaveProperty("names");
+    expect(buildbox).toMatchObject({
+      count: 4,
+      connection_id: "core-b",
+      generation: 5,
+    });
+  });
+
   test("a section carries its host's names for search, bounded; a reading one carries none", () => {
     const many = Array.from({ length: 150 }, (_, i) => `note ${i}`);
     const [reading, named] = placeSectionsOf(
