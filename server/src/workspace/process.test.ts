@@ -2,7 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { runProcessWithInputTimeout } from "./process";
+import {
+  runBinaryProcessWithTimeout,
+  runProcessWithInputTimeout,
+} from "./process";
+
+test("binary process output preserves every byte with optional stdin", async () => {
+  const bytes = Buffer.from(Array.from({ length: 256 }, (_, byte) => byte));
+  const result = await runBinaryProcessWithTimeout(["cat"], 5000, bytes);
+  expect(result).toEqual({ code: 0, stdout: bytes, stderr: "" });
+  const empty = await runBinaryProcessWithTimeout(["cat"], 5000);
+  expect(empty).toEqual({ code: 0, stdout: Buffer.alloc(0), stderr: "" });
+});
 
 // `git check-ignore --stdin` exits 128 immediately outside a repository and
 // never reads stdin, so a payload larger than the pipe buffer cannot be

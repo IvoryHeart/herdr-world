@@ -5,7 +5,6 @@ import { foregroundInputRefusal } from "../adapters/agent-input";
 import type {
   ConnectionRuntime,
   ConnectionRuntimeContext,
-  ReadyRuntimeLease,
 } from "../connections/manager";
 import type { ConnectionIdentity } from "../connections/types";
 import {
@@ -181,6 +180,7 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
   offers(method: CoreWriteMethod): boolean;
   /** Harness files on core's host: `CoreClient.hostFiles`. */
   hostFiles: CoreClient["hostFiles"];
+  hostMethods(): readonly string[];
   inspect(fence: CoreFence): Promise<CoreTerminalRecord>;
   /**
    * Core answers `not_found` for the address: the terminal was removed
@@ -283,18 +283,6 @@ export type CoreShellControl = {
     fence: CoreOperationFence<CoreConnectionRuntime>,
   ): Promise<CoreTerminalRecord>;
 };
-
-/** Admits a screen read of `address` under `lease` and runs it fenced. */
-export function readCoreScreen(
-  lease: ReadyRuntimeLease<CoreConnectionRuntime>,
-  address: string,
-): Promise<Record<string, unknown>> {
-  try {
-    return lease.runtime.readScreen(CoreOperationFence.admit(lease, address));
-  } catch (error) {
-    return Promise.reject(error);
-  }
-}
 
 export class CoreMirrorRetiredError extends CoreUnavailableError {
   constructor(reason: string) {
@@ -818,6 +806,11 @@ export function createCoreConnectionRuntime(
       foregroundGroup,
       desks,
       roomNames,
+      // Rows served unlike the last notice make the next check notify.
+      served: (cut) => {
+        if (lastReadModel && JSON.stringify(cut) !== lastReadModel)
+          lastReadModel = "";
+      },
     }),
     readScreen,
     layout,
@@ -843,6 +836,7 @@ export function createCoreConnectionRuntime(
         await current.keep(fence.occupant!.address);
       }),
     offers: (method) => client?.offers(method) ?? false,
+    hostMethods: () => client?.hello.methods ?? [],
     hostFiles: (method, params, timeoutMs) =>
       client
         ? client.hostFiles(method, params, timeoutMs)

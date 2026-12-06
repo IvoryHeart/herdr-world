@@ -16,7 +16,6 @@ const CODEX = new RegExp(
 const CLAUDE = new RegExp(`^(${UUID})\\.jsonl$`, "i");
 const CODEX_LOCK = new RegExp(`^(${UUID})\\.lock$`, "i");
 /** Bytes of a Codex rollout's first line read for its thread source. */
-const CODEX_HEADER = 4096;
 /**
  * A Codex sub-agent thread's rollout header: codex-cli 0.170–0.172 writes
  * `"thread_source":"subagent"` and `"source":{"subagent":` within its first
@@ -28,76 +27,6 @@ export function codexRolloutId(path: string): string | null {
   return CODEX.exec(path.split("/").at(-1) ?? "")?.[1] ?? null;
 }
 const CLAUDE_DEBUG = new RegExp(`^(${UUID})\\.txt$`, "i");
-
-/**
- * Linux exposes writable descriptors through procfs. macOS exposes the same
- * evidence through lsof's NUL-delimited field format (f/a/t/n). Fence both
- * reads with the process start time. No descendant search: a shell wrapper
- * is not evidence for any particular agent. Exit 44 means no evidence.
- */
-export function processTranscriptCommand(pid: number): string {
-  if (!Number.isSafeInteger(pid) || pid <= 1)
-    throw new Error("Expected a process ID.");
-  return `set -eu
-set -f
-pid=${pid}
-start() {
-  if [ -r /proc/self/stat ]; then
-    stat="$(cat "/proc/$pid/stat" 2>/dev/null)" || return 0
-    set -- \${stat##*) }
-    [ "$#" -ge 20 ] && shift 19 && printf '%s' "$1"
-  else
-    LC_ALL=C TZ=UTC ps -o lstart= -p "$pid" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
-  fi
-  return 0
-}
-before="$(start)"
-[ -n "$before" ] || exit 44
-printf '%s\\0' "$before"
-config="\${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-if [ -d "$config" ]; then
-  config="$(cd -P "$config" && printf '%s.' "$PWD")"
-  config=\${config%.}
-else
-  config=''
-fi
-printf 'c%s\\0' "$config"
-if [ -d /proc/self/fd ]; then
-  [ -r "/proc/$pid/fd" ] || exit 44
-  set +f
-  count=0
-  {
-  for fd in /proc/"$pid"/fd/*; do
-    count=$((count + 1))
-    [ "$count" -le ${FD_LIMIT} ] || { printf '!overflow\\0'; break; }
-    [ -f "$fd" ] || continue
-    flags="$(sed -n 's/^flags:[[:space:]]*//p' "/proc/$pid/fdinfo/\${fd##*/}" 2>/dev/null)" || continue
-    case "$flags" in ''|*[!0-7]*) continue ;; esac
-    mode=$((0$flags & 3))
-    [ "$mode" -eq 1 ] || [ "$mode" -eq 2 ] || continue
-    # The marker preserves trailing newlines in a filename.
-    path="$(readlink -n "$fd" 2>/dev/null && printf '.')" || continue
-    path=\${path%.}
-    printf 'f%s\\0au\\0tREG\\0n%s\\0' "\${fd##*/}" "$path"
-    # A Codex rollout's header says whether a sub-agent writes it; only that
-    # verdict leaves the host, never the header.
-    case "\${path##*/}" in
-      rollout-*.jsonl)
-        if head -c ${CODEX_HEADER} "$path" 2>/dev/null | head -n 1 | grep -qF -e '"thread_source":"subagent"' -e '"source":{"subagent":'; then
-          printf 'hs\\0'
-        else
-          printf 'hm\\0'
-        fi ;;
-    esac
-  done
-  } | head -c ${PROCESS_TRANSCRIPT_LIMIT + 1}
-else
-  command -v lsof >/dev/null 2>&1 || exit 44
-  lsof -nP -a -p "$pid" -F0fatn 2>/dev/null | head -c ${PROCESS_TRANSCRIPT_LIMIT + 1}
-fi
-printf 's%s\\0' "$(start)"
-`;
-}
 
 /**
  * A complete read of a Codex process that names no single current thread:

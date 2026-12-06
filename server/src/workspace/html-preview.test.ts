@@ -248,12 +248,18 @@ test("SSH growth is detected after bounded transfer, and stat rejection transfer
       host: "example.invalid",
       shQuote,
       runProcessWithCodeTimeout: async (argv: string[], timeout: number) => {
-        const command = `stat() { local result; result="$(command stat "$@")" || return $?; printf '%s\\n' "$result"; head -c ${HTML_PREVIEW_MAX_BYTES * 2} /dev/zero > ${shQuote(path)}; }; export -f stat; ${argv.at(-1)!}`;
+        const command = argv.at(-1)!;
+        // Grow only after the file's metadata request has completed. The
+        // transport now returns each fact separately, without a shell function.
         const result = await runBinaryProcessWithTimeout(
-          ["bash", "-c", command],
+          ["sh", "-c", command],
           timeout,
         );
-        transferred = result.stdout.length;
+        if (command.includes("'stat'") && command.includes(shQuote(path)))
+          await writeFile(path, Buffer.alloc(HTML_PREVIEW_MAX_BYTES * 2));
+        if (command.includes("'od'"))
+          transferred +=
+            result.stdout.toString("utf8").replace(/\s+/g, "").length / 2;
         return { ...result, stdout: result.stdout.toString("utf8") };
       },
     };
@@ -261,9 +267,7 @@ test("SSH growth is detected after bounded transfer, and stat rejection transfer
       status: 413,
     });
     expect(transferred).toBeGreaterThan(HTML_PREVIEW_MAX_BYTES);
-    expect(transferred).toBeLessThan(
-      Math.ceil((HTML_PREVIEW_MAX_BYTES + 1) / 3) * 4 + 100,
-    );
+    expect(transferred).toBeLessThan(HTML_PREVIEW_MAX_BYTES + 2);
     const result = await readHtmlPreviewFile({
       ...options,
       runProcessWithCodeTimeout: runShell,

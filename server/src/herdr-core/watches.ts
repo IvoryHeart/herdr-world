@@ -36,7 +36,7 @@ export type CoreWatchLimits = {
   bufferedBytes: number;
 };
 
-export const DEFAULT_CORE_WATCH_LIMITS: CoreWatchLimits = {
+const DEFAULT_CORE_WATCH_LIMITS: CoreWatchLimits = {
   perSocket: 4,
   total: 32,
   bufferedBytes: 512 * 1024,
@@ -45,7 +45,7 @@ export const DEFAULT_CORE_WATCH_LIMITS: CoreWatchLimits = {
 const STREAM_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 const NOT_SENT = "Not sent: World could not type into this terminal";
 
-export type CoreWatchRequest = {
+type CoreWatchRequest = {
   connection_id: string;
   generation: number;
   address: string;
@@ -77,9 +77,9 @@ type Active<Socket> = {
 };
 
 /** One `world.core.input` message's bytes: a paste or a burst of keys. */
-export const MAX_CORE_INPUT_BYTES = 64 * 1024;
+const MAX_CORE_INPUT_BYTES = 64 * 1024;
 /** What may wait for World's seat to attach before more is refused. */
-export const MAX_CORE_QUEUED_INPUT_BYTES = 256 * 1024;
+const MAX_CORE_QUEUED_INPUT_BYTES = 256 * 1024;
 const MAX_CELLS = 0xffff;
 const isCell = (value: unknown): value is number =>
   typeof value === "number" &&
@@ -87,7 +87,7 @@ const isCell = (value: unknown): value is number =>
   value > 0 &&
   value <= MAX_CELLS;
 
-export type CoreInputRequest = {
+type CoreInputRequest = {
   stream: string;
   bytes: Uint8Array;
   /** A terminal's own reply (a query answer), not a person typing. */
@@ -123,7 +123,7 @@ function parseInput(params: unknown): CoreInputRequest {
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
-export class CoreWatchError extends Error {
+class CoreWatchError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "CoreWatchError";

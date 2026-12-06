@@ -21,6 +21,9 @@ import {
   WorldSnapshotService,
 } from "../world/snapshot";
 import { createCoreConnections } from "./connections";
+import { CoreObservationStore } from "./observations";
+import { createCoreConnectionRuntime } from "./runtime";
+import { memoryStreamPair } from "./stream";
 import { FakeCore } from "./testing/fake-core";
 import { localCoreTransport } from "./transport";
 
@@ -471,5 +474,77 @@ describe("core agents in World's read model", () => {
           ?.agent_status === "done"
       );
     });
+  });
+  test("a value that changes and changes back before the runtime's next check still reaches World", async () => {
+    const fake = new FakeCore({ heartbeatMs: 60_000, version: "0.1.21" });
+    fake.revive();
+    const scout = fake.create({
+      name: "scout",
+      argv: ["gemini"],
+      foreground: { pid: 9, name: "gemini", argv: ["gemini"], cwd: "/w" },
+    });
+    // The publish an event schedules (publishDelayMs), held until the test
+    // runs it: the changes below land inside one publish window.
+    const held: Array<() => void> = [];
+    const realSetTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = ((
+      fn: () => void,
+      ms?: number,
+      ...rest: unknown[]
+    ) => {
+      if (ms !== 7) return realSetTimeout(fn, ms, ...rest);
+      held.push(fn);
+      return held.length as never;
+    }) as typeof setTimeout;
+    const publish = () => {
+      for (const fn of held.splice(0)) fn();
+    };
+    let changes = 0;
+    const runtime = createCoreConnectionRuntime({
+      identity: { id: "core", label: "core", source: "test" },
+      context: { generation: 1, isCurrent: () => true, reportError: () => {} },
+      transport: { open: async () => "memory", close: async () => {} },
+      connect: async () => {
+        const [server, world] = memoryStreamPair();
+        fake.accept(server);
+        return world;
+      },
+      observations: new CoreObservationStore(() => {}),
+      onFailure: () => {},
+      onReadModel: () => changes++,
+      publishDelayMs: 7,
+    });
+    /** What World reads now (as after any invalidation). */
+    const pinned = async () =>
+      (await runtime.operations.listTerminals()).panes?.find(
+        (pane) => pane.pane_id === scout,
+      )?.favourite === true;
+    const applied = () =>
+      until(() => runtime.core.mirror.cursor === fake.currentSeq);
+    try {
+      await runtime.startTransport();
+      await runtime.startBackground();
+      fake.label(scout, { "herdr.pinned": "1" });
+      await applied();
+      publish();
+      expect(changes).toBeGreaterThan(0);
+      expect(await pinned()).toBe(true);
+      // World's own unpin: its acknowledgement moves the host's epoch, so
+      // World reads the unpinned row before the runtime's publish runs.
+      fake.label(scout, { "herdr.pinned": "" });
+      await applied();
+      expect(await pinned()).toBe(false);
+      // Another client pins again within the same publish window.
+      const before = changes;
+      fake.label(scout, { "herdr.pinned": "1" });
+      await applied();
+      publish();
+      // World last read it unpinned: the runtime must say it changed.
+      expect(changes).toBe(before + 1);
+      expect(await pinned()).toBe(true);
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+      runtime.stop();
+    }
   });
 });

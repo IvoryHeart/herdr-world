@@ -34,7 +34,7 @@ import { CORE_FLOAT_LABEL, coreRoomOf } from "./topology";
  *   that browser's size count; hiding leaves, and core goes back to its
  *   headless size.
  */
-export const FLOAT_SHELL_PREFIX = "world-float-";
+const FLOAT_SHELL_PREFIX = "world-float-";
 /** Core names are 1-32 of `a-z 0-9 - _ .`. */
 const NAME_HASH_HEX = 32 - FLOAT_SHELL_PREFIX.length;
 /** Room ids are World workspace ids; longer is not one of ours. */
@@ -48,6 +48,7 @@ const CREDIT_RETRY_MS = 50;
 const JOIN_WAIT_MS = 3_000;
 const OPEN_CANCELLED = "The float shell was closed while it opened";
 
+/** @internal */
 export function floatShellName(room: string): string {
   const hash = createHash("sha256").update(room).digest("hex");
   return FLOAT_SHELL_PREFIX + hash.slice(0, NAME_HASH_HEX);
@@ -60,6 +61,7 @@ export type FloatShellOwner = {
   buffered(): number;
 };
 
+/** @internal */
 export type FloatShellPush =
   | { type: "float_output"; stream: string; data: string }
   | {

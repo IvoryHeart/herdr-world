@@ -1,10 +1,10 @@
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { join, dirname } from "node:path";
+import { tmpdir } from "node:os";
+import { shTestHost } from "../host-access/testing/hosts";
+import { runtimeSessionFiles } from "../agent/runtime-session-files";
 import { describe, expect, test } from "bun:test";
-import {
-  parseRemoteCensus,
-  parseRemotePrefixes,
-  remotePrefixesCommand,
-  type CensusFile,
-} from "../agent/session-census-files";
+import { type CensusFile } from "../agent/session-census-files";
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
 import { memoryApartmentsPort } from "../storage/testing/apartments";
 import {
@@ -569,46 +569,39 @@ describe("Apartments hold every agent not running now", () => {
 });
 
 describe("an SSH host's histories", () => {
-  test("its listing and prefixes parse back", () => {
-    expect(
-      parseRemoteCensus(
-        [
-          "@claude",
-          `1790000000 120 /home/example/.claude/projects/alpha/${id(1)}.jsonl`,
-          "1790000000 120 /home/example/.claude/projects/alpha/notes.txt",
-          "@codex",
-          `1790000001 300 /home/example/.codex/sessions/2026/10/21/rollout-x-${id(2)}.jsonl.zst`,
-          "garbage",
-          "@unknown",
-          "1790000002 10 /home/example/elsewhere.jsonl",
-        ].join("\n"),
-      ),
-    ).toEqual([
-      {
-        harness: "claude",
-        path: `/home/example/.claude/projects/alpha/${id(1)}.jsonl`,
-        mtimeMs: 1_790_000_000_000,
-        size: 120,
-      },
-      {
-        harness: "codex",
-        path: `/home/example/.codex/sessions/2026/10/21/rollout-x-${id(2)}.jsonl.zst`,
-        mtimeMs: 1_790_000_001_000,
-        size: 300,
-      },
-    ]);
-    const encoder = new TextEncoder();
-    const output = new Uint8Array([
-      ...encoder.encode("3\nabc"),
-      ...encoder.encode("-1\n"),
-      ...encoder.encode("2\n\n\n"),
-    ]);
-    const read = parseRemotePrefixes(["/a", "/b", "/c"], output);
-    expect(new TextDecoder().decode(read.get("/a"))).toBe("abc");
-    expect(read.has("/b")).toBe(false);
-    expect(new TextDecoder().decode(read.get("/c"))).toBe("\n\n");
-    expect(
-      remotePrefixesCommand(["/a b"], 10, (value) => `'${value}'`),
-    ).toContain("for path in '/a b'; do");
+  test("its listing and prefixes parse back", async () => {
+    const root = await mkdtemp(join(tmpdir(), "world-census-host-"));
+    try {
+      const claude = join(root, ".claude/projects/alpha", `${id(1)}.jsonl`);
+      const codex = join(
+        root,
+        ".codex/sessions/2026/10/21",
+        `rollout-x-${id(2)}.jsonl`,
+      );
+      await mkdir(dirname(claude), { recursive: true });
+      await mkdir(dirname(codex), { recursive: true });
+      await writeFile(claude, "abc");
+      await writeFile(codex, "\n\n");
+      await writeFile(join(dirname(claude), "notes.txt"), "ignored");
+      const host = shTestHost({ HOME: root });
+      const files = runtimeSessionFiles({ shell: host.shell, now: () => NOW });
+      const listed = await files.listCensusFiles!();
+      expect(
+        listed.map(({ harness, path, size }) => ({ harness, path, size })),
+      ).toEqual([
+        { harness: "claude", path: claude, size: 3 },
+        { harness: "codex", path: codex, size: 2 },
+      ]);
+      const read = await files.readPrefixes!(
+        [claude, join(root, "missing"), codex],
+        10,
+      );
+      expect(new TextDecoder().decode(read.get(claude))).toBe("abc");
+      expect(read.has(join(root, "missing"))).toBe(false);
+      expect(new TextDecoder().decode(read.get(codex))).toBe("\n\n");
+      expect(host.lines.every((line) => !line.includes("\n"))).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

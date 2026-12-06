@@ -13,6 +13,9 @@ export const MEMORY_LIMITS = {
   timeout_ms: 15_000,
 } as const;
 
+export const WINDOWS_MEMORY_READ_ONLY_REASON =
+  "Editing on this Windows host needs herdr-core's safe file operations (requested upstream)";
+
 export const MEMORY_ACTIONS = [
   "list",
   "search",
@@ -108,6 +111,8 @@ export type MemorySource = {
   reason?: string;
 };
 export type MemoryEntry = {
+  /** Native core reads can lack modification metadata. */
+  metadata_known?: boolean;
   /** Connection-local identity derived from the absolute path, not contents. */
   id: string;
   source_id: string;
@@ -186,6 +191,8 @@ export type MemoryPastReader = {
   source_ids: string[];
 };
 export type MemoryCatalog = MemoryTarget & {
+  /** Host authority, displayed by every Library client; never inferred in a view. */
+  read_only_reason?: string;
   observed_at: number;
   projects: MemoryProject[];
   agents: MemoryAgent[];

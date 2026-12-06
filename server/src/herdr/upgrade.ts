@@ -51,7 +51,7 @@ export type HerdrUpgradePlan =
     }
   | { state: "unknown"; binaryPath: string; reason: string };
 
-export type HerdrServerOutcome =
+type HerdrServerOutcome =
   /** Already runs the verified version. */
   | "current"
   | "handed-off"
@@ -64,7 +64,7 @@ export type HerdrServerOutcome =
   | "lost"
   | "skipped";
 
-export interface HerdrStepReport {
+interface HerdrStepReport {
   target: string;
   action: "installed" | "updated" | "current" | "skipped" | "failed";
   detail?: string;
@@ -126,14 +126,15 @@ export interface HerdrUpgradeDeps
  * `herdr integration install <target>` when its integration is missing or
  * outdated, and again after every Herdr upgrade.
  */
-export const WORLD_HARNESS_INTEGRATIONS = [
+const WORLD_HARNESS_INTEGRATIONS = [
   { target: "codex", command: "codex" },
   { target: "claude", command: "claude" },
   { target: "pi", command: "pi" },
 ] as const;
 
+/** @internal */
 export const WORLD_PLUGIN_ID = "ivoryheart.herdr-world";
-export const WORLD_PLUGIN_SOURCE = "IvoryHeart/herdr-world";
+const WORLD_PLUGIN_SOURCE = "IvoryHeart/herdr-world";
 
 const CLI_TIMEOUT_MS = 30_000;
 const PLUGIN_TIMEOUT_MS = 300_000;
@@ -148,7 +149,7 @@ export { compareHerdrVersions };
  * updater assumes. Their shims (mise links to its own executable, asdf
  * writes scripts) must never be replaced by a standalone binary.
  */
-export function packageManagerUpdateCommand(binaryPath: string): string | null {
+function packageManagerUpdateCommand(binaryPath: string): string | null {
   let resolved = binaryPath;
   try {
     resolved = realpathSync(binaryPath);
@@ -364,7 +365,7 @@ function onPath(command: string, deps: HerdrUpgradeDeps): boolean {
     );
 }
 
-/** `codex: outdated (v4 < v5) (path)` -> codex => outdated. */
+/** @internal `codex: outdated (v4 < v5) (path)` -> codex => outdated. */
 export function parseIntegrationStates(stdout: string): Map<string, string> {
   const states = new Map<string, string>();
   for (const line of stdout.split(/\r?\n/)) {
@@ -455,7 +456,7 @@ async function updateHarnessIntegrations(
   return reports;
 }
 
-/**
+/** @internal
  * Releases and release candidates are published as `vX.Y.Z[-rc.N]` tags.
  * Pre-merge previews (0.0.0-rc.N) and source builds have no tag to follow.
  */

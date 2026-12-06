@@ -59,7 +59,7 @@ function namesChangedPath(
   );
 }
 
-/** Cheap diff consistency only; review still decides whether a none is true. */
+/** @internal Cheap diff consistency only; review still decides whether a none is true. */
 export function assessContractImpacts(
   paths: readonly string[],
   body: string,
@@ -113,7 +113,7 @@ export function assessContractImpacts(
   return problems;
 }
 
-/** Use CI's policy functions and the committed PR diff, before publication. */
+/** @internal Use CI's policy functions and the committed PR diff, before publication. */
 export function checkPrBody(
   file: string,
   cwd = process.cwd(),
@@ -202,7 +202,7 @@ export function currentPullBase(
   }
 }
 
-/** CI supplies its immutable merge checkout's first parent: event metadata can
+/** @internal CI supplies its immutable merge checkout's first parent: event metadata can
  * retain a former stacked base after retargeting. Keep the PR head from the
  * event, never checkout HEAD, which includes the integration's base changes. */
 export function checkPrBodyEvent(

@@ -1,27 +1,27 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { annotateSshArgv, copySshAnnotation } from "./ssh-metrics";
 
-/**
+/** @internal
  * Bounds concurrent SSH sessions per destination. OpenSSH's sshd defaults to
  * MaxSessions 10 per connection and MaxStartups 10 unauthenticated logins, so
  * a burst of host commands (the focus prefetch alone spawns about a dozen)
  * would otherwise have sessions refused or logins dropped.
  */
 export const SSH_SESSION_LIMIT = 8;
-/**
+/** @internal
  * Commands queued behind a full destination. Past this, a new command fails
  * at once rather than adding to a backlog no caller will wait out.
  */
 export const SSH_SESSION_WAITER_LIMIT = 64;
-/** Longest wait for a session slot when the caller has no deadline of its own. */
+/** @internal Longest wait for a session slot when the caller has no deadline of its own. */
 export const SSH_SESSION_DEFAULT_WAIT_MS = 60_000;
-/**
+/** @internal
  * Slots background reads (badges, polls, prefetches) may hold at once: the
  * others stay free for what the user is doing, so a switch, an attach or the
  * chat on screen never queues behind them.
  */
 export const SSH_BACKGROUND_SESSION_LIMIT = 5;
-/** Background commands queued behind a full destination before more are shed. */
+/** @internal Background commands queued behind a full destination before more are shed. */
 export const SSH_BACKGROUND_WAITER_LIMIT = 64;
 
 /**
@@ -38,7 +38,7 @@ export function runInSshLane<T>(lane: SshLane, fn: () => T): T {
   return lanes.run(lane, fn);
 }
 
-/** The lane of the work running now: interactive unless said otherwise. */
+/** @internal The lane of the work running now: interactive unless said otherwise. */
 export function currentSshLane(): SshLane {
   return lanes.getStore() ?? "interactive";
 }
@@ -47,7 +47,7 @@ export function currentSshLane(): SshLane {
  * A background command dropped because its line is full: nothing the user
  * asked for failed, so callers log it quietly and try again later.
  */
-export class SshBackgroundShedError extends Error {
+class SshBackgroundShedError extends Error {
   readonly shed = true;
   constructor(destination: string) {
     super(
@@ -57,6 +57,7 @@ export class SshBackgroundShedError extends Error {
   }
 }
 
+/** @internal */
 export function isSshBackgroundShed(error: unknown): boolean {
   return (error as { shed?: unknown } | null)?.shed === true;
 }
@@ -246,7 +247,7 @@ function grantWaiters(slot: SessionSlots) {
   }
 }
 
-/**
+/** @internal
  * Takes one of the destination's session slots, waiting in line while all are
  * busy. The wait ends with an error at `timeoutMs` (default
  * SSH_SESSION_DEFAULT_WAIT_MS), when `signal` aborts, or at once when

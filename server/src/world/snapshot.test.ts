@@ -75,6 +75,90 @@ function deferred<T>() {
 }
 
 describe("WorldSnapshotService", () => {
+  for (const kind of [undefined, "activity"] as const) {
+    test(`Q04 baseline: ${kind ? "activity-dirtied reads are published" : "topology-dirtied reads are rejected"} and follow-up reads progress until clean`, async () => {
+      const reads = [deferred<unknown>(), deferred<unknown>()];
+      const started = [deferred<void>(), deferred<void>()];
+      const invalidated = [deferred<void>(), deferred<void>()];
+      const host = runtime("Before event");
+      const call = host.herdr.call;
+      let workspaceReads = 0;
+      let notifications = 0;
+      host.herdr.call = async (method) => {
+        if (method === "workspace.list") {
+          const index = workspaceReads++;
+          if (index < reads.length) {
+            started[index]!.resolve();
+            return reads[index]!.promise;
+          }
+          return {
+            workspaces: [
+              { workspace_id: "shared-workspace", label: "After event" },
+            ],
+          };
+        }
+        return call(method);
+      };
+      const service = new WorldSnapshotService<Runtime>(
+        {
+          list: () => [status("alpha")],
+          readyRuntimeLease: (connectionId) => ({
+            connectionId,
+            generation: 1,
+            runtime: host,
+            isCurrent: () => true,
+          }),
+        },
+        () => 1,
+        () => invalidated[notifications++]?.resolve(),
+      );
+
+      for (let index = 0; index < reads.length; index++) {
+        const pending = service.snapshot();
+        await started[index]!.promise;
+        // Events continue during both the original and the follow-up read.
+        service.invalidate("alpha", kind);
+        service.invalidate("alpha", kind);
+        reads[index]!.resolve({
+          workspaces: [
+            { workspace_id: "shared-workspace", label: "Before event" },
+          ],
+        });
+        const dirty = await pending;
+        expect(dirty.connections[0]).toMatchObject(
+          kind
+            ? {
+                state: "ready",
+                generation: 1,
+                actionable: true,
+                snapshot: { workspaces: [{ label: "Before event" }] },
+              }
+            : {
+                state: "ready",
+                generation: 1,
+                actionable: false,
+                snapshot: null,
+                snapshot_generation: null,
+                snapshot_error: "observation changed during snapshot",
+              },
+        );
+        if (!kind) await invalidated[index]!.promise;
+        expect(workspaceReads).toBe(index + 1);
+      }
+
+      // Once topology settles, the next requested read restores authority.
+      const reconciled = await service.snapshot();
+      expect(workspaceReads).toBe(3);
+      expect(reconciled.connections[0]).toMatchObject({
+        stale: false,
+        actionable: true,
+        snapshot: { workspaces: [{ label: "After event" }] },
+      });
+      await service.snapshot();
+      expect(workspaceReads).toBe(3);
+    });
+  }
+
   test("fresh observers run once per admitted host read, never for cache, invalidation or retirement", async () => {
     let now = 1,
       current = true;
@@ -1309,14 +1393,14 @@ describe("WorldSnapshotService", () => {
     const [firstResult, secondResult] = await Promise.all([first, second]);
 
     expect(calls).toBe(8);
-    expect(firstResult.connections[0]).toMatchObject({
-      actionable: false,
-      snapshot_error: "observation changed during snapshot",
-    });
-    expect(secondResult.connections[0]).toMatchObject({
-      actionable: false,
-      snapshot_error: "observation changed during snapshot",
-    });
+    // The fenced read is not applied; the host stays live on its admitted read.
+    for (const result of [firstResult, secondResult]) {
+      expect(result.connections[0]).toMatchObject({
+        actionable: true,
+        stale: false,
+      });
+      expect(result.connections[0]!.snapshot_error).toBeUndefined();
+    }
     await Bun.sleep(0);
     expect(invalidated).toEqual(["local"]);
     const refreshed = await service.snapshot();
@@ -1326,6 +1410,67 @@ describe("WorldSnapshotService", () => {
         watch_admission: { revision: 1, registered: 1, admitted: 1 },
       },
     });
+  });
+
+  test("a read crossed by a source event keeps the host live on its admitted read", async () => {
+    let release = deferred<void>();
+    let label = "Admitted";
+    let hold = false;
+    const invalidated: string[] = [];
+    const notified = deferred<void>();
+    const service = new WorldSnapshotService<Runtime>(
+      {
+        list: () => [status("local")],
+        readyRuntimeLease: () => ({
+          connectionId: "local",
+          generation: 1,
+          runtime: {
+            ...herdrRuntimeFixture({
+              async call(method) {
+                const seen = label;
+                if (hold) await release.promise;
+                return runtime(seen).herdr.call(method);
+              },
+            }),
+          },
+          isCurrent: () => true,
+        }),
+      },
+      Date.now,
+      (id) => {
+        invalidated.push(id);
+        notified.resolve();
+      },
+    );
+    const admitted = await service.snapshot();
+    const workspaceLabel = (result: typeof admitted) =>
+      result.connections[0]!.snapshot?.workspaces[0]?.label;
+    expect(workspaceLabel(admitted)).toBe("Admitted workspace");
+
+    // The source changes while World reads it: the read began before the
+    // event, so the fence keeps it out, and World's copy stays live.
+    hold = true;
+    label = "Crossed";
+    service.invalidate("local");
+    const crossed = service.snapshot();
+    await Promise.resolve();
+    label = "Newest";
+    service.invalidate("local");
+    release.resolve();
+    const fenced = await crossed;
+    expect(fenced.connections[0]).toMatchObject({
+      stale: false,
+      actionable: true,
+      snapshot_generation: 1,
+    });
+    expect(fenced.connections[0]!.snapshot_error).toBeUndefined();
+    expect(workspaceLabel(fenced)).toBe("Admitted workspace");
+    // The host is re-read; the next read is applied.
+    await notified.promise;
+    expect(invalidated).toEqual(["local"]);
+    hold = false;
+    release = deferred<void>();
+    expect(workspaceLabel(await service.snapshot())).toBe("Newest workspace");
   });
 
   test("does not certify a fetch that was invalidated while in flight", async () => {

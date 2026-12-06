@@ -9,11 +9,11 @@ export function percentile(
     ? sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)]
     : undefined;
 }
-export const hours = (value: number | undefined) =>
+const hours = (value: number | undefined) =>
   value === undefined ? "n/a" : `${(value / 3_600_000).toFixed(1)}h`;
-export const distribution = (values: number[]) =>
+const distribution = (values: number[]) =>
   `${hours(percentile(values, 0.5))} / ${hours(percentile(values, 0.9))}`;
-export const isFix = (pull: Pull) =>
+const isFix = (pull: Pull) =>
   /^(?:fix(?:\([^)]*\))?[:\s]|revert\b)/i.test(pull.title) ||
   pull.labels.nodes.some(({ name }) =>
     /^(?:bug|fix|regression)$/i.test(name),

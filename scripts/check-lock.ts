@@ -36,13 +36,13 @@ import { basename, join } from "node:path";
 
 export type CheckClass = "browser" | "verification" | "light";
 
-export const CHECK_SLOTS: Record<CheckClass, number> = {
+const CHECK_SLOTS: Record<CheckClass, number> = {
   browser: 1,
   verification: 1,
   light: 2,
 };
 
-/** Set for children of a slot holder, which run inside that slot. */
+/** @internal Set for children of a slot holder, which run inside that slot. */
 export const HELD_ENV = "HERDR_WORLD_CHECK_LOCK";
 
 const LOCK_EX = 2;
@@ -66,14 +66,14 @@ function loadFlock(): Flock | null {
   return flock;
 }
 
-export function defaultLockDir(): string {
+function defaultLockDir(): string {
   const runtime = process.env.XDG_RUNTIME_DIR;
   return runtime
     ? join(runtime, "herdr-world-checks")
     : join(tmpdir(), `herdr-world-checks-${process.getuid?.() ?? "user"}`);
 }
 
-export interface Holder {
+interface Holder {
   pid: number;
   worktree: string;
   lane: string;

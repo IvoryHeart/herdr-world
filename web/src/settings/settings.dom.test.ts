@@ -884,4 +884,78 @@ if (process.env.SETTINGS_HOME_DOM !== "1") {
     await view.unmount();
     defineSettings("availability-test", []);
   });
+
+  test("the published host changes only with what it shows, and calls the latest setters", async () => {
+    const { useSettingsHome } = await import("./useSettingsHome");
+    const { settingsHost } = await import("./host");
+    type Options = Parameters<typeof useSettingsHome>[0];
+    const calls: string[] = [];
+    // App hands over new callbacks on every render.
+    const options = (tag: string, theme: "dark" | "light"): Options => ({
+      configuration: {
+        theme,
+        accentColor: "neutral",
+        blackBackground: false,
+        uiScale: 100,
+        terminalFontScale: 100,
+        onThemeChange: (value: string) => calls.push(`${tag} theme:${value}`),
+        onAccentColorChange: (value: string) =>
+          calls.push(`${tag} accent:${value}`),
+        onBlackBackgroundChange: (on: boolean) =>
+          calls.push(`${tag} black:${on}`),
+        onUiScaleChange: (scale: number) => calls.push(`${tag} ui:${scale}`),
+        onTerminalFontScaleChange: (scale: number) =>
+          calls.push(`${tag} terminal:${scale}`),
+        // The settings host reads only these of App's configuration.
+      } as unknown as Options["configuration"],
+      zen: {
+        on: false,
+        available: true,
+        set: (on) => calls.push(`${tag} zen:${on}`),
+      },
+      mobile: false,
+      panels: {
+        shortcuts: () => calls.push(`${tag} shortcuts`),
+        sounds: () => calls.push(`${tag} sounds`),
+        "agent-profiles": () => calls.push(`${tag} profiles`),
+      },
+      onOpen: () => {},
+      triggerRef: { current: null },
+    });
+    // The Menu asks the service whether sign-in is on.
+    const health = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ auth_required: false })),
+    );
+    function Menu(props: { options: Options }) {
+      useSettingsHome(props.options);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    await act(async () =>
+      root.render(createElement(Menu, { options: options("first", "dark") })),
+    );
+    const first = settingsHost();
+    expect(first).not.toBeNull();
+    await act(async () =>
+      root.render(createElement(Menu, { options: options("second", "dark") })),
+    );
+    expect(settingsHost()).toBe(first);
+    first!.appearance.setTheme("light");
+    first!.zen.set(true);
+    first!.openPanel("sounds");
+    expect(calls).toEqual([
+      "second theme:light",
+      "second zen:true",
+      "second sounds",
+    ]);
+    // A value it shows is a new host.
+    await act(async () =>
+      root.render(createElement(Menu, { options: options("third", "light") })),
+    );
+    expect(settingsHost()).not.toBe(first);
+    expect(settingsHost()!.appearance.theme).toBe("light");
+    await act(async () => root.unmount());
+    expect(settingsHost()).toBeNull();
+    health.mockRestore();
+  });
 }

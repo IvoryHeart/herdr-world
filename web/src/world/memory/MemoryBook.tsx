@@ -86,7 +86,7 @@ export function MemoryBook({
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [reading, setReading] = useState(false);
   const [draft, setDraft] = useState<string | null>(
-    open.kind === "new" ? "" : null,
+    open.kind === "new" && !catalog.read_only_reason ? "" : null,
   );
   /** The revision the draft was started from; Save sends only this one. */
   const [base, setBase] = useState<string | null>(null);
@@ -266,7 +266,7 @@ export function MemoryBook({
   const title =
     open.kind === "new" ? (open.path ?? "New note") : open.entry.path;
   const editing = draft !== null;
-  const editable = memoryEntryEditable(path ?? "");
+  const editable = !catalog.read_only_reason && memoryEntryEditable(path ?? "");
   const dirty =
     draft !== null &&
     draft !== (open.kind === "new" ? "" : (loaded?.content ?? draft));
@@ -341,8 +341,14 @@ export function MemoryBook({
           {open.kind === "entry" ? (
             <span className={open.entry.stale ? "memory-stale" : undefined}>
               {formatBytes(loaded?.size ?? open.entry.size)} ·{" "}
-              {open.entry.stale ? "stale, " : "edited "}
-              {formatAge(open.entry.age_ms)}
+              {open.entry.metadata_known === false ? (
+                "modification time unavailable"
+              ) : (
+                <>
+                  {open.entry.stale ? "stale, " : "edited "}
+                  {formatAge(open.entry.age_ms)}
+                </>
+              )}
             </span>
           ) : (
             <span>New file</span>
@@ -554,7 +560,8 @@ export function MemoryBook({
             </>
           ) : (
             <p className="memory-hint lamp-hint">
-              This rule is read-only in the Library.
+              {catalog.read_only_reason ??
+                "This rule is read-only in the Library."}
             </p>
           )}
         </div>

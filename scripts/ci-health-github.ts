@@ -35,7 +35,7 @@ export type Pull = {
   commits: { nodes: { commit: { committedDate: string } }[] };
   labels: { nodes: { name: string }[] };
 };
-export type Release = {
+type Release = {
   tagName: string;
   publishedAt: string;
   isPrerelease: boolean;
@@ -52,7 +52,7 @@ export type HealthData = {
   limits: string[];
 };
 export type Github = (args: string[]) => unknown;
-export const REQUEST_LIMIT = 100;
+const REQUEST_LIMIT = 100;
 
 /** No credential is read into this process and no gh response is written to disk. */
 export const github: Github = (args) =>
@@ -65,7 +65,7 @@ export const github: Github = (args) =>
     }),
   );
 
-/** Spread a bounded job sample across the whole window, including both ends. */
+/** @internal Spread a bounded job sample across the whole window, including both ends. */
 export function spread<T>(values: readonly T[], limit: number): T[] {
   if (limit === 1) return values.length ? [values[0]!] : [];
   if (values.length <= limit) return [...values];

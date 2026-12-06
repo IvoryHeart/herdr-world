@@ -9,7 +9,7 @@ import {
   VerificationProcessError,
 } from "./verification-process";
 
-/** The kernel's ephemeral port range, from which port-0 binds are drawn. */
+/** @internal The kernel's ephemeral port range, from which port-0 binds are drawn. */
 export function ephemeralPortRange(
   read: () => string = () =>
     readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8"),
@@ -36,7 +36,7 @@ export type CheckerPortChoice = {
   free?: (port: number) => Promise<boolean>;
 };
 
-/**
+/** @internal
  * The unprivileged ports outside the ephemeral range, in search order:
  * 1024 up to the range, then above it. Apalache takes a port number, not a
  * socket, so it binds about a second after we choose; a port from the
@@ -60,7 +60,7 @@ export function checkerPortPool([low, high]: [number, number]) {
   };
 }
 
-/**
+/** @internal
  * The first free pool port from `start` (wrapping at the end). Each worker
  * starts at its own pid-derived offset; a relaunch continues after the port
  * that was taken.
@@ -90,7 +90,7 @@ type CheckerOptions = {
   ports?: CheckerPortChoice & { start?: number };
 };
 
-/** The checker could not bind its port: another process took it first. */
+/** @internal The checker could not bind its port: another process took it first. */
 export class CheckerPortTaken extends Error {
   constructor(readonly port: number) {
     super(`Owned checker could not bind port ${port}: it is in use`);

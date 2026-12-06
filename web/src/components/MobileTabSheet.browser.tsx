@@ -99,7 +99,10 @@ setTimeout(() => {
         events,
         rows: rows.length,
         minimized,
-        hasClose: !!document.querySelector('[aria-label="Close One"]'),
+        // Each row's own action, so a failure names what it shows (#1750).
+        rowActions: [
+          ...document.querySelectorAll(".mobile-tab-sheet-close"),
+        ].map((action) => action.getAttribute("aria-label")),
         hasNew: !!document.querySelector(".mobile-tab-sheet-new"),
       }),
     });

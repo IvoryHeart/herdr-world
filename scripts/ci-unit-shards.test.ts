@@ -11,6 +11,18 @@ import { junitFileTimings } from "./ci-unit-timings";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { runtimeHostSuites } from "./test-hosts/suites";
+
+test("the minimal host entry point and image plan cover every live host suite", async () => {
+  const suites = await Array.fromAsync(
+    new Bun.Glob("server/src/host-access/*.live.test.ts").scan({
+      cwd: join(import.meta.dir, ".."),
+    }),
+  );
+  expect([...runtimeHostSuites].sort()).toEqual(suites.sort());
+  const entry = readFileSync(join(import.meta.dir, "test-hosts.ts"), "utf8");
+  expect(entry).toContain("...runtimeHostSuites");
+});
 
 test("CI runs four non-browser files at a time without changing case concurrency", () => {
   const selection = {
@@ -104,7 +116,12 @@ test("timings come from file suites including setup, and reject partial or inval
 test("the workflow plan requests a build only for its selected build consumers and starts no tests", () => {
   const root = mkdtempSync(join(tmpdir(), "unit-plan-"));
   try {
-    for (const files of [[...unitBuildSuites], ["scripts/new.test.ts"], []]) {
+    for (const files of [
+      [...unitBuildSuites],
+      ["scripts/new.test.ts"],
+      ...runtimeHostSuites.map((file) => [file]),
+      [],
+    ]) {
       const output = join(root, "outputs");
       const child = Bun.spawnSync(
         [
@@ -126,9 +143,12 @@ test("the workflow plan requests a build only for its selected build consumers a
         },
       );
       expect(child.exitCode, child.stderr.toString()).toBe(0);
-      expect(readFileSync(output, "utf8").trimEnd().split("\n").at(-1)).toBe(
+      expect(
+        readFileSync(output, "utf8").trimEnd().split("\n").slice(-2),
+      ).toEqual([
         `build=${files.some((file) => unitBuildSuites.includes(file))}`,
-      );
+        `hosts=${runtimeHostSuites.some((file) => files.includes(file))}`,
+      ]);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

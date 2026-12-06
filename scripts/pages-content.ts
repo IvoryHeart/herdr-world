@@ -9,13 +9,13 @@ export interface TutorialPage {
   navigation: string;
 }
 
-/**
+/** @internal
  * The tutorial teaches a learner; capability notes hold the reference. These limits
  * keep each step readable and stop edge cases accumulating in the tutorial.
  */
 export const tutorialLimits = { words: 6000, blockWords: 60 } as const;
 
-export interface TutorialShape {
+interface TutorialShape {
   words: number;
   longest: { words: number; text: string };
 }
@@ -30,7 +30,7 @@ function proseWords(text: string): number {
   );
 }
 
-/**
+/** @internal
  * Measure the tutorial's prose: total words and its longest block. A block is a
  * paragraph, or a whole list item with its indented paragraphs and sub-items,
  * so a step cannot grow into a wall of text by splitting it into paragraphs.
@@ -215,7 +215,7 @@ export async function versionSiteAssets(directory: string): Promise<void> {
   }
 }
 
-/** Return page-relative assets and links, including srcset candidates. */
+/** @internal Return page-relative assets and links, including srcset candidates. */
 export function localPageReferences(html: string): string[] {
   const references = [...html.matchAll(/(?:href|src)="([^"\s]+)"/g)].map(
     (match) => match[1],

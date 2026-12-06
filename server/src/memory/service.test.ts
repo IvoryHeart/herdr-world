@@ -22,7 +22,7 @@ import {
   type MemoryRead,
   type MemorySearch,
 } from "../../../shared/memory";
-import { runProcessWithInputTimeout } from "../workspace/process";
+import { localMemoryFiles } from "./files";
 import { createMemoryHost, type MemoryHost } from "./host";
 import { MemoryService } from "./service";
 
@@ -44,26 +44,21 @@ export function fixture() {
     writeFileSync(path, content);
   };
   const host = createMemoryHost({
-    sshHost: () => undefined,
-    run: (argv, input, timeout) =>
-      runProcessWithInputTimeout(
-        [
-          "env",
-          `HOME=${home}`,
-          `CODEX_HOME=${home}/.codex`,
-          `CLAUDE_CONFIG_DIR=${home}/.claude`,
-          `PI_CODING_AGENT_DIR=${home}/.pi/agent`,
-          `XDG_CONFIG_HOME=${home}/.config`,
-          `COPILOT_HOME=${home}/.copilot`,
-          `HERMES_HOME=${home}/.hermes`,
-          `QWEN_HOME=${home}/.qwen`,
-          `KIMI_CODE_HOME=${home}/.kimi-code`,
-          "CLAUDE_CODE_PROJECT_DIR_NAME=",
-          ...argv,
-        ],
-        input,
-        timeout,
-      ),
+    files: () =>
+      localMemoryFiles({
+        environment: {
+          HOME: home,
+          CODEX_HOME: `${home}/.codex`,
+          CLAUDE_CONFIG_DIR: `${home}/.claude`,
+          PI_CODING_AGENT_DIR: `${home}/.pi/agent`,
+          XDG_CONFIG_HOME: `${home}/.config`,
+          COPILOT_HOME: `${home}/.copilot`,
+          HERMES_HOME: `${home}/.hermes`,
+          QWEN_HOME: `${home}/.qwen`,
+          KIMI_CODE_HOME: `${home}/.kimi-code`,
+          CLAUDE_CODE_PROJECT_DIR_NAME: "",
+        },
+      }),
   });
   let current = true;
   const operations = {
@@ -638,11 +633,22 @@ test("new harnesses read real owning-host files, including browse-only MDC rules
       user_action: true,
     }),
   ).rejects.toMatchObject({ code: "invalid" });
-  // New rule formats get the same symlink and binary refusals as Markdown.
+  // New rule formats follow the same link rule as Markdown: a link inside
+  // the project reads its target, one that leads out is refused.
   symlinkSync(join(f.repo, "AGENTS.md"), join(rule.path, "link.mdc"));
+  f.write(join(f.root, "outside.mdc"), "Private");
+  symlinkSync(join(f.root, "outside.mdc"), join(rule.path, "out.mdc"));
   f.write(join(rule.path, "binary.mdc"), "bad\0rule");
+  expect(
+    (
+      (await f.service.call("read", {
+        ...params,
+        path: "link.mdc",
+      })) as MemoryRead
+    ).content,
+  ).toBe("Project instructions\n");
   await expect(
-    f.service.call("read", { ...params, path: "link.mdc" }),
+    f.service.call("read", { ...params, path: "out.mdc" }),
   ).rejects.toMatchObject({ code: "refused" });
   await expect(
     f.service.call("read", { ...params, path: "binary.mdc" }),

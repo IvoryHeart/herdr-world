@@ -4,6 +4,7 @@ import {
   availableSpacesWindowStage,
   clampSpacesTabWindowGeometry,
   orderedSpacesTabs,
+  sameSpacesTabWindowTopology,
   spacesTabWindowContext,
   spacesTabWindowEntries,
 } from "./spacesTabWindowArrangementModel";
@@ -349,4 +350,46 @@ describe("Spaces tab window arrangement model", () => {
       }),
     ).toEqual([]);
   });
+});
+
+test("an agent status change keeps the Spaces window topology; names, rooms and focus do not", () => {
+  const base = {
+    activeConnectionId: "connection",
+    serverRuntimeGeneration: 3,
+    workspaces: [workspace("alpha", true, "two"), workspace("beta", false)],
+    tabs,
+  };
+  const withTabs = (change: (tab: Tab, index: number) => Tab) => ({
+    ...base,
+    tabs: tabs.map(change),
+  });
+  expect(
+    sameSpacesTabWindowTopology(
+      base,
+      withTabs((tab) => ({ ...tab, agent_status: "done", pane_count: 3 })),
+    ),
+  ).toBe(true);
+  expect(
+    sameSpacesTabWindowTopology(base, {
+      ...base,
+      workspaces: base.workspaces.map((w) => ({ ...w, agent_status: "done" })),
+    }),
+  ).toBe(true);
+  for (const changed of [
+    withTabs((tab, i) => (i === 0 ? { ...tab, name: "renamed" } : tab)),
+    withTabs((tab, i) => (i === 1 ? { ...tab, focused: false } : tab)),
+    withTabs((tab, i) => (i === 2 ? { ...tab, workspace_id: "alpha" } : tab)),
+    { ...base, tabs: tabs.slice(1) },
+    {
+      ...base,
+      workspaces: [workspace("alpha", false), workspace("beta", true)],
+    },
+    {
+      ...base,
+      workspaces: [workspace("alpha", true, "one"), workspace("beta", false)],
+    },
+    { ...base, serverRuntimeGeneration: 4 },
+    { ...base, activeConnectionId: "other" },
+  ])
+    expect(sameSpacesTabWindowTopology(base, changed)).toBe(false);
 });

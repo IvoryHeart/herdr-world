@@ -1,76 +1,123 @@
-// Needed when CLI consumers are typechecked from the scripts-only TS project.
-// oxlint-disable-next-line typescript/triple-slash-reference
-/// <reference path="./text-imports.d.ts" />
+import { MemoryError } from "../../../shared/memory";
 import {
-  MEMORY_LIMITS,
-  MemoryError,
-  type MemoryFailure,
-} from "../../../shared/memory";
+  commandHostShell,
+  HostUnavailableError,
+  type HostShell,
+} from "../host-access/host";
 import { sshCommandArgv, sshReadCommandArgv } from "../terminal/ssh-command";
-import { shQuote } from "../utils/process-utils";
 import { runProcessWithInputTimeout } from "../workspace/process";
-import worker from "./worker.py" with { type: "text" };
+import { runMemoryRequest } from "./engine";
+import {
+  localMemoryFiles,
+  MemoryFilesError,
+  remoteMemoryFiles,
+  type MemoryFiles,
+} from "./files";
 
 export type MemoryHost = {
   execute<T>(request: Record<string, unknown>): Promise<T>;
 };
 
-/** Uses only this runtime's bound process runner. Mutation commands cannot retry. */
-export function createMemoryHost(args: {
-  sshHost(): string | undefined;
-  remotePlatform?: "windows";
-  run?: typeof runProcessWithInputTimeout;
-}): MemoryHost {
+const MUTATIONS = new Set(["create", "update", "delete"]);
+
+/**
+ * The Library on one connection's host, through `files` (World's own
+ * computer through Bun, another host through its runtime). A failed write
+ * whose outcome World cannot know is `uncertain` and never retried.
+ */
+export function createMemoryHost(args: { files(): MemoryFiles }): MemoryHost {
   return {
     async execute<T>(request: Record<string, unknown>): Promise<T> {
-      if (
-        args.remotePlatform === "windows" ||
-        (!args.sshHost() && process.platform === "win32")
-      )
-        throw new MemoryError(
-          "refused",
-          "Memory access requires a Unix host with Python 3",
-        );
-      const mutation = ["create", "update", "delete"].includes(
-        String(request.action),
-      );
-      const destination = args.sshHost();
-      const argv = destination
-        ? (mutation ? sshCommandArgv : sshReadCommandArgv)(
-            destination,
-            `python3 -c ${shQuote(worker)}`,
-            [],
-            "memory",
-          )
-        : ["python3", "-c", worker];
-      let stdout: string;
+      const mutation = MUTATIONS.has(String(request.action));
       try {
-        const result = await (args.run ?? runProcessWithInputTimeout)(
-          argv,
-          JSON.stringify({ ...request, limits: MEMORY_LIMITS }),
-          MEMORY_LIMITS.timeout_ms,
-        );
-        if (result.code !== 0) throw new Error("worker failed");
-        stdout = result.stdout;
-      } catch {
+        return (await runMemoryRequest(args.files(), request)) as T;
+      } catch (error) {
+        if (error instanceof MemoryError) throw error;
+        if (error instanceof HostUnavailableError && !mutation)
+          throw new MemoryError("unavailable", error.message);
+        if (error instanceof MemoryFilesError) {
+          if (error.code === "capability")
+            throw new MemoryError("unavailable", error.message);
+          if (error.code === "refused")
+            throw new MemoryError("refused", error.message);
+          if (error.code === "exists")
+            throw new MemoryError(
+              "conflict",
+              "Memory already exists; refresh it",
+            );
+          if (!mutation) throw new MemoryError("unavailable", error.message);
+        }
         throw new MemoryError(
           mutation ? "uncertain" : "unavailable",
           mutation
             ? "Memory write outcome is unknown; read the entry before any retry"
-            : "Memory host is unavailable; Unix and Python 3 are required",
+            : "Memory host is unavailable",
         );
       }
-      let reply: { ok: boolean; result: T; code: MemoryFailure; error: string };
-      try {
-        reply = JSON.parse(stdout);
-      } catch {
-        throw new MemoryError(
-          mutation ? "uncertain" : "unavailable",
-          "Memory host returned no valid receipt; read again before retrying",
-        );
-      }
-      if (!reply.ok) throw new MemoryError(reply.code, reply.error);
-      return reply.result;
     },
   };
+}
+
+/** World's own computer; the Library on a Windows computer is not out yet. */
+function localFiles(): MemoryFiles {
+  if (process.platform === "win32")
+    throw new MemoryError(
+      "unavailable",
+      "The Library on a Windows computer is not out yet",
+    );
+  return localMemoryFiles();
+}
+
+/**
+ * A Herdr TUI connection's files: World's own computer, or one plain
+ * command per fact over this connection's SSH (Herdr has no file API).
+ */
+export function tuiMemoryFiles(args: {
+  sshHost(): string | undefined;
+  shell?: HostShell;
+  remotePlatform?: "windows";
+  run?: typeof runProcessWithInputTimeout;
+}): () => MemoryFiles {
+  let remote: { destination: string; files: MemoryFiles } | undefined;
+  return () => {
+    const destination = args.sshHost();
+    if (!destination) return localFiles();
+    if (remote?.destination !== destination) {
+      const run = args.run ?? runProcessWithInputTimeout;
+      remote = {
+        destination,
+        files: remoteMemoryFiles(
+          args.shell ??
+            commandHostShell({
+              windows: args.remotePlatform === "windows",
+              run: (line, timeoutMs, input, readOnly) =>
+                run(
+                  (readOnly ? sshReadCommandArgv : sshCommandArgv)(
+                    destination,
+                    line,
+                    [],
+                    "memory",
+                  ),
+                  input ?? "",
+                  timeoutMs,
+                ),
+            }),
+        ),
+      };
+    }
+    return remote.files;
+  };
+}
+
+/**
+ * A herdr-core connection's files: World's own computer, or hc's
+ * `file.read`, `file.write` and argv `machine.exec` on its host through
+ * `shell`, made once per connection generation (so probed once).
+ */
+export function coreMemoryFiles(
+  shell: HostShell | undefined,
+): () => MemoryFiles {
+  if (!shell) return localFiles;
+  const files = remoteMemoryFiles(shell);
+  return () => files;
 }

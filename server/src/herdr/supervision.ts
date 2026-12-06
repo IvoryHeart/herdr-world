@@ -23,7 +23,7 @@ export interface SupervisionDeps {
 
 const SOCKET_LISTENING_FLAG = 0x10000; // __SO_ACCEPTCON in /proc/net/unix
 
-/** Inodes of listening Unix sockets bound to socketPath. */
+/** @internal Inodes of listening Unix sockets bound to socketPath. */
 export function listeningSocketInodes(netUnix: string, socketPath: string) {
   const inodes = new Set<string>();
   for (const line of netUnix.split("\n").slice(1)) {
@@ -36,7 +36,7 @@ export function listeningSocketInodes(netUnix: string, socketPath: string) {
   return inodes;
 }
 
-/** The last segment of a process's cgroup v2 path, or null without one. */
+/** @internal The last segment of a process's cgroup v2 path, or null without one. */
 export function cgroupLeaf(cgroup: string): string | null {
   const unified = cgroup
     .split("\n")
@@ -79,7 +79,7 @@ function linuxServerPids(socketPath: string, procRoot: string): string[] {
   return pids;
 }
 
-/** The parent PID from /proc/<pid>/stat; the command name may hold spaces. */
+/** @internal The parent PID from /proc/<pid>/stat; the command name may hold spaces. */
 export function parentPid(stat: string): string | null {
   return (
     /\)\s+\S+\s+(\d+)/.exec(stat.slice(stat.lastIndexOf(")")))?.[1] ?? null

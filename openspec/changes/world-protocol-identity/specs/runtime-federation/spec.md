@@ -108,11 +108,16 @@ and SHALL NOT apply event payloads, buffered or live, to the observed model.
 - **WHEN** World observes Herdr reads and events
 - **THEN** Every acknowledgement,
     including one after a reconnect, SHALL force a reconciling re-list of that host.
-  - A read during which a relevant event arrived MAY be published, and another read SHALL
-    follow it.
-  - Subscription loss, lost events and re-acknowledgement SHALL invalidate the host and
-    re-list it. They SHALL NOT by themselves retire actionability. Runtime replacement
-    and connection loss retire it, under the existing qualified-admission rules.
+  - A topology-dirtied read SHALL fail the hard-invalidation epoch fence instead of
+    being admitted as current. Without an admitted snapshot it SHALL expose null,
+    non-actionable topology, and SHALL request a follow-up read.
+  - An activity-only dirty read MAY be published, and another read SHALL follow it.
+  - Lost events and re-acknowledgement SHALL invalidate the host and re-list it without
+    retiring runtime ownership. Runtime replacement and connection loss retire
+    actionability under the existing qualified-admission rules.
+  - Subscription closure SHALL retain today's log-only retry handling, leaving cached
+    topology and actionability intact. Closure invalidation is a separate product
+    question tracked in #1774.
 
 #### Scenario: A pane moves
 - **WHEN** Herdr reports a pane move, which can change the pane's ID
@@ -123,10 +128,20 @@ and SHALL NOT apply event payloads, buffered or live, to the observed model.
 - **THEN** the service invalidates and re-lists that host, and its controls stay
   available unless its runtime was replaced
 
-#### Scenario: Event during a read
-- **WHEN** a relevant event arrives while a host read is in progress
-- **THEN** that read may be published and another read follows, so continuing events
-  never starve the host of current readings
+#### Scenario: Topology events during successive reads
+- **WHEN** topology events arrive during a host read and its follow-up
+- **THEN** both reads are rejected as current, follow-up reads still progress, and
+  the first clean read after topology settles restores current, actionable topology
+
+#### Scenario: Activity during successive reads
+- **WHEN** only activity invalidations arrive during a host read and its follow-up
+- **THEN** both reads can publish, each remains dirty for the next request, and a
+  clean read is cached normally
+
+#### Scenario: Subscription closes
+- **WHEN** a ready host's subscription closes after its acknowledgement
+- **THEN** closure is logged and retried without invalidating the cached snapshot or
+  retiring actionability, and a later acknowledgement forces a reconciling re-list
 
 #### Scenario: Event subscription keeps failing
 - **WHEN** a ready host's event subscription keeps failing

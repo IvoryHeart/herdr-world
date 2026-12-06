@@ -27,6 +27,9 @@ export class WorldDeskStore {
     error: null,
   };
   private epoch = 0;
+  /** The notified read in flight, and whether a newer notice waits on it. */
+  private notifiedRead = false;
+  private notifiedAgain = false;
   private listeners = new Set<() => void>();
   private unlisten: (() => void)[] = [];
   constructor(private readonly client: Client) {}
@@ -41,7 +44,7 @@ export class WorldDeskStore {
     if (this.unlisten.length) return;
     this.unlisten = [
       this.client.onControl((control) => {
-        if (control.type === "world_desk_changed") void this.refresh();
+        if (control.type === "world_desk_changed") this.changed(control);
       }),
       this.client.onStatus((status) => {
         if (status === "disconnected" || status === "connected") {
@@ -64,6 +67,37 @@ export class WorldDeskStore {
     this.epoch++;
     for (const unlisten of this.unlisten) unlisten();
     this.unlisten = [];
+  }
+  /**
+   * A change notice. One read answers every notice that arrives while it is
+   * in flight, and a notice for a revision already held needs none, so a
+   * burst of stops costs each page a read or two, not one per stop.
+   */
+  private changed(control: BridgeControlMsg) {
+    const { revision } = control;
+    if (
+      this.state.verified &&
+      revision !== undefined &&
+      revision <= this.state.revision
+    )
+      return;
+    if (this.notifiedRead) {
+      this.notifiedAgain = true;
+      return;
+    }
+    this.notifiedRead = true;
+    void this.readNotified();
+  }
+  private async readNotified() {
+    try {
+      do {
+        this.notifiedAgain = false;
+        await this.refresh();
+      } while (this.notifiedAgain && this.unlisten.length);
+    } finally {
+      // Same turn as the last check: no notice falls between them.
+      this.notifiedRead = false;
+    }
   }
   async refresh() {
     const epoch = this.epoch;

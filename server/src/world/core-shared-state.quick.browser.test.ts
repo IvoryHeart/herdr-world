@@ -20,9 +20,13 @@ import { worldRuntimeRegistry } from "./runtime-registry";
 import { WorldSnapshotService } from "./snapshot";
 import { BoardStore } from "./board-store";
 import { WorldLedger } from "./world-ledger";
-import { createGuiSettingsStore } from "../config/gui-settings";
+import {
+  createGuiSettingsStore,
+  defaultGuiSettings,
+} from "../config/gui-settings";
 import { composeWorldPublication } from "../service/world-commands";
 import { savedBoardRows } from "../service/world-appearance";
+import { createCoreHostRuntime } from "../herdr-core/host-runtime";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
   stopChrome,
@@ -60,6 +64,7 @@ async function coreWorld(root: string) {
   const stateDir = join(root, "core", "state");
   const socket = await fake.listen(stateDir, join(root, "core", "run"));
   let invalidate: (id: string) => void = () => {};
+  let readModels = 0;
   const manager = new ConnectionManager<CoreConnectionRuntime>(
     "",
     notifyCoreFixtureChange,
@@ -86,7 +91,18 @@ async function coreWorld(root: string) {
   const world = composeWorldPublication({
     now: () => (now += 1),
     connectionManager: none as never,
-    core: () => ({ manager }) as never,
+    core: () =>
+      ({
+        manager,
+        hostRuntime: (
+          lease: Parameters<typeof createCoreHostRuntime>[0]["lease"],
+        ) =>
+          createCoreHostRuntime({
+            lease,
+            host: null,
+            readSettings: async () => defaultGuiSettings(),
+          }),
+      }) as never,
     snapshots: snapshots as never,
     ledger: () => ledger,
     invalidate: (id) => snapshots.invalidate(id),
@@ -118,13 +134,19 @@ async function coreWorld(root: string) {
         observations: new CoreObservationStore(() => {}),
         onFailure: () => {},
         onReadModel: () => {
+          readModels += 1;
           invalidate("core-fixture");
           notifyCoreFixtureChange();
         },
       }),
   });
   await manager.start("core-fixture");
-  await until(() => manager.readyRuntimeLease("core-fixture") !== null);
+  await until(
+    () => manager.readyRuntimeLease("core-fixture") !== null,
+    undefined,
+    () =>
+      `the core connection is ready: ${manager.status("core-fixture").state}`,
+  );
   // The turn ends while World watches and nobody looks.
   fake.report(scout, { state: "done", app: "gemini" });
   const rpc = async (method: string, params: Record<string, unknown>) => {
@@ -153,6 +175,18 @@ async function coreWorld(root: string) {
     (await snapshots.snapshot()).connections
       .flatMap((connection) => connection.snapshot?.panes ?? [])
       .find((pane) => pane.pane_id === scout);
+  /** What core holds and World publishes for the scout, for a failure. */
+  const state = async () => {
+    const row = await published();
+    const { state, generation } = manager.status("core-fixture");
+    return JSON.stringify({
+      core: fake.terminal(scout)?.labels,
+      published: row && { seen_turn: row.seen_turn, favourite: row.favourite },
+      revision: (await snapshots.snapshot()).revision,
+      connection: { state, generation },
+      readModelNotices: readModels,
+    });
+  };
   return {
     fake,
     scout,
@@ -168,12 +202,21 @@ async function coreWorld(root: string) {
       const turn = Number(fake.terminal(scout)?.turn ?? 0);
       const seen = Math.max(0, turn - 1);
       fake.label(scout, { "herdr.seen": String(seen) });
-      await until(async () => (await published())?.seen_turn === seen);
+      await until(
+        async () => (await published())?.seen_turn === seen,
+        undefined,
+        async () =>
+          `World publishes the app's unread (seen ${seen}): ${await state()}`,
+      );
     },
     /** Herdr's app pins the agent (`terminal.pin`). */
     pin: async () => {
       fake.label(scout, { "herdr.pinned": "1" });
-      await until(async () => (await published())?.favourite === true);
+      await until(
+        async () => (await published())?.favourite === true,
+        undefined,
+        async () => `World publishes the app's pin: ${await state()}`,
+      );
     },
     stop: async () => {
       await manager.stopAll();

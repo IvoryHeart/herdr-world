@@ -35,38 +35,6 @@ export const CLAUDE_PROCESS_RECORD_LIMIT = 262_144;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
- * A POSIX shell program printing the live process's start time, the start
- * time again after reading its record, then the record: one line each for
- * the times, the rest is the record. Exit 44: no record. The pid is an
- * integer checked before it is formatted into the program.
- */
-export function claudeProcessRecordCommand(pid: number): string {
-  if (!Number.isSafeInteger(pid) || pid <= 1)
-    throw new Error("Expected a process ID.");
-  return `set -eu
-set -f
-pid=${pid}
-file="\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions/$pid.json"
-[ -f "$file" ] || exit 44
-start() {
-  if [ -r /proc/self/stat ]; then
-    stat="$(cat "/proc/$pid/stat" 2>/dev/null)" || return 0
-    # The name in parentheses may hold spaces and ")": skip past the last.
-    set -- \${stat##*) }
-    [ "$#" -ge 20 ] && shift 19 && printf '%s' "$1"
-  else
-    LC_ALL=C TZ=UTC ps -o lstart= -p "$pid" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
-  fi
-  return 0
-}
-before="$(start)"
-record="$(head -c ${CLAUDE_PROCESS_RECORD_LIMIT + 1} "$file")"
-after="$(start)"
-printf '%s\\n%s\\n%s' "$before" "$after" "$record"
-`;
-}
-
-/**
  * The session ID the record names for `pid`, or null unless the live
  * process's start time was the same before and after the read and equals
  * the record's `procStart`. Anything missing, torn or contradicting is no
