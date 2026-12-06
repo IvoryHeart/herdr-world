@@ -3,8 +3,9 @@ import {
   CODEX_NO_THREAD,
   CODEX_SEVERAL_THREADS,
 } from "../agent/process-transcript";
-import { claudeProcessRecordCommand } from "../agent/claude-process-session";
-import { processTranscriptCommand } from "../agent/process-transcript";
+import { coreHostShell } from "../host-access/host";
+import { CoreRpcError } from "../herdr-core/errors";
+
 import {
   createAgentSessionFileAccess,
   type AgentSessionFileAccess,
@@ -649,37 +650,52 @@ test("one reader: a harness process names the same conversation whichever runtim
 });
 
 test("a herdr-core agent on an SSH host is read on that host", async () => {
-  const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
-  const procStart = "987654";
-  const claudeRecord = (pid: number) =>
-    `${procStart}\n${procStart}\n${JSON.stringify({ pid, sessionId: SESSION, procStart })}`;
   const SESSION = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
-  const commands: string[] = [];
-  const files = createAgentSessionFileAccess({
-    sshHost: "agent@core.example",
-    shQuote: quote,
-    async runBinaryProcessWithTimeout(argv) {
-      expect(argv[0]).toBe("ssh");
-      expect(argv).toContain("agent@core.example");
-      const command = argv.at(-1)!;
-      commands.push(command);
-      // Claude's record for pid 4243; Codex's rollout for pid 4242.
-      if (command === `bash -lc ${quote(claudeProcessRecordCommand(4243))}`)
-        return { code: 0, stdout: Buffer.from(claudeRecord(4243)), stderr: "" };
-      if (command === `bash -lc ${quote(processTranscriptCommand(4242))}`)
-        return {
-          code: 0,
-          stdout: Buffer.from(
-            `12345\0c/config\0f7\0aw\0tREG\0n${rollout}\0s12345\0`,
-          ),
-          stderr: "",
-        };
-      // No record for pid 4245: Claude's lookup says so (44), and its open
-      // files name no session.
-      return command === `bash -lc ${quote(claudeProcessRecordCommand(4245))}`
-        ? { code: 44, stdout: Buffer.alloc(0), stderr: "" }
-        : { code: 1, stdout: Buffer.alloc(0), stderr: "" };
+  const commands: string[][] = [];
+  const shell = coreHostShell({
+    async hostFiles(method, params) {
+      if (method === "file.read") {
+        const path = params.path as string;
+        if (path === "/config/sessions/4243.json")
+          return {
+            text: JSON.stringify({
+              pid: 4243,
+              sessionId: SESSION,
+              procStart: "987654",
+            }),
+            lines: 1,
+            last: 1,
+          };
+        if (path === "/proc/4242/fdinfo/7")
+          return { text: "flags:\t02002\n", lines: 1, last: 1 };
+        if (path === rollout) return { text: "{}\n", lines: 1, last: 1 };
+        throw new CoreRpcError("missing", -32000, "not_found");
+      }
+      expect(method).toBe("machine.exec");
+      expect(params.line).toBeUndefined();
+      const argv = params.argv as string[];
+      commands.push(argv);
+      let text = "";
+      let code = 0;
+      if (argv[0] === "cat") {
+        if (argv.at(-1)!.includes("4245")) code = 1;
+        else text = `4242 (example) ${Array(19).fill("0").join(" ")} 987654`;
+      } else if (argv[0] === "printenv" || argv[0] === "realpath")
+        text = "/config\n";
+      else if (argv[0] === "stat")
+        text = `81a4 1 1 1 1 1 42 ${argv.includes("-L") ? "/proc/4242/fd/7" : "/"}\n`;
+      else if (argv[0] === "find") text = "/proc/4242/fd/7\0";
+      else if (argv[0] === "readlink") text = `${rollout}\n`;
+      else code = 1;
+      return { code, stdout: Buffer.from(text).toString("base64"), stderr: "" };
     },
+  });
+  const files = createAgentSessionFileAccess({
+    shell,
+    runBinaryProcessWithTimeout: async () => {
+      throw new Error("unexpected SSH");
+    },
+    shQuote: (s) => s,
   });
   expect(files.remote).toBe(true);
   const seat = (pid: number, name: string) => () => ({
@@ -698,13 +714,10 @@ test("a herdr-core agent on an SSH host is read on that host", async () => {
     state: "unknown",
     reason: "the process names no conversation",
   });
-  const remote = (command: string) => `bash -lc ${quote(command)}`;
-  expect(commands).toEqual([
-    remote(claudeProcessRecordCommand(4243)),
-    remote(processTranscriptCommand(4242)),
-    remote(claudeProcessRecordCommand(4245)),
-    remote(processTranscriptCommand(4245)),
-  ]);
+  expect(commands.length).toBeGreaterThan(0);
+  expect(commands.every((argv) => !["sh", "bash"].includes(argv[0]!))).toBe(
+    true,
+  );
 });
 
 test("claims are read on a changed listing or after 5 s, kept per generation, and come before Herdr's report", async () => {

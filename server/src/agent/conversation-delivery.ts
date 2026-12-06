@@ -109,10 +109,10 @@ export const DELIVERY_CHECK_MS = 15 * 60_000;
  * submitted prompt at once, so a copy in another session is evidence only
  * within this long after the send.
  */
-export const MISDELIVERY_WINDOW_MS = 10_000;
+const MISDELIVERY_WINDOW_MS = 10_000;
 // Transcript timestamps may be rounded down to the second.
 const TIMESTAMP_ROUNDING_MS = 1000;
-/** Receipts kept per pane; a send is refused rather than drop one. */
+/** @internal Receipts kept per pane; a send is refused rather than drop one. */
 export const RECEIPTS_PER_PANE = 20;
 const SEEN_PER_RECEIPT = 4;
 
@@ -128,7 +128,7 @@ const ATTACHMENT =
 // pair carrying one id; the words inside are what was typed.
 const PASTED_WRAPPER = /<\/?pasted_content(?: id="[^"]*")?>/g;
 
-export const typedText = (text: string) =>
+const typedText = (text: string) =>
   text
     .replace(PASTED_WRAPPER, " ")
     .replace(ATTACHMENT, " ")
@@ -461,5 +461,3 @@ function publicDelivery(receipt: Receipt): ConversationDelivery {
     ...(receipt.detail ? { detail: receipt.detail } : {}),
   };
 }
-
-export type DeliveryLedger = ReturnType<typeof createDeliveryLedger>;

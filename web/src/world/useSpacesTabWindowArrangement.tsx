@@ -13,9 +13,10 @@ import type {
   WindowArrangementControl,
 } from "../components/WindowArrangementMenu";
 import { useLayoutPreferences } from "../layoutPreferences";
-import { shallowEqual, useOperationalStore, useStoreSelector } from "../store";
+import { useOperationalStore, useStoreSelector } from "../store";
 import {
   availableSpacesWindowStage,
+  sameSpacesTabWindowTopology,
   spacesTabWindowContext,
 } from "./spacesTabWindowArrangementModel";
 import { terminalWindowArrangementReason } from "./terminalWindowArrangement";
@@ -48,7 +49,9 @@ export function useSpacesTabWindowArrangement(active: boolean): {
       workspaces: state.workspaces,
       tabs: state.tabs,
     }),
-    shallowEqual,
+    // Windows read only each tab's id, room and name (SpacesTerminalAppearance
+    // included), so a status change keeps the snapshot and its tab objects.
+    sameSpacesTabWindowTopology,
   );
   const { mobile } = useLayoutPreferences();
   const context = useMemo(() => spacesTabWindowContext(snapshot), [snapshot]);

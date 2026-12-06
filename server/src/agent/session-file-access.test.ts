@@ -1,5 +1,12 @@
-import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -12,8 +19,48 @@ import {
   resolveAgentSession,
 } from "./session-resolver";
 
-const remotePath = "/srv/herdr-gui-test/sessions/pi-session.jsonl";
-const metadata = `42\t1784872800\t${Buffer.from(remotePath).toString("base64")}\t1:42\t1784872800.123:1784872800.456\n`;
+const scratch: string[] = [];
+afterEach(() => {
+  for (const path of scratch.splice(0))
+    rmSync(path, { recursive: true, force: true });
+});
+function folder() {
+  const root = mkdtempSync(join(tmpdir(), "session-host-"));
+  scratch.push(root);
+  return root;
+}
+function sshFixture(
+  root: string,
+  outputs?: number[],
+  transform?: (command: string, output: Buffer) => Buffer,
+) {
+  const commands: string[][] = [];
+  const run = async (argv: string[]) => {
+    commands.push(argv);
+    const command = argv.at(-1)!;
+    const child = Bun.spawn(["sh", "-c", command], {
+      env: {
+        PATH: process.env.PATH ?? "/usr/bin:/bin",
+        HOME: root,
+        CLAUDE_CONFIG_DIR: join(root, ".claude"),
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [rawOutput, stderr, code] = await Promise.all([
+      new Response(child.stdout).arrayBuffer().then((one) => Buffer.from(one)),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    const stdout = transform
+      ? Buffer.from(transform(command, rawOutput))
+      : rawOutput;
+    if (command.includes("'cat'") || command.includes("'tail'"))
+      outputs?.push(stdout.length);
+    return { code, stdout, stderr };
+  };
+  return { commands, run };
+}
 
 function quote(value: string) {
   return `'${value.replace(/'/g, `'\\''`)}'`;
@@ -21,42 +68,25 @@ function quote(value: string) {
 
 describe("agent session file access", () => {
   test("reads reported session files through SSH", async () => {
-    const commands: string[][] = [];
+    const root = folder();
+    const remotePath = join(root, "pi-session.jsonl");
+    writeFileSync(remotePath, '{"type":"session"}\n{"type":"message"}\n');
+    const { commands, run } = sshFixture(root);
     const files = createAgentSessionFileAccess({
       sshHost: "operator@example.com",
       shQuote: quote,
-      async runBinaryProcessWithTimeout(argv) {
-        commands.push(argv);
-        const command = argv.at(-1) ?? "";
-        if (command.includes("head -c") && !command.includes("known=")) {
-          return {
-            code: 0,
-            stdout: Buffer.from('{"type":"session"}\n'),
-            stderr: "",
-          };
-        }
-        if (command.includes("cat ")) {
-          return {
-            code: 0,
-            stdout: Buffer.from('{"type":"session"}\n{"type":"message"}\n'),
-            stderr: "",
-          };
-        }
-        return { code: 0, stdout: Buffer.from(metadata), stderr: "" };
-      },
+      runBinaryProcessWithTimeout: run,
     });
-
-    expect(await files.statFile(remotePath)).toEqual({
+    expect(await files.statFile(remotePath)).toMatchObject({
       path: remotePath,
-      size: 42,
-      mtimeMs: 1_784_872_800_000,
-      identity: "1:42",
-      changeToken: "1784872800.123:1784872800.456",
+      size: Buffer.byteLength('{"type":"session"}\n{"type":"message"}\n'),
+      identity: expect.stringMatching(/^\d+:\d+$/),
+      changeToken: expect.any(String),
     });
     expect(await files.readText(remotePath)).toContain('"type":"message"');
     expect(
       new TextDecoder().decode(await files.readPrefix(remotePath, 20)),
-    ).toBe('{"type":"session"}\n');
+    ).toBe('{"type":"session"}\n{"type":"message"}\n'.slice(0, 20));
     expect(
       new TextDecoder().decode(
         await new Response(
@@ -77,15 +107,14 @@ describe("agent session file access", () => {
   });
 
   test("returns null when a remote session file is missing", async () => {
+    const root = folder();
+    const fixture = sshFixture(root);
     const files = createAgentSessionFileAccess({
       sshHost: "operator@example.com",
       shQuote: quote,
-      async runBinaryProcessWithTimeout() {
-        return { code: 44, stdout: Buffer.alloc(0), stderr: "" };
-      },
+      runBinaryProcessWithTimeout: fixture.run,
     });
-
-    expect(await files.statFile(remotePath)).toBeNull();
+    expect(await files.statFile(join(root, "missing.jsonl"))).toBeNull();
     expect(await files.findPiSessionById("missing")).toBeNull();
   });
 
@@ -95,7 +124,7 @@ describe("agent session file access", () => {
       sshHost: "operator@example.com",
       shQuote: quote,
       async runBinaryProcessWithTimeout(argv) {
-        expect(argv.at(-1)).toContain("date +%s");
+        expect(argv.at(-1)).toContain("'date' '+%s%N'");
         return { code: 0, stdout: Buffer.from(`${hostSeconds}\n`), stderr: "" };
       },
     });
@@ -126,25 +155,29 @@ describe("agent session file access", () => {
 });
 
 test("finds a remote Claude session by ID, following linked project folders", async () => {
-  const commands: string[] = [];
+  const root = folder();
+  const id = "8b7109b8-e5d2-4744-ac9a-9a8c7d2dd3dc";
+  mkdirSync(join(root, ".claude/projects"), { recursive: true });
+  mkdirSync(join(root, "linked"));
+  writeFileSync(join(root, "linked", `${id}.jsonl`), "{}\n");
+  symlinkSync(join(root, "linked"), join(root, ".claude/projects/example"));
+  const { commands, run } = sshFixture(root);
   const files = createAgentSessionFileAccess({
     sshHost: "operator@example.com",
     shQuote: quote,
-    async runBinaryProcessWithTimeout(argv) {
-      commands.push(argv.at(-1) ?? "");
-      return { code: 0, stdout: Buffer.alloc(0), stderr: "" };
-    },
+    runBinaryProcessWithTimeout: run,
   });
-  expect(
-    await files.findClaudeSessionById("8b7109b8-e5d2-4744-ac9a-9a8c7d2dd3dc"),
-  ).toBeNull();
-  expect(commands[0]).toContain("find -L ");
-  expect(commands[0]).toContain("CLAUDE_CONFIG_DIR");
-  // Not a UUID: never put in a command.
+  expect(await files.findClaudeSessionById(id)).toMatchObject({
+    path: join(root, ".claude/projects/example", `${id}.jsonl`),
+  });
+  expect(commands.some((argv) => argv.at(-1)!.includes("'find' '-L'"))).toBe(
+    true,
+  );
+  const count = commands.length;
   await expect(files.findClaudeSessionById("../x")).rejects.toThrow(
     "complete Claude session ID",
   );
-  expect(commands).toHaveLength(1);
+  expect(commands).toHaveLength(count);
 });
 describe("incremental remote transcript reads", () => {
   // The "host" is this machine: the remote commands run here, through bash.
@@ -153,22 +186,7 @@ describe("incremental remote transcript reads", () => {
       sshHost: "operator@example.com",
       shQuote: quote,
       keptTextBytes,
-      async runBinaryProcessWithTimeout(argv) {
-        const command = (argv.at(-1) ?? "").replace(/^bash -lc /, "");
-        const proc = Bun.spawn(["bash", "-c", `eval ${command}`], {
-          stdout: "pipe",
-          stderr: "pipe",
-        });
-        const stdout = Buffer.from(
-          await new Response(proc.stdout).arrayBuffer(),
-        );
-        outputs.push(stdout.length);
-        return {
-          code: await proc.exited,
-          stdout,
-          stderr: await new Response(proc.stderr).text(),
-        };
-      },
+      runBinaryProcessWithTimeout: sshFixture(folder(), outputs).run,
     });
   }
 
@@ -216,7 +234,7 @@ describe("incremental remote transcript reads", () => {
       await files.readText(b);
       // a was dropped to keep b, so it is read whole again, then kept.
       await files.readText(a);
-      expect(outputs[2]).toBeGreaterThan(6000);
+      expect(outputs[2]).toBe(6000);
       await files.readText(a);
       expect(outputs[3]).toBeLessThan(5000);
     } finally {
@@ -226,19 +244,20 @@ describe("incremental remote transcript reads", () => {
 });
 
 test("a remote Pi directory search names only a safe directory", async () => {
-  const commands: string[] = [];
+  const fixture = sshFixture(folder());
   const files = createAgentSessionFileAccess({
     sshHost: "operator@example.com",
     shQuote: quote,
-    async runBinaryProcessWithTimeout(argv) {
-      commands.push(argv.at(-1) ?? "");
-      return { code: 44, stdout: Buffer.alloc(0), stderr: "" };
-    },
+    runBinaryProcessWithTimeout: fixture.run,
   });
   expect(await files.findPiSessionForCwd("/a/$(rm -rf ~)")).toBeNull();
-  expect(commands).toEqual([]);
+  expect(fixture.commands).toEqual([]);
   expect(await files.findPiSessionForCwd("/srv/app")).toBeNull();
-  expect(commands[0]).toContain("/sessions/--srv-app--");
+  expect(
+    fixture.commands.some((argv) =>
+      argv.at(-1)!.includes("/sessions/--srv-app--"),
+    ),
+  ).toBe(true);
 });
 
 test("Pi names a directory's sessions after its path", () => {
@@ -254,35 +273,27 @@ test.each(["duplicate", "substituted-path"] as const)(
   "cached Claude UUID evidence is renewed: %s",
   async (variant) => {
     const id = "44444444-4444-4444-8444-444444444444";
-    const path = `/approved/projects/example/${id}.jsonl`;
+    const root = folder();
+    const project = join(root, ".claude/projects/example");
+    mkdirSync(project, { recursive: true });
+    const path = join(project, `${id}.jsonl`);
+    writeFileSync(path, "{}\n");
     let changed = false;
+    const fixture = sshFixture(root, undefined, (command, out) => {
+      if (
+        changed &&
+        variant === "substituted-path" &&
+        command.includes("'find'")
+      )
+        return Buffer.from(
+          out.toString().replace(path, "/unapproved/private.jsonl"),
+        );
+      return out;
+    });
     const files = createAgentSessionFileAccess({
       sshHost: "synthetic.example",
       shQuote: quote,
-      async runBinaryProcessWithTimeout(argv) {
-        const command = argv.at(-1)!;
-        if (command.includes("find -L"))
-          return {
-            code: 0,
-            stderr: "",
-            stdout: Buffer.from(
-              `/approved/projects\0${path}\0${changed && variant === "duplicate" ? `/approved/projects/other/${id}.jsonl\0` : ""}`,
-            ),
-          };
-        if (command.includes("find "))
-          return { code: 0, stderr: "", stdout: Buffer.alloc(0) };
-        const reported =
-          changed && variant === "substituted-path"
-            ? "/unapproved/private.jsonl"
-            : path;
-        return {
-          code: 0,
-          stderr: "",
-          stdout: Buffer.from(
-            `1\t1780000000\t${Buffer.from(reported).toString("base64")}\t1:2\tstamp\n`,
-          ),
-        };
-      },
+      runBinaryProcessWithTimeout: fixture.run,
     });
     const context = createAgentSessionResolverContext();
     const report = async () => ({
@@ -301,6 +312,13 @@ test.each(["duplicate", "substituted-path"] as const)(
         .path,
     ).toBe(path);
     changed = true;
+    if (variant === "duplicate") {
+      mkdirSync(join(root, ".claude/projects/other"));
+      writeFileSync(
+        join(root, ".claude/projects/other", `${id}.jsonl`),
+        "{}\n",
+      );
+    }
     await expect(
       resolveAgentSession({ pane_id: "pane" }, report, files, context),
     ).rejects.toThrow(

@@ -23,22 +23,14 @@ const otherId = "019a0000-1111-7222-8333-444455559999";
 const roots: string[] = [];
 const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
-function isolatedPayload(shell: string, projects: string) {
-  const ordinary =
-    /^\n?set -eu\npath=/.test(shell) ||
-    shell.startsWith("f=") ||
-    shell.startsWith("set -eu\ncat ") ||
-    shell.startsWith("set -eu\nhead -c ") ||
-    shell === "date +%s%N";
-  if (ordinary) {
-    if (/\$(?:HOME\b|\{HOME\b)/.test(shell))
-      throw new Error("Unexpected home access in a fixture file operation.");
-    return shell;
-  }
-  const anchor = 'root="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"';
-  if (shell.split(anchor).length !== 2)
-    throw new Error("Expected exactly one fixture home substitution.");
-  return shell.replace(anchor, `root=${quote(projects)}`);
+function isolatedCommand(command: string) {
+  if (
+    !/^env LC_ALL=C '(?:cat|find|head|tail|date|stat|realpath|readlink|printenv)'(?: '(?:[^']|'\\'')*')* <\/dev\/null$/.test(
+      command,
+    )
+  )
+    throw new Error("Expected one quoted standard command in the fixture.");
+  return command;
 }
 
 afterEach(async () => {
@@ -89,31 +81,32 @@ async function fixture(host = "claude-fixture.example") {
       expect(argv[argv.length - 2]).toBe(host);
       expect(argv).toContain("BatchMode=yes");
       expect(argv).toContain("StrictHostKeyChecking=yes");
-      // Execute the production POSIX payload locally. Only the remote home
-      // boundary is replaced; this is not a native OpenSSH acceptance test.
+      // Execute the production single command with an isolated host environment;
+      // this is not a native OpenSSH acceptance test.
       const command = argv[argv.length - 1]!;
-      expect(command.startsWith("bash -lc '")).toBe(true);
-      const shell = command
-        .slice("bash -lc '".length, -1)
-        .replaceAll("'\\''", "'");
       // Appended transcript reads retain their existing longer transfer budget;
       // discovery, stat, successor lookup and clock probes keep the file budget.
       expect(timeout).toBe(
-        shell.startsWith("set -eu\npath=") ? 60_000 : 15_000,
+        /LC_ALL=C '(?:cat|head|tail)'/.test(command)
+          ? 60_000
+          : command.endsWith(" '/' </dev/null")
+            ? 10_000
+            : 15_000,
       );
       const result = await runBinaryProcessWithTimeout(
         [
-          "bash",
-          "--noprofile",
-          "--norc",
+          Bun.which("env")!,
+          `HOME=${root}`,
+          `CLAUDE_CONFIG_DIR=${root}`,
+          "sh",
           "-c",
-          isolatedPayload(shell, projects),
+          isolatedCommand(command),
         ],
         timeout,
       );
       if (
         discoveredPath !== null &&
-        shell.includes("find ") &&
+        command.includes("'find'") &&
         result.code === 0
       ) {
         const records = result.stdout.toString("utf8").split("\0");
@@ -181,7 +174,7 @@ async function fixture(host = "claude-fixture.example") {
   };
 }
 
-describe.skipIf(process.platform === "win32" || !Bun.which("bash"))(
+describe.skipIf(process.platform === "win32" || !Bun.which("sh"))(
   "Claude SSH session resolution",
   () => {
     test("reads a reported remote UUID, sends to that pane, and observes its transcript receipt", async () => {
@@ -211,10 +204,10 @@ describe.skipIf(process.platform === "win32" || !Bun.which("bash"))(
         );
         expect(refreshed.deliveries[0]?.state).toBe("matched");
         expect(
-          f.commands.some((argv) => argv[argv.length - 1]?.includes("find ")),
+          f.commands.some((argv) => argv[argv.length - 1]?.includes("'find'")),
         ).toBe(true);
         expect(
-          f.commands.some((argv) => argv[argv.length - 1]?.includes("cat ")),
+          f.commands.some((argv) => argv[argv.length - 1]?.includes("'cat'")),
         ).toBe(true);
       } finally {
         f.chat.dispose();
@@ -304,7 +297,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("bash"))(
           );
           expect(
             f.commands.some((argv) =>
-              /(?:cat |\npath=)/.test(argv[argv.length - 1]!),
+              /LC_ALL=C '(?:cat|head|tail)'/.test(argv[argv.length - 1]!),
             ),
           ).toBe(false);
           expect(f.prompts).toEqual([]);
@@ -384,23 +377,54 @@ test("Claude UUID validation rejects shell syntax before starting SSH", async ()
   expect(calls).toBe(0);
 });
 
-test("fixture home substitution refuses changed or duplicated anchors before execution", () => {
+test("fixture transport refuses scripts and environment substitutions before execution", () => {
   for (const shell of [
     'root="${HOME}/.claude/projects"\nfind "$root"',
     'root=~/.claude/projects\nfind "$root"',
     'root="$HOME/.claude/projects"\nroot="$HOME/.claude/projects"',
   ]) {
-    expect(() => isolatedPayload(shell, "/fixture/projects")).toThrow(
-      "exactly one fixture home substitution",
-    );
+    expect(() => isolatedCommand(shell)).toThrow("one quoted standard command");
   }
 });
 
-test("SSH lookup failures propagate instead of returning partial matches", async () => {
+function lookupFixture(options: {
+  lookup: () => { code: number; stdout: Buffer; stderr: string };
+  stat?: () => { code: number; stdout: Buffer; stderr: string };
+}) {
+  const facts: string[] = [];
   const files = createAgentSessionFileAccess({
     sshHost: "host.example",
     shQuote: quote,
-    async runBinaryProcessWithTimeout() {
+    async runBinaryProcessWithTimeout(argv) {
+      const command = argv.at(-1)!;
+      if (command.includes("'printenv'"))
+        return { code: 0, stdout: Buffer.from("/remote\n"), stderr: "" };
+      if (command.includes("'realpath'"))
+        return {
+          code: 0,
+          stdout: Buffer.from(
+            command.includes("'/'") ? "/\n" : "/remote/projects\n",
+          ),
+          stderr: "",
+        };
+      if (command.includes("'stat'") && command.includes("'/'"))
+        return {
+          code: 0,
+          stdout: Buffer.from("41ed 1 0 1 1 1 1 /\n"),
+          stderr: "",
+        };
+      facts.push(command);
+      if (command.includes("'find'")) return options.lookup();
+      if (command.includes("'stat'") && options.stat) return options.stat();
+      throw new Error(`Unexpected fixture command: ${command}`);
+    },
+  });
+  return { files, facts };
+}
+
+test("SSH lookup failures propagate instead of returning partial matches", async () => {
+  const { files } = lookupFixture({
+    lookup() {
       return {
         code: 1,
         stdout: Buffer.from(`/remote/projects/example/${sessionId}.jsonl\0`),
@@ -414,47 +438,41 @@ test("SSH lookup failures propagate instead of returning partial matches", async
 });
 
 test("remote stat metadata cannot replace the validated session path", async () => {
-  let calls = 0;
   const root = "/remote/projects";
   const wanted = `${root}/example/${sessionId}.jsonl`;
   const wrong = `${root}/example/${otherId}.jsonl`;
-  const files = createAgentSessionFileAccess({
-    sshHost: "host.example",
-    shQuote: quote,
-    async runBinaryProcessWithTimeout() {
-      calls++;
+  const { files, facts } = lookupFixture({
+    lookup() {
+      return { code: 0, stdout: Buffer.from(`${wanted}\0`), stderr: "" };
+    },
+    stat() {
       return {
         code: 0,
         stderr: "",
-        stdout: Buffer.from(
-          calls === 1
-            ? `${root}\0${wanted}\0`
-            : `1\t1784872800\t${Buffer.from(wrong).toString("base64")}\t1:2\tchange\n`,
-        ),
+        stdout: Buffer.from(`81a4 1 1 1784872800 1784872800 1 2 ${wrong}\n`),
       };
     },
   });
   await expect(files.findClaudeSessionById!(sessionId)).rejects.toThrow(
     "Invalid Claude session lookup path",
   );
-  expect(calls).toBe(2);
+  expect(facts).toHaveLength(2);
+  expect(facts[0]).toContain("'find'");
+  expect(facts[1]).toContain(`'${wanted}'`);
 });
 
 test("malformed lookup output is refused before reading a transcript", async () => {
   for (const response of ["/remote/no-terminator", "relative/path\0", "\0"]) {
-    let calls = 0;
-    const files = createAgentSessionFileAccess({
-      sshHost: "host.example",
-      shQuote: quote,
-      async runBinaryProcessWithTimeout() {
-        calls++;
+    const { files, facts } = lookupFixture({
+      lookup() {
         return { code: 0, stdout: Buffer.from(response), stderr: "" };
       },
     });
     await expect(files.findClaudeSessionById!(sessionId)).rejects.toThrow(
       "Invalid Claude session lookup",
     );
-    expect(calls).toBe(1);
+    expect(facts).toHaveLength(1);
+    expect(facts[0]).toContain("'find'");
   }
 });
 
@@ -467,7 +485,7 @@ test.each([
 ] as const)(
   "SSH continuation metadata and newline paths: %s",
   async (variant) => {
-    if (process.platform === "win32" || !Bun.which("bash")) return;
+    if (process.platform === "win32" || !Bun.which("sh")) return;
     const f = await fixture();
     try {
       const continued = join(f.directory, `${otherId}.jsonl`);

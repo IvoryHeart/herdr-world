@@ -335,6 +335,9 @@ jobs:
             - name: Build process-test assets on this runner
               if: steps.unit-plan.outputs.build == 'true'
               run: bun run build
+            - name: Build the two minimal runtime hosts before their acceptance
+              if: steps.unit-plan.outputs.hosts == 'true'
+              run: bun scripts/test-hosts.ts --build-only
             - name: Run affected non-browser tests
               id: units
               run: bun scripts/ci-tests.ts unit ${{ matrix.shard }}/4

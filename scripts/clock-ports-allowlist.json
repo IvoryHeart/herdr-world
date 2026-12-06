@@ -62,12 +62,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/agent/session-file-access.ts": {
-      "counts": {
-        "Date.now": 2
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "server/src/agent/session-projection-cache.ts": {
       "counts": {
         "Date.now": 1
@@ -448,18 +442,6 @@
     "server/src/notifications/herdr-notification-listener.ts": {
       "counts": {
         "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "server/src/probe-endpoint.ts": {
-      "counts": {
-        "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "server/src/probe-thin.ts": {
-      "counts": {
-        "setTimeout": 2
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
@@ -1061,12 +1043,6 @@
     "web/src/layerStack.ts": {
       "counts": {
         "performance.now": 2
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/promiseTimeout.ts": {
-      "counts": {
-        "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },

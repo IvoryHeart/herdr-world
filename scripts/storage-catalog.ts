@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { storageCatalog } from "../server/src/storage/catalog";
 
+/** @internal */
 export const catalogNotes = "openspec/specs/world-storage/notes.md";
 const start = "<!-- storage-catalog:start -->";
 const end = "<!-- storage-catalog:end -->";
-export function renderCatalog() {
+function renderCatalog() {
   const cell = (value: string) =>
     value.replaceAll("|", "\\|").replaceAll("\n", " ");
   return [
@@ -21,6 +22,7 @@ export function renderCatalog() {
     end,
   ].join("\n");
 }
+/** @internal */
 export function updateCatalogNotes(notes: string) {
   const generated = renderCatalog();
   return notes.includes(start)

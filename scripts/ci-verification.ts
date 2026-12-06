@@ -22,7 +22,7 @@ import execution from "../tools/quint/execution.json";
 import limits from "../tools/quint/model-resources.json";
 import { prepareModelInputs } from "./ci-model-inputs";
 
-export const CI_VERIFICATION_SHARDS = verificationJobs.length;
+const CI_VERIFICATION_SHARDS = verificationJobs.length;
 export function verificationShard(index: number): string[] {
   return [verificationJob(index).model];
 }
@@ -44,6 +44,7 @@ export type Shard = {
   reuse?: { hash: string; origin: string };
   hash?: string;
 };
+/** @internal */
 export function selectVerificationShards(
   shards: readonly Shard[],
   run: string,
@@ -199,6 +200,7 @@ export async function runVerificationShard(
   }
 }
 
+/** @internal */
 export async function aggregateCIShards(
   root: string,
   signal: AbortSignal,

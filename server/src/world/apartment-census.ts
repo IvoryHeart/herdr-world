@@ -9,7 +9,7 @@ import type { ApartmentMoveIn } from "../storage/apartments";
 
 type Row = Record<string, unknown>;
 
-/** What a transcript's first bytes tell of the agent that wrote it. */
+/** @internal What a transcript's first bytes tell of the agent that wrote it. */
 export type FoundSession = {
   harness: CensusHarness;
   session_id: string;
@@ -18,7 +18,7 @@ export type FoundSession = {
   summary: string | null;
 };
 
-/**
+/** @internal
  * How much of a transcript is read: Codex writes its instructions, tools
  * and workspace state before the first thing the person asked.
  */
@@ -45,7 +45,7 @@ function baseName(path: string) {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-/**
+/** @internal
  * The session a transcript is named for, before reading it: Claude names
  * the file for its session, Codex ends the name with it, Pi after "_".
  */
@@ -77,7 +77,7 @@ function lines(prefix: Uint8Array): { text: string; records: Row[] } {
   return { text, records };
 }
 
-/**
+/** @internal
  * The agent a transcript's first bytes describe, or null when they name no
  * session, or the session is another agent's helper (a Codex subagent;
  * Claude's sidechains live deeper and are never listed).
@@ -144,7 +144,7 @@ export async function describeCensusFile(
   };
 }
 
-/** A found session as the asleep resident it becomes. */
+/** @internal A found session as the asleep resident it becomes. */
 export function foundResident(
   found: FoundSession,
   file: CensusFile,
@@ -177,11 +177,11 @@ export function foundResident(
   };
 }
 
-/** How often a host's histories are looked through again. */
+/** @internal How often a host's histories are looked through again. */
 export const CENSUS_INTERVAL_MS = 15 * 60 * 1000;
-/** A transcript written this recently may belong to a running agent. */
+/** @internal A transcript written this recently may belong to a running agent. */
 export const CENSUS_QUIET_MS = 10 * 60 * 1000;
-/** Transcripts read per pass; a longer history continues next pass. */
+/** @internal Transcripts read per pass; a longer history continues next pass. */
 export const CENSUS_READS_PER_PASS = 400;
 const CONTINUE_MS = 60 * 1000;
 const READ_BATCH = 25;

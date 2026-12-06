@@ -227,6 +227,7 @@ const rooms: Record<string, string[]> = {
 };
 
 type Fixture = {
+  fileReach?: Record<string, Promise<{ route: "local"; windows: boolean }>>;
   catalogue: (GroupingProfile & ConnectionSummary)[];
   core: (GroupingProfile & ConnectionSummary & { runtime: "herdr-core" })[];
   rooms: Record<string, string[]>;
@@ -403,6 +404,7 @@ function service(
     harnesses,
     folders,
     occupants,
+    fileReach,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
   /** Apartments' counts by harness, as the service publishes them. */
@@ -490,6 +492,7 @@ function service(
       generation,
       isCurrent: () => live.get(id) === generation,
       runtime: {
+        ...(fileReach?.[id] ? { fileReach: () => fileReach[id] } : {}),
         tabAutoRenamer: { markManualRename: () => {} },
         // A host with no local session or Git enrichment to stub.
         ...(hostRead
@@ -1033,6 +1036,12 @@ function service(
     boardAppearance: deskPins.appearance,
     // Herdr connections take a rename on their own lease (tab.rename).
     connectionManager: {
+      list: () =>
+        catalogue.map((row) => ({
+          ...row,
+          state: live.has(row.id) ? "ready" : "error",
+          generation: live.get(row.id) ?? 1,
+        })),
       has: (id: string) => catalogue.some((each) => each.id === id),
       readyRuntimeLease: lease,
     } as never,
@@ -1476,6 +1485,51 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
       }),
     ],
   ]);
+});
+
+test("host aliases, first colour and generation reach are one published fact for both browsers and the CLI", async () => {
+  const fixture: Fixture = {
+    ...twoMachines,
+    core: twoMachines.core.map((one) => ({
+      ...one,
+      observation: { core: { id: "example-core" } },
+    })),
+    fileReach: {
+      tui: Promise.resolve({ route: "local", windows: false }),
+      box: Promise.resolve({ route: "local", windows: false }),
+    },
+  };
+  const world = service(fixture);
+  const first = browser(world.reply),
+    second = browser(world.reply);
+  await first.refresh(); // Starts this generation's probe; no view probes a host.
+  await fixture.fileReach!.tui;
+  await first.refresh();
+  await second.refresh();
+  const published = ((await world.reply()) as WorldSnapshotResult)
+    .host_grouping!;
+  expect(first.get().hostGrouping).toEqual(published);
+  expect(second.get().hostGrouping).toEqual(published);
+  expect(published.hosts[0]!.aliases).toEqual(["example-core"]);
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result.groups;
+  expect(
+    listed.map(({ key, aliases, reach, colour }: Record<string, unknown>) => ({
+      key,
+      aliases,
+      reach,
+      colour,
+    })),
+  ).toEqual(
+    published.hosts.map(({ key, aliases, reach, colour }) => ({
+      key,
+      aliases,
+      reach,
+      colour,
+    })),
+  );
+  expect(
+    published.hosts.find((one) => one.key.startsWith("ssh:"))!.reach,
+  ).toMatchObject({ connection_id: "box", generation: 1, state: "live" });
 });
 
 test("grouping: offline and stale hosts, a reconnect and a late reply change no group and record nothing", async () => {

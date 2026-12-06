@@ -755,7 +755,11 @@ async function run() {
             )
           : 0;
       }
-      check(anchored, view + " did not publish its selected rendered anchor");
+      // The view publishes its anchor from its own frame loop (#1750).
+      await observeCondition(
+        () => anchored,
+        `${view} did not publish its selected rendered anchor for ${selectedId}`,
+      ).catch((error: Error) => check(false, error.message));
       phases[stage] = performance.now() - began;
       const { count } = await (
         await fetch("/input-complete?phase=" + stage)

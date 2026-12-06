@@ -135,7 +135,7 @@ test.each(
         controlPath,
         isListening: () => {
           binds[index]++;
-          if (operation !== "ignore" || binds[index] === 2)
+          if (operation !== "ignore" || reserves.at(index) !== undefined)
             reached[index].resolve();
           return true;
         },
@@ -208,22 +208,30 @@ test.each(
       const index =
         localOwners.get(argv) ?? (argv[2] === "/synthetic/beta/m.ctl" ? 1 : 0);
       spawns.push({ argv, owner: index });
-      if (operation === "ignore" && binds[index] === 1)
+      const command = String(argv.at(-1));
+      const checkout = `/synthetic/${index ? "beta" : "alpha"}/checkout`;
+      if (operation === "ignore" && command.includes("'find'"))
         reserves[index] = acquireSshSession(destination);
+      const hostFileOutput = () => {
+        if (command.includes("'realpath'"))
+          return command.includes("'/'") ? "/\n" : `${checkout}\n`;
+        if (command.includes("'stat'") || command.includes("'find'"))
+          return command.includes("'/'")
+            ? "41ed 1 0 0 0 1 1 /\n"
+            : `81a4 1 7 0 0 1 2 ${checkout}/sample.txt\n`;
+        if (command.includes("'check-ignore'")) return "sample.txt\0";
+        return "";
+      };
       const stdout =
-        operation === "ignore"
-          ? binds[index] === 1
-            ? `ROOT\t${Buffer.from(`/synthetic/${index ? "beta" : "alpha"}/checkout`).toString("base64")}\nENTRY\tfile\t7\t0\tc2FtcGxlLnR4dA==\n`
-            : "sample.txt\0"
-          : operation === "upload"
-            ? "META\tc2FtcGxlLnR4dA==\t7\t0\n"
-            : operation === "search"
-              ? "sample.txt\0"
-              : operation === "path"
-                ? `PATH\t${Buffer.from("/synthetic/checkout").toString("base64")}\nERROR\t\n`
-                : operation === "integration-versions"
-                  ? "herdr 0.10.0\nclaude: current (v1)\n"
-                  : "";
+        operation === "ignore" || operation === "upload"
+          ? hostFileOutput()
+          : operation === "search"
+            ? "sample.txt\0"
+            : operation === "path"
+              ? `PATH\t${Buffer.from("/synthetic/checkout").toString("base64")}\nERROR\t\n`
+              : operation === "integration-versions"
+                ? "herdr 0.10.0\nclaude: current (v1)\n"
+                : "";
       return {
         exited: Promise.resolve(0),
         stdin: {
@@ -328,7 +336,13 @@ test.each(
       await reached[0].promise;
       if (operation === "ignore") await reserves[0];
       const before = spawns.length;
-      expect(before).toBe(operation === "ignore" ? 1 : 0);
+      if (operation === "ignore") {
+        expect(before).toBeGreaterThan(0);
+        expect(spawns.at(-1)?.argv.at(-1)).toContain("'find'");
+        expect(
+          spawns.some((s) => s.argv.at(-1)?.includes("'check-ignore'")),
+        ).toBe(false);
+      } else expect(before).toBe(0);
       if (retired) {
         peer = run(beta, "peer-directory").catch((error) => error);
         if (operation !== "ignore") await reached[1].promise;
@@ -354,6 +368,12 @@ test.each(
       expect(after.length).toBeGreaterThan(0);
       expect(after.every((s) => s.owner === (retired ? 1 : 0))).toBe(true);
       if (retired) expect(after.filter((s) => s.owner === 0)).toHaveLength(0);
+      if (operation === "ignore")
+        expect(await (retired ? peer : pending)).toMatchObject({
+          entries: [
+            expect.objectContaining({ name: "sample.txt", ignored: true }),
+          ],
+        });
       if (!deferredPort)
         for (const s of spawns)
           expect(s.argv.slice(0, 3)).toEqual([
@@ -440,7 +460,8 @@ test("stopping the local runtime cancels its active Claude continuation child", 
   let killSignal: unknown;
   const spawn = spyOn(Bun, "spawn").mockImplementation(
     (argv: any, options: any = {}) => {
-      expect(argv[0]).toBe("sh");
+      expect(argv[0]).toBe("find");
+      expect(argv[1]).toBe(project);
       childSignal = options.signal;
       killSignal = options.killSignal;
       began.resolve();

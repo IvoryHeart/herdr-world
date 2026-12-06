@@ -14,7 +14,8 @@ export const worldLatencyTrendSuites = [
   "ProductionContexts.board.quick.browser",
   "ProductionContexts.town.quick.browser",
   "ProductionContexts.animated.quick.browser",
-  "ConcurrentContexts.quick.browser",
+  "ConcurrentContexts.desktop.quick.browser",
+  "ConcurrentContexts.phone.quick.browser",
 ].map((name) => `web/src/world/${name}.test.ts`);
 
 /** Native frame/raster budgets run repeatedly on a quiet pinned setup. */
@@ -112,7 +113,13 @@ export const webBrowserSuites = [
   "web/src/productionBoot.quick.browser.test.ts",
   "server/src/world/appearance.quick.browser.test.ts",
   "server/src/world/core-shared-state.quick.browser.test.ts",
-  "web/src/uiScale.browser.test.ts",
+  "web/src/uiScale.panes.browser.test.ts",
+  "web/src/uiScale.connections.browser.test.ts",
+  "web/src/uiScale.configuration.browser.test.ts",
+  "web/src/uiScale.terminal.browser.test.ts",
+  "web/src/uiScale.terminalLinks.browser.test.ts",
+  "web/src/uiScale.terminalLinksTown.browser.test.ts",
+  "web/src/uiScale.terminalLinksBoard.browser.test.ts",
   "web/src/filePreviewNavigation.browser.test.ts",
   "server/src/herdr-core/source-links.quick.browser.test.ts",
   "web/src/promptAnswers.quick.browser.test.ts",

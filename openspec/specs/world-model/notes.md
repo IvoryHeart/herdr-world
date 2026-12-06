@@ -50,7 +50,7 @@
 - `server/src/world/commands.ts` (World commands: compare-and-set, own connection and
   generation, settle only on a read that started after the acknowledgement)
 - `shared/hostGrouping.ts` (runtime grouping at two levels: `hosts`, the machines
-  every host list and count reads, and `groups`, Town's buildings under "Group
+  every host list and count reads, including core identity aliases, first-runtime colour and generation-scoped file reach (probed by `server/src/host-access/reach.ts`, published by `server/src/service/world-commands.ts` and listed by `server/src/world/world-cli-ls.ts`), and `groups`, Town's buildings under "Group
   runtimes", each naming its host; World's host order, endpoint anchors and the
   view Town shows; derived in every `world.snapshot` reply, never stored)
 - `shared/worldNames.ts` (one name per agent, terminal and tab, in its documented

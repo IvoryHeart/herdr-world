@@ -149,6 +149,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
   const groups = grouping?.hosts.map((group) => ({
     key: group.key,
     label: group.label,
+    ...(group.aliases ? { aliases: group.aliases } : {}),
+    ...(group.reach ? { reach: group.reach } : {}),
+    ...(group.colour !== undefined ? { colour: group.colour } : {}),
     sections: (snapshot.sections ?? [])
       .filter((section) => section.host === group.key)
       .map((section) => ({

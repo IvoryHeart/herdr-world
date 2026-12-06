@@ -99,7 +99,7 @@ World's own `file.read` for herdr-core hosts runs over SSH today (`server/src/wo
 
 Per place:
 - **University:** readiness from `integration.list`, or from `machine.exec` of the harness's version and status commands. Skills come from listing the skill folders and reading each `SKILL.md`'s name. MCP servers come from reading the harness's own config files and parsing them on World's side (`codex mcp list --json` through `machine.exec`). Only names, sources, transports and states leave the parser (#1654 D5).
-- **Library:** list the memory folders and read each file, with the protections of D3a. Windows hosts still refuse, as today.
+- **Library:** list the memory folders and read each file, with the protections of D3a. Windows herdr-core hosts read known project instruction files through native `file.read`. Native folder listings, home discovery and metadata are shown only when hc provides them; World never substitutes Unix tools or Windows shell scripts. Edits are read-only until the safe file primitives of A8 are available.
 - **Observatory, usage:** list the harness log folders and read the lines added since the last pass, then parse them on World's side. Read positions are kept in memory per connection generation.
 - **Observatory, account limits (#1685, #1734):** where a World also runs on that host and this World can reach it, that host's World reads its own limits locally and shares only the numbers. Otherwise, as `usage-remote-runtime-read` (#1743) specifies, the host makes the request with its own `curl`, the token never leaving the host and never appearing in a program's arguments. Only where the host has no `curl` does World make the request itself, holding the token in memory only. A login kept in a locked macOS keychain, or in a keyring World doesn't read, is "not read" with that reason. A limits command from the harnesses (ask A7) would replace the request.
 - **Apartments:** as today (`find`/`stat`), through `machine.exec` on core hosts.
@@ -115,11 +115,13 @@ The Library's protections hold on every route without the worker:
 
 | Protection | World's own computer | herdr-core host | Herdr-TUI-only host |
 | --- | --- | --- | --- |
-| No links on the path or file; regular file, one link | Bun's own `lstat` and no-follow opens | `machine.exec` of `stat` (no `-L`) on the file and each folder up to the memory root, before the read | the same `stat` over plain `sh` |
-| Unchanged while reading | signature (device, inode, size, times, mode) before and after | `stat` before and after `file.read`; any difference refuses | the same, in one `sh` script around `cat` |
+| Contained links only; regular file, one link | Bun `lstat`, `realpath` and no-follow opens of the resolved target | argv `stat` (no `-L`) on the file and folders before/after a read; `realpath` must remain within the project | the same individual commands over plain `sh` |
+| Unchanged while reading | signature (device, inode, size, times, mode) before and after | `stat` before and after `file.read`; any difference refuses | the same, in separate single-command requests around the read |
 | Size, UTF-8, no NUL, Markdown only | checked on World's side | checked on World's side | checked on World's side |
 | Revision on save | hash of signature and content, rechecked just before writing | recheck with `stat` and `file.read` just before writing | the same over `sh` |
-| Atomic save, never through a link | temporary file opened exclusively in the same folder, then rename | `file.write` to a new temporary name in the same folder, then `machine.exec` of `mv` | the same with `sh` (`set -C`, then `mv`) |
+| Atomic save, never through a link | temporary file opened exclusively in the same folder, then rename | exclusive private `mkdir` in the same folder, `file.write` inside it, then argv `mv` | a private directory made by exclusive `mkdir`, stdin to `dd`, then `mv` (each a single command) |
+
+Links within the project are followed for reads and edits: `CLAUDE.md` linked to `AGENTS.md` saves the resolved `AGENTS.md` and keeps the link. Deleting a link removes the link itself. Links outside the project and hard-linked files refuse. Folder discovery belongs to each memory adapter. Chat uses the same generation-bound host port for transcript metadata, contents, discovery and process evidence; it never sends a remote script.
 
 The remote checks and the action are separate requests, which leaves a small check-then-act gap (Risks). Ask A8 asks herdr-core to close it.
 
@@ -163,7 +165,7 @@ Filing is approved, after a search of each project's existing issues. Nothing wa
 | A5. A permanent machine id | Herdr | the SSH destination as identity |
 | A6. Harness readiness next to `integration.list` | Herdr | probes over SSH |
 | A7. A non-interactive limits command | Claude Code, Codex | the on-host request line (D3) |
-| A8. A `file.read` that won't follow links and returns a revision; a `file.write` that checks an expected revision and writes through a temporary file | herdr-core | the checks and temporary-file rename of D3a |
+| A8. A `file.read` that won't follow links and returns a revision; a `file.write` that checks an expected revision and writes through a temporary file; Windows file metadata, directory listing, link resolution and atomic rename | herdr-core | the checks and temporary-file rename of D3a on Linux/macOS; native text reads and a read-only Library on Windows |
 
 ### D7. The Second host check
 
@@ -175,6 +177,9 @@ Every per-host building's acceptance names two remote hosts, each with plain `sh
 - **Briefs and reviews** for per-host buildings add "1, 3 and 10 hosts, two remote with nothing extra installed (core-only and TUI-only)".
 
 ## Risks / Trade-offs
+
+- **Windows Library is read-only.** Today hc has native text reads but no native metadata, listing, canonical-link or atomic-rename API. Known project instruction files can be read; unknown folders and metadata say why they cannot be read. Writes, moves and deletes refuse with "Editing on this Windows host needs herdr-core's safe file operations (requested upstream)". Native reads retain hc's own link behaviour; World cannot claim the Unix link checks there. No PowerShell, cmd scripts or installed Unix tools are used for this path. Windows editing is not a release requirement.
+- **Chat prefix checks use individual commands.** Without a native prefix-hash operation, a TUI-only host sends the old prefix for World to compare before sending the tail. Rewrites outside the overlap are still detected; the trade-off is extra transferred bytes. Core text reads use native line pages.
 
 - **More reads.** Every section reads its own host. Mitigation: tab counts and states at the slow cadence, full contents only for the open section, and reads that are bounded, read-only and cached per connection generation.
 - **Parsing `ls` and `stat` output across Linux and macOS** is fragile until asks A1 and A2 land. Mitigation: one parser with fixtures from both systems, and an `unavailable` state instead of wrong numbers.

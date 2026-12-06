@@ -5,12 +5,11 @@ import { useTownStartupReady } from "./townStartup";
 import { useOwnerPresence } from "./presence";
 import {
   GREETING_CARD_ESTIMATE,
-  GREETING_COVERS,
-  greetingCovered,
   greetingStep,
   lastHere,
   sharedGreeting,
   useGreeting,
+  watchGreetingCover,
 } from "./townMasterGreeting";
 import type { WorldObject } from "./worldObject";
 
@@ -73,38 +72,15 @@ export function TownMasterGreetingHost({
 
 /**
  * Whether an open window or sheet lies over the greeting's place on a wide
- * screen. Checked after every render (windows open, close, move and resize
- * through World's control plane) and when the screen resizes. The card's
- * last measured size is kept, so one that stepped aside is not predicted
- * smaller and shown again under the same window.
+ * screen, measured when a window, the anchor, the card or the screen changes
+ * (`watchGreetingCover`), not after every render.
  */
 function useWindowOverWide(anchor: HTMLElement | null) {
   const [over, setOver] = useState(false);
   const card = useRef(GREETING_CARD_ESTIMATE);
   useLayoutEffect(() => {
-    const check = () => {
-      if (!anchor?.isConnected) return setOver(false);
-      const open = document.querySelector<HTMLElement>(".town-master-greeting");
-      if (open?.offsetWidth)
-        card.current = {
-          width: open.offsetWidth,
-          height: Math.max(card.current.height, open.offsetHeight),
-        };
-      const covers = [
-        ...document.querySelectorAll<HTMLElement>(GREETING_COVERS),
-      ].map((element) => element.getBoundingClientRect());
-      setOver(
-        greetingCovered(
-          anchor.getBoundingClientRect(),
-          card.current,
-          { width: window.innerWidth, height: window.innerHeight },
-          covers,
-        ),
-      );
-    };
-    check();
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  });
+    if (anchor) return watchGreetingCover(anchor, card, setOver);
+    setOver(false);
+  }, [anchor]);
   return over;
 }

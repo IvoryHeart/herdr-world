@@ -81,13 +81,22 @@ async function rpc(call: Call) {
   return reply.result;
 }
 
-function until(predicate: () => boolean, label: string, ms = 20_000) {
+/** `label` may be a function: it then describes the state at the deadline. */
+function until(
+  predicate: () => boolean,
+  label: string | (() => string),
+  ms = 20_000,
+) {
   return new Promise<void>((resolve, reject) => {
     const started = performance.now();
     const tick = () => {
       if (predicate()) return resolve();
       if (performance.now() - started > ms)
-        return reject(new Error(`timed out: ${label}`));
+        return reject(
+          new Error(
+            `timed out: ${typeof label === "function" ? label() : label}`,
+          ),
+        );
       setTimeout(tick, 40);
     };
     tick();
@@ -733,15 +742,23 @@ async function dockedTerminal(agent: WorldLeafObject) {
     hold = params;
     push({ grid: { cols: hold.cols, rows: hold.rows } });
   };
-  // Make CI's late layout change deterministic, after the first hold.
-  frame.style.height = `${rect.height - 24}px`;
+  // Make CI's late layout change deterministic, after the first hold. The
+  // first hold is fitted while the grid line is long (two lines in a docked
+  // window); once the held grid is drawn the line is one line, and the view
+  // gains that line back (16 px). A 24 px shrink then crossed a row boundary
+  // only for some view heights, so CI kept the first size and no second hold
+  // came (#1750). Shrink by several rows more than the line can give back.
+  frame.style.height = `${rect.height - 120}px`;
   push({ grid: { cols: hold.cols, rows: hold.rows } });
+  const holdCount = () =>
+    calls.filter((c) => c.method === "world.core.hold").length;
   await until(
     () =>
       Number(hold.rows) < firstRows &&
       line().startsWith(`${hold.cols}×${hold.rows}: fits this window`) &&
       settled(`${hold.cols}x${hold.rows}`),
-    `the held grid fits the window: ${line()}`,
+    () =>
+      `the held grid fits the window: ${line()}; held ${hold.cols}×${hold.rows} (first ${firstRows} rows, ${holdCount()} holds); view ${view().clientHeight} px; xterm ${host()?.dataset.termGrid}`,
   );
   const held = `${hold.cols}×${hold.rows}`;
   const cell = drawing().getBoundingClientRect().width / Number(hold.cols);
@@ -763,7 +780,7 @@ async function dockedTerminal(agent: WorldLeafObject) {
       line().startsWith("120×30") &&
       line().includes("scroll") &&
       settled("120x30"),
-    `a wider grid says to scroll: ${line()}`,
+    () => `a wider grid says to scroll: ${line()}`,
   );
   check(
     section().dataset.overflow === "wider" ||

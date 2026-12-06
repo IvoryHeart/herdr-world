@@ -3,7 +3,7 @@
   "area": "Subscriptions",
   "owner": "server/src/connections/subscription-loop.ts",
   "requirement": "openspec/specs/runtime-federation/spec.md",
-  "properties": "Single owned subscription; cancellation prevents old events; recovery does not overlap owners",
+  "properties": "Single owned subscription; cancellation prevents old events; recovery does not overlap owners; pre-ACK reads reconcile on every ACK; topology-dirty epoch fence and activity-only publication preserve follow-up progress; lost-event/re-ACK invalidation, log-only closure, fallback readability and no payload patching",
   "existingTests": [
     "server/src/service/shared-acquisition.test.ts",
     "web/src/store/sharedAcquisition.test.ts",
@@ -21,6 +21,8 @@
     "server/src/world/desk-watch-consumers.test.ts",
     "server/src/service/desk-watches.test.ts",
     "server/src/world/agent-activity-cache.test.ts",
+    "server/src/connections/runtime-observation.test.ts",
+    "server/src/world/snapshot.test.ts",
     "server/src/connections/subscription-loop.test.ts",
     "server/src/connections/agent-status-subscription.test.ts",
     "server/src/world/host-read.test.ts",
@@ -31,14 +33,15 @@
   "technique": "subscription",
   "assessment": "retired subscription callbacks and overlapping recovery",
   "status": "shared-model",
-  "remaining": "Subscription retry progress requires actual timers and transport behavior; model producer guarantees do not prove callback consumers.",
+  "remaining": "Subscription retry progress requires actual timers and transport behavior; model producer guarantees do not prove callback consumers. Baseline cases are finite characterization, not arbitrary transport liveness; subscription-closure invalidation is a separate product question (#1774).",
   "requiredChecks": ["bun run check", "bun run verification:gate"],
   "partialEvidence": {
     "models": ["quint/runtime-leases.qnt", "quint/runtime-drain.qnt"],
     "contracts": [
       "verification/consumer-evidence.md",
       "verification/composition.md",
-      "verification/contracts/shared-acquisition.md"
+      "verification/contracts/shared-acquisition.md",
+      "openspec/changes/world-protocol-identity/specs/runtime-federation/spec.md"
     ],
     "tests": [
       "server/src/service/shared-acquisition.test.ts",
@@ -57,6 +60,8 @@
       "server/src/world/desk-watch-consumers.test.ts",
       "server/src/service/desk-watches.test.ts",
       "server/src/world/agent-activity-cache.test.ts",
+      "server/src/connections/runtime-observation.test.ts",
+      "server/src/world/snapshot.test.ts",
       "server/src/connections/subscription-loop.test.ts",
       "server/src/connections/agent-status-subscription.test.ts",
       "server/src/world/host-read.test.ts",
@@ -66,7 +71,7 @@
     "checks": ["bun run check", "bun run verification:check"],
     "review": "Accepted within documented bounds by review 5516249164; existing consumer/platform checks and excluded claims remain mandatory."
   },
-  "evidenceDecision": "Retired manager owners cannot publish readiness. Subscription tests independently exercise stop-before-ready, stop-during-retry, coalesced drain and callback suppression. World reads every host once for all views: the host reader covers failed siblings and reused geometry, and the host watch re-reads ready hosts only while a browser is connected and announces only a changed revision; their bounded claims and exclusions are in verification/contracts/shared-acquisition.md. Desk watches add exhaustive bounded interest traces, deferred per-holder captured-trigger/failure cases, native session fences, two-browser declaration consumers and dispatcher/cleanup tests. The actual Desk browser fixture checks shared hooks and authoritative Desk refresh; bounds and excluded claims are in verification/contracts/shared-acquisition.md. Timer removal activates all original T2 assertions, with two-host Inspector/reference/retry consumers, deferred catalogue coalescing, failed bootstrap recovery and actual Chrome preview-removal effects. The actual service hello advertises the capability. See verification/contracts/shared-acquisition.md for bounds and excluded liveness claims. The composed acceptance now runs createWorldService with two synthetic hosts, a real Bridge/store Worker and a second real WebSocket, checking the parity outputs, shared native acquisition, notices, Desk references and retirement in flight; original T2 bodies/harnesses remain unchanged. Current specs include both complete shared-acquisition deltas.",
+  "evidenceDecision": "Retired manager owners cannot publish readiness. Subscription tests independently exercise stop-before-ready, stop-during-retry, coalesced drain and callback suppression. World reads every host once for all views: the host reader covers failed siblings and reused geometry, and the host watch re-reads ready hosts only while a browser is connected and announces only a changed revision; their bounded claims and exclusions are in verification/contracts/shared-acquisition.md. Desk watches add exhaustive bounded interest traces, deferred per-holder captured-trigger/failure cases, native session fences, two-browser declaration consumers and dispatcher/cleanup tests. The actual Desk browser fixture checks shared hooks and authoritative Desk refresh; bounds and excluded claims are in verification/contracts/shared-acquisition.md. Timer removal activates all original T2 assertions, with two-host Inspector/reference/retry consumers, deferred catalogue coalescing, failed bootstrap recovery and actual Chrome preview-removal effects. The actual service hello advertises the capability. See verification/contracts/shared-acquisition.md for bounds and excluded liveness claims. The composed acceptance now runs createWorldService with two synthetic hosts, a real Bridge/store Worker and a second real WebSocket, checking the parity outputs, shared native acquisition, notices, Desk references and retirement in flight; original T2 bodies/harnesses remain unchanged. Current specs include both complete shared-acquisition deltas. world-protocol-identity task 4.1 adds runtime-observation.test.ts and snapshot.test.ts characterization for pre-ACK reads and every ACK, topology-dirtied rejection followed by a clean actionable read, activity-only dirty publication/re-read, events_lost and re-ACK without runtime retirement, log-only closure (#1774), repeated subscription failure with fallback reads, and no event-payload patching. verification/consumer-evidence.md maps each named case and states the synthetic transport/ready registry and finite schedule limits. Existing runtime-leases/runtime-drain models remain unchanged; full verification:gate in PR CI and independent review remain required.",
   "promotion": {
     "decision": "accepted",
     "review": "https://github.com/IvoryHeart/herdr-world/pull/188#pullrequestreview-5516249164",

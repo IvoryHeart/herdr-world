@@ -1,6 +1,9 @@
 # World handoff browser test timing
 
-`web/src/world/WorldTerminalHandoff.test.ts` was taking about 47.5 seconds in
+This historical timing report describes the former combined handoff suite, now
+split into `web/src/world/WorldTerminalHandoff.*.quick.browser.test.ts` cases
+(including `web/src/world/WorldTerminalHandoff.admission.quick.browser.test.ts`).
+The combined suite was taking about 47.5 seconds in
 focused local runs. Its browser fixture deliberately waited for the full
 21-second created-pane admission deadline, plus 200 ms, to verify failure and
 late-focus cleanup. That single wait accounted for nearly half the test time.

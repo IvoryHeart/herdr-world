@@ -92,7 +92,7 @@ jobs:
                 # main-push burst without coupling measurement to PR delivery.
                 suites:
                     - ProductionContexts.board.quick.browser ProductionContexts.animated.quick.browser
-                    - ProductionContexts.town.quick.browser ConcurrentContexts.quick.browser
+                    - ProductionContexts.town.quick.browser ConcurrentContexts.desktop.quick.browser ConcurrentContexts.phone.quick.browser
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:

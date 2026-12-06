@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { scopeModelGroups } from "./ci-model-scope";
+import { scopeModelGroups, scopeModelKeys } from "./ci-model-scope";
+import { modelGroupKey } from "./ci-model-groups";
+import { prepareModelCacheKeys } from "./ci-model-cache";
 import { verificationGroup } from "./ci-model-plan";
 
 test.each([[], [3], [4], [3, 4]].map((hits) => ({ hits })))(
@@ -99,39 +101,15 @@ test("old restore files cannot stand in for current cache validation", async () 
 });
 
 test("scope keys remain compatible with the original model-group cache producer", async () => {
-  const root = await mkdtemp(resolve(tmpdir(), "model-scope-keys-"));
-  const run = async (script: string, output: string, ...args: string[]) => {
-    const child = Bun.spawn(
-      [process.execPath, resolve(import.meta.dir, script), "key", ...args],
-      {
-        env: { ...process.env, GITHUB_OUTPUT: resolve(root, output) },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    const [code, stderr] = await Promise.all([
-      child.exited,
-      new Response(child.stderr).text(),
-    ]);
-    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
-    return Object.fromEntries(
-      (await readFile(resolve(root, output), "utf8"))
-        .trim()
-        .split("\n")
-        .map((line) => line.split("=")),
-    );
-  };
-  try {
-    const scoped = await run("ci-model-scope.ts", "scope");
-    for (const group of [3, 4]) {
-      const original = await run(
-        "ci-model-groups.ts",
-        `group-${group}`,
-        String(group),
-      );
-      expect(scoped[`hash${group}`]).toBe(original.hash);
-    }
-  } finally {
-    await rm(root, { recursive: true, force: true });
+  const root = resolve(import.meta.dir, "..");
+  // Both production entry points still compute their own group hashes from
+  // real model inputs/tools. Prepare the same immutable graph once, rather
+  // than starting three processes and scanning the entire checkout three times.
+  const key = prepareModelCacheKeys(root);
+  const scoped = await scopeModelKeys(root, key);
+  expect(Object.keys(scoped)).toEqual(["hash3", "hash4"]);
+  for (const group of [3, 4]) {
+    const original = await modelGroupKey(root, group, key);
+    expect(scoped[`hash${group}`]).toBe(original);
   }
 });

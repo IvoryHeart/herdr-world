@@ -1,6 +1,7 @@
-export const LOG_LEVELS = ["error", "warn", "info", "debug"] as const;
+const LOG_LEVELS = ["error", "warn", "info", "debug"] as const;
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
+/** @internal */
 export type LogFields = Record<string, unknown>;
 
 type LogSink = (line: string) => void;
@@ -113,6 +114,7 @@ function quoteField(value: string): string {
   return value && !/[\s="\\]/.test(value) ? value : JSON.stringify(value);
 }
 
+/** @internal */
 export function formatLogLine(args: {
   timestamp: Date;
   level: LogLevel;
@@ -170,6 +172,7 @@ function createScopedLogger(state: LoggerState, scope: string): Logger {
   };
 }
 
+/** @internal */
 export function createLogger(
   args: {
     level?: LogLevel;

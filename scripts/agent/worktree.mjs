@@ -92,7 +92,7 @@ function warnIfInstallCacheElsewhere(destination) {
 }
 
 /** Build output a live agent's worktree can lose without losing work. */
-export const BUILD_OUTPUTS = [
+const BUILD_OUTPUTS = [
   "node_modules",
   "web/node_modules",
   "server/node_modules",
@@ -122,7 +122,7 @@ const regenerable = (path) =>
   );
 
 /** Ignored paths in a worktree that are not regenerable build output. */
-export function ignoredWork(path) {
+function ignoredWork(path) {
   const found = new Set();
   const visit = (relative) => {
     if (regenerable(relative)) return;
@@ -157,7 +157,7 @@ export function ignoredWork(path) {
 // A detached checkout (a review) is only pruned after it has been idle.
 const DETACHED_IDLE_MS = 12 * 60 * 60 * 1000;
 
-export function listWorktrees(cwd = process.cwd()) {
+function listWorktrees(cwd = process.cwd()) {
   const entries = [];
   let entry = null;
   for (const line of git(["worktree", "list", "--porcelain"], cwd).split(
@@ -186,7 +186,7 @@ const real = (path) => {
 /** Interactive shells: the only processes whose cwd alone allows stripping. */
 const SHELLS = new Set(["bash", "zsh", "fish", "sh", "dash"]);
 
-/**
+/** @internal
  * How this user's processes touch the file system: working directories of
  * shells (an idle agent pane, say) and everything else they use (their
  * executable, open files, command lines naming a path, and the working
@@ -259,6 +259,7 @@ function inside(path, directory) {
   return path === directory || path.startsWith(directory + sep);
 }
 
+/** @internal Dynamically imported by worktree.test.ts. */
 export function commandUses(command, directory) {
   let index = command.indexOf(directory);
   while (index !== -1) {
@@ -337,7 +338,7 @@ function mergedState(entry, now) {
   return { merged: true, reason: "detached at a commit in origin/main" };
 }
 
-/**
+/** @internal
  * Remove agent worktrees whose work is merged into origin/main and that are
  * clean. A worktree a live process still works in (an agent's pane, say)
  * keeps its checkout and loses only build output. Unmerged, dirty, locked,

@@ -31,7 +31,7 @@ type ZoomStep = "all" | "in" | "out";
  * and its device pixel ratio (`scale`, default 1); the PNG is the viewport
  * times the scale.
  */
-export type SiteShot = {
+type SiteShot = {
   file: string;
   width: number;
   height: number;
@@ -41,6 +41,7 @@ export type SiteShot = {
   zoom: readonly ZoomStep[];
 };
 
+/** @internal */
 export const siteShots: readonly SiteShot[] = [
   // The whole town: receptions, expenses, the fuel board and the post office.
   {
@@ -83,6 +84,7 @@ const page = join(
   "web/src/world/testing/site-shots/SiteShots.browser.tsx",
 );
 
+/** @internal */
 export async function runSiteScreenshots(options: {
   chrome: string;
   directory: string;

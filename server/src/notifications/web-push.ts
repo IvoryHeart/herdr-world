@@ -46,7 +46,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 const PUSH_SESSION_BINDING_DOMAIN = "herdr-world:web-push-session:v1\0";
 const PUSH_SESSION_BINDING_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
-/** Derive a non-bearer registry key from the reusable authentication cookie. */
+/** @internal Derive a non-bearer registry key from the reusable authentication cookie. */
 export function pushSessionBinding(sessionToken: string): string {
   return createHash("sha256")
     .update(PUSH_SESSION_BINDING_DOMAIN)
@@ -58,7 +58,7 @@ function clip(value: string, max = 80) {
   return value.slice(0, max);
 }
 
-/** The JSON message the service worker renders for one device delivery. */
+/** @internal The JSON message the service worker renders for one device delivery. */
 export function taskPushPayload(task: PushNotification) {
   if ("task_id" in task)
     return {
@@ -126,7 +126,7 @@ function notificationPreference(task: PushNotification): keyof PushPreferences {
       : task.kind;
 }
 
-/** Only browser push providers are valid outbound destinations, never arbitrary URLs. */
+/** @internal Only browser push providers are valid outbound destinations, never arbitrary URLs. */
 export function validatePushEndpoint(value: unknown): string {
   if (typeof value !== "string" || value.length > 4096)
     throw new Error("Invalid push endpoint");
@@ -160,6 +160,7 @@ function keyBytes(value: unknown, length: number): Buffer {
   return bytes;
 }
 
+/** @internal */
 export function validatePushDevice(value: unknown): Device {
   const input = value as Device | null;
   const subscription = input?.subscription;

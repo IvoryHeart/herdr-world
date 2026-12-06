@@ -36,7 +36,9 @@
     "@earendil-works/pi-durable": "1.7.0",
     "proper-lockfile": "4.1.2",
     "qrcode-generator": "2.0.4",
-    "typebox": "1.4.7",
+    "typebox": "1.4.7"
+  },
+  "devDependencies": {
     "undici": "8.14.0"
   }
 }

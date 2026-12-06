@@ -30,7 +30,7 @@ import {
   themedWorkbenchBody,
 } from "./workbench-theme";
 
-export const IDE_ROUTE_PREFIX = "/ide/";
+const IDE_ROUTE_PREFIX = "/ide/";
 const INSTANCE_ID = /^[A-Za-z0-9_-]{16,64}$/;
 
 /** Request headers that describe this hop, not the request. */
@@ -79,8 +79,8 @@ export const IDE_TOKEN_COOKIE = "vscode-tkn";
  * reach World's window, storage, cookies or API, and its service worker's
  * scope is its own origin.
  */
-export const IDE_WEBVIEW_FRAME_ORIGIN = "https://*.vscode-cdn.net";
-/** Added beside the IDE's own policy; the stricter of the two wins. */
+const IDE_WEBVIEW_FRAME_ORIGIN = "https://*.vscode-cdn.net";
+/** @internal Added beside the IDE's own policy; the stricter of the two wins. */
 export const IDE_FRAME_POLICY = `frame-src 'self' blob: data: ${IDE_WEBVIEW_FRAME_ORIGIN}`;
 
 export function parseIdeRoute(
@@ -121,13 +121,14 @@ function parseCookieHeader(header: string | null): [string, string][] {
   return cookies;
 }
 
-/** The path the upstream sees for a browser path under the instance route. */
+/** @internal The path the upstream sees for a browser path under the instance route. */
 export function upstreamPath(upstream: IdeUpstream, pathname: string) {
   if (!upstream.stripsBasePath) return pathname;
   const route = parseIdeRoute(pathname);
   return route?.rest ? route.rest : "/";
 }
 
+/** @internal */
 export function upstreamRequestHeaders(
   incoming: Headers,
   upstream: IdeUpstream,
@@ -148,7 +149,7 @@ export function upstreamRequestHeaders(
   return headers;
 }
 
-/**
+/** @internal
  * Rewrite one upstream Set-Cookie for the browser: drop the token and any
  * cookie that is not the IDE's, and pin the rest to the instance route.
  */
@@ -170,7 +171,7 @@ export function scopeIdeCookie(
   return [pair.trim(), ...kept, `Path=${ideBasePath(instanceId)}`].join("; ");
 }
 
-/**
+/** @internal
  * A redirect stays on World's origin and inside the instance route; code-
  * server's root-relative redirects get the route prefix back.
  */
@@ -194,6 +195,7 @@ export function scopeIdeLocation(
   return `${pathname}${target.search}${target.hash}`;
 }
 
+/** @internal */
 export function ideResponseHeaders(
   upstreamHeaders: Headers,
   upstream: IdeUpstream,
@@ -315,7 +317,7 @@ const CONTROL_MESSAGE = 2;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/**
+/** @internal
  * The workbench opens every remote socket with a control message
  * `{"type":"auth","auth":<token>,…}`, the token read from the `vscode-tkn`
  * cookie. World keeps that cookie from the browser (the token stays on

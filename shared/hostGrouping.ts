@@ -26,6 +26,17 @@
 
 export type RuntimeGrouping = "machine" | "runtime";
 export type GroupingRuntime = "herdr" | "herdr-core";
+export type PublishedHostReach = {
+  connection_id: string;
+  generation: number;
+  route: "core" | "command" | "local";
+  state: "live" | "reading" | "unavailable" | "offline";
+  windows?: boolean;
+  stat?: "gnu" | "bsd" | null;
+  reason?: string;
+  fix?: string;
+  missing?: string[];
+};
 
 /** The setting's key in the service's settings.json `ui`. */
 export const RUNTIME_GROUPING_SETTING_KEY = "runtimeGrouping";
@@ -50,6 +61,9 @@ export type GroupingProfile = {
   read_only?: boolean;
   /** The service's startup default: World lists it first. */
   is_default?: boolean;
+  /** Observed core hello (or the bound machine.list row); never persisted here. */
+  observation?: unknown;
+  core_id?: string;
 };
 
 /** @internal One runtime connection as grouping sees it. */
@@ -63,6 +77,7 @@ export type GroupingHost = {
   endpoint: string;
   writable: boolean;
   isDefault?: boolean;
+  aliases?: string[];
 };
 
 /** The machine a connection's runtime runs on. */
@@ -140,6 +155,7 @@ export function groupingHosts(
       endpoint: tuiEndpoint(profile),
       writable: profile.read_only !== true,
       isDefault: profile.is_default === true,
+      aliases: [],
     })),
     ...coreConnections
       .filter(({ id }) => !tuiIds.has(id))
@@ -150,8 +166,41 @@ export function groupingHosts(
         machine: hostMachine(profile),
         endpoint: coreEndpoint(profile),
         writable: profile.read_only !== true,
+        isDefault: profile.is_default === true,
+        aliases: coreAliases(profile),
       })),
   ];
+}
+
+function coreAliases(profile: GroupingProfile): string[] {
+  const observation = profile.observation as
+    | { core?: { id?: unknown } }
+    | undefined;
+  const id = profile.core_id ?? observation?.core?.id;
+  return typeof id === "string" && id.length > 0 && id.length <= 1024
+    ? [id]
+    : [];
+}
+
+/** Join aliases without splitting an existing destination group; first key wins. */
+function joinMachines(hosts: readonly GroupingHost[]): GroupingHost[] {
+  const canonical = new Map<string, string>();
+  const root = (key: string): string => {
+    const parent = canonical.get(key);
+    return parent && parent !== key ? root(parent) : key;
+  };
+  for (const host of worldOrder(hosts)) {
+    const keys = [
+      host.machine,
+      ...(host.aliases ?? []).map((id) => `core:${id}`),
+    ];
+    const first = root(host.machine);
+    const known = keys.map(root).find((key) => canonical.has(key));
+    const into = known ?? first;
+    for (const key of keys) canonical.set(root(key), into);
+    canonical.set(host.machine, into);
+  }
+  return hosts.map((host) => ({ ...host, machine: root(host.machine) }));
 }
 
 /**
@@ -185,6 +234,9 @@ type HostGroup = {
   label: string;
   /** Its runtimes, in World's order (`compareWorldOrder`). */
   members: HostGroupMember[];
+  aliases?: string[];
+  reach?: PublishedHostReach;
+  colour?: string | null;
 };
 
 /** Views of one endpoint, when there are two or more. */
@@ -302,10 +354,11 @@ export function hostEndpoints(
 
 /** @internal World's grouping of its runtimes: the one derivation every view reads. */
 export function deriveHostGrouping(
-  hosts: readonly GroupingHost[],
+  input: readonly GroupingHost[],
   setting: unknown,
   stale: (connectionId: string) => boolean,
 ): HostGrouping {
+  const hosts = joinMachines(input);
   const grouping = parseRuntimeGrouping(setting) ?? RUNTIME_GROUPING_DEFAULT;
   const endpoints = hostEndpoints(hosts, stale);
   const behind = new Map(
@@ -318,7 +371,16 @@ export function deriveHostGrouping(
   const hostOf = new Map(hosts.map((host) => [host.id, host.machine]));
   return {
     grouping,
-    hosts: hostGroups(hosts, "machine", behind),
+    hosts: hostGroups(hosts, "machine", behind).map((group) => {
+      const aliases = [
+        ...new Set(
+          hosts
+            .filter((host) => host.machine === group.key)
+            .flatMap((host) => host.aliases ?? []),
+        ),
+      ];
+      return { ...group, ...(aliases.length ? { aliases } : {}) };
+    }),
     groups: hostGroups(hosts, grouping, behind).map((group) => ({
       ...group,
       host: hostOf.get(group.members[0]!.connection_id)!,
@@ -456,5 +518,53 @@ function parseGroup(value: unknown): HostGroup | null {
         ? [{ connection_id: id, runtime: member.runtime, label: member.label }]
         : [];
     });
-  return members.length ? { key, label, members } : null;
+  const aliases = Array.isArray(group.aliases)
+    ? group.aliases
+        .slice(0, LIMITS.connections)
+        .flatMap((alias) => text(alias) ?? [])
+    : undefined;
+  const reach = parseHostReach(group.reach);
+  const colour =
+    group.colour === null || typeof group.colour === "string"
+      ? group.colour
+      : undefined;
+  return members.length
+    ? {
+        key,
+        label,
+        members,
+        ...(aliases ? { aliases } : {}),
+        ...(reach ? { reach } : {}),
+        ...(colour !== undefined ? { colour } : {}),
+      }
+    : null;
+}
+
+function parseHostReach(value: unknown): PublishedHostReach | null {
+  const item = record(value);
+  const id = text(item?.connection_id);
+  if (
+    !item ||
+    !id ||
+    !Number.isSafeInteger(item.generation) ||
+    Number(item.generation) < 0 ||
+    !["core", "command", "local"].includes(String(item.route)) ||
+    !["live", "reading", "unavailable", "offline"].includes(String(item.state))
+  )
+    return null;
+  return {
+    connection_id: id,
+    generation: Number(item.generation),
+    route: item.route as PublishedHostReach["route"],
+    state: item.state as PublishedHostReach["state"],
+    ...(typeof item.windows === "boolean" ? { windows: item.windows } : {}),
+    ...(item.stat === null || item.stat === "gnu" || item.stat === "bsd"
+      ? { stat: item.stat }
+      : {}),
+    ...(text(item.reason) ? { reason: text(item.reason)! } : {}),
+    ...(text(item.fix) ? { fix: text(item.fix)! } : {}),
+    ...(Array.isArray(item.missing)
+      ? { missing: item.missing.slice(0, 16).flatMap((one) => text(one) ?? []) }
+      : {}),
+  };
 }
