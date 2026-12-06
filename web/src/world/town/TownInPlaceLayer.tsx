@@ -202,6 +202,7 @@ export class TownInPlaceController {
   private cardFrame: HTMLElement | null = null;
   private cardLift = 0;
   private cardSize: ResizeObserver | null = null;
+  private cardFrameRequest: number | null = null;
 
   constructor(
     private readonly renderer: RefObject<TownRendererHandle | null>,
@@ -215,6 +216,7 @@ export class TownInPlaceController {
       stop();
       this.frame?.();
       this.frame = null;
+      this.card(null);
     };
   }
 
@@ -358,21 +360,40 @@ export class TownInPlaceController {
     if (frame === this.cardFrame) return;
     this.cardSize?.disconnect();
     this.cardSize = null;
+    if (this.cardFrameRequest !== null)
+      clock.cancelAnimationFrame(this.cardFrameRequest);
+    this.cardFrameRequest = null;
+    // A frame starts where its object is: no lift carried from before.
+    if (this.cardFrame) this.cardFrame.style.translate = "";
     this.cardFrame = frame;
     this.cardLift = 0;
     if (!frame) return;
+    frame.style.translate = "";
     if (typeof ResizeObserver === "function") {
-      this.cardSize = new ResizeObserver(() => this.fitCard());
+      this.cardSize = new ResizeObserver(() => this.fitCardSoon());
       this.cardSize.observe(frame);
     }
-    this.fitCard();
+    this.fitCardSoon();
   };
+
+  /**
+   * Fit the card on the next frame, once: by then Town's zoom readers have
+   * their zoom (`--iz`, written after React's commit) and the camera's last
+   * move is applied, so it measures the card as painted.
+   */
+  private fitCardSoon() {
+    if (this.cardFrameRequest !== null || !this.cardFrame) return;
+    this.cardFrameRequest = clock.requestAnimationFrame(() => {
+      this.cardFrameRequest = null;
+      this.fitCard();
+    });
+  }
 
   /**
    * Keep the whole open card inside the window, so a question it asks (a
    * Remove's Keep / Remove) is never below the visible area: it rises when
    * its bottom would pass the window's, never above the location path.
-   * Runs when it opens or changes size and on every drawn frame.
+   * Runs a frame after it opens, changes size or Town draws (`fitCardSoon`).
    */
   private fitCard() {
     const frame = this.cardFrame;
@@ -387,13 +408,19 @@ export class TownInPlaceController {
     // its own height, less its own zoom (`--iz`).
     const box = frame.getBoundingClientRect();
     const zoom = Number(getComputedStyle(frame).getPropertyValue("--iz")) || 1;
+    const scale = box.height / frame.offsetHeight / zoom;
     const lift = townInPlaceCardLift(
       box,
       { top: (path?.bottom ?? area.top) + 8, bottom: area.bottom - 8 },
-      box.height / frame.offsetHeight / zoom,
+      scale,
       this.cardLift,
     );
-    if (Math.abs(lift - this.cardLift) < 0.5) return;
+    // Within half a screen pixel is where it is; none is exactly none.
+    if (
+      lift === this.cardLift ||
+      (lift && Math.abs(lift - this.cardLift) * scale < 0.5)
+    )
+      return;
     this.cardLift = lift;
     frame.style.translate = lift ? `0 ${-lift}px` : "";
   }
@@ -408,7 +435,7 @@ export class TownInPlaceController {
    */
   drew(camera: TownCamera) {
     this.settle();
-    this.fitCard();
+    this.fitCardSoon();
     if (!this.state.shown) return;
     const crisp =
       !camera.moving && townArtSharp((camera.z * (devicePixelRatio || 1)) / D);
