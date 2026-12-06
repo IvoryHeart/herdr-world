@@ -3,7 +3,7 @@ import { parse } from "@babel/parser";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname, normalize } from "node:path";
 
-export function sourceFiles(root: string): string[] {
+function sourceFiles(root: string): string[] {
   return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
     const path = join(root, entry.name);
     if (entry.isDirectory())
@@ -37,7 +37,7 @@ function tree(path: string) {
   }).program;
 }
 
-/** Follow lexical bindings and imports; key families retain dynamic wildcards. */
+/** @internal Follow lexical bindings and imports; key families retain dynamic wildcards. */
 export function browserKeys(
   files = sourceFiles("web/src"),
   unresolved: string[] = [],
@@ -282,7 +282,7 @@ export function browserKeys(
   ].sort();
 }
 
-/** Stateful domain classes and named functional stores, discovered independently.
+/** @internal Stateful domain classes and named functional stores, discovered independently.
  * New function stores use the Store/Cache/Registry naming convention; the
  * explicit catalog also names composition roots and hook-owned page state.
  */

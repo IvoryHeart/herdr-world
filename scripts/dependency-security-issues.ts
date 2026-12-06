@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import type { Finding } from "./dependency-security";
 
-export type SecurityIssue = {
+type SecurityIssue = {
   number: number;
   state: string;
   body: string | null;
 };
+/** @internal */
 export function issueForFinding(finding: Finding) {
   const ghsa = finding.url.split("/").at(-1)!;
   const marker = `<!-- dependency-security:${finding.name}:${ghsa} -->`;
@@ -17,6 +18,7 @@ export function issueForFinding(finding: Finding) {
   };
 }
 
+/** @internal */
 export function missingSecurityIssues(
   findings: Finding[],
   issues: SecurityIssue[],

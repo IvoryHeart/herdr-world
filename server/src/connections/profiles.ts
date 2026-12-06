@@ -26,7 +26,7 @@ import { acquireRegistryOwnership } from "./registry-ownership";
 import { hostId, type HostProfile, validateHostProfile } from "./hosts";
 
 export const CONNECTION_PROFILE_FILE_VERSION = 3;
-export const MAX_CONNECTION_PROFILES = 64;
+const MAX_CONNECTION_PROFILES = 64;
 const MAX_PROFILE_FILE_BYTES = 1024 * 1024;
 const MAX_LABEL_LENGTH = 80;
 const MAX_SOCKET_PATH_LENGTH = 4096;
@@ -134,7 +134,7 @@ export type PublicConnectionProfile = ConnectionProfile & {
   read_only: boolean;
 };
 
-export function defaultConnectionProfilesPath(): string {
+function defaultConnectionProfilesPath(): string {
   return worldEnv("CONNECTIONS_PATH") ?? defaultDataFile("connections.json");
 }
 
@@ -206,6 +206,7 @@ function validateSocketPath(
   return nativePath;
 }
 
+/** @internal */
 export function validateLocalConnectionProfile(
   value: unknown,
   platform: string = process.platform,
@@ -251,7 +252,7 @@ export function validateLocalConnectionProfile(
   };
 }
 
-/** Longest remote socket path a profile may name, leaving room under sun_path. */
+/** @internal Longest remote socket path a profile may name, leaving room under sun_path. */
 export const REMOTE_SOCKET_PATH_MAX_BYTES = 100;
 
 function validateRemoteSocketPath(value: unknown, field: string): string {
@@ -284,6 +285,7 @@ function validateRemoteSocketPath(value: unknown, field: string): string {
   return value;
 }
 
+/** @internal */
 export function validateSshConnectionProfile(
   value: unknown,
 ): SshConnectionProfile {
@@ -390,6 +392,7 @@ function validateWindowsDirectory(value: unknown): string {
   return value;
 }
 
+/** @internal */
 export function validateCoreConnectionProfile(
   value: unknown,
   platform: string = process.platform,
@@ -487,6 +490,7 @@ export function validateConnectionProfile(
   throw new Error("invalid connection profile type");
 }
 
+/** @internal */
 export function validateConnectionRegistry(
   value: unknown,
 ): PersistedConnectionRegistry {

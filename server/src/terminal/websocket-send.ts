@@ -1,7 +1,10 @@
 import { serverLogger } from "../utils/logger";
 
+/** @internal */
 export const WS_BACKPRESSURE_LIMIT_BYTES = 8 * 1024 * 1024;
+/** @internal */
 export const WS_COALESCE_LIMIT_BYTES = 1024 * 1024;
+/** @internal */
 export const WS_COMPRESSION_MIN_BYTES = 1024;
 // WebKit rejects shared-compressor streams interleaved with plain replies.
 // Keep compression per connection; inbound decompression can still be shared.

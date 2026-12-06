@@ -63,9 +63,9 @@ export type PendingPrompt = {
   fingerprint: string;
 };
 
-export type PromptStep = { label: string; answered: boolean };
+type PromptStep = { label: string; answered: boolean };
 
-export type PromptMenu = {
+type PromptMenu = {
   /** The menu's footer, as shown. */
   footer: string;
   /** Lines shown below the options, such as "… +3 models". */
@@ -81,7 +81,7 @@ export type PromptMenu = {
   overlay?: true;
 };
 
-export type MenuControl = {
+type MenuControl = {
   /** A Herdr key name, such as "enter", "esc", "up" or "s". */
   key: string;
   /** The key as the harness writes it, such as "Enter" or "↑". */
@@ -90,7 +90,7 @@ export type MenuControl = {
   action: string;
 };
 
-export type PromptOption = {
+type PromptOption = {
   /** What the menu shows, such as "1". */
   number: string;
   label: string;
@@ -849,7 +849,7 @@ export function parsePendingPrompt(
 }
 
 /** Rows of an unread prompt Chat shows, from the bottom of the screen. */
-export const PROMPT_SHOWN_ROWS = 40;
+const PROMPT_SHOWN_ROWS = 40;
 const UNKNOWN =
   "Chat does not recognise this prompt, so it shows it as the terminal does and does not answer it.";
 const UNREADABLE =

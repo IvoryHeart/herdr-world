@@ -40,6 +40,7 @@ export {
 
 const LAUNCHER_NAME = "herdr-world-plugin.exe";
 
+/** @internal */
 export function resolvePluginRoot(
   executable: string,
   moduleUrl: string,
@@ -93,10 +94,7 @@ function capture(argv: string[]): { code: number; out: string; err: string } {
 // Release archives ship one prebuilt binary per platform; `build` downloads
 // and checksum-verifies the archive matching this checkout's version.
 // Unreleased checkouts require an explicit `build-source`, then local linking.
-export const PLATFORM_ASSETS: Record<
-  string,
-  { asset: string; binary: string }
-> = {
+const PLATFORM_ASSETS: Record<string, { asset: string; binary: string }> = {
   "darwin-arm64": { asset: "herdr-world-darwin-arm64", binary: "herdr-world" },
   "darwin-x64": { asset: "herdr-world-darwin-x64", binary: "herdr-world" },
   "linux-arm64": { asset: "herdr-world-linux-arm64", binary: "herdr-world" },
@@ -111,6 +109,7 @@ export const PLATFORM_ASSETS: Record<
 const RELEASE_REPOSITORY = "IvoryHeart/herdr-world";
 const SOURCE_INSTALL_HINT = `For an unreleased checkout, run \`bun scripts/world-plugin.ts build-source\` in a local clone, then \`herdr plugin link .\`. For release-only installation, select a published Herdr World tag with \`herdr plugin install ${RELEASE_REPOSITORY} --ref vX.Y.Z\`.`;
 
+/** @internal */
 export function releaseAssetFor(
   platform: string,
   arch: string,
@@ -118,6 +117,7 @@ export function releaseAssetFor(
   return PLATFORM_ASSETS[`${platform}-${arch}`] ?? null;
 }
 
+/** @internal */
 export function parseSha256File(text: string): string | null {
   const match = /\b([0-9a-f]{64})\b/.exec(text);
   return match?.[1] ?? null;

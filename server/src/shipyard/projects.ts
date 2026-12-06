@@ -187,7 +187,7 @@ function posixGitCommand(path: string) {
  * The same read in PowerShell. The path travels base64-encoded, so no quote
  * character in it can end the string.
  */
-export function windowsGitScript(path: string) {
+function windowsGitScript(path: string) {
   const encoded = Buffer.from(path, "utf8").toString("base64");
   return [
     "$ErrorActionPreference = 'SilentlyContinue'",
@@ -221,7 +221,7 @@ export function profileCheckoutHost(
   return null;
 }
 
-/**
+/** @internal
  * The distinct folders of the rooms and spaces open on current connections:
  * a room's checkout, else its own folder, else its first terminal's.
  */
@@ -266,7 +266,7 @@ export function openFolders(
   return { folders: [...folders.values()], omitted };
 }
 
-/** The checkout's top folder on the first line, then `git remote -v`. */
+/** @internal The checkout's top folder on the first line, then `git remote -v`. */
 export function parseProjectCheckout(output: string): Checkout | null {
   const [first, ...rest] = output.split(/\r?\n/u);
   const toplevel = first?.trim();

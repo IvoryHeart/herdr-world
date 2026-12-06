@@ -28,7 +28,7 @@ export type ConversationStep = {
   test: TestStrip | null;
 };
 
-export type StepDiff = {
+type StepDiff = {
   file: string;
   removed: string[];
   added: string[];
@@ -38,7 +38,7 @@ export type StepDiff = {
   omitted: number;
 };
 
-export type TestStrip = {
+type TestStrip = {
   runner: "bun" | "vitest" | "jest" | "pytest" | "cargo";
   passed: number;
   failed: number;
@@ -118,7 +118,7 @@ function lines(value: unknown) {
   return typeof value === "string" && value ? value.split("\n") : [];
 }
 
-/** The lines an Edit, MultiEdit or Write call removes and adds. */
+/** @internal The lines an Edit, MultiEdit or Write call removes and adds. */
 export function stepDiff(
   tool: string,
   input: Record<string, unknown>,
@@ -158,7 +158,7 @@ export function stepDiff(
   };
 }
 
-/**
+/** @internal
  * Pass and fail counts from a test runner's summary line, by fixed patterns
  * for bun, vitest, jest, pytest and cargo. Null when none matches.
  */

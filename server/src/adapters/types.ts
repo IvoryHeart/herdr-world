@@ -2,7 +2,7 @@ import type { TObject, TSchema } from "typebox";
 import type { RuntimePorts } from "./runtime-ports";
 
 /** Data only: safe to serialize to clients. Configuration contains no secrets. */
-export type AdapterDescriptor = {
+type AdapterDescriptor = {
   kind: string;
   version: number;
   capabilities: {
@@ -57,6 +57,7 @@ export type AdapterPage = {
   revision?: string;
 };
 
+/** @internal */
 export type AdapterSource = {
   list(request: { cursor?: string; limit: number }): Promise<AdapterPage>;
   dispatch(verb: string, input: Record<string, unknown>): Promise<unknown>;
@@ -75,12 +76,14 @@ export type AdapterDefinition<
   runtime?(context: RuntimeContext): RuntimePorts<Viewer>;
 };
 
+/** @internal */
 export type AdapterOwner = {
   instanceId: string;
   isCurrent(): boolean;
   monotonic(): number;
 };
 
+/** @internal */
 export type AdapterEntity = {
   /** Tuple encoding preserves case and separators without delimiter aliases. */
   key: string;
@@ -92,6 +95,7 @@ export type AdapterEntity = {
   payload: Record<string, unknown>;
 };
 
+/** @internal */
 export type AdapterCapture = Pick<
   AdapterEntity,
   "key" | "epoch" | "evidence" | "lifetime"

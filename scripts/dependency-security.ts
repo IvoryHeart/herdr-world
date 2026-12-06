@@ -12,7 +12,7 @@ export type AppLock = {
   packages: Record<string, [string, string, Dependencies, ...unknown[]]>;
 };
 export type Package = { name: string; version: string; shipped: boolean };
-export type Advisory = {
+type Advisory = {
   url: string;
   title: string;
   severity: string;
@@ -20,6 +20,7 @@ export type Advisory = {
 };
 export type Finding = Package &
   Advisory & { fix: string | null; exception?: string };
+/** @internal */
 export type Exception = {
   package: string;
   version: string;
@@ -97,6 +98,7 @@ export function dependencyInventory(lock: AppLock): Package[] {
   );
 }
 
+/** @internal */
 export function validateExceptions(
   entries: Exception[],
   today = new Date().toISOString().slice(0, 10),
@@ -134,6 +136,7 @@ export function validateExceptions(
   }
 }
 
+/** @internal */
 export function fixedVersion(
   current: string,
   range: string,
@@ -173,10 +176,7 @@ function affectedVersion(version: string, range: string) {
 }
 
 type JsonRequest = (url: string, init?: RequestInit) => Promise<unknown>;
-export async function registryJson(
-  url: string,
-  init?: RequestInit,
-): Promise<unknown> {
+async function registryJson(url: string, init?: RequestInit): Promise<unknown> {
   const response = await fetch(url, {
     ...init,
     signal: AbortSignal.timeout(60_000),
@@ -188,6 +188,7 @@ export async function registryJson(
   return response.json();
 }
 
+/** @internal */
 export async function auditDependencies(
   packages: Package[],
   exceptions: Exception[],
@@ -265,6 +266,7 @@ export async function auditDependencies(
   return findings;
 }
 
+/** @internal */
 export function blocksRelease(finding: Finding) {
   return (
     finding.shipped &&
@@ -274,7 +276,7 @@ export function blocksRelease(finding: Finding) {
   );
 }
 
-export async function securityCheck(root = resolve(import.meta.dir, "..")) {
+async function securityCheck(root = resolve(import.meta.dir, "..")) {
   const lock = Bun.JSONC.parse(
     await readFile(resolve(root, "bun.lock"), "utf8"),
   ) as AppLock;

@@ -19,6 +19,7 @@ type HerdrCall = (
   params?: Record<string, unknown>,
 ) => Promise<any>;
 
+/** @internal */
 export type CheckoutState =
   | "missing"
   | "clean"
@@ -26,7 +27,7 @@ export type CheckoutState =
   | "residual"
   | "unknown";
 
-export interface WorktreeRemovalCleanup {
+interface WorktreeRemovalCleanup {
   terminated_processes: number;
   recovered_stale_checkout?: boolean;
   preserved_path?: string;
@@ -72,6 +73,7 @@ function safeCheckoutPath(path: string): string | undefined {
     : undefined;
 }
 
+/** @internal */
 export function parseCheckoutProcessIds(
   output: string,
   checkoutPath: string,
@@ -95,6 +97,7 @@ export function parseCheckoutProcessIds(
   return [...processIds].sort((left, right) => left - right);
 }
 
+/** @internal */
 export function isNotWorkingTreeRemoveError(error: unknown): boolean {
   const message = errorMessage(error).toLowerCase();
   return (
@@ -212,7 +215,7 @@ async function finalizeSuccessfulRemoval({
   return { result, cleanup };
 }
 
-/**
+/** @internal
  * The script that runs a removal template: `{path}` and `{repo}` become the
  * exported `$ROAMGATE_WORKTREE_PATH` and `$ROAMGATE_WORKTREE_REPO`, `{force}`
  * is `--force` or nothing.

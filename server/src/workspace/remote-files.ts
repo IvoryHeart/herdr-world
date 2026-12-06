@@ -31,6 +31,7 @@ import {
 } from "../host-access/host";
 import { kindOfMode, statArgv } from "../host-access/stat";
 
+/** @internal */
 export function parseRemoteFileList(
   stdout: string,
   relativePath: string,
@@ -66,6 +67,7 @@ export function parseRemoteFileList(
   return { root, path: relativePath, entries, truncated };
 }
 
+/** @internal */
 export function parseRemoteFileResolutions(stdout: string) {
   const paths: string[] = [];
   for (const line of stdout.split(/\r?\n/)) {
@@ -152,6 +154,7 @@ export async function resolveRemoteFilePaths(args: {
   return matches;
 }
 
+/** @internal */
 export function parseRemoteFilePreview(
   stdout: string,
   requestedPath: string,
@@ -215,6 +218,7 @@ export async function readRemoteFile(args: {
   });
 }
 
+/** @internal */
 export function parseRemoteFileDownload(stdout: string, requestedPath: string) {
   const lines = stdout.split(/\r?\n/);
   const meta = lines.shift() ?? "";
@@ -337,6 +341,7 @@ export async function downloadRemoteFile(args: {
   };
 }
 
+/** @internal */
 export function parseRemoteFileUpload(stdout: string): FileUploadResult {
   const [kind, rawPath, rawSize, rawOverwritten] = stdout.trim().split("\t");
   if (kind !== "META") {
@@ -395,6 +400,7 @@ export async function uploadRemoteFile(args: {
   };
 }
 
+/** @internal */
 export function parseRemoteFileDelete(stdout: string): FileDeleteResult {
   const [kind, rawPath, type] = stdout.trim().split("\t");
   if (kind !== "META") {

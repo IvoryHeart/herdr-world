@@ -21,12 +21,14 @@ import { VERIFIED_HERDR_VERSION } from "../server/src/herdr/release";
 
 const repository = "IvoryHeart/herdr-world";
 
+/** @internal */
 export function createInstallerFixtureRoot(parent = tmpdir()): string {
   return realpathSync.native(
     mkdtempSync(join(parent, "world installer upgrade ")),
   );
 }
 
+/** @internal */
 export class InstallerCommandError extends Error {
   constructor(
     readonly argv: string[],
@@ -53,7 +55,7 @@ export class InstallerCommandError extends Error {
   }
 }
 
-/** Only the old baseline's post-success staging sharing violation is tolerated. */
+/** @internal Only the old baseline's post-success staging sharing violation is tolerated. */
 export function legacyBaselineStagingLock(
   error: unknown,
   tag: string,
@@ -93,6 +95,7 @@ export function legacyBaselineStagingLock(
   return new RegExp(record).test(normalized(error.stderr));
 }
 
+/** @internal */
 export async function baselineBuild(
   run: () => Promise<string>,
   tag: string,
@@ -107,7 +110,7 @@ export async function baselineBuild(
   }
 }
 
-/**
+/** @internal
  * Every full CI run installs the latest stable release as the upgrade baseline
  * on six platforms. Fetching it from the public release each time counted about
  * a dozen downloads per run, which drowned real usage in the release's download
@@ -163,6 +166,7 @@ export async function removeInstallerFixture(root: string): Promise<void> {
   }
 }
 
+/** @internal */
 export function candidateVersion(tag: string, run: string): string {
   const match = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(tag);
   assert(match, "The upgrade baseline must be a stable release tag");
@@ -172,6 +176,7 @@ export function candidateVersion(tag: string, run: string): string {
 
 // v0.2.3 signed cookies with the password. The accepted independent-signing-key
 // migration must reject those cookies, then retain new sessions across restarts.
+/** @internal */
 export const upgradeCookieStatus = (tag: string) =>
   tag === "v0.2.3" ? 401 : 200;
 
@@ -222,7 +227,7 @@ export async function latestStableRelease(
   return { tag: release.tag_name as string, api };
 }
 
-export async function plan() {
+async function plan() {
   const { tag, api } = await latestStableRelease(
     fetch,
     process.env.RELEASE_BASELINE_BEFORE,
@@ -283,6 +288,7 @@ export function runtimeEnvironment(home: string): NodeJS.ProcessEnv {
   };
 }
 
+/** @internal */
 export async function command(
   argv: string[],
   cwd: string,
@@ -421,12 +427,12 @@ const manifestAt = (root: string) =>
 const digest = (path: string) =>
   createHash("sha256").update(readFileSync(path)).digest("hex");
 
-export function contentBuildNumber(hash: string): string {
+function contentBuildNumber(hash: string): string {
   assert(/^[0-9a-f]{64}$/.test(hash), "Invalid installer content hash");
   return (BigInt(`0x${hash.slice(0, 12)}`) + 1n).toString();
 }
 
-export async function verify() {
+async function verify() {
   const source = resolve(import.meta.dir, "..");
   const baseline = resolve(process.env.INSTALLER_BASELINE_DIR!);
   const tag = process.env.INSTALLER_BASELINE_TAG!;
@@ -778,7 +784,7 @@ else if (verb === "plugin list --json")
  * harness commands (codex and claude present, pi absent) and the plugin
  * registry, so nothing is installed into a real Herdr or fetched from GitHub.
  */
-export async function exerciseHerdrStep(
+async function exerciseHerdrStep(
   root: string,
   world: string,
   version: string,

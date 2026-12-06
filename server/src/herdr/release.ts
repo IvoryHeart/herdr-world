@@ -48,7 +48,7 @@ export const VERIFIED_HERDR_SHA256: Record<HerdrReleaseTarget, string> = {
     "d2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1cbf",
 };
 
-/**
+/** @internal
  * Herdr's official Windows installer (distribution/install.ps1 at the verified
  * tag). It owns the Windows layout, so Herdr World runs it in local-package
  * mode with the package it already verified instead of reimplementing it.
@@ -72,6 +72,7 @@ export function resolveHerdrReleaseTarget(
   return `${os}-${cpu}` as HerdrReleaseTarget;
 }
 
+/** @internal */
 export function herdrReleaseAssetName(target: HerdrReleaseTarget): string {
   const base = `herdr-${target}`;
   // Windows ships a zip (herdr.exe + conpty/); Unix ships a raw binary.
@@ -85,6 +86,7 @@ export function herdrReleaseUrl(
   return `https://github.com/herdrdev/herdr/releases/download/v${version}/${herdrReleaseAssetName(target)}`;
 }
 
+/** @internal */
 export function herdrWindowsInstallerUrl(
   version: string = VERIFIED_HERDR_VERSION,
 ): string {

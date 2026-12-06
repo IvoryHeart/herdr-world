@@ -9,12 +9,9 @@ const MAX_MODELS = 128;
 const MAX_MODEL_LENGTH = 160;
 const MAX_METRIC_VALUE = 1e18;
 
-export type OfficeObservabilityHealth =
-  | "available"
-  | "degraded"
-  | "unavailable";
+type OfficeObservabilityHealth = "available" | "degraded" | "unavailable";
 
-export type OfficeObservabilityModel = {
+type OfficeObservabilityModel = {
   provider: string;
   model: string;
   usage: Record<string, number>;
@@ -291,6 +288,7 @@ export function normalizePrometheusUrl(value: unknown): string | null {
   return url.toString();
 }
 
+/** @internal */
 export function emptyOfficeObservability(): OfficeObservabilitySnapshot {
   return {
     health: "unavailable",
