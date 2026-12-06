@@ -20,9 +20,13 @@ import { worldRuntimeRegistry } from "./runtime-registry";
 import { WorldSnapshotService } from "./snapshot";
 import { BoardStore } from "./board-store";
 import { WorldLedger } from "./world-ledger";
-import { createGuiSettingsStore } from "../config/gui-settings";
+import {
+  createGuiSettingsStore,
+  defaultGuiSettings,
+} from "../config/gui-settings";
 import { composeWorldPublication } from "../service/world-commands";
 import { savedBoardRows } from "../service/world-appearance";
+import { createCoreHostRuntime } from "../herdr-core/host-runtime";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
   stopChrome,
@@ -86,7 +90,18 @@ async function coreWorld(root: string) {
   const world = composeWorldPublication({
     now: () => (now += 1),
     connectionManager: none as never,
-    core: () => ({ manager }) as never,
+    core: () =>
+      ({
+        manager,
+        hostRuntime: (
+          lease: Parameters<typeof createCoreHostRuntime>[0]["lease"],
+        ) =>
+          createCoreHostRuntime({
+            lease,
+            host: null,
+            readSettings: async () => defaultGuiSettings(),
+          }),
+      }) as never,
     snapshots: snapshots as never,
     ledger: () => ledger,
     invalidate: (id) => snapshots.invalidate(id),

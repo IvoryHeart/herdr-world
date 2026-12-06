@@ -582,7 +582,9 @@ export async function mutateRemoteFile({
   const linked = await exec(["ln", "--", held, target]);
   if (linked.code !== 0)
     return putBack(
-      /File exists/.test(linked.stderr) ? taken() : failure(linked),
+      /\b(?:file|already) exists\b/i.test(linked.stderr)
+        ? taken()
+        : failure(linked),
     );
   await settle();
   return { path: relativeExplorerPath(directory, name) };

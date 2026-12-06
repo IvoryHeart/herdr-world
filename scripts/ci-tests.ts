@@ -79,7 +79,7 @@ if (import.meta.main) {
     );
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `build=${unitNeedsBuild(selectedCITests(selection, lane, shard))}\n`,
+      `build=${unitNeedsBuild(selectedCITests(selection, lane, shard))}\nhosts=${selectedCITests(selection, lane, shard).includes("server/src/host-access/hosts.live.test.ts")}\n`,
     );
     process.exit(0);
   }

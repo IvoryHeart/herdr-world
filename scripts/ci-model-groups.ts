@@ -19,6 +19,18 @@ import {
 } from "./verification-resources";
 import limits from "../tools/quint/model-resources.json";
 
+/** @internal `key` lets compatibility checks share one immutable input graph. */
+export async function modelGroupKey(
+  root: string,
+  group: number,
+  key = prepareModelCacheKeys(root),
+) {
+  const keys = await Promise.all(verificationGroup(group).map(key));
+  return createHash("sha256")
+    .update(JSON.stringify(keys.map((key) => key.hash)))
+    .digest("hex");
+}
+
 function misses(root: string, group: number) {
   return verificationGroup(group).filter(
     (index) =>
@@ -91,11 +103,7 @@ if (import.meta.main) {
   const indices = verificationGroup(group);
   const root = resolve(import.meta.dir, "..");
   if (action === "key") {
-    const key = prepareModelCacheKeys(root);
-    const keys = await Promise.all(indices.map((index) => key(index)));
-    const hash = createHash("sha256")
-      .update(JSON.stringify(keys.map((key) => key.hash)))
-      .digest("hex");
+    const hash = await modelGroupKey(root, group);
     appendFileSync(process.env.GITHUB_OUTPUT!, `hash=${hash}\n`);
   } else if (action === "restore") {
     const key = prepareModelCacheKeys(root);

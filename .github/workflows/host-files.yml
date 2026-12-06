@@ -1,7 +1,6 @@
 name: Runtime host files
 on:
   pull_request:
-  merge_group:
   workflow_dispatch:
 permissions:
   contents: read

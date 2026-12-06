@@ -103,20 +103,31 @@ describe("Codex transcript lookup", () => {
     expect(stats).toEqual(["/remote/rollout.jsonl"]);
   });
 
-  test("executes the SSH lookup script with quoted paths and rejects invalid IDs before SSH", async () => {
+  test("executes single SSH commands with quoted paths and rejects invalid IDs before SSH", async () => {
     const { root, path } = await setup();
     const bin = join(root, "bin");
     await mkdir(bin);
-    for (const command of ["bash", "find", "stat", "base64", "tr"])
+    for (const command of [
+      "env",
+      "find",
+      "stat",
+      "realpath",
+      "readlink",
+      "printenv",
+    ])
       await symlink(Bun.which(command)!, join(bin, command));
     let calls = 0;
+    const commands: string[] = [];
     const files = createAgentSessionFileAccess({
       sshHost: "fixture",
       shQuote,
       async runBinaryProcessWithTimeout(argv) {
         calls++;
-        // Model a Unix SSH host with shell/file utilities but no Python.
-        const command = argv.at(-1)!.replace(/^bash -lc /, "bash -c ");
+        // Only the single-command tools used on a plain sh host, no interpreter.
+        const command = argv.at(-1)!;
+        commands.push(command);
+        expect(command).toStartWith("env LC_ALL=C '");
+        expect(command).not.toContain("\n");
         const proc = Bun.spawn(["/bin/sh", "-c", command], {
           env: { ...process.env, PATH: bin },
           stdout: "pipe",
@@ -133,11 +144,19 @@ describe("Codex transcript lookup", () => {
     expect((await files.findCodexSessionById(id))?.path).toBe(
       await realpath(path),
     );
-    expect(calls).toBe(2);
+    expect(
+      commands.filter((command) => command.startsWith("env LC_ALL=C 'find' ")),
+    ).toHaveLength(2);
+    expect(
+      commands.filter((command) =>
+        command.startsWith("env LC_ALL=C 'printenv' "),
+      ),
+    ).toHaveLength(5);
+    const beforeInvalid = calls;
     await expect(files.findCodexSessionById("$(whoami)")).rejects.toThrow(
       "complete",
     );
-    expect(calls).toBe(2);
+    expect(calls).toBe(beforeInvalid);
     const archive = join(root, "archived_sessions");
     await mkdir(archive);
     const archived = join(archive, `rollout-${id}.jsonl`);

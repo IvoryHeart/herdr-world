@@ -116,7 +116,11 @@ for (const runtime of ["herdr-core", "herdr"] as const)
         ],
         { stdout: "ignore", stderr: "pipe" },
       );
-      expect(await launch.exited).toBe(0);
+      const [code, stderr] = await Promise.all([
+        launch.exited,
+        new Response(launch.stderr).text(),
+      ]);
+      expect(code, stderr).toBe(0);
       const binaries = (await exec(["ls", "/usr/local/bin"])).stdout
         .toString()
         .trim()

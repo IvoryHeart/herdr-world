@@ -69,12 +69,13 @@ try {
       dir,
     ]);
   }
-  await run([
-    process.execPath,
-    "scripts/run-tests.ts",
-    "--live",
-    "server/src/host-access/hosts.live.test.ts",
-  ]);
+  if (!process.argv.includes("--build-only"))
+    await run([
+      process.execPath,
+      "scripts/run-tests.ts",
+      "--live",
+      "server/src/host-access/hosts.live.test.ts",
+    ]);
 } finally {
   // A test deadline can stop its finally block; remove only this run's hosts.
   const list = Bun.spawn(

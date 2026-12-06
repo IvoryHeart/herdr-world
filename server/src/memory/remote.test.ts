@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { coreTestHost, shTestHost } from "../host-access/testing/hosts";
+import type { HostShell } from "../host-access/host";
 import { localMemoryFiles, remoteMemoryFiles } from "./files";
 import { libraryCases, type LibraryHostFixture } from "./library.cases";
 
@@ -59,6 +60,20 @@ function hostFolder(): LibraryHostFixture {
   };
 }
 
+// GNU/BSD and uutils use different C-locale messages for the same collision.
+function existenceMessage(shell: HostShell, message: string): HostShell {
+  return {
+    ...shell,
+    async exec(...args) {
+      const result = await shell.exec(...args);
+      return {
+        ...result,
+        stderr: result.stderr.replace(/(?:File|Already) exists/gi, message),
+      };
+    },
+  };
+}
+
 describe("the Library on every route", () => {
   test("this computer, through Bun", async () => {
     const host = hostFolder();
@@ -68,28 +83,40 @@ describe("the Library on every route", () => {
     );
   });
 
-  test("a Herdr-TUI-only host: one plain quoted command per fact", async () => {
-    const host = hostFolder();
-    const remote = shTestHost({ HOME: join(host.root, "home") });
-    await libraryCases(remoteMemoryFiles(remote.shell), host);
-    expect(remote.lines.length).toBeGreaterThan(0);
-    for (const line of remote.lines) {
-      expect(line).not.toContain("\n");
-      expect(line).not.toMatch(/python|\bbun\b|\bnode\b/);
-      expect(line).toStartWith("env LC_ALL=C ");
-    }
-    // Content goes on stdin, never in a command line.
-    expect(remote.lines.join(" ")).not.toContain("synthetic decision");
-  });
+  test.each(["File exists", "Already exists"])(
+    "a Herdr-TUI-only host: one plain quoted command per fact (%s)",
+    async (message) => {
+      const host = hostFolder();
+      const remote = shTestHost({ HOME: join(host.root, "home") });
+      await libraryCases(
+        remoteMemoryFiles(existenceMessage(remote.shell, message)),
+        host,
+      );
+      expect(remote.lines.length).toBeGreaterThan(0);
+      for (const line of remote.lines) {
+        expect(line).not.toContain("\n");
+        expect(line).not.toMatch(/python|\bbun\b|\bnode\b/);
+        expect(line).toStartWith("env LC_ALL=C ");
+      }
+      // Content goes on stdin, never in a command line.
+      expect(remote.lines.join(" ")).not.toContain("synthetic decision");
+    },
+  );
 
-  test("a herdr-core host: file.read, file.write and argv machine.exec", async () => {
-    const host = hostFolder();
-    const remote = coreTestHost({ HOME: join(host.root, "home") });
-    await libraryCases(remoteMemoryFiles(remote.shell), host);
-    expect(remote.argvs.length).toBeGreaterThan(0);
-    for (const argv of remote.argvs) {
-      expect(["sh", "bash", "python3", "python"]).not.toContain(argv[0]);
-      expect(argv.join(" ")).not.toContain("synthetic decision");
-    }
-  });
+  test.each(["File exists", "Already exists"])(
+    "a herdr-core host: file.read, file.write and argv machine.exec (%s)",
+    async (message) => {
+      const host = hostFolder();
+      const remote = coreTestHost({ HOME: join(host.root, "home") });
+      await libraryCases(
+        remoteMemoryFiles(existenceMessage(remote.shell, message)),
+        host,
+      );
+      expect(remote.argvs.length).toBeGreaterThan(0);
+      for (const argv of remote.argvs) {
+        expect(["sh", "bash", "python3", "python"]).not.toContain(argv[0]);
+        expect(argv.join(" ")).not.toContain("synthetic decision");
+      }
+    },
+  );
 });

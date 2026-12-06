@@ -509,7 +509,10 @@ export function remoteMemoryFiles(shell: HostShell): MemoryFiles {
       ]);
       if (result.code !== 0) {
         await staged.discard();
-        if (result.code !== 127 && /File exists/.test(result.stderr))
+        if (
+          result.code !== 127 &&
+          /\b(?:file|already) exists\b/i.test(result.stderr)
+        )
           throw new MemoryFilesError("exists", "Memory already exists");
         throw result.code === 127 || result.code < 0
           ? unavailable()

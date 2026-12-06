@@ -104,7 +104,12 @@ test("timings come from file suites including setup, and reject partial or inval
 test("the workflow plan requests a build only for its selected build consumers and starts no tests", () => {
   const root = mkdtempSync(join(tmpdir(), "unit-plan-"));
   try {
-    for (const files of [[...unitBuildSuites], ["scripts/new.test.ts"], []]) {
+    for (const files of [
+      [...unitBuildSuites],
+      ["scripts/new.test.ts"],
+      ["server/src/host-access/hosts.live.test.ts"],
+      [],
+    ]) {
       const output = join(root, "outputs");
       const child = Bun.spawnSync(
         [
@@ -126,9 +131,12 @@ test("the workflow plan requests a build only for its selected build consumers a
         },
       );
       expect(child.exitCode, child.stderr.toString()).toBe(0);
-      expect(readFileSync(output, "utf8").trimEnd().split("\n").at(-1)).toBe(
+      expect(
+        readFileSync(output, "utf8").trimEnd().split("\n").slice(-2),
+      ).toEqual([
         `build=${files.some((file) => unitBuildSuites.includes(file))}`,
-      );
+        `hosts=${files.includes("server/src/host-access/hosts.live.test.ts")}`,
+      ]);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
