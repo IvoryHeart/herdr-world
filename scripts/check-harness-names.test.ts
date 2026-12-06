@@ -6,9 +6,11 @@ import { coreHarnessNames } from "../server/src/herdr-core/harness";
 import { WORLD_HARNESSES } from "../shared/harnessLabels";
 import {
   AMBIGUOUS,
+  AMBIGUOUS_ALIASES,
   EXEMPT,
   HARNESS_WORDS,
   harnessNamesProblems,
+  ORDINARY_LITERAL,
   parseHarnessNamesBaseline,
   pruneHarnessNames,
   scanHarnessNames,
@@ -26,6 +28,57 @@ test("a harness or provider name counts in any spelling, comments and strings in
     'const s = "a harness, named generically";',
   ].join("\n");
   expect(scanHarnessNames(source)).toEqual([1, 2, 3, 4, 5, 6]);
+});
+
+test("whole words and joined identifier components count: OpenAI, OpenCode, openCodeRunner", () => {
+  const source = [
+    'export const PROVIDERS = ["OpenAI", "OpenCode"];',
+    "class OpenAIProvider {}",
+    "const openCodeRunner = null;",
+    "const KIMICODECLI_HOME = 1;",
+    "const opening = codeOf(aiTool);",
+  ].join("\n");
+  expect(scanHarnessNames(source)).toEqual([1, 2, 3, 4]);
+});
+
+test("an ambiguous id as a whole string literal names the harness; as an everyday word it does not", () => {
+  const path = "web/src/newHarnessOptions.ts";
+  expect(
+    scanHarnessNames(
+      [
+        'export const HARNESSES = ["cursor", "amp"];',
+        'if (h === "cursor") open();',
+        "type Kind = 'pig' | 'crush';",
+        "const ids = [`maki`, `command-code`];",
+        'const agent = { harness: "cursor-agent" };',
+        "switch (h) {",
+        '  case "prime-agent":',
+        "}",
+      ].join("\n"),
+      path,
+    ),
+  ).toEqual([1, 2, 3, 4, 5, 7]);
+  expect(
+    scanHarnessNames(
+      [
+        "const cursor = rows.cursor;",
+        'const at = frame["cursor"];',
+        'type At = Frame["cursor"];',
+        'type Page = Omit<History, "messages" | "cursor">;',
+        'const KEYS = ["background", "foreground", "cursor", "cursorAccent"];',
+        "// after `cursor` if given",
+        'text.replace(/&/g, "&amp;");',
+      ].join("\n"),
+      path,
+    ),
+  ).toEqual([]);
+  // CSS, Python and shell are read line by line.
+  expect(
+    scanHarnessNames('.icon[data-agent="cursor"] { color: red; }', "a.css"),
+  ).toEqual([1]);
+  expect(scanHarnessNames("if h in ('cursor', 'amp'):", "a.py")).toEqual([1]);
+  expect(scanHarnessNames(".a { cursor: pointer; }", "a.css")).toEqual([]);
+  for (const reason of ORDINARY_LITERAL) expect(reason.trim()).not.toBe("");
 });
 
 test("everyday words, constants, source paths and package names are not harness names", () => {
@@ -59,8 +112,12 @@ test("every harness in the registries is linted or named ambiguous with a reason
     expect(
       HARNESS_WORDS.has(id) ||
         HARNESS_WORDS.has(first) ||
-        Boolean(AMBIGUOUS[id]?.trim()),
+        Boolean(AMBIGUOUS[id]?.trim()) ||
+        AMBIGUOUS_ALIASES.has(id),
     ).toBe(true);
+    // An ambiguous id's literal counts, so a list of it fails the ratchet.
+    if (AMBIGUOUS[id] || AMBIGUOUS_ALIASES.has(id))
+      expect(scanHarnessNames(`const h = ["${id}"];`)).toEqual([1]);
   }
 });
 

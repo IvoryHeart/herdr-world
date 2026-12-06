@@ -39,8 +39,12 @@ harness such as `usage/claude-tap.ts` or `harnesses/<id>/…`) gives each exempt
 reason; browser code is never exempt, since a view uses one control fed by World's
 published harnesses. Other names are allowed only by `scripts/harness-names-baseline.json`,
 which records each file's line count and where its names move. A new name fails;
-after moving one, run `bun run check:harness-names --prune`. Ids that are everyday
-words (`cursor`, `amp`) are not matched. `--list` prints every counted line.
+after moving one, run `bun run check:harness-names --prune`. A name counts as a whole
+word (`OpenAI`), an identifier component (`claudeCommands`) or adjacent components
+joined (`openCodeRunner`). Ids that are everyday words (`cursor`, `amp`) count only
+as a whole string literal (`"cursor"`, `data-agent="cursor"`), unless the literal is a
+key read by index, an `Omit`/`Pick` key or one of a list of mostly other words
+(`ORDINARY_LITERAL`). `--list` prints every counted line.
 
 ## Latest upstream additions
 

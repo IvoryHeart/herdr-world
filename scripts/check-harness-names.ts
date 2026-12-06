@@ -16,6 +16,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { parse } from "@babel/parser";
 
 const BASELINE = "scripts/harness-names-baseline.json";
 const ROOTS = ["server/src", "web/src", "shared"];
@@ -62,7 +63,10 @@ export const HARNESS_WORDS: ReadonlySet<string> = new Set([
 /**
  * Harness ids that are also everyday words in code, so a word match says
  * nothing: a text cursor, an HTML `&amp;` entity. Multi-word ids are matched
- * by none of their words alone.
+ * by none of their words alone. Written as a whole string literal (`"cursor"`,
+ * `'amp'`, `data-agent="cursor"`), an id or its alias (AMBIGUOUS_ALIASES)
+ * still counts: a harness list or a branch on its id. ORDINARY_LITERAL lists
+ * where such a literal is the everyday word.
  */
 /** @internal */
 export const AMBIGUOUS: Readonly<Record<string, string>> = {
@@ -75,6 +79,15 @@ export const AMBIGUOUS: Readonly<Record<string, string>> = {
   "prime-agent": "both words are everyday words",
   "dsh-tui": "a word of its id (tui) names Herdr's own TUI",
 };
+
+/** @internal Other names herdr-core programs report for an ambiguous id. */
+export const AMBIGUOUS_ALIASES: ReadonlySet<string> = new Set([
+  "cursor-agent",
+  "amp-local",
+]);
+
+const ambiguousLiteral = (value: string) =>
+  Object.hasOwn(AMBIGUOUS, value) || AMBIGUOUS_ALIASES.has(value);
 
 type Exempt = {
   readonly kind: "test" | "registry" | "composition-root" | "adapter";
@@ -122,13 +135,28 @@ export const NOT_A_NAME: readonly { pattern: RegExp; reason: string }[] = [
   { pattern: /\bpi-lens-ignore\b/g, reason: "the pi-lens linter's directive" },
 ];
 
+/**
+ * Each word of a text, case-folded: every run of letters and digits whole
+ * (`OpenAI` is `openai`), each of its identifier components (`claudeCommands`
+ * is `claude` and `commands`) and each run of two or three adjacent components
+ * joined (`OpenAIProvider` and `openCodeRunner` hold `openai` and `opencode`).
+ */
 const words = (text: string) =>
   NOT_A_NAME.reduce((rest, { pattern }) => rest.replace(pattern, " "), text)
     // An acronym's plural ("PIDs") is one word.
     .replace(/([A-Z]{2,})s\b/g, "$1")
     .split(/[^A-Za-z0-9]+/)
-    .flatMap((word) => word.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) ?? [])
-    .map((word) => word.toLowerCase());
+    .flatMap((word) => {
+      const parts = (word.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) ?? []).map(
+        (part) => part.toLowerCase(),
+      );
+      const joined = parts.flatMap((_, i) =>
+        [2, 3].flatMap((n) =>
+          i + n <= parts.length ? [parts.slice(i, i + n).join("")] : [],
+        ),
+      );
+      return [word.toLowerCase(), ...parts, ...joined];
+    });
 
 /** @internal Whether a path segment or file name names a harness. */
 export function namesHarness(segment: string) {
@@ -185,14 +213,150 @@ export function sharedSource(path: string) {
   );
 }
 
+const QUOTED = /(["'`])([a-z][a-z-]*)\1/g;
+const SCRIPT = /\.[cm]?[jt]sx?$/;
+
+/**
+ * Where a whole string literal of an ambiguous id is the everyday word, each
+ * with its reason. Anywhere else (a comparison, a harness list or union, an
+ * object value, a CSS or Python string) it names the harness.
+ */
+/** @internal */
+export const ORDINARY_LITERAL: readonly string[] = [
+  'a property key read by index (`frame["cursor"]`, `Frame["cursor"]`)',
+  "a key of `Omit<…>` or `Pick<…>`",
+  "a list or union mostly of other, non-harness words (a theme's colour keys)",
+];
+
+type Literal = {
+  value: string;
+  line: number;
+  start: number;
+  parent: any;
+  list?: any;
+};
+
+/** Line numbers of ambiguous-id string literals that name a harness. */
+function ambiguousLiterals(source: string, path: string): number[] {
+  QUOTED.lastIndex = 0;
+  const quoted = [...source.matchAll(QUOTED)];
+  if (!quoted.some((match) => ambiguousLiteral(match[2]!))) return [];
+  const lineOf = (offset: number) => source.slice(0, offset).split("\n").length;
+  const lineBased = () =>
+    quoted
+      .filter((match) => ambiguousLiteral(match[2]!))
+      .map((match) => lineOf(match.index!));
+  if (!SCRIPT.test(path)) return lineBased();
+  let ast: any;
+  try {
+    ast = parse(source, {
+      sourceType: "module",
+      plugins: /x$/.test(path) ? ["typescript", "jsx"] : ["typescript"],
+      errorRecovery: true,
+    });
+  } catch {
+    return lineBased();
+  }
+  const literals: Literal[] = [];
+  const valueOf = (node: any): string | undefined => {
+    if (node?.type === "StringLiteral") return node.value;
+    if (node?.type === "TSLiteralType") return valueOf(node.literal);
+    if (
+      node?.type === "TemplateLiteral" &&
+      node.expressions.length === 0 &&
+      node.quasis.length === 1
+    )
+      return node.quasis[0].value.cooked;
+    return undefined;
+  };
+  const visit = (node: any, parent: any, list: any) => {
+    if (!node || typeof node.type !== "string") return;
+    const value = valueOf(node);
+    if (value !== undefined) {
+      literals.push({
+        value,
+        line: node.loc.start.line,
+        parent,
+        list,
+        start: node.start,
+      });
+      return;
+    }
+    const listed =
+      node.type === "ArrayExpression" ||
+      node.type === "TSUnionType" ||
+      node.type === "TSTupleType"
+        ? node
+        : undefined;
+    for (const [key, child] of Object.entries(node)) {
+      if (key === "loc" || key === "comments" || /Comments$/.test(key))
+        continue;
+      for (const item of Array.isArray(child) ? child : [child])
+        if (item && typeof item === "object" && typeof item.type === "string")
+          visit(item, node, listed);
+    }
+  };
+  visit(ast.program, undefined, undefined);
+  const harnessId = (value: string) =>
+    ambiguousLiteral(value) ||
+    (/^[a-z][a-z-]*$/.test(value) &&
+      words(value).some((word) => HARNESS_WORDS.has(word)));
+  const elements = (list: any): string[] =>
+    (list.elements ?? list.types ?? list.elementTypes ?? [])
+      .map((element: any) => valueOf(element))
+      .filter((value: string | undefined) => value !== undefined);
+  const ordinary = ({ parent, list }: Literal) => {
+    if (
+      (parent?.type === "MemberExpression" ||
+        parent?.type === "OptionalMemberExpression") &&
+      parent.computed
+    )
+      return true;
+    if (parent?.type === "TSIndexedAccessType") return true;
+    if (list) {
+      const values = elements(list);
+      const named = values.filter(harnessId).length;
+      if (values.length - named > named) return true;
+    }
+    return false;
+  };
+  const keyed = new Set<number>();
+  const visitKeys = (node: any) => {
+    if (!node || typeof node.type !== "string") return;
+    if (
+      node.type === "TSTypeReference" &&
+      node.typeName?.type === "Identifier" &&
+      ["Omit", "Pick"].includes(node.typeName.name)
+    ) {
+      const keys = (node.typeArguments ?? node.typeParameters)?.params?.[1];
+      if (keys) keyed.add(keys.start);
+      for (const type of keys?.types ?? []) keyed.add(type.start);
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (key === "loc" || /Comments$/.test(key)) continue;
+      for (const item of Array.isArray(child) ? child : [child])
+        if (item && typeof item === "object") visitKeys(item);
+    }
+  };
+  visitKeys(ast.program);
+  return literals
+    .filter(
+      (literal) =>
+        ambiguousLiteral(literal.value) &&
+        !ordinary(literal) &&
+        !keyed.has(literal.start),
+    )
+    .map((literal) => literal.line);
+}
+
 /** @internal Line numbers that name a harness or provider. */
-export function scanHarnessNames(source: string): number[] {
-  const lines: number[] = [];
+export function scanHarnessNames(source: string, path = "source.ts"): number[] {
+  const lines = new Set(ambiguousLiterals(source, path));
   source.split("\n").forEach((line, index) => {
     if (words(line).some((word) => HARNESS_WORDS.has(word)))
-      lines.push(index + 1);
+      lines.add(index + 1);
   });
-  return lines;
+  return [...lines].sort((a, b) => a - b);
 }
 
 type Entry = { lines: number; move: string };
@@ -312,7 +476,7 @@ if (import.meta.main) {
   for (const root of ROOTS)
     for (const path of new Bun.Glob(`${root}/**/*`).scanSync(".")) {
       if (!sharedSource(path)) continue;
-      const lines = scanHarnessNames(readFileSync(resolve(path), "utf8"));
+      const lines = scanHarnessNames(readFileSync(resolve(path), "utf8"), path);
       if (lines.length) found[path] = lines;
     }
   if (process.argv.includes("--list"))
