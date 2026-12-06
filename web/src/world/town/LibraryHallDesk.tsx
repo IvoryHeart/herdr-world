@@ -11,7 +11,7 @@ import { TownSectionStrip, type TownSectionNouns } from "./TownSectionStrip";
 
 /**
  * The top of the Library hall (TownLibraryHall.tsx places them): the painted
- * band with the path and Close, the hosts' section strip under it (the one
+ * band with the path, the hosts' section strip under it (the one
  * every per-host building shows, towns-per-host 3.1), and the circulation
  * desk with
  * search, project chips and the Library's status.
@@ -26,8 +26,9 @@ const LIBRARY_NOUNS: TownSectionNouns = {
 };
 
 /**
- * The painted band: Town › Library · host, and Close (the shared
- * stepTo(0)); with more than one host, the section strip below it.
+ * The painted band: Town › Library · host (Town and ‹ Town step out with
+ * the shared stepTo(0); the hall's Close, PlaceClose, stands over its top
+ * right); with more than one host, the section strip below it.
  */
 export function HallBand({
   lib,
@@ -91,16 +92,6 @@ export function HallBand({
             <span className="lamp-sep">·</span>
             <span className="lamp-host">{hostLabel}</span>
           </nav>
-          {phone ? null : (
-            <button
-              type="button"
-              className="lamp-close"
-              aria-label="Close the Library"
-              onClick={close}
-            >
-              {HallIcon.x}Close <kbd>Esc</kbd>
-            </button>
-          )}
         </div>
         {phone ? null : (
           <div className="lamp-plaque" aria-hidden="true">

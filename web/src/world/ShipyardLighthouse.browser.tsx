@@ -335,7 +335,29 @@ async function run() {
       `${where}: not every lane has its full board`,
     );
     checkControls(where);
-    controller.stepTo(0);
+    // Its Close: the one every building shows (PlaceClose), named, at the
+    // top right of the open harbour, on screen, and it closes the harbour.
+    const close = world.querySelector<HTMLButtonElement>(
+      ".town-in-place-chrome > .place-close",
+    );
+    check(
+      close?.getAttribute("aria-label") === "Close Shipyard",
+      `${where}: no "Close Shipyard" button (${close?.getAttribute("aria-label")})`,
+    );
+    if (close) {
+      const box = close.getBoundingClientRect();
+      const least = phone ? 44 : 30;
+      check(
+        box.width >= least &&
+          box.height >= least &&
+          box.right <= width &&
+          width - box.right <= 24 &&
+          box.top >= 0 &&
+          box.top <= 24,
+        `${where}: the Close is not a ${least} px button at the top right (${box.left.toFixed(1)}, ${box.top.toFixed(1)}, ${box.width}×${box.height})`,
+      );
+      close.click();
+    } else controller.stepTo(0);
     await until(
       () => stage() === null && !controller.motion.moving,
       `${where}: the harbour closes`,

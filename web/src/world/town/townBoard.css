@@ -134,9 +134,21 @@
   gap: 6px;
 }
 
+/* Summary and the board's Close (PlaceClose) stand together on the right. */
 .town-board-open {
+  margin-left: auto;
   padding: 2px 8px;
   font: inherit;
+}
+
+/* A board that scrolls keeps its title row, and so its Close, in view. */
+.town-board[data-scroll="true"] .town-board-title {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  margin-top: -10px;
+  padding-top: 10px;
+  background: var(--town-glass);
 }
 
 .town-board-chip {
