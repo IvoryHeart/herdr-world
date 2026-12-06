@@ -16,9 +16,11 @@ import {
   type TownSectionPlace,
 } from "../../../../shared/townSections";
 import { worldLocalStorage } from "../../browserStorage";
+import { clock } from "../../clock";
 import { type HostsFilter, useHostsFilterIds } from "../hostsFilter";
 import { worldRuntimeStore } from "../runtimeStore";
 import { TownInPlaceContext } from "./TownInPlaceLayer";
+import { takeTownHostsParam, townSectionsTrial } from "./townSectionsTrial";
 
 /**
  * Tabs a strip shows before its "Hosts (N)" list: a laptop's, a phone's.
@@ -162,10 +164,18 @@ export type TownSectionModel = {
  * Hosts filter, with the open place's chosen host.
  */
 export function useTownSection(place: TownSectionPlace): TownSectionModel {
-  const all = useSyncExternalStore(
+  const published = useSyncExternalStore(
     worldRuntimeStore.subscribe,
     publishedSections,
     publishedSections,
+  );
+  const trial = takeTownHostsParam();
+  const all = useMemo(
+    () =>
+      trial === null
+        ? published
+        : townSectionsTrial(published, trial, clock.now()),
+    [published, trial],
   );
   const filter = useHostsFilterIds();
   const controller = useContext(TownInPlaceContext);

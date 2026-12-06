@@ -395,7 +395,10 @@
     shortcuts). The Hosts filter hides a host's tab; if it hides the open
     one, the first shown opens. Hiring there starts the agent on that host;
     on another host the hire card says what the agent can reach without
-    the `herdr-world` CLI there.
+    the `herdr-world` CLI there. Testing only: `?townHosts=10` (2 to 20)
+    adds stand-in hosts after World's, one offline and one unavailable, in
+    this page only and allowing nothing
+    (`web/src/world/town/townSectionsTrial.ts`); the page removes it at once.
     - The **Hiring hall** shows every saved agent profile at Town's size
       under a cream name card in its college's colour: its name,
       `harness · model` and **Hire**. Tab moves through the tags,
