@@ -32,6 +32,7 @@
 - `server/src/connections/runtime.ts` (event forwarding)
 - `server/src/connections/event-subscription.ts` (subscription ACK and closure lifecycle invalidations)
 - `server/src/world/snapshot-invalidation.ts` (read epochs and generation-scoped subscription recovery)
+- `server/src/storage/catalog.ts` (in-memory observation cache and recovery-fence ownership and limits)
 - `server/src/world/snapshot-types.ts` (published snapshot and service cache types)
 - `server/src/connections/runtime-observation.test.ts` (Q04 baseline and closure recovery)
 - `server/src/world/world-cross-view.test.ts` (Town, Desk and CLI stale authority parity)
