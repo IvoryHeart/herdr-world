@@ -71,7 +71,7 @@ export function townSectionSearch(
   return { found, skipped };
 }
 
-/** "pi-lab: not searched, still reading". */
+/** "lab-box: not searched, still reading". */
 export const townSectionSkippedLine = ({ section, why }: TownSectionSkipped) =>
   `${section.label}: not searched, ${why}`;
 
