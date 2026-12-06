@@ -30,6 +30,12 @@ function fixture() {
     params: {},
     services: {},
     requestIsCurrent: () => current,
+    route: {
+      scope: "connection",
+      connectionId: "host-a",
+      generation: 7,
+      isCurrent: () => current,
+    },
     connection: {
       sshHost: () => {
         hostReads++;
@@ -82,7 +88,12 @@ test("probe uses the captured host across manifest discovery", async () => {
   f.replaceHost();
   manifests.resolve({ manifests: [{ agent: "codex" }] });
   const result = await pending;
-  expect(result.readiness[0]?.logged_in).toBe(true);
+  expect(
+    result.readiness.find((each) => each.kind === "codex")?.logged_in,
+  ).toBe(true);
+  // The registry's harnesses and the runtime's, as World publishes them.
+  expect(result.kinds).toContain("claude");
+  expect(result.kinds).toContain("codex");
   expect(argv).toHaveLength(1);
   expect(argv[0]).toContain("probe.example");
   expect(JSON.stringify(argv)).not.toContain("replacement.example");
@@ -130,16 +141,15 @@ test("readiness and catalog RPCs retain captured identity and Windows unknown", 
     expect(f.messages[0]).toMatchObject({
       connection_id: "host-a",
       connection_generation: 7,
-      result: {
-        readiness: [
-          {
-            kind: "codex",
-            installed: null,
-            logged_in: null,
-            probe: { state: "unsupported" },
-          },
-        ],
-      },
+    });
+    const { readiness } = f.messages[0]!.result as {
+      readiness: { kind: string }[];
+    };
+    expect(readiness.find((each) => each.kind === "codex")).toMatchObject({
+      kind: "codex",
+      installed: null,
+      logged_in: null,
+      probe: { state: "unsupported" },
     });
     expect(f.calls).toEqual(["server.agent_manifests"]);
   }
@@ -165,8 +175,8 @@ test("actual RPC rejects a retired result with its original envelope", async () 
   }
 });
 
-test("with World's harness watch, the launcher reads the same answer World publishes", async () => {
-  const { publishedReadiness } = await import("./launcher-probe");
+test("with World's harness watch, the launcher lists the harnesses and answer World publishes", async () => {
+  const { publishedCatalog } = await import("./launcher-probe");
   const asked: string[] = [];
   const row = (harness: string, installed: boolean) => ({
     harness,
@@ -187,52 +197,65 @@ test("with World's harness watch, the launcher reads the same answer World publi
     skills: [],
     servers: [],
   });
-  const rpc = {
-    connectionId: "host-a",
-    services: {
-      clock: { now: () => 42 },
-      hostHarnesses: () => ({
-        claimed: () => {},
-        fresh: async (id: string) => {
-          asked.push(id);
-          return {
-            generation: 7,
-            harnesses: [
-              row("claude", true),
-              row("antigravity-cli", false),
-              row("zephyr", true),
-            ],
-          };
-        },
-      }),
-    },
-  } as never;
-  const probe = async () => {
-    throw new Error("the launcher never probes on its own");
+  const services = (generation: number) => ({
+    clock: { now: () => 42 },
+    hostHarnesses: () => ({
+      claimed: () => {},
+      fresh: async (id: string) => {
+        asked.push(id);
+        return {
+          generation,
+          harnesses: [
+            row("claude", true),
+            // Only in the registry: this runtime's manifests omit it.
+            row("omp", true),
+            // Only the runtime reports it.
+            row("cline", true),
+            row("antigravity-cli", false),
+          ],
+        };
+      },
+    }),
+  });
+  const unasked = async (): Promise<never> => {
+    throw new Error("the launcher never lists or probes on its own");
   };
-  const ready = await publishedReadiness(
-    rpc,
-    ["claude", "agy", "zephyr", "kimi"],
-    probe,
+  const catalog = await publishedCatalog(
+    { connectionId: "host-a", services: services(7) } as never,
+    7,
+    unasked,
+    unasked,
   );
   expect(asked).toEqual(["host-a"]);
-  // By the launcher's own kind names; Herdr's alias reads its row.
-  expect(ready.map((each) => [each.kind, each.installed])).toEqual([
+  expect(catalog.kinds).toEqual(["claude", "omp", "cline", "antigravity-cli"]);
+  expect(catalog.readiness.map((each) => [each.kind, each.installed])).toEqual([
     ["claude", true],
-    ["agy", false],
-    ["zephyr", true],
-    ["kimi", null],
+    ["omp", true],
+    ["cline", true],
+    ["antigravity-cli", false],
   ]);
-  expect(ready[3]!.probe).toMatchObject({
-    state: "unknown",
-    reason: "missing-section",
-    observed_at: 42,
-  });
-  // Without the watch (a narrow service), the probe answers.
-  const own = await publishedReadiness(
-    { connectionId: "host-a", services: { clock: { now: () => 1 } } } as never,
-    ["claude"],
-    async () => [ready[0]!],
+  // A read of another generation is not this connection's: list and probe.
+  const probed: string[][] = [];
+  const other = await publishedCatalog(
+    { connectionId: "host-a", services: services(6) } as never,
+    7,
+    async () => ["claude", "omp"],
+    async (kinds) => {
+      probed.push(kinds);
+      return [catalog.readiness[0]!, catalog.readiness[1]!];
+    },
   );
-  expect(own).toEqual([ready[0]!]);
+  expect(probed).toEqual([["claude", "omp"]]);
+  expect(other.kinds).toEqual(["claude", "omp"]);
+  // Without the watch (a narrow service), the same list probed here.
+  const own = await publishedCatalog(
+    { connectionId: "host-a", services: { clock: { now: () => 1 } } } as never,
+    7,
+    async () => ["claude"],
+    async () => [catalog.readiness[0]!],
+  );
+  expect(own).toEqual({
+    kinds: ["claude"],
+    readiness: [catalog.readiness[0]!],
+  });
 });

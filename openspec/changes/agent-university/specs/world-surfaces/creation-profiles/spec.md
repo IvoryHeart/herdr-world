@@ -84,7 +84,12 @@ no view SHALL keep a harness list of its own.
   usage, memory, skill folder, MCP configuration and add command, per-launch
   options and install, as data. The University, the saved agent's editor,
   the New agent dialog and the CLI SHALL list harnesses from the published
-  list. Discovery SHALL run on the host, read-only, bounded and cached,
+  list: on either runtime, every registry harness and every kind that
+  runtime reports, each probed, the New agent dialog taking that host's
+  published harnesses and readiness at its own generation. A view SHALL keep
+  every published capability as published, and SHALL call a harness not
+  installed only when World found it missing; one World could not check is
+  not checked yet. Discovery SHALL run on the host, read-only, bounded and cached,
   through the runtimes' own APIs (herdr-core's `file.read`, and
   `machine.exec` with an argv only for what no file holds; on a Herdr TUI
   host, `integration.list` for what is installed and, without herdr-core,

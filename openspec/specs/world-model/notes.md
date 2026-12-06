@@ -30,7 +30,8 @@
 - The per-host list is published once as `harnesses` in `world.snapshot`
   (`WorldHostHarnesses[]`, parsed by `parseWorldHarnesses` in
   `shared/hostHarnesses.ts`): for each host every registry harness and every kind
-  the host's runtime reports (`hostHarnessKinds`), each with `readiness`
+  the host's runtime reports (`hostHarnessKinds`: Herdr's manifests on a Herdr
+  TUI host, `coreHarnessNames` on a herdr-core host), all probed, each with `readiness`
   (installed, signed in), `state` (`harnessState`), `supports`
   (`harnessSupports`: skills, MCP, skill folder, where servers live, the add
   command, launch options, install) and its skills and MCP servers. The service
@@ -41,10 +42,16 @@
   with what it then publishes.
 - Every view reads that one field: the University, its panels and the saved
   agent's editor (`web/src/world/colleges.ts`), the New agent dialog and Board
-  (`launcher.catalog` / `launcher.readiness` and `world.core.catalog` answer from
-  the same read through `publishedReadiness` in
-  `server/src/rpc/launcher-probe.ts`) and `herdr-world harnesses`
-  (`server/src/cli/world.ts`, with `harnessStatusText`). No view keeps a harness
+  (`launcher.catalog` / `launcher.readiness` and `world.core.catalog` list the
+  published rows' harnesses and readiness, read again at the request's
+  generation, through `publishedCatalog` in `server/src/rpc/launcher-probe.ts`;
+  without the watch, or for another generation, the same union probed there)
+  and `herdr-world harnesses` (`server/src/cli/world.ts`, grouping the rest by
+  `harnessStatusText`: only a harness found missing is "Not installed"). The
+  browser keeps every published `supports` field as sent; only a field an older
+  service did not publish reads as its own registry's. Cross-surface test:
+  `server/src/world/harness-list.test.ts` (a registry harness a Herdr's
+  manifests omit, and a kind only core recognises). No view keeps a harness
   list of its own; per-feature lists still outside the registry move onto it
   under issue #1764.
 - Adding a harness: its adapter and one registry entry, see the

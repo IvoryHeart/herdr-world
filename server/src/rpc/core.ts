@@ -1,4 +1,4 @@
-import { publishedReadiness } from "./launcher-probe";
+import { publishedCatalog } from "./launcher-probe";
 import { moveCore } from "../herdr-core/town-move";
 import type { PublishedConversations } from "../agent/published-conversation";
 import { apartmentResumeLaunch } from "../world/apartment-resume";
@@ -10,7 +10,11 @@ import {
   launchedProfile,
   resolveLaunchAttach,
 } from "../agent/profile-attach";
-import { coreFiles, coreHarnessRunner } from "../agent/host-harnesses";
+import {
+  coreFiles,
+  coreHarnessRunner,
+  hostHarnessKinds,
+} from "../agent/host-harnesses";
 import { coreHarnessNames } from "../herdr-core/harness";
 import type { ConnectionManager } from "../connections/manager";
 import type { CoreHost } from "../herdr-core/host";
@@ -181,14 +185,16 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
         const host = core.host(connectionId);
         if (!host)
           throw new CoreOperationRefused("World cannot reach that host");
-        const kinds = coreHarnessNames();
-        // The same read World publishes for this host (launcher-probe.ts).
-        const readiness = await publishedReadiness(
-          { services: rpc.services, connectionId },
-          kinds,
-          () => coreHarnessReadiness(host, kinds),
+        // The same harnesses and read World publishes for this host
+        // (launcher-probe.ts): the registry's and every one core recognises.
+        return reply(
+          await publishedCatalog(
+            { services: rpc.services, connectionId },
+            lease.generation,
+            async () => hostHarnessKinds(coreHarnessNames()),
+            (kinds) => coreHarnessReadiness(host, kinds),
+          ),
         );
-        return reply({ kinds, readiness });
       }
       case "world.core.launch": {
         const profileId = typeof p.profile_id === "string" ? p.profile_id : "";

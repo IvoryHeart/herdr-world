@@ -800,7 +800,12 @@ export function TownInPlaceChrome({
   useLayer(!!open?.card, () => controller.showCard(null), { element, anchors });
   useLayoutEffect(() => {
     controller.chrome = ref.current;
-    controller.cover(sheet.current?.offsetHeight ?? 0);
+    // The screen the sheet takes from the bottom, the band below it too.
+    controller.cover(
+      sheet.current && ref.current
+        ? ref.current.clientHeight - sheet.current.offsetTop
+        : 0,
+    );
   });
   // Each level starts at its first control, so Tab and Enter work at once.
   const level = open ? `${open.place.key}:${open.level}` : "";

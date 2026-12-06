@@ -8,6 +8,7 @@ import {
 import {
   harnessState,
   harnessStatusText,
+  type HarnessSupports,
   harnessSupports,
   HOST_HARNESS_LIMIT,
   parseWorldHarnesses,
@@ -187,4 +188,77 @@ test("the published list parses any Herdr kind, with what it supports or the reg
   expect(rows.map((row) => row.harness)).toEqual(["claude", "zephyr"]);
   expect(rows[0]!.supports).toEqual(harnessSupports("claude"));
   expect(rows[1]!.supports.mcp_add.command).toBeNull();
+});
+
+test("the browser keeps every capability World published, even for a harness its own registry lacks", () => {
+  // An updated service knows more about Zephyr than this browser's registry.
+  const zephyr: HarnessSupports = {
+    skills: { state: "supported", reason: "Zephyr reads a skills list." },
+    mcp: { state: "planned", reason: "Zephyr has no per-launch MCP file." },
+    skill_folder: { path: "~/.zephyr/skills", shared: false },
+    mcp_where: "~/.zephyr/mcp.json",
+    mcp_add: {
+      command: "zephyr mcp add <name> -- <command>",
+      url: "https://zephyr.example/docs/mcp",
+    },
+    launch_options: false,
+    install: { url: "https://zephyr.example/install" },
+  };
+  const published = [
+    ...HARNESS_REGISTRY.map((each) => ({
+      harness: each.id,
+      supports: harnessSupports(each.id),
+    })),
+    { harness: "zephyr", supports: zephyr },
+  ];
+  const parsed = parseWorldHarnesses(
+    JSON.parse(
+      JSON.stringify([
+        {
+          connection_id: "host-a",
+          generation: 1,
+          read_at: 1,
+          harnesses: published.map((each) => ({
+            ...each,
+            state: "ready",
+            skills: [],
+            servers: [],
+          })),
+        },
+      ]),
+    ),
+  )![0]!.harnesses;
+  // Round trip: every published field, as published.
+  expect(parsed.map((row) => [row.harness, row.supports])).toEqual(
+    published.map((each) => [each.harness, each.supports]),
+  );
+  const parse = (supports: unknown) =>
+    parseWorldHarnesses([
+      {
+        connection_id: "host-a",
+        generation: 1,
+        read_at: 1,
+        harnesses: [
+          {
+            harness: "claude",
+            state: "ready",
+            supports,
+            skills: [],
+            servers: [],
+          },
+        ],
+      },
+    ])![0]!.harnesses[0]!.supports;
+  // An older service that published a field not at all: the registry's.
+  const older: Partial<HarnessSupports> = { ...harnessSupports("claude") };
+  delete older.mcp_add;
+  expect(parse(older).mcp_add).toEqual(harnessSupports("claude").mcp_add);
+  // A malformed field is never replaced by a guess.
+  const bad = parse({
+    ...harnessSupports("claude"),
+    mcp_add: { command: 7 },
+    install: { url: "javascript:alert(1)" },
+  });
+  expect(bad.mcp_add.command).toBeNull();
+  expect(bad.install).toEqual({});
 });

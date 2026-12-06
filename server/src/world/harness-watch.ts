@@ -17,6 +17,7 @@ import {
 } from "../agent/host-harnesses";
 import { launchFileOwner } from "../agent/profile-attach";
 import type { CoreHost } from "../herdr-core/host";
+import { coreHarnessNames } from "../herdr-core/harness";
 import { coreHarnessReadiness } from "../herdr-core/host";
 import type { Scheduler } from "../service/ports";
 import { shQuote } from "../utils/process-utils";
@@ -601,7 +602,8 @@ function hostHarnessRunner(
     return {
       lease,
       runner: coreHarnessRunner(files, host.windows),
-      kinds: async () => hostHarnessKinds(),
+      // The registry's harnesses and every one core recognises.
+      kinds: async () => hostHarnessKinds(coreHarnessNames()),
       readiness: (kinds: string[]) => coreHarnessReadiness(host, kinds),
     };
   }

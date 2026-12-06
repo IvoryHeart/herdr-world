@@ -136,11 +136,15 @@ installed harness as its second.
 
 - **WHEN** the user opens Claude's MCP servers and presses Add server…
 - **THEN** the panel shows `claude mcp add` with Copy and Claude's MCP documentation, World adds nothing itself, and a server added with that command is listed after World's next read
+- **AND WHEN** a harness has no add command or documentation link World knows
+- **THEN** the panel says why and that World knows no link, and offers none
 
 #### Scenario: Remove a saved agent
 
 - **WHEN** the user presses Remove at the bottom of a long saved agent's editor
 - **THEN** "Remove <name>?" with Keep and Remove replaces the actions in view, Keep has focus, and only Remove deletes it
+- **AND WHEN** this is a phone
+- **THEN** the sheet ends above the phone's floating controls, and a press at Keep or Remove reaches that button
 
 #### Scenario: + New agent stays in one place
 

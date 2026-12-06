@@ -2,8 +2,8 @@ import {
   type HarnessReadiness,
   harnessReadiness,
 } from "../agent/harness-readiness";
-import { harnessId } from "../../../shared/harnessRegistry";
 import { unknownHarnessReadiness } from "../../../shared/harnessReadiness";
+import { hostHarnessKinds } from "../agent/host-harnesses";
 import { agentKinds } from "../agent/launch";
 import { CONNECTION_CHANGED_DURING_REQUEST } from "../connections/protocol";
 import { shQuote } from "../utils/process-utils";
@@ -33,36 +33,50 @@ export async function probeLauncher(
   };
   const call = (method: string, params: Record<string, unknown>) =>
     tui.call(method, params, 10_000);
-  const kinds = await agentKinds(call);
-  current();
-  const readiness = await publishedReadiness(rpc, kinds, () =>
-    harnessReadiness({ kinds, ...options }),
+  const catalog = await publishedCatalog(
+    rpc,
+    rpc.route.generation,
+    async () => hostHarnessKinds(await agentKinds(call)),
+    (kinds) => harnessReadiness({ kinds, ...options }),
+    current,
   );
   current();
-  return { kinds, readiness };
+  return catalog;
 }
 
 /**
- * Readiness for a launcher's kinds from World's own read of the host's
- * harnesses, taken again now: the same answer World publishes in
- * `world.snapshot`, so the New agent dialog and the University never
- * disagree. Without World's harness watch (narrow services), the probe.
+ * A launcher's harnesses and their readiness: World's published rows for
+ * this host, read again now at this generation, so the New agent dialog, the
+ * University and every other view list the same harnesses with the same
+ * answer (the registry's and every kind the runtime reports). Without World's
+ * harness watch (narrow services), or when its read is of another
+ * generation, the same union (`kinds`) probed here.
  */
-export async function publishedReadiness(
+export async function publishedCatalog(
   rpc: Pick<ConnectionRpcContext, "services" | "connectionId">,
-  kinds: readonly string[],
-  probe: () => Promise<HarnessReadiness[]>,
-): Promise<HarnessReadiness[]> {
+  generation: number,
+  kinds: () => Promise<string[]>,
+  probe: (kinds: string[]) => Promise<HarnessReadiness[]>,
+  current: () => void = () => {},
+): Promise<{ kinds: string[]; readiness: HarnessReadiness[] }> {
   const read = rpc.connectionId
     ? await rpc.services.hostHarnesses?.()?.fresh(rpc.connectionId)
     : null;
-  if (!read) return probe();
-  const rows = new Map(read.harnesses.map((row) => [row.harness, row]));
-  const observedAt = rpc.services.clock.now();
-  return kinds.map((kind) => {
-    const row = rows.get(harnessId(kind))?.readiness;
-    return row
-      ? { ...row, kind }
-      : unknownHarnessReadiness(kind, "missing-section", observedAt);
-  });
+  current();
+  if (read && read.generation === generation && read.harnesses.length)
+    return {
+      kinds: read.harnesses.map((row) => row.harness),
+      readiness: read.harnesses.map((row) =>
+        row.readiness
+          ? { ...row.readiness, kind: row.harness }
+          : unknownHarnessReadiness(
+              row.harness,
+              "missing-section",
+              rpc.services.clock.now(),
+            ),
+      ),
+    };
+  const listed = await kinds();
+  current();
+  return { kinds: listed, readiness: await probe(listed) };
 }

@@ -356,24 +356,85 @@ const support = (value: unknown): HarnessSupport | null => {
     : null;
 };
 
+const text = (value: unknown, limit: number): string | null =>
+  typeof value === "string" && value.length > 0 && value.length <= limit
+    ? value
+    : null;
+const link = (value: unknown): string | null => {
+  const url = text(value, 500);
+  return url && /^https:\/\/[^\s]+$/.test(url) ? url : null;
+};
+const withUrl = (value: unknown) => {
+  const url = link(value);
+  return url ? { url } : {};
+};
+
+/** Each published capability, kept as World sent it, or null if malformed. */
+const CAPABILITIES: {
+  [K in keyof HarnessSupports]: (value: unknown) => HarnessSupports[K] | null;
+} = {
+  skills: support,
+  mcp: support,
+  launch_options: (value) => (typeof value === "boolean" ? value : null),
+  mcp_where: (value) => (value === null ? null : text(value, 300)),
+  skill_folder: (value) => {
+    const v = (value ?? {}) as Record<string, unknown>;
+    const path = text(v.path, 300);
+    if (path?.startsWith("~/") && typeof v.shared === "boolean")
+      return { path, shared: v.shared };
+    const reason = text(v.reason, 300);
+    return v.path === null && reason ? { path: null, reason } : null;
+  },
+  mcp_add: (value) => {
+    const v = (value ?? {}) as Record<string, unknown>;
+    const command = text(v.command, 500);
+    if (command) return { command, ...withUrl(v.url) };
+    const reason = text(v.reason, 300);
+    return v.command === null && reason
+      ? { command: null, reason, ...withUrl(v.url) }
+      : null;
+  },
+  install: (value) => {
+    if (!value || typeof value !== "object") return null;
+    const v = value as Record<string, unknown>;
+    const command = text(v.command, 500);
+    return { ...(command ? { command } : {}), ...withUrl(v.url) };
+  },
+};
+
+/** What a malformed capability reads as: nothing known, never a guess. */
+const NOTHING_KNOWN: HarnessSupports = {
+  skills: { state: "not-built", reason: "World published no valid answer." },
+  mcp: { state: "not-built", reason: "World published no valid answer." },
+  launch_options: false,
+  mcp_where: null,
+  skill_folder: { path: null, reason: "World published no valid folder." },
+  mcp_add: {
+    command: null,
+    reason: "World published no valid command for it.",
+  },
+  install: {},
+};
+
 /**
- * A row's published `supports`; an older service that published none (or a
- * malformed one) reads as the registry's, which is where the service takes
- * it from.
+ * A row's published `supports`, every field kept as World published it, so
+ * a browser with an older registry shows what the service knows. Only a
+ * field an older service did not publish at all reads as this browser's
+ * registry (`harnessSupports`), the legacy fallback; a malformed field reads
+ * as nothing known.
  */
 function parseSupports(harness: string, value: unknown): HarnessSupports {
-  const v = (value ?? {}) as Record<string, unknown>;
-  const skills = support(v.skills);
-  const mcp = support(v.mcp);
-  if (!skills || !mcp || typeof v.launch_options !== "boolean")
-    return harnessSupports(harness);
+  const v = (value && typeof value === "object" ? value : {}) as Record<
+    string,
+    unknown
+  >;
   const registry = harnessSupports(harness);
-  return {
-    ...registry,
-    skills,
-    mcp,
-    launch_options: v.launch_options,
-  };
+  const parsed = { ...registry } as Record<string, unknown>;
+  for (const key of Object.keys(CAPABILITIES) as (keyof HarnessSupports)[]) {
+    if (!(key in v)) continue;
+    parsed[key] = CAPABILITIES[key](v[key]) ?? NOTHING_KNOWN[key];
+  }
+  return parsed as HarnessSupports;
 }
 
 /**

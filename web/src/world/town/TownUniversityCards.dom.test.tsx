@@ -482,8 +482,13 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     // A harness World knows only from its runtime: no command, a reason.
     const zephyr = await panel(rows, 2);
     expect(addOf(zephyr).querySelector("code")).toBeNull();
-    expect(addOf(zephyr).textContent?.length).toBeGreaterThan(
-      "Add server…".length,
+    expect(addOf(zephyr).textContent).toContain(
+      "World knows no command that adds a server to Zephyr.",
+    );
+    // No documentation link known: it says so, and offers none.
+    expect(addOf(zephyr).querySelector("a")).toBeNull();
+    expect(addOf(zephyr).textContent).toContain(
+      "World knows no link to Zephyr's documentation.",
     );
     expect(calls).toHaveLength(0);
     document.execCommand = execCommand;

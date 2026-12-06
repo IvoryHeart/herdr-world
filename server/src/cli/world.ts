@@ -634,14 +634,19 @@ function human(command: string, reply: Reply): string {
 }
 
 /**
- * One line per installed harness (its status, skills and MCP servers) and
- * one line naming the rest, as World published them.
+ * One line per installed harness (its status, skills and MCP servers), then
+ * the rest grouped by the shared status text (`harnessStatusText`): only a
+ * harness World found missing is "Not installed"; one it could not check is
+ * "Not checked yet", as every view says.
  */
 function harnessesHuman(hosts: WorldHostHarnesses[]) {
   const lines = hosts.flatMap((host) => {
-    const missing = host.harnesses
-      .filter((row) => !harnessInstalled(row.state))
-      .map((row) => harnessName(row.harness));
+    const rest = new Map<string, string[]>();
+    for (const row of host.harnesses) {
+      if (harnessInstalled(row.state)) continue;
+      const status = harnessStatusText(row);
+      rest.set(status, [...(rest.get(status) ?? []), harnessName(row.harness)]);
+    }
     return [
       `${host.connection_id}${host.stale ? ` (stale: ${host.stale.message})` : ""}`,
       ...host.harnesses
@@ -658,7 +663,7 @@ function harnessesHuman(hosts: WorldHostHarnesses[]) {
             .join(", ");
           return `  ${harnessName(hostHarness.harness)} (${harnessStatusText(hostHarness)}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
         }),
-      ...(missing.length ? [`  Not installed: ${missing.join(", ")}`] : []),
+      ...[...rest].map(([status, names]) => `  ${status}: ${names.join(", ")}`),
     ];
   });
   return lines.join("\n") || "(none)";

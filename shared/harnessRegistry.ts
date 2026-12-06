@@ -125,7 +125,7 @@ const unchecked = (name: string) => ({
     where: null,
     add: {
       command: null,
-      reason: `World knows no command that adds a server to ${name}; see its own documentation.`,
+      reason: `World knows no command that adds a server to ${name}.`,
     },
   },
   plugins: notBuilt(`World does not browse ${name}'s plugins.`),
@@ -309,8 +309,7 @@ const ENTRIES: readonly HarnessEntry[] = [
       where: null,
       add: {
         command: null,
-        reason:
-          "World does not know an omp command that adds a server; see its own documentation.",
+        reason: "World does not know an Oh My Pi command that adds a server.",
       },
     },
     plugins: notBuilt("omp's plugins are managed with `omp plugin`."),
@@ -360,8 +359,7 @@ const ENTRIES: readonly HarnessEntry[] = [
       where: "Kimi's own home folder",
       add: {
         command: null,
-        reason:
-          "World does not know a Kimi command that adds a server; see its own documentation.",
+        reason: "World does not know a Kimi command that adds a server.",
       },
     },
     plugins: notBuilt("Kimi's plugins are managed with /plugins."),
@@ -487,8 +485,7 @@ const ENTRIES: readonly HarnessEntry[] = [
       where: "Grok's own home folder",
       add: {
         command: null,
-        reason:
-          "World does not know a Grok command that adds a server; see its own documentation.",
+        reason: "World does not know a Grok command that adds a server.",
       },
     },
     plugins: notBuilt(

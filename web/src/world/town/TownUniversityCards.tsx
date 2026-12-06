@@ -760,7 +760,9 @@ function TownUniversityServers({
           <a href={add.url} target="_blank" rel="noopener noreferrer">
             {name}'s MCP documentation
           </a>
-        ) : null}
+        ) : (
+          <p>World knows no link to {name}'s documentation.</p>
+        )}
       </details>
     </>
   );
