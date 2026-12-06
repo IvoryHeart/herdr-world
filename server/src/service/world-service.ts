@@ -517,9 +517,7 @@ async function compose(
     boardRelations: boardRows.relations,
     agentProfiles: () => storage.profiles().get(),
     terminalProfiles: () => appearance().terminalSettings().get(),
-    apartments: () => features?.get(apartmentsKey).counts() ?? null,
-    apartmentHosts: (hosts) =>
-      features?.get(apartmentsKey).hostCounts(hosts) ?? null,
+    apartments: () => features?.get(apartmentsKey) ?? null,
   });
   late.world = publication;
 

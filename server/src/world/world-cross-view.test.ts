@@ -1066,7 +1066,9 @@ function service(
     // Desk and agent moves run on the entity's own lease (world-moves.ts).
     moves: { queues: new Map(), board: () => board },
     terminalProfiles: () => profileInputs,
-    ...(apartments ? { apartments } : {}),
+    ...(apartments
+      ? { apartments: () => ({ counts: apartments, hostCounts: () => null }) }
+      : {}),
   });
   const cli = createWorldCli({
     board,

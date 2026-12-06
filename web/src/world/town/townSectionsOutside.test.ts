@@ -7,7 +7,7 @@ import {
   type TownInput,
   type TownLayout,
 } from "./townLayout";
-import { townPlaceBoxes } from "./townPlaces";
+import { type TownPlaceKey, townPlaceBoxes } from "./townPlaces";
 
 /*
  * Hosts in buildings (towns-per-host 2.6): sections live only inside the
@@ -17,7 +17,12 @@ import { townPlaceBoxes } from "./townPlaces";
  * own office buildings put the quarter's first lot.
  */
 
-const PER_HOST = ["university", "library", "observatory", "apartments"];
+const PER_HOST: TownPlaceKey[] = [
+  "university",
+  "library",
+  "observatory",
+  "apartments",
+];
 
 /** A town of `hosts` hosts, each with one room of one desk. */
 const town = (hosts: number): TownInput => ({
@@ -49,7 +54,7 @@ function outside(layout: TownLayout) {
       const box = boxes.get(key)!;
       return [key, box.x1 - box.x0, box.y1 - box.y0];
     }),
-    quarter: ["university", "library", "observatory"].map((key) =>
+    quarter: (["university", "library", "observatory"] as const).map((key) =>
       civic(boxes.get(key)!),
     ),
     signs: Object.entries(signs).map(([key, sign]) => [

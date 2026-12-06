@@ -158,18 +158,18 @@ export function composeWorldPublication(
     pullRequests?: Pick<PullRequestWatch, "published">;
     /** Each host's harnesses, as World last read them (agent-university D5). */
     harnesses?: Pick<HarnessWatch, "published">;
-    /**
-     * Apartments' resident counts by harness (town-apartments-blocks D8);
-     * null without World storage.
-     */
-    apartments?(): WorldApartmentCounts | null;
-    /**
-     * Each host's Apartments counts, found through its connections, and
-     * when they were counted (towns-per-host D1); null without storage.
-     */
-    apartmentHosts?(
-      hosts: readonly { key: string; connections: readonly string[] }[],
-    ): { at: number; counts: Record<string, WorldApartmentCounts> } | null;
+    /** Apartments' counts; null without World storage. */
+    apartments?(): {
+      /** Resident counts by harness (town-apartments-blocks D8). */
+      counts(): WorldApartmentCounts | null;
+      /**
+       * Each host's counts, found through its connections, and when they
+       * were counted (towns-per-host D1).
+       */
+      hostCounts(
+        hosts: readonly { key: string; connections: readonly string[] }[],
+      ): { at: number; counts: Record<string, WorldApartmentCounts> } | null;
+    } | null;
   },
 ) {
   const uiSettings = createUiSettingsRpcHandler({
@@ -226,7 +226,7 @@ export function composeWorldPublication(
   const reach = new HostReachPublication(() => publishWorld());
   deps.snapshots.publishWith({
     values: async () => {
-      const apartments = deps.apartments?.() ?? null;
+      const apartments = deps.apartments?.()?.counts() ?? null;
       const file_reach: PublishedHostReach[] = [];
       const core = deps.core?.();
       reach.retain(
@@ -327,7 +327,7 @@ export function composeWorldPublication(
         | undefined;
       const perHost =
         grouping && apartments
-          ? (deps.apartmentHosts?.(
+          ? (deps.apartments?.()?.hostCounts(
               grouping.hosts.map((host) => ({
                 key: host.key,
                 connections: host.members.map((member) => member.connection_id),
