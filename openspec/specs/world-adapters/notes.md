@@ -42,9 +42,9 @@ which records each file's line count and where its names move. A new name fails;
 after moving one, run `bun run check:harness-names --prune`. A name counts as a whole
 word (`OpenAI`), an identifier component (`claudeCommands`) or adjacent components
 joined (`openCodeRunner`). Ids that are everyday words (`cursor`, `amp`) count only
-as a whole string literal (`"cursor"`, `data-agent="cursor"`), unless the literal is a
-key read by index, an `Omit`/`Pick` key or one of a list of mostly other words
-(`ORDINARY_LITERAL`). `--list` prints every counted line.
+as a whole string literal (`"cursor"`, `installed["cursor"]`, `data-agent="cursor"`),
+in any list or comparison. Only the everyday uses pinned to their file and context in
+`ORDINARY_LITERAL`, each with its reason, are exempt. `--list` prints every counted line.
 
 ## Latest upstream additions
 

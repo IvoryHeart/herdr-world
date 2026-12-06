@@ -58,27 +58,47 @@ test("an ambiguous id as a whole string literal names the harness; as an everyda
       path,
     ),
   ).toEqual([1, 2, 3, 4, 5, 7]);
+  // A read by index, or a list beside other words, still names the harness.
   expect(
     scanHarnessNames(
       [
+        "export function canLaunchHarness(installedHarnesses) {",
+        '  return !!installedHarnesses["cursor"];',
+        "}",
+        'export const MORE = ["cursor", "amp", "other", "unknown", "none"];',
+        'type Installed = Record<string, boolean>; type C = Installed["amp"];',
+        'type Rest = Omit<Harnesses, "cursor">;',
         "const cursor = rows.cursor;",
-        'const at = frame["cursor"];',
-        'type At = Frame["cursor"];',
-        'type Page = Omit<History, "messages" | "cursor">;',
-        'const KEYS = ["background", "foreground", "cursor", "cursorAccent"];',
         "// after `cursor` if given",
         'text.replace(/&/g, "&amp;");',
       ].join("\n"),
       path,
     ),
-  ).toEqual([]);
-  // CSS, Python and shell are read line by line.
-  expect(
-    scanHarnessNames('.icon[data-agent="cursor"] { color: red; }', "a.css"),
-  ).toEqual([1]);
-  expect(scanHarnessNames("if h in ('cursor', 'amp'):", "a.py")).toEqual([1]);
-  expect(scanHarnessNames(".a { cursor: pointer; }", "a.css")).toEqual([]);
-  for (const reason of ORDINARY_LITERAL) expect(reason.trim()).not.toBe("");
+  ).toEqual([2, 4, 5, 6]);
+  // Only the pinned everyday sites are exempt, only in their own file, and
+  // each is still there.
+  const pinned: [source: string, inFile: string][] = [
+    [
+      'function readCursor(r: Reader): FrameData["cursor"] {}',
+      'FrameData["cursor"]',
+    ],
+    [
+      'type Page = Omit<AgentHistory, "messages" | "cursor">;',
+      "Omit<AgentHistory,",
+    ],
+    [
+      'const TERMINAL_BASE_COLOR_KEYS = ["background", "cursor"] as const;',
+      "TERMINAL_BASE_COLOR_KEYS = [",
+    ],
+  ];
+  ORDINARY_LITERAL.forEach((site, index) => {
+    const [source, inFile] = pinned[index]!;
+    expect(site.reason.trim()).not.toBe("");
+    expect(scanHarnessNames(source, site.path)).toEqual([]);
+    expect(scanHarnessNames(source, path)).toEqual([1]);
+    expect(readFileSync(site.path, "utf8")).toContain(inFile);
+  });
+  expect(ORDINARY_LITERAL).toHaveLength(pinned.length);
 });
 
 test("everyday words, constants, source paths and package names are not harness names", () => {

@@ -217,24 +217,87 @@ const QUOTED = /(["'`])([a-z][a-z-]*)\1/g;
 const SCRIPT = /\.[cm]?[jt]sx?$/;
 
 /**
- * Where a whole string literal of an ambiguous id is the everyday word, each
- * with its reason. Anywhere else (a comparison, a harness list or union, an
- * object value, a CSS or Python string) it names the harness.
+ * The places where a whole string literal of an ambiguous id is the everyday
+ * word, each pinned to its file and context with its reason. Nothing else is
+ * exempt: a property read by index (`installed["cursor"]`), a comparison, a
+ * list or union, an object value or a CSS or Python string names the harness,
+ * whatever other words sit beside it. A literal's context is its type's
+ * indexed access (`FrameData["cursor"]`), its `Omit`/`Pick` key
+ * (`Omit<AgentHistory, "cursor">`) or the declaration its list initialises
+ * (`TERMINAL_BASE_COLOR_KEYS: "cursor"`).
  */
 /** @internal */
-export const ORDINARY_LITERAL: readonly string[] = [
-  'a property key read by index (`frame["cursor"]`, `Frame["cursor"]`)',
-  "a key of `Omit<…>` or `Pick<…>`",
-  "a list or union mostly of other, non-harness words (a theme's colour keys)",
+export const ORDINARY_LITERAL: readonly {
+  path: string;
+  context: string;
+  reason: string;
+}[] = [
+  {
+    path: "server/src/terminal/endpoint-surface.ts",
+    context: 'FrameData["cursor"]',
+    reason: "a terminal frame's text cursor",
+  },
+  {
+    path: "web/src/components/agentHistory.ts",
+    context: 'Omit<AgentHistory, "cursor">',
+    reason: "a transcript page's paging cursor",
+  },
+  {
+    path: "web/src/terminalThemes.ts",
+    context: 'TERMINAL_BASE_COLOR_KEYS: "cursor"',
+    reason: "a terminal theme's cursor colour key",
+  },
 ];
 
-type Literal = {
-  value: string;
-  line: number;
-  start: number;
-  parent: any;
-  list?: any;
-};
+const typeName = (node: any): string | undefined =>
+  node?.type === "TSTypeReference" && node.typeName?.type === "Identifier"
+    ? node.typeName.name
+    : undefined;
+
+/**
+ * A literal's context (see ORDINARY_LITERAL) from its ancestors, nearest
+ * last, or undefined when it has none.
+ */
+function literalContext(
+  literal: any,
+  value: string,
+  ancestors: any[],
+): string | undefined {
+  const quoted = JSON.stringify(value);
+  let at = ancestors.length - 1;
+  let child = literal;
+  let parent = ancestors[at];
+  if (parent?.type === "TSIndexedAccessType") {
+    const name = typeName(parent.objectType);
+    return name && parent.indexType === child
+      ? `${name}[${quoted}]`
+      : undefined;
+  }
+  if (parent?.type === "TSUnionType") {
+    child = parent;
+    parent = ancestors[--at];
+  }
+  const reference = ancestors[at - 1];
+  if (
+    parent?.type === "TSTypeParameterInstantiation" &&
+    ["Omit", "Pick"].includes(typeName(reference) ?? "") &&
+    parent.params.length === 2 &&
+    parent.params[1] === child
+  ) {
+    const name = typeName(parent.params[0]);
+    return name ? `${typeName(reference)}<${name}, ${quoted}>` : undefined;
+  }
+  if (parent?.type !== "ArrayExpression") return undefined;
+  let owner = ancestors[--at];
+  while (
+    owner?.type === "TSAsExpression" ||
+    owner?.type === "TSSatisfiesExpression"
+  )
+    owner = ancestors[--at];
+  return owner?.type === "VariableDeclarator" && owner.id?.type === "Identifier"
+    ? `${owner.id.name}: ${quoted}`
+    : undefined;
+}
 
 /** Line numbers of ambiguous-id string literals that name a harness. */
 function ambiguousLiterals(source: string, path: string): number[] {
@@ -257,7 +320,12 @@ function ambiguousLiterals(source: string, path: string): number[] {
   } catch {
     return lineBased();
   }
-  const literals: Literal[] = [];
+  const ordinary = new Set(
+    ORDINARY_LITERAL.filter((site) => site.path === path).map(
+      (site) => site.context,
+    ),
+  );
+  const lines: number[] = [];
   const valueOf = (node: any): string | undefined => {
     if (node?.type === "StringLiteral") return node.value;
     if (node?.type === "TSLiteralType") return valueOf(node.literal);
@@ -269,84 +337,28 @@ function ambiguousLiterals(source: string, path: string): number[] {
       return node.quasis[0].value.cooked;
     return undefined;
   };
-  const visit = (node: any, parent: any, list: any) => {
+  const visit = (node: any, ancestors: any[]) => {
     if (!node || typeof node.type !== "string") return;
     const value = valueOf(node);
     if (value !== undefined) {
-      literals.push({
-        value,
-        line: node.loc.start.line,
-        parent,
-        list,
-        start: node.start,
-      });
+      if (ambiguousLiteral(value)) {
+        const context = literalContext(node, value, ancestors);
+        if (!context || !ordinary.has(context)) lines.push(node.loc.start.line);
+      }
       return;
     }
-    const listed =
-      node.type === "ArrayExpression" ||
-      node.type === "TSUnionType" ||
-      node.type === "TSTupleType"
-        ? node
-        : undefined;
+    ancestors.push(node);
     for (const [key, child] of Object.entries(node)) {
       if (key === "loc" || key === "comments" || /Comments$/.test(key))
         continue;
       for (const item of Array.isArray(child) ? child : [child])
         if (item && typeof item === "object" && typeof item.type === "string")
-          visit(item, node, listed);
+          visit(item, ancestors);
     }
+    ancestors.pop();
   };
-  visit(ast.program, undefined, undefined);
-  const harnessId = (value: string) =>
-    ambiguousLiteral(value) ||
-    (/^[a-z][a-z-]*$/.test(value) &&
-      words(value).some((word) => HARNESS_WORDS.has(word)));
-  const elements = (list: any): string[] =>
-    (list.elements ?? list.types ?? list.elementTypes ?? [])
-      .map((element: any) => valueOf(element))
-      .filter((value: string | undefined) => value !== undefined);
-  const ordinary = ({ parent, list }: Literal) => {
-    if (
-      (parent?.type === "MemberExpression" ||
-        parent?.type === "OptionalMemberExpression") &&
-      parent.computed
-    )
-      return true;
-    if (parent?.type === "TSIndexedAccessType") return true;
-    if (list) {
-      const values = elements(list);
-      const named = values.filter(harnessId).length;
-      if (values.length - named > named) return true;
-    }
-    return false;
-  };
-  const keyed = new Set<number>();
-  const visitKeys = (node: any) => {
-    if (!node || typeof node.type !== "string") return;
-    if (
-      node.type === "TSTypeReference" &&
-      node.typeName?.type === "Identifier" &&
-      ["Omit", "Pick"].includes(node.typeName.name)
-    ) {
-      const keys = (node.typeArguments ?? node.typeParameters)?.params?.[1];
-      if (keys) keyed.add(keys.start);
-      for (const type of keys?.types ?? []) keyed.add(type.start);
-    }
-    for (const [key, child] of Object.entries(node)) {
-      if (key === "loc" || /Comments$/.test(key)) continue;
-      for (const item of Array.isArray(child) ? child : [child])
-        if (item && typeof item === "object") visitKeys(item);
-    }
-  };
-  visitKeys(ast.program);
-  return literals
-    .filter(
-      (literal) =>
-        ambiguousLiteral(literal.value) &&
-        !ordinary(literal) &&
-        !keyed.has(literal.start),
-    )
-    .map((literal) => literal.line);
+  visit(ast.program, []);
+  return lines;
 }
 
 /** @internal Line numbers that name a harness or provider. */
