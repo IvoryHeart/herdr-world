@@ -63,6 +63,7 @@ import {
 } from "../world/WeatherSourceSettings";
 import type { AgentMatches } from "./AgentIntegrationsSettings";
 import { ConnectionManagerDialog } from "./ConnectionSwitcher";
+import { SecretTokenField } from "./HarnessTokenField";
 import "./IntegrationsSettings.css";
 
 type Action = {
@@ -608,6 +609,7 @@ export function IntegrationsSettings({
                     secret.usedBy}
                   .
                 </p>
+                <SecretTokenField secretName={secret.name} />
               </div>
             </li>
           ))}
