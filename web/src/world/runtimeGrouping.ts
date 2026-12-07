@@ -5,6 +5,7 @@ import {
   type RuntimeGrouping,
 } from "../../../shared/hostGrouping";
 import { readOfficePreferences } from "./officePreferences";
+import { settingControl } from "./settingControl";
 
 /**
  * World's "Group runtimes" setting (#1307) in this browser. The browser keeps
@@ -22,45 +23,11 @@ import { readOfficePreferences } from "./officePreferences";
  * value is stored meanwhile, so it never replaces an explicit choice.
  */
 
-/**
- * The Settings control's way to World's published grouping. The Settings
- * catalog loads apart from the World views and this module loads with the
- * page's settings store, so neither imports the replica: the World app hands
- * over a reader of the replica and its World command
- * (world/worldCommands.ts `installRuntimeGroupingControl`). It holds no
- * value of its own.
- */
-type RuntimeGroupingControl = {
-  get(): RuntimeGrouping;
-  subscribe(listener: () => void): () => void;
-  set(value: RuntimeGrouping): void;
-};
+/** The Settings control for "Group runtimes" (web/src/world/settingControl.ts). */
+const grouping = settingControl<RuntimeGrouping>(RUNTIME_GROUPING_DEFAULT);
 
-let control: RuntimeGroupingControl | null = null;
-const controlListeners = new Set<() => void>();
-const notifyControl = () => {
-  for (const listener of controlListeners) listener();
-};
-
-/** The World app's reader and command; installed once per page. */
-export function provideRuntimeGroupingControl(next: RuntimeGroupingControl) {
-  if (control) return;
-  control = next;
-  next.subscribe(notifyControl);
-  notifyControl();
-}
-
-/** What the Settings control shows and does. */
-export const runtimeGroupingControl = {
-  get: (): RuntimeGrouping => control?.get() ?? RUNTIME_GROUPING_DEFAULT,
-  set: (value: RuntimeGrouping) => control?.set(value),
-  subscribe(listener: () => void) {
-    controlListeners.add(listener);
-    return () => {
-      controlListeners.delete(listener);
-    };
-  },
-};
+export const provideRuntimeGroupingControl = grouping.provide;
+export const runtimeGroupingControl = grouping.control;
 
 type PreferenceStorage = Pick<Storage, "getItem" | "setItem">;
 type LegacyOffer = (value: RuntimeGrouping) => Promise<unknown>;

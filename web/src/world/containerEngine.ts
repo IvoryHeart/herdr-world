@@ -1,40 +1,12 @@
 import type { ContainerEngineId } from "../../../shared/containerEngine";
+import { settingControl } from "./settingControl";
 
 /**
- * The Settings control's way to World's published container engine
- * (share-world D13). Like "Group runtimes", the Settings catalog loads apart
- * from the World views, so the World app hands over a reader of the replica
- * and its World command (world/worldCommands.ts
- * `installContainerEngineControl`). It holds no value of its own.
+ * World's "Container engine" setting (share-world D13) for the Settings
+ * control: the published value, or null before a choice; changed only by
+ * World command (world/worldCommands.ts `installContainerEngineControl`).
  */
-type ContainerEngineControl = {
-  get(): ContainerEngineId | null;
-  subscribe(listener: () => void): () => void;
-  set(value: ContainerEngineId): void;
-};
+const engine = settingControl<ContainerEngineId | null>(null);
 
-let control: ContainerEngineControl | null = null;
-const listeners = new Set<() => void>();
-const notify = () => {
-  for (const listener of listeners) listener();
-};
-
-/** The World app's reader and command; installed once per page. */
-export function provideContainerEngineControl(next: ContainerEngineControl) {
-  if (control) return;
-  control = next;
-  next.subscribe(notify);
-  notify();
-}
-
-/** What the Settings control shows and does. */
-export const containerEngineControl = {
-  get: (): ContainerEngineId | null => control?.get() ?? null,
-  set: (value: ContainerEngineId) => control?.set(value),
-  subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  },
-};
+export const provideContainerEngineControl = engine.provide;
+export const containerEngineControl = engine.control;
