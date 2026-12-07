@@ -432,8 +432,9 @@ export class TownCamera {
 
   /**
    * Settle on a place that opens in place (townInPlace.ts): `area` whole in
-   * the usable view, less `below` screen pixels a card covers at the bottom,
-   * at the largest zoom that fits where one of its art pixels (`artPixel`
+   * the usable view, less `below` screen pixels a card covers at the bottom
+   * and `right` screen pixels kept clear on the right (Town's zoom controls
+   * and the place's Close beside the building), at the largest zoom that fits where one of its art pixels (`artPixel`
    * Town pixels) lands on whole canvas pixels at `resolution`
    * (townCrispZoom), else at the zoom that fits. The camera may go above the
    * town to frame a place grown over its top. Returns the zoom it settles on.
@@ -444,10 +445,14 @@ export class TownCamera {
     resolution: number,
     below = 0,
     duration = 0.6,
+    right = 0,
   ) {
     const { width, height, inset } = this.viewport;
     const usable = {
-      w: Math.max(1, width - inset.left - inset.right - 2 * SETTLE_MARGIN),
+      w: Math.max(
+        1,
+        width - inset.left - inset.right - right - 2 * SETTLE_MARGIN,
+      ),
       h: Math.max(
         1,
         height - inset.top - inset.bottom - below - 2 * SETTLE_MARGIN,
@@ -465,7 +470,8 @@ export class TownCamera {
       townCrispZoom(artPixel, resolution, fit, min, fit) ??
       townCrispZoom(artPixel, resolution, fit - step, min, fit) ??
       fit;
-    const wx = (area.x0 + area.x1) / 2;
+    // The area's middle left of what is kept clear on the right.
+    const wx = (area.x0 + area.x1) / 2 + right / 2 / z;
     // The focus point less half the card: the area's middle above the card.
     const wy = (area.y0 + area.y1) / 2 + below / 2 / z;
     // The camera's centre there, which may lie above the town's top.
