@@ -269,7 +269,7 @@ const runtimeTimers: WorldRuntimeTimers = {
 
 export class WorldRuntimeStore {
   private state: WorldRuntimeState = INITIAL_STATE;
-  /** A synthetic scene publishing in World's place (worldScene.ts `from`). */
+  /** A synthetic scene publishing in World's place, as `get` shows it (worldScene.ts). */
   readonly scene = new WorldScenePresentation();
   private readonly listeners = new Set<() => void>();
   private connectionHealth = new Map<
@@ -465,14 +465,9 @@ export class WorldRuntimeStore {
     private readonly timers: WorldRuntimeTimers = runtimeTimers,
   ) {}
 
-  /** World's publication as this page shows it, with any scene's (worldScene.ts). */
   get = (): WorldRuntimeState => this.scene.present(this.state);
 
-  subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    const stopScene = this.scene.subscribe(listener);
-    return (): void => void (this.listeners.delete(listener), stopScene?.());
-  };
+  subscribe = (on: () => void) => this.scene.watch(this.listeners, on);
 
   start() {
     if (this.unlistenControl) return;

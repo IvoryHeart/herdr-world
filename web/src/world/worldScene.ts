@@ -82,6 +82,16 @@ export class WorldScenePresentation {
     return this.source()?.subscribe(listener);
   }
 
+  /**
+   * A store's `subscribe`: `listener` among the store's own `listeners`,
+   * and told of the scene's changes too.
+   */
+  watch(listeners: Set<() => void>, listener: () => void) {
+    listeners.add(listener);
+    const stopScene = this.subscribe(listener);
+    return (): void => void (listeners.delete(listener), stopScene?.());
+  }
+
   /** World's colours over the scene's rooms' own; kept while neither changes. */
   private coloursOf(base: Colours | undefined, scene: Colours) {
     const kept = this.colours;

@@ -101,11 +101,10 @@ import {
 import { useTerminalColors } from "./useTerminalColors";
 import { worldFinder } from "./worldFinder";
 import type { WorldSearchResult } from "./worldSearch";
-import { townLandmarkResults } from "./town/townSearch";
 import {
+  spatialFinderExtra,
   townSectionResult,
   townSectionResultChosen,
-  townSectionResults,
 } from "./town/townSectionSearch";
 import { townSectionsNow, townSectionsShown } from "./town/townSections";
 import { terminalColor } from "./terminalColor";
@@ -386,8 +385,7 @@ export default function WorldFoundationApp() {
     spatial || view === "board" || view === "desk"
       ? visualActionExtension.showNode
       : undefined;
-  // The search the spatial views (Town) and Board light as it is typed
-  // (worldFinder.ts).
+  // The search the spatial views and Board light as typed (worldFinder.ts).
   const lights = spatial || view === "board";
   // A view change ends the search the last view showed.
   useEffect(() => () => worldFinder.end(), [view]);
@@ -491,14 +489,7 @@ export default function WorldFoundationApp() {
             }
           : {}),
         ...(view === "spaces" ? {} : { opensNote: "Opens its window here" }),
-        ...(spatial
-          ? {
-              extra: (query: string) => [
-                ...townLandmarkResults(query),
-                ...townSectionResults(sections, query),
-              ],
-            }
-          : {}),
+        ...(spatial ? { extra: spatialFinderExtra(sections) } : {}),
         colorOf: (leaf) =>
           terminalColor(terminalColors, worldLeafColorTarget(fullWorld, leaf)),
       },
