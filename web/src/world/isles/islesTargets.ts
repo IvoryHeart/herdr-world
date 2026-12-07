@@ -8,11 +8,8 @@
 
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import { townStatusText } from "../spatial/peek/TownPeek";
-import {
-  ISLES_CIVIC_LABELS,
-  type ArchipelagoLayout,
-  type IslandLayout,
-} from "../spatial/islands";
+import { ISLES_CIVIC_LABELS } from "../spatial/civicPlaces";
+import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
 import type { PlacedFigure } from "./islesActors";
 import type { IslesHarbour } from "./islesHarbour";
 import { type IslesYard, ISLES_YARD_TOP, islesTruckWords } from "./islesYard";

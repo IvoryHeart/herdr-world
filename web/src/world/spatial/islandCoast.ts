@@ -50,7 +50,7 @@ export function islandCoast(
   const cx = empty ? 0 : (x0 + x1) / 2;
   const cz = empty ? 0 : (z0 + z1) / 2;
   // Squarish for a town, rounder for a small island, as the prototype's
-  // (its Pi lab 2.6, its home town 3.4).
+  // (its smallest island 2.6, its home town 3.4).
   const n =
     2.6 +
     0.6 * Math.min(1, Math.max(0, rects.length - 1) / 8) +

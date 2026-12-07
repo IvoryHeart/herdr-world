@@ -7,7 +7,6 @@ import {
   ISLES_TOWN_HALL,
   plotRect,
   archipelagoKey,
-  ISLES_CIVIC_PLACES,
   ISLES_GAP,
   ISLES_SLOT_RADIUS,
   type IslandInput,
@@ -19,6 +18,7 @@ import {
   publishedHostIslandKey,
   spiralCell,
 } from "./islands";
+import { ISLES_CIVIC_PLACES } from "./civicPlaces";
 import { readPublishedHosts } from "./publishedHosts";
 
 /** `count` groups, the first local, with 1–8 rooms of 2–9 tabs each. */

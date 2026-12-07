@@ -136,8 +136,8 @@ export function islesFitBox(
 }
 
 /**
- * The least half-width an island's framing takes: a small island (Pi lab's
- * one room) is seen among the water and its neighbours, at the distance
+ * The least half-width an island's framing takes: a small island (one
+ * room) is seen among the water and its neighbours, at the distance
  * where its name and state read, as the prototype's `islandView` shows it.
  */
 const ISLAND_VIEW_HALF = 11;

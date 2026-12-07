@@ -2,6 +2,7 @@ import type { HostGrouping } from "../../../../shared/hostGrouping";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import { TOWN_PRESENTATION_BOUNDS } from "../herdrOfficeProjection";
 import { townBuildingOf } from "./hostGroups";
+import { ISLES_CIVIC_PLACES } from "./civicPlaces";
 import { islandCoast } from "./islandCoast";
 import type { PublishedHost } from "./publishedHosts";
 
@@ -43,17 +44,6 @@ export type IslandInput = {
   /** Rooms in published order. */
   rooms: readonly IslandRoomInput[];
 };
-
-/** @internal The civic places on the home island, in plot order (D5). */
-export const ISLES_CIVIC_PLACES = [
-  "town-centre",
-  "library",
-  "observatory",
-  "apartments",
-  "university",
-  "post-office",
-  "warehouse",
-] as const;
 
 type CivicKey = (typeof ISLES_CIVIC_PLACES)[number];
 
@@ -141,20 +131,6 @@ function homeSlot(n: number): { x: number; z: number } {
     : { x: column, z: 13.5 + out * 4.5 };
 }
 
-/** Each civic place's name, as every view shows it. */
-export const ISLES_CIVIC_LABELS: Record<
-  (typeof ISLES_CIVIC_PLACES)[number],
-  string
-> = {
-  "town-centre": "Town centre",
-  library: "Library",
-  apartments: "Apartments",
-  warehouse: "Warehouse",
-  observatory: "Observatory",
-  university: "University",
-  "post-office": "Post office",
-};
-
 export type IslandPlot = {
   /** A room's key, or a civic place's id. */
   key: string;
@@ -226,7 +202,7 @@ const ISLES_PLOT = 4;
 const SHORE = 2.5;
 /**
  * An island with no rooms still holds its gate and reception; one room's
- * island is little more than its cell, as the prototype's Pi lab.
+ * island is little more than its cell, as the prototype's smallest island.
  */
 const MIN_RADIUS = 5.4;
 /**

@@ -294,7 +294,7 @@ export function syntheticScene(search: string): SyntheticScene | null {
 
 /**
  * Whether this page runs a synthetic scene (`?scene=town-scale`, or the
- * World view's `?scene=world-preview`, scale/previewScene.ts): its hosts,
+ * World view's `?scene=world-preview`, scale/previewFixture.ts): its hosts,
  * steps, lens facts and usage are the scene's.
  */
 export function townScaleSceneRequested(search: string) {

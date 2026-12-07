@@ -17,7 +17,7 @@ import {
   worldPreviewHostRecords,
   worldPreviewProfiles,
   worldPreviewLimits,
-} from "./previewScene";
+} from "./previewFixture";
 
 test("?scene= picks the World preview or the Town scale scene", () => {
   expect(syntheticScene("?scene=world-preview")).toBe("world-preview");

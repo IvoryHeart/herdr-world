@@ -36,6 +36,7 @@ import type { TerminalColor } from "../terminalColor";
 import { hostAuthority } from "../../../../shared/worldFacts";
 import { workspaceColorKey } from "../../../../shared/terminalColor";
 import { publishSceneSnapshot } from "./scaleScene";
+import { installPreviewScene } from "./previewSceneSlot";
 
 /** An agent's state in the preview, and what Herdr reports for it. */
 type PreviewState =
@@ -802,3 +803,17 @@ export function worldPreviewBin(epoch: string) {
     },
   };
 }
+
+installPreviewScene({
+  worldPreviewAsks,
+  worldPreviewBin,
+  worldPreviewCatalog,
+  worldPreviewColours,
+  worldPreviewConnections,
+  worldPreviewGrouping,
+  worldPreviewHostRecords,
+  worldPreviewLimits,
+  worldPreviewNeedsYou,
+  worldPreviewProfiles,
+  worldPreviewScreens,
+});

@@ -15,7 +15,7 @@ import {
   Warehouse,
   type LucideIcon,
 } from "lucide-react";
-import { ISLES_CIVIC_LABELS } from "../islands";
+import { ISLES_CIVIC_LABELS } from "../civicPlaces";
 import type { TownCenterAction } from "./CenterRing";
 import type { TownPlaceKey, TownPlaces } from "../../town/townPlaces";
 

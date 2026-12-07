@@ -8,10 +8,7 @@ import {
   townScaleConnections,
   townScaleSceneRequested,
 } from "../scale/scaleScene";
-import {
-  worldPreviewConnections,
-  worldPreviewLimits,
-} from "../scale/previewScene";
+import { previewScene } from "../scale/previewSceneSlot";
 import {
   townScaleDeskTokens,
   TOWN_SCALE_NO_USAGE_HOST,
@@ -40,7 +37,7 @@ async function townScaleUsage(
   preview = false,
 ): Promise<WorldUsageSnapshot> {
   const hosts = (
-    preview ? worldPreviewConnections() : townScaleConnections()
+    preview ? previewScene().worldPreviewConnections() : townScaleConnections()
   ).filter((host) => host.snapshot);
   const rows = hosts.flatMap((host) =>
     host.connectionId === `scene-${TOWN_SCALE_NO_USAGE_HOST}`
@@ -107,7 +104,7 @@ async function townScaleUsage(
     ...week,
     incarnation: "town-scale",
     limits: preview
-      ? worldPreviewLimits(observedAt)
+      ? previewScene().worldPreviewLimits(observedAt)
       : townScaleLimits(hosts, observedAt),
     today: {
       total: today.total,

@@ -33,18 +33,7 @@ import {
   syntheticScene,
   townScaleConnections,
 } from "./scaleScene";
-import {
-  worldPreviewBin,
-  worldPreviewColours,
-  worldPreviewConnections,
-  worldPreviewGrouping,
-  worldPreviewHostRecords,
-  worldPreviewAsks,
-  worldPreviewNeedsYou,
-  worldPreviewScreens,
-  worldPreviewCatalog,
-  worldPreviewProfiles,
-} from "./previewScene";
+import { previewScene, type PreviewScene } from "./previewSceneSlot";
 import type { WorldAsk } from "../worldAsks";
 import type { WorldNeedsYou } from "../worldNeedsYou";
 import type { HostGrouping } from "../../../../shared/hostGrouping";
@@ -161,7 +150,7 @@ export class TownScaleRuntime {
     asks: readonly WorldAsk[];
     set: WorldNeedsYou;
   } | null = null;
-  private bin: ReturnType<typeof worldPreviewBin> | null;
+  private bin: ReturnType<PreviewScene["worldPreviewBin"]> | null;
   /** The preview's open questions; none in the scale scene. */
   private asks: readonly WorldAsk[];
   private asksRevision = 1;
@@ -176,16 +165,20 @@ export class TownScaleRuntime {
     const loaded = this.now();
     const preview = scene === "world-preview";
     this.connections = preview
-      ? worldPreviewConnections(loaded)
+      ? previewScene().worldPreviewConnections(loaded)
       : townScaleConnections(loaded);
-    this.colours = preview ? worldPreviewColours() : {};
-    this.hostRecords = preview ? worldPreviewHostRecords() : [];
-    this.profiles = preview ? worldPreviewProfiles() : undefined;
-    this.hostGrouping = preview ? worldPreviewGrouping() : undefined;
+    this.colours = preview ? previewScene().worldPreviewColours() : {};
+    this.hostRecords = preview ? previewScene().worldPreviewHostRecords() : [];
+    this.profiles = preview ? previewScene().worldPreviewProfiles() : undefined;
+    this.hostGrouping = preview
+      ? previewScene().worldPreviewGrouping()
+      : undefined;
     this.preview = preview;
-    this.bin = preview ? worldPreviewBin(`scene-${loaded}`) : null;
-    this.asks = preview ? worldPreviewAsks(loaded) : [];
-    this.screens = preview ? worldPreviewScreens() : new Map();
+    this.bin = preview
+      ? previewScene().worldPreviewBin(`scene-${loaded}`)
+      : null;
+    this.asks = preview ? previewScene().worldPreviewAsks(loaded) : [];
+    this.screens = preview ? previewScene().worldPreviewScreens() : new Map();
     // Every finished agent has a stop the service saw, so Mark reviewed can
     // name it; each finished a few minutes apart.
     let n = 0;
@@ -286,7 +279,7 @@ export class TownScaleRuntime {
       this.needed = {
         from: this.connections,
         asks: this.asks,
-        set: worldPreviewNeedsYou(this.connections, this.asks),
+        set: previewScene().worldPreviewNeedsYou(this.connections, this.asks),
       };
     return this.needed.set;
   }
@@ -587,7 +580,7 @@ export class TownScaleRuntime {
       }
       case "launcher.catalog":
         // The preview's harnesses, for the University's colleges.
-        if (this.preview) return worldPreviewCatalog(this.now());
+        if (this.preview) return previewScene().worldPreviewCatalog(this.now());
         throw new Error(`The scale scene's synthetic hosts cannot ${method}.`);
       default:
         throw new Error(`The scale scene's synthetic hosts cannot ${method}.`);

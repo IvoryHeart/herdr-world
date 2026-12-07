@@ -6704,7 +6704,7 @@ test("one usage read: a login that must sign in again reads needs a sign-in in T
     "../../../web/src/world/usage/usageFixture"
   );
   const { townFuelGauge, townFuelGauges, townFuelNotes, townFuelNoteText } =
-    await import("../../../web/src/world/town/townLimits");
+    await import("../../../web/src/world/places/limits");
   const { townObservatoryFrom } = await import(
     "../../../web/src/world/town/townObservatoryModel"
   );

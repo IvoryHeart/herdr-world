@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import "./scale/previewFixture";
 import { TownScaleRuntime } from "./scale/sceneRuntime";
 import { WorldRuntimeStore } from "./runtimeStore";
 import { resolveTerminalByKeys } from "./terminalColor";

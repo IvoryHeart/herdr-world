@@ -150,6 +150,9 @@ export function townApartmentsSectionCounts(
   return host ? (counts?.hosts?.[host] ?? null) : null;
 }
 
+/** A section not open yet: no host's residents. */
+const NO_CONNECTIONS: readonly string[] = [];
+
 const APARTMENTS_NOUNS: TownSectionNouns = {
   count: (n) => `${n.toLocaleString("en-US")} resident${n === 1 ? "" : "s"}`,
   needs: () => "",
@@ -177,7 +180,7 @@ export function useTownApartmentsInPlace({
     sections.sections.length,
     section?.host ?? null,
   );
-  const connections = many ? (section?.connections ?? []) : null;
+  const connections = many ? (section?.connections ?? NO_CONNECTIONS) : null;
   const strip = useMemo(
     () =>
       many ? (
