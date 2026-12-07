@@ -3,6 +3,12 @@ import { CONTAINER_ENGINE_IDS } from "../../../../shared/containerEngine";
 import { declare, object, policies, result } from "../../verbs/declaration";
 import { COPY_IN_ITEMS } from "../../share/copy-in-items";
 import {
+  PULL_EXPECTED,
+  PULL_ITEM,
+  PUSH_EXPECTED,
+  PUSH_ITEM,
+} from "../../share/share-update-items";
+import {
   CONTAINER_LIMIT_BOUNDS,
   SHARE_ID,
 } from "../../../../shared/containerShare";
@@ -76,4 +82,23 @@ export const containersVerbs = [
   verb("world.containers.copy_in", { engine, name, items: COPY_IN_ITEMS }, [
     USER_ACTION,
   ]),
+  // After the copy, update one shared item by hand from either side: a
+  // preview shows the change and changes nothing; the apply carries the
+  // preview's values back and also needs a yes.
+  verb("world.containers.push_preview", { engine, name, item: PUSH_ITEM }, [
+    USER_ACTION,
+  ]),
+  verb(
+    "world.containers.push",
+    { engine, name, item: PUSH_ITEM, expected: PUSH_EXPECTED },
+    [USER_ACTION, CONFIRMED],
+  ),
+  verb("world.containers.pull_preview", { engine, name, item: PULL_ITEM }, [
+    USER_ACTION,
+  ]),
+  verb(
+    "world.containers.pull",
+    { engine, name, item: PULL_ITEM, expected: PULL_EXPECTED },
+    [USER_ACTION, CONFIRMED],
+  ),
 ];

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CopyProcessTimeout, spawnCopyProcess } from "./copy-process";
@@ -46,4 +46,38 @@ test("output past its bound and a process past its timeout are stopped", async (
   await expect(
     spawnCopyProcess(["tail", "-f", "/dev/null"], { timeoutMs: 200 }),
   ).rejects.toBeInstanceOf(CopyProcessTimeout);
+});
+
+test("output asked into a file goes there, bounded, and never over an existing file", async () => {
+  const input = join(dir, "in.bin");
+  const bytes = new Uint8Array([7, 0, 9, 10]);
+  await writeFile(input, bytes);
+  const out = join(dir, "out.bin");
+  const result = await spawnCopyProcess(["cat"], {
+    timeoutMs: 10_000,
+    stdin: { file: input },
+    stdout: { file: out },
+  });
+  expect(result).toEqual({ code: 0, stdout: new Uint8Array(), stderr: "" });
+  expect(new Uint8Array(await readFile(out))).toEqual(bytes);
+  // The file must be new: an existing one is refused before anything runs.
+  await expect(
+    spawnCopyProcess(["cat"], {
+      timeoutMs: 10_000,
+      stdin: { file: input },
+      stdout: { file: out },
+    }),
+  ).rejects.toThrow();
+  await writeFile(input, "y".repeat(4096));
+  await expect(
+    spawnCopyProcess(["cat"], {
+      timeoutMs: 10_000,
+      stdin: { file: input },
+      stdout: { file: join(dir, "big.out") },
+      maxOutputBytes: 1024,
+    }),
+  ).rejects.toThrow("printed more than 1024 bytes");
+  expect((await readFile(join(dir, "big.out"))).byteLength).toBeLessThanOrEqual(
+    1024,
+  );
 });

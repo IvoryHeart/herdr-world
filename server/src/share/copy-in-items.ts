@@ -11,16 +11,20 @@ import { posix } from "node:path";
 /** Most items one copy may carry; each is scanned and copied on its own. */
 const MAX_COPY_IN_ITEMS = 20;
 
-const path = Type.String({ minLength: 1, maxLength: 1024 });
+/** A path on this computer, as a request names it. */
+export const LOCAL_PATH = Type.String({ minLength: 1, maxLength: 1024 });
+const path = LOCAL_PATH;
+/** A branch name, as a request names it (checked further before git sees it). */
+export const BRANCH_NAME = Type.String({ minLength: 1, maxLength: 200 });
 
-/** One item of a copy-in request. */
-const COPY_IN_ITEM = Type.Union([
+/** One item of a copy-in request; a push names an item the same way. */
+export const COPY_IN_ITEM = Type.Union([
   Type.Object(
     {
       kind: Type.Literal("repository"),
       /** The top folder of a git work tree on this computer. */
       path,
-      branch: Type.String({ minLength: 1, maxLength: 200 }),
+      branch: BRANCH_NAME,
     },
     { additionalProperties: false },
   ),

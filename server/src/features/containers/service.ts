@@ -32,6 +32,11 @@ import { tmpdir } from "node:os";
 import { type CopyProcess, spawnCopyProcess } from "../../share/copy-process";
 import { type CopyInHistory, handleCopyIn } from "./copy-in";
 import {
+  handleShareUpdate,
+  SHARE_UPDATE_METHODS,
+  type ShareUpdateHistory,
+} from "./share-update";
+import {
   addShareHost,
   removeShareHost,
   type ShareHostCatalogue,
@@ -53,6 +58,8 @@ type Ports = {
   tempRoot?: string;
   /** World's history, where each copied, refused or failed item is recorded. */
   copyHistory?: CopyInHistory;
+  /** World's history, where each applied push or pull is recorded. */
+  updateHistory?: ShareUpdateHistory;
 };
 
 /** Verb parameters, already checked against the verb's schema at admission. */
@@ -244,17 +251,25 @@ export function createContainers(ports: Ports = {}) {
       );
     const engine = await engineFor(params);
     if (method === "world.containers.start") return start(params, engine);
+    const copyPorts = {
+      process: ports.copyProcess ?? spawnCopyProcess,
+      homeDir: context.homeDir,
+      tempRoot: ports.tempRoot ?? tmpdir(),
+      newId: randomUUID,
+    };
     if (method === "world.containers.copy_in")
       return handleCopyIn(params, {
         engine,
         placement: placement(engine),
-        ports: {
-          process: ports.copyProcess ?? spawnCopyProcess,
-          homeDir: context.homeDir,
-          tempRoot: ports.tempRoot ?? tmpdir(),
-          newId: randomUUID,
-        },
+        ports: copyPorts,
         history: ports.copyHistory,
+      });
+    if (SHARE_UPDATE_METHODS.has(method))
+      return handleShareUpdate(method, params, {
+        engine,
+        placement: placement(engine),
+        ports: copyPorts,
+        history: ports.updateHistory,
       });
     const name = params.name;
     if (typeof name !== "string")

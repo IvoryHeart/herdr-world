@@ -25,12 +25,27 @@ export class CopyInError extends Error {
   }
 }
 
+/**
+ * How an item that threw ended: its own refusal or failure with its plain
+ * sentence, or, for anything unexpected, a failure with `general` (never the
+ * error's raw text).
+ */
+export function failureOf(
+  error: unknown,
+  general: string,
+): { status: "refused" | "failed"; reason: string } {
+  return error instanceof CopyInError
+    ? { status: error.status, reason: error.message }
+    : { status: "failed", reason: general };
+}
+
 /** Throw a refusal with one plain sentence. */
 export function refuse(message: string): never {
   throw new CopyInError("refused", message);
 }
 
-function errorCode(error: unknown): unknown {
+/** A Node file-system or spawn error's `code` ("ENOENT" and the like), if any. */
+export function errorCode(error: unknown): unknown {
   return error instanceof Error && "code" in error ? error.code : undefined;
 }
 

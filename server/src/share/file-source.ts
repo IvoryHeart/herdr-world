@@ -5,12 +5,13 @@
  * both use that one staged copy, so what is scanned is exactly what enters
  * the container, even if the original changes meanwhile.
  */
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open, realpath, writeFile } from "node:fs/promises";
 import { basename, join, normalize } from "node:path";
 import { exposesHomeSecrets } from "../containers/run-spec";
 import { isFullPath, isPlainName } from "./copy-in-items";
-import { CopyInError, refuse } from "./copy-step";
+import { CopyInError, errorCode, refuse } from "./copy-step";
 import { secretFileKind, secretKindsIn } from "./secret-scan";
 
 /** @internal Largest file one copy-in item may carry. */
@@ -24,10 +25,6 @@ export type StagedFile = {
   staged: string;
   bytes: Uint8Array;
 };
-
-function errorCode(error: unknown): unknown {
-  return error instanceof Error && "code" in error ? error.code : undefined;
-}
 
 /** Open the file itself, never through a link at its last part. */
 async function openNoFollow(path: string) {
@@ -108,4 +105,9 @@ export function scanFile(path: string, file: StagedFile): string[] {
   for (const found of secretKindsIn(Buffer.from(file.bytes).toString("latin1")))
     findings.push(`${path}: ${found}`);
   return findings;
+}
+
+/** The SHA-256 of some bytes, as lowercase hex. */
+export function sha256Of(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
 }

@@ -7,7 +7,7 @@
  *
  * Copy once: a destination that already exists is refused, never replaced
  * (`git clone` refuses a non-empty folder, `ln -T` an existing name).
- * Updating a copied item is task 2.4a.
+ * Updating a copied item is a push by hand (`share-update.ts`, task 2.4a).
  */
 import {
   CONTAINER_ENGINE_LABELS,
@@ -33,6 +33,44 @@ const CLONE_TIMEOUT_MS = 120_000;
 /** One share container that is World's own and running. */
 export type CopyTarget = { engine: ContainerEngineId; shareId: string };
 
+/** How one command inside the container may run and end. */
+export type ExecStepOptions = {
+  timeoutMs?: number;
+  allowExit?: readonly number[];
+  maxOutputBytes?: number;
+  /** Standard output into this new local file. */
+  stdout?: { file: string };
+  /** A short text on standard input (the engine then runs with `-i`). */
+  stdin?: { text: string };
+};
+
+/**
+ * Commands inside one share container as `box`: `exec` builds the engine's
+ * argv, `step` runs one and names the engine (Docker, Podman) when it fails.
+ */
+export function pairBoxExec(process: CopyProcess, target: CopyTarget) {
+  const tool = CONTAINER_ENGINE_LABELS[target.engine];
+  const exec = (command: readonly string[], stdin = false) =>
+    shareExecArgv(target.engine, target.shareId, command, stdin);
+  const step = (
+    command: readonly string[],
+    doing: string,
+    options: ExecStepOptions = {},
+  ) =>
+    runStep(
+      process,
+      exec(command, options.stdin !== undefined),
+      {
+        timeoutMs: options.timeoutMs ?? EXEC_TIMEOUT_MS,
+        stdin: options.stdin,
+        maxOutputBytes: options.maxOutputBytes,
+        stdout: options.stdout,
+      },
+      { tool, doing, allowExit: options.allowExit },
+    );
+  return { tool, exec, step };
+}
+
 /** The commands a copy-in runs inside one share container. */
 export type PairBoxCopy = ReturnType<typeof pairBoxCopy>;
 
@@ -42,20 +80,7 @@ export function pairBoxCopy(
   target: CopyTarget,
   newId: () => string,
 ) {
-  const tool = CONTAINER_ENGINE_LABELS[target.engine];
-  const exec = (command: readonly string[], stdin = false) =>
-    shareExecArgv(target.engine, target.shareId, command, stdin);
-  const step = (
-    command: readonly string[],
-    doing: string,
-    options: { timeoutMs?: number; allowExit?: readonly number[] } = {},
-  ) =>
-    runStep(
-      process,
-      exec(command),
-      { timeoutMs: options.timeoutMs ?? EXEC_TIMEOUT_MS },
-      { tool, doing, allowExit: options.allowExit },
-    );
+  const { tool, exec, step } = pairBoxExec(process, target);
 
   return {
     /** Refuse when something already has this path in the container. */

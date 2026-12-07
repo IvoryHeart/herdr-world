@@ -18,7 +18,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { CopyInItem, CopyInResult } from "./copy-in-items";
 import type { CopyProcess } from "./copy-process";
-import { CopyInError } from "./copy-step";
+import { CopyInError, failureOf } from "./copy-step";
 import { scanFile, stageFile } from "./file-source";
 import {
   COPY_IN_PATHS,
@@ -43,17 +43,27 @@ export type CopyInPorts = {
   newId: () => string;
 };
 
+/**
+ * The refusal for an item whose scan found anything ("so this wasn't
+ * <done>"), or null when it found nothing.
+ */
+export function findingsReason(
+  findings: string[],
+  done = "copied",
+): string | null {
+  return findings.length
+    ? `World found what looks like a secret, so this wasn't ${done}: ${findingsSentence(findings)}.`
+    : null;
+}
+
 /** Refuse an item whose scan found anything, naming each path and kind. */
-function refuseFindings(findings: string[]): void {
-  if (findings.length)
-    throw new CopyInError(
-      "refused",
-      `World found what looks like a secret, so this wasn't copied: ${findingsSentence(findings)}.`,
-    );
+export function refuseFindings(findings: string[], done = "copied"): void {
+  const reason = findingsReason(findings, done);
+  if (reason) throw new CopyInError("refused", reason);
 }
 
 /** Run `work` with a staged path in the container, removed afterwards either way. */
-async function withStaged<T>(
+export async function withStaged<T>(
   copier: Copier,
   local: string,
   work: (remote: string) => Promise<T>,
@@ -104,25 +114,36 @@ async function copyFile(
   return dest;
 }
 
+/** Run `work` in a fresh World temporary folder, removed afterwards either way. */
+export async function withTempFolder<T>(
+  tempRoot: string,
+  prefix: string,
+  work: (dir: string) => Promise<T>,
+): Promise<T> {
+  const dir = await mkdtemp(join(tempRoot, prefix));
+  try {
+    return await work(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 async function copyOne(
   item: CopyInItem,
   ports: CopyInPorts,
   copier: Copier,
 ): Promise<CopyInResult> {
-  const dir = await mkdtemp(join(ports.tempRoot, "herdr-world-copy-in-"));
-  try {
-    const destination =
-      item.kind === "repository"
-        ? await copyRepository(item, ports, copier, dir)
-        : await copyFile(item, ports, copier, dir);
-    return { item, status: "copied", destination };
-  } catch (error) {
-    return error instanceof CopyInError
-      ? { item, status: error.status, reason: error.message }
-      : { item, status: "failed", reason: "World couldn't copy this item." };
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+  return withTempFolder(ports.tempRoot, "herdr-world-copy-in-", async (dir) => {
+    try {
+      const destination =
+        item.kind === "repository"
+          ? await copyRepository(item, ports, copier, dir)
+          : await copyFile(item, ports, copier, dir);
+      return { item, status: "copied", destination };
+    } catch (error) {
+      return { item, ...failureOf(error, "World couldn't copy this item.") };
+    }
+  });
 }
 
 /** Copy each item into the target container in order; one result per item. */
