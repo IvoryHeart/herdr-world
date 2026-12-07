@@ -277,7 +277,11 @@ describe("mounts", () => {
       refused(
         {
           mounts: [
-            { kind: "bind", source: `/home/example/${sensitive}`, target: "/d" },
+            {
+              kind: "bind",
+              source: `/home/example/${sensitive}`,
+              target: "/d",
+            },
           ],
         },
         /may not expose/,
@@ -286,7 +290,11 @@ describe("mounts", () => {
       refused(
         {
           mounts: [
-            { kind: "bind", source: `/home/example/${sensitive}/x`, target: "/d" },
+            {
+              kind: "bind",
+              source: `/home/example/${sensitive}/x`,
+              target: "/d",
+            },
           ],
         },
         /may not expose/,
@@ -317,7 +325,11 @@ describe("mounts", () => {
     const { argv } = buildRunCommand(
       spec({
         mounts: [
-          { kind: "bind", source: "/home/example/projects/app", target: "/app" },
+          {
+            kind: "bind",
+            source: "/home/example/projects/app",
+            target: "/app",
+          },
         ],
       }),
       ok,

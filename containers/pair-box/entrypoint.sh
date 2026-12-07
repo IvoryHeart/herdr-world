@@ -45,20 +45,18 @@ ln -sf /usr/local/bin/claude "$home/.local/bin/claude"
 ln -sf /usr/local/bin/herdr-core "$home/.local/bin/herdr-core"
 
 # Host keys persist on the volume so the fingerprint stays stable.
-for type in ed25519 rsa; do
-  [ -f "/workspace/ssh/ssh_host_${type}_key" ] ||
-    ssh-keygen -q -t "$type" -N '' -f "/workspace/ssh/ssh_host_${type}_key"
-done
+[ -f /workspace/ssh/ssh_host_ed25519_key ] ||
+  ssh-keygen -q -t ed25519 -N '' -f /workspace/ssh/ssh_host_ed25519_key
 
-# Keys only; no passwords, no root login, no forwarding of agents or X11.
+# Keys only; no passwords, no root login. The only forwarding allowed is
+# the Unix socket forward World opens to the core socket (ssh -L to a socket).
 cat >/run/sshd_config <<CONF
 Port $port
 ListenAddress 0.0.0.0
 HostKey /workspace/ssh/ssh_host_ed25519_key
-HostKey /workspace/ssh/ssh_host_rsa_key
 PidFile /run/sshd.pid
 AuthorizedKeysFile $keys
-StrictModes no
+StrictModes yes
 UsePAM no
 PubkeyAuthentication yes
 PasswordAuthentication no
@@ -67,6 +65,10 @@ PermitEmptyPasswords no
 PermitRootLogin no
 AllowUsers box
 AllowAgentForwarding no
+AllowTcpForwarding no
+AllowStreamLocalForwarding local
+GatewayPorts no
+PermitTunnel no
 X11Forwarding no
 PermitUserEnvironment no
 PermitTTY yes
