@@ -1,35 +1,10 @@
 import type { TownCamera } from "./townCamera";
-import type { TownInPlaceController } from "./TownInPlaceLayer";
 import {
-  type TownBox,
-  type TownInPlaceLevel,
-  type TownInPlaceShape,
-  townInPlaceUpper,
-} from "./townInPlace";
+  TOWN_IN_PLACE_PHONE,
+  type TownInPlaceController,
+} from "./TownInPlaceLayer";
+import { type TownBox, townInPlaceBuilding } from "./townInPlace";
 import type { TownPoint } from "./townLayout";
-
-/**
- * The open building at `level` as it is drawn, in world pixels: its box, and
- * at the second level the part it grew from with its growth. Not what the
- * camera frames: neither the room kept for boards and cards, nor a first
- * level's or a focused floor's crop (the University's college with its
- * docked card, #1802). Close stands at its top-right corner.
- */
-export function townInPlaceBuilding(
-  shape: TownInPlaceShape,
-  level: TownInPlaceLevel,
-  target: string | null = null,
-): TownBox {
-  const upper = level === 2 ? townInPlaceUpper(shape, target) : null;
-  const base = (upper && shape.part?.(target)) || shape.box;
-  if (!upper) return base;
-  return {
-    x0: Math.min(base.x0, upper.x0),
-    y0: Math.min(base.y0, upper.y0),
-    x1: Math.max(base.x1, upper.x1),
-    y1: base.y1,
-  };
-}
 
 /** Close stands at least this far inside Town's visible area. */
 const TOWN_CLOSE_MARGIN = 12;
@@ -202,16 +177,37 @@ function measure(
     ].filter((box): box is TownBox => box !== null),
   };
   put = "";
-  // The camera frames the building left of the zoom controls, with room
-  // for its Close beside it, and above a phone's floating controls
-  // (#1802). The zoom controls carry a phone's More, so they stay while a
-  // building is open.
+  // The camera frames the building clear of the zoom controls, with room
+  // for its Close, and above a phone's floating controls (#1802). On a
+  // desktop the zoom controls stand on the right edge: the building is
+  // framed left of them, its Close beside it. A phone has no width to
+  // spare (a building's 44 px targets need its whole width: #1594), so
+  // while a building is open there the zoom controls tuck away but for
+  // the shell's More in the top-right corner (townInPlace.css): the building is
+  // framed below it, with room for its Close above the building, or
+  // beside it when the building's top is not framed (a focused floor).
+  const phone = matchMedia(TOWN_IN_PLACE_PHONE).matches;
   controller.reserve(
-    Math.round(
-      Math.max(zoom ? width - zoom.x0 : 0, size + TOWN_CLOSE_GAP) +
-        TOWN_CLOSE_GAP,
-    ),
-    Math.round(band),
+    phone
+      ? {
+          top: Math.round(zoom ? zoom.y1 + TOWN_CLOSE_GAP : 0),
+          right: 0,
+          bottom: Math.round(band),
+        }
+      : {
+          top: 0,
+          right: Math.round(
+            Math.max(zoom ? width - zoom.x0 : 0, size + TOWN_CLOSE_GAP) +
+              TOWN_CLOSE_GAP,
+          ),
+          bottom: Math.round(band),
+        },
+    phone
+      ? {
+          top: Math.round(size + 2 * TOWN_CLOSE_GAP),
+          right: Math.round(size + 2 * TOWN_CLOSE_GAP),
+        }
+      : null,
   );
 }
 

@@ -268,6 +268,30 @@
   max-width: calc(100% - 32px - var(--place-close-size));
 }
 
+/* While a building is open on a phone, the camera group tucks away: the
+   building needs the screen's whole width for its 44 px targets (#1594)
+   and may be taller than the screen, so no edge of it is clear. Only the
+   shell's More stays, in the top-right corner, where the camera frames
+   the building below it and its Close (townInPlaceCloseOn.ts, #1802);
+   Back and the Close leave the building, and a pinch still zooms. */
+@media (max-width: 640px) {
+  /* The location path ends 6 px short of More. */
+  .town-in-place-path {
+    max-width: calc(100% - 88px);
+  }
+
+  .town-zoom[data-in-place] {
+    top: 12px;
+    right: 12px;
+    transform: none;
+  }
+
+  .town-zoom[data-in-place] > :not(.town-zoom-more),
+  .town-zoom[data-in-place]:not([data-more]) {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   .town-in-place-chrome > .place-close:not([data-on-building]) {
     top: 12px;
