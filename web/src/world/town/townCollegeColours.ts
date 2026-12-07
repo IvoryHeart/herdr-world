@@ -1,8 +1,3 @@
-import {
-  ATTACH_HARNESSES,
-  type AttachHarness,
-  attachKind,
-} from "../../../../shared/hostHarnesses";
 import { harnessColour } from "../../../../shared/harnessLabels";
 
 /** A colour `amount` of the way from `from` to `to` (both #rrggbb). */
@@ -19,26 +14,32 @@ export function mix(from: string, to: string, amount: number) {
   return `#${out.join("")}`;
 }
 
+export type TownCollegeColours = {
+  main: string;
+  light: string;
+  dark: string;
+  wall: string;
+};
+
+const toned = new Map<string, TownCollegeColours>();
+
 /**
- * Each college's colours: its harness's one colour (shared/harnessLabels.ts,
- * the same the Observatory and every other view use) toned toward Town's
- * muted stone and wood (docs/design/style-guide.md), so a college reads by
- * its colour without outshouting the Town around it.
+ * A harness's college colours: its one colour (shared/harnessLabels.ts, the
+ * same the Observatory and every other view use) toned toward Town's muted
+ * stone and wood (docs/design/style-guide.md), so a college reads by its
+ * colour without outshouting the Town around it. Any harness has them,
+ * including one only its runtime reports.
  */
-export const TOWN_COLLEGE_COLOURS = Object.fromEntries(
-  ATTACH_HARNESSES.map((harness) => {
-    const base = harnessColour(attachKind(harness));
-    return [
-      harness,
-      {
-        main: mix(base, "#8c8476", 0.35),
-        light: mix(base, "#e8dfcc", 0.6),
-        dark: mix(base, "#3a332c", 0.55),
-        wall: mix(base, "#d8cfbd", 0.8),
-      },
-    ];
-  }),
-) as Record<
-  AttachHarness,
-  { main: string; light: string; dark: string; wall: string }
->;
+export function townCollegeColours(harness: string): TownCollegeColours {
+  const cached = toned.get(harness);
+  if (cached) return cached;
+  const base = harnessColour(harness);
+  const colours = {
+    main: mix(base, "#8c8476", 0.35),
+    light: mix(base, "#e8dfcc", 0.6),
+    dark: mix(base, "#3a332c", 0.55),
+    wall: mix(base, "#d8cfbd", 0.8),
+  };
+  toned.set(harness, colours);
+  return colours;
+}

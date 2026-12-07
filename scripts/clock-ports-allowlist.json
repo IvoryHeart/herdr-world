@@ -1553,12 +1553,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/world/usage/usageFixture.ts": {
-      "counts": {
-        "Date.now": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "web/src/world/usage/usageStore.ts": {
       "counts": {
         "setInterval": 1

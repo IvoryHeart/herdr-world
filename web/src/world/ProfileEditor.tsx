@@ -18,18 +18,23 @@ import {
   type AgentProfile,
 } from "../../../shared/agentProfile";
 import { DEFAULT_CHIMES } from "../../../shared/chimes";
-import { harnessAttach } from "../../../shared/hostHarnesses";
+import {
+  harnessInstalled,
+  harnessSupports,
+  hostHarness,
+  SERVER_SCOPE_TEXT,
+  SERVER_STATE_TEXT,
+  SKILL_SOURCE_TEXT,
+} from "../../../shared/hostHarnesses";
 import { ColorSwatches } from "../components/ColorSwatch";
 import { CloseButton } from "../components/CloseButton";
 import { useLayer } from "../layerStack";
 import {
   deleteProfile,
   harnessLabel,
-  launcherCatalog,
   profileHarnessNote,
   saveProfile,
   useAgentProfiles,
-  type LauncherCatalog,
 } from "./agentProfiles";
 import { useWorldColleges, worldCollegeHost } from "./colleges";
 import { ProfileDiploma } from "./ProfileDiploma";
@@ -93,28 +98,6 @@ export function ProfileEditor({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [showWorld, setShowWorld] = useState(false);
-
-  // The first room's host answers which kinds exist and are ready.
-  const host = world.spaces.find((space) => space.actionable && !space.stale);
-  const [catalog, setCatalog] = useState<LauncherCatalog | null>(null);
-  const hostConnection = host?.connectionId;
-  const hostGeneration = host?.generation;
-  const hostWorkspace = host?.nativeId;
-  useEffect(() => {
-    if (!hostConnection || hostGeneration === undefined || !hostWorkspace)
-      return;
-    let current = true;
-    launcherCatalog({
-      connectionId: hostConnection,
-      generation: hostGeneration,
-      workspaceId: hostWorkspace,
-    })
-      .then((next) => current && setCatalog(next))
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [hostConnection, hostGeneration, hostWorkspace]);
 
   const saved = profiles.find((p) => p.id === selectedId) ?? null;
   const firstId = profiles[0]?.id;
@@ -182,30 +165,36 @@ export function ProfileEditor({
     initialHost ?? null,
   );
   const collegeHost = worldCollegeHost(colleges, world, chosenHost);
-  const college = collegeHost?.harnesses.find(
-    (c) => c.harness === draft?.harness,
-  );
-  // The launcher's harnesses; until it answers, the ones World publishes
-  // for this host, never an assumed pair.
+  const college = draft ? hostHarness(collegeHost, draft.harness) : undefined;
+  // World's one published harness list for this host, installed ones
+  // first; the profile's own harness stays listed even when World has none.
   const kinds = useMemo(() => {
-    const listed: string[] =
-      catalog?.kinds ??
-      collegeHost?.harnesses.map((each) => each.harness) ??
-      [];
-    return draft && !listed.includes(draft.harness)
+    const rows = collegeHost?.harnesses ?? [];
+    const listed = [
+      ...rows.filter((row) => harnessInstalled(row.state)),
+      ...rows.filter((row) => !harnessInstalled(row.state)),
+    ].map((row) => row.harness);
+    return draft && !hostHarness(collegeHost, draft.harness)
       ? [draft.harness, ...listed]
       : listed;
-  }, [catalog, collegeHost, draft]);
-  const attach = draft ? harnessAttach(draft.harness) : null;
+  }, [collegeHost, draft]);
+  const attach = draft
+    ? (college?.supports ?? harnessSupports(draft.harness))
+    : null;
   const skills = useMemo(() => {
-    const found = new Map<string, string>(
+    const found = new Map(
       (college?.skills ?? []).map((skill) => [skill.name, skill.source]),
     );
     return [...new Set([...found.keys(), ...(draft?.skills ?? [])])].map(
-      (name) => ({
-        name,
-        note: found.get(name) ?? "not in this host's folders",
-      }),
+      (name) => {
+        const source = found.get(name);
+        return {
+          name,
+          note: source
+            ? SKILL_SOURCE_TEXT[source]
+            : "Not in this host's folders; the start looks in the room's project too",
+        };
+      },
     );
   }, [college, draft?.skills]);
   const servers = useMemo(() => {
@@ -218,8 +207,8 @@ export function ProfileEditor({
         return {
           name,
           note: server
-            ? `${server.scope}, ${server.transport}${server.state === "enabled" ? "" : `, ${server.state.replace(/-/g, " ")}`}`
-            : "not in this host's folders",
+            ? `${SERVER_SCOPE_TEXT[server.scope]} · ${server.transport} · ${SERVER_STATE_TEXT[server.state]}`
+            : "Not in this host's settings; the start looks in the room's project too",
           attachable:
             !server ||
             server.state === "enabled" ||
@@ -230,55 +219,63 @@ export function ProfileEditor({
   }, [college, draft?.mcp_servers]);
 
   const skillChips = draft ? (
-    <div className="profile-chips">
+    <fieldset className="profile-checklist">
+      <legend className="world-sr-only">Skills</legend>
       {skills.length ? (
         skills.map((skill) => (
-          <button
-            key={skill.name}
-            type="button"
-            title={skill.note}
-            aria-pressed={draft.skills.includes(skill.name)}
-            onClick={() =>
-              update({
-                skills: toggle(draft.skills, skill.name),
-              })
-            }
-          >
-            {skill.name}
-            <small> {skill.note}</small>
-          </button>
+          <label key={skill.name}>
+            <input
+              type="checkbox"
+              checked={draft.skills.includes(skill.name)}
+              onChange={() =>
+                update({
+                  skills: toggle(draft.skills, skill.name),
+                })
+              }
+            />
+            <span>
+              <b>{skill.name}</b>
+              <small>{skill.note}</small>
+            </span>
+          </label>
         ))
       ) : (
-        <small>No skill folders found on this host.</small>
+        <small>{harnessLabel(draft.harness)} has no skills on this host.</small>
       )}
-    </div>
+    </fieldset>
   ) : null;
   const serverChips = draft ? (
-    <div className="profile-chips">
+    <fieldset className="profile-checklist">
+      <legend className="world-sr-only">MCP servers</legend>
       {servers.length ? (
         servers.map((server) => (
-          <button
-            key={server.name}
-            type="button"
-            title={server.note}
-            disabled={
-              !server.attachable && !draft.mcp_servers.includes(server.name)
-            }
-            aria-pressed={draft.mcp_servers.includes(server.name)}
-            onClick={() =>
-              update({
-                mcp_servers: toggle(draft.mcp_servers, server.name),
-              })
-            }
-          >
-            {server.name}
-            <small> {server.note}</small>
-          </button>
+          <label key={server.name}>
+            <input
+              type="checkbox"
+              disabled={
+                !server.attachable && !draft.mcp_servers.includes(server.name)
+              }
+              checked={draft.mcp_servers.includes(server.name)}
+              onChange={() =>
+                update({
+                  mcp_servers: toggle(draft.mcp_servers, server.name),
+                })
+              }
+            />
+            <span>
+              <b>{server.name}</b>
+              <small>{server.note}</small>
+            </span>
+          </label>
         ))
       ) : (
-        <small>No MCP servers found on this host.</small>
+        <small>
+          {harnessLabel(draft.harness)} has no MCP servers on this host. Add one
+          with its own command (the University shows how), then it is listed
+          here.
+        </small>
       )}
-    </div>
+    </fieldset>
   ) : null;
   const toolChips = draft ? (
     <div className="profile-chips">
@@ -429,7 +426,6 @@ export function ProfileEditor({
       draft={draft}
       update={update}
       kinds={kinds}
-      catalog={catalog}
       world={world}
       colleges={colleges}
       collegeHost={collegeHost}
@@ -604,12 +600,13 @@ export function ProfileEditor({
             {tab === "brain" ? (
               <div className="profile-pane">
                 <p className="agent-launcher-note">
-                  Harnesses are the ones this host's Herdr supports. Credentials
-                  stay with each harness; a profile never stores one.
+                  Harnesses World knows on this host, installed ones first.
+                  Credentials stay with each harness; a profile never stores
+                  one.
                 </p>
                 {(() => {
                   const option = (kind: string) => {
-                    const note = profileHarnessNote(kind, catalog, collegeHost);
+                    const note = profileHarnessNote(kind, collegeHost ?? null);
                     return (
                       <label key={kind}>
                         <input
@@ -636,7 +633,7 @@ export function ProfileEditor({
                   const missing = (kind: string) =>
                     kind !== draft.harness &&
                     Boolean(
-                      profileHarnessNote(kind, catalog, collegeHost)?.blocked,
+                      profileHarnessNote(kind, collegeHost ?? null)?.blocked,
                     );
                   const absent = kinds.filter(missing);
                   return (
@@ -644,10 +641,7 @@ export function ProfileEditor({
                       {kinds.filter((kind) => !missing(kind)).map(option)}
                       {absent.length ? (
                         <details>
-                          <summary>
-                            {absent.length} more that Herdr supports but this
-                            host does not have
-                          </summary>
+                          <summary>Not installed ({absent.length})</summary>
                           {absent.map(option)}
                         </details>
                       ) : null}
@@ -690,22 +684,23 @@ export function ProfileEditor({
                   <div className="agent-field">
                     <span>Permission mode</span>
                     <div className="profile-radio" role="radiogroup">
-                      {[["", "The harness's default"] as [string, string]]
-                        .concat(choices.permissions)
-                        .map(([mode, help]) => (
-                          <label key={mode || "default"}>
-                            <input
-                              type="radio"
-                              name="profile-permission"
-                              checked={draft.permission === mode}
-                              onChange={() => update({ permission: mode })}
-                            />
-                            <span>
-                              <b>{mode || "default"}</b>
-                              <small>{help}</small>
-                            </span>
-                          </label>
-                        ))}
+                      {[
+                        ["", "The harness's default"] as const,
+                        ...choices.permissions,
+                      ].map(([mode, help]) => (
+                        <label key={mode || "default"}>
+                          <input
+                            type="radio"
+                            name="profile-permission"
+                            checked={draft.permission === mode}
+                            onChange={() => update({ permission: mode })}
+                          />
+                          <span>
+                            <b>{mode || "default"}</b>
+                            <small>{help}</small>
+                          </span>
+                        </label>
+                      ))}
                     </div>
                   </div>
                 ) : (
@@ -750,10 +745,8 @@ export function ProfileEditor({
                   </small>
                   {attach && attach.skills.state !== "supported" ? (
                     <p className="agent-launcher-note">
-                      {attach.skills.state === "planned"
-                        ? "Planned"
-                        : "Not built"}
-                      : {attach.skills.reason}
+                      World can't give {harnessLabel(draft.harness)} a chosen
+                      set of skills per launch yet: {attach.skills.reason}
                     </p>
                   ) : null}
                   {skillChips}
@@ -767,8 +760,8 @@ export function ProfileEditor({
                   </small>
                   {attach && attach.mcp.state !== "supported" ? (
                     <p className="agent-launcher-note">
-                      {attach.mcp.state === "planned" ? "Planned" : "Not built"}
-                      : {attach.mcp.reason}
+                      World can't give {harnessLabel(draft.harness)} a chosen
+                      set of MCP servers per launch yet: {attach.mcp.reason}
                     </p>
                   ) : null}
                   {serverChips}

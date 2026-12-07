@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   type HostHarness,
+  harnessSupports,
   skillCopyTargets,
 } from "../../../shared/hostHarnesses";
 import {
@@ -11,55 +12,32 @@ import {
 } from "./skill-teach";
 import { WorldLedger } from "./world-ledger";
 
+const row = (
+  harness: string,
+  state: HostHarness["state"],
+  skills: HostHarness["skills"] = [],
+): HostHarness => ({
+  harness,
+  readiness: null,
+  state,
+  supports: harnessSupports(harness),
+  skills,
+  servers: [],
+});
+
 const harnesses: HostHarness[] = [
-  {
-    harness: "claude",
-    readiness: null,
-    state: "ready",
-    skills: [{ name: "alpha", source: "user" }],
-    servers: [],
-  },
-  {
-    harness: "codex",
-    readiness: null,
-    state: "ready",
-    skills: [
-      { name: "code-review", source: "shared" },
-      { name: "alpha", source: "user" },
-      { name: "repo-only", source: "repository" },
-    ],
-    servers: [],
-  },
-  {
-    harness: "pi",
-    readiness: null,
-    state: "ready",
-    skills: [{ name: "code-review", source: "shared" }],
-    servers: [],
-  },
+  row("claude", "ready", [{ name: "alpha", source: "user" }]),
+  row("codex", "ready", [
+    { name: "code-review", source: "shared" },
+    { name: "alpha", source: "user" },
+    { name: "repo-only", source: "repository" },
+  ]),
+  row("pi", "ready", [{ name: "code-review", source: "shared" }]),
   // Installed but signed out: its folder still takes a copy.
-  {
-    harness: "grok",
-    readiness: null,
-    state: "logged-out",
-    skills: [],
-    servers: [],
-  },
-  // Not installed, and not known to be: never offered.
-  {
-    harness: "agy",
-    readiness: null,
-    state: "not-installed",
-    skills: [],
-    servers: [],
-  },
-  {
-    harness: "kimi",
-    readiness: null,
-    state: "unknown",
-    skills: [],
-    servers: [],
-  },
+  row("grok", "logged-out"),
+  // Not installed, or not checked yet: never offered.
+  row("antigravity-cli", "not-installed"),
+  row("kimi", "unknown"),
 ];
 
 const command = (
@@ -85,21 +63,29 @@ test("a copy command is parsed only for a skill entity, and only when valid", ()
   expect(parseSkillTeachCommand(command())).toEqual(command());
   expect(() => parseSkillTeachCommand(command({ name: "../x" }))).toThrow();
   expect(() =>
-    parseSkillTeachCommand(command({ harness: "nope" as "codex" })),
+    parseSkillTeachCommand(command({ harness: "Not a harness!" as "codex" })),
   ).toThrow();
 });
 
 test("World copies a skill only to an installed harness whose registry folder does not already read it", () => {
   const read = { generation: 1, harnesses };
   expect(teachRefusal(command(), read)).toBeNull();
-  // Planned for omp and muse, with the reason.
-  expect(teachRefusal(command({}, "omp"), read)).toContain("planned");
-  expect(teachRefusal(command({}, "muse"), read)).toContain("planned");
+  // An installed harness the registry has no skill folder for, with why.
+  const more = {
+    generation: 1,
+    harnesses: [...harnesses, row("omp", "ready"), row("zephyr", "ready")],
+  };
+  expect(teachRefusal(command({}, "omp"), more)).toStartWith(
+    "World can't copy skills to Oh My Pi: ",
+  );
+  expect(teachRefusal(command({}, "zephyr"), more)).toBe(
+    "World can't copy skills to Zephyr: World does not know Zephyr's skill folder.",
+  );
   // Never between the shared folders of codex, pi and kimi.
-  expect(teachRefusal(command({}, "pi"), read)).toContain("same shared");
+  expect(teachRefusal(command({}, "pi"), read)).toContain("shared folder");
   expect(
-    teachRefusal(command({ name: "alpha", source: "user" }, "kimi"), read),
-  ).toContain("same shared");
+    teachRefusal(command({ name: "alpha", source: "user" }, "pi"), read),
+  ).toContain("shared folder");
   // Claude already reads alpha; a repository skill stays put.
   expect(
     teachRefusal(command({ name: "alpha", source: "user" }, "grok"), read),
@@ -114,7 +100,10 @@ test("World copies a skill only to an installed harness whose registry folder do
   );
   // Only an installed harness takes a copy.
   expect(
-    teachRefusal(command({ name: "alpha", source: "user" }, "agy"), read),
+    teachRefusal(
+      command({ name: "alpha", source: "user" }, "antigravity-cli"),
+      read,
+    ),
   ).toBe("Antigravity is not installed on this host.");
   expect(
     teachRefusal(command({ name: "repo-only", source: "repository" }), read),
@@ -128,7 +117,7 @@ test("World copies a skill only to an installed harness whose registry folder do
   expect(teachRefusal(command(), null)).toContain("not read");
 });
 
-test("Copy to… lists every other published harness: the ones World would copy to, and why not for the rest", () => {
+test("Copy to… lists the other installed harnesses, each one World would copy to or why not, and the rest as not installed", () => {
   const read = { generation: 1, harnesses };
   const entity = (name: string, source: "user" | "shared") => ({
     harness: "codex" as const,
@@ -137,24 +126,22 @@ test("Copy to… lists every other published harness: the ones World would copy 
     generation: 1,
   });
   // Codex's shared code-review: Claude Code and Grok (installed, signed
-  // out) take it; Pi and Kimi Code read the same shared folder; Antigravity
-  // is not installed.
-  expect(skillCopyTargets(entity("code-review", "shared"), read)).toEqual([
-    { harness: "claude", refused: null },
-    {
-      harness: "pi",
-      refused: "Codex and Pi read the same shared skill folder.",
-    },
-    { harness: "grok", refused: null },
-    { harness: "agy", refused: "Antigravity is not installed on this host." },
-    {
-      harness: "kimi",
-      refused: "Codex and Kimi Code read the same shared skill folder.",
-    },
-  ]);
+  // out) take it; Pi reads the same shared folder; Antigravity is not
+  // installed and Kimi Code not checked yet.
+  expect(skillCopyTargets(entity("code-review", "shared"), read)).toEqual({
+    installed: [
+      { harness: "claude", refused: null },
+      {
+        harness: "pi",
+        refused: "Pi already reads this skill from the shared folder.",
+      },
+      { harness: "grok", refused: null },
+    ],
+    notInstalled: ["antigravity-cli", "kimi"],
+  });
   // Claude Code already has alpha: listed with that, never offered.
   expect(
-    skillCopyTargets(entity("alpha", "user"), read).find(
+    skillCopyTargets(entity("alpha", "user"), read).installed.find(
       (target) => target.harness === "claude",
     ),
   ).toEqual({
@@ -162,40 +149,39 @@ test("Copy to… lists every other published harness: the ones World would copy 
     refused:
       "Claude Code already has a skill named alpha; World never overwrites one.",
   });
-  // A host that reconnected, or a repository's skill: no chooser at all.
+  // A host that reconnected, or a repository's skill: nothing to copy to.
+  const none = (targets: ReturnType<typeof skillCopyTargets>) =>
+    targets.installed.filter((each) => each.refused === null);
   expect(
-    skillCopyTargets(entity("code-review", "shared"), {
-      generation: 2,
-      harnesses,
-    }),
+    none(
+      skillCopyTargets(entity("code-review", "shared"), {
+        generation: 2,
+        harnesses,
+      }),
+    ),
   ).toEqual([]);
   expect(
-    skillCopyTargets(
-      { ...entity("repo-only", "user"), source: "repository" },
-      read,
+    none(
+      skillCopyTargets(
+        { ...entity("repo-only", "user"), source: "repository" },
+        read,
+      ),
     ),
   ).toEqual([]);
 });
 
-test("Copy to… offers all four installed harnesses that can take a Claude Code skill, and leaves out one reading the same folder", () => {
-  const installed = (
-    harness: HostHarness["harness"],
-    skills: HostHarness["skills"] = [],
-  ): HostHarness => ({
-    harness,
-    readiness: null,
-    state: "ready",
-    skills,
-    servers: [],
-  });
-  const four = {
+test("Copy to… with five installed harnesses, one made up: four take a Claude Code skill, the made-up one says why not", () => {
+  const installed = (harness: string, skills: HostHarness["skills"] = []) =>
+    row(harness, "ready", skills);
+  const five = {
     generation: 1,
     harnesses: [
       installed("claude", [{ name: "review", source: "user" }]),
       installed("codex"),
       installed("kimi"),
       installed("grok"),
-      installed("agy"),
+      installed("antigravity-cli"),
+      installed("zephyr"),
     ],
   };
   const review = {
@@ -204,12 +190,20 @@ test("Copy to… offers all four installed harnesses that can take a Claude Code
     name: "review",
     generation: 1,
   };
-  expect(skillCopyTargets(review, four)).toEqual([
-    { harness: "codex", refused: null },
-    { harness: "kimi", refused: null },
-    { harness: "grok", refused: null },
-    { harness: "agy", refused: null },
-  ]);
+  expect(skillCopyTargets(review, five)).toEqual({
+    installed: [
+      { harness: "codex", refused: null },
+      { harness: "kimi", refused: null },
+      { harness: "grok", refused: null },
+      { harness: "antigravity-cli", refused: null },
+      {
+        harness: "zephyr",
+        refused:
+          "World can't copy skills to Zephyr: World does not know Zephyr's skill folder.",
+      },
+    ],
+    notInstalled: [],
+  });
   // From Kimi Code's shared folder, Codex already reads it.
   const shared = {
     generation: 1,
@@ -218,19 +212,19 @@ test("Copy to… offers all four installed harnesses that can take a Claude Code
       installed("codex", [{ name: "review", source: "shared" }]),
       installed("kimi", [{ name: "review", source: "shared" }]),
       installed("grok"),
-      installed("agy"),
+      installed("antigravity-cli"),
     ],
   };
   const targets = skillCopyTargets(
     { ...review, harness: "kimi", source: "shared" },
     shared,
-  );
+  ).installed;
   expect(
     targets.filter((t) => t.refused === null).map((t) => t.harness),
-  ).toEqual(["claude", "grok", "agy"]);
+  ).toEqual(["claude", "grok", "antigravity-cli"]);
   expect(targets.find((t) => t.harness === "codex")).toEqual({
     harness: "codex",
-    refused: "Kimi Code and Codex read the same shared skill folder.",
+    refused: "Codex already reads this skill from the shared folder.",
   });
 });
 

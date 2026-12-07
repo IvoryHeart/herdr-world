@@ -35,3 +35,11 @@
 
 - [x] 4.1 `creation-profiles` and `town` notes: code paths, controls and edge cases.
 - [x] 4.2 Help entry for the University with pictures.
+
+## 5. One harness list (redo of the owner's points on #1654)
+
+- [x] 5.1 One harness registry, `shared/harnessRegistry.ts`, for identity and capabilities as data; `ATTACH_HARNESSES`/`HARNESS_ATTACH` and the readiness `HARNESS_SPECS` folded into it; labels, launch choices, skill folders and the readiness probe read it.
+- [x] 5.2 Publish per host every registry harness and every runtime-reported kind with `supports`; installed without a sign-in check is ready; Herdr's `integration.list` only fills what the probe could not tell; the New agent dialog reads the same published read (`fresh`).
+- [x] 5.3 University floors from the published list; one harness panel (Skills with sources and Copy to…, MCP servers with Add server…, Saved agents); Copy to… lists installed harnesses, disabled with reasons, the rest collapsed.
+- [x] 5.4 Hire and start; the saved agent's editor with Harness from the published list, Skills and MCP servers checklists with sources, Remove asked in view.
+- [x] 5.5 Tests with five installed harnesses, one made up, and profiles saved before `mcp_servers`; World model and world-adapters notes (how to add a harness).

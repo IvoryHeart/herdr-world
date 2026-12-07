@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { AGENT_WORKTREE_SOURCE_LABELS } from "../../../shared/agentWorktree";
 import type { AgentWorktreeView } from "../useAgentWorktree";
+import type { ConnectionClient } from "../api";
 import { middleEllipsis } from "./middleEllipsis";
 import "./AgentWorktreePicker.css";
 
@@ -246,6 +247,7 @@ export function AgentWorktreeResource({
   retain,
   held,
   onChoose,
+  hostClient,
   children,
 }: {
   className: string;
@@ -254,6 +256,11 @@ export function AgentWorktreeResource({
   retain: boolean;
   held: boolean;
   onChoose(): void;
+  /**
+   * Shown without a current worktree: a file a Chat link opened on the host
+   * (or the reason it could not open), read through this unbound client.
+   */
+  hostClient?: ConnectionClient;
   children: ReactNode;
 }) {
   return (
@@ -264,13 +271,40 @@ export function AgentWorktreeResource({
       className={className}
       style={style}
     >
-      <AgentWorktreeGate
-        view={view}
-        retainPresentation={retain || held}
-        onChoose={onChoose}
-      >
-        {children}
-      </AgentWorktreeGate>
+      {hostClient && view && !view.target ? (
+        <ResourceConnectionClientContext.Provider value={hostClient}>
+          {children}
+        </ResourceConnectionClientContext.Provider>
+      ) : (
+        <AgentWorktreeGate
+          view={view}
+          retainPresentation={retain || held}
+          onChoose={onChoose}
+        >
+          {children}
+        </AgentWorktreeGate>
+      )}
+    </div>
+  );
+}
+
+/** Files' place for the tree while it shows a host file without a worktree. */
+export function AgentWorktreeHostNote({
+  view,
+  onChoose,
+}: {
+  view: AgentWorktreeView;
+  onChoose(): void;
+}) {
+  return (
+    <div className="agent-worktree-host-note" role="status">
+      <strong>
+        {view.selected ? "Worktree is being read again" : "No worktree"}
+      </strong>
+      <span>The file opened from Chat is read on this host.</span>
+      <button type="button" onClick={onChoose}>
+        Choose a worktree
+      </button>
     </div>
   );
 }

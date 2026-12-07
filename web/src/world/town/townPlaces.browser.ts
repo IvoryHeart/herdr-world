@@ -5,6 +5,7 @@ import {
   TOWN_IN_PLACE_FADE_MS as FADE,
   TOWN_IN_PLACE_GROW_MS as GROW,
 } from "./townInPlace";
+import { townPhoneControlsBand } from "./townInPlaceCloseOn";
 
 /**
  * The window each place's building opens (PlaceWindow's `name`), or null for
@@ -257,21 +258,28 @@ export async function checkTownPlaces(
           view.bottom - 4,
         ),
       };
-      pointer("pointerdown", from);
-      for (let step = 1; step <= 8; step += 1)
-        pointer(
-          "pointermove",
-          {
-            clientX: from.clientX + ((to.clientX - from.clientX) * step) / 8,
-            clientY: from.clientY + ((to.clientY - from.clientY) * step) / 8,
-          },
-          true,
-        );
-      pointer("pointerup", to);
-      // A pan clamped at the town's edge draws nothing new.
-      await clock.advance(250);
-      await waitFor(() => !town().flying, "the camera kept flying");
+      await drag(from, to);
     }
+  };
+  /** A drag on Town from one screen point to another: it pans. */
+  const drag = async (
+    from: { clientX: number; clientY: number },
+    to: { clientX: number; clientY: number },
+  ) => {
+    pointer("pointerdown", from);
+    for (let step = 1; step <= 8; step += 1)
+      pointer(
+        "pointermove",
+        {
+          clientX: from.clientX + ((to.clientX - from.clientX) * step) / 8,
+          clientY: from.clientY + ((to.clientY - from.clientY) * step) / 8,
+        },
+        true,
+      );
+    pointer("pointerup", to);
+    // A pan clamped at the town's edge draws nothing new.
+    await clock.advance(250);
+    await waitFor(() => !town().flying, "the camera kept flying");
   };
 
   const frames: { key: string; box: DOMRect }[] = [];
@@ -305,10 +313,162 @@ export async function checkTownPlaces(
         clientY: rect().top + 2,
       });
   };
-  const press = async (key: TownPlaceKey, name: string | null) => {
+  /**
+   * The building's one Close (PlaceClose), at its expanded view's top right:
+   * within 24 px of its top, or inside a window's header row.
+   */
+  const closeOf = (
+    key: TownPlaceKey,
+    label: string,
+    view: HTMLElement,
+    head?: HTMLElement,
+    /** On the open building instead (`onBuilding`). */
+    building = false,
+  ) => {
+    const close = view.querySelector<HTMLButtonElement>(
+      ":scope > .place-close, :scope > .place-window-head > .place-close",
+    );
+    check(close !== null, `the ${key} building has no Close`);
+    if (!close) return null;
+    check(
+      close.getAttribute("aria-label") === label &&
+        close.getAttribute("title") === label,
+      `the ${key} building's Close is named "${close.getAttribute("aria-label")}", not "${label}"`,
+    );
+    const at = close.getBoundingClientRect();
+    const frame = view.getBoundingClientRect();
+    const row = head?.getBoundingClientRect();
+    const least = phone ? 44 : 30;
+    check(
+      at.width >= least && at.height >= least,
+      `the ${key} building's Close is not a ${least} px button: ${JSON.stringify(at)}`,
+    );
+    if (building) return close;
+    check(
+      frame.right - at.right <= 24 &&
+        (row
+          ? row.top - frame.top <= 24 &&
+            at.top >= row.top - 0.5 &&
+            at.bottom <= row.bottom + 0.5
+          : at.top - frame.top <= 24) &&
+        at.top >= 0 &&
+        at.right <= innerWidth,
+      `the ${key} building's Close is not at its top right: ${JSON.stringify([frame, at])}`,
+    );
+    return close;
+  };
+  /** In-place buildings whose Close was checked with their corner off screen. */
+  const clamped: TownPlaceKey[] = [];
+  /** Places whose Close was checked with the corner below the bottom edge. */
+  const lowered: TownPlaceKey[] = [];
+  const notLowered: string[] = [];
+  /**
+   * A building open in place stands its Close at itself (#1791, #1802):
+   * just outside its drawn top-right corner (6 px right of the wall, level
+   * with the roof; else 6 px above the corner), so it covers none of the
+   * building's signs, boards or controls; with neither spot on screen or
+   * clear, on the visible edge nearest that corner (12 px in, above a
+   * phone's floating controls), right of the wall where it can, and beside
+   * the location path, the zoom controls or a desktop's views when it would
+   * cover them. A press at its centre hits it. Returns whether the corner's
+   * spots were off screen.
+   */
+  const onBuilding = (
+    key: TownPlaceKey,
+    close: HTMLElement,
+    view: HTMLElement,
+  ) => {
+    const outline = host.querySelector<HTMLElement>(
+      ".town-in-place .town-in-place-building",
+    );
+    check(outline !== null, `the open ${key} building has no outline`);
+    if (!outline) return false;
+    const b = outline.getBoundingClientRect();
+    const at = close.getBoundingClientRect();
+    const size = at.width;
+    const screen = view.getBoundingClientRect();
+    // A calc() with the safe area, resolved as the placement resolves it.
+    const band = townPhoneControlsBand(view);
+    check(
+      !phone || band >= 76,
+      `a phone's floating controls take no band at the bottom: ${band}`,
+    );
+    const edge = {
+      left: screen.left + 12,
+      right: screen.right - 12,
+      top: screen.top + 12,
+      bottom: screen.bottom - band - 12,
+    };
+    const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+    const clear = [
+      view.querySelector(".town-in-place-path"),
+      host.querySelector(".town-zoom"),
+      document.querySelector(".zen-dock"),
+    ]
+      .map((element) => element?.getBoundingClientRect())
+      .filter((box): box is DOMRect => !!box?.width);
+    const covers = (left: number, top: number, box: DOMRect, gap = 6) =>
+      left < box.right + gap - 0.5 &&
+      left + size > box.left - gap + 0.5 &&
+      top < box.bottom + gap - 0.5 &&
+      top + size > box.top - gap + 0.5;
+    const shown = (left: number, top: number) =>
+      left >= edge.left - 0.5 &&
+      left + size <= edge.right + 0.5 &&
+      top >= edge.top - 0.5 &&
+      top + size <= edge.bottom + 0.5 &&
+      !clear.some((box) => covers(left, top, box));
+    const spots = [
+      { left: b.right + 6, top: b.top },
+      { left: b.right - size, top: b.top - 6 - size },
+    ];
+    const spot = spots.find(({ left, top }) => shown(left, top));
+    const where = JSON.stringify({ building: b, close: at, edge });
+    if (spot)
+      check(
+        near(at.left, spot.left) &&
+          near(at.top, spot.top) &&
+          !covers(at.left, at.top, b, 0),
+        `the ${key} building's Close is not just outside its top-right corner: ${where}`,
+      );
+    else {
+      // Just clear of the path or the zoom controls, beside it on one side.
+      const besideX = clear.some(
+        (box) => near(at.right, box.left - 6) || near(at.left, box.right + 6),
+      );
+      const besideY = clear.some(
+        (box) => near(at.top, box.bottom + 6) || near(at.bottom, box.top - 6),
+      );
+      const left = Math.min(
+        edge.right - size,
+        Math.max(edge.left, b.right + 6),
+      );
+      const top = Math.min(edge.bottom - size, Math.max(edge.top, b.top));
+      check(
+        (near(at.left, left) || besideX) &&
+          (near(at.top, top) || besideY) &&
+          shown(at.left, at.top),
+        `the ${key} building's Close is not on the visible edge nearest its top-right corner: ${where}`,
+      );
+    }
+    const hit = document.elementFromPoint(
+      at.left + at.width / 2,
+      at.top + at.height / 2,
+    );
+    check(
+      hit !== null && (hit === close || close.contains(hit)),
+      `a press on the ${key} building's Close hits ${hit?.className}, not the Close`,
+    );
+    return !spot;
+  };
+  const press = async (
+    key: TownPlaceKey,
+    name: string | null,
+    by: "close" | "escape" = "close",
+  ) => {
     if (!(await pressBuilding(key))) return;
     if (name === null) {
-      await inPlace(key);
+      await inPlace(key, by);
       return;
     }
     const selector = `.modal.place-window[data-place-window="${name}"]`;
@@ -343,10 +503,14 @@ export async function checkTownPlaces(
     );
     const head = win.querySelector<HTMLElement>(":scope > .place-window-head");
     check(
-      head !== null &&
-        head.querySelector("h2") !== null &&
-        head.querySelector(":scope > .close-button") !== null,
-      `the ${key} window lacks the shared header and close button`,
+      head !== null && head.querySelector("h2") !== null,
+      `the ${key} window lacks the shared header`,
+    );
+    const close = closeOf(
+      key,
+      `Close ${win.getAttribute("aria-label")}`,
+      win,
+      head ?? undefined,
     );
     const body = win.querySelector<HTMLElement>(":scope > .place-window-body");
     check(
@@ -376,19 +540,119 @@ export async function checkTownPlaces(
       () => openLayerCount() === 1,
       `the ${key} window is not on the layer stack`,
     );
-    (document.activeElement ?? win).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    if (by === "close") close?.click();
+    else
+      (document.activeElement ?? win).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    await waitFor(
+      () => frame() === null,
+      `${by === "close" ? "Close" : "Escape"} left the ${key} window open`,
     );
-    await waitFor(() => frame() === null, `Escape left the ${key} window open`);
     leave();
   };
   /**
    * The University's Hiring hall reads in keyboard order: its agents' name
-   * tags, + New agent, then Set up agents, which shows every installed
-   * college's floor bottom up (agent-university D3, D13). The fixture's
-   * colleges are all stale, so none is listed under Other harnesses.
+   * tags, + New agent, then Set up agents, which shows a floor for every
+   * harness World publishes as installed on the host, bottom up in World's
+   * order, and the rest in the Other harnesses band (agent-university D3,
+   * D13). The fixture publishes Claude, Codex, Pi and the made-up Zephyr
+   * installed, and Oh My Pi and Kimi Code not installed.
    */
+  /**
+   * The open University leaves its Close and Town's zoom controls clear of
+   * its controls, signs and art (#1802): the Close stands off the drawn
+   * building and covers no in-place control or label nor the University's
+   * sign; the zoom controls cover none of them; and, when the whole
+   * building shows (`whole`), every control lies in the area the floating
+   * controls leave free and a press at its centre reaches it.
+   */
+  const universityClear = async (what: string, whole: boolean) => {
+    const close = host.querySelector<HTMLElement>(
+      ".town-in-place-chrome > .place-close",
+    );
+    const outline = host.querySelector<HTMLElement>(
+      ".town-in-place .town-in-place-building",
+    );
+    const zoom = host.querySelector<HTMLElement>(".town-zoom");
+    check(
+      close !== null && outline !== null && zoom !== null,
+      `the University ${what} has no Close, outline or zoom controls`,
+    );
+    if (!close || !outline || !zoom) return;
+    await waitFor(
+      () => close.dataset.onBuilding !== undefined,
+      `the University's Close was not placed ${what}`,
+    );
+    const overlap = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right - 0.5 &&
+      a.right > b.left + 0.5 &&
+      a.top < b.bottom - 0.5 &&
+      a.bottom > b.top + 0.5;
+    const at = close.getBoundingClientRect();
+    const rail = zoom.getBoundingClientRect();
+    const building = outline.getBoundingClientRect();
+    const screen = rect();
+    const name = (element: Element) =>
+      (element as HTMLElement).dataset.control ?? element.className;
+    const items = [
+      ...host.querySelectorAll(
+        ".town-in-place .town-in-place-control, .town-in-place .town-in-place-label",
+      ),
+    ].filter((element) => {
+      const box = element.getBoundingClientRect();
+      return box.width > 0 && box.height > 0;
+    });
+    const sign = host.querySelector('[data-town-place="university"]');
+    check(
+      !overlap(at, building),
+      `the University's Close covers the building ${what}: ${JSON.stringify([at, building])}`,
+    );
+    const covered = [...items, ...(sign ? [sign] : [])].filter((element) =>
+      overlap(at, element.getBoundingClientRect()),
+    );
+    check(
+      covered.length === 0,
+      `the University's Close covers ${covered.map(name).join(", ")} ${what}`,
+    );
+    const railed = items.filter((element) =>
+      overlap(rail, element.getBoundingClientRect()),
+    );
+    check(
+      railed.length === 0 && !overlap(rail, building),
+      `Town's zoom controls cover the University's ${railed.map(name).join(", ") || "building"} ${what}`,
+    );
+    if (!whole) return;
+    const bottom = screen.bottom - townPhoneControlsBand(host);
+    // Left of the zoom controls where they stand on the right edge; on a
+    // phone, tucked into the top-right corner, off them (`railed`).
+    const right = rail.height > rail.width ? rail.left : screen.right;
+    const hidden = items.filter((element) => {
+      if (!(element as HTMLElement).dataset.control) return false;
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      return (
+        box.left < screen.left ||
+        box.right > right ||
+        box.top < screen.top ||
+        box.bottom > bottom ||
+        !hit ||
+        !(hit === element || element.contains(hit))
+      );
+    });
+    check(
+      hidden.length === 0,
+      `the University's ${hidden.map(name).join(", ")} is not fully shown and pressable ${what}`,
+    );
+  };
   const university = async (settle: (what: string) => Promise<void>) => {
+    // The Close's measures move the camera once (it keeps room for the
+    // zoom controls): let it settle there.
+    await settle("into the University again");
+    await universityClear("at its hall", true);
     const controls = () =>
       [
         ...host.querySelectorAll<HTMLElement>(
@@ -421,14 +685,58 @@ export async function checkTownPlaces(
       "Set up agents did not open the colleges",
     );
     await settle("set up agents");
+    await universityClear("at its colleges", true);
     // Until one is chosen, each floor is its college's own control.
     const colleges = controls().filter((id) => id.startsWith("college:"));
     check(
-      !controls().includes("others") &&
+      controls().includes("others") &&
         colleges.join(",") ===
-          "college:claude,college:codex,college:kimi,college:grok,college:pi,college:omp,college:muse,college:agy",
+          "college:claude,college:codex,college:pi,college:zephyr",
       `the University's floors are not every college bottom up: ${colleges.join(", ")}`,
     );
+    // On a college, zoomed in on its floor with the tower's top off
+    // screen: the Close stands at the tower's right wall, not out on the
+    // room kept for the docked card (#1802).
+    host
+      .querySelector<HTMLElement>(
+        '.town-in-place .town-in-place-control[data-control="college:codex"]',
+      )
+      ?.click();
+    const card = () =>
+      host.querySelector(".town-in-place-card, .town-in-place-sheet");
+    await waitFor(
+      () =>
+        host.querySelector(
+          '.town-in-place .town-in-place-control[data-control="college:codex"]',
+        ) === null,
+      "Codex's college did not open its floor",
+    );
+    await settle("onto Codex's floor");
+    await universityClear("on Codex's floor", false);
+    {
+      const at = host
+        .querySelector(".town-in-place-chrome > .place-close")!
+        .getBoundingClientRect();
+      const wall = host
+        .querySelector(".town-in-place .town-in-place-building")!
+        .getBoundingClientRect();
+      check(
+        wall.top < rect().top,
+        `Codex's floor shows the tower's top, so the zoomed-in Close is not checked: ${JSON.stringify(wall)}`,
+      );
+      check(
+        at.left >= wall.right - 0.5 &&
+          at.left - wall.right <= (phone ? 64 : 12),
+        `the University's Close is not at the tower's right wall on Codex's floor: ${JSON.stringify([at, wall])}`,
+      );
+    }
+    // A signed-out floor opens its panel as a card: Escape closes it first.
+    if (card()) {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+      await waitFor(() => card() === null, "Escape did not close Codex's card");
+    }
     // Escape steps down to the hall first.
     (document.activeElement ?? document.body).dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
@@ -441,7 +749,23 @@ export async function checkTownPlaces(
     );
     await settle("down to the hall");
   };
-  const inPlace = async (key: TownPlaceKey) => {
+  const NAMES: Partial<Record<TownPlaceKey, string>> = {
+    library: "Library",
+    apartments: "Apartments",
+    observatory: "Observatory",
+    warehouse: "Warehouse",
+    shipyard: "Shipyard",
+    university: "University",
+  };
+  /**
+   * The place open in place, then left with its Close (focus goes back to
+   * what had it before it opened) or with Escape, which closes a docked card
+   * first (the warehouse's), then the place.
+   */
+  const inPlace = async (
+    key: TownPlaceKey,
+    by: "close" | "escape" = "escape",
+  ) => {
     const stage = () => host.querySelector<HTMLElement>(".town-in-place");
     const level = () => stage()?.dataset.level ?? "0";
     const settle = async (what: string) => {
@@ -458,7 +782,102 @@ export async function checkTownPlaces(
     );
     await settle(`into ${key}`);
     if (key === "university") await university(settle);
-    // Escape closes a docked card first (the warehouse's), then the place.
+    // The Library is a hall on screen; every other place keeps the path
+    // and stands its Close on the building.
+    const hall = host.querySelector<HTMLElement>(".town-in-place-hall");
+    const view =
+      hall ?? host.querySelector<HTMLElement>(".town-in-place-chrome");
+    const close = view
+      ? closeOf(key, `Close ${NAMES[key]}`, view, undefined, !hall)
+      : null;
+    if (close && view && !hall) {
+      // Its placement loads with the first place opened (townInPlaceCloseOn).
+      await waitFor(
+        () => close.dataset.onBuilding !== undefined,
+        `the ${key} building's Close was not put on the building`,
+      );
+      onBuilding(key, close, view);
+      if (by === "close") {
+        // Panned until the building's top-right corner leaves the screen
+        // (right, else up), the Close waits on the nearest visible edge.
+        for (const [dx, dy] of [
+          [1, 0],
+          [0, -1],
+        ] as const) {
+          const from = pointOn(town().layout!.places[key]!);
+          const b = host
+            .querySelector(".town-in-place .town-in-place-building")!
+            .getBoundingClientRect();
+          const screen = rect();
+          if (!from) break;
+          const shift = {
+            x: dx * (screen.right - b.right + 80),
+            y: dy * (b.top - screen.top + 80),
+          };
+          await drag(from, {
+            clientX: Math.min(screen.right - 4, from.clientX + shift.x),
+            clientY: Math.max(screen.top + 4, from.clientY + shift.y),
+          });
+          if (onBuilding(key, close, view)) {
+            clamped.push(key);
+            break;
+          }
+        }
+        // On a phone, then down and left until the corner is below the
+        // visible bottom edge, at the left where the Views button stands:
+        // the Close waits above the floating controls, and a press still
+        // reaches it. (A desktop has no controls there, and its Town stops
+        // panning before a corner gets that low.)
+        if (phone) {
+          const outline = () =>
+            host
+              .querySelector(".town-in-place .town-in-place-building")!
+              .getBoundingClientRect();
+          const size = close.getBoundingClientRect().width;
+          // Low enough that neither spot outside the corner (beside it or
+          // above it) is on screen.
+          const bottom = () =>
+            rect().bottom - townPhoneControlsBand(view) - 12 + 6;
+          const target = () => rect().left + 12 + size + 16;
+          for (let step = 0; step < 4; step += 1) {
+            const b = outline();
+            if (b.top > bottom() && b.right < target() + 24) break;
+            const from = pointOn(town().layout!.places[key]!);
+            if (!from) break;
+            const screen = rect();
+            await drag(from, {
+              clientX: Math.max(
+                screen.left + 4,
+                from.clientX + target() - b.right,
+              ),
+              clientY: Math.min(
+                screen.bottom - 4,
+                from.clientY + Math.max(0, bottom() + 40 - b.top),
+              ),
+            });
+          }
+          const b = outline();
+          const low = b.top > bottom() && b.right > rect().left + size;
+          if (onBuilding(key, close, view) && low) lowered.push(key);
+          else
+            notLowered.push(
+              `${key} top ${Math.round(b.top)} of ${Math.round(bottom())}, right ${Math.round(b.right)}`,
+            );
+        }
+      }
+    }
+    if (by === "close" && close) {
+      const before = document.activeElement;
+      close.click();
+      await waitFor(() => level() === "0", `Close did not leave ${key}`);
+      check(
+        !document.activeElement ||
+          document.activeElement === document.body ||
+          document.activeElement === before ||
+          !view?.contains(document.activeElement),
+        `focus stayed on ${key}'s closed view`,
+      );
+    }
     for (let step = 0; step < 3 && level() !== "0"; step += 1) {
       const card = () =>
         host.querySelector(".town-in-place-card, .town-in-place-sheet");
@@ -471,19 +890,42 @@ export async function checkTownPlaces(
         `Escape did not step out of ${key}`,
       );
     }
-    check(level() === "0", `Escape did not leave ${key}`);
+    check(level() === "0", `${by} did not leave ${key}`);
     await settle(`out of ${key}`);
-    await waitFor(() => stage() === null, `${key} stayed shown after Escape`);
+    await waitFor(() => stage() === null, `${key} stayed shown after ${by}`);
     // Leaving keeps the camera on the building: zoom out for the next.
     await zoomOut();
     leave();
   };
   for (const key of keys) await press(key, WINDOWS[key]);
+  // Every place that opens in place had its corner panned off screen.
+  const inPlaceKeys = keys.filter(
+    (key) => WINDOWS[key] === null && key !== "library",
+  );
+  check(
+    inPlaceKeys.every((key) => clamped.includes(key)),
+    `a building's corner never left the screen to check its Close there: ${inPlaceKeys.filter((key) => !clamped.includes(key)).join(", ")}`,
+  );
+  // On a phone, at least one corner went below the bottom edge, above the
+  // floating controls (#1791 review: Close once stood under Views there).
+  check(
+    !phone || lowered.length > 0,
+    `no building's corner went below the bottom edge to check its Close there: ${notLowered.join("; ")}`,
+  );
   if (keys.includes("apartments")) {
     // Apartments opens in place from its sign and from the town center's
     // Buildings ring too (town-apartments-blocks).
-    host.querySelector<HTMLButtonElement>(".town-apartments-sign")!.click();
-    await inPlace("apartments");
+    // Opened from its focused sign, Close hands focus back to the sign.
+    const sign = host.querySelector<HTMLButtonElement>(
+      ".town-apartments-sign",
+    )!;
+    sign.focus();
+    sign.click();
+    await inPlace("apartments", "close");
+    check(
+      document.activeElement === sign,
+      `Close left focus on ${document.activeElement?.className}, not the Apartments sign`,
+    );
     const ring = () => host.querySelector<HTMLElement>(".town-center-ring");
     const choose = async (action: string, ringAfter: string | null) => {
       host
@@ -514,7 +956,7 @@ export async function checkTownPlaces(
   );
   // A second press on the same spot this soon would be a double tap (zoom).
   await clock.advance(400);
-  await press("warehouse", "integrations");
+  await press("warehouse", "integrations", "escape");
   const [first] = frames;
   for (const { key, box } of frames)
     check(

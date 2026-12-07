@@ -1,5 +1,7 @@
 # Contributing
 
+Questions or ideas? Chat on [Discord](https://discord.gg/7E82afgBTQ) or ask in [Discussions](https://github.com/IvoryHeart/herdr-world/discussions); see [SUPPORT.md](SUPPORT.md).
+
 ## Development Setup
 
 1. Install Bun 1.4.4 or newer (CI uses 1.4.4) and start a local Herdr TUI or herdr-core runtime.
@@ -278,6 +280,8 @@ only reports size slack; it is not a reason to block publication. Use
 `check:dead --prune` explicitly to retire resolved allowances.
 World's automatic guards are oxlint's named derivation import restrictions,
 `check:world-reads` (shrinking raw-read baseline; retire entries with `--prune`),
+`check:harness-names` (harness names in shared code outside adapters and the
+registry; shrinking per-file baseline, `--list` shows each line, `--prune` retires),
 and `server/src/world/world-cross-view-coverage.test.ts` (publication keys named
 in cross-view cases or reasoned exemptions).
 Validation scope checks merge history and size before heavy CI fan-out. Unit

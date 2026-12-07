@@ -179,9 +179,14 @@ No v2 subscriptions or persisted-capture fences are implemented here.
 - [x] 7.4 Add the conformance suite (P3) and the test-only synthetic source. Verify
   that the suite passes for the Herdr fixtures and for the synthetic source, and that a
   production build cannot register the synthetic source.
-- [ ] 7.5 Add the provider-name lint for shared code, then move harness specifics
-  behind harness adapters. Verify that the lint is clean, with the composition root and
-  registry exempt.
+- [x] 7.5a Add the provider-name lint for shared code (`check:harness-names`, #1764):
+  harness and provider names outside the adapters, the registry, the composition root
+  and tests fail, and existing names are a per-file allowance that only shrinks. Verify
+  with `scripts/check-harness-names.test.ts`.
+- [ ] 7.5b Move harness specifics behind harness adapters, area by area, shrinking the
+  allowance. Verify that the lint is clean, with the composition root and registry
+  exempt, and that a made-up harness added through its adapter alone appears in every
+  view and the CLI.
 - [x] 7.6 Sync the `bridge-access` and `world-adapters` requirements, and add the verb
   and adapter areas to `verification/coverage/`. Verify with `bun run check:docs`.
 

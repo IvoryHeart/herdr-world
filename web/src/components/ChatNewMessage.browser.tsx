@@ -154,6 +154,31 @@ async function run() {
         `A new message left Chat ${gap()}px above the newest line after a tool block left ${where}`,
       );
 
+      // Any scroll up stops following, however little (#1810): a reader a
+      // few lines above the end keeps their place as new messages arrive
+      // and the window drops rows above them. The very bottom follows again.
+      for (const back of [30, 80]) {
+        list.scrollTop = list.scrollHeight - list.clientHeight - back;
+        await frame();
+        await frame();
+        const last = messageRows().at(-1)!;
+        const lastTop = last.getBoundingClientRect().top;
+        await appendKeepingRows(`${back}px above the end`);
+        check(
+          Math.abs(last.getBoundingClientRect().top - lastTop) < 1 &&
+            list.querySelector(".agent-history-chat-jump") !== null,
+          `A new message moved a reader ${back}px above the end ${where} (${lastTop} → ${last.getBoundingClientRect().top})`,
+        );
+        list.scrollTop = list.scrollHeight;
+        await frame();
+        await frame();
+        await appendKeepingRows(`back at the end from ${back}px`);
+        check(
+          newestShown(),
+          `Back at the end, a new message left Chat ${gap()}px above the newest line ${where}`,
+        );
+      }
+
       // A reader halfway up keeps their place while rows leave above them.
       list.scrollTop = Math.round(list.scrollHeight / 2);
       await frame();
@@ -176,8 +201,45 @@ async function run() {
       );
       check(jump !== null, `Jump to latest should show while reading ${where}`);
 
+      // Scrolling back down to the very end follows again.
+      list.scrollTop = list.scrollHeight;
+      await frame();
+      await frame();
+      await appendKeepingRows("after scrolling back to the end");
+      check(
+        newestShown(),
+        `A new message after scrolling back to the end left Chat ${gap()}px above the newest line ${where}`,
+      );
+
+      // Clearly reading back, a screen and a half above the end, the place
+      // stays.
+      list.scrollTop =
+        list.scrollHeight -
+        list.clientHeight -
+        Math.round(list.clientHeight * 1.5);
+      await frame();
+      await frame();
+      const above = messageRows().find(
+        (row) =>
+          row.getBoundingClientRect().top >= list.getBoundingClientRect().top,
+      )!;
+      const aboveTop = above.getBoundingClientRect().top;
+      await appendKeepingRows("a screen and a half above the end");
+      check(
+        above.isConnected &&
+          Math.abs(above.getBoundingClientRect().top - aboveTop) < 1,
+        `A new message moved a reader a screen and a half above the end ${where} (${aboveTop} → ${above.getBoundingClientRect().top})`,
+      );
+
       // Jump to latest follows again.
-      jump?.click();
+      const back = list.querySelector<HTMLButtonElement>(
+        ".agent-history-chat-jump",
+      );
+      check(
+        back !== null,
+        `Jump to latest should show a screen and a half above the end ${where}`,
+      );
+      back?.click();
       await frame();
       await frame();
       await appendKeepingRows("after Jump to latest");

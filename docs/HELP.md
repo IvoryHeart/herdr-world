@@ -8,14 +8,24 @@ Every World screen answers this too: press ? beside the views (on a phone, the v
 
 1. [Move around Town](#town-zoom): Town shows every agent at its desk. The camera buttons step between the whole town, one building, one room and one desk.
 2. [Next agent needing you](#board-next): Board lays out every host, room and agent as cards. Next opens the next agent that needs you, shared questions too.
-3. [Talk to an agent](#chat-composer): Chat shows an agent's conversation as messages. Write to it here instead of typing into its terminal.
+3. [Talk to an agent](#chat-composer): Read an agent's conversation and write to it here.
 4. [What can I do here?](#world-help): Every screen answers what you can do on it, with a picture and a Try button for each thing.
 
-## New in 0.3.8
+## New in 0.4.0
 
+- [Apartments: finished agents](#town-apartments)
 - [The Library: what agents read](#town-library)
 - [Shipyard: your projects' releases](#town-shipyard)
 - [University: hire saved agents](#town-university)
+- [Observatory: limits and usage](#town-observatory)
+- [Warehouse: pull requests](#town-warehouse)
+- [Arrange cards and move panes](#board-arrange)
+- [Follow GitHub issues](#board-github-issues)
+- [Your VS Code in World](#code-project)
+- [Talk to an agent](#chat-composer)
+- [Find or act](#world-command-box)
+- [Switch terminals in Spaces](#world-spaces)
+- [Share layouts with the Herdr app](#world-core-layout)
 
 ## Town
 
@@ -110,15 +120,13 @@ Where: Town, the town board at the top left; also the town center ring and Menu.
 
 ![Apartments: finished agents](../web/public/help/town.apartments.desktop.light.webp)
 
-Agents that are not running live on in the apartment building beside the town center, asleep in one block per harness, on the floor of the day they moved in. Its sign says how many live there.
+Finished agents live in blocks by harness and floors by day on each host.
 
-1. Find the building beside the town center; press ALL if it is out of view.
-2. Press the building or its green APARTMENTS sign: it opens in place, with today's and yesterday's residents asleep.
-3. Press a name tag to open that resident: read its history, resume a Claude or Codex agent into a room, or evict it.
-4. Press a block's name for its older floors, a floor's plate for that whole day, or the concierge to search everyone.
-5. After a runtime restart, press Resume agents at the top to bring every away agent back as the same agent.
+1. Open Apartments and choose a host.
+2. Tap a resident to read, resume or evict.
+3. Search with the concierge; after a runtime restart, press Resume agents.
 
-Where: Town, the building beside the town center; also Apartments in the town center ring, and Past sessions in Board's hub. Since 0.3.7.
+Where: Town, the building beside the town center; also Apartments in the town center ring, and Past sessions in Board's hub. Since 0.4.0.
 
 <a id="town-library"></a>
 
@@ -126,15 +134,13 @@ Where: Town, the building beside the town center; also Apartments in the town ce
 
 ![The Library: what agents read](../web/public/help/town.library.desktop.light.webp)
 
-The Library opens inside Town as a lamplit reading hall: every agent reading at its project's table with its Instructions, Rules and Memory counts, the bookcases, and a notice board of what agents made.
+Read and compare agent memory, instructions and rules by host.
 
-1. Press the library's sign, right of the town center; press ALL if it is out of view.
-2. Just type: search has focus, and results list readers, books, lines and made things.
-3. Press an agent's name to light the books it reads; press a count to list those files, or Compare with… to set two agents side by side.
-4. Press a book to read or edit it; its readers' lamps light up.
-5. Press Close or Escape to leave; Escape closes the top thing first.
+1. Open the Library and choose a host.
+2. Search or select a reader to light its books.
+3. Open a book to edit it or browse Made by agents.
 
-Where: Town, the library right of the town center; also Memory in Board's hub and in an agent window's settings. Since 0.3.8.
+Where: Town, the library right of the town center; also Memory in Board's hub and in an agent window's settings. Since 0.4.0.
 
 <a id="town-quiet"></a>
 
@@ -171,15 +177,13 @@ Where: Town, before a room's name on its plate and its card. Since 0.3.7.
 
 ![Shipyard: your projects' releases](../web/public/help/town.shipyard.desktop.light.webp)
 
-The harbour shows a pier for each project on GitHub. Its ships are the releases, its slipway what waits since the last release, and its checks board, lighthouse and signal mast main's checks, failing ones first and red.
+Each project's pier shows its releases, waiting changes and checks.
 
-1. Press the Shipyard sign by the sea; press ALL if it is out of view.
-2. Press a project's board, Walk the pier, to step onto its pier.
-3. Press the checks board, the lighthouse, the mast, a ship or the Worlds board to read its card.
-4. Press the crates to open your pull requests in the Warehouse.
-5. Press Escape to step off the pier, and again to leave the harbour.
+1. Open Shipyard and choose Walk the pier.
+2. Tap a ship or checks board for details.
+3. Tap crates to open the Warehouse.
 
-Where: Town, the harbour on the east coast. Since 0.3.8.
+Where: Town, the Shipyard on the east coast. Since 0.4.0.
 
 <a id="town-university"></a>
 
@@ -187,15 +191,41 @@ Where: Town, the harbour on the east coast. Since 0.3.8.
 
 ![University: hire saved agents](../web/public/help/town.university.desktop.light.webp)
 
-The University beside the town center holds your saved agents. Hire one into a room from its Hiring hall, or press Set up agents to open each harness's college, choose which of its skills and MCP servers each agent gets, and change an agent's diploma.
+Hire saved agents and manage skills and MCP servers for installed harnesses.
 
-1. Press the University or its sign right of the town center; press ALL if it is out of view.
-2. Press Hire on an agent's name tag, pick a room and press Hire and start: it walks out to that room.
-3. Press + New agent to save a new one, or Set up agents for a floor per installed harness; Other harnesses below the floors says how to install the rest.
-4. On a floor, the Library and Laboratory list the harness's skills and MCP servers with where each is defined; press an agent's name under one to turn it on or off for that agent, or Copy to… under a skill to choose another installed harness to copy it to. The Lecture hall holds its agents' diplomas.
-5. Press Escape to step back, and again to leave.
+1. Open University and choose a host.
+2. Select Hire or enrol a new agent.
+3. Open Set up agents to manage harnesses, skills and servers.
 
-Where: Town, right of the town center; also University in the town center's Buildings ring. Since 0.3.8.
+Where: Town, right of the town center; also University in the town center's Buildings ring. Since 0.4.0.
+
+<a id="town-observatory"></a>
+
+### Observatory: limits and usage
+
+![Observatory: limits and usage](../web/public/help/town.observatory.desktop.light.webp)
+
+See each host's usage limits and this week's usage.
+
+1. Open Observatory and choose a host.
+2. Read limits and reset times.
+3. Open This week to see usage.
+
+Where: Town, the observatory sign. Since 0.4.0.
+
+<a id="town-warehouse"></a>
+
+### Warehouse: pull requests
+
+![Warehouse: pull requests](../web/public/help/town.warehouse.desktop.light.webp)
+
+Browse pull requests by status and repository.
+
+1. Open Warehouse.
+2. Use the filter board to find a pull request.
+3. Tap a crate for its card and Merge…
+
+Where: Town, the warehouse sign. Since 0.4.0.
 
 ## Board
 
@@ -246,13 +276,13 @@ Where: Board, the zoom buttons in the controls along the top. Since 0.2.6.
 
 ![Arrange cards and move panes](../web/public/help/board.arrange.desktop.light.webp)
 
-Cards stay where you put them. Dragging a pane row onto another tab moves only that pane, on the same host.
+Move panes between tabs or agents between Herdr TUI and herdr-core.
 
 1. Drag a card to place it.
 2. Drag a pane row onto another tab to move that pane.
-3. On a phone, hold a card or pane row to lift it; a quick swipe pans.
+3. Open an agent's peek and choose Move to… for another runtime.
 
-Where: Board, any card. Since 0.3.0.
+Where: Board, any card. Since 0.4.0.
 
 <a id="board-notes"></a>
 
@@ -268,6 +298,20 @@ Write a note on the board, connect it to an agent, and send it when it is ready.
 
 Where: Board, anywhere on the empty board. Since 0.2.6.
 
+<a id="board-github-issues"></a>
+
+### Follow GitHub issues
+
+![Follow GitHub issues](../web/public/help/board.github-issues.desktop.light.webp)
+
+Add issues from selected repositories to your todo list.
+
+1. Open Settings, Integrations, then GitHub.
+2. Enter repository names under Issues from repositories.
+3. Open Board's Work lens and choose Tickets.
+
+Where: Board, Work. Since 0.4.0.
+
 ## Code
 
 <a id="code-project"></a>
@@ -276,14 +320,13 @@ Where: Board, anywhere on the empty board. Since 0.2.6.
 
 ![Your VS Code in World](../web/public/help/code.project.desktop.light.webp)
 
-Code shows the VS Code installed on the computer a project is on, this one or an SSH host, inside World. The project's agents and terminals stay beside it.
+Open your project's VS Code beside its agents and terminals.
 
 1. Choose Code beside the views; on a phone, in the views menu.
 2. Pick a project in the bar at the top.
-3. Press Open; the first time, enable an IDE there first.
-4. Use the button at the bar's right end to show or hide the project's agents and terminals.
+3. Press Open (enable an IDE the first time), or Try again if it stopped.
 
-Where: Code, the project picker at the left of its top bar. Since 0.3.7.
+Where: Code, the project picker at the left of its top bar. Since 0.4.0.
 
 ## Chat
 
@@ -293,15 +336,13 @@ Where: Code, the project picker at the left of its top bar. Since 0.3.7.
 
 ![Talk to an agent](../web/public/help/chat.composer.desktop.light.webp)
 
-Chat shows an agent's conversation as messages. Write to it here instead of typing into its terminal.
+Read an agent's conversation and write to it here.
 
-1. Open an agent from Town or Board: its window appears immediately while runtime focus and session reads finish. Use Switch pane in a multi-pane tab’s title for TUI panes or core terminals.
-2. Use the conversation rail to jump between messages (below Chat on a phone). Beside Refresh, press Timeline for entries, search, filters and full tool output.
-3. Beside Refresh, press Session for tokens, the session file and records; the eye previews the transcript and the download button exports it. Panels scroll above the conversation and keep the message box visible; press the same button to close them.
-4. Write in the box and press Send. Press ⋮ for the agent’s commands and keys.
-5. Click a file link in a reply to open Files at its line, including worktrees, ignored folders and sibling repos on that host. Check the repo/worktree label; a missing file offers its path and Copy.
+1. Open an agent and type a message.
+2. Use Timeline or Session beside Refresh for details.
+3. Click file links to open them in Files.
 
-Where: Chat, the box at the bottom of an agent's window. Since 0.2.7.
+Where: Chat, the box at the bottom of an agent's window. Since 0.4.0.
 
 <a id="chat-speak"></a>
 
@@ -340,21 +381,47 @@ Where: Beside the views at the top; on a phone, the views button. Since 0.3.7.
 
 One search finds agents, rooms and actions on every host and runtime, from every view.
 
-1. Press /, Ctrl+F or Ctrl+K (Cmd+K on a Mac), or a view's search button; on a phone, open the views menu and choose Find or act.
-2. Type a few letters of a name, room, machine, harness (Claude Code, Codex), status (needs you) or task, or of an action such as new workspace.
-3. Press Enter to go to it in the view you are in, or to do the action; Shift+Enter or the row's Open terminal button opens its terminal instead.
+1. Press /, Ctrl+F or Ctrl+K (Cmd+K on Mac).
+2. Type a name, task or action.
+3. Press Enter to find it; Shift+Enter opens its terminal.
 
-Where: Beside the views at the top; on a phone, in the views menu. Since 0.3.0.
+Where: Beside the views at the top; on a phone, in the views menu. Since 0.4.0.
 
 <a id="world-phone-hosts"></a>
 
-### Hosts on a phone
+### Filter by host
 
-![Hosts on a phone](../web/public/help/world.phone-hosts.phone.light.webp)
+![Filter by host](../web/public/help/world.phone-hosts.desktop.light.webp)
 
-On a phone, the views button also offers Hosts: choose which hosts World shows, or manage connections.
+The Hosts filter chooses which computers World shows.
 
-1. Press the views button in the bottom corner.
-2. Choose Hosts, then tick the hosts to show.
+1. Open Hosts in the top bar or phone views menu.
+2. Tick the hosts to show.
 
-Where: On a phone, the views button in the bottom corner. Since 0.3.7.
+Where: Top bar, or the phone views menu. Since 0.3.7.
+
+<a id="world-spaces"></a>
+
+### Switch terminals in Spaces
+
+![Switch terminals in Spaces](../web/public/help/world.spaces.desktop.light.webp)
+
+Spaces opens terminals from Herdr TUI and herdr-core.
+
+1. Choose Spaces and select a host in the sidebar.
+2. Open a terminal and use its tabs to switch.
+
+Where: World views, Spaces. Since 0.4.0.
+
+<a id="world-core-layout"></a>
+
+### Share layouts with the Herdr app
+
+![Share layouts with the Herdr app](../web/public/help/world.core-layout.desktop.light.webp)
+
+Core rooms and tabs share their layout with the Herdr app.
+
+1. Open Hosts, then Manage connections.
+2. On a core connection, choose Publish legacy layout to import old rooms.
+
+Where: Hosts, Manage connections. Since 0.4.0.

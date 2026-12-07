@@ -356,8 +356,6 @@
 }
 
 .town-university-hire,
-.town-university-lecture,
-.town-university-shelf,
 .town-university-new {
   display: grid;
   gap: 8px;
@@ -550,49 +548,118 @@
   }
 }
 
-/* A Library skill's Copy to… chooser: its own row under the skill. */
+/* One harness's panel: its status, then Skills, MCP servers and Saved
+   agents, each a plain list of rows with the item's name, where it comes
+   from and who uses it, and one action at the end. */
+.town-university-harness {
+  display: grid;
+  gap: 8px;
+}
+
+.town-university-harness h4 {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid rgb(255 255 255 / 14%);
+  font-size: 13px;
+  scroll-margin-top: 8px;
+}
+
+.town-university-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.town-university-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.town-university-item > span:first-child {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 12em;
+}
+
+.town-university-item b {
+  overflow-wrap: anywhere;
+}
+
+.town-university-item small,
+.town-university-aside {
+  opacity: 0.8;
+}
+
+/* A skill's Copy to… menu opens under its button, inside the row. */
 .town-university-copy {
   display: grid;
-  flex-basis: 100%;
+  justify-items: end;
   gap: 4px;
-  margin: 0;
-  padding: 6px 8px;
+}
+
+.town-university-copy-menu {
+  display: grid;
+  gap: 6px;
+  min-width: 14em;
+  padding: 8px;
   border: 1px solid currentColor;
   border-radius: 6px;
 }
 
-.town-university-copy legend {
-  padding: 0 4px;
-  font-weight: 600;
-}
-
-.town-university-copy-choices {
+.town-university-copy-menu ul {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.town-university-copy-choices label {
-  display: flex;
-  align-items: center;
+.town-university-copy-menu li {
+  display: grid;
+  gap: 2px;
+}
+
+.town-university-copy-menu li button {
+  justify-self: start;
+}
+
+.town-university-copy-menu small {
+  opacity: 0.8;
+}
+
+.town-university-copy button,
+.town-university-status button,
+.town-university-add summary,
+.town-university-more summary {
+  min-height: 32px;
+}
+
+.town-university-add,
+.town-university-more {
+  display: grid;
   gap: 6px;
-  min-height: 32px;
 }
 
-.town-university-copy-out {
-  opacity: 0.75;
+.town-university-add summary,
+.town-university-more summary {
+  cursor: pointer;
+  align-content: center;
 }
 
-.town-university-copy-open {
-  min-height: 32px;
+.town-university-add code {
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {
-  .town-university-copy-choices label,
-  .town-university-copy-open,
-  .town-university-copy button {
+  .town-university-copy button,
+  .town-university-status button,
+  .town-university-add summary,
+  .town-university-more summary {
     min-height: 44px;
   }
 }

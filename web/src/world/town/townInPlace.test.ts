@@ -5,10 +5,12 @@ import {
   TOWN_IN_PLACE_FADE_MS,
   TOWN_IN_PLACE_GROW_MS,
   townDimRects,
+  townInPlaceBuilding,
   townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlacePath,
   townInPlaceScrollDrag,
+  townInPlaceCardLift,
   townInPlaceScrollThumb,
   townInPlaceUpper,
   TownInPlaceMotion,
@@ -16,6 +18,7 @@ import {
   type TownBox,
   type TownInPlaceShape,
 } from "./townInPlace";
+import { townInPlaceClose } from "./townInPlaceCloseOn";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import { TownPlaces } from "./townPlaces";
 
@@ -295,6 +298,41 @@ test("a first-level entry keeps its target and card, and gets it back when the s
   expect(state.open?.target).toBeNull();
 });
 
+test("the camera frames the place clear of what it keeps clear above, right of and below it (#1802)", () => {
+  const { layout } = layoutTown(
+    {
+      hosts: [{ key: "a", displayOrder: 0 }],
+      rooms: [{ key: "a/0", hostKey: "a", order: 0, deskKeys: ["a/0/0"] }],
+    },
+    TOWN_SHAPES.wide,
+  );
+  const frame = { x0: 160, y0: 96, x1: 256, y1: 160 };
+  for (const keep of [
+    { top: 126, right: 0, bottom: 76 },
+    { top: 0, right: 62, bottom: 0 },
+    { top: 70, right: 56, bottom: 200 },
+  ]) {
+    const camera = new TownCamera();
+    camera.configure(layout, {
+      width: 390,
+      height: 844,
+      inset: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    camera.settleOn(frame, 1 / D, 1, keep);
+    camera.update(10);
+    const a = camera.toScreen(frame.x0, frame.y0);
+    const b = camera.toScreen(frame.x1, frame.y1);
+    // Whole, 24 px in from the screen and from what is kept clear.
+    expect(a.x).toBeGreaterThanOrEqual(24 - 1e-6);
+    expect(a.y).toBeGreaterThanOrEqual(keep.top + 24 - 1e-6);
+    expect(b.x).toBeLessThanOrEqual(390 - keep.right - 24 + 1e-6);
+    expect(b.y).toBeLessThanOrEqual(844 - keep.bottom - 24 + 1e-6);
+    // Centred in what is left.
+    expect((a.x + b.x) / 2).toBeCloseTo((390 - keep.right) / 2);
+    expect((a.y + b.y) / 2).toBeCloseTo((844 + keep.top - keep.bottom) / 2);
+  }
+});
+
 test("the camera settles crisp on the place, above the town if it must, and comes back", () => {
   const { layout } = layoutTown(
     {
@@ -377,4 +415,126 @@ test("a place's scroll bar: no thumb when the content fits, a thumb its share of
   expect(townInPlaceScrollDrag(100, 500, 100, 100, 400)).toBe(300);
   expect(townInPlaceScrollDrag(100, -500, 100, 100, 400)).toBe(0);
   expect(townInPlaceScrollDrag(40, 10, 100, 100, 100)).toBe(40);
+});
+
+test("a desktop card rises just enough to stay inside the window, never above the path", () => {
+  const window = { top: 60, bottom: 900 };
+  // Fits: stays at its object's top.
+  expect(townInPlaceCardLift({ top: 300, bottom: 700 }, window, 2, 0)).toBe(0);
+  // 100 screen px past the bottom at 2 screen px per parent px: 50 up.
+  expect(townInPlaceCardLift({ top: 500, bottom: 1000 }, window, 2, 0)).toBe(
+    50,
+  );
+  // Measured again once lifted, it holds that lift.
+  expect(townInPlaceCardLift({ top: 400, bottom: 900 }, window, 2, 50)).toBe(
+    50,
+  );
+  // Never above the path: a card taller than the room keeps its top there.
+  expect(townInPlaceCardLift({ top: 100, bottom: 1200 }, window, 1, 0)).toBe(
+    40,
+  );
+  // Room again below (the camera moved): it comes back down.
+  expect(townInPlaceCardLift({ top: 200, bottom: 400 }, window, 1, 30)).toBe(0);
+  expect(townInPlaceCardLift({ top: 0, bottom: 10 }, window, 0, 7)).toBe(7);
+});
+
+test("Close stands at the open building's drawn top-right corner, its second level's when grown, over the boards kept above it, never the room kept right for cards nor a focused crop", () => {
+  const room = { top: 3 * T, right: 5 * T };
+  const corner = (b: TownBox) => ({ x: b.x1, y: b.y0 });
+  expect(corner(townInPlaceBuilding(shape({ room }), 1))).toEqual({
+    x: box.x1,
+    y: box.y0 - 3 * T,
+  });
+  // The observatory's planetarium reaches past the building's sides.
+  expect(
+    corner(townInPlaceBuilding(shape({ room, spread: 2 * T }), 2)),
+  ).toEqual({
+    x: box.x1 + 2 * T,
+    y: box.y0 - 9 * T,
+  });
+  // A place that focuses part of its growth (the University's college, with
+  // room for its docked card): still the whole drawn building (#1802).
+  const floor = {
+    x0: box.x0,
+    y0: box.y0 - 4 * T,
+    x1: box.x1 + 8 * T,
+    y1: box.y0 - 2 * T,
+  };
+  expect(
+    corner(townInPlaceBuilding(shape({ room, focus: () => floor }), 2, "a")),
+  ).toEqual({ x: box.x1, y: box.y0 - 9 * T });
+  // A place with parts: the part it grew from, not the whole building.
+  const part = { x0: 176, y0: 32, x1: 208, y1: 96 };
+  expect(
+    corner(townInPlaceBuilding(shape({ part: () => part }), 2, "a")),
+  ).toEqual({
+    x: part.x1,
+    y: part.y0 - 6 * T,
+  });
+});
+
+test("Close stands just outside the building's corner, moves with it and stays on the visible edge nearest it, clear of the path and zoom controls", () => {
+  const area = { x0: 0, y0: 0, x1: 1000, y1: 700 };
+  /** A building on screen 400 x 300 with its top-right corner at (x, y). */
+  const at = (x: number, y: number): TownBox => ({
+    x0: x - 400,
+    y0: y,
+    x1: x,
+    y1: y + 300,
+  });
+  // Right of the wall, 6 px out, level with the roof: off the building.
+  expect(townInPlaceClose(at(600, 200), 30, area)).toEqual({ x: 606, y: 200 });
+  // Panned with the building.
+  expect(townInPlaceClose(at(640, 180), 30, area)).toEqual({ x: 646, y: 180 });
+  // The corner off the right, above and below: the nearest visible edge.
+  expect(townInPlaceClose(at(1400, 200), 30, area)).toEqual({ x: 958, y: 200 });
+  expect(townInPlaceClose(at(1400, -300), 44, area)).toEqual({ x: 944, y: 12 });
+  expect(townInPlaceClose(at(-50, 900), 44, area)).toEqual({ x: 12, y: 644 });
+  // Zoomed in with the top off screen (#1802): at the top, right of the
+  // wall, not out where the camera kept room for a card.
+  const tower = { x0: 100, y0: -1500, x1: 700, y1: 1600 };
+  const views = { x0: 12, y0: 12, x1: 531, y1: 54 };
+  expect(townInPlaceClose(tower, 30, area, [views])).toEqual({
+    x: 706,
+    y: 12,
+  });
+  // The location path at the top left: it steps below it.
+  const path = { x0: 12, y0: 12, x1: 300, y1: 52 };
+  expect(townInPlaceClose(at(200, -40), 30, area, [path])).toEqual({
+    x: 206,
+    y: 58,
+  });
+  // The zoom controls centred on the right, the corner off screen: beside
+  // them, on the nearest side.
+  const zoom = { x0: 944, y0: 290, x1: 984, y1: 410 };
+  expect(townInPlaceClose(at(1200, 390), 30, area, [zoom])).toEqual({
+    x: 958,
+    y: 416,
+  });
+  // Just above them, off the building, is nearest.
+  expect(townInPlaceClose(at(1200, 260), 30, area, [zoom])).toEqual({
+    x: 958,
+    y: 254,
+  });
+  // A phone: no room right of the wall, so just above the corner, clear of
+  // the zoom controls.
+  const screen = { x0: 0, y0: 0, x1: 390, y1: 844 };
+  const phone = { x0: 334, y0: 341, x1: 374, y1: 503 };
+  const apartments = { x0: 36, y0: 297.875, x1: 354, y1: 576.125 };
+  expect(townInPlaceClose(apartments, 44, screen, [phone])).toEqual({
+    x: 310,
+    y: 247.875,
+  });
+  // Framed left of the zoom controls, the roof level with them: above the
+  // corner rather than over them.
+  const rail = { x0: 320, y0: 303, x1: 374, y1: 541 };
+  const university = { x0: 36, y0: 331, x1: 278, y1: 437 };
+  expect(townInPlaceClose(university, 44, screen, [rail])).toEqual({
+    x: 234,
+    y: 281,
+  });
+  // A tiny Town keeps it inside the margin.
+  expect(
+    townInPlaceClose(at(900, 900), 44, { x0: 0, y0: 0, x1: 40, y1: 40 }),
+  ).toEqual({ x: 12, y: 12 });
 });

@@ -32,6 +32,24 @@ import { agentCheckoutSessionFingerprint } from "../herdr/agent-checkout";
 
 import { UsageQueryError } from "../features/usage/errors";
 export { UsageQueryError } from "../features/usage/errors";
+/** At most this many connections name one host in a usage read. */
+const USAGE_QUERY_CONNECTIONS = 16;
+
+/** Whether a fact of this connection and generation is in `query`'s scope. */
+function inConnectionScope(
+  query: UsageAnalyticsQuery,
+  connection: string,
+  generation: number,
+): boolean {
+  return (
+    (query.connection_id === undefined ||
+      (connection === query.connection_id &&
+        generation === query.connection_generation)) &&
+    (query.connection_ids === undefined ||
+      query.connection_ids.includes(connection))
+  );
+}
+
 export function parseAnalyticsQuery(
   raw: Record<string, unknown> = {},
 ): UsageAnalyticsQuery {
@@ -40,6 +58,7 @@ export function parseAnalyticsQuery(
     "group_by",
     "connection_id",
     "connection_generation",
+    "connection_ids",
     "pane_id",
     "workspace_id",
     "project_id",
@@ -81,6 +100,18 @@ export function parseAnalyticsQuery(
     throw new UsageQueryError(
       "Connection filters require connection_id and connection_generation",
     );
+  // One host's connections (a Town section, towns-per-host 3.2): every
+  // generation of each, so the host's week reads across reconnects.
+  if (
+    raw.connection_ids !== undefined &&
+    (!Array.isArray(raw.connection_ids) ||
+      !raw.connection_ids.length ||
+      raw.connection_ids.length > USAGE_QUERY_CONNECTIONS ||
+      raw.connection_ids.some(
+        (id) => typeof id !== "string" || !id || id.length > 512,
+      ))
+  )
+    throw new UsageQueryError("Invalid connection_ids");
   if (
     raw.project_id !== undefined &&
     !/^project_[a-f0-9]{64}$/.test(raw.project_id as string)
@@ -403,9 +434,7 @@ export class WorldUsageAnalyticsService {
     }
     const selected = facts.filter(
       ({ identity: i }) =>
-        (query.connection_id === undefined ||
-          (i.connection_id === query.connection_id &&
-            i.connection_generation === query.connection_generation)) &&
+        inConnectionScope(query, i.connection_id, i.connection_generation) &&
         (query.pane_id === undefined || i.pane_id === query.pane_id) &&
         (query.workspace_id === undefined ||
           i.workspace_id === query.workspace_id) &&
@@ -527,30 +556,19 @@ export class WorldUsageAnalyticsService {
       projects: [...projects.values()].filter(
         (p) =>
           (query.project_id === undefined || p.id === query.project_id) &&
-          (query.connection_id === undefined ||
-            (p.connection_id === query.connection_id &&
-              p.connection_generation === query.connection_generation)),
+          inConnectionScope(query, p.connection_id, p.connection_generation),
       ),
-      sources: usage.sources.filter(
-        (s) =>
-          query.connection_id === undefined ||
-          (s.connection_id === query.connection_id &&
-            s.connection_generation === query.connection_generation),
+      sources: usage.sources.filter((s) =>
+        inConnectionScope(query, s.connection_id, s.connection_generation),
       ),
-      limits: usage.limits.filter(
-        (l) =>
-          query.connection_id === undefined ||
-          (l.connection_id === query.connection_id &&
-            l.connection_generation === query.connection_generation),
+      limits: usage.limits.filter((l) =>
+        inConnectionScope(query, l.connection_id, l.connection_generation),
       ),
       // World's one at-work count over the hosts this read covers.
       at_work: publishedAtWork(
         (usage.at_work ?? [])
-          .filter(
-            (h) =>
-              query.connection_id === undefined ||
-              (h.connection_id === query.connection_id &&
-                h.connection_generation === query.connection_generation),
+          .filter((h) =>
+            inConnectionScope(query, h.connection_id, h.connection_generation),
           )
           .map((h) => ({ atWork: h.at_work, stale: false })),
       ),

@@ -58,7 +58,7 @@ A fact whose source of record is on one host is shown in that host's **section**
 | Observatory | a gauge and boards per harness | `town-observatory-inside` |
 | Apartments | a block per harness, a floor per day | `town-apartments-blocks` |
 
-**Counts.** World publishes each section's tab count and needs-you count: the University counts ready harnesses, and installed harnesses that need sign-in need you; the Library counts memory files and has no needs-you count; the Observatory counts harnesses with limits read, and a limit reached or running out early needs you; the Apartments count past conversations and have no needs-you count.
+**Counts.** World publishes each section's tab count and needs-you count: the University counts ready harnesses, and installed harnesses that need sign-in need you; the Library counts memory files and has no needs-you count; the Observatory counts harnesses with limits read, and a limit reached or running out early needs you, and its live section's reason names each harness whose limits were not read and why ("Codex limits not read: …"; every harness when none was read), while a host whose limits were never read is live with no count and no reason until its section opens; the Apartments count past conversations and have no needs-you count.
 
 A section's id is `<place>/<host id>` (for example `library/ssh:buildbox`), with the host id World publishes today (`local` or `ssh:<destination>`). A section shows only its host's facts and offers only its host's actions.
 

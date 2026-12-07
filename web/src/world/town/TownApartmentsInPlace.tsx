@@ -57,6 +57,8 @@ import {
 } from "./townApartmentsInside";
 import { type TownBox, townInPlaceUpper } from "./townInPlace";
 import type { TownPoint } from "./townLayout";
+import { TownSectionStrip, type TownSectionNouns } from "./TownSectionStrip";
+import { useTownSection } from "./townSections";
 import { type TownLook, townLookFor } from "./townSprites";
 import { TownWorldObjectContext } from "./townWorldObject";
 import { useTownWalker } from "./useTownWalker";
@@ -122,14 +124,32 @@ const olderTarget = (target: OlderTarget) => JSON.stringify(target);
 export function townApartmentsQuery(
   target: OlderTarget | null,
   flats: number,
+  connections: readonly string[] | null = null,
 ): ApartmentBlocksQuery {
-  if (!target) return { flats };
+  const host = connections ? { connections: [...connections] } : {};
+  if (!target) return { flats, ...host };
   return {
     harness: target.h,
     ...(target.p !== undefined ? { page: target.p } : {}),
     ...(target.r ? { resident: target.r } : {}),
     flats,
+    ...host,
   };
+}
+
+/**
+ * The counts one host's section shows (towns-per-host 3.3): with more than
+ * one section, the open host's own counts World published in
+ * `apartments.hosts`, or none yet; with one, the whole census.
+ * @internal
+ */
+export function townApartmentsSectionCounts(
+  counts: WorldApartmentCounts | null,
+  sections: number,
+  host: string | null,
+): WorldApartmentCounts | null {
+  if (sections <= 1) return counts;
+  return host ? (counts?.hosts?.[host] ?? null) : null;
 }
 
 const blockKey = (harness: string | null) => JSON.stringify(harness);
@@ -232,6 +252,7 @@ function floorControls({
   residents,
   residentCard,
   pick,
+  connections,
 }: {
   floor: ApartmentFloor;
   box: TownApartmentsFloorBox;
@@ -243,6 +264,8 @@ function floorControls({
   residents: readonly ApartmentResident[];
   residentCard(resident: ApartmentResident, flat: TownBox): TownInPlaceControl;
   pick(resident: ApartmentResident): void;
+  /** The open section's connections, or null for the whole census. */
+  connections: readonly string[] | null;
 }): TownInPlaceControl[] {
   const label = townApartmentsDayLabel(floor.day, today, yesterday);
   const full = townApartmentsFloorText(label, floor.count, residents.length);
@@ -263,6 +286,7 @@ function floorControls({
             harness={harness}
             day={floor.day}
             page={page}
+            connections={connections}
             onPick={pick}
           />
         </Suspense>
@@ -287,7 +311,7 @@ function floorControls({
 export function useTownApartmentsInPlace({
   box,
   door,
-  counts,
+  counts: census,
 }: {
   box: TownBox;
   door: TownPoint;
@@ -305,6 +329,17 @@ export function useTownApartmentsInPlace({
   const target =
     level === 2 ? townApartmentsTarget(open?.target ?? null) : null;
   const phone = useMediaQuery("(max-width: 640px)");
+  // Each host's section holds its own blocks and day floors
+  // (towns-per-host 3.3); with one host, the whole census as before.
+  const sections = useTownSection("apartments");
+  const many = sections.sections.length > 1;
+  const section = many ? sections.open : null;
+  const counts = townApartmentsSectionCounts(
+    census,
+    sections.sections.length,
+    section?.host ?? null,
+  );
+  const connections = many ? (section?.connections ?? []) : null;
   const wide = phone ? 1 : TOWN_APARTMENTS_BLOCKS_WIDE;
   const harnesses = counts?.harnesses.filter((h) => h.total > 0) ?? [];
   const slots = Math.max(1, Math.min(harnesses.length, wide));
@@ -313,10 +348,12 @@ export function useTownApartmentsInPlace({
   const lobbyFlats = townApartmentsBlocks(shape.wall!, slots).flats;
   const upperFlats = townApartmentsUpper(townInPlaceUpper(shape)!, 0).flats;
   const lobby = useApartmentBlocks(
-    shown ? townApartmentsQuery(null, lobbyFlats) : null,
+    shown ? townApartmentsQuery(null, lobbyFlats, connections) : null,
   );
   const older = useApartmentBlocks(
-    shown && target ? townApartmentsQuery(target, upperFlats) : null,
+    shown && target
+      ? townApartmentsQuery(target, upperFlats, connections)
+      : null,
   );
   const [chosen, setChosen] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
@@ -666,6 +703,7 @@ export function useTownApartmentsInPlace({
                 residents: visible(floor.residents, revision),
                 residentCard,
                 pick,
+                connections,
               }),
             ),
           ];
@@ -741,6 +779,7 @@ export function useTownApartmentsInPlace({
             residents: olderFloors[at] ?? [],
             residentCard,
             pick,
+            connections,
           }),
         ),
         ...plates(true),
@@ -773,8 +812,11 @@ export function useTownApartmentsInPlace({
     ];
 
     // The away line reads its own pages (ResumeAgents) while World
-    // publishes away agents.
-    const away = (counts?.away ?? 0) > 0;
+    // publishes away agents; in one host's section, that host's only, and
+    // only while World allows that section to resume.
+    const away =
+      (counts?.away ?? 0) > 0 &&
+      (!section || section.actions.includes("resume"));
     const chooser = phone || blocks.length > wide;
     return {
       key: "apartments",
@@ -796,10 +838,18 @@ export function useTownApartmentsInPlace({
           : [];
       },
       slot:
-        (world && away) || (chooser && level === 1 && blocks.length) ? (
+        many || (world && away) || (chooser && level === 1 && blocks.length) ? (
           <div className="town-apartments-slot">
+            {many ? (
+              <TownSectionStrip model={sections} nouns={APARTMENTS_NOUNS} />
+            ) : null}
             {world && away ? (
-              <ResumeAgents world={world} onDone={noop} onStarted={walkOut} />
+              <ResumeAgents
+                world={world}
+                connections={connections}
+                onDone={noop}
+                onStarted={walkOut}
+              />
             ) : null}
             {chooser && level === 1 && blocks.length ? (
               <select
@@ -855,9 +905,16 @@ export function useTownApartmentsInPlace({
     pick,
     pickedResident,
     walkOut,
+    many,
+    sections,
   ]);
   return useTownInPlace(place);
 }
+
+const APARTMENTS_NOUNS: TownSectionNouns = {
+  count: (n) => `${n.toLocaleString("en-US")} resident${n === 1 ? "" : "s"}`,
+  needs: () => "",
+};
 
 const noop = () => undefined;
 const noSubscribe = () => noop;

@@ -979,6 +979,7 @@ export function TownCanvas({
         />
       </TownLensBoard>
       <TownZoomControls
+        inPlace={inPlace}
         onStep={stepZoom}
         onAll={() => view.fitAll(latest.current.layout)}
       />

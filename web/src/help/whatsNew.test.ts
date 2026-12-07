@@ -99,3 +99,22 @@ test("the testing switch sets what was seen and leaves the address at once", () 
   ).toBeNull();
   expect(replaced).toHaveLength(2);
 });
+
+test("stable release news is shown once to stable and prerelease users", () => {
+  const stable = whatsNew("0.3.7", true);
+  // The 0.3.8 release candidate also stored the newest help version, 0.3.7.
+  const candidate = whatsNew(
+    readHelpSeen(memory({ "help.seen": "0.3.7" })),
+    true,
+  );
+  expect(stable?.entries.map((entry) => entry.id)).toEqual(
+    candidate?.entries.map((entry) => entry.id),
+  );
+  expect(stable?.entries.length).toBeGreaterThan(0);
+  expect(stable?.entries.every((entry) => entry.since === "0.4.0")).toBe(true);
+  expect(stable?.entries.every((entry) => entry.steps.length <= 3)).toBe(true);
+  const storage = memory();
+  markHelpSeen(storage);
+  expect(readHelpSeen(storage)).toBe("0.4.0");
+  expect(whatsNew(readHelpSeen(storage), true)).toBeNull();
+});

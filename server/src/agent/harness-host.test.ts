@@ -108,7 +108,7 @@ describe("a host's harness files, read through its runtime", () => {
     // so whatever Copy to offers is listed there afterwards.
     expect(read.kimi.skills).toEqual([{ name: "beta", source: "shared" }]);
     expect(read.grok.skills).toEqual([]);
-    expect(read.agy.skills).toEqual([]);
+    expect(read["antigravity-cli"]!.skills).toEqual([]);
     expect(read.omp).toBeUndefined();
     expect(read.claude.servers).toEqual([
       { name: "github", transport: "stdio", scope: "user", state: "enabled" },
