@@ -191,14 +191,15 @@ export function ownerReady(
   selected: WorldObjectNode | null,
   { connections }: { connections: readonly ConnectionSummary[] },
 ) {
-  return (
-    !!selected &&
-    connections.some(
-      (owner) =>
-        owner.id === selected.connectionId &&
-        owner.state === "ready" &&
-        owner.generation === selected.generation,
-    )
+  if (!selected) return false;
+  // A live herdr-core node World opens is read through its own core client,
+  // not a bridge connection: World publishes it stale once its core goes.
+  if (isCoreResourceNode(selected)) return true;
+  return connections.some(
+    (owner) =>
+      owner.id === selected.connectionId &&
+      owner.state === "ready" &&
+      owner.generation === selected.generation,
   );
 }
 
