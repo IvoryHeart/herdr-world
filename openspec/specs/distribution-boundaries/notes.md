@@ -14,6 +14,8 @@
   The same step covers stable/RC upgrades; switching channels still requires
   uninstalling the conflicting formula. Other install channels remain available
   when the user declines this trust.
+  The public site's Homebrew box displays and copies the same two-command
+  sequence, with the consent explanation and a link to the full trust guidance.
 - Server feature wiring and presence composition: [contributor guide](../../../docs/development.md#verification).
 
 For ordinary build/fix rounds, every harness runs affected tests,
