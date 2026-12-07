@@ -60,5 +60,4 @@ jobs:
             --jq '.[] | select(.isCrossRepository == false) | .headRefName')"
           if [ -n "$branch" ]; then
             gh workflow run ci.yml --ref "$branch"
-            gh workflow run privacy.yml --ref "$branch"
           fi
