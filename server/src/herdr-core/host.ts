@@ -11,7 +11,9 @@ import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
 import { runProcessWithInputTimeout } from "../workspace/process";
 import { windowsCoreCommand } from "./windows";
 import { coreShellArgv } from "./shell";
-import { shareExecArgv } from "../containers/share-container";
+import { pairBoxPlainArgv, shareExecArgv } from "../containers/share-container";
+import { runBounded } from "../containers/bounded-run";
+import { type CopyProcess, spawnCopyProcess } from "../share/copy-process";
 import { containerSshDestination } from "./container-transport";
 
 /**
@@ -60,10 +62,17 @@ export function coreHostScope(
   return host.destination ? `ssh:${host.destination}` : "local";
 }
 
+/**
+ * The host a core profile names. A share container's scripts run through
+ * `containerProcess`, which caps what the container may print
+ * (`containers/bounded-run.ts`): it is the other person's, so its output is
+ * never read unbounded.
+ */
 export function coreHostForProfile(
   profile: CoreConnectionProfile,
   run: typeof runProcessWithCodeTimeout = runProcessWithCodeTimeout,
   runInput: typeof runProcessWithInputTimeout = runProcessWithInputTimeout,
+  containerProcess: CopyProcess = spawnCopyProcess,
 ): CoreHost {
   if (profile.type === "container") {
     const { container_engine: engine, share_id: shareId } = profile;
@@ -72,12 +81,16 @@ export function coreHostForProfile(
       sharedContainer: { engine, shareId },
       windows: false,
       run: (script, timeoutMs) =>
-        run(shareExecArgv(engine, shareId, ["sh", "-c", script]), timeoutMs),
+        runBounded(
+          shareExecArgv(engine, shareId, ["sh", "-c", script]),
+          { timeoutMs },
+          containerProcess,
+        ),
       runInput: (script, input, timeoutMs) =>
-        runInput(
+        runBounded(
           shareExecArgv(engine, shareId, ["sh", "-c", script], true),
-          input,
-          timeoutMs,
+          { timeoutMs, input },
+          containerProcess,
         ),
     };
   }
@@ -131,6 +144,19 @@ export function coreHostForProfile(
   };
 }
 
+/**
+ * The shell line a probe runs on a core host: the account's interactive
+ * shell, where its rc files add tools (as its launches do), except in a
+ * share container. There the other person writes the rc files and
+ * `~/.local/bin`, so a probe runs a plain `/bin/sh` with the image's fixed
+ * `HOME` and root-owned `PATH`.
+ */
+function probeLine(host: CoreHost, argv: string[]): string {
+  return (host.sharedContainer ? pairBoxPlainArgv(argv) : coreShellArgv(argv))
+    .map(shQuote)
+    .join(" ");
+}
+
 /** The launcher inventory uses the same shell environment as its launches. */
 export function coreHarnessReadiness(host: CoreHost, kinds: string[]) {
   return harnessReadiness({
@@ -139,9 +165,7 @@ export function coreHarnessReadiness(host: CoreHost, kinds: string[]) {
     shQuote,
     run: async (argv, timeoutMs) => ({
       ...(await host.run(
-        coreShellArgv(["/bin/sh", ...argv.slice(1)])
-          .map(shQuote)
-          .join(" "),
+        probeLine(host, ["/bin/sh", ...argv.slice(1)]),
         timeoutMs,
       )),
       stderr: "",
@@ -178,7 +202,8 @@ export function windowsExecutableScript(binary: string): string {
 /**
  * The absolute path of a harness's executable on the core's host: found on
  * the shell's PATH, else in its usual install places. Unix probes enter the
- * same interactive shell as the agent, returning only the executable path.
+ * same interactive shell as the agent (a share container: `probeLine`),
+ * returning only the executable path.
  * Core never receives a bare name, which it would look up as a template.
  */
 export async function resolveCoreExecutable(
@@ -211,7 +236,7 @@ export async function resolveCoreExecutable(
     "exit 0",
   ].join("\n");
   const result = await host.run(
-    coreShellArgv(["/bin/sh", "-c", script]).map(shQuote).join(" "),
+    probeLine(host, ["/bin/sh", "-c", script]),
     15_000,
   );
   const path = result.stdout.trim().split("\n").pop() ?? "";

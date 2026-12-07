@@ -72,8 +72,14 @@
   never add a forward (design D11); golden argv for the read and the
   forward in the test)
 - `server/src/herdr-core/host.ts` (`coreHostForProfile`: a share container's
-  scripts run inside it through its engine, never on this computer; its
+  scripts run inside it through its engine, never on this computer, with
+  their output capped; its probes run a plain `/bin/sh` with the image's
+  fixed `HOME` and `PATH`, never the account's rc shell; its
   `sharedContainer` marks it, `coreHostScope` names its usage scope)
+- `server/src/containers/bounded-run.ts`,
+  `server/src/containers/bounded-run.test.ts` (share-world D11: every read of
+  what a share container prints goes through copy-in's capped process port;
+  past the cap the process is killed and the call fails plainly)
 - `server/src/herdr-core/container-refusal.ts`,
   `server/src/herdr-core/container-refusal.test.ts` (share-world 1.2a: code
   that would build its own `ssh` to a container's login refuses with "Not

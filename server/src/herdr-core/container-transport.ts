@@ -35,7 +35,7 @@ import {
   shareLoginArgv,
 } from "../containers/share-container";
 import type { SshTunnelConfig, SshTunnelError } from "../terminal/ssh-tunnel";
-import { runProcessWithCodeTimeout } from "../utils/process-utils";
+import { boundedEngineRun, runBounded } from "../containers/bounded-run";
 import { CoreUnavailableError } from "./errors";
 import type { CoreTransport } from "./runtime";
 import {
@@ -45,6 +45,9 @@ import {
 } from "./ssh-forward";
 
 const HOST_KEY_TIMEOUT_MS = 10_000;
+const LOCK_READ_TIMEOUT_MS = 20_000;
+/** A core lock names one socket path; anything longer is not one. */
+const LOCK_READ_LIMIT_BYTES = 64 * 1024;
 /** One OpenSSH ed25519 public key line, as the image's entrypoint writes it. */
 const HOST_KEY = /^(ssh-ed25519 [A-Za-z0-9+/]+={0,3})(?: [^\r\n]*)?\r?\n?$/;
 /** What may stand in an option World builds: no space, quote, `%` or `~`. */
@@ -183,9 +186,16 @@ export function containerCoreTransport(
     // A command master would carry none of the route's options.
     masterControlPath: undefined,
   };
-  const run: EngineRun =
-    dependencies.run ??
-    ((argv, timeoutMs) => runProcessWithCodeTimeout(argv, timeoutMs));
+  // Both reads print what the container wrote (its host key file, its
+  // core lock through its own sshd), so both are capped.
+  const run: EngineRun = dependencies.run ?? boundedEngineRun();
+  const readRemote =
+    dependencies.readRemote ??
+    ((argv: string[]) =>
+      runBounded(argv, {
+        timeoutMs: LOCK_READ_TIMEOUT_MS,
+        maxOutputBytes: LOCK_READ_LIMIT_BYTES,
+      }));
   const writeKnownHosts =
     dependencies.writeKnownHosts ??
     ((path: string, text: string) =>
@@ -211,6 +221,6 @@ export function containerCoreTransport(
       },
     },
     options,
-    dependencies,
+    { ...dependencies, readRemote },
   );
 }

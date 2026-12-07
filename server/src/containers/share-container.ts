@@ -32,7 +32,28 @@ export const PAIR_BOX = {
   coreStateDir: "/workspace/state/herdr-core/default",
   hostPublicKey: "/workspace/ssh/ssh_host_ed25519_key.pub",
   sshdInetd: ["/usr/sbin/sshd", "-i", "-e", "-f", "/run/sshd_config"],
+  /**
+   * A search path of the image's root-owned folders only. The account's own
+   * folders (`~/.local/bin`) are never on it: the other person writes them.
+   */
+  path: "/usr/local/bin:/usr/bin:/bin",
 } as const;
+
+/**
+ * `argv` with a fixed, minimal environment and no shell rc file: what World
+ * runs in a share container when the account's own files must not steer it
+ * (a probe, the path a harness is found at). `/usr/bin/env -i` drops what
+ * the session carried; `HOME` and `PATH` are the image's.
+ */
+export function pairBoxPlainArgv(argv: readonly string[]): string[] {
+  return [
+    "/usr/bin/env",
+    "-i",
+    `HOME=${PAIR_BOX.home}`,
+    `PATH=${PAIR_BOX.path}`,
+    ...argv,
+  ];
+}
 
 /**
  * One command inside a running share container, as its `box` account: a

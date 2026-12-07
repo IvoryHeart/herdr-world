@@ -13,7 +13,9 @@ import * as sshConfig from "../connections/ssh-profile-runtime";
 import type { EngineRun } from "../containers/engines";
 import { SSH_NONINTERACTIVE_ARGS } from "../terminal/ssh-command";
 import * as tunnels from "../terminal/ssh-tunnel";
-import * as processes from "../utils/process-utils";
+import { SHARE_OUTPUT_LIMIT_BYTES } from "../containers/bounded-run";
+import * as copyProcess from "../share/copy-process";
+import type { CopyProcessOptions } from "../share/copy-process";
 import {
   type ContainerCoreTransportDependencies,
   containerCoreTransport,
@@ -21,7 +23,11 @@ import {
   pinnedHostKeyLine,
 } from "./container-transport";
 import { CoreUnavailableError } from "./errors";
-import { coreHostForProfile } from "./host";
+import {
+  coreHarnessReadiness,
+  coreHostForProfile,
+  resolveCoreExecutable,
+} from "./host";
 import { coreTransportForProfile } from "./transport";
 
 const HOST_KEY =
@@ -319,13 +325,16 @@ test("profile selection routes a share container's core through its engine", asy
     sshConfig,
     "createSshProfileRuntimeConfig",
   ).mockImplementation(() => config);
-  const runSpy = spyOn(
-    processes,
-    "runProcessWithCodeTimeout",
-  ).mockImplementation(async (argv) =>
-    argv[0] === "ssh"
-      ? { code: 0, stdout: REMOTE_SOCKET, stderr: "" }
-      : runningEngine(argv, 0),
+  // Both reads go through the capped process port.
+  const runSpy = spyOn(copyProcess, "spawnCopyProcess").mockImplementation(
+    async (argv, options) => {
+      expect(options.maxOutputBytes).toBeGreaterThan(0);
+      const result =
+        argv[0] === "ssh"
+          ? { code: 0, stdout: REMOTE_SOCKET, stderr: "" }
+          : await runningEngine([...argv], 0);
+      return { ...result, stdout: new TextEncoder().encode(result.stdout) };
+    },
   );
   const tunnelSpy = spyOn(tunnels, "createSshTunnelManager").mockImplementation(
     () => ({
@@ -353,36 +362,40 @@ test("profile selection routes a share container's core through its engine", asy
 });
 
 test("a share container's scripts run inside it through its engine, never on this computer", async () => {
-  const runs: string[][] = [];
-  const inputs: [string[], string][] = [];
+  const calls: [readonly string[], CopyProcessOptions][] = [];
+  const unused = async (): Promise<never> => {
+    throw new Error("a share container never runs through the SSH helpers");
+  };
   const host = coreHostForProfile(
     profile({ container_engine: "podman" }),
-    async (argv) => {
-      runs.push(argv);
-      return { code: 0, stdout: "", stderr: "" };
-    },
-    async (argv, input) => {
-      inputs.push([argv, String(input)]);
-      return { code: 0, stdout: "", stderr: "" };
+    unused,
+    unused,
+    async (argv, options) => {
+      calls.push([argv, options]);
+      return { code: 0, stdout: new TextEncoder().encode("ok"), stderr: "" };
     },
   );
   expect(host.destination).toBe("box@herdr-world-share-demo");
   expect(host.windows).toBe(false);
-  await host.run("printf ok", 1000);
+  expect(await host.run("printf ok", 1000)).toMatchObject({
+    code: 0,
+    stdout: "ok",
+  });
   await host.runInput!("cat > f", "data", 1000);
-  expect(runs).toEqual([
+  expect(calls).toEqual([
     [
-      "podman",
-      "exec",
-      "-u",
-      "box",
-      "herdr-world-share-demo",
-      "sh",
-      "-c",
-      "printf ok",
+      [
+        "podman",
+        "exec",
+        "-u",
+        "box",
+        "herdr-world-share-demo",
+        "sh",
+        "-c",
+        "printf ok",
+      ],
+      { timeoutMs: 1000, maxOutputBytes: SHARE_OUTPUT_LIMIT_BYTES },
     ],
-  ]);
-  expect(inputs).toEqual([
     [
       [
         "podman",
@@ -395,7 +408,57 @@ test("a share container's scripts run inside it through its engine, never on thi
         "-c",
         "cat > f",
       ],
-      "data",
+      {
+        timeoutMs: 1000,
+        maxOutputBytes: SHARE_OUTPUT_LIMIT_BYTES,
+        stdin: { text: "data" },
+      },
     ],
   ]);
+});
+
+test("a share container that prints past the cap fails the script plainly", async () => {
+  const host = coreHostForProfile(
+    profile(),
+    undefined,
+    undefined,
+    async (argv, options) => {
+      throw new Error(
+        `${argv[0]} printed more than ${options.maxOutputBytes} bytes`,
+      );
+    },
+  );
+  await expect(host.run("cat big", 1000)).rejects.toThrow(
+    `docker printed more than ${SHARE_OUTPUT_LIMIT_BYTES} bytes`,
+  );
+});
+
+test("a share container's probes run a plain sh with the image's fixed HOME and PATH, never the account's rc shell", async () => {
+  const scripts: string[] = [];
+  const host = coreHostForProfile(
+    profile(),
+    undefined,
+    undefined,
+    async (argv) => {
+      scripts.push(argv.at(-1)!);
+      return {
+        code: 0,
+        stdout: new TextEncoder().encode("/usr/local/bin/tool\n"),
+        stderr: "",
+      };
+    },
+  );
+  await coreHarnessReadiness(host, ["claude"]);
+  await resolveCoreExecutable(host, "claude").catch(() => undefined);
+  expect(scripts).toHaveLength(2);
+  for (const script of scripts) {
+    expect(
+      script.startsWith(
+        "'/usr/bin/env' '-i' 'HOME=/workspace/home' 'PATH=/usr/local/bin:/usr/bin:/bin' '/bin/sh' ",
+      ),
+    ).toBe(true);
+    // Never the account shell's interactive or login flags.
+    expect(script).not.toContain("SHELL");
+    expect(script).not.toContain("-ic");
+  }
 });
