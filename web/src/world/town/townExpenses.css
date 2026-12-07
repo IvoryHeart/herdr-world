@@ -279,6 +279,13 @@
   font-weight: 600;
 }
 
+/* On the town itself the window buttons take the board's font, as the town's
+   button reset (town.css `.town-world button`) gives them; stated here so it
+   holds whichever stylesheet loads first. Portalled panels keep the face above. */
+.town-world .town-expenses-window button {
+  font: inherit;
+}
+
 .town-reception-title .town-expenses-sign {
   margin: -4px 0;
 }
