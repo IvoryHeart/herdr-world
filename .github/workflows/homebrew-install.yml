@@ -1,0 +1,63 @@
+name: Published Homebrew install
+
+on:
+  pull_request:
+    paths:
+      - README.md
+      - docs/DEPLOYMENT.md
+      - .github/workflows/homebrew-install.yml
+      - .github/workflows/release-candidate.yml
+      - scripts/check-homebrew-install.py
+      - scripts/check-homebrew-install.test.ts
+      - scripts/homebrew-install/**
+      - scripts/release-channel-upgrade.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: README install and published upgrade (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: runner.os == 'Linux'
+        with:
+          repository: Homebrew/install
+          ref: c9c975046f78e6e6d662deb801bd461ebd6a54ed
+          path: .agents/homebrew-install
+          persist-credentials: false
+      - name: Prepare Homebrew and native user manager on Linux
+        if: runner.os == 'Linux'
+        run: |
+          brew_bin="$(dirname "$HOME")/linuxbrew/.linuxbrew/bin"
+          if [ ! -x "$brew_bin/brew" ]; then
+            NONINTERACTIVE=1 bash .agents/homebrew-install/install.sh
+          fi
+          echo "$brew_bin" >> "$GITHUB_PATH"
+          sudo loginctl enable-linger "$(id -un)"
+          sudo systemctl start "user@$(id -u).service"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+      - name: Run the README trust decision and published upgrade contract
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python3 scripts/check-homebrew-install.py --disposable-host 2>&1 | tee "$RUNNER_TEMP/homebrew-install.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: published-homebrew-${{ matrix.runner }}
+          path: ${{ runner.temp }}/homebrew-install.log
+          if-no-files-found: error
+          retention-days: 30

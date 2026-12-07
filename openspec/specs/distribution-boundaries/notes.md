@@ -6,6 +6,14 @@
 
 - [Three owner release steps](../../../docs/release.md#three-owner-steps) and the native walk cover tested packages and automatic recovery.
 - Installers, updates, releases, contributor delivery and the public documentation site.
+- [Homebrew first install](../../../README.md#quick-start): explicitly trust only
+  `IvoryHeart/tap/herdr-world` and `IvoryHeart/tap/herdr-world-rc` before installing.
+  Homebrew evaluates the RC formula for stable's conflict check even when RC is
+  absent. These executable definitions and their future updates require the
+  user's consent; do not grant whole-tap trust or disable Homebrew's policy.
+  The same step covers stable/RC upgrades; switching channels still requires
+  uninstalling the conflicting formula. Other install channels remain available
+  when the user declines this trust.
 - Server feature wiring and presence composition: [contributor guide](../../../docs/development.md#verification).
 
 For ordinary build/fix rounds, every harness runs affected tests,
@@ -122,6 +130,13 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/release-walk.ts`
 - `scripts/release-walk/observe.py`, `scripts/release-walk/recorder_test.py` (only terminal launches emit launch telemetry; piped harness discovery preserves argv, streams and exit status and cannot satisfy the exact launch-argument check)
 - `scripts/release-channel-upgrade.py`, `scripts/release-walk/channel_upgrade_test.py` (independent fresh, installer and Homebrew data; baseline then candidate served-version checks and data preservation)
+- `scripts/check-homebrew-install.py`, `scripts/check-homebrew-install.test.ts`,
+  `scripts/homebrew-install/install_test.py`, `.github/workflows/homebrew-install.yml`
+  (execute the README trust/install commands against the published tap on fresh
+  macOS Intel/Apple Silicon and Linux x64/arm64 runners; assert formula-only trust,
+  then share the running 0.3.7 upgrade, saved-data, old-keg cleanup and service
+  restart contract). Candidate and tap checks retain both conflicting formulas
+  and grant the same explicit formula trust rather than testing a one-file tap.
 - `scripts/release-walk/main.py`, `scripts/release-walk/historical_test.py`, `scripts/release-walk/world.py`, `scripts/release-walk/world_test.py` (frozen v0.3.5 protocol for the launch negative control; candidate World routes and RPC refusal diagnostics)
 - `.github/workflows/release-candidate.yml`, `scripts/release-validation.test.ts` (native npm setup installs Bun without its executable cache, matching native package jobs including Windows ARM)
 - `scripts/release-npm-smoke.ts`
