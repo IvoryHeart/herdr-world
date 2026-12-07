@@ -345,6 +345,10 @@
       "lines": 6,
       "move": "OpenAI/Anthropic metric names for Codex/Claude telemetry; per-harness telemetry adapters"
     },
+    "server/src/world/observatory-sections.ts": {
+      "lines": 1,
+      "move": "comment quotes the Codex limits-not-read wording; name the harness generically"
+    },
     "server/src/world/process-conversations.ts": {
       "lines": 10,
       "move": "Claude/Codex process records and folder-session harness list; adapter hooks"
@@ -388,6 +392,10 @@
     "shared/memory.ts": {
       "lines": 34,
       "move": "memory harness list; from the memory adapters"
+    },
+    "shared/townSections.ts": {
+      "lines": 1,
+      "move": "comment quotes the Codex limits-not-read wording; name the harness generically"
     },
     "shared/usage.ts": {
       "lines": 8,
@@ -668,6 +676,18 @@
     "web/src/world/town/townScaleUsage.ts": {
       "lines": 10,
       "move": "scale usage defaults to claude; four-harness scene data"
+    },
+    "web/src/world/town/townSections.ts": {
+      "lines": 1,
+      "move": "comment quotes the Codex limits-not-read wording; name the harness generically"
+    },
+    "web/src/world/town/townSectionsTrial.ts": {
+      "lines": 2,
+      "move": "trial keyring harness picked as codex by id; take a harness with keyring limits from the registry"
+    },
+    "web/src/world/town/TownSectionStrip.tsx": {
+      "lines": 1,
+      "move": "comment quotes the Codex limits-not-read wording; name the harness generically"
     },
     "web/src/world/town/townSprites.ts": {
       "lines": 3,
