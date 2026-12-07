@@ -126,6 +126,7 @@ import {
   TOWN_WAREHOUSE_NO_FILTER,
   townWarehouse,
   townWarehouseFloor,
+  townWarehouseStoreys,
 } from "../../../web/src/world/town/townWarehouseModel";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../../../web/src/world/officeObservability";
 import { asksForWorld } from "../../../web/src/world/worldAskTargets";
@@ -6854,7 +6855,8 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
             nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }],
           },
         }),
-        node(2, { isDraft: true }),
+        // The newest open pull request: its project comes first (#1803).
+        node(2, { isDraft: true, updatedAt: "2026-01-02T00:00:00Z" }),
       ],
     },
     reviewing: {
@@ -6926,6 +6928,10 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
         floor.bays.map((bay) => [bay.bay, bay.matching.map((p) => p.number)]),
       ),
       shipyard: [...openPullRequestsByRepo(snapshot.items)],
+      // The warehouse's storeys: World's order, projects newest first.
+      storeys: townWarehouseStoreys(office.parcels, TOWN_WAREHOUSE_NO_FILTER, [
+        ...openPullRequestsByRepo(snapshot.items).keys(),
+      ]).map((storey) => storey.repo),
     };
   };
   const first = (await browsers()).map(views);
@@ -6954,6 +6960,7 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
     ["example-org/widgets", 3],
     ["example-org/docs", 1],
   ]);
+  expect(view!.storeys).toEqual(["example-org/widgets", "example-org/docs"]);
 
   // A failed refresh: every pull request waits, unknown, in every view.
   fail = true;

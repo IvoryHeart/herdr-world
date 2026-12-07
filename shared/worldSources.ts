@@ -395,16 +395,30 @@ export function pullRequestBaysChangeAt(
 /**
  * Open pull requests per repository, from the published work items: the
  * warehouse's storeys and the Shipyard's crates read this, never a rule of
- * their own.
+ * their own. Its order is World's one order for listing pull requests by
+ * project: the repository whose latest open pull request was updated most
+ * recently first, newest first, ties by name (#1803). Only repositories with
+ * an open pull request are in it, so no view lists an empty project ahead
+ * of one with pull requests.
  */
 export function openPullRequestsByRepo(
   items: readonly WorkItem[],
 ): Map<string, number> {
-  const counts = new Map<string, number>();
+  const repos = new Map<string, { count: number; latest: number }>();
   for (const item of items)
     if (item.bay) {
       const repo = item.repo ?? item.ref;
-      counts.set(repo, (counts.get(repo) ?? 0) + 1);
+      const known = repos.get(repo);
+      repos.set(repo, {
+        count: (known?.count ?? 0) + 1,
+        latest: Math.max(known?.latest ?? -Infinity, item.updatedAt),
+      });
     }
-  return counts;
+  return new Map(
+    [...repos]
+      .sort(
+        ([a, x], [b, y]) => y.latest - x.latest || (a < b ? -1 : a > b ? 1 : 0),
+      )
+      .map(([repo, { count }]) => [repo, count]),
+  );
 }

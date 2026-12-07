@@ -151,13 +151,14 @@ export function useTownWarehouseInside({
     [lot.x, lot.y, lot.w, lot.yardY, phone],
   );
   const parcels = office.status === "open" ? office.parcels : [];
+  // World's order of projects with open pull requests, newest first; the
+  // stripe colours keep to names, so a project keeps its colour as it moves.
+  const order = [...openPullRequestsByRepo(snapshot.items).keys()];
   const floor = townWarehouseFloor(parcels, filter);
-  const storeys = townWarehouseStoreys(parcels, filter);
+  const storeys = townWarehouseStoreys(parcels, filter, order);
   const atOnce = townWarehouseStoreysAtOnce(inside);
   const merged = townWarehouseMerged(snapshot);
-  const repos = [...openPullRequestsByRepo(snapshot.items).keys()].sort(
-    (a, b) => a.localeCompare(b),
-  );
+  const repos = [...order].sort((a, b) => a.localeCompare(b));
   const stripe = (repo: string) => {
     const index = repos.indexOf(repo);
     return index < 0 ? "#6b7a8f" : townWarehouseRepoColor(index);

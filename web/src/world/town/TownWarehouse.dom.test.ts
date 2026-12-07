@@ -374,7 +374,8 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       "#1 Synthetic ready change",
     );
     // The bays' heads once along the top, counting the whole floor; under
-    // them a storey per repository, alphabetical, read across its lanes.
+    // them a storey per repository, the one with the most recently updated
+    // pull request first (web-app's #2), read across its lanes.
     expect(office.label("lane:ready")).toBe("Ready · 1");
     expect(office.label("lane:failing")).toBe("Failing · 2");
     expect(office.label("lane:your_review")).toBe("Your review · 0");
@@ -386,7 +387,7 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       "example-org/web-app · 3",
     );
     // The crates are the buttons, storey by storey: the first has the focus.
-    expect(document.activeElement).toBe(office.control(`row:${items[2]!.key}`));
+    expect(document.activeElement).toBe(office.control(`row:${items[0]!.key}`));
     expect(office.control(`row:${items[0]!.key}`)!.textContent).toMatch(
       // Its paper label: "#n title" over author · age; the storey names the repository.
       /^#1 Synthetic ready changeunknown · \d+d$/,
@@ -596,6 +597,105 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       office.control(`row:${ready.key}`)!.getAttribute("aria-label"),
     ).toContain("details out of date");
     await office.close();
+  });
+
+  test("projects with open pull requests come first, newest first, with no empty storey, on a desktop and a phone", async () => {
+    const hours = (count: number) => Date.now() - count * 3_600_000;
+    const pull = (
+      number: number,
+      repo: string,
+      updated: number,
+      fields: Partial<Item> = {},
+    ) =>
+      fixturePullRequest(number, {
+        key: `github:pr:${repo}#${number}`,
+        ref: `${repo}#${number}`,
+        repo,
+        url: `https://github.com/${repo}/pull/${number}`,
+        updatedAt: hours(updated),
+        ...fields,
+      });
+    const failing = { checks: "fail", lane: "fixing" } as const;
+    const items = [
+      pull(1, "example-org/alpha", 30, failing),
+      pull(2, "example-org/beta", 1),
+      pull(3, "example-org/gamma", 40, failing),
+      pull(4, "example-org/gamma", 5),
+      pull(5, "example-org/gamma", 8),
+      pull(6, "example-org/delta", 3),
+      // A project with only a merged pull request has no storey at all.
+      pull(7, "example-org/quiet", 0, {
+        lane: "merged",
+        status: "merged",
+        finishedAt: hours(0),
+      }),
+    ];
+    const order = [
+      "example-org/beta",
+      "example-org/delta",
+      "example-org/gamma",
+      "example-org/alpha",
+    ];
+    await publish(items);
+    const storeysOnShow = (office: Awaited<ReturnType<typeof mount>>) =>
+      [
+        ...office.host.querySelectorAll<HTMLElement>('[data-label^="storey:"]'),
+      ].map((label) => label.dataset.label!.slice("storey:".length));
+    const cratesOf = (
+      office: Awaited<ReturnType<typeof mount>>,
+      repo: string,
+    ) =>
+      office
+        .controls()
+        .filter((id) => id.startsWith(`row:github:pr:${repo}#`))
+        .map((id) => Number(id.slice(id.indexOf("#") + 1)));
+
+    // A desktop: three storeys at once, the newest project's first.
+    const office = await mount();
+    await office.press(office.sign());
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#2 Synthetic card change 2",
+    );
+    expect(office.control("floors")!.textContent).toBe("Floors 1–3 of 4 ›");
+    expect(storeysOnShow(office)).toEqual(order.slice(0, 3));
+    // Every storey on show holds crates: none is an empty shelf.
+    for (const repo of order.slice(0, 3))
+      expect(cratesOf(office, repo).length).toBeGreaterThan(0);
+    // Inside a project, the newest first (its Failing lane after Ready).
+    expect(cratesOf(office, "example-org/gamma")).toEqual([4, 5, 3]);
+    await office.press(office.control("floors"));
+    expect(storeysOnShow(office)).toEqual(["example-org/alpha"]);
+    expect(office.label("storey:example-org/quiet")).toBeNull();
+    // A filter keeps the matching projects first, in the same order.
+    await office.choose("State", "failing");
+    expect(storeysOnShow(office)).toEqual([
+      "example-org/gamma",
+      "example-org/alpha",
+    ]);
+    // Sort orders the crates; the projects keep World's order.
+    await office.choose("State", "");
+    await office.choose("Sort", "number");
+    expect(storeysOnShow(office)).toEqual(order.slice(0, 3));
+    expect(cratesOf(office, "example-org/gamma")).toEqual([4, 5, 3]);
+    await office.close();
+
+    // A phone: one storey at a time, in the same order.
+    const restore = phoneViewport();
+    try {
+      const phone = await mount(true);
+      await phone.press(phone.sign());
+      for (const [index, repo] of order.entries()) {
+        expect(phone.control("floors")!.textContent).toBe(
+          `Floor ${index + 1} of 4 ›`,
+        );
+        expect(storeysOnShow(phone)).toEqual([repo]);
+        expect(cratesOf(phone, repo).length).toBeGreaterThan(0);
+        await phone.press(phone.control("floors"));
+      }
+      await phone.close();
+    } finally {
+      restore();
+    }
   });
 
   test("more than the yard holds make a pile; it opens the warehouse at the top one", async () => {
