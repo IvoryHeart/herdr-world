@@ -1,28 +1,64 @@
 import { describe, expect, test } from "bun:test";
 import { claudeSharedRun as h } from "./claude";
-import { isSafeEnvName } from "./types";
+import { isCoreEnvName } from "../../herdr-core/run-params";
 
 const line = (o: unknown) => JSON.stringify(o);
 
 describe("claude shared-run adapter", () => {
-  test("headless argv keeps the prompt as one element", () => {
-    const prompt = "fix it; rm -rf / && echo 'x'";
-    const argv = h.headlessArgv(prompt, {
-      model: "m1",
-      resumeSessionId: "s1",
-      maxTurns: 5,
-    });
-    expect(argv.slice(0, 6)).toEqual([
-      "claude",
+  test("the prompt travels on stdin, never in argv", () => {
+    for (const prompt of [
+      "fix it; rm -rf / && echo 'x'",
       "-p",
-      prompt,
-      "--output-format",
-      "stream-json",
-      "--verbose",
-    ]);
-    expect(argv).toContain("--resume");
-    expect(argv.slice(-2)).toEqual(["--max-turns", "5"]);
-    expect(h.headlessArgv("p")).toHaveLength(6);
+      "--",
+      "--dangerously-skip-permissions",
+      "fix --dangerously-skip-permissions now",
+    ]) {
+      const cmd = h.headlessArgv(prompt, {
+        model: "m1",
+        resumeSessionId: "s1",
+        maxTurns: 5,
+      });
+      expect(cmd.stdin).toBe(prompt);
+      expect(cmd.argv).toEqual([
+        "claude",
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--model",
+        "m1",
+        "--resume",
+        "s1",
+        "--max-turns",
+        "5",
+      ]);
+    }
+    expect(h.headlessArgv("p").argv).toHaveLength(5);
+  });
+
+  test("refuses option values that could be read as options", () => {
+    for (const bad of [
+      "",
+      "-x",
+      "--dangerously-skip-permissions",
+      "a b",
+      "a\nb",
+      "x".repeat(129),
+    ]) {
+      expect(() => h.headlessArgv("p", { model: bad })).toThrow(
+        "The model is not valid.",
+      );
+      expect(() => h.headlessArgv("p", { resumeSessionId: bad })).toThrow(
+        "The session id is not valid.",
+      );
+    }
+    expect(h.headlessArgv("p", { model: "claude-x:1.5_a" }).argv).toContain(
+      "claude-x:1.5_a",
+    );
+    for (const turns of [0, -1, 1.5, Number.NaN, 1001])
+      expect(() => h.headlessArgv("p", { maxTurns: turns })).toThrow(
+        "The turn limit is not valid.",
+      );
   });
 
   test("credential variables are safe and carry the token", () => {
@@ -32,8 +68,8 @@ describe("claude shared-run adapter", () => {
     expect(h.credentialEnv({ kind: "api_key", value: "fake-key" })).toEqual({
       ANTHROPIC_API_KEY: "fake-key",
     });
-    expect(isSafeEnvName("HC_X")).toBe(false);
-    expect(isSafeEnvName("1A")).toBe(false);
+    expect(isCoreEnvName("HC_X")).toBe(false);
+    expect(isCoreEnvName("1A")).toBe(false);
   });
 
   test("reads progress", () => {
@@ -113,8 +149,22 @@ describe("claude shared-run adapter", () => {
       line({ type: "system" }),
       line({ type: "assistant", message: 7 }),
       line({ type: "result" }),
+      line({ type: "result", subtype: "success", result: "Done" }),
+      line({ type: "assistant", message: { content: [null, 3, "x"] } }),
+      line({ type: "rate_limit_event", rate_limit_info: "no" }),
+      "x".repeat(1_000_001),
     ])
       expect(h.readOutputLine(bad)).toEqual({ type: "ignored" });
+  });
+
+  test("a long summary is clipped", () => {
+    const event = h.readOutputLine(
+      line({
+        type: "assistant",
+        message: { content: [{ type: "text", text: "word ".repeat(500) }] },
+      }),
+    );
+    expect(event.type === "progress" && event.summary.length).toBe(200);
   });
 
   test("events never carry the token", () => {

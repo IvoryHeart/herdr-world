@@ -3,13 +3,15 @@
  * design D12). Adding a harness is one adapter plus its tests.
  */
 
+import type { HarnessTokenKind } from "../../../../shared/harnessToken";
+
 export type SharedRunSupport = {
   state: "supported" | "planned" | "not_supported";
   reason?: string;
 };
 
 export type SharedRunToken = {
-  kind: "oauth" | "api_key";
+  kind: HarnessTokenKind;
   value: string;
 };
 
@@ -39,27 +41,25 @@ export type HandoverInput = {
   gitState: string;
 };
 
+/** What to start for a headless run: the prompt travels on stdin, not argv. */
+export type HeadlessCommand = { argv: string[]; stdin: string };
+
 export interface SharedRunHarness {
   /** Herdr's agent id, as in shared/harnessRegistry.ts. */
   readonly id: string;
   readonly support: SharedRunSupport;
-  /** The Vault secret that holds this harness's token. */
-  readonly vaultSecret: string;
-  /** The full argv, program first. The prompt is one element, never joined. */
-  headlessArgv(prompt: string, options?: SharedRunOptions): string[];
+  /**
+   * The headless command: argv (program first, options only) and the prompt
+   * as stdin, so a prompt can never be read as an option. Throws a plain
+   * error for an option value the harness would not accept.
+   */
+  headlessArgv(prompt: string, options?: SharedRunOptions): HeadlessCommand;
   /** Environment variables for the run; names are safe for herdr-core. */
   credentialEnv(token: SharedRunToken): Record<string, string>;
   /** Reads one output line; unknown or malformed lines are `ignored`. */
   readOutputLine(line: string): SharedRunEvent;
   isQuotaExhausted(event: SharedRunEvent): boolean;
   handoverPrompt(input: HandoverInput): string;
-}
-
-/** Variable names herdr-core accepts (server/src/herdr-core/run-params.ts). */
-const SHARED_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
-
-export function isSafeEnvName(name: string): boolean {
-  return SHARED_ENV_NAME.test(name) && !name.startsWith("HC_");
 }
 
 /** Shared handover text, the same for every harness. */

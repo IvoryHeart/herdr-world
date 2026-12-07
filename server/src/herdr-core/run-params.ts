@@ -32,6 +32,11 @@ const WRITABLE_LABEL =
 const MAX_LABEL_VALUE = 1024;
 const MAX_ARG = 16 * 1024;
 
+/** Whether herdr-core accepts `name` as an environment variable of a run. */
+export function isCoreEnvName(name: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) && !/^HC_/.test(name);
+}
+
 export function checkLabels(labels: Record<string, string>) {
   const entries = Object.entries(labels);
   if (entries.length > 16) throw new CoreProtocolError("too many labels");
@@ -66,7 +71,7 @@ export function coreRunParams(request: CoreRunRequest) {
     throw new CoreProtocolError("the working folder must be absolute");
   const env = Object.fromEntries(
     Object.entries(request.env ?? {}).map(([key, value]) => {
-      if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(key) || /^HC_/.test(key))
+      if (!isCoreEnvName(key))
         throw new CoreProtocolError(`World does not set ${key}`);
       return [key, String(value)];
     }),
