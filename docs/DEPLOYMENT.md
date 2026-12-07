@@ -343,7 +343,8 @@ Intel and Linux. No Intel source build is needed. Add `~/.local/bin` to `PATH`
 for direct `hc` use. npm leaves the runtime to you (see
 [Herdr installation and upgrades](#herdr-installation-and-upgrades)) and starts
 none. For an existing installation, stop the old World process
-before upgrading the channel.
+before upgrading the channel. npm service users should follow
+[the stop, upgrade and start sequence below](#upgrade-an-npm-managed-service).
 
 For a release candidate, request its exact version. The standalone installer
 accepts `HERDR_WORLD_VERSION=X.Y.Z-rc.N`, npm accepts
@@ -364,6 +365,55 @@ unpacking a release archive, then removes it. Browser storage is tied to the Wor
 origin, so opening the same service through a different hostname or port shows that
 browser's separate state. Saved connection profiles and service settings remain in
 the service user's config directory.
+
+### Upgrade an npm managed service
+
+npm replaces the installed launcher and binary; it does not start World on a
+fresh install or stop or restart an existing service. A running service can keep
+serving the previous version even when `herdr-world --version` reports the new
+one. Use the same account and npm installation prefix that installed the service.
+
+For an existing Linux systemd user service, stop World, upgrade, then start it
+with the new binary:
+
+```bash
+systemctl --user stop herdr-world.service
+npm install --global @ivoryheart/herdr-world@latest
+herdr-world service restart
+```
+
+For an existing macOS LaunchAgent, unload it before upgrading, then load and start
+it again:
+
+```bash
+launchctl bootout "gui/$(id -u)/dev.herdr-world"
+npm install --global @ivoryheart/herdr-world@latest
+herdr-world service reload
+```
+
+On macOS, `service reload` registers the unloaded LaunchAgent again; `service
+restart` only restarts a loaded job. Keep the existing service environment file
+and data directory so the service retains its configuration and login sessions.
+Run each step only after the preceding command succeeds.
+
+If you already upgraded npm while the service was active, run
+`herdr-world service restart` on Linux or macOS to replace the running process.
+For a World process started in a terminal, stop it before the npm upgrade and
+run `herdr-world` again afterwards.
+
+Verify the **served** version after either sequence:
+
+1. Run `herdr-world --version` to see the installed version, and
+   `herdr-world service status` to check the managed service.
+2. Run `herdr-world url`, open its printed login URL and sign in if needed.
+   In that browser, open `/api/health` on the same scheme, host and port.
+   Its JSON must report `"ok": true` and a `version` matching the installed
+   version. `/healthz` checks readiness only; it does not identify the version.
+3. Return to World and click **Reload** if the build-change notice appears,
+   or reload the tab, then check that World opens normally.
+
+If health still reports the old version, check `herdr-world service logs` and
+confirm that the service and your shell use the same npm installation and URL.
 
 ### Terminal profile settings migration
 

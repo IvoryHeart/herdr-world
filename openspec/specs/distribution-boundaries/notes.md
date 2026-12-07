@@ -272,3 +272,10 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
   `HERDR_WORLD_SKIP_HERDR=1` skips Herdr and its integration/plugin changes while
   keeping the World restart. `herdr-world rollback` restores the previous World
   binary, leaving Herdr and integrations as they are.
+- **npm service upgrades.** npm replaces files without starting or restarting
+  World. Stop the Linux systemd user service or unload the macOS LaunchAgent
+  before installing the new package, then use `service restart` on Linux or
+  `service reload` on macOS. An already upgraded but still active service needs
+  `herdr-world service restart`. Verify the authenticated `/api/health` version,
+  since `--version` only identifies the installed binary. See the
+  [commands and browser verification](../../../docs/DEPLOYMENT.md#upgrade-an-npm-managed-service).

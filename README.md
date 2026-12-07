@@ -72,8 +72,13 @@ Connection and retry never install or start herdr-core.
    and start it. Tap its desk for Chat or Terminal. With core, the launcher
    says **Starts in herdr-core**.
 
-Rerun your install channel to update World. Standalone replacements and
-`herdr-world update` refresh Herdr TUI integrations and World's
+Rerun your install channel to update World. **npm service users:**
+[stop World before upgrading, then start the service again and verify its served version](./docs/DEPLOYMENT.md#upgrade-an-npm-managed-service).
+npm installation does not start or restart World. If you already upgraded with
+the service running, run `herdr-world service restart` to load the new version;
+`herdr-world --version` alone only checks the installed binary.
+
+Standalone replacements and `herdr-world update` refresh Herdr TUI integrations and World's
 [harness skills](./docs/harness-integrations.md); they leave an installed core
 unchanged. See [deployment](./docs/DEPLOYMENT.md) for upgrades, services and SSH.
 
