@@ -12,7 +12,7 @@
  * as what it is, never as "not installed".
  */
 
-export const CONTAINER_ENGINE_IDS = ["docker", "podman"] as const;
+const CONTAINER_ENGINE_IDS = ["docker", "podman"] as const;
 export type ContainerEngineId = (typeof CONTAINER_ENGINE_IDS)[number];
 
 /**
@@ -21,7 +21,7 @@ export type ContainerEngineId = (typeof CONTAINER_ENGINE_IDS)[number];
  * - `missing`: not found on this computer.
  * - `unknown`: World couldn't tell (a timeout, an unreadable answer).
  */
-export type ContainerEngineState = "ready" | "stopped" | "missing" | "unknown";
+type ContainerEngineState = "ready" | "stopped" | "missing" | "unknown";
 
 export type ContainerEngineProbe = {
   id: ContainerEngineId;
@@ -157,7 +157,7 @@ function readyProbe(
   };
 }
 
-/** Docker: `docker info` answers only while its daemon runs. */
+/** @internal Docker: `docker info` answers only while its daemon runs. */
 export const dockerEngine: ContainerEngine = {
   id: "docker",
   label: "Docker",
@@ -194,7 +194,7 @@ export const dockerEngine: ContainerEngine = {
   },
 };
 
-/** Podman: `podman info` answers once its machine (macOS, Windows) runs. */
+/** @internal Podman: `podman info` answers once its machine (macOS, Windows) runs. */
 export const podmanEngine: ContainerEngine = {
   id: "podman",
   label: "Podman",
@@ -227,7 +227,7 @@ export const podmanEngine: ContainerEngine = {
   },
 };
 
-export const CONTAINER_ENGINES: readonly ContainerEngine[] = [
+const CONTAINER_ENGINES: readonly ContainerEngine[] = [
   dockerEngine,
   podmanEngine,
 ];

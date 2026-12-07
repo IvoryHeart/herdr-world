@@ -1,5 +1,6 @@
 import type { CliRuntime } from "../../cli/command";
 import { withIntegrations } from "../../integrations/http";
+import { runProcessWithCodeTimeout } from "../../utils/process-utils";
 import type { FeatureRpcHandler } from "../contract";
 import { handleWorldIntegrationRpc } from "./rpc";
 
@@ -10,7 +11,11 @@ export function createIntegrations(
   runtime?: () => CliRuntime,
 ) {
   return {
-    http: withIntegrations(sources, owners),
+    http: withIntegrations(sources, {
+      engineRun: (argv, timeoutMs) =>
+        runProcessWithCodeTimeout(argv, timeoutMs),
+      ...owners,
+    }),
     rpc: (rpc: Parameters<FeatureRpcHandler>[0]) =>
       handleWorldIntegrationRpc(rpc, runtime),
   };

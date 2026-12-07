@@ -4,6 +4,11 @@ import { type CliRuntime, currentRuntime } from "../cli/command";
 import { worldIntegrationStatus } from "../cli/integration";
 import { integrationPaths, WORLD_HARNESSES } from "../cli/integration-paths";
 import type { ConnectionProfileService } from "../connections/profile-service";
+import {
+  type ContainerEngineProbe,
+  type EngineRun,
+  probeContainerEngines,
+} from "../containers/engines";
 import { createSourcesHttpHandler } from "../sources/http";
 import type { SourcesService } from "../sources/service";
 import type { OfficeObservabilityService } from "../world/observability";
@@ -30,9 +35,20 @@ export function serviceIntegrationsInputs(args: {
   /** Where harness configuration lives; the service user's by default. */
   runtime?: () => CliRuntime;
   vault: Pick<Vault, "status">;
+  /** Runs an engine probe's fixed argv; absent, no engines are listed. */
+  engineRun?: EngineRun;
   now: () => number;
 }): IntegrationsInputs {
+  const engineRun = args.engineRun;
   return {
+    ...(engineRun
+      ? {
+          containers: cachedProbes(
+            () => probeContainerEngines(engineRun),
+            args.now,
+          ),
+        }
+      : {}),
     ...(args.profiles.hosts
       ? { hosts: () => args.profiles.hosts!.integrations() }
       : {}),
@@ -85,6 +101,30 @@ export function serviceIntegrationsInputs(args: {
   };
 }
 
+const ENGINE_PROBE_TTL_MS = 30_000;
+
+/**
+ * Engine probes run processes, so Integrations reuses one result for
+ * `ENGINE_PROBE_TTL_MS` and shares a probe already under way.
+ */
+function cachedProbes(
+  probe: () => Promise<ContainerEngineProbe[]>,
+  now: () => number,
+): () => Promise<ContainerEngineProbe[]> {
+  let last: { at: number; result: Promise<ContainerEngineProbe[]> } | null =
+    null;
+  return () => {
+    const at = now();
+    if (last && at - last.at < ENGINE_PROBE_TTL_MS) return last.result;
+    const result = probe();
+    last = { at, result };
+    result.catch(() => {
+      if (last?.result === result) last = null;
+    });
+    return result;
+  };
+}
+
 /** `GET /api/world/integrations`: the read-only registry. */
 export function createIntegrationsHttpHandler(inputs: IntegrationsInputs) {
   return async (request: Request, pathname: string) => {
@@ -110,6 +150,8 @@ export function withIntegrations(
     profiles: Profiles;
     metrics: Pick<OfficeObservabilityService, "configuration">;
     vaultPath: string;
+    /** Runs container engine probes; absent, no engines are listed. */
+    engineRun?: EngineRun;
     now: () => number;
   },
 ) {

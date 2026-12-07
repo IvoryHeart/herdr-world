@@ -4,6 +4,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  Container,
   Gauge,
   Inbox,
   KeyRound,
@@ -87,6 +88,7 @@ const KIND_ICONS: Record<IntegrationKind, LucideIcon> = {
   source: Inbox,
   harness: Bot,
   ide: SquareCode,
+  container: Container,
 };
 
 function TabIcon({ tab }: { tab: Tab }) {
@@ -239,6 +241,12 @@ const PANELS: Partial<
   // Agents keep their per-host install flow (the host picked in Connection).
   harness: { always: true, custom: true },
   ide: { help: "Editors World opens files and folders in." },
+  container: {
+    always: true,
+    help: "Docker or Podman runs the containers you share sessions in.",
+    empty:
+      "No container engine found. Install Docker or Podman to share sessions.",
+  },
 };
 
 /**

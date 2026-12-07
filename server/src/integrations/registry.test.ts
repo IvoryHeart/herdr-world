@@ -17,6 +17,7 @@ import {
   serviceIntegrationsInputs,
 } from "./http";
 import {
+  containerEntry,
   harnessEntry,
   integrationsSnapshot,
   metricsEntry,
@@ -422,4 +423,95 @@ test("a fresh install lists what it would add and needs nothing", async () => {
     ["harness:claude", "available"],
   ]);
   expect(body.vault).toMatchObject({ backend: "file", secrets: [] });
+});
+
+describe("container engine rows", () => {
+  const probe = (
+    patch: Partial<Parameters<typeof containerEntry>[0]> = {},
+  ): Parameters<typeof containerEntry>[0] => ({
+    id: "podman",
+    label: "Podman",
+    state: "ready",
+    version: "5.2.3",
+    rootless: true,
+    detail: "Running rootless.",
+    ...patch,
+  });
+
+  test("a running engine is connected, with version and rootless", () => {
+    expect(containerEntry(probe())).toEqual({
+      id: "container:podman",
+      kind: "container",
+      type: "podman",
+      label: "Podman",
+      provides: ["containers"],
+      state: "connected",
+      detail: "Running rootless.",
+      settings: [
+        { key: "version", label: "Version", value: "5.2.3" },
+        { key: "rootless", label: "Rootless", value: true },
+      ],
+      control: "none",
+    });
+  });
+
+  test("stopped is available, unknown is an error, missing is left out", () => {
+    expect(containerEntry(probe({ state: "stopped" }))?.state).toBe(
+      "available",
+    );
+    expect(
+      containerEntry(probe({ state: "unknown", version: null, rootless: null }))
+        ?.settings,
+    ).toEqual([]);
+    expect(containerEntry(probe({ state: "unknown" }))?.state).toBe("error");
+    expect(containerEntry(probe({ state: "missing" }))).toBeNull();
+  });
+
+  test("engine probes are reused for 30 seconds", async () => {
+    let at = 1_000;
+    let runs = 0;
+    const inputs = serviceIntegrationsInputs({
+      profiles: { list: () => [], coreList: () => [] },
+      sources: { snapshot: async () => ({ sources: [] }) as never },
+      metrics: { configuration: () => ({}) as never },
+      vault: { status: () => ({}) as never },
+      engineRun: async (argv) => {
+        runs += 1;
+        return argv[1] === "info"
+          ? {
+              code: 0,
+              stdout:
+                argv[0] === "docker"
+                  ? JSON.stringify({
+                      ServerVersion: "27.3.1",
+                      SecurityOptions: [],
+                    })
+                  : JSON.stringify({ version: { Version: "5.2.3" } }),
+              stderr: "",
+            }
+          : { code: 1, stdout: "", stderr: "" };
+      },
+      now: () => at,
+    });
+    const first = await inputs.containers!();
+    expect(first.map((engine) => engine.state)).toEqual(["ready", "ready"]);
+    expect(runs).toBe(2);
+    at += 29_999;
+    await inputs.containers!();
+    expect(runs).toBe(2);
+    at += 1;
+    await inputs.containers!();
+    expect(runs).toBe(4);
+  });
+
+  test("without a runner no engine rows are listed", () => {
+    const inputs = serviceIntegrationsInputs({
+      profiles: { list: () => [], coreList: () => [] },
+      sources: { snapshot: async () => ({ sources: [] }) as never },
+      metrics: { configuration: () => ({}) as never },
+      vault: { status: () => ({}) as never },
+      now: () => 0,
+    });
+    expect(inputs.containers).toBeUndefined();
+  });
 });

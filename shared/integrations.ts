@@ -19,6 +19,7 @@ export const INTEGRATION_KINDS = [
   "source",
   "harness",
   "ide",
+  "container",
 ] as const;
 export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
 
@@ -27,6 +28,7 @@ export const INTEGRATION_KIND_LABELS: Record<IntegrationKind, string> = {
   source: "Sources",
   harness: "Agents",
   ide: "Editors",
+  container: "Containers",
 };
 
 /**
@@ -62,6 +64,7 @@ export const INTEGRATION_PROVISIONS = [
   "weather",
   "agent_skill",
   "editor",
+  "containers",
 ] as const;
 export type IntegrationProvision = (typeof INTEGRATION_PROVISIONS)[number];
 
@@ -78,6 +81,7 @@ export const INTEGRATION_PROVISION_LABELS: Record<
   weather: "weather",
   agent_skill: "World's skill",
   editor: "editing",
+  containers: "shared containers",
 };
 
 /**
