@@ -62,6 +62,7 @@ import {
   worldInspectorWindowId,
   type WorldInspectorConversation,
 } from "./worldTerminalPresentation";
+import { takeTownSectionLink } from "./town/townSectionLink";
 import {
   type WorldView,
   WORLD_VIEWS,
@@ -99,6 +100,12 @@ import { useTerminalColors } from "./useTerminalColors";
 import { worldFinder } from "./worldFinder";
 import type { WorldSearchResult } from "./worldSearch";
 import { townLandmarkResults } from "./town/townSearch";
+import {
+  townSectionResult,
+  townSectionResultChosen,
+  townSectionResults,
+} from "./town/townSectionSearch";
+import { townSectionsNow, townSectionsShown } from "./town/townSections";
 import { terminalColor } from "./terminalColor";
 import { NeedsYouCounter } from "./NeedsYouTab";
 import { needsYouAskKey, needsYouInTopbar, openNeedsYou } from "./needsYou";
@@ -122,6 +129,9 @@ const WorldNavigator = lazyWithReload("world-navigator", () =>
 );
 
 export default function WorldFoundationApp() {
+  // A section link (`/town/<place>?host=<host id>`) opens its building on
+  // that host's section and leaves the address as `/town`.
+  useState(takeTownSectionLink);
   useState(() => {
     if (initialView() === "town") beginTownStartup();
     return null;
@@ -437,6 +447,8 @@ export default function WorldFoundationApp() {
   // (searched whatever Hosts shows) and the hosts Hosts shows.
   const worldFind = (search: string, from: number) => {
     const fullWorld = currentFoundationWorld(hostsFilter.ids).full;
+    // The per-host buildings' sections the Hosts filter shows (2.7).
+    const sections = townSectionsShown(townSectionsNow(), hostsFilter.ids);
     const shows = (nodeId: string) =>
       currentFoundationWorld(hostsFilter.ids).shown.nodeById.has(nodeId);
     return worldFindGroup(
@@ -453,9 +465,13 @@ export default function WorldFoundationApp() {
                 // open; choosing the same find again closes it and opens its
                 // Inspector. Desk has no map and opens at once.
                 stays: lights
-                  ? (result) => !(chosenAgain(result) && shows(result.nodeId))
+                  ? (result) =>
+                      !townSectionResult(result) &&
+                      !(chosenAgain(result) && shows(result.nodeId))
                   : undefined,
                 run: (result) => {
+                  // A section's result opens its building on that host.
+                  if (townSectionResultChosen(result, sections)) return;
                   const again = chosenAgain(result);
                   if (lights) worldFinder.choose(view, search, result);
                   // Town flies to it on its map (useTownSearch), Board pans
@@ -469,7 +485,14 @@ export default function WorldFoundationApp() {
             }
           : {}),
         ...(view === "spaces" ? {} : { opensNote: "Opens its window here" }),
-        ...(view === "town" ? { extra: townLandmarkResults } : {}),
+        ...(view === "town"
+          ? {
+              extra: (query: string) => [
+                ...townLandmarkResults(query),
+                ...townSectionResults(sections, query),
+              ],
+            }
+          : {}),
         colorOf: (leaf) =>
           terminalColor(terminalColors, worldLeafColorTarget(fullWorld, leaf)),
       },

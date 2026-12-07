@@ -1,7 +1,7 @@
+import { harnessName } from "../../../shared/harnessLabels";
 import { createHash } from "node:crypto";
 import type { AgentProfile, LaunchAttach } from "../../../shared/agentProfile";
 import {
-  harnessAttach,
   sanitizeHostHarness,
   unattachable,
 } from "../../../shared/hostHarnesses";
@@ -116,7 +116,7 @@ export async function resolveLaunchAttach(
     typeof read.platform === "string" ? read.platform.slice(0, 16) : undefined;
   if (servers.length && harness?.servers === null)
     return skipped(
-      `World could not list ${harnessAttach(profile.harness)?.label}'s MCP servers there`,
+      `World could not list ${harnessName(profile.harness)}'s MCP servers there`,
       platform,
     );
   const skillNames = new Set(hostHarness.skills.map((skill) => skill.name));

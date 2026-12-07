@@ -100,6 +100,7 @@ if (process.env.HERDR_WORLD_SECTION_STRIP_DOM_TEST !== "1") {
       actions: ["hire", "teach"],
       connection_id: `conn-${at}`,
       generation: 1,
+      connections: [`conn-${at}`],
       ...over,
     };
   };
@@ -260,6 +261,25 @@ if (process.env.HERDR_WORLD_SECTION_STRIP_DOM_TEST !== "1") {
     expect(view.note()).toContain("host-1: This host is offline.");
     expect(view.note()).toContain("Its facts are as of");
     expect(view.note()).toContain("Settings › Connections");
+    await view.unmount();
+  });
+
+  test("a live section stays live with its count and says what World could not read there, and why", async () => {
+    await reset();
+    const why =
+      "Codex limits not read: Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.";
+    await publish([section(0), section(1, { reason: why })]);
+    const view = await mount({ host: "ssh:host-1" });
+    expect(view.tabs()[1]).toMatchObject({ state: "live", selected: true });
+    expect(
+      view.element.querySelector(
+        '[data-section="university/ssh:host-1"] .town-section-count',
+      )?.textContent,
+    ).toBe("2");
+    expect(view.note()).toBe(`host-1: ${why}`);
+    // A live section with nothing missing has no note.
+    await press("BracketLeft");
+    expect(view.note()).toBeUndefined();
     await view.unmount();
   });
 

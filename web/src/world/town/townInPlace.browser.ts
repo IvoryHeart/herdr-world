@@ -210,10 +210,33 @@ export async function checkTownInPlace(
       "a phone's card is not a bottom sheet",
     );
     if (sheet) {
+      // It ends at the bottom, above the phone's floating controls' band
+      // (WorldViewPicker.css), so they never cover its buttons.
+      const band =
+        window.innerHeight -
+        (document
+          .querySelector(".world-view-picker-phone")
+          ?.getBoundingClientRect().top ?? window.innerHeight);
       check(
-        Math.abs(sheet.bottom - window.innerHeight) < 1,
-        `the sheet is not at the bottom: ${sheet.bottom}`,
+        sheet.bottom <= window.innerHeight + 1 &&
+          sheet.bottom <= window.innerHeight - band + 1,
+        `the sheet is under the phone's controls: ${sheet.bottom} (band ${band})`,
       );
+      // A press at each of its buttons reaches that button.
+      for (const button of host.querySelectorAll<HTMLElement>(
+        ".town-in-place-sheet button",
+      )) {
+        button.scrollIntoView({ block: "nearest" });
+        const box = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        check(
+          hit !== null && button.contains(hit),
+          `a press at ${button.textContent} reaches ${hit?.textContent ?? "nothing"}`,
+        );
+      }
       await settle("above the sheet");
       const above = rectOf('[data-layer="hall"]')!;
       check(
@@ -425,7 +448,9 @@ export async function checkTownInPlace(
   check(level() === "2", `panning stepped the place out to ${level()}`);
   check(motion("--open") === 1, "panning closed the place");
   // Close leaves the place at once, from either level.
-  const close = host.querySelector<HTMLButtonElement>(".town-in-place-close");
+  const close = host.querySelector<HTMLButtonElement>(
+    ".town-in-place-chrome > .place-close",
+  );
   check(
     close?.getAttribute("aria-label") === "Close Test place" &&
       close.getAttribute("title") === "Close Test place",

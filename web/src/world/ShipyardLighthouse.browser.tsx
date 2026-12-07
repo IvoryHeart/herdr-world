@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { shipyardStore } from "./shipyard/shipyardStore";
 import {
@@ -140,7 +141,11 @@ async function run() {
   stage.style.cssText = "position:fixed;inset:0;overflow:hidden";
   const world = document.createElement("div");
   world.className = "town-world";
-  stage.append(world);
+  // The open place's chrome (its path and Close) is on screen, beside the
+  // zoomed world, as in Town (TownCanvas.tsx), never scaled by the camera.
+  const chrome = document.createElement("div");
+  chrome.style.cssText = "position:absolute;inset:0;pointer-events:none";
+  stage.append(world, chrome);
   document.body.append(stage);
   // Hit-test by what is painted on top: the harbour's art lets presses
   // through to the town, so make every part of it a target here.
@@ -179,7 +184,7 @@ async function run() {
         { value: controller },
         createElement(TownShipyard, { layout, renderer: { current: null } }),
         createElement(TownInPlaceStage, { controller, layout }),
-        createElement(TownInPlaceChrome, { controller }),
+        createPortal(createElement(TownInPlaceChrome, { controller }), chrome),
       ),
     ),
   );
@@ -335,7 +340,29 @@ async function run() {
       `${where}: not every lane has its full board`,
     );
     checkControls(where);
-    controller.stepTo(0);
+    // Its Close: the one every building shows (PlaceClose), named, at the
+    // top right of the open harbour, on screen, and it closes the harbour.
+    const close = chrome.querySelector<HTMLButtonElement>(
+      ".town-in-place-chrome > .place-close",
+    );
+    check(
+      close?.getAttribute("aria-label") === "Close Shipyard",
+      `${where}: no "Close Shipyard" button (${close?.getAttribute("aria-label")})`,
+    );
+    if (close) {
+      const box = close.getBoundingClientRect();
+      const least = phone ? 44 : 30;
+      check(
+        box.width >= least &&
+          box.height >= least &&
+          box.right <= width &&
+          width - box.right <= 24 &&
+          box.top >= 0 &&
+          box.top <= 24,
+        `${where}: the Close is not a ${least} px button at the top right (${box.left.toFixed(1)}, ${box.top.toFixed(1)}, ${box.width}×${box.height})`,
+      );
+      close.click();
+    } else controller.stepTo(0);
     await until(
       () => stage() === null && !controller.motion.moving,
       `${where}: the harbour closes`,

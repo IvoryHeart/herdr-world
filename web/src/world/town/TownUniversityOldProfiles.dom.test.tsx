@@ -56,6 +56,8 @@ if (process.env.HERDR_WORLD_UNIVERSITY_OLD_PROFILES_TEST !== "1") {
     "../../../../server/src/storage/world-profiles"
   );
   const { TownUniversity } = await import("./TownUniversity");
+  const { TownUniversityHarness } = await import("./TownUniversityCards");
+  const { harnessSupports } = await import("../../../../shared/hostHarnesses");
   const { layoutTown, TOWN_SHAPES } = await import("./townLayout");
 
   test("stored profiles without mcp_servers read with it, render in the University, and are not rewritten", async () => {
@@ -136,6 +138,56 @@ if (process.env.HERDR_WORLD_UNIVERSITY_OLD_PROFILES_TEST !== "1") {
         `${stored.profiles.length} saved agents`,
       );
       await act(async () => view.unmount());
+
+      // Its harness's panel lists them with their servers read as none.
+      const harness = stored.profiles[0]!.harness;
+      const row = {
+        harness,
+        readiness: null,
+        state: "ready" as const,
+        supports: harnessSupports(harness),
+        skills: [],
+        servers: [
+          {
+            name: "github",
+            transport: "stdio" as const,
+            scope: "user" as const,
+            state: "enabled" as const,
+          },
+        ],
+      };
+      const panel = document.createElement("div");
+      document.body.append(panel);
+      const panelRoot = createRoot(panel as unknown as Element);
+      console.error = (...args: unknown[]) => errors.push(args);
+      try {
+        await act(async () =>
+          panelRoot.render(
+            <TownUniversityHarness
+              host={{
+                connection_id: "conn-a",
+                generation: 1,
+                read_at: 1,
+                harnesses: [row],
+              }}
+              row={row}
+              profiles={stored.profiles}
+              world={{ spaces: [], hosts: [] } as never}
+              onHired={() => {}}
+              onCollege={() => {}}
+            />,
+          ),
+        );
+      } finally {
+        console.error = consoleError;
+      }
+      expect(errors).toEqual([]);
+      const same = stored.profiles.filter((each) => each.harness === harness);
+      expect(same.length).toBeGreaterThan(0);
+      for (const each of same) expect(panel.textContent).toContain(each.name);
+      expect(panel.textContent).toContain("github");
+      expect(panel.textContent).toContain("Not used by a saved agent");
+      await act(async () => panelRoot.unmount());
     } finally {
       db.close();
     }

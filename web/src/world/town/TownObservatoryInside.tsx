@@ -14,7 +14,11 @@ import {
 import { clock } from "../../clock";
 import { useMediaQuery } from "../deskMediaQuery";
 import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
-import type { UsageReadState } from "../usage/usageStore";
+import {
+  type UsageReadState,
+  usageAnalyticsStore,
+  useUsageAnalytics,
+} from "../usage/usageStore";
 import { createTownLookResolver, usePublishedLooks } from "./townAppearance";
 import { townCloseupFrame } from "./townCloseup";
 import {
@@ -35,6 +39,7 @@ import {
   townLimitsHall,
   townObservatoryGeometry,
   townObservatoryInsideShape,
+  townObservatorySectionRead,
   townWeekDays,
   townWeekGroupOf,
   townWeekPlaque,
@@ -45,8 +50,15 @@ import {
   type TownWeekMeasure,
   type TownWeekNames,
 } from "./townObservatoryInsideModel";
+import { townObservatoryAtWork } from "./townObservatoryModel";
 import { paintDomeRoom } from "./townObservatoryInsidePaint";
 import { townPlaceBoxes } from "./townPlaces";
+import { TownSectionStrip, type TownSectionNouns } from "./TownSectionStrip";
+import {
+  townSectionNoted,
+  useTownSection,
+  type TownSectionModel,
+} from "./townSections";
 import type { TownLook } from "./townSprites";
 import {
   AtWorkCard,
@@ -93,6 +105,13 @@ type TownObservatoryInsideInput = {
   setMeasure(measure: TownWeekMeasure): void;
   lookOf(agent: OfficeAgent): TownLook;
   phone?: boolean;
+  /**
+   * The open host's section when World publishes more than one
+   * (towns-per-host 3.2): `state` and `atWork` are then that host's own
+   * read, only its agents stand, and its strip sits in the slot. The sign
+   * stays.
+   */
+  sections?: TownSectionModel;
 };
 
 /** Town's names for what a run belongs to: World's agents and rooms. */
@@ -144,6 +163,15 @@ export function townObservatoryPlace(
   const g = townObservatoryGeometry(house, phone);
   const upper = townInPlaceUpper(shape)!;
   const data = state.status === "ready" ? state.data : null;
+  const many = (input.sections?.sections.length ?? 0) > 1;
+  const one =
+    input.sections?.sections.length === 1 ? input.sections.open : null;
+  const sectionData = data
+    ? townObservatorySectionRead(
+        data,
+        many ? (input.sections?.open?.connections ?? []) : null,
+      )
+    : null;
   const names = townWeekNames(agents, rooms);
   const runs = data ? usageRunList(data.rows) : [];
   const rowOf = new Map(runs.map((row) => [row.key, row]));
@@ -161,14 +189,22 @@ export function townObservatoryPlace(
   // ── Limits ──────────────────────────────────────────────────────────
   // World counts who is at work; Town stands the ones it shows, by the
   // status and harness World published for them.
+  // In one host's section, only the agents on its connections stand.
+  const onHost = many ? new Set(input.sections?.open?.connections ?? []) : null;
   const standing = new Map<string, OfficeAgent[]>();
   for (const agent of agents.values())
-    if (agent.semanticStatus === "working" && agent.harness)
+    if (
+      agent.semanticStatus === "working" &&
+      agent.harness &&
+      (!onHost || onHost.has(agent.currentPaneRef.connectionId))
+    )
       standing.set(agent.harness, [
         ...(standing.get(agent.harness) ?? []),
         agent,
       ]);
-  const hall = data ? townLimitsHall(data, atWork, standing, now, phone) : null;
+  const hall = sectionData
+    ? townLimitsHall(sectionData, atWork, standing, now, phone)
+    : null;
   const boards: {
     key: string;
     box: TownBox;
@@ -603,6 +639,19 @@ export function townObservatoryPlace(
     shape,
     layers,
     controls: (level) => (level === 1 ? level1 : level2),
+    // One host has no strip, only its name, unless its section has a
+    // note: what World could not read there (its keyring login) or why it
+    // shows nothing, so a single-host Observatory still says why.
+    ...(many || (one && townSectionNoted(one))
+      ? {
+          slot: (
+            <TownSectionStrip
+              model={input.sections!}
+              nouns={OBSERVATORY_NOUNS}
+            />
+          ),
+        }
+      : {}),
     labels: (level) => (level === 1 ? level1Labels : level2Labels),
     steps: (level, target) =>
       level === 1
@@ -636,6 +685,41 @@ export function useTownObservatoryInside({
   const target = useOpenWeekTarget();
   const looks = usePublishedLooks();
   const resolveLook = useMemo(() => createTownLookResolver(), []);
+  const sections = useTownSection("observatory");
+  // One host's section reads that host's usage alone (towns-per-host 3.2):
+  // its gauges, budget cards, This week and who is at work. The sign keeps
+  // the whole read.
+  const host =
+    sections.sections.length > 1
+      ? (sections.open?.connections.join("\n") ?? "")
+      : null;
+  const hostStore = useMemo(
+    () =>
+      host === null
+        ? null
+        : usageAnalyticsStore("run", "7d", host ? host.split("\n") : []),
+    [host],
+  );
+  const hostState = useUsageAnalytics(
+    "run",
+    "7d",
+    enabled && !!host,
+    hostStore ?? undefined,
+  );
+  const shownState = hostStore
+    ? host
+      ? hostState
+      : ({ status: "loading" } as const)
+    : state;
+  const hostAtWork = useMemo(
+    () =>
+      hostStore
+        ? townObservatoryAtWork(
+            hostState.status === "ready" ? hostState.data.at_work : undefined,
+          )
+        : null,
+    [hostStore, hostState],
+  );
   const place = useMemo(
     () =>
       enabled
@@ -643,14 +727,15 @@ export function useTownObservatoryInside({
             layout,
             agents,
             rooms,
-            state,
-            atWork,
+            state: shownState,
+            atWork: hostAtWork ?? atWork,
             now: clock.now(),
             target,
             measure,
             setMeasure,
             lookOf: (agent) => resolveLook(agent, agent.key),
             phone,
+            sections,
           })
         : null,
     // A new publication's looks draw the agents again.
@@ -660,17 +745,24 @@ export function useTownObservatoryInside({
       layout,
       agents,
       rooms,
-      state,
+      shownState,
       atWork,
+      hostAtWork,
       target,
       measure,
       resolveLook,
       looks,
       phone,
+      sections,
     ],
   );
   return useTownInPlace(place);
 }
+
+const OBSERVATORY_NOUNS: TownSectionNouns = {
+  count: (n) => `${n} limit reading${n === 1 ? "" : "s"}`,
+  needs: (n) => `${n} need${n === 1 ? "s" : ""} sign-in`,
+};
 
 /** This week's open grouping, from Town's in-place state. */
 function useOpenWeekTarget() {

@@ -13,6 +13,7 @@
 
 import { isTimbre, type Timbre } from "./chimes";
 import { ATTACH_NAME } from "./hostHarnesses";
+import { HARNESS_REGISTRY } from "./harnessRegistry";
 import { TERMINAL_COLOR_NAMES, type TerminalColorName } from "./terminalColor";
 
 export const HAIR_STYLES = ["short", "long", "bun", "cap", "shaved"] as const;
@@ -90,34 +91,25 @@ export const AGENT_KIND = /^[a-z][a-z0-9_-]{0,31}$/;
 const HEX = /^#[0-9a-f]{6}$/;
 const ITEM = /^[A-Za-z0-9][A-Za-z0-9 ._:()*/-]{0,63}$/;
 
-/** Choices the editor offers per harness; anything else is still accepted. */
-export const HARNESS_CHOICES: Record<
-  string,
-  {
-    models: string[];
-    efforts: string[];
-    permissions: [string, string][];
-  }
-> = {
-  claude: {
-    models: ["opus", "sonnet", "haiku"],
-    efforts: [],
-    permissions: [
-      ["default", "Ask before edits and commands"],
-      ["acceptEdits", "Edit files freely, ask before commands"],
-      ["plan", "Read and plan only"],
-      ["bypassPermissions", "Never ask (trusted worktrees only)"],
-    ],
-  },
-  codex: {
-    models: [],
-    efforts: ["low", "medium", "high"],
-    permissions: [
-      ["on-request", "The model asks when it needs to"],
-      ["never", "Never ask; the sandbox still applies"],
-    ],
-  },
-};
+/**
+ * Choices the editor offers per harness, from World's harness registry
+ * (`launch`); anything else is still accepted. A harness without an entry
+ * starts with its own settings.
+ */
+export const HARNESS_CHOICES: Readonly<
+  Record<
+    string,
+    {
+      models: readonly string[];
+      efforts: readonly string[];
+      permissions: readonly (readonly [string, string])[];
+    }
+  >
+> = Object.fromEntries(
+  HARNESS_REGISTRY.flatMap((each) =>
+    each.launch ? [[each.id, each.launch] as const] : [],
+  ),
+);
 
 export const SKINS = [
   "#f7d9bb",

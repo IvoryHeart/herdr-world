@@ -18,9 +18,13 @@ Town SHALL keep what their own requirement says.
   grow the building upward and fold back when the user leaves it. The rest of
   Town SHALL stay visible and dimmed, except an area the place keeps undimmed
   as part of itself. Back, Escape and the location path SHALL step out one
-  level at a time, and a Close control (×) in the location path, with a
-  tooltip and an accessible name and at least a 24 px target (44 px on a
-  phone), SHALL leave the place at once. Zooming, panning or otherwise moving
+  level at a time, and a Close control SHALL leave the place at once and
+  return focus to where it was. Close SHALL be the one close button every
+  Town building shows, open in place or in its window: the same look, size
+  and place, at the top right of the expanded view, visible on a phone and
+  while the inside scrolls, keyboard-reachable, with a tooltip, the
+  accessible name "Close <place>" and at least a 30 px target (44 px on a
+  phone). Zooming, panning or otherwise moving
   the camera, and pressing Town around the place, SHALL NOT close the place
   nor step it out a level; only Close, Escape, Back, the path or opening
   another place do. Every action SHALL have a focusable control with an
@@ -52,8 +56,9 @@ Town SHALL keep what their own requirement says.
 
 #### Scenario: Close a place
 
-- **WHEN** a place is open at either level and the user presses its Close (×)
-- **THEN** Town returns with nothing dimmed
+- **WHEN** a place is open at either level and the user presses the Close at
+  its top right
+- **THEN** Town returns with nothing dimmed and focus returns to where it was
 
 ### Requirement: Town University
 
@@ -61,37 +66,47 @@ Town SHALL have a University in the civic row on the first street, between the
 town center and the library, on wide and narrow Towns, with a sign that is its
 keyboard target. It is where agents are hired and agent profiles are created,
 edited, copied and retired. It SHALL open in place, as Places that open in
-place requires, with the Hiring hall as its first level and the colleges as
-its second.
+place requires, with the Hiring hall as its first level and a floor per
+installed harness as its second.
 
 #### Scenario: University acceptance rules
 
 - **WHEN** the user presses the University or its sign
-- **THEN** the University SHALL open in place at the Hiring hall.
+- **THEN** the University SHALL open in place at the Hiring hall. Its
+  controls SHALL be standard controls labelled with plain verbs that work
+  alike with a pointer, a keyboard and on a phone, and every confirmation
+  SHALL appear in view where it was asked.
 
   The Hiring hall SHALL show every saved profile as an agent in its Town look,
   with no other furniture competing with them. Each agent's name tag SHALL be a
   button showing the name, the harness and the model, and offering Hire, or a
   warning and Can't hire when World already knows the start would be refused.
   Hire SHALL ask for a first assignment and a room and start the agent through
-  the shared launcher; a refusal SHALL show its reason and next steps on the
-  hire card. A New agent spot SHALL end the row; profiles that do not fit SHALL
+  the shared launcher with **Hire and start**; a refusal SHALL show its reason
+  and next steps on the hire card. A New agent spot SHALL end the row; profiles that do not fit SHALL
   be paged.
 
   Set up agents, the hall's primary action, SHALL open the second level, one
-  floor per supported harness installed on the University's host: Library
-  (skills) and Laboratory (MCP servers), each listing what that harness has
-  on the host, where each one is defined, and for each of its profiles
-  whether that profile gets it, changed through World's profile write path;
-  and Lecture hall (models, efforts and
-  permission modes World maps, and that harness's profiles as students). A
-  logged-out harness SHALL offer Log in, a stale one SHALL offer no actions,
-  and a capability that is planned or not built SHALL show its reason.
-  Harnesses World publishes as not installed SHALL get no floor: one Other
-  harnesses list below the floors SHALL name each with how to install it (a
-  command to copy or an install page where World's harness table has one,
-  otherwise its documentation), and SHALL not appear when none is missing. Pressing a student SHALL open its diploma, the profile editor.
-  Colleges SHALL come from the published World object.
+  floor per harness World publishes as installed on the University's host, in
+  World's order, including one only the host's runtime reports. A floor's
+  sign and its rooms (Skills, MCP servers, Saved agents) SHALL open that
+  harness's one panel: its status; its skills, each with where it comes from
+  and which saved agents use it, and one Copy to…; its MCP servers, each with
+  where it is defined, its state and who uses it, and Add server…, which
+  shows the harness's own command to add one on the host (from the registry)
+  with its documentation, or why World has none; and its saved agents with
+  Edit and Hire, and + New agent. A signed-out harness SHALL offer Log in, a
+  stale one SHALL offer no actions, and a capability that is planned or not
+  built SHALL show its reason. Which skills and MCP servers a saved agent
+  gets SHALL be chosen in its editor, as checklists whose items name where
+  each comes from, and saved through World's profile write path. Harnesses
+  World publishes as not installed SHALL get no floor: one Other harnesses
+  list below the floors SHALL name each with how to install it (a command to
+  copy or an install page where World's harness registry has one, otherwise
+  its documentation), and SHALL not appear when none is missing. Pressing a
+  seated agent SHALL open its editor (the diploma). Its Remove SHALL ask in
+  place of its actions, in view, with Keep focused. Harnesses SHALL come
+  from the published World object.
 
   The Hiring hall SHALL draw each agent as its close-up character. A hire
   started from a college floor SHALL go down in the lift and straight to the
@@ -110,7 +125,7 @@ its second.
 #### Scenario: A refused hire
 
 - **WHEN** the user hires an agent whose harness is logged out on the host
-- **THEN** the hire card says so and offers Log in, Open the college and Edit agent, and nobody leaves the hall
+- **THEN** the hire card says so and offers Log in, Open <harness> and Edit agent, and nobody leaves the hall
 
 #### Scenario: A hire that waits on a question
 
@@ -119,13 +134,27 @@ its second.
 
 #### Scenario: Turn a skill on for one agent
 
-- **WHEN** the Claude Library lists release-notes (user) and lint (project), and the user turns release-notes on for Builder
-- **THEN** Builder's profile names release-notes through World's profile write path, its next start attaches it, and Claude's own files are unchanged
+- **WHEN** Claude's panel lists release-notes (Your skills folder) and lint (This project's skills folder), and the user presses Edit beside Builder, ticks release-notes and saves
+- **THEN** Builder's profile names release-notes through World's profile write path, its next start attaches it, Claude's panel says release-notes is used by Builder, and Claude's own files are unchanged
 
-#### Scenario: Enrol stays in one place
+#### Scenario: Add an MCP server
 
-- **WHEN** a college has no students, then three, then more than six
-- **THEN** Enrol stands at the lectern each time, in the same place on every floor, wide and on a phone; the seats hold only students, and with more than six the Lecture hall reads "6 of N students seated" and its card lists them all; at the saved-agent limit Enrol says the limit and how to make room
+- **WHEN** the user opens Claude's MCP servers and presses Add server…
+- **THEN** the panel shows `claude mcp add` with Copy and Claude's MCP documentation, World adds nothing itself, and a server added with that command is listed after World's next read
+- **AND WHEN** a harness has no add command or documentation link World knows
+- **THEN** the panel says why and that World knows no link, and offers none
+
+#### Scenario: Remove a saved agent
+
+- **WHEN** the user presses Remove at the bottom of a long saved agent's editor
+- **THEN** "Remove <name>?" with Keep and Remove replaces the actions in view, Keep has focus, and only Remove deletes it
+- **AND WHEN** this is a phone
+- **THEN** the sheet ends above the phone's floating controls, and a press at Keep or Remove reaches that button
+
+#### Scenario: + New agent stays in one place
+
+- **WHEN** a harness has no saved agents, then three, then more than six
+- **THEN** + New agent stands at the lectern each time, in the same place on every floor, wide and on a phone; the seats hold only saved agents, and with more than six the Saved agents room reads "6 of N seated" and the panel lists them all; at the saved-agent limit + New agent says the limit and how to make room
 
 #### Scenario: Reduced motion
 

@@ -23,6 +23,7 @@ import {
   type TownSectionModel,
   townSectionStatus,
   townSectionStep,
+  townSectionNoted,
   townSectionTabs,
   townSectionTime,
 } from "./townSections";
@@ -79,9 +80,19 @@ function SectionFace({ section }: { section: TownSection }) {
   );
 }
 
-/** Why the open section shows no actions, and what would fix it. */
+/**
+ * Why the open section shows no actions, and what would fix it; on a live
+ * section, what World could not read there and why (an Observatory
+ * section's "Codex limits not read: …").
+ */
 function SectionNote({ section }: { section: TownSection }) {
-  if (section.state === "live") return null;
+  if (!townSectionNoted(section)) return null;
+  if (section.state === "live")
+    return (
+      <p className="town-section-note" role="status" data-state="live">
+        {`${section.label}: ${section.reason}`}
+      </p>
+    );
   const asOf =
     section.as_of !== null && section.state !== "reading"
       ? ` Its facts are as of ${townSectionTime(section.as_of)}.`
