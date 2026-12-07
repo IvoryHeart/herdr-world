@@ -99,3 +99,14 @@ export function coreRunParams(request: CoreRunRequest) {
     ...(size ? { size: { cols: size.cols, rows: size.rows } } : {}),
   };
 }
+
+/** @internal `text` with every secret value replaced, so an echoed value never escapes. */
+export function redactSecretEnv(
+  text: string,
+  secretEnv: Record<string, string> | undefined,
+): string {
+  let out = text;
+  for (const value of Object.values(secretEnv ?? {}))
+    if (value) out = out.split(value).join("[redacted]");
+  return out;
+}

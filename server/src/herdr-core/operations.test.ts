@@ -12,6 +12,8 @@ import {
   type CoreKillPlanView,
 } from "./operations";
 import { CORE_UNPLACED_WORKSPACE, coreFolderWorkspaceId } from "./topology";
+import type { Logger } from "../utils/logger";
+import { redactSecretEnv } from "./run-params";
 import { coreWorld, until } from "./testing/core-world";
 
 /**
@@ -91,6 +93,113 @@ const confirmAll = (plan: CoreKillPlanView): CoreKillConfirmation => ({
 });
 
 describe("launching in herdr-core (M2, M3)", () => {
+  describe("a per-run secret environment", () => {
+    const TOKEN = "test-token-not-real";
+    const secretEnv = { EXAMPLE_HARNESS_TOKEN: TOKEN };
+
+    test("reaches core's terminal.run env, and only there", async () => {
+      const lines: string[] = [];
+      const record = (...args: unknown[]) =>
+        void lines.push(JSON.stringify(args));
+      const logger: Logger = {
+        enabled: () => true,
+        error: record,
+        warn: record,
+        info: record,
+        debug: record,
+        child: () => logger,
+      };
+      const w = await world({ logger });
+      const room = await folderRoom(w, "Secrets");
+      const outcome = await launchCore(
+        w.lease(),
+        {
+          workspaceId: room.workspace_id,
+          kind: "claude",
+          label: "Scout",
+          text: "",
+          secretEnv,
+        },
+        { topology: w.topology, resolveExecutable },
+      );
+      expect(outcome).toMatchObject({ status: "started" });
+      const params = runs(w)[0]!.params as Record<string, unknown>;
+      expect(params.env).toEqual(secretEnv);
+      // Not in argv, labels or the name.
+      expect(JSON.stringify({ ...params, env: undefined })).not.toContain(
+        TOKEN,
+      );
+      expect(JSON.stringify(outcome)).not.toContain(TOKEN);
+      expect(JSON.stringify(await w.rows())).not.toContain(TOKEN);
+      expect(JSON.stringify(w.topology.get(w.fake.coreId))).not.toContain(
+        TOKEN,
+      );
+      expect(lines.join("\n")).not.toContain(TOKEN);
+    });
+
+    test("without secretEnv the run carries an empty env", async () => {
+      const w = await world();
+      const room = await folderRoom(w, "Plain");
+      await launchCore(
+        w.lease(),
+        { workspaceId: room.workspace_id, kind: null, label: "", text: "" },
+        { topology: w.topology, resolveExecutable },
+      );
+      expect((runs(w)[0]!.params as { env: unknown }).env).toEqual({});
+    });
+
+    test("an error that echoes a value is returned redacted", async () => {
+      const w = await world();
+      const room = await folderRoom(w, "Echo");
+      // Core's spawn_failed refusal echoes the shell path: a value equal to
+      // it stands for any core message that repeats an environment value.
+      const outcome = await launchCore(
+        w.lease(),
+        {
+          workspaceId: room.workspace_id,
+          kind: "claude",
+          label: "",
+          text: "",
+          cwd: "/nonexistent/folder",
+          secretEnv: { EXAMPLE_HARNESS_TOKEN: "/bin/sh" },
+        },
+        {
+          topology: w.topology,
+          resolveExecutable,
+        },
+      );
+      expect(outcome.status).toBe("failed");
+      const text = JSON.stringify(outcome);
+      expect(text).not.toContain("/bin/sh");
+      expect(text).toContain("[redacted]");
+    });
+
+    test("an invalid key is refused without echoing any value", async () => {
+      const w = await world();
+      const room = await folderRoom(w, "Bad");
+      const outcome = await launchCore(
+        w.lease(),
+        {
+          workspaceId: room.workspace_id,
+          kind: null,
+          label: "",
+          text: "",
+          secretEnv: { HC_BAD: TOKEN },
+        },
+        { topology: w.topology, resolveExecutable },
+      ).catch((error: Error) => ({ status: "threw", message: error.message }));
+      expect(JSON.stringify(outcome)).not.toContain(TOKEN);
+      expect(runs(w)).toHaveLength(0);
+    });
+
+    test("redactSecretEnv replaces every value and ignores empty ones", () => {
+      expect(
+        redactSecretEnv(`a ${TOKEN} b ${TOKEN}`, { A: TOKEN, B: "" }),
+      ).toBe("a [redacted] b [redacted]");
+      expect(redactSecretEnv("plain", undefined)).toBe("plain");
+    });
+  });
+
   test("a non-Claude/Codex profile sends its role and brief through native delivery", async () => {
     const w = await world({ runStatus: "idle", runForeground: "pi" });
     const room = await folderRoom(w, "Review");

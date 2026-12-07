@@ -11,6 +11,7 @@ import {
 } from "./app-layout-edit";
 import { coreSpaceWorkspaceId } from "./room-identity";
 import { deliverLaunchBrief } from "./launch-brief";
+import { redactSecretEnv } from "./run-params";
 import { coreShellArgv } from "./shell";
 import { randomBytes, randomUUID } from "node:crypto";
 import { agentNameFor, AGENT_KIND } from "../../../shared/agentProfile";
@@ -147,6 +148,12 @@ export type CoreLaunchRequest = {
   /** Native arguments after the executable, given the agent's name. */
   args?: string[] | ((agentName: string) => string[]);
   text: string;
+  /**
+   * Environment for this run only (a harness token). Values go to core's
+   * `terminal.run` `env` and nowhere else: never a file, a log, a store, a
+   * snapshot or an error message (`redactSecretEnv`). Keys may be shown.
+   */
+  secretEnv?: Record<string, string>;
   /** The terminal whose agent asked for this one: a display stamp only. */
   spawnedBy?: string;
   /** The folder to start in, instead of the room's (an agent move's own). */
@@ -319,6 +326,9 @@ export async function launchCore(
             ])
           : [],
         ...(cwd ? { cwd } : {}),
+        ...(request.secretEnv && Object.keys(request.secretEnv).length
+          ? { env: request.secretEnv }
+          : {}),
         labels,
         keep: placed,
         ...(name ? { name } : {}),
@@ -339,7 +349,11 @@ export async function launchCore(
             "herdr-core did not answer: the agent may have started. Check the room before trying again.",
         };
       if (error instanceof CoreUnsupportedError)
-        return { status: "failed", runtime, message: error.message };
+        return {
+          status: "failed",
+          runtime,
+          message: redactSecretEnv(error.message, request.secretEnv),
+        };
       // core: `name_taken`, "a live terminal is already named …".
       if (
         error instanceof CoreRpcError &&
@@ -353,7 +367,10 @@ export async function launchCore(
       return {
         status: "failed",
         runtime,
-        message: `herdr-core did not start it: ${(error as Error).message}`,
+        message: redactSecretEnv(
+          `herdr-core did not start it: ${(error as Error).message}`,
+          request.secretEnv,
+        ),
       };
     }
   }

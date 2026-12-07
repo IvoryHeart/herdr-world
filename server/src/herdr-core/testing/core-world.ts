@@ -17,7 +17,7 @@ import {
   type CoreTopologyPort,
   memoryCoreTopologyPort,
 } from "../../storage/core-topology";
-import { silentLogger } from "../../utils/logger";
+import { silentLogger, type Logger } from "../../utils/logger";
 import type {
   RuntimeRow,
   TerminalRow,
@@ -38,6 +38,8 @@ export async function coreWorld(
   options: FakeCoreOptions & {
     topology?: CoreTopologyPort;
     foregroundGroups?: ForegroundGroupReader;
+    /** A recording logger, to prove what is never logged. */
+    logger?: Logger;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "hcw-op-"));
@@ -50,7 +52,7 @@ export async function coreWorld(
   const changedAt: number[] = [];
   const core = createCoreConnections({
     foregroundGroups: options.foregroundGroups ?? (() => []),
-    logger: silentLogger,
+    logger: options.logger ?? silentLogger,
     changed: () => {
       notifyCoreFixtureChange();
     },
