@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ShareMark } from "./sharing/ShareMark";
 import type { WorldLeafObject, WorldObject } from "./worldObject";
 import { where } from "./deskAgentLabels";
 import { deskRevealUnavailable, type DeskRevealResult } from "./deskReveal";
@@ -84,6 +85,7 @@ export function DeskOtherHosts({
           }}
         >
           {host.label}
+          {host.share ? <ShareMark share={host.share} /> : null}
           {host.stale ? " · cached" : ""}
           {host.needs ? ` · ${host.needs} need you` : ""}
           {host.done ? ` · ${host.done} done` : ""}

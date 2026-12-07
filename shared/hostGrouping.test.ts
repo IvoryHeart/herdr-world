@@ -294,3 +294,85 @@ test("the replica keeps a machine group of every profile plus the startup defaul
   expect(parsed?.groups).toHaveLength(1);
   expect(parsed?.groups[0]!.members).toHaveLength(65);
 });
+
+const container = (
+  id: string,
+  details: Partial<GroupingProfile> = {},
+): GroupingProfile => ({
+  id,
+  label: id,
+  type: "container",
+  container_engine: "podman",
+  share_id: "demo",
+  ...details,
+});
+
+test("only a shared container's host publishes a share: this World owns it, with its access mode", () => {
+  const published = deriveHostGrouping(
+    groupingHosts(
+      [local("default", { is_default: true }), local("tui", remote)],
+      [
+        core("core"),
+        core("ssh-core", remote),
+        container("box", { share_access: "per-person" }),
+        container("old-box", { share_id: "older" }),
+      ],
+    ),
+    "machine",
+    live,
+  );
+  const shares = Object.fromEntries(
+    published.hosts.map((host) => [host.key, host.share]),
+  );
+  expect(shares).toEqual({
+    local: undefined,
+    "ssh:box.example.test": undefined,
+    "connection:box": {
+      shareId: "demo",
+      role: "owner",
+      access: "per-person",
+      engine: "podman",
+    },
+    // Saved before the access mode was kept: the one mode that could start.
+    "connection:old-box": {
+      shareId: "older",
+      role: "owner",
+      access: "shared-account",
+      engine: "podman",
+    },
+  });
+  // Its building says the same under either setting.
+  const byRuntime = deriveHostGrouping(
+    groupingHosts([], [container("box")]),
+    "runtime",
+    live,
+  );
+  expect(byRuntime.groups[0]!.share?.shareId).toBe("demo");
+});
+
+test("a container profile missing its engine or share id is no share", () => {
+  const published = deriveHostGrouping(
+    groupingHosts([], [container("a", { share_id: undefined })]),
+    "machine",
+    live,
+  );
+  expect(published.hosts[0]!.share).toBeUndefined();
+});
+
+test("a published share parses back; a malformed one is dropped and its host kept", () => {
+  const published = deriveHostGrouping(
+    groupingHosts([], [container("box")]),
+    "machine",
+    live,
+  );
+  expect(parseHostGrouping(JSON.parse(JSON.stringify(published)))).toEqual(
+    published,
+  );
+  const broken = JSON.parse(JSON.stringify(published));
+  broken.hosts[0].share.role = "admin";
+  broken.groups[0].share = "yes";
+  const parsed = parseHostGrouping(broken)!;
+  expect(parsed.hosts).toHaveLength(1);
+  expect(parsed.hosts[0]!.share).toBeUndefined();
+  expect(parsed.groups[0]!.share).toBeUndefined();
+});

@@ -1,3 +1,5 @@
+import { type HostShare, shareMarkText } from "../../../shared/hostShare";
+
 type LsRuntime = {
   connection_id: string;
   kind: string;
@@ -22,6 +24,8 @@ export type LsResult = {
   buildings?: number;
   groups?: {
     label: string;
+    /** Present only for a shared container's host. */
+    share?: HostShare;
     runtimes: {
       connection_id: string;
       runtime: string;
@@ -82,7 +86,9 @@ export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
         : ` (${buildings} Town ${buildings === 1 ? "building" : "buildings"})`),
     ...groups.map((group) =>
       [
-        group.label,
+        group.share
+          ? `${group.label} (${shareMarkText(group.share)})`
+          : group.label,
         ...group.runtimes.flatMap((member) =>
           runtimeLines(
             runtimes.get(member.connection_id) ?? {

@@ -12,6 +12,7 @@ import {
   CONTAINER_ENGINE_LABELS,
   type ContainerEngineId,
 } from "../../../../shared/containerEngine";
+import type { ShareAccess } from "../../../../shared/hostShare";
 import type { ContainerCoreConnectionProfile } from "../../connections/container-profile";
 import type { PublicCoreConnectionProfile } from "../../connections/profiles";
 import { shareContainerName } from "../../containers/share-container";
@@ -36,6 +37,7 @@ function shareHostConnectionId(
 export function shareHostProfile(
   engine: ContainerEngineId,
   shareId: string,
+  access: ShareAccess,
 ): ContainerCoreConnectionProfile {
   return {
     id: shareHostConnectionId(engine, shareId),
@@ -44,6 +46,7 @@ export function shareHostProfile(
     runtime: "herdr-core",
     container_engine: engine,
     share_id: shareId,
+    share_access: access,
     auto_connect: true,
   };
 }
@@ -65,8 +68,9 @@ export async function addShareHost(
   catalogue: ShareHostCatalogue,
   engine: ContainerEngineId,
   shareId: string,
+  access: ShareAccess,
 ): Promise<string> {
-  const profile = shareHostProfile(engine, shareId);
+  const profile = shareHostProfile(engine, shareId, access);
   const existing = findShareHost(
     catalogue,
     (each) => each.container_engine === engine && each.share_id === shareId,

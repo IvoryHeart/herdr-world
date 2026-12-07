@@ -11,6 +11,7 @@ import { yieldWorldTask } from "../worldObject";
 import { DEVTOOLS } from "../devtools/flag";
 import { countWorldWork } from "../devtools/renderer";
 import { cardKey, tabCardKey } from "../../../../shared/terminalColor";
+import type { HostShare } from "../../../../shared/hostShare";
 import { groupByRuntime, type HostGroupOf } from "../../worldHosts";
 
 /**
@@ -43,6 +44,8 @@ export type BoardHost = {
 type BoardZone = {
   key: string;
   label: string;
+  /** Set when the zone is a shared container's host. */
+  share?: HostShare;
   hosts: BoardHost[];
   /** Each runtime's tag by connection ID, in zones of two or more. */
   tags: ReadonlyMap<string, string>;
@@ -232,6 +235,7 @@ export function groupBoardZones(
     (group) => ({
       key: group.key,
       label: group.label,
+      ...(group.share ? { share: group.share } : {}),
       hosts: group.members,
       tags: group.tags,
     }),

@@ -77,7 +77,7 @@ function catalogue(failCreate = false) {
   return { hosts, profiles, calls };
 }
 
-test("a started container's core is added as a host with only its engine and share id", async () => {
+test("a started container's core is added as a host with its engine, share id and access mode", async () => {
   const { hosts, profiles, calls } = catalogue();
   const containers = createContainers({
     run: engine(),
@@ -99,6 +99,8 @@ test("a started container's core is added as a host with only its engine and sha
       runtime: "herdr-core",
       container_engine: "docker",
       share_id: "demo",
+      // The access mode it started with, as its `herdr-world.access` label.
+      share_access: "shared-account",
       auto_connect: true,
       core_session: "default",
       core_state_dir: "/workspace/state/herdr-core/default",
@@ -130,7 +132,7 @@ test("a stop keeps the host (it goes offline); a start with a host already there
 test("a destroy removes only that container's host", async () => {
   const { hosts, profiles, calls } = catalogue();
   profiles.push({
-    ...shareHostProfile("podman", "demo"),
+    ...shareHostProfile("podman", "demo", "shared-account"),
     core_session: "default",
     core_state_dir: "/workspace/state/herdr-core/default",
     read_only: false,

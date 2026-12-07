@@ -151,6 +151,7 @@ export function worldLs(snapshot: WorldSnapshotResult) {
     label: group.label,
     ...(group.aliases ? { aliases: group.aliases } : {}),
     ...(group.reach ? { reach: group.reach } : {}),
+    ...(group.share ? { share: group.share } : {}),
     ...(group.colour !== undefined ? { colour: group.colour } : {}),
     sections: (snapshot.sections ?? [])
       .filter((section) => section.host === group.key)

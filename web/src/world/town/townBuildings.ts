@@ -40,6 +40,11 @@ import type {
   GroupingRuntime,
   HostGrouping,
 } from "../../../../shared/hostGrouping";
+import {
+  type HostShare,
+  shareDetail,
+  shareMarkText,
+} from "../../../../shared/hostShare";
 import { runtimeTag } from "../../worldHosts";
 import { officeReadModel, setOfficeReadModel } from "../officeReadModel";
 
@@ -73,6 +78,8 @@ type Plan = {
   primaryStale: Map<string, boolean>;
   /** A building's name, by its first host's key: the published group's. */
   labelOf: Map<string, string>;
+  /** A shared container's building, by its first host's key. */
+  shareOf: Map<string, HostShare>;
   signature: string;
 };
 
@@ -131,8 +138,10 @@ function plan(
   const groupOf = new Map<string, string>();
   const kindOf = new Map<string, GroupingRuntime>();
   const groupLabel = new Map<string, string>();
+  const groupShare = new Map<string, HostShare>();
   for (const group of grouping?.groups ?? [])
     for (const member of group.members) {
+      if (group.share) groupShare.set(group.key, group.share);
       groupLabel.set(group.key, group.label);
       groupOf.set(member.connection_id, group.key);
       kindOf.set(member.connection_id, member.runtime);
@@ -143,6 +152,7 @@ function plan(
   const orderOffset = new Map<string, number>();
   const primaryStale = new Map<string, boolean>();
   const labelOf = new Map<string, string>();
+  const shareOf = new Map<string, HostShare>();
   const byGroup = new Map<string, OfficeHost[]>();
   for (const host of shownHosts(office.hosts, hidden, placeOf)) {
     // A taken-over view stands in its anchor's group; a runtime World has
@@ -160,6 +170,8 @@ function plan(
       label !== (placeOf.get(building.key) ?? building).displayLabel
     )
       labelOf.set(building.key, label);
+    const share = groupShare.get(group);
+    if (share) shareOf.set(building.key, share);
     if (members.length < 2) continue;
     // The first runtime in Town's order keys the building, whatever its
     // state, so rooms never change building when a runtime drops.
@@ -192,6 +204,7 @@ function plan(
     [...tagOf],
     [...primaryStale],
     [...labelOf],
+    [...shareOf],
   ]);
   return {
     hidden,
@@ -201,6 +214,7 @@ function plan(
     orderOffset,
     primaryStale,
     labelOf,
+    shareOf,
     signature,
   };
 }
@@ -259,10 +273,17 @@ function apply(
     orderOffset,
     primaryStale,
     labelOf,
+    shareOf,
   }: Plan,
   cache: Caches,
 ): HerdrOfficeProjection {
-  if (!hidden.size && !buildingOf.size && !tagOf.size && !labelOf.size)
+  if (
+    !hidden.size &&
+    !buildingOf.size &&
+    !tagOf.size &&
+    !labelOf.size &&
+    !shareOf.size
+  )
     return office;
   const shown = (item: { hostKey: string }) => !hidden.has(item.hostKey);
   const memo = <T extends object>(
@@ -318,9 +339,11 @@ function apply(
   const host = (item: OfficeHost): OfficeHost => {
     const anchor = placeOf.get(item.key);
     const label = labelOf.get(item.key);
+    const share = shareOf.get(item.key);
     if (
       !anchor &&
       label === undefined &&
+      !share &&
       !buildingOf.has(item.key) &&
       !primaryStale.has(item.key)
     )
@@ -338,6 +361,11 @@ function apply(
       ...(label !== undefined && {
         displayLabel: label,
         accessibleLabel: label,
+      }),
+      // A shared container's building says so, and how, in its name.
+      ...(share && {
+        displayLabel: `${label ?? anchor?.displayLabel ?? item.displayLabel} · ${shareMarkText(share)}`,
+        accessibleLabel: `${label ?? anchor?.accessibleLabel ?? item.accessibleLabel}. ${shareDetail(share)}`,
       }),
       ...(buildingOf.has(item.key) && {
         buildingKey: buildingOf.get(item.key)!,

@@ -7,6 +7,7 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../shared/containerEngine";
+import { parseShareAccess, type ShareAccess } from "../../../shared/hostShare";
 import { isShareId, PAIR_BOX } from "../containers/share-container";
 import {
   assertExactKeys,
@@ -26,6 +27,12 @@ export type ContainerCoreConnectionProfile = CoreProfileCommon & {
   type: "container";
   container_engine: ContainerEngineId;
   share_id: string;
+  /**
+   * The access mode the container was started with (the same value as its
+   * `herdr-world.access` label). Absent in a profile saved before it was
+   * kept: that was a shared account, the only mode that could start.
+   */
+  share_access?: ShareAccess;
 };
 
 /** Where a core keeps its session: stored for a host, derived for a share container. */
@@ -58,6 +65,7 @@ export function validateContainerCoreProfile(
       "auto_connect",
     ],
     "connection profile",
+    ["share_access"],
   );
   const id = validateConnectionId(value.id);
   if (id === STARTUP_DEFAULT_CONNECTION_ID)
@@ -69,6 +77,12 @@ export function validateContainerCoreProfile(
     throw new Error(
       "share_id must be lowercase letters, digits and dashes (at most 40)",
     );
+  const access =
+    value.share_access === undefined
+      ? undefined
+      : parseShareAccess(value.share_access);
+  if (access === null)
+    throw new Error("share_access must be shared-account or per-person");
   if (typeof value.auto_connect !== "boolean")
     throw new Error("auto_connect must be a boolean");
   return {
@@ -78,6 +92,7 @@ export function validateContainerCoreProfile(
     runtime: "herdr-core",
     container_engine: engine,
     share_id: value.share_id,
+    ...(access ? { share_access: access } : {}),
     auto_connect: value.auto_connect,
   };
 }
