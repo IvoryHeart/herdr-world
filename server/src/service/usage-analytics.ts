@@ -16,6 +16,7 @@ import { createWorktreeGit } from "../agent/worktree-git";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
 import { join } from "node:path";
+import { coreHostScope } from "../herdr-core/host";
 import type { PublishedConversations } from "../agent/published-conversation";
 
 /** One shared read service for both runtime kinds; all host reads keep their lease. */
@@ -82,11 +83,7 @@ export function composeWorldUsage(args: {
   const usageHostScope = (id: string) => {
     if (core.manager.has(id)) {
       const host = coreRpc.host(id);
-      return host
-        ? host.destination
-          ? `ssh:${host.destination}`
-          : "local"
-        : id;
+      return host ? coreHostScope(host) : id;
     }
     if (id === STARTUP_DEFAULT_CONNECTION_ID)
       return config.sshHost ? `ssh:${config.sshHost}` : "local";

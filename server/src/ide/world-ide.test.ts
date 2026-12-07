@@ -48,3 +48,12 @@ test("the startup connection started with --ssh is an SSH connection", () => {
   });
   expect(ideConnection(entry, undefined).type).toBe("local");
 });
+
+test("a share container entry is its own type, never local and never SSH", () => {
+  expect(
+    ideConnection(
+      { id: "share", label: "Shared", type: "container", generation: 1 },
+      undefined,
+    ),
+  ).toEqual({ id: "share", label: "Shared", type: "container", generation: 1 });
+});

@@ -1,3 +1,4 @@
+import type { ContainerEngineId } from "../../../shared/containerEngine";
 import { sshCommandArgv, sshReadCommandArgv } from "../terminal/ssh-command";
 import { powershellCommand } from "../terminal/ssh-windows";
 import {
@@ -26,6 +27,12 @@ export type CoreHost = {
    * this computer; its scripts run through its engine, below.
    */
   destination?: string;
+  /**
+   * Set only for a share container. World reaches it through its engine, so
+   * a command that would build its own `ssh` to `destination` must refuse
+   * instead (`container-refusal.ts`) and never run on this computer.
+   */
+  sharedContainer?: { engine: ContainerEngineId; shareId: string };
   /** A Windows host: scripts are PowerShell, executables Windows paths. */
   windows: boolean;
   run(
@@ -40,6 +47,19 @@ export type CoreHost = {
   ): Promise<{ code: number; stdout: string }>;
 };
 
+/**
+ * The scope that says which machine a core host is, for usage totals: this
+ * computer, an SSH host or one share container. A container is never an
+ * `ssh:` scope, because nothing can dial its login name.
+ */
+export function coreHostScope(
+  host: Pick<CoreHost, "destination" | "sharedContainer">,
+): string {
+  if (host.sharedContainer)
+    return `container:${host.sharedContainer.engine}:${host.sharedContainer.shareId}`;
+  return host.destination ? `ssh:${host.destination}` : "local";
+}
+
 export function coreHostForProfile(
   profile: CoreConnectionProfile,
   run: typeof runProcessWithCodeTimeout = runProcessWithCodeTimeout,
@@ -49,6 +69,7 @@ export function coreHostForProfile(
     const { container_engine: engine, share_id: shareId } = profile;
     return {
       destination: containerSshDestination(profile),
+      sharedContainer: { engine, shareId },
       windows: false,
       run: (script, timeoutMs) =>
         run(shareExecArgv(engine, shareId, ["sh", "-c", script]), timeoutMs),

@@ -36,6 +36,7 @@ import {
 import { createCoreAgentSessions } from "./agent-sessions";
 import type { PublishedConversations } from "../agent/published-conversation";
 import { CoreUnavailableError } from "./client";
+import { refuseSshToContainer } from "./container-refusal";
 import type { CoreHost } from "./host";
 import type { CoreConnectionRuntime } from "./runtime";
 import { readCoreScreen } from "./screen";
@@ -85,7 +86,7 @@ function withinQuery<Row extends { workspace_id?: string; tab_id?: string }>(
 export function createCoreHostRuntime(args: {
   lease: Lease;
   /** Where the core runs: its SSH destination, or this computer. */
-  host: Pick<CoreHost, "destination" | "windows"> | null;
+  host: Pick<CoreHost, "destination" | "windows" | "sharedContainer"> | null;
   readSettings(): Promise<GuiSettings>;
   /** Test seam: the process runners (production: World's own). */
   processes?: Partial<CoreHostProcesses>;
@@ -108,7 +109,7 @@ export function createCoreHostRuntime(args: {
   // retires.
   const transfers = AbortSignal.any([abort.signal, lease.runtime.signal]);
   const forConnection = (argv: string[]) =>
-    bindSshCommand(argv, undefined, transfers);
+    bindSshCommand(refuseSshToContainer(args.host, argv), undefined, transfers);
   const uploads = createCoreUploads(args.host, {
     signal: transfers,
     onCleanupError: args.onUploadCleanupError,
@@ -442,7 +443,9 @@ export function createCoreHostRuntime(args: {
  * one, and the retired one is never reused for it.
  */
 export function coreHostRuntimes(args: {
-  host(connectionId: string): Pick<CoreHost, "destination" | "windows"> | null;
+  host(
+    connectionId: string,
+  ): Pick<CoreHost, "destination" | "windows" | "sharedContainer"> | null;
   readSettings(connectionId: string): Promise<GuiSettings>;
   processes?: Partial<CoreHostProcesses>;
   onUploadCleanupError?(error: unknown): void;

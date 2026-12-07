@@ -41,6 +41,16 @@ World SHALL derive the container name, the login route, the SSH options and the 
 - **WHEN** a saved or submitted container profile carries an SSH destination, a proxy command, a key path or a core state directory
 - **THEN** World refuses it and keeps nothing of it
 
+#### Scenario: A container profile made by hand
+
+- **WHEN** a browser or the CLI sends `connections.create`, `connections.update` or `connections.test` with a `container` profile
+- **THEN** World refuses it and only starting the container in Integrations, Containers adds the host
+
+#### Scenario: A feature with no container route
+
+- **WHEN** a feature that needs its own SSH route (a terminal upload or a web IDE) is asked of a shared container's host
+- **THEN** World answers "Not available in a shared container yet" and runs nothing on this computer
+
 ### Requirement: World pins a shared container's host key through its engine
 
 World SHALL read the container's SSH host key through the engine on every connect and SHALL check the login strictly against a known-hosts file it owns for that connection, never the person's own known-hosts file.

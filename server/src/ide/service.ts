@@ -20,6 +20,7 @@ import {
   type IdeProviderInfo,
   isIdeProviderId,
 } from "./providers";
+import { CONTAINER_UNSUPPORTED_MESSAGE } from "../herdr-core/container-refusal";
 import type { IdeUpstream } from "./proxy";
 import { type IdeSettingsStore, isValidBinaryPath } from "./settings";
 
@@ -27,7 +28,8 @@ import { type IdeSettingsStore, isValidBinaryPath } from "./settings";
 export type IdeConnection = {
   id: string;
   label: string;
-  type: "local" | "ssh";
+  /** A share container is reached through its engine, with no SSH route. */
+  type: "local" | "ssh" | "container";
   generation: number;
   sshDestination?: string;
   remotePlatform?: "windows";
@@ -66,6 +68,7 @@ export type IdeStatus = {
 export type IdeRefusal = {
   code:
     | "windows"
+    | "container"
     | "stale"
     | "unknown-connection"
     | "folder"
@@ -347,6 +350,11 @@ export class IdeService {
     const folder = typeof request.folder === "string" ? request.folder : "";
     if (!isAbsolute(folder) || /[\u0000-\u001f\u007f]/.test(folder))
       return refuse("folder", "This project has no folder on its computer.");
+    if (connection.type === "container")
+      return refuse(
+        "container",
+        `A web IDE on ${connection.label}: ${CONTAINER_UNSUPPORTED_MESSAGE.toLowerCase()}`,
+      );
     if (connection.remotePlatform === "windows")
       return refuse(
         "windows",
@@ -528,6 +536,7 @@ export class IdeService {
     if (
       connection === null ||
       connection.generation !== instance.generation ||
+      connection.type === "container" ||
       connection.remotePlatform === "windows" ||
       !this.enabled(instance.provider)
     )
