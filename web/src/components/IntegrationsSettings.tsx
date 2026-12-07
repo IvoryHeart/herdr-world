@@ -49,19 +49,20 @@ import {
   JiraSourceFields,
   type RunIntegrationTask,
 } from "../world/SourceFields";
+import { SharedContainersPanel } from "../world/sharing/SharedContainersPanel";
 import {
   saveUsageMetrics,
   UsageMetricsFields,
 } from "../world/UsageMetricsFields";
 import {
+  WeatherConsent,
+  WeatherSourceSettings,
+} from "../world/WeatherSourceSettings";
+import {
   updateWorldSource,
   useWorldSources,
   worldSourcesStore,
 } from "../world/worldSources";
-import {
-  WeatherConsent,
-  WeatherSourceSettings,
-} from "../world/WeatherSourceSettings";
 import type { AgentMatches } from "./AgentIntegrationsSettings";
 import { ConnectionManagerDialog } from "./ConnectionSwitcher";
 import { HarnessTokenField } from "./HarnessTokenField";
@@ -702,6 +703,7 @@ export function IntegrationsSettings({
       ) : (
         <p className="integrations-empty">{PANELS[kind]?.empty}</p>
       )}
+      {kind === "container" && !terms.length ? <SharedContainersPanel /> : null}
     </section>
   );
 
@@ -765,6 +767,13 @@ export function IntegrationsSettings({
         {PANELS[active]?.empty ?? `No ${kindLabel.toLowerCase()} yet.`}
       </p>
     );
+    if (active === "container" && !terms.length)
+      before = (
+        <>
+          {before}
+          <SharedContainersPanel />
+        </>
+      );
   }
   const agentsBlock = agentsKind ? (
     <section

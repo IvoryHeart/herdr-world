@@ -1,0 +1,131 @@
+import { TriangleAlert } from "lucide-react";
+import type { ContainerEngineId } from "../../../../shared/containerEngine";
+import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
+import { CONTAINER_LIMIT_BOUNDS } from "../../../../shared/containerShare";
+import { harnessName } from "../../../../shared/harnessLabels";
+import type { HarnessListing } from "./containersReply";
+import { LIMIT_FIELDS, type ShareDraft, type ShareProblems } from "./shareForm";
+
+/** The engine World uses, read-only here; unset says where to choose one. */
+export function EngineLine({
+  engine,
+  onChoose,
+}: {
+  engine: ContainerEngineId | null;
+  onChoose: () => void;
+}) {
+  return (
+    <div className="form-field" data-field="engine">
+      <span>Container engine</span>
+      {engine ? (
+        <p className="share-note">{CONTAINER_ENGINE_LABELS[engine]}</p>
+      ) : (
+        <p className="share-note" role="alert">
+          No container engine is chosen yet. Choose Docker or Podman in Settings
+          first.{" "}
+          <button type="button" className="ghost" onClick={onChoose}>
+            Choose in Settings
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Shared account is the only mode today; per person is shown, not offered. */
+export function AccessField() {
+  return (
+    <fieldset className="form-field share-access" data-field="access">
+      <legend>Access</legend>
+      <label>
+        <input type="radio" name="share-access" checked readOnly />
+        Shared account
+      </label>
+      <label>
+        <input type="radio" name="share-access" disabled />
+        Per person (not available yet)
+      </label>
+      <p className="share-warning" role="note">
+        <TriangleAlert size={13} aria-hidden="true" /> Trusted teammates only.
+        Everyone with a key logs in as one account, and a run's token is visible
+        to that account while it runs.
+      </p>
+    </fieldset>
+  );
+}
+
+export function LimitFields({
+  draft,
+  problems,
+  onChange,
+}: {
+  draft: ShareDraft;
+  problems: ShareProblems;
+  onChange: (key: "memoryMb" | "cpus" | "pids", value: string) => void;
+}) {
+  return (
+    <fieldset className="form-field share-limits" data-field="limits">
+      <legend>Limits (optional)</legend>
+      {LIMIT_FIELDS.map(({ key, draft: draftKey, label }) => {
+        const { min, max, default: fallback } = CONTAINER_LIMIT_BOUNDS[key];
+        const problem = problems.limits[key];
+        return (
+          <label key={key}>
+            <span>{label}</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label={label}
+              aria-invalid={problem ? true : undefined}
+              value={draft[draftKey]}
+              placeholder={`${fallback} (${min} to ${max})`}
+              onChange={(event) => onChange(draftKey, event.target.value)}
+            />
+            {problem ? (
+              <small className="modal-error" role="alert">
+                {problem}
+              </small>
+            ) : null}
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+export function Protections({ hardening }: { hardening: readonly string[] }) {
+  if (!hardening.length) return null;
+  return (
+    <details className="share-protections">
+      <summary>What protects your computer</summary>
+      <ul>
+        {hardening.map((sentence) => (
+          <li key={sentence}>{sentence}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export function HarnessSupport({
+  harnesses,
+}: {
+  harnesses: readonly HarnessListing[];
+}) {
+  if (!harnesses.length) return null;
+  const supported = harnesses.filter((h) => h.support.state === "supported");
+  const later = harnesses.filter((h) => h.support.state !== "supported");
+  return (
+    <div className="form-field share-harnesses" data-field="harnesses">
+      <span>Agents that can run in it</span>
+      <p className="share-note">
+        {supported.length
+          ? `${supported.map((h) => harnessName(h.id)).join(", ")} can run now.`
+          : "No agent can run yet."}{" "}
+        {later.length
+          ? `Planned: ${later.map((h) => harnessName(h.id)).join(", ")}.`
+          : ""}
+      </p>
+    </div>
+  );
+}

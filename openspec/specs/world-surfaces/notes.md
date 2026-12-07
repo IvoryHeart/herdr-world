@@ -20,6 +20,7 @@
 - `web/src/world/interaction/`
 - `web/src/world/testing/`
 - `web/src/world/devtools/`
+- `web/src/world/sharing/` (Settings → Integrations → Containers: the shared containers on this computer with Stop and Remove, and the Share… dialog; replies parsed in `containersReply.ts`, rules from `shared/containerShare.ts`)
 - `web/src/world/bin/`
 - `server/src/*.{ts,tsx}`
 - `server/src/rpc/`
