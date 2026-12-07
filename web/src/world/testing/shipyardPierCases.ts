@@ -19,8 +19,9 @@ import { connectCapture } from "./connectCapture";
 // Cases of ShipyardPier.{phone,desktop}.browser.test.ts, one file per screen
 // so each stays within the browser file budget. Town's harbour in real Chrome
 // with its real CSS and Town's own camera insets (#1594): the Shipyard sign
-// opens the harbour with every lane's full board read whole and its Close
-// standing on the building as Town pans and zooms (#1791), then the first
+// opens the harbour with every lane's full board read whole, framed clear of
+// Town's zoom controls, and its Close standing just outside the building's
+// top-right corner as Town pans and zooms (#1802), then the first
 // lane's pier is walked; its close-up lamp shows above its ships, every
 // control on a phone is a 44 px target apart from the others, and a release
 // shipped by a second read launches from the slipway, or with reduced
