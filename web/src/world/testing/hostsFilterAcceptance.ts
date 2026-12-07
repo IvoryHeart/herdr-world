@@ -22,6 +22,40 @@ import {
 import { casePhases } from "./casePhases";
 import { worldBrowserBundle } from "./worldBrowserBundle";
 
+/** One CDP session on the case's page, for Input.* commands. */
+async function nativeInput(port: string) {
+  const targets = (await (
+    await fetch(`http://127.0.0.1:${port}/json/list`, {
+      signal: AbortSignal.timeout(10_000),
+    })
+  ).json()) as { type: string; webSocketDebuggerUrl: string }[];
+  const socket = new WebSocket(
+    targets.find((target) => target.type === "page")!.webSocketDebuggerUrl,
+  );
+  await new Promise<void>((resolve, reject) => {
+    socket.onopen = () => resolve();
+    socket.onerror = () => reject(new Error("CDP connection failed"));
+  });
+  let id = 0;
+  const pending = new Map<number, (error?: string) => void>();
+  socket.onmessage = (event) => {
+    const response = JSON.parse(String(event.data));
+    pending.get(response.id)?.(
+      response.error ? JSON.stringify(response.error) : undefined,
+    );
+    pending.delete(response.id);
+  };
+  const send = (method: string, params: Record<string, unknown>) =>
+    new Promise<void>((resolve, reject) => {
+      const requestId = ++id;
+      pending.set(requestId, (error) =>
+        error ? reject(new Error(`CDP ${method}: ${error}`)) : resolve(),
+      );
+      socket.send(JSON.stringify({ id: requestId, method, params }));
+    });
+  return Object.assign(send, { close: () => socket.close() });
+}
+
 /** A hang guard for one case's page, not a speed budget. */
 const FIXTURE_MS = 45_000;
 export function registerHostsFilterTests(group: HostFilterGroup) {
@@ -65,6 +99,19 @@ export function registerHostsFilterTests(group: HostFilterGroup) {
               result.resolve(await request.json());
               return new Response("ok");
             }
+            // Native (trusted) input for cases that need real hit-testing
+            // and :hover, such as Zen's navigator rail.
+            if (path === "/input" && request.method === "POST") {
+              const { method, params } = (await request.json()) as {
+                method: string;
+                params: Record<string, unknown>;
+              };
+              const send = await (native ??= nativeInput(
+                browser!.devtoolsPort,
+              ));
+              await send(method, params);
+              return new Response("ok");
+            }
             const asset = assets.get(path);
             if (asset) return new Response(asset);
             return new Response(
@@ -74,6 +121,7 @@ export function registerHostsFilterTests(group: HostFilterGroup) {
           },
         });
         let browser: TestBrowser | undefined;
+        let native: ReturnType<typeof nativeInput> | undefined;
         try {
           phases.mark("setup");
           void pageRequested.promise.then(() => phases.mark("load"));
@@ -110,6 +158,7 @@ export function registerHostsFilterTests(group: HostFilterGroup) {
             );
           expect(observed).toEqual([]);
         } finally {
+          if (native) (await native.catch(() => undefined))?.close();
           browser?.kill();
           if (browser) await browser.exited;
           server.stop(true);
