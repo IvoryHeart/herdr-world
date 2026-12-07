@@ -507,6 +507,41 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     await view.unmount();
   });
 
+  test("the Library opens in place on a World with two hosts, as a real one has: it chooses between them and settles", async () => {
+    // A second host offering the Library: the host chooser shows, and the
+    // place it rides in is built once per change, not on every render.
+    const desktop = { ...memoryHost, connection_id: "c2", label: "Desktop" };
+    publishMemoryHosts([memoryHost, desktop]);
+    const view = await mount();
+    try {
+      let opened = false;
+      await act(async () => {
+        opened = view.places().open("library");
+      });
+      await settle();
+      expect(opened).toBe(true);
+      expect(view.place()).toBe("library");
+      const chooser = view.host.querySelector<HTMLSelectElement>(
+        'select[aria-label="Host"]',
+      );
+      expect([...(chooser?.options ?? [])].map((one) => one.text)).toEqual([
+        "Laptop",
+        "Desktop",
+      ]);
+      // Drawn once on opening, and not again while nothing changes.
+      const draws = view.stage.asked.filter((one) => one === "draw library");
+      await settle();
+      expect(
+        view.stage.asked.filter((one) => one === "draw library").length,
+      ).toBe(draws.length);
+      await view.step("World");
+      expect(view.place()).toBeNull();
+    } finally {
+      await view.unmount();
+      publishMemoryHosts([memoryHost]);
+    }
+  });
+
   test("the Post office opens in place at its counter; with nothing waiting, its Agents window says so", async () => {
     const view = await mount();
     let opened = false;

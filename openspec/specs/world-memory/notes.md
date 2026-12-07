@@ -99,7 +99,10 @@ isolated synthetic fixture for sharing, old memory, CRUD, refusals and limits.
   shows again when an agent with memory starts, and never reads the host's
   memory. `memoryHostsOf` publishes every live host, marking these
   `memory: false`; `libraryHosts()` (memoryClient.ts) is the one list every
-  entry point uses. Try it with `?memoryFixture=gone`.
+  entry point uses; it keeps its identity while the hosts it offers are the
+  same, so the World view's Library, which rebuilds its place when its host
+  choice changes, settles with two or more hosts (it re-rendered without end
+  before). Try it with `?memoryFixture=gone`.
 - Open it from Town's **library**, right of the town center on the first street,
   or from the town center's ring (**Buildings** → **Library**): Town dims and
   the Library opens over it as a lamplit reading hall
