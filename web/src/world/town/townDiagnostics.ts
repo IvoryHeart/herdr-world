@@ -28,6 +28,9 @@ export type TownRendererDiagnostics = {
   destroys: number;
   activeApplications: number;
   activeTickers: number;
+  /** GPU contexts lost, and renderers replaced after one never came back. */
+  contextLosses: number;
+  contextReplacements: number;
   frames: number;
   /**
    * Of those, frames woken only to move drifting atmosphere (clouds,
@@ -146,6 +149,8 @@ export function diagnostics(): TownRendererDiagnostics {
     destroys: 0,
     activeApplications: 0,
     activeTickers: 0,
+    contextLosses: 0,
+    contextReplacements: 0,
     frames: 0,
     atmosphereFrames: 0,
     sceneRenders: 0,
