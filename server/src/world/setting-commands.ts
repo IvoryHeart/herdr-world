@@ -16,6 +16,11 @@
  */
 
 import {
+  CONTAINER_ENGINE_SETTING_KEY,
+  type ContainerEngineId,
+  parseContainerEngine,
+} from "../../../shared/containerEngine";
+import {
   parseRuntimeGrouping,
   RUNTIME_GROUPING_SETTING_KEY,
   type RuntimeGrouping,
@@ -36,7 +41,8 @@ type SettingCommandOf<Key extends string, Value> = {
 
 export type SettingCommandInput =
   | SettingCommandOf<typeof RUNTIME_GROUPING_SETTING_KEY, RuntimeGrouping>
-  | SettingCommandOf<typeof AGENT_ORDER_SETTING_KEY, string[]>;
+  | SettingCommandOf<typeof AGENT_ORDER_SETTING_KEY, string[]>
+  | SettingCommandOf<typeof CONTAINER_ENGINE_SETTING_KEY, ContainerEngineId>;
 
 /** Each setting a command may change, with its value's parser. */
 const SETTINGS: Record<
@@ -45,6 +51,7 @@ const SETTINGS: Record<
 > = {
   [RUNTIME_GROUPING_SETTING_KEY]: parseRuntimeGrouping,
   [AGENT_ORDER_SETTING_KEY]: parseAgentOrderSetting,
+  [CONTAINER_ENGINE_SETTING_KEY]: parseContainerEngine,
 };
 
 const ORDER_CHANGED = "The agent order changed since you looked; look again.";
@@ -121,12 +128,23 @@ const named = (value: unknown) => {
   return grouping ? NAMES[grouping] : "unset";
 };
 
+const ENGINE_NAMES: Record<ContainerEngineId, string> = {
+  docker: "Docker",
+  podman: "Podman",
+};
+const engineNamed = (value: unknown) => {
+  const engine = parseContainerEngine(value);
+  return engine ? ENGINE_NAMES[engine] : "unset";
+};
+
 /** What a setting command changes, as its history line names it. */
 function changeOf(record: SettingCommandRecord) {
   if (record.entity.key === AGENT_ORDER_SETTING_KEY) {
     const count = (record.value as string[]).length;
     return `Agent order (${count} agent${count === 1 ? "" : "s"})`;
   }
+  if (record.entity.key === CONTAINER_ENGINE_SETTING_KEY)
+    return `Container engine ${engineNamed(record.before)} → ${ENGINE_NAMES[record.value as ContainerEngineId]}`;
   return `Group runtimes ${named(record.before)} → ${NAMES[record.value as RuntimeGrouping]}`;
 }
 

@@ -88,6 +88,11 @@ import {
   agentOrderOf,
   parseAgentOrderSetting,
 } from "../../../shared/worldAgentOrder";
+import {
+  CONTAINER_ENGINE_SETTING_KEY,
+  parseContainerEngine,
+} from "../../../shared/containerEngine";
+import { parseSettingCommand } from "./setting-commands";
 import { sortAgentPanes } from "../../../web/src/agentOrder";
 import { otherHostSummaries } from "../../../web/src/world/deskOtherHostsModel";
 import { projectWorldOffice } from "../../../web/src/world/herdrOfficeProjection";
@@ -3051,6 +3056,59 @@ test("agent order: one World command reorders Spaces' agents; every browser and 
   await first.refresh();
   expect(spaces(first)).toEqual(reversed);
   // Topology itself was never written: the order is World's own fact.
+  expect(world.writes).toEqual([]);
+});
+
+// Container engine (share-world D13): the engine chosen for shared containers
+// is World's own setting; one setting command changes it, every browser
+// replica and the published snapshot show it, the CLI's history records it,
+// and a value that is not an engine is refused.
+test("container engine: one World command chooses it; every browser and the CLI agree", async () => {
+  const world = service(twoMachines);
+  const first = browser(world.reply);
+  await first.refresh();
+  const shown = (replica: ReturnType<typeof browser>) =>
+    parseContainerEngine(
+      replica.get().uiSettings?.ui[CONTAINER_ENGINE_SETTING_KEY],
+    );
+  expect(shown(first)).toBeNull();
+
+  const record = await world.world.settingCommands.submit({
+    id: "eng-1",
+    entity: { kind: "setting", key: "containerEngine" },
+    field: "value",
+    expected: null,
+    value: "podman",
+  });
+  expect(record).toMatchObject({
+    state: "stored",
+    before: null,
+    observed: "podman",
+  });
+  const second = browser(world.reply);
+  await Promise.all([first.refresh(), second.refresh()]);
+  expect(shown(first)).toBe("podman");
+  expect(shown(second)).toBe("podman");
+  expect((await world.reply()).ui_settings).toMatchObject({
+    ui: { containerEngine: "podman" },
+  });
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toEqual([
+    "Container engine unset → Podman",
+  ]);
+  // A value that is no engine is not a command.
+  expect(() =>
+    parseSettingCommand({
+      id: "eng-2",
+      entity: { kind: "setting", key: "containerEngine" },
+      field: "value",
+      expected: "podman",
+      value: "lxc",
+    }),
+  ).toThrow("invalid World setting command");
+  // Topology itself was never written.
   expect(world.writes).toEqual([]);
 });
 

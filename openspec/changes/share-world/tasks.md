@@ -9,7 +9,7 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 ## 1. Solo container sessions (P0)
 
-- [ ] 1.0 `ContainerEngine` interface with Docker and Podman adapters (D13); detection, version, rootless (done: `server/src/containers/engines.ts`, listed under Integrations → Containers); still to do: engine chosen in Settings (a `settings.json` key through `world.command`, listed in the catalog).
+- [ ] 1.0 `ContainerEngine` interface with Docker and Podman adapters (D13); detection, version, rootless (done: `server/src/containers/engines.ts`, listed under Integrations → Containers); engine chosen in Settings (done: `ui.containerEngine` through `world.command`, `shared/containerEngine.ts`, listed in the catalog).
 - [ ] 1.1 Container runner behind the `ContainerPlacement` interface (D11), `local` placement first (hardened run command done: `server/src/containers/run-spec.ts`): hardening profile (rootless, no privileged mode, capabilities dropped, read-only root, egress allow-list), start, stop, archive, destroy.
 - [x] 1.1a `SharedRunHarness` interface (D12) with the Claude adapter; every other registry harness listed as planned with its reason.
 - [ ] 1.2 Start herdr-core inside the container and add it as a host profile; it appears as an island through `shared/hostGrouping.ts` with no layout change.
