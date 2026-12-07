@@ -40,8 +40,24 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 
 #### Scenario: A secret in a chosen file
 
-- **WHEN** a chosen file contains what the scan recognizes as a key or token
-- **THEN** World refuses that item, names the file and the finding, and copies the rest only if the sharer confirms
+- **WHEN** a chosen file, or a tracked file on a chosen repository branch, contains what the scan recognizes as a key or token, or is named like an environment file or a private SSH key
+- **THEN** World refuses that item with a reason that lists each file path and the kind of secret found, never the secret itself, sends nothing of that item into pair-box, and still copies the other chosen items, each with its own result
+
+#### Scenario: Dev A copies a repository branch in
+
+- **WHEN** Dev A copies the `main` branch of the `checkout-api` repository on their computer into a running pair-box
+- **THEN** World packs that branch on Dev A's computer, clones it inside pair-box as `/workspace/checkout-api` without network access or credentials, leaves no remote pointing back, removes everything it staged on both sides, and records the copy in Dev A's World history
+- **AND** the scan read the branch's tracked files at the commit that was copied; a branch too large to scan is refused rather than copied unscanned
+
+#### Scenario: Copy once
+
+- **WHEN** a chosen repository or file would land where something already is in pair-box
+- **THEN** World refuses that item and replaces nothing; updating it is a push by hand
+
+#### Scenario: Items World never copies
+
+- **WHEN** Dev A chooses a path in their home folder's hidden folders (directly or through a link), a link, a folder, a file over the size limit, a path that is not the top of a git work tree, or a branch that does not exist
+- **THEN** World refuses that item with a plain reason, and refuses the whole copy when the named container is not one of World's own share containers or is not running
 
 #### Scenario: Dev B pushes an updated task
 

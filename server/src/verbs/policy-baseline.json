@@ -246,6 +246,7 @@
   "rpc:world.board.patch": "allow deny deny deny deny deny",
   "rpc:world.chimes.save": "allow deny deny deny deny deny",
   "rpc:world.command": "allow deny deny deny deny deny",
+  "rpc:world.containers.copy_in": "acknowledge deny deny deny deny deny",
   "rpc:world.containers.destroy": "acknowledge deny deny deny deny deny",
   "rpc:world.containers.list": "allow deny deny deny deny deny",
   "rpc:world.containers.start": "acknowledge deny deny deny deny deny",

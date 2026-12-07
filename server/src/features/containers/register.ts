@@ -3,6 +3,7 @@ import {
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
 import { defineFeature, featureKey } from "../contract";
+import { ledgerCopyInHistory } from "./copy-in";
 import { createContainers } from "./service";
 import { containersVerbs } from "./verbs";
 
@@ -20,6 +21,10 @@ export const feature = defineFeature({
           (await kernel.settings.read()).ui[CONTAINER_ENGINE_SETTING_KEY],
         ),
       hosts: kernel.profiles,
+      copyHistory: ledgerCopyInHistory(
+        () => kernel.storage.ledger(),
+        () => kernel.clock.now(),
+      ),
     });
     return {
       api: containers,
