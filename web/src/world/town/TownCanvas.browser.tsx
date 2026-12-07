@@ -52,6 +52,7 @@ import { checkTownPlaces } from "./townPlaces.browser";
 import { checkTownInPlace } from "./townInPlace.browser";
 import { FeatureHosts } from "../../features/FeatureHosts";
 import { NeedsYouHost } from "../NeedsYouTab";
+import { WorldViewPicker } from "../WorldViewPicker";
 import { setApartmentsClient } from "../apartments/useApartments";
 import { setMemoryFixtureForTests } from "../memory/memoryFixture";
 import { fixtureApartmentsClient } from "../testing/apartmentsFixture";
@@ -1527,6 +1528,25 @@ async function run() {
               onChat={() => {}}
               onOpenTerminal={() => {}}
             />
+            {/* World's floating views, as the shell mounts them, so an
+                open building's Close is shown clear of them (#1791). */}
+            {phone ? (
+              <WorldViewPicker
+                view="town"
+                mobile
+                onSelect={() => {}}
+                onExitZen={() => {}}
+              />
+            ) : (
+              <div className="zen-dock">
+                <WorldViewPicker
+                  view="town"
+                  mobile={false}
+                  onSelect={() => {}}
+                  onExitZen={() => {}}
+                />
+              </div>
+            )}
           </>
         ) : null}
         {launch && scale === "plates" ? (

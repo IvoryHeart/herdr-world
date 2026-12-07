@@ -5,6 +5,7 @@ import {
   TOWN_IN_PLACE_FADE_MS as FADE,
   TOWN_IN_PLACE_GROW_MS as GROW,
 } from "./townInPlace";
+import { townPhoneControlsBand } from "./townInPlaceCloseOn";
 
 /**
  * The window each place's building opens (PlaceWindow's `name`), or null for
@@ -358,6 +359,9 @@ export async function checkTownPlaces(
   };
   /** In-place buildings whose Close was checked with their corner off screen. */
   const clamped: TownPlaceKey[] = [];
+  /** Places whose Close was checked with the corner below the bottom edge. */
+  const lowered: TownPlaceKey[] = [];
+  const notLowered: string[] = [];
   /**
    * A building open in place stands its Close on itself (#1791): 4 px inside
    * its expanded frame's top-right corner, so within the building, or with
@@ -380,10 +384,12 @@ export async function checkTownPlaces(
     const at = close.getBoundingClientRect();
     const size = at.width;
     const screen = view.getBoundingClientRect();
-    const band =
-      Number.parseFloat(
-        getComputedStyle(view).getPropertyValue("--world-phone-controls-band"),
-      ) || 0;
+    // A calc() with the safe area, resolved as the placement resolves it.
+    const band = townPhoneControlsBand(view);
+    check(
+      !phone || band >= 76,
+      `a phone's floating controls take no band at the bottom: ${band}`,
+    );
     const edge = {
       left: screen.left + 12,
       right: screen.right - 12,
@@ -396,6 +402,7 @@ export async function checkTownPlaces(
     const clear = [
       view.querySelector(".town-in-place-path"),
       host.querySelector(".town-zoom"),
+      document.querySelector(".zen-dock"),
     ]
       .map((element) => element?.getBoundingClientRect())
       .filter((box): box is DOMRect => !!box?.width);
@@ -671,6 +678,45 @@ export async function checkTownPlaces(
             break;
           }
         }
+        // On a phone, then down and left until the corner is below the
+        // visible bottom edge, at the left where the Views button stands:
+        // the Close waits above the floating controls, and a press still
+        // reaches it. (A desktop has no controls there, and its Town stops
+        // panning before a corner gets that low.)
+        if (phone) {
+          const outline = () =>
+            host
+              .querySelector(".town-in-place .town-in-place-building")!
+              .getBoundingClientRect();
+          const size = close.getBoundingClientRect().width;
+          const bottom = () =>
+            rect().bottom - townPhoneControlsBand(view) - 12 - size - 4;
+          const target = () => rect().left + 12 + size + 16;
+          for (let step = 0; step < 4; step += 1) {
+            const b = outline();
+            if (b.top > bottom() && b.right < target() + 24) break;
+            const from = pointOn(town().layout!.places[key]!);
+            if (!from) break;
+            const screen = rect();
+            await drag(from, {
+              clientX: Math.max(
+                screen.left + 4,
+                from.clientX + target() - b.right,
+              ),
+              clientY: Math.min(
+                screen.bottom - 4,
+                from.clientY + Math.max(0, bottom() + 40 - b.top),
+              ),
+            });
+          }
+          const b = outline();
+          const low = b.top > bottom() && b.right > rect().left + size;
+          if (onBuilding(key, close, view) && low) lowered.push(key);
+          else
+            notLowered.push(
+              `${key} top ${Math.round(b.top)} of ${Math.round(bottom())}, right ${Math.round(b.right)}`,
+            );
+        }
       }
     }
     if (by === "close" && close) {
@@ -712,6 +758,12 @@ export async function checkTownPlaces(
   check(
     inPlaceKeys.every((key) => clamped.includes(key)),
     `a building's corner never left the screen to check its Close there: ${inPlaceKeys.filter((key) => !clamped.includes(key)).join(", ")}`,
+  );
+  // On a phone, at least one corner went below the bottom edge, above the
+  // floating controls (#1791 review: Close once stood under Views there).
+  check(
+    !phone || lowered.length > 0,
+    `no building's corner went below the bottom edge to check its Close there: ${notLowered.join("; ")}`,
   );
   if (keys.includes("apartments")) {
     // Apartments opens in place from its sign and from the town center's

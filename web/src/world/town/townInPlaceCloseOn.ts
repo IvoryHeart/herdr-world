@@ -33,8 +33,9 @@ const TOWN_CLOSE_GAP = 6;
  * `building` (its box on screen, `TownCamera.toScreen`), so it moves with
  * the building as Town pans and zooms. A corner off the visible `area` puts
  * it on the edge nearest that corner; it never covers what it must keep
- * `clear` of (the location path, the zoom controls), stepping beside it on
- * the nearest side that keeps it on the building, else the nearest side.
+ * `clear` of (the location path, the zoom controls, a desktop's views),
+ * stepping beside it on the nearest side that keeps it on the building,
+ * else the nearest side.
  */
 export function townInPlaceClose(
   building: TownBox,
@@ -91,6 +92,25 @@ export function townInPlaceClose(
       at = ways.reduce((best, way) => (far(way) < far(best) ? way : best));
   }
   return at;
+}
+
+/**
+ * The band a phone's floating controls (Views, Needs you, search:
+ * WorldViewPicker.css `--world-phone-controls-band`) take at the bottom of
+ * the screen, in pixels; 0 where they are not shown. The property is a
+ * `calc()` with the safe area, so the browser resolves it as a length on a
+ * probe inside `within` rather than parsing its text.
+ */
+export function townPhoneControlsBand(within: HTMLElement): number {
+  if (!document.querySelector(".world-view-picker-phone")) return 0;
+  const probe = document.createElement("div");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;pointer-events:none;width:0;height:var(--world-phone-controls-band, 0px)";
+  within.append(probe);
+  const band = probe.getBoundingClientRect().height;
+  probe.remove();
+  return band;
 }
 
 /** The Close's measures for Town's size then; null: measure again. */
@@ -162,12 +182,7 @@ export function townInPlaceCloseOn(
     };
     // A phone's floating controls cover the bottom of Town, and a sheet
     // more of it.
-    const band =
-      Number.parseFloat(
-        getComputedStyle(chrome).getPropertyValue(
-          "--world-phone-controls-band",
-        ),
-      ) || 0;
+    const band = townPhoneControlsBand(chrome);
     fit = {
       size: close.offsetWidth,
       area: {
@@ -179,6 +194,8 @@ export function townInPlaceCloseOn(
       clear: [
         local(chrome.querySelector(".town-in-place-path")),
         local(chrome.parentElement?.querySelector(".town-zoom")),
+        // A desktop's views hang from the top edge (WorldViewPicker.css).
+        local(document.querySelector(".zen-dock")),
       ].filter((box): box is TownBox => box !== null),
       key,
     };
