@@ -1,0 +1,81 @@
+#!/bin/sh
+# pair-box entrypoint. Runs as the non-root box user (uid 10001) on a
+# read-only root filesystem; every writable path is on /workspace or tmpfs.
+# No secret is baked in and none is expected in the environment at start.
+#
+# Environment:
+#   HERDR_SHARE_ACCESS            shared-account | per-person (required)
+#   HERDR_SHARE_AUTHORIZED_KEYS   path of a read-only file of public keys
+#   HERDR_SHARE_SSH_PORT          sshd port (default 2222)
+#   HERDR_SHARE_USERS             accepted for the run spec; unused here
+set -eu
+
+access="${HERDR_SHARE_ACCESS:-}"
+home="${HOME:-/workspace/home}"
+state="${XDG_STATE_HOME:-/workspace/state}"
+keys="${HERDR_SHARE_AUTHORIZED_KEYS:-/etc/herdr-share/authorized_keys}"
+port="${HERDR_SHARE_SSH_PORT:-2222}"
+session="${HC_SESSION:-default}"
+
+die() {
+  printf 'pair-box: %s\n' "$*" >&2
+  exit 1
+}
+
+case "$access" in
+shared-account) ;;
+per-person) die "per-person mode is not supported by this image yet (the broker is a later task)" ;;
+'') die "HERDR_SHARE_ACCESS is not set; expected shared-account" ;;
+*) die "unknown HERDR_SHARE_ACCESS '$access'; expected shared-account" ;;
+esac
+
+[ "$(id -u)" != 0 ] || die "refusing to run as root; run as uid 10001"
+[ -r "$keys" ] || die "authorized keys file $keys is missing; mount it read-only"
+[ -s "$keys" ] || die "authorized keys file $keys is empty"
+case "$port" in
+'' | *[!0-9]*) die "invalid HERDR_SHARE_SSH_PORT" ;;
+esac
+
+umask 077
+mkdir -p "$home/.local/bin" "$state/herdr-core/$session" /workspace/ssh /run/sshd
+# Core refuses a socket directory that is not 0700 and ours.
+chmod 0700 "$state" "$state/herdr-core" "$state/herdr-core/$session" /workspace/ssh
+# Where World's probes look (Claude: harness registry; core: its install dir).
+ln -sf /usr/local/bin/claude "$home/.local/bin/claude"
+ln -sf /usr/local/bin/herdr-core "$home/.local/bin/herdr-core"
+
+# Host keys persist on the volume so the fingerprint stays stable.
+for type in ed25519 rsa; do
+  [ -f "/workspace/ssh/ssh_host_${type}_key" ] ||
+    ssh-keygen -q -t "$type" -N '' -f "/workspace/ssh/ssh_host_${type}_key"
+done
+
+# Keys only; no passwords, no root login, no forwarding of agents or X11.
+cat >/run/sshd_config <<CONF
+Port $port
+ListenAddress 0.0.0.0
+HostKey /workspace/ssh/ssh_host_ed25519_key
+HostKey /workspace/ssh/ssh_host_rsa_key
+PidFile /run/sshd.pid
+AuthorizedKeysFile $keys
+StrictModes no
+UsePAM no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+PermitRootLogin no
+AllowUsers box
+AllowAgentForwarding no
+X11Forwarding no
+PermitUserEnvironment no
+PermitTTY yes
+LogLevel INFO
+CONF
+
+# Core's session, started as box. `server start` returns once it is serving.
+PATH="$home/.local/bin:$PATH"
+export PATH HOME="$home" XDG_STATE_HOME="$state" HC_SESSION="$session"
+herdr-core server start >/dev/null || die "herdr-core did not start"
+
+exec /usr/sbin/sshd -D -e -f /run/sshd_config
