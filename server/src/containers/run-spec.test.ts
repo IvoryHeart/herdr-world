@@ -29,7 +29,7 @@ function spec(over: Partial<ShareRunSpec> = {}): ShareRunSpec {
         writable: true,
       },
     ],
-    network: { mode: "egress", networkName: "herdr-share-egress" },
+    network: { mode: "egress", networkName: "herdr-world-share-0001-net" },
     users: { access: "shared-account", user: "pair" },
     limits: { memoryMb: 4096, cpus: 2, pids: 512 },
     env: { LANG: "C.UTF-8" },
@@ -55,7 +55,7 @@ const COMMON = [
   "--memory-swap=4096m",
   "--cpus=2",
   "--ipc=private",
-  "--network=herdr-share-egress",
+  "--network=herdr-world-share-0001-net",
 ];
 const TAIL = [
   "--label=herdr-world.share=share-0001",
@@ -168,6 +168,21 @@ describe("hardening invariants", () => {
       expect(argv.every((a) => typeof a === "string")).toBe(true);
     },
   );
+
+  test("an open network must be the share's own", () => {
+    const { argv } = buildRunCommand(
+      spec({
+        network: { mode: "open", networkName: "herdr-world-share-0001-net" },
+      }),
+      ctx,
+    );
+    expect(argv).toContain("--network=herdr-world-share-0001-net");
+    refused(
+      { network: { mode: "open", networkName: "someone-elses-net" } },
+      /starts with herdr-world-share-/,
+    );
+    refused({ network: { mode: "open", networkName: "bridge" } }, /built-in/);
+  });
 
   test("root user ids and host network names are refused", () => {
     refused({ runAs: { uid: 0, gid: 0 } }, /user id/);

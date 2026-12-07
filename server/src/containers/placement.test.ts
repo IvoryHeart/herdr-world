@@ -140,6 +140,44 @@ test.each(["docker", "podman"] as const)(
   },
 );
 
+test("an open-network share makes its own network once, labelled, before running", async () => {
+  const open: ShareRunSpec = {
+    ...spec("docker"),
+    network: { mode: "open", networkName: "herdr-world-share-demo-net" },
+  };
+  const missing = fake((argv) =>
+    argv[1] === "network" && argv[2] === "inspect"
+      ? { code: 1, stderr: "Error: No such network" }
+      : argv[1] === "run"
+        ? { stdout: `${ID}\n` }
+        : {},
+  );
+  await localPlacement({ engine: "docker", run: missing.run, context }).start(
+    open,
+  );
+  expect(missing.calls.map((call) => call.argv.slice(1, 3))).toEqual([
+    ["image", "inspect"],
+    ["network", "inspect"],
+    ["network", "create"],
+    ["run", "--detach"],
+  ]);
+  expect(missing.calls[2]!.argv).toEqual([
+    "docker",
+    "network",
+    "create",
+    "--driver=bridge",
+    "--label=herdr-world.share=demo",
+    "herdr-world-share-demo-net",
+  ]);
+  const present = fake((argv) =>
+    argv[1] === "run" ? { stdout: `${ID}\n` } : {},
+  );
+  await localPlacement({ engine: "docker", run: present.run, context }).start(
+    open,
+  );
+  expect(present.calls.some((call) => call.argv[2] === "create")).toBe(false);
+});
+
 test("start with a missing image says so plainly and never runs", async () => {
   const { run, calls } = fake((argv) =>
     argv[1] === "image" ? { code: 1, stderr: "Error: No such image" } : {},
@@ -241,6 +279,8 @@ test.each(["docker", "podman"] as const)(
     ).toEqual([
       [engine, "stop", "herdr-world-share-demo"],
       [engine, "rm", "--force", "herdr-world-share-demo"],
+      // The share's own network goes with its container.
+      [engine, "network", "rm", "herdr-world-share-demo-net"],
     ]);
     for (const bad of ["unrelated", "--all", "x; reboot", ID.slice(0, 12)]) {
       calls.length = 0;

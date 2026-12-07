@@ -40,6 +40,12 @@ type ShareMount =
 
 type ShareNetwork =
   | { mode: "none" }
+  /**
+   * The share's own World-made network: outbound open, nothing inbound, no
+   * other container on it. The owner chose open outbound until the egress
+   * allow-list lands (tasks 7.x).
+   */
+  | { mode: "open"; networkName: string }
   /** The egress allow-list itself is enforced on this network elsewhere. */
   | { mode: "egress"; networkName: string };
 
@@ -102,6 +108,8 @@ const CREDENTIAL_KEY = /TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIAL/i;
 const CREDENTIAL_VALUE =
   /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY)/;
 const SHARE_PREFIX = "herdr-world.";
+/** Every network World makes for a share is named with this prefix. */
+export const SHARE_NETWORK_PREFIX = "herdr-world-share-";
 
 /** Capabilities a share may ask back; anything else is refused. */
 const ALLOWED_CAPABILITIES = [
@@ -381,20 +389,20 @@ export function buildRunCommand(
 
   let network: string;
   if (spec.network.mode === "none") network = "--network=none";
-  else if (spec.network.mode === "egress") {
+  else if (spec.network.mode === "egress" || spec.network.mode === "open") {
+    const { networkName } = spec.network;
     checkText(
       "The network name",
-      spec.network.networkName,
+      networkName,
       NAME,
       "must be a plain network name",
     );
-    if (
-      ["host", "none", "bridge", "container"].includes(spec.network.networkName)
-    ) {
-      refuse("The egress network must be World's own, not a built-in one.");
-    }
-    network = `--network=${spec.network.networkName}`;
-  } else return refuse("The network must be none or egress.");
+    if (["host", "none", "bridge", "container"].includes(networkName))
+      refuse("A share's network must be World's own, not a built-in one.");
+    if (!networkName.startsWith(SHARE_NETWORK_PREFIX))
+      refuse(`A share's network name starts with ${SHARE_NETWORK_PREFIX}.`);
+    network = `--network=${networkName}`;
+  } else return refuse("The network must be none, open or egress.");
 
   const argv: string[] = [
     spec.engine,
@@ -442,7 +450,7 @@ export function describeHardening(): string[] {
     "It is not privileged, and shares no network, process or inter-process memory with your computer.",
     "Memory, processor time and the number of processes are capped.",
     "Only the volumes and folders you allow are visible; your home folder's keys and agent settings never are.",
-    "The network is off, or limited to the allowed destinations.",
+    "It has its own network, shared with no other container. Outbound access is open for now; limiting it to allowed destinations is a later step.",
     "It opens no network port: World reaches its login through the container engine, with the keys you listed.",
     "No password, key or token is written into the container's definition.",
     "The container is archived when the share ends, never removed automatically.",

@@ -80,7 +80,7 @@ test("the spec is fixed server-side: hardened volume, no network, share-named wo
   const spec = shareSpec(startParams, "docker");
   expect(spec).toMatchObject({
     image: PAIR_BOX_IMAGE,
-    network: { mode: "none" },
+    network: { mode: "open", networkName: "herdr-world-share-demo-net" },
     logins: [LOGIN],
     users: { access: "shared-account", user: "box" },
     name: "herdr-world-share-demo",

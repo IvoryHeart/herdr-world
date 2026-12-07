@@ -21,6 +21,7 @@ import {
   buildRunCommand,
   type RunSpecContext,
   RunSpecError,
+  SHARE_NETWORK_PREFIX,
   type ShareRunSpec,
 } from "./run-spec";
 
@@ -28,6 +29,11 @@ import {
 export const PAIR_BOX_IMAGE = "localhost/herdr-world-pair-box:dev";
 const SHARE_LABEL = "herdr-world.share";
 const ACCESS_LABEL = "herdr-world.access";
+
+/** The network World makes for one share: no other container joins it. */
+export function shareNetworkName(shareId: string): string {
+  return `${SHARE_NETWORK_PREFIX}${shareId}-net`;
+}
 
 const START_TIMEOUT_MS = 120_000;
 const CALL_TIMEOUT_MS = 30_000;
@@ -258,6 +264,33 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         : [engine.id, "rm", "--force", target.name];
     const outcome = await callEngine(run, argv, CALL_TIMEOUT_MS);
     if (outcome.kind !== "ok") throw refusal(engine, outcome, doing);
+    return target;
+  }
+
+  /** The share's own network, made once and labelled like its container. */
+  async function ensureNetwork(networkName: string, shareId: string) {
+    const found = await callEngine(
+      run,
+      [engine.id, "network", "inspect", networkName],
+      PROBE_TIMEOUT_MS,
+    );
+    if (found.kind === "ok") return;
+    if (found.kind !== "failed")
+      throw refusal(engine, found, "make the share's network");
+    const made = await callEngine(
+      run,
+      [
+        engine.id,
+        "network",
+        "create",
+        "--driver=bridge",
+        `--label=${SHARE_LABEL}=${shareId}`,
+        networkName,
+      ],
+      CALL_TIMEOUT_MS,
+    );
+    if (made.kind !== "ok")
+      throw refusal(engine, made, "make the share's network");
   }
 
   return {
@@ -296,6 +329,8 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
           ? new PlacementError("The shared container image isn't built yet.")
           : reason;
       }
+      if (spec.network.mode !== "none")
+        await ensureNetwork(spec.network.networkName, spec.shareId);
       const outcome = await callEngine(run, argv, START_TIMEOUT_MS);
       if (outcome.kind === "timeout")
         throw new PlacementUncertain(
@@ -310,8 +345,19 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         );
       return { engine: engine.id, id, name: spec.name };
     },
-    stop: (name) => act("stop", name, "stop the container"),
-    destroy: (name) => act("rm", name, "remove the container"),
+    async stop(name) {
+      await act("stop", name, "stop the container");
+    },
+    async destroy(name) {
+      const removed = await act("rm", name, "remove the container");
+      // The share's empty network goes with its container; one that is
+      // already gone is fine. The workspace volume is kept.
+      await callEngine(
+        run,
+        [engine.id, "network", "rm", shareNetworkName(removed.shareId)],
+        CALL_TIMEOUT_MS,
+      );
+    },
     list,
   };
 }

@@ -11,6 +11,7 @@ import {
   localPlacement,
   PAIR_BOX_IMAGE,
   PlacementError,
+  shareNetworkName,
 } from "../../containers/placement";
 import {
   describeHardening,
@@ -101,9 +102,10 @@ export function shareSpec(
     shareId,
     workdir: "/workspace",
     mounts: [{ kind: "volume", volume, target: "/workspace", writable: true }],
-    // No network until the egress allow-list lands (task 7). World reaches
-    // the login through the engine (`exec … sshd -i`), never a port.
-    network: { mode: "none" },
+    // Its own network with open outbound, the owner's choice until the
+    // egress allow-list lands (task 7). Nothing is published inbound: World
+    // reaches the login through the engine (`exec … sshd -i`).
+    network: { mode: "open", networkName: shareNetworkName(shareId) },
     logins: loginsOf(params.logins),
     users,
     limits: {
