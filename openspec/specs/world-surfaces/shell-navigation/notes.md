@@ -37,7 +37,7 @@
 
 **Tests:**
 
-- `web/src/world/testing/shellWorldFixture.ts` publishes explicit fake-runtime edits, including split geometry, for `web/src/paneJump.browser.tsx`, `web/src/filePreviewNavigation.browser.tsx` and `web/src/annotations.browser.tsx`; `web/src/appShellState.dom.test.ts` (finish render isolation, live switcher, agent-list label/rename preservation, published focus/name and browser-local selection, wrong-generation refusal); `web/src/components/useMobileControlsDrag.keyboard.test.ts` (zero layout reads on unrelated commits, drag/keyboard/Composer geometry); `web/src/world/WorldFoundationApp.test.ts`
+- `web/src/world/testing/shellWorldFixture.ts` publishes explicit fake-runtime edits, including split geometry, for `web/src/paneJump.browser.tsx`, `web/src/filePreviewNavigation.browser.tsx` and `web/src/annotations.browser.tsx`; `web/src/appShellState.dom.test.ts` (finish render isolation, live switcher, agent-list label/rename preservation, published focus/name and browser-local selection, wrong-generation refusal, unselected browser navigation never creates a parked terminal); `web/src/components/useMobileControlsDrag.keyboard.test.ts` (zero layout reads on unrelated commits, drag/keyboard/Composer geometry); `web/src/world/WorldFoundationApp.test.ts`
 - Spaces names: `web/src/components/WorkspaceAgentRows.test.ts`, `web/src/components/WorkspaceTree.servers.test.ts`; fixtures stand in for World's publication through `web/src/world/testing/publishedNames.ts` and `web/src/world/testing/fakeWorldAggregate.ts`
 - `web/src/world/visualRouteActions.test.ts`
 - `web/src/world/worldSearch.test.ts`

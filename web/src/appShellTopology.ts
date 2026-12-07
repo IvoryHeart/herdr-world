@@ -103,16 +103,23 @@ export function useAppShellTopology(navigation: Navigation, details = false) {
           host.stale,
         )
       : EMPTY.panes;
-    const topology: Topology = snapshot
+    const rows = snapshot
+      ? navigation.navigationMode === "browser-local"
+        ? projectBrowserNavigation(
+            navigation.browserNavigation,
+            snapshot.workspaces,
+            snapshot.tabs,
+            panes,
+          )
+        : { ...snapshot, panes }
+      : null;
+    // Only display rows belong here. The projection's adopted selection must
+    // not replace the browser's explicit navigation and create a parked terminal.
+    const topology: Topology = rows
       ? {
-          ...(navigation.navigationMode === "browser-local"
-            ? projectBrowserNavigation(
-                navigation.browserNavigation,
-                snapshot.workspaces,
-                snapshot.tabs,
-                panes,
-              )
-            : { ...snapshot, panes }),
+          workspaces: rows.workspaces,
+          tabs: rows.tabs,
+          panes: rows.panes,
           // Consumers need first observation, never a per-revision timestamp.
           lastRefresh: 1,
         }

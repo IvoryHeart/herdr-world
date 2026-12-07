@@ -235,6 +235,26 @@ if (process.env.APP_SHELL_DOM_TEST !== "1") {
       );
 
       operationalShortcutsEnabled = false;
+      const unselectedNavigation = {
+        revision: 0,
+        workspaceId: null,
+        tabIds: {},
+        paneIds: {},
+      };
+      await act(async () =>
+        __storeTesting.replaceState({
+          ...store.get(),
+          navigationMode: "browser-local",
+          browserNavigation: unselectedNavigation,
+          selectedPaneId: null,
+        }),
+      );
+      // Projecting display rows must not invent an explicit browser selection.
+      // Otherwise App mounts a creation terminal in parking before Spaces opens.
+      expect(shell.s.browserNavigation).toBe(unselectedNavigation);
+      expect(shell.s.selectedPaneId).toBeNull();
+      expect(shell.worldPresentationsForView).toEqual([]);
+
       await act(async () =>
         __storeTesting.replaceState({
           ...store.get(),
