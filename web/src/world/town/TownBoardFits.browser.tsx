@@ -259,6 +259,16 @@ async function inFrame(name: string, size: Size) {
         fail(
           `${label}: the last row ends at ${last.bottom.toFixed(1)}, under the board's border at ${bottom.toFixed(1)}`,
         );
+      // Scrolled to its end, the board's Close stays in view at its top.
+      const close = board.querySelector(".place-close");
+      if (!close) fail(`${label}: the board has no Close`);
+      else {
+        const at = close.getBoundingClientRect();
+        if (at.top < box.top - 0.5 || at.bottom > box.top + 60)
+          fail(
+            `${label}: scrolled, its Close is at ${at.top.toFixed(1)}–${at.bottom.toFixed(1)}, the board's top ${box.top.toFixed(1)}`,
+          );
+      }
       board.scrollTop = 0;
     };
 

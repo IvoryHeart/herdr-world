@@ -13,6 +13,7 @@ import {
 import { clock } from "../../clock";
 import { closeTopLayer, useLayer } from "../../layerStack";
 import { useMediaQuery } from "../deskMediaQuery";
+import { PlaceClose } from "../PlaceClose";
 import { townBrowserFrames } from "./townBrowserClock";
 import type { TownCamera } from "./townCamera";
 import { townArtSharp } from "./townCloseup";
@@ -171,8 +172,9 @@ export type TownInPlacePlace = {
   /**
    * A hall: the open place on screen, over the dimmed Town, in place of
    * the location path (the Library's reading hall). It brings its own
-   * header and Close; it stays open until closed, never folding on a zoom,
-   * and no press around it closes it (#1665).
+   * header; the shared Close stands at its top right. It stays open until
+   * closed, never folding on a zoom, and no press around it closes it
+   * (#1665).
    */
   hall?: ReactNode;
 };
@@ -796,8 +798,8 @@ function TownInPlaceCanvas({
 
 /**
  * The open place's screen part: the location path (Back, Town › place ›
- * steps, the place's slot and Close) and, on a phone, the card as a bottom
- * sheet with the place framed above it. Back, Escape and the path step out
+ * steps and the place's slot), Close (PlaceClose) at its top right and, on
+ * a phone, the card as a bottom sheet with the place framed above it. Back, Escape and the path step out
  * one level at a time (layerStack.ts): the card, then the second level, then
  * the place; Close leaves the place at once. A press outside closes only the
  * card: the place's levels stay open while the user pans and zooms Town.
@@ -848,6 +850,10 @@ export function TownInPlaceChrome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controller, level]);
   if (!open || !place) return null;
+  // Every building's one Close, at the top right of its expanded view.
+  const close = (
+    <PlaceClose name={place.name} onClose={() => controller.stepTo(0)} />
+  );
   if (place.hall)
     return (
       <TownInPlaceContext.Provider value={controller}>
@@ -859,6 +865,7 @@ export function TownInPlaceChrome({
             onPointerDown={(event) => event.stopPropagation()}
           >
             {place.hall}
+            {close}
           </section>
         </div>
       </TownInPlaceContext.Provider>
@@ -910,16 +917,8 @@ export function TownInPlaceChrome({
           {place.slot ? (
             <div className="town-in-place-slot">{place.slot}</div>
           ) : null}
-          <button
-            type="button"
-            className="town-in-place-close"
-            aria-label={`Close ${place.name}`}
-            title={`Close ${place.name}`}
-            onClick={() => controller.stepTo(0)}
-          >
-            ×
-          </button>
         </nav>
+        {close}
         {card ? (
           <div
             ref={sheet}

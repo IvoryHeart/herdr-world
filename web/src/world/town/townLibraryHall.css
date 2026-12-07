@@ -167,10 +167,11 @@
   top: 0;
 }
 
+/* The hall's Close (PlaceClose) stands at the band's top right. */
 .lamp-hall-top {
   position: absolute;
   left: 12px;
-  right: 12px;
+  right: calc(20px + var(--place-close-size));
   top: 10px;
   display: flex;
   align-items: center;
@@ -229,43 +230,23 @@
   white-space: nowrap;
 }
 
-.lamp-close,
+/* ‹ Town on a phone (shown by the phone rules below). */
 .lamp-back {
-  display: flex;
+  display: none;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px 0 8px;
+  gap: 2px;
+  height: 44px;
+  padding: 0 10px 0 4px;
   color: #f1efe6;
   background: rgb(14 17 28 / 0.84);
   border: 1px solid rgb(255 255 255 / 0.2);
   border-radius: 8px;
+  font-size: 14px;
   font-weight: 600;
 }
 
-.lamp-close {
-  margin-left: auto;
-}
-
-.lamp-close:hover,
 .lamp-back:hover {
   background: #273141;
-}
-
-.lamp-close kbd {
-  padding: 0 4px;
-  border: 1px solid rgb(255 255 255 / 0.25);
-  border-radius: 4px;
-  font: 600 11px var(--mono);
-  opacity: 0.7;
-}
-
-.lamp-back {
-  display: none;
-  gap: 2px;
-  height: 44px;
-  padding: 0 10px 0 4px;
-  font-size: 14px;
 }
 
 .lamp-plaque {
@@ -785,4 +766,28 @@ select.lamp-chip {
 
 .lamp :is(.lamp-visitors, .lamp-card, .lamp-book) :focus-visible {
   outline-color: #8a5a00;
+}
+
+/* The hosts' section strip under the band (towns-per-host 3.1), the one
+   every per-host building shows (townSectionStrip.css). */
+.lamp-sections {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 4px 12px;
+  color: var(--text);
+  background: var(--panel-solid);
+  border-bottom: 2px solid var(--edge);
+  font: 600 12px var(--ui);
+}
+
+.lamp-sections button {
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lamp[data-phone] .lamp-sections {
+  padding: 4px 8px;
 }

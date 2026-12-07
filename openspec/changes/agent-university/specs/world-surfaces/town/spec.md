@@ -18,9 +18,13 @@ Town SHALL keep what their own requirement says.
   grow the building upward and fold back when the user leaves it. The rest of
   Town SHALL stay visible and dimmed, except an area the place keeps undimmed
   as part of itself. Back, Escape and the location path SHALL step out one
-  level at a time, and a Close control (×) in the location path, with a
-  tooltip and an accessible name and at least a 24 px target (44 px on a
-  phone), SHALL leave the place at once. Zooming, panning or otherwise moving
+  level at a time, and a Close control SHALL leave the place at once and
+  return focus to where it was. Close SHALL be the one close button every
+  Town building shows, open in place or in its window: the same look, size
+  and place, at the top right of the expanded view, visible on a phone and
+  while the inside scrolls, keyboard-reachable, with a tooltip, the
+  accessible name "Close <place>" and at least a 30 px target (44 px on a
+  phone). Zooming, panning or otherwise moving
   the camera, and pressing Town around the place, SHALL NOT close the place
   nor step it out a level; only Close, Escape, Back, the path or opening
   another place do. Every action SHALL have a focusable control with an
@@ -52,8 +56,9 @@ Town SHALL keep what their own requirement says.
 
 #### Scenario: Close a place
 
-- **WHEN** a place is open at either level and the user presses its Close (×)
-- **THEN** Town returns with nothing dimmed
+- **WHEN** a place is open at either level and the user presses the Close at
+  its top right
+- **THEN** Town returns with nothing dimmed and focus returns to where it was
 
 ### Requirement: Town University
 

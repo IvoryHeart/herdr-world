@@ -37,6 +37,7 @@ import {
   townFuelLowestText,
 } from "./TownFuelGauge";
 import { TownExpenseCaveats } from "./TownExpenseCaveats";
+import { PlaceClose } from "../PlaceClose";
 import { useBoardInView } from "./townBoardInView";
 import { FOCUS_RECAP_EVENT } from "../focus";
 import {
@@ -232,6 +233,14 @@ export function TownBoard({
               Summary
             </button>
           ) : null}
+          {/* Every building's one Close; focus goes back to the chip. */}
+          <PlaceClose
+            name="Town board"
+            onClose={() => {
+              close();
+              chipRef.current?.focus();
+            }}
+          />
         </div>
         {sinceYouLeft?.board}
         <TownBoardCounts

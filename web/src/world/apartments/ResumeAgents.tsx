@@ -76,17 +76,21 @@ type ResumeStarted = (
  */
 function useResumeAgents({
   world,
+  connections = null,
   onDone,
   onStarted,
 }: {
   world: WorldObject;
+  connections?: readonly string[] | null;
   onDone(): void;
   onStarted?: ResumeStarted;
 }) {
   // The away agents' first page, read only while World publishes some;
   // the rest are read page by page when Resume agents is pressed (#1740).
+  // In one host's section, only that host's away agents (towns-per-host).
   const away = useApartmentCounts()?.away ?? 0;
-  const first = useApartmentPage(away ? { away: true } : null).result;
+  const host = connections ? { connections: [...connections] } : {};
+  const first = useApartmentPage(away ? { away: true, ...host } : null).result;
   const resumes = useMemo(
     () => awayAgentResumes(world, first?.residents ?? []),
     [world, first],
@@ -111,7 +115,7 @@ function useResumeAgents({
     let all = resumes;
     if (later && first)
       try {
-        all = awayAgentResumes(world, await awayResidents(first));
+        all = awayAgentResumes(world, await awayResidents(first, host));
       } catch (cause) {
         failed.push(cause instanceof Error ? cause.message : String(cause));
       }
@@ -170,12 +174,17 @@ function useResumeAgents({
  */
 async function awayResidents(
   first: ApartmentPage,
+  host: { connections?: string[] },
 ): Promise<ApartmentResident[]> {
   const residents = [...first.residents];
   let offset = first.offset + first.residents.length;
   // Each page holds one resident at least; the found count bounds the reads.
   for (let asked = 0; offset < first.found && asked <= first.found; asked++) {
-    const page = await worldApartmentsStore().page({ away: true, offset });
+    const page = await worldApartmentsStore().page({
+      away: true,
+      offset,
+      ...host,
+    });
     if (!page.residents.length) break;
     residents.push(...page.residents);
     offset = page.offset + page.residents.length;
@@ -186,6 +195,8 @@ async function awayResidents(
 /** The away line with **Resume agents** (useResumeAgents), and its reasons. */
 export function ResumeAgents(props: {
   world: WorldObject;
+  /** One host's section's connections: only its away agents. */
+  connections?: readonly string[] | null;
   onDone(): void;
   onStarted?: ResumeStarted;
 }) {

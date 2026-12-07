@@ -9,6 +9,8 @@
 import {
   APARTMENT_PAGE_BYTES,
   APARTMENT_ROWS_SHOWN,
+  apartmentQueryConnections,
+  apartmentResidentsOf,
   apartmentResidentsWithin,
 } from "./apartmentBlocks";
 import {
@@ -42,6 +44,11 @@ export type ApartmentPageQuery = {
   ids?: string[];
   terminals?: ApartmentTerminal[];
   away?: true;
+  /**
+   * One host's section (towns-per-host D1): only residents found through
+   * these connections, the section's published `connections`.
+   */
+  connections?: string[];
 };
 
 export type ApartmentPage = {
@@ -95,6 +102,8 @@ export function parseApartmentPageQuery(
         terminal_id,
       }));
   if (value.away === true) query.away = true;
+  const connections = apartmentQueryConnections(value.connections);
+  if (connections) query.connections = connections;
   return query;
 }
 
@@ -171,14 +180,17 @@ export function apartmentPage(
 ): ApartmentPage {
   const words = (query.text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const ids = query.ids ? new Set(query.ids) : null;
-  const matches = query.away
-    ? source.away()
-    : source.newest.filter((resident) => {
-        if (ids) return ids.has(resident.id);
-        if (!words.length) return true;
-        const text = source.search(resident);
-        return words.every((word) => text.includes(word));
-      });
+  const matches = apartmentResidentsOf(
+    query.away
+      ? source.away()
+      : source.newest.filter((resident) => {
+          if (ids) return ids.has(resident.id);
+          if (!words.length) return true;
+          const text = source.search(resident);
+          return words.every((word) => text.includes(word));
+        }),
+    query.connections,
+  );
   const offset = Math.min(query.offset ?? 0, matches.length);
   const { residents } = apartmentResidentsWithin(
     source.bytes,

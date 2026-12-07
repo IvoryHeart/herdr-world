@@ -157,6 +157,15 @@ test("agent/project/room grouping and qualified filters share one total", async 
     (await s.service.get({ project_id: s.project.id })).total.total_tokens
       .value,
   ).toBe(10);
+  // One host's connections (a Town section): every generation of each,
+  // and nothing of another host's.
+  expect(
+    (await s.service.get({ connection_ids: ["alpha", "alpha-core"] })).total
+      .total_tokens.value,
+  ).toBe(10);
+  const other = await s.service.get({ connection_ids: ["beta"] });
+  expect(other.total.total_tokens.value).toBeNull();
+  expect(other.projects).toEqual([]);
   s.retire();
   const retired = await s.service.get({ group_by: "agent" });
   expect(retired.rows[0]?.dimension).toBeNull();
@@ -219,6 +228,10 @@ test("missing, malformed, unqualified and unbounded queries refuse before readin
     { fixture: true },
     { project_id: "bad" },
     { pane_id: [] },
+    { connection_ids: [] },
+    { connection_ids: "alpha" },
+    { connection_ids: [""] },
+    { connection_ids: Array.from({ length: 17 }, (_, n) => `c${n}`) },
     { limit: 1e9 },
   ])
     expect(() => parseAnalyticsQuery(query)).toThrow();
