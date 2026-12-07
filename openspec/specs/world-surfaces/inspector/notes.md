@@ -28,10 +28,10 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/WorldInspectorConversation.tsx`, `web/src/components/WorkspaceInspectorHost.tsx`
 - Back to chat: `web/src/components/InspectorWindowBack.tsx` (control, inner-view and desktop window layers); `web/src/systemBack.ts` with `web/src/systemBack.test.ts` (`desktop`; stacked popups and Composer join it above an agent window); `web/src/world/SharedViewCreation.browser.tsx` (Files → Chat → closed, desktop and phone); `web/src/world/WorldTerminalHandoff.browser.tsx` (‹ beside maximize at 548px, ⋯ fallback in narrow Columns); `web/src/world/windows/WindowControls.test.ts` (`backItem`).
 - Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
-- `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`
+- `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`; no worktree (#1790): `agentHasNoWorktree` in `web/src/useAgentWorktree.ts`, host reads and the **No worktree** note (`AgentWorktreeResource` `hostClient`, `AgentWorktreeHostNote`) in `web/src/components/AgentWorktreePicker.tsx`
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
-- `web/src/components/inspectorCheckout.ts`, `web/src/components/AssistantPanel.tsx`, `web/src/components/FilePreviewContent.tsx`, `web/src/components/filePreviewDetails.tsx`
+- `web/src/components/inspectorCheckout.ts`, `web/src/components/AssistantPanel.tsx`, `web/src/components/FilePreviewContent.tsx`, `web/src/components/filePreviewDetails.tsx`, `web/src/components/FileMediaPreview.tsx` (video, unpreviewable file with Download; video MIME types in `shared/filePreview.ts`, `server/src/workspace/preview.ts`)
 - `web/src/terminalFileLinks.ts`, `web/src/terminalLinkProvider.ts`
 - `web/src/components/TerminalView.tsx` (file links in `bindTerminalOutput.ts`, `openPathInInspector` in `useTerminalViewSession.ts`, the menu in `TerminalViewLayout.tsx`), `web/src/components/TerminalFileLinkMenu.tsx`
 - `web/src/world/useWorldInspectorController.ts`
@@ -48,7 +48,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/testing/inspectorChatAcceptance.tsx` — Chat controls and core/TUI selectors, including missing layout and vertical splits.
 - `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`
 - `web/src/chatFocus.test.ts`, `web/src/sourceFileNavigation.test.ts`
-- `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.quick.browser.test.ts`, `server/src/agent/worktree.test.ts`
+- `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.quick.browser.test.ts`, `server/src/agent/worktree.test.ts`; `server/src/herdr-core/source-links-host.quick.browser.test.ts` with `web/src/sourceFileHostLinks.browser.tsx` and `server/src/herdr-core/testing/host-source-links.fixture.ts` — an agent without a worktree in Town's agent window at 1280px and 390px: Files selected, media, failures in Files, Chat width and scroll place
 
 **Pitfalls:**
 
@@ -105,7 +105,9 @@ observation**, and stay non-actionable until the worktree is read again
 worktree: Chat's message box and controls keep working. For testing only,
 `?worktreeChanged` makes the first agent window opened see its worktree
 evidence as stale; opening Files reads it again. Files never silently
-falls back to the workspace checkout.
+falls back to the workspace checkout. Only an agent whose worktree evidence has
+been read and has none selected opens Chat links on the host (see Agent file
+references).
 Detached HEAD is supported. An outside-Git or inaccessible cwd is shown as
 unconfirmed evidence, without scanning neighboring repositories.
 
@@ -170,6 +172,15 @@ on desktop and phone. A linked worktree, ignored folder (including `.agents/`)
 or sibling repo opens without changing spaces. The preview labels the actual
 repo/worktree and branch observed on the file's host; non-Git files show their
 directory. **File not found** includes the full path and **Copy**.
+
+A link always opens in **Files**, with Files selected; a link that cannot open
+says why there, in one line, and Chat keeps its full width and its scroll
+place. An agent with no worktree (a coordinator in a repository root, a plain
+folder) still opens its links: absolute and recorded-folder paths read on its
+own connection under the host's Files rules below, without a worktree binding,
+and Files shows **No worktree · The file opened from Chat is read on this
+host.** with **Choose a worktree**. A selection being read again does not read
+on the host.
 
 Relative references stay inside the admitted checkout after canonicalization;
 `..` traversal and symlinks out of it are refused. Explicit absolute references
@@ -301,8 +312,10 @@ is open in the current connection.
 - Preview SVG, PNG/APNG, JPEG, GIF, WebP, BMP, ICO, and AVIF images with zoom and
   Fit controls, plus PDFs and workspace-local Markdown images. Phones and other
   browsers without a PDF viewer draw a PDF three pages at a time, with Previous
-  pages and Next pages. Unsupported binaries remain download-only; image
-  decoding depends on the browser.
+  pages and Next pages. Videos (mp4, m4v, webm, ogv, mov) stream inline; one
+  the browser cannot play says so and offers **Download**. Other binaries say
+  **This file type can't be previewed.** with **Download**; image and video
+  decoding depend on the browser.
 - Drag uploads onto the root/directory. Download files or workspace-scoped
   `.tar.gz` directories; copy absolute paths; delete with confirmation.
   Open actions by right-click or touch long-press.

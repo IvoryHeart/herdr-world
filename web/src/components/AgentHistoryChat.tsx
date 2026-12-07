@@ -693,12 +693,27 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
   // (older history, the window dropping its oldest entry, late images) move
   // the list by as much, so the message being read stays put.
   const anchorRef = useRef<RowAnchor | null>(null);
+  // The list was hidden (another inspector view in front) since it last
+  // settled: the reader could not scroll it, and the browser may have reset
+  // its scroll.
+  const hiddenRef = useRef(false);
   // Follow the newest line, or move the list as far as the rows above the one
   // being read moved it, then note the row now in view. A scroll the reader
   // made since the row was noted is theirs, so it stays.
   const settle = useCallback(
     (list: HTMLElement, content: HTMLElement) => {
+      // A hidden list has no geometry: keep the reader's place for when it
+      // shows again, instead of reading it as a list at its newest line.
+      if (list.clientHeight === 0) {
+        hiddenRef.current = true;
+        return;
+      }
       unsettledRef.current = false;
+      if (hiddenRef.current) {
+        hiddenRef.current = false;
+        if (!followRef.current && anchorRef.current)
+          list.scrollTop = anchorRef.current.scrollTop;
+      }
       // A list that does not overflow is at its newest message already.
       if (list.scrollHeight <= list.clientHeight) followRef.current = true;
       if (followRef.current) {

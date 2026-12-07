@@ -11,7 +11,7 @@ import { useEffectCallback } from "../useEffectCallback";
 import type { Conversation } from "../components/chat/types";
 import { TerminalAppearanceEditor } from "./TerminalAppearanceEditor";
 import { terminalAppearance, usePublishedTerminals } from "./appearance";
-import { useAgentWorktree } from "../useAgentWorktree";
+import { agentHasNoWorktree, useAgentWorktree } from "../useAgentWorktree";
 import { requestChatInputFocus } from "../chatFocus";
 import type { ManagedWindowControls } from "./windows/WindowControls";
 import {
@@ -282,6 +282,10 @@ function InspectorResources({
     foregroundCwd: historyPane?.foreground_cwd,
   });
   const connectionClient = worktree.client;
+  // With no worktree selected, absolute paths read on the host's Files rules.
+  const hostClient = agentHasNoWorktree(worktree.view)
+    ? baseConnectionClient
+    : undefined;
   const cancelChatOpen = useRef(() => {});
   const updateChatOpening = useEffectCallback(patchConversation);
   const openingReplaced =
@@ -510,60 +514,51 @@ function InspectorResources({
 
   const loadFile = useCallback(
     (entry: FileExplorerEntry, fragment?: string, line?: number) => {
+      const host = !!hostClient && entry.path.startsWith("/");
+      const reader = (host && hostClient) || connectionClient;
       if (
         !workspace ||
-        !connectionClient.isCurrent() ||
+        !reader.isCurrent() ||
         resourceBindingRef.current !== resourceBinding
       )
         return;
       const requestId = previewRequestRef.current + 1;
       previewRequestRef.current = requestId;
+      const shown = { entry, fragment, line, ...(host ? { host } : {}) };
       setFileSelection({
-        entry,
-        fragment,
-        line,
+        ...shown,
         preview: null,
         loading: true,
         error: null,
       });
       void requestFilePreview(workspace.workspace_id, entry.path, {
-        client: connectionClient,
+        client: reader,
         refresh: true,
       })
         .then((preview) => {
-          if (
-            !connectionClient.isCurrent() ||
-            previewRequestRef.current !== requestId
-          ) {
+          if (!reader.isCurrent() || previewRequestRef.current !== requestId) {
             return;
           }
           setFileSelection({
-            entry,
-            fragment,
-            line,
+            ...shown,
             preview,
             loading: false,
             error: null,
           });
         })
         .catch((cause) => {
-          if (
-            !connectionClient.isCurrent() ||
-            previewRequestRef.current !== requestId
-          ) {
+          if (!reader.isCurrent() || previewRequestRef.current !== requestId) {
             return;
           }
           setFileSelection({
-            entry,
-            fragment,
-            line,
+            ...shown,
             preview: null,
             loading: false,
             error: cause instanceof Error ? cause.message : String(cause),
           });
         });
     },
-    [connectionClient, workspace, resourceBinding],
+    [connectionClient, hostClient, workspace, resourceBinding],
   );
 
   useEffect(() => {
@@ -641,13 +636,13 @@ function InspectorResources({
   }, [conversation.view, fileSelection.entry, loadFile, scope]);
 
   useEffect(() => {
-    if (!scope || !fileSelection.entry?.path) return;
+    if (!scope || !fileSelection.entry?.path || fileSelection.unopened) return;
     writeResourceFileSelection(
       worldLocalStorage,
       scope,
       fileSelection.entry.path,
     );
-  }, [fileSelection.entry?.path, scope]);
+  }, [fileSelection.entry?.path, fileSelection.unopened, scope]);
 
   // A shown window waiting for its host's session binds once that host is
   // connected (a reload may mount it first), and says it is loading,
@@ -815,9 +810,15 @@ function InspectorResources({
                 previewRequestRef={previewRequestRef}
                 diffSelection={diffSelection}
                 connectionClient={connectionClient}
+                hostConnectionClient={hostClient}
                 onFileSelectionChange={(selection) => {
+                  // A link that could not open carries only its reason.
                   if (
-                    connectionClient.isCurrent() &&
+                    (selection.unopened ||
+                      (selection.host
+                        ? baseConnectionClient
+                        : connectionClient
+                      ).isCurrent()) &&
                     resourceBindingRef.current === resourceBinding
                   )
                     setFileSelection(selection);
