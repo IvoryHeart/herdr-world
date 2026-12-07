@@ -45,7 +45,7 @@ export class PlacementError extends Error {
  * A start whose result World can't know: the engine timed out after it may
  * already have created the container. The list tells which.
  */
-export class PlacementUncertain extends PlacementError {
+class PlacementUncertain extends PlacementError {
   constructor(message: string) {
     super(message);
     this.name = "PlacementUncertain";

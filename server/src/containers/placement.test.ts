@@ -4,7 +4,6 @@ import {
   localPlacement,
   PAIR_BOX_IMAGE,
   PlacementError,
-  PlacementUncertain,
   parseContainerList,
 } from "./placement";
 import type { ShareRunSpec } from "./run-spec";
@@ -200,7 +199,7 @@ test("engine errors become plain sentences without the raw output", async () => 
     ).message,
   ).toBe("Docker isn't running.");
   const timedOut = await start(new Error("docker timed out after 120000ms"));
-  expect(timedOut).toBeInstanceOf(PlacementUncertain);
+  expect(timedOut).toBeInstanceOf(PlacementError);
   expect(timedOut.message).toMatch(/may have started/);
   expect(
     (

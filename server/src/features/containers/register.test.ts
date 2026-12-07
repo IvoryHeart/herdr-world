@@ -102,7 +102,11 @@ test("without a named engine the one chosen in World's settings is used, and non
     seen.push(argv[0]);
     return { code: 1, stdout: "", stderr: "Cannot connect" };
   };
-  const { engine: _named, ...unnamed } = startParams;
+  const unnamed = {
+    share_id: startParams.share_id,
+    access: startParams.access,
+    logins: startParams.logins,
+  };
   const chosen = createContainers({
     run,
     homeDir: "/home/example",
