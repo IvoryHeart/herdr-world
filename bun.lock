@@ -89,6 +89,7 @@
   "patchedDependencies": {
     "react-dom@19.3.1": "patches/react-dom@19.3.1.patch",
     "@pierre/theming@1.0.2": "patches/@pierre%2Ftheming@1.0.2.patch",
+    "@earendil-works/pi-coding-agent@1.7.0": "patches/@earendil-works%2Fpi-coding-agent@1.7.0.patch",
   },
   "overrides": {
     "cross-spawn": "7.1.2",
