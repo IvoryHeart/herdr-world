@@ -3,17 +3,7 @@ import {
   buildRunCommand,
   type ShareRunSpec,
 } from "../server/src/containers/run-spec";
-import {
-  CONTAINER_LIMIT_BOUNDS as SERVICE_BOUNDS,
-  SHARE_ID as SERVICE_SHARE_ID,
-} from "../server/src/features/containers/verbs";
-import {
-  CONTAINER_LIMIT_BOUNDS,
-  isLoginKey,
-  loginKeyLines,
-  MAX_SHARE_LOGINS,
-  SHARE_ID,
-} from "./containerShare";
+import { isLoginKey, loginKeyLines } from "./containerShare";
 
 const KEY =
   "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExample01 pat@example";
@@ -34,7 +24,7 @@ const spec = (logins: string[]): ShareRunSpec => ({
     },
   ],
   network: { mode: "none" },
-  users: { access: "shared-account", user: "pair" },
+  users: { access: "shared-account", user: "box" },
   limits: { memoryMb: 2048, cpus: 2, pids: 512 },
   logins,
 });
@@ -48,9 +38,7 @@ const serviceAccepts = (key: string) => {
   }
 };
 
-test("the dialog's rules are the service's rules", () => {
-  expect(CONTAINER_LIMIT_BOUNDS).toEqual(SERVICE_BOUNDS);
-  expect(SHARE_ID.source).toBe(SERVICE_SHARE_ID.source);
+test("a key the dialog accepts is one the run command accepts", () => {
   for (const key of [
     KEY,
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExample01",
@@ -60,7 +48,6 @@ test("the dialog's rules are the service's rules", () => {
     "",
   ])
     expect(isLoginKey(key)).toBe(serviceAccepts(key));
-  expect(MAX_SHARE_LOGINS).toBe(8);
 });
 
 test("a keys box is split into trimmed non-blank lines", () => {

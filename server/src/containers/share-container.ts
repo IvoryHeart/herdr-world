@@ -6,9 +6,7 @@
  * no person-supplied text reaches a container name or an SSH option.
  */
 import type { ContainerEngineId } from "../../../shared/containerEngine";
-
-/** A share id is a short lowercase slug, safe in a container and volume name. */
-export const SHARE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+import { SHARE_ID } from "../../../shared/containerShare";
 
 /** Whether a value is a share id; the only check a share id gets. */
 export function isShareId(value: unknown): value is string {

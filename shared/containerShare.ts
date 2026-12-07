@@ -1,8 +1,7 @@
 /**
- * What a person may ask of one shared container (openspec share-world): the
- * rules the share dialog checks before it asks. The service enforces the same
- * rules (`server/src/containers/run-spec.ts`, `server/src/features/containers/`);
- * `shared/containerShare.test.ts` fails if the two ever differ.
+ * What a person may ask of one shared container (openspec share-world): one
+ * definition, checked by the share dialog before it asks and enforced by the
+ * service (`server/src/containers/run-spec.ts`, `server/src/features/containers/`).
  */
 
 /** Fixed bounds for the optional limits of one shared container. */
@@ -19,7 +18,7 @@ export const SHARE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const MAX_SHARE_LOGINS = 8;
 
 /** One OpenSSH public key line: a key type, its base64 body, an optional comment. */
-const LOGIN_KEY =
+export const LOGIN_KEY =
   /^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]{32,}={0,3}( [!-~][ -~]{0,99})?$/;
 
 export const isLoginKey = (line: string): boolean => LOGIN_KEY.test(line);

@@ -12,6 +12,7 @@
  */
 import { posix } from "node:path";
 import type { ContainerEngineId } from "../../../shared/containerEngine";
+import { LOGIN_KEY, MAX_SHARE_LOGINS } from "../../../shared/containerShare";
 
 export class RunSpecError extends Error {
   constructor(message: string) {
@@ -125,11 +126,6 @@ const ALLOWED_CAPABILITIES = [
 
 /** Container folders a mount may never replace or reach into. */
 const PROTECTED_TARGETS = ["/proc", "/sys", "/dev", "/tmp", "/run"];
-
-/** One OpenSSH public key line: a key type, its base64 body, an optional comment. */
-const PUBLIC_KEY =
-  /^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]{32,}={0,3}( [!-~][ -~]{0,99})?$/;
-const MAX_LOGINS = 8;
 
 const DEFAULT_RUN_AS = { uid: 10001, gid: 10001 };
 const DEFAULT_TMPFS_MB = 64;
@@ -262,10 +258,10 @@ function checkEnv(env: Record<string, string>): string[] {
 /** The login keys as one variable the entrypoint writes to its key file. */
 function loginsEnv(logins: string[] | undefined): string[] {
   if (logins === undefined) return [];
-  if (logins.length < 1 || logins.length > MAX_LOGINS)
-    refuse(`A share needs from 1 to ${MAX_LOGINS} login keys.`);
+  if (logins.length < 1 || logins.length > MAX_SHARE_LOGINS)
+    refuse(`A share needs from 1 to ${MAX_SHARE_LOGINS} login keys.`);
   for (const key of logins)
-    if (typeof key !== "string" || !PUBLIC_KEY.test(key))
+    if (typeof key !== "string" || !LOGIN_KEY.test(key))
       refuse(
         "A login key must be one OpenSSH public key line (ed25519 or ECDSA).",
       );
