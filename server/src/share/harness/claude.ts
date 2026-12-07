@@ -1,6 +1,7 @@
+import { isCoreEnvName } from "../../herdr-core/run-params";
 import {
   buildHandoverPrompt,
-  isSafeEnvName,
+  type HeadlessCommand,
   type SharedRunEvent,
   type SharedRunHarness,
   type SharedRunOptions,
@@ -8,6 +9,11 @@ import {
 } from "./types";
 
 const SUMMARY_LIMIT = 200;
+/** A longer output line is not a stream event; it is dropped unparsed. */
+const MAX_LINE_LENGTH = 1_000_000;
+/** Models and session ids: letters, digits and `._:-`, never leading `-`. */
+const OPTION_VALUE = /^[A-Za-z0-9._:][A-Za-z0-9._:-]{0,127}$/;
+const MAX_TURNS_LIMIT = 1000;
 
 function clip(text: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
@@ -89,39 +95,63 @@ function readResult(obj: Record<string, unknown>): SharedRunEvent {
   return { type: "ignored" };
 }
 
+/** The value of a `--model` or `--resume` option, or a plain error. */
+function checkOptionValue(label: string, value: string): string {
+  if (!OPTION_VALUE.test(value)) throw new Error(`The ${label} is not valid.`);
+  return value;
+}
+
+/** The options of a headless run; every value is checked before use. */
+function optionArgs(options: SharedRunOptions): string[] {
+  const args: string[] = [];
+  if (options.model !== undefined)
+    args.push("--model", checkOptionValue("model", options.model));
+  if (options.resumeSessionId !== undefined)
+    args.push(
+      "--resume",
+      checkOptionValue("session id", options.resumeSessionId),
+    );
+  if (options.maxTurns !== undefined) {
+    const turns = options.maxTurns;
+    if (!Number.isInteger(turns) || turns < 1 || turns > MAX_TURNS_LIMIT)
+      throw new Error("The turn limit is not valid.");
+    args.push("--max-turns", String(turns));
+  }
+  return args;
+}
+
 export const claudeSharedRun: SharedRunHarness = {
   id: "claude",
   support: { state: "supported" },
-  vaultSecret: "claude.token",
 
-  headlessArgv(prompt: string, options: SharedRunOptions = {}): string[] {
-    const argv = [
-      "claude",
-      "-p",
-      prompt,
-      "--output-format",
-      "stream-json",
-      "--verbose",
-    ];
-    if (options.model) argv.push("--model", options.model);
-    if (options.resumeSessionId) argv.push("--resume", options.resumeSessionId);
-    if (
-      options.maxTurns !== undefined &&
-      Number.isInteger(options.maxTurns) &&
-      options.maxTurns > 0
-    )
-      argv.push("--max-turns", String(options.maxTurns));
-    return argv;
+  headlessArgv(
+    prompt: string,
+    options: SharedRunOptions = {},
+  ): HeadlessCommand {
+    // `-p` without a prompt argument reads the prompt from stdin, so no
+    // prompt text is ever parsed as an option.
+    return {
+      argv: [
+        "claude",
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        ...optionArgs(options),
+      ],
+      stdin: prompt,
+    };
   },
 
   credentialEnv(token: SharedRunToken): Record<string, string> {
     const name =
       token.kind === "oauth" ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY";
-    if (!isSafeEnvName(name)) throw new Error("Unsafe credential variable.");
+    if (!isCoreEnvName(name)) throw new Error("Unsafe credential variable.");
     return { [name]: token.value };
   },
 
   readOutputLine(line: string): SharedRunEvent {
+    if (line.length > MAX_LINE_LENGTH) return { type: "ignored" };
     let obj: unknown;
     try {
       obj = JSON.parse(line);
