@@ -27,6 +27,7 @@ export function shareContainerName(shareId: string): string {
  */
 export const PAIR_BOX = {
   account: "box",
+  home: "/workspace/home",
   coreSession: "default",
   coreStateDir: "/workspace/state/herdr-core/default",
   hostPublicKey: "/workspace/ssh/ssh_host_ed25519_key.pub",

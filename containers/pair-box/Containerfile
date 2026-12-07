@@ -35,10 +35,14 @@ RUN HC_INSTALL_DIR=/usr/local/bin sh -c \
 
 # The shared account: uid/gid 10001, home and state on the workspace volume
 # (the root filesystem is read-only at run time).
+# Each harness's own folder exists, owned by box, so World's read-only mask
+# over its saved-login file (D5: a run uses only its starter's token) leaves
+# the rest of the folder writable; a new volume copies these owners.
 RUN groupadd --gid 10001 box \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /workspace/home \
       --shell /bin/bash box \
  && mkdir -p /workspace/home /workspace/state /workspace/ssh \
+ && (cd /workspace/home && mkdir -p .claude) \
  && chown -R 10001:10001 /workspace \
  && chmod 0700 /workspace/state /workspace/ssh
 

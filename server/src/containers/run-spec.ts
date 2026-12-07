@@ -77,6 +77,11 @@ export type ShareRunSpec = {
   limits: ShareLimits;
   /** Plain settings only; names that look like credentials are refused. */
   env?: Record<string, string>;
+  /**
+   * Files inside the workspace volume covered by an empty read-only file
+   * (a harness's saved-login file): nothing written there is kept.
+   */
+  maskFiles?: string[];
   /** Public SSH keys of the people who may log in (1 to 8). */
   logins?: string[];
   /** Non-root numeric user the container runs as. Default 10001:10001. */
@@ -126,6 +131,9 @@ const ALLOWED_CAPABILITIES = [
 
 /** Container folders a mount may never replace or reach into. */
 const PROTECTED_TARGETS = ["/proc", "/sys", "/dev", "/tmp", "/run"];
+
+/** Masked files live in the workspace volume, where the account's home is. */
+const MASK_ROOT = "/workspace";
 
 const DEFAULT_RUN_AS = { uid: 10001, gid: 10001 };
 const DEFAULT_TMPFS_MB = 64;
@@ -199,6 +207,14 @@ function checkBindSource(source: string, ctx: RunSpecContext): string {
     refuse("A bind mount source must sit under a folder the sharer allowed.");
   }
   return path;
+}
+
+/** An empty read-only file over one file below the workspace. */
+function maskArg(target: string): string {
+  const path = checkAbsolutePath("A masked file", target);
+  if (!isUnder(path, MASK_ROOT) || path === MASK_ROOT)
+    refuse(`A masked file must be inside ${MASK_ROOT}.`);
+  return `--mount=type=bind,src=/dev/null,dst=${path},readonly`;
 }
 
 function mountArg(mount: ShareMount, ctx: RunSpecContext): string {
@@ -380,7 +396,10 @@ export function buildRunCommand(
   const access = accessLabelsAndEnv(spec.users);
   labels.push(...access.labels);
 
-  const mounts = spec.mounts.map((mount) => mountArg(mount, ctx));
+  const mounts = [
+    ...spec.mounts.map((mount) => mountArg(mount, ctx)),
+    ...(spec.maskFiles ?? []).map(maskArg),
+  ];
   const env = checkEnv(spec.env ?? {});
 
   let network: string;

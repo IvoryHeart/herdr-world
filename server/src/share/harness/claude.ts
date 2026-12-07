@@ -123,6 +123,7 @@ function optionArgs(options: SharedRunOptions): string[] {
 export const claudeSharedRun: SharedRunHarness = {
   id: "claude",
   support: { state: "supported" },
+  savedLoginFiles: [".claude/.credentials.json"],
 
   headlessArgv(
     prompt: string,

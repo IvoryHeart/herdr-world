@@ -27,6 +27,8 @@ const startParams = {
   logins: [LOGIN],
 };
 const acted = { user_action: true };
+/** The pair-box account's home. */
+const ACCOUNT_HOME = "/workspace/home";
 
 test("list is allowed for the browser; start and stop need the person's action, destroy also a yes; no other actor is admitted", () => {
   expect(verb("world.containers.list").policy.browser).toBe("allow");
@@ -89,6 +91,8 @@ test("the spec is fixed server-side: hardened volume, no network, share-named wo
     network: { mode: "open", networkName: "herdr-world-share-demo-net" },
     logins: [LOGIN],
     users: { access: "shared-account", user: "box" },
+    // A login saved by hand in the container is never kept (D5).
+    maskFiles: [`${ACCOUNT_HOME}/.claude/.credentials.json`],
     name: "herdr-world-share-demo",
     workdir: "/workspace",
     mounts: [{ kind: "volume", volume: "herdr-world-share-demo" }],

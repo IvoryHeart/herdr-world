@@ -57,5 +57,5 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 ## 7. Hardening before wider use (P4)
 
-- [ ] 7.2 Interactive logins in per-person homes, or kept out, per the decision.
+- [ ] 7.2 Interactive logins in per-person homes, or kept out, per the decision. (done for the shared account: each supported harness adapter names its saved-login files (`savedLoginFiles`, Claude `.claude/.credentials.json`); every share container covers them with an empty read-only file (`maskFiles` in `server/src/containers/run-spec.ts`), and the image pre-creates `~/.claude` owned by `box` so the rest stays writable; checked against Docker on 2026-12-08: writes are not kept and Claude runs. This stops an accidental `/login` from being reused; a teammate who deliberately renames the folder is outside what the shared account protects against (D8: trusted teammates only), and per-person homes remain.)
 - [ ] 7.3 Revoke: generation change, other World refused, archive or destroy; dialog states pulled data cannot be recalled.

@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { posix } from "node:path";
 import {
   CONTAINER_ENGINE_IDS,
   CONTAINER_ENGINE_LABELS,
@@ -90,6 +91,18 @@ function loginsOf(value: unknown): string[] {
   return value;
 }
 
+/**
+ * Every supported harness's saved-login file in the account's home, covered
+ * read-only so a login saved by hand isn't reused by later runs (D5).
+ */
+function savedLoginMasks(): string[] {
+  return listSharedRunHarnesses().flatMap(({ adapter, support }) =>
+    adapter && support.state === "supported"
+      ? adapter.savedLoginFiles.map((file) => posix.join(PAIR_BOX.home, file))
+      : [],
+  );
+}
+
 /** @internal The share container's spec: only what the person chose; the rest is fixed. */
 export function shareSpec(
   input: unknown,
@@ -111,6 +124,7 @@ export function shareSpec(
     shareId,
     workdir: "/workspace",
     mounts: [{ kind: "volume", volume, target: "/workspace", writable: true }],
+    maskFiles: savedLoginMasks(),
     // Its own network with open outbound, the owner's choice until the
     // egress allow-list lands (task 7). Nothing is published inbound: World
     // reaches the login through the engine (`exec … sshd -i`).

@@ -49,6 +49,12 @@ export interface SharedRunHarness {
   readonly id: string;
   readonly support: SharedRunSupport;
   /**
+   * Where the harness saves a login, relative to the container account's
+   * home. World mounts an empty read-only file over each, so a login saved
+   * by hand in a shared container can't be reused by later runs (D5).
+   */
+  readonly savedLoginFiles: readonly string[];
+  /**
    * The headless command: argv (program first, options only) and the prompt
    * as stdin, so a prompt can never be read as an option. Throws a plain
    * error for an option value the harness would not accept.

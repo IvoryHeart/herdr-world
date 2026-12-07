@@ -252,6 +252,28 @@ describe("validation refusals", () => {
   });
 });
 
+describe("masked files", () => {
+  const ACCOUNT_HOME = "/workspace/home";
+  const CLAUDE_LOGIN_FILE = `${ACCOUNT_HOME}/.claude/.credentials.json`;
+
+  test("each is an empty read-only file over a path in the workspace", () => {
+    const { argv } = buildRunCommand(
+      spec({ maskFiles: [CLAUDE_LOGIN_FILE] }),
+      ctx,
+    );
+    expect(argv).toContain(
+      `--mount=type=bind,src=/dev/null,dst=${CLAUDE_LOGIN_FILE},readonly`,
+    );
+  });
+
+  test("a path outside the workspace, or the workspace itself, is refused", () => {
+    for (const target of ["/etc/passwd", "/workspace", "/workspace2/x"])
+      refused({ maskFiles: [target] }, /inside \/workspace/);
+    refused({ maskFiles: [`${ACCOUNT_HOME}/../x`] }, /\.\./);
+    refused({ maskFiles: ["relative/file"] }, /absolute/);
+  });
+});
+
 describe("logins", () => {
   const key =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExample01 pat@example";
