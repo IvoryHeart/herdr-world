@@ -38,6 +38,7 @@ import {
   type IntegrationKind,
   integrationMatches,
   integrationsChanged,
+  isHarnessTokenSecret,
   matchesTerms,
   searchTerms,
   useIntegrations,
@@ -63,7 +64,7 @@ import {
 } from "../world/WeatherSourceSettings";
 import type { AgentMatches } from "./AgentIntegrationsSettings";
 import { ConnectionManagerDialog } from "./ConnectionSwitcher";
-import { SecretTokenField } from "./HarnessTokenField";
+import { HarnessTokenField } from "./HarnessTokenField";
 import "./IntegrationsSettings.css";
 
 type Action = {
@@ -477,13 +478,20 @@ export function IntegrationsSettings({
         vault.label,
         vault.detail,
         ...vault.secrets.map((secret) => secret.label),
+        ...vault.harnessTokens.map((row) => row.label),
       ])
     : false;
+  const vaultShown = <T extends { label: string }>(items: readonly T[]) =>
+    vaultMatches
+      ? items
+      : items.filter((item) => matchesTerms(terms, [item.label]));
+  // A harness's token has its own row below, set or not, so the first one can
+  // be entered; the stored list keeps the other secrets.
   const secrets = vault
-    ? vaultMatches
-      ? vault.secrets
-      : vault.secrets.filter((secret) => matchesTerms(terms, [secret.label]))
+    ? vaultShown(vault.secrets.filter((s) => !isHarnessTokenSecret(s.name)))
     : [];
+  const harnessTokens = vault ? vaultShown(vault.harnessTokens) : [];
+  const vaultCount = secrets.length + harnessTokens.length;
   const kinds = INTEGRATION_KINDS.filter(
     (kind) => PANELS[kind]?.always || rows.some((entry) => entry.kind === kind),
   );
@@ -500,12 +508,12 @@ export function IntegrationsSettings({
         agentCount
       : of === "vault"
         ? vault
-          ? secrets.length
+          ? vaultCount
           : null
         : PANELS[of]?.custom
           ? (agentMatches?.listed ?? null)
           : ofKind(of).length;
-  const vaultListed = !!vault && (vaultMatches || secrets.length > 0);
+  const vaultListed = !!vault && (vaultMatches || vaultCount > 0);
   const agentsListed = !terms.length || agentMatches?.any !== false;
   const found = (other: Tab) =>
     other === "vault"
@@ -582,13 +590,28 @@ export function IntegrationsSettings({
       </button>
     ) : null;
 
+  const vaultRowBody = (label: string, detail: string, field?: ReactNode) => (
+    <>
+      <span className="integration-icon" aria-hidden="true">
+        <KeyRound size={15} aria-hidden="true" />
+      </span>
+      <div className="integration-row-copy">
+        <span className="integration-row-title">
+          <strong>{label}</strong>
+        </span>
+        <p className="integration-row-detail">{detail}</p>
+        {field}
+      </div>
+    </>
+  );
+
   const vaultBody = vault ? (
     <>
       <p className="integrations-help">
         {vault.label}. {vault.detail} Each token is entered in its integration's
         settings; World never shows one back.
       </p>
-      {secrets.length ? (
+      {vaultCount ? (
         <ul className="integrations-list" aria-label="Tokens in the vault">
           {secrets.map((secret) => (
             <li
@@ -596,27 +619,32 @@ export function IntegrationsSettings({
               className="integration-row"
               data-secret={secret.name}
             >
-              <span className="integration-icon" aria-hidden="true">
-                <KeyRound size={15} aria-hidden="true" />
-              </span>
-              <div className="integration-row-copy">
-                <span className="integration-row-title">
-                  <strong>{secret.label}</strong>
-                </span>
-                <p className="integration-row-detail">
-                  Used by{" "}
-                  {rows.find((entry) => entry.id === secret.usedBy)?.label ??
-                    secret.usedBy}
-                  .
-                </p>
-                <SecretTokenField secretName={secret.name} />
-              </div>
+              {vaultRowBody(
+                secret.label,
+                `Used by ${
+                  rows.find((entry) => entry.id === secret.usedBy)?.label ??
+                  secret.usedBy
+                }.`,
+              )}
+            </li>
+          ))}
+          {harnessTokens.map((row) => (
+            <li
+              key={row.harness}
+              className="integration-row"
+              data-secret={`harness.${row.harness}.token`}
+            >
+              {vaultRowBody(
+                row.label,
+                "Used by Shared runs.",
+                <HarnessTokenField harness={row.harness} />,
+              )}
             </li>
           ))}
         </ul>
       ) : (
         <p className="integrations-empty">
-          {vault.secrets.length
+          {vault.secrets.length || vault.harnessTokens.length
             ? `No token matches “${query.trim()}”.`
             : "Holds no tokens."}
         </p>
@@ -714,7 +742,7 @@ export function IntegrationsSettings({
               <h3>
                 <TabIcon tab="vault" />
                 {TAB_LABELS.vault}
-                <span className="integrations-tab-count">{secrets.length}</span>
+                <span className="integrations-tab-count">{vaultCount}</span>
               </h3>
             </div>
             {vaultBody}

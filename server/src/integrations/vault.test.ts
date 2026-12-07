@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readSourceSecrets, writeSourceSecrets } from "../sources/secrets";
-import { fileVault } from "./vault";
+import { fileVault, VaultFullError, VaultUnreadableError } from "./vault";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -94,4 +94,51 @@ test("refuses writes once storage is closed", () => {
   expect(() => vault.set("jira.token", "synthetic-token")).toThrow(
     "World storage is closed",
   );
+});
+
+test("refuses a save the file could not read back and keeps every secret", () => {
+  const path = vaultPath();
+  const vault = fileVault(path);
+  vault.set("jira.token", "j".repeat(6_000));
+  const before = readFileSync(path, "utf8");
+  expect(() => vault.set("harness.claude.token", "c".repeat(4_000))).toThrow(
+    VaultFullError,
+  );
+  expect(readFileSync(path, "utf8")).toBe(before);
+  expect(vault.get("jira.token")).toHaveLength(6_000);
+  expect(vault.get("harness.claude.token")).toBeUndefined();
+  vault.set("jira.token", undefined);
+  vault.set("harness.claude.token", "c".repeat(4_000));
+  expect(vault.get("harness.claude.token")).toHaveLength(4_000);
+});
+
+test("a paired update is written whole or not at all", () => {
+  const vault = fileVault(vaultPath());
+  vault.update({ "jira.token": "j".repeat(7_000) });
+  expect(() =>
+    vault.update({
+      "harness.claude.token": "c".repeat(2_000),
+      "harness.claude.token.kind": "oauth",
+    }),
+  ).toThrow(VaultFullError);
+  expect(vault.get("harness.claude.token.kind")).toBeUndefined();
+});
+
+test("never overwrites a vault file it cannot read", () => {
+  for (const content of [
+    "{not json",
+    `{"secrets":{"jira.token":"${"x".repeat(9_000)}"}}`,
+  ]) {
+    const path = vaultPath();
+    writeFileSync(path, content, { mode: 0o600 });
+    const vault = fileVault(path);
+    expect(() => vault.set("jira.token", "synthetic-token")).toThrow(
+      VaultUnreadableError,
+    );
+    expect(() => vault.set("jira.token", undefined)).toThrow(
+      VaultUnreadableError,
+    );
+    expect(readFileSync(path, "utf8")).toBe(content);
+    expect(vault.status().detail).toContain("fix or remove");
+  }
 });

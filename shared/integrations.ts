@@ -11,6 +11,8 @@
  * still works, and each row says what it would add.
  */
 
+import type { HarnessTokenKind } from "./harnessToken";
+
 import type { WorldSourceStatus } from "./worldSources";
 
 /** What an integration is. Kinds share status and UI, not an operation contract. */
@@ -145,12 +147,22 @@ export type VaultSecretStatus = {
   usedBy: string;
 };
 
+/** A harness's shared-run token: whether it is set and its kind, never the value. */
+export type HarnessTokenRow = {
+  harness: string;
+  label: string;
+  set: boolean;
+  kind?: HarnessTokenKind;
+};
+
 /** Where World keeps the tokens integrations need; never their values. */
 export type VaultStatus = {
   backend: "file" | "keychain";
   label: string;
   detail: string;
   secrets: VaultSecretStatus[];
+  /** One row per harness that can run in a share, whether or not it has a token. */
+  harnessTokens: HarnessTokenRow[];
 };
 
 export type IntegrationsSnapshot = {

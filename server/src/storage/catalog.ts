@@ -96,7 +96,7 @@ file|boards/board.json|Retained pre-SQLite Board input|board|legacy document|sou
 file|boards/world-ledger.json|Retained legacy asks/results input; hash-change imports|questions|legacy record id|source|none — user decides|server/src/storage/world-import.ts
 file|agent-profiles.json|Retained pre-SQLite profiles input|profiles|profile id|source|none — user decides|server/src/storage/profile-import.ts
 file|web-push.json|Private VAPID keys and push devices/preferences|notifications|device endpoint|source|none — user decides|server/src/notifications/web-push.ts
-file|source-secrets*.json|Private integration credentials: the Jira token and each harness token for shared runs with its kind|integrations|secret name|source|8 KiB file; each token at most 1 KiB (Jira plus every harness fits); user decides|server/src/integrations/vault.ts
+file|source-secrets*.json|Private integration credentials: the Jira token and each harness token for shared runs with its kind|integrations|secret name|source|8 KiB file; each token at most 1 KiB; a save that would pass the file limit, or that would replace an unreadable file, is refused and nothing is trimmed; user decides|server/src/integrations/vault.ts
 file|session-secret.json|Private session signing secret|auth|instance|source|1|server/src/config/session-secret.ts
 file|auth-token|Private CLI authentication token|auth|instance|source|1|server/src/config/auth-token.ts
 file|instances/*.json|Expiring cross-instance discovery reports|shipyard|hash of data root|cache|SHIPYARD_LIMITS; expiring|server/src/shipyard/instances.ts

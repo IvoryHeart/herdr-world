@@ -1,4 +1,13 @@
-import { knownHarness } from "../../../shared/harnessRegistry";
+import {
+  harnessEntry,
+  harnessId,
+  knownHarness,
+} from "../../../shared/harnessRegistry";
+import {
+  type HarnessTokenKind,
+  parseHarnessTokenKind,
+} from "../../../shared/harnessToken";
+import type { HarnessTokenRow } from "../../../shared/integrations";
 import type { Vault } from "./vault";
 
 /**
@@ -7,35 +16,39 @@ import type { Vault } from "./vault";
  * service, which reads it with `harnessToken` to put into a run's environment.
  */
 
-const HARNESS_TOKEN_KINDS = ["oauth", "api_key"] as const;
-export type HarnessTokenKind = (typeof HARNESS_TOKEN_KINDS)[number];
+/**
+ * A harness's canonical registry id, never one of its aliases.
+ * Only this form names a Vault entry, so one harness never has two.
+ */
+export type HarnessTokenHarness = string & { readonly canonical: true };
 
-/** Any harness in World's registry can hold a token for shared runs. */
-export type HarnessTokenHarness = string;
+/** Whether the value is a registry id as-is, not an alias or an unknown name. */
+export function isCanonicalHarness(
+  value: unknown,
+): value is HarnessTokenHarness {
+  return (
+    typeof value === "string" &&
+    knownHarness(value) &&
+    harnessId(value) === value
+  );
+}
 
-const tokenNames = (harness: string) =>
+const tokenNames = (harness: HarnessTokenHarness) =>
   ({
     token: `harness.${harness}.token`,
     kind: `harness.${harness}.token.kind`,
   }) as const;
 
-/** @internal */
+/** @internal The longest token World stores. */
 export const MAX_HARNESS_TOKEN = 1_024;
 
+/** A token or kind World refuses; the message is safe to show. */
 export class HarnessTokenError extends Error {}
 
-export function isHarnessTokenHarness(
-  value: unknown,
-): value is HarnessTokenHarness {
-  return typeof value === "string" && knownHarness(value);
-}
-
-function isHarnessTokenKind(value: unknown): value is HarnessTokenKind {
-  return (HARNESS_TOKEN_KINDS as readonly unknown[]).includes(value);
-}
-
-/** The trimmed token, or null for empty or absent; throws on an invalid one. */
-/** @internal */
+/**
+ * @internal The trimmed token, or null for empty or absent; throws on an
+ * invalid one.
+ */
 export function normalizeHarnessToken(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== "string")
@@ -51,29 +64,31 @@ export function normalizeHarnessToken(value: unknown): string | null {
   return trimmed;
 }
 
+/** Whether a harness's token is set, and its kind; never the value. */
 export type HarnessTokenStatus = {
   harness: HarnessTokenHarness;
   set: boolean;
   kind?: HarnessTokenKind;
 };
 
+/** The status of one harness's token. */
 export function harnessTokenStatus(
   vault: Pick<Vault, "get">,
   harness: HarnessTokenHarness,
 ): HarnessTokenStatus {
   const names = tokenNames(harness);
   if (!vault.get(names.token)) return { harness, set: false };
-  const kind = vault.get(names.kind);
+  const parsed = parseHarnessTokenKind(vault.get(names.kind));
   return {
     harness,
     set: true,
-    ...(isHarnessTokenKind(kind) ? { kind } : {}),
+    ...(parsed ? { kind: parsed } : {}),
   };
 }
 
 /** Store a token and its kind, or clear both with a null token. Never returns the value. */
 export function setHarnessToken(
-  vault: Pick<Vault, "get" | "set">,
+  vault: Pick<Vault, "get" | "update">,
   harness: HarnessTokenHarness,
   value: unknown,
   kind: unknown,
@@ -81,14 +96,13 @@ export function setHarnessToken(
   const names = tokenNames(harness);
   const token = normalizeHarnessToken(value);
   if (token === null) {
-    vault.set(names.token, undefined);
-    vault.set(names.kind, undefined);
+    vault.update({ [names.token]: undefined, [names.kind]: undefined });
     return harnessTokenStatus(vault, harness);
   }
-  if (!isHarnessTokenKind(kind))
+  const parsedKind = parseHarnessTokenKind(kind);
+  if (!parsedKind)
     throw new HarnessTokenError("The token kind is oauth or api_key");
-  vault.set(names.token, token);
-  vault.set(names.kind, kind);
+  vault.update({ [names.token]: token, [names.kind]: parsedKind });
   return harnessTokenStatus(vault, harness);
 }
 
@@ -102,6 +116,28 @@ export function harnessToken(
 ): { token: string; kind: HarnessTokenKind } | undefined {
   const names = tokenNames(harness);
   const token = vault.get(names.token);
-  const kind = vault.get(names.kind);
-  return token && isHarnessTokenKind(kind) ? { token, kind } : undefined;
+  const kind = parseHarnessTokenKind(vault.get(names.kind));
+  return token && kind ? { token, kind } : undefined;
+}
+
+/**
+ * One row per harness that can run in a share, set or not, so the Vault tab
+ * can take the first token. `supported` is the service's list of harness ids.
+ */
+export function harnessTokenRows(
+  vault: Pick<Vault, "get">,
+  supported: readonly string[],
+): HarnessTokenRow[] {
+  return supported.flatMap((id) => {
+    if (!isCanonicalHarness(id)) return [];
+    const { set, kind } = harnessTokenStatus(vault, id);
+    return [
+      {
+        harness: id,
+        label: `${harnessEntry(id).name} token for shared runs`,
+        set,
+        ...(kind ? { kind } : {}),
+      },
+    ];
+  });
 }

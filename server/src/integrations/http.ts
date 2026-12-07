@@ -9,7 +9,8 @@ import {
   type EngineRun,
   probeContainerEngines,
 } from "../containers/engines";
-import { createSourcesHttpHandler } from "../sources/http";
+import { createSourcesHttpHandler, readBody } from "../sources/http";
+import { listSharedRunHarnesses } from "../share/harness/registry";
 import type { SourcesService } from "../sources/service";
 import type { OfficeObservabilityService } from "../world/observability";
 import {
@@ -20,16 +21,21 @@ import {
 } from "./registry";
 import {
   HarnessTokenError,
+  harnessTokenRows,
   harnessTokenStatus,
-  isHarnessTokenHarness,
+  isCanonicalHarness,
   setHarnessToken,
 } from "./harness-tokens";
-import { fileVault, type Vault } from "./vault";
+import {
+  fileVault,
+  type Vault,
+  VaultFullError,
+  VaultUnreadableError,
+} from "./vault";
 import { admitVerb, checkVerbResult, VerbRefusal } from "../verbs/admission";
 import { registeredVerb } from "../verbs/registry";
 
 const WORLD_HARNESS_TOKEN_PATH = `${WORLD_INTEGRATIONS_PATH}/harness-token`;
-const MAX_TOKEN_BODY_BYTES = 4 * 1024;
 
 type Profiles = Pick<
   // biome-ignore lint/suspicious/noExplicitAny: any runtime type lists alike.
@@ -45,7 +51,7 @@ export function serviceIntegrationsInputs(args: {
   metrics: Pick<OfficeObservabilityService, "configuration">;
   /** Where harness configuration lives; the service user's by default. */
   runtime?: () => CliRuntime;
-  vault: Pick<Vault, "status">;
+  vault: Pick<Vault, "get" | "status">;
   /** Runs an engine probe's fixed argv; absent, no engines are listed. */
   engineRun?: EngineRun;
   now: () => number;
@@ -107,7 +113,15 @@ export function serviceIntegrationsInputs(args: {
         };
       });
     },
-    vault: () => args.vault.status(),
+    vault: () => ({
+      ...args.vault.status(),
+      harnessTokens: harnessTokenRows(
+        args.vault,
+        listSharedRunHarnesses()
+          .filter(({ support }) => support.state === "supported")
+          .map(({ id }) => id),
+      ),
+    }),
     now: args.now,
   };
 }
@@ -151,15 +165,28 @@ export function createIntegrationsHttpHandler(inputs: IntegrationsInputs) {
   };
 }
 
+const tokenFailure = (cause: unknown) => {
+  const respond = (error: string, status: number) =>
+    Response.json(
+      { error },
+      { status, headers: { "cache-control": "no-store" } },
+    );
+  if (cause instanceof HarnessTokenError) return respond(cause.message, 400);
+  if (cause instanceof VaultFullError) return respond(cause.message, 413);
+  if (cause instanceof VaultUnreadableError) return respond(cause.message, 409);
+  return respond("Could not save the token", 500);
+};
+
 /**
- * `GET|PUT /api/world/integrations/harness-token/<harness>`: a person's token
- * for shared runs. PUT takes `{token: string|null, kind?: "oauth"|"api_key"}`
+ * @internal `GET|PUT /api/world/integrations/harness-token/<harness>`: a
+ * person's token for shared runs, for a harness named by its canonical id (an
+ * alias is a 404). PUT takes `{token: string|null, kind?: "oauth"|"api_key"}`
  * (null clears) and, like GET, answers only `{harness, set, kind?}`; the value
- * is write-only. Browser only.
+ * is write-only. A save the vault can't hold or can't safely write answers 413
+ * or 409. Browser only.
  */
-/** @internal */
 export function createHarnessTokenHttpHandler(
-  vault: Pick<Vault, "get" | "set">,
+  vault: Pick<Vault, "get" | "update">,
 ) {
   const json = (body: unknown, status = 200) =>
     Response.json(body, {
@@ -169,7 +196,7 @@ export function createHarnessTokenHttpHandler(
   return async (request: Request, pathname: string) => {
     if (!pathname.startsWith(`${WORLD_HARNESS_TOKEN_PATH}/`)) return null;
     const harness = pathname.slice(WORLD_HARNESS_TOKEN_PATH.length + 1);
-    if (!isHarnessTokenHarness(harness))
+    if (!isCanonicalHarness(harness))
       return json({ error: "No shared-run token for that harness" }, 404);
     if (request.method === "GET")
       return json(harnessTokenStatus(vault, harness));
@@ -180,14 +207,14 @@ export function createHarnessTokenHttpHandler(
       });
     let body: Record<string, unknown>;
     try {
-      const text = await request.text();
-      if (text.length > MAX_TOKEN_BODY_BYTES) throw new Error("too large");
-      const parsed = JSON.parse(text);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-        throw new Error("not an object");
-      body = parsed;
-    } catch {
-      return json({ error: "Send a JSON object" }, 400);
+      body = await readBody(request, "Token requests");
+    } catch (cause) {
+      return json(
+        {
+          error: cause instanceof Error ? cause.message : "Send a JSON object",
+        },
+        400,
+      );
     }
     const clearing = body.token === null || body.token === undefined;
     try {
@@ -197,7 +224,7 @@ export function createHarnessTokenHttpHandler(
       );
       admitVerb(
         declaration,
-        { harness, ...body },
+        { ...body, harness },
         {
           actor: "browser",
           authorized: () => !request.signal.aborted,
@@ -211,9 +238,7 @@ export function createHarnessTokenHttpHandler(
     } catch (cause) {
       if (cause instanceof VerbRefusal)
         return json({ error: "The token request is not valid" }, 400);
-      return cause instanceof HarnessTokenError
-        ? json({ error: cause.message }, 400)
-        : json({ error: "Could not save the token" }, 500);
+      return tokenFailure(cause);
     }
   };
 }

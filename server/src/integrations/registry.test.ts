@@ -474,7 +474,7 @@ describe("container engine rows", () => {
       profiles: { list: () => [], coreList: () => [] },
       sources: { snapshot: async () => ({ sources: [] }) as never },
       metrics: { configuration: () => ({}) as never },
-      vault: { status: () => ({}) as never },
+      vault: { get: () => undefined, status: () => ({}) as never },
       engineRun: async (argv) => {
         runs += 1;
         return argv[1] === "info"
@@ -509,7 +509,7 @@ describe("container engine rows", () => {
       profiles: { list: () => [], coreList: () => [] },
       sources: { snapshot: async () => ({ sources: [] }) as never },
       metrics: { configuration: () => ({}) as never },
-      vault: { status: () => ({}) as never },
+      vault: { get: () => undefined, status: () => ({}) as never },
       now: () => 0,
     });
     expect(inputs.containers).toBeUndefined();
