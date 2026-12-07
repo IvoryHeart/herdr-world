@@ -71,6 +71,7 @@ function islesLabelSize(
   text: string,
   signed = false,
   named = false,
+  plain = false,
 ) {
   if (target.kind === "agent")
     return !target.mark
@@ -88,7 +89,7 @@ function islesLabelSize(
     };
   }
   const extra =
-    (target.dots ? 6 + target.dots.length * 9 : 0) +
+    (target.dots && !plain ? 6 + target.dots.length * 9 : 0) +
     (target.kind === "place" ? 20 : 0);
   return {
     width: Math.min(signed ? 280 : 220, 20 + text.length * 7 + extra),
@@ -105,6 +106,8 @@ export type IslesLabelFit = {
   dy: number;
   signed: boolean;
   named?: boolean;
+  /** A room's plate without its desks' dots: its name alone. */
+  plain?: boolean;
 };
 
 /**
@@ -123,7 +126,8 @@ const PLACE_NUDGES: readonly [number, number][] = [
  * The ways a label may stand, tried in order: a pin named, then compact;
  * another with its sign, then without,
  * then (a place, always named at island distance, or an island, named from
- * anywhere) nudged one label up, down or aside.
+ * anywhere) nudged one label up, down or aside; a room's plate with its
+ * dots, then its name alone, as it stands or one label up or down.
  */
 function fitsOf(target: IslesTarget, near: boolean): IslesLabelFit[] {
   // A pin names its agent once the houses read (`near`), compact (its mark
@@ -145,6 +149,12 @@ function fitsOf(target: IslesTarget, near: boolean): IslesLabelFit[] {
     for (const [dx, dy] of PLACE_NUDGES)
       fits.push({ dx: dx * half, dy, signed: false });
   }
+  // A big room's plate (a dot a desk) is the widest on its island: where
+  // it would cover another, its name stands alone, then one label up or
+  // down, so a crowded island still names every room it can.
+  if (target.kind === "house" && target.dots?.length)
+    for (const [dx, dy] of [[0, 0], ...PLACE_NUDGES.slice(0, 2)] as const)
+      fits.push({ dx, dy, signed: false, plain: true });
   return fits;
 }
 
@@ -200,6 +210,7 @@ export function islesVisibleLabels(
         text,
         fit.signed,
         fit.named,
+        fit.plain,
       );
       // Labels stand above their anchor, centred on it.
       const x = spot.x + fit.dx;

@@ -718,7 +718,9 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **As built (port commit 3: labels and camera).** Labels take the
   prototype's styles: islands as its districts (name in spaced capitals,
   runtimes, a status line from the agents World places there and the
-  machine's state), rooms as light plates with a dot a desk, civic places
+  machine's state), rooms as light plates with a dot a desk (where a big
+  room's dots would cover another label its name stands alone, as it is
+  or one label up or down, so a crowded island still names it), civic places
   with their icons, pins compact from afar and named close up, and every
   other agent named at its desk once the houses open. Close up a house
   opens as the prototype's: its roof lifts, its walls drop to a fifth and

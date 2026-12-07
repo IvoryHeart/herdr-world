@@ -109,6 +109,11 @@
 }
 
 /* A room's desks, one dot each: working, asking, finished, out of fuel, quiet. */
+/* A crowded room's plate: its name alone (islesLabels.ts `fitsOf`). */
+.isles-label[data-plain="true"] .isles-label-dots {
+  display: none;
+}
+
 .isles-label-dots {
   display: inline-flex;
   gap: 3px;

@@ -522,6 +522,56 @@ describe("labels", () => {
     expect([...visible(items, 7)]).toEqual([]);
   });
 
+  test("a big room's plate gives way to its name alone where its dots would cover another room's, then moves one label up", () => {
+    const room = (key: string, x: number, desks: number) => {
+      const one = at(key, "house", x, 300);
+      return {
+        ...one,
+        target: {
+          ...one.target,
+          dots: Array.from({ length: desks }, () => null),
+        },
+      };
+    };
+    const place = (items: ReturnType<typeof room>[]) => {
+      const fits = new Map<string, IslesLabelFit>();
+      const shown = islesVisibleLabels(
+        items.map(({ target }) => target),
+        new Map(items.map(({ spot }) => [spot.key, spot])),
+        { width: 800, height: 600, distance: 50 },
+        null,
+        undefined,
+        fits,
+      );
+      return { shown, fits };
+    };
+    // Fifteen desks' dots reach over the small room beside it; the name fits.
+    const beside = place([
+      room("alpha", 300, 1),
+      room("TownControls", 440, 15),
+    ]);
+    expect([...beside.shown]).toEqual(["alpha", "TownControls"]);
+    expect(beside.fits.get("alpha")).toEqual({ dx: 0, dy: 0, signed: false });
+    expect(beside.fits.get("TownControls")).toEqual({
+      dx: 0,
+      dy: 0,
+      signed: false,
+      plain: true,
+    });
+    // Closer still, even the name would cover it: it stands one label up.
+    const close = place([room("alpha", 300, 1), room("TownControls", 360, 15)]);
+    expect([...close.shown]).toEqual(["alpha", "TownControls"]);
+    expect(close.fits.get("TownControls")).toEqual({
+      dx: 0,
+      dy: -26,
+      signed: false,
+      plain: true,
+    });
+    // With room to spare it keeps its dots.
+    const apart = place([room("alpha", 100, 1), room("TownControls", 500, 15)]);
+    expect(apart.fits.get("TownControls")?.plain).toBeUndefined();
+  });
+
   test("an agent without a pin is named only close up, where the houses open", () => {
     const quiet = at("quiet", "agent", 400, 300);
     const items = [{ ...quiet, target: { ...quiet.target, mark: undefined } }];

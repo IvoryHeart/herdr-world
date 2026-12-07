@@ -164,6 +164,7 @@ export function IslesOverlay({
       const fit = fits.get(key);
       element.dataset.signed = fit?.signed ? "true" : "false";
       element.dataset.named = fit?.named ? "true" : "false";
+      element.dataset.plain = fit?.plain ? "true" : "false";
       if (show && spot)
         element.style.transform = `translate(${Math.round(spot.x + (fit?.dx ?? 0))}px, ${Math.round(spot.y + (fit?.dy ?? 0))}px) translate(-50%, -100%)`;
     }
