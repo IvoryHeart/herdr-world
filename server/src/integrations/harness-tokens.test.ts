@@ -10,6 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   harnessToken,
+  harnessTokenRows,
+  isCanonicalHarness,
   MAX_HARNESS_TOKEN,
   normalizeHarnessToken,
 } from "./harness-tokens";
@@ -41,6 +43,8 @@ function setup() {
   return { path, vault, call };
 }
 const TOKEN = "test-token-not-real";
+const CLAUDE = "claude";
+if (!isCanonicalHarness(CLAUDE)) throw new Error("claude is a registry id");
 
 test("sets, reports and clears a Claude token without ever returning it", async () => {
   const { path, vault, call } = setup();
@@ -66,7 +70,7 @@ test("sets, reports and clears a Claude token without ever returning it", async 
     },
   ]);
   expect(statSync(path).mode & 0o777).toBe(0o600);
-  expect(harnessToken(vault, "claude")).toEqual({
+  expect(harnessToken(vault, CLAUDE)).toEqual({
     token: TOKEN,
     kind: "oauth",
   });
@@ -75,7 +79,7 @@ test("sets, reports and clears a Claude token without ever returning it", async 
 
   const cleared = await call("PUT", { token: null });
   expect(await cleared.json()).toEqual({ harness: "claude", set: false });
-  expect(harnessToken(vault, "claude")).toBeUndefined();
+  expect(harnessToken(vault, CLAUDE)).toBeUndefined();
   expect(readFileSync(path, "utf8")).not.toContain("claude");
 });
 
@@ -94,7 +98,7 @@ test("refuses bad tokens, kinds, methods and harnesses and keeps the saved token
     expect(response.status).toBe(400);
     expect(await response.text()).not.toContain(TOKEN);
   }
-  expect(harnessToken(vault, "claude")).toEqual({
+  expect(harnessToken(vault, CLAUDE)).toEqual({
     token: TOKEN,
     kind: "api_key",
   });
@@ -129,12 +133,98 @@ test("unknown vault names are still dropped and an unknown kind yields no token"
     }),
     { mode: 0o600 },
   );
-  expect(harnessToken(vault, "claude")).toBeUndefined();
+  expect(harnessToken(vault, CLAUDE)).toBeUndefined();
   vault.set("harness.claude.token.kind", "oauth");
   expect(readFileSync(path, "utf8")).not.toContain("other.token");
   expect(readFileSync(path, "utf8")).not.toContain("nonesuch");
-  expect(harnessToken(vault, "claude")).toEqual({
+  expect(harnessToken(vault, CLAUDE)).toEqual({
     token: TOKEN,
     kind: "oauth",
   });
+});
+
+test("a harness alias gets no entry of its own: the route refuses it and the vault drops it", async () => {
+  const { path, vault, call } = setup();
+  expect((await call("GET", undefined, "claude-code")).status).toBe(404);
+  const put = await call("PUT", { token: TOKEN, kind: "oauth" }, "claude-code");
+  expect(put.status).toBe(404);
+  expect(harnessTokenRows(vault, ["claude-code"])).toEqual([]);
+  writeFileSync(
+    path,
+    JSON.stringify({
+      version: 2,
+      secrets: { "harness.claude-code.token": TOKEN, "jira.token": "j" },
+    }),
+    { mode: 0o600 },
+  );
+  expect(vault.status().secrets.map((secret) => secret.name)).toEqual([
+    "jira.token",
+  ]);
+});
+
+test("a body harness cannot override the harness in the path", async () => {
+  const { vault, call } = setup();
+  const put = await call("PUT", {
+    harness: "codex",
+    token: TOKEN,
+    kind: "api_key",
+  });
+  expect(put.status).toBe(200);
+  expect(await put.json()).toEqual({
+    harness: "claude",
+    set: true,
+    kind: "api_key",
+  });
+  expect(harnessToken(vault, CLAUDE)).toEqual({
+    token: TOKEN,
+    kind: "api_key",
+  });
+  expect(vault.get("harness.codex.token")).toBeUndefined();
+});
+
+test("a request body past the limit is refused by bytes before it is parsed", async () => {
+  const { vault, call } = setup();
+  const response = await call("PUT", {
+    token: "é".repeat(MAX_HARNESS_TOKEN * 4),
+    kind: "oauth",
+  });
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toContain("too large");
+  expect(harnessToken(vault, CLAUDE)).toBeUndefined();
+});
+
+test("a token the vault has no room for answers 413 and keeps every other secret", async () => {
+  const { path, vault, call } = setup();
+  vault.set("jira.token", "j".repeat(7_600));
+  const before = readFileSync(path, "utf8");
+  const response = await call("PUT", { token: "c".repeat(900), kind: "oauth" });
+  expect(response.status).toBe(413);
+  expect(readFileSync(path, "utf8")).toBe(before);
+  expect(vault.get("jira.token")).toHaveLength(7_600);
+  expect(harnessToken(vault, CLAUDE)).toBeUndefined();
+});
+
+test("an unreadable vault answers 409 and is left as it was", async () => {
+  const { path, call } = setup();
+  writeFileSync(path, "{not json", { mode: 0o600 });
+  const response = await call("PUT", { token: TOKEN, kind: "oauth" });
+  expect(response.status).toBe(409);
+  expect(readFileSync(path, "utf8")).toBe("{not json");
+});
+
+test("rows list every supported harness, set or not, with only its kind", () => {
+  const { vault } = setup();
+  vault.update({
+    "harness.claude.token": TOKEN,
+    "harness.claude.token.kind": "api_key",
+  });
+  expect(harnessTokenRows(vault, ["claude", "codex", "nonesuch"])).toEqual([
+    {
+      harness: "claude",
+      label: "Claude Code token for shared runs",
+      set: true,
+      kind: "api_key",
+    },
+    { harness: "codex", label: "Codex token for shared runs", set: false },
+  ]);
 });

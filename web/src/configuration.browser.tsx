@@ -276,6 +276,7 @@ const integrationsSnapshot = () => ({
     secrets: [
       { name: "jira.token", label: "Jira API token", usedBy: "source:jira" },
     ],
+    harnessTokens: [],
   },
 });
 let registryReads = 0;

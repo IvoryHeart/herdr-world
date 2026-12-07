@@ -270,21 +270,28 @@ export function withSourceSettings(
   };
 }
 
-async function readBody(request: Request): Promise<Record<string, unknown>> {
+/**
+ * A request's JSON object body, at most 8 KiB (checked on the declared length
+ * before reading and on the bytes read). Throws a plain error naming `subject`.
+ */
+export async function readBody(
+  request: Request,
+  subject = "Source settings",
+): Promise<Record<string, unknown>> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES)
-    throw new Error("Source settings are too large");
+    throw new Error(`${subject} are too large`);
   const text = await request.text();
   if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES)
-    throw new Error("Source settings are too large");
+    throw new Error(`${subject} are too large`);
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error("Source settings must be valid JSON");
+    throw new Error(`${subject} must be valid JSON`);
   }
   if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error("Source settings must be an object");
+    throw new Error(`${subject} must be an object`);
   return value as Record<string, unknown>;
 }
 

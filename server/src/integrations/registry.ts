@@ -280,6 +280,7 @@ export async function integrationsSnapshot(
       label: "Private file",
       detail: "World can't read its vault right now.",
       secrets: [],
+      harnessTokens: [],
     }),
   };
 }

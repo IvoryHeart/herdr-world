@@ -11,9 +11,14 @@ import {
   type IntegrationSetting,
   type IntegrationsSnapshot,
   sourceEntry,
+  type HarnessTokenRow,
   type VaultStatus,
   WORLD_INTEGRATIONS_PATH,
 } from "../../shared/integrations";
+import {
+  type HarnessTokenKind,
+  parseHarnessTokenKind,
+} from "../../shared/harnessToken";
 import type { WorldSourcesSnapshot } from "../../shared/worldSources";
 import { useWorldSources } from "./world/worldSources";
 
@@ -159,7 +164,25 @@ function parseVault(value: unknown): VaultStatus {
             : [];
         })
       : [],
+    harnessTokens: Array.isArray(vault?.harnessTokens)
+      ? vault.harnessTokens.flatMap(parseHarnessTokenRow)
+      : [],
   };
+}
+
+function parseHarnessTokenRow(value: unknown): HarnessTokenRow[] {
+  const item = record(value);
+  const harness = text(item?.harness);
+  if (!item || !harness) return [];
+  const kind = parseHarnessTokenKind(item.kind);
+  return [
+    {
+      harness,
+      label: text(item.label) || harness,
+      set: item.set === true,
+      ...(item.set === true && kind ? { kind } : {}),
+    },
+  ];
 }
 
 export function parseIntegrations(value: unknown): IntegrationsSnapshot {
@@ -287,16 +310,15 @@ export function integrationMatches(
   ]);
 }
 
-export type HarnessTokenKind = "oauth" | "api_key";
 export type HarnessTokenStatus = {
   harness: string;
   set: boolean;
   kind?: HarnessTokenKind;
 };
 
-/** The secret names the Vault lists for a harness's shared-run token. */
-export function harnessOfTokenSecret(name: string): string | null {
-  return /^harness\.([a-z0-9-]+)\.token$/u.exec(name)?.[1] ?? null;
+/** Whether a Vault secret name is a harness's shared-run token. */
+export function isHarnessTokenSecret(name: string): boolean {
+  return /^harness\.[a-z0-9-]+\.token$/u.test(name);
 }
 
 function parseHarnessTokenStatus(
@@ -304,13 +326,11 @@ function parseHarnessTokenStatus(
   harness: string,
 ): HarnessTokenStatus {
   const item = record(value);
-  const kind = item?.kind;
+  const kind = parseHarnessTokenKind(item?.kind);
   return {
     harness,
     set: item?.set === true,
-    ...(item?.set === true && (kind === "oauth" || kind === "api_key")
-      ? { kind }
-      : {}),
+    ...(item?.set === true && kind ? { kind } : {}),
   };
 }
 

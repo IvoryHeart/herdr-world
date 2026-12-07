@@ -1,33 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  fetchHarnessToken,
-  harnessOfTokenSecret,
+  HARNESS_TOKEN_KIND_LABELS,
+  HARNESS_TOKEN_KINDS,
   type HarnessTokenKind,
+  parseHarnessTokenKind,
+} from "../../../shared/harnessToken";
+import {
+  fetchHarnessToken,
   type HarnessTokenStatus,
   saveHarnessToken,
 } from "../integrations";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-const KIND_LABELS: Record<HarnessTokenKind, string> = {
-  oauth: "Login token",
-  api_key: "API key",
-};
-
-const isKind = (value: string): value is HarnessTokenKind =>
-  Object.hasOwn(KIND_LABELS, value);
-
 const errorText = (cause: unknown, fallback: string) =>
   cause instanceof Error ? cause.message : fallback;
 
-/** The token field for a Vault secret name, or nothing for any other secret. */
-export function SecretTokenField({ secretName }: { secretName: string }) {
-  const harness = harnessOfTokenSecret(secretName);
-  return harness ? <HarnessTokenField harness={harness} /> : null;
-}
-
 /**
- * @internal Rendered through `SecretTokenField`; exported for its test.
  * A person's harness token for shared runs. Write-only: the input is never
  * pre-filled, the value lives in the input only until the save is sent, and
  * the service answers only whether one is set and of what kind.
@@ -92,8 +81,10 @@ export function HarnessTokenField({
         <strong data-token-state={status?.set ? "set" : "unset"}>
           {status === null ? "Checking" : status.set ? "Set" : "Not set"}
         </strong>
-        {status?.set && status.kind ? ` (${KIND_LABELS[status.kind]})` : ""}.
-        Used only for runs you start in a shared container; never shared with
+        {status?.set && status.kind
+          ? ` (${HARNESS_TOKEN_KIND_LABELS[status.kind]})`
+          : ""}
+        . Used only for runs you start in a shared container; never shared with
         your teammate.
       </p>
       <label className="form-field">
@@ -114,12 +105,15 @@ export function HarnessTokenField({
           aria-label="Token kind"
           value={kind}
           onChange={(event) => {
-            const next = event.currentTarget.value;
-            if (isKind(next)) setKind(next);
+            const next = parseHarnessTokenKind(event.currentTarget.value);
+            if (next) setKind(next);
           }}
         >
-          <option value="oauth">{KIND_LABELS.oauth}</option>
-          <option value="api_key">{KIND_LABELS.api_key}</option>
+          {HARNESS_TOKEN_KINDS.map((each) => (
+            <option key={each} value={each}>
+              {HARNESS_TOKEN_KIND_LABELS[each]}
+            </option>
+          ))}
         </select>
       </label>
       <div className="modal-actions integration-field-actions">
