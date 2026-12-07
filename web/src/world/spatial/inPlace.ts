@@ -18,7 +18,16 @@ import type { ReactNode } from "react";
 import { openPlace } from "./openPlace";
 
 /** A card a control opens beside its object (a bottom sheet on a phone). */
-export type InPlaceCard = { title: string; body: ReactNode };
+export type InPlaceCard = {
+  title: string;
+  body: ReactNode;
+  /**
+   * The World view docks it at the stage's right, full height and compact,
+   * beside its object framed in the room left (a college's panel). Town
+   * keeps every card beside its object.
+   */
+  dock?: "right";
+};
 
 /**
  * A focusable control on the open level, the same in every view: each view

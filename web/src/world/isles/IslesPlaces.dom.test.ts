@@ -719,6 +719,8 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       expect(card).toContain("code-review");
       expect(card).toContain("github");
       expect(card).toContain("Models: opus, sonnet, haiku");
+      // Docked at the stage's right, its floor framed in the room left.
+      expect(view.card()?.dataset.dock).toBe("right");
       // Its plaque frames its floor, named in the path, with the panel.
       await view.press(view.control("college:claude"));
       expect(view.path()).toEqual([

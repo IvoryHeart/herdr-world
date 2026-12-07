@@ -40,6 +40,7 @@ import type {
 } from "./islesPlaceController";
 import { ISLES_GROUND } from "./islesPlaces";
 import "./islesCivicInside.css";
+import "./islesUniversity.css";
 
 /**
  * The University opened in place in the World view (world-view design D6,
@@ -667,14 +668,15 @@ export function islesUniversityPlace(
       id: `college:${college.kind}`,
       label: `${title}: ${summaryOf(college)}`,
       look: "uni-college",
+      // On a phone, against the floor's left wall over its Library.
       rect: rect(
-        phone ? -3.2 : -10.5,
+        phone ? -2.5 : -10.5,
         y + heightOf(college) / 2,
         BZ + FD,
-        phone ? 7.8 : 5.4,
-        0.8,
+        phone ? 10 : 5.4,
+        phone ? 1.15 : 0.8,
       ),
-      card: { title, body: panel(college) },
+      card: { title, body: panel(college), dock: "right" },
       // Pressed, its floor is framed with the card beside it.
       up: { target: college.kind },
       content: (
@@ -707,7 +709,7 @@ export function islesUniversityPlace(
       look: "uni-room",
       text,
       rect: rect(x, y + 1.95, BZ + 0.2, 2.6, 0.36),
-      card: { title, body: panel(college, id) },
+      card: { title, body: panel(college, id), dock: "right" },
     });
     const seated = college.students.slice(0, STUDENTS);
     return [
@@ -765,7 +767,7 @@ export function islesUniversityPlace(
     look: "library-bar",
     text: "▼ Hiring hall",
     down: true,
-    rect: rect(phone ? 2.5 : 9.4, UP + 0.8, BZ + FD, 2.4, 0.5),
+    rect: rect(phone ? 4.6 : 9.4, UP + 0.8, BZ + FD, 2.4, 0.5),
   });
   // Each open college's blackboard: the models, efforts and permission
   // modes World maps when it starts that harness (its one registry).
@@ -785,14 +787,13 @@ export function islesUniversityPlace(
           {
             id: `board:${college.kind}`,
             look: "uni-board",
-            rect: rect(4.2, UP + ys[i]! + 1.2, BZ + 0.15, 2.4, 0.95),
+            rect: rect(4.2, UP + ys[i]! + 1.2, BZ + 0.15, 2.4, 0.8),
             content: (
               <span className="isles-uni-board">
-                {(lines.length ? lines : ["MODELS", "its own"]).map(
-                  (line, n) => (
-                    <span key={line}>{n ? `· ${line}` : line}</span>
-                  ),
-                )}
+                <span>{lines[0] ?? "MODELS"}</span>
+                <span>
+                  {lines.length ? lines.slice(1).join(" · ") : "its own"}
+                </span>
               </span>
             ),
           },
@@ -860,17 +861,18 @@ export function islesUniversityPlace(
       },
     },
     frame: (level, target) => {
-      // A college chosen: its floor, as the hall is framed.
+      // A college chosen: its whole floor, in the room the docked card
+      // leaves on the left (a phone's card is a sheet below).
       const at = level === 2 ? list.findIndex((c) => c.kind === target) : -1;
       if (at >= 0)
         return islesPrototypeFrame(
           rect,
-          0,
+          phone ? 0 : 4.2,
           UP + ys[at]! + heightOf(list[at]!) / 2,
           -0.3,
-          phone ? 23.5 : 19,
+          phone ? 23.5 : 30,
           phone,
-          phone ? 5.2 : 15,
+          phone ? 16 : 15,
         );
       return level === 2
         ? islesPrototypeFrame(
@@ -880,7 +882,7 @@ export function islesUniversityPlace(
             -1,
             phone ? Math.max(60, H * 4) : Math.max(36, H * 2.7),
             phone,
-            phone ? 14 : 25,
+            phone ? 18 : 25,
           )
         : islesPrototypeFrame(
             rect,

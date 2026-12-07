@@ -696,8 +696,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   its floor and opens Town's panel for that harness (state, skills with
   who uses them and Copy to…, MCP servers with their states and Add
   server…, models and permission modes, saved agents with Edit and Hire);
-  each room opens the same panel at its part. Not built yet: the college
-  chooser and the search field.
+  each room opens the same panel at its part. The panel docks at the
+  stage's right, full height, one compact row per skill, server (with its
+  state light) and saved agent, so a college reads whole at 1440 × 900;
+  the floor is framed in the room left of it. On a phone the whole tower
+  fits between the path and the bar, each plaque against its floor's left
+  wall. Not built yet: the college chooser and the search field.
 - **As built (port, the Observatory).** The Observatory opens in place as
   the prototype's dome and sky chart instead of switching to Town's. Its
   gauges are the shared model's (the dome gauges move from Town's inside

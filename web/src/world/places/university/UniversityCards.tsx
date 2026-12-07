@@ -751,6 +751,7 @@ function UniversityServers({
             <li
               key={`${server.scope}:${server.name}`}
               className="town-university-item"
+              data-state={server.state}
             >
               <span>
                 <b>{server.name}</b>

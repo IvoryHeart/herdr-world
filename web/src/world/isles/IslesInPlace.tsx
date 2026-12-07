@@ -203,21 +203,26 @@ export function IslesInPlaceStage({
           className="town-in-place-card isles-in-place-card"
           role="dialog"
           aria-label={card.card.title}
-          // Beside its object, kept on the stage.
-          style={{
-            left: Math.max(
-              8,
-              Math.min(
-                cardBox.left + cardBox.width + 8,
-                stage.size.width - CARD_WIDTH - 8,
-              ),
-            ),
-            // Its max-height is 60% of the stage (isles.css).
-            top: Math.max(
-              8,
-              Math.min(cardBox.top, stage.size.height * 0.4 - 8),
-            ),
-          }}
+          data-dock={card.card.dock}
+          // Beside its object, kept on the stage; docked at the right.
+          style={
+            card.card.dock
+              ? undefined
+              : {
+                  left: Math.max(
+                    8,
+                    Math.min(
+                      cardBox.left + cardBox.width + 8,
+                      stage.size.width - CARD_WIDTH - 8,
+                    ),
+                  ),
+                  // Its max-height is 60% of the stage (isles.css).
+                  top: Math.max(
+                    8,
+                    Math.min(cardBox.top, stage.size.height * 0.4 - 8),
+                  ),
+                }
+          }
           onPointerDown={(event) => event.stopPropagation()}
         >
           <InPlaceCardBody

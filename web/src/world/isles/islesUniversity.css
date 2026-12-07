@@ -1,0 +1,280 @@
+/* The University (islesUniversity.tsx): profile tags over the hall,
+   the New agent spot and the colleges' plates. */
+.isles-uni-tag,
+.isles-uni-new,
+.isles-uni-college {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  overflow: hidden;
+  color: #3a2618;
+  text-align: center;
+  background: #fffaf0;
+  border: 1.5px solid var(--c, #c9a24a);
+  border-radius: 5px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  font:
+    500 9px / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.isles-uni-tag b,
+.isles-uni-new b,
+.isles-uni-college b {
+  font-size: 10.5px;
+}
+
+.isles-uni-tag small,
+.isles-uni-new small,
+.isles-uni-college small {
+  color: #6b5a48;
+}
+
+.isles-uni-tag em {
+  padding: 0 6px;
+  color: #fff;
+  font-style: normal;
+  font-weight: 700;
+  background: var(--c, #c9a24a);
+  border-radius: 3px;
+}
+
+.isles-uni-tag em[data-blocked] {
+  background: #8d8d88;
+}
+
+.isles-uni-new {
+  border-style: dashed;
+}
+
+.isles-uni-college {
+  align-items: flex-start;
+  padding: 2px 9px;
+  color: #f6eed6;
+  text-align: left;
+  background: #3a2a20;
+  border-width: 0 0 0 4px;
+}
+
+.isles-uni-college b {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.isles-uni-college small {
+  color: #e0d4bc;
+}
+
+.isles-uni-college[data-state="none"],
+.isles-uni-college[data-state="out"] {
+  opacity: 0.85;
+}
+
+/* A college's rooms: gold plaques on the back wall; its students' and
+   + New agent's tags at the lecture hall's benches. */
+.isles-in-place-control[data-look="uni-room"] .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px;
+  color: #3a2618;
+  white-space: nowrap;
+  background: #f0d48a;
+  border-color: #a77d2c;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.isles-in-place-control:is([data-look="uni-seat"], [data-look="uni-enrol"])
+  .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  max-width: 120px;
+  overflow: hidden;
+  padding: 1px 7px;
+  color: #3a2618;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: #fffaf0;
+  border-radius: 999px;
+  font-size: 10.5px;
+}
+
+.isles-in-place-control[data-look="uni-enrol"] .isles-in-place-tag {
+  border: 1.5px dashed #c9a24a;
+}
+
+/* A lecture hall's blackboard: chalk on the board, not a control. */
+.isles-uni-board {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  overflow: hidden;
+  padding: 2px 10px;
+  color: #eef3e6;
+  font:
+    600 9.5px / 1.25 ui-monospace,
+    monospace;
+}
+
+.isles-uni-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.isles-uni-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.isles-uni-link {
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+/* A college's panel, docked at the stage's right (InPlaceCard dock): full
+   height, one compact row per skill, server and saved agent, as the
+   prototype's college card; Copy to… shows on the row pointed at or
+   focused. */
+.isles-in-place-card[data-dock="right"] {
+  top: 64px;
+  right: 16px;
+  bottom: 92px;
+  width: 400px;
+  max-height: none;
+}
+
+.isles-in-place-card[data-dock="right"] .town-university-harness {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-size: 12.5px;
+}
+
+.isles-in-place-card[data-dock="right"] .town-university-harness h4 {
+  margin: 4px 0 0;
+  padding-top: 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.isles-in-place-card[data-dock="right"] .town-university-list {
+  gap: 0;
+}
+
+.isles-in-place-card[data-dock="right"] .town-university-item {
+  position: relative;
+  min-width: 0;
+  flex-wrap: nowrap;
+  min-height: 24px;
+  border-bottom: 1px solid rgb(255 255 255 / 7%);
+}
+
+.isles-in-place-card[data-dock="right"]
+  .town-university-item
+  > span:first-child {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.isles-in-place-card[data-dock="right"] .town-university-item b {
+  flex: none;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Who uses it ends the line: a long line gives way from its start. */
+.isles-in-place-card[data-dock="right"] .town-university-item small {
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  font-size: 11px;
+  white-space: nowrap;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+/* An MCP server's state light. */
+.isles-in-place-card[data-dock="right"]
+  .town-university-item[data-state]
+  b::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  vertical-align: 1px;
+  background: #9ea3a8;
+  border-radius: 50%;
+  content: "";
+}
+
+.isles-in-place-card[data-dock="right"]
+  .town-university-item[data-state="enabled"]
+  b::before {
+  background: #3fae6a;
+}
+
+.isles-in-place-card[data-dock="right"]
+  .town-university-item:is(
+    [data-state="needs-approval"],
+    [data-state="needs-sign-in"]
+  )
+  b::before {
+  background: #e0a030;
+}
+
+.isles-in-place-card[data-dock="right"]
+  .town-university-item[data-state="not-attachable"]
+  b::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #9ea3a8;
+}
+
+/* Copy to… over the row's end, on the row pointed at or focused. */
+.isles-in-place-card[data-dock="right"]
+  .town-university-item
+  .town-university-copy {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+}
+
+.isles-in-place-card[data-dock="right"]
+  .town-university-item:is(:hover, :focus-within)
+  .town-university-copy {
+  opacity: 1;
+}
+
+.isles-in-place-card[data-dock="right"] .town-university-actions button,
+.isles-in-place-card[data-dock="right"] .town-university-copy button {
+  min-height: 22px;
+  padding: 1px 8px;
+  font-size: 11.5px;
+}
+
+.isles-in-place-card[data-dock="right"] .town-university-note {
+  font-size: 11.5px;
+}
