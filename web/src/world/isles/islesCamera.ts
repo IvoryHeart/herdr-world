@@ -237,6 +237,24 @@ export function panIslesPose(
   };
 }
 
+/**
+ * A box framed inside a band of the screen, as a phone's card and tool bar
+ * leave it free: fitted to the band's shape and moved so its middle stands
+ * at the band's; the whole screen without a band.
+ */
+export function islesFitInBand(
+  box: IslesBox,
+  width: number,
+  height: number,
+  band: { top: number; bottom: number } | null,
+): IslesCameraPose {
+  if (!band) return islesFitBox(box, width / height);
+  const free = Math.max(1, band.bottom - band.top);
+  const pose = islesFitBox(box, width / free);
+  const fitted = { ...pose, distance: (pose.distance * height) / free };
+  return panIslesPose(fitted, 0, (band.top + band.bottom - height) / 2, height);
+}
+
 export function zoomIslesPose(
   pose: IslesCameraPose,
   factor: number,

@@ -608,6 +608,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   Kept: the greeting still opens once per visit on the world screen (its
   back arrow closes it, and **Show this on start** turns it off), since it
   is how World tells what is new.
+- **As built (port, the phone's card and tray).** As the prototype's phone,
+  the world screen keeps a card at the top (Herdr World, its agents and
+  islands, and Busy, Needs you, Review and Quiet) and a tray at the bottom
+  ("N need you", what is to review and who is working, then the first
+  question or blocked agent). Every figure is World's: the published status
+  counts, its one Needs you set and the same list Needs you shows. Pressing
+  the tray, or its item, opens Needs you there. Both step aside while a
+  place is open. The islands frame in the band between the card and the
+  tool bar, and the bar holds eight 40 px buttons so it fits a 390 px
+  phone: Frame all is the island chooser's first item there.
 - **As built (port, the sky chart and two framings).** The sky chart
   spreads the week's runs by the day they started and joins the runs of one
   pull request with a line, labelling the five pull requests that read most

@@ -129,6 +129,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         return true;
       },
       frameAll: () => calls.push("frame all"),
+      setFrameBand: () => {},
       frame: () => calls.push("frame"),
       zoomStep: (n: number) => calls.push(`zoom ${n}`),
       turnStep: (n: number) => calls.push(`turn ${n}`),
@@ -484,6 +485,29 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         expect(host.querySelector('[role="menu"]')).toBeNull();
         click('.isles-controls [aria-label="More options"]');
         expect(more).toBe(1);
+        // Eight 40 px targets fit a 390 px phone: Frame all is the island
+        // chooser's first item there.
+        const bar = [
+          ...host.querySelectorAll(
+            ".isles-controls > button, .isles-controls > * > button",
+          ),
+        ];
+        expect(bar.length).toBeLessThanOrEqual(8);
+        expect(
+          host.querySelector(
+            '.isles-controls > [aria-label="Frame all islands"]',
+          ),
+        ).toBeNull();
+        calls.length = 0;
+        click('.isles-controls [aria-label="Choose an island"]');
+        const first = host.querySelector<HTMLElement>(
+          '[role="menu"][aria-label="Islands"] button',
+        )!;
+        expect(first.textContent).toContain("All islands");
+        act(() =>
+          first.dispatchEvent(new MouseEvent("click", { bubbles: true })),
+        );
+        expect(calls).toEqual(["frame all"]);
       }
       done();
       // Gone, it gives the shell its controls back.

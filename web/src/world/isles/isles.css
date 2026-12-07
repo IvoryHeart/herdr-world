@@ -728,3 +728,196 @@
   font-size: 13px;
   line-height: 1.4;
 }
+
+/* A phone's World at a glance (IslesPhoneSummary.tsx), as the prototype's
+   phone: a card at the top with World's four counts and a tray at the
+   bottom with what needs you; the tool bar stands above the tray. */
+.isles-phone-card,
+.isles-phone-tray {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  z-index: 3;
+  color: #1f2a33;
+  background: rgb(226 236 243 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgb(9 30 48 / 0.25);
+  pointer-events: auto;
+}
+
+.isles-phone-card {
+  top: 12px;
+  padding: 10px 12px 12px;
+}
+
+.isles-phone-card header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.isles-phone-card header strong {
+  font-size: 17px;
+}
+
+.isles-phone-card header span {
+  color: #5a6772;
+  font-size: 12px;
+}
+
+.isles-phone-card ul {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.isles-phone-card li {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  background: rgb(255 255 255 / 0.55);
+  border-radius: 10px;
+}
+
+.isles-phone-card li b {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.isles-phone-card li span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #5a6772;
+  font-size: 11px;
+}
+
+.isles-phone-card li span::before {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: var(--dot, #8f99a3);
+  border-radius: 50%;
+  content: "";
+}
+
+.isles-phone-card li[data-tile="busy"] {
+  --dot: #3a7bd5;
+}
+
+.isles-phone-card li[data-tile="needs"] {
+  --dot: #e0911f;
+  background: rgb(255 226 176 / 0.7);
+}
+
+.isles-phone-card li[data-tile="needs"] b {
+  color: #c97a10;
+}
+
+.isles-phone-card li[data-tile="review"] {
+  --dot: #2e9b5b;
+}
+
+.isles-phone-tray {
+  bottom: calc(116px + env(safe-area-inset-bottom, 0px));
+  padding: 4px 6px 6px;
+}
+
+.isles-phone-tray-head {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2px 8px;
+  color: inherit;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+
+.isles-phone-tray-head strong {
+  font-size: 16px;
+}
+
+.isles-phone-tray-head span {
+  color: #5a6772;
+  font-size: 12px;
+}
+
+.isles-phone-tray ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.isles-phone-tray li button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  color: inherit;
+  background: rgb(255 255 255 / 0.7);
+  border: 0;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.isles-phone-tray li b {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  color: #5b3b00;
+  background: #ffd27a;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.isles-phone-tray li span {
+  overflow: hidden;
+  flex: 1;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.isles-phone-tray li small {
+  flex: none;
+  color: #5a6772;
+  font-size: 12px;
+}
+
+/* With the tray shown, the tool bar stands just above it, and a lens's
+   legend below the card. */
+.isles-view:has(.isles-phone-tray) .isles-controls[data-phone="true"] {
+  bottom: calc(
+    116px +
+    var(--isles-tray, 0px) +
+    8px +
+    env(safe-area-inset-bottom, 0px)
+  );
+}
+
+.isles-view:has(.isles-phone-card) .isles-legend {
+  top: 124px;
+}
+
+.isles-view:has(.isles-phone-tray) {
+  --isles-tray: 56px;
+}
+
+.isles-view:has(.isles-phone-tray li) {
+  --isles-tray: 104px;
+}

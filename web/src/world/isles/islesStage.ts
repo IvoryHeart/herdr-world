@@ -25,7 +25,7 @@ import {
   type IslesCameraPose,
   blendIslesPose,
   ISLES_FOV,
-  islesFitBox,
+  islesFitInBand,
   islesFrame,
   islesHousePose,
   islesIslandPose,
@@ -161,6 +161,7 @@ export type IslesStageHandle = Pick<
   | "focusHouse"
   | "frameIsland"
   | "frameAll"
+  | "setFrameBand"
   | "frame"
   | "zoomStep"
   | "turnStep"
@@ -236,6 +237,8 @@ class IslesStage {
    * their runtimes are observed.
    */
   private emptyFrame: string | null = null;
+  private band: { top: number; bottom: number } | null = null;
+  private framed: string | null = null;
   private bloom: IslesBloom | null = null;
   private profile: IslesQualityProfile = ISLES_QUALITY_PROFILES.high;
   private frames: WorldFrames | null = null;
@@ -450,10 +453,7 @@ class IslesStage {
     } else this.request("state");
   }
 
-  /**
-   * What depends on the camera, judged once per pose: roofs lift close up,
-   * long bridges show lanes, near figures turn close-ups, plots cut away.
-   */
+  /** What depends on the camera, judged once per pose: roofs lift close up, long bridges show lanes, near figures turn close-ups, plots cut away. */
   private judge() {
     const pose = this.pose;
     if (!pose || pose === this.judgedPose) return;
@@ -469,16 +469,26 @@ class IslesStage {
     this.stats.closeups = this.actors.closeupCount;
   }
 
-  /** Frames every island; `fly` eases the camera there. */
+  /** Frames every island in the band left free; `fly` eases the camera there. */
   frameAll(fly = false) {
     if (!this.layout) return;
     // The prototype's start: the archipelago's box at its pitch and turn.
-    const pose = islesFitBox(
+    const pose = islesFitInBand(
       islesLayoutBox(this.layout.islands),
-      this.camera.aspect,
+      this.canvas.clientWidth || 1,
+      this.canvas.clientHeight || 1,
+      this.band,
     );
+    this.framed = JSON.stringify(pose);
     if (fly) this.fly(pose);
     else this.frame(pose);
+  }
+
+  /** The screen's band left free (a phone's card and bar); a framing of all that wasn't moved frames again. */
+  setFrameBand(band: { top: number; bottom: number } | null) {
+    if (JSON.stringify(band) === JSON.stringify(this.band)) return;
+    this.band = band;
+    if (this.framed === JSON.stringify(this.pose)) this.frameAll();
   }
 
   /** Puts the camera at `pose` at once (the preview scene's framings). */
@@ -548,10 +558,7 @@ class IslesStage {
     return () => void this.tapListeners.delete(listener);
   }
 
-  /**
-   * Draws a lens (islesLens.ts): its pillars and beacons, and the land
-   * dimmed while it is on, so the lens's marks read.
-   */
+  /** Draws a lens (islesLens.ts): its pillars and beacons, and the land dimmed while it is on, so the lens's marks read. */
   setLens(drawing: IslesLensDrawing, colors: IslesLensColors) {
     if (this.disposed || !this.lens.set(drawing, colors)) return;
     this.islandMaterial.color.setScalar(drawing.dim ? LENS_DIM : 1);
@@ -569,10 +576,7 @@ class IslesStage {
     return this.pose?.distance ?? Number.POSITIVE_INFINITY;
   }
 
-  /**
-   * Where a world point falls on the stage, in CSS pixels from its top
-   * left, and whether it is in front of the camera.
-   */
+  /** Where a world point falls on the stage, in CSS pixels from its top left, and whether it is in front of the camera. */
   project(x: number, y: number, z: number) {
     const point = this.projected.set(x, y, z).project(this.camera);
     const width = this.container?.clientWidth ?? 0;
@@ -592,10 +596,7 @@ class IslesStage {
     };
   }
 
-  /**
-   * The Warehouse yard's trucks and the harbour (islesDelivery.ts): a truck
-   * drives only because its bay changed or it merged; at once under calm.
-   */
+  /** The Warehouse yard's trucks and the harbour (islesDelivery.ts): a truck drives only because its bay changed or it merged; at once under calm. */
   setDelivery(drawing: IslesDeliveryDrawing) {
     if (this.disposed) return;
     const still = this.calm || this.frames?.motionAllowed === false;

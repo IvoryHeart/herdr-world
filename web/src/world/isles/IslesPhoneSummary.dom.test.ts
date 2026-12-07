@@ -1,0 +1,216 @@
+import { expect, test } from "bun:test";
+
+/*
+ * A phone's World at a glance (IslesPhoneSummary) in an isolated React DOM,
+ * on a synthetic World: the card's counts are World's published status
+ * counts and Needs you count, the review count and the tray's first item
+ * come from the shared Needs you list, pressing the tray opens Needs you
+ * (at the item), and nothing shows off the phone or while a place is open.
+ * The stage is told the band the card and the tool bar leave free.
+ */
+if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
+  test("a phone's World at a glance in an isolated React DOM", async () => {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "test",
+        "--preload",
+        new URL("../../testing/reactDomPreload.ts", import.meta.url).pathname,
+        import.meta.path,
+      ],
+      {
+        env: { ...process.env, ISLES_PHONE_SUMMARY_DOM: "1" },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [out, err, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (code !== 0) throw new Error(`${out}\n${err}`);
+    expect(code).toBe(0);
+  }, 15_000);
+} else {
+  const browser = globalThis.window as unknown as typeof globalThis;
+  for (const [key, value] of Object.entries({
+    HTMLElement: browser.HTMLElement,
+    HTMLButtonElement: browser.HTMLButtonElement,
+    MouseEvent: browser.MouseEvent,
+    ResizeObserver: browser.ResizeObserver,
+    localStorage: browser.localStorage,
+  }))
+    Object.defineProperty(globalThis, key, {
+      value,
+      configurable: true,
+      writable: true,
+    });
+  const { act, createElement } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { IslesPhoneSummary } = await import("./IslesPhoneSummary");
+  const { usePublishMobileControls } = await import(
+    "../../components/MobileControls"
+  );
+  const { publishNeedsYouForFixture } = await import("../useWorldNeedsYou");
+  const { needsYouState, closeNeedsYou, needsYouAskKey } = await import(
+    "../needsYou"
+  );
+  type WorldObject = import("../worldObject").WorldObject;
+  type WorldAsk = import("../worldAsks").WorldAsk;
+  type Stage = import("./islesStage").IslesStageHandle;
+
+  function PhoneShell() {
+    usePublishMobileControls({
+      tabCount: 1,
+      attention: false,
+      tabsDisabled: false,
+      tabsOpen: false,
+      showTabs: () => {},
+      moreOpen: false,
+      toggleMore: () => {},
+      workspacesOpen: false,
+      toggleWorkspaces: () => {},
+    });
+    return null;
+  }
+
+  // One finished agent whose work is still to review, and one question.
+  const finished = {
+    id: "leaf-1",
+    kind: "agent",
+    connectionId: "conn-1",
+    pane: { pane_id: "p1" },
+    name: "builder",
+    status: "done",
+    stale: false,
+    actionable: true,
+    lastActivityAt: 10,
+  };
+  const world = {
+    leaves: [finished],
+    nodeById: new Map([[finished.id, finished]]),
+    coverage: {
+      spaces: 1,
+      tabs: 3,
+      leaves: 3,
+      agents: 7,
+      shells: 0,
+      status: { working: 5, idle: 1, blocked: 0, done: 1, unknown: 0 },
+    },
+  } as unknown as WorldObject;
+  const ask: WorldAsk = {
+    id: "ask-1",
+    at: 5,
+    actor: { label: "reviewer", verified: true, name: "reviewer" },
+    question: "Merge it?",
+    options: [],
+    owner_only: false,
+  };
+
+  function mount({ phone = true, placeOpen = false } = {}) {
+    publishNeedsYouForFixture({
+      entries: [{ kind: "ask", askId: ask.id, at: ask.at }],
+      count: 1,
+      byConnection: {},
+    });
+    const bands: unknown[] = [];
+    const stage = {
+      setFrameBand: (band: unknown) => bands.push(band),
+    } as unknown as Stage;
+    const host = document.createElement("div");
+    host.className = "isles-view";
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() =>
+      root.render([
+        phone ? createElement(PhoneShell, { key: "shell" }) : null,
+        createElement(IslesPhoneSummary, {
+          key: "summary",
+          world,
+          asks: [ask],
+          work: { toReview: (leaf) => leaf.id === finished.id },
+          islands: 2,
+          placeOpen,
+          now: 20,
+          stage,
+        }),
+      ]),
+    );
+    return {
+      host,
+      bands,
+      done: () => {
+        act(() => root.unmount());
+        host.remove();
+        publishNeedsYouForFixture(null);
+        closeNeedsYou();
+      },
+    };
+  }
+
+  const click = (element: Element | null) =>
+    act(() => {
+      element?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+  test("the card shows World's agents, islands and four counts", () => {
+    const { host, done } = mount();
+    const card = host.querySelector(".isles-phone-card")!;
+    expect(card.querySelector("header")?.textContent).toBe(
+      "Herdr World7 agents · 2 islands",
+    );
+    const tiles = [...card.querySelectorAll("li")].map((tile) => [
+      tile.dataset.tile,
+      tile.querySelector("b")?.textContent,
+    ]);
+    expect(tiles).toEqual([
+      ["busy", "5"],
+      ["needs", "1"],
+      ["review", "1"],
+      ["quiet", "1"],
+    ]);
+    done();
+  });
+
+  test("the tray names what needs you and opens Needs you, at the item", () => {
+    const { host, done } = mount();
+    const tray = host.querySelector(".isles-phone-tray")!;
+    expect(tray.querySelector(".isles-phone-tray-head")?.textContent).toBe(
+      "1 need you1 to review · 5 agents working",
+    );
+    // Only questions and blocked agents are listed; finished work is counted.
+    const rows = [...tray.querySelectorAll("li")];
+    expect(rows.map((row) => row.textContent)).toEqual(["?reviewerasks you"]);
+    click(rows[0]!.querySelector("button"));
+    expect(needsYouState().open).toBe(true);
+    expect(needsYouState().request.itemKey).toBe(needsYouAskKey(ask.id));
+    closeNeedsYou();
+    click(tray.querySelector(".isles-phone-tray-head"));
+    expect(needsYouState().open).toBe(true);
+    expect(needsYouState().request.itemKey).toBeUndefined();
+    done();
+  });
+
+  test("the stage frames in the band left free, and gets the screen back", () => {
+    const { bands, done } = mount();
+    expect(bands.length).toBeGreaterThan(0);
+    expect(bands.at(-1)).toMatchObject({
+      top: expect.any(Number),
+      bottom: expect.any(Number),
+    });
+    done();
+    expect(bands.at(-1)).toBeNull();
+  });
+
+  for (const [what, options] of [
+    ["off the phone", { phone: false }],
+    ["while a place is open", { placeOpen: true }],
+  ] as const)
+    test(`nothing shows ${what}`, () => {
+      const { host, done } = mount(options);
+      expect(host.querySelector(".isles-phone-card")).toBeNull();
+      expect(host.querySelector(".isles-phone-tray")).toBeNull();
+      done();
+    });
+}

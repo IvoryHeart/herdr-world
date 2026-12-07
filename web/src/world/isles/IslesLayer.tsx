@@ -28,6 +28,7 @@ import {
 import { openPeekTerminal, townTargetActionable } from "../spatial/press";
 import { townQuietText } from "../spatial/quietWork";
 import type { SpatialViewProps } from "../spatial/spatialView";
+import { IslesPhoneSummary } from "./IslesPhoneSummary";
 import "../town/town.css";
 import "../town/townLens.css";
 import type { TerminalColors } from "../terminalColor";
@@ -518,6 +519,15 @@ export function IslesLayer(props: Props) {
           moves.moveAgent(target.agent);
         }}
       >
+        <IslesPhoneSummary
+          world={props.source}
+          asks={props.asks}
+          work={props.work}
+          islands={props.layout.islands.length}
+          placeOpen={places.controller.state.open !== null}
+          now={props.now}
+          stage={stage}
+        />
         <IslesInPlaceStage controller={places.controller} stage={stage} />
         <IslesInPlaceChrome controller={places.controller} />
         {lensMarks ? <IslesLegend view={lensMarks} /> : null}

@@ -438,6 +438,9 @@ export function IslesOverlay({
   );
 }
 
+/** The phone's chooser item that frames every island. */
+const FRAME_ALL = "frame-all";
+
 function IslesControls({
   stage,
   lens,
@@ -537,7 +540,7 @@ function IslesControls({
           </button>
         </>
       ) : null}
-      {world ? (
+      {world && !phone ? (
         <button
           type="button"
           aria-label="Frame all islands"
@@ -557,13 +560,29 @@ function IslesControls({
           label="Choose an island"
           menu="Islands"
           icon={<MapIcon size={16} aria-hidden="true" />}
-          items={islands.map((island, n) => ({
-            key: island.key,
-            label: island.text,
-            name: island.name,
-            kbd: n < 9 ? String(n + 1) : undefined,
-          }))}
+          // A phone's bar holds eight targets: Frame all is the chooser's first.
+          items={[
+            ...(phone
+              ? [
+                  {
+                    key: FRAME_ALL,
+                    label: "All islands",
+                    name: "Frame all islands",
+                  },
+                ]
+              : []),
+            ...islands.map((island, n) => ({
+              key: island.key,
+              label: island.text,
+              name: island.name,
+              kbd: n < 9 ? String(n + 1) : undefined,
+            })),
+          ]}
           onPick={(key) => {
+            if (key === FRAME_ALL) {
+              stage?.frameAll(true);
+              return;
+            }
             const island = islands.find((one) => one.key === key);
             if (island) onIsland(island);
           }}
