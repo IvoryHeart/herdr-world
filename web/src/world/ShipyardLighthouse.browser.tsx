@@ -393,7 +393,7 @@ async function run() {
     const target = (what: string) => {
       const box = at();
       check(
-        box.width >= least - 0.5 && box.height >= least - 0.5,
+        box.width >= least && box.height >= least,
         say(`${what}, the Close is not a ${least} px button`),
       );
       check(
