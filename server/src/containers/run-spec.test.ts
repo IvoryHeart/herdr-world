@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   buildRunCommand,
   describeHardening,
-  RunSpecError,
   type RunSpecContext,
+  RunSpecError,
   type ShareRunSpec,
 } from "./run-spec";
 
@@ -48,8 +48,8 @@ const COMMON = [
   "--cap-drop=ALL",
   "--security-opt=no-new-privileges",
   "--read-only",
-  "--tmpfs=/tmp:rw,nosuid,nodev,size=64m",
-  "--tmpfs=/run:rw,nosuid,nodev,size=64m",
+  "--tmpfs=/tmp:rw,nosuid,nodev,size=64m,mode=1777",
+  "--tmpfs=/run:rw,nosuid,nodev,size=64m,uid=10001,gid=10001,mode=0755",
   "--pids-limit=512",
   "--memory=4096m",
   "--memory-swap=4096m",
@@ -237,7 +237,37 @@ describe("validation refusals", () => {
   });
 });
 
+describe("logins", () => {
+  const key =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExample01 pat@example";
+
+  test("the keys travel as one variable, and no port is ever published", () => {
+    const { argv } = buildRunCommand(spec({ logins: [key] }), ctx);
+    expect(argv).toContain(`--env=HERDR_SHARE_LOGINS=${key}`);
+    expect(argv.some((arg) => /^(--publish|-p)/.test(arg))).toBe(false);
+  });
+
+  test("anything but public key lines is refused", () => {
+    refused({ logins: [] }, /from 1 to 8 login keys/);
+    refused({ logins: ["ssh-rsa AAAAB3Nza short"] }, /public key line/);
+    refused({ logins: [`${key}\nssh-ed25519 AAAA`] }, /public key line/);
+    refused(
+      { logins: ["-----BEGIN OPENSSH PRIVATE KEY-----"] },
+      /public key line/,
+    );
+    refused({ logins: Array(9).fill(key) }, /from 1 to 8 login keys/);
+  });
+});
+
 describe("mounts", () => {
+  test("a mount can't replace or reach into the container's system folders", () => {
+    for (const target of ["/", "/proc", "/proc/sys", "/dev/shm", "/run/sshd"])
+      refused(
+        { mounts: [{ kind: "volume", volume: "data", target }] },
+        /replace or reach into/,
+      );
+  });
+
   test("host folders: relative, traversal, outside the allow-list", () => {
     refused(
       { mounts: [{ kind: "bind", source: "srv/shared", target: "/d" }] },

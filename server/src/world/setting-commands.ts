@@ -16,6 +16,7 @@
  */
 
 import {
+  CONTAINER_ENGINE_LABELS,
   CONTAINER_ENGINE_SETTING_KEY,
   type ContainerEngineId,
   parseContainerEngine,
@@ -128,13 +129,9 @@ const named = (value: unknown) => {
   return grouping ? NAMES[grouping] : "unset";
 };
 
-const ENGINE_NAMES: Record<ContainerEngineId, string> = {
-  docker: "Docker",
-  podman: "Podman",
-};
 const engineNamed = (value: unknown) => {
   const engine = parseContainerEngine(value);
-  return engine ? ENGINE_NAMES[engine] : "unset";
+  return engine ? CONTAINER_ENGINE_LABELS[engine] : "unset";
 };
 
 /** What a setting command changes, as its history line names it. */
@@ -144,7 +141,7 @@ function changeOf(record: SettingCommandRecord) {
     return `Agent order (${count} agent${count === 1 ? "" : "s"})`;
   }
   if (record.entity.key === CONTAINER_ENGINE_SETTING_KEY)
-    return `Container engine ${engineNamed(record.before)} → ${ENGINE_NAMES[record.value as ContainerEngineId]}`;
+    return `Container engine ${engineNamed(record.before)} → ${engineNamed(record.value)}`;
   return `Group runtimes ${named(record.before)} → ${NAMES[record.value as RuntimeGrouping]}`;
 }
 

@@ -70,6 +70,8 @@ export type ShareRunSpec = {
   limits: ShareLimits;
   /** Plain settings only; names that look like credentials are refused. */
   env?: Record<string, string>;
+  /** Public SSH keys of the people who may log in (1 to 8). */
+  logins?: string[];
   /** Non-root numeric user the container runs as. Default 10001:10001. */
   runAs?: { uid: number; gid: number };
   /** Minimal capabilities added back after dropping all. Default none. */
@@ -113,8 +115,13 @@ const ALLOWED_CAPABILITIES = [
   "NET_BIND_SERVICE",
 ] as const;
 
-/** Container folders a mount may never replace. */
-const PROTECTED_TARGETS = ["/", "/proc", "/sys", "/dev", "/tmp", "/run"];
+/** Container folders a mount may never replace or reach into. */
+const PROTECTED_TARGETS = ["/proc", "/sys", "/dev", "/tmp", "/run"];
+
+/** One OpenSSH public key line: a key type, its base64 body, an optional comment. */
+const PUBLIC_KEY =
+  /^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]{32,}={0,3}( [!-~][ -~]{0,99})?$/;
+const MAX_LOGINS = 8;
 
 const DEFAULT_RUN_AS = { uid: 10001, gid: 10001 };
 const DEFAULT_TMPFS_MB = 64;
@@ -195,8 +202,11 @@ function mountArg(mount: ShareMount, ctx: RunSpecContext): string {
     return refuse("A mount must be a named volume or an allowed bind mount.");
   }
   const target = checkAbsolutePath("A mount target", mount.target);
-  if (PROTECTED_TARGETS.includes(target))
-    refuse(`A mount may not replace ${target}.`);
+  if (
+    target === "/" ||
+    PROTECTED_TARGETS.some((folder) => isUnder(target, folder))
+  )
+    refuse(`A mount may not replace or reach into ${target}.`);
   if (mount.kind === "volume") {
     checkText(
       "A volume name",
@@ -239,6 +249,19 @@ function checkEnv(env: Record<string, string>): string[] {
     out.push(`--env=${key}=${value}`);
   }
   return out;
+}
+
+/** The login keys as one variable the entrypoint writes to its key file. */
+function loginsEnv(logins: string[] | undefined): string[] {
+  if (logins === undefined) return [];
+  if (logins.length < 1 || logins.length > MAX_LOGINS)
+    refuse(`A share needs from 1 to ${MAX_LOGINS} login keys.`);
+  for (const key of logins)
+    if (typeof key !== "string" || !PUBLIC_KEY.test(key))
+      refuse(
+        "A login key must be one OpenSSH public key line (ed25519 or ECDSA).",
+      );
+  return [`--env=HERDR_SHARE_LOGINS=${logins.join("\n")}`];
 }
 
 function accessLabelsAndEnv(users: ShareUsers): {
@@ -386,8 +409,9 @@ export function buildRunCommand(
     ...caps.map((cap) => `--cap-add=${cap}`),
     "--security-opt=no-new-privileges",
     "--read-only",
-    `--tmpfs=/tmp:rw,nosuid,nodev,size=${tmpfsMb}m`,
-    `--tmpfs=/run:rw,nosuid,nodev,size=${tmpfsMb}m`,
+    `--tmpfs=/tmp:rw,nosuid,nodev,size=${tmpfsMb}m,mode=1777`,
+    // The entrypoint runs as the container user and writes its sshd files here.
+    `--tmpfs=/run:rw,nosuid,nodev,size=${tmpfsMb}m,uid=${runAs.uid},gid=${runAs.gid},mode=0755`,
     `--pids-limit=${spec.limits.pids}`,
     `--memory=${spec.limits.memoryMb}m`,
     `--memory-swap=${spec.limits.memoryMb}m`,
@@ -398,7 +422,13 @@ export function buildRunCommand(
   if (spec.engine === "podman" && spec.podmanKeepId)
     argv.push("--userns=keep-id");
   for (const label of labels) argv.push(`--label=${label}`);
-  argv.push(...access.env, ...env, ...mounts, spec.image);
+  argv.push(
+    ...access.env,
+    ...loginsEnv(spec.logins),
+    ...env,
+    ...mounts,
+    spec.image,
+  );
   return { argv };
 }
 
@@ -413,6 +443,7 @@ export function describeHardening(): string[] {
     "Memory, processor time and the number of processes are capped.",
     "Only the volumes and folders you allow are visible; your home folder's keys and agent settings never are.",
     "The network is off, or limited to the allowed destinations.",
+    "It opens no network port: World reaches its login through the container engine, with the keys you listed.",
     "No password, key or token is written into the container's definition.",
     "The container is archived when the share ends, never removed automatically.",
   ];

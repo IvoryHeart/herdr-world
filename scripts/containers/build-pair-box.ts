@@ -8,7 +8,8 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const PAIR_BOX_TAG = "localhost/herdr-world-pair-box:dev";
+import { PAIR_BOX_IMAGE as PAIR_BOX_TAG } from "../../server/src/containers/placement";
+
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 type PairBoxEngine = "docker" | "podman";

@@ -8,6 +8,12 @@
 export const CONTAINER_ENGINE_IDS = ["docker", "podman"] as const;
 export type ContainerEngineId = (typeof CONTAINER_ENGINE_IDS)[number];
 
+/** Each engine's display name, for every view and message. */
+export const CONTAINER_ENGINE_LABELS: Record<ContainerEngineId, string> = {
+  docker: "Docker",
+  podman: "Podman",
+};
+
 /** The setting's key in the service's settings.json `ui`. */
 export const CONTAINER_ENGINE_SETTING_KEY = "containerEngine";
 

@@ -1,3 +1,7 @@
+import {
+  CONTAINER_ENGINE_SETTING_KEY,
+  parseContainerEngine,
+} from "../../../../shared/containerEngine";
 import { defineFeature, featureKey } from "../contract";
 import { createContainers } from "./service";
 import { containersVerbs } from "./verbs";
@@ -9,8 +13,13 @@ export const feature = defineFeature({
   capability: "share-world",
   requires: [],
   verbs: containersVerbs,
-  create() {
-    const containers = createContainers();
+  create(kernel) {
+    const containers = createContainers({
+      chosenEngine: async () =>
+        parseContainerEngine(
+          (await kernel.settings.read()).ui[CONTAINER_ENGINE_SETTING_KEY],
+        ),
+    });
     return {
       api: containers,
       rpc: Object.fromEntries(

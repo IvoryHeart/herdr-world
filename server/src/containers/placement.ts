@@ -11,20 +11,20 @@
  * caller can never aim these verbs at a container World didn't start.
  */
 import type { ContainerEngineId } from "../../../shared/containerEngine";
+import { asRecord, callEngine, type EngineCallOutcome } from "./engine-call";
 import {
+  CONTAINER_ENGINES,
   type ContainerEngine,
   type EngineRun,
-  dockerEngine,
-  podmanEngine,
 } from "./engines";
 import {
   buildRunCommand,
-  RunSpecError,
   type RunSpecContext,
+  RunSpecError,
   type ShareRunSpec,
 } from "./run-spec";
 
-/** The image the share recipe builds (infra/pair-box). */
+/** The image the share recipe builds (containers/pair-box). */
 export const PAIR_BOX_IMAGE = "localhost/herdr-world-pair-box:dev";
 const SHARE_LABEL = "herdr-world.share";
 const ACCESS_LABEL = "herdr-world.access";
@@ -38,6 +38,17 @@ export class PlacementError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PlacementError";
+  }
+}
+
+/**
+ * A start whose result World can't know: the engine timed out after it may
+ * already have created the container. The list tells which.
+ */
+export class PlacementUncertain extends PlacementError {
+  constructor(message: string) {
+    super(message);
+    this.name = "PlacementUncertain";
   }
 }
 
@@ -74,44 +85,13 @@ export interface ContainerPlacement {
   list(): Promise<ContainerStatus[]>;
 }
 
-const ENGINES: Record<ContainerEngineId, ContainerEngine> = {
-  docker: dockerEngine,
-  podman: podmanEngine,
-};
-
-type Outcome =
-  | { kind: "ok"; stdout: string }
-  | { kind: "failed"; stderr: string }
-  | { kind: "missing" }
-  | { kind: "timeout" };
-
-async function call(
-  run: EngineRun,
-  argv: string[],
-  timeoutMs: number,
-): Promise<Outcome> {
-  try {
-    const result = await run(argv, timeoutMs);
-    return result.code === 0
-      ? { kind: "ok", stdout: result.stdout }
-      : { kind: "failed", stderr: `${result.stderr}\n${result.stdout}` };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    const code = (error as { code?: unknown } | null)?.code;
-    if (/ timed out after \d+ms$/.test(message)) return { kind: "timeout" };
-    if (
-      code === "ENOENT" ||
-      /ENOENT|not found|No such file|Executable not found/i.test(message)
-    )
-      return { kind: "missing" };
-    return { kind: "failed", stderr: message };
-  }
-}
+/** How an engine call ended when it didn't succeed. */
+type Failure = Exclude<EngineCallOutcome, { kind: "ok" }>;
 
 /** One plain sentence for a failed call; the engine's raw text never leaves. */
 function refusal(
   engine: ContainerEngine,
-  outcome: Exclude<Outcome, { kind: "ok" }>,
+  outcome: Failure,
   doing: string,
 ): PlacementError {
   if (outcome.kind === "missing")
@@ -120,7 +100,7 @@ function refusal(
     );
   if (outcome.kind === "timeout")
     return new PlacementError(`${engine.label} didn't answer in time.`);
-  const text = outcome.stderr;
+  const text = outcome.output;
   if (
     /Unable to find image|No such image|image not known|manifest unknown/i.test(
       text,
@@ -142,15 +122,10 @@ function refusal(
   return new PlacementError(`${engine.label} couldn't ${doing}.`);
 }
 
-const record = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-
 /** Docker prints "k=v,k2=v2"; Podman prints an object. */
 function labelsOf(value: unknown): Record<string, string> {
   const out: Record<string, string> = {};
-  const object = record(value);
+  const object = asRecord(value);
   if (object) {
     for (const [key, entry] of Object.entries(object))
       if (typeof entry === "string") out[key] = entry;
@@ -192,7 +167,7 @@ export function parseContainerList(
   if (!entries) return null;
   const out: ContainerStatus[] = [];
   for (const entry of entries) {
-    const row = record(entry);
+    const row = asRecord(entry);
     if (!row) continue;
     const labels = labelsOf(row.Labels);
     const shareId = labels[SHARE_LABEL];
@@ -237,12 +212,12 @@ export type LocalPlacementPorts = {
 
 /** The sharer's own engine: Docker or Podman on this computer. */
 export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
-  const engine = ENGINES[ports.engine];
+  const engine = CONTAINER_ENGINES[ports.engine];
   if (!engine) throw new PlacementError("The engine must be Docker or Podman.");
   const { run } = ports;
 
   async function list(): Promise<ContainerStatus[]> {
-    const outcome = await call(
+    const outcome = await callEngine(
       run,
       [
         engine.id,
@@ -281,7 +256,7 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
       verb === "stop"
         ? [engine.id, "stop", target.name]
         : [engine.id, "rm", "--force", target.name];
-    const outcome = await call(run, argv, CALL_TIMEOUT_MS);
+    const outcome = await callEngine(run, argv, CALL_TIMEOUT_MS);
     if (outcome.kind !== "ok") throw refusal(engine, outcome, doing);
   }
 
@@ -307,16 +282,25 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
           throw new PlacementError(error.message);
         throw error;
       }
-      const image = await call(
+      const image = await callEngine(
         run,
         [engine.id, "image", "inspect", spec.image],
         PROBE_TIMEOUT_MS,
       );
-      if (image.kind === "failed")
-        throw new PlacementError("The shared container image isn't built yet.");
-      if (image.kind !== "ok")
-        throw refusal(engine, image, "start the container");
-      const outcome = await call(run, argv, START_TIMEOUT_MS);
+      if (image.kind !== "ok") {
+        const reason = refusal(engine, image, "start the container");
+        // `image inspect` fails plainly for a missing image; a stopped
+        // engine or a timeout keeps its own sentence.
+        throw image.kind === "failed" &&
+          reason.message === `${engine.label} couldn't start the container.`
+          ? new PlacementError("The shared container image isn't built yet.")
+          : reason;
+      }
+      const outcome = await callEngine(run, argv, START_TIMEOUT_MS);
+      if (outcome.kind === "timeout")
+        throw new PlacementUncertain(
+          `${engine.label} didn't answer in time; the container may have started. Refresh the list before trying again.`,
+        );
       if (outcome.kind !== "ok")
         throw refusal(engine, outcome, "start the container");
       const id = outcome.stdout.trim().split(/\s+/).pop()?.toLowerCase() ?? "";

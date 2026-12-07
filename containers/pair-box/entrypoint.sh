@@ -5,7 +5,8 @@
 #
 # Environment:
 #   HERDR_SHARE_ACCESS            shared-account | per-person (required)
-#   HERDR_SHARE_AUTHORIZED_KEYS   path of a read-only file of public keys
+#   HERDR_SHARE_LOGINS            public keys, one per line (World passes these)
+#   HERDR_SHARE_AUTHORIZED_KEYS   or: path of a read-only file of public keys
 #   HERDR_SHARE_SSH_PORT          sshd port (default 2222)
 #   HERDR_SHARE_USERS             accepted for the run spec; unused here
 set -eu
@@ -30,13 +31,19 @@ per-person) die "per-person mode is not supported by this image yet (the broker 
 esac
 
 [ "$(id -u)" != 0 ] || die "refusing to run as root; run as uid 10001"
-[ -r "$keys" ] || die "authorized keys file $keys is missing; mount it read-only"
-[ -s "$keys" ] || die "authorized keys file $keys is empty"
+umask 077
+# World passes the login keys as a variable; a mounted key file also works.
+if [ -n "${HERDR_SHARE_LOGINS:-}" ]; then
+  mkdir -p /run/herdr-share
+  keys=/run/herdr-share/authorized_keys
+  printf '%s\n' "$HERDR_SHARE_LOGINS" >"$keys"
+fi
+[ -r "$keys" ] || die "no login keys: set HERDR_SHARE_LOGINS or mount $keys read-only"
+[ -s "$keys" ] || die "the login key file $keys is empty"
 case "$port" in
 '' | *[!0-9]*) die "invalid HERDR_SHARE_SSH_PORT" ;;
 esac
 
-umask 077
 mkdir -p "$home/.local/bin" "$state/herdr-core/$session" /workspace/ssh /run/sshd
 # Core refuses a socket directory that is not 0700 and ours.
 chmod 0700 "$state" "$state/herdr-core" "$state/herdr-core/$session" /workspace/ssh

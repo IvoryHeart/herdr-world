@@ -12,7 +12,17 @@
  * as what it is, never as "not installed".
  */
 
-import type { ContainerEngineId } from "../../../shared/containerEngine";
+import {
+  CONTAINER_ENGINE_IDS,
+  CONTAINER_ENGINE_LABELS,
+  type ContainerEngineId,
+} from "../../../shared/containerEngine";
+import {
+  asRecord,
+  callEngine,
+  type EngineCallOutcome,
+  parseJsonObject,
+} from "./engine-call";
 
 /**
  * - `ready`: installed and answering.
@@ -48,46 +58,8 @@ export interface ContainerEngine {
 const PROBE_TIMEOUT_MS = 5_000;
 const VERSION = /\b(\d+\.\d+(?:\.\d+)?(?:[-+.][0-9A-Za-z.-]+)?)\b/;
 
-type Answer =
-  | { kind: "ok"; stdout: string }
-  | { kind: "failed" }
-  | { kind: "missing" }
-  | { kind: "timeout" };
-
-async function ask(run: EngineRun, argv: string[]): Promise<Answer> {
-  try {
-    const result = await run(argv, PROBE_TIMEOUT_MS);
-    return result.code === 0
-      ? { kind: "ok", stdout: result.stdout }
-      : { kind: "failed" };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    const code = (error as { code?: unknown } | null)?.code;
-    if (/ timed out after \d+ms$/.test(message)) return { kind: "timeout" };
-    if (
-      code === "ENOENT" ||
-      /ENOENT|not found|No such file|Executable not found/i.test(message)
-    )
-      return { kind: "missing" };
-    return { kind: "failed" };
-  }
-}
-
-function parseJson(text: string): Record<string, unknown> | null {
-  try {
-    const value: unknown = JSON.parse(text.trim());
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-const record = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+const ask = (run: EngineRun, argv: string[]) =>
+  callEngine(run, argv, PROBE_TIMEOUT_MS);
 
 const versionIn = (text: string): string | null =>
   VERSION.exec(text)?.[1] ?? null;
@@ -99,7 +71,7 @@ const versionIn = (text: string): string | null =>
 async function notAnswering(
   run: EngineRun,
   engine: ContainerEngine,
-  info: Answer,
+  info: Exclude<EngineCallOutcome, { kind: "ok" }>,
   stoppedDetail: string,
 ): Promise<ContainerEngineProbe> {
   const base = { id: engine.id, label: engine.label, rootless: null };
@@ -159,7 +131,7 @@ function readyProbe(
 /** @internal Docker: `docker info` answers only while its daemon runs. */
 export const dockerEngine: ContainerEngine = {
   id: "docker",
-  label: "Docker",
+  label: CONTAINER_ENGINE_LABELS.docker,
   async probe(run) {
     const info = await ask(run, ["docker", "info", "--format", "{{json .}}"]);
     if (info.kind !== "ok")
@@ -169,7 +141,7 @@ export const dockerEngine: ContainerEngine = {
         info,
         "Installed, but its daemon isn't running.",
       );
-    const parsed = parseJson(info.stdout);
+    const parsed = parseJsonObject(info.stdout);
     if (!parsed)
       return {
         id: this.id,
@@ -196,7 +168,7 @@ export const dockerEngine: ContainerEngine = {
 /** @internal Podman: `podman info` answers once its machine (macOS, Windows) runs. */
 export const podmanEngine: ContainerEngine = {
   id: "podman",
-  label: "Podman",
+  label: CONTAINER_ENGINE_LABELS.podman,
   async probe(run) {
     const info = await ask(run, ["podman", "info", "--format", "json"]);
     if (info.kind !== "ok")
@@ -206,7 +178,7 @@ export const podmanEngine: ContainerEngine = {
         info,
         "Installed, but its machine isn't running.",
       );
-    const parsed = parseJson(info.stdout);
+    const parsed = parseJsonObject(info.stdout);
     if (!parsed)
       return {
         id: this.id,
@@ -216,8 +188,8 @@ export const podmanEngine: ContainerEngine = {
         rootless: null,
         detail: "World couldn't read Podman's status.",
       };
-    const versionField = record(parsed.version)?.Version;
-    const rootlessField = record(record(parsed.host)?.security)?.rootless;
+    const versionField = asRecord(parsed.version)?.Version;
+    const rootlessField = asRecord(asRecord(parsed.host)?.security)?.rootless;
     return readyProbe(
       this,
       typeof versionField === "string" ? versionField : null,
@@ -226,15 +198,18 @@ export const podmanEngine: ContainerEngine = {
   },
 };
 
-const CONTAINER_ENGINES: readonly ContainerEngine[] = [
-  dockerEngine,
-  podmanEngine,
-];
+/** Every engine World has an adapter for, by id. */
+export const CONTAINER_ENGINES: Record<ContainerEngineId, ContainerEngine> = {
+  docker: dockerEngine,
+  podman: podmanEngine,
+};
 
-/** Every engine's probe, in `CONTAINER_ENGINES` order, run together. */
+/** Every engine's probe, in `CONTAINER_ENGINE_IDS` order, run together. */
 export function probeContainerEngines(
   run: EngineRun,
-  engines: readonly ContainerEngine[] = CONTAINER_ENGINES,
+  engines: readonly ContainerEngine[] = CONTAINER_ENGINE_IDS.map(
+    (id) => CONTAINER_ENGINES[id],
+  ),
 ): Promise<ContainerEngineProbe[]> {
   return Promise.all(engines.map((engine) => engine.probe(run)));
 }

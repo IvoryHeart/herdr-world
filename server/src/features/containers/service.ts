@@ -1,12 +1,17 @@
 import { homedir } from "node:os";
 import {
+  CONTAINER_ENGINE_IDS,
+  CONTAINER_ENGINE_LABELS,
+  type ContainerEngineId,
+  parseContainerEngine,
+} from "../../../../shared/containerEngine";
+import type { EngineRun } from "../../containers/engines";
+import {
   type ContainerStatus,
   localPlacement,
   PAIR_BOX_IMAGE,
   PlacementError,
 } from "../../containers/placement";
-import type { ContainerEngineId } from "../../../../shared/containerEngine";
-import type { EngineRun } from "../../containers/engines";
 import {
   describeHardening,
   type ShareRunSpec,
@@ -16,58 +21,77 @@ import { runProcessWithCodeTimeout } from "../../utils/process-utils";
 import type { FeatureRpcHandler } from "../contract";
 import { CONTAINER_LIMIT_BOUNDS, SHARE_ID } from "./verbs";
 
-const ENGINES: readonly ContainerEngineId[] = ["docker", "podman"];
 /**
  * The one account every person uses in a shared-account share: the pair-box
  * image's `box` (containers/pair-box/Containerfile).
  */
 const SHARED_ACCOUNT = "box";
 
-type Ports = { run?: EngineRun; homeDir?: string };
+type Ports = {
+  run?: EngineRun;
+  homeDir?: string;
+  /** The engine chosen in World's settings (`ui.containerEngine`), or null. */
+  chosenEngine?: () => Promise<ContainerEngineId | null>;
+};
 
-const field = (params: unknown, key: string): unknown =>
-  (params as Record<string, unknown> | undefined)?.[key];
+/** Verb parameters, already checked against the verb's schema at admission. */
+type Params = Readonly<Record<string, unknown>>;
 
-function engineOf(params: unknown): ContainerEngineId {
-  const value = field(params, "engine");
-  const found = ENGINES.find((engine) => engine === value);
-  if (!found) throw new PlacementError("The engine must be Docker or Podman.");
-  return found;
-}
+const asParams = (params: unknown): Params =>
+  params && typeof params === "object" ? (params as Params) : {};
 
-function limit(
-  params: unknown,
-  key: "memoryMb" | "cpus" | "pids",
-  name: string,
-) {
+const LIMIT_NAMES = {
+  memoryMb: { field: "memory_mb", noun: "Memory (MB)" },
+  cpus: { field: "cpus", noun: "Processors" },
+  pids: { field: "pids", noun: "The process limit" },
+} as const;
+
+function limit(params: Params, key: keyof typeof CONTAINER_LIMIT_BOUNDS) {
   const bounds = CONTAINER_LIMIT_BOUNDS[key];
-  const value = field(params, name) ?? bounds.default;
+  const { field, noun } = LIMIT_NAMES[key];
+  const value = params[field] ?? bounds.default;
   if (typeof value !== "number" || value < bounds.min || value > bounds.max)
     throw new PlacementError(
-      `That limit must be from ${bounds.min} to ${bounds.max}.`,
+      `${noun} must be from ${bounds.min} to ${bounds.max}.`,
     );
   return value;
 }
 
-/** Who opens the core socket: one shared account, or each named person. */
-function usersFor(access: unknown, people: unknown): ShareRunSpec["users"] {
+/**
+ * Who opens the core socket. Only the shared account runs today: the
+ * per-person broker is a later task, and the image refuses that mode.
+ */
+function usersFor(access: unknown): ShareRunSpec["users"] {
   if (access === "shared-account") return { access, user: SHARED_ACCOUNT };
   if (access === "per-person")
-    return { access, people: Array.isArray(people) ? people.map(String) : [] };
+    throw new PlacementError(
+      "Per-person access isn't available yet; use the shared account.",
+    );
   throw new PlacementError("The access must be shared-account or per-person.");
+}
+
+function loginsOf(value: unknown): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    !value.every((key) => typeof key === "string")
+  )
+    throw new PlacementError("List the SSH public keys that may log in.");
+  return value;
 }
 
 /** @internal The share container's spec: only what the person chose; the rest is fixed. */
 export function shareSpec(
-  params: unknown,
+  input: unknown,
   engine: ContainerEngineId,
 ): ShareRunSpec {
-  const shareId = field(params, "share_id");
+  const params = asParams(input);
+  const shareId = params.share_id;
   if (typeof shareId !== "string" || !SHARE_ID.test(shareId))
     throw new PlacementError(
       "The share id must be lowercase letters, digits and dashes.",
     );
-  const users = usersFor(field(params, "access"), field(params, "people"));
+  const users = usersFor(params.access);
   const volume = `herdr-world-share-${shareId}`;
   return {
     engine,
@@ -77,12 +101,15 @@ export function shareSpec(
     shareId,
     workdir: "/workspace",
     mounts: [{ kind: "volume", volume, target: "/workspace", writable: true }],
+    // No network until the egress allow-list lands (task 7). World reaches
+    // the login through the engine (`exec … sshd -i`), never a port.
     network: { mode: "none" },
+    logins: loginsOf(params.logins),
     users,
     limits: {
-      memoryMb: limit(params, "memoryMb", "memory_mb"),
-      cpus: limit(params, "cpus", "cpus"),
-      pids: limit(params, "pids", "pids"),
+      memoryMb: limit(params, "memoryMb"),
+      cpus: limit(params, "cpus"),
+      pids: limit(params, "pids"),
     },
   };
 }
@@ -96,10 +123,27 @@ export function createContainers(ports: Ports = {}) {
   const placement = (engine: ContainerEngineId) =>
     localPlacement({ engine, run, context });
 
+  /** The engine a call names, else the one chosen in World's settings. */
+  async function engineFor(params: Params): Promise<ContainerEngineId> {
+    const named = params.engine;
+    if (named !== undefined) {
+      const engine = parseContainerEngine(named);
+      if (!engine)
+        throw new PlacementError("The engine must be Docker or Podman.");
+      return engine;
+    }
+    const chosen = (await ports.chosenEngine?.()) ?? null;
+    if (!chosen)
+      throw new PlacementError(
+        "Choose Docker or Podman in Settings before starting a shared container.",
+      );
+    return chosen;
+  }
+
   async function listAll(engine?: ContainerEngineId) {
     const containers: ContainerStatus[] = [];
     const unavailable: { engine: ContainerEngineId; reason: string }[] = [];
-    for (const id of engine ? [engine] : ENGINES) {
+    for (const id of engine ? [engine] : CONTAINER_ENGINE_IDS) {
       const local = placement(id);
       const ready = await local.available();
       if (!ready.ok) {
@@ -125,24 +169,39 @@ export function createContainers(ports: Ports = {}) {
     };
   }
 
-  async function handle(method: string, params: unknown): Promise<unknown> {
+  async function start(params: Params, engine: ContainerEngineId) {
+    const local = placement(engine);
+    const ready = await local.available();
+    if (!ready.ok) throw new PlacementError(ready.reason);
+    const started = await local.start(shareSpec(params, engine));
+    // `run --detach` answers with an id even when the container exits at
+    // once; only the engine's own list says it is running.
+    // Docker lists short ids, so the container is found by its name.
+    const status = (await local.list()).find(
+      ({ name }) => name === started.name,
+    );
+    if (status?.state !== "running")
+      throw new PlacementError(
+        `The container stopped right after it started; ${CONTAINER_ENGINE_LABELS[engine]}'s log for ${started.name} says why.`,
+      );
+    return { container: status };
+  }
+
+  async function handle(method: string, input: unknown): Promise<unknown> {
+    const params = asParams(input);
     if (method === "containers.list")
       return listAll(
-        field(params, "engine") === undefined ? undefined : engineOf(params),
+        params.engine === undefined ? undefined : await engineFor(params),
       );
-    const engine = engineOf(params);
-    const local = placement(engine);
-    if (method === "containers.start") {
-      const ready = await local.available();
-      if (!ready.ok) throw new PlacementError(ready.reason);
-      return { container: await local.start(shareSpec(params, engine)) };
-    }
-    const name = field(params, "name");
+    const engine = await engineFor(params);
+    if (method === "containers.start") return start(params, engine);
+    const name = params.name;
     if (typeof name !== "string")
       throw new PlacementError("Name the container.");
+    const local = placement(engine);
     if (method === "containers.stop") await local.stop(name);
     else if (method === "containers.destroy") await local.destroy(name);
-    else throw new PlacementError(`unknown containers method: ${method}`);
+    else throw new PlacementError(`World has no containers verb ${method}.`);
     return { ok: true };
   }
 

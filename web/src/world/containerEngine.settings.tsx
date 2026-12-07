@@ -5,17 +5,13 @@
  */
 
 import { Container } from "lucide-react";
-import { defineSettings } from "../settings/registry";
 import {
   CONTAINER_ENGINE_IDS,
-  type ContainerEngineId,
+  CONTAINER_ENGINE_LABELS,
+  parseContainerEngine,
 } from "../../../shared/containerEngine";
+import { defineSettings } from "../settings/registry";
 import { containerEngineControl } from "./containerEngine";
-
-const LABELS: Record<ContainerEngineId, string> = {
-  docker: "Docker",
-  podman: "Podman",
-};
 
 defineSettings("container-engine", [
   {
@@ -33,7 +29,7 @@ defineSettings("container-engine", [
       type: "choice",
       options: CONTAINER_ENGINE_IDS.map((id) => ({
         value: id,
-        label: LABELS[id],
+        label: CONTAINER_ENGINE_LABELS[id],
         words: [id],
       })),
       // World's published choice; empty until one is made.
@@ -41,7 +37,8 @@ defineSettings("container-engine", [
       set: (_host, value) => {
         // The control keeps showing the published value until World
         // publishes the change; a failure is reported.
-        containerEngineControl.set(value as ContainerEngineId);
+        const engine = parseContainerEngine(value);
+        if (engine) containerEngineControl.set(engine);
       },
     },
   },

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { Value } from "typebox/value";
-import { admitVerb, VerbRefusal } from "../../verbs/admission";
-import { ACTORS, type Admission } from "../../verbs/types";
 import type { EngineRun } from "../../containers/engines";
 import { PAIR_BOX_IMAGE } from "../../containers/placement";
+import { admitVerb, VerbRefusal } from "../../verbs/admission";
+import { ACTORS, type Admission } from "../../verbs/types";
 import { createContainers, shareSpec } from "./service";
 import { containersVerbs } from "./verbs";
 
@@ -18,13 +18,17 @@ const admission = (
   preconditions: () => true,
   browserConfirmed,
 });
+const LOGIN =
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExample01 pat@example";
 const startParams = {
   share_id: "demo",
   engine: "docker",
   access: "shared-account",
+  logins: [LOGIN],
 };
+const acted = { user_action: true };
 
-test("list is allowed for the browser; start, stop and destroy need its confirmation; no other actor is admitted", () => {
+test("list is allowed for the browser; start and stop need the person's action, destroy also a yes; no other actor is admitted", () => {
   expect(verb("containers.list").policy.browser).toBe("allow");
   admitVerb(verb("containers.list"), {}, admission("browser"));
   for (const [name, params] of [
@@ -35,11 +39,19 @@ test("list is allowed for the browser; start, stop and destroy need its confirma
       { engine: "podman", name: "herdr-world-share-demo" },
     ],
   ] as const) {
-    expect(verb(name).policy.browser).toBe("confirm");
+    expect(verb(name).policy.browser).toBe("acknowledge");
     expect(() => admitVerb(verb(name), params, admission("browser"))).toThrow(
-      "confirmation is required",
+      "--user-action",
     );
-    admitVerb(verb(name), params, admission("browser", true));
+    const full =
+      name === "containers.destroy"
+        ? { ...params, ...acted, confirmed: true }
+        : { ...params, ...acted };
+    if (name === "containers.destroy")
+      expect(() =>
+        admitVerb(verb(name), { ...params, ...acted }, admission("browser")),
+      ).toThrow("--yes");
+    admitVerb(verb(name), full, admission("browser"));
   }
   for (const v of containersVerbs)
     for (const actor of ACTORS.filter((a) => a !== "browser"))
@@ -58,6 +70,9 @@ test("start input rejects unknown engines, bad share ids and limits outside the 
   expect(check({ memory_mb: 10_000_000 })).toBe(false);
   expect(check({ cpus: 64 })).toBe(false);
   expect(check({ pids: 5 })).toBe(false);
+  expect(check({ memory_mb: 1024.5 })).toBe(false);
+  expect(check({ logins: [] })).toBe(false);
+  expect(check({ engine: undefined })).toBe(true);
   expect(check({ access: "root" })).toBe(false);
 });
 
@@ -66,11 +81,45 @@ test("the spec is fixed server-side: hardened volume, no network, share-named wo
   expect(spec).toMatchObject({
     image: PAIR_BOX_IMAGE,
     network: { mode: "none" },
+    logins: [LOGIN],
+    users: { access: "shared-account", user: "box" },
     name: "herdr-world-share-demo",
     workdir: "/workspace",
     mounts: [{ kind: "volume", volume: "herdr-world-share-demo" }],
     limits: { memoryMb: 2048, cpus: 2, pids: 512 },
   });
+});
+
+test("per-person access is refused until its broker exists", () => {
+  expect(() =>
+    shareSpec({ ...startParams, access: "per-person" }, "docker"),
+  ).toThrow("Per-person access isn't available yet");
+});
+
+test("without a named engine the one chosen in World's settings is used, and none chosen is refused", async () => {
+  const seen: string[] = [];
+  const run: EngineRun = async (argv) => {
+    seen.push(argv[0]);
+    return { code: 1, stdout: "", stderr: "Cannot connect" };
+  };
+  const { engine: _named, ...unnamed } = startParams;
+  const chosen = createContainers({
+    run,
+    homeDir: "/home/example",
+    chosenEngine: async () => "podman",
+  });
+  await expect(chosen.handle("containers.start", unnamed)).rejects.toThrow(
+    "Podman",
+  );
+  expect(seen.every((program) => program === "podman")).toBe(true);
+  const unset = createContainers({
+    run,
+    homeDir: "/home/example",
+    chosenEngine: async () => null,
+  });
+  await expect(unset.handle("containers.start", unnamed)).rejects.toThrow(
+    "Choose Docker or Podman in Settings",
+  );
 });
 
 test("the handlers drive the placement through the injected engine run", async () => {
@@ -88,12 +137,35 @@ test("the handlers drive the placement through the injected engine run", async (
         stderr: "",
       };
     if (argv[1] === "run") return { code: 0, stdout: id, stderr: "" };
+    if (argv[1] === "ps") return { code: 0, stdout: psLine(state), stderr: "" };
     return { code: 0, stdout: "", stderr: "" };
   };
+  let state = "running";
+  const psLine = (current: string) =>
+    JSON.stringify({
+      ID: id,
+      Names: "herdr-world-share-demo",
+      Labels: "herdr-world.share=demo,herdr-world.access=shared-account",
+      Image: PAIR_BOX_IMAGE,
+      State: current,
+      Status: current,
+    });
   const containers = createContainers({ run, homeDir: "/home/example" });
-  expect(await containers.handle("containers.start", startParams)).toEqual({
-    container: { engine: "docker", id, name: "herdr-world-share-demo" },
+  expect(
+    await containers.handle("containers.start", startParams),
+  ).toMatchObject({
+    container: {
+      engine: "docker",
+      id,
+      name: "herdr-world-share-demo",
+      state: "running",
+    },
   });
+  // `run --detach` answers with an id even when the container exits at once.
+  state = "exited";
+  await expect(
+    containers.handle("containers.start", startParams),
+  ).rejects.toThrow("stopped right after it started");
   expect(seen.some((argv) => argv[1] === "run")).toBe(true);
   const failing = createContainers({
     run: async () => ({ code: 1, stdout: "", stderr: "x" }),

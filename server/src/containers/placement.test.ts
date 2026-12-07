@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import type { EngineRun } from "./engines";
 import {
+  localPlacement,
   PAIR_BOX_IMAGE,
   PlacementError,
-  localPlacement,
+  PlacementUncertain,
   parseContainerList,
 } from "./placement";
 import type { ShareRunSpec } from "./run-spec";
@@ -161,6 +162,17 @@ test("a missing image reported by run itself gets the same sentence", async () =
   ).rejects.toThrow("The shared container image isn't built yet.");
 });
 
+test("a stopped engine during the image check says so, not that the image is missing", async () => {
+  const { run } = fake((argv) =>
+    argv[1] === "image"
+      ? { code: 1, stderr: "Cannot connect to the Docker daemon at unix:///x" }
+      : {},
+  );
+  await expect(
+    localPlacement({ engine: "docker", run, context }).start(spec("docker")),
+  ).rejects.toThrow("Docker isn't running.");
+});
+
 test("engine errors become plain sentences without the raw output", async () => {
   const start = (answer: ReturnType<Parameters<typeof fake>[0]>) =>
     localPlacement({
@@ -187,9 +199,9 @@ test("engine errors become plain sentences without the raw output", async () => 
       })
     ).message,
   ).toBe("Docker isn't running.");
-  expect(
-    (await start(new Error("docker timed out after 120000ms"))).message,
-  ).toBe("Docker didn't answer in time.");
+  const timedOut = await start(new Error("docker timed out after 120000ms"));
+  expect(timedOut).toBeInstanceOf(PlacementUncertain);
+  expect(timedOut.message).toMatch(/may have started/);
   expect(
     (
       await start(
