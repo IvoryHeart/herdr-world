@@ -19,6 +19,7 @@ import type { BridgeRpcContext } from "./context";
 import { parseWorldCommand } from "../world/commands";
 import { parseSettingCommand } from "../world/setting-commands";
 import { parseSkillTeachCommand } from "../world/skill-teach";
+import { parseShareTaskCommand } from "../share/tasks/commands";
 import { legacyTownMasterTarget } from "../../../shared/worldProfiles";
 import type { ObservedSnapshots } from "./context";
 import type { TerminalSettings } from "../agent/terminal-settings";
@@ -124,6 +125,13 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
         const settings = rpc.services.settingCommands;
         if (!settings) throw new Error("World commands are unavailable");
         sendReply({ id, result: await settings.submit(setting) }, method);
+        return;
+      }
+      const task = parseShareTaskCommand(params);
+      if (task) {
+        const share = rpc.services.shareTasks;
+        if (!share) throw new Error("World commands are unavailable");
+        sendReply({ id, result: await share.commands.submit(task) }, method);
         return;
       }
       const teach = parseSkillTeachCommand(params);

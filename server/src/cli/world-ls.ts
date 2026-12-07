@@ -1,4 +1,10 @@
 import { type HostShare, shareMarkText } from "../../../shared/hostShare";
+import {
+  type ShareTaskRow,
+  shareTaskLine,
+  shareTasksNotice,
+} from "../../../shared/shareTaskRows";
+import type { ShareTasksAt } from "../../../shared/shareTasks";
 
 type LsRuntime = {
   connection_id: string;
@@ -26,6 +32,13 @@ export type LsResult = {
     label: string;
     /** Present only for a shared container's host. */
     share?: HostShare;
+    /** A shared container's tasks, as World published them. */
+    share_tasks?: Omit<
+      ShareTasksAt,
+      "connection_id" | "generation" | "tasks"
+    > & {
+      tasks: ShareTaskRow[];
+    };
     runtimes: {
       connection_id: string;
       runtime: string;
@@ -101,6 +114,7 @@ export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
             },
           ),
         ),
+        ...taskLines(group.share_tasks),
       ].join("\n"),
     ),
     // Hosts holding no grouped runtime: nothing installed, or not yet grouped.
@@ -110,4 +124,18 @@ export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
       )
       .map(hostBlock),
   ].join("\n");
+}
+
+/** A shared container's tasks under its host, one line each. */
+function taskLines(
+  list: NonNullable<LsResult["groups"]>[number]["share_tasks"],
+) {
+  if (!list) return [];
+  const notice = shareTasksNotice(list);
+  return [
+    `  Tasks${notice ? ` (${notice})` : ""}`,
+    ...(list.tasks.length
+      ? list.tasks.map((row) => `    ${shareTaskLine(row)}`)
+      : ["    No tasks yet."]),
+  ];
 }

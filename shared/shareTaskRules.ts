@@ -1,0 +1,137 @@
+/**
+ * Who may change a share task, and how (openspec share-world, D6; tasks 2.6
+ * and 0.3): one owner; a handover sets the owner only when the person it was
+ * offered to accepts, and only while no run is going; help is recorded as
+ * help; only the owner, or a helper who chose to help, starts a run; one run
+ * at a time. World applies these to the task it has just re-read before each
+ * compare-and-swap write (`server/src/share/tasks/`), and
+ * `quint/share-task-ownership.qnt` models the same rules.
+ */
+
+import {
+  type Person,
+  SHARE_TASK_LIMITS,
+  type ShareTask,
+  samePerson,
+} from "./shareTasks";
+
+/** A change to one task, by the person whose World asks for it. */
+export type ShareTaskAction =
+  | { kind: "offer"; to: Person; at: number }
+  | { kind: "accept" }
+  | { kind: "decline" }
+  | { kind: "withdraw" }
+  | { kind: "help" }
+  | { kind: "remove" }
+  /** Claim the task's one run before it starts (`help`: as a helper). */
+  | { kind: "claim_run"; help: boolean; at: number }
+  /** Name the terminal the claimed run started in. */
+  | { kind: "bind_run"; startedAt: number; terminal: string }
+  /** The run is over: its terminal ended, or its start failed. */
+  | { kind: "end_run"; startedAt: number };
+
+/** The task after the change (null: removed), or why it is refused. */
+export type ShareTaskOutcome = { task: ShareTask | null } | { refused: string };
+
+/**
+ * The refusal a handover meets while a run is going (spec wording).
+ * @internal exported for its tests
+ */
+export const RUN_GOING = "The current run must finish or be stopped first.";
+
+const refuse = (refused: string): ShareTaskOutcome => ({ refused });
+
+const next = (
+  task: ShareTask,
+  change: Partial<ShareTask>,
+): ShareTaskOutcome => ({
+  task: { ...task, ...change, revision: task.revision + 1 },
+});
+
+/** The task without its offer: the key is gone, not undefined. */
+function withoutOffer(task: ShareTask): ShareTask {
+  const next = { ...task };
+  delete next.offer;
+  return next;
+}
+
+/** The task without its run. */
+function withoutRun(task: ShareTask): ShareTask {
+  const next = { ...task };
+  delete next.run;
+  return next;
+}
+
+/**
+ * Apply `action` by `me` to `task`. Pure: the caller re-reads the task
+ * first and writes the outcome with compare-and-swap.
+ */
+export function applyShareTaskAction(
+  task: ShareTask,
+  me: Person,
+  action: ShareTaskAction,
+): ShareTaskOutcome {
+  const owner = samePerson(task.owner, me);
+  const helper = task.helpers.some((person) => samePerson(person, me));
+  switch (action.kind) {
+    case "offer":
+      if (!owner) return refuse("Only the task's owner can hand it over.");
+      if (samePerson(action.to, me))
+        return refuse("You already own this task.");
+      return next(task, { offer: { to: action.to, at: action.at } });
+    case "accept":
+      if (!task.offer || !samePerson(task.offer.to, me))
+        return refuse("This task was not offered to you.");
+      if (task.run) return refuse(RUN_GOING);
+      return next(withoutOffer(task), {
+        owner: me,
+        helpers: task.helpers.filter((person) => !samePerson(person, me)),
+      });
+    case "decline":
+      if (!task.offer || !samePerson(task.offer.to, me))
+        return refuse("This task was not offered to you.");
+      return next(withoutOffer(task), {});
+    case "withdraw":
+      if (!owner) return refuse("Only the task's owner can withdraw an offer.");
+      if (!task.offer) return refuse("This task has no offer to withdraw.");
+      return next(withoutOffer(task), {});
+    case "help":
+      if (owner) return refuse("You own this task; your runs are its own.");
+      if (helper) return refuse("You already help on this task.");
+      if (task.helpers.length >= SHARE_TASK_LIMITS.helpers)
+        return refuse(
+          `A task takes at most ${SHARE_TASK_LIMITS.helpers} helpers.`,
+        );
+      return next(task, { helpers: [...task.helpers, me] });
+    case "remove":
+      if (!owner) return refuse("Only the task's owner can remove it.");
+      if (task.run) return refuse(RUN_GOING);
+      return { task: null };
+    case "claim_run":
+      if (task.run)
+        return refuse(
+          `${task.run.by.name} is running this task; one run at a time.`,
+        );
+      if (owner)
+        return next(task, {
+          run: { by: me, help: false, startedAt: action.at },
+        });
+      if (helper && action.help)
+        return next(task, {
+          run: { by: me, help: true, startedAt: action.at },
+        });
+      return refuse(
+        helper
+          ? "Choose to help to start a run on this task."
+          : "Only the task's owner starts runs on it, or a helper who chose to help.",
+      );
+    case "bind_run":
+      if (!task.run || task.run.startedAt !== action.startedAt)
+        return refuse("That run is no longer this task's run.");
+      return next(task, { run: { ...task.run, terminal: action.terminal } });
+    case "end_run":
+      if (!task.run || task.run.startedAt !== action.startedAt)
+        return refuse("That run is no longer this task's run.");
+      return next(withoutRun(task), {});
+  }
+}

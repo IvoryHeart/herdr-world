@@ -1,0 +1,147 @@
+import { expect, test } from "bun:test";
+import { applyShareTaskAction } from "../../../../shared/shareTaskRules";
+import {
+  parseShareTasksFile,
+  serializeShareTasksFile,
+} from "../../../../shared/shareTasks";
+import { SharedRunRefused } from "../run-env";
+import { readShareTasks } from "./file";
+import { claimShareTaskRun, settleShareTaskRun } from "./runs";
+import { BOX, DEV_A, DEV_B, twoWorlds } from "./testing/worlds";
+
+/** Dev A's task t-aaaa1111, with Dev B as a helper. */
+async function sharedTask() {
+  const worlds = twoWorlds(["t-aaaa1111"]);
+  const { a, b } = worlds;
+  await a.commands.submit({
+    id: "c1",
+    entity: { kind: "share_tasks", ...BOX },
+    field: "create",
+    expected: "",
+    value: {
+      title: "Fix the login form",
+      body: "",
+      repository: "checkout-api",
+    },
+  });
+  await b.commands.submit({
+    id: "c2",
+    entity: { kind: "share_task", ...BOX, task_id: "t-aaaa1111" },
+    field: "help",
+    expected: "0",
+    value: "",
+  });
+  return worlds;
+}
+
+const runOf = async (box: Parameters<typeof readShareTasks>[0]) =>
+  (await readShareTasks(box)).file.tasks[0]?.run;
+
+test("the owner's run starts in the task's worktree and records its terminal", async () => {
+  const { a, box } = await sharedTask();
+  const claim = await a.runs.claim(BOX, "t-aaaa1111", false);
+  expect(claim.cwd).toBe("/workspace/tasks/t-aaaa1111");
+  expect(await runOf(box)).toEqual({
+    by: DEV_A,
+    help: false,
+    startedAt: 1_000,
+  });
+  await claim.started("share-box:7");
+  expect((await runOf(box))?.terminal).toBe("share-box:7");
+  expect(a.ledger.get().changes.at(-1)).toMatchObject({
+    command: "share.task.run",
+    actor: { person: DEV_A },
+    summary: "Dev A ran “Fix the login form”",
+  });
+});
+
+test("a non-owner is refused; a helper runs only as help, and it is recorded as help", async () => {
+  const { b, box } = await sharedTask();
+  await expect(b.runs.claim(BOX, "t-aaaa1111", false)).rejects.toThrow(
+    "Choose to help to start a run on this task.",
+  );
+  const claim = await b.runs.claim(BOX, "t-aaaa1111", true);
+  expect(await runOf(box)).toMatchObject({ by: DEV_B, help: true });
+  await claim.started("share-box:8");
+  expect(b.ledger.get().changes.at(-1)?.summary).toBe(
+    "Dev B helped on “Fix the login form”",
+  );
+});
+
+test("a second run on the same task is refused: two accounts never run one task at once", async () => {
+  const { a, b } = await sharedTask();
+  await a.runs.claim(BOX, "t-aaaa1111", false);
+  await expect(b.runs.claim(BOX, "t-aaaa1111", true)).rejects.toThrow(
+    "Dev A is running this task; one run at a time.",
+  );
+  await expect(a.runs.claim(BOX, "t-aaaa1111", false)).rejects.toBeInstanceOf(
+    SharedRunRefused,
+  );
+});
+
+test("two Worlds claiming at once: compare-and-swap lets exactly one run", async () => {
+  const { a, box } = await sharedTask();
+  // Dev B's World claims between Dev A's read and Dev A's write.
+  box.beforeWrite = () => {
+    const file = parseShareTasksFile(box.text!);
+    const outcome = applyShareTaskAction(file.tasks[0]!, DEV_B, {
+      kind: "claim_run",
+      help: true,
+      at: 999,
+    });
+    if (!("task" in outcome) || !outcome.task) throw new Error("no claim");
+    box.text = serializeShareTasksFile({
+      ...file,
+      revision: file.revision + 1,
+      tasks: [outcome.task],
+    });
+  };
+  await expect(a.runs.claim(BOX, "t-aaaa1111", false)).rejects.toThrow(
+    "Dev B is running this task; one run at a time.",
+  );
+  expect(await runOf(box)).toMatchObject({ by: DEV_B, help: true });
+});
+
+test("a failed start gives the claim back; an unknown task or host is refused", async () => {
+  const { a, box } = await sharedTask();
+  const claim = await a.runs.claim(BOX, "t-aaaa1111", false);
+  await settleShareTaskRun(claim, { status: "failed", message: "no claude" });
+  expect(await runOf(box)).toBeUndefined();
+  expect(a.ledger.get().changes.at(-1)?.summary).toBe(
+    "Dev A did not start a run on “Fix the login form”: no claude",
+  );
+  await expect(a.runs.claim(BOX, "t-zzzz9999", false)).rejects.toThrow(
+    "That task no longer exists.",
+  );
+  await expect(a.runs.claim(BOX, "../x", false)).rejects.toThrow(
+    "Name a task of this share",
+  );
+  await expect(
+    a.runs.claim({ ...BOX, generation: 1 }, "t-aaaa1111", false),
+  ).rejects.toThrow("only in its shared container");
+  // A launch elsewhere that names a task is refused; one naming none is not bound.
+  await expect(
+    claimShareTaskRun(a, {
+      sharedHost: false,
+      at: BOX,
+      taskId: "t-aaaa1111",
+      help: false,
+    }),
+  ).rejects.toThrow("only in its shared container");
+  expect(
+    await claimShareTaskRun(a, {
+      sharedHost: true,
+      at: BOX,
+      taskId: undefined,
+      help: false,
+    }),
+  ).toBeNull();
+});
+
+test("an uncertain start keeps its claim for the watch to settle", async () => {
+  const { a, box } = await sharedTask();
+  const claim = await a.runs.claim(BOX, "t-aaaa1111", false);
+  await settleShareTaskRun(claim, { status: "uncertain", message: "maybe" });
+  expect(await runOf(box)).toMatchObject({ by: DEV_A });
+  await settleShareTaskRun(null, { status: "failed" });
+});

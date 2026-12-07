@@ -1,0 +1,110 @@
+/**
+ * A fake shared container for share task tests: it answers World's fixed
+ * tasks-file and worktree scripts as the pair-box image would (the same
+ * outputs, the same compare-and-swap rule), keeping the file, its
+ * repositories and its worktrees in memory. `beforeWrite` lets a test put
+ * another World's write between a read and a write.
+ */
+
+import { createHash } from "node:crypto";
+import { SHARE_TASK_LIMITS } from "../../../../../shared/shareTasks";
+import type { ShareTasksHost } from "../file";
+import { SHARE_TASKS_READ_SCRIPT, SHARE_TASKS_WRITE_SCRIPT } from "../file";
+import {
+  SHARE_WORKTREE_ADD_SCRIPT,
+  SHARE_WORKTREE_REMOVE_SCRIPT,
+} from "../worktree";
+
+const digest = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
+
+export type FakeContainer = ShareTasksHost & {
+  /** The tasks file's text, or null when there is none. */
+  text: string | null;
+  repositories: Set<string>;
+  /** Worktrees by task id, with the branch and repository they came from. */
+  worktrees: Map<string, { branch: string; repository: string }>;
+  writes: number;
+  /** Runs once before the next write is compared; then cleared. */
+  beforeWrite: (() => void) | null;
+  /** A read or write fails with this exit code while set. */
+  failWith: number | null;
+  /** Only a tasks-file write fails with this exit code while set. */
+  failWrite: number | null;
+};
+
+export function fakeContainer(
+  options: { text?: string | null; repositories?: string[] } = {},
+): FakeContainer {
+  const box: FakeContainer = {
+    text: options.text ?? null,
+    repositories: new Set(options.repositories ?? []),
+    worktrees: new Map(),
+    writes: 0,
+    beforeWrite: null,
+    failWith: null,
+    failWrite: null,
+    async run(script) {
+      if (script !== SHARE_TASKS_READ_SCRIPT) throw new Error("unknown script");
+      if (box.failWith !== null)
+        return { code: box.failWith, stdout: "busy\n" };
+      if (box.text === null) return { code: 0, stdout: "absent\n" };
+      const limit = SHARE_TASK_LIMITS.fileBytes + 1;
+      return {
+        code: 0,
+        stdout: `${digest(box.text)}\n${box.text.slice(0, limit)}`,
+      };
+    },
+    async runInput(script, input) {
+      if (box.failWith !== null)
+        return { code: box.failWith, stdout: "busy\n" };
+      if (script === SHARE_TASKS_WRITE_SCRIPT) {
+        if (box.failWrite !== null) return { code: box.failWrite, stdout: "" };
+        const newline = input.indexOf("\n");
+        const expected = input.slice(0, newline);
+        const hook = box.beforeWrite;
+        box.beforeWrite = null;
+        hook?.();
+        const current = box.text === null ? "absent" : digest(box.text);
+        if (current !== expected) return { code: 0, stdout: "conflict\n" };
+        box.text = input.slice(newline + 1);
+        box.writes += 1;
+        return { code: 0, stdout: `written\n${digest(box.text)}\n` };
+      }
+      const [repository = "", id = ""] = input.split("\n");
+      if (script === SHARE_WORKTREE_ADD_SCRIPT) {
+        if (!box.repositories.has(repository))
+          return { code: 0, stdout: "no-repository\n" };
+        if (box.worktrees.has(id))
+          return { code: 0, stdout: "failed\nfatal: already exists\n" };
+        box.worktrees.set(id, { branch: `share/${id}`, repository });
+        return { code: 0, stdout: "created\n" };
+      }
+      if (script === SHARE_WORKTREE_REMOVE_SCRIPT) {
+        box.worktrees.delete(id);
+        return { code: 0, stdout: "removed\n" };
+      }
+      throw new Error("unknown script");
+    },
+  };
+  return box;
+}
+
+/** A scheduler the test fires by hand; firing awaits the work it ran. */
+export function fakeScheduler() {
+  const timers = new Set<{ delay: number; run(): void }>();
+  return {
+    delays: () => [...timers].map((timer) => timer.delay),
+    schedule(callback: () => void, delay: number) {
+      // The watch returns its reads from the callback; firing awaits them.
+      const timer = { delay, run: callback };
+      timers.add(timer);
+      return { cancel: () => timers.delete(timer) };
+    },
+    async fire() {
+      const due = [...timers];
+      timers.clear();
+      await Promise.all(due.map((timer) => timer.run()));
+    },
+  };
+}

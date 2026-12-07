@@ -22,6 +22,7 @@ import type { ConnectionLifecycleState } from "../api";
 import { machineStatus } from "../worldHosts";
 import { navigatorHostGroups } from "./navigatorGroups";
 import { ShareMark } from "./sharing/ShareMark";
+import { ShareTaskList } from "./sharing/ShareTaskList";
 import type { HostShare } from "../../../shared/hostShare";
 
 export function WorldNavigator({
@@ -180,6 +181,7 @@ export function WorldNavigator({
             </WorkspaceColorContext.Provider>
           </OperationalContext.Provider>
         ) : null}
+        <ShareTaskList connectionId={host.source.connectionId} />
         {host.omittedSpaceCount ? (
           <p>{host.omittedSpaceCount} observed spaces omitted</p>
         ) : null}

@@ -9,6 +9,8 @@ import { isTownMaster, profileOf } from "../../../shared/worldProfiles";
 import type { WorldLeafFacts } from "../../../shared/worldFacts";
 import type { WorldSnapshotResult } from "./snapshot";
 import { worldReception } from "../../../shared/worldFinished";
+import { shareTasksOf } from "../../../shared/shareTasks";
+import { shareTaskRows } from "../../../shared/shareTaskRows";
 
 /**
  * `herdr-world ls`: each connection's rooms, tabs and panes; the hosts World
@@ -26,7 +28,9 @@ import { worldReception } from "../../../shared/worldFinished";
  * or reason (world-agent-identity 2.3), and the earlier agent World offers
  * it as ("Same agent as …?", 9.1). Each host lists its sections in the
  * per-host buildings (towns-per-host D1) with their status, as Town shows
- * them, beside each runtime's state on it.
+ * them, beside each runtime's state on it. A shared container's host lists
+ * its tasks as World published them (`share_tasks`), each with its owner,
+ * handover, helpers and run, and which are yours (shared/shareTaskRows.ts).
  */
 export function worldLs(snapshot: WorldSnapshotResult) {
   // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
@@ -152,6 +156,7 @@ export function worldLs(snapshot: WorldSnapshotResult) {
     ...(group.aliases ? { aliases: group.aliases } : {}),
     ...(group.reach ? { reach: group.reach } : {}),
     ...(group.share ? { share: group.share } : {}),
+    ...shareTasksField(snapshot, group.members),
     ...(group.colour !== undefined ? { colour: group.colour } : {}),
     sections: (snapshot.sections ?? [])
       .filter((section) => section.host === group.key)
@@ -223,5 +228,26 @@ function profileFields(
     ...(isTownMaster(profiles, connectionId, terminalId)
       ? { town_master: true }
       : {}),
+  };
+}
+
+/** A shared container's published tasks, on the host group that holds it. */
+function shareTasksField(
+  snapshot: WorldSnapshotResult,
+  members: readonly { connection_id: string }[],
+) {
+  const published = snapshot.share_tasks;
+  const list = members
+    .map((member) => shareTasksOf(published, member.connection_id))
+    .find((each) => each !== undefined);
+  if (!published || !list) return {};
+  return {
+    share_tasks: {
+      state: list.state,
+      as_of: list.as_of,
+      revision: list.revision,
+      ...(list.reason ? { reason: list.reason } : {}),
+      tasks: shareTaskRows(list, published.me),
+    },
   };
 }

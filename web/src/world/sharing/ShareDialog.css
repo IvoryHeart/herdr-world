@@ -74,3 +74,18 @@
   opacity: 0.75;
   margin-left: 6px;
 }
+
+.world-share-tasks {
+  font-size: 12px;
+  margin: 4px 0 6px 22px;
+}
+
+.world-share-tasks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.world-share-tasks li[data-share-task-mine] {
+  font-weight: 600;
+}

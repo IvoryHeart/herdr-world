@@ -54,6 +54,11 @@ import type { CoreTopologyPort } from "../storage/core-topology";
 import { vaultHarnessToken } from "../integrations/harness-tokens";
 import { SharedRunRefused, sharedRunSecretEnv } from "../share/run-env";
 import type { SharedRunToken } from "../share/harness/types";
+import {
+  claimShareTaskRun,
+  type ShareTaskRunClaim,
+  settleShareTaskRun,
+} from "../share/tasks/runs";
 import type { BridgeRpcContext } from "./context";
 import { followCoreDeskMove } from "../world/agent-move-sides";
 import { settlingMessage } from "../world/move-settle";
@@ -239,14 +244,22 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
         // In a shared container a harness runs only with this World's own
         // token, as that run's secret environment (share-world D5).
         let secretEnv: Record<string, string> | undefined;
+        // A run on a share task: its owner's, or a helper's who chose to
+        // help, one at a time, in the task's worktree (share-world D6).
+        let taskRun: ShareTaskRunClaim | null = null;
         try {
+          const sharedHost = core.sharedHost(connectionId);
+          const kind = launch ? launch.kind : null;
           secretEnv = sharedRunSecretEnv(
-            {
-              sharedHost: core.sharedHost(connectionId),
-              kind: launch ? launch.kind : null,
-            },
+            { sharedHost, kind },
             { token: core.sharedRunToken },
           );
+          taskRun = await claimShareTaskRun(rpc.services.shareTasks, {
+            sharedHost,
+            at: { connection_id: connectionId, generation: lease.generation },
+            taskId: p.share_task,
+            help: p.help === true,
+          });
         } catch (error) {
           if (error instanceof SharedRunRefused)
             throw new CoreOperationRefused(error.message);
@@ -263,6 +276,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
           lease,
           {
             workspaceId: String(p.workspace_id ?? ""),
+            ...(taskRun ? { cwd: taskRun.cwd } : {}),
             kind: launch ? launch.kind : null,
             label: launch
               ? launch.label
@@ -312,6 +326,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             },
           },
         );
+        await settleShareTaskRun(taskRun, launched);
         // What the start left out (the host's harness files could not be read).
         const result =
           note && launched.status !== "failed"
