@@ -241,8 +241,7 @@ export function TownCanvas({
   const busFramed = useRef<(() => void) | null>(null);
   const [failure, setFailure] = useState(false);
   const [ready, setReady] = useState(false);
-  // Bumped when a lost GPU context never returns: a new renderer (#1815).
-  const [contextGeneration, setContextGeneration] = useState(0);
+  const [contextGeneration, setContextGeneration] = useState(0); // #1815
   const capture = useDrawReadiness("town", shellRef, () =>
     rendererRef.current?.invalidate("capture"),
   );
