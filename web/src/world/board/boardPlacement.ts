@@ -562,10 +562,15 @@ export function placeNew(
     );
     cursor = start + (phone ? own.y1 : own.x1) + hostGapOf(model);
   }
-  if (spreads(model))
-    for (const host of model.hosts)
-      fillCells(host, plans.get(host.key)!, layout);
-  else if (model.workspaces.some((space) => unplaced(space.key))) {
+  if (spreads(model)) {
+    // Plans exist only when some host or workspace is new; a board already
+    // placed (a saved layout, a refresh, tabs placed after overview) has none
+    // and no workspace to fill.
+    for (const host of model.hosts) {
+      const plan = plans.get(host.key);
+      if (plan) fillCells(host, plan, layout);
+    }
+  } else if (model.workspaces.some((space) => unplaced(space.key))) {
     // Each placed workspace holds its cluster's room (its tabs to come
     // included). A new workspace takes its packed place if that clears every
     // one, else the first cell of its host's grid that does, so cards laid

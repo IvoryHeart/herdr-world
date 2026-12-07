@@ -346,4 +346,29 @@ describe("Board packs for the screen", () => {
     for (const [key, point] of was) expect(now.get(key)).toEqual(point);
     expect(overlapping(after, next)).toBe(0);
   });
+
+  test("a large, spread board placed again keeps every card and places only what is new", () => {
+    // 24 projects of 15 agents: 384 cards, past the spread threshold.
+    const big = (projects: number) =>
+      projectBoard(
+        fixtureWorld([fixtureHost("alpha", spaces(Array(projects).fill(15)))]),
+      );
+    const model = big(24);
+    // A large board's overview places workspaces only; leaving it places tabs.
+    const overview = placeNew(model, emptyLayout(), { skipTabs: true });
+    const first = placeNew(model, overview);
+    expect(placeNew(model, overview, { skipTabs: true })).toEqual(overview);
+    // A saved layout loaded or refreshed with nothing new keeps every card.
+    expect(positions(model, placeNew(model, first))).toEqual(
+      positions(model, first),
+    );
+    // A new project still gets a free cell; nothing placed moves.
+    const grown = big(25);
+    const next = placeNew(grown, first);
+    const now = positions(grown, next);
+    for (const [key, point] of positions(model, first))
+      expect(now.get(key)).toEqual(point);
+    expect(now.has("alpha:w24")).toBe(true);
+    expect(overlapping(grown, next)).toBe(0);
+  });
 });
