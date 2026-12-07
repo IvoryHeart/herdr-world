@@ -353,6 +353,8 @@ jobs:
           path: dist
       - name: Install the candidate archive through Homebrew before publication
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           version="$RELEASE_VERSION"
@@ -367,6 +369,11 @@ jobs:
           brew update
           tap="herdrworld/release-smoke"
           brew tap-new --no-git "$tap"
+          # Keep the published sibling: conflict checks load it even when it is
+          # not installed. Mirror the README's explicit, formula-only trust.
+          gh api repos/IvoryHeart/homebrew-tap/contents/Formula/herdr-world.rb --jq .content | base64 -d > "$(brew --repository "$tap")/Formula/herdr-world.rb"
+          gh api repos/IvoryHeart/homebrew-tap/contents/Formula/herdr-world-rc.rb --jq .content | base64 -d > "$(brew --repository "$tap")/Formula/herdr-world-rc.rb"
+          brew trust --formula "$tap/herdr-world" "$tap/herdr-world-rc"
           # Only transport differs before the public tag exists. Keep the original
           # Formula and PR input intact; Homebrew checks the same archive digests.
           ruby -e 'text = File.read(ARGV[0]); prefix = "https://github.com/IvoryHeart/herdr-world/releases/download/v#{ARGV[2]}/"; File.write(ARGV[1], text.gsub(prefix, "file://#{Dir.pwd}/dist/"))' \

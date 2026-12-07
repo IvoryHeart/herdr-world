@@ -84,6 +84,15 @@ touches that folder, then checks the candidate's served version against the same
 baseline data. Reusing candidate data for an older baseline would exercise a
 schema downgrade instead of an upgrade.
 
+The path-filtered **Published Homebrew install** PR workflow (also available by
+manual dispatch) runs the README's explicit two-formula trust/install block on
+macOS Intel/Apple Silicon and Linux x64/arm64. It refuses pre-existing trust for
+this tap or either formula, checks that no whole-tap trust was granted, and
+upgrades a running published 0.3.7 service to the current published stable with
+the same data, cleanup and restart checks above. Its artifacts record Homebrew's
+version and each completed boundary. Candidate and tap smoke checks include both
+stable and RC formulas so their conflict check exercises the user's trust path.
+
 Only then does the standard immutable Actions artifact `verified-release` seal
 the tested GitHub assets, npm tarballs and product Formula/tap inputs in this tag
 run. The seal job runs only when every contract job succeeded: a cancelled or

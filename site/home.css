@@ -1,9 +1,21 @@
-/* The home page's feature stories and the bento cards' product sketches. */
+/* The home page's feature stories, product sketches and install guidance. */
 
 /* The bundle puts this file first, so it declares the layer order. */
 @layer reset, base, components, sections, utilities;
 
 @layer sections {
+  .install-trust {
+    padding: 0 20px 18px;
+    color: var(--muted);
+    font-size: 0.74rem;
+    line-height: 1.6;
+  }
+
+  .install-trust a {
+    color: var(--text-soft);
+    text-decoration: underline;
+  }
+
   .stories {
     display: grid;
     gap: 96px;
