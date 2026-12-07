@@ -1,0 +1,57 @@
+# pair-box: the shared container for the share-world feature (openspec change
+# share-world, D1, D5, D8). One herdr-core session, one sshd, Claude Code.
+# Build from the repository root (scripts/containers/build-pair-box.ts does):
+#   docker build -f containers/pair-box/Containerfile -t localhost/herdr-world-pair-box:dev .
+# Works with `podman build` the same way. See containers/pair-box/README.md.
+
+# Pinned by version tag. To pin by digest, resolve the tag once and replace
+# the default with `name@sha256:<digest>`:
+#   docker buildx imagetools inspect docker.io/library/node:22.12.0-bookworm-slim
+#   skopeo inspect --format '{{.Digest}}' docker://docker.io/library/node:22.12.0-bookworm-slim
+ARG BASE_IMAGE=docker.io/library/node:22.12.0-bookworm-slim
+FROM ${BASE_IMAGE}
+
+# Release pins. herdr-core is fetched by World's reviewed install script,
+# which reads the official release manifest and checks the SHA-256.
+ARG HERDR_CORE_VERSION=0.1.23
+ARG CLAUDE_CODE_VERSION=2.1.337
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      git ca-certificates openssh-server curl \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
+
+# Claude Code, pinned.
+RUN npm install -g --no-audit --no-fund "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+ && npm cache clean --force
+
+# herdr-core, installed the way World installs it (the same script).
+COPY scripts/herdr-core-install.sh /tmp/herdr-core-install.sh
+RUN HC_INSTALL_DIR=/usr/local/bin sh -c \
+      '. /tmp/herdr-core-install.sh && herdr_core_install "$1"' sh "${HERDR_CORE_VERSION}" \
+ && rm -f /tmp/herdr-core-install.sh \
+ && herdr-core --version
+
+# The shared account: uid/gid 10001, home and state on the workspace volume
+# (the root filesystem is read-only at run time).
+RUN groupadd --gid 10001 box \
+ && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /workspace/home \
+      --shell /bin/bash box \
+ && mkdir -p /workspace/home /workspace/state /workspace/ssh \
+ && chown -R 10001:10001 /workspace \
+ && chmod 0700 /workspace/state /workspace/ssh
+
+COPY containers/pair-box/entrypoint.sh /usr/local/bin/pair-box-entrypoint
+RUN chmod 0755 /usr/local/bin/pair-box-entrypoint
+
+ENV HOME=/workspace/home \
+    XDG_STATE_HOME=/workspace/state \
+    HC_SESSION=default \
+    HERDR_SHARE_SSH_PORT=2222 \
+    HERDR_SHARE_AUTHORIZED_KEYS=/etc/herdr-share/authorized_keys
+
+USER 10001:10001
+WORKDIR /workspace
+EXPOSE 2222
+ENTRYPOINT ["/usr/local/bin/pair-box-entrypoint"]

@@ -1,0 +1,45 @@
+/**
+ * Builds the pair-box image (openspec share-world, D1). Run by hand:
+ *   bun run containers:build-pair-box -- --engine docker|podman
+ * Never run in CI. The engine gets a fixed argv (no shell string); the build
+ * context is the repository root so the image reuses World's reviewed
+ * herdr-core install script.
+ */
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const PAIR_BOX_TAG = "localhost/herdr-world-pair-box:dev";
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+type PairBoxEngine = "docker" | "podman";
+
+function parseEngine(argv: string[]): PairBoxEngine {
+  const at = argv.indexOf("--engine");
+  const value = at >= 0 ? argv[at + 1] : undefined;
+  if (value !== "docker" && value !== "podman")
+    throw new Error("usage: build-pair-box --engine docker|podman");
+  return value;
+}
+
+function buildArgv(engine: PairBoxEngine): string[] {
+  return [
+    engine,
+    "build",
+    "--file",
+    "containers/pair-box/Containerfile",
+    "--tag",
+    PAIR_BOX_TAG,
+    ".",
+  ];
+}
+
+if (import.meta.main) {
+  try {
+    const [command, ...args] = buildArgv(parseEngine(process.argv.slice(2)));
+    const result = spawnSync(command, args, { cwd: ROOT, stdio: "inherit" });
+    process.exit(result.status ?? 1);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(2);
+  }
+}
