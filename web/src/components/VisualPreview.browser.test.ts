@@ -23,6 +23,7 @@ for (const fixture of [
   "AgentChat",
   "ChatFollow",
   "ChatNewMessage",
+  "ChatReading",
   "AgentLaunch",
   "OverlayScrollbarLayer",
   "ShellStyles",

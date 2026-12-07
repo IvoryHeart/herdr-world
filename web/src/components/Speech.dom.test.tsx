@@ -127,7 +127,7 @@ if (process.env.HERDR_WORLD_SPEECH_DOM_TEST !== "1") {
         container.querySelectorAll('[aria-label="Speak assistant message"]')
           .length,
       ).toBe(2);
-      expect(container.textContent).toContain("View full message");
+      expect(container.textContent).toContain("Read more");
       const voiceSelect = container.querySelector("select")!;
       expect(voiceSelect.value).toBe("saved");
       expect(voiceSelect.textContent).toContain("Saved voice unavailable");

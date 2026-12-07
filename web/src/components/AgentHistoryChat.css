@@ -53,9 +53,12 @@
 }
 
 .agent-history-chat-bubble {
+  /* Rows that reach the bubble's edges (Read more) read its padding. */
+  --bubble-pad-y: 8px;
+  --bubble-pad-x: 11px;
   min-width: 0;
   max-width: 100%;
-  padding: 8px 11px;
+  padding: var(--bubble-pad-y) var(--bubble-pad-x);
   color: var(--text);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -163,6 +166,39 @@
   font-weight: 700;
   background: transparent;
   border: none;
+}
+
+/* A long message's "Read more" / "Show less": a full-width row on the
+   message's bottom edge, easy to find and to tap. Its label starts the row,
+   clear of the centred Jump to latest button floating over the list's
+   bottom edge. */
+.agent-history-chat-expand {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: calc(100% + 2 * var(--bubble-pad-x));
+  min-height: 34px;
+  margin: 8px calc(-1 * var(--bubble-pad-x)) calc(-1 * var(--bubble-pad-y));
+  padding: 0 var(--bubble-pad-x);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border: none;
+  border-top: 1px solid var(--border-soft);
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+  cursor: pointer;
+}
+
+.agent-history-chat-expand:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.agent-history-chat-expand:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .agent-history-chat-meta {
@@ -632,14 +668,16 @@
   .agent-history-chat-message.is-user .agent-history-chat-bubble,
   .agent-history-chat-message.is-error .agent-history-chat-bubble {
     grid-area: body;
-    padding: 0;
+    --bubble-pad-y: 0px;
+    --bubble-pad-x: 0px;
     background: transparent;
     border: 0;
     border-radius: 0;
   }
 
   .agent-history-chat-message.is-user .agent-history-chat-bubble {
-    padding: 4px 10px;
+    --bubble-pad-y: 4px;
+    --bubble-pad-x: 10px;
     background: linear-gradient(90deg, var(--accent-soft), transparent 70%);
     border-left: 2px solid var(--accent);
   }
@@ -650,7 +688,8 @@
   }
 
   .agent-history-chat-message.is-error .agent-history-chat-bubble {
-    padding: 4px 10px;
+    --bubble-pad-y: 4px;
+    --bubble-pad-x: 10px;
     border-left: 2px solid var(--danger-border);
   }
 
