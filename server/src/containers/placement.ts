@@ -1,0 +1,333 @@
+/**
+ * Where a shared container runs (openspec share-world, D11): one
+ * `ContainerPlacement` interface, and the `local` placement that runs it on
+ * this computer's own Docker or Podman engine. The engine is the source of
+ * record for containers: World keeps no table or file of them and finds its
+ * own by the `herdr-world.share` label.
+ *
+ * Every call is a fixed argv through the injected `EngineRun` (no shell),
+ * bounded by a timeout. A container name reaches `stop` or `rm` only after it
+ * is found in the engine's own list of World's labelled containers, so a
+ * caller can never aim these verbs at a container World didn't start.
+ */
+import {
+  type ContainerEngine,
+  type ContainerEngineId,
+  type EngineRun,
+  dockerEngine,
+  podmanEngine,
+} from "./engines";
+import {
+  buildRunCommand,
+  RunSpecError,
+  type RunSpecContext,
+  type ShareRunSpec,
+} from "./run-spec";
+
+/** The image the share recipe builds (infra/pair-box). */
+export const PAIR_BOX_IMAGE = "localhost/herdr-world-pair-box:dev";
+const SHARE_LABEL = "herdr-world.share";
+const ACCESS_LABEL = "herdr-world.access";
+
+const START_TIMEOUT_MS = 120_000;
+const CALL_TIMEOUT_MS = 30_000;
+const PROBE_TIMEOUT_MS = 10_000;
+
+/** A refusal or failure with one plain sentence for the person. */
+export class PlacementError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PlacementError";
+  }
+}
+
+/** A container the engine knows, by its own id and name. */
+type ContainerRef = {
+  engine: ContainerEngineId;
+  /** The engine's own id for the container. */
+  id: string;
+  name: string;
+};
+
+export type ContainerStatus = ContainerRef & {
+  shareId: string;
+  access: string | null;
+  image: string;
+  state: "running" | "stopped" | "other";
+  /** The engine's own status text, for example "Up 2 hours". */
+  status: string;
+};
+
+/** Whether a placement can start containers now, and if not, why. */
+type PlacementAvailability = { ok: true } | { ok: false; reason: string };
+
+export interface ContainerPlacement {
+  readonly id: string;
+  readonly label: string;
+  available(): Promise<PlacementAvailability>;
+  start(spec: ShareRunSpec): Promise<ContainerRef>;
+  /** Stop and keep: the container and its workspace volume stay (archive). */
+  stop(name: string): Promise<void>;
+  /** Remove the container. Its named workspace volume is kept. */
+  destroy(name: string): Promise<void>;
+  /** Every container World started on this engine, running or not. */
+  list(): Promise<ContainerStatus[]>;
+}
+
+const ENGINES: Record<ContainerEngineId, ContainerEngine> = {
+  docker: dockerEngine,
+  podman: podmanEngine,
+};
+
+type Outcome =
+  | { kind: "ok"; stdout: string }
+  | { kind: "failed"; stderr: string }
+  | { kind: "missing" }
+  | { kind: "timeout" };
+
+async function call(
+  run: EngineRun,
+  argv: string[],
+  timeoutMs: number,
+): Promise<Outcome> {
+  try {
+    const result = await run(argv, timeoutMs);
+    return result.code === 0
+      ? { kind: "ok", stdout: result.stdout }
+      : { kind: "failed", stderr: `${result.stderr}\n${result.stdout}` };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const code = (error as { code?: unknown } | null)?.code;
+    if (/ timed out after \d+ms$/.test(message)) return { kind: "timeout" };
+    if (
+      code === "ENOENT" ||
+      /ENOENT|not found|No such file|Executable not found/i.test(message)
+    )
+      return { kind: "missing" };
+    return { kind: "failed", stderr: message };
+  }
+}
+
+/** One plain sentence for a failed call; the engine's raw text never leaves. */
+function refusal(
+  engine: ContainerEngine,
+  outcome: Exclude<Outcome, { kind: "ok" }>,
+  doing: string,
+): PlacementError {
+  if (outcome.kind === "missing")
+    return new PlacementError(
+      `${engine.label} isn't installed on this computer.`,
+    );
+  if (outcome.kind === "timeout")
+    return new PlacementError(`${engine.label} didn't answer in time.`);
+  const text = outcome.stderr;
+  if (
+    /Unable to find image|No such image|image not known|manifest unknown/i.test(
+      text,
+    )
+  )
+    return new PlacementError("The shared container image isn't built yet.");
+  if (/already in use|name is already|already exists/i.test(text))
+    return new PlacementError("A container for this share already exists.");
+  if (
+    /Cannot connect to the Docker daemon|daemon (is )?not running|unable to connect to Podman|connection refused|Is the .* running/i.test(
+      text,
+    )
+  )
+    return new PlacementError(`${engine.label} isn't running.`);
+  if (/permission denied/i.test(text))
+    return new PlacementError(
+      `${engine.label} refused permission to ${doing}.`,
+    );
+  return new PlacementError(`${engine.label} couldn't ${doing}.`);
+}
+
+const record = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+/** Docker prints "k=v,k2=v2"; Podman prints an object. */
+function labelsOf(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  const object = record(value);
+  if (object) {
+    for (const [key, entry] of Object.entries(object))
+      if (typeof entry === "string") out[key] = entry;
+  } else if (typeof value === "string") {
+    for (const pair of value.split(",")) {
+      const at = pair.indexOf("=");
+      if (at > 0) out[pair.slice(0, at)] = pair.slice(at + 1);
+    }
+  }
+  return out;
+}
+
+const NAME_OUT = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
+const ID_OUT = /^[0-9a-f]{12,64}$/;
+
+function entriesOf(stdout: string): unknown[] | null {
+  const text = stdout.trim();
+  if (!text) return [];
+  try {
+    if (text.startsWith("[")) {
+      const parsed: unknown = JSON.parse(text);
+      return Array.isArray(parsed) ? parsed : null;
+    }
+    return text
+      .split(/\r?\n/)
+      .filter((line) => line.trim())
+      .map((line) => JSON.parse(line) as unknown);
+  } catch {
+    return null;
+  }
+}
+
+/** @internal Parses `ps -a --format json` for Docker (a line each) and Podman (an array). */
+export function parseContainerList(
+  engine: ContainerEngineId,
+  stdout: string,
+): ContainerStatus[] | null {
+  const entries = entriesOf(stdout);
+  if (!entries) return null;
+  const out: ContainerStatus[] = [];
+  for (const entry of entries) {
+    const row = record(entry);
+    if (!row) continue;
+    const labels = labelsOf(row.Labels);
+    const shareId = labels[SHARE_LABEL];
+    const names = Array.isArray(row.Names)
+      ? row.Names
+      : typeof row.Names === "string"
+        ? row.Names.split(",")
+        : [];
+    const name = names.find(
+      (candidate): candidate is string =>
+        typeof candidate === "string" && NAME_OUT.test(candidate),
+    );
+    const idRaw = row.ID ?? row.Id;
+    const id = typeof idRaw === "string" ? idRaw.toLowerCase() : "";
+    if (!shareId || !name || !ID_OUT.test(id)) continue;
+    const state = typeof row.State === "string" ? row.State.toLowerCase() : "";
+    out.push({
+      engine,
+      id,
+      name,
+      shareId,
+      access: labels[ACCESS_LABEL] ?? null,
+      image: typeof row.Image === "string" ? row.Image : "",
+      state:
+        state === "running"
+          ? "running"
+          : state === "exited" || state === "created" || state === "stopped"
+            ? "stopped"
+            : "other",
+      status: typeof row.Status === "string" ? row.Status : state,
+    });
+  }
+  return out;
+}
+
+export type LocalPlacementPorts = {
+  engine: ContainerEngineId;
+  run: EngineRun;
+  /** Host context the run command validates against (home folder, allow-list). */
+  context: RunSpecContext;
+};
+
+/** The sharer's own engine: Docker or Podman on this computer. */
+export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
+  const engine = ENGINES[ports.engine];
+  if (!engine) throw new PlacementError("The engine must be Docker or Podman.");
+  const { run } = ports;
+
+  async function list(): Promise<ContainerStatus[]> {
+    const outcome = await call(
+      run,
+      [
+        engine.id,
+        "ps",
+        "-a",
+        "--filter",
+        `label=${SHARE_LABEL}`,
+        "--format",
+        "json",
+      ],
+      CALL_TIMEOUT_MS,
+    );
+    if (outcome.kind !== "ok")
+      throw refusal(engine, outcome, "list its containers");
+    const parsed = parseContainerList(engine.id, outcome.stdout);
+    if (!parsed)
+      throw new PlacementError(
+        `World couldn't read ${engine.label}'s container list.`,
+      );
+    return parsed;
+  }
+
+  /** The engine's own record of a World container, or a refusal. */
+  async function own(name: string): Promise<ContainerStatus> {
+    const found = (await list()).find((entry) => entry.name === name);
+    if (!found)
+      throw new PlacementError(
+        "That container isn't one of World's shared containers.",
+      );
+    return found;
+  }
+
+  async function act(verb: "stop" | "rm", name: string, doing: string) {
+    const target = await own(name);
+    const argv =
+      verb === "stop"
+        ? [engine.id, "stop", target.name]
+        : [engine.id, "rm", "--force", target.name];
+    const outcome = await call(run, argv, CALL_TIMEOUT_MS);
+    if (outcome.kind !== "ok") throw refusal(engine, outcome, doing);
+  }
+
+  return {
+    id: "local",
+    label: "This computer",
+    async available() {
+      const probe = await engine.probe(run);
+      return probe.state === "ready"
+        ? { ok: true }
+        : { ok: false, reason: probe.detail };
+    },
+    async start(spec) {
+      if (spec.engine !== engine.id)
+        throw new PlacementError(
+          `This placement runs on ${engine.label} only.`,
+        );
+      let argv: string[];
+      try {
+        argv = buildRunCommand(spec, ports.context).argv;
+      } catch (error) {
+        if (error instanceof RunSpecError)
+          throw new PlacementError(error.message);
+        throw error;
+      }
+      const image = await call(
+        run,
+        [engine.id, "image", "inspect", spec.image],
+        PROBE_TIMEOUT_MS,
+      );
+      if (image.kind === "failed")
+        throw new PlacementError("The shared container image isn't built yet.");
+      if (image.kind !== "ok")
+        throw refusal(engine, image, "start the container");
+      const outcome = await call(run, argv, START_TIMEOUT_MS);
+      if (outcome.kind !== "ok")
+        throw refusal(engine, outcome, "start the container");
+      const id = outcome.stdout.trim().split(/\s+/).pop()?.toLowerCase() ?? "";
+      if (!ID_OUT.test(id))
+        throw new PlacementError(
+          `World couldn't read ${engine.label}'s answer.`,
+        );
+      return { engine: engine.id, id, name: spec.name };
+    },
+    stop: (name) => act("stop", name, "stop the container"),
+    destroy: (name) => act("rm", name, "remove the container"),
+    list,
+  };
+}
