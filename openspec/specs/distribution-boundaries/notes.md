@@ -120,6 +120,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/install-plugin.test.ts`
 - `scripts/install-plugin.windows.test.ts`
 - `scripts/release-walk.ts`
+- `scripts/release-walk/observe.py`, `scripts/release-walk/recorder_test.py` (only terminal launches emit launch telemetry; piped harness discovery preserves argv, streams and exit status and cannot satisfy the exact launch-argument check)
 - `scripts/release-channel-upgrade.py`, `scripts/release-walk/channel_upgrade_test.py` (independent fresh, installer and Homebrew data; baseline then candidate served-version checks and data preservation)
 - `scripts/release-walk/main.py`, `scripts/release-walk/historical_test.py`, `scripts/release-walk/world.py`, `scripts/release-walk/world_test.py` (frozen v0.3.5 protocol for the launch negative control; candidate World routes and RPC refusal diagnostics)
 - `.github/workflows/release-candidate.yml`, `scripts/release-validation.test.ts` (native npm setup installs Bun without its executable cache, matching native package jobs including Windows ARM)
