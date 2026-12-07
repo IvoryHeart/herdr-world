@@ -286,3 +286,79 @@ export function integrationMatches(
     ),
   ]);
 }
+
+export type HarnessTokenKind = "oauth" | "api_key";
+export type HarnessTokenStatus = {
+  harness: string;
+  set: boolean;
+  kind?: HarnessTokenKind;
+};
+
+/** The secret names the Vault lists for a harness's shared-run token. */
+export function harnessOfTokenSecret(name: string): string | null {
+  return /^harness\.([a-z0-9-]+)\.token$/u.exec(name)?.[1] ?? null;
+}
+
+function parseHarnessTokenStatus(
+  value: unknown,
+  harness: string,
+): HarnessTokenStatus {
+  const item = record(value);
+  const kind = item?.kind;
+  return {
+    harness,
+    set: item?.set === true,
+    ...(item?.set === true && (kind === "oauth" || kind === "api_key")
+      ? { kind }
+      : {}),
+  };
+}
+
+async function harnessTokenRequest(
+  harness: string,
+  init: RequestInit,
+  fetchImpl: FetchLike,
+): Promise<HarnessTokenStatus> {
+  const response = await fetchImpl(
+    `${WORLD_INTEGRATIONS_PATH}/harness-token/${encodeURIComponent(harness)}`,
+    {
+      ...init,
+      headers: {
+        accept: "application/json",
+        ...(init.body ? { "content-type": "application/json" } : {}),
+      },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new Error(
+      text(record(body)?.error) || "Could not reach the token settings",
+    );
+  return parseHarnessTokenStatus(body, harness);
+}
+
+/** Whether a shared-run token is set for the harness, and its kind. */
+export function fetchHarnessToken(
+  harness: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<HarnessTokenStatus> {
+  return harnessTokenRequest(harness, { method: "GET" }, fetchImpl);
+}
+
+/** Save (a string) or clear (null) the token; the value is never returned. */
+export function saveHarnessToken(
+  harness: string,
+  token: string | null,
+  kind: HarnessTokenKind,
+  fetchImpl: FetchLike = fetch,
+): Promise<HarnessTokenStatus> {
+  return harnessTokenRequest(
+    harness,
+    {
+      method: "PUT",
+      body: JSON.stringify(token === null ? { token: null } : { token, kind }),
+    },
+    fetchImpl,
+  );
+}
