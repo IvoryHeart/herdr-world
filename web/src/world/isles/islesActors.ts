@@ -18,7 +18,11 @@ import {
   SpriteMaterial,
   Vector3,
 } from "three";
-import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
+import {
+  type ArchipelagoLayout,
+  type IslandLayout,
+  ISLES_TOWN_HALL,
+} from "../spatial/islands";
 import type { TownLook } from "../spatial/look";
 import { AGENT_MARK_COLORS, TOWN_STATE_COLORS } from "../spatial/stateColors";
 import {
@@ -36,6 +40,7 @@ import type {
 import { ISLES_PALETTE } from "./islesPalette";
 import {
   deskSpot,
+  ISLES_GROUND,
   type IslesBeach,
   type IslesSpot,
   loungeSpot,
@@ -82,6 +87,19 @@ const MARK_COLOURS: Record<Exclude<IslesMark, null>, string> = {
   quiet: TOWN_STATE_COLORS.working,
 };
 
+/**
+ * The head of the Town hall's steps, on its portico's floor (islesCivicArt.ts
+ * `townHall`, half scale), where the Town master stands, from the home
+ * island's middle.
+ */
+const ISLES_HALL_STEP: IslesSpot = {
+  x: ISLES_TOWN_HALL.x,
+  y: ISLES_GROUND + 0.35,
+  // In front of its columns (1.75 m out), at the porch's edge (2 m).
+  z: ISLES_TOWN_HALL.z - 0.15 + 1.95,
+  face: Math.PI / 2,
+};
+
 /** Where each agent is, in world metres, from its place (pure). */
 export function placeFigures(
   agents: readonly IslesAgent[],
@@ -97,6 +115,22 @@ export function placeFigures(
     let spot: IslesSpot;
     let seated = true;
     let enclosed = false;
+    if (agent.place.kind === "hall") {
+      // The Town master on the Town hall's top step, facing the plaza.
+      const home = [...islands.values()].find((one) => one.home);
+      if (!home) continue;
+      placed.push({
+        agent,
+        spot: {
+          ...ISLES_HALL_STEP,
+          x: home.x + ISLES_HALL_STEP.x,
+          z: home.z + ISLES_HALL_STEP.z,
+        },
+        seated: false,
+        enclosed: false,
+      });
+      continue;
+    }
     if (agent.place.kind === "queue") {
       if (!beach) continue;
       spot = queueSpot(beach, agent.place.slot);

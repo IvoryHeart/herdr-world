@@ -534,15 +534,17 @@ The *Places that open in place* rules apply, drawn in 3D:
   desk reads give it (the same read Town's step bubbles use), or else the
   task its runtime publishes. Not shown: the prototype's activity verb and
   minutes ("reading 1m"), which World does not publish per agent yet.
-- **As built (port, Town hall).** Pressing the Town centre flies to the
-  Town hall's steps, square on to its front, and opens the held Town
-  master's chat there, as the prototype's open Town hall opens its master
+- **As built (port, Town hall).** The agent World publishes as the Town
+  master stands on the Town hall's steps, under its portico, as the
+  prototype posts its master at the hall; its list entry says so, and a
+  stale master stays grey at its desk. Pressing the Town centre flies to
+  the steps, square on to the hall's front, and opens the master's peek
+  beside the hall (its conversation, Open chat and the terminal), as the
+  prototype's open Town hall opens its master's panel
   (`openAgent(MASTER)`): no ring covers the hall. With no Town master held
   the ring opens at the steps (D7), its Town master offering Choose one;
   the ring's other actions stay in the top bar, the finder and the places.
-  The preview scene publishes a Town master (its Studio checkout agent);
-  its synthetic agents are read-only, so the preview shows the flight and
-  the master's figure but no chat.
+  The preview scene publishes a Town master (its Studio checkout agent).
 - **As built (port, gatehouse size).** The gatehouse at each bridge's
   island end is as large as the prototype's arch (towers 2.3 m over the
   deck, was 1.7), so it reads as the island's front door beside its

@@ -298,6 +298,20 @@ export function IslesLayer(props: Props) {
     office,
     places,
     openChat,
+    // The camera lands on the hall's steps at the stage's centre: the peek
+    // stands beside the hall, to its right, clear of its portico.
+    openPeek: (key) => {
+      const box = overlay()?.getBoundingClientRect();
+      if (!box) return;
+      setCard(null);
+      setPeek({
+        key,
+        anchor: {
+          x: box.left + box.width * 0.67,
+          y: box.top + box.height / 2,
+        },
+      });
+    },
     toast,
   });
 

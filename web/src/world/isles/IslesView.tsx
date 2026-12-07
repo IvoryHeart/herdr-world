@@ -48,6 +48,7 @@ import { useDeskPins } from "../useDeskPins";
 import { useHostGrouping } from "../useHostGroups";
 import { useReviewedWork } from "../useReviewedWork";
 import { useTerminalColors } from "../useTerminalColors";
+import { useWorldProfiles } from "../useWorldProfiles";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import { useApartmentCounts } from "../places/apartments/useApartmentBlocks";
 import { askingKeysForWorld } from "../worldAskTargets";
@@ -250,6 +251,16 @@ export default function IslesView({
     [bin.entries, bin.closing, office],
   );
   const binnedKey = [...binned].sort().join("\n");
+  // The agent World published as the Town master stands at the Town hall.
+  const holder = useWorldProfiles().town_master;
+  const master =
+    (holder &&
+      source.leaves.find(
+        (leaf) =>
+          leaf.connectionId === holder.connection_id &&
+          leaf.terminalId === holder.terminal_id,
+      )?.id) ??
+    null;
   const scene = useMemo(() => {
     const away = new Set(binnedKey ? binnedKey.split("\n") : []);
     return islesScene({
@@ -261,6 +272,7 @@ export default function IslesView({
       asking,
       held,
       pinnedDesks: townDeskPins(office, deskPins),
+      master,
       quiet,
       published: islesPublishedCounts(source.hosts, needsYou),
       harnesses: JSON.parse(harnessKey) as string[],
@@ -286,6 +298,7 @@ export default function IslesView({
     asking,
     held,
     deskPins,
+    master,
     quiet,
     needsYou,
     harnessKey,

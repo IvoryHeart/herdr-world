@@ -8,6 +8,7 @@ import {
   launchAction,
   needsYouAction,
   profilesAction,
+  resolveTownMaster,
   townMasterAction,
 } from "../spatial/center/centerActions";
 import { withBuildingsAction } from "../spatial/center/centerBuildings";
@@ -106,6 +107,7 @@ export function useIslesCenter({
   office,
   places,
   openChat,
+  openPeek,
   toast,
 }: {
   stage: IslesStageHandle | null;
@@ -114,6 +116,8 @@ export function useIslesCenter({
   office: HerdrOfficeProjection;
   places: { opens(plot: string): boolean; open(plot: string): boolean };
   openChat(agentKey: string): void;
+  /** Opens an agent's peek beside where the camera lands. */
+  openPeek(agentKey: string): void;
   toast(kind: "ok" | "error", text: string): void;
 }) {
   const [open, setOpen] = useState(false);
@@ -170,9 +174,10 @@ export function useIslesCenter({
     </div>
   ) : null;
   // As the prototype's open Town hall: the camera flies down to the hall's
-  // steps, square on to its front. With a Town master held, its chat opens
-  // beside them and nothing covers the hall; with none, the ring opens there
-  // and offers "Choose one".
+  // steps, square on to its front, where the Town master stands. With one
+  // held, its peek opens beside it (its conversation, Chat and Terminal) and
+  // nothing covers the hall; with none, the ring opens there and offers
+  // "Choose one".
   const openAtHall = () => {
     const doors = centreDoors(layoutRef.current);
     if (stage && doors) stage.focus(doors.x, doors.z - 1.2, 4.6, 0);
@@ -180,13 +185,12 @@ export function useIslesCenter({
       setOpen(true);
       return;
     }
-    void townMasterAction({
-      world,
-      roster: office.roster,
-      holder,
-      openChat,
-      toast,
-    }).run();
+    void resolveTownMaster(world, office.roster, holder)
+      .catch(() => undefined)
+      .then((master) => {
+        if (master) openPeek(master.key);
+        else toast("error", "The Town master isn't in Town now");
+      });
   };
   return { open: openAtHall, ring };
 }

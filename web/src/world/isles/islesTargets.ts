@@ -310,7 +310,9 @@ export function islesTargets(input: {
           ? "at reception"
           : figure.agent.place.kind === "lounge"
             ? "in the lounge"
-            : `in ${roomName.get(figure.agent.plot) ?? "its room"}`;
+            : figure.agent.place.kind === "hall"
+              ? "Town master, at the Town hall"
+              : `in ${roomName.get(figure.agent.plot) ?? "its room"}`;
       islands.push({
         key: `agent:${figure.agent.key}`,
         kind: "agent",

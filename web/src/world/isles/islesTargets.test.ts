@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { PerspectiveCamera, Vector3 } from "three";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
+import { ISLES_TOWN_HALL } from "../spatial/islands";
 import { placeFigures } from "./islesActors";
 import { applyIslesPose, ISLES_FOV } from "./islesCamera";
 import {
@@ -45,6 +46,53 @@ function targetsOf(
     shown: (island) => island.home || shown(island.key),
   });
 }
+
+describe("the Town master", () => {
+  test("stands on the Town hall's steps, named there, facing the plaza; stale, it keeps its desk", () => {
+    const machines = [{ name: "home", rooms: [["working", "working"]] }];
+    const first = sceneOf(machines);
+    const [master, other] = first.scene.agents;
+    const { scene, office, layout } = sceneOf(machines, {
+      master: master!.key,
+    });
+    expect(scene.agents.map((agent) => [agent.key, agent.place.kind])).toEqual([
+      [master!.key, "hall"],
+      [other!.key, other!.place.kind],
+    ]);
+    const beaches = islesBeaches(layout, scene.bridges);
+    const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+    const figures = placeFigures(scene.agents, byKey, beaches, scene.plots);
+    const home = layout.islands.find((island) => island.home)!;
+    const at = figures.find((figure) => figure.agent.key === master!.key)!;
+    // The head of the steps, under the portico: in front of the hall's
+    // middle, on the home island, standing and facing the plaza (+z).
+    expect(at.seated).toBe(false);
+    expect(at.spot.x).toBeCloseTo(home.x + ISLES_TOWN_HALL.x, 6);
+    expect(at.spot.z).toBeGreaterThan(home.z + ISLES_TOWN_HALL.z);
+    expect(at.spot.z).toBeLessThan(
+      home.z + ISLES_TOWN_HALL.z + ISLES_TOWN_HALL.d,
+    );
+    expect(at.spot.face).toBeCloseTo(Math.PI / 2, 6);
+    const targets = islesTargets({
+      layout,
+      scene,
+      office,
+      beaches,
+      figures,
+      shown: () => true,
+    });
+    const target = targets.find((one) => one.key === `agent:${master!.key}`)!;
+    expect(target.name).toContain("Town master, at the Town hall");
+    expect([target.x, target.z]).toEqual([at.spot.x, at.spot.z]);
+    // A stale master greys at its desk, as every stale agent does.
+    const stale = sceneOf([{ ...machines[0]!, stale: true }], {
+      master: master!.key,
+    });
+    expect(stale.scene.agents.map((agent) => agent.place.kind)).not.toContain(
+      "hall",
+    );
+  });
+});
 
 describe("targets", () => {
   test("an island's line reads World's published figures: its hosts' working counts and its Needs you entries, never the reception queue (O-1)", () => {
