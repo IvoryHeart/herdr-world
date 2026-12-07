@@ -167,7 +167,7 @@
       <span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l16 9-16 9z"/></svg></span>
     </button>
   </div>
-  <p id="film-summary" class="sr-only">Your AI agents become pixel people in a Town: workspaces are rooms and tabs are desks. Finished or stuck agents queue at reception, checked ones rest at the bar, and you answer them in Chat. An agent dropped in the bin walks to a bus stop and leaves on a red double-decker; a new agent hired at the town center walks to its desk. Every host is a building, with fuel gauges and expenses boards. Thought bubbles show what each working agent is doing, lenses colour the town by one fact, the post office holds every pull request, and one command box finds any agent and acts. Board shows the same agents as cards and strings. At 3 AM an agent asks from your phone and you answer from Needs you; in the morning the Town Master greets you with Since you left, N steps through what needs you, and the camera pulls back over a town of 291 agents.</p>
+  <p id="film-summary" class="sr-only">Your AI agents become pixel people in a Town: workspaces are rooms and tabs are desks. Finished or stuck agents queue at reception, checked ones rest at the bar, and you answer them in Chat. An agent dropped in the bin walks to a bus stop and leaves on a red double-decker; a new agent hired in the University walks to its desk. Every host is a building, with fuel gauges and expenses boards, and Town has a building for everything else: a harbour, warehouse, observatory, library, University, post office and apartments. Thought bubbles show what each working agent is doing, lenses colour the town by one fact, the post office holds every pull request, and one command box finds any agent and acts. Board shows the same agents as cards and strings. At 3 AM an agent asks from your phone and you answer from Needs you; in the morning the Town Master greets you with Since you left, N steps through what needs you, and the camera pulls back over a town of 291 agents.</p>
   <div class="bar">
     <button id="play" type="button">Play</button>
     <button id="restart" type="button" aria-label="Restart from the beginning">↺</button>
@@ -187,9 +187,9 @@
       <li><b>0:17 — Reception.</b> One agent finishes and walks up to reception, at the top of the building, with a ✓; another needs an answer and joins the queue with a “!”. “Done or stuck? They come to reception.” The finished one is checked off and walks down to the bar.</li>
       <li><b>0:24 — Chat.</b> A click on the waiting agent opens its peek; Open chat docks the conversation beside Town, in Town’s gold-on-dark look. You reply “Yes, push it and open the PR.” and the agent walks back to its desk.</li>
       <li><b>0:27 — The bus.</b> You drag an idle agent from the bar onto the bin. It walks out of the front door to the London bus stop; the stop’s clock counts down, a red double-decker pulls up, the agent climbs aboard and the bus drives off. “Done with one? Put it on the bus.”</li>
-      <li><b>0:34 — The town center.</b> A click on the domed town center opens its ring: New agent, Town master, Needs you, Summary, Profiles and New room. New agent sends a new agent out of its doors, along the street, in at the front door and to an empty desk, where it sits with a sparkle and its name. “Hire at the town center.”</li>
+      <li><b>0:34 — The University.</b> A click on the University, right of the town center, opens its Hiring hall in place: saved agents stand as name tags. Hire and start in Meadow sends the new agent out of the University’s doors, along the street, in at the front door and to an empty desk, where it sits with a sparkle and its name. “Hire in the University.”</li>
       <li><b>0:42 — Every host.</b> The camera pulls back over the woods and ponds to three buildings, one per host, each with its reception board over the street. “Every host is a building. One town. Local or over plain OpenSSH.”</li>
-      <li><b>0:47 — Every building.</b> The camera swoops in over the street above the buildings and passes along Town’s places, each under its sign: the post office, the University with its clock tower, the library, the domed observatory, the warehouse on the shore and the harbour, its ships moored along their piers. It pulls back over the whole town, where the apartments stand by the plaza. “And a building for everything else.”</li>
+      <li><b>0:47 — Every building.</b> The rest of Town’s places rise as the camera swoops in over the harbour, its ships moored along their piers, and passes west along them, each under its sign: the warehouse on the shore, the domed observatory, the library, the University with its clock tower and the post office. It drops to the apartments by the plaza, then pulls back over the whole town. “And a building for everything else.”</li>
       <li><b>0:52 — Fuel and bill.</b> The Town board shows Claude and Codex subscription limits as fuel gauges (Codex is low), and a Codex agent that hit its limit slumps at its desk under an empty fuel can and a clock. The city expenses billboard above the town center shows today’s spend and each reception board its host’s. “Know the fuel. Know the bill.”</li>
       <li><b>0:56 — Thought bubbles.</b> The camera drops to the desks. Over every working agent a thought bubble shows its step: a pencil for editing, a test tube for tests, a magnifier for reading, a prompt for a command. Close up they read the task too; a test run that has gone on for 14 minutes turns amber. “See the work without opening it.”</li>
       <li><b>1:00 — Lenses.</b> The camera pulls back and a lens dims the map and colours every room by how long since its agents last worked, then, with L, by today’s spend. “See one fact across the town.”</li>
@@ -369,7 +369,7 @@ const CC = [
   [21.0, 23.7, 'Checked off? Off to the bar.'],
   [23.9, 27.1, 'Answer in Chat. Peek to answer, or open the chat.'],
   [29.4, 34.0, 'Done with one? Put it on the bus. Drop it in the bin; it walks to the stop and the next bus takes it.'],
-  [34.4, 41.4, 'Hire at the town center. A new agent steps out, walks to work and takes a desk.'],
+  [34.4, 41.4, 'Hire in the University. A new agent steps out, walks to work and takes a desk.'],
   [42.8, 46.9, 'Every host is a building. One town. Local or over plain OpenSSH. Nothing to get but herdr-world.'],
   [47.7, 50.6, 'Know the fuel. Know the bill. Claude and Codex limits left, who ran out, and what every host spends today.'],
   [51.2, 54.8, 'See the work without opening it. Every working agent shows its step; a long one turns amber.'],
@@ -387,7 +387,7 @@ const CC = [
   [103.1, 110, 'Herdr.World. npx @ivoryheart/herdr-world. https://herdr.world']
 ].map(([a, b, line]) => a >= BLD.at ? [late(a), late(b), line] : [a, b, line]);
 CC.splice(CC.findIndex(([a]) => a > BLD.at), 0,
-  [BLD.at + .3, BLD.at + 4.95, 'And a building for everything else: the post office, University, library, observatory, warehouse, harbour and apartments.']);
+  [BLD.at + .3, BLD.at + 4.95, 'And a building for everything else: the harbour, warehouse, observatory, library, University, post office and apartments.']);
 
 // ---------- terminals ----------
 const POOL = [
@@ -600,54 +600,65 @@ function makeTown(spec) {
   const { layout } = TA.layoutTown(input, 'wide');
   const sp = townSprites();
   const M = spec.margin * TT, Wp = layout.width * TT + 2 * M, Hp = layout.height * TT + 2 * M;
-  const base = document.createElement('canvas'); base.width = Wp; base.height = Hp;
-  const g = base.getContext('2d'); g.imageSmoothingEnabled = false;
-  g.drawImage(TA.paintTownGround(layout, { x: -M, y: -M, w: Wp, h: Hp }), 0, 0);
-  g.translate(M, M);
-  const fx = layout.plaza.x * TT + 8, fy = layout.plaza.y * TT + 4;
-  const ell = (x, y, rx, ry, c) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); };
-  ell(fx + 2, fy + 6, 26, 12, 'rgba(0,0,0,.18)'); ell(fx, fy + 2, 25, 11, '#9d978c'); ell(fx, fy, 25, 11, '#b9b2a5');
-  ell(fx, fy, 20, 8, '#4f9fd3'); ell(fx, fy - 1, 15, 5, '#6fb9e6');
-  g.fillStyle = '#9d978c'; g.fillRect(fx - 3, fy - 14, 6, 14); g.fillStyle = '#b9b2a5'; g.fillRect(fx - 5, fy - 16, 10, 3);
-  const items = [];
-  layout.lamps.forEach(l => items.push([l.y * TT + 8, () => g.drawImage(sp.lamp, l.x * TT + 5, l.y * TT - 22)]));
-  layout.bushes.forEach(b => items.push([b.y * TT + 13, () => g.drawImage(sp.bush, b.x * TT - 2, b.y * TT + 2)]));
-  layout.benches.forEach(b => items.push([b.y * TT + 12, () => g.drawImage(sp.bench, b.x * TT, b.y * TT + 2)]));
-  items.push([layout.board.y * TT + 14, () => g.drawImage(sp.board, layout.board.x * TT - 8, layout.board.y * TT - 16)]);
-  // The town center, Town's landmark across the first street.
-  const center = layout.center;
-  items.push([(center.y + center.h) * TT, () => g.drawImage(TA.paintTownCenter(center.w), center.x * TT, center.y * TT)]);
-  // The post office left of the center: its house, and its yard on the street.
-  const post = TA.townPostLot(layout);
-  if (post) items.push([post.yardY * TT, () => { g.drawImage(TA.paintTownPostHouse(), post.x * TT, post.y * TT); g.drawImage(TA.paintTownPostYard(), post.x * TT, post.yardY * TT); }]);
-  // Town's other places, where the app stands them (townRendererScene.ts): the
-  // University, library and observatory right of the center, the apartments
-  // beside the plaza, and the warehouse on the harbour's shore.
-  const civic = civicLots(layout);
-  const house = (paint, x, y, yard, yardY) => () => { g.drawImage(paint(), x * TT, y * TT); if (yard) g.drawImage(yard(), x * TT, yardY * TT); };
-  const { university: u, library: l, observatory: o, apartments: ap, warehouse: wh } = civic;
-  items.push([u.yardY * TT, house(TA.paintTownUniversityHouse, u.x, u.towerY, TA.paintTownUniversityYard, u.yardY)]);
-  items.push([l.yardY * TT, house(TA.paintTownLibraryHouse, l.x, l.y, TA.paintTownLibraryYard, l.yardY)]);
-  items.push([(o.y + o.h) * TT, house(TA.paintTownObservatory, o.x, o.y)]);
-  if (ap) items.push([(ap.y + ap.h) * TT, house(TA.paintTownApartments, ap.x, ap.y)]);
-  items.push([wh.yardY * TT, house(TA.paintTownWarehouseHouse, wh.x, wh.y, TA.paintTownWarehouseYard, wh.yardY)]);
-  items.sort((a, b) => a[0] - b[0]).forEach(i => i[1]());
-  harbourLanes(g, civic.harbour);
+  const civic = civicLots(layout), post = TA.townPostLot(layout);
+  // The town as one picture. A town whose spec names its `early` places is
+  // painted twice: with only those (the 0.3.0 cut's Town and the University
+  // its hire comes from), and with every place, which the buildings beat
+  // fades in and every shot after it shows.
+  const paintBase = every => {
+    const base = document.createElement('canvas'); base.width = Wp; base.height = Hp;
+    const g = base.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.drawImage(TA.paintTownGround(layout, { x: -M, y: -M, w: Wp, h: Hp }), 0, 0);
+    g.translate(M, M);
+    const fx = layout.plaza.x * TT + 8, fy = layout.plaza.y * TT + 4;
+    const ell = (x, y, rx, ry, c) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); };
+    ell(fx + 2, fy + 6, 26, 12, 'rgba(0,0,0,.18)'); ell(fx, fy + 2, 25, 11, '#9d978c'); ell(fx, fy, 25, 11, '#b9b2a5');
+    ell(fx, fy, 20, 8, '#4f9fd3'); ell(fx, fy - 1, 15, 5, '#6fb9e6');
+    g.fillStyle = '#9d978c'; g.fillRect(fx - 3, fy - 14, 6, 14); g.fillStyle = '#b9b2a5'; g.fillRect(fx - 5, fy - 16, 10, 3);
+    const items = [];
+    layout.lamps.forEach(l => items.push([l.y * TT + 8, () => g.drawImage(sp.lamp, l.x * TT + 5, l.y * TT - 22)]));
+    layout.bushes.forEach(b => items.push([b.y * TT + 13, () => g.drawImage(sp.bush, b.x * TT - 2, b.y * TT + 2)]));
+    layout.benches.forEach(b => items.push([b.y * TT + 12, () => g.drawImage(sp.bench, b.x * TT, b.y * TT + 2)]));
+    items.push([layout.board.y * TT + 14, () => g.drawImage(sp.board, layout.board.x * TT - 8, layout.board.y * TT - 16)]);
+    // The town center, Town's landmark across the first street.
+    const center = layout.center;
+    items.push([(center.y + center.h) * TT, () => g.drawImage(TA.paintTownCenter(center.w), center.x * TT, center.y * TT)]);
+    // The post office left of the center: its house, and its yard on the street.
+    if (post) items.push([post.yardY * TT, () => { g.drawImage(TA.paintTownPostHouse(), post.x * TT, post.y * TT); g.drawImage(TA.paintTownPostYard(), post.x * TT, post.yardY * TT); }]);
+    // Town's other places, where the app stands them (townRendererScene.ts): the
+    // University, library and observatory right of the center, the apartments
+    // beside the plaza, and the warehouse on the harbour's shore.
+    const house = (paint, x, y, yard, yardY) => () => { g.drawImage(paint(), x * TT, y * TT); if (yard) g.drawImage(yard(), x * TT, yardY * TT); };
+    const { university: u, library: l, observatory: o, apartments: ap, warehouse: wh } = civic;
+    const stands = key => every || (spec.early || []).includes(key);
+    if (stands('university')) items.push([u.yardY * TT, house(TA.paintTownUniversityHouse, u.x, u.towerY, TA.paintTownUniversityYard, u.yardY)]);
+    if (stands('library')) items.push([l.yardY * TT, house(TA.paintTownLibraryHouse, l.x, l.y, TA.paintTownLibraryYard, l.yardY)]);
+    if (stands('observatory')) items.push([(o.y + o.h) * TT, house(TA.paintTownObservatory, o.x, o.y)]);
+    if (ap && stands('apartments')) items.push([(ap.y + ap.h) * TT, house(TA.paintTownApartments, ap.x, ap.y)]);
+    if (stands('warehouse')) items.push([wh.yardY * TT, house(TA.paintTownWarehouseHouse, wh.x, wh.y, TA.paintTownWarehouseYard, wh.yardY)]);
+    items.sort((a, b) => a[0] - b[0]).forEach(i => i[1]());
+    if (stands('harbour')) harbourLanes(g, civic.harbour);
+    layout.buildings.forEach((b, i) => {
+      const theme = TA.TOWN_HOST_THEMES[i % TA.TOWN_HOST_THEMES.length];
+      g.drawImage(TA.paintTownInterior(b, theme, { table: sp.table, tableSmall: sp.tableSmall, chair: sp.chair, chairBack: sp.chairBack, colorFor: k => deskColor[k] || 'blue' }), b.x * TT, b.y * TT);
+      b.plants.forEach(p => g.drawImage(sp.plant, p.x * TT, (p.y + 1) * TT - 24));
+      const L = b.lounge;
+      g.drawImage(sp.sofa, (L.x + 1) * TT - 1, (L.y + 1) * TT - 8);
+      g.drawImage(sp.coffee, (L.x + 7) * TT + 1, (L.y + 1) * TT - 10);
+      g.drawImage(sp.cooler, (L.x + 8) * TT + 2, (L.y + 1) * TT - 12);
+      const cx = b.doorX * TT, cy = (b.counter.y + 1) * TT - 8;
+      g.drawImage(sp.chair, cx - 7, cy - 14);
+      g.drawImage(TA.townCharacter(TA.townLookFor('you'), 'down', 0, 'sit', false), cx - 7, cy - 11);
+      g.drawImage(sp.counter, cx - 41, cy);
+      g.drawImage(sp.lid.claude, cx - 23, cy - 4);
+      g.drawImage(TA.paintTownFacade(b, theme), b.x * TT, (b.y + b.h) * TT);
+    });
+    return base;
+  };
+  const base = paintBase(!spec.early), baseAll = spec.early ? paintBase(true) : null;
   const cells = new Map(), roofs = [], nav = new Map();
   layout.buildings.forEach((b, i) => {
     const theme = TA.TOWN_HOST_THEMES[i % TA.TOWN_HOST_THEMES.length];
-    g.drawImage(TA.paintTownInterior(b, theme, { table: sp.table, tableSmall: sp.tableSmall, chair: sp.chair, chairBack: sp.chairBack, colorFor: k => deskColor[k] || 'blue' }), b.x * TT, b.y * TT);
-    b.plants.forEach(p => g.drawImage(sp.plant, p.x * TT, (p.y + 1) * TT - 24));
-    const L = b.lounge;
-    g.drawImage(sp.sofa, (L.x + 1) * TT - 1, (L.y + 1) * TT - 8);
-    g.drawImage(sp.coffee, (L.x + 7) * TT + 1, (L.y + 1) * TT - 10);
-    g.drawImage(sp.cooler, (L.x + 8) * TT + 2, (L.y + 1) * TT - 12);
-    const cx = b.doorX * TT, cy = (b.counter.y + 1) * TT - 8;
-    g.drawImage(sp.chair, cx - 7, cy - 14);
-    g.drawImage(TA.townCharacter(TA.townLookFor('you'), 'down', 0, 'sit', false), cx - 7, cy - 11);
-    g.drawImage(sp.counter, cx - 41, cy);
-    g.drawImage(sp.lid.claude, cx - 23, cy - 4);
-    g.drawImage(TA.paintTownFacade(b, theme), b.x * TT, (b.y + b.h) * TT);
     roofs.push({ host: b.hostKey, c: TA.paintTownRoof(b, theme, false), x: b.x * TT - 4, y: b.y * TT - 12 });
     b.rooms.forEach(r => r.cells.forEach(cell => { if (cell.deskKey) cells.set(cell.deskKey, { cell, room: r, b }); }));
     nav.set(b.hostKey, new TA.TownNavigation(b));
@@ -655,7 +666,7 @@ function makeTown(spec) {
   const hosts = new Map(layout.buildings.map(b => [b.hostKey, b]));
   const occupants = {};
   for (const [desk, info] of cells) occupants[desk] = Array.from({ length: TA.townDeskSlots(info.cell.seats).length }, (_, i) => i >= info.cell.seats ? null : (spec.shells?.[desk] || []).includes(i) ? 'shell' : null);
-  const town = { spec, layout, sp, base, M, post, civic, roofs, cells, occupants, hosts, nav, deskColor, route: TA.townBusRoute(layout), crowds: new Map(), agents: [] };
+  const town = { spec, layout, sp, base, baseAll, M, post, civic, roofs, cells, occupants, hosts, nav, deskColor, route: TA.townBusRoute(layout), crowds: new Map(), agents: [] };
   for (const a of spec.agents) {
     const d = cells.get(a.desk);
     if (!d || occupants[a.desk][a.seat] === undefined) continue;
@@ -854,6 +865,8 @@ function drawTown(town, t, cam, vp = { x: 0, y: 0, w: W, h: H }, o = {}) {
   ctx.save(); ctx.translate(ox, oy); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(town.base, -town.M, -town.M);
+  // Every place: shown from the buildings beat on (o.places fades it in).
+  if (town.baseAll) withA(o.places ?? 1, () => ctx.drawImage(town.baseAll, -town.M, -town.M));
   const list = [], bubbles = [], glow = o.glow ?? cam.z > .7;
   for (const { cell, b } of town.cells.values()) {
     const X = (cell.x + 1) * TT, Y = cell.y * TT;
@@ -1359,6 +1372,8 @@ function metricsFound(t) {
 // ================= MAIN TOWN: three hosts =================
 const MAIN = {
   margin: 34,
+  // Before the buildings beat Town shows only the University, where the hire comes from.
+  early: ['university'],
   hosts: [['laptop', 'local'], ['gpu-box', 'ssh'], ['build-vm', 'ssh']],
   rooms: [
     ['atlas', 'laptop', 'Atlas', [['web', 2, 'blue'], ['api', 1, 'orange'], ['docs', 1, 'purple']]],
@@ -1392,10 +1407,12 @@ MAIN.agents = [
     } }],
     [BIN.board, BIN.board, 'gone']
   ] },
-  // Hired at the town center: out of its door, along the street, in at the front door, to a desk.
+  // Hired in the University: out of its doors to its gate, where Town's walk
+  // takes it on (TownUniversityInPlace.tsx), along the street, in at the front door, to a desk.
   { k: 'rookie', kind: 'claude', desk: 'ideas', seat: 0, step: ['read', 'Learn the repo', 0, false, true], at: ['gone'], moves: [[NEW.out, NEW.sit, 'seat', { via: a => {
-    const out = TA.townArrivalPath(a.town.layout, a.town.route, { hostKey: 'laptop', roomKey: 'meadow' }, 'center') || [];
-    return [...out.map(p => [p.x, p.y]), ...indoor(a, ['door'], ['seat']).slice(1)];
+    const u = a.town.civic.university, gate = TA.townUniversityGate(u);
+    const out = TA.townArrivalPath(a.town.layout, a.town.route, { hostKey: 'laptop', roomKey: 'meadow' }, 'door', gate) || [];
+    return [[gate.x, u.yardY * TT + 6], [gate.x, gate.y], ...out.map(p => [p.x, p.y]), ...indoor(a, ['door'], ['seat']).slice(1)];
   } }]] },
   { k: 'trainer', kind: 'claude', desk: 'trainer', seat: 0, step: ['command', 'Train run 12', 6, false, true] },
   // Out of fuel when the Codex gauge shows low: slumped under an empty can.
@@ -1425,7 +1442,8 @@ function townCams(town) {
   const stop = binStop(town);
   const street = { x: stop.wait.x - 120, y: stop.wait.y - 10, z: 2.05 };
   const em = TA.townCenterEmblem(L.center, TT);
-  const square = { x: (b.entryX * TT + (L.center.x + L.center.w) * TT) / 2 - 20, y: (L.center.y * TT + (b.y + 10) * TT) / 2, z: 1.22 };
+  const uni = town.civic.university;
+  const square = { x: (b.entryX * TT + (uni.x + uni.w) * TT) / 2, y: (L.center.y * TT + (b.y + 10) * TT) / 2, z: 1.22 };
   const ideas = town.cells.get('ideas').cell;
   const desk = { x: (ideas.x + 3) * TT, y: (ideas.y + 1) * TT, z: 2.3 };
   const all = { x: L.width * TT / 2, y: L.height * TT / 2 - 20, z: Math.min(W / (L.width * TT + 120), H / (L.height * TT + 40)) };
@@ -1504,27 +1522,43 @@ function binButton(t) {
     ctx.restore();
   });
 }
-// The town center's ring of actions around its emblem.
-const RING = [['+', 'New agent'], ['♛', 'Town master'], ['!', 'Needs you'], ['≡', 'Summary'], ['☺', 'Profiles'], ['⌂', 'New room']];
-function centerRing(t, w2s) {
+// The University's Hiring hall, opened in place (TownUniversityCards.tsx):
+// saved agents as name tags, and Hire and start in a room.
+const HALL = [['rookie', 'claude'], ['scout', 'codex'], ['critic', 'gemini']];
+const HALL_W = 430, HALL_H = 236;
+function universityAt(w2s) {
+  const u = TW.civic.university, [x, y] = w2s((u.x + u.w / 2) * TT, u.y * TT + 40);
+  return { x, y, sign: w2s((u.x + u.w / 2) * TT, u.towerY * TT - 6), hire: [x + 4, y - 20 + HALL_H / 2 - 34] };
+}
+function universityHire(t, w2s) {
+  const at = universityAt(w2s);
+  // Its sign, as Town shows it: how many saved agents stand in the Hiring hall.
+  withA(seg(t, 34.6, 35.0) * (1 - seg(t, 41.0, 41.4)), () => {
+    const [sx, sy] = at.sign;
+    plate(sx, sy - 34, 'UNIVERSITY · 3 saved agents', 15, { color: '#f6ead2', bg: '#7a2633', border: '#4a1620' });
+  });
   const open = eback(seg(t, NEW.click + .05, NEW.click + .35)) * (1 - eio(seg(t, NEW.pick + .1, NEW.pick + .35)));
   if (open <= .01) return;
-  const em = TA.townCenterEmblem(TW.layout.center, TT), [cx, cy] = w2s(em.x, em.y);
+  const x = at.x - HALL_W / 2, y = at.y - 20 - HALL_H / 2;
+  ctx.save(); ctx.translate(at.x, at.y - 20); ctx.scale(open, open); ctx.translate(-at.x, -at.y + 20);
   withA(clamp(open), () => {
-    ctx.fillStyle = 'rgba(8,11,18,.35)'; ctx.beginPath(); ctx.arc(cx, cy, 200 * open, 0, Math.PI * 2); ctx.fill();
-    RING.forEach(([g, label], i) => {
-      const ang = -Math.PI / 2 + i * Math.PI / 3, r = 150 * open, x = cx + Math.cos(ang) * r, y = cy + Math.sin(ang) * r;
-      const hot = i === 0 && t >= NEW.pick - .45;
-      ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 16;
-      circle(x, y, 34, hot ? '#e3aa3a' : '#273141'); ctx.shadowBlur = 0;
-      ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.strokeStyle = hot ? '#ffe2a0' : '#141a24'; ctx.lineWidth = 3; ctx.stroke();
-      text(g, x, y + 10, 28, hot ? '#1f1606' : C.text, { weight: 700, align: 'center' });
-      font(15, F.px, 700); const lw = ctx.measureText(label).width + 14;
-      fillRR(x - lw / 2, y + 40, lw, 24, 6, 'rgba(14,17,24,.92)');
-      text(label, x, y + 57, 15, hot ? GOLD : C.text, { fam: F.px, weight: 700, align: 'center' });
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 26;
+    fillRR(x, y, HALL_W, HALL_H, 10, 'rgba(28,20,24,.97)'); ctx.shadowBlur = 0;
+    strokeRR(x, y, HALL_W, HALL_H, 10, '#7a2633', 3);
+    text('UNIVERSITY', x + 18, y + 30, 15, '#f6ead2', { fam: F.px, weight: 700 });
+    text('Hiring hall', x + HALL_W - 18, y + 30, 15, '#e8c75a', { weight: 700, align: 'right' });
+    HALL.forEach(([k, kind], i) => {
+      const tx = x + 22 + i * 132, ty = y + 46, mine = i === 0;
+      fillRR(tx, ty, 120, 112, 8, mine ? '#3a2c12' : '#1b2230'); strokeRR(tx, ty, 120, 112, 8, mine ? GOLD : '#4b5568', mine ? 2.5 : 1.5);
+      person(k, tx + 60, ty + 64, 2.4);
+      text(k, tx + 60, ty + 86, 15, C.text, { weight: 700, align: 'center' });
+      text(kind, tx + 60, ty + 104, 12, C.soft, { align: 'center' });
     });
-    circle(cx, cy, 22, '#273141'); text('×', cx, cy + 8, 24, C.text, { weight: 700, align: 'center' });
+    const hot = t >= NEW.pick - .45, [bx, by] = at.hire;
+    fillRR(bx - 170, by - 22, 340, 44, 8, hot ? '#e3aa3a' : '#273141');
+    text('Hire and start in Meadow', bx, by + 7, 17, hot ? '#1f1606' : C.text, { weight: 700, align: 'center' });
   });
+  ctx.restore();
 }
 // A new agent's welcome: a sparkle and its name over it once it sits.
 function welcome(t, w2s) {
@@ -1618,6 +1652,7 @@ function S3(t) {
     const roofOff = eio(seg(t, 13.9, 14.7));
     const lensA = seg(t, LENS.key, LENS.key + .35) * (1 - seg(t, POST.cam, POST.cam + .5)), lensP = eio(seg(t, LENS.flip, LENS.flip + .35));
     drawTown(TW, t, cam, undefined, {
+      places: t >= BLD.at ? 1 : 0,
       roof: host => host === 'laptop' ? 1 - roofOff : 1 - eio(seg(t, 41.2, 42.2)),
       plates: seg(t, 14.6, 15.0) * (1 - seg(t, 28.5, 28.9)),
       stops: stop => stop.key === binStop(TW).key && t >= BIN.stop - .2 && t < BIN.board,
@@ -1634,7 +1669,7 @@ function S3(t) {
         if (t >= POST.cam) withA(seg(t, POST.cam + .4, POST.cam + .9), () => postSign(TW, t, cam, w2s, t >= POST.drop));
         if (lensA > 0) lensLabels(TW, lensA, lensP, w2s);
         stopClock(t, w2s);
-        centerRing(t, w2s);
+        universityHire(t, w2s);
         welcome(t, w2s);
       }
     });
@@ -1680,17 +1715,15 @@ function S3(t) {
     band(t, 29.3, 34.0, 975, 200);
     caption(t, 29.4, 34.0, 'Done with one? Put it on the *bus.*', { y: 990, size: 84, accent: '#ff5a5f' });
     caption(t, 29.9, 34.0, 'Drop it in the bin. It walks to the stop and the next bus takes it.', { y: 1046, size: 30, fam: F.mono, weight: 700, color: C.soft, stagger: .02 });
-    // the town center: open its ring, pick New agent; the new agent walks to work
+    // the University: open its Hiring hall, Hire; the new agent walks out of its doors to work
     if (t >= 34.5 && t < 36.3) {
-      const cam2 = camAt(CAMS, t), em = TA.townCenterEmblem(TW.layout.center, TT);
-      const ex = W / 2 + (em.x - cam2.x) * cam2.z, ey = H / 2 + (em.y - cam2.y) * cam2.z;
-      const nx = ex, ny = ey - 150;
+      const cam2 = camAt(CAMS, t), at = universityAt((x, y) => [W / 2 + (x - cam2.x) * cam2.z, H / 2 + (y - cam2.y) * cam2.z]);
       const cp = eio(seg(t, 34.5, NEW.click - .05)), np = eio(seg(t, NEW.click + .4, NEW.pick - .05));
-      const mx = lerp(lerp(1700, ex + 10, cp), nx + 8, np), my = lerp(lerp(980, ey + 10, cp), ny + 8, np);
+      const mx = lerp(lerp(1700, at.x + 10, cp), at.hire[0] + 40, np), my = lerp(lerp(980, at.y + 10, cp), at.hire[1] + 8, np);
       clickRing(mx, my, t, NEW.click); clickRing(mx, my, t, NEW.pick); pointer(mx, my);
     }
     band(t, 34.3, 41.4, 975, 200);
-    caption(t, 34.4, 41.4, 'Hire at the *town center.*', { y: 990, size: 84, accent: GOLD });
+    caption(t, 34.4, 41.4, 'Hire in the *University.*', { y: 990, size: 84, accent: GOLD });
     caption(t, 35.4, 41.4, 'A new agent steps out, walks to work and takes a desk.', { y: 1046, size: 30, fam: F.mono, weight: 700, color: C.soft, stagger: .02 });
     // every host is a building; the fuel and the bill
     band(t, 42.7, 46.9, 990, 190);
@@ -1755,22 +1788,42 @@ function civicSigns(town) {
     ...(ap ? [['APARTMENTS', (ap.x + ap.w / 2) * TT, ap.y * TT - 6, '#eaf6e4', '#2f5e46', '#1c3a2b']] : [])
   ];
 }
-/** The pass's camera, from the beat's start: in to the civic row, east along it to the harbour, back out. */
+/**
+ * The pass's camera, from the beat's start: in over the harbour, west along
+ * the civic row to the post office, down to the apartments by the plaza, and
+ * back out to the whole town.
+ */
 function buildingCams(town) {
-  const all = camAt(CAMS, BLD.at), z = 1.3, half = W / 2 / z, p = town.post, hb = town.civic.harbour;
+  const all = camAt(CAMS, BLD.at), z = 1.2, half = W / 2 / z, p = town.post, { harbour: hb, apartments: ap } = town.civic;
   const pier = TA.townLanePierAt(hb, 0);
-  const west = { x: p.x * TT - 60 + half, y: p.y * TT + 84, z };
   const east = { x: pier.x + pier.w + 40 - half, y: pier.y - 148, z };
-  return [[0, all], [1.0, west], [3.2, east], [4.2, all], [BLD.dur, all]];
+  const west = { x: p.x * TT - 60 + half, y: p.y * TT + 84, z };
+  const home = ap ? { x: (ap.x + ap.w) * TT + 60, y: ap.y * TT - 170, z: 1.25 } : all;
+  return [[0, all], [1.0, east], [2.5, west], [3.8, home], [BLD.dur, all]];
+}
+/** A camera through every key of `track` without stopping between them: cubic Hermite, at rest at both ends. */
+function camThrough(track, u) {
+  if (REDUCED) return camAt(track, u);
+  const n = track.length - 1;
+  if (u <= track[0][0]) return track[0][1];
+  if (u >= track[n][0]) return track[n][1];
+  let i = 0; while (u > track[i + 1][0]) i++;
+  const [t0, P0] = track[i], [t1, P1] = track[i + 1], h = t1 - t0, s = (u - t0) / h;
+  const slope = (k, c) => (k === 0 || k === n ? 0 : (track[k + 1][1][c] - track[k - 1][1][c]) / (track[k + 1][0] - track[k - 1][0]));
+  const h00 = 2 * s ** 3 - 3 * s ** 2 + 1, h10 = s ** 3 - 2 * s ** 2 + s, h01 = -2 * s ** 3 + 3 * s ** 2, h11 = s ** 3 - s ** 2;
+  const at = c => h00 * P0[c] + h10 * h * slope(i, c) + h01 * P1[c] + h11 * h * slope(i + 1, c);
+  return { x: at('x'), y: at('y'), z: at('z') };
 }
 let BCAMS = null;
 function buildingsBeat(t) {
-  const u = t - BLD.at, cam = camAt(BCAMS, u);
+  const u = t - BLD.at, cam = camThrough(BCAMS, u);
   // The hosts' signs and the city's billboard step aside for the places, then return as the beat ends.
   const k = 1 - seg(u, 0, .35) * (1 - seg(u, BLD.dur - .4, BLD.dur));
   const end = 1 - seg(u, BLD.dur - .3, BLD.dur);
   // Agents keep working: their animation runs on a stretch of the day where nobody moves.
   drawTown(TW, BLD.at - BLD.dur + u, cam, undefined, {
+    // The new places rise as the camera swoops in.
+    places: seg(u, .1, .9),
     roof: () => 0,
     world: () => postYard(TW, BLD.at, POST.drop),
     over: w2s => {
@@ -1788,7 +1841,7 @@ function buildingsBeat(t) {
   appBar(BLD.at, 'Town', 0, 2);
   band(t, BLD.at + .2, BLD.at + 4.95, 1000, 160);
   caption(t, BLD.at + .3, BLD.at + 4.95, 'And a building for *everything else.*', { y: 1010, size: 80, accent: GOLD });
-  caption(t, BLD.at + .8, BLD.at + 4.95, 'Post office · University · Library · Observatory · Warehouse · Harbour · Apartments', { y: 1060, size: 28, fam: F.mono, weight: 700, color: C.soft, stagger: .02 });
+  caption(t, BLD.at + .8, BLD.at + 4.95, 'Harbour · Warehouse · Observatory · Library · University · Post office · Apartments', { y: 1060, size: 28, fam: F.mono, weight: 700, color: C.soft, stagger: .02 });
 }
 
 /** The pointer that carries the idle agent from the bar to the bin. */
@@ -2320,31 +2373,33 @@ function buildScore() {
   // Cues after the 0.3.0 stretch keep their first cut's times: E1 plays them D1
   // later, E2 (dawn after the N beat) D1 + D2 later.
   const later = (A, d) => ({ tone: (t, o) => A.tone(t + d, o), noise: (t, o) => A.noise(t + d, o), kick: (t, v) => A.kick(t + d, v), snare: t => A.snare(t + d) });
-  // The groove runs on the 0.4.0 clock, straight through the buildings beat;
-  // every other cue keeps the 0.3.0 cut's time and plays BLD.dur later after it.
-  const gv = [], G = (t, f) => gv.push({ t, f }), old = t => (t >= BLD.at + BLD.dur ? t - BLD.dur : Math.min(t, BLD.at));
   const shifted = d => (t, f) => ev.push({ t: t + d, f: A => f(later(A, d)) });
   const E1 = shifted(D1), E2 = shifted(D1 + D2);
   const beat = .5;
   const prog = [[48, [60, 64, 67, 72]], [43, [67, 71, 74, 79]], [45, [69, 72, 76, 81]], [41, [65, 69, 72, 77]]];
   const pat = [0, 1, 2, 3, 2, 1, 0, 2];
+  // One step of the groove (an eighth): hats, kick and bass on the beat, the
+  // arpeggio once it has come in, and a pad at each bar.
+  const grooveStep = (push, tt, step, bar, up, arp) => {
+    const [root, ch] = prog[bar % 4], inBeat = step % 2 === 0, beatN = Math.floor(step / 2) % 4;
+    if (inBeat) push(tt, A => A.kick(tt));
+    if (inBeat && (beatN === 1 || beatN === 3)) push(tt, A => A.snare(tt));
+    push(tt, A => A.noise(tt, { dur: .04, vol: inBeat ? .05 : .08, type: 'highpass', freq: 7500 }));
+    if (inBeat) push(tt, A => A.tone(tt, { f: mf(root - (beatN === 3 ? -7 : 0)), dur: .42, type: 'square', vol: .1, lp: 520, r: .08 }));
+    if (arp) for (let s16 = 0; s16 < 2; s16++) {
+      const t16 = tt + s16 * beat / 4, idx = (step * 2 + s16) % 8;
+      push(t16, A => A.tone(t16, { f: mf(ch[pat[idx]] + up), dur: .11, type: 'square', vol: .032, lp: 2600, r: .05 }));
+    }
+    if (step % 8 === 0) push(tt, A => ch.slice(0, 3).forEach(m => A.tone(tt, { f: mf(m - 12), dur: 1.9, type: 'sawtooth', vol: .018, a: .2, r: .8, lp: 900 })));
+  };
   const groove = (G0, GEND, arpFrom, lift) => {
     for (let t = G0; t < GEND - .01; t += beat / 2) {
-      const tt = t, step = Math.round((t - G0) / (beat / 2)), bar = Math.floor(step / 8), [root, ch] = prog[bar % 4];
-      const inBeat = step % 2 === 0, beatN = Math.floor(step / 2) % 4, up = lift(tt);
-      if (inBeat) G(tt, A => A.kick(tt));
-      if (inBeat && (beatN === 1 || beatN === 3)) G(tt, A => A.snare(tt));
-      G(tt, A => A.noise(tt, { dur: .04, vol: inBeat ? .05 : .08, type: 'highpass', freq: 7500 }));
-      if (inBeat) G(tt, A => A.tone(tt, { f: mf(root - (beatN === 3 ? -7 : 0)), dur: .42, type: 'square', vol: .1, lp: 520, r: .08 }));
-      if (tt >= arpFrom) for (let s16 = 0; s16 < 2; s16++) {
-        const t16 = tt + s16 * beat / 4, idx = (step * 2 + s16) % 8;
-        G(t16, A => A.tone(t16, { f: mf(ch[pat[idx]] + up), dur: .11, type: 'square', vol: .032, lp: 2600, r: .05 }));
-      }
-      if (step % 8 === 0) G(tt, A => ch.slice(0, 3).forEach(m => A.tone(tt, { f: mf(m - 12), dur: 1.9, type: 'sawtooth', vol: .018, a: .2, r: .8, lp: 900 })));
+      const step = Math.round((t - G0) / (beat / 2));
+      grooveStep(E, t, step, Math.floor(step / 8), lift(t), t >= arpFrom);
     }
   };
-  groove(13.5, late(56.5 + D1), 15.5, tt => (o => (o >= 41.0 && o < 50.5) || (o >= POST.cam && o < 50.2 + D1) ? 12 : 0)(old(tt)));
-  groove(late(66.5 + D1), late(77.5 + D1 + D2), late(NEXT[0] + D1), tt => (old(tt) >= 73.2 + D1 + D2 ? 12 : 0));
+  groove(13.5, 56.5 + D1, 15.5, tt => ((tt >= 41.0 && tt < 50.5) || (tt >= POST.cam && tt < 50.2 + D1) ? 12 : 0));
+  groove(66.5 + D1, 77.5 + D1 + D2, NEXT[0] + D1, tt => (tt >= 73.2 + D1 + D2 ? 12 : 0));
   // Town: roof, nameplates, reception, bar, Chat
   E(13.9, A => A.noise(13.9, { dur: .8, vol: .14, type: 'bandpass', freq: 400, freq2: 3200, q: 1.2 }));
   for (let i = 0; i < 10; i++) { const tt = 14.6 + i * .05, m = [72, 74, 76, 79, 81, 84][i % 6]; E(tt, A => A.tone(tt, { f: mf(m), dur: .07, type: 'square', vol: .05, lp: 4000 })); }
@@ -2367,7 +2422,7 @@ function buildScore() {
   E(BIN.halt + .1, A => { A.tone(BIN.halt + .1, { f: mf(64), dur: .16, type: 'sine', vol: .14 }); A.tone(BIN.halt + .3, { f: mf(60), dur: .26, type: 'sine', vol: .14 }); });
   E(BIN.go - .1, A => [0, .22].forEach(d => A.tone(BIN.go - .1 + d, { f: 233, dur: .18, type: 'sawtooth', vol: .06, lp: 1200 })));
   E(BIN.go, A => A.noise(BIN.go, { dur: 1.1, vol: .1, type: 'bandpass', freq: 220, freq2: 700, q: 1.5 }));
-  // Town center: the ring opens, New agent, footsteps, the welcome sparkle
+  // University: the Hiring hall opens, Hire, footsteps, the welcome sparkle
   E(NEW.click, A => { A.noise(NEW.click, { dur: .03, vol: .3, type: 'highpass', freq: 2000 }); [72, 76, 79, 84, 88, 91].forEach((m, k) => A.tone(NEW.click + .05 + k * .04, { f: mf(m), dur: .1, type: 'triangle', vol: .07 })); });
   E(NEW.pick, A => { A.noise(NEW.pick, { dur: .03, vol: .3, type: 'highpass', freq: 2000 }); A.tone(NEW.pick, { f: mf(79), f2: mf(91), dur: .14, type: 'sine', vol: .1 }); });
   for (let k = 0; k < 15; k++) { const tt = NEW.out + .1 + k * .24; E(tt, A => A.noise(tt, { dur: .03, vol: .05, type: 'bandpass', freq: 900 + (k % 2) * 300, q: 3 })); }
@@ -2383,6 +2438,12 @@ function buildScore() {
   [1.0, 1.45, 1.9, 2.35, 2.8, 3.25].forEach((d, k) => EB(B + d, A => A.tone(B + d, { f: mf([79, 81, 83, 84, 86, 88][k]), f2: mf([84, 86, 88, 89, 91, 93][k]), dur: .09, type: 'sine', vol: .06 })));
   EB(B + 3.2, A => A.noise(B + 3.2, { dur: 1.0, vol: .12, type: 'bandpass', freq: 500, freq2: 3200, q: 1.4 }));
   EB(B + 4.2, A => [76, 79, 84, 88].forEach((m, k) => A.tone(B + 4.2 + k * .06, { f: mf(m), dur: .3, type: 'triangle', vol: .09, r: .25 })));
+  // Under it the groove holds the chord it is on for the beat's 5 s (twenty
+  // steps, a whole number of arpeggio turns), then the 0.3.0 cut's groove
+  // carries on, five seconds later, from the same step: every bar and chord
+  // after the beat is where it was.
+  const held = Math.round((B - 13.5) / (beat / 2));
+  for (let k = 0; k < BLD.dur / (beat / 2); k++) grooveStep(EB, B + k * beat / 2, held + k, Math.floor(held / 8), 12, true);
   for (let k = 0; k < 8; k++) { const tt = 47.4 + k * .1; E(tt, A => A.tone(tt, { f: mf(72 + k * 2), dur: .06, type: 'square', vol: .04, lp: 3800 })); }
   E(47.9, A => { A.tone(47.9, { f: 2093, dur: .3, type: 'sine', vol: .07 }); A.tone(47.98, { f: 2637, dur: .4, type: 'sine', vol: .06 }); });
   // 0.3.0: thought bubbles pop, a lens clicks on and flips, a parcel lands, the box opens
@@ -2444,7 +2505,7 @@ function buildScore() {
   for (let k = 0; k < 39; k++) { const tt = 57.1 + f + k * (1.7 / 39); E(tt, A => A.noise(tt, { dur: .015, vol: .07, type: 'bandpass', freq: 2200 + hash(k) * 1500, q: 2 })); }
   E(59.1 + f, A => [84, 88, 91, 96].forEach((m, k) => A.tone(59.1 + f + k * .09, { f: mf(m), dur: .5, type: 'triangle', vol: .09, r: .4 })));
   const shiftedOn = ev.map(e => (e.t >= BLD.at ? { t: late(e.t), f: A => e.f(later(A, BLD.dur)) } : e));
-  return [...shiftedOn, ...gv, ...bv].sort((a, b) => a.t - b.t);
+  return [...shiftedOn, ...bv].sort((a, b) => a.t - b.t);
 }
 let NOISE = null;
 function synth(c, out, base) {

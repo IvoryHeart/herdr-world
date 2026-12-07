@@ -71,6 +71,7 @@ import {
   paintTownUniversityYard,
 } from "../../web/src/world/town/townUniversityPaint";
 import { TOWN_STEP_WORDS } from "../../web/src/world/town/townSteps";
+import { townUniversityGate } from "../../web/src/world/town/townUniversityInside";
 import {
   TOWN_HOST_THEMES,
   paintTownFacade,
@@ -155,6 +156,7 @@ Object.assign(window, {
     townSeat,
     townShipUrl,
     townStepGlyphUrl,
+    townUniversityGate,
     townUniversityLot,
   },
 });
