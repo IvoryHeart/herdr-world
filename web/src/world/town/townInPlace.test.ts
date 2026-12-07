@@ -342,6 +342,39 @@ test("the camera settles crisp on the place, above the town if it must, and come
   expect(camera.y).toBeGreaterThanOrEqual(0);
 });
 
+test("a phone frames the place between its path at the top and its sheet or controls at the bottom", () => {
+  const { layout } = layoutTown(
+    {
+      hosts: [{ key: "a", displayOrder: 0 }],
+      rooms: [{ key: "a/0", hostKey: "a", order: 0, deskKeys: ["a/0/0"] }],
+    },
+    TOWN_SHAPES.phone,
+  );
+  const camera = new TownCamera();
+  camera.configure(layout, {
+    width: 390,
+    height: 844,
+    inset: { top: 0, right: 0, bottom: 0, left: 0 },
+  });
+  const mid = { x: layout.width / 2, y: layout.height / 2 };
+  // Taller than wide, so its height sets the zoom.
+  const frame = {
+    x0: mid.x - 40,
+    y0: mid.y - 150,
+    x1: mid.x + 40,
+    y1: mid.y + 150,
+  };
+  const [below, above] = [120, 100];
+  camera.settleOn(frame, 1 / D, 1, below, above);
+  camera.update(10);
+  const a = camera.toScreen(frame.x0, frame.y0);
+  const b = camera.toScreen(frame.x1, frame.y1);
+  // Clear of both, by the settling margin, and centred between them.
+  expect(a.y).toBeGreaterThanOrEqual(above + 24 - 0.5);
+  expect(b.y).toBeLessThanOrEqual(844 - below - 24 + 0.5);
+  expect(Math.abs(a.y - above - (844 - below - b.y))).toBeLessThan(1);
+});
+
 test("a place that opens in place wins over its window, and hears where it was opened from", () => {
   const places = new TownPlaces();
   const opened: string[] = [];
@@ -424,6 +457,15 @@ test("Close stands on the open building's top-right corner, its second level's w
     x: part.x1,
     y: part.y0 - 6 * T,
   });
+  // A place that frames one floor and its docked card's room (the
+  // University's college, #1802): the drawn building, not what is framed.
+  const floor = { x0: 160, y0: -48, x1: 256 + 8 * T, y1: -16 };
+  const tower = townInPlaceBuilding(shape({ focus: () => floor }), 2, "a");
+  expect(tower).toEqual({ ...box, y0: box.y0 - 6 * T });
+  // A phone harbour frames its top first: the building is all of it.
+  expect(
+    townInPlaceBuilding(shape({ first: { ...box, y1: box.y0 + T } }), 1),
+  ).toEqual(box);
 });
 
 test("Close moves with the building's corner and stays on the visible edge nearest it, clear of the path and zoom controls", () => {
@@ -475,6 +517,29 @@ test("Close moves with the building's corner and stays on the visible edge neare
   expect(townInPlaceClose(small, 44, screen, [phone])).toEqual({
     x: 284,
     y: 334,
+  });
+  // A phone stands it just above the corner, off the building and its
+  // signs (#1802), beside a short path.
+  const short = { x0: 12, y0: 12, x1: 200, y1: 100 };
+  const hall = { x0: 36, y0: 120, x1: 354, y1: 500 };
+  expect(townInPlaceClose(apartments, 44, screen, [], true)).toEqual({
+    x: 310,
+    y: 247.875,
+  });
+  expect(townInPlaceClose(hall, 44, screen, [short], true)).toEqual({
+    x: 310,
+    y: 70,
+  });
+  // No room above, under a long path or the screen's top: just inside the
+  // corner, as on a desktop.
+  const long = { ...short, x1: 340 };
+  expect(townInPlaceClose(hall, 44, screen, [long], true)).toEqual({
+    x: 306,
+    y: 124,
+  });
+  expect(townInPlaceClose({ ...hall, y0: 30 }, 44, screen, [], true)).toEqual({
+    x: 306,
+    y: 34,
   });
   // A tiny Town keeps it inside the margin.
   expect(

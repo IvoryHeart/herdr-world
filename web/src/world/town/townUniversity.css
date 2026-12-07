@@ -153,13 +153,14 @@
 }
 
 /* A room's plate hangs from the top of its room, as on the spec screens:
-   a brass plate with dark lettering. */
+   a brass plate with dark lettering, on its own floor, where a press
+   reaches it rather than the floor above (#1802). */
 .town-world
   .town-in-place[data-place="university"]
   :is(
-    [data-control^="library:"],
-    [data-control^="laboratory:"],
-    [data-control^="lecture:"]
+    [data-control^="skills:"],
+    [data-control^="mcp:"],
+    [data-control^="agents:"]
   )
   .town-in-place-tag {
   top: 0;

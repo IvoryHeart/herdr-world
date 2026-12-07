@@ -194,8 +194,9 @@ export class TownInPlaceController {
   /** The location path and the phone's sheet. */
   chrome: HTMLElement | null = null;
   private readonly places = new Map<TownPlaceKey, TownInPlacePlace>();
-  /** Screen pixels a phone's sheet covers at the bottom. */
+  // Screen pixels a phone's sheet or controls cover at the bottom, its path at the top.
   /** @internal */ below = 0;
+  /** @internal */ above = 0;
   /** The open level the camera last settled on. */
   private aimed = "";
   private frame: (() => void) | null = null;
@@ -275,10 +276,14 @@ export class TownInPlaceController {
     this.state.showHost(host);
   }
 
-  /** A phone's sheet now covers `below` screen pixels: frame above it. */
-  cover(below: number) {
-    if (below === this.below) return;
+  /**
+   * A phone's sheet or controls now cover `below` screen pixels and its
+   * path `above`: frame the place between them.
+   */
+  cover(below: number, above = 0) {
+    if (below === this.below && above === this.above) return;
     this.below = below;
+    this.above = above;
     this.moved();
   }
 
@@ -316,7 +321,7 @@ export class TownInPlaceController {
       open.level,
       aimed.part,
     );
-    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}`;
+    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}:${this.above}`;
   }
 
   /**
@@ -338,6 +343,7 @@ export class TownInPlaceController {
         shape.artPixel,
         devicePixelRatio || 1,
         this.below,
+        this.above,
       );
     } else camera.settleBack();
     renderer.invalidate("place");
@@ -516,6 +522,26 @@ export function useTownInPlace(place: TownInPlacePlace | null) {
 
 /** A phone's screen: cards open as a bottom sheet. */
 export const TOWN_IN_PLACE_PHONE = "(max-width: 640px)";
+
+/**
+ * The band a phone's floating controls (Views, Needs you, search:
+ * WorldViewPicker.css `--world-phone-controls-band`) take at the bottom of
+ * the screen, in pixels; 0 where they are not shown. The property is a
+ * `calc()` with the safe area, so the browser resolves it as a length on a
+ * probe inside `within` rather than parsing its text.
+ * @internal
+ */
+export function townPhoneControlsBand(within: HTMLElement): number {
+  if (!document.querySelector(".world-view-picker-phone")) return 0;
+  const probe = document.createElement("div");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;pointer-events:none;width:0;height:var(--world-phone-controls-band, 0px)";
+  within.append(probe);
+  const band = probe.getBoundingClientRect().height;
+  probe.remove();
+  return band;
+}
 const PHONE = TOWN_IN_PLACE_PHONE;
 const box = (b: TownBox) => ({
   left: b.x0,
@@ -850,12 +876,22 @@ export function TownInPlaceChrome({
   });
   useLayer(!!open?.card, () => controller.showCard(null), { element, anchors });
   useLayoutEffect(() => {
-    controller.chrome = ref.current;
-    // The screen the sheet takes from the bottom, the band below it too.
+    const chrome = ref.current;
+    controller.chrome = chrome;
+    // The screen the sheet takes from the bottom; on a phone, the floating
+    // controls' band there too, and the location path at the top: the
+    // building is framed between them, clear of both (#1802).
+    const card =
+      sheet.current && chrome
+        ? chrome.clientHeight - sheet.current.offsetTop
+        : 0;
+    const path =
+      phone && chrome
+        ? chrome.querySelector<HTMLElement>(":scope > .town-in-place-path")
+        : null;
     controller.cover(
-      sheet.current && ref.current
-        ? ref.current.clientHeight - sheet.current.offsetTop
-        : 0,
+      phone && chrome ? Math.max(card, townPhoneControlsBand(chrome)) : card,
+      path ? path.offsetTop + path.offsetHeight : 0,
     );
     controller.placeClose();
   });

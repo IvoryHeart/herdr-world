@@ -305,7 +305,9 @@ describe("a phone's targets through Town's own camera", () => {
 
   // From the narrowest supported phone up, with Town's phone insets and the
   // settle margin, at the zoom the camera settles on for each screen
-  // density (the crisp-zoom step can lower it).
+  // density (the crisp-zoom step can lower it), framed between a phone's
+  // floating controls (76 px) and a two-row location path (#1802).
+  const [below, above] = [76, 100];
   for (const width of [TOWN_PIER_PHONE_WIDTH, 375, 390, 430])
     for (const density of [1, 2, 3])
       test(`every pier and harbour control is a 44 px target on a ${width} px phone at ${density}x`, () => {
@@ -320,6 +322,8 @@ describe("a phone's targets through Town's own camera", () => {
           townInPlaceFrame(shape, 2, repos[0]),
           shape.artPixel,
           density,
+          below,
+          above,
         );
         const hits = townPierHits(townInPlaceUpper(shape, repos[0])!);
         const cells = {
@@ -346,6 +350,8 @@ describe("a phone's targets through Town's own camera", () => {
           townInPlaceFrame(shape, 1),
           shape.artPixel,
           density,
+          below,
+          above,
         );
         for (const [name, cell] of Object.entries({
           hut: harbour.hutHit,

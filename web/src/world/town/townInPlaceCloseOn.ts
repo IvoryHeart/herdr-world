@@ -1,5 +1,8 @@
 import type { TownCamera } from "./townCamera";
-import type { TownInPlaceController } from "./TownInPlaceLayer";
+import {
+  TOWN_IN_PLACE_PHONE,
+  type TownInPlaceController,
+} from "./TownInPlaceLayer";
 import {
   type TownBox,
   type TownInPlaceLevel,
@@ -9,16 +12,22 @@ import {
 import type { TownPoint } from "./townLayout";
 
 /**
- * The open building at `level`, in world pixels: what the camera frames
- * (`townInPlaceFrame`) less the room kept for boards and cards, which is not
- * the building. Close stands at its top-right corner.
+ * The open building at `level`, in world pixels, as drawn: what the camera
+ * frames (`townInPlaceFrame`) without what is not the building, the room
+ * kept for boards and cards, nor only the part a level frames (one college's
+ * floor and its docked card's room, #1802; a phone harbour's top). Close
+ * stands at its top-right corner.
  */
 export function townInPlaceBuilding(
   shape: TownInPlaceShape,
   level: TownInPlaceLevel,
   target: string | null = null,
 ): TownBox {
-  return townInPlaceFrame({ ...shape, room: undefined }, level, target);
+  return townInPlaceFrame(
+    { ...shape, room: undefined, focus: undefined, first: undefined },
+    level,
+    target,
+  );
 }
 
 /** Close stands this far inside the building's corner, in screen pixels. */
@@ -36,13 +45,16 @@ const TOWN_CLOSE_GAP = 6;
  * it on the edge nearest that corner; it never covers what it must keep
  * `clear` of (the location path, the zoom controls, a desktop's views),
  * stepping beside it on the nearest side that keeps it on the building,
- * else the nearest side.
+ * else the nearest side. `outside` (a phone, whose building fills the
+ * screen's width and whose signs reach its corner) stands it just above
+ * that corner instead, off the building, wherever there is room for it.
  */
 export function townInPlaceClose(
   building: TownBox,
   size: number,
   area: TownBox,
   clear: readonly TownBox[] = [],
+  outside = false,
 ): TownPoint {
   const fit = (value: number, low: number, high: number) =>
     Math.max(low, Math.min(high, value));
@@ -68,12 +80,15 @@ export function townInPlaceClose(
     at.x + size <= building.x1 &&
     at.y >= building.y0 &&
     at.y + size <= building.y1;
-  let at = inside({
-    x: building.x1 - TOWN_CLOSE_INSET - size,
-    y: building.y0 + TOWN_CLOSE_INSET,
-  });
-  for (const box of clear) {
-    if (!covers(at, box)) continue;
+  const off = (at: TownPoint) =>
+    !covers(at, { ...building, y0: building.y0 + TOWN_CLOSE_GAP });
+  const place = (corner: TownPoint, keepOn: boolean) => {
+    let at = inside(corner);
+    for (const box of clear) at = beside(at, box, keepOn);
+    return at;
+  };
+  const beside = (at: TownPoint, box: TownBox, keepOn: boolean) => {
+    if (!covers(at, box)) return at;
     // Beside it, on a side that stays on screen and clear of it: the
     // nearest that keeps it on the building, else the nearest (left, right,
     // above, below: the first of equals).
@@ -86,32 +101,28 @@ export function townInPlaceClose(
     ]
       .map(inside)
       .filter((way) => !covers(way, box));
+    const kept = keepOn ? on : off;
     const far = (way: TownPoint) =>
       Math.hypot(way.x - from.x, way.y - from.y) +
-      (on(way) || !on(from) ? 0 : Number.MAX_SAFE_INTEGER / 2);
-    if (ways.length)
-      at = ways.reduce((best, way) => (far(way) < far(best) ? way : best));
+      (kept(way) || !kept(from) ? 0 : Number.MAX_SAFE_INTEGER / 2);
+    return ways.length
+      ? ways.reduce((best, way) => (far(way) < far(best) ? way : best))
+      : at;
+  };
+  if (outside) {
+    const above = place(
+      { x: building.x1 - size, y: building.y0 - TOWN_CLOSE_GAP - size },
+      false,
+    );
+    if (off(above)) return above;
   }
-  return at;
-}
-
-/**
- * The band a phone's floating controls (Views, Needs you, search:
- * WorldViewPicker.css `--world-phone-controls-band`) take at the bottom of
- * the screen, in pixels; 0 where they are not shown. The property is a
- * `calc()` with the safe area, so the browser resolves it as a length on a
- * probe inside `within` rather than parsing its text.
- */
-export function townPhoneControlsBand(within: HTMLElement): number {
-  if (!document.querySelector(".world-view-picker-phone")) return 0;
-  const probe = document.createElement("div");
-  probe.setAttribute("aria-hidden", "true");
-  probe.style.cssText =
-    "position:absolute;visibility:hidden;pointer-events:none;width:0;height:var(--world-phone-controls-band, 0px)";
-  within.append(probe);
-  const band = probe.getBoundingClientRect().height;
-  probe.remove();
-  return band;
+  return place(
+    {
+      x: building.x1 - TOWN_CLOSE_INSET - size,
+      y: building.y0 + TOWN_CLOSE_INSET,
+    },
+    true,
+  );
 }
 
 /** The Close's measures for Town's size then; null: measure again. */
@@ -119,6 +130,7 @@ let fit: {
   size: number;
   area: TownBox;
   clear: TownBox[];
+  outside: boolean;
   key: string;
 } | null = null;
 let put = "";
@@ -185,16 +197,15 @@ export function townInPlaceCloseOn(
           }
         : null;
     };
-    // A phone's floating controls cover the bottom of Town, and a sheet
-    // more of it.
-    const band = townPhoneControlsBand(chrome);
+    // A phone's floating controls or sheet cover the bottom of Town
+    // (`below`, TownInPlaceChrome).
     fit = {
       size: close.offsetWidth,
       area: {
         x0: 0,
         y0: 0,
         x1: chrome.clientWidth,
-        y1: chrome.clientHeight - Math.max(below, band),
+        y1: chrome.clientHeight - below,
       },
       clear: [
         local(chrome.querySelector(".town-in-place-path")),
@@ -202,6 +213,7 @@ export function townInPlaceCloseOn(
         // A desktop's views hang from the top edge (WorldViewPicker.css).
         local(document.querySelector(".zen-dock")),
       ].filter((box): box is TownBox => box !== null),
+      outside: matchMedia(TOWN_IN_PLACE_PHONE).matches,
       key,
     };
     put = "";
@@ -213,6 +225,7 @@ export function townInPlaceCloseOn(
     fit.size,
     fit.area,
     fit.clear,
+    fit.outside,
   );
   const next = `${Math.round(at.x)}px ${Math.round(at.y)}px`;
   if (next === put && close.dataset.onBuilding !== undefined) return;

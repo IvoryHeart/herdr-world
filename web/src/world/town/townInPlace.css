@@ -249,8 +249,9 @@
    window's close button, on the open building's top right on every place
    (#1791). The controller (TownInPlaceLayer.tsx `placeClose`) moves it there
    with `translate` every drawn frame, on the visible edge nearest that
-   corner when it is off screen and clear of the path and zoom controls;
-   until then it waits at the screen's top right, level with the path. */
+   corner when it is off screen and clear of the path and zoom controls
+   (a phone's just above the corner, off the building, #1802); until then
+   it waits at the screen's top right, level with the path. */
 .town-in-place-chrome > .place-close {
   position: absolute;
   top: 18px;
@@ -271,6 +272,15 @@
 @media (max-width: 640px) {
   .town-in-place-chrome > .place-close:not([data-on-building]) {
     top: 12px;
+  }
+
+  /* A phone tucks Town's zoom controls away while a building is open in
+     place (#1802): the building is framed at the screen's full width, which
+     a phone harbour's 44 px pier targets need, and the controls would cover
+     its right wall and controls. Pinch still zooms; Back and Close return
+     to Town, where they show again. */
+  .town-in-place-chrome:not([data-hall]) ~ .town-zoom {
+    display: none;
   }
 }
 
