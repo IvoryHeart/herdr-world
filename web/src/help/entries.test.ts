@@ -60,7 +60,10 @@ test("problems name the entry and what to fix", () => {
 test("versions order numerically and pictures fall back to a captured size", () => {
   expect(compareVersions("0.3.10", "0.3.9")).toBeGreaterThan(0);
   expect(compareVersions("0.3.0", "0.3.0")).toBe(0);
-  const phoneOnly = helpEntry("world.phone-hosts")!;
+  const phoneOnly = {
+    ...helpEntry("world.phone-hosts")!,
+    picture: { scene: "town" as const, sizes: ["phone" as const] },
+  };
   expect(helpPictureUrl(phoneOnly, "desktop", "dark")).toBe(
     "/help/world.phone-hosts.phone.dark.webp",
   );

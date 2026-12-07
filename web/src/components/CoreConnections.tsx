@@ -399,6 +399,7 @@ export function CoreConnectionCards({
                 <button
                   type="button"
                   disabled={!!pending}
+                  data-help="world.core-layout"
                   title="Adds World's own rooms and desks that Herdr's shared layout lacks. Nothing is removed or renamed."
                   onClick={() =>
                     act(

@@ -21,9 +21,9 @@ filling a form (#1418).
   starts the agent through the shared launcher, and Town shows it walking
   out through the gate (cap thrown) to its room. A **+ New agent** spot ends
   the row.
-- **Colleges upstairs.** **Up to the colleges** grows the building upward,
-  one floor per supported harness on that host (claude, codex, kimi, grok, pi,
-  omp, muse, agy), showing logged-out, not-installed and stale states. Each floor is cut away
+- **Colleges upstairs.** **Set up agents** grows the building upward,
+  one floor per supported harness installed on that host (claude, codex, kimi,
+  grok, pi, omp, muse, agy), showing logged-out and stale states. Each floor is cut away
   into a Library (skills), a Laboratory (MCP servers) and a Lecture hall
   (models, efforts, permission modes, and the profiles of that harness as
   students). Pressing a student opens the profile as a diploma, the profile
@@ -35,12 +35,15 @@ filling a form (#1418).
   never by editing its configuration and never as text in a prompt. A launch
   whose host lacks a named item is refused. Only servers the harness already
   has are offered; World does not add servers from its vault.
-- **Teach a skill at another college.** A book offers to copy that skill's
-  folder to another harness's user skills folder on the same host, after a
-  confirmation, never overwriting, recorded in history. Only the signed-in
-  user can teach; a harness without a user skills folder shows it as planned.
-- A harness that is not installed has a boarded floor with its install
-  guidance as text; World never runs an installer.
+- **Manage a college's skills and MCP servers.** The Library and Laboratory
+  list what the harness has on the host and where each is defined, and turn
+  each on or off per agent hired from that college through its profile.
+- **Copy a skill to another harness** (the Library's **Copy to…** chooser,
+  a World command). It copies that skill's folder to another installed
+  harness's user skills folder on the same host, never overwriting and never
+  through a link, recorded in history.
+- A harness that is not installed has no floor: one Other harnesses list
+  below the floors says how to install each; World never runs an installer.
 - The town center keeps **New agent** and the Town master and stops offering
   profile editing. The editor is reachable from the University, Settings, the
   Actions menu, the launcher, Board, Desk and the Inspector's profile link.
@@ -61,8 +64,8 @@ None.
   colleges, and one rule for places that open in place.
 - `world-surfaces/creation-profiles`: `Agent profiles` gains MCP servers, the
   University as the editor's home and attachment without prompt text; new
-  requirements for harness colleges, per-launch attachment and refusal, and
-  teaching a skill at another college.
+  requirements for each host's harnesses, per-launch attachment and refusal, and
+  copying a skill to another harness.
 
 ## Impact
 

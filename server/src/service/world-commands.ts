@@ -2,6 +2,13 @@ import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { HostReachPublication } from "../host-access/reach";
 import type { PublishedHostReach } from "../../../shared/hostGrouping";
 import type { PullRequestWatch } from "../world/pull-request-watch";
+import type { HarnessWatch } from "../world/harness-watch";
+import type { MemoryWatch } from "../world/memory-watch";
+import {
+  observatoryCountsKey,
+  observatorySectionCounts,
+} from "../world/observatory-sections";
+import type { UsageLimit } from "../../../shared/usage";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
@@ -68,6 +75,11 @@ import {
   type WorldPins,
 } from "../../../shared/worldPins";
 import { tabCardKey, hostColorKey } from "../../../shared/terminalColor";
+import {
+  placeSectionsOf,
+  type TownSectionCounts,
+  universitySections,
+} from "../../../shared/townSections";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import {
   publishedProfiles,
@@ -150,11 +162,34 @@ export function composeWorldPublication(
     terminalProfiles?(): ProfileInputs;
     /** Each room's pull request, as World last looked it up (10.2). */
     pullRequests?: Pick<PullRequestWatch, "published">;
+    /** Each host's harnesses, as World last read them (agent-university D5). */
+    harnesses?: Pick<HarnessWatch, "published">;
+    /** Apartments' counts; null without World storage. */
+    apartments?(): {
+      /** Resident counts by harness (town-apartments-blocks D8). */
+      counts(): WorldApartmentCounts | null;
+      /**
+       * Each host's counts, found through its connections, and when they
+       * were counted (towns-per-host D1).
+       */
+      hostCounts(
+        hosts: readonly { key: string; connections: readonly string[] }[],
+      ): {
+        at: number;
+        counts: Record<string, WorldApartmentCounts>;
+        names?: Record<string, string[]>;
+      } | null;
+    } | null;
+    /** Each host's Library shelves, as World last listed them (2.7, 3.1). */
+    library?: Pick<MemoryWatch, "published">;
     /**
-     * Apartments' resident counts by harness (town-apartments-blocks D8);
-     * null without World storage.
+     * The account limits World last read, for the Observatory's sections
+     * (3.2); null without usage.
      */
-    apartments?(): WorldApartmentCounts | null;
+    usage?(): {
+      lastLimits(): { at: number; limits: readonly UsageLimit[] } | null;
+      onLimits(listener: () => void): () => void;
+    } | null;
   },
 ) {
   const uiSettings = createUiSettingsRpcHandler({
@@ -209,9 +244,30 @@ export function composeWorldPublication(
   const boardRelations =
     deps.boardRelations ?? (() => boardRelationsOf(deps.board().get()));
   const reach = new HostReachPublication(() => publishWorld());
+  /** The Observatory's counts as last published; a read that changes them republishes. */
+  let observatoryKey = "";
+  let limitsHeard = false;
+  const observatoryCounts = () => {
+    const usage = deps.usage?.() ?? null;
+    if (usage && !limitsHeard) {
+      limitsHeard = true;
+      usage.onLimits(() => {
+        const key = observatoryCountsKey(
+          observatorySectionCounts(usage.lastLimits(), deps.now()),
+        );
+        if (key !== observatoryKey) publishWorld();
+      });
+    }
+    const counts = observatorySectionCounts(
+      usage?.lastLimits() ?? null,
+      deps.now(),
+    );
+    observatoryKey = observatoryCountsKey(counts);
+    return counts;
+  };
   deps.snapshots.publishWith({
     values: async () => {
-      const apartments = deps.apartments?.() ?? null;
+      const apartments = deps.apartments?.()?.counts() ?? null;
       const file_reach: PublishedHostReach[] = [];
       const core = deps.core?.();
       reach.retain(
@@ -296,6 +352,29 @@ export function composeWorldPublication(
           };
         });
       }
+      // Every colour and look, by the one resolver
+      // (shared/worldAppearance.ts).
+      const appearance = resolveWorldAppearance(
+        appearanceInputs(
+          boardAppearance(),
+          deps.agentProfiles?.() ?? null,
+          deps.agentStore?.()?.list() ?? [],
+        ),
+        connections,
+      );
+      const harnesses = deps.harnesses?.published(connections);
+      const apartments = published.apartments as
+        | WorldApartmentCounts
+        | undefined;
+      const perHost =
+        grouping && apartments
+          ? (deps.apartments?.()?.hostCounts(
+              grouping.hosts.map((host) => ({
+                key: host.key,
+                connections: host.members.map((member) => member.connection_id),
+              })),
+            ) ?? null)
+          : null;
       return {
         ...(grouping ? { host_grouping: grouping } : {}),
         // Who needs you, from the questions and the connections this
@@ -324,16 +403,7 @@ export function composeWorldPublication(
           pins: publishedPins(connections, deps.deskPins(), anchors),
           connections,
         }).pins,
-        // Every colour and look, by the one resolver
-        // (shared/worldAppearance.ts).
-        appearance: resolveWorldAppearance(
-          appearanceInputs(
-            boardAppearance(),
-            deps.agentProfiles?.() ?? null,
-            deps.agentStore?.()?.list() ?? [],
-          ),
-          connections,
-        ),
+        appearance,
         // Each agent's launch profile and the one Town master
         // (shared/worldProfiles.ts).
         profiles: publishedProfiles(
@@ -343,6 +413,48 @@ export function composeWorldPublication(
         // Each room's pull request (shared/worldPullRequests.ts).
         ...(deps.pullRequests
           ? { pull_requests: deps.pullRequests.published(connections) }
+          : {}),
+        // Each host's harnesses (shared/hostHarnesses.ts).
+        ...(harnesses ? { harnesses } : {}),
+        // Each host's Apartments counts, beside the whole town's.
+        ...(apartments && perHost && grouping!.hosts.length > 1
+          ? { apartments: { ...apartments, hosts: perHost.counts } }
+          : {}),
+        // Each per-host building's section per host (shared/townSections.ts).
+        ...(grouping
+          ? {
+              sections: [
+                ...(harnesses
+                  ? universitySections(
+                      grouping,
+                      harnesses,
+                      connections,
+                      appearance.colours,
+                    )
+                  : []),
+                ...placeSectionsOf(
+                  "library",
+                  grouping,
+                  connections,
+                  appearance.colours,
+                  deps.library?.published(connections) ?? NO_COUNTS,
+                ),
+                ...placeSectionsOf(
+                  "observatory",
+                  grouping,
+                  connections,
+                  appearance.colours,
+                  observatoryCounts(),
+                ),
+                ...placeSectionsOf(
+                  "apartments",
+                  grouping,
+                  connections,
+                  appearance.colours,
+                  apartmentSectionCounts(grouping, connections, perHost),
+                ),
+              ],
+            }
           : {}),
         // Which agents know each other, World's groups and teams, and each
         // agent's effective interest (shared/worldGroups.ts,
@@ -730,3 +842,59 @@ const RENAMED = new Set(["host", "room", "tab", "agent", "pane"]);
 const isRenameCommand = (
   command: LedgerChange["world_command"],
 ): command is PublishedCommand => !!command && RENAMED.has(command.entity.kind);
+
+const NO_COUNTS: TownSectionCounts = new Map();
+
+/**
+ * The Apartments' count per host for its section, under the connection the
+ * host's residents are read through.
+ */
+function apartmentSectionCounts(
+  grouping: {
+    hosts: readonly {
+      key: string;
+      members: readonly { connection_id: string }[];
+    }[];
+  },
+  connections: readonly {
+    connection_id: string;
+    stale?: boolean;
+    generation?: number;
+  }[],
+  perHost: {
+    at: number;
+    counts: Record<string, WorldApartmentCounts>;
+    names?: Record<string, string[]>;
+  } | null,
+): TownSectionCounts {
+  const counts = new Map<
+    string,
+    {
+      generation: number | null;
+      as_of: number | null;
+      count: number;
+      names?: string[];
+    }
+  >();
+  if (!perHost) return counts;
+  const current = new Map(
+    connections.map((each) => [each.connection_id, each]),
+  );
+  for (const host of grouping.hosts) {
+    const counted = perHost.counts[host.key];
+    if (!counted) continue;
+    const ids = host.members.map((member) => member.connection_id);
+    const id =
+      ids.find((each) => current.has(each) && !current.get(each)?.stale) ??
+      ids[0];
+    if (id === undefined) continue;
+    counts.set(id, {
+      generation: current.get(id)?.generation ?? null,
+      // Read while the first census still reads a long history.
+      as_of: counted.reading ? null : perHost.at,
+      count: counted.total,
+      ...(perHost.names?.[host.key] ? { names: perHost.names[host.key] } : {}),
+    });
+  }
+  return counts;
+}

@@ -895,6 +895,7 @@ export function createLegacyConnectionRuntime(args: {
     remotePlatform,
     sshHost,
     runProcessWithCodeTimeout,
+    runProcessWithInputTimeout,
     fileReach: () =>
       hostShell
         ? hostReach(hostShell)

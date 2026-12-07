@@ -28,6 +28,11 @@ import {
 } from "./townHarbourArt";
 import { townPostLotBeside } from "./townPostLot";
 import { townLibraryLot } from "./townLibraryLot";
+import { townUniversityLot } from "./townUniversityLot";
+import {
+  paintTownUniversityHouse,
+  paintTownUniversityYard,
+} from "./townUniversityPaint";
 import {
   paintTownLibraryHouse,
   paintTownLibraryYard,
@@ -245,7 +250,22 @@ export function townOutdoor(
   const house = townHarbourLot(layout).warehouse;
   add(paintTownWarehouseHouse(), house.x * T, house.y * T, house.yardY * T);
   add(paintTownWarehouseYard(), house.x * T, house.yardY * T, house.yardY * T);
-  // The library right of the center: its hall, its reading garden.
+  // The University right of the center: its hall and clock tower, its
+  // forecourt with the gate on the street.
+  const university = townUniversityLot(layout);
+  add(
+    paintTownUniversityHouse(),
+    university.x * T,
+    university.towerY * T,
+    university.yardY * T,
+  );
+  add(
+    paintTownUniversityYard(),
+    university.x * T,
+    university.yardY * T,
+    university.yardY * T,
+  );
+  // The library right of the University: its hall, its reading garden.
   const library = townLibraryLot(layout);
   add(paintTownLibraryHouse(), library.x * T, library.y * T, library.yardY * T);
   add(

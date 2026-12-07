@@ -155,6 +155,9 @@
 
 .workspace-inspector-resource.inspector-history-resource {
   display: flex;
+  /* Stack, never share a row: nothing beside Chat may squeeze its column or
+     message box (#1790). */
+  flex-direction: column;
   padding: 8px;
 }
 
@@ -566,6 +569,10 @@
 .workspace-inspector-agent-settings-link {
   justify-self: start;
   min-height: 28px;
+}
+.workspace-inspector-agent-profile-note {
+  color: var(--muted);
+  font-size: 12px;
 }
 .workspace-inspector-agent-identity {
   display: grid;

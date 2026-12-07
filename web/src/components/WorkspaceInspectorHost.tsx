@@ -1,12 +1,16 @@
 import {
   WorkspaceInspectorViewSelect,
   WorkspaceInspectorSecondaryControls,
+  WorkspaceInspectorTabs,
   INSPECTOR_TAB_ORDER,
 } from "./WorkspaceInspectorViewSelect";
 import { WorkspaceInspectorLocation } from "./WorkspaceInspectorLocation";
 import { WorkspaceInspectorStatus } from "./WorkspaceInspectorStatus";
 import { InspectorTerminalBody } from "./InspectorTerminalBody";
-import { AgentWorktreeResource } from "./AgentWorktreePicker";
+import {
+  AgentWorktreeHostNote,
+  AgentWorktreeResource,
+} from "./AgentWorktreePicker";
 import type { AgentWorktreeView } from "../useAgentWorktree";
 import { useEffectCallback } from "../useEffectCallback";
 import { preferencesStorageKey } from "../workspaceResource";
@@ -19,10 +23,7 @@ import {
 import { useInspectorWindowBack } from "./InspectorWindowBack";
 import { useInspectorBarFit } from "./useInspectorBarFit";
 import {
-  FileDiff,
-  FolderTree,
   GitFork,
-  MessagesSquare,
   Maximize2,
   Minimize2,
   PanelBottom,
@@ -30,7 +31,6 @@ import {
   PanelRightClose,
   PanelRightOpen,
   PictureInPicture2,
-  SquareTerminal,
   X,
 } from "lucide-react";
 import {
@@ -110,6 +110,7 @@ export function WorkspaceInspectorHost({
   previewRequestRef,
   diffSelection,
   connectionClient,
+  hostConnectionClient,
   onFileSelectionChange,
   onDiffSelectionChange,
   onOpenDiffFile,
@@ -163,6 +164,12 @@ export function WorkspaceInspectorHost({
   previewRequestRef: React.MutableRefObject<number>;
   diffSelection: ActiveDiffSelection;
   connectionClient: ConnectionClient;
+  /**
+   * The same connection without a worktree binding, given while the agent has
+   * no worktree selected: Chat links and their Files tab read through it on
+   * the host's Files rules (#1790).
+   */
+  hostConnectionClient?: ConnectionClient;
   presentationStale?: boolean;
   /** The worktree is being re-read: only its views are held (#837). */
   worktreeStale?: boolean;
@@ -212,6 +219,16 @@ export function WorkspaceInspectorHost({
   chatFocusIntent?: ChatFocusIntent | null;
 }) {
   const [locationOpen, setLocationOpen] = useState(false);
+  // Without a current worktree, Files still shows a file a Chat link opened on
+  // the host, or the reason a link could not open (#1790); its tree stays
+  // gated on a worktree.
+  const hostFile =
+    agentWorktree &&
+    !agentWorktree.target &&
+    fileSelection.entry &&
+    ((fileSelection.host && hostConnectionClient) || fileSelection.unopened)
+      ? (hostConnectionClient ?? connectionClient)
+      : undefined;
   const hostRef = useRef<HTMLElement | null>(null);
   const [fileTabs, setFileTabs] = useState(() =>
     readResourceFileTabs(worldLocalStorage, state.scope),
@@ -605,93 +622,26 @@ export function WorkspaceInspectorHost({
             onChange={onViewChange}
           />
         ) : null}
-        {/* One selector in the window's top bar, Chat first: Chat,
-            Terminal, Files, Changes (then Commits). When the bar is too
-            narrow for the tabs, the view menu above replaces them. */}
-        <div
-          className="workspace-inspector-tabs"
-          role="tablist"
+        <WorkspaceInspectorTabs
           hidden={viewMenu}
-        >
-          {availableViews.includes("history") ? (
-            <button
-              ref={historyTabRef}
-              type="button"
-              role="tab"
-              aria-label="Chat"
-              aria-selected={state.view === "history"}
-              tabIndex={state.view === "history" ? 0 : -1}
-              className={state.view === "history" ? "is-active" : ""}
-              title={
-                historyAvailable
-                  ? "Agent conversation"
-                  : "Select an agent pane to chat with it"
-              }
-              disabled={!historyAvailable && state.view !== "history"}
-              onClick={() => {
-                if (historyAvailable) onViewChange("history");
-              }}
-              onKeyDown={handleTabKeyDown}
-            >
-              <MessagesSquare size={14} aria-hidden="true" />
-              <span className="workspace-inspector-tab-label">Chat</span>
-            </button>
-          ) : null}
-          {terminalAvailable ? (
-            <button
-              ref={terminalTabRef}
-              type="button"
-              role="tab"
-              aria-label="Terminal"
-              title="Terminal"
-              aria-selected={state.view === "terminal"}
-              tabIndex={state.view === "terminal" ? 0 : -1}
-              className={state.view === "terminal" ? "is-active" : ""}
-              onClick={() => onViewChange("terminal")}
-              onKeyDown={handleTabKeyDown}
-            >
-              <SquareTerminal size={14} aria-hidden="true" />
-              <span className="workspace-inspector-tab-label">Terminal</span>
-            </button>
-          ) : null}
-          {filesAvailable ? (
-            <button
-              ref={filesTabRef}
-              type="button"
-              role="tab"
-              aria-label="Files"
-              title="Files"
-              aria-selected={state.view === "files"}
-              tabIndex={state.view === "files" ? 0 : -1}
-              className={state.view === "files" ? "is-active" : ""}
-              onClick={() => onViewChange("files")}
-              onKeyDown={handleTabKeyDown}
-            >
-              <FolderTree size={14} aria-hidden="true" />
-              <span className="workspace-inspector-tab-label">Files</span>
-            </button>
-          ) : null}
-          {changesAvailable ? (
-            <button
-              ref={changesTabRef}
-              type="button"
-              role="tab"
-              aria-label="Changes"
-              title="Changes"
-              aria-selected={state.view === "changes"}
-              tabIndex={state.view === "changes" ? 0 : -1}
-              className={state.view === "changes" ? "is-active" : ""}
-              onClick={() => onViewChange("changes")}
-              onKeyDown={handleTabKeyDown}
-            >
-              <FileDiff size={14} aria-hidden="true" />
-              <span className="workspace-inspector-tab-label">Changes</span>
-              {changeCount > 0 ? (
-                <span className="workspace-inspector-count">{changeCount}</span>
-              ) : null}
-            </button>
-          ) : null}
-        </div>
+          view={state.view}
+          shown={{
+            history: availableViews.includes("history"),
+            terminal: terminalAvailable,
+            files: filesAvailable,
+            changes: changesAvailable,
+          }}
+          historyAvailable={historyAvailable}
+          changeCount={changeCount}
+          refs={{
+            history: historyTabRef,
+            terminal: terminalTabRef,
+            files: filesTabRef,
+            changes: changesTabRef,
+          }}
+          onViewChange={onViewChange}
+          onKeyDown={handleTabKeyDown}
+        />
         <WorkspaceInspectorSecondaryControls
           commitsAvailable={!viewMenu && availableViews.includes("commits")}
           view={state.view}
@@ -872,41 +822,49 @@ export function WorkspaceInspectorHost({
             retain={presentationStale}
             held={worktreeStale}
             onChoose={() => setLocationOpen(true)}
+            hostClient={hostFile}
           >
             <div
               id={navigationIds.files}
               className="workspace-inspector-navigation"
             >
-              <FileExplorerPanel
-                open
-                workspaceId={workspace.workspace_id}
-                resourceKey={resourceKey}
-                initialDirectory={state.initialDirectory}
-                activePath={fileSelection.entry?.path}
-                previewRequestRef={previewRequestRef}
-                keyboardActive={
-                  state.view === "files" && (!compact || !hasDetail)
-                }
-                onClose={onClose}
-                onPreviewChange={(selection, meta) => {
-                  if (meta?.deletedEntry) {
-                    onCloseFileTab(
-                      meta.deletedEntry.path,
-                      meta.deletedEntry.type === "directory",
-                    );
-                    return;
+              {hostFile && agentWorktree ? (
+                <AgentWorktreeHostNote
+                  view={agentWorktree}
+                  onChoose={() => setLocationOpen(true)}
+                />
+              ) : (
+                <FileExplorerPanel
+                  open
+                  workspaceId={workspace.workspace_id}
+                  resourceKey={resourceKey}
+                  initialDirectory={state.initialDirectory}
+                  activePath={fileSelection.entry?.path}
+                  previewRequestRef={previewRequestRef}
+                  keyboardActive={
+                    state.view === "files" && (!compact || !hasDetail)
                   }
-                  if (selection.entry && meta?.userInitiated) {
-                    setDrillInByView((current) => ({
-                      ...current,
-                      files: true,
-                    }));
-                  }
-                  onFileSelectionChange?.(selection, meta);
-                }}
-                onPinFileTab={onPinFileTab}
-                onActiveDiffEntriesChange={setFileDiffEntries}
-              />
+                  onClose={onClose}
+                  onPreviewChange={(selection, meta) => {
+                    if (meta?.deletedEntry) {
+                      onCloseFileTab(
+                        meta.deletedEntry.path,
+                        meta.deletedEntry.type === "directory",
+                      );
+                      return;
+                    }
+                    if (selection.entry && meta?.userInitiated) {
+                      setDrillInByView((current) => ({
+                        ...current,
+                        files: true,
+                      }));
+                    }
+                    onFileSelectionChange?.(selection, meta);
+                  }}
+                  onPinFileTab={onPinFileTab}
+                  onActiveDiffEntriesChange={setFileDiffEntries}
+                />
+              )}
             </div>
             {splitEnabled ? (
               <InspectorSplitResizer
@@ -1197,6 +1155,7 @@ export function WorkspaceInspectorHost({
                   sessionFingerprint: historySessionFingerprint,
                   workspaceId: workspace.workspace_id,
                   previewRequestRef,
+                  hostClient: hostConnectionClient,
                   onSelection: onFileSelectionChange,
                   onOpen: () => {
                     setDrillInByView((current) => ({
@@ -1205,7 +1164,6 @@ export function WorkspaceInspectorHost({
                     }));
                     onViewChange("files");
                   },
-                  onChoose: () => setLocationOpen(true),
                 }}
                 focusIntent={chatFocusIntent}
                 pane={historyPane}

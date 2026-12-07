@@ -674,6 +674,17 @@ export function createWorldCli(
         return actor;
       case "ls":
         return worldLs(await deps.snapshot());
+      case "harnesses": {
+        // Each host's harnesses as World published them (agent-university D5).
+        const wanted =
+          typeof params.connection === "string" ? params.connection : null;
+        const published = (await deps.snapshot()).harnesses ?? [];
+        return {
+          hosts: published.filter(
+            (host) => !wanted || host.connection_id === wanted,
+          ),
+        };
+      }
       case "history": {
         const by = typeof params.actor === "string" ? params.actor : "";
         const limit = Math.min(500, Math.max(1, Number(params.limit) || 50));

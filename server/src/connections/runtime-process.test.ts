@@ -35,7 +35,6 @@ const operations = [
   "forward-local-scan",
   "forward-remote-scan",
   "launcher-readiness",
-  "launcher-skills",
   "integration-versions",
   "local-archive",
   "local-claude-successor",
@@ -295,10 +294,14 @@ test.each(
           },
           () => true,
         );
-      if (operation === "launcher-readiness" || operation === "launcher-skills")
+      if (operation === "launcher-readiness")
         return probeLauncher(
-          { connection: value, params, requestIsCurrent: () => true } as any,
-          operation === "launcher-skills",
+          {
+            connection: value,
+            params,
+            requestIsCurrent: () => true,
+            route: { scope: "connection", generation: 1 },
+          } as any,
           value.runProcessWithCodeTimeout,
         );
       if (operation === "integration-versions")
@@ -390,7 +393,6 @@ test.each(
           "path",
           "ignore",
           "launcher-readiness",
-          "launcher-skills",
           "integration-versions",
           "local-archive",
           "local-claude-successor",

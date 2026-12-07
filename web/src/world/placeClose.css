@@ -1,0 +1,17 @@
+/* PlaceClose.tsx: the place window's close button on every Town building.
+   Its size is one variable, so a place can keep its own header clear of it;
+   a phone's finger target is 44 px. */
+:root {
+  --place-close-size: 30px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --place-close-size: 44px;
+  }
+}
+
+.close-button.place-close {
+  width: var(--place-close-size);
+  height: var(--place-close-size);
+}

@@ -48,9 +48,9 @@ export const HELP_PICTURE_THEMES: readonly HelpPictureTheme[] = [
 /**
  * The synthetic scene a picture is captured from
  * (web/src/help/testing/HelpShots.browser.tsx): Town, Board, Code or an
- * agent's Chat, each with World's view picker over it.
+ * agent's Chat, or a connection card.
  */
-export type HelpScene = "town" | "board" | "code" | "chat";
+export type HelpScene = "town" | "board" | "code" | "chat" | "connections";
 
 export type HelpPicture = {
   scene: HelpScene;
@@ -67,9 +67,9 @@ export type HelpEntry = {
   /** Stable, unique: `<place>.<name>`, lower-case words and hyphens. */
   id: string;
   title: string;
-  /** What it is, in one or two plain sentences. */
+  /** What it is, in one plain sentence. */
   summary: string;
-  /** The steps to try it, each one short. */
+  /** Up to three short steps to try it. */
   steps: readonly string[];
   place: HelpPlace;
   /** Where it lives on screen, in words, for when it is not on screen. */

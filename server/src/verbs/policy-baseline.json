@@ -28,6 +28,7 @@
   "cli:group remove": "deny acknowledge acknowledge deny deny deny",
   "cli:group reviewers": "deny acknowledge acknowledge deny deny deny",
   "cli:group show": "deny allow allow deny deny deny",
+  "cli:harnesses": "deny allow allow deny deny deny",
   "cli:history": "deny allow allow deny deny deny",
   "cli:ls": "deny allow allow deny deny deny",
   "cli:memory create": "deny acknowledge acknowledge deny deny deny",

@@ -12,6 +12,8 @@
  */
 
 import { isTimbre, type Timbre } from "./chimes";
+import { ATTACH_NAME } from "./hostHarnesses";
+import { HARNESS_REGISTRY } from "./harnessRegistry";
 import { TERMINAL_COLOR_NAMES, type TerminalColorName } from "./terminalColor";
 
 export const HAIR_STYLES = ["short", "long", "bun", "cap", "shaved"] as const;
@@ -51,6 +53,11 @@ export type AgentProfile = {
   permission: string;
   role: string;
   skills: string[];
+  /**
+   * MCP servers the harness already has on the host, by name; attached per
+   * launch only where its harness supports it (shared/hostHarnesses.ts).
+   */
+  mcp_servers: string[];
   tools: string[];
   brief: string;
   /** Send the filled brief once the agent is ready. */
@@ -84,34 +91,25 @@ export const AGENT_KIND = /^[a-z][a-z0-9_-]{0,31}$/;
 const HEX = /^#[0-9a-f]{6}$/;
 const ITEM = /^[A-Za-z0-9][A-Za-z0-9 ._:()*/-]{0,63}$/;
 
-/** Choices the editor offers per harness; anything else is still accepted. */
-export const HARNESS_CHOICES: Record<
-  string,
-  {
-    models: string[];
-    efforts: string[];
-    permissions: [string, string][];
-  }
-> = {
-  claude: {
-    models: ["opus", "sonnet", "haiku"],
-    efforts: [],
-    permissions: [
-      ["default", "Ask before edits and commands"],
-      ["acceptEdits", "Edit files freely, ask before commands"],
-      ["plan", "Read and plan only"],
-      ["bypassPermissions", "Never ask (trusted worktrees only)"],
-    ],
-  },
-  codex: {
-    models: [],
-    efforts: ["low", "medium", "high"],
-    permissions: [
-      ["on-request", "The model asks when it needs to"],
-      ["never", "Never ask; the sandbox still applies"],
-    ],
-  },
-};
+/**
+ * Choices the editor offers per harness, from World's harness registry
+ * (`launch`); anything else is still accepted. A harness without an entry
+ * starts with its own settings.
+ */
+export const HARNESS_CHOICES: Readonly<
+  Record<
+    string,
+    {
+      models: readonly string[];
+      efforts: readonly string[];
+      permissions: readonly (readonly [string, string])[];
+    }
+  >
+> = Object.fromEntries(
+  HARNESS_REGISTRY.flatMap((each) =>
+    each.launch ? [[each.id, each.launch] as const] : [],
+  ),
+);
 
 export const SKINS = [
   "#f7d9bb",
@@ -185,6 +183,7 @@ export const STARTER_PROFILES: AgentProfile[] = [
     permission: "on-request",
     role: "You review pull requests for correctness first, then simplicity. Report findings as P1 to P3 with a failing scenario for each. You never push to the branch you review.",
     skills: ["code-review"],
+    mcp_servers: [],
     tools: ["Read", "Grep", "Glob", "Bash"],
     brief: BRIEF,
     send_brief: true,
@@ -212,6 +211,7 @@ export const STARTER_PROFILES: AgentProfile[] = [
     permission: "acceptEdits",
     role: "You implement one change on its own branch with tests and docs, keep commits functional, and open a ready pull request. You do not merge.",
     skills: [],
+    mcp_servers: [],
     tools: [],
     brief: BRIEF,
     send_brief: true,
@@ -239,6 +239,7 @@ export const STARTER_PROFILES: AgentProfile[] = [
     permission: "acceptEdits",
     role: "You design and prototype before anyone builds. You publish clickable prototypes with synthetic data and write down which data each element needs.",
     skills: [],
+    mcp_servers: [],
     tools: [],
     brief: BRIEF,
     send_brief: false,
@@ -266,6 +267,7 @@ export const STARTER_PROFILES: AgentProfile[] = [
     permission: "default",
     role: "You are the owner's delegator. You keep a ledger, brief agents, and ask the owner only what only the owner can answer. You do not write product code yourself.",
     skills: [],
+    mcp_servers: [],
     tools: [],
     brief: "# FirstMate\n\nRead your ledger and pick up where it ends.",
     send_brief: false,
@@ -321,6 +323,13 @@ function list(value: unknown, field: string) {
     if (!ITEM.test(item)) fail(`${field} has an item it cannot use`);
   return [...new Set(items)];
 }
+/** MCP server names: safe TOML keys, as Codex's overrides need. */
+function names(value: unknown, field: string) {
+  const items = list(value, field);
+  for (const item of items)
+    if (!ATTACH_NAME.test(item)) fail(`${field} has a name it cannot use`);
+  return items;
+}
 function choice<T extends string>(
   value: unknown,
   options: readonly T[],
@@ -364,6 +373,7 @@ export function parseProfile(value: unknown): AgentProfile {
     permission: word(value.permission, "permission mode"),
     role: text(value.role, "role", PROFILE_LIMITS.role),
     skills: list(value.skills, "skills"),
+    mcp_servers: names(value.mcp_servers, "MCP servers"),
     tools: list(value.tools, "tools"),
     brief: text(value.brief, "brief", PROFILE_LIMITS.brief),
     send_brief: value.send_brief === true,
@@ -383,6 +393,32 @@ export function parseProfile(value: unknown): AgentProfile {
   };
   if (value.starter === true) profile.starter = true;
   return profile;
+}
+
+/**
+ * A profile as World reads it from its store. A profile an earlier World
+ * saved lacks the fields added since (`mcp_servers` came with the
+ * University), so every field reads with its default, through the same
+ * check as a save. A stored body that check now refuses keeps its own
+ * fields, with every list present. Reading never rewrites the store
+ * (server/src/storage/world-profiles.ts).
+ */
+export function storedProfile(value: unknown): AgentProfile {
+  try {
+    return parseProfile(value);
+  } catch (error) {
+    if (!(error instanceof ProfileError) || !isObject(value)) throw error;
+    const items = (field: unknown) =>
+      Array.isArray(field)
+        ? field.filter((item): item is string => typeof item === "string")
+        : [];
+    return {
+      ...(value as AgentProfile),
+      skills: items(value.skills),
+      mcp_servers: items(value.mcp_servers),
+      tools: items(value.tools),
+    };
+  }
 }
 
 /** Herdr's agent name for a profile name: lower-case, unique among `taken`. */
@@ -430,16 +466,37 @@ export type LaunchPlan = {
   summary: string;
 };
 
-/** Map a profile to its harness's own configuration for one launch. */
+/**
+ * What World resolved on the destination host for one launch
+ * (server/src/agent/profile-attach.ts). Absent in the editor's preview,
+ * which shows placeholders instead.
+ */
+export type LaunchAttach = {
+  /** Claude: the per-launch MCP file on the host (D7). */
+  claude_mcp_file?: string;
+  /** Codex: every other skill and server the host has, turned off. */
+  codex_other_skills?: string[];
+  codex_other_servers?: string[];
+  /** Pi: each named skill's folder on the host. */
+  pi_skill_paths?: string[];
+};
+
+const tomlString = (value: string) => JSON.stringify(value);
+
+/**
+ * Map a profile to its harness's own configuration for one launch. Skills and
+ * MCP servers are attached only through the harness's own per-launch options
+ * (shared/hostHarnesses.ts); they are never named in a prompt or in
+ * developer instructions.
+ */
 export function launchPlan(
   profile: AgentProfile,
   agentName: string,
+  attach?: LaunchAttach,
 ): LaunchPlan {
   const persona =
     profile.role || `You are ${profile.name}, an agent in Herdr World.`;
-  const skills = profile.skills.length
-    ? `Use these skills when they apply: ${profile.skills.join(", ")}.`
-    : "";
+  const servers = profile.mcp_servers ?? [];
   if (profile.harness === "claude") {
     const definition: Record<string, unknown> = {
       description: firstSentence(persona),
@@ -455,10 +512,18 @@ export function launchPlan(
       agentName,
     ];
     if (profile.permission) args.push("--permission-mode", profile.permission);
+    if (servers.length)
+      args.push(
+        "--mcp-config",
+        attach?.claude_mcp_file ?? "<per-launch file>",
+        "--strict-mcp-config",
+      );
     return {
       args,
       preamble: "",
-      summary: "Claude Code subagent definition, passed inline",
+      summary: servers.length
+        ? "Claude Code subagent definition, passed inline, with only the named MCP servers"
+        : "Claude Code subagent definition, passed inline",
     };
   }
   if (profile.harness === "codex") {
@@ -473,23 +538,50 @@ export function launchPlan(
           : "read-only",
       );
     if (profile.effort)
+      args.push("-c", `model_reasoning_effort=${tomlString(profile.effort)}`);
+    if (profile.skills.length) {
+      const others = attach?.codex_other_skills;
       args.push(
         "-c",
-        `model_reasoning_effort=${JSON.stringify(profile.effort)}`,
+        others
+          ? `skills.config=[${others.map((name) => `{name=${tomlString(name)},enabled=false}`).join(",")}]`
+          : "skills.config=[<every other skill, turned off>]",
       );
-    args.push(
-      "-c",
-      `developer_instructions=${JSON.stringify([persona, skills].filter(Boolean).join("\n\n"))}`,
-    );
+    }
+    if (servers.length) {
+      for (const name of servers)
+        args.push(
+          "-c",
+          `mcp_servers.${name}.enabled=true`,
+          "-c",
+          `mcp_servers.${name}.required=true`,
+        );
+      const others = attach?.codex_other_servers;
+      if (others)
+        for (const name of others)
+          args.push("-c", `mcp_servers.${name}.enabled=false`);
+      else args.push("-c", "mcp_servers.<every other>.enabled=false");
+    }
+    args.push("-c", `developer_instructions=${tomlString(persona)}`);
     return {
       args,
       preamble: "",
       summary: "Codex options and developer instructions",
     };
   }
+  if (profile.harness === "pi" && profile.skills.length) {
+    const paths =
+      attach?.pi_skill_paths ??
+      profile.skills.map((name) => `<folder of ${name}>`);
+    return {
+      args: ["--no-skills", ...paths.flatMap((path) => ["--skill", path])],
+      preamble: persona,
+      summary: "Pi skills by folder; the role goes in the first prompt",
+    };
+  }
   return {
     args: [],
-    preamble: [persona, skills].filter(Boolean).join("\n\n"),
+    preamble: persona,
     summary: "No mapping for this kind: the role goes in the first prompt",
   };
 }

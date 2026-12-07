@@ -29,7 +29,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 - `server/src/agent/session-projection-cache.ts` (folder evidence refresh and transcript projection cache; an unchanged settled local transcript costs one stat, not a full read, so desk reads never delay Chat: #1603; live tails within a memory budget: #1668)
 - `server/src/agent/session-tail.ts` (append-aware reads of a local JSONL transcript: head/edge probes, chunked parsing with yields, the kept window and the folded summary), `server/src/agent/session-file-access.ts` (`readRange`)
 - `server/src/agent/session-history.ts`, `server/src/agent/session-messages.ts` (paged and full messages)
-- `web/src/sourceFileLinks.ts` (`sourceFileFromMessage` resolves native cwd), `web/src/components/InspectorSourceFiles.tsx` (qualified navigation and failure-specific chooser)
+- `web/src/sourceFileLinks.ts` (`sourceFileFromMessage` resolves native cwd), `web/src/components/InspectorSourceFiles.tsx` (qualified navigation; a link always opens Files, failures say why there; host reads for an agent without a worktree, #1790)
 - `web/src/components/HistoryChatBubbles.tsx`, `web/src/components/AgentMessageContent.tsx`, `web/src/world/AgentHoverCard.tsx` (shared consumers)
 - `web/src/testing/MessageFoldersFixture.tsx` (synthetic preview)
 - `server/src/agent/conversation.ts`, `server/src/agent/pending-prompt.ts`
@@ -40,7 +40,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 - `web/src/world/InspectorInstantOpen.quick.browser.test.ts` and `web/src/world/testing/inspectorChatAcceptance.tsx` — desktop/phone rail, Refresh-row controls, visible panels/composer, tool hydration, statistics and qualified export.
 - `server/src/agent/session-message-folders.test.ts`
 - `server/src/agent/grok-session.test.ts`, `server/src/agent/antigravity-session.test.ts`, `server/src/agent/session-projection-cache.test.ts`, `server/src/agent/session-tail.test.ts`
-- `web/src/sourceFileNavigation.test.ts`, `web/src/sourceFileLinks.test.ts`, `server/src/herdr-core/source-links.quick.browser.test.ts`
+- `web/src/sourceFileNavigation.test.ts`, `web/src/sourceFileLinks.test.ts`, `server/src/herdr-core/source-links.quick.browser.test.ts`, `server/src/herdr-core/source-links-host.quick.browser.test.ts`
 - `server/src/agent/pending-prompt-captured.test.ts`
 - `server/src/herdr-core/delivery.test.ts`
 - `web/src/world/WorldInspectorChatWorktree.test.ts`
@@ -48,7 +48,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 
 **Pitfalls:**
 
-- Relative source links use the message's native folder to identify an exact path on its originating host, even outside the current selected worktree. Files labels the actual location without changing that selection. Missing folder evidence is unavailable and has no worktree chooser. Try `?messageFoldersFixture=1` and the Older Codex/Claude file links with Current worktree selected.
+- Relative source links use the message's native folder to identify an exact path on its originating host, even outside the current selected worktree. Files labels the actual location without changing that selection. Missing folder evidence is unavailable and has no worktree chooser. Try `?messageFoldersFixture=1` and the Older Codex/Claude file links with Current worktree selected. A Chat link never shows anything beside the conversation: it opens Files, and its failure reason shows there. Chat (`web/src/components/AgentHistoryChat.tsx`) ignores layouts while hidden behind another view, so it keeps its place.
 - Grok summary cwd and Antigravity workspace URI supply native session folders when a message omits its own; Kimi's store has no native working folder.
 - A reported session alone does not make startup Chat readable or authorize Send.
 - Prompt recognition needs complete native and transcript witnesses, not quoted prose.
