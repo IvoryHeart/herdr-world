@@ -1,0 +1,114 @@
+## ADDED Requirements
+
+### Requirement: A share is a separate container, never a person's own island
+
+A share SHALL be a new container (pair-box) with its own herdr-core session. World SHALL NOT share a person's own host, runtime, socket, home folder, stores or Vault. A share SHALL be created only by the sharer's explicit action in their own World.
+
+#### Scenario: Dev A shares a project
+
+- **WHEN** Dev A shares the `checkout-api` project with Dev B
+- **THEN** World starts pair-box with its own herdr-core session and copies in only the items Dev A chose
+- **AND** neither Dev A's other hosts nor any of their rooms, terminals, files or secrets are reachable from pair-box or from Dev B's World
+
+#### Scenario: Sharing an existing island is not offered
+
+- **WHEN** Dev A opens the share action on their host atlas
+- **THEN** World offers to share chosen items from atlas into a new shared container, and never offers atlas's runtime or connection itself
+
+### Requirement: Placement, engine and access mode are chosen by the user
+
+pair-box SHALL be started through a placement (version 1: the sharer's own machine) and a container engine the user chose (Docker or Podman). The sharer SHALL choose an access mode per share: `shared-account` or `per-person`. The share dialog SHALL state what each mode means for token visibility, and an unavailable placement or engine SHALL be listed with its reason.
+
+#### Scenario: Choosing the shared-account mode
+
+- **WHEN** Dev A chooses `shared-account`
+- **THEN** the dialog states that both Worlds use one container account and that either side could read the other's per-run token while a run is going, labels the mode "trusted teammates only", and the shared island shows the mode
+
+#### Scenario: Choosing the per-person mode
+
+- **WHEN** Dev A chooses `per-person`
+- **THEN** each person has their own Linux user in pair-box, runs start under the owner's user, and tokens are added by the credential proxy without entering the container
+
+#### Scenario: No engine installed
+
+- **WHEN** neither Docker nor Podman is found
+- **THEN** the share action is unavailable with "No container engine found" and the choices to install one
+
+### Requirement: Copy in once, push updates by hand from either side
+
+At the share, World SHALL copy in only the chosen items: a git clone of a chosen repository and branch (committed work unless the sharer also picks uncommitted work), chosen Board cards into pair-box's tasks file, chosen memory and skill entries, and chosen files. Each item SHALL pass a secret scan before it enters. After the share, nothing SHALL sync by itself; either person MAY push a newer version of a shared item into pair-box, or pull one into their own World, after seeing the change.
+
+#### Scenario: A secret in a chosen file
+
+- **WHEN** a chosen file contains what the scan recognizes as a key or token
+- **THEN** World refuses that item, names the file and the finding, and copies the rest only if the sharer confirms
+
+#### Scenario: Dev B pushes an updated task
+
+- **WHEN** Dev B edits a shared task in their World and pushes it
+- **THEN** World shows the change before sending, writes it to pair-box's tasks file, and both Worlds record the push in their history
+
+#### Scenario: Copied skills and memory
+
+- **WHEN** pair-box receives skill or memory entries from Dev A
+- **THEN** Dev B's agents do not use them until Dev B has seen and accepted each entry
+
+### Requirement: Shared facts belong to the container
+
+Facts both Worlds must agree on (rooms, tasks and their owners, the driver lock, and the share's history of pushes, handovers and drives) SHALL be owned by pair-box: its runtime and its tasks file. Each World SHALL derive the shared island from them and publish it in its own `world.snapshot`. Per-person presentation (colour, pins, order) SHALL stay in each World.
+
+#### Scenario: Both Worlds agree
+
+- **WHEN** a task's owner changes in pair-box's tasks file
+- **THEN** Dev A's World and Dev B's World publish the same owner at their next observation, and every view and the CLI in each World show it
+
+### Requirement: Runs use the starter's own account, and only the owner starts runs
+
+Every run in pair-box SHALL use the token of the person whose World started it, taken from that person's Vault for that run only. Each task SHALL have one owner; only the owner's World SHALL start runs on it, except a helper who chose to help, whose runs use the helper's token and are recorded as help. Two accounts SHALL NOT run one task at the same time. No World SHALL start a run with another person's token.
+
+#### Scenario: Handover
+
+- **WHEN** Dev A hands task 2 to Dev B and Dev B accepts
+- **THEN** Dev A's running run on task 2 finishes or is stopped first, the owner becomes Dev B, and every later run on task 2 is started by Dev B's World with Dev B's token
+
+#### Scenario: Handover not yet accepted
+
+- **WHEN** Dev A has offered task 2 and Dev B has not accepted
+- **THEN** Dev A stays the owner and Dev B's World starts no run on task 2
+
+#### Scenario: Dev A is out of quota
+
+- **WHEN** Dev A's run stops on a usage limit and Dev B chooses to help
+- **THEN** Dev B's World starts the next run with Dev B's token, Dev A stays the owner, and both histories record "Dev B helped"
+
+### Requirement: Work leaves through git
+
+Each task SHALL have its own worktree and branch in pair-box. Code SHALL leave pair-box only through git; World SHALL NOT sync files back.
+
+#### Scenario: Two tasks at once
+
+- **WHEN** Dev A's agent works task 1 and Dev B's agent works task 2
+- **THEN** each works in its own worktree and branch, and neither push conflicts with the other's branch
+
+### Requirement: Grants, scopes and the driver lock
+
+A share grant SHALL name the person and the scopes: `view`, `ask`, `drive:prompt` and `drive:approve`, each off unless granted. Driving SHALL need the driver lock, held by one person at a time, and SHALL be allowed only into pair-box's plain shells or into an agent whose owner is present and agrees. Each driven input SHALL be recorded with the driver.
+
+#### Scenario: Driving someone else's agent
+
+- **WHEN** Dev B tries to type into Dev A's agent while Dev A has not agreed
+- **THEN** World refuses and offers a handover to Dev B's own agent instead
+
+#### Scenario: Approve is separate
+
+- **WHEN** Dev B holds `drive:prompt` but not `drive:approve`
+- **THEN** Dev B can send prompts but a permission question waits for its owner
+
+### Requirement: Revoke
+
+Revoking a share SHALL change its generation so the other World's connection is refused, grey the shared island in that World, and archive or destroy pair-box as the sharer chose. The revoke dialog SHALL state that data the other person already pulled cannot be recalled.
+
+#### Scenario: Dev A revokes
+
+- **WHEN** Dev A revokes the share
+- **THEN** Dev B's World can no longer reach pair-box, its shared island is grey and read-only, and both histories record the revoke

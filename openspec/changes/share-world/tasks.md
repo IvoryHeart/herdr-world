@@ -1,0 +1,59 @@
+Planning map. Nothing here is authorized for implementation until the open decisions in design.md are settled and the spec deltas are written. Each section can ship on its own PR.
+
+## 0. Decide and specify
+
+- [ ] 0.1 Owner settles the open decisions in design.md still open in design.md (hardening settings, identity, egress, Durable Objects).
+- [x] 0.2 Spec deltas (first draft): new `world-sharing`; modified `runtime-federation`, `herdr-core-runtime`, `bridge-access`, `ask-answer-delivery`, `world-harness-integration`, `world-model` sources, `world-storage`, `world-surfaces`.
+- [ ] 0.3 Quint model for task ownership, handover and the driver lock (`quint/`), with its verification cases.
+- [ ] 0.4 Storage approval: grants and shares table(s), per-harness Vault names, the tasks file format; listed in `server/src/storage/catalog.ts`.
+
+## 1. Solo container sessions (P0)
+
+- [ ] 1.0 `ContainerEngine` interface with Docker and Podman adapters (D13); detection, version, rootless; engine chosen in Settings (a `settings.json` key through `world.command`, listed in the catalog).
+- [ ] 1.1 Container runner behind the `ContainerPlacement` interface (D11), `local` placement first: hardening profile (rootless, no privileged mode, capabilities dropped, read-only root, egress allow-list), start, stop, archive, destroy.
+- [ ] 1.1a `SharedRunHarness` interface (D12) with the Claude adapter; every other registry harness listed as planned with its reason.
+- [ ] 1.2 Start herdr-core inside the container and add it as a host profile; it appears as an island through `shared/hostGrouping.ts` with no layout change.
+- [ ] 1.3 Per-run environment on `terminal.run` (`server/src/herdr-core/run-params.ts` `env`, `operations.ts`); never logged, never stored by World.
+- [ ] 1.4 Per-harness tokens in the Vault (`server/src/integrations/vault.ts` `VAULT_SECRETS`), status only to views.
+- [ ] 1.5 Headless launch for every harness in `server/src/herdr-core/harness.ts` `HEADLESS`, each marked supported, planned or not supported with the reason.
+
+## 2. Share and shared island (P0.5)
+
+- [ ] 2.1 Share profile fields: host profile carries its share id and role (owner, recipient); validators in `server/src/connections/profiles.ts` and `hosts.ts`; profile file version bump with migration.
+- [ ] 2.2 A share identity both Worlds use to match the runtime, in place of `connectionRecoveryFingerprint`'s SSH destination.
+- [ ] 2.3 Publish the share on the host group (`GroupingProfile`, `HostGroup`, `publishedHostGrouping`, `parseHostGrouping`) and add it to `server/src/world/world-cross-view.test.ts`.
+- [ ] 2.4 Copy-in: git clone of a chosen repository and branch, chosen Board cards to the tasks file, chosen memory and skill entries, chosen files; secret scan before each item; recipient accepts copied skills and memory.
+- [ ] 2.4a Push update by hand, from either side: push a newer shared item into pair-box or pull one into your own World; show the change first; record it in both Worlds' history.
+- [ ] 2.5 Tasks file as a source of record: read by both Worlds, listed in `openspec/specs/world-model/sources.md`; worktree and branch per task (D4).
+- [ ] 2.6 Task owner, handover (accept), help; only the owner's World starts runs; ledger entries name person and World (`server/src/world/world-ledger.ts`).
+- [ ] 2.7 Access mode `shared-account` (D8): one container account for both Worlds; the share dialog states the token visibility.
+- [ ] 2.8 Access mode `per-person` (D8): broker holding the core socket, a Linux user per person, credential proxy so tokens never enter the container.
+- [ ] 2.9 Access mode chosen per share, published with it and shown on the shared island.
+
+## 3. Reach over Tailscale (P1)
+
+- [ ] 3.1 Container as a tailnet node with a tag; node sharing to the recipient.
+- [ ] 3.2 Tailscale identity adapter (`WhoIs`) as a listed integration; World's grant decides scopes.
+- [ ] 3.3 View-only summaries of chosen rooms of a person's own islands, read-only, no socket.
+
+## 4. Letters across Worlds (P2)
+
+- [ ] 4.1 Non-loopback peer route in `server/src/world/ask-peers.ts`, admitted by identity and grant; the same `list`, `answer`, `dismiss` surface.
+- [ ] 4.2 New remote actors in `server/src/verbs/types.ts`, denied by default; policies per verb.
+- [ ] 4.3 Letters labelled untrusted in the Post office; never delivered into a shell (`ask-answer-delivery`).
+
+## 5. Driving (P3)
+
+- [ ] 5.1 Driver lock owned by pair-box; `drive:prompt` and `drive:approve` scopes; stamped inputs.
+- [ ] 5.2 Driving allowed into plain shells and into an agent whose owner is present and agrees (D9).
+
+## 6. World view and Town (after `world-view` merges)
+
+- [ ] 6.1 Shared island reached by a ferry instead of a bridge; owner tags on characters; task owner at the desk; driver flag; one water tower per person.
+- [ ] 6.2 Town: the shared host as its own building with the same marks.
+- [ ] 6.3 States: fog while starting, offline, revoked (grey), per the plan's state table.
+
+## 7. Hardening before wider use (P4)
+
+- [ ] 7.2 Interactive logins in per-person homes, or kept out, per the decision.
+- [ ] 7.3 Revoke: generation change, other World refused, archive or destroy; dialog states pulled data cannot be recalled.

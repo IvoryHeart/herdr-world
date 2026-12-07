@@ -1,0 +1,113 @@
+## Context
+
+People in examples are synthetic: **Dev A** shares, **Dev B** receives. The shared container is **pair-box**; Dev A's own hosts are **studio** (this computer) and **atlas** (Linux over SSH).
+
+What the code does today (`main` at fd77a3c3f), and what each fact means for sharing:
+
+| Area | Today | Constraint for sharing |
+| --- | --- | --- |
+| Peer asks (`server/src/world/ask-peers.ts`, `server/src/shipyard/instances.ts`) | Worlds find each other through a local registry folder and one random peer token per run. Only questions for runtimes both Worlds observe cross (`list`, `answer`, `dismiss`); no connection IDs, panes or attachments. | Loopback is enforced three times (reader, caller, handler), so a World on another machine cannot take part. Runtimes are matched by `connectionRecoveryFingerprint`, which includes the SSH destination, so two Worlds reaching pair-box under different names would not match. |
+| Core socket (`server/src/herdr-core/endpoint.ts`, `transport.ts`) | World refuses a `core.lock` owned by another uid and a socket folder that is not 0700 and owned by the connecting account; remotely it runs the same check and opens `ssh -N -L` to the socket. | Two Worlds can open pair-box's core only by logging in as the same container account. Per-person Linux accounts need a broker or a runtime change. |
+| Hosts (`shared/hosts.ts`, `server/src/connections/profiles.ts`, `hosts.ts`) | Profiles in `connections.json`; validators are closed (`assertExactKeys`, "unknown host field"); file version 3. | Marking a host as a share needs new fields in both validators and the types, and a version bump. |
+| Host grouping (`shared/hostGrouping.ts`) | A group is `local`, `ssh:<destination>` or `connection:<id>`; its label is its first runtime's; published as `world.snapshot.host_grouping` and parsed by `parseHostGrouping`, which drops unknown fields. | A shared island needs its share published through `GroupingProfile`, `HostGroup`, `publishedHostGrouping` and `parseHostGrouping`. The 3D `islands.ts` reads `HostGrouping.groups` (on `feature/world-3d`). |
+| Verbs (`server/src/verbs/`) | Actors `browser`, `cli_verified`, `cli_unverified`, `assistant`, `reconciler`, `automation`; every actor denied unless allowed; `admitVerb` checks policy, schema, capabilities and preconditions. | No actor stands for another person's World or another person. Remote actors must be new and denied by default. |
+| Commands (`server/src/world/commands.ts`) | `world.command` takes a closed union of entity kinds and fields. | Share, grant, handover and driver commands are new kinds and fields. |
+| Headless runs (`server/src/herdr-core/harness.ts`, `run-params.ts`, `operations.ts`) | `HEADLESS` lists headless flags for claude, gemini, qwen, copilot, cursor, pi, codex, droid, amp, opencode and crush. `CoreRunRequest` already accepts `env` (keys checked, `HC_` refused); launches pass none today. | A per-run token can be passed without writing a file. The value is kept in core's run record, so anyone who can query pair-box's core can see it: same-account access means a teammate could read it. |
+| Vault (`server/src/integrations/vault.ts`) | One 0600 file, 8 KB, closed `VAULT_SECRETS` (`jira.token` only); values never leave the service. | Harness tokens need new names, per harness. |
+| Ledger (`server/src/world/world-ledger.ts`) | Asks and results with `actor: CliActor` (a pane, connection or session). | History of shares and handovers needs a person and a World as actor. |
+| Harness logins (`server/src/agent/harness-readiness.ts`, `launcher.login`) | Credentials live in the harness's home folder on the host; World never reads them. | Interactive logins inside pair-box would leave credentials in the container's home folders. |
+
+## Goals / Non-Goals
+
+**Goals**
+- Two people see the same shared island and the same facts on it, each in their own World.
+- Nothing from a person's own islands, stores, Vault or home folder reaches the other person.
+- Every run is charged to the account of the person whose World started it; only the task's owner (or a helper who chose to help) starts runs on it.
+- Every share, grant, handover, drive and revoke is visible and recorded in both Worlds.
+- Works on a LAN and over the internet through Tailscale, with nothing exposed publicly.
+- Every supported harness is marked supported, planned or not supported, with the reason.
+
+**Non-Goals**
+- Sharing a person's own island, runtime or machine.
+- A hosted World, a team server that owns World facts, or syncing whole `world.sqlite` stores.
+- Using another person's harness account (no copied tokens, no driving someone else's agent on their account without them).
+- Automatic sync of tasks, memory or files after the copy-in (updates are pushed by hand, D3 and decision 2).
+- Groups of more than two people in the first version.
+
+## Decisions (proposed)
+
+### D1. The shared container is a host with its own herdr-core session
+pair-box runs one herdr-core session. Both Worlds add it as a host over SSH (through Tailscale), so it is an island by the existing host grouping, with no new 3D layout code. Its rooms, tabs and names live in that session's `herdr-app` document.
+
+### D2. Shared facts belong to the container
+Facts both Worlds must agree on (rooms, tasks and their owners, the driver lock, the share's history) are owned by pair-box: its runtime and a tasks file in the container. Each World derives the island from them and publishes it in its own `world.snapshot`. Per-person presentation (colour, pins, order) stays in each World.
+
+### D3. Copy-in, never expose
+A share copies the chosen items into pair-box once: a git clone of a chosen repository and branch (committed work by default), chosen Board cards into the tasks file, chosen memory and skill entries, chosen files. Every item passes a secret scan before it enters. Copied skills and memory are shown to Dev B to accept before Dev B's agents use them.
+
+### D4. Work leaves through git
+Each task gets its own worktree and branch in pair-box. People pull the branch or open a pull request from it. No file sync back.
+
+### D5. Per-run credentials, headless first
+A run in pair-box gets its owner's token as a per-run environment variable taken from that person's Vault. Version 1 allows headless runs only. An interactive login inside pair-box is out in the shared-account mode; in the per-person mode it is a later decision (task 7.2).
+
+### D6. Task ownership and handover
+Each task records an owner. Only the owner's World starts runs. A handover sets the owner when the recipient accepts; a running run finishes or stops first. Help runs on the helper's token and is recorded as help. Two accounts never run one task at once.
+
+### D7. Letters across Worlds
+Peer asks gain a non-loopback route between two Worlds that hold a grant for each other, admitted by Tailscale identity and the grant, with the same narrow `list`, `answer` and `dismiss` surface. Runtimes are matched by a share identity both Worlds hold, not by SSH destination. Letters arrive labelled untrusted and are never typed into a shell.
+
+### D8. Who opens the core socket: two access modes, the sharer chooses
+Both modes are built; the sharer picks one per share in the share dialog, which states what each means.
+
+- **Shared account** (`shared-account`): both Worlds log in as one container account. Simple. Per-run tokens are visible to that account through core's run record and `/proc`, so either person (or an agent running as that account) could read the other's token while a run is going. The dialog says so, and the mode is labelled "trusted teammates only".
+- **Per person** (`per-person`): a broker in pair-box holds the core socket; each person has their own Linux user; runs start under the right user, and tokens are added by a credential proxy so they never enter the container. Neither person can read the other's token.
+
+The access mode is a property of the share, published with it, and shown on the shared island. Changing it means a new share.
+
+### D9. Driving
+Driving is allowed into pair-box's plain shells, and into an agent whose owner is present and agrees (recorded as "Dev A's agent, driven by Dev B"). Otherwise the answer is a handover to the driver's own agent. `drive:prompt` and `drive:approve` are separate scopes; the driver lock allows one driver at a time.
+
+### D10. Revoke
+Revoking changes the share's generation; the other World's connection is refused and its island greys. The container is archived or destroyed as the owner chose. The dialog states that data already pulled cannot be recalled.
+
+### D13. Container engines: Docker and Podman, the user chooses
+One `ContainerEngine` adapter interface with two adapters, Docker and Podman (their command lines are close). World lists each engine it finds with its version and whether it runs rootless; the user picks the engine in Settings, and the share dialog shows it. A missing or stopped engine is unavailable with its reason. The hardening profile is the same for both.
+
+### D11. Where pair-box runs: a placement interface
+Version 1 runs pair-box on the sharer's machine. Placement is an interface, not a fixed choice, so the sharer can pick another place without changing the rest:
+
+- `ContainerPlacement`: `id`, `label`, `available()` (engine found, reachable), `start(spec)`, `stop`, `archive`, `destroy`, `status`, and `sshTarget()`, the address both Worlds use to reach pair-box's core.
+- Version 1 ships `local` (the sharer's own engine). Later placements: `ssh` (any host the sharer reaches, with an engine there), and a team server or cloud host. Each placement is listed in the share dialog with its availability and reason.
+- The container spec (image, hardening profile, egress allow-list, copied items) is the same for every placement.
+
+### D12. Harness adapters for shared runs
+Version 1 ships Claude. Every harness plugs in through one adapter, so adding one is a new adapter and its tests, nothing else:
+
+- `SharedRunHarness`: `id`, `support` (supported, planned or not supported, with the reason), `headlessArgv(prompt, options)`, `credentialEnv(token)` (the variable names, for example `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`), `vaultSecret` (its Vault name), `readOutput(stream)` (progress, finished, failed), `isQuotaExhausted(event)`, and `handoverPrompt(task, summary, gitState)`.
+- The adapter reuses what already exists: the harness registry (`shared/harnessRegistry.ts`), the headless table that recognizes headless runs (`server/src/herdr-core/harness.ts` `HEADLESS`) and the transcript readers (`server/src/agent/chat-harnesses.ts`).
+- Every other harness in the registry is listed as planned with its reason until its adapter lands.
+
+## Decided (owner, 2026-12-08)
+
+1. Where pair-box runs: on the sharer's machine for now, with a placement interface so it can run anywhere the user chooses later (D11).
+2. Copy model: copy once at the share, then **push update by hand, from either side** when needed. Either person can push a newer version of a shared item (tasks, memory entries, skills, files) into pair-box, and pull a shared item from it into their own World; nothing syncs by itself. A push names the item, shows what changes, and is recorded in both Worlds' history. Code still moves only through git (D4).
+3. Harnesses: Claude first, behind the adapter interface (D12).
+4. Container engines: adapters for both Docker and Podman; the user chooses (D13).
+5. Socket access: both modes built, shared account and per person; the sharer chooses per share (D8).
+
+## Open decisions (owner)
+
+1. The hardening profile's exact settings.
+2. Identity: Tailscale `WhoIs` plus World's grant; Headscale as the fallback.
+3. The default egress allow-list.
+4. Optional coordination on Cloudflare Durable Objects (driver lock, presence, offline letters, revoke fan-out); if chosen it is a listed integration in `world-model/sources.md`.
+
+## Risks
+
+- The shared-account mode (D8) lets a teammate or a prompt-injected agent read the other person's per-run token.
+- Copied skills and memory are instructions that steer the other person's agent.
+- Account terms: driving someone else's agent on their account.
+- Revoke cannot recall data already pulled.
+- Two Worlds on one core session is new: neither spec nor tests cover it.
+- pair-box offline when its host sleeps, if it runs on a laptop.
