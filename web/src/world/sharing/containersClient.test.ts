@@ -20,7 +20,7 @@ test("start names World's chosen engine by leaving it out, and says the person a
   });
   expect(calls).toEqual([
     [
-      "containers.start",
+      "world.containers.start",
       {
         share_id: "pair-box",
         access: "shared-account",
@@ -39,11 +39,11 @@ test("stop and remove address the container on its own engine; remove is confirm
   await client.remove(running);
   expect(calls).toEqual([
     [
-      "containers.stop",
+      "world.containers.stop",
       { engine: "docker", name: running.name, user_action: true },
     ],
     [
-      "containers.destroy",
+      "world.containers.destroy",
       {
         engine: "docker",
         name: running.name,

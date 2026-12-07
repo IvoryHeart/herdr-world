@@ -29,13 +29,16 @@ const startParams = {
 const acted = { user_action: true };
 
 test("list is allowed for the browser; start and stop need the person's action, destroy also a yes; no other actor is admitted", () => {
-  expect(verb("containers.list").policy.browser).toBe("allow");
-  admitVerb(verb("containers.list"), {}, admission("browser"));
+  expect(verb("world.containers.list").policy.browser).toBe("allow");
+  admitVerb(verb("world.containers.list"), {}, admission("browser"));
   for (const [name, params] of [
-    ["containers.start", startParams],
-    ["containers.stop", { engine: "docker", name: "herdr-world-share-demo" }],
+    ["world.containers.start", startParams],
     [
-      "containers.destroy",
+      "world.containers.stop",
+      { engine: "docker", name: "herdr-world-share-demo" },
+    ],
+    [
+      "world.containers.destroy",
       { engine: "podman", name: "herdr-world-share-demo" },
     ],
   ] as const) {
@@ -44,10 +47,10 @@ test("list is allowed for the browser; start and stop need the person's action, 
       "--user-action",
     );
     const full =
-      name === "containers.destroy"
+      name === "world.containers.destroy"
         ? { ...params, ...acted, confirmed: true }
         : { ...params, ...acted };
-    if (name === "containers.destroy")
+    if (name === "world.containers.destroy")
       expect(() =>
         admitVerb(verb(name), { ...params, ...acted }, admission("browser")),
       ).toThrow("--yes");
@@ -62,7 +65,10 @@ test("list is allowed for the browser; start and stop need the person's action, 
 
 test("start input rejects unknown engines, bad share ids and limits outside the fixed bounds", () => {
   const check = (extra: object) =>
-    Value.Check(verb("containers.start").input, { ...startParams, ...extra });
+    Value.Check(verb("world.containers.start").input, {
+      ...startParams,
+      ...extra,
+    });
   expect(check({})).toBe(true);
   expect(check({ engine: "lxc" })).toBe(false);
   expect(check({ share_id: "Bad Id; x" })).toBe(false);
@@ -112,16 +118,16 @@ test("without a named engine the one chosen in World's settings is used, and non
     homeDir: "/home/example",
     chosenEngine: async () => "podman",
   });
-  await expect(chosen.handle("containers.start", unnamed)).rejects.toThrow(
-    "Podman",
-  );
+  await expect(
+    chosen.handle("world.containers.start", unnamed),
+  ).rejects.toThrow("Podman");
   expect(seen.every((program) => program === "podman")).toBe(true);
   const unset = createContainers({
     run,
     homeDir: "/home/example",
     chosenEngine: async () => null,
   });
-  await expect(unset.handle("containers.start", unnamed)).rejects.toThrow(
+  await expect(unset.handle("world.containers.start", unnamed)).rejects.toThrow(
     "Choose Docker or Podman in Settings",
   );
 });
@@ -156,7 +162,7 @@ test("the handlers drive the placement through the injected engine run", async (
     });
   const containers = createContainers({ run, homeDir: "/home/example" });
   expect(
-    await containers.handle("containers.start", startParams),
+    await containers.handle("world.containers.start", startParams),
   ).toMatchObject({
     container: {
       engine: "docker",
@@ -168,18 +174,18 @@ test("the handlers drive the placement through the injected engine run", async (
   // `run --detach` answers with an id even when the container exits at once.
   state = "exited";
   await expect(
-    containers.handle("containers.start", startParams),
+    containers.handle("world.containers.start", startParams),
   ).rejects.toThrow("stopped right after it started");
   expect(seen.some((argv) => argv[1] === "run")).toBe(true);
   const failing = createContainers({
     run: async () => ({ code: 1, stdout: "", stderr: "x" }),
     homeDir: "/home/example",
   });
-  await expect(failing.handle("containers.start", startParams)).rejects.toThrow(
-    /Docker/,
-  );
+  await expect(
+    failing.handle("world.containers.start", startParams),
+  ).rejects.toThrow(/Docker/);
   expect(
-    await failing.handle("containers.list", { engine: "docker" }),
+    await failing.handle("world.containers.list", { engine: "docker" }),
   ).toMatchObject({
     containers: [],
     unavailable: [{ engine: "docker" }],

@@ -84,7 +84,9 @@ test("a started container's core is added as a host with only its engine and sha
     homeDir: "/home/example",
     hosts,
   });
-  expect(await containers.handle("containers.start", start)).toMatchObject({
+  expect(
+    await containers.handle("world.containers.start", start),
+  ).toMatchObject({
     container: { name: NAME, state: "running" },
     connection_id: "share-docker-demo",
   });
@@ -112,10 +114,13 @@ test("a stop keeps the host (it goes offline); a start with a host already there
     homeDir: "/home/example",
     hosts,
   });
-  await containers.handle("containers.start", start);
-  await containers.handle("containers.stop", { engine: "docker", name: NAME });
+  await containers.handle("world.containers.start", start);
+  await containers.handle("world.containers.stop", {
+    engine: "docker",
+    name: NAME,
+  });
   expect(profiles.map(({ id }) => id)).toEqual(["share-docker-demo"]);
-  await containers.handle("containers.start", start);
+  await containers.handle("world.containers.start", start);
   expect(calls).toEqual([
     "create share-docker-demo",
     "connect share-docker-demo",
@@ -135,8 +140,8 @@ test("a destroy removes only that container's host", async () => {
     homeDir: "/home/example",
     hosts,
   });
-  await containers.handle("containers.start", start);
-  await containers.handle("containers.destroy", {
+  await containers.handle("world.containers.start", start);
+  await containers.handle("world.containers.destroy", {
     engine: "docker",
     name: NAME,
   });
@@ -160,9 +165,9 @@ test("a host World couldn't add is one plain sentence, and the container is left
     homeDir: "/home/example",
     hosts,
   });
-  await expect(containers.handle("containers.start", start)).rejects.toThrow(
-    `${NAME} is running, but World couldn't add it as a host`,
-  );
+  await expect(
+    containers.handle("world.containers.start", start),
+  ).rejects.toThrow(`${NAME} is running, but World couldn't add it as a host`);
   expect(calls).toEqual(["create share-docker-demo"]);
   expect(seen).not.toContain("rm");
   expect(seen).not.toContain("stop");
@@ -175,6 +180,8 @@ test("a refused start adds no host", async () => {
     homeDir: "/home/example",
     hosts,
   });
-  await expect(containers.handle("containers.start", start)).rejects.toThrow();
+  await expect(
+    containers.handle("world.containers.start", start),
+  ).rejects.toThrow();
   expect(calls).toEqual([]);
 });

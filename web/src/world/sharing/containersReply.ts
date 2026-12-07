@@ -124,7 +124,7 @@ export function parseContainersList(reply: unknown): ContainersList {
   };
 }
 
-/** The reply of `containers.start`: the container now running. */
+/** The reply of `world.containers.start`: the container now running. */
 export function parseStarted(reply: unknown): SharedContainer {
   return readContainer(fields(reply).container);
 }

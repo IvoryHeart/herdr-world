@@ -20,7 +20,7 @@ import {
 import { listSharedRunHarnesses } from "../../share/harness/registry";
 import { runProcessWithCodeTimeout } from "../../utils/process-utils";
 import type { FeatureRpcHandler } from "../contract";
-import { CONTAINER_LIMIT_BOUNDS } from "./verbs";
+import { CONTAINER_LIMIT_BOUNDS } from "../../../../shared/containerShare";
 import {
   isShareId,
   PAIR_BOX,
@@ -212,18 +212,18 @@ export function createContainers(ports: Ports = {}) {
 
   async function handle(method: string, input: unknown): Promise<unknown> {
     const params = asParams(input);
-    if (method === "containers.list")
+    if (method === "world.containers.list")
       return listAll(
         params.engine === undefined ? undefined : await engineFor(params),
       );
     const engine = await engineFor(params);
-    if (method === "containers.start") return start(params, engine);
+    if (method === "world.containers.start") return start(params, engine);
     const name = params.name;
     if (typeof name !== "string")
       throw new PlacementError("Name the container.");
     const local = placement(engine);
-    if (method === "containers.stop") await local.stop(name);
-    else if (method === "containers.destroy") {
+    if (method === "world.containers.stop") await local.stop(name);
+    else if (method === "world.containers.destroy") {
       await local.destroy(name);
       if (ports.hosts) await removeShareHost(ports.hosts, engine, name);
     } else throw new PlacementError(`World has no containers verb ${method}.`);

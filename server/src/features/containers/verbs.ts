@@ -1,14 +1,10 @@
 import { Type } from "typebox";
 import { CONTAINER_ENGINE_IDS } from "../../../../shared/containerEngine";
 import { declare, object, policies, result } from "../../verbs/declaration";
-import { SHARE_ID } from "../../containers/share-container";
-
-/** Fixed bounds for what a person may ask of one shared container. */
-export const CONTAINER_LIMIT_BOUNDS = {
-  memoryMb: { min: 512, max: 16_384, default: 2_048 },
-  cpus: { min: 0.5, max: 8, default: 2 },
-  pids: { min: 64, max: 2_048, default: 512 },
-} as const;
+import {
+  CONTAINER_LIMIT_BOUNDS,
+  SHARE_ID,
+} from "../../../../shared/containerShare";
 
 /** Optional: without it the engine chosen in World's settings is used. */
 const engine = Type.Optional(
@@ -53,9 +49,9 @@ const verb = (
 // Shared containers on this computer's own engine; browser only. Starting
 // and stopping need the person's own action; removing also needs a yes.
 export const containersVerbs = [
-  verb("containers.list", { engine }, []),
+  verb("world.containers.list", { engine }, []),
   verb(
-    "containers.start",
+    "world.containers.start",
     {
       share_id: Type.String({ pattern: SHARE_ID.source }),
       engine,
@@ -73,6 +69,6 @@ export const containersVerbs = [
     },
     [USER_ACTION],
   ),
-  verb("containers.stop", { engine, name }, [USER_ACTION]),
-  verb("containers.destroy", { engine, name }, [USER_ACTION, CONFIRMED]),
+  verb("world.containers.stop", { engine, name }, [USER_ACTION]),
+  verb("world.containers.destroy", { engine, name }, [USER_ACTION, CONFIRMED]),
 ];

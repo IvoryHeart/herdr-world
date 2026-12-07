@@ -36,10 +36,11 @@ const on = (engine: ContainerEngineId) => ({ engine });
  */
 export function containersClientOver(call: Call): ContainersClient {
   return {
-    list: async () => parseContainersList(await call("containers.list", {})),
+    list: async () =>
+      parseContainersList(await call("world.containers.list", {})),
     start: async ({ shareId, logins, limits }) =>
       parseStarted(
-        await call("containers.start", {
+        await call("world.containers.start", {
           share_id: shareId,
           access: "shared-account",
           logins,
@@ -52,14 +53,14 @@ export function containersClientOver(call: Call): ContainersClient {
         }),
       ),
     stop: async (container) => {
-      await call("containers.stop", {
+      await call("world.containers.stop", {
         ...on(container.engine),
         name: container.name,
         user_action: true,
       });
     },
     remove: async (container) => {
-      await call("containers.destroy", {
+      await call("world.containers.destroy", {
         ...on(container.engine),
         name: container.name,
         user_action: true,
