@@ -170,9 +170,9 @@ test("open pull requests per repository come from the published bays", () => {
     false,
   );
   // Equally recent: by name.
-  expect([...openPullRequestsByRepo(published)]).toEqual([
-    ["example-org/docs", 1],
-    ["example-org/widgets", 2],
+  expect(openPullRequestsByRepo(published)).toEqual([
+    { repo: "example-org/docs", open: 1 },
+    { repo: "example-org/widgets", open: 2 },
   ]);
 });
 
@@ -195,9 +195,9 @@ test("projects with open pull requests come newest first, never one without", ()
     NOW,
     false,
   );
-  expect([...openPullRequestsByRepo(published)]).toEqual([
-    ["example-org/docs", 1],
-    ["example-org/api", 1],
-    ["example-org/widgets", 2],
+  expect(openPullRequestsByRepo(published)).toEqual([
+    { repo: "example-org/docs", open: 1 },
+    { repo: "example-org/api", open: 1 },
+    { repo: "example-org/widgets", open: 2 },
   ]);
 });

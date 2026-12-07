@@ -22,9 +22,12 @@ Town art.
   first, ties by name), and no storey for a repository without one,
   each with a sign naming the repository and its count and its crates in the
   swimlane under each head, labelled "#n title", author and age as text;
-  storeys past the room SHALL be reached by a floor pager. The docked card
-  SHALL already show the first pull request of the first non-empty bay, and
-  pressing any crate SHALL swap it in place. The filter board (repository,
+  storeys past the room SHALL be reached by a floor pager. Opened from its
+  building, sign or pile, the floor SHALL start at its first page and the
+  docked card SHALL already show the first pull request of the first
+  storey's first non-empty bay; opened from a yard crate, it SHALL show that
+  crate's storey with its pull request docked. Pressing any crate SHALL swap
+  the card in place. The filter board (repository,
   your role, state, checks, author, search, sort) SHALL narrow the storeys and
   lanes at once, show "Showing n of m" and Clear, and be kept only for the
   open page. The card's actions and confirms SHALL be the existing card's. A
@@ -41,8 +44,12 @@ Town art.
   and inside acme/world's lanes its newest pull request comes first
 - **AND** a filter folds the storeys with no match away and the rest keep
   that order, and Sort orders the crates inside the lanes, never the storeys
-- **AND** every view that lists pull requests by project reads that order
-  from World (`openPullRequestsByRepo`), never one of its own
+- **AND** World derives that order once on the service and publishes it with
+  the sources (`pullRequestProjects`), and every view that lists pull
+  requests by project reads the published order, never one of its own
+- **AND** opened from its sign, the warehouse starts on the first floor page
+  with acme/docs's storey and its top pull request docked, even when
+  acme/world holds a pull request ready to merge and acme/docs only a draft
 
 #### Scenario: Readable headings
 

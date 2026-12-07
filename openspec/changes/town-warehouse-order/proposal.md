@@ -10,6 +10,11 @@ your pull requests (#1803).
 - World orders the projects with open pull requests by their latest open pull
   request, newest first, ties by name (`openPullRequestsByRepo` in
   `shared/worldSources.ts`); a project with no open pull request is not in it.
+  The sources service derives it once and publishes it as
+  `pullRequestProjects`; views read the published order.
+- Opened from its sign, building or pile, the Warehouse starts at the first
+  floor page, the newest project, with that storey's top pull request docked;
+  a yard crate still opens at its own storey.
 - The Warehouse's storeys follow that order. A filter still folds the storeys
   with no match away and the rest keep the order; Sort orders the crates
   inside the lanes, never the storeys.
@@ -25,6 +30,8 @@ your pull requests (#1803).
 
 ## Impact
 
-`shared/worldSources.ts`, the Warehouse model and inside, their tests, the
-cross-view `bays:` case and the Town notes. No stored data, runtime write or
-new World fact; the order is derived from the published work items.
+`shared/worldSources.ts`, the sources service and its browser decoder, the
+Warehouse model, inside and fixture, their tests, the cross-view `bays:` case
+and the Town notes. The sources snapshot gains `pullRequestProjects`, derived
+on the service from the published work items. No stored data or runtime
+write.

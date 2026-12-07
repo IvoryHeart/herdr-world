@@ -73,13 +73,16 @@ function snapshot(
   source: Partial<WorldSourceStatus> = {},
 ): WorldSourcesSnapshot {
   const status = github(source);
+  const published = withPullRequestBays(items, NOW, status.state === "error");
+  // As the service publishes it: the bays and World's project order.
   return {
     observedAt: NOW,
     refreshing: false,
     sources: [status],
-    items: withPullRequestBays(items, NOW, status.state === "error"),
+    items: published,
     links: [],
     actions: [],
+    pullRequestProjects: openPullRequestsByRepo(published),
   };
 }
 
@@ -425,8 +428,9 @@ test("the filter selects among published facts; the floor counts n of m", () => 
   ]);
   const office = townWarehouse(published);
   if (office.status !== "open") throw new Error("expected an open office");
-  // World's order of projects: the most recently updated pull request first.
-  const order = [...openPullRequestsByRepo(published.items).keys()];
+  // World's published order of projects: the most recently updated pull
+  // request first.
+  const order = published.pullRequestProjects!.map((project) => project.repo);
   expect(order).toEqual(["example-org/web-app", "example-org/service"]);
   const all = townWarehouseFloor(office.parcels, TOWN_WAREHOUSE_NO_FILTER);
   expect([all.shown, all.total, all.top?.number]).toEqual([4, 4, 4]);
@@ -538,7 +542,7 @@ test("projects with pull requests come newest first, and so do their crates", ()
     },
     pull(7, "example-org/api", 9),
   ]);
-  const order = [...openPullRequestsByRepo(published.items).keys()];
+  const order = published.pullRequestProjects!.map((project) => project.repo);
   expect(order).toEqual([
     "example-org/docs",
     "example-org/widgets",

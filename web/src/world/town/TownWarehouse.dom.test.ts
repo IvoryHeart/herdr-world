@@ -67,9 +67,8 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
   const { TownPlaces } = await import("./townPlaces");
   const { TownPlacesContext } = await import("./useTownPlace");
   const { fixtureWorld } = await import("../board/boardFixture");
-  const { PULL_REQUEST_LANES, withPullRequestBays } = await import(
-    "../../../../shared/worldSources"
-  );
+  const { PULL_REQUEST_LANES, openPullRequestsByRepo, withPullRequestBays } =
+    await import("../../../../shared/worldSources");
   type Snapshot =
     import("../../../../shared/worldSources").WorldSourcesSnapshot;
   type Item = import("../../../../shared/worldSources").WorkItem;
@@ -103,7 +102,10 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     };
   }
 
-  /** What the service publishes: every open pull request in World's bay. */
+  /**
+   * What the service publishes: every open pull request in World's bay, and
+   * World's order of the projects with open pull requests.
+   */
   const publish = (
     items: Item[],
     state: Parameters<typeof source>[0] = "connected",
@@ -111,13 +113,15 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
   ) =>
     act(async () => {
       const now = Date.now();
+      const published = withPullRequestBays(items, now, state === "error");
       worldSourcesStore.publishSettled({
         observedAt: now,
         refreshing: false,
         sources: [source(state, detail)],
-        items: withPullRequestBays(items, now, state === "error"),
+        items: published,
         links: [],
         actions: [],
+        pullRequestProjects: openPullRequestsByRepo(published),
       } satisfies Snapshot);
     });
 
@@ -693,6 +697,63 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
         await phone.press(phone.control("floors"));
       }
       await phone.close();
+    } finally {
+      restore();
+    }
+  });
+
+  test("the sign opens at the newest project, even when an older one holds a pull request ready to merge; a crate opens at its own", async () => {
+    const hours = (count: number) => Date.now() - count * 3_600_000;
+    const pull = (
+      number: number,
+      repo: string,
+      updated: number,
+      fields: Partial<Item> = {},
+    ) =>
+      fixturePullRequest(number, {
+        key: `github:pr:${repo}#${number}`,
+        ref: `${repo}#${number}`,
+        repo,
+        url: `https://github.com/${repo}/pull/${number}`,
+        updatedAt: hours(updated),
+        ...fields,
+      });
+    // The newest project holds only a draft; the older one a ready one,
+    // whose bay comes first on the floor.
+    await publish([
+      pull(1, "example-org/newest", 1, { draft: true, lane: "review" }),
+      pull(2, "example-org/older", 10),
+    ]);
+    const storeysOnShow = (office: Awaited<ReturnType<typeof mount>>) =>
+      [
+        ...office.host.querySelectorAll<HTMLElement>('[data-label^="storey:"]'),
+      ].map((label) => label.dataset.label!.slice("storey:".length));
+    const restore = phoneViewport();
+    try {
+      // From the sign: the first floor, the newest project's top one docked.
+      const phone = await mount(true);
+      await phone.press(phone.sign());
+      expect(phone.control("floors")!.textContent).toBe("Floor 1 of 2 ›");
+      expect(storeysOnShow(phone)).toEqual(["example-org/newest"]);
+      expect(phone.card()!.getAttribute("aria-label")).toBe(
+        "#1 Synthetic card change 1",
+      );
+      await phone.close();
+
+      // From the older project's crate: its own floor, it docked.
+      const again = await mount(true);
+      const crate = again
+        .parcels()
+        .find((parcel) =>
+          parcel.getAttribute("aria-label")?.startsWith("#2 "),
+        )!;
+      await again.press(crate);
+      expect(again.control("floors")!.textContent).toBe("Floor 2 of 2 ›");
+      expect(storeysOnShow(again)).toEqual(["example-org/older"]);
+      expect(again.card()!.getAttribute("aria-label")).toBe(
+        "#2 Synthetic card change 2",
+      );
+      await again.close();
     } finally {
       restore();
     }

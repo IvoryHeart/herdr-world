@@ -120,7 +120,6 @@ import {
 import { SourcesService } from "../sources/service";
 import { CheckoutResolver } from "../sources/links";
 import type { RunProcess } from "../sources/github";
-import { openPullRequestsByRepo } from "../../../shared/worldSources";
 import { parseWorldSources } from "../../../web/src/world/worldSources";
 import {
   TOWN_WAREHOUSE_NO_FILTER,
@@ -6927,11 +6926,14 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
       floor: Object.fromEntries(
         floor.bays.map((bay) => [bay.bay, bay.matching.map((p) => p.number)]),
       ),
-      shipyard: [...openPullRequestsByRepo(snapshot.items)],
-      // The warehouse's storeys: World's order, projects newest first.
-      storeys: townWarehouseStoreys(office.parcels, TOWN_WAREHOUSE_NO_FILTER, [
-        ...openPullRequestsByRepo(snapshot.items).keys(),
-      ]).map((storey) => storey.repo),
+      // World's published project order, as each browser decoded it.
+      projects: snapshot.pullRequestProjects,
+      // The warehouse's storeys: World's published order, newest first.
+      storeys: townWarehouseStoreys(
+        office.parcels,
+        TOWN_WAREHOUSE_NO_FILTER,
+        (snapshot.pullRequestProjects ?? []).map((project) => project.repo),
+      ).map((storey) => storey.repo),
     };
   };
   const first = (await browsers()).map(views);
@@ -6956,9 +6958,13 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
     ready: [],
   });
   expect(view!.sign).toMatchObject({ failing: 1, draft: 1, ready: 0 });
-  expect(view!.shipyard).toEqual([
-    ["example-org/widgets", 3],
-    ["example-org/docs", 1],
+  // The service publishes the order once; no browser derives it.
+  expect(
+    JSON.parse(JSON.stringify(sources.current())).pullRequestProjects,
+  ).toEqual(view!.projects);
+  expect(view!.projects).toEqual([
+    { repo: "example-org/widgets", open: 3 },
+    { repo: "example-org/docs", open: 1 },
   ]);
   expect(view!.storeys).toEqual(["example-org/widgets", "example-org/docs"]);
 

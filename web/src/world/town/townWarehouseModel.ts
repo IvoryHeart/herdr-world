@@ -349,7 +349,7 @@ export type TownWarehouseFloor = {
   /** "Showing n of m". */
   shown: number;
   total: number;
-  /** The panel's pull request on arrival: the first match in the first bay. */
+  /** The first match in the first bay (a storey's is the panel's on arrival). */
   top: TownWarehouseParcel | null;
 };
 
@@ -392,6 +392,8 @@ export type TownWarehouseStorey = {
   /** "2 of 6" while the filter leaves some of its pull requests out. */
   shown: number;
   total: number;
+  /** Its first match in its first bay: the panel's on arrival (#1803). */
+  top: TownWarehouseParcel | null;
 };
 
 /**
@@ -427,6 +429,7 @@ export function townWarehouseStoreys(
         lanes: floor.bays,
         shown: floor.shown,
         total: floor.total,
+        top: floor.top,
       };
     })
     .filter((storey) => !filtered || storey.shown > 0);
