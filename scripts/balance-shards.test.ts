@@ -95,6 +95,9 @@ test("Town partitions retain the original cases plus reception, core desk and bu
     // Full bus trips have independent deadlines at both original typical widths.
     [1440, 900, "bus", 0],
     [390, 900, "bus", 0],
+    // A lost GPU context, restored or not, at phone and desktop width (#1815).
+    [390, 844, "context", 0],
+    [1440, 900, "context", 0],
   ];
   expect(cases.map((item) => JSON.stringify(item)).sort()).toEqual(
     original.map((item) => JSON.stringify(item)).sort(),
