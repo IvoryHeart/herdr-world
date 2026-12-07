@@ -12,7 +12,6 @@
  */
 
 import type { HarnessTokenKind } from "./harnessToken";
-
 import type { WorldSourceStatus } from "./worldSources";
 
 /** What an integration is. Kinds share status and UI, not an operation contract. */
@@ -134,7 +133,8 @@ export type IntegrationEntry = {
   connection?: {
     id: string;
     generation: number;
-    transport: "local" | "ssh";
+    /** Where it runs; `container` is a shared container on this computer. */
+    transport: "local" | "ssh" | "container";
     /** The connection's own lifecycle, which decides Connect or Disconnect. */
     lifecycle: IntegrationConnectionLifecycle;
   };

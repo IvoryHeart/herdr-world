@@ -1,7 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { CoreConnectionProfile } from "../../connections/profiles";
+import type { HostCoreConnectionProfile } from "../../connections/profiles";
 import {
   WINDOWS_PIPE_MARKER,
   WindowsCoreExit,
@@ -40,7 +40,7 @@ export class FakeWindowsHost {
 
   constructor(
     readonly root: string,
-    readonly profile: CoreConnectionProfile,
+    readonly profile: HostCoreConnectionProfile,
   ) {
     mkdirSync(join(root, "pipes"), { recursive: true, mode: 0o700 });
   }

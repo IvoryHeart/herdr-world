@@ -25,7 +25,7 @@ export type RuntimeInput = {
   runtime: "herdr" | "herdr-core";
   state: ConnectionState;
   generation: number;
-  transport: "local" | "ssh";
+  transport: "local" | "ssh" | "container";
   sshDestination?: string;
   readOnly: boolean;
   error?: string;
@@ -57,13 +57,19 @@ const RUNTIME_LABELS = {
   "herdr-core": "herdr-core",
 } as const;
 
+const TRANSPORT_LABELS = {
+  local: "This computer",
+  ssh: "SSH host",
+  container: "Shared container on this computer",
+} as const;
+
 /** @internal */
 export function runtimeEntry(input: RuntimeInput): IntegrationEntry {
   const settings: IntegrationSetting[] = [
     {
       key: "transport",
       label: "Runs on",
-      value: input.transport === "ssh" ? "SSH host" : "This computer",
+      value: TRANSPORT_LABELS[input.transport],
     },
   ];
   if (input.transport === "ssh" && input.sshDestination)

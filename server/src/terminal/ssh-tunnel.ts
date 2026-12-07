@@ -154,6 +154,12 @@ export type SshTunnelConfig = {
   remoteHerdrPath?: string;
   /** Control socket of the runtime's command master; unset disables it. */
   masterControlPath?: string;
+  /**
+   * SSH options World derives itself for this route (a share container's
+   * login through its engine), added to every SSH command the tunnel runs.
+   * Never taken from a stored profile or a caller.
+   */
+  sshOptions?: readonly string[];
 };
 
 export type RunProcess = (
@@ -286,10 +292,13 @@ export function createSshTunnelManager(args: {
     if (cachedRemoteHome?.host === host) return cachedRemoteHome.home;
     const { stdout } = await args
       .runProcess(
-        annotateSshArgv(sshReadCommandArgv(host, `printf %s "$HOME"`), {
-          tag: "home.probe",
-          connection: args.connectionId,
-        }),
+        annotateSshArgv(
+          sshReadCommandArgv(host, `printf %s "$HOME"`, args.config.sshOptions),
+          {
+            tag: "home.probe",
+            connection: args.connectionId,
+          },
+        ),
         undefined,
         { timeoutMs: REMOTE_HOME_PROBE_TIMEOUT_MS },
       )
@@ -485,10 +494,13 @@ export function createSshTunnelManager(args: {
     autoSshTunnelPaths = forwards.map((forward) => forward.local);
     for (const path of autoSshTunnelPaths) remove(path);
 
-    const argv = annotateSshArgv(sshTunnelArgv(host, forwards), {
-      tag: "tunnel",
-      connection: args.connectionId,
-    });
+    const argv = annotateSshArgv(
+      sshTunnelArgv(host, forwards, args.config.sshOptions),
+      {
+        tag: "tunnel",
+        connection: args.connectionId,
+      },
+    );
 
     logger.debug("starting SSH tunnel", {
       connection: args.connectionId ?? "startup-default",

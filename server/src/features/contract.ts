@@ -31,7 +31,10 @@ export type FeatureKernel = Readonly<
       "sshHost" | "host" | "port" | "tls" | "publicOrigin"
     >;
     serviceIncarnation: string;
-    profiles: Pick<RpcServices["connectionProfiles"], "list" | "coreList"> &
+    profiles: Pick<
+      RpcServices["connectionProfiles"],
+      "list" | "coreList" | "create" | "connect" | "remove"
+    > &
       Partial<Pick<RpcServices["connectionProfiles"], "hosts">>;
     coreHost: import("../rpc/core").CoreRpcServices["host"];
     observations: {

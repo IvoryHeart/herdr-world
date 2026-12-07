@@ -19,6 +19,7 @@ export const feature = defineFeature({
         parseContainerEngine(
           (await kernel.settings.read()).ui[CONTAINER_ENGINE_SETTING_KEY],
         ),
+      hosts: kernel.profiles,
     });
     return {
       api: containers,

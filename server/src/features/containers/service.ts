@@ -20,19 +20,28 @@ import {
 import { listSharedRunHarnesses } from "../../share/harness/registry";
 import { runProcessWithCodeTimeout } from "../../utils/process-utils";
 import type { FeatureRpcHandler } from "../contract";
-import { CONTAINER_LIMIT_BOUNDS, SHARE_ID } from "./verbs";
-
-/**
- * The one account every person uses in a shared-account share: the pair-box
- * image's `box` (containers/pair-box/Containerfile).
- */
-const SHARED_ACCOUNT = "box";
+import { CONTAINER_LIMIT_BOUNDS } from "./verbs";
+import {
+  isShareId,
+  PAIR_BOX,
+  shareContainerName,
+} from "../../containers/share-container";
+import {
+  addShareHost,
+  removeShareHost,
+  type ShareHostCatalogue,
+} from "./share-host";
 
 type Ports = {
   run?: EngineRun;
   homeDir?: string;
   /** The engine chosen in World's settings (`ui.containerEngine`), or null. */
   chosenEngine?: () => Promise<ContainerEngineId | null>;
+  /**
+   * World's connection catalogue: a started container's core is added as a
+   * host and a destroyed one's removed. Absent only where no catalogue runs.
+   */
+  hosts?: ShareHostCatalogue;
 };
 
 /** Verb parameters, already checked against the verb's schema at admission. */
@@ -63,7 +72,7 @@ function limit(params: Params, key: keyof typeof CONTAINER_LIMIT_BOUNDS) {
  * per-person broker is a later task, and the image refuses that mode.
  */
 function usersFor(access: unknown): ShareRunSpec["users"] {
-  if (access === "shared-account") return { access, user: SHARED_ACCOUNT };
+  if (access === "shared-account") return { access, user: PAIR_BOX.account };
   if (access === "per-person")
     throw new PlacementError(
       "Per-person access isn't available yet; use the shared account.",
@@ -88,12 +97,12 @@ export function shareSpec(
 ): ShareRunSpec {
   const params = asParams(input);
   const shareId = params.share_id;
-  if (typeof shareId !== "string" || !SHARE_ID.test(shareId))
+  if (!isShareId(shareId))
     throw new PlacementError(
       "The share id must be lowercase letters, digits and dashes.",
     );
   const users = usersFor(params.access);
-  const volume = `herdr-world-share-${shareId}`;
+  const volume = shareContainerName(shareId);
   return {
     engine,
     name: volume,
@@ -186,7 +195,19 @@ export function createContainers(ports: Ports = {}) {
       throw new PlacementError(
         `The container stopped right after it started; ${CONTAINER_ENGINE_LABELS[engine]}'s log for ${started.name} says why.`,
       );
-    return { container: status };
+    if (!ports.hosts) return { container: status };
+    try {
+      const connectionId = await addShareHost(
+        ports.hosts,
+        engine,
+        status.shareId,
+      );
+      return { container: status, connection_id: connectionId };
+    } catch {
+      throw new PlacementError(
+        `${started.name} is running, but World couldn't add it as a host; remove the container and start it again (its workspace is kept).`,
+      );
+    }
   }
 
   async function handle(method: string, input: unknown): Promise<unknown> {
@@ -202,8 +223,10 @@ export function createContainers(ports: Ports = {}) {
       throw new PlacementError("Name the container.");
     const local = placement(engine);
     if (method === "containers.stop") await local.stop(name);
-    else if (method === "containers.destroy") await local.destroy(name);
-    else throw new PlacementError(`World has no containers verb ${method}.`);
+    else if (method === "containers.destroy") {
+      await local.destroy(name);
+      if (ports.hosts) await removeShareHost(ports.hosts, engine, name);
+    } else throw new PlacementError(`World has no containers verb ${method}.`);
     return { ok: true };
   }
 

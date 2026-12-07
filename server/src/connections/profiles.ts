@@ -24,13 +24,23 @@ import { validateConnectionId } from "./protocol";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "./types";
 import { acquireRegistryOwnership } from "./registry-ownership";
 import { hostId, type HostProfile, validateHostProfile } from "./hosts";
+import {
+  type ContainerCoreConnectionProfile,
+  coreSessionPlace,
+  validateContainerCoreProfile,
+} from "./container-profile";
+import {
+  assertExactKeys,
+  assertPlainObject,
+  CONTROL_CHARACTERS,
+  type CoreProfileCommon,
+  validateLabel,
+} from "./profile-fields";
 
 export const CONNECTION_PROFILE_FILE_VERSION = 3;
 const MAX_CONNECTION_PROFILES = 64;
 const MAX_PROFILE_FILE_BYTES = 1024 * 1024;
-const MAX_LABEL_LENGTH = 80;
 const MAX_SOCKET_PATH_LENGTH = 4096;
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 
 export type LocalConnectionProfile = {
   id: string;
@@ -58,11 +68,8 @@ export type SshConnectionProfile = {
  * A herdr-core connection: World reads the core's `core.lock` on every
  * connect and talks to that endpoint directly. It never starts a core.
  */
-export type CoreConnectionProfile = {
-  id: string;
-  label: string;
+export type HostCoreConnectionProfile = CoreProfileCommon & {
   type: "local" | "ssh";
-  runtime: "herdr-core";
   /** OpenSSH alias or user@host; empty for a local core. */
   ssh_destination?: string;
   /** A Windows SSH host: World relays core's named pipe through PowerShell. */
@@ -71,8 +78,11 @@ export type CoreConnectionProfile = {
   core_session: string;
   /** Absolute core state directory; empty means the session's default. */
   core_state_dir: string;
-  auto_connect: boolean;
 };
+
+export type CoreConnectionProfile =
+  | HostCoreConnectionProfile
+  | ContainerCoreConnectionProfile;
 
 export type TuiConnectionProfile =
   | LocalConnectionProfile
@@ -91,6 +101,17 @@ export function isCoreProfile(
 export function connectionRecoveryFingerprint(
   profile: ConnectionProfile,
 ): string {
+  if (isCoreProfile(profile) && profile.type === "container")
+    return createHash("sha256")
+      .update(
+        JSON.stringify([
+          profile.runtime,
+          profile.type,
+          profile.container_engine,
+          profile.share_id,
+        ]),
+      )
+      .digest("hex");
   if (isCoreProfile(profile))
     return createHash("sha256")
       .update(
@@ -130,51 +151,30 @@ export type PersistedConnectionRegistry = {
   hosts?: HostProfile[];
 };
 
-export type PublicConnectionProfile = ConnectionProfile & {
+/**
+ * A profile as views and the CLI read it. A share container's core place is
+ * published, derived, beside its stored engine and share id, so every reader
+ * of `core_session` and `core_state_dir` reads it as it reads any core.
+ */
+export type PublicConnectionProfile = (
+  | TuiConnectionProfile
+  | HostCoreConnectionProfile
+  | (ContainerCoreConnectionProfile & {
+      core_session: string;
+      core_state_dir: string;
+    })
+) & {
   read_only: boolean;
 };
 
+/** A herdr-core profile as views and the CLI read it. */
+export type PublicCoreConnectionProfile = Extract<
+  PublicConnectionProfile,
+  { runtime: "herdr-core" }
+>;
+
 function defaultConnectionProfilesPath(): string {
   return worldEnv("CONNECTIONS_PATH") ?? defaultDataFile("connections.json");
-}
-
-function assertPlainObject(
-  value: unknown,
-  description: string,
-): asserts value is Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`${description} must be an object`);
-  }
-}
-
-function assertExactKeys(
-  value: Record<string, unknown>,
-  keys: readonly string[],
-  description: string,
-  optionalKeys: readonly string[] = [],
-): void {
-  const expected = new Set([...keys, ...optionalKeys]);
-  for (const key of Object.keys(value)) {
-    if (!expected.has(key))
-      throw new Error(`${description} has unknown field: ${key}`);
-  }
-  for (const key of keys) {
-    if (!Object.hasOwn(value, key))
-      throw new Error(`${description} is missing field: ${key}`);
-  }
-}
-
-function validateLabel(value: unknown): string {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > MAX_LABEL_LENGTH ||
-    value.trim() !== value ||
-    CONTROL_CHARACTERS.test(value)
-  ) {
-    throw new Error("connection label is invalid");
-  }
-  return value;
 }
 
 function validateSocketPath(
@@ -397,6 +397,17 @@ export function validateCoreConnectionProfile(
   value: unknown,
   platform: string = process.platform,
 ): CoreConnectionProfile {
+  assertPlainObject(value, "connection profile");
+  return value.type === "container"
+    ? validateContainerCoreProfile(value)
+    : validateHostCoreConnectionProfile(value, platform);
+}
+
+/** @internal A core on this computer or an SSH host. */
+export function validateHostCoreConnectionProfile(
+  value: unknown,
+  platform: string = process.platform,
+): HostCoreConnectionProfile {
   assertPlainObject(value, "connection profile");
   const ssh = value.type === "ssh";
   if (value.type !== "local" && !ssh)
@@ -861,6 +872,13 @@ export function publicConnectionProfile(
   profile: ConnectionProfile,
   readOnly = false,
 ): PublicConnectionProfile {
+  if (isCoreProfile(profile) && profile.type === "container")
+    return {
+      ...profile,
+      core_session: coreSessionPlace(profile).session,
+      core_state_dir: coreSessionPlace(profile).stateDir,
+      read_only: readOnly,
+    };
   if (isCoreProfile(profile))
     return {
       id: profile.id,

@@ -1,0 +1,115 @@
+/**
+ * The shared flow of every Unix core World reaches over SSH: read the core's
+ * lock with one plain remote command, then forward exactly that socket. A
+ * person's own SSH host and a share container differ only in their route.
+ */
+import { rmSync } from "node:fs";
+import { createSshProfileRuntimeConfig } from "../connections/ssh-profile-runtime";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
+import {
+  createSshTunnelManager,
+  type SshTunnelConfig,
+  type SshTunnelError,
+} from "../terminal/ssh-tunnel";
+import {
+  runProcess,
+  runProcessWithCodeTimeout,
+  shQuote,
+} from "../utils/process-utils";
+import {
+  remoteCoreEndpointCommand,
+  remoteCoreEndpointResult,
+} from "./endpoint";
+import type { CoreTransport } from "./runtime";
+
+/** Test seams for the remote read and the tunnel. */
+export type ForwardedCoreDependencies = {
+  readRemote?: (argv: string[]) => Promise<{ code: number; stdout: string }>;
+  createTunnel?: typeof createSshTunnelManager;
+};
+
+/** How one SSH-reached core is found and forwarded. */
+export type ForwardedCoreRoute = {
+  destination: string;
+  session: string;
+  stateDir: string;
+  config: SshTunnelConfig;
+  /**
+   * Runs before every connect and returns the SSH options World derives for
+   * this route (none for a person's own SSH host).
+   */
+  prepare?: (config: SshTunnelConfig) => Promise<readonly string[]>;
+};
+
+/** The runtime directory and tunnel settings of an SSH destination. */
+export function sshRouteConfig(
+  id: string,
+  label: string,
+  destination: string,
+  autoConnect: boolean,
+): SshTunnelConfig {
+  return createSshProfileRuntimeConfig({
+    id,
+    label,
+    type: "ssh",
+    ssh_destination: destination,
+    remote_control_socket_path: "",
+    remote_client_socket_path: "",
+    auto_connect: autoConnect,
+  });
+}
+
+/**
+ * A Unix core over SSH: a plain remote `cat` of the lock on every connect,
+ * then a stream-local forward to exactly that socket. A changed path is a
+ * new forward, because each connect builds its own.
+ */
+export function forwardedCoreTransport(
+  route: ForwardedCoreRoute,
+  options: {
+    connectionId: string;
+    onTunnelExit?: (error: SshTunnelError) => void;
+  },
+  dependencies: ForwardedCoreDependencies = {},
+): CoreTransport<string> {
+  const { destination, config } = route;
+  const readRemote =
+    dependencies.readRemote ??
+    ((argv: string[]) => runProcessWithCodeTimeout(argv, 20_000));
+  let tunnel: ReturnType<typeof createSshTunnelManager> | null = null;
+  return {
+    open: async (signal) => {
+      const sshOptions = (await route.prepare?.(config)) ?? [];
+      signal.throwIfAborted();
+      const command = `sh -c ${shQuote(
+        remoteCoreEndpointCommand(route.session, route.stateDir),
+      )}`;
+      const result = await readRemote(
+        sshReadCommandArgv(destination, command, sshOptions, "core.lock"),
+      );
+      signal.throwIfAborted();
+      const remoteSocket = remoteCoreEndpointResult(result.code, result.stdout);
+      tunnel = (dependencies.createTunnel ?? createSshTunnelManager)({
+        connectionId: options.connectionId,
+        config: {
+          ...config,
+          sshOptions,
+          remoteSocketPath: remoteSocket,
+          hasExplicitSocketPath: true,
+          remoteClientSocketPath: undefined,
+          hasExplicitClientSocketPath: true,
+        },
+        runProcess,
+        onUnexpectedExit: options.onTunnelExit,
+      });
+      await tunnel.startAutoSshTunnel();
+      signal.throwIfAborted();
+      return config.socketPath;
+    },
+    close: async () => {
+      if (tunnel) await tunnel.cleanupAutoSshTunnel();
+      else if (config.ownedRuntimeDirectory)
+        rmSync(config.ownedRuntimeDirectory, { recursive: true, force: true });
+    },
+  };
+}

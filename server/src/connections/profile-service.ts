@@ -28,7 +28,6 @@ import {
 } from "./manager";
 import {
   type ConnectionProfile,
-  type CoreConnectionProfile,
   isCoreProfile,
   type TuiConnectionProfile,
   ConnectionProfileStore,
@@ -265,12 +264,12 @@ export class ConnectionProfileService<
     if (!core) return [];
     return core.manager.list().map((status) => {
       const entry = this.requireProfile(status.id);
+      const profile = publicConnectionProfile(entry.profile, entry.readOnly);
+      if (!isCoreProfile(profile))
+        throw new Error(`${status.id} is not a herdr-core connection`);
       return {
         ...status,
-        ...(publicConnectionProfile(
-          entry.profile,
-          entry.readOnly,
-        ) as CoreConnectionProfile & { read_only: boolean }),
+        ...profile,
         observation: core.observation?.(status.id) ?? null,
       };
     });

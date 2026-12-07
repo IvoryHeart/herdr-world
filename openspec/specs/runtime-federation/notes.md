@@ -35,7 +35,12 @@
 - `server/src/terminal/herdr-client.ts` (subscription transport)
 - `server/src/utils/herdr-events.ts` (activity-only invalidation classification)
 - `server/src/connections/registry-ownership.ts`
-- `server/src/connections/profiles.ts`
+- `server/src/connections/profiles.ts` (core profile types `local`, `ssh`
+  and `container`; a `container` profile stores only `container_engine` and
+  `share_id`, and refuses any SSH field, socket path or core place)
+- `server/src/connections/container-profile.test.ts` (container profile
+  validation, persistence, published core place, its own host and island,
+  never probed by discovery)
 - `server/src/connections/first-run.ts`
 - `server/src/cli/connections.test.ts`
 - `server/src/connections/registry-process.test.ts`
@@ -47,8 +52,14 @@
 - `server/src/connections/manager.ts`
 - `server/src/connections/manager.test.ts`
 - `server/src/connections/host-service.ts`
-- `server/src/connections/host-discovery.ts`
-- `shared/hosts.ts`
+- `server/src/connections/host-discovery.ts` (a `container` host is never
+  probed; its one runtime is the core its share started)
+- `shared/hosts.ts` (host types `local`, `ssh` and `container`, a share
+  container named by engine and share id; host id `host-share-<engine>-<id>`)
+- `server/src/features/containers/share-host.ts`,
+  `server/src/features/containers/share-host.test.ts` (`containers.start`
+  adds the share's core profile through the profile service's own create;
+  `containers.destroy` removes it; `containers.stop` keeps it offline)
 - `server/src/connections/host-service.test.ts`
 - `server/src/connections/host-discovery.test.ts`
 - `server/src/service/host-connections.test.ts`

@@ -119,7 +119,7 @@ export const RUNTIME_PROVIDERS: readonly RuntimeProvider[] = [
     profile: (host, id) => ({
       id,
       label: "herdr-core",
-      type: host.type,
+      type: host.type === "ssh" ? "ssh" : "local",
       runtime: "herdr-core",
       ...(host.type === "ssh"
         ? {
@@ -186,6 +186,14 @@ export function createHostDiscoverer(
   run: typeof runProcessWithCodeTimeout = runProcessWithCodeTimeout,
 ): DiscoverHost {
   return async (host, existing) => {
+    // A shared container runs exactly the core its share started; it is
+    // never probed, and nothing else is installed there.
+    if (host.type === "container")
+      return existing.map((profile) => ({
+        profile,
+        version: null,
+        kind: runtimeKind(profile),
+      }));
     const results = await Promise.allSettled(
       providers.map(async (provider) => {
         let installed: boolean;

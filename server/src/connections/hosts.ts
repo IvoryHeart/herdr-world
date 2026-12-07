@@ -3,6 +3,8 @@ import { validateSshDestination } from "../terminal/ssh-command";
 import type { ConnectionProfile } from "./profiles";
 import { isCoreProfile } from "./profiles";
 import { validateConnectionId } from "./protocol";
+import { parseContainerEngine } from "../../../shared/containerEngine";
+import { isShareId } from "../containers/share-container";
 
 export type {
   HostTarget,
@@ -18,9 +20,41 @@ import type {
 } from "../../../shared/hosts";
 
 export function hostId(target: HostTarget): string {
-  return target.type === "local"
-    ? "host-local"
-    : `host-${createHash("sha256").update(validateSshDestination(target.ssh_destination)).digest("hex").slice(0, 24)}`;
+  if (target.type === "local") return "host-local";
+  if (target.type === "container") {
+    const engine = parseContainerEngine(target.container_engine);
+    if (!engine || !isShareId(target.share_id))
+      throw new Error("a container host needs its engine and share id");
+    return `host-share-${engine}-${target.share_id}`;
+  }
+  return `host-${createHash("sha256").update(validateSshDestination(target.ssh_destination)).digest("hex").slice(0, 24)}`;
+}
+
+/** The host a profile's runtime runs on: only its place, no runtime setting. */
+function hostTargetOf(profile: ConnectionProfile): HostTarget {
+  if (profile.type === "container")
+    return {
+      type: "container",
+      container_engine: profile.container_engine,
+      share_id: profile.share_id,
+    };
+  if (profile.type === "local") return { type: "local" };
+  return {
+    type: "ssh",
+    ...(profile.ssh_destination
+      ? { ssh_destination: profile.ssh_destination }
+      : {}),
+    ...(profile.remote_platform
+      ? { remote_platform: profile.remote_platform }
+      : {}),
+  };
+}
+
+function hostLabel(target: HostTarget): string {
+  if (target.type === "local") return "This computer";
+  if (target.type === "container")
+    return `Shared container ${target.share_id ?? ""}`.trim();
+  return (target.ssh_destination ?? "").slice(0, 80);
 }
 
 export function runtimeKind(profile: ConnectionProfile): string {
@@ -28,19 +62,11 @@ export function runtimeKind(profile: ConnectionProfile): string {
 }
 
 export function hostForProfile(profile: ConnectionProfile): HostProfile {
+  const target = hostTargetOf(profile);
   return {
-    id: hostId(profile),
-    label:
-      profile.type === "local"
-        ? "This computer"
-        : profile.ssh_destination!.slice(0, 80),
-    type: profile.type,
-    ...(profile.type === "ssh"
-      ? { ssh_destination: profile.ssh_destination }
-      : {}),
-    ...(profile.type === "ssh" && profile.remote_platform
-      ? { remote_platform: profile.remote_platform }
-      : {}),
+    ...target,
+    id: hostId(target),
+    label: hostLabel(target),
     auto_connect: profile.auto_connect,
   };
 }
@@ -85,6 +111,13 @@ export function forgetHostRuntime(
   }));
 }
 
+function containerHostTarget(engine: unknown, shareId: unknown): HostTarget {
+  const container_engine = parseContainerEngine(engine);
+  if (!container_engine || !isShareId(shareId))
+    throw new Error("a container host needs its engine and share id");
+  return { type: "container", container_engine, share_id: shareId };
+}
+
 export function validateHostProfile(value: unknown): HostProfile {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("host must be an object");
@@ -95,21 +128,39 @@ export function validateHostProfile(value: unknown): HostProfile {
     "type",
     "ssh_destination",
     "remote_platform",
+    "container_engine",
+    "share_id",
     "auto_connect",
     "discovered",
     "preview_fixture",
   ]);
   if (Object.keys(input).some((key) => !allowed.has(key)))
     throw new Error("unknown host field");
-  if (input.type !== "local" && input.type !== "ssh")
+  if (
+    input.type !== "local" &&
+    input.type !== "ssh" &&
+    input.type !== "container"
+  )
     throw new Error("invalid host type");
+  if (
+    input.type !== "container" &&
+    (input.container_engine !== undefined || input.share_id !== undefined)
+  )
+    throw new Error("only a container host names an engine and share");
+  if (
+    input.type === "container" &&
+    (input.ssh_destination !== undefined || input.remote_platform !== undefined)
+  )
+    throw new Error("a container host cannot have SSH settings");
   const target: HostTarget =
     input.type === "ssh"
       ? {
           type: "ssh",
           ssh_destination: validateSshDestination(input.ssh_destination),
         }
-      : { type: "local" };
+      : input.type === "container"
+        ? containerHostTarget(input.container_engine, input.share_id)
+        : { type: "local" };
   if (
     input.type === "local" &&
     (input.ssh_destination !== undefined || input.remote_platform !== undefined)

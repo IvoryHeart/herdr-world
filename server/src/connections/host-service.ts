@@ -171,6 +171,10 @@ export class HostConnectionService {
         throw new ProfileInputError(
           "adding a host accepts no runtime settings",
         );
+      if (input.type === "container")
+        throw new ProfileInputError(
+          "a shared container's host is added when World starts its container",
+        );
       let host: HostProfile;
       try {
         const target = {
