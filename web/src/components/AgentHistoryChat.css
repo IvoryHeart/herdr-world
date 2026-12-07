@@ -4,6 +4,10 @@
   overflow: auto;
   /* The list keeps the reader's place itself when older entries arrive. */
   overflow-anchor: none;
+  /* Its own composited layer (#1795): otherwise the conversation paints into
+     the page's layer, and every new message re-rasters the whole width of
+     the page, a 50-90 ms frame on two CPUs. */
+  will-change: scroll-position;
 }
 
 .agent-history-chat-older {
@@ -237,6 +241,11 @@
 
 .agent-history-chat-tools-toggle > svg:not(.agent-history-chat-tools-chevron) {
   color: var(--yellow);
+  /* A solid wrench (#1795): its stroked outline made the GPU build a new
+     shader program the first time a new message moved it, a frame of over
+     100 ms. */
+  fill: currentColor;
+  stroke: none;
 }
 
 .agent-history-chat-tools-chevron {
