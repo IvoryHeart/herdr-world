@@ -99,11 +99,14 @@ jobs:
           make_latest: ${{ !contains(github.ref_name, '-rc.') }}
 
   # A release published here with the workflow token starts no release event,
-  # so the Discord post is called once GitHub has the release.
+  # so the Discord post is called once GitHub has the release. The explicit
+  # admission keeps it running when retained bytes skipped `candidate`.
   discord:
     name: Post the release to Discord
     needs: publish
-    permissions: {}
+    if: ${{ !cancelled() && needs.publish.result == 'success' && github.repository == 'IvoryHeart/herdr-world' }}
+    permissions:
+      actions: read
     uses: ./.github/workflows/discord-release.yml
     with:
       tag: ${{ github.ref_name }}
