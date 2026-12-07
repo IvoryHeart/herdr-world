@@ -187,7 +187,7 @@
       <li><b>0:17 — Reception.</b> One agent finishes and walks up to reception, at the top of the building, with a ✓; another needs an answer and joins the queue with a “!”. “Done or stuck? They come to reception.” The finished one is checked off and walks down to the bar.</li>
       <li><b>0:24 — Chat.</b> A click on the waiting agent opens its peek; Open chat docks the conversation beside Town, in Town’s gold-on-dark look. You reply “Yes, push it and open the PR.” and the agent walks back to its desk.</li>
       <li><b>0:27 — The bus.</b> You drag an idle agent from the bar onto the bin. It walks out of the front door to the London bus stop; the stop’s clock counts down, a red double-decker pulls up, the agent climbs aboard and the bus drives off. “Done with one? Put it on the bus.”</li>
-      <li><b>0:34 — The University.</b> A click on the University, right of the town center, opens its Hiring hall in place: saved agents stand as name tags. Hire and start in Meadow sends the new agent out of the University’s doors, along the street, in at the front door and to an empty desk, where it sits with a sparkle and its name. “Hire in the University.”</li>
+      <li><b>0:34 — The University.</b> A click on the University, right of the town center, opens its Hiring hall in place: saved agents stand as name tags. Hire and start sends the new agent out of the University’s doors, along the street, in at the front door and to an empty desk, where it sits with a sparkle and its name. “Hire in the University.”</li>
       <li><b>0:42 — Every host.</b> The camera pulls back over the woods and ponds to three buildings, one per host, each with its reception board over the street. “Every host is a building. One town. Local or over plain OpenSSH.”</li>
       <li><b>0:47 — Every building.</b> The rest of Town’s places rise as the camera swoops in over the harbour, its ships moored along their piers, and passes west along them, each under its sign: the warehouse on the shore, the domed observatory, the library, the University with its clock tower and the post office. It drops to the apartments by the plaza, then pulls back over the whole town. “And a building for everything else.”</li>
       <li><b>0:52 — Fuel and bill.</b> The Town board shows Claude and Codex subscription limits as fuel gauges (Codex is low), and a Codex agent that hit its limit slumps at its desk under an empty fuel can and a clock. The city expenses billboard above the town center shows today’s spend and each reception board its host’s. “Know the fuel. Know the bill.”</li>
@@ -1523,7 +1523,7 @@ function binButton(t) {
   });
 }
 // The University's Hiring hall, opened in place (TownUniversityCards.tsx):
-// saved agents as name tags, and Hire and start in a room.
+// saved agents as name tags, and Hire and start.
 const HALL = [['rookie', 'claude'], ['scout', 'codex'], ['critic', 'gemini']];
 const HALL_W = 430, HALL_H = 236;
 function universityAt(w2s) {
@@ -1556,7 +1556,7 @@ function universityHire(t, w2s) {
     });
     const hot = t >= NEW.pick - .45, [bx, by] = at.hire;
     fillRR(bx - 170, by - 22, 340, 44, 8, hot ? '#e3aa3a' : '#273141');
-    text('Hire and start in Meadow', bx, by + 7, 17, hot ? '#1f1606' : C.text, { weight: 700, align: 'center' });
+    text('Hire and start', bx, by + 7, 17, hot ? '#1f1606' : C.text, { weight: 700, align: 'center' });
   });
   ctx.restore();
 }
