@@ -7,6 +7,8 @@
 See your coding agents, answer their questions and review their work from a
 browser or phone. World connects to local and SSH hosts and shows them together.
 
+Chat with us on [Discord](https://discord.gg/7E82afgBTQ) · Ask questions in [Discussions](https://github.com/IvoryHeart/herdr-world/discussions).
+
 ## Runtimes
 
 World works with the **Herdr TUI**, **herdr-core**, or both on one computer.

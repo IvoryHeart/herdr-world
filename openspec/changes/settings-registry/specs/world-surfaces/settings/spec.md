@@ -16,9 +16,11 @@ panels and commands, and Settings SHALL be the common settings menu.
   and command SHALL be reachable from Settings; there SHALL be no second configuration
   dialog.
 
-  The Menu SHALL list only Settings, Find or act, Zen mode, Help, Upgrade (when an
-  update is offered) and Log out (when the server requires a password), on desktop and
-  phone. Help SHALL open Settings at its Help category.
+  The Menu SHALL list only Settings, Find or act, Focus, Zen mode, Chimes, Upgrade
+  (when an update is offered), Join our Discord, Help and Log out (when the server
+  requires a password), on desktop and phone. Help SHALL open Settings at its Help
+  category. Join our Discord SHALL open the community invite in a new tab without
+  opener or referrer, and the command box SHALL also find it.
 
   The command box SHALL find the same settings and commands with the same search and
   SHALL change a setting or run a command from a result. Commands the command box

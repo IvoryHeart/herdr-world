@@ -54,7 +54,11 @@ import { townObservatoryAtWork } from "./townObservatoryModel";
 import { paintDomeRoom } from "./townObservatoryInsidePaint";
 import { townPlaceBoxes } from "./townPlaces";
 import { TownSectionStrip, type TownSectionNouns } from "./TownSectionStrip";
-import { useTownSection, type TownSectionModel } from "./townSections";
+import {
+  townSectionNoted,
+  useTownSection,
+  type TownSectionModel,
+} from "./townSections";
 import type { TownLook } from "./townSprites";
 import {
   AtWorkCard,
@@ -160,6 +164,8 @@ export function townObservatoryPlace(
   const upper = townInPlaceUpper(shape)!;
   const data = state.status === "ready" ? state.data : null;
   const many = (input.sections?.sections.length ?? 0) > 1;
+  const one =
+    input.sections?.sections.length === 1 ? input.sections.open : null;
   const sectionData = data
     ? townObservatorySectionRead(
         data,
@@ -633,7 +639,10 @@ export function townObservatoryPlace(
     shape,
     layers,
     controls: (level) => (level === 1 ? level1 : level2),
-    ...(many
+    // One host has no strip, only its name, unless its section has a
+    // note: what World could not read there (its keyring login) or why it
+    // shows nothing, so a single-host Observatory still says why.
+    ...(many || (one && townSectionNoted(one))
       ? {
           slot: (
             <TownSectionStrip
