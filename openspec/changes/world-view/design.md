@@ -589,7 +589,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   with its state beside it; its bar still shows the gate open, half or
   closed. Outer islands carry the prototype's yard: round trees, a water
   tower, a shed and crates. Not changed: an island's size, which the shared
-  layout sets for Town and World alike.
+  layout sets for Town and World alike. The reception's queue lines up on
+  the bridge's deck into the gate, beside the bus's path and inside the
+  rails, as many as the deck holds; the rest wait on the beach past the
+  pavilion as before. Town's queue order and bounds are unchanged.
 - **As built (port, materials).** The prototype's textures are drawn as
   geometry, as the kit has no textures: plank floors in the Library, the
   Observatory and the Post office (its picture shows planks, though the

@@ -169,7 +169,12 @@ export type IslesBeach = {
   side: 1 | -1;
   /** The pavilion's angle. */
   pavilion: number;
-  /** Each queue slot's angle, nearest the pavilion first. */
+  /**
+   * The queue's first slots, on the bridge's deck leading into the gate
+   * (island-relative, nearest the gate first); none without a bridge.
+   */
+  deck: IslesSpot[];
+  /** The rest of the queue's slots as angles on the beach, nearest the pavilion first. */
   queue: number[];
   /** Each bench's angle, in the order the lounge fills them. */
   benches: number[];
@@ -188,6 +193,17 @@ const QUEUE_STEP = 0.55;
 const QUEUE_AFTER = 0.35;
 /** A queuing figure's half width. */
 const FIGURE_HALF = 0.25;
+/**
+ * The queue on a bridge: from just past the gatehouse (0.9 m in from the
+ * deck's island end, islesBridges.ts), a figure every QUEUE_STEP back along
+ * the deck, stopping this short of its far end; beside the bus's path down
+ * the middle (0.52 m wide), inside the rail; on the deck (islesBridges.ts
+ * DECK_Y and its 0.12 m planks).
+ */
+const DECK_QUEUE_FROM = 1.6;
+const DECK_QUEUE_CLEAR = 1.2;
+const DECK_QUEUE_SIDE = 0.56;
+const DECK_TOP = 0.68;
 /**
  * The lounge: tables with a bench of three seats on each side, this far
  * apart along the beach, this long, the table this far inside the shore
@@ -215,6 +231,8 @@ function islesBeach(
   island: IslandLayout,
   gate: number,
   landings: readonly number[],
+  /** The bridge's length into the gate, 0 without one. */
+  bridge = 0,
 ): IslesBeach {
   // Metres along the beach to angles by its nearest stretch of coast, so
   // spots set metres apart stay at least that far apart all round it.
@@ -242,9 +260,30 @@ function islesBeach(
   const near = (side: number) => firstClear(side, PAVILION_HALF, PAVILION_HALF);
   const side: 1 | -1 = near(1) <= near(-1) + 1 ? 1 : -1;
   const pavilion = near(side);
+  // The queue lines up on the bridge into the gate first, as the prototype's
+  // waiting agents stand at its gate; the rest wait on the beach.
+  const deck: IslesSpot[] = [];
+  const end = beach(island, gate, 0.7);
+  const out = { x: Math.cos(gate), z: Math.sin(gate) };
+  for (
+    let along = DECK_QUEUE_FROM;
+    deck.length < RECEPTION_QUEUE_SLOTS && along <= bridge - DECK_QUEUE_CLEAR;
+    along += QUEUE_STEP
+  )
+    deck.push({
+      x: end.x + out.x * along - out.z * side * DECK_QUEUE_SIDE,
+      y: DECK_TOP,
+      z: end.z + out.z * along + out.x * side * DECK_QUEUE_SIDE,
+      // Facing along the deck, into the gate.
+      face: gate + Math.PI,
+    });
   const queue: number[] = [];
   let m = pavilion + PAVILION_HALF + QUEUE_AFTER;
-  for (let slot = 0; slot < RECEPTION_QUEUE_SLOTS && m < half; slot++) {
+  for (
+    let slot = deck.length;
+    slot < RECEPTION_QUEUE_SLOTS && m < half;
+    slot++
+  ) {
     m = firstClear(side, m, FIGURE_HALF);
     queue.push(at(side, m));
     m += QUEUE_STEP;
@@ -278,6 +317,7 @@ function islesBeach(
     gate,
     side,
     pavilion: at(side, pavilion),
+    deck,
     queue,
     benches: benches.map(({ angle }) => angle),
     landings,
@@ -306,17 +346,26 @@ export function islesBeaches(
     landings.set(from, list);
   }
   return new Map(
-    layout.islands.map((island) => [
-      island.key,
-      islesBeach(
-        island,
-        gateAngle(island, byKey.get(fromOf.get(island.key) ?? "") ?? null),
-        [
-          ...(landings.get(island.key) ?? []),
-          ...(island.home ? [ISLES_HARBOUR_ANGLE] : []),
-        ],
-      ),
-    ]),
+    layout.islands.map((island) => {
+      const from = byKey.get(fromOf.get(island.key) ?? "") ?? null;
+      const ends = from
+        ? bridgeEnds(from, island, { from: false, to: false })
+        : null;
+      return [
+        island.key,
+        islesBeach(
+          island,
+          gateAngle(island, from),
+          [
+            ...(landings.get(island.key) ?? []),
+            ...(island.home ? [ISLES_HARBOUR_ANGLE] : []),
+          ],
+          ends
+            ? Math.hypot(ends.end.x - ends.start.x, ends.end.z - ends.start.z)
+            : 0,
+        ),
+      ];
+    }),
   );
 }
 
@@ -332,10 +381,15 @@ export function receptionSpot(beachOf: IslesBeach): IslesSpot {
   return beach(beachOf.island, beachOf.pavilion);
 }
 
-/** Queue position `slot` on the beach past the pavilion. */
+/** Queue position `slot`: on the bridge into the gate, then on the beach past the pavilion. */
 export function queueSpot(beachOf: IslesBeach, slot: number): IslesSpot {
+  const onDeck = beachOf.deck[slot];
+  if (onDeck) return onDeck;
+  const last = beachOf.deck.at(-1);
+  if (last && !beachOf.queue.length) return last;
+  const rest = slot - beachOf.deck.length;
   const angle =
-    beachOf.queue[Math.min(slot, beachOf.queue.length - 1)] ?? beachOf.gate;
+    beachOf.queue[Math.min(rest, beachOf.queue.length - 1)] ?? beachOf.gate;
   const spot = beach(beachOf.island, angle);
   // Queuing agents face along the line, toward the pavilion.
   return { ...spot, face: spot.face - (beachOf.side * Math.PI) / 2 };

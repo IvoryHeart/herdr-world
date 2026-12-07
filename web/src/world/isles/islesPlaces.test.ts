@@ -102,12 +102,36 @@ describe("the beach: reception, queue and lounge", () => {
         const benches = benchCount(beach, rooms * 3);
         // Every lounge spot the rooms give has a seat: six to a table.
         expect(benches * 6).toBeGreaterThanOrEqual(rooms * 3);
+        // The queue's first slots stand on the bridge into the gate (T4),
+        // the rest on the beach.
+        const queued = Array.from(
+          { length: RECEPTION_QUEUE_SLOTS },
+          (_, slot) => queueSpot(beach, slot),
+        );
+        const onDeck = queued.slice(0, beach.deck.length);
+        const own = roads.find((road) => road.bridge.island === shape.key);
+        if (own) {
+          expect(onDeck.length).toBeGreaterThan(0);
+          const length = Math.hypot(
+            own.end.x - own.start.x,
+            own.end.z - own.start.z,
+          );
+          for (const at of onDeck) {
+            const world = { x: at.x + shape.x, z: at.z + shape.z };
+            // On the deck (1.3 m wide at its narrowest), inside its rails…
+            expect(toSegment(world, own.start, own.end)).toBeLessThan(0.65);
+            // …past the gatehouse and short of the far island's beach.
+            const fromEnd = Math.hypot(
+              world.x - own.end.x,
+              world.z - own.end.z,
+            );
+            expect(fromEnd).toBeGreaterThan(1.5);
+            expect(fromEnd).toBeLessThan(length - 1.1);
+          }
+        } else expect(onDeck).toEqual([]);
         const spots = [
           { at: receptionSpot(beach), half: 0.85 },
-          ...Array.from({ length: RECEPTION_QUEUE_SLOTS }, (_, slot) => ({
-            at: queueSpot(beach, slot),
-            half: 0.2,
-          })),
+          ...queued.slice(onDeck.length).map((at) => ({ at, half: 0.2 })),
           ...Array.from({ length: benches }, (_, n) => ({
             at: benchSpot(beach, n),
             half: 0.8,
@@ -118,13 +142,14 @@ describe("the beach: reception, queue and lounge", () => {
           })),
         ];
         for (const { at } of spots) onBeach(at, shape);
-        // No two spots share a place.
-        for (let a = 0; a < spots.length; a++)
-          for (let b = a + 1; b < spots.length; b++)
+        // No two spots share a place, on the beach or the deck.
+        const placed = [...spots, ...onDeck.map((at) => ({ at, half: 0.2 }))];
+        for (let a = 0; a < placed.length; a++)
+          for (let b = a + 1; b < placed.length; b++)
             expect(
               Math.hypot(
-                spots[a]!.at.x - spots[b]!.at.x,
-                spots[a]!.at.z - spots[b]!.at.z,
+                placed[a]!.at.x - placed[b]!.at.x,
+                placed[a]!.at.z - placed[b]!.at.z,
               ),
             ).toBeGreaterThan(0.3);
         // No deck (its widest, 1.4 m either side) runs through a spot.
