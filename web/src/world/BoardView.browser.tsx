@@ -279,6 +279,55 @@ const world = fixtureWorld([
   ]),
 ]);
 
+/**
+ * A small Board: three projects (workspaces) and eight agents on two
+ * machines. A scenario checks it fits one screen;
+ * `?mode=preview&fixture=small` shows it.
+ */
+const smallWorld = fixtureWorld([
+  fixtureHost("studio", [
+    space("web-app", [
+      ["login fix", "blocked"],
+      ["review", "done"],
+      ["pair", "working"],
+    ]),
+    space("docs", [
+      ["tutorial", "working"],
+      ["site build", "idle"],
+    ]),
+  ]),
+  fixtureHost("build-box", [
+    space("infra", [
+      ["deploy", "working"],
+      ["tests", "working"],
+      ["lint", "done"],
+    ]),
+  ]),
+]);
+/**
+ * A lot of work: three machines with six projects each and two to five
+ * agents per project (`?mode=preview&fixture=large`).
+ */
+const largeWorld = fixtureWorld(
+  ["studio", "build-box", "lab"].map((machine, m) =>
+    fixtureHost(
+      machine,
+      Array.from({ length: 6 }, (_, w) =>
+        space(
+          `project ${m * 6 + w + 1}`,
+          Array.from(
+            { length: 2 + ((m + w) % 4) },
+            (_, t): [string, Status] => [
+              `agent ${t + 1}`,
+              (["working", "idle", "blocked", "done"] as const)[(w + t) % 4]!,
+            ],
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
 /** An in-memory board store applying the service's operations. */
 const emptyDocument = (): BoardDocument => ({
   version: 1,
@@ -3839,6 +3888,67 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
     },
   ],
   [
+    "a small board fits one screen",
+    async () => {
+      // About three projects and eight agents, placed for the first time:
+      // at the default zoom every card is on screen, close up (not the
+      // overview), at a size that reads, and none overlap.
+      mount(++mountKey, smallWorld);
+      await waitFor(
+        () => host.querySelectorAll(".board-tab").length === 8,
+        "the small board did not render every agent",
+      );
+      await rest();
+      const rects = [
+        ...host.querySelectorAll<HTMLElement>(".board-card, .board-zone"),
+      ].map((el) => el.getBoundingClientRect());
+      check(rects.length === 13, `cards and zones are drawn (${rects.length})`);
+      let overlapping = 0;
+      const cardRects = [
+        ...host.querySelectorAll<HTMLElement>(".board-card"),
+      ].map((el) => el.getBoundingClientRect());
+      for (let i = 0; i < cardRects.length; i++)
+        for (let j = i + 1; j < cardRects.length; j++) {
+          const a = cardRects[i]!,
+            b = cardRects[j]!;
+          if (
+            a.left < b.right &&
+            a.right > b.left &&
+            a.top < b.bottom &&
+            a.bottom > b.top
+          )
+            overlapping++;
+        }
+      check(overlapping === 0, `no cards overlap (${overlapping} pairs)`);
+      if (innerWidth > 720) {
+        const outside = rects.filter(
+          (r) =>
+            r.left < 0 ||
+            r.top < 0 ||
+            r.right > innerWidth ||
+            r.bottom > innerHeight,
+        ).length;
+        check(
+          outside === 0,
+          `the whole board is on one screen (${outside} off it)`,
+        );
+        check(
+          !boardEl().classList.contains("board-far"),
+          "a small board opens close up, not in the overview",
+        );
+        const scale = Number(
+          /scale\(([\d.e+-]+)\)/.exec(
+            host.querySelector<HTMLElement>(".board-world")!.style.transform,
+          )?.[1],
+        );
+        check(
+          scale >= 0.8,
+          `a small board opens at a readable zoom (${scale})`,
+        );
+      }
+    },
+  ],
+  [
     "Settings change the open Board",
     async () => {
       const settingsHost = {} as SettingsHost;
@@ -4449,9 +4559,16 @@ async function run() {
   current = "";
 }
 
-// `?mode=preview`: the synthetic board with one spawn, for screenshots.
+// `?mode=preview`: the synthetic board with one spawn, for screenshots;
+// `&fixture=small` or `&fixture=large` shows a small or a large Board instead.
+const previewFixture = params.get("fixture");
 if (mode === "preview")
   void fresh().then(async () => {
+    if (previewFixture === "small" || previewFixture === "large") {
+      mount(2, previewFixture === "small" ? smallWorld : largeWorld);
+      for (let frame = 0; frame < 240; frame += 1) await clock.advance(16);
+      return;
+    }
     await publishWorld();
     mount(
       2,
