@@ -1,4 +1,7 @@
-import { PULL_REQUEST_BAYS } from "../../../../shared/worldSources";
+import {
+  PULL_REQUEST_BAY_LABELS,
+  PULL_REQUEST_BAYS,
+} from "../../../../shared/worldSources";
 import { WAREHOUSE_BAY_COLORS } from "../places/warehouse/model";
 import type {
   WarehouseControl,
@@ -52,6 +55,9 @@ const ROW = 0.36;
 const CARD_W = 1.85;
 const FRONT = 3.85;
 const bayX = (i: number) => -4.83 + i * 1.933;
+/** A bay's plaque on the back wall: its height and depth; its name is a label. */
+const PLAQUE_Y = 2.42;
+const PLAQUE_Z = -2.74;
 /** Upstairs, a repository's rack: its crates' size and step, its plaque's height. */
 const RACK_CRATE = 0.52;
 const RACK_STEP = 0.6;
@@ -139,7 +145,7 @@ const stateColour = (look: string) =>
 function floor(k: IslesKit, shared: WarehouseInPlace) {
   // Six plaques on the back wall, one per bay in its colour.
   PULL_REQUEST_BAYS.forEach((bay, i) => {
-    k.box(1.5, 0.4, 0.04, lit("#2a1d14"), bayX(i), 2.42, -2.74);
+    k.box(1.5, 0.4, 0.04, lit("#2a1d14"), bayX(i), PLAQUE_Y, PLAQUE_Z);
     k.box(
       1.4,
       0.06,
@@ -317,7 +323,8 @@ function spotOf(
       case "sign": {
         // Upstairs a repository's sign is its rack's plaque.
         if (level === 1)
-          return [-7.4, 0.62 - spot.storey * 0.42, FRONT, 2.6, 0.36];
+          // Left of the plinth, in the floor's frame (frame: level 1).
+          return [-6.7, 0.62 - spot.storey * 0.42, FRONT, 1.9, 0.36];
         const w = AISLES / Math.max(1, racks);
         return [
           -AISLES / 2 + w * (spot.storey + 0.5),
@@ -439,10 +446,24 @@ export function islesWarehouseFloorPlace(
     });
   const first = pin(1, firstControls) as IslesInPlaceControl[];
   const second = pin(2, shared.controls(2)) as IslesInPlaceControl[];
-  const firstLabels = pin(
-    1,
-    shared.labels(1) as WarehouseLabel[],
-  ) as IslesInPlaceLabel[];
+  // Each plaque on the back wall names its bay, over its lane, as the
+  // prototype's (`whLabels`): World's names for the bays.
+  const bayPlaques: IslesInPlaceLabel[] = PULL_REQUEST_BAYS.map((bay, i) => ({
+    id: `plaque:${bay}`,
+    look: "wh-plaque",
+    rect: rect(bayX(i), PLAQUE_Y, PLAQUE_Z + 0.03, 1.5, 0.4),
+    content: (
+      <span
+        style={{ "--bay": WAREHOUSE_BAY_COLORS[bay] } as React.CSSProperties}
+      >
+        {PULL_REQUEST_BAY_LABELS[bay]}
+      </span>
+    ),
+  }));
+  const firstLabels = [
+    ...(pin(1, shared.labels(1) as WarehouseLabel[]) as IslesInPlaceLabel[]),
+    ...bayPlaques,
+  ];
   // Upstairs, each repository's floor sign stands again as its rack's plaque.
   const plaques = (shared.labels(1) as WarehouseLabel[])
     .filter((label) => label.spot.at === "sign")
@@ -478,12 +499,15 @@ export function islesWarehouseFloorPlace(
     frame: (level) =>
       level === 2
         ? islesPrototypeFrame(rect, 1.0, TOP + 2.2, 0.6, 31, false, 0.04)
-        : islesPrototypeFrame(
+        : // The loading floor fills the frame, as the prototype's: from the
+          // cards' lines under the plinth up to the filter board over the
+          // back wall, the repositories' signs at its left edge.
+          islesPrototypeFrame(
             rect,
-            1.0,
-            (low + TOP + 3.9) / 2,
+            0.7,
+            (low + TOP + 2.9) / 2,
             0.6,
-            Math.max(25, (TOP + 3.9 - low) * 2.25),
+            Math.max(22.5, (TOP + 2.9 - low) * 2.25),
             false,
             0.04,
           ),

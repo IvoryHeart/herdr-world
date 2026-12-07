@@ -795,3 +795,27 @@
   background: #fffaf0;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
 }
+
+/* The loading floor's bay plaques on the back wall (islesWarehouseFloor.tsx):
+   the bay's name in capitals beside its colour, as the prototype's. */
+.isles-in-place-label[data-look="wh-plaque"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.isles-in-place-label[data-look="wh-plaque"] > span {
+  max-width: 100%;
+  overflow: hidden;
+  padding-left: 6px;
+  border-left: 4px solid var(--bay, transparent);
+  color: #f6ecd6;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
