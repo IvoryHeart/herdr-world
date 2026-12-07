@@ -264,6 +264,25 @@ if (process.env.HERDR_WORLD_SECTION_STRIP_DOM_TEST !== "1") {
     await view.unmount();
   });
 
+  test("a live section stays live with its count and says what World could not read there, and why", async () => {
+    await reset();
+    const why =
+      "Codex limits not read: Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.";
+    await publish([section(0), section(1, { reason: why })]);
+    const view = await mount({ host: "ssh:host-1" });
+    expect(view.tabs()[1]).toMatchObject({ state: "live", selected: true });
+    expect(
+      view.element.querySelector(
+        '[data-section="university/ssh:host-1"] .town-section-count',
+      )?.textContent,
+    ).toBe("2");
+    expect(view.note()).toBe(`host-1: ${why}`);
+    // A live section with nothing missing has no note.
+    await press("BracketLeft");
+    expect(view.note()).toBeUndefined();
+    await view.unmount();
+  });
+
   test("the Hosts filter hides a host's tab, and a hidden open section falls back to the first shown", async () => {
     await reset();
     await publish(hosts(3));

@@ -59,7 +59,10 @@ export type TownSection = {
   /** The host's colour, when one is chosen. */
   colour: TerminalColorName | null;
   state: TownSectionState;
-  /** Why it is not live, else null. */
+  /**
+   * Why it is not live; on a live section, what World could not read there
+   * and why (the Observatory's "Codex limits not read: …"); else null.
+   */
   reason: string | null;
   /** What would make it live, else null. */
   fix: string | null;
@@ -94,6 +97,11 @@ export type TownSection = {
  */
 export const TOWN_SECTION_NAMES_LIMIT = 100;
 const TOWN_SECTION_NAME_LENGTH = 200;
+/**
+ * A section's reason is at most this long: a live Observatory section names
+ * each harness whose limits were not read, with the service's sentence why.
+ */
+const TOWN_SECTION_REASON_LENGTH = 600;
 
 /** A host's names for search, deduplicated and bounded. */
 export function townSectionNames(names: Iterable<string>): string[] {
@@ -135,6 +143,8 @@ type SectionRead = {
   reading: boolean;
   /** Why World cannot read it now, else null. */
   unavailable: string | null;
+  /** On a live section, what World could not read and why, else null. */
+  not_read: string | null;
   count: number | null;
   needs_you: number;
   names?: readonly string[];
@@ -188,7 +198,7 @@ function hostSections(
               }
             : {
                 state: "live",
-                reason: null,
+                reason: read.not_read,
                 fix: null,
                 actions: [...PLACE_ACTIONS[place]],
               };
@@ -239,6 +249,7 @@ export function universitySections(
       as_of: read.read_at,
       reading: read.read_at === null,
       unavailable: read.stale?.message ?? null,
+      not_read: null,
       count: read.harnesses.filter((each) => each.state === "ready").length,
       needs_you: read.harnesses.filter((each) => each.state === "logged-out")
         .length,
@@ -266,6 +277,11 @@ export type TownSectionCounts = ReadonlyMap<
     count: number | null;
     needs_you?: number;
     unavailable?: string | null;
+    /**
+     * What a live section could not read and why (the Observatory's
+     * harnesses whose limits were not read), else absent.
+     */
+    not_read?: string | null;
     /** The names kept ready for search, as last read. */
     names?: readonly string[];
   }
@@ -311,6 +327,7 @@ export function placeSectionsOf(
         as_of: counted.as_of,
         reading: counted.as_of === null,
         unavailable: counted.unavailable ?? null,
+        not_read: counted.not_read ?? null,
         count: counted.count,
         needs_you: counted.needs_you ?? 0,
         ...(counted.names ? { names: counted.names } : {}),
@@ -327,6 +344,7 @@ export function placeSectionsOf(
           as_of: null,
           reading: false,
           unavailable: null,
+          not_read: null,
           count: null,
           needs_you: 0,
         };
@@ -383,7 +401,7 @@ export function parseTownSections(value: unknown): TownSection[] | null {
       this_computer: row.this_computer === true,
       colour: oneOf(row.colour, TERMINAL_COLOR_NAMES),
       state,
-      reason: text(row.reason, 300),
+      reason: text(row.reason, TOWN_SECTION_REASON_LENGTH),
       fix: text(row.fix, 300),
       as_of: asOf,
       count: state === "reading" ? null : whole(row.count),

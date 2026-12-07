@@ -98,6 +98,14 @@ export function townSectionStatus(section: TownSection): string {
   return "";
 }
 
+/**
+ * Whether a section has a note under its name: why an offline, unavailable
+ * or reading section shows no actions, or what World could not read on a
+ * live one (an Observatory section's "Codex limits not read: …").
+ */
+export const townSectionNoted = (section: TownSection) =>
+  section.state !== "live" || section.reason !== null;
+
 /** A section's read time as hours and minutes in this browser's locale. */
 export const townSectionTime = (at: number) =>
   new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
