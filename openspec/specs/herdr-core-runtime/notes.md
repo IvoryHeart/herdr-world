@@ -68,7 +68,21 @@
   `~/.ssh/known_hosts`; user `box`, the person's own agent or default keys;
   every option derived from engine and share id, golden argv in the test)
 - `server/src/herdr-core/host.ts` (`coreHostForProfile`: a share container's
-  scripts run inside it through its engine, never on this computer)
+  scripts run inside it through its engine, never on this computer; its
+  `sharedContainer` marks it, `coreHostScope` names its usage scope)
+- `server/src/herdr-core/container-refusal.ts`,
+  `server/src/herdr-core/container-refusal.test.ts` (share-world 1.2a: code
+  that would build its own `ssh` to a container's login refuses with "Not
+  available in a shared container yet" and never runs on this computer;
+  host-runtime's bound commands, uploads and the web IDE use it; files,
+  memory, usage and agent transcripts already run through the core's own
+  host methods; source links and Shipyard folders read no container)
+- `server/src/connections/container-profile.ts`
+  (`refuseHandMadeContainerProfile`: `connections.create`, `update` and
+  `test` refuse a `container` profile; only the containers verbs add one)
+- `web/src/coreConnections.ts` (Settings lists a container row with engine
+  and share id, no SSH fields; its card points to Integrations, Containers
+  instead of offering Remove)
 - `server/src/containers/share-container.ts` (pair-box facts: container name,
   core session and state directory, login and host-key commands)
 - `server/src/herdr-core/host-runtime.ts`

@@ -4,10 +4,11 @@ import type { HostGrouping } from "../../shared/hostGrouping";
 import type { HostShare } from "../../shared/hostShare";
 
 /** A herdr-core profile as the catalogue keeps it: no observation. */
-export type CoreConnectionProfileSummary = Omit<
-  CoreConnectionSummary,
-  "observation"
->;
+export type CoreConnectionProfileSummary =
+  WithoutObservation<CoreConnectionSummary>;
+
+/** Omit that keeps each member of a union apart. */
+type WithoutObservation<T> = T extends unknown ? Omit<T, "observation"> : never;
 
 /**
  * One host World can show or put work on, whichever runtime serves it. Every

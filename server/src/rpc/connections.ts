@@ -1,3 +1,4 @@
+import { refuseHandMadeContainerProfile } from "../connections/container-profile";
 import { sanitizeConnectionError } from "../connections/manager";
 import type { BridgeRpcContext } from "./context";
 
@@ -47,8 +48,10 @@ async function dispatchConnectionsRpc(
       } else if (method === "connections.host_integrations") {
         result = connectionProfiles.hosts.integrations();
       } else if (method === "connections.create") {
+        refuseHandMadeContainerProfile(params?.profile ?? params);
         result = await connectionProfiles.create(params?.profile ?? params);
       } else if (method === "connections.update") {
+        refuseHandMadeContainerProfile(params?.profile ?? params);
         result = await connectionProfiles.update(
           params?.id,
           params?.profile ?? params,
@@ -64,6 +67,7 @@ async function dispatchConnectionsRpc(
       } else if (method === "connections.disconnect") {
         result = await connectionProfiles.disconnect(params?.id);
       } else if (method === "connections.test") {
+        refuseHandMadeContainerProfile(params?.profile ?? params);
         result = await connectionProfiles.test(params?.profile ?? params);
       } else if (method === "connections.core_install") {
         // Confirmed in World's UI: probe, install (then connect) or status.

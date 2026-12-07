@@ -13,7 +13,9 @@ import {
 
 function core(
   id: string,
-  details: Partial<CoreConnectionProfileSummary> = {},
+  details: Partial<
+    Extract<CoreConnectionProfileSummary, { type: "local" | "ssh" }>
+  > = {},
 ): CoreConnectionProfileSummary {
   return {
     id,

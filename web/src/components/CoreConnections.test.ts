@@ -116,3 +116,26 @@ test("a ready local core leaves only the hosts that still lack one", () => {
   expect(offers(ready)).toBe(0);
   expect(offers(render([]))).toBe(1);
 });
+
+test("a shared container's row names its engine and share and points to Containers instead of offering Remove", () => {
+  const markup = render([
+    connection(
+      {
+        type: "container",
+        container_engine: "podman",
+        share_id: "demo",
+        state: "error",
+        error: { code: "core_missing", message: "no core answered" },
+        observation: null,
+      },
+      null,
+    ),
+  ]);
+  expect(markup).toContain("Podman container · share demo");
+  expect(markup).toContain("Integrations,");
+  expect(markup).not.toContain(">Remove</button>");
+  // A container has no host to install herdr-core on: only this computer's
+  // entry in the host list offers it, not the container's own card.
+  expect(offers(markup)).toBe(1);
+  expect(markup).not.toContain("ssh_destination");
+});

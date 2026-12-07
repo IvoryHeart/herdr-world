@@ -96,3 +96,21 @@ export function validateContainerCoreProfile(
     auto_connect: value.auto_connect,
   };
 }
+
+/**
+ * Refuses a container profile that arrives from a browser or the CLI. A
+ * share container's host profile is added only by the containers feature
+ * (`world.containers.start`), after the engine lists a container carrying
+ * the share's label; a profile made by hand could name any share id and
+ * make World log in to a container it never started.
+ */
+export function refuseHandMadeContainerProfile(value: unknown): void {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    Reflect.get(value, "type") === "container"
+  )
+    throw new Error(
+      "A shared container is added by starting it in Integrations, Containers, not as a connection.",
+    );
+}
