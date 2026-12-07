@@ -36,7 +36,7 @@ async function call(method: string, params: Record<string, unknown>) {
   return { reached, reply: replies[0] };
 }
 
-const container = shareHostProfile("docker", "demo");
+const container = shareHostProfile("docker", "demo", "shared-account");
 
 describe("a shared container's host profile is not made by hand", () => {
   for (const method of [
