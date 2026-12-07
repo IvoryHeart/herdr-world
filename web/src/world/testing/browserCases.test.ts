@@ -9,10 +9,16 @@ import {
 } from "./browserCases";
 
 test("World suite splitting preserves every retained viewport/operation/view case exactly once", () => {
-  expect(hostFilterCases).toHaveLength(124);
+  expect(hostFilterCases).toHaveLength(126);
   expect(
     new Set(hostFilterCases.map((item) => JSON.stringify(item))).size,
-  ).toBe(124);
+  ).toBe(126);
+  expect(
+    hostFilterCases.filter((item) => item.operation === "zen-rail-navigator"),
+  ).toEqual([
+    { width: 1440, operation: "zen-rail-navigator", view: "spaces" },
+    { width: 390, operation: "zen-rail-navigator", view: "spaces" },
+  ]);
   expect(
     hostFilterCases.filter((item) => item.operation === "spaces-notifications"),
   ).toEqual([
@@ -49,7 +55,7 @@ test("World suite splitting preserves every retained viewport/operation/view cas
   const assigned = hostFilterGroups.flatMap((group) =>
     hostFilterCases.filter((item) => hostFilterGroup(item) === group),
   );
-  expect(assigned).toHaveLength(124);
+  expect(assigned).toHaveLength(126);
   expect(new Set(assigned)).toEqual(new Set(hostFilterCases));
   for (const group of hostFilterGroups)
     expect(assigned.some((item) => hostFilterGroup(item) === group)).toBe(true);
