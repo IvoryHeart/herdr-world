@@ -71,6 +71,7 @@ GatewayPorts no
 PermitTunnel no
 X11Forwarding no
 PermitUserEnvironment no
+SetEnv XDG_STATE_HOME=$state HC_SESSION=$session
 PermitTTY yes
 LogLevel INFO
 CONF
