@@ -20,7 +20,7 @@ export class RunSpecError extends Error {
   }
 }
 
-export type ShareMount =
+type ShareMount =
   | {
       kind: "volume";
       /** The named volume (the workspace volume, for example). */
@@ -38,17 +38,17 @@ export type ShareMount =
       writable?: boolean;
     };
 
-export type ShareNetwork =
+type ShareNetwork =
   | { mode: "none" }
   /** The egress allow-list itself is enforced on this network elsewhere. */
   | { mode: "egress"; networkName: string };
 
 /** D8: who opens the core socket. */
-export type ShareUsers =
+type ShareUsers =
   | { access: "shared-account"; user: string }
   | { access: "per-person"; people: string[] };
 
-export type ShareLimits = {
+type ShareLimits = {
   memoryMb: number;
   cpus: number;
   pids: number;
@@ -102,7 +102,7 @@ const CREDENTIAL_VALUE =
 const SHARE_PREFIX = "herdr-world.";
 
 /** Capabilities a share may ask back; anything else is refused. */
-export const ALLOWED_CAPABILITIES = [
+const ALLOWED_CAPABILITIES = [
   "CHOWN",
   "DAC_OVERRIDE",
   "FOWNER",

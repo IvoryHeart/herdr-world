@@ -10,9 +10,9 @@
  * is found in the engine's own list of World's labelled containers, so a
  * caller can never aim these verbs at a container World didn't start.
  */
+import type { ContainerEngineId } from "../../../shared/containerEngine";
 import {
   type ContainerEngine,
-  type ContainerEngineId,
   type EngineRun,
   dockerEngine,
   podmanEngine,

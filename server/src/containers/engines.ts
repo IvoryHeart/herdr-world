@@ -12,10 +12,7 @@
  * as what it is, never as "not installed".
  */
 
-import {
-  CONTAINER_ENGINE_IDS,
-  type ContainerEngineId,
-} from "../../../shared/containerEngine";
+import type { ContainerEngineId } from "../../../shared/containerEngine";
 
 /**
  * - `ready`: installed and answering.

@@ -5,15 +5,22 @@ import {
   PAIR_BOX_IMAGE,
   PlacementError,
 } from "../../containers/placement";
-import type { ContainerEngineId, EngineRun } from "../../containers/engines";
-import type { ShareRunSpec } from "../../containers/run-spec";
+import type { ContainerEngineId } from "../../../../shared/containerEngine";
+import type { EngineRun } from "../../containers/engines";
+import {
+  describeHardening,
+  type ShareRunSpec,
+} from "../../containers/run-spec";
 import { runProcessWithCodeTimeout } from "../../utils/process-utils";
 import type { FeatureRpcHandler } from "../contract";
 import { CONTAINER_LIMIT_BOUNDS, SHARE_ID } from "./verbs";
 
 const ENGINES: readonly ContainerEngineId[] = ["docker", "podman"];
-/** The one account every person uses in a shared-account share. */
-const SHARED_ACCOUNT = "pair";
+/**
+ * The one account every person uses in a shared-account share: the pair-box
+ * image's `box` (containers/pair-box/Containerfile).
+ */
+const SHARED_ACCOUNT = "box";
 
 type Ports = { run?: EngineRun; homeDir?: string };
 
@@ -104,7 +111,8 @@ export function createContainers(ports: Ports = {}) {
         unavailable.push({ engine: id, reason: plain(error) });
       }
     }
-    return { containers, unavailable };
+    // The protections every shared container gets, for the share dialog.
+    return { containers, unavailable, hardening: describeHardening() };
   }
 
   async function handle(method: string, params: unknown): Promise<unknown> {
