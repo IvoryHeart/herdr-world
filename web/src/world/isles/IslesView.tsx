@@ -132,6 +132,7 @@ function usePreviewFraming(
       layout,
       width / Math.max(1, height),
       (name) => office.rooms.find((room) => room.displayLabel === name)?.key,
+      height,
     );
     if (!pose) return;
     done.current = true;

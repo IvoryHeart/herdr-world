@@ -108,6 +108,8 @@ export function islesFitBox(
     squeeze?: number;
     /** Metres above the box kept for labels; the archipelago's by default. */
     headroom?: number;
+    /** The share of the screen's height the box may take (the rest is tool bar). */
+    room?: number;
   } = {},
 ): IslesCameraPose {
   const portrait = aspect < 1 / 1.05;
@@ -128,53 +130,45 @@ export function islesFitBox(
       (w * (options.pad ?? 1.06)) / (Math.max(0.2, aspect) * k),
       (d * Math.sin(elevation) * (options.pad ?? 1) +
         (options.headroom ?? FIT_HEADROOM)) /
-        k,
+        (k * (options.room ?? 1)),
     ),
     azimuth,
     elevation,
   };
 }
 
+/** The prototype's margin round an island framed whole: its 4 units, at half scale. */
+const ISLAND_VIEW_PAD = 2;
+/** The prototype's desktop tool bar, kept out of an island's framing (`freeArea`). */
+const ISLAND_VIEW_BAR = 76;
 /**
- * The least half-width an island's framing takes: a small island (one
- * room) is seen among the water and its neighbours, at the distance
- * where its name and state read, as the prototype's `islandView` shows it.
+ * Room above an island for its labels: less than the archipelago's, so
+ * each island takes the share of the frame it takes in the prototype's
+ * island views (the home island about 85% of its width, a one-room island
+ * 40%), its neighbours' shores at the edges.
  */
-const ISLAND_VIEW_HALF = 11;
+const ISLAND_VIEW_HEADROOM = 9;
 
-/** One island's framing box: its coast and a margin, never closer than a small island's. */
-function islesIslandViewBox(island: {
-  x: number;
-  z: number;
-  radius: number;
-}): IslesBox {
-  const r = Math.max(island.radius * 0.9 + 2, ISLAND_VIEW_HALF);
-  return {
-    x0: island.x - r,
-    x1: island.x + r,
-    z0: island.z - r,
-    z1: island.z + r,
-  };
+/** One island's box by its coast drawn (shoreWobble), as the layout spaces them. */
+function islesCoastBox(island: IslandLayout): IslesBox {
+  const shore = shoreWobble(island);
+  const box = { x0: island.x, x1: island.x, z0: island.z, z1: island.z };
+  for (let k = 0; k < 72; k++) {
+    const angle = (k / 72) * Math.PI * 2;
+    const r = island.radius + shore(angle);
+    const x = island.x + Math.cos(angle) * r;
+    const z = island.z + Math.sin(angle) * r;
+    box.x0 = Math.min(box.x0, x);
+    box.x1 = Math.max(box.x1, x);
+    box.z0 = Math.min(box.z0, z);
+    box.z1 = Math.max(box.z1, z);
+  }
+  return box;
 }
 
 /** The archipelago's box: every island's. */
 export function islesLayoutBox(islands: readonly IslandLayout[]): IslesBox {
-  // Each island by its coast drawn (shoreWobble), as the layout spaces them.
-  const boxes = islands.map((island) => {
-    const shore = shoreWobble(island);
-    const box = { x0: island.x, x1: island.x, z0: island.z, z1: island.z };
-    for (let k = 0; k < 72; k++) {
-      const angle = (k / 72) * Math.PI * 2;
-      const r = island.radius + shore(angle);
-      const x = island.x + Math.cos(angle) * r;
-      const z = island.z + Math.sin(angle) * r;
-      box.x0 = Math.min(box.x0, x);
-      box.x1 = Math.max(box.x1, x);
-      box.z0 = Math.min(box.z0, z);
-      box.z1 = Math.max(box.z1, z);
-    }
-    return box;
-  });
+  const boxes = islands.map(islesCoastBox);
   return {
     x0: Math.min(...boxes.map((b) => b.x0)),
     x1: Math.max(...boxes.map((b) => b.x1)),
@@ -186,16 +180,33 @@ export function islesLayoutBox(islands: readonly IslandLayout[]): IslesBox {
 /** The prototype's pitch for an island framed whole (`islandView`). */
 const ISLES_ISLAND_PITCH = 0.95;
 
-/** One island framed at the island pitch from `azimuth` (`islesIslandViewBox`). */
+/**
+ * One island framed whole from `azimuth`, as the prototype's `islandView`:
+ * its coast and a margin at the island pitch, with the archipelago's room
+ * for labels above, so a big island fills the frame and a small one shows
+ * among its neighbours' shores; a portrait screen squeezes its width.
+ */
 export function islesIslandPose(
-  island: { x: number; z: number; radius: number },
+  island: IslandLayout,
   aspect: number,
   azimuth: number | undefined,
+  /** The screen's height in CSS pixels: a landscape one keeps its tool bar's 76 px free. */
+  height?: number,
 ) {
-  return islesFitBox(islesIslandViewBox(island), aspect, {
+  const coast = islesCoastBox(island);
+  const box = {
+    x0: coast.x0 - ISLAND_VIEW_PAD,
+    x1: coast.x1 + ISLAND_VIEW_PAD,
+    z0: coast.z0 - ISLAND_VIEW_PAD,
+    z1: coast.z1 + ISLAND_VIEW_PAD,
+  };
+  return islesFitBox(box, aspect, {
     elevation: ISLES_ISLAND_PITCH,
     azimuth,
-    headroom: 0,
+    squeeze: aspect < 1 ? 0.78 : 1,
+    headroom: ISLAND_VIEW_HEADROOM,
+    room:
+      aspect >= 1 && height ? Math.max(0.5, 1 - ISLAND_VIEW_BAR / height) : 1,
   });
 }
 

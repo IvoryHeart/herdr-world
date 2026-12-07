@@ -57,14 +57,26 @@ test("each framing takes the prototype's turn and pitch at its subject", () => {
     1.6,
     roomKey,
   )!;
-  expect([island.x, island.z, island.elevation]).toEqual([
-    buildbox.x,
-    buildbox.z,
-    0.95,
-  ]);
+  // The prototype's `view=<island>`: the island's drawn coast in the
+  // middle, at the island pitch, from its starting turn (0.62 rad).
+  const coast = islesLayoutBox([buildbox]);
+  expect(island.x).toBeCloseTo((coast.x0 + coast.x1) / 2, 9);
+  expect(island.z).toBeCloseTo((coast.z0 + coast.z1) / 2, 9);
+  expect([island.azimuth, island.elevation]).toEqual([0.62, 0.95]);
   expect(island.distance).toBeLessThan(overview.distance);
+  // A landscape screen keeps the prototype's 76 px tool bar free.
+  const tall = islesPreviewPose(
+    { kind: "island", label: "Buildbox" },
+    layout,
+    1.6,
+    roomKey,
+    900,
+  )!;
+  expect(tall.distance / island.distance).toBeCloseTo(900 / (900 - 76), 6);
   const home = islesPreviewPose({ kind: "home" }, layout, 1.6, roomKey)!;
-  expect([home.x, home.z]).toEqual([0, 0]);
+  const studioCoast = islesLayoutBox([layout.islands.find((one) => one.home)!]);
+  expect(home.x).toBeCloseTo((studioCoast.x0 + studioCoast.x1) / 2, 9);
+  expect(home.z).toBeCloseTo((studioCoast.z0 + studioCoast.z1) / 2, 9);
   const house = islesPreviewPose(
     { kind: "house", room: "api" },
     layout,

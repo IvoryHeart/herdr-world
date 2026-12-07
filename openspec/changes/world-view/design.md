@@ -580,10 +580,18 @@ The *Places that open in place* rules apply, drawn in 3D:
   tables, a parked truck); World places figures and never walks them.
 - **As built (port, small islands).** A one-room island is little more
   than its cell (the least radius 6 → 5.4 m, the smallest that still seats
-  its reception, queue and lounge clear of every bridge), and an island's
-  framing never comes closer than a small island seen among its neighbours,
-  so Pi lab reads as the prototype's: a small island holding its house,
-  named with its state.
+  its reception, queue and lounge clear of every bridge), and Pi lab reads
+  as the prototype's: a small island holding its house, named with its
+  state.
+- **As built (port, island framings).** An island is framed as the
+  prototype's `islandView` frames it: its drawn coast and a 2 m margin at
+  the island pitch, with room above for its name, and a landscape screen
+  keeps the tool bar's 76 px free. The label room is 9 m, less than the
+  archipelago's 13, so each island takes the share of the frame it takes in
+  the prototype (Studio most of it, Pi lab about two fifths), with its
+  neighbours' shores at the edges. The preview's island links start from
+  the prototype's turn (0.62 rad), so the streets run across on a slant;
+  the island chooser keeps the camera's turn.
 - **As built (port, gates and outer islands).** Each bridge's gate is the
   prototype's gatehouse at the island end, labelled "<island> connection"
   with its state beside it; its bar still shows the gate open, half or

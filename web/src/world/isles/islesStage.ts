@@ -513,7 +513,9 @@ class IslesStage {
   frameIsland(key: string) {
     const island = this.layout?.islands.find((one) => one.key === key);
     if (!island) return false;
-    this.fly(islesIslandPose(island, this.camera.aspect, this.pose?.azimuth));
+    const { aspect } = this.camera;
+    const h = this.canvas.clientHeight;
+    this.fly(islesIslandPose(island, aspect, this.pose?.azimuth, h));
     return true;
   }
 

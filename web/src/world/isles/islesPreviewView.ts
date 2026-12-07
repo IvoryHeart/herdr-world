@@ -50,6 +50,11 @@ const PLACE_IDS: Record<string, string> = { post: "post-office" };
 
 /** The prototype's turn for its framings: 0.2 rad. */
 const TURN = 0.2;
+/**
+ * The prototype's `view=<island>` frames from its starting turn, 0.62 rad,
+ * so the island's streets run across the frame on a slant.
+ */
+const ISLAND_TURN = 0.62;
 /** The prototype's `view=close` stands 30 of its units away: 15 at half scale. */
 const CLOSE_DISTANCE = 15;
 
@@ -80,6 +85,8 @@ export function islesPreviewPose(
   layout: ArchipelagoLayout,
   aspect: number,
   roomKey: (name: string) => string | undefined,
+  /** The screen's height in CSS pixels, for an island's framing. */
+  height?: number,
 ): IslesCameraPose | null {
   if (view.kind === "overview")
     // The prototype's start, a phone's steeper and straighter one included.
@@ -147,7 +154,7 @@ export function islesPreviewPose(
       : one.label.toLowerCase() === view.label.toLowerCase(),
   );
   if (!island) return null;
-  return islesIslandPose(island, aspect, TURN);
+  return islesIslandPose(island, aspect, ISLAND_TURN, height);
 }
 
 /**
