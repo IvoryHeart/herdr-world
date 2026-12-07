@@ -21,6 +21,7 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimPath,
   townDimRects,
+  townInPlaceBuilding,
   townInPlaceCardLift,
   townInPlaceDimsUpper,
   townInPlaceFrame,
@@ -197,12 +198,11 @@ export class TownInPlaceController {
   /** Screen pixels a phone's sheet covers at the bottom. */
   /** @internal */ below = 0;
   /**
-   * Screen pixels kept clear right of and below the open building: Town's
-   * zoom controls and the Close beside it, and a phone's floating controls
-   * (townInPlaceCloseOn measures them).
+   * Screen pixels kept clear above, right of and below the open building
+   * (`reserve`), and on a phone the room its Close needs above or beside it.
    */
-  private beside = 0;
-  private beneath = 0;
+  private keep = { top: 0, right: 0, bottom: 0 };
+  private room: { top: number; right: number } | null = null;
   /** The open level the camera last settled on. */
   private aimed = "";
   private frame: (() => void) | null = null;
@@ -290,16 +290,31 @@ export class TownInPlaceController {
   }
 
   /**
-   * The screen pixels the camera keeps clear right of and below the open
-   * building (#1802), so neither the zoom controls, its Close nor a
-   * phone's floating controls cover it.
-   * @internal
+   * What the camera keeps clear around the open building (#1802): Town's
+   * zoom controls, a phone's floating controls and its Close. @internal
    */
-  reserve(beside: number, beneath: number) {
-    if (beside === this.beside && beneath === this.beneath) return;
-    this.beside = beside;
-    this.beneath = beneath;
+  reserve(
+    keep: { top: number; right: number; bottom: number },
+    room: { top: number; right: number } | null = null,
+  ) {
+    const key = (value: object) => JSON.stringify(value);
+    if (key([keep, room]) === key([this.keep, this.room])) return;
+    this.keep = keep;
+    this.room = room;
     this.moved();
+  }
+
+  /**
+   * On a phone, the Close's room is above the building when its top is
+   * framed, else beside it (a focused floor of a tower: #1802).
+   */
+  private kept(frame: TownBox, building: TownBox) {
+    const { room, keep } = this;
+    const bottom = Math.max(this.below, keep.bottom);
+    if (!room) return { ...keep, bottom };
+    return building.y0 >= frame.y0 - 0.5
+      ? { ...keep, top: keep.top + room.top, bottom }
+      : { ...keep, right: keep.right + room.right, bottom };
   }
 
   /** After the open level changed: aim the motion and settle the camera. */
@@ -336,7 +351,7 @@ export class TownInPlaceController {
       open.level,
       aimed.part,
     );
-    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}:${this.beside}:${this.beneath}`;
+    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}:${JSON.stringify([this.keep, this.room])}`;
   }
 
   /**
@@ -353,13 +368,12 @@ export class TownInPlaceController {
     const aimed = this.shape();
     if (open && aimed) {
       const { shape } = aimed;
+      const frame = townInPlaceFrame(shape, open.level, aimed.part);
       camera.settleOn(
-        townInPlaceFrame(shape, open.level, aimed.part),
+        frame,
         shape.artPixel,
         devicePixelRatio || 1,
-        Math.max(this.below, this.beneath),
-        undefined,
-        this.beside,
+        this.kept(frame, townInPlaceBuilding(shape, open.level, aimed.part)),
       );
     } else camera.settleBack();
     renderer.invalidate("place");
