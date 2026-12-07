@@ -124,6 +124,12 @@ credentials. Synthetic homes, named runtime sessions and private core state keep
 all activity separate from live runtimes. Harness pins and the Codex startup
 update opt-out live in `scripts/release-walk/`.
 
+The recorder observes terminal launches only. Nonterminal discovery commands,
+including `codex mcp list --json`, run unchanged through their original pipes
+and cannot satisfy the agent-launch wait. The complete-argument check still
+compares the launched Codex argv exactly, including permissions, sandbox,
+effort and the quoted multiline role.
+
 The Linux x64 v0.3.5 negative control keeps that release's connection-scoped
 `workspace.create` and `launcher.start` requests so it reaches the original shell
 continuation failure. Candidate journeys use `world.create` and `world.launch`.
