@@ -43,7 +43,9 @@ export function fakeWorldAggregate(
             workspaces: session.workspaces,
             tabs: session.tabs,
             panes: session.panes,
-            agents: [],
+            agents:
+              (session.agents as { agents?: Record<string, unknown>[] } | null)
+                ?.agents ?? [],
             coverage: {
               workspaces: session.workspaces.length,
               tabs: session.tabs.length,

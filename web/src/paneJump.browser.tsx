@@ -1,9 +1,10 @@
 import { clock as fixtureTime } from "./world/testing/installTestClock";
+import { shellWorldFixture } from "./world/testing/shellWorldFixture";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import App from "./App";
 import { bridge, type ConnectionClient, type TerminalPush } from "./api";
-import { __storeTesting, store } from "./store";
+import { store } from "./store";
 import { selectShortcutPreset } from "./shortcutPreferences";
 import "./styles/tokens.css";
 import "./styles/base.css";
@@ -103,6 +104,7 @@ function checkPaneIdsVisible() {
 }
 
 async function run() {
+  const world = shellWorldFixture();
   const outside = document.createElement("input");
   outside.setAttribute("aria-label", "Outside focus target");
   outside.style.cssText =
@@ -163,7 +165,7 @@ async function run() {
     };
   };
   bridge.onTerminalClosed = () => () => {};
-  __storeTesting.replaceState({
+  world.replaceState({
     ...store.get(),
     status: "connected",
     catalogueReady: true,
@@ -272,7 +274,7 @@ async function run() {
       flushSync(() => selectShortcutPreset(platform));
       for (const reverse of [false, true]) {
         flushSync(() =>
-          __storeTesting.replaceState({
+          world.replaceState({
             ...store.get(),
             selectedPaneId: "w1:p1",
             recentPaneIds: ["w1:p1", "w1:p2"],
@@ -496,12 +498,17 @@ async function run() {
     }
   } finally {
     root.unmount();
+    world.restore();
     host.remove();
     outside.remove();
   }
 }
 run()
-  .catch((error) => failures.push(String(error)))
+  .catch((error) =>
+    failures.push(
+      error instanceof Error ? (error.stack ?? error.message) : String(error),
+    ),
+  )
   .finally(() =>
     fetch("/result", { method: "POST", body: JSON.stringify(failures) }),
   );
