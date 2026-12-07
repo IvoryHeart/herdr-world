@@ -122,6 +122,7 @@ export const webBrowserSuites = [
   "web/src/uiScale.terminalLinksBoard.browser.test.ts",
   "web/src/filePreviewNavigation.browser.test.ts",
   "server/src/herdr-core/source-links.quick.browser.test.ts",
+  "server/src/herdr-core/source-links-host.quick.browser.test.ts",
   "web/src/promptAnswers.quick.browser.test.ts",
   "web/src/chatMenus.quick.browser.test.ts",
   "web/src/mobileTerminal.browser.test.ts",
