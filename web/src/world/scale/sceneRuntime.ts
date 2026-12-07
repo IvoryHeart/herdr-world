@@ -33,7 +33,11 @@ import {
   syntheticScene,
   townScaleConnections,
 } from "./scaleScene";
-import { previewScene, type PreviewScene } from "./previewSceneSlot";
+import {
+  previewScene,
+  type PreviewScene,
+  whenPreviewScene,
+} from "./previewSceneSlot";
 import type { WorldAsk } from "../worldAsks";
 import type { WorldNeedsYou } from "../worldNeedsYou";
 import type { HostGrouping } from "../../../../shared/hostGrouping";
@@ -134,28 +138,28 @@ export class TownScaleRuntime {
   private messageAt = new Map<string, number>();
 
   /** The rooms' chosen colours: the preview's; the scale scene has none. */
-  readonly colours: TerminalColors;
+  colours: TerminalColors = {};
   /** The machines the preview publishes; the scale scene publishes none. */
-  readonly hostRecords: readonly unknown[];
+  hostRecords: readonly unknown[] = [];
   /** The preview's Town master; the scale scene keeps World's profiles. */
-  private readonly profiles: WorldProfiles | undefined;
+  private profiles: WorldProfiles | undefined;
   /**
    * How the preview groups its hosts (Studio local), shown instead of
    * World's; the scale scene keeps World's.
    */
-  readonly hostGrouping: HostGrouping | undefined;
+  hostGrouping: HostGrouping | undefined;
   private readonly preview: boolean;
   private needed: {
     from: readonly WorldRuntimeConnection[];
     asks: readonly WorldAsk[];
     set: WorldNeedsYou;
   } | null = null;
-  private bin: ReturnType<PreviewScene["worldPreviewBin"]> | null;
+  private bin: ReturnType<PreviewScene["worldPreviewBin"]> | null = null;
   /** The preview's open questions; none in the scale scene. */
-  private asks: readonly WorldAsk[];
+  private asks: readonly WorldAsk[] = [];
   private asksRevision = 1;
   /** What the preview's blocked agents' terminals show, by pane. */
-  private readonly screens: ReadonlyMap<string, string>;
+  private screens: ReadonlyMap<string, string> = new Map();
 
   constructor(
     private readonly now = () => clock.now(),
@@ -164,21 +168,33 @@ export class TownScaleRuntime {
   ) {
     const loaded = this.now();
     const preview = scene === "world-preview";
-    this.connections = preview
-      ? previewScene().worldPreviewConnections(loaded)
-      : townScaleConnections(loaded);
-    this.colours = preview ? previewScene().worldPreviewColours() : {};
-    this.hostRecords = preview ? previewScene().worldPreviewHostRecords() : [];
-    this.profiles = preview ? previewScene().worldPreviewProfiles() : undefined;
-    this.hostGrouping = preview
-      ? previewScene().worldPreviewGrouping()
-      : undefined;
     this.preview = preview;
-    this.bin = preview
-      ? previewScene().worldPreviewBin(`scene-${loaded}`)
-      : null;
-    this.asks = preview ? previewScene().worldPreviewAsks(loaded) : [];
-    this.screens = preview ? previewScene().worldPreviewScreens() : new Map();
+    this.connections = preview ? [] : townScaleConnections(loaded);
+    // The preview's data loads before the page first renders (main.tsx,
+    // previewSceneSlot.ts); a store made as the page's modules load holds
+    // this runtime before it: the scene fills in then and says so.
+    if (preview)
+      whenPreviewScene((scene) => {
+        this.fillPreview(scene, loaded);
+        this.emit();
+      });
+    else this.recordStops(loaded);
+  }
+
+  /** The preview's machines, groups, questions, bin and screens. */
+  private fillPreview(scene: PreviewScene, loaded: number) {
+    this.connections = scene.worldPreviewConnections(loaded);
+    this.colours = scene.worldPreviewColours();
+    this.hostRecords = scene.worldPreviewHostRecords();
+    this.profiles = scene.worldPreviewProfiles();
+    this.hostGrouping = scene.worldPreviewGrouping();
+    this.bin = scene.worldPreviewBin(`scene-${loaded}`);
+    this.asks = scene.worldPreviewAsks(loaded);
+    this.screens = scene.worldPreviewScreens();
+    this.recordStops(loaded);
+  }
+
+  private recordStops(loaded: number) {
     // Every finished agent has a stop the service saw, so Mark reviewed can
     // name it; each finished a few minutes apart.
     let n = 0;

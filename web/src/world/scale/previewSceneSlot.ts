@@ -33,10 +33,18 @@ export type PreviewScene = {
 };
 
 let installed: PreviewScene | null = null;
+const waiting: ((scene: PreviewScene) => void)[] = [];
 
 /** previewFixture.ts, as it loads. @internal */
 export function installPreviewScene(scene: PreviewScene) {
   installed = scene;
+  for (const take of waiting.splice(0)) take(scene);
+}
+
+/** Call `take` with the preview scene: at once if loaded, else when it is. */
+export function whenPreviewScene(take: (scene: PreviewScene) => void) {
+  if (installed) take(installed);
+  else waiting.push(take);
 }
 
 /** The loaded preview scene; a preview page loads it before it renders. */
