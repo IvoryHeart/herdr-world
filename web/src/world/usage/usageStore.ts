@@ -6,7 +6,10 @@ import type {
   WorldUsageAnalytics,
 } from "../../../../shared/usageAnalytics";
 import { worldRuntimeStore } from "../runtimeStore";
-import { type UsageFixturePane, usageFixtureClient } from "./usageFixture";
+import {
+  type UsageFixturePane,
+  usageFixtureClient,
+} from "./usageFixtureSwitch";
 
 /**
  * The browser's one store for the service's usage reads: every screen that
