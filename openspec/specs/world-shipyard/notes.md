@@ -170,6 +170,9 @@
   GitHub remote; `=many` shows sixteen with releases, more lanes than a town's
   sea holds, and three open folders not read. The page drops the parameter at once.
   `offline` answers once, then fails every read as if World stopped answering.
+  The switch is `web/src/world/shipyard/shipyardFixtureSwitch.ts`, the only
+  part in World's startup load; the synthetic pipeline
+  (`shipyardFixture.ts`) loads with the first read.
   `ship` is `ready` until **Read GitHub again** on `example-org/widgets`, whose
   next read publishes a new release: press it on the walked pier to watch the
   release ship.

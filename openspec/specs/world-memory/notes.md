@@ -30,6 +30,7 @@
 - `server/src/memory/remote.test.ts`, `windows.test.ts`, `library.cases.ts`; `server/src/host-access/{core,tui}-{library-read,library-update,library-create,host-operations}.live.test.ts`, `scripts/test-hosts.ts`, `scripts/test-hosts/suites.ts`, `.github/workflows/host-files.yml` (both minimal runtime hosts)
 - `server/src/features/memory/cli.ts`, `server/src/features/memory/cli-args.ts`, `server/src/features/memory/cli-handler.ts` (CLI parsing, help, demo and admitted endpoint dispatch)
 - `web/src/world/memory/LibraryArtefacts.tsx`, `artefactShelfClient.ts`, `artefactShelfModel.ts`, `artefactFixture.ts` (the "Made by agents" wing; see world-artefacts notes)
+- `web/src/world/memory/memoryFixtureSwitch.ts` (the `?memoryFixture` switch and the services the Library and its shelf read through while it is on; the synthetic host, `memoryFixture.ts` and `artefactFixture.ts`, loads with its first read, keeping it out of World's startup load), `web/src/world/testing/memoryFixtureNames.ts` (the synthetic agents' names)
 - `web/src/features/memory/mount.tsx`
 
 **Tests:**
