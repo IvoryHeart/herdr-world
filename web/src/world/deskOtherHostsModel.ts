@@ -1,3 +1,4 @@
+import type { HostShare } from "../../../shared/hostShare";
 import type { WorldObject } from "./worldObject";
 import { inPublishedOrder, type HostGroupOf } from "../worldHosts";
 import { NO_NEEDS_YOU, type WorldNeedsYou } from "./worldNeedsYou";
@@ -11,6 +12,8 @@ type Elsewhere = {
   /** The group's runtimes that have agents here, in published order. */
   connectionIds: string[];
   label: string;
+  /** Set when the host is a shared container. */
+  share?: HostShare;
   stale: boolean;
   /** World's published questions and blocked agents on the group's runtimes. */
   needs: number;
@@ -70,6 +73,7 @@ export function otherHostSummaries(
       key,
       connectionIds: [],
       label: group?.label ?? leaf.hostLabel,
+      ...(group?.share ? { share: group.share } : {}),
       stale: false,
       needs: 0,
       done: 0,

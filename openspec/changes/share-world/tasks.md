@@ -23,14 +23,14 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 - [ ] 2.1 Share profile fields: host profile carries its share id and role (owner, recipient); validators in `server/src/connections/profiles.ts` and `hosts.ts`; profile file version bump with migration.
 - [ ] 2.2 A share identity both Worlds use to match the runtime, in place of `connectionRecoveryFingerprint`'s SSH destination.
-- [ ] 2.3 Publish the share on the host group (`GroupingProfile`, `HostGroup`, `publishedHostGrouping`, `parseHostGrouping`) and add it to `server/src/world/world-cross-view.test.ts`.
+- [x] 2.3 Publish the share on the host group (`GroupingProfile`, `HostGroup`, `publishedHostGrouping`, `parseHostGrouping`) and add it to `server/src/world/world-cross-view.test.ts` (done: `shared/hostShare.ts` `HostShare` `{ shareId, role, access, engine }`, derived in `shared/hostGrouping.ts` from a `container` profile as `owner` (a recipient's host arrives with task 3), published on `hosts` and `groups`, parsed by `parseHostShare` (a malformed share is dropped, the host kept); the cross-view test shows Hosts list, navigator, Desk, Board, Town and `ls --json` agree; still to do: the Settings core list does not show it).
 - [ ] 2.4 Copy-in: git clone of a chosen repository and branch, chosen Board cards to the tasks file, chosen memory and skill entries, chosen files; secret scan before each item; recipient accepts copied skills and memory.
 - [ ] 2.4a Push update by hand, from either side: push a newer shared item into pair-box or pull one into your own World; show the change first; record it in both Worlds' history.
 - [ ] 2.5 Tasks file as a source of record: read by both Worlds, listed in `openspec/specs/world-model/sources.md`; worktree and branch per task (D4).
 - [ ] 2.6 Task owner, handover (accept), help; only the owner's World starts runs; ledger entries name person and World (`server/src/world/world-ledger.ts`).
 - [ ] 2.7 Access mode `shared-account` (D8): one container account for both Worlds; the share dialog states the token visibility.
 - [ ] 2.8 Access mode `per-person` (D8): broker holding the core socket, a Linux user per person, credential proxy so tokens never enter the container.
-- [ ] 2.9 Access mode chosen per share, published with it and shown on the shared island.
+- [x] 2.9 Access mode chosen per share, published with it and shown on the shared island (done: the mode a container starts with is kept as `share_access` in its `connections.json` profile (optional; absent means `shared-account`, the only mode that could start) beside the `herdr-world.access` label; `ShareMark` shows "Shared · shared account" in the Hosts list, navigator, Desk, Board and Town label, with "trusted teammates only" in the tooltip; `herdr-world ls` prints it; per-person is published as itself once 2.8 can start it).
 
 ## 3. Reach over Tailscale (P1)
 

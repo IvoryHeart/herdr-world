@@ -184,7 +184,8 @@ export function createContainers(ports: Ports = {}) {
     const local = placement(engine);
     const ready = await local.available();
     if (!ready.ok) throw new PlacementError(ready.reason);
-    const started = await local.start(shareSpec(params, engine));
+    const spec = shareSpec(params, engine);
+    const started = await local.start(spec);
     // `run --detach` answers with an id even when the container exits at
     // once; only the engine's own list says it is running.
     // Docker lists short ids, so the container is found by its name.
@@ -201,6 +202,7 @@ export function createContainers(ports: Ports = {}) {
         ports.hosts,
         engine,
         status.shareId,
+        spec.users.access,
       );
       return { container: status, connection_id: connectionId };
     } catch {

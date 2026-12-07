@@ -55,6 +55,19 @@ describe("a shared container's core profile", () => {
     ).toMatchObject({ container_engine: "podman" });
   });
 
+  test("keeps the access mode it started with, and a profile without one stays valid", () => {
+    expect(
+      validateConnectionProfile(share({ share_access: "per-person" })),
+    ).toMatchObject({ share_access: "per-person" });
+    expect(validateConnectionProfile(share())).not.toHaveProperty(
+      "share_access",
+    );
+    for (const share_access of ["owner", "", "Shared-Account", 1, null])
+      expect(() => validateConnectionProfile(share({ share_access }))).toThrow(
+        "share_access must be shared-account or per-person",
+      );
+  });
+
   test("refuses an unknown engine and a share id that is not a plain slug", () => {
     for (const container_engine of ["lxc", "", "Docker", 1, undefined])
       expect(() =>

@@ -99,6 +99,7 @@ import { sortAgentPanes } from "../../../web/src/agentOrder";
 import { otherHostSummaries } from "../../../web/src/world/deskOtherHostsModel";
 import { projectWorldOffice } from "../../../web/src/world/herdrOfficeProjection";
 import { navigatorHostGroups } from "../../../web/src/world/navigatorGroups";
+import type { HostShare } from "../../../shared/hostShare";
 import { WorldRuntimeStore } from "../../../web/src/world/runtimeStore";
 import {
   createTownBuildings,
@@ -1310,6 +1311,13 @@ const townBuilding = (
 ): TownBuilding => [group, keyedBy, [...ids].sort()];
 
 /** Each view's groups, by connection, read off what the view renders. */
+/** The `share` each entry carries, by its key; entries without one are absent. */
+function sharesByKey(entries: readonly { key: string; share?: HostShare }[]) {
+  return Object.fromEntries(
+    entries.flatMap(({ key, share }) => (share ? [[key, share]] : [])),
+  );
+}
+
 function views(replica: WorldRuntimeStore, fixture: Fixture = sharedSocket) {
   const state = replica.get();
   const grouping = state.hostGrouping!;
@@ -1382,6 +1390,33 @@ function views(replica: WorldRuntimeStore, fixture: Fixture = sharedSocket) {
       ),
     ),
     hosts: partition(hostGroupRows(catalogued, grouping)),
+    /**
+     * The share each view shows beside a host, by the host's published key
+     * (share-world 2.3, 2.9): every view reads World's `share`, none derives it.
+     */
+    shares: {
+      hosts: sharesByKey(hostGroupRows(catalogued, grouping)),
+      navigator: sharesByKey(
+        navigatorHostGroups(projectWorldTree(world).hosts, groupOf),
+      ),
+      desk: sharesByKey(
+        grouping.hosts.flatMap(({ key, members }) => {
+          const group = groupOf(members[0]!.connection_id);
+          return group ? [{ key, share: group.share }] : [];
+        }),
+      ),
+      board: sharesByKey(
+        groupBoardZones(projectBoard(world), buildingGroupOf(grouping)).zones,
+      ),
+      /** Town names the building's host with the mark text. */
+      town: Object.fromEntries(
+        town.hosts.flatMap((host) =>
+          host.displayLabel.includes(" · Shared")
+            ? [[host.connectionId, host.accessibleLabel]]
+            : [],
+        ),
+      ),
+    },
     /** The Hosts control's count, and its filter's "N hosts" (HostsControl.tsx). */
     hostCount: hostGroupCount(
       catalogued.map(({ id }) => id),
@@ -1717,7 +1752,7 @@ test("grouping: two runtimes on one machine and a second machine are 2 hosts eve
 // share-world task 1.2: a started share container joins as a herdr-core
 // host of its own (its profile from the containers verb, its place derived),
 // so the shared host grouping stands it as its own island, with no new view.
-const shareCore = shareHostProfile("docker", "demo");
+const shareCore = shareHostProfile("docker", "demo", "shared-account");
 const sharedContainer: Fixture = {
   ...twoMachines,
   core: [
@@ -1765,6 +1800,42 @@ test("grouping: a started shared container is a host and an island of its own in
     ],
   );
   expect(ls).toEqual(machines);
+});
+
+test("grouping: a shared container's share is published once and every view and the CLI show it", async () => {
+  const world = service(sharedContainer);
+  const replica = browser(world.reply);
+  await replica.refresh();
+  const seen = expectAgreement(replica, sharedContainer);
+  const key = `connection:${shareCore.id}`;
+  const share: HostShare = {
+    shareId: "demo",
+    role: "owner",
+    access: "shared-account",
+    engine: "docker",
+  };
+  // The service published it on the host and its building, under one revision.
+  expect(seen.grouping.hosts.find((host) => host.key === key)?.share).toEqual(
+    share,
+  );
+  expect(
+    seen.grouping.groups.find((group) => group.host === key)?.share,
+  ).toEqual(share);
+  // No other host is shared.
+  expect(seen.grouping.hosts.filter((host) => host.share)).toHaveLength(1);
+  for (const view of ["hosts", "navigator", "desk", "board"] as const)
+    expect(seen.shares[view]).toEqual({ [key]: share });
+  expect(Object.keys(seen.shares.town)).toEqual([shareCore.id]);
+  expect(seen.shares.town[shareCore.id]).toContain("trusted teammates only");
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result.groups;
+  expect(
+    listed.flatMap((group: { key: string; share?: unknown }) =>
+      group.share ? [[group.key, group.share]] : [],
+    ),
+  ).toEqual([[key, share]]);
+  expect(await world.cli(["ls"])).toContain(
+    "Shared container demo (Docker) (Shared · shared account)",
+  );
 });
 
 // Fact 2. agents (world-agent-identity task 6.1): one record per agent, in

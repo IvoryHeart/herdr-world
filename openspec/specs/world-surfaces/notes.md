@@ -20,6 +20,7 @@
 - `web/src/world/interaction/`
 - `web/src/world/testing/`
 - `web/src/world/devtools/`
+- `web/src/world/sharing/ShareMark.tsx` (the "Shared · access mode" mark every host list shows beside a shared container's host; its tooltip says "trusted teammates only" for a shared account; the share is World's published `host_grouping` `share`, `shared/hostShare.ts`)
 - `web/src/world/sharing/` (Settings → Integrations → Containers: the shared containers on this computer with Stop and Remove, and the Share… dialog; replies parsed in `containersReply.ts`, rules from `shared/containerShare.ts`)
 - `web/src/world/bin/`
 - `server/src/*.{ts,tsx}`
