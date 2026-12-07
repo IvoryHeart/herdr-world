@@ -11,6 +11,7 @@ import {
   describeHardening,
   type ShareRunSpec,
 } from "../../containers/run-spec";
+import { listSharedRunHarnesses } from "../../share/harness/registry";
 import { runProcessWithCodeTimeout } from "../../utils/process-utils";
 import type { FeatureRpcHandler } from "../contract";
 import { CONTAINER_LIMIT_BOUNDS, SHARE_ID } from "./verbs";
@@ -111,8 +112,17 @@ export function createContainers(ports: Ports = {}) {
         unavailable.push({ engine: id, reason: plain(error) });
       }
     }
-    // The protections every shared container gets, for the share dialog.
-    return { containers, unavailable, hardening: describeHardening() };
+    // What the share dialog shows beside the containers: the protections
+    // every shared container gets, and which harnesses can run in one.
+    return {
+      containers,
+      unavailable,
+      hardening: describeHardening(),
+      harnesses: listSharedRunHarnesses().map(({ id, support }) => ({
+        id,
+        support,
+      })),
+    };
   }
 
   async function handle(method: string, params: unknown): Promise<unknown> {

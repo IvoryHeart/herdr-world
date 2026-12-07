@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { HARNESS_REGISTRY } from "../../../../shared/harnessRegistry";
-import { listSharedRunHarnesses, sharedRunAdapter } from "./registry";
+import { listSharedRunHarnesses } from "./registry";
 
 describe("shared-run harness registry", () => {
   test("lists every registry harness, Claude supported, the rest planned", () => {
@@ -16,8 +16,9 @@ describe("shared-run harness registry", () => {
     }
   });
 
-  test("only supported harnesses have a usable adapter", () => {
-    expect(sharedRunAdapter("claude")?.id).toBe("claude");
-    expect(sharedRunAdapter("codex")).toBeUndefined();
+  test("only a supported harness carries its adapter", () => {
+    const list = listSharedRunHarnesses();
+    expect(list.find((l) => l.id === "claude")?.adapter?.id).toBe("claude");
+    expect(list.find((l) => l.id === "codex")?.adapter).toBeUndefined();
   });
 });

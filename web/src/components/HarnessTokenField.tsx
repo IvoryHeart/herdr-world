@@ -27,6 +27,7 @@ export function SecretTokenField({ secretName }: { secretName: string }) {
 }
 
 /**
+ * @internal Rendered through `SecretTokenField`; exported for its test.
  * A person's harness token for shared runs. Write-only: the input is never
  * pre-filled, the value lives in the input only until the save is sent, and
  * the service answers only whether one is set and of what kind.

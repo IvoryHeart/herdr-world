@@ -22,9 +22,3 @@ export function listSharedRunHarnesses(): SharedRunListing[] {
         };
   });
 }
-
-/** The adapter for a harness, or undefined when none has landed yet. */
-export function sharedRunAdapter(id: string): SharedRunHarness | undefined {
-  const adapter = ADAPTERS.find((a) => a.id === id);
-  return adapter?.support.state === "supported" ? adapter : undefined;
-}

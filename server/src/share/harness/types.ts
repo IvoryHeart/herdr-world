@@ -56,7 +56,7 @@ export interface SharedRunHarness {
 }
 
 /** Variable names herdr-core accepts (server/src/herdr-core/run-params.ts). */
-export const SHARED_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+const SHARED_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
 export function isSafeEnvName(name: string): boolean {
   return SHARED_ENV_NAME.test(name) && !name.startsWith("HC_");
