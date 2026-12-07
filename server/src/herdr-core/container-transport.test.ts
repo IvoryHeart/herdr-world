@@ -120,7 +120,40 @@ test("the route is derived from engine and share id alone: golden host-key, read
       join(route.directory, "control.sock"),
     );
     const knownHosts = join(route.directory, "known_hosts");
+    // Golden: the whole argv, written out, so any change to the route's
+    // pins (or to the policy they sit beside) shows here.
+    const policy = [
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "StrictHostKeyChecking=yes",
+      "-o",
+      "PermitLocalCommand=no",
+      "-o",
+      "RequestTTY=no",
+      "-o",
+      "ControlMaster=no",
+      "-o",
+      "ControlPath=none",
+      "-o",
+      "ControlPersist=no",
+      "-o",
+      "ConnectTimeout=8",
+      "-o",
+      "ConnectionAttempts=1",
+      "-o",
+      "ServerAliveInterval=10",
+      "-o",
+      "ServerAliveCountMax=3",
+    ];
+    expect(policy).toEqual([...SSH_NONINTERACTIVE_ARGS]);
     const options = [
+      "-F",
+      "/dev/null",
+      "-o",
+      "ForwardAgent=no",
+      "-o",
+      "ForwardX11=no",
       "-o",
       "ProxyCommand=docker exec -i -u box herdr-world-share-demo /usr/sbin/sshd -i -e -f /run/sshd_config",
       "-o",
@@ -151,20 +184,25 @@ test("the route is derived from engine and share id alone: golden host-key, read
     );
     expect(statSync(knownHosts).mode & 0o777).toBe(0o600);
     const read = route.reads[0]!;
+    // The lock read needs no forward, so it clears every one.
     expect(read.slice(0, -1)).toEqual([
       "ssh",
-      ...SSH_NONINTERACTIVE_ARGS,
+      ...policy,
       ...options,
+      "-o",
+      "ClearAllForwardings=yes",
       "--",
       "box@herdr-world-share-demo",
     ]);
     expect(read.at(-1)).toContain(
       "/workspace/state/herdr-core/default/core.lock",
     );
+    // The socket forward keeps its own -L: no ClearAllForwardings, and a
+    // forward that fails ends the tunnel.
     expect(route.spawned).toEqual([
       [
         "ssh",
-        ...SSH_NONINTERACTIVE_ARGS,
+        ...policy,
         ...options,
         "-o",
         "ExitOnForwardFailure=yes",
@@ -194,10 +232,10 @@ test("a Podman share logs in through Podman", () => {
     profile({ container_engine: "podman", share_id: "team-7" }),
     "/tmp/herdr-world-ssh-abc123/known_hosts",
   );
-  expect(options[1]).toBe(
+  expect(options[7]).toBe(
     "ProxyCommand=podman exec -i -u box herdr-world-share-team-7 /usr/sbin/sshd -i -e -f /run/sshd_config",
   );
-  expect(options[3]).toBe("HostKeyAlias=herdr-world-share-team-7");
+  expect(options[9]).toBe("HostKeyAlias=herdr-world-share-team-7");
 });
 
 test("nothing from a profile reaches the route unchecked", () => {

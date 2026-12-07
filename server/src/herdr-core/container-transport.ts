@@ -11,7 +11,13 @@
  *   so checking stays strict and the person's `~/.ssh/known_hosts` is never
  *   read or written;
  * - the login is the image's `box` account with the person's own SSH agent
- *   or default keys; World stores no key and no SSH option.
+ *   (`SSH_AUTH_SOCK`) or OpenSSH's default key files; World stores no key
+ *   and no SSH option;
+ * - the person's own SSH config is never read (`-F /dev/null`) and every
+ *   forward the container could ask for is off on the client, because the
+ *   container may rewrite its own sshd config (design D11): agent and X11
+ *   forwarding are pinned off, a command clears every forward, and the
+ *   socket forward is the one World asks for.
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -69,9 +75,35 @@ function plainWord(value: string): string {
 }
 
 /**
+ * The client-side pins that keep a share container's route to what World
+ * asks for, whatever the container's sshd allows: no config file of the
+ * person's (no `Host *` forwarding, `RemoteForward`, `ProxyJump` or
+ * `SendEnv` from it), and no agent or X11 forwarding.
+ * `PermitLocalCommand=no` comes with the non-interactive policy.
+ * `PermitRemoteOpen` is not set: it needs OpenSSH 8.2 or later, and with no
+ * config read there is no remote forward for it to restrict.
+ */
+const ISOLATED_ROUTE = [
+  "-F",
+  "/dev/null",
+  "-o",
+  "ForwardAgent=no",
+  "-o",
+  "ForwardX11=no",
+] as const;
+
+/**
+ * Added to a share container command that needs no forward at all (the
+ * core lock read). Never on the socket forward: `ClearAllForwardings` also
+ * clears forwards given on the command line.
+ */
+const NO_FORWARDS = ["-o", "ClearAllForwardings=yes"] as const;
+
+/**
  * @internal The SSH options of a share container's route: every one derived
  * from the profile's engine and share id and the World-owned known-hosts
- * file. `StrictHostKeyChecking=yes` and `BatchMode=yes` come from the
+ * file, with the person's SSH config left out and forwarding pinned off.
+ * `StrictHostKeyChecking=yes` and `BatchMode=yes` come from the
  * non-interactive policy every World SSH command already carries.
  */
 export function containerSshOptions(
@@ -82,6 +114,7 @@ export function containerSshOptions(
     .map(plainWord)
     .join(" ");
   return [
+    ...ISOLATED_ROUTE,
     "-o",
     `ProxyCommand=${proxy}`,
     "-o",
@@ -173,7 +206,8 @@ export function containerCoreTransport(
           knownHosts,
           pinnedHostKeyLine(profile, await readHostKey(profile, run)),
         );
-        return containerSshOptions(profile, knownHosts);
+        const tunnel = containerSshOptions(profile, knownHosts);
+        return { tunnel, command: [...tunnel, ...NO_FORWARDS] };
       },
     },
     options,

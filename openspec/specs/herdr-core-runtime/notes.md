@@ -66,7 +66,11 @@
   host key is read through the engine on each connect and pinned in a
   known-hosts file in the connection's own runtime directory, never
   `~/.ssh/known_hosts`; user `box`, the person's own agent or default keys;
-  every option derived from engine and share id, golden argv in the test)
+  every option derived from engine and share id; `-F /dev/null`,
+  `ForwardAgent=no`, `ForwardX11=no`, and `ClearAllForwardings=yes` on the
+  lock read, so the person's SSH config and the container's sshd config
+  never add a forward (design D11); golden argv for the read and the
+  forward in the test)
 - `server/src/herdr-core/host.ts` (`coreHostForProfile`: a share container's
   scripts run inside it through its engine, never on this computer; its
   `sharedContainer` marks it, `coreHostScope` names its usage scope)

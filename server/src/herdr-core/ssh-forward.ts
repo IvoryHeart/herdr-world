@@ -28,6 +28,17 @@ export type ForwardedCoreDependencies = {
   createTunnel?: typeof createSshTunnelManager;
 };
 
+/**
+ * The SSH options World derives for one route: the socket forward's, and a
+ * remote command's (which may also clear every forward).
+ */
+export type RouteSshOptions = {
+  tunnel: readonly string[];
+  command: readonly string[];
+};
+
+const NO_ROUTE_OPTIONS: RouteSshOptions = { tunnel: [], command: [] };
+
 /** How one SSH-reached core is found and forwarded. */
 export type ForwardedCoreRoute = {
   destination: string;
@@ -38,7 +49,7 @@ export type ForwardedCoreRoute = {
    * Runs before every connect and returns the SSH options World derives for
    * this route (none for a person's own SSH host).
    */
-  prepare?: (config: SshTunnelConfig) => Promise<readonly string[]>;
+  prepare?: (config: SshTunnelConfig) => Promise<RouteSshOptions>;
 };
 
 /** The runtime directory and tunnel settings of an SSH destination. */
@@ -79,13 +90,18 @@ export function forwardedCoreTransport(
   let tunnel: ReturnType<typeof createSshTunnelManager> | null = null;
   return {
     open: async (signal) => {
-      const sshOptions = (await route.prepare?.(config)) ?? [];
+      const sshOptions = (await route.prepare?.(config)) ?? NO_ROUTE_OPTIONS;
       signal.throwIfAborted();
       const command = `sh -c ${shQuote(
         remoteCoreEndpointCommand(route.session, route.stateDir),
       )}`;
       const result = await readRemote(
-        sshReadCommandArgv(destination, command, sshOptions, "core.lock"),
+        sshReadCommandArgv(
+          destination,
+          command,
+          sshOptions.command,
+          "core.lock",
+        ),
       );
       signal.throwIfAborted();
       const remoteSocket = remoteCoreEndpointResult(result.code, result.stdout);
@@ -93,7 +109,7 @@ export function forwardedCoreTransport(
         connectionId: options.connectionId,
         config: {
           ...config,
-          sshOptions,
+          sshOptions: sshOptions.tunnel,
           remoteSocketPath: remoteSocket,
           hasExplicitSocketPath: true,
           remoteClientSocketPath: undefined,
