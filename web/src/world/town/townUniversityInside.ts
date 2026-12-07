@@ -9,10 +9,6 @@
 
 import { PROFILE_LIMITS } from "../../../../shared/agentProfile";
 import {
-  ATTACH_HARNESSES,
-  type AttachHarness,
-} from "../../../../shared/hostHarnesses";
-import {
   TOWN_IN_PLACE_DENSITY as D,
   type TownBox,
   type TownInPlaceShape,
@@ -116,13 +112,22 @@ export function townUniversityHall(box: TownBox): TownBox {
 }
 
 /**
+ * The colleges' tower: one floor per harness installed on the host, bottom
+ * up in the order World publishes them, and whether a Not installed band
+ * sits below the floors (some harness World lists is not installed there).
+ */
+export type TownUniversityTower = {
+  floors: readonly string[];
+  others: boolean;
+};
+
+/**
  * How tall the colleges stand: the installed harnesses' floors and, when
- * any harness is not installed, the Other harnesses band, under their roof.
+ * any harness is not installed, the Not installed band, under their roof.
  * @internal Exported for tests.
  */
-export function townUniversityRise(missing: ReadonlySet<AttachHarness>) {
-  const floors = ATTACH_HARNESSES.filter((h) => !missing.has(h)).length;
-  return ROOF + floors * FLOOR + (missing.size ? NARROW : 0);
+export function townUniversityRise(tower: TownUniversityTower) {
+  return ROOF + tower.floors.length * FLOOR + (tower.others ? NARROW : 0);
 }
 
 /**
@@ -132,11 +137,11 @@ export function townUniversityRise(missing: ReadonlySet<AttachHarness>) {
  */
 export function townUniversityShape(
   lot: TownUniversityLot,
-  missing: ReadonlySet<AttachHarness>,
+  tower: TownUniversityTower,
   phone = false,
 ): TownInPlaceShape {
   const box = townUniversityBox(lot);
-  const rise = townUniversityRise(missing);
+  const rise = townUniversityRise(tower);
   const upper = { x0: box.x0, y0: box.y0 - rise, x1: box.x1, y1: box.y0 };
   return {
     box,
@@ -146,7 +151,7 @@ export function townUniversityShape(
     artPixel: 1 / D,
     door: townUniversityGate(lot),
     focus(target) {
-      const floor = townUniversityFloors(upper, missing).floors.find(
+      const floor = townUniversityFloors(upper, tower).floors.find(
         (each) => each.harness === target,
       );
       if (!floor) return null;
@@ -256,7 +261,7 @@ export function townUniversityPage<T>(
 }
 
 type TownUniversityFloorBox = {
-  harness: AttachHarness;
+  harness: string;
   box: TownBox;
   /** Its band: the stone band along the floor's front edge, left of the lift. */
   plaque: TownBox;
@@ -279,7 +284,7 @@ export type TownUniversityFloorsBox = {
 /** The colleges' floors in the second level's box, bottom up. */
 export function townUniversityFloors(
   upper: TownBox,
-  missing: ReadonlySet<AttachHarness>,
+  tower: TownUniversityTower,
 ): TownUniversityFloorsBox {
   const floors: TownUniversityFloorBox[] = [];
   let y1 = upper.y1;
@@ -292,14 +297,13 @@ export function townUniversityFloors(
     y1: upper.y1,
   };
   let others: TownUniversityFloorsBox["others"] = null;
-  if (missing.size) {
+  if (tower.others) {
     const y0 = y1 - NARROW;
     const box = { x0, y0, x1, y1 };
     others = { box, plaque: { x0: across.x(6), y0, x1: lift.x0, y1 } };
     y1 = y0;
   }
-  for (const harness of ATTACH_HARNESSES) {
-    if (missing.has(harness)) continue;
+  for (const harness of tower.floors) {
     const y0 = y1 - FLOOR;
     const box = { x0, y0, x1, y1 };
     const at = plan(box, [0, PLAN.w], [0, PLAN.h]);

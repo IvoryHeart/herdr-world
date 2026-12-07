@@ -1,14 +1,14 @@
 /**
- * The colleges World publishes (openspec agent-university D4, D5, D12): each
- * host's harnesses with their readiness, skills and MCP servers, read from
- * the browser's one World replica, and copying a skill to another harness as
+ * Each host's harnesses as World publishes them (openspec agent-university
+ * D4, D5, D12; `harnesses` in world.snapshot, World's one harness list):
+ * whether each is installed and signed in, what it supports, and its skills
+ * and MCP servers, read from the browser's one World replica, and copying a skill to another harness as
  * a `world.command`. The University (town/TownUniversityInPlace.tsx) and any
  * other view read colleges only through here.
  */
 
 import { useSyncExternalStore } from "react";
 import type {
-  AttachHarness,
   SkillSource,
   WorldHostHarnesses,
 } from "../../../shared/hostHarnesses";
@@ -45,8 +45,8 @@ export type SkillCopyOutcome = {
  */
 export async function copySkillThroughWorld(
   host: Pick<WorldHostHarnesses, "connection_id" | "generation">,
-  skill: { harness: AttachHarness; source: SkillSource; name: string },
-  to: AttachHarness,
+  skill: { harness: string; source: SkillSource; name: string },
+  to: string,
 ): Promise<SkillCopyOutcome> {
   return (await bridge.call(
     "world.command",

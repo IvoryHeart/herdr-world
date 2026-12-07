@@ -1,16 +1,15 @@
 import { expect, test } from "bun:test";
 import {
-  ATTACH_HARNESSES,
   type HostHarness,
-  type AttachHarness,
   harnessState,
+  harnessSupports,
   type WorldHostHarnesses,
 } from "../../../../shared/hostHarnesses";
 import type { WorldObject } from "../worldObject";
 import { worldCollegeHost } from "../colleges";
 import {
   townUniversityFloorState,
-  townUniversityOthers,
+  townUniversityTower,
 } from "./TownUniversityInPlace";
 import {
   TOWN_UNIVERSITY_FULL,
@@ -80,16 +79,23 @@ test("the hall's spots, arrows and lift stand inside it and apart", () => {
   }
 });
 
-test("only an installed college has a floor, bottom up, over one Other harnesses band", () => {
-  const missing = new Set<AttachHarness>(["grok", "agy"]);
+// Five installed harnesses, one of them made up: the tower takes whatever
+// World publishes, in its order.
+const FIVE = ["claude", "codex", "pi", "gemini", "zephyr"];
+
+test("only an installed harness has a floor, bottom up, over one Other harnesses band", () => {
+  const tower = { floors: FIVE, others: true };
   const box = townUniversityBox(lot);
-  const rise = townUniversityRise(missing);
-  expect(rise).toBeLessThan(townUniversityRise(new Set()));
-  const upper = { x0: box.x0, y0: box.y0 - rise, x1: box.x1, y1: box.y0 };
-  const { floors, others, lift, roof } = townUniversityFloors(upper, missing);
-  expect(floors.map((floor) => floor.harness)).toEqual(
-    ATTACH_HARNESSES.filter((harness) => !missing.has(harness)),
+  const rise = townUniversityRise(tower);
+  expect(rise).toBeLessThan(
+    townUniversityRise({ floors: [...FIVE, "kimi"], others: true }),
   );
+  expect(rise).toBeGreaterThan(
+    townUniversityRise({ floors: FIVE, others: false }),
+  );
+  const upper = { x0: box.x0, y0: box.y0 - rise, x1: box.x1, y1: box.y0 };
+  const { floors, others, lift, roof } = townUniversityFloors(upper, tower);
+  expect(floors.map((floor) => floor.harness)).toEqual(FIVE);
   // The band stands right above the hall, below every floor.
   expect(others).not.toBeNull();
   expect(others!.box.y1).toBe(upper.y1);
@@ -113,26 +119,28 @@ test("only an installed college has a floor, bottom up, over one Other harnesses
   // The roof sits right on top of the last floor.
   expect(roof.y1).toBe(bottom);
   expect(roof.y0).toBe(upper.y0);
-  const shape = townUniversityShape(lot, missing);
+  const shape = townUniversityShape(lot, tower);
   expect(shape.rise).toBe(rise);
   expect(shape.door).toEqual(townUniversityGate(lot));
   // A harness that is not installed has no floor to frame.
   expect(shape.focus!("grok")).toBeNull();
+  expect(shape.focus!("zephyr")).not.toBeNull();
 });
 
 test("with every harness installed there is no Other harnesses band", () => {
+  const tower = { floors: FIVE, others: false };
   const box = townUniversityBox(lot);
-  const rise = townUniversityRise(new Set());
+  const rise = townUniversityRise(tower);
   const upper = { x0: box.x0, y0: box.y0 - rise, x1: box.x1, y1: box.y0 };
-  const { floors, others, roof } = townUniversityFloors(upper, new Set());
+  const { floors, others, roof } = townUniversityFloors(upper, tower);
   expect(others).toBeNull();
-  expect(floors.map((floor) => floor.harness)).toEqual([...ATTACH_HARNESSES]);
+  expect(floors.map((floor) => floor.harness)).toEqual(FIVE);
   expect(floors[0]!.box.y1).toBe(upper.y1);
   expect(roof.y1).toBe(floors.at(-1)!.box.y0);
 });
 
 test("a college's students sit in its lecture hall; opening on it frames its floor", () => {
-  const missing = new Set<AttachHarness>(["grok"]);
+  const missing = { floors: FIVE, others: true };
   const box = townUniversityBox(lot);
   const rise = townUniversityRise(missing);
   const upper = { x0: box.x0, y0: box.y0 - rise, x1: box.x1, y1: box.y0 };
@@ -201,12 +209,13 @@ const readiness = (
   ...over,
 });
 const college = (
-  harness: AttachHarness,
+  harness: string,
   ready: HostHarness["readiness"] = readiness(),
 ): HostHarness => ({
   harness,
   readiness: ready,
   state: harnessState(ready),
+  supports: harnessSupports(harness),
   skills: [],
   servers: [],
 });
@@ -222,52 +231,67 @@ const host = (
   ...over,
 });
 
-test("a floor is open, locked when logged out, missing when not installed, stale without a fresh read", () => {
+test("a floor is open, locked when signed out, missing when not installed, stale on a stale host", () => {
   const read = host("a", [
     college("claude"),
     college("codex", readiness({ logged_in: false })),
     college("kimi", readiness({ installed: false })),
+    // Installed, its sign-in not checked (no login probe): still a floor.
     college(
       "grok",
       readiness({
+        logged_in: null,
         probe: {
           source: "world-harness-probe",
           state: "unknown",
-          reason: "complete",
+          reason: "auth-unsupported",
           observed_at: 1,
         },
       }),
     ),
+    // Not checked at all yet.
+    college("pi", readiness({ installed: null, logged_in: null })),
   ]);
   expect(townUniversityFloorState(read, "claude")).toBe("open");
   expect(townUniversityFloorState(read, "codex")).toBe("locked");
   expect(townUniversityFloorState(read, "kimi")).toBe("missing");
-  expect(townUniversityFloorState(read, "grok")).toBe("stale");
-  // A college World has not read, a stale host or no host: no actions.
-  expect(townUniversityFloorState(read, "pi")).toBe("stale");
+  expect(townUniversityFloorState(read, "grok")).toBe("open");
+  expect(townUniversityFloorState(read, "pi")).toBe("missing");
+  // A harness World does not list, or no host: no floor.
+  expect(townUniversityFloorState(read, "zephyr")).toBe("missing");
+  expect(townUniversityFloorState(null, "claude")).toBe("missing");
+  // A stale host keeps its floors, without actions.
   expect(
     townUniversityFloorState(
       { ...read, stale: { message: "offline" } },
       "claude",
     ),
   ).toBe("stale");
-  expect(townUniversityFloorState(null, "claude")).toBe("stale");
 });
 
-test("Other harnesses lists just the ones World published as not installed", () => {
+test("the tower: a floor per installed harness in World's order, the rest in one band", () => {
   const read = host("a", [
     college("claude"),
     college("codex", readiness({ logged_in: false })),
     college("kimi", readiness({ installed: false })),
+    college("zephyr"),
     college("agy", readiness({ installed: false })),
   ]);
-  // Logged out, unread or stale is not "not installed": those keep a floor.
-  expect(townUniversityOthers(read)).toEqual(["kimi", "agy"]);
-  expect(
-    townUniversityOthers({ ...read, stale: { message: "offline" } }),
-  ).toEqual(["kimi", "agy"]);
-  expect(townUniversityOthers(host("b", [college("claude")]))).toEqual([]);
-  expect(townUniversityOthers(null)).toEqual([]);
+  // Signed out is installed: it keeps a floor.
+  const { tower, others } = townUniversityTower(read);
+  expect(tower).toEqual({
+    floors: ["claude", "codex", "zephyr"],
+    others: true,
+  });
+  expect(others.map((row) => row.harness)).toEqual(["kimi", "agy"]);
+  expect(townUniversityTower(host("b", [college("claude")])).tower).toEqual({
+    floors: ["claude"],
+    others: false,
+  });
+  expect(townUniversityTower(null).tower).toEqual({
+    floors: [],
+    others: false,
+  });
 });
 
 test("the University's host: the chosen one, else the shown ready one, else any ready one", () => {
