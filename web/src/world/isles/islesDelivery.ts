@@ -35,6 +35,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ShipyardBeacon } from "../shipyard/shipyardModel";
 import { WAREHOUSE_BAY_COLORS } from "../places/warehouse/model";
 import type { ArchipelagoLayout } from "../spatial/islands";
+import { gableGeo } from "./islesKit";
 import { part } from "./islesParts";
 import {
   type IslesHarbour,
@@ -66,6 +67,18 @@ const FLASH_S = 0.5;
 const DECK_Y = 0.55;
 const SEA_FLOOR = -0.6;
 const DECK = 0xb89b77;
+/** A pier's second board tone, the gaps between its boards, and a board's width. */
+const DECK_TONE = 0xa98a66;
+const DECK_GAP = 0x6d5437;
+const PIER_BOARD = 0.17;
+/** The harbour master's hut: along the quay from its root, and to its side. */
+const HUT_ALONG = 0.9;
+const HUT_ASIDE = 1.55;
+const HUT_WALL = 0xd9c8a3;
+const HUT_ROOF = 0xa2402f;
+const HUT_DOOR = 0x6b4a2f;
+const HUT_WINDOW = 0xffd98a;
+const HUT_PILE = 0x5a4632;
 const HULL = 0x3c4656;
 const PLANK = 0xc9a06a;
 const TOWER = 0xf3efe6;
@@ -191,6 +204,7 @@ function staticParts(drawing: IslesDeliveryDrawing) {
         turn,
       ),
     );
+    parts.push(...harbourMasterHut(harbour));
     for (const pier of harbour.piers) {
       parts.push(...pierParts(pier));
       const lamp = new CylinderGeometry(0.13, 0.13, 0.22, 8);
@@ -206,6 +220,75 @@ function staticParts(drawing: IslesDeliveryDrawing) {
     }
   }
   return { parts, lamps, flash };
+}
+
+/**
+ * The harbour master's hut, as the prototype's yard keeps it: a plank cabin
+ * with a red gable roof, its door and lit window facing the quay, on a
+ * platform on piles beside the quay's root, on the side away from the
+ * piers. The Shipyard's label stands over the quay's root beside it.
+ */
+function harbourMasterHut(harbour: IslesHarbour) {
+  const turn = -harbour.angle;
+  const dir = { x: Math.cos(harbour.angle), z: Math.sin(harbour.angle) };
+  // Local z runs toward the piers (three.js turns local x onto `dir`).
+  const side = { x: -dir.z, z: dir.x };
+  const at = (u: number, v: number) => ({
+    x: harbour.root.x + dir.x * u + side.x * v,
+    z: harbour.root.z + dir.z * u + side.z * v,
+  });
+  const u = HUT_ALONG;
+  const v = -HUT_ASIDE;
+  const floor = DECK_Y + 0.06;
+  const box = (
+    w: number,
+    h: number,
+    d: number,
+    colour: number,
+    du: number,
+    y: number,
+    dv: number,
+  ) => {
+    const p = at(u + du, v + dv);
+    return part(new BoxGeometry(w, h, d), colour, p.x, y, p.z, false, turn);
+  };
+  const parts = [
+    box(1.6, 0.12, 1.4, DECK, 0, DECK_Y, 0),
+    box(1.1, 0.7, 0.85, HUT_WALL, 0, floor + 0.35, 0),
+    // Door and window on the wall facing the quay.
+    box(0.3, 0.46, 0.03, HUT_DOOR, -0.22, floor + 0.23, 0.43),
+    box(0.26, 0.2, 0.03, HUT_WINDOW, 0.26, floor + 0.42, 0.43),
+  ];
+  const roof = at(u, v);
+  parts.push(
+    part(
+      gableGeo(1.3, 1.05, 0.38),
+      HUT_ROOF,
+      roof.x,
+      floor + 0.7,
+      roof.z,
+      false,
+      turn,
+    ),
+  );
+  for (const [du, dv] of [
+    [-0.7, -0.6],
+    [0.7, -0.6],
+    [-0.7, 0.6],
+    [0.7, 0.6],
+  ] as const) {
+    const pile = at(u + du, v + dv);
+    parts.push(
+      part(
+        new CylinderGeometry(0.06, 0.06, 0.9, 6),
+        HUT_PILE,
+        pile.x,
+        DECK_Y - 0.45,
+        pile.z,
+      ),
+    );
+  }
+  return parts;
 }
 
 function pierParts(pier: IslesPier) {
@@ -227,7 +310,7 @@ function pierParts(pier: IslesPier) {
   parts.push(
     part(
       new BoxGeometry(ISLES_PIER_LENGTH, 0.09, 0.4),
-      DECK,
+      DECK_GAP,
       mid.x,
       DECK_Y,
       mid.z,
@@ -244,6 +327,24 @@ function pierParts(pier: IslesPier) {
       turn,
     ),
   );
+  // Its boards, laid across it in two tones over the dark gaps, as the
+  // prototype's plank texture (islesKit.ts `planks`, at half scale).
+  const boards = Math.round(ISLES_PIER_LENGTH / PIER_BOARD);
+  const board = ISLES_PIER_LENGTH / boards;
+  for (let i = 0; i < boards; i++) {
+    const p = at(board * (i + 0.5));
+    parts.push(
+      part(
+        new BoxGeometry(board - 0.02, 0.012, 0.39),
+        i % 2 ? DECK : DECK_TONE,
+        p.x,
+        DECK_Y + 0.046,
+        p.z,
+        false,
+        turn,
+      ),
+    );
+  }
   for (let along = 0.4; along < ISLES_PIER_LENGTH - 0.3; along += 0.6)
     for (const side of [-0.18, 0.18]) {
       const pile = at(along, side);

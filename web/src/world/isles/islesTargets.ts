@@ -401,8 +401,13 @@ export function islesDeliveryTargets(
                   : "projects"
               }`,
           text: "Shipyard",
-          // Short, so where to go stays readable on the label.
-          ...(closed ? { sign: "connect GitHub" } : {}),
+          // Short, so where to go stays readable on the label; open, the
+          // prototype's yard line: its piers and what waits to ship.
+          sign: closed
+            ? "connect GitHub"
+            : `${plural(harbour.piers.length + harbour.more, "pier")} · ${
+                harbour.waiting
+              } waiting to ship`,
           x: harbour.root.x,
           y: 2.4,
           z: harbour.root.z,

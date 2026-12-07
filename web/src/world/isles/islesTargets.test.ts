@@ -322,6 +322,17 @@ describe("delivery", () => {
     // The harbour opens in place, before its piers in the keyboard order.
     expect(shipyard!.key).toBe("place:shipyard");
     expect(shipyard!.name).toBe("Shipyard: 1 project");
+    // The prototype's yard line: its piers and what waits to ship.
+    expect(shipyard!.sign).toBe("1 pier · 2 waiting to ship");
+    // Every project counts, those past the drawn piers too.
+    const busy = islesHarbour(
+      layout,
+      Array.from({ length: 8 }, (_, n) => shipyardLane(n + 1, "pass", n)),
+    )!;
+    expect([busy.piers.length, busy.more, busy.waiting]).toEqual([6, 2, 28]);
+    expect(islesDeliveryTargets("home", yard, busy)[1]!.sign).toBe(
+      "8 piers · 28 waiting to ship",
+    );
     expect(truck!.name).toContain("Build failed");
     // A truck's label shows only while the keyboard is on it.
     expect(truck!.priority).toBe(Number.POSITIVE_INFINITY);

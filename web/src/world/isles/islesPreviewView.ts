@@ -92,19 +92,23 @@ export function islesPreviewPose(
     // The prototype's start, a phone's steeper and straighter one included.
     return islesFitBox(islesLayoutBox(layout.islands), aspect);
   if (view.kind === "place" && view.place === "shipyard") {
-    // The prototype's `view=yard`: from above (its pitch 0.95; nearer
-    // than its 56, as World's harbour is smaller than its yard island), at the world's turn, over the quay's middle
-    // and the water its piers stand in.
+    // The prototype's `view=yard`: from above at its pitch 0.95, nearer
+    // than its 56, as World's harbour is smaller than its yard island, over
+    // the water its piers stand in. The camera stands off the pier heads,
+    // turned a little, so the island and the hut are on the left, the quay
+    // runs across the top and the piers come toward you with their ships,
+    // as the prototype's yard shows them, and the bridge beyond the pier
+    // heads stays behind the camera.
     const home = layout.islands.find((island) => island.home);
     if (!home) return null;
     const out = home.radius + shoreWobble(home)(ISLES_HARBOUR_ANGLE) + 3.5;
     const side = ISLES_HARBOUR_ANGLE + Math.PI / 2;
     return {
-      x: home.x + Math.cos(ISLES_HARBOUR_ANGLE) * out + Math.cos(side) * 2.3,
+      x: home.x + Math.cos(ISLES_HARBOUR_ANGLE) * out + Math.cos(side) * 2.8,
       y: 0.4,
-      z: home.z + Math.sin(ISLES_HARBOUR_ANGLE) * out + Math.sin(side) * 2.3,
-      distance: 28,
-      azimuth: TURN,
+      z: home.z + Math.sin(ISLES_HARBOUR_ANGLE) * out + Math.sin(side) * 2.8,
+      distance: 17,
+      azimuth: Math.PI / 2 - side - 0.32,
       elevation: 0.95,
     };
   }

@@ -83,6 +83,8 @@ export type IslesHarbour = {
   piers: IslesPier[];
   /** Projects past ISLES_PIERS, in the quay's "+N". */
   more: number;
+  /** Merged pull requests waiting to ship, across every project. */
+  waiting: number;
 };
 
 /** "widgets" for "example-org/widgets". */
@@ -173,6 +175,12 @@ export function islesHarbour(
     angle,
     piers,
     more: Math.max(0, lanes.length - ISLES_PIERS),
+    waiting: lanes.reduce(
+      (sum, lane) =>
+        sum +
+        (lane.view.status === "open" ? lane.view.cargo.pullRequests.length : 0),
+      0,
+    ),
   };
 }
 

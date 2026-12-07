@@ -93,7 +93,9 @@ const STATIONS: Record<
   crates: { along: 1.25, side: 0, y: 0.62, w: 0.42, h: 0.34 },
   board: { along: 1.95, side: -0.05, y: 0.75, w: 0.62, h: 0.4 },
   worlds: { along: 2.7, side: 0.15, y: 0.6, w: 0.62, h: 0.24 },
-  checks: { along: 3.5, side: -0.1, y: 1.22, w: 1.1, h: 0.5 },
+  // Above the deck by the signal mast, level with the lighthouse's lamp,
+  // so the boats under it stay in view.
+  checks: { along: 3.5, side: -0.1, y: 1.75, w: 1.1, h: 0.5 },
   mast: {
     along: ISLES_PIER_LENGTH - 0.35,
     side: -0.05,
@@ -120,11 +122,12 @@ const PIER_CARD = { w: 2.1, h: 0.62 };
 /**
  * The camera's pitch over the harbour (radians): the prototype's harbour
  * (`level1.view`, el 0.95) looks down on its piers running side by side; a
- * walked pier (`level2.view`, el 0.78) is seen from its boats' side, root
- * to lighthouse, its boats in front.
+ * walked pier is seen lower, from its boats' side, root to lighthouse, its
+ * boats whole in front with their tags (0.62: lower than its `level2.view`
+ * 0.78, whose larger boats stand taller under its deck).
  */
 const HARBOUR_PITCH = 0.95;
-const PIER_PITCH = 0.78;
+const PIER_PITCH = 0.62;
 
 /** A phone's notes, stacked under the boards: where each line stands. */
 const PHONE_NOTES = {

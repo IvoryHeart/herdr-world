@@ -1,6 +1,6 @@
 import { islesLayoutBox } from "./islesCamera";
 import { expect, test } from "bun:test";
-import { layoutIslands } from "../spatial/islands";
+import { ISLES_HARBOUR_ANGLE, layoutIslands } from "../spatial/islands";
 import {
   islesPreviewInside,
   islesPreviewPose,
@@ -153,4 +153,32 @@ test("a closed place is framed as the prototype's, and the deep link opens one",
   });
   // Only the preview scene reads it.
   expect(islesPreviewInside("?inside=apartments")).toBeNull();
+});
+
+test("the closed Shipyard is seen from off its pier heads: the piers come toward the camera, the island beyond the quay", () => {
+  const pose = islesPreviewPose(
+    { kind: "place", place: "shipyard" },
+    layout,
+    1.6,
+    roomKey,
+  )!;
+  expect(pose.elevation).toBe(0.95);
+  // The camera's side of its target, on the ground.
+  const toward = { x: Math.sin(pose.azimuth), z: Math.cos(pose.azimuth) };
+  const quay = {
+    x: Math.cos(ISLES_HARBOUR_ANGLE),
+    z: Math.sin(ISLES_HARBOUR_ANGLE),
+  };
+  // The piers leave the quay on its +90° side (islesHarbour.ts).
+  const piers = { x: -quay.z, z: quay.x };
+  const dot = (a: typeof quay, b: typeof quay) => a.x * b.x + a.z * b.z;
+  // Mostly from the pier heads' side, turned a little off it.
+  expect(dot(toward, piers)).toBeGreaterThan(0.9);
+  expect(dot(toward, piers)).toBeLessThan(1);
+  // The home island lies across the quay from the camera's right: on the left.
+  const home = layout.islands.find((island) => island.home)!;
+  const right = { x: Math.cos(pose.azimuth), z: -Math.sin(pose.azimuth) };
+  expect(dot({ x: home.x - pose.x, z: home.z - pose.z }, right)).toBeLessThan(
+    0,
+  );
 });

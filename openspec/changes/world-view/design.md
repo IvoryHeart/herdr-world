@@ -564,13 +564,22 @@ The *Places that open in place* rules apply, drawn in 3D:
   aims (its hall stands 0.85 m west of World's plot), so the Observatory's
   dome stands beside the doors, not in front of them.
 - **As built (port, Shipyard cameras).** The harbour is seen as the
-  prototype's: its first level looks out across the piers from above the
-  beach (pitch 0.62, was 0.95), and a walked pier is seen low from its side
-  (0.45, was 0.78), root to lighthouse with its boats in front. Piers are
-  longer (4.6 m) and 2.2 m apart, so a walked pier's boats stand clear of
-  the next; the layout reserves the harbour's water as circles along the
-  quay. The preview's closed Shipyard looks down over the harbour at the
-  world's turn, as the prototype's `view=yard`.
+  prototype's: its first level looks down across the piers at the
+  prototype's pitch (0.95), and a walked pier is seen low from its side
+  (0.62), root to lighthouse with its boats whole in front and their tags,
+  main's checks above the deck by the signal mast. Piers are longer (4.6 m)
+  and 2.2 m apart, so a walked pier's boats stand clear of the next; their
+  decks are boards across them in two tones over dark gaps, as the
+  prototype's planks. The layout reserves the harbour's water as circles
+  along the quay. The preview's closed Shipyard (`view=place:shipyard`,
+  the prototype's `view=yard`) looks down from off the pier heads, 17 m
+  out: the island and the harbour master's hut on the left, the quay
+  across the top and the piers coming toward the camera with their ships,
+  the bridge beyond them out of frame. The harbour master's hut (a plank
+  cabin on piles with a red gable roof) stands beside the quay's root on
+  the side away from the piers, and the Shipyard's label carries the
+  prototype's yard line, "N piers · N waiting to ship", counting every
+  project's merged pull requests waiting to ship.
 - **As built (port, tighter cluster).** Islands stand two metres of water
   apart (was four), measured between the coasts drawn, not the circles
   round them: the layout and the views share one coastline
