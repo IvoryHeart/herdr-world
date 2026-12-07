@@ -10,10 +10,10 @@ import type {
   QualifiedEffectTarget,
 } from "./types";
 
-export type EffectResolution =
+type EffectResolution =
   | { state: "attached"; targets: readonly QualifiedEffectTarget[] }
   | { state: "unresolved" | "ended" | "unconfirmed"; reason: string };
-export type EffectResult =
+type EffectResult =
   | {
       state: "delivered";
       receipt: Record<string, unknown>;
@@ -24,7 +24,7 @@ export type EffectResult =
       reason: string;
       not_submitted?: true;
     };
-export type EffectDispatchContext = {
+type EffectDispatchContext = {
   idempotency_key: string;
   beforeSubmit(): Promise<boolean>;
   guard(): boolean;
@@ -57,6 +57,7 @@ export type EffectDriver = {
     handle: Record<string, unknown>,
   ): Promise<EffectResult>;
 };
+/** @internal */
 export class EffectExecutionStopped extends Error {}
 
 /** Shared admission and durable dispatch boundary; drivers own source mechanics. */

@@ -163,7 +163,6 @@ export function townCenterActions({
     }),
     focusAction(focusing ? "On" : null),
     summaryAction(() => summary.open()),
-    profilesAction(),
     {
       id: "room",
       label: "New room",

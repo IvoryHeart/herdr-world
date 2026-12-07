@@ -31,15 +31,15 @@ import type { CoreByteStream } from "./stream";
  * Neither runs a program, so neither can start a core.
  */
 
-/** The probe's one line of output: the pipe name, after this marker. */
+/** @internal The probe's one line of output: the pipe name, after this marker. */
 export const WINDOWS_PIPE_MARKER = "herdr-core-pipe:";
 /** Pipe names World relays; core's default is `herdr-core-<user>-<session>.sock`. */
-export const WINDOWS_PIPE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
+const WINDOWS_PIPE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
 const SESSION = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/;
-/** cmd.exe, a common OpenSSH DefaultShell, refuses longer command lines. */
+/** @internal cmd.exe, a common OpenSSH DefaultShell, refuses longer command lines. */
 export const WINDOWS_COMMAND_LIMIT = 8191;
 
-/** The scripts' exit codes (3–5 match the Unix lock command's). */
+/** @internal The scripts' exit codes (3–5 match the Unix lock command's). */
 export const WindowsCoreExit = {
   noLock: 3,
   badLock: 4,
@@ -71,7 +71,7 @@ function stateDirExpression(session: string, stateDir: string): string {
   return `$h=$env:XDG_STATE_HOME;if(!$h){$h=$env:LOCALAPPDATA};if(!$h){$h=[IO.Path]::Combine($env:USERPROFILE,'AppData','Local')};[IO.Path]::Combine($h,'herdr-core','${session}')`;
 }
 
-/**
+/** @internal
  * Reads `<state>\core.lock`. While core serves it holds a mandatory lock on
  * the file's first byte, so that read fails with a lock violation; a pipe
  * path always starts with `\`, so the rest is read from offset 1. A lock that
@@ -102,7 +102,7 @@ export function windowsCoreProbeScript(
   ].join("\n");
 }
 
-/** Opens exactly the probed pipe and copies raw bytes both ways until either ends. */
+/** @internal Opens exactly the probed pipe and copies raw bytes both ways until either ends. */
 export function windowsCoreRelayScript(pipe: string): string {
   if (!WINDOWS_PIPE_NAME.test(pipe))
     throw new CoreEndpointRefusedError(
@@ -153,7 +153,7 @@ const ENDPOINT_WORDS = {
   },
 } as const;
 
-/** Maps the probe's exit status to World's endpoint errors; returns the pipe name. */
+/** @internal Maps the probe's exit status to World's endpoint errors; returns the pipe name. */
 export function windowsCoreEndpointResult(
   result: {
     code: number;
@@ -372,7 +372,7 @@ export function windowsPowerShell(
 }
 
 /** One fixed script for this computer's Windows PowerShell. */
-export function windowsPowerShellArgv(
+function windowsPowerShellArgv(
   script: string,
   env: Record<string, string | undefined> = process.env,
 ): string[] {

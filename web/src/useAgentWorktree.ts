@@ -235,3 +235,12 @@ export function useAgentWorktree(
     : undefined;
   return { view, client: scopedClient };
 }
+
+/**
+ * The agent's worktree evidence has been read and names no selected worktree:
+ * its files open on the host's Files rules, without a binding (#1790). Never
+ * while the first read is still pending.
+ */
+export function agentHasNoWorktree(view: AgentWorktreeView | undefined) {
+  return Boolean(view && view.observation && !view.selected);
+}

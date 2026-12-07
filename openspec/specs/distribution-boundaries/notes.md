@@ -63,7 +63,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/test-chrome.ts`, `scripts/check-delivery.ts` (local/CI Chrome pin and verification after browser lanes)
 - `.github/workflows/pages.yml`, `scripts/pages-workflow.test.ts`, `scripts/test-chrome.test.ts`, `tools/chrome/test-chrome.json` (Pages installs the shared checksum-verified browser before tests/rendering; pin changes trigger a rebuild and invalidate film media)
 - `scripts/ci-unit-schedule.ts`, `scripts/ci-unit-schedule.test.ts` (unit scheduling inputs independent of appended static/web/reporting work and step IDs)
-- `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (bounded web case groups distributed across both existing runners, exact coverage and an unknown-case complement)
+- `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (selected web files alternate across both existing runners, each file once; the split `web/src/uiScale.*.browser.test.ts` tables keep every former case)
 - `scripts/ci-runner-results.ts`, `scripts/ci-runner-results.test.ts`, `scripts/ci-delivery-result.ts` (newest whole receipt per shard across partial reruns; independent lanes and combined-runner verdicts)
 - `scripts/ci-validation-proof.ts`, `scripts/ci-validation-proof.test.ts`, `scripts/ci-reuse-full-check.ts`, `scripts/ci-reuse-full-check.test.ts`, `scripts/ci-evidence-recovery.test.ts` (bounded complete machine records, run/attempt origins across base updates and squash-main, shared PR/main unfiltered candidate suffixes, unknown-tree failure barriers and exact-tree dispatch recovery)
 - `scripts/ci-run-history.ts`, `scripts/ci-run-history.test.ts` (immutable different-tree candidate exclusion before expanding bounded unfiltered newest-to-candidate and alias-to-origin intervals; same-second API rows normalize within pages, while missing endpoints, sequence gaps and shifting page boundaries refuse older proof)
@@ -120,6 +120,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/install-plugin.test.ts`
 - `scripts/install-plugin.windows.test.ts`
 - `scripts/release-walk.ts`
+- `scripts/release-walk/observe.py`, `scripts/release-walk/recorder_test.py` (only terminal launches emit launch telemetry; piped harness discovery preserves argv, streams and exit status and cannot satisfy the exact launch-argument check)
 - `scripts/release-channel-upgrade.py`, `scripts/release-walk/channel_upgrade_test.py` (independent fresh, installer and Homebrew data; baseline then candidate served-version checks and data preservation)
 - `scripts/release-walk/main.py`, `scripts/release-walk/historical_test.py`, `scripts/release-walk/world.py`, `scripts/release-walk/world_test.py` (frozen v0.3.5 protocol for the launch negative control; candidate World routes and RPC refusal diagnostics)
 - `.github/workflows/release-candidate.yml`, `scripts/release-validation.test.ts` (native npm setup installs Bun without its executable cache, matching native package jobs including Windows ARM)
@@ -145,6 +146,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `.github/workflows/behavioral-verification.yml`, `scripts/ci-workflow.test.ts` (current-tree type/notices checks on group 1, complete model evidence, and the sixteen-job full graph budget)
 - `scripts/ci-model-plan.ts`, `scripts/ci-model-plan.test.ts`, `scripts/ci-model-groups.ts`, `scripts/ci-model-groups.test.ts` (memory-safe pools packed by recorded memory and time, diagnostic allowance on runner 1, complete cache-subset inventory and failure/cancellation admission)
 - `.github/workflows/cancel-closed.yml` (trusted base-only cancellation, no PR checkout or test execution)
+- `.github/workflows/discord-release.yml`, `scripts/discord-release-workflow.test.ts` (called by `release.yml`'s `discord` job once `publish` succeeds, also after retained-byte recovery skips `candidate`, since its token-published releases start no release event; `release: published` covers releases a person publishes; only this repository's release or `v*` tag push; a rerun skips when an earlier attempt's send step succeeded; posts only the tag and release URL, prereleases marked; send step skipped without the secret; sender has no permissions or checkout)
 - `.github/workflows/`
 - `.githooks/`
 - `site/`
@@ -154,7 +156,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/run-tests-performance.test.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts`, `scripts/world-browser-suites.ts` (ordinary selector exclusions and dedicated native budget admission)
 - `scripts/wait-for-quiet.ts`, `scripts/wait-for-quiet.test.ts` (stable workload CPU affinity, visible unlimited cgroup ancestry and refusal of unverifiable capacity)
 - `server/src/service/testing/services.ts`, `server/src/service/testing/services.test.ts`, `server/src/service/world-ask-peers.test.ts` (private test discovery and explicitly shared scratch registries)
-- `web/src/world/ConcurrentContexts.quick.browser.test.ts`, `web/src/world/browserInput.worker.ts`, `web/src/world/testing/scriptedInput.ts`, `web/src/world/testing/scriptedInput.test.ts`, `web/src/world/testing/productionContextAcceptance.ts` (finite delivery-driven functional input; original timed producer retained for native latency)
+- `web/src/world/ConcurrentContexts.{desktop,phone}.quick.browser.test.ts`, `web/src/world/testing/concurrentContextsAcceptance.ts`, `web/src/world/browserInput.worker.ts`, `web/src/world/testing/scriptedInput.ts`, `web/src/world/testing/scriptedInput.test.ts`, `web/src/world/testing/productionContextAcceptance.ts` (finite delivery-driven functional input; original timed producer retained for native latency)
 - `server/src/agent/herdr-conversation.ts`, `server/src/agent/conversation-deadlines.ts`, `server/src/agent/conversation-send-race.test.ts`, `server/src/service/clock.ts` (local deadline clocks and observable delivery completion)
 - `server/src/usage/collector.test.ts` (deterministic inventory timestamps and mtimes)
 

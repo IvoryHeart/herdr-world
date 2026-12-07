@@ -6,6 +6,7 @@ import {
   apartmentsQuery as townApartmentsQuery,
   apartmentsTarget as townApartmentsTarget,
 } from "../places/apartments/useApartmentsInPlace";
+import { townApartmentsSectionCounts } from "./TownApartmentsInPlace";
 import {
   TOWN_APARTMENTS_FLOOR,
   TOWN_APARTMENTS_WALKER,
@@ -134,5 +135,33 @@ describe("Apartments inside Town", () => {
       resident: "r9",
       flats: 2,
     });
+  });
+
+  test("a host's section asks only for its connections' residents and shows its own counts", () => {
+    expect(townApartmentsQuery(null, 2, ["box", "box-core"])).toEqual({
+      flats: 2,
+      connections: ["box", "box-core"],
+    });
+    expect(townApartmentsQuery({ h: "pi" }, 3, ["box"])).toEqual({
+      harness: "pi",
+      flats: 3,
+      connections: ["box"],
+    });
+    const counts = (total: number) => ({
+      total,
+      today: 0,
+      yesterday: 0,
+      away: 0,
+      harnesses: [],
+    });
+    const census = { ...counts(5), hosts: { "ssh:box": counts(1) } };
+    // One host: the whole census, as before sections.
+    expect(townApartmentsSectionCounts(census, 1, "local")).toBe(census);
+    expect(townApartmentsSectionCounts(census, 2, "ssh:box")).toEqual(
+      counts(1),
+    );
+    // A host World has no counts for yet shows none, never another's.
+    expect(townApartmentsSectionCounts(census, 2, "ssh:other")).toBeNull();
+    expect(townApartmentsSectionCounts(census, 2, null)).toBeNull();
   });
 });

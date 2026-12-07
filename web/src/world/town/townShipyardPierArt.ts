@@ -127,7 +127,9 @@ export function townShipyardHarbour(
   };
   // The harbour's one-line summary stands over its sign, clear of the sign
   // and the boards, across the promenade to the boards' right edge; the
-  // place reaches two tiles above the sign to hold it.
+  // place reaches two tiles above the sign to hold it, four on a phone,
+  // where it wraps to three lines (so the Close above the harbour's corner
+  // never covers it: #1802).
   const signTop = townHarbourSignRow(lot) * T;
   const intro = {
     x0: promenade,
@@ -137,7 +139,7 @@ export function townShipyardHarbour(
   };
   const box = {
     x0: promenade,
-    y0: Math.max(0, signTop - 2 * T),
+    y0: Math.max(0, signTop - (phone ? 4 : 2) * T),
     x1: lot.right * T,
     y1: another.y1 + T,
   };

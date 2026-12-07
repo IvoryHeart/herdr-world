@@ -78,6 +78,8 @@ const LATE_SHORTCUT_IDS: ShortcutId[] = [
   "stage.island7",
   "stage.island8",
   "stage.island9",
+  "town.sectionPrevious",
+  "town.sectionNext",
 ];
 export function validateShortcutPreset(value: unknown): ShortcutPreset {
   if (!value || typeof value !== "object")

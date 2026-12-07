@@ -81,8 +81,10 @@ Targets are on your own host; add --connection ID for another one.
 ## Commands
 
   whoami | ls | history [--actor A] [--limit N] | undo CHANGE
-  usage [--window today|7d] [--group-by agent|project|room|day] [--json]
+  usage [--window today|7d] [--group-by agent|project|room|day|run] [--json]
          read numeric usage and observed status time; missing values are unknown.
+         JSON limits are per host and harness: each host reports its own
+         account's 5-hour and weekly limits, or needs_sign_in.
          --connection ID --generation N qualifies --pane ID or --room ID.
          --fixture runs an offline synthetic example; see usage --help.
   board card move TARGET --by DX,DY     nudge (a pinned card's pin moves)
@@ -237,6 +239,42 @@ Library entry ID; an ambiguous name is refused with its matches.
     herdr-world open agent Rowan --chat
     herdr-world open question q-example
     herdr-world open library made-example --print
+
+## If you hold the Town master seat
+
+Only the owner makes an agent Town master, in World's browser (Settings →
+Chimes and who plays them → Town master → Make Town master); World then marks
+that agent's terminal with the world_master token (herdr pane get
+"$HERDR_PANE_ID" or hc get on your terminal shows it). Never write the token
+yourself. The seat lets you oversee the Town for the owner; it grants no
+authority beyond what your task allows.
+
+World has three control planes; use each for its own kind of target:
+  herdr-world   World itself: ls, open, ask, result, usage, Board, Town.
+  herdr         the Herdr TUI: panes like w1:p1; agent list|read|prompt|wait|start,
+                pane read|split. Read herdr --skill before your first write.
+  hc            herdr-core: terminals like t9d; ls|read|send|wait|run --bg|events.
+                Read hc --skill before your first write.
+herdr-world ls --json lists hosts, their runtimes (kind herdr or herdr-core)
+and desks; take each desk's plane and connection from there. Short addresses
+are not unique across hosts. Never retry a write on another plane or
+connection.
+
+The routine:
+- Census: herdr-world ls --json, then usage --json for per-host limits.
+- Inspect before you act: read the agent's screen or transcript first.
+- Steer with one message. When unsure whether it landed, read again; never
+  resend blindly.
+- Delegate to an existing idle desk, else start one, then herdr-world stamp
+  CHILD PARENT so World shows the team.
+- Wait with hc wait or herdr agent wait; never sleep-poll.
+- Report with task-summary, result and ask --owner-only, and show the owner
+  the place with herdr-world open.
+
+Never close or kill what you did not create, never prompt the owner's seat,
+never stop a runtime server, never merge pull requests or hand out lead or
+reviewer roles, and keep private data out of messages. The project's own
+agent rules still bind you.
 
 ## Reaching the owner
 

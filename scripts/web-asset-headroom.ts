@@ -22,12 +22,14 @@ const { BUNDLE_BUDGET, BUDGET_REQUEST, budgetRaiseRequest, collectAssetStats } =
     collectAssetStats: () => Promise<{ fileCount: number; totalBytes: number }>;
   };
 
+/** @internal */
 export const CONTEXT = "Web asset headroom";
 const WARN_AT = 0.95;
 const MiB = 1024 * 1024;
 
-export type Size = { files: number; bytes: number };
+type Size = { files: number; bytes: number };
 
+/** @internal */
 export function judge(
   main: Size,
   delta: Size,
@@ -57,10 +59,11 @@ export function judge(
   };
 }
 
-/** Main records its own measured size under the same context, for PR runs to read. */
+/** @internal Main records its own measured size under the same context, for PR runs to read. */
 export const mainDescription = (size: Size, budget: Size = BUNDLE_BUDGET) =>
   `main ${size.bytes} B ${size.files} files; headroom ${budget.bytes - size.bytes} B ${budget.files - size.files} files`;
 
+/** @internal */
 export function parseMain(
   description: string,
 ): (Size & { budget?: Size }) | undefined {
@@ -83,10 +86,12 @@ export function parseMain(
       };
 }
 
+/** @internal */
 export function mainReport(size: Size, budget: Size = BUNDLE_BUDGET) {
   return `### Web asset headroom\n\nMeasured: ${size.bytes} bytes and ${size.files} files.\n\nRemaining: ${budget.bytes - size.bytes} bytes and ${budget.files - size.files} files.\n\n${budgetRaiseRequest(size, budget) ?? BUDGET_REQUEST}\n`;
 }
 
+/** @internal */
 export function parseDelta(description: string): Size | undefined {
   const match = /^Δ ([+-]\d+) B ([+-]\d+) files;/.exec(description);
   return match
@@ -113,7 +118,7 @@ export function prReport(
   return `### Web asset headroom\n\nThis PR changes **${sign(merged.bytes - base.bytes)} bytes** and **${sign(merged.files - base.files)} files**.\n\nEdits scripts/web-asset-budget.json: **${budgetEdited ? "yes" : "no"}**. Budget: ${budget.bytes} bytes, ${budget.files} files.\n\nMeasured base: ${base.bytes} bytes, ${base.files} files. Measured PR merge: ${merged.bytes} bytes, ${merged.files} files.\n`;
 }
 
-/**
+/** @internal
  * Post a PR's verdict against the newest main whose size is known, and repeat
  * while main moves under it, so this run's last post is never older than a
  * main run's re-judging. A main tip without a recorded size yet is left to its
@@ -192,7 +197,7 @@ async function git(args: string[], cwd: string) {
   return { ok: code === 0, out: out.trim() };
 }
 
-/**
+/** @internal
  * A stacked PR (based on another PR's branch) may have merged newer main
  * commits that its base branch lacks. Measured against the bare base, main's
  * own growth would count as the PR's delta and then be added to main a second

@@ -175,6 +175,88 @@ describe("Launching an agent in a new tab", () => {
   });
 });
 
+describe("A launch too long to type runs from its script", () => {
+  /** Herdr detects what the typed line ran; World then names it. */
+  function typedHerdr(taken: string[] = []) {
+    const h = herdr();
+    let typed = false;
+    let name: unknown = "codex";
+    const call: HerdrCall = async (method, params) => {
+      if (method === "pane.process_info") {
+        h.calls.push({ method, params });
+        return {
+          process_info: {
+            shell_pid: 10,
+            foreground_process_group_id: typed ? 11 : 10,
+          },
+        };
+      }
+      if (method === "pane.send_input") {
+        h.calls.push({ method, params });
+        typed = true;
+        return {};
+      }
+      if (method === "agent.rename") {
+        h.calls.push({ method, params });
+        if (taken.includes(String(params.name)))
+          throw new Error(`agent_name_taken: ${params.name} is used`);
+        name = params.name;
+        return {};
+      }
+      if (method === "agent.get" && typed) {
+        h.calls.push({ method, params });
+        return {
+          agent: {
+            pane_id: "w1:p9",
+            terminal_id: "term_new",
+            agent: "codex",
+            name,
+            agent_status: "idle",
+            interactive_ready: true,
+          },
+        };
+      }
+      return h.call(method, params);
+    };
+    return { call, calls: h.calls, starts: h.starts };
+  }
+
+  test("types the short line once the shell is ready, names the agent, then prompts", async () => {
+    const h = typedHerdr();
+    const outcome = await launchAgent(
+      h.call,
+      request({
+        kind: "codex",
+        label: "Reviewer",
+        text: "Go",
+        typed: "sh '/home/example/.cache/herdr-world/launch/ab12.sh'",
+      }),
+    );
+    expect(outcome).toMatchObject({ status: "sent", agent_name: "reviewer" });
+    expect(h.starts()).toEqual([]);
+    expect(h.calls.find((c) => c.method === "pane.send_input")?.params).toEqual(
+      {
+        pane_id: "w1:p9",
+        text: "sh '/home/example/.cache/herdr-world/launch/ab12.sh'",
+        keys: ["enter"],
+      },
+    );
+    expect(
+      h.calls.filter((c) => c.method === "agent.rename").map((c) => c.params),
+    ).toEqual([{ target: "w1:p9", name: "reviewer" }]);
+  });
+
+  test("a name taken at rename moves to the next free one", async () => {
+    const h = typedHerdr(["reviewer"]);
+    expect(
+      await launchAgent(
+        h.call,
+        request({ kind: "codex", label: "Reviewer", typed: "sh '/x.sh'" }),
+      ),
+    ).toMatchObject({ status: "started", agent_name: "reviewer-2" });
+  });
+});
+
 describe("Agent kinds from the host", () => {
   test("come from Herdr's agent manifests", async () => {
     expect(

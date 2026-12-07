@@ -22,6 +22,9 @@
 - `web/src/features/town-master/TownMasterCard.tsx`, `web/src/features/town-master/TownMasterFigure.tsx`, `web/src/features/town-master/mount.tsx` (Town slot figure; shared greeting panel)
 - `web/src/world/townMasterGreeting.ts`
 - `web/src/world/town/townMaster.ts`
+- `server/src/cli/world-skill.ts` (the agent guide's **If you hold the Town
+  master seat** section; raise `WORLD_SKILL_VERSION` in
+  `server/src/cli/integration.ts` when it changes)
 
 **Tests:**
 

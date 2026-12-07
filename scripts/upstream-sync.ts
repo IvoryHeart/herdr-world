@@ -11,11 +11,11 @@ import {
   validateTransition,
 } from "./upstream-dispositions";
 
-export const upstream = "powerfooI/roamgate";
-export const branch = "upstream/roamgate";
+const upstream = "powerfooI/roamgate";
+const branch = "upstream/roamgate";
 const marker = /<!-- upstream-sync (\{[^\n]+\}) -->/;
 
-export type Sync = {
+type Sync = {
   base: string;
   target: string;
   tag: string;
@@ -24,6 +24,7 @@ export type Sync = {
   head?: string;
 };
 
+/** @internal */
 export function validateSync(value: unknown): Sync {
   const sync = value as Sync;
   if (
@@ -41,12 +42,14 @@ export function validateSync(value: unknown): Sync {
   return sync;
 }
 
+/** @internal */
 export function parseSync(body: string): Sync {
   const match = body.match(marker);
   if (!match) throw new Error("Missing upstream synchronization metadata");
   return validateSync(JSON.parse(match[1]));
 }
 
+/** @internal */
 export function recordedSource(text: string): string {
   const match = text.match(/Roamgate source:[^\n]*`([a-f0-9]{40})`/);
   if (!match) throw new Error("Missing recorded Roamgate source SHA");
@@ -55,6 +58,7 @@ export function recordedSource(text: string): string {
 
 // These paths can alter who approves, what is executed, or what evidence is required.
 // Integrations may change them, but require human review and never auto-approval.
+/** @internal */
 export function requiresHumanReview(paths: string[]): boolean {
   return paths.some(
     (path) =>
@@ -75,6 +79,7 @@ export function requiresHumanReview(paths: string[]): boolean {
   );
 }
 
+/** @internal */
 export function validatePublishPaths(paths: string[]): void {
   if (paths.some((path) => /^(\.github|\.codex)(\/|$)/.test(path))) {
     throw new Error(
@@ -83,12 +88,13 @@ export function validatePublishPaths(paths: string[]): void {
   }
 }
 
-export type Verdict = {
+type Verdict = {
   decision: "approve" | "request_changes";
   summary: string;
 };
 type Review = { state: string; commit_id: string; user?: { login: string } };
 
+/** @internal */
 export function shouldRepair(
   sync: Sync,
   head: string,
@@ -112,6 +118,7 @@ export function shouldRepair(
   );
 }
 
+/** @internal */
 export function validateVerdict(value: unknown): Verdict {
   const verdict = value as Verdict;
   if (
@@ -126,6 +133,7 @@ export function validateVerdict(value: unknown): Verdict {
   return verdict;
 }
 
+/** @internal */
 export function validateSubmittedHead(
   submitted: unknown,
   current: string,
@@ -175,6 +183,7 @@ function dispositionReview(
   );
 }
 
+/** @internal */
 export function reconstructMerge(
   target: string,
   patch: string,
@@ -193,6 +202,7 @@ function repository(): string {
   return repo;
 }
 
+/** @internal */
 export function parseApiResponse<T>(response: string): T {
   // workflow_dispatch returns HTTP 204 with no body; success must not become a retry.
   return (response.trim() ? JSON.parse(response) : undefined) as T;
@@ -230,6 +240,7 @@ type Pull = {
   base: { ref: string; sha: string; repo: { full_name: string } };
 };
 
+/** @internal */
 export function checkPull(pr: Pull, sync?: Sync, repo = repository()): void {
   if (
     pr.state !== "open" ||
@@ -278,6 +289,7 @@ function validateReviewedBase(reviewed: unknown, pr: Pull): string {
   return reviewed;
 }
 
+/** @internal */
 export function validateIntegrationReport(value: unknown): string {
   if (
     typeof value !== "string" ||
@@ -684,6 +696,7 @@ function publishHead(sync: Sync): void {
   closeQueue("Upstream integration pending");
 }
 
+/** @internal */
 export function validatePublication(previous: Sync, incoming: Sync): void {
   if (
     previous.base !== incoming.base ||

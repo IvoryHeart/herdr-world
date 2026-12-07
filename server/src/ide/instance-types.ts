@@ -35,6 +35,10 @@ export type IdeInstanceView = {
   downloading?: boolean;
   /** True while Stop is ending it. */
   stopping?: boolean;
+  /** It ended when its host restarted: no exit code, started before the boot. */
+  ended?: "restart";
+  /** Its last Open found it stopped and started it again. */
+  restarted?: boolean;
 };
 
 /** Asks the upstream for its base page; resolves to the HTTP status or null. */
@@ -94,3 +98,26 @@ export type IdeOpenRequest = {
 };
 
 export type IdeStopResult = { ok: true } | { ok: false; reason: string };
+
+/** What World publishes of one server: none of its private handles. */
+export function instanceView(instance: IdeInstanceView): IdeInstanceView {
+  return {
+    id: instance.id,
+    provider: instance.provider,
+    connectionId: instance.connectionId,
+    generation: instance.generation,
+    ...(instance.sshDestination
+      ? { sshDestination: instance.sshDestination }
+      : {}),
+    hostLabel: instance.hostLabel,
+    folder: instance.folder,
+    state: instance.state,
+    url: instance.url,
+    startedAt: instance.startedAt,
+    ...(instance.reason ? { reason: instance.reason } : {}),
+    ...(instance.downloading ? { downloading: true } : {}),
+    ...(instance.stopping ? { stopping: true } : {}),
+    ...(instance.ended ? { ended: instance.ended } : {}),
+    ...(instance.restarted ? { restarted: true } : {}),
+  };
+}

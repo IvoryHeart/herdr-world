@@ -50,6 +50,14 @@
   overflow: hidden;
 }
 
+/* The open building's outline (townInPlaceCloseOn.ts): invisible, where
+   its Close stands and what tests measure it against. */
+.town-in-place-building {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* The second level slides out from behind the building as it grows. */
 .town-in-place-grow {
   position: absolute;
@@ -167,4 +175,23 @@
 /* A control's object within its larger hit cell (a phone's 44 px target). */
 .town-world .town-in-place-object {
   position: absolute;
+}
+
+/* While a building is open on a phone, the camera group tucks away: the
+   building needs the screen's whole width for its 44 px targets (#1594)
+   and may be taller than the screen, so no edge of it is clear. Only the
+   shell's More stays, in the top-right corner, where the camera frames
+   the building below it and its Close (townInPlaceCloseOn.ts, #1802);
+   Back and the Close leave the building, and a pinch still zooms. */
+@media (max-width: 640px) {
+  .town-zoom[data-in-place] {
+    top: 12px;
+    right: 12px;
+    transform: none;
+  }
+
+  .town-zoom[data-in-place] > :not(.town-zoom-more),
+  .town-zoom[data-in-place]:not([data-more]) {
+    display: none;
+  }
 }

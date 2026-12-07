@@ -97,13 +97,16 @@ const olderTarget = (target: OlderTarget) => JSON.stringify(target);
 export function apartmentsQuery(
   target: OlderTarget | null,
   flats: number,
+  connections: readonly string[] | null = null,
 ): ApartmentBlocksQuery {
-  if (!target) return { flats };
+  const host = connections ? { connections: [...connections] } : {};
+  if (!target) return { flats, ...host };
   return {
     harness: target.h,
     ...(target.p !== undefined ? { page: target.p } : {}),
     ...(target.r ? { resident: target.r } : {}),
     flats,
+    ...host,
   };
 }
 
@@ -230,6 +233,7 @@ function floorControls({
   residents,
   residentCard,
   pick,
+  connections,
 }: {
   floor: ApartmentFloor;
   level: TownInPlaceLevel;
@@ -246,6 +250,8 @@ function floorControls({
     spot: ApartmentsSpot,
   ): ApartmentsControl;
   pick(resident: ApartmentResident): void;
+  /** The open section's connections, or null for the whole census. */
+  connections: readonly string[] | null;
 }): ApartmentsControl[] {
   const label = apartmentsDayLabel(floor.day, today, yesterday);
   const full = apartmentsFloorText(label, floor.count, residents.length);
@@ -266,6 +272,7 @@ function floorControls({
             harness={harness}
             day={floor.day}
             page={page}
+            connections={connections}
             onPick={pick}
           />
         </Suspense>
@@ -305,11 +312,23 @@ export function useApartmentsInPlace({
   wide,
   flats,
   phone,
+  section = null,
   onResumed,
 }: {
   driver: ApartmentsDriver | null;
   world: WorldObject | null;
   counts: WorldApartmentCounts | null;
+  /**
+   * One host's section of a view that splits the place by host (Town's
+   * towns-per-host 3.3): its counts come in `counts`; its connections scope
+   * every read; `resume` says whether World lets it resume; `strip` is its
+   * section links, shown in the slot. Null: the whole census.
+   */
+  section?: {
+    connections: readonly string[];
+    resume: boolean;
+    strip: React.ReactNode;
+  } | null;
   wide: number;
   flats: { lobby(blocks: number): number; upper: number };
   phone: boolean;
@@ -329,13 +348,14 @@ export function useApartmentsInPlace({
   const target = level === 2 ? apartmentsTarget(open?.target ?? null) : null;
   const harnesses = counts?.harnesses.filter((h) => h.total > 0) ?? [];
   const slots = Math.max(1, Math.min(harnesses.length, wide));
+  const connections = section?.connections ?? null;
   const lobbyFlats = flats.lobby(slots);
   const upperFlats = flats.upper;
   const lobby = useApartmentBlocks(
-    shown ? apartmentsQuery(null, lobbyFlats) : null,
+    shown ? apartmentsQuery(null, lobbyFlats, connections) : null,
   );
   const older = useApartmentBlocks(
-    shown && target ? apartmentsQuery(target, upperFlats) : null,
+    shown && target ? apartmentsQuery(target, upperFlats, connections) : null,
   );
   const [chosen, setChosen] = useState<string | null>(null);
   /** Residents resumed at a revision: hidden until the next one. */
@@ -612,6 +632,7 @@ export function useApartmentsInPlace({
               residents: lobbyFloors[index]![at]!,
               residentCard,
               pick,
+              connections,
             }),
           ),
         ]),
@@ -689,6 +710,7 @@ export function useApartmentsInPlace({
             residents: olderFloors[at] ?? [],
             residentCard,
             pick,
+            connections,
           }),
         ),
         ...plates(true),
@@ -726,8 +748,9 @@ export function useApartmentsInPlace({
     };
 
     // The away line reads its own pages (ResumeAgents) while World
-    // publishes away agents.
-    const away = (counts?.away ?? 0) > 0;
+    // publishes away agents; in one host's section, that host's only, and
+    // only while World allows that section to resume.
+    const away = (counts?.away ?? 0) > 0 && (!section || section.resume);
     const chooser = phone || blocks.length > wide;
     return {
       name: "Apartments",
@@ -749,10 +772,18 @@ export function useApartmentsInPlace({
           : [];
       },
       slot:
-        (world && away) || (chooser && level === 1 && blocks.length) ? (
+        section ||
+        (world && away) ||
+        (chooser && level === 1 && blocks.length) ? (
           <div className="town-apartments-slot">
+            {section?.strip ?? null}
             {world && away ? (
-              <ResumeAgents world={world} onDone={noop} onStarted={walkOut} />
+              <ResumeAgents
+                world={world}
+                connections={connections}
+                onDone={noop}
+                onStarted={walkOut}
+              />
             ) : null}
             {chooser && level === 1 && blocks.length ? (
               <select
@@ -794,6 +825,8 @@ export function useApartmentsInPlace({
     walkOut,
     lobbyFlats,
     upperFlats,
+    section,
+    connections,
   ]);
   return useMemo(() => ({ ...place, shown }), [place, shown]);
 }

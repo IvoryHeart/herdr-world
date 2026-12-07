@@ -213,10 +213,34 @@ export async function checkTownInPlace(
       // At the foot of the screen, clear of the phone's dock, whose
       // buttons stand 64 px tall.
       const foot = window.innerHeight - sheet.bottom;
+      // It ends at the bottom, above the phone's floating controls' band
+      // (WorldViewPicker.css), so they never cover its buttons.
+      const band =
+        window.innerHeight -
+        (document
+          .querySelector(".world-view-picker-phone")
+          ?.getBoundingClientRect().top ?? window.innerHeight);
       check(
-        foot >= 64 && foot <= 96,
-        `the sheet does not stand just above the dock: ${foot} px up`,
+        foot >= 64 &&
+          foot <= 96 &&
+          sheet.bottom <= window.innerHeight - band + 1,
+        `the sheet does not stand just above the phone's controls: ${foot} px up (band ${band})`,
       );
+      // A press at each of its buttons reaches that button.
+      for (const button of host.querySelectorAll<HTMLElement>(
+        ".town-in-place-sheet button",
+      )) {
+        button.scrollIntoView({ block: "nearest" });
+        const box = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        check(
+          hit !== null && button.contains(hit),
+          `a press at ${button.textContent} reaches ${hit?.textContent ?? "nothing"}`,
+        );
+      }
       await settle("above the sheet");
       const above = rectOf('[data-layer="hall"]')!;
       check(
@@ -428,7 +452,9 @@ export async function checkTownInPlace(
   check(level() === "2", `panning stepped the place out to ${level()}`);
   check(motion("--open") === 1, "panning closed the place");
   // Close leaves the place at once, from either level.
-  const close = host.querySelector<HTMLButtonElement>(".town-in-place-close");
+  const close = host.querySelector<HTMLButtonElement>(
+    ".town-in-place-chrome > .place-close",
+  );
   check(
     close?.getAttribute("aria-label") === "Close Test place" &&
       close.getAttribute("title") === "Close Test place",

@@ -6,6 +6,7 @@ import {
 } from "react";
 import { closeTopLayer, useLayer } from "../../layerStack";
 import { useMediaQuery } from "../deskMediaQuery";
+import { PlaceClose } from "../PlaceClose";
 import {
   type InPlaceCard as Card,
   type InPlaceDriver,
@@ -61,8 +62,9 @@ export function InPlaceCardBody({
 
 /**
  * The open place's screen part, the same in every spatial view: the
- * location path (Back, `root` › place › steps, the place's slot and Close)
- * and, on a phone, the card as a bottom sheet with the place framed above
+ * location path (Back, `root` › place › steps and the place's slot), Close
+ * (PlaceClose) on the building's top right where the view places it
+ * (`InPlaceDriver.placeClose`) and, on a phone, the card as a bottom sheet with the place framed above
  * it. Back, Escape and the path step out one level at a time (layerStack.ts):
  * the card, then the second level, then the place; Close leaves the place at
  * once. An open place stays open until the user closes it (#1665): a press
@@ -105,6 +107,7 @@ export function InPlaceChrome({
         ? (covering.offsetParent?.clientHeight ?? 0) - covering.offsetTop
         : 0,
     );
+    driver.placeClose?.();
   });
   useStageSheet(phone && !!open?.card);
   const level = open ? `${open.place.key}:${open.level}` : "";
@@ -121,6 +124,11 @@ export function InPlaceChrome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [driver, level]);
   if (!open || !place) return null;
+  // Every building's one Close, at the top right of its expanded view: the
+  // building's own, or a hall's.
+  const close = (
+    <PlaceClose name={place.name} onClose={() => driver.stepTo(0)} />
+  );
   if (hall)
     return (
       <div ref={ref} className="town-in-place-chrome" data-hall="">
@@ -131,6 +139,7 @@ export function InPlaceChrome({
           onPointerDown={(event) => event.stopPropagation()}
         >
           {hall}
+          {close}
         </section>
       </div>
     );
@@ -178,16 +187,8 @@ export function InPlaceChrome({
         {place.slot ? (
           <div className="town-in-place-slot">{place.slot}</div>
         ) : null}
-        <button
-          type="button"
-          className="town-in-place-close"
-          aria-label={`Close ${place.name}`}
-          title={`Close ${place.name}`}
-          onClick={() => driver.stepTo(0)}
-        >
-          ×
-        </button>
       </nav>
+      {close}
       {card ? (
         <div
           ref={sheet}

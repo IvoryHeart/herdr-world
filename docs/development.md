@@ -185,7 +185,7 @@ only the actual draw; scene budgets and gap diagnostics still run every step.
 Scene/DOM-only waits use `clock.until(done, message, limit, { render: false })`: native layout frames still run, while raster work stays pending until
 an explicit `clock.frame()` or a capture wait. The default wait presents pixels.
 Production submits every requested raster immediately. Behaviour fixtures explicitly
-install `testing/installLightTownRenderer.ts`: the real scene, layout, camera,
+install `web/src/world/testing/installLightTownRenderer.ts`: the real scene, layout, camera,
 actors, semantic controls and World actions run behind `TownRendererHandle`, with
 no Pixi textures/effects or ambient ticker. The light renderer never certifies
 screenshot readiness. Town idle, raster, animation and native transport/frame
@@ -454,7 +454,7 @@ resources, resume, authority or shared Inspector checks; the shared-creation cas
 Behaviour-only Town fixtures inject `createLightTownRenderer` behind
 `TownRendererHandle`: World actions, scene/layout, camera, actors and DOM controls
 stay real, while Pixi textures and raster work are absent. The TownCanvas fixture
-classifies these journeys in `testing/townCanvasRendering.ts`; unclassified cases,
+classifies these journeys in `web/src/world/testing/townCanvasRendering.ts`; unclassified cases,
 visual/topology/capture checks, goldens and performance tests keep WebGL. A light
 renderer never certifies capture pixels. Navigation's delayed-setup proof holds
 the renderer port before initialization, so it also runs without a GPU context. The room-wall drag

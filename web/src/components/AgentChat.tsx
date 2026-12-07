@@ -139,6 +139,31 @@ export function AgentChat({
     workSessionFingerprint,
   );
   const { admit } = recheck;
+  // The newest menu-aware read that has answered (or failed).
+  const settledRef = useRef(0);
+  const accept = useCallback(
+    (result: unknown) => {
+      const reply = result as Partial<Conversation> | null;
+      if (!reply || (reply.status !== "ok" && reply.status !== "unavailable"))
+        throw new Error("World sent an unreadable conversation.");
+      const next = reply as Conversation;
+      // A transcript caught mid-write must not replace what was readable.
+      if (
+        next.unavailable?.reason === "read_failed" &&
+        shownRef.current?.status === "ok"
+      ) {
+        setStale(next.unavailable.detail);
+        return;
+      }
+      // A bound pane's brief "no session" keeps what is shown.
+      const shown = admit(next);
+      if (!shown) return;
+      shownRef.current = shown;
+      setConversation(shown);
+      setStale("");
+    },
+    [admit],
+  );
   const load = useCallback(() => {
     if (!connectionClient.isCurrent()) return;
     if (inFlightRef.current) {
@@ -148,34 +173,19 @@ export function AgentChat({
     inFlightRef.current = true;
     const seq = ++seqRef.current;
     setLoading(true);
+    const first = shownRef.current === null;
     connectionClient
       .call("agent_conversation.latest", { pane_id: pane.pane_id, menus: true })
       .then((result) => {
         if (seq !== seqRef.current || !connectionClient.isCurrent()) return;
-        const reply = result as Partial<Conversation> | null;
-        if (!reply || (reply.status !== "ok" && reply.status !== "unavailable"))
-          throw new Error("World sent an unreadable conversation.");
-        const next = reply as Conversation;
-        // A transcript caught mid-write must not replace what was readable.
-        if (
-          next.unavailable?.reason === "read_failed" &&
-          shownRef.current?.status === "ok"
-        ) {
-          setStale(next.unavailable.detail);
-          return;
-        }
-        // A bound pane's brief "no session" keeps what is shown.
-        const shown = admit(next);
-        if (!shown) return;
-        shownRef.current = shown;
-        setConversation(shown);
-        setStale("");
+        accept(result);
       })
       .catch((reason: unknown) => {
         if (seq !== seqRef.current) return;
         setStale(reason instanceof Error ? reason.message : String(reason));
       })
       .finally(() => {
+        settledRef.current = Math.max(settledRef.current, seq);
         inFlightRef.current = false;
         if (seq === seqRef.current) setLoading(false);
         if (againRef.current) {
@@ -183,7 +193,27 @@ export function AgentChat({
           loadRef.current();
         }
       });
-  }, [admit, connectionClient, pane.pane_id]);
+    // Until Chat has shown a summary, also ask for one without the menu a
+    // harness shows on its screen: that is read from Herdr after the
+    // transcript, and the message box must not wait behind it on a long
+    // conversation. The menu-aware answer replaces it; the service still
+    // refuses a message while a menu is open.
+    if (first)
+      connectionClient
+        .call("agent_conversation.latest", { pane_id: pane.pane_id })
+        .then((result) => {
+          if (
+            seq !== seqRef.current ||
+            settledRef.current >= seq ||
+            shownRef.current !== null ||
+            !connectionClient.isCurrent()
+          )
+            return;
+          accept(result);
+        })
+        // The menu-aware read reports any failure.
+        .catch(() => {});
+  }, [accept, connectionClient, pane.pane_id]);
   const loadRef = useRef(load);
   loadRef.current = load;
   // Chat's interactions belong to this connection, runtime, pane and session.

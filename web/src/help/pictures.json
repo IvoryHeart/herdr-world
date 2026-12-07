@@ -1,6 +1,6 @@
 {
   "board.arrange": {
-    "fingerprint": "ad347cee4bee9a44",
+    "fingerprint": "12c89001ad56c3e5",
     "files": [
       "board.arrange.desktop.light.webp",
       "board.arrange.desktop.dark.webp",
@@ -15,6 +15,15 @@
       "board.camera.desktop.dark.webp",
       "board.camera.phone.light.webp",
       "board.camera.phone.dark.webp"
+    ]
+  },
+  "board.github-issues": {
+    "fingerprint": "6b52343c84ff6fc1",
+    "files": [
+      "board.github-issues.desktop.light.webp",
+      "board.github-issues.desktop.dark.webp",
+      "board.github-issues.phone.light.webp",
+      "board.github-issues.phone.dark.webp"
     ]
   },
   "board.lenses": {
@@ -45,7 +54,7 @@
     ]
   },
   "chat.composer": {
-    "fingerprint": "4e9f00cf2986bcf3",
+    "fingerprint": "c4e39a6df1c71763",
     "files": [
       "chat.composer.desktop.light.webp",
       "chat.composer.desktop.dark.webp",
@@ -63,7 +72,7 @@
     ]
   },
   "code.project": {
-    "fingerprint": "493cb9a23558f92a",
+    "fingerprint": "e2d9ec51d09a3981",
     "files": [
       "code.project.desktop.light.webp",
       "code.project.desktop.dark.webp",
@@ -72,7 +81,7 @@
     ]
   },
   "town.apartments": {
-    "fingerprint": "489e11de4c1b2666",
+    "fingerprint": "61de69524bbfa990",
     "files": [
       "town.apartments.desktop.light.webp",
       "town.apartments.desktop.dark.webp",
@@ -117,7 +126,7 @@
     ]
   },
   "town.library": {
-    "fingerprint": "dae5046e6a8ab1c7",
+    "fingerprint": "70a6de7c829ca5fd",
     "files": [
       "town.library.desktop.light.webp",
       "town.library.desktop.dark.webp",
@@ -130,6 +139,15 @@
     "files": [
       "town.master.desktop.light.webp",
       "town.master.desktop.dark.webp"
+    ]
+  },
+  "town.observatory": {
+    "fingerprint": "80f24181a71beb12",
+    "files": [
+      "town.observatory.desktop.light.webp",
+      "town.observatory.desktop.dark.webp",
+      "town.observatory.phone.light.webp",
+      "town.observatory.phone.dark.webp"
     ]
   },
   "town.quiet": {
@@ -151,12 +169,30 @@
     ]
   },
   "town.shipyard": {
-    "fingerprint": "92694d6fe55a0678",
+    "fingerprint": "91e6dc22d5f30408",
     "files": [
       "town.shipyard.desktop.light.webp",
       "town.shipyard.desktop.dark.webp",
       "town.shipyard.phone.light.webp",
       "town.shipyard.phone.dark.webp"
+    ]
+  },
+  "town.university": {
+    "fingerprint": "abe1cb87543707d4",
+    "files": [
+      "town.university.desktop.light.webp",
+      "town.university.desktop.dark.webp",
+      "town.university.phone.light.webp",
+      "town.university.phone.dark.webp"
+    ]
+  },
+  "town.warehouse": {
+    "fingerprint": "ffa3b1d25cdfc6c3",
+    "files": [
+      "town.warehouse.desktop.light.webp",
+      "town.warehouse.desktop.dark.webp",
+      "town.warehouse.phone.light.webp",
+      "town.warehouse.phone.dark.webp"
     ]
   },
   "town.zoom": {
@@ -169,10 +205,19 @@
     ]
   },
   "world.command-box": {
-    "fingerprint": "d1f984971fb1e1ba",
+    "fingerprint": "f4ea6c1cd5b64c84",
     "files": [
       "world.command-box.desktop.light.webp",
       "world.command-box.desktop.dark.webp"
+    ]
+  },
+  "world.core-layout": {
+    "fingerprint": "035f5d9200e29b8e",
+    "files": [
+      "world.core-layout.desktop.light.webp",
+      "world.core-layout.desktop.dark.webp",
+      "world.core-layout.phone.light.webp",
+      "world.core-layout.phone.dark.webp"
     ]
   },
   "world.help": {
@@ -185,10 +230,21 @@
     ]
   },
   "world.phone-hosts": {
-    "fingerprint": "da015dd74617ba17",
+    "fingerprint": "d4ab153725ca21bb",
     "files": [
+      "world.phone-hosts.desktop.light.webp",
+      "world.phone-hosts.desktop.dark.webp",
       "world.phone-hosts.phone.light.webp",
       "world.phone-hosts.phone.dark.webp"
+    ]
+  },
+  "world.spaces": {
+    "fingerprint": "95724d8de927ae40",
+    "files": [
+      "world.spaces.desktop.light.webp",
+      "world.spaces.desktop.dark.webp",
+      "world.spaces.phone.light.webp",
+      "world.spaces.phone.dark.webp"
     ]
   }
 }

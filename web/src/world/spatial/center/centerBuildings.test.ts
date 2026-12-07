@@ -48,6 +48,7 @@ test("the second ring lists every place with a building, each opening it as its 
     "library",
     "observatory",
     "post",
+    "university",
     "warehouse",
   ];
   expect([...all].sort()).toEqual(keys.sort());
@@ -59,6 +60,7 @@ test("the second ring lists every place with a building, each opening it as its 
     "Post office",
     "Observatory",
     "Warehouse",
+    "University",
   ]);
   // Counts stay on the buildings' signs.
   for (const action of ring) {

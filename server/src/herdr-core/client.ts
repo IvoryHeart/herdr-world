@@ -426,6 +426,22 @@ export class CoreClient {
     ) as Promise<CoreTerminalRecord>;
   }
 
+  /**
+   * A file kept beside the terminal and removed with it (`terminal.put`):
+   * core writes it in its own folder for the terminal and returns its path.
+   */
+  put(address: string, name: string, data: Uint8Array, timeoutMs = 15_000) {
+    return this.write(
+      "terminal.put",
+      {
+        terminal: localAddress(address),
+        name,
+        data: Buffer.from(data).toString("base64"),
+      },
+      timeoutMs,
+    ) as Promise<{ path?: unknown; bytes?: unknown }>;
+  }
+
   /** Sets labels (an empty value removes one); core sends the whole map. */
   label(address: string, labels: Record<string, string>, timeoutMs = 5_000) {
     return this.write(

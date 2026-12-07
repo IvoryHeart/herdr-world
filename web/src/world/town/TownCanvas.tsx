@@ -498,12 +498,9 @@ export function TownCanvas({
   const onFrameRef = useRef(onFrame);
   onFrameRef.current = onFrame;
   const viewport = () => {
-    const host = hostRef.current!;
-    return townViewport(
-      host.clientWidth || 1,
-      host.clientHeight || 1,
-      latest.current.chrome,
-    );
+    const host = (hostRect.current ??= new TownHostRect(hostRef.current!));
+    const { width, height } = host.clientSize(); // kept until it resizes
+    return townViewport(width || 1, height || 1, latest.current.chrome);
   };
 
   // Panels opening or closing re-frame the town only if it is still at home.
@@ -588,6 +585,7 @@ export function TownCanvas({
     const observer = new ResizeObserver(() => {
       const renderer = rendererRef.current;
       if (!renderer || !hostRef.current) return;
+      hostRect.current?.invalidate();
       const next = viewport();
       fitShape(next.width, next.height);
       renderer.setViewport(next);
@@ -981,6 +979,7 @@ export function TownCanvas({
         />
       </TownLensBoard>
       <TownZoomControls
+        inPlace={inPlace}
         onStep={stepZoom}
         onAll={() => view.fitAll(latest.current.layout)}
       />

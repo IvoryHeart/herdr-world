@@ -71,17 +71,23 @@ No v2 subscriptions or persisted-capture fences are implemented here.
 
 ## 4. Herdr observation baseline
 
-- [ ] 4.1 Add direct tests for today's baseline, and map them to Q04:
+- [x] 4.1 Add direct tests for today's baseline, and map them to Q04:
   - a read may start before the acknowledgement, and every acknowledgement forces a
     reconciling re-list;
-  - a dirty read is published and followed by another read, so continuing events don't
-    starve the host;
-  - loss and re-acknowledgement invalidate and re-list without retiring actionability;
+  - a topology-dirtied read fails the hard-invalidation epoch fence and returns null,
+    non-actionable topology when no admitted snapshot exists; follow-up reads still
+    progress while events arrive, and a clean read restores actionability once
+    topology settles; activity-only dirty reads are published and followed by a read;
+  - `events_lost` and re-acknowledgement invalidate and re-list without retiring
+    runtime ownership; subscription closure only logs and retries today, retaining
+    cached topology and actionability (closure invalidation is follow-up #1774);
   - a ready host with a failing subscription stays readable and actionable;
   - event payloads are never applied.
 
   Sync the baseline requirement with stage 3's docs. Event payload patching stays an
   open question until a measurement after v1 and shared acquisition.
+  Baseline correction: hard invalidation already rejected topology-dirtied reads in
+  `0ee0ad2b6ce39f73d30a1022a8a2fbb2df54a193`; this task pins that behaviour.
 
 ## 5. Per-terminal settings
 
@@ -173,9 +179,14 @@ No v2 subscriptions or persisted-capture fences are implemented here.
 - [x] 7.4 Add the conformance suite (P3) and the test-only synthetic source. Verify
   that the suite passes for the Herdr fixtures and for the synthetic source, and that a
   production build cannot register the synthetic source.
-- [ ] 7.5 Add the provider-name lint for shared code, then move harness specifics
-  behind harness adapters. Verify that the lint is clean, with the composition root and
-  registry exempt.
+- [x] 7.5a Add the provider-name lint for shared code (`check:harness-names`, #1764):
+  harness and provider names outside the adapters, the registry, the composition root
+  and tests fail, and existing names are a per-file allowance that only shrinks. Verify
+  with `scripts/check-harness-names.test.ts`.
+- [ ] 7.5b Move harness specifics behind harness adapters, area by area, shrinking the
+  allowance. Verify that the lint is clean, with the composition root and registry
+  exempt, and that a made-up harness added through its adapter alone appears in every
+  view and the CLI.
 - [x] 7.6 Sync the `bridge-access` and `world-adapters` requirements, and add the verb
   and adapter areas to `verification/coverage/`. Verify with `bun run check:docs`.
 

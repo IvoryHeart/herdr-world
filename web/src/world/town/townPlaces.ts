@@ -4,6 +4,7 @@ import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import { townLibraryLot } from "./townLibraryLot";
 import { townObservatoryLot } from "./townObservatoryLot";
 import { townPostLotBeside } from "./townPostLot";
+import { townUniversityLot } from "./townUniversityLot";
 
 /**
  * Town's places with a window (#1170): a press on the building itself, not
@@ -17,7 +18,8 @@ export type TownPlaceKey =
   | "apartments"
   | "observatory"
   | "warehouse"
-  | "shipyard";
+  | "shipyard"
+  | "university";
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
 
@@ -55,6 +57,8 @@ export function townPlaceBoxes(
     ]);
   const post = townPostLotBeside(layout.center);
   house("post", post, post.yardY);
+  const university = townUniversityLot(layout);
+  house("university", university, university.yardY);
   const library = townLibraryLot(layout);
   house("library", library, library.yardY);
   const observatory = townObservatoryLot(layout);

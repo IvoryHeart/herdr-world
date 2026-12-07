@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { shipyardStore } from "./shipyard/shipyardStore";
 import {
@@ -24,15 +25,19 @@ import { layoutTown, townShapeFor } from "./town/townLayout";
 import { townPhoneShape } from "./town/townLots";
 import { TownWorldTransform } from "./town/townWorldTransform";
 import { townViewport } from "./town/scene/townSceneCamera";
+import { TownZoomControls } from "./town/TownZoomControls";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "./town/town.css";
+import "./town/townOverlay.css";
 
 // Town's harbour in real Chrome with its real CSS (#1148): every lane's
 // lighthouse lamp is the topmost thing where it shines, at the camera's
 // widest, home and closest zoom, on a phone and a desktop, even with a ship
 // pushed over it (a release sailing in passes the pier head). With `walk`
-// (#1594) the harbour opens instead and the first lane's pier is walked: at
+// (#1594) the harbour opens instead, framed clear of Town's zoom controls,
+// its Close standing just outside the building's top-right corner as the
+// camera pans and zooms (#1802), and the first lane's pier is walked: at
 // the pier zoom the camera settles on, its close-up lamp is above its ships,
 // the art settles crisp, and a release shipped by a second read launches
 // from the slipway, or with `reduce` (reduced motion) is only marked.
@@ -136,12 +141,12 @@ async function run() {
       },
     });
   });
-  const stage = document.createElement("div");
-  stage.style.cssText = "position:fixed;inset:0;overflow:hidden";
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;inset:0;overflow:hidden";
   const world = document.createElement("div");
   world.className = "town-world place-world";
-  stage.append(world);
-  document.body.append(stage);
+  host.append(world);
+  document.body.append(host);
   // Hit-test by what is painted on top: the harbour's art lets presses
   // through to the town, so make every part of it a target here.
   const style = document.createElement("style");
@@ -158,12 +163,17 @@ async function run() {
       : { width, height, inset: { top: 0, right: 0, bottom: 0, left: 0 } },
   );
   const transform = new TownWorldTransform(world, townBrowserClock);
-  const place = () =>
+  // A drawn frame, as Town's (TownCanvas `onFrame`): the world is placed
+  // for the camera, then the open place hears of it, which stands its Close
+  // on the building (#1791).
+  const place = () => {
     transform.place(
       width / 2 - camera.x * camera.z,
       height / 2 - camera.y * camera.z,
       camera.z,
     );
+    controller.drew(camera);
+  };
   // The in-place controller settles this camera as Town's renderer would.
   const renderer = {
     current: { camera, invalidate: place } as unknown as TownRendererHandle,
@@ -179,7 +189,16 @@ async function run() {
         { value: controller },
         createElement(TownShipyard, { layout, renderer: { current: null } }),
         createElement(TownInPlaceStage, { controller, layout }),
-        createElement(TownInPlaceChrome, { controller }),
+        // The open place's chrome (its path and Close) is on screen, beside
+        // the zoomed world, and Town's zoom controls after it, as in Town
+        // (TownCanvas.tsx), never scaled by the camera. The open harbour is
+        // framed clear of the zoom controls and its Close keeps clear of
+        // them (#1802).
+        createPortal(createElement(TownInPlaceChrome, { controller }), host),
+        createPortal(
+          createElement(TownZoomControls, { onStep() {}, onAll() {} }),
+          host,
+        ),
       ),
     ),
   );
@@ -320,10 +339,20 @@ async function run() {
   async function openHarbour() {
     const where = `${phone ? "phone" : "desktop"} harbour`;
     const stage = () => world.querySelector<HTMLElement>(".town-in-place");
+    // Its Close: the one every building shows (PlaceClose), named.
+    const close = () =>
+      host.querySelector<HTMLButtonElement>(
+        ".town-in-place-chrome > .place-close",
+      );
     controller.enter("shipyard", { from: "sign" });
+    // Open, and settled where Town's camera settles once the Close has
+    // measured the zoom controls it frames the harbour clear of (#1802).
     await until(
-      () => stage()?.dataset.level === "1" && !controller.motion.moving,
-      `${where}: the harbour opens`,
+      () =>
+        stage()?.dataset.level === "1" &&
+        close()?.dataset.onBuilding !== undefined &&
+        !controller.motion.moving,
+      `${where}: the harbour opens and its Close is placed`,
     );
     place();
     await frame();
@@ -335,11 +364,197 @@ async function run() {
       `${where}: not every lane has its full board`,
     );
     checkControls(where);
-    controller.stepTo(0);
+    const button = close();
+    check(
+      button?.getAttribute("aria-label") === "Close Shipyard",
+      `${where}: no "Close Shipyard" button (${button?.getAttribute("aria-label")})`,
+    );
+    if (button) {
+      await checkCloseAtBuilding(where, button);
+      button.click();
+    } else controller.stepTo(0);
     await until(
       () => stage() === null && !controller.motion.moving,
       `${where}: the harbour closes`,
     );
+  }
+
+  /**
+   * The open harbour's Close stands at the drawn building
+   * (townInPlaceCloseOn.ts, #1802): a 44 px target on a phone (30 px on a
+   * desktop) just outside its top-right corner, 6 px right of the wall
+   * level with the roof, else 6 px above the corner, never on the
+   * building, its path or Town's zoom controls, which the building is
+   * framed clear of. So it stands where the camera settled, then with the
+   * building panned to two spots and zoomed, moving with it; with the
+   * corner panned off screen, on the screen's edge nearest it, 12 px in.
+   * Every time it is whole on screen and a press at its centre reaches it.
+   * The camera ends where it settled.
+   */
+  async function checkCloseAtBuilding(where: string, close: HTMLElement) {
+    const outline = world.querySelector<HTMLElement>(
+      ".town-in-place .town-in-place-building",
+    );
+    const zoom = host.querySelector<HTMLElement>(".town-zoom");
+    check(outline !== null, `${where}: the open harbour has no outline`);
+    check(zoom !== null, `${where}: Town's zoom controls are not shown`);
+    if (!outline || !zoom) return;
+    const least = phone ? 44 : 30;
+    const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+    const at = () => close.getBoundingClientRect();
+    const building = () => outline.getBoundingClientRect();
+    const rail = zoom.getBoundingClientRect();
+    const lane = host
+      .querySelector(".town-in-place-path")
+      ?.getBoundingClientRect();
+    const say = (what: string) =>
+      `${where} ${what}: ${JSON.stringify({ building: building(), close: at(), zoom: rail, path: lane })}`;
+    /** Whether a and b overlap, or come within `gap` px of each other. */
+    const meets = (a: DOMRect, b: DOMRect, gap = 0) =>
+      a.left < b.right + gap - 0.5 &&
+      a.right > b.left - gap + 0.5 &&
+      a.top < b.bottom + gap - 0.5 &&
+      a.bottom > b.top - gap + 0.5;
+    /**
+     * A whole target, 12 px inside the screen, 6 px clear of the building's
+     * path and the zoom controls, off the building, and a press at its
+     * centre reaches it.
+     */
+    const target = (what: string) => {
+      const box = at();
+      check(
+        box.width >= least && box.height >= least,
+        say(`${what}, the Close is not a ${least} px button`),
+      );
+      check(
+        box.left >= 12 - 0.5 &&
+          box.top >= 12 - 0.5 &&
+          box.right <= width - 12 + 0.5 &&
+          box.bottom <= height - 12 + 0.5,
+        say(`${what}, the Close is not 12 px inside the screen`),
+      );
+      check(
+        !meets(box, rail, 6) && !(lane?.width && meets(box, lane, 6)),
+        say(`${what}, the Close is not clear of the zoom controls and path`),
+      );
+      check(
+        !meets(box, building()),
+        say(`${what}, the Close covers the building`),
+      );
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      check(
+        hit === close || close.contains(hit),
+        say(`${what}, a press on the Close hits ${describe(hit)}`),
+      );
+    };
+    // As opened: the whole harbour framed clear of the zoom controls, and
+    // the Close just outside its corner: beside the wall, else above it.
+    {
+      const b = building();
+      check(
+        !meets(b, rail),
+        say("as opened, the zoom controls cover the harbour"),
+      );
+      const c = at();
+      check(
+        (near(c.left, b.right + 6) && near(c.top, b.top)) ||
+          (near(c.right, b.right) && near(c.bottom, b.top - 6)),
+        say("as opened, the Close is not just outside the top-right corner"),
+      );
+      target("as opened");
+    }
+    // Where the camera settled, as the world point at its focus.
+    const focus = camera.focusPoint();
+    const settled = { ...camera.toWorld(focus.x, focus.y), z: camera.z };
+    // The building's top-right corner, in world pixels (the outline's own).
+    const corner = {
+      x:
+        Number.parseFloat(outline.style.left) +
+        Number.parseFloat(outline.style.width),
+      y: Number.parseFloat(outline.style.top),
+    };
+    /** Frame the building's corner at screen (sx, sy) at zoom z. */
+    const show = async (sx: number, sy: number, z: number) => {
+      camera.jumpTo(
+        corner.x - (sx - focus.x) / z,
+        corner.y - (sy - focus.y) / z,
+        z,
+      );
+      place();
+      await frame();
+    };
+    let before: { building: DOMRect; close: DOMRect } | null = null;
+    // Panned, then panned and zoomed: the corner well inside the screen,
+    // below the path and above the zoom controls, so the Close stands
+    // beside the wall, level with the roof, exactly.
+    for (const [what, sx, sy, z] of [
+      ["panned", width * 0.7, height * 0.25, settled.z],
+      ["panned again", width * 0.55, height * 0.15, settled.z],
+      ["zoomed", width * 0.6, height * 0.2, settled.z * 0.8],
+    ] as const) {
+      await show(sx, sy, z);
+      const b = building();
+      const c = at();
+      check(
+        near(b.right, sx) && near(b.top, sy),
+        say(`${what}, the camera did not bring the corner to (${sx}, ${sy})`),
+      );
+      check(
+        near(c.left, b.right + 6) && near(c.top, b.top),
+        say(`${what}, the Close is not beside the building's top-right corner`),
+      );
+      // It moved as far as the building did.
+      if (before)
+        check(
+          near(c.left - before.close.left, b.right - before.building.right) &&
+            near(c.top - before.close.top, b.top - before.building.top),
+          say(`${what}, the Close did not move with the building`),
+        );
+      before = { building: b, close: c };
+      target(what);
+    }
+    // The corner past the screen's right edge, above the zoom controls: the
+    // Close waits on that edge, 12 px in, still level with the roof.
+    await show(width + 120, height * 0.2, settled.z);
+    {
+      const b = building();
+      const c = at();
+      check(
+        b.right > width,
+        say("panned off screen, the corner did not leave the screen"),
+      );
+      check(
+        near(c.right, width - 12) && near(c.top, b.top),
+        say("panned off screen, the Close is not on the nearest edge"),
+      );
+      // The building covers the screen's right edge there, so the Close
+      // only stays within reach on it.
+      const box = at();
+      check(
+        box.width >= least && box.height >= least,
+        say(`panned off screen, the Close is not a ${least} px button`),
+      );
+      check(
+        !meets(box, rail, 6) && !(lane?.width && meets(box, lane, 6)),
+        say(
+          "panned off screen, the Close is not clear of the zoom controls and path",
+        ),
+      );
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      check(
+        hit === close || close.contains(hit),
+        say(`panned off screen, a press on the Close hits ${describe(hit)}`),
+      );
+    }
+    camera.jumpTo(settled.x, settled.y, settled.z);
+    place();
+    await frame();
   }
 
   /** The first lane's pier, walked, at the zoom the camera settles on. */

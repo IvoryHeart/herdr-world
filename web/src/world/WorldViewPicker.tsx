@@ -7,6 +7,7 @@ import {
 } from "react";
 import { CircleHelp, Command, Maximize2, Server } from "lucide-react";
 import { openCommandBox } from "../commandBoxKey";
+import { helpAnchor } from "../help/helpEntry";
 import { helpTabForView, openHelp } from "../help/helpEvents";
 import { shortcutTitle, useShortcutPreferences } from "../shortcutPreferences";
 import { useLayer } from "../layerStack";
@@ -69,6 +70,7 @@ export function WorldViewPicker({
           {WORLD_VIEW_DESTINATIONS.map(({ view: destination, label, Icon }) => (
             <button
               key={destination}
+              {...(destination === "spaces" ? helpAnchor("world.spaces") : {})}
               type="button"
               aria-pressed={destination === view}
               aria-label={label}
@@ -221,6 +223,9 @@ function PhoneViewPicker({
             ({ view: destination, label, Icon }) => (
               <button
                 key={destination}
+                {...(destination === "spaces"
+                  ? helpAnchor("world.spaces")
+                  : {})}
                 type="button"
                 role="menuitemradio"
                 aria-checked={destination === view}
@@ -242,6 +247,7 @@ function PhoneViewPicker({
               role="menuitem"
               aria-haspopup="true"
               data-help="world.phone-hosts"
+              data-help-opens="world.core-layout"
               onClick={() => setPanel("hosts")}
             >
               <Server size={18} aria-hidden />
@@ -288,7 +294,7 @@ function PhoneViewPicker({
         className="world-view-picker-fab"
         // Try spotlights this button for help entries inside its menu; the
         // menu's every data-help control is listed (WorldViewPicker.test.tsx).
-        data-help-opens="world.help world.phone-hosts world.command-box"
+        data-help-opens="world.help world.phone-hosts world.command-box world.spaces world.core-layout"
         aria-label={`Switch view, now ${worldViewLabel(view)}`}
         aria-haspopup="menu"
         aria-expanded={open}

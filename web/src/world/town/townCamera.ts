@@ -16,6 +16,7 @@ import { TOWN_TILE, type TownLayout } from "./townLayout";
 import { TOWN_RECEPTION_LIFT } from "./townBoardPlacement";
 import { TOWN_LIBRARY_ROOM } from "./townLibraryLot";
 import { TOWN_OBSERVATORY_ROOM } from "./townObservatoryLot";
+import { TOWN_UNIVERSITY_ROOM } from "./townUniversityLot";
 import { TOWN_POST_ROOM } from "./townPostLot";
 import { townEase } from "./townTransition";
 
@@ -52,9 +53,11 @@ export type TownZoomLimits = {
  */
 export function townHostsWidth(layout: TownLayout) {
   if (!layout.buildings.length) return layout.width;
-  // The library stands right of the center (townLibraryLot.ts), its
-  // observatory right of the library (townObservatoryLot.ts).
-  const civic = TOWN_LIBRARY_ROOM + TOWN_OBSERVATORY_ROOM;
+  // The University stands right of the center (townUniversityLot.ts), the
+  // library right of it (townLibraryLot.ts) and the observatory right of the
+  // library (townObservatoryLot.ts).
+  const civic =
+    TOWN_UNIVERSITY_ROOM + TOWN_LIBRARY_ROOM + TOWN_OBSERVATORY_ROOM;
   const right = Math.max(
     layout.center.x + layout.center.w + civic,
     ...layout.buildings.map((b) => b.x + b.w),
@@ -429,25 +432,31 @@ export class TownCamera {
 
   /**
    * Settle on a place that opens in place (spatial/inPlace.ts): `area` whole in
-   * the usable view, less `below` screen pixels a card covers at the bottom,
-   * at the largest zoom that fits where one of its art pixels (`artPixel`
-   * Town pixels) lands on whole canvas pixels at `resolution`
-   * (townCrispZoom), else at the zoom that fits. The camera may go above the
-   * town to frame a place grown over its top. Returns the zoom it settles on.
+   * the usable view, less the screen pixels `keep` holds clear at its top,
+   * right and bottom (a phone's card and floating controls, Town's zoom
+   * controls and the place's Close: #1802), at the largest zoom that fits
+   * where one of its art pixels (`artPixel` Town pixels) lands on whole
+   * canvas pixels at `resolution` (townCrispZoom), else at the zoom that
+   * fits. The camera may go above the town to frame a place grown over its
+   * top. Returns the zoom it settles on.
    */
   settleOn(
     area: TownBox,
     artPixel: number,
     resolution: number,
-    below = 0,
+    keep: { top?: number; right?: number; bottom?: number } = {},
     duration = 0.6,
   ) {
     const { width, height, inset } = this.viewport;
+    const { top = 0, right = 0, bottom: below = 0 } = keep;
     const usable = {
-      w: Math.max(1, width - inset.left - inset.right - 2 * SETTLE_MARGIN),
+      w: Math.max(
+        1,
+        width - inset.left - inset.right - right - 2 * SETTLE_MARGIN,
+      ),
       h: Math.max(
         1,
-        height - inset.top - inset.bottom - below - 2 * SETTLE_MARGIN,
+        height - inset.top - inset.bottom - top - below - 2 * SETTLE_MARGIN,
       ),
     };
     const fit = this.clampZoom(
@@ -462,9 +471,10 @@ export class TownCamera {
       townCrispZoom(artPixel, resolution, fit, min, fit) ??
       townCrispZoom(artPixel, resolution, fit - step, min, fit) ??
       fit;
-    const wx = (area.x0 + area.x1) / 2;
-    // The focus point less half the card: the area's middle above the card.
-    const wy = (area.y0 + area.y1) / 2 + below / 2 / z;
+    // The area's middle left of what is kept clear on the right.
+    const wx = (area.x0 + area.x1) / 2 + right / 2 / z;
+    // The area's middle between what is kept clear above and below it.
+    const wy = (area.y0 + area.y1) / 2 + (below - top) / 2 / z;
     // The camera's centre there, which may lie above the town's top.
     const centre = this.centreFor(wx, wy, z);
     this.leaving = false;

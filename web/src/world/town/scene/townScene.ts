@@ -29,10 +29,12 @@ import {
   townShapeKey,
   type TownLayout,
   type TownHeldCells,
+  type TownInput,
   type TownPlacementMemory,
   type TownShape,
 } from "../townLayout";
 import { type TownPinned } from "../../spatial/pinOrder";
+import { sameTownInput } from "../townInput";
 import type { TownJoinSeats } from "../townJoinSeats";
 import { NO_ROOM_SPOTS, townRoomsMoved } from "../townRoomPlace";
 import {
@@ -166,7 +168,18 @@ export class TownScene {
     },
   );
 
-  private readonly topology = memo(townModelFromProjection);
+  private input: TownInput | null = null;
+
+  // Every agent status change republishes the projection; an input that
+  // places the same town keeps its identity, so the town is not placed (nor
+  // its atmosphere and landscape planned) again.
+  private readonly topology = memo((projection: HerdrOfficeProjection) => {
+    const model = townModelFromProjection(projection);
+    if (this.input && sameTownInput(this.input, model.input))
+      return { ...model, input: this.input };
+    this.input = model.input;
+    return model;
+  });
 
   // Colours ride on the model but not its layout input: a new colour repaints
   // tables without placing the town again.

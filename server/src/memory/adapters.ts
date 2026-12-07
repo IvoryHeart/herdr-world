@@ -8,6 +8,9 @@ import type {
 } from "../../../shared/memory";
 
 export type HostEnvironment = {
+  /** Native reads only: no environment or directory API is available yet. */
+  project_only?: boolean;
+  read_only_reason?: string;
   home: string;
   codex: string;
   claude: string;
@@ -30,10 +33,42 @@ type Candidate = Omit<
   MemorySource,
   "id" | "harnesses" | "details" | "project_ids" | "agent_ids" | "state"
 >;
+/**
+ * How the Library finds a harness's folders on a host (towns-per-host task
+ * 1.5): the variables its harness reads, as the host's login shell sees
+ * them, and any small settings file. The engine reads them through the
+ * host's runtime; nothing runs on the host but `printenv` and plain reads.
+ */
+export type FolderHost = {
+  /** The real home folder. */
+  home: string;
+  variable(name: string): string | undefined;
+  /** A folder variable, `~` expanded and absolute, else `fallback` in home. */
+  folder(variable: string, fallback: string): string;
+  /** A small file's text (64 KB at most); "" when it is unreadable. */
+  readSmall(path: string): Promise<string>;
+};
+type HarnessFolders = {
+  variables: readonly string[];
+  discover(
+    host: FolderHost,
+  ): Partial<HostEnvironment> | Promise<Partial<HostEnvironment>>;
+};
 export type MemoryAdapter = {
   harness: MemoryHarness;
+  /** Where this harness's folders are on a host; none: only home-relative. */
+  folders?: HarnessFolders;
   candidates(context: Context): Candidate[];
 };
+/** One folder variable and its default under home. */
+const folderVariable = (
+  variable: string,
+  fallback: string,
+  field: keyof HostEnvironment,
+): HarnessFolders => ({
+  variables: [variable],
+  discover: (host) => ({ [field]: host.folder(variable, fallback) }),
+});
 const file = (
   value: string,
   scope: Candidate["scope"],
@@ -64,7 +99,12 @@ function ancestors(cwd: string, stop?: string): string[] {
   const values: string[] = [];
   for (let current = cwd; values.length < 32; current = path.dirname(current)) {
     values.unshift(current);
-    if (current === stop || current === path.dirname(current)) break;
+    if (
+      current === stop ||
+      current === path.dirname(current) ||
+      /^[A-Za-z]:\/?$/.test(current)
+    )
+      break;
   }
   return values;
 }
@@ -74,6 +114,37 @@ const context = ({ project, agent, env }: Context) =>
 // https://code.claude.com/docs/en/memory
 const claude: MemoryAdapter = {
   harness: "claude",
+  folders: {
+    variables: ["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PROJECT_DIR_NAME"],
+    async discover(host) {
+      const claude = host.folder("CLAUDE_CONFIG_DIR", ".claude");
+      let settings: unknown;
+      try {
+        settings = JSON.parse(
+          (await host.readSmall(path.join(claude, "settings.json"))) || "null",
+        );
+      } catch {
+        settings = null;
+      }
+      const raw =
+        settings && typeof settings === "object"
+          ? (settings as Record<string, unknown>).autoMemoryDirectory
+          : undefined;
+      const custom =
+        typeof raw === "string"
+          ? raw === "~" || raw.startsWith("~/")
+            ? host.home + raw.slice(1)
+            : raw
+          : null;
+      return {
+        claude,
+        claude_memory:
+          custom && path.isAbsolute(custom) ? path.normalize(custom) : null,
+        claude_project_name:
+          host.variable("CLAUDE_CODE_PROJECT_DIR_NAME") ?? null,
+      };
+    },
+  },
   candidates(c) {
     const { env } = c;
     const at = context(c);
@@ -156,6 +227,7 @@ const claude: MemoryAdapter = {
 // https://developers.openai.com/codex/guides/agents-md/
 const codex: MemoryAdapter = {
   harness: "codex",
+  folders: folderVariable("CODEX_HOME", ".codex", "codex"),
   candidates(c) {
     const at = context(c);
     const instructions = (root: string, scope: Candidate["scope"]) => [
@@ -193,6 +265,7 @@ const codex: MemoryAdapter = {
 // https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent#context-files
 const pi: MemoryAdapter = {
   harness: "pi",
+  folders: folderVariable("PI_CODING_AGENT_DIR", ".pi/agent", "pi"),
   candidates(c) {
     const at = context(c);
     return [
@@ -228,6 +301,7 @@ const configHome = (env: HostEnvironment) =>
 // https://opencode.ai/docs/instructions/
 const opencode: MemoryAdapter = {
   harness: "opencode",
+  folders: folderVariable("XDG_CONFIG_HOME", ".config", "config_home"),
   candidates(c) {
     const at = context(c);
     const stop = at.path.startsWith(`${c.env.home}/`) ? c.env.home : at.root;
@@ -261,6 +335,7 @@ const opencode: MemoryAdapter = {
 // https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions
 const copilot: MemoryAdapter = {
   harness: "copilot",
+  folders: folderVariable("COPILOT_HOME", ".copilot", "copilot"),
   candidates(c) {
     const at = context(c);
     const user = c.env.copilot ?? path.join(c.env.home, ".copilot");
@@ -326,6 +401,7 @@ const cursor: MemoryAdapter = {
 // The documented per-project auto-memory key is opaque; do not guess it.
 const qwen: MemoryAdapter = {
   harness: "qwen",
+  folders: folderVariable("QWEN_HOME", ".qwen", "qwen"),
   candidates(c) {
     const at = context(c);
     return [
@@ -403,6 +479,7 @@ const droid: MemoryAdapter = {
 // https://moonshotai.github.io/kimi-code/en/customization/agents#instruction-files
 const kimi: MemoryAdapter = {
   harness: "kimi",
+  folders: folderVariable("KIMI_CODE_HOME", ".kimi-code", "kimi"),
   candidates(c) {
     const at = context(c);
     return [
@@ -501,6 +578,7 @@ const kilo: MemoryAdapter = {
 // https://hermes-agent.nousresearch.com/docs/user-guide/which-file-does-what
 const hermes: MemoryAdapter = {
   harness: "hermes",
+  folders: folderVariable("HERMES_HOME", ".hermes", "hermes"),
   candidates(c) {
     const at = context(c);
     const user = c.env.hermes ?? path.join(c.env.home, ".hermes");
@@ -751,6 +829,7 @@ export function memorySources(
     for (const { agent, adapter } of contexts) {
       if (!env.contexts[agent?.path ?? project.path]) continue;
       for (const candidate of adapter.candidates({ project, agent, env })) {
+        if (env.project_only && candidate.scope !== "project") continue;
         const key = candidate.path;
         let source = sources.get(key);
         if (!source) {

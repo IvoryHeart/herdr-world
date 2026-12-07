@@ -76,6 +76,7 @@ export const TownObservatory = memo(function TownObservatory({
         type="button"
         className="town-observatory-sign"
         data-town-place="observatory"
+        data-help="town.observatory"
         data-quiet={observatory.status !== "ready" || undefined}
         style={{ left: at.x, top: at.y }}
         aria-label={name}

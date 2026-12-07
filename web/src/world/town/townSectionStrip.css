@@ -1,0 +1,194 @@
+/* The section strip (TownSectionStrip.tsx): host tabs in a per-host
+   building's band. No sideways scrolling: tabs shrink and past six (three on
+   a phone) the rest are in the "Hosts (N)" list. Targets stay 24px or more
+   and text 11px or more on a phone. */
+
+.town-section-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.town-section-strip[data-hidden] {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.town-section-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.town-section-tabs {
+  display: flex;
+  min-width: 0;
+  gap: 2px;
+  overflow: hidden;
+}
+
+:is(.town-in-place-path, .lamp-sections) .town-section-tab,
+:is(.town-in-place-path, .lamp-sections) .town-section-list-button,
+:is(.town-in-place-path, .lamp-sections) .town-section-row-item,
+.town-section-one {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+:is(.town-in-place-path, .lamp-sections) .town-section-tab {
+  flex: 0 1 auto;
+  border: 1px solid transparent;
+}
+
+:is(.town-in-place-path, .lamp-sections)
+  .town-section-tab[aria-selected="true"] {
+  border-color: var(--border, #343a48);
+  background: var(--panel-raised, #252a36);
+  font-weight: 600;
+}
+
+.town-section-swatch {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--town-section-colour, transparent);
+  box-shadow: inset 0 0 0 1px var(--border, #4a5160);
+}
+
+.town-section-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: inherit;
+}
+
+.town-section-here,
+.town-section-tag {
+  flex: none;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.town-section-count {
+  flex: none;
+  min-width: 1ch;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.town-section-needs {
+  flex: none;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  color: #1b1f29;
+  background: var(--needs-you, #e0a84a);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* Offline and unavailable sections are grey with their tag. */
+.town-section-tab[data-state="offline"],
+.town-section-tab[data-state="unavailable"],
+.town-section-row-item[data-state="offline"],
+.town-section-row-item[data-state="unavailable"],
+.town-section-one[data-state="offline"],
+.town-section-one[data-state="unavailable"] {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.town-section-more {
+  position: relative;
+  flex: none;
+}
+
+:is(.town-in-place-path, .lamp-sections)
+  .town-section-list-button[data-current] {
+  font-weight: 600;
+}
+
+.town-section-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--panel, #1b1f29);
+  border: 1px solid var(--border, #343a48);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+:is(.town-in-place-path, .lamp-sections) .town-section-row-item {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 4px 6px;
+  text-align: left;
+}
+
+:is(.town-in-place-path, .lamp-sections)
+  .town-section-row-item[aria-checked="true"] {
+  background: var(--panel-raised, #252a36);
+}
+
+.town-section-words {
+  flex-basis: 100%;
+  font-size: 11px;
+  opacity: 0.75;
+  white-space: normal;
+}
+
+.town-section-note {
+  max-width: 48ch;
+  margin: 0;
+  padding: 0 6px 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.85;
+  white-space: normal;
+}
+
+/* A phone: the strip has its own line in the band, and the list is a
+   bottom sheet. */
+@media (max-width: 640px) {
+  .town-in-place-path:has(.town-section-strip) {
+    flex-wrap: wrap;
+  }
+
+  .town-in-place-path .town-in-place-slot:has(.town-section-strip) {
+    order: 1;
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .town-section-list[data-phone] {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    max-height: 60vh;
+    border-radius: 12px 12px 0 0;
+  }
+}

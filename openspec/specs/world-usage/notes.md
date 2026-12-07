@@ -3,7 +3,7 @@
 [Contract](spec.md), with the active [reset-ordering delta](../../changes/claude-usage-reset/specs/world-usage/spec.md),
 [account-limits delta](../../changes/harness-account-limits/specs/world-usage/spec.md)
 and [remote runtime read delta](../../changes/usage-remote-runtime-read/specs/world-usage/spec.md).
-Navigation and usage guidance; contracts live in OpenSpec.
+Navigation and usage guidance; contracts live in OpenSpec. Proposed, not built: [towns-per-host](../../changes/towns-per-host/specs/world-usage/spec.md): limits through the host's own World where one runs there, and opaque account ids.
 
 **Surfaces:**
 
@@ -129,7 +129,10 @@ Navigation and usage guidance; contracts live in OpenSpec.
   `usageLimitReason`, the one place "Needs a sign-in" is worded from
   `needs_sign_in`; no view reads it from a reason's text)
 - `web/src/world/usage/usageFixture.ts` (testing-only `?usageFixture=signin`:
-  Claude needs a sign-in, Codex from its account read)
+  Claude needs a sign-in, Codex from its account read); its switch and the
+  Usage store's client are `web/src/world/usage/usageFixtureSwitch.ts`, which
+  loads the synthetic data only while the switch is on, keeping it out of
+  World's startup load
 - `server/src/usage/`
 
 **Pitfalls:**

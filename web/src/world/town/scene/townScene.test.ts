@@ -171,6 +171,34 @@ test("unchanged inputs keep every derived object", () => {
   expect(second.deskBadges).toBe(first.deskBadges);
 });
 
+test("an agent status change keeps the placed town; a new desk places it again", () => {
+  const { scene } = setup();
+  const first = scene.derive(inputs(office({ alpha: working(2) })));
+  const finished = scene.derive(inputs(office({ alpha: ["done", "working"] })));
+  expect(finished.model).not.toBe(first.model);
+  expect(finished.model.input).toBe(first.model.input);
+  expect(finished.placed).toBe(first.placed);
+  expect(finished.layout).toBe(first.layout);
+  const grownTown = scene.derive(inputs(office({ alpha: working(3) })));
+  expect(grownTown.placed).not.toBe(first.placed);
+  expect(grownTown.model.input.rooms[0]!.deskKeys).toHaveLength(3);
+});
+
+test("a room Herdr gives no number keeps its placed town too", () => {
+  // Such a room's order is NaN, which is never `===` itself.
+  const unnumbered = (projection: HerdrOfficeProjection) => ({
+    ...projection,
+    rooms: projection.rooms.map((room) => ({ ...room, order: Number.NaN })),
+  });
+  const { scene } = setup();
+  const first = scene.derive(inputs(unnumbered(office({ alpha: working(2) }))));
+  const finished = scene.derive(
+    inputs(unnumbered(office({ alpha: ["done", "working"] }))),
+  );
+  expect(finished.model.input).toBe(first.model.input);
+  expect(finished.placed).toBe(first.placed);
+});
+
 test("a colour change repaints without placing the town again", () => {
   const { scene } = setup();
   const desk = small.rooms[0]!.desks[0]!;

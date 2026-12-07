@@ -5,7 +5,8 @@ import type {
   TerminalRow,
   WorkspaceRow,
 } from "../adapters/runtime-ports";
-import { createMemoryHost } from "../memory/host";
+import { coreMemoryFiles, createMemoryHost } from "../memory/host";
+import { coreHostShell, hostReach } from "../host-access/host";
 import { createWorktreeGit } from "../agent/worktree-git";
 import { createAgentWorktree } from "../agent/worktree";
 import { bindSshCommand } from "../terminal/ssh-sessions";
@@ -36,7 +37,8 @@ import { createCoreAgentSessions } from "./agent-sessions";
 import type { PublishedConversations } from "../agent/published-conversation";
 import { CoreUnavailableError } from "./client";
 import type { CoreHost } from "./host";
-import { readCoreScreen, type CoreConnectionRuntime } from "./runtime";
+import type { CoreConnectionRuntime } from "./runtime";
+import { readCoreScreen } from "./screen";
 import { createCoreUploads } from "./uploads";
 
 type Lease = ReadyRuntimeLease<CoreConnectionRuntime>;
@@ -56,6 +58,8 @@ export type CoreHostProcesses = {
  * as a Herdr (TUI) connection runtime offers them. Rows come from World's
  * read model of that core, never from core's own `file.*`; files and Git
  * run through World's existing guarded host helpers on the core's host.
+ * (Harness files are the exception: `CoreClient.hostFiles`, agent-university
+ * D5.)
  *
  * Every operation belongs to the lease it was built from: once that
  * generation is retired, nothing here reads or answers again, and a request
@@ -323,6 +327,17 @@ export function createCoreHostRuntime(args: {
       readSessionMetadata: async () => null,
     }),
   );
+  // Another host's files through hc, probed once per connection generation.
+  const hostShell = destination
+    ? coreHostShell(
+        {
+          hostMethods: () => lease.runtime.hostMethods(),
+          hostFiles: (method, params, timeout) =>
+            guarded(() => lease.runtime.hostFiles(method, params, timeout)),
+        },
+        remotePlatform === "windows",
+      )
+    : undefined;
   const files = unixOnlyHandlers(
     remotePlatform,
     "Workspace file and Git access",
@@ -335,6 +350,7 @@ export function createCoreHostRuntime(args: {
       bindProcess: forConnection,
       shQuote,
       resolveAgentWorktreeTarget: agentWorktree.resolve,
+      hostShell: () => hostShell,
     }),
   );
   const worktreeHooks = unixOnlyHandlers(
@@ -357,6 +373,8 @@ export function createCoreHostRuntime(args: {
     args.agentSessionFiles ??
     createAgentSessionFileAccess({
       sshHost: destination,
+      shell: hostShell,
+      now: () => lease.runtime.now(),
       runBinaryProcessWithTimeout,
       shQuote,
     });
@@ -384,10 +402,14 @@ export function createCoreHostRuntime(args: {
     sshHost,
     runProcessWithCodeTimeout,
     readSettings,
+    fileReach: () =>
+      guarded(async () =>
+        hostShell
+          ? await hostReach(hostShell)
+          : { route: "local" as const, windows: process.platform === "win32" },
+      ),
     memoryHost: createMemoryHost({
-      sshHost,
-      remotePlatform,
-      run: runProcessWithInputTimeout,
+      files: coreMemoryFiles(hostShell),
     }),
     operations,
     resources,

@@ -30,6 +30,12 @@ export type LaunchRequest = {
   args?: string[] | ((agentName: string) => string[]);
   /** The first prompt; empty sends nothing. */
   text: string;
+  /**
+   * A launch too long for the shell's line (agent-university D7): the line
+   * typed instead of `agent.start`, which runs a per-launch script holding
+   * `args`. Herdr then detects the agent, and World names it.
+   */
+  typed?: string;
   /** The folder to start in, instead of the workspace's (an agent move's). */
   cwd?: string;
   isCurrent: () => boolean;
@@ -120,8 +126,50 @@ export async function launchAgent(
     ...created(),
   });
 
+  const shellIsBack = async () => {
+    const info = await call("pane.process_info", {
+      pane_id: created().pane_id,
+    }).catch(() => null);
+    const process =
+      isRecord(info) && isRecord(info.process_info) ? info.process_info : null;
+    return (
+      process !== null &&
+      typeof process.shell_pid === "number" &&
+      process.foreground_process_group_id === process.shell_pid
+    );
+  };
+
   const shellDeadline = now() + SHELL_WAIT_MS;
-  for (;;) {
+  /** A typed launch's agent gets its name once Herdr detects it. */
+  let named = !request.typed;
+  if (request.typed) {
+    for (;;) {
+      if (!request.isCurrent()) return stale();
+      if (await shellIsBack()) break;
+      if (now() >= shellDeadline)
+        return {
+          status: "failed",
+          message:
+            "The new tab's shell did not become ready, so the agent was not started.",
+          ...created(),
+        };
+      await sleep(250);
+    }
+    try {
+      await call("pane.send_input", {
+        pane_id: created().pane_id,
+        text: request.typed,
+        keys: ["enter"],
+      });
+    } catch (error) {
+      return {
+        status: refusal(error) ? "failed" : "uncertain",
+        message: `Herdr did not start the agent: ${message(error)}`,
+        ...created(),
+      };
+    }
+  }
+  while (!request.typed) {
     if (!request.isCurrent()) return stale();
     const args =
       typeof request.args === "function" ? request.args(name) : request.args;
@@ -162,18 +210,6 @@ export async function launchAgent(
   const started = now();
   const deadline = started + timeoutMs;
   let shellSeen = 0;
-  const shellIsBack = async () => {
-    const info = await call("pane.process_info", {
-      pane_id: created().pane_id,
-    }).catch(() => null);
-    const process =
-      isRecord(info) && isRecord(info.process_info) ? info.process_info : null;
-    return (
-      process !== null &&
-      typeof process.shell_pid === "number" &&
-      process.foreground_process_group_id === process.shell_pid
-    );
-  };
   while (now() < deadline) {
     if (!request.isCurrent()) return stale();
     const live = await call("pane.get", { pane_id: created().pane_id }).catch(
@@ -202,7 +238,33 @@ export async function launchAgent(
           ...created(),
         };
     }
-    if (agent) {
+    if (
+      agent &&
+      !named &&
+      agent.pane_id === created().pane_id &&
+      agent.agent === request.kind &&
+      (agent.terminal_id == null || agent.terminal_id === created().terminal_id)
+    ) {
+      // A typed launch's agent, detected: give it its name.
+      try {
+        await call("agent.rename", { target: created().pane_id, name });
+        named = true;
+        agent = { ...agent, name };
+      } catch (error) {
+        const code = refusal(error);
+        if (code === "agent_name_taken") {
+          taken.add(name);
+          name = agentNameFor(request.label, taken);
+          continue;
+        }
+        return {
+          status: code ? "failed" : "uncertain",
+          message: `Herdr did not name the agent: ${message(error)}`,
+          ...created(),
+        };
+      }
+    }
+    if (agent && named) {
       // The ready agent must be the one just launched here: after a lost
       // start reply another agent may hold this pane.
       if (

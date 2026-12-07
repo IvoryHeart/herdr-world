@@ -601,11 +601,12 @@ test("the exclusive list names the cases whose fixtures ask for an exclusive con
       .flatMap(Object.keys)
       .filter((name) => name.startsWith("capture readiness")).length,
   );
-  expect(
-    exclusive.some((entry) =>
-      entry.startsWith("ConcurrentContexts.quick.browser.test.ts"),
-    ),
-  ).toBe(true);
+  for (const width of ["desktop", "phone"])
+    expect(
+      exclusive.some((entry) =>
+        entry.startsWith(`ConcurrentContexts.${width}.quick.browser.test.ts`),
+      ),
+    ).toBe(true);
   expect(
     exclusive.some((entry) => entry.startsWith("ComposerTypingStyle")),
   ).toBe(true);

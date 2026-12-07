@@ -52,7 +52,7 @@
   position: absolute;
   left: 12px;
   top: 12px;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 32px - var(--place-close-size));
   display: flex;
   align-items: center;
   gap: 6px;
@@ -104,6 +104,7 @@
 .town-in-place-slot {
   display: flex;
   align-items: center;
+  min-width: 0;
 }
 
 /* A hall (TownInPlacePlace.hall): the open place on screen over the dimmed
@@ -131,7 +132,7 @@
 
 @media (max-width: 719px) {
   .town-in-place-hall {
-    inset: 0;
+    inset: 0 0 var(--world-phone-controls-band, 0px);
     max-width: none;
     max-height: none;
   }
@@ -143,13 +144,15 @@
   }
 }
 
-/* ...and a bottom sheet with the place above it on a phone, standing
-   above the phone's dock as the peek's sheet does (townPeek.css). */
+/* ...and a bottom sheet with the place above it on a phone, ending above
+   the phone's floating controls (WorldViewPicker.css) so they never cover
+   its buttons. */
 .town-in-place-sheet {
   position: absolute;
   left: 10px;
   right: 10px;
-  bottom: 74px;
+  /* The phone's dock's height where that band is not set. */
+  bottom: var(--world-phone-controls-band, 74px);
   display: flex;
   flex-direction: column;
   max-height: 45%;
@@ -231,27 +234,47 @@
   margin-right: -8px;
 }
 
-/* Close leaves the place at once; it ends the path on every place (#1665). */
-.town-in-place-path .town-in-place-close {
-  flex: none;
-  min-width: 32px;
-  margin-left: 2px;
-  padding: 0;
-  font-size: 20px;
-  line-height: 1;
-  border-left: 1px solid var(--border, #343a48);
-  border-radius: 0 4px 4px 0;
+/* Close (PlaceClose.tsx) leaves the place at once: the place window's
+   close button, on the open building's top right on every place (#1791).
+   A view that can place it on its building (Town: TownInPlaceLayer.tsx
+   `placeClose`) moves it there with `translate` every drawn frame, on the
+   visible edge nearest that corner when it is off screen and clear of the
+   path and zoom controls; until then, and in a view that does not, it waits
+   at the screen's top right, level with the path. */
+.town-in-place-chrome > .place-close {
+  position: absolute;
+  top: 18px;
+  right: 12px;
+  pointer-events: auto;
 }
 
-.town-in-place-path .town-in-place-close:hover,
-.town-in-place-path .town-in-place-close:focus-visible {
-  background: rgb(255 255 255 / 0.08);
+.town-in-place-chrome > .place-close[data-on-building] {
+  top: 0;
+  right: auto;
+  left: 0;
 }
 
-/* A phone's finger target. */
 @media (max-width: 640px) {
-  .town-in-place-path .town-in-place-close {
-    min-width: 44px;
-    min-height: 44px;
+  /* The location path ends 6 px short of the shell's More. */
+  .town-in-place-path {
+    max-width: calc(100% - 88px);
+  }
+
+  .town-in-place-chrome > .place-close:not([data-on-building]) {
+    top: 12px;
+  }
+}
+
+/* A hall's Close stands at its top right, over its header. */
+.town-in-place-hall > .place-close {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  z-index: 1;
+}
+
+@media (max-width: 719px) {
+  .town-in-place-hall > .place-close {
+    top: 10px;
   }
 }

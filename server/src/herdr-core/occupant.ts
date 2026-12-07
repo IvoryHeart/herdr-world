@@ -32,3 +32,40 @@ export function coreOccupantFingerprint(
     )
     .digest("hex");
 }
+
+/**
+ * The program at one core address as every World start reads it: core's
+ * identity, the address, pid, argv, template and whether it runs. Unlike
+ * `coreOccupantFingerprint` it carries no mirror occupancy token, which a
+ * fresh mirror numbers afresh, so it is the evidence a turn saved before a
+ * World restart is taken over by (server/src/world/world-finishes.ts). A
+ * restart core reports while World is down gets a new pid; one that reuses
+ * pid and argv can't be told apart without the event, and is taken as the
+ * same program.
+ */
+export function coreProgramPrint(
+  coreId: string,
+  record: {
+    address: string;
+    pid?: unknown;
+    argv?: unknown;
+    template?: unknown;
+    state?: unknown;
+  },
+): string | null {
+  if (typeof record.pid !== "number" || !Number.isSafeInteger(record.pid))
+    return null;
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        "herdr-core-program-v1",
+        coreId,
+        record.address,
+        record.pid,
+        Array.isArray(record.argv) ? record.argv : [],
+        typeof record.template === "string" ? record.template : null,
+        record.state === "live",
+      ]),
+    )
+    .digest("hex");
+}

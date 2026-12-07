@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { harnessSupports } from "../../../shared/hostHarnesses";
 import {
   harnessSessionFixtures,
   type HarnessSessionFixture,
@@ -21,7 +22,7 @@ import { BoardStore } from "./board-store";
 import { savedBoardRows } from "../service/world-appearance";
 import { parseObservationBase } from "./observation-v1";
 import { WorldSnapshotService, type WorldSnapshotResult } from "./snapshot";
-import type { WorldUsageSnapshot } from "../../../shared/usage";
+import type { UsageLimit, WorldUsageSnapshot } from "../../../shared/usage";
 import { AgentActivityCache } from "./agent-activity-cache";
 import {
   readingPublishedConversations,
@@ -36,6 +37,8 @@ import {
 import { PROCESS_UNKNOWN_FIELD } from "../agent/process-transcript";
 import { hostReader } from "./host-read";
 import { PullRequestWatch } from "./pull-request-watch";
+import { HarnessWatch } from "./harness-watch";
+import { MemoryWatch, type MemoryShelves } from "./memory-watch";
 import { createWorldCli } from "./world-cli";
 import { clearHistory, historyPage } from "./world-history";
 import { WorldLedger } from "./world-ledger";
@@ -150,7 +153,7 @@ import {
 import { createChimeCenter } from "../../../web/src/chimes/chimeCenter";
 import { interestKey } from "../../../shared/interest";
 import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
-import { WorldFinishes } from "./world-finishes";
+import { WorldFinishes, type TurnStore } from "./world-finishes";
 import { WorldDeskRegistry } from "./desk-state";
 import { handleDeskRpc } from "../features/desk/rpc";
 import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
@@ -226,6 +229,7 @@ const rooms: Record<string, string[]> = {
 };
 
 type Fixture = {
+  fileReach?: Record<string, Promise<{ route: "local"; windows: boolean }>>;
   catalogue: (GroupingProfile & ConnectionSummary)[];
   core: (GroupingProfile & ConnectionSummary & { runtime: "herdr-core" })[];
   rooms: Record<string, string[]>;
@@ -284,6 +288,15 @@ type Fixture = {
    * three changed files; World looks up its pull request (10.2).
    */
   branches?: Record<string, string>;
+  /** World reads each host's harnesses (agent-university D5). */
+  harnesses?: boolean;
+  /**
+   * herdr-core's program print for each core connection's agent: the
+   * program at its address (herdr-core/topology.ts `core_program`). Its
+   * occupant fingerprint carries the service's own occupancy token, as a
+   * fresh mirror numbers it, so it differs on every service start.
+   */
+  occupants?: Record<string, string>;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -343,8 +356,11 @@ function agentStore(database: string) {
     writer.read().apartments ?? [],
     request,
   );
-  const port = createAgentsPort(writer.read().agents ?? [], request, (each) =>
-    apartments.take(each),
+  const port = createAgentsPort(
+    writer.read().agents ?? [],
+    request,
+    (each) => apartments.take(each),
+    writer.read().agentTurns ?? [],
   );
   return {
     apartments,
@@ -370,6 +386,9 @@ function agentStore(database: string) {
   };
 }
 
+/** Service starts so far: each one's mirror numbers occupancy afresh. */
+let serviceStarts = 0;
+
 function service(
   {
     catalogue,
@@ -384,14 +403,43 @@ function service(
     codexThreads,
     hostRead,
     branches,
+    harnesses,
     folders,
+    occupants,
+    fileReach,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
   /** Apartments' counts by harness, as the service publishes them. */
   apartments?: () => WorldApartmentCounts | null,
+  /** Where herdr-core turns are saved across a restart (world-service.ts). */
+  turns?: TurnStore,
+  /**
+   * Each host's own reads for the Library, Observatory and Apartments
+   * sections (towns-per-host 2.7, 3.1–3.3).
+   */
+  towns?: {
+    hostCounts?: ReturnType<
+      NonNullable<Parameters<typeof composeWorldPublication>[0]["apartments"]>
+    > extends infer A
+      ? A extends { hostCounts: infer H }
+        ? H
+        : never
+      : never;
+    shelves?(target: {
+      connection_id: string;
+      generation: number;
+    }): Promise<MemoryShelves | null>;
+    usage?: NonNullable<
+      ReturnType<
+        NonNullable<Parameters<typeof composeWorldPublication>[0]["usage"]>
+      >
+    >;
+  },
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
+  /** This service start: a fresh mirror's occupancy tokens. */
+  const start = ++serviceStarts;
   /** Connections that answer, with their runtime generation. */
   const live = new Map([...catalogue, ...core].map(({ id }) => [id, 1]));
   /** Connections whose pane listing repeats a terminal. */
@@ -468,6 +516,7 @@ function service(
       generation,
       isCurrent: () => live.get(id) === generation,
       runtime: {
+        ...(fileReach?.[id] ? { fileReach: () => fileReach[id] } : {}),
         tabAutoRenamer: { markManualRename: () => {} },
         // A host with no local session or Git enrichment to stub.
         ...(hostRead
@@ -677,6 +726,12 @@ function service(
                       }
                     : {}),
                   agent_status: statusNow[id] ?? "idle",
+                  ...(occupants?.[id]
+                    ? {
+                        core_occupant_fingerprint: `${occupants[id]}#${start}`,
+                        core_program: occupants[id],
+                      }
+                    : {}),
                   ...(activity?.[id] ? { last_activity_at: activity[id] } : {}),
                   ...(names?.[id]?.paneAgentName
                     ? { agent_name: names[id].paneAgentName }
@@ -817,7 +872,7 @@ function service(
     clock: { now: () => now },
   });
   // What World's reads saw, and Desk's records (features/desk/service.ts).
-  const finishes = new WorldFinishes();
+  const finishes = new WorldFinishes(undefined, turns);
   const deskRegistry = new WorldDeskRegistry();
   /** A browser's Desk client: `world.desk.*` through the Desk feature. */
   const deskClient = {
@@ -959,8 +1014,68 @@ function service(
     },
     publish: () => world.publishWorld(),
   });
+  /** Each harness read World made, by `connection generation terminals`. */
+  const harnessReads: string[] = [];
+  const harnessTimers: (() => unknown)[] = [];
+  const harnessWatch = new HarnessWatch({
+    scheduler: {
+      schedule(callback: () => unknown) {
+        harnessTimers.push(callback);
+        return { cancel: () => {} };
+      },
+    } as never,
+    now: () => now,
+    watching: () => true,
+    async read(target) {
+      harnessReads.push(
+        `${target.connection_id} ${target.generation} ${target.terminals?.length ?? "-"}`,
+      );
+      return [
+        {
+          harness: "claude",
+          readiness: null,
+          // Derived once on the service (harnessState); views read it.
+          state: target.connection_id === "box" ? "logged-out" : "ready",
+          supports: harnessSupports("claude"),
+          skills: [{ name: `review-${target.connection_id}`, source: "user" }],
+          servers: [
+            {
+              name: "docs",
+              transport: "http",
+              scope: "user",
+              state: "enabled",
+            },
+          ],
+        },
+      ];
+    },
+    publish: () => world.publishWorld(),
+  });
+  /** Each Library read World made, by `connection generation`. */
+  const shelfReads: string[] = [];
+  const shelfTimers: (() => unknown)[] = [];
+  const library = towns?.shelves
+    ? new MemoryWatch({
+        scheduler: {
+          schedule(callback: () => unknown) {
+            shelfTimers.push(callback);
+            return { cancel: () => {} };
+          },
+        } as never,
+        now: () => now,
+        watching: () => true,
+        list(target) {
+          shelfReads.push(`${target.connection_id} ${target.generation}`);
+          return towns.shelves!(target);
+        },
+        publish: () => world.publishWorld(),
+      })
+    : undefined;
   const world = composeWorldPublication({
     ...(branches ? { pullRequests } : {}),
+    ...(library ? { library } : {}),
+    ...(towns?.usage ? { usage: () => towns.usage! } : {}),
+    ...(harnesses ? { harnesses: harnessWatch } : {}),
     now: () => (now += 1),
     board: () => board,
     publishBoard: () => void deskPins.refresh(),
@@ -968,6 +1083,12 @@ function service(
     boardAppearance: deskPins.appearance,
     // Herdr connections take a rename on their own lease (tab.rename).
     connectionManager: {
+      list: () =>
+        catalogue.map((row) => ({
+          ...row,
+          state: live.has(row.id) ? "ready" : "error",
+          generation: live.get(row.id) ?? 1,
+        })),
       has: (id: string) => catalogue.some((each) => each.id === id),
       readyRuntimeLease: lease,
     } as never,
@@ -992,7 +1113,14 @@ function service(
     // Desk and agent moves run on the entity's own lease (world-moves.ts).
     moves: { queues: new Map(), board: () => board },
     terminalProfiles: () => profileInputs,
-    ...(apartments ? { apartments } : {}),
+    ...(apartments
+      ? {
+          apartments: () => ({
+            counts: apartments,
+            hostCounts: towns?.hostCounts ?? (() => null),
+          }),
+        }
+      : {}),
   });
   const cli = createWorldCli({
     board,
@@ -1023,6 +1151,8 @@ function service(
   });
   return {
     snapshots,
+    /** What World's reads saw of each agent's turn. */
+    finishes,
     /** One `world.snapshot` reply, as the service sends it. */
     async reply(params?: unknown) {
       return snapshots.observation.reply(
@@ -1061,6 +1191,18 @@ function service(
     /** World's due pull request lookups run and land. */
     async lookUpPullRequests() {
       for (const timer of pullRequestTimers.splice(0)) await timer();
+    },
+    /** Every harness read World made, in order. */
+    harnessReads,
+    /** World's due harness reads run and land. */
+    async readHarnesses() {
+      for (const timer of harnessTimers.splice(0)) await timer();
+    },
+    /** Every Library read World made, in order. */
+    shelfReads,
+    /** World's due Library reads run and land. */
+    async readShelves() {
+      for (const timer of shelfTimers.splice(0)) await timer();
     },
     /** The process reads World started have landed. */
     processesRead: () => records.processesRead(),
@@ -1403,6 +1545,51 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
       }),
     ],
   ]);
+});
+
+test("host aliases, first colour and generation reach are one published fact for both browsers and the CLI", async () => {
+  const fixture: Fixture = {
+    ...twoMachines,
+    core: twoMachines.core.map((one) => ({
+      ...one,
+      observation: { core: { id: "example-core" } },
+    })),
+    fileReach: {
+      tui: Promise.resolve({ route: "local", windows: false }),
+      box: Promise.resolve({ route: "local", windows: false }),
+    },
+  };
+  const world = service(fixture);
+  const first = browser(world.reply),
+    second = browser(world.reply);
+  await first.refresh(); // Starts this generation's probe; no view probes a host.
+  await fixture.fileReach!.tui;
+  await first.refresh();
+  await second.refresh();
+  const published = ((await world.reply()) as WorldSnapshotResult)
+    .host_grouping!;
+  expect(first.get().hostGrouping).toEqual(published);
+  expect(second.get().hostGrouping).toEqual(published);
+  expect(published.hosts[0]!.aliases).toEqual(["example-core"]);
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result.groups;
+  expect(
+    listed.map(({ key, aliases, reach, colour }: Record<string, unknown>) => ({
+      key,
+      aliases,
+      reach,
+      colour,
+    })),
+  ).toEqual(
+    published.hosts.map(({ key, aliases, reach, colour }) => ({
+      key,
+      aliases,
+      reach,
+      colour,
+    })),
+  );
+  expect(
+    published.hosts.find((one) => one.key.startsWith("ssh:"))!.reach,
+  ).toMatchObject({ connection_id: "box", generation: 1, state: "live" });
 });
 
 test("grouping: offline and stale hosts, a reconnect and a late reply change no group and record nothing", async () => {
@@ -3294,6 +3481,450 @@ test("pull requests: World publishes each room's pull request and changed files 
   expect(world.pullRequestReads.at(-1)).toBe("tui 2 w1 feature/web");
 });
 
+// Harnesses (agent-university D5): the service reads each host's skills and
+// MCP servers on that host's own connection and publishes them once, with
+// each harness's state; the University, the diploma and `herdr-world
+// harnesses` all read the same.
+test("harnesses: World publishes each host's skills and MCP servers once; every browser and the CLI read the same", async () => {
+  const world = service({ ...twoMachines, harnesses: true });
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const shown = () =>
+    replicas.map((replica) =>
+      Object.fromEntries(
+        (replica.get().harnesses ?? []).map((host) => [
+          `${host.connection_id}#${host.generation}`,
+          host.harnesses.flatMap((hostHarness) => [
+            `${hostHarness.harness} ${hostHarness.state}`,
+            ...hostHarness.skills.map(
+              (skill) => `${hostHarness.harness} ${skill.name}`,
+            ),
+            ...hostHarness.servers.map(
+              (server) =>
+                `${hostHarness.harness} mcp ${server.name} ${server.state}`,
+            ),
+          ]),
+        ]),
+      ),
+    );
+  for (const replica of replicas) await replica.refresh();
+  expect(shown()).toEqual([{}, {}]);
+  await world.readHarnesses();
+  // One read per host, on its own connection, with its own live terminals.
+  expect([...world.harnessReads].sort()).toEqual([
+    "box 1 1",
+    "core 1 1",
+    "tui 1 1",
+  ]);
+  for (const replica of replicas) await replica.refresh();
+  const want = Object.fromEntries(
+    ["tui", "box", "core"].map((id) => [
+      `${id}#1`,
+      [
+        `claude ${id === "box" ? "logged-out" : "ready"}`,
+        `claude review-${id}`,
+        "claude mcp docs enabled",
+      ],
+    ]),
+  );
+  expect(shown()).toEqual([want, want]);
+  // The CLI prints the same published harnesses.
+  const printed = JSON.parse(await world.cli(["harnesses", "--json"]))
+    .result as {
+    hosts: {
+      connection_id: string;
+      harnesses: { skills: { name: string }[] }[];
+    }[];
+  };
+  expect(
+    Object.fromEntries(
+      printed.hosts.map((host) => [
+        host.connection_id,
+        host.harnesses[0]?.skills[0]?.name,
+      ]),
+    ),
+  ).toEqual({ tui: "review-tui", box: "review-box", core: "review-core" });
+  expect(await world.cli(["harnesses", "--connection", "box"])).toContain(
+    "Claude Code (Installed · signed out): skills review-box; MCP servers docs (http, enabled)",
+  );
+  // A new generation inherits nothing: its host is read afresh.
+  world.reconnect("tui", 2);
+  for (const replica of replicas) await replica.refresh();
+  expect(shown().map((hosts) => Object.keys(hosts).sort())).toEqual([
+    ["box#1", "core#1"],
+    ["box#1", "core#1"],
+  ]);
+  await world.readHarnesses();
+  for (const replica of replicas) await replica.refresh();
+  expect(world.harnessReads.at(-1)).toBe("tui 2 1");
+  expect(shown()[0]!["tui#2"]).toEqual(want["tui#1"]);
+  expect(shown()[0]).toEqual(shown()[1]);
+});
+
+// towns-per-host task 2.1: World publishes the University's section per
+// host (label, colour, state, as_of, counts, needs-you) once; every browser
+// reads the same, and an offline host keeps its last facts with its reason.
+test("sections: World publishes each per-host building's section per host once; every browser and the CLI read the same, an offline one with its reason", async () => {
+  const world = service({ ...twoMachines, harnesses: true });
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const university = (replica: (typeof replicas)[number]) =>
+    (replica.get().sections ?? []).filter(
+      (section) => section.place === "university",
+    );
+  const shown = () =>
+    replicas.map((replica) =>
+      university(replica).map(
+        (section) =>
+          `${section.id} ${section.label} ${section.state} ${section.count ?? "-"}/${section.needs_you} ${section.actions.join("+") || "none"}${section.reason ? ` ${section.reason}` : ""}`,
+      ),
+    );
+  // Before World has read a host, its section is reading, never zero.
+  for (const replica of replicas) await replica.refresh();
+  expect(shown()[0]!.map((line) => line.split(" ")[2])).toEqual([
+    "reading",
+    "reading",
+  ]);
+  await world.readHarnesses();
+  for (const replica of replicas) await replica.refresh();
+  const live = shown()[0]!;
+  // One section per host, in World's host order: the laptop's two
+  // runtimes are one host, the box another.
+  expect(live).toHaveLength(2);
+  expect(live.every((line) => line.includes(" live "))).toBe(true);
+  expect(shown()[1]).toEqual(live);
+  const asOf = university(replicas[0]!).map((section) => section.as_of);
+  expect(asOf.every((at) => typeof at === "number")).toBe(true);
+
+  // The Library, the Observatory and the Apartments: one section per host
+  // too, in the same host order, live with what they can do there.
+  const every = () => replicas[0]!.get().sections ?? [];
+  const hostsOf = (place: string) =>
+    every()
+      .filter((section) => section.place === place)
+      .map((section) => `${section.host} ${section.label}`);
+  for (const place of ["library", "observatory", "apartments"]) {
+    expect(hostsOf(place)).toEqual(hostsOf("university"));
+    expect(
+      every()
+        .filter((section) => section.place === place)
+        .map((section) => section.state),
+    ).toEqual(["live", "live"]);
+  }
+  expect(
+    every().find((section) => section.place === "library")!.actions,
+  ).toEqual(["edit"]);
+  // The CLI lists every host's sections with their status, as Town does.
+  const cliSections = async () => {
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      groups: {
+        key: string;
+        sections: { id: string; state: string; count: number | null }[];
+      }[];
+    };
+    return listed.groups.flatMap((group) =>
+      group.sections.map(
+        (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+      ),
+    );
+  };
+  const published = () =>
+    every().map(
+      (section) => `${section.id} ${section.state} ${section.count ?? "-"}`,
+    );
+  expect((await cliSections()).sort()).toEqual(published().sort());
+  expect(published()).toHaveLength(8);
+
+  world.offline("box");
+  for (const replica of replicas) await replica.refresh();
+  const [down, other] = shown();
+  expect(down).toEqual(other);
+  const boxAt = university(replicas[0]!).findIndex(
+    (section) => section.connection_id === "box",
+  );
+  expect(boxAt).toBeGreaterThanOrEqual(0);
+  expect(down![boxAt]).toContain(" offline ");
+  expect(down![boxAt]).toContain(" none This host is offline.");
+  // Its last facts stay, as of their read.
+  expect(university(replicas[0]!)[boxAt]!.as_of).toBe(asOf[boxAt]!);
+  expect(down![1 - boxAt]).toBe(live[1 - boxAt]);
+  // The box is offline in every building, with no actions, and the CLI
+  // says the same.
+  const box = every().filter((section) => section.connections.includes("box"));
+  expect(box.map((section) => section.place).sort()).toEqual([
+    "apartments",
+    "library",
+    "observatory",
+    "university",
+  ]);
+  expect(box.every((section) => section.state === "offline")).toBe(true);
+  expect(box.every((section) => section.actions.length === 0)).toBe(true);
+  expect((await cliSections()).sort()).toEqual(published().sort());
+});
+
+// towns-per-host 2.7 and 3.1–3.3: the Library, the Observatory and the
+// Apartments publish each host's own counts, read on that host's own
+// connection; the snapshot's `apartments.hosts`, the sections, every browser
+// and the CLI agree, and no host shows another's.
+test("sections: each host's Library, Observatory and Apartments counts are its own, alike in every browser and the CLI", async () => {
+  const own = (total: number, harness: string): WorldApartmentCounts => ({
+    total,
+    today: total,
+    yesterday: 0,
+    away: 0,
+    harnesses: [{ harness, total, today: total, yesterday: 0 }],
+  });
+  const whole: WorldApartmentCounts = {
+    total: 5,
+    today: 5,
+    yesterday: 0,
+    away: 0,
+    harnesses: [
+      { harness: "claude", total: 4, today: 4, yesterday: 0 },
+      { harness: "pi", total: 1, today: 1, yesterday: 0 },
+    ],
+  };
+  const onBox = (connections: readonly string[]) => connections.includes("box");
+  let limits: { at: number; limits: UsageLimit[] } | null = null;
+  let heard: (() => void) | undefined;
+  const limit = (
+    connection_id: string,
+    harness: UsageLimit["harness"],
+    reached: UsageLimit["reached"] = null,
+  ): UsageLimit => ({
+    connection_id,
+    connection_generation: 1,
+    harness,
+    state: "available",
+    source: harness === "claude" ? "claude-status-line" : "codex-session-log",
+    reason: null,
+    needs_sign_in: false,
+    observed_at: 90,
+    windows: reached
+      ? []
+      : [{ window_minutes: 10080, used_percent: 1, resets_at: 9e12 }],
+    reached,
+  });
+  const world = service(
+    { ...twoMachines, harnesses: true },
+    undefined,
+    () => whole,
+    undefined,
+    {
+      hostCounts: (hosts) => ({
+        at: 70,
+        counts: Object.fromEntries(
+          hosts.map((host) => [
+            host.key,
+            onBox(host.connections) ? own(1, "pi") : own(4, "claude"),
+          ]),
+        ),
+        names: Object.fromEntries(
+          hosts.map((host) => [
+            host.key,
+            onBox(host.connections) ? ["p1"] : ["c4", "c3", "c2", "c1"],
+          ]),
+        ),
+      }),
+      async shelves(target) {
+        return {
+          entries:
+            target.connection_id === "box"
+              ? [{ path: "notes/deploy notes.md" }]
+              : [{ path: "a.md" }, { path: "b.md" }, { path: "c.md" }],
+        };
+      },
+      usage: {
+        lastLimits: () => limits,
+        onLimits(listener) {
+          heard = listener;
+          return () => {
+            heard = undefined;
+          };
+        },
+      },
+    },
+  );
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const refresh = async () => {
+    for (const replica of replicas) await replica.refresh();
+  };
+  type Line = string;
+  const shown = (replica: (typeof replicas)[number]): Line[] =>
+    (replica.get().sections ?? [])
+      .filter((section) => section.place !== "university")
+      .map(
+        (section) =>
+          `${section.place} ${section.connections.includes("box") ? "box" : "laptop"} ${section.state} ${section.count ?? "-"}/${section.needs_you} ${(section.names ?? []).join(",")}`,
+      );
+  await refresh();
+  // Before World has read a host's shelves its Library section is reading;
+  // no usage read yet: the Observatory is live with no count, never zero.
+  expect(
+    shown(replicas[0]!).filter((line) => line.startsWith("library")),
+  ).toEqual(["library laptop reading -/0 ", "library box reading -/0 "]);
+  expect(
+    shown(replicas[0]!).filter((line) => line.startsWith("observatory")),
+  ).toEqual(["observatory laptop live -/0 ", "observatory box live -/0 "]);
+  // Each host's shelves are read on each of its own connections.
+  await world.readShelves();
+  expect([...world.shelfReads].sort()).toEqual(["box 1", "core 1", "tui 1"]);
+  // A usage read: World hears it and republishes, with no browser asking.
+  const before = (await world.reply()) as { revision: number };
+  limits = {
+    at: 95,
+    limits: [
+      limit("tui", "claude"),
+      limit("tui", "codex", { window_minutes: 300, resets_at: 9e12 }),
+      limit("box", "codex"),
+    ],
+  };
+  heard!();
+  const after = (await world.reply()) as { revision: number };
+  expect(after.revision).toBeGreaterThan(before.revision);
+  await refresh();
+  const want = [
+    "library laptop live 3/0 a.md,b.md,c.md",
+    "library box live 1/0 deploy notes.md",
+    "observatory laptop live 2/1 Claude Code,Codex",
+    "observatory box live 1/0 Codex",
+    "apartments laptop live 4/0 c4,c3,c2,c1",
+    "apartments box live 1/0 p1",
+  ];
+  expect(shown(replicas[0]!)).toEqual(want);
+  expect(shown(replicas[1]!)).toEqual(want);
+  // `apartments.hosts`: each host's own counts beside the whole town's, and
+  // each Apartments section's count is its host's.
+  const published = (await world.reply()) as {
+    apartments?: WorldApartmentCounts;
+  };
+  const hosts = published.apartments?.hosts ?? {};
+  expect(published.apartments?.total).toBe(5);
+  expect(
+    Object.values(hosts)
+      .map((counts) => counts.total)
+      .sort(),
+  ).toEqual([1, 4]);
+  for (const replica of replicas) {
+    expect(replica.get().apartments?.hosts).toEqual(hosts);
+    for (const section of (replica.get().sections ?? []).filter(
+      (each) => each.place === "apartments",
+    ))
+      expect(hosts[section.host]?.total).toBe(section.count!);
+  }
+  // The CLI lists the same counts per host.
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    groups: { sections: { id: string; count: number | null }[] }[];
+  };
+  const cli = Object.fromEntries(
+    listed.groups.flatMap((group) =>
+      group.sections.map((section) => [section.id, section.count]),
+    ),
+  );
+  for (const section of replicas[0]!.get().sections ?? [])
+    expect(cli[section.id]).toBe(section.count);
+});
+
+// runtime-federation "An unavailable section": an Observatory section whose
+// harness's limits World could not read stays live, with its count, and
+// says which harness and why; a host read with none says so for each
+// harness, never a bare 0. Every browser and the CLI show the same reason.
+test("sections: a live Observatory section says which harness's limits were not read, and why, alike in every browser and the CLI", async () => {
+  const keyring =
+    "Codex keeps its sign-in in the system keyring (or in memory only) on this host, which World does not read; its limits come from Codex's session logs.";
+  const limit = (
+    connection_id: string,
+    harness: UsageLimit["harness"],
+    over: Partial<UsageLimit> = {},
+  ): UsageLimit => ({
+    connection_id,
+    connection_generation: 1,
+    harness,
+    state: "available",
+    source: harness === "claude" ? "claude-status-line" : "codex-session-log",
+    reason: null,
+    needs_sign_in: false,
+    observed_at: 90,
+    windows: [{ window_minutes: 10080, used_percent: 1, resets_at: 9e12 }],
+    reached: null,
+    ...over,
+  });
+  const none = { source: null, observed_at: null, windows: [] };
+  let limits: { at: number; limits: UsageLimit[] } | null = null;
+  let heard: (() => void) | undefined;
+  const world = service(
+    { ...twoMachines, harnesses: true },
+    undefined,
+    undefined,
+    undefined,
+    {
+      usage: {
+        lastLimits: () => limits,
+        onLimits(listener) {
+          heard = listener;
+          return () => {
+            heard = undefined;
+          };
+        },
+      },
+    },
+  );
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const observatory = (replica: (typeof replicas)[number]) =>
+    (replica.get().sections ?? [])
+      .filter((section) => section.place === "observatory")
+      .map(
+        (section) =>
+          `${section.connections.includes("box") ? "box" : "laptop"} ${section.state} ${section.count ?? "-"} ${section.reason ?? "-"}`,
+      );
+  for (const replica of replicas) await replica.refresh();
+  // Never read: live with no count and nothing said.
+  expect(observatory(replicas[0]!)).toEqual([
+    "laptop live - -",
+    "box live - -",
+  ]);
+  limits = {
+    at: 95,
+    limits: [
+      // The laptop's Codex keeps its login in the keyring; Claude Code's
+      // limits are read.
+      limit("tui", "claude"),
+      limit("tui", "codex", { ...none, state: "unsupported", reason: keyring }),
+      // The box: nothing recorded by either harness.
+      limit("box", "codex", { ...none, state: "missing" }),
+      limit("box", "claude", { ...none, state: "missing" }),
+    ],
+  };
+  heard!();
+  for (const replica of replicas) await replica.refresh();
+  const want = [
+    `laptop live 1 Codex limits not read: ${keyring}`,
+    "box live 0 Codex limits not read: none recorded on this host yet. Claude Code limits not read: none recorded on this host yet.",
+  ];
+  expect(observatory(replicas[0]!)).toEqual(want);
+  expect(observatory(replicas[1]!)).toEqual(want);
+  // The CLI lists each section's reason beside its live state and count.
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    groups: {
+      sections: {
+        id: string;
+        state: string;
+        count: number | null;
+        reason?: string;
+      }[];
+    }[];
+  };
+  const cli = listed.groups.flatMap((group) =>
+    group.sections.filter((section) => section.id.startsWith("observatory/")),
+  );
+  for (const section of (replicas[0]!.get().sections ?? []).filter(
+    (each) => each.place === "observatory",
+  ))
+    expect(cli.find((each) => each.id === section.id)).toMatchObject({
+      state: "live",
+      count: section.count,
+      reason: section.reason!,
+    });
+});
+
 // Fact 6. needs you (world-one-object task 7.2): the service derives one
 // set of who needs you, its questions placed on their asking panes and its
 // blocked agents, under the snapshot's revision; Needs you, Town (reception
@@ -3713,6 +4344,117 @@ test("reception: World's queue order and finished agents are the same in two bro
     }),
   ).toBe(false);
   expect(first.get().finished!.entries).toHaveLength(1);
+});
+
+// #1756: herdr-core agents' turns, which only World's own reads see, are
+// saved with their agents; a service restart publishes the same finished and
+// waiting agents, at the times the first service saw, in every view.
+test("reception: a World restart keeps each herdr-core agent's finished and waiting state in every view and the CLI", async () => {
+  const database = join(root, "world.sqlite");
+  const turnsOf = (port: AgentsPort): TurnStore => ({
+    saved: () => port.savedTurns(),
+    save: (operation) => port.saveTurns(operation),
+  });
+  const fixture: Fixture = {
+    ...twoMachines,
+    core: [
+      ...twoMachines.core,
+      {
+        ...twoMachines.core[0]!,
+        id: "lab",
+        label: "Lab core",
+        core_state_dir: "/run/herdr-fixture/lab",
+        core_session: "fixture-lab",
+      },
+    ],
+    rooms: { ...twoMachines.rooms, lab: ["Bench"] },
+    statuses: {
+      tui: "working",
+      box: "working",
+      core: "working",
+      lab: "working",
+    },
+    occupants: { core: "program-core", lab: "program-lab" },
+  };
+  let store = agentStore(database);
+  let world = service(fixture, store.port, undefined, turnsOf(store.port));
+  // The first complete listing seats each agent; the next read saves the
+  // herdr-core agents' working turns with them.
+  await world.reply();
+  await store.settled();
+  await world.reply();
+  await world.finishes.settled();
+
+  // The core agent's turn ends between two reads, so herdr-core reports it
+  // done, and the lab agent asks for permission.
+  world.advance(1_000);
+  world.status("core", "done");
+  world.status("lab", "blocked");
+  const before = await receptionInEveryView(world, [browser(world.reply)]);
+  await world.finishes.settled();
+  const finishedAt = Number(before.service[1]?.split("@")[1]);
+  const blockedAt = Number(before.service[0]?.split("@")[1]);
+  expect(before.service).toEqual([
+    `blocked lab/w1:p1 @${blockedAt}`,
+    `done core/w1:p1 @${finishedAt}`,
+  ]);
+  expect(before.cli.finished).toEqual(["core/w1:p1"]);
+  expect(before.cli.needsYou).toEqual(["lab/w1:p1"]);
+  expect(before.browsers[0]!.board).toEqual(["core/w1:p1"]);
+
+  // A service restart, while the lab host is down: its saved turn is not
+  // published until a read at the new generation shows the same program.
+  // The restarted service's first sight reads the core agent's unchanged
+  // turn idle, and its mirror numbers occupancy afresh.
+  store.close();
+  store = agentStore(database);
+  const now = { ...fixture.statuses!, core: "idle", lab: "blocked" };
+  world = service(
+    { ...fixture, statuses: now },
+    store.port,
+    undefined,
+    turnsOf(store.port),
+  );
+  world.offline("lab");
+  const down = await receptionInEveryView(world, [browser(world.reply)]);
+  expect(down.service).toEqual([`done core/w1:p1 @${finishedAt}`]);
+  expect(down.cli.needsYou).toEqual([]);
+
+  // The lab host answers again: every view and the CLI show what the first
+  // service showed, at the times it saw, not the restarted service's now.
+  world.reconnect("lab", 1);
+  const desk = browser(world.reply);
+  const after = await receptionInEveryView(world, [desk, browser(world.reply)]);
+  expect(after).toEqual({
+    ...before,
+    browsers: [before.browsers[0], before.browsers[0]],
+  });
+
+  // Desk reviews the restored finish by the stop World published for it.
+  const coreLeaf = readWorldObject(desk.get().connections).leaves.find(
+    (leaf) => leaf.connectionId === "core",
+  )!;
+  const deskStore = world.desk();
+  await deskStore.refresh();
+  expect(
+    await reviewPublishedFinish(deskStore, coreLeaf, desk.get().finished),
+  ).toBe(true);
+  await world.finishes.settled();
+  expect((await receptionInEveryView(world, [desk])).cli.finished).toEqual([]);
+
+  // Reviewed, the finish is not saved: another restart keeps only the wait.
+  store.close();
+  store = agentStore(database);
+  world = service(
+    { ...fixture, statuses: now },
+    store.port,
+    undefined,
+    turnsOf(store.port),
+  );
+  const again = await receptionInEveryView(world, [browser(world.reply)]);
+  expect(again.service).toEqual([`blocked lab/w1:p1 @${blockedAt}`]);
+  expect(again.cli.finished).toEqual([]);
+  store.close();
 });
 
 /**
@@ -5474,9 +6216,11 @@ test("profiles: World publishes each agent's profile and the Town master once; c
   expect(profileLinkFor(profiles!, "tui", "tui-w1")).toEqual({
     profileId: "designer",
     label: "Edit profile · Designer",
+    changed: "This profile may have changed since this agent started.",
   });
   expect(profileLinkFor(profiles!, "box", "box-w1")).toEqual({
     label: "Profile · Remote Builder",
+    changed: "This profile may have changed since this agent started.",
   });
   expect(profileOf(profiles, "tui", "tui-w1")?.offers_town_master).toBe(true);
   // Town and Board show the published holder.

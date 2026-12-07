@@ -3,49 +3,18 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { selectedCITests } from "./ci-tests";
 import type { ValidationSelection } from "./validation-scope";
 
-type TestBatch = { files: string[]; pattern?: string };
+type TestBatch = { files: string[] };
 
-/** Spread the long table's disjoint batches across both existing web runners. */
+/**
+ * Alternate the selected web files across both existing runners. Every file
+ * fits the browser file budget on its own (the former uiScale table is split
+ * into uiScale.*.browser.test.ts files), so no file is divided by test name.
+ */
 export function webShardBatches(files: string[], shard: string): TestBatch[] {
   assert(/^[12]\/2$/.test(shard), "Invalid web shard");
   const index = Number(shard[0]) - 1;
-  const uiScale = "web/src/uiScale.browser.test.ts";
-  const others = files.filter(
-    (file, position) => file !== uiScale && position % 2 === index,
-  );
-  return [
-    ...(others.length ? [{ files: others }] : []),
-    ...webTestBatches(files.includes(uiScale) ? [uiScale] : []).filter(
-      (_, position) => position % 2 === index,
-    ),
-  ];
-}
-
-/** @internal Bound web tables without changing unit selection or file deadlines. */
-export function webTestBatches(files: string[]): TestBatch[] {
-  const uiScale = "web/src/uiScale.browser.test.ts";
-  if (!files.includes(uiScale)) return files.length ? [{ files }] : [];
-  // uiScale has 41 contexts. Each group keeps its original case concurrency;
-  // a healthy sequence must not outlive the hard per-file deadline on CI.
-  const groups = [
-    "uiScale|paneJump|taskPush|updateNotification|connectionProfiles",
-    "configuration",
-    "terminalLoading|terminalHiddenAttach|terminalKeyboard",
-    "terminalLinks|terminalLinksTown|terminalLinksBoard",
-  ];
-  const others = files.filter((file) => file !== uiScale);
-  return [
-    ...(others.length ? [{ files: others }] : []),
-    ...groups.map((fixtures) => ({
-      files: [uiScale],
-      pattern: `, (?:${fixtures}), height`,
-    })),
-    // One complement owns the remaining known fixtures AND any future ones.
-    {
-      files: [uiScale],
-      pattern: `^(?![\\s\\S]*, (?:${groups.join("|")}), height)`,
-    },
-  ];
+  const own = files.filter((_, position) => position % 2 === index);
+  return own.length ? [{ files: own }] : [];
 }
 
 if (import.meta.main) {
@@ -70,7 +39,6 @@ if (import.meta.main) {
         process.execPath,
         "scripts/run-tests.ts",
         ...batch.files,
-        ...(batch.pattern ? [`--test-name-pattern=${batch.pattern}`] : []),
         "--parallel=2",
         "--max-concurrency=2",
         "--retry-flaky=browser",

@@ -76,11 +76,14 @@ export function ApartmentsDay({
   harness,
   day,
   page,
+  connections = null,
   onPick,
 }: {
   harness: string | null;
   day: string;
   page: number;
+  /** The open section's connections: that host's residents only. */
+  connections?: readonly string[] | null;
   onPick(resident: ApartmentResident): void;
 }) {
   const { result, error } = useApartmentBlocks({
@@ -88,6 +91,7 @@ export function ApartmentsDay({
     day,
     ...(page ? { page } : {}),
     flats: 1,
+    ...(connections ? { connections: [...connections] } : {}),
   });
   if (error)
     return (

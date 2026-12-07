@@ -33,6 +33,38 @@ const core = (
 });
 const live = () => false;
 
+test("hello and linked-machine aliases join destinations without splitting today's hosts or changing the first key", () => {
+  const hosts = groupingHosts(
+    [
+      local("default", { is_default: true }),
+      local("tui", { ...remote, label: "A box" }),
+    ],
+    [
+      core("core", { ...remote, observation: { core: { id: "machine-1" } } }),
+      core("linked", {
+        type: "ssh",
+        ssh_destination: "second.example.test",
+        core_id: "machine-1",
+      }),
+    ],
+  );
+  const published = deriveHostGrouping(hosts, "runtime", live);
+  expect(published.hosts.map((one) => one.key)).toEqual([
+    "local",
+    "ssh:box.example.test",
+  ]);
+  expect(published.hosts[1]!.aliases).toEqual(["machine-1"]);
+  expect(
+    published.hosts[1]!.members.map((one) => one.connection_id).sort(),
+  ).toEqual(["core", "linked", "tui"]);
+  expect(
+    published.groups
+      .filter((one) => one.host !== "local")
+      .every((one) => one.host === "ssh:box.example.test"),
+  ).toBe(true);
+  expect(parseHostGrouping(published)).toEqual(published);
+});
+
 test("Herdr TUI connections first, then cores; a core ID the TUI lists stays the TUI's", () => {
   const hosts = groupingHosts(
     [local("tui"), local("box", remote), local("old", { type: undefined })],

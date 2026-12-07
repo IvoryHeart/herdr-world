@@ -19,6 +19,7 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimPath,
   townDimRects,
+  townInPlaceBuilding,
   townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlaceUpper,
@@ -28,6 +29,7 @@ import {
 import {
   type InPlaceControl,
   type InPlaceDriver,
+  townInPlaceCardLift,
   TownInPlaceMotion,
   TownInPlaceState,
   type TownInPlaceEntry,
@@ -140,7 +142,7 @@ export type TownInPlacePlace = {
     level: TownInPlaceLevel,
     target: string | null,
   ): readonly TownInPlaceStep[];
-  /** A control in the location path, such as a host picker. */
+  /** A control in the location path: a per-host building's section strip. */
   slot?: ReactNode;
   /**
    * What moves inside the place for a moment, in world pixels, such as an
@@ -151,8 +153,9 @@ export type TownInPlacePlace = {
   /**
    * A hall: the open place on screen, over the dimmed Town, in place of
    * the location path (the Library's reading hall). It brings its own
-   * header and Close; it stays open until closed, never folding on a zoom,
-   * and no press around it closes it (#1665).
+   * header; the shared Close stands at its top right. It stays open until
+   * closed, never folding on a zoom, and no press around it closes it
+   * (#1665).
    */
   hall?: ReactNode;
 };
@@ -173,14 +176,27 @@ export class TownInPlaceController implements InPlaceDriver {
   chrome: HTMLElement | null = null;
   private readonly places = new Map<TownPlaceKey, TownInPlacePlace>();
   /** Screen pixels a phone's sheet covers at the bottom. */
-  private below = 0;
+  /** @internal */ below = 0;
+  /**
+   * Screen pixels kept clear above, right of and below the open building
+   * (`reserve`), and on a phone the room its Close needs above or beside it.
+   */
+  private keep = { top: 0, right: 0, bottom: 0 };
+  private room: { top: number; right: number } | null = null;
   /** The open level the camera last settled on. */
   private aimed = "";
   private frame: (() => void) | null = null;
   private crisp = false;
+  /** The open desktop card, kept inside the window (`fitCard`). */
+  private cardFrame: HTMLElement | null = null;
+  private cardLift = 0;
+  private cardSize: ResizeObserver | null = null;
+  private cardFrameRequest: number | null = null;
+  /** What puts the open building's Close on it, loaded when a place opens. */
+  declare private closeOn: Promise<typeof import("./townInPlaceCloseOn")>;
 
   constructor(
-    private readonly renderer: RefObject<TownRendererHandle | null>,
+    /** @internal */ readonly renderer: RefObject<TownRendererHandle | null>,
   ) {}
 
   /**
@@ -197,6 +213,7 @@ export class TownInPlaceController implements InPlaceDriver {
       dropTownPlaceRequest();
       this.frame?.();
       this.frame = null;
+      this.card(null);
     };
   }
 
@@ -257,11 +274,44 @@ export class TownInPlaceController implements InPlaceDriver {
     this.state.showCard(id);
   }
 
+  /** Show another host's section of the open building. */
+  showHost(host: string) {
+    this.state.showHost(host);
+  }
+
   /** A phone's sheet now covers `below` screen pixels: frame above it. */
   cover(below: number) {
     if (below === this.below) return;
     this.below = below;
     this.moved();
+  }
+
+  /**
+   * What the camera keeps clear around the open building (#1802): Town's
+   * zoom controls, a phone's floating controls and its Close. @internal
+   */
+  reserve(
+    keep: { top: number; right: number; bottom: number },
+    room: { top: number; right: number } | null = null,
+  ) {
+    const key = (value: object) => JSON.stringify(value);
+    if (key([keep, room]) === key([this.keep, this.room])) return;
+    this.keep = keep;
+    this.room = room;
+    this.moved();
+  }
+
+  /**
+   * On a phone, the Close's room is above the building when its top is
+   * framed, else beside it (a focused floor of a tower: #1802).
+   */
+  private kept(frame: TownBox, building: TownBox) {
+    const { room, keep } = this;
+    const bottom = Math.max(this.below, keep.bottom);
+    if (!room) return { ...keep, bottom };
+    return building.y0 >= frame.y0 - 0.5
+      ? { ...keep, top: keep.top + room.top, bottom }
+      : { ...keep, right: keep.right + room.right, bottom };
   }
 
   /** After the open level changed: aim the motion and settle the camera. */
@@ -271,13 +321,17 @@ export class TownInPlaceController implements InPlaceDriver {
     this.step();
   }
 
-  /** The open place's latest description, and the part its level grew on. */
-  private shape() {
+  /**
+   * The open place's latest description, the part its level grew on and
+   * the level. @internal
+   */
+  shape() {
     const open = this.state.open;
     if (!open) return null;
     const { shape } = this.place(open.place.key) ?? open.place;
-    const part = open.level === 2 && shape.part ? this.state.grown : null;
-    return { shape, part };
+    const part =
+      open.level === 2 && (shape.part || shape.focus) ? this.state.grown : null;
+    return { shape, part, level: open.level };
   }
 
   /**
@@ -294,7 +348,7 @@ export class TownInPlaceController implements InPlaceDriver {
       open.level,
       aimed.part,
     );
-    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}`;
+    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}:${JSON.stringify([this.keep, this.room])}`;
   }
 
   /**
@@ -311,11 +365,12 @@ export class TownInPlaceController implements InPlaceDriver {
     const aimed = this.shape();
     if (open && aimed) {
       const { shape } = aimed;
+      const frame = townInPlaceFrame(shape, open.level, aimed.part);
       camera.settleOn(
-        townInPlaceFrame(shape, open.level, aimed.part),
+        frame,
         shape.artPixel,
         devicePixelRatio || 1,
-        this.below,
+        this.kept(frame, townInPlaceBuilding(shape, open.level, aimed.part)),
       );
     } else camera.settleBack();
     renderer.invalidate("place");
@@ -340,6 +395,76 @@ export class TownInPlaceController implements InPlaceDriver {
     stage.toggleAttribute("data-crisp", this.crisp && !this.motion.moving);
   }
 
+  /** The open desktop card's frame, or null when none is open. */
+  readonly card = (frame: HTMLElement | null) => {
+    if (frame === this.cardFrame) return;
+    this.cardSize?.disconnect();
+    this.cardSize = null;
+    if (this.cardFrameRequest !== null)
+      clock.cancelAnimationFrame(this.cardFrameRequest);
+    this.cardFrameRequest = null;
+    // A frame starts where its object is: no lift carried from before.
+    if (this.cardFrame) this.cardFrame.style.translate = "";
+    this.cardFrame = frame;
+    this.cardLift = 0;
+    if (!frame) return;
+    frame.style.translate = "";
+    if (typeof ResizeObserver === "function") {
+      this.cardSize = new ResizeObserver(() => this.fitCardSoon());
+      this.cardSize.observe(frame);
+    }
+    this.fitCardSoon();
+  };
+
+  /**
+   * Fit the card on the next frame, once: by then Town's zoom readers have
+   * their zoom (`--iz`, written after React's commit) and the camera's last
+   * move is applied, so it measures the card as painted.
+   */
+  private fitCardSoon() {
+    if (this.cardFrameRequest !== null || !this.cardFrame) return;
+    this.cardFrameRequest = clock.requestAnimationFrame(() => {
+      this.cardFrameRequest = null;
+      this.fitCard();
+    });
+  }
+
+  /**
+   * Keep the whole open card inside the window, so a question it asks (a
+   * Remove's Keep / Remove) is never below the visible area: it rises when
+   * its bottom would pass the window's, never above the location path.
+   * Runs a frame after it opens, changes size or Town draws (`fitCardSoon`).
+   */
+  private fitCard() {
+    const frame = this.cardFrame;
+    if (!frame?.offsetHeight) return;
+    // Town's area on screen, below its location path.
+    const area = this.chrome?.getBoundingClientRect();
+    if (!area?.height) return;
+    const path = this.chrome
+      ?.querySelector(".town-in-place-path")
+      ?.getBoundingClientRect();
+    // Screen pixels per pixel of the card's parent: its drawn height over
+    // its own height, less its own zoom (`--iz`).
+    const box = frame.getBoundingClientRect();
+    const zoom = Number(getComputedStyle(frame).getPropertyValue("--iz")) || 1;
+    const scale = box.height / frame.offsetHeight / zoom;
+    const lift = townInPlaceCardLift(
+      box,
+      { top: (path?.bottom ?? area.top) + 8, bottom: area.bottom - 8 },
+      scale,
+      this.cardLift,
+    );
+    // Within half a screen pixel is where it is; none is exactly none.
+    if (
+      lift === this.cardLift ||
+      (lift && Math.abs(lift - this.cardLift) * scale < 0.5)
+    )
+      return;
+    this.cardLift = lift;
+    frame.style.translate = lift ? `0 ${-lift}px` : "";
+  }
+
   /**
    * Once per drawn frame: the inside layers are sampled crisp only at rest,
    * by the close-up art's rule (`townArtSharp`: two or more canvas pixels,
@@ -350,12 +475,30 @@ export class TownInPlaceController implements InPlaceDriver {
    */
   drew(camera: TownCamera) {
     this.settle();
+    this.fitCardSoon();
+    this.placeClose(camera);
     if (!this.state.shown) return;
     const crisp =
       !camera.moving && townArtSharp((camera.z * (devicePixelRatio || 1)) / D);
     if (crisp === this.crisp) return;
     this.crisp = crisp;
     this.write();
+  }
+
+  /**
+   * The open building's Close on the building (#1791), every drawn frame,
+   * by townInPlaceCloseOn.ts, loaded the first time a place opens so Town's
+   * startup stays small. Until then, and for a hall, it keeps its place at
+   * the screen part's top right (townInPlace.css). Without a `drawn` camera
+   * the screen part rendered. It never reads the page's layout here, which
+   * can run inside a frame: a ResizeObserver measures (townInPlaceCloseOn).
+   * All but the load is in that module: this runs in Town's startup chunk.
+   */
+  placeClose(drawn?: TownCamera) {
+    if (this.state.open)
+      void (this.closeOn ??= import("./townInPlaceCloseOn")).then((on) =>
+        on.townInPlaceCloseOn(this, drawn),
+      );
   }
 }
 
@@ -619,6 +762,7 @@ export function TownInPlaceStage({
         ) : null}
         {card?.card && !phone ? (
           <div
+            ref={controller.card}
             className="town-in-place-card"
             role="dialog"
             aria-label={card.card.title}

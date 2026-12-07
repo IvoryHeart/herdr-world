@@ -6,102 +6,105 @@ import { useWidth } from "./LibraryHallPanes";
 import { HallIcon, PixelCanvas } from "./LibraryHallParts";
 import { hallProjects, type HallReader } from "../places/library/model";
 import { paintHallBand } from "./townLibraryHallPaint";
+import type { TownSectionModel } from "./townSections";
+import { TownSectionStrip, type TownSectionNouns } from "./TownSectionStrip";
 
 /**
  * The top of the Library hall (TownLibraryHall.tsx places them): the painted
- * band with the path, host picker and Close, and the circulation desk with
+ * band with the path, the hosts' section strip under it (the one
+ * every per-host building shows, towns-per-host 3.1), and the circulation
+ * desk with
  * search, project chips and the Library's status.
  */
 
 const CHIPS_SHOWN = 5;
 
-/** The painted band: Town › Library · host, and Close (the shared stepTo(0)). */
+/** How the Library's tabs name their counts. */
+const LIBRARY_NOUNS: TownSectionNouns = {
+  count: (n) => `${n} memory file${n === 1 ? "" : "s"}`,
+  needs: () => "",
+};
+
+/**
+ * The painted band: Town › Library · host (Town and ‹ Town step out with
+ * the shared stepTo(0); the hall's Close, PlaceClose, stands over its top
+ * right); with more than one host, the section strip below it.
+ */
 export function HallBand({
   lib,
+  sections,
   phone,
   night,
   close,
-  chooseHost,
 }: {
   lib: Library;
+  sections: TownSectionModel;
   phone: boolean;
   night: boolean;
   close(): void;
-  chooseHost(id: string): void;
 }) {
   const host = lib.host;
   const [bandRef, bandWidth] = useWidth(1200);
   const bandScale = phone ? 2 : 3;
   const bandH = phone ? 29 : 32;
   const bandW = Math.max(40, Math.ceil(bandWidth / bandScale));
-  const hostLabel = host?.label ?? lib.hostLabel ?? "No host";
+  const strip = sections.sections.length > 1;
+  // Every host hidden: no host's name stays in the band.
+  const hostLabel =
+    strip && !sections.open
+      ? "No host shown"
+      : (sections.open?.label ?? host?.label ?? lib.hostLabel ?? "No host");
   return (
-    <header className="lamp-hallband" ref={bandRef}>
-      <PixelCanvas
-        w={bandW}
-        h={bandH}
-        scale={bandScale}
-        facts={`${night}`}
-        paint={(g) => paintHallBand(g, bandW, bandH, night)}
-      />
-      <div className="lamp-hall-top">
-        {phone ? (
-          <button
-            type="button"
-            className="lamp-back"
-            aria-label="Back to Town, closes the Library"
-            onClick={close}
-          >
-            {HallIcon.back}Town
-          </button>
-        ) : null}
-        <nav className="lamp-path" aria-label="Location">
-          {phone ? null : (
-            <>
-              <button type="button" className="lamp-town-crumb" onClick={close}>
-                Town
-              </button>
-              <span className="lamp-sep lamp-town-sep">›</span>
-            </>
-          )}
-          <b>Library</b>
-          <span className="lamp-sep">·</span>
-          {host && lib.hosts.length > 1 ? (
-            <select
-              aria-label="Host"
-              value={host.connection_id}
-              onChange={(event) => chooseHost(event.target.value)}
+    <>
+      <header className="lamp-hallband" ref={bandRef}>
+        <PixelCanvas
+          w={bandW}
+          h={bandH}
+          scale={bandScale}
+          facts={`${night}`}
+          paint={(g) => paintHallBand(g, bandW, bandH, night)}
+        />
+        <div className="lamp-hall-top">
+          {phone ? (
+            <button
+              type="button"
+              className="lamp-back"
+              aria-label="Back to Town, closes the Library"
+              onClick={close}
             >
-              {lib.hosts.map((candidate) => (
-                <option
-                  key={candidate.connection_id}
-                  value={candidate.connection_id}
+              {HallIcon.back}Town
+            </button>
+          ) : null}
+          <nav className="lamp-path" aria-label="Location">
+            {phone ? null : (
+              <>
+                <button
+                  type="button"
+                  className="lamp-town-crumb"
+                  onClick={close}
                 >
-                  {candidate.label}
-                </option>
-              ))}
-            </select>
-          ) : (
+                  Town
+                </button>
+                <span className="lamp-sep lamp-town-sep">›</span>
+              </>
+            )}
+            <b>Library</b>
+            <span className="lamp-sep">·</span>
             <span className="lamp-host">{hostLabel}</span>
-          )}
-        </nav>
-        {phone ? null : (
-          <button
-            type="button"
-            className="lamp-close"
-            aria-label="Close the Library"
-            onClick={close}
-          >
-            {HallIcon.x}Close <kbd>Esc</kbd>
-          </button>
-        )}
-      </div>
-      {phone ? null : (
-        <div className="lamp-plaque" aria-hidden="true">
-          LIBRARY
+          </nav>
         </div>
-      )}
-    </header>
+        {phone ? null : (
+          <div className="lamp-plaque" aria-hidden="true">
+            LIBRARY
+          </div>
+        )}
+      </header>
+      {strip ? (
+        <div className="lamp-sections">
+          <TownSectionStrip model={sections} nouns={LIBRARY_NOUNS} />
+        </div>
+      ) : null}
+    </>
   );
 }
 

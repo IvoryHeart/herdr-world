@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
 /**
  * Temporary directories for test runs. Every run gets its own directory,
@@ -21,7 +21,7 @@ import { basename, join } from "node:path";
  * Chrome's, are never touched.
  */
 
-export const RUN_TEMP_PREFIX = "hwt-";
+const RUN_TEMP_PREFIX = "hwt-";
 const OWNER = ".herdr-world-owner";
 // Directories from before owner notes existed are swept once this old.
 const UNOWNED_STALE_MS = 24 * 60 * 60 * 1000;
@@ -35,10 +35,6 @@ export function createRunTemp(base = tmpdir()): string {
   return directory;
 }
 
-export function isRunTemp(path: string | undefined): boolean {
-  return !!path && basename(path).startsWith(RUN_TEMP_PREFIX);
-}
-
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -49,7 +45,7 @@ function alive(pid: number): boolean {
   }
 }
 
-/** PIDs of this user's processes whose command line mentions the path. */
+/** @internal PIDs of this user's processes whose command line mentions the path. */
 export function processesUsing(path: string): number[] {
   // Windows native lanes have no required ps; their fixtures own child cleanup.
   if (process.platform === "win32") return [];
@@ -117,32 +113,4 @@ export function sweepStaleRunTemps(
     swept.push(directory);
   }
   return swept;
-}
-
-/**
- * Give this process a run directory as TMPDIR unless it already runs in one.
- * Returns the directory and its cleanup, or null when nothing was created.
- */
-export function adoptRunTemp(): {
-  directory: string;
-  cleanup: () => void;
-} | null {
-  if (isRunTemp(process.env.TMPDIR)) return null;
-  sweepStaleRunTemps();
-  const directory = createRunTemp();
-  for (const name of ["TMPDIR", "TMP", "TEMP"]) process.env[name] = directory;
-  let cleaned = false;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    cleanupRunTemp(directory);
-  };
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
-    process.once(signal, () => {
-      cleanup();
-      process.exit(
-        128 + (signal === "SIGINT" ? 2 : signal === "SIGTERM" ? 15 : 1),
-      );
-    });
-  return { directory, cleanup };
 }

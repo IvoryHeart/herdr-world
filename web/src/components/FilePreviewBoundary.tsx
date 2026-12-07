@@ -10,6 +10,13 @@ export type ActiveFilePreviewSelection = {
   fragment?: string;
   line?: number;
   snippet?: string;
+  /**
+   * Read on the host's Files rules without a worktree binding, because the
+   * agent has no worktree selected (a Chat link, a kept tab).
+   */
+  host?: boolean;
+  /** A link that could not open: shown with its reason, never kept as a tab. */
+  unopened?: boolean;
 };
 
 export type FilePreviewSelectionMeta = {

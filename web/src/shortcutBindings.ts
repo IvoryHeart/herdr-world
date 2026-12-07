@@ -91,6 +91,9 @@ const base = {
   "stage.zoomOut": ["Minus"],
   "stage.lens": ["L"],
   "stage.lensPrevious": ["Shift+L"],
+  // A per-host building's sections (towns-per-host D2), while it is open.
+  "town.sectionPrevious": ["BracketLeft"],
+  "town.sectionNext": ["BracketRight"],
 };
 export type ShortcutNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type ShortcutId =

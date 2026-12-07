@@ -48,7 +48,7 @@ test("a phone's ring fits its width with 44 px medallions or larger", () => {
 
 test("each label sits outside the ring, beyond its icon, within its reach", () => {
   for (const width of [360, 390, 1440])
-    for (const count of [3, 5, 8]) {
+    for (const count of [3, 5, 7, 8]) {
       const ring = townCenterRing(width);
       for (let index = 0; index < count; index += 1) {
         const spot = townCenterSpot(index, count, ring.radius);
@@ -62,8 +62,14 @@ test("each label sits outside the ring, beyond its icon, within its reach", () =
         // It grows away from the ring.
         expect(label.align.x * spot.x).toBeGreaterThanOrEqual(0);
         expect(label.align.y * spot.y).toBeGreaterThanOrEqual(0);
+        // Growing straight out on an axis, it starts clear of its icon:
+        // seven entries put two near a phone ring's bottom (#1646).
+        if (Math.abs(label.align.y) === 1)
+          expect(Math.abs(label.at.y)).toBe(ring.beyond);
+        if (Math.abs(label.align.x) === 1)
+          expect(Math.abs(label.at.x)).toBe(ring.beyond);
         // Its edges stay inside the ring's reach.
-        const from = spot.x + ring.beyond * spot.out.x;
+        const from = spot.x + label.at.x;
         const left = from - ((1 - label.align.x) / 2) * label.width;
         const right = from + ((1 + label.align.x) / 2) * label.width;
         expect(left).toBeGreaterThanOrEqual(-ring.reach.x - 0.5);

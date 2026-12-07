@@ -4,7 +4,7 @@ import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
 
 const publicRoot = fileURLToPath(new URL("../server/public/", import.meta.url));
-/** Validate the reviewed whole-bundle policy, including a short reason history. */
+/** @internal Validate the reviewed whole-bundle policy, including a short reason history. */
 export function parseBundleBudget(text) {
   const value = JSON.parse(text);
   if (
@@ -23,15 +23,16 @@ export function parseBundleBudget(text) {
   return { bytes: value.bytes, files: value.files };
 }
 
-/** Whole-bundle budgets, also projected onto current main for open PRs. */
+/** @internal Whole-bundle budgets, also projected onto current main for open PRs. */
 export const BUNDLE_BUDGET = parseBundleBudget(
   await readFile(new URL("./web-asset-budget.json", import.meta.url), "utf8"),
 );
 
+/** @internal Dynamically imported by web-asset-headroom.ts. */
 export const BUDGET_REQUEST =
   "Update scripts/web-asset-budget.json in this PR with a history line giving the measured bytes/files and the reason for growth. Keep the other asset limits unchanged.";
 
-/** Exact minimum policy change; equality passes and reductions need no raise. */
+/** @internal Exact minimum policy change; equality passes and reductions need no raise. */
 export function budgetRaiseRequest(size, budget = BUNDLE_BUDGET) {
   const raises = ["bytes", "files"]
     .filter((key) => size[key] > budget[key])
@@ -46,7 +47,7 @@ export function budgetRaiseRequest(size, budget = BUNDLE_BUDGET) {
 // sizes and two themes, and load only when a help card is shown. They have
 // their own budget so that adding help never competes with code for bytes:
 // 50 files and 1.0 MiB for 13 entries on 2026-11-20.
-export const HELP_PICTURE_DIRECTORY = "help";
+const HELP_PICTURE_DIRECTORY = "help";
 const maxHelpPictureFiles = 240;
 const maxHelpPictureBytes = 5 * 1024 * 1024;
 // A first load: the entry, the World app main.tsx always mounts and the
@@ -56,7 +57,7 @@ const maxStartupJsBytes = 2870 * 1024;
 const maxStartupJsGzipBytes = 920 * 1024;
 const maxStartupCssBytes = 476 * 1024;
 
-/** Follow eager imports only, from app entries or explicitly selected features. */
+/** @internal Follow eager imports only, from app entries or explicitly selected features. */
 export function initialAssetFiles(
   manifest,
   entries = Object.keys(manifest).filter((key) => manifest[key].isEntry),
@@ -177,7 +178,7 @@ export function groupedGrammarLeaks(manifest, languages = COMMON_GRAMMARS) {
   return leaks;
 }
 
-/**
+/** @internal
  * World's development tools (web/src/world/devtools/) must not ship: release
  * builds compile them out, and their marker string must appear in no asset.
  * A deliberate HERDR_WORLD_BUILD_DEVTOOLS=1 build is exempt.
@@ -189,6 +190,7 @@ export const DEVTOOLS_MARKER = "herdr-world-devtools";
  * release build drops through their DEVTOOLS guards.
  */
 const TRACE_CALL = /\.record\(\s*["'`]/;
+/** @internal */
 export function devtoolsAssets(files) {
   return files
     .filter(
@@ -198,6 +200,7 @@ export function devtoolsAssets(files) {
     .map(({ name }) => name);
 }
 
+/** @internal */
 export function assertLazyGrammarAssets(manifest) {
   const grammarFiles = new Set(
     Object.entries(manifest)
@@ -229,7 +232,7 @@ export function assertLazyGrammarAssets(manifest) {
   }
 }
 
-/** The PdfPages chunk, the assets it references and every pdfjs-dist file. */
+/** @internal The PdfPages chunk, the assets it references and every pdfjs-dist file. */
 export function pdfAssetFiles(manifest) {
   const pages = Object.values(manifest).find(
     (chunk) => chunk.name === "PdfPages" && chunk.isDynamicEntry,
@@ -246,7 +249,7 @@ export function pdfAssetFiles(manifest) {
   ];
 }
 
-/**
+/** @internal
  * PDF.js and its worker load only when a PDF is opened: no initial chunk may
  * be, or reference, one of their files.
  */
@@ -264,7 +267,7 @@ export function assertLazyPdfAssets(manifest) {
 // eval( or Function( as a call, not a property or a longer name.
 const RUNTIME_CODE = /(?:^|[^\w$.])(?:eval|Function)\(/;
 
-/** PDF content must never become code: the shipped PDF.js has no eval path. */
+/** @internal PDF content must never become code: the shipped PDF.js has no eval path. */
 export function assertNoRuntimeCode(name, text) {
   if (RUNTIME_CODE.test(text))
     throw new Error(`${name} compiles code at run time (eval or Function)`);
@@ -273,7 +276,7 @@ export function assertNoRuntimeCode(name, text) {
 /** Build-time `.br`/`.gz` variant suffixes (shared/precompressedAssets.ts). */
 const PRECOMPRESSED_SUFFIXES = { ".br": "brotliBytes", ".gz": "gzipBytes" };
 
-/**
+/** @internal
  * Counts the bundle, leaving out the help pictures' own folder. Budgets stay
  * on what the build makes: a precompressed `.br`/`.gz` variant beside its file
  * is not a file or bytes of its own, only reported as its compressed size.

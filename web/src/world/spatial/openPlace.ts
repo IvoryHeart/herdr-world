@@ -15,6 +15,8 @@ type SharedOpenPlace = {
   /** What the first level opened on, kept while the second is open. */
   first: string | null;
   card: string | null;
+  /** The host whose section is chosen in a view that has sections. */
+  host?: string | null;
 };
 
 let shared: SharedOpenPlace | null = null;
@@ -27,7 +29,8 @@ const same = (a: SharedOpenPlace | null, b: SharedOpenPlace | null) =>
     a.level === b.level &&
     a.target === b.target &&
     a.first === b.first &&
-    a.card === b.card);
+    a.card === b.card &&
+    (a.host ?? null) === (b.host ?? null));
 
 export const openPlace = {
   get: () => shared,

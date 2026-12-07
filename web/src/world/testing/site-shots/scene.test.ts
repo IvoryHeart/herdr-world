@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { codeProjects } from "../../code/codeProjects";
+import { siteBoardWorld, siteCodeWorld, siteTownScene } from "./siteStage";
 import { townStepLong, townStepOf } from "../../spatial/steps";
 import {
   SITE_HOSTS,
@@ -74,4 +76,23 @@ describe("the website's Town scene", () => {
     expect(text).not.toMatch(/\/home\/|\/Users\/|@|\.local|\.internal/);
     for (const pane of panes) expect(pane.cwd).toMatch(/^\/projects\/[a-z-]+$/);
   });
+});
+
+test("help stage has live hosts and Code projects with agents", () => {
+  for (const world of [
+    siteBoardWorld(),
+    siteTownScene().world,
+    siteCodeWorld(),
+  ]) {
+    expect(
+      world.leaves.some((leaf) => !leaf.stale && leaf.kind === "agent"),
+    ).toBe(true);
+  }
+  const projects = codeProjects(siteCodeWorld());
+  expect(
+    projects.some(
+      (project) =>
+        !project.stale && project.leaves.some((leaf) => leaf.kind === "agent"),
+    ),
+  ).toBe(true);
 });

@@ -14,6 +14,8 @@ import "../../styles/tokens.css";
 import "../../styles/base.css";
 import { requestLibrary } from "./libraryRequest";
 import { memoryFixtureTouch, setMemoryFixtureForTests } from "./memoryFixture";
+import { MEMORY_FIXTURE_TARGET } from "./memoryFixture";
+import { memoryCatalogState } from "./memoryClient";
 
 /*
  * Town's Library, the Lamplight hall (#1593), against its synthetic host
@@ -243,12 +245,23 @@ async function run() {
     search().placeholder === "Search books, lines and readers",
     `search says "${search().placeholder}"`,
   );
-  check(
-    phone
-      ? shown($(".lamp-back")) && !shown($(".lamp-close"))
-      : shown($(".lamp-close")) && !$(".lamp-back"),
-    "Close is not in the header on a laptop, or Back to Town on a phone",
+  // The shared Close (PlaceClose) at the hall's top right, on a phone too,
+  // beside a phone's ‹ Town.
+  const close = $<HTMLButtonElement>(
+    '.place-close[aria-label="Close Library"]',
   );
+  check(
+    shown(close) && (phone ? shown($(".lamp-back")) : !$(".lamp-back")),
+    "Close is not at the hall's top right, or Back to Town not on a phone",
+  );
+  if (close) {
+    const hall = $(".town-in-place-hall")!.getBoundingClientRect();
+    const box = close.getBoundingClientRect();
+    check(
+      hall.right - box.right <= 16 && box.top - hall.top <= 16,
+      `Close is not at the hall's top right: ${JSON.stringify([hall, box])}`,
+    );
+  }
   check(
     Boolean($(".lamp-segs")) === phone,
     "the Readers, Shelves and Made tabs are not a phone's alone",
@@ -830,14 +843,37 @@ async function crowd() {
   if (phone) {
     await closeCard();
     $(".lamp-back")!.click();
-  } else $(".lamp-close")!.click();
+  } else $<HTMLButtonElement>(".town-in-place-hall .place-close")!.click();
   await waitFor(
     () => !$(".town-in-place-chrome"),
     "Close never closed the Library",
   );
 }
 
+async function windowsHost() {
+  flushSync(() => root.render(null));
+  setMemoryFixtureForTests(true, false, false, false, true);
+  requestLibrary({ connectionId: "memory-fixture" });
+  root.render(<LibraryInPlaceFixture layout={libraryFixtureLayout()} />);
+  await waitFor(
+    () => memoryCatalogState(MEMORY_FIXTURE_TARGET)?.catalog?.read_only_reason,
+    "read-only host did not publish its editing authority",
+  );
+  await waitFor(() => file("CLAUDE.md"), "read-only host has no book");
+  await room("Shelves");
+  file("CLAUDE.md")!.click();
+  await waitFor(() => content().length > 0, "read-only book did not read");
+  check(!action("Edit") && !action("Delete"), "read-only host offered an edit");
+  check(
+    document.body.textContent?.includes(
+      "Editing on this Windows host needs herdr-core's safe file operations (requested upstream)",
+    ),
+    "read-only host has no reason",
+  );
+}
+
 run()
+  .then(windowsHost)
   .catch((error) => failures.push(`${label}: ${String(error)}`))
   .finally(() =>
     fetch("/result", {

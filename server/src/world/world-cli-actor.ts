@@ -84,7 +84,7 @@ export type CoreCallerSource = {
 };
 
 /** `HC_TERMINAL_ID`: core's 30-symbol alphabet, bounded for ledger labels. */
-export const CORE_TERMINAL = /^t[1-9][0-9bcdfghjkmnpqrstvwxyz]{0,9}$/;
+const CORE_TERMINAL = /^t[1-9][0-9bcdfghjkmnpqrstvwxyz]{0,9}$/;
 
 /**
  * How far up the caller's process chain `pids` first appears (0: the caller
@@ -99,7 +99,7 @@ function distanceTo(
 }
 
 /** A verified core caller's fields, bound to the program it runs under. */
-export async function coreActor(
+async function coreActor(
   host: CoreCliHost,
   address: string,
   occupant: CoreCliOccupant,
@@ -158,13 +158,13 @@ async function locateCoreCaller(
   return found;
 }
 
-/**
+/** @internal
  * A caller that named no pane. Any process can leave HERDR_PANE_ID unset, so
  * this is not the owner, only a terminal that did not say where it runs.
  */
 export const NO_PANE = "terminal with no pane";
 
-/**
+/** @internal
  * Who is calling. Without HERDR_PANE_ID or HC_TERMINAL_ID the caller is
  * unverified with no pane. With HERDR_PANE_ID, the claim is verified only
  * when the calling process runs in that pane of a local Herdr (searched for

@@ -35,6 +35,23 @@ import { type TownDomeRing, townDomeGauges } from "../places/observatory/model";
  * Pure: geometry and the read model for TownObservatoryInside.tsx and tests.
  */
 
+/**
+ * The read as one host's section shows it (towns-per-host 3.2): only the
+ * limits and paces of the section's connections, so its gauges and budget
+ * cards are that host's alone. Without a section, the whole read.
+ */
+export function townObservatorySectionRead(
+  data: WorldUsageAnalytics,
+  connections: readonly string[] | null,
+): WorldUsageAnalytics {
+  if (!connections) return data;
+  const member = new Set(connections);
+  return {
+    ...data,
+    limits: data.limits.filter((each) => member.has(each.connection_id)),
+    paces: data.paces.filter((each) => member.has(each.connection_id)),
+  };
+}
 // ── Where things stand ─────────────────────────────────────────────────
 
 /**

@@ -15,6 +15,7 @@ import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
 /** Marks the tap's own command so it never runs itself as the user's. */
 export const CLAUDE_TAP_MARK = "herdr-world-claude-tap";
 
+/** @internal */
 export type ClaudeTapPorts = {
   fs: typeof import("node:fs");
   path: typeof import("node:path");
@@ -31,7 +32,7 @@ export type ClaudeTapPorts = {
   kill?: (pid: number, signal: 0) => unknown;
 };
 
-/**
+/** @internal
  * Record the limit numbers in one status line input and return the user's
  * own status line command, or null. Self-contained: it runs as the tap
  * program on the agent's host. Only numbers and times reach the file.
@@ -360,7 +361,7 @@ const TAP_ENV = [
 ];
 
 /** The tap as a program for Bun or Node: stdin in, the user's output out. */
-export function claudeTapProgram() {
+function claudeTapProgram() {
   return `const fs = await import('node:fs');
 const os = await import('node:os');
 const path = await import('node:path');
@@ -413,7 +414,7 @@ export function claudeTapArgs(runtime: ClaudeTapRuntime): string[] {
   ];
 }
 
-/** Read one probe's answer: the runtime's absolute path, Bun first. */
+/** @internal Read one probe's answer: the runtime's absolute path, Bun first. */
 export function parseClaudeTapRuntime(
   stdout: string,
   windows: boolean,

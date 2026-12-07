@@ -120,6 +120,8 @@ const descriptions: [ShortcutId, string, string][] = [
     `Frame island ${n} in the World view`,
     "World view",
   ]),
+  ["town.sectionPrevious", "Show the previous host in a building", "Town"],
+  ["town.sectionNext", "Show the next host in a building", "Town"],
 ];
 export const SHORTCUT_CATALOG: ShortcutDescription[] = descriptions.map(
   ([id, label, group]) => ({ id, label, group }),

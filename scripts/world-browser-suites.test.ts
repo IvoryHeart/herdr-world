@@ -60,7 +60,7 @@ test("case shards cover the complete World browser file inventory", async () => 
   const ignore = new Bun.Glob(worldBrowserIgnorePattern);
   for (const path of selected) expect(ignore.match(path)).toBe(true);
   for (const path of [
-    "web/src/uiScale.browser.test.ts",
+    "web/src/uiScale.panes.browser.test.ts",
     "web/src/world/runtimeStore.test.ts",
     "server/src/workspace/html-preview.quick.browser.test.ts",
   ])
@@ -91,7 +91,10 @@ test("Bun excludes registered World browsers while retaining upstream and World 
   try {
     const passing =
       'import { test } from "bun:test"; test("retained", () => {});';
-    await Bun.write(join(root, "web/src/uiScale.browser.test.ts"), passing);
+    await Bun.write(
+      join(root, "web/src/uiScale.panes.browser.test.ts"),
+      passing,
+    );
     await Bun.write(join(root, "web/src/world/runtimeStore.test.ts"), passing);
     await Bun.write(
       join(root, "web/src/world/HostsFilter.quick.browser.test.ts"),
@@ -164,13 +167,13 @@ test("Bun skips only the registered path, not an ordinary test with the same nam
     const excluded =
       'import { test } from "bun:test"; test("excluded", () => { throw new Error("browser suite ran in validation"); });';
     for (const path of [
-      "web/src/uiScale.browser.test.ts",
+      "web/src/uiScale.panes.browser.test.ts",
       "server/src/workspace/html-preview.quick.browser.test.ts",
       "web/src/world/HostsFilter.quick.browser.test.ts",
     ])
       await Bun.write(join(root, path), excluded);
     for (const path of [
-      "web/src/components/uiScale.browser.test.ts",
+      "web/src/components/uiScale.panes.browser.test.ts",
       "server/src/html-preview.quick.browser.test.ts",
       "web/src/HostsFilter.quick.browser.test.ts",
     ])
@@ -224,18 +227,20 @@ test("an unassigned web browser suite fails inventory validation", async () => {
 test("a run that includes a Chrome-driven suite is recognised for the browser slot", async () => {
   const { includesBrowserSuites } = await import("./world-browser-suites");
   expect(includesBrowserSuites([])).toBe(true);
-  expect(includesBrowserSuites(["web/src/uiScale.browser.test.ts"])).toBe(true);
-  expect(includesBrowserSuites(["uiScale.browser.test.ts"])).toBe(true);
+  expect(includesBrowserSuites(["web/src/uiScale.panes.browser.test.ts"])).toBe(
+    true,
+  );
+  expect(includesBrowserSuites(["uiScale.panes.browser.test.ts"])).toBe(true);
   expect(includesBrowserSuites(["web/src/world"])).toBe(true);
   expect(includesBrowserSuites(["web/src/world/"])).toBe(true);
   expect(includesBrowserSuites(["scripts/check-lock.test.ts"])).toBe(false);
   expect(includesBrowserSuites(["server/src/http"])).toBe(false);
-  expect(includesBrowserSuites(["./web/src/uiScale.browser.test.ts"])).toBe(
-    true,
-  );
+  expect(
+    includesBrowserSuites(["./web/src/uiScale.panes.browser.test.ts"]),
+  ).toBe(true);
   expect(
     includesBrowserSuites([
-      join(process.cwd(), "web/src/uiScale.browser.test.ts"),
+      join(process.cwd(), "web/src/uiScale.panes.browser.test.ts"),
     ]),
   ).toBe(true);
   expect(includesBrowserSuites(["./web/src/world"])).toBe(true);

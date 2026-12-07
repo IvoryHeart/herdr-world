@@ -7,6 +7,8 @@
 See your coding agents, answer their questions and review their work from a
 browser or phone. World connects to local and SSH hosts and shows them together.
 
+Chat with us on [Discord](https://discord.gg/7E82afgBTQ) · Ask questions in [Discussions](https://github.com/IvoryHeart/herdr-world/discussions).
+
 ## Runtimes
 
 World works with the **Herdr TUI**, **herdr-core**, or both on one computer.
@@ -29,8 +31,8 @@ its own connection identity for safe operations.
   TUI there, then add an **SSH** connection with its OpenSSH alias or
   `you@host.example`. Select **Windows** for a Windows SSH host.
 
-World 0.3.5's verified current Herdr TUI range is **0.9.0–0.9.5**; its verified
-core baseline is **herdr-core 0.1.21**. For older/newer versions, platform limits
+World's verified current Herdr TUI range is **0.9.0–0.9.5**; its verified
+core baseline is **herdr-core 0.1.22**. For older/newer versions, platform limits
 and each capability, see the [runtime support table](openspec/specs/herdr-core-runtime/notes.md#runtime-support).
 Connection and retry never install or start herdr-core.
 
@@ -85,9 +87,13 @@ unchanged. See [deployment](./docs/DEPLOYMENT.md) for upgrades, services and SSH
 | **Spaces** | Focus one Herdr TUI workspace's terminals and repository tools. |
 
 **Hosts** filters the overview. It never disconnects a host or redirects an
-open terminal. **Ctrl+K** (**Cmd+K** on Mac) opens **Find or act**; on phones,
-use the corner view menu. Town's sky button below **ALL** sets the time of day
-and the weather. Amber light means someone needs you.
+open terminal. **/**, **Ctrl+F** or **Ctrl+K** (**Cmd+K** on Mac) opens
+**Find or act**; on phones, use the corner view menu. Town's sky button below
+**ALL** sets the time of day and the weather. Amber light means someone needs you.
+
+Town's buildings open in place. Choose a host in Apartments, Library,
+Observatory or University. The Library, file moves and Chat need no Python
+on other hosts.
 
 GitHub pull requests appear after `gh auth login` for the account running
 World. Add Jira in **Settings → Integrations**.

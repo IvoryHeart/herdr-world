@@ -254,8 +254,9 @@ and reports the failed insertion instead of sending it to another pane.
   under Layout Preferences. This affects the separate Agents panel; mobile defaults
   to agents first, desktop to workspaces first.
 - Touch taps and swipes read terminal output without opening the device keyboard.
-  Use the bottom-right **Open device keyboard** button to type directly; a light
-  touch tap on the terminal dismisses it without sending input. Scrolling keeps
+  The bottom-right keyboard button (**Open terminal input**) opens the composer;
+  its **Type directly into the terminal** mode sends keys straight to the pane. A
+  light touch tap on the terminal dismisses the keyboard without sending input. Scrolling keeps
   input active. Mouse selection and physical-keyboard input work in either layout.
 - Long-press a word directly in the terminal, drag either selection handle, then
   **Copy** or **Add comment**. Copy keeps the selection; **Done** or Escape returns

@@ -693,9 +693,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     const plate = view.controls().find((id) => id.startsWith("plate:"));
     await view.press(view.control(plate!));
     expect(view.level()).toBe("2");
-    const close = view.host.querySelector<HTMLButtonElement>(
-      ".town-in-place-close",
-    );
+    const close = view.host.querySelector<HTMLButtonElement>(".place-close");
     expect(close?.getAttribute("aria-label")).toBe("Close Apartments");
     await view.press(close);
     expect(view.place()).toBeNull();

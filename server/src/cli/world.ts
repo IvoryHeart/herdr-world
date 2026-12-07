@@ -1,3 +1,9 @@
+import { harnessName } from "../../../shared/harnessLabels";
+import {
+  harnessInstalled,
+  harnessStatusText,
+  type WorldHostHarnesses,
+} from "../../../shared/hostHarnesses";
 import { featureCli } from "../features/cli-catalog";
 import { parseBoardElementArgs } from "./world-elements";
 import {
@@ -318,7 +324,8 @@ export function parseWorldArgs(
   });
   switch (word) {
     case "whoami":
-    case "ls": {
+    case "ls":
+    case "harnesses": {
       const { values } = parsed(args, {}, 0);
       return {
         command: word,
@@ -609,6 +616,8 @@ function human(command: string, reply: Reply): string {
   const entry = (result ?? {}) as Record<string, unknown>;
   if (command === "ls" && Array.isArray(entry.hosts))
     return lsHuman(entry as unknown as LsResult);
+  if (command === "harnesses" && Array.isArray(entry.hosts))
+    return harnessesHuman(entry.hosts as WorldHostHarnesses[]);
   if (command.startsWith("ask")) {
     const answer = entry.answer as { text?: string } | undefined;
     if (command === "ask withdraw" || entry.withdrawn)
@@ -622,6 +631,42 @@ function human(command: string, reply: Reply): string {
   if (typeof entry.summary === "string")
     return `${String(entry.id)} ${entry.summary} (by ${who})`;
   return JSON.stringify(result);
+}
+
+/**
+ * One line per installed harness (its status, skills and MCP servers), then
+ * the rest grouped by the shared status text (`harnessStatusText`): only a
+ * harness World found missing is "Not installed"; one it could not check is
+ * "Not checked yet", as every view says.
+ */
+function harnessesHuman(hosts: WorldHostHarnesses[]) {
+  const lines = hosts.flatMap((host) => {
+    const rest = new Map<string, string[]>();
+    for (const row of host.harnesses) {
+      if (harnessInstalled(row.state)) continue;
+      const status = harnessStatusText(row);
+      rest.set(status, [...(rest.get(status) ?? []), harnessName(row.harness)]);
+    }
+    return [
+      `${host.connection_id}${host.stale ? ` (stale: ${host.stale.message})` : ""}`,
+      ...host.harnesses
+        .filter((row) => harnessInstalled(row.state))
+        .map((hostHarness) => {
+          const skills = hostHarness.skills
+            .map((skill) => skill.name)
+            .join(", ");
+          const servers = hostHarness.servers
+            .map(
+              (server) =>
+                `${server.name} (${server.transport}, ${server.state})`,
+            )
+            .join(", ");
+          return `  ${harnessName(hostHarness.harness)} (${harnessStatusText(hostHarness)}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
+        }),
+      ...[...rest].map(([status, names]) => `  ${status}: ${names.join(", ")}`),
+    ];
+  });
+  return lines.join("\n") || "(none)";
 }
 
 export async function runWorldCommand(
@@ -838,6 +883,10 @@ const WORDS: { name: string; summary: string; actions?: string[] }[] = [
   },
   { name: "whoami", summary: "agents: show who World thinks is calling" },
   { name: "ls", summary: "agents: list hosts, rooms, desks and agents" },
+  {
+    name: "harnesses",
+    summary: "agents: list each host's harness skills and MCP servers",
+  },
   { name: "history", summary: "agents: show recorded World changes" },
   { name: "undo", summary: "agents: undo a recorded World-side change" },
 ];

@@ -182,6 +182,7 @@ export const TownWarehouse = memo(function TownWarehouse({
         type="button"
         className="town-warehouse-sign"
         data-town-place="warehouse"
+        data-help="town.warehouse"
         data-quiet={quiet || undefined}
         style={{ left: (lot.x + lot.w) * T - 12, top: lot.y * T + 34 }}
         aria-label={`Warehouse: ${spoken(office)}${enter ? ". Open the warehouse" : ""}`}

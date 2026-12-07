@@ -51,6 +51,7 @@
     "upstream:work": "bun scripts/upstream-local.ts",
     "agent:worktree": "bun scripts/agent/worktree.mjs",
     "runtime:isolated": "bun scripts/runtime-isolated.ts",
+    "load:finishes": "bun scripts/load/finishes.ts",
     "agent:stamp": "bun server/src/index.ts stamp",
     "notices:generate": "bun scripts/dependency-notices.ts",
     "notices:check": "bun scripts/dependency-notices.ts --check",
@@ -106,7 +107,8 @@
     "ci:health": "bun scripts/ci-health.ts",
     "security:check": "bun scripts/dependency-security.ts",
     "check:dead": "bun scripts/check-dead.ts",
-    "check:world-reads": "bun scripts/check-world-reads.ts"
+    "check:world-reads": "bun scripts/check-world-reads.ts",
+    "check:harness-names": "bun scripts/check-harness-names.ts"
   },
   "devDependencies": {
     "@babel/parser": "^8.1.3",

@@ -38,6 +38,7 @@
 - `web/src/world/officeRoomActions.ts`, `web/src/world/town/TownRoomPlaque.tsx`,
   `web/src/world/board/useBoardHerdrActions.tsx` (room edit refusals from rows)
 - `server/src/herdr-core/mirror.ts`, `server/src/herdr-core/runtime.ts`,
+  `server/src/herdr-core/screen.ts` (fenced screen-read admission),
   `server/src/herdr-core/client.ts`, `server/src/herdr-core/write-method.ts`,
   `server/src/herdr-core/observation-types.ts`
   (observation, document events, framed RPC and shared response/event types)

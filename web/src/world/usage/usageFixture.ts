@@ -1,4 +1,3 @@
-import { syntheticScene } from "../scale/scaleScene";
 import type { UsageLimit, UsageRunRole } from "../../../../shared/usage";
 import {
   USAGE_RUN_GROUPINGS,
@@ -11,6 +10,7 @@ import {
 } from "../../../../shared/usageAnalytics";
 import { usageDerive } from "../../../../shared/usageDerived";
 import { usageRunDimension } from "../../../../shared/usageRunGroups";
+import type { UsageFixtureMode, UsageFixturePane } from "./usageFixtureSwitch";
 
 type RunReadRow = Parameters<typeof usageRunDimension>[0];
 
@@ -41,83 +41,18 @@ type RunReadRow = Parameters<typeof usageRunDimension>[0];
  * going take the panes of the page's agents at work, a matching harness
  * first, so a peek's usage line finds its run; with no such pane a run keeps
  * a synthetic one.
+ *
+ * The switch and the client the Usage store reads through are in
+ * `usageFixtureSwitch.ts`, which loads this module only while the switch is
+ * on, so the synthetic data stays out of World's startup load. They are
+ * re-exported here for tests.
  */
-export type UsageFixtureMode =
-  | "busy"
-  | "stale"
-  | "reached"
-  | "empty"
-  | "many"
-  | "signin"
-  | "week";
-
-const PARAM = "usageFixture";
-let mode: UsageFixtureMode | null | undefined;
-
-/** The switch, read once per page load; the parameter is removed. */
-export function usageFixtureMode(): UsageFixtureMode | null {
-  if (mode !== undefined) return mode;
-  mode = null;
-  if (typeof location === "undefined") return mode;
-  const url = new URL(location.href);
-  const value = url.searchParams.get(PARAM);
-  if (value === null) return mode;
-  mode =
-    value === "reached" ||
-    value === "empty" ||
-    value === "stale" ||
-    value === "many" ||
-    value === "signin" ||
-    value === "week"
-      ? value
-      : // The World view's preview scene shows a whole week (its sky chart).
-        syntheticScene(url.search) === "world-preview"
-        ? "week"
-        : "busy";
-  url.searchParams.delete(PARAM);
-  history.replaceState(history.state, "", url);
-  return mode;
-}
-
-/** For tests: forget the switch so the next read sees the URL again. */
-export function resetUsageFixture() {
-  mode = undefined;
-}
-
-type Client = {
-  call(method: string, params?: Record<string, unknown>): Promise<unknown>;
-};
-
-/** An agent's pane on the page, as World published it. */
-export type UsageFixturePane = {
-  connectionId: string;
-  generation: number;
-  paneId: string;
-  harness: string;
-};
-
-/** The client the Usage store reads through: the fixture's while it is on. */
-export function usageFixtureClient(
-  client: Client,
-  clock = Date.now,
-  panes: () => readonly UsageFixturePane[] = () => [],
-): Client {
-  return {
-    call: (method, params) => {
-      const fixture = usageFixtureMode();
-      if (!fixture || method !== "world.usage.analytics")
-        return client.call(method, params);
-      return Promise.resolve(
-        usageFixture(
-          clock(),
-          fixture,
-          (params ?? {}) as UsageAnalyticsQuery,
-          panes(),
-        ),
-      );
-    },
-  };
-}
+export {
+  resetUsageFixture,
+  type UsageFixtureMode,
+  usageFixtureMode,
+  type UsageFixturePane,
+} from "./usageFixtureSwitch";
 
 /** Which page pane each run still going takes, by run index. */
 function livePanes(runs: readonly Run[], panes: readonly UsageFixturePane[]) {

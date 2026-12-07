@@ -1,6 +1,7 @@
 import { clock as fixtureTime } from "./testing/installLightTownRenderer";
 import { createRoot } from "react-dom/client";
 import { STARTER_PROFILES } from "../../../shared/agentProfile";
+import { DEFAULT_CHIMES } from "../../../shared/chimes";
 import { bridge } from "../api";
 import { FeatureHosts } from "../features/FeatureHosts";
 import { Suspense } from "react";
@@ -36,7 +37,8 @@ Object.assign(bridge, {
         revision: 1,
         profiles: STARTER_PROFILES,
         assignments: [],
-        chimes: {},
+        // The service always sends whole chime settings (profile-store.ts).
+        chimes: DEFAULT_CHIMES,
         town_master: null,
       };
     throw new Error(`Unavailable in the feature hosts fixture: ${method}`);

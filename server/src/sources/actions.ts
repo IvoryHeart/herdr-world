@@ -18,7 +18,7 @@ import { record, type RunProcess } from "./github";
  */
 
 /** Link claims are display evidence; these verbs require GitHub's own qualified record. */
-export const PULL_REQUEST_AUTHORITY = {
+const PULL_REQUEST_AUTHORITY = {
   source: "github",
   linkClaims: false,
 } as const;
@@ -37,7 +37,9 @@ export type PullRequestVerbRequest = {
 
 export type VerbOutcome = { ok: true } | { ok: false; detail: string };
 
+/** @internal */
 export const HEAD_CHANGED = "Head changed: review again.";
+/** @internal */
 export const REVIEW_REQUIRED = "GitHub requires a review; merge on GitHub.";
 
 export async function runPullRequestVerb(
@@ -145,7 +147,7 @@ async function gh(run: RunProcess, argv: string[]): Promise<VerbOutcome> {
   }
 }
 
-/** GitHub's own words, without terminal colour or control characters. */
+/** @internal GitHub's own words, without terminal colour or control characters. */
 export function reason(result: { stderr: string; stdout: string }) {
   const text = (result.stderr.trim() || result.stdout.trim())
     .replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, "")

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { publishedProfiles } from "../../../shared/worldProfiles";
-import { profileLinkFor } from "./profileLink";
+import { PROFILE_MAY_HAVE_CHANGED, profileLinkFor } from "./profileLink";
 
 // What World publishes for three launched terminals on one host.
 const connection = (panes: string[]) => ({
@@ -34,6 +34,8 @@ test("the agent-settings link edits the profile an agent was launched from", () 
   expect(profileLinkFor(profiles, "local", "t1")).toEqual({
     profileId: "p-builder",
     label: "Edit profile · Builder",
+    // No launch receipt yet: the profile is shown as it is now.
+    changed: PROFILE_MAY_HAVE_CHANGED,
   });
   // Unassigned terminal, an assignment to a deleted profile, another host,
   // no terminal and nothing published all fall back to the editor.
@@ -52,6 +54,7 @@ test("the agent-settings link edits the profile an agent was launched from", () 
 test("an assignment from another World keeps its recorded name without an editor target", () => {
   expect(profileLinkFor(profiles, "local", "t3")).toEqual({
     label: "Profile · Remote Builder",
+    changed: PROFILE_MAY_HAVE_CHANGED,
   });
 });
 

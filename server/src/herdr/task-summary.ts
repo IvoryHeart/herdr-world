@@ -16,12 +16,12 @@ import {
   encodeCoreSummary,
 } from "../herdr-core/labels";
 
-export const TASK_SUMMARY_TOKEN = "task_summary";
-export const TASK_SUMMARY_SESSION_TOKEN = "task_summary_session";
-export const TASK_SUMMARY_SOURCE = "herdr-world:task-summary";
-export const DEFAULT_TASK_SUMMARY_TTL_MS = 900_000;
-export const MAX_TASK_SUMMARY_TTL_MS = 86_400_000;
-export const MAX_TASK_SUMMARY_CODE_POINTS = 80;
+const TASK_SUMMARY_TOKEN = "task_summary";
+const TASK_SUMMARY_SESSION_TOKEN = "task_summary_session";
+const TASK_SUMMARY_SOURCE = "herdr-world:task-summary";
+const DEFAULT_TASK_SUMMARY_TTL_MS = 900_000;
+const MAX_TASK_SUMMARY_TTL_MS = 86_400_000;
+const MAX_TASK_SUMMARY_CODE_POINTS = 80;
 
 type TaskSummaryCommand = {
   /** Null: the herdr-core terminal this command runs in (HC_TERMINAL_ID). */
@@ -100,6 +100,7 @@ function redactTaskSummary(value: string) {
   );
 }
 
+/** @internal */
 export function normalizeTaskSummary(value: string) {
   const normalized = value
     .replace(/[\p{White_Space}\u0000-\u001f\u007f-\u009f]+/gu, " ")

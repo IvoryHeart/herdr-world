@@ -106,6 +106,12 @@ export type InPlaceDriver = {
   chrome: HTMLElement | null;
   /** A phone's sheet now covers `below` screen pixels: frame above it. */
   cover(below: number): void;
+  /**
+   * Put the open place's Close on its building (Town: townInPlaceCloseOn.ts)
+   * after the screen part renders; without it, Close waits at the screen's
+   * top right (inPlaceChrome.css).
+   */
+  placeClose?(): void;
 };
 
 /** 1: the first level (the wall faded); 2: the second (grown upward). */
@@ -125,6 +131,11 @@ export type TownInPlaceEntry = {
   target?: string | null;
   /** A control whose card opens with the place. */
   card?: string | null;
+  /**
+   * The host whose section a per-host building opens on (towns-per-host
+   * D2); an id the building has no section for counts as none named.
+   */
+  host?: string | null;
 };
 
 /**
@@ -227,6 +238,8 @@ export type TownInPlaceOpen<P> = {
   /** The control whose card is open, if any. */
   card: string | null;
   from: TownInPlaceFrom;
+  /** The host whose section is chosen (TownInPlaceEntry.host), if any. */
+  host: string | null;
 };
 
 /**
@@ -268,6 +281,7 @@ export class TownInPlaceState<P extends { key: string }> {
           target: open.target,
           first: open.first,
           card: open.card,
+          ...(open.host ? { host: open.host } : {}),
         },
       );
     }
@@ -320,6 +334,7 @@ export class TownInPlaceState<P extends { key: string }> {
       first: was.first,
       card: kept ? was.card : null,
       from: "view",
+      host: was.host ?? null,
     };
     this.grown = level === 2 ? this.open.target : null;
     this.shown = place;
@@ -339,6 +354,7 @@ export class TownInPlaceState<P extends { key: string }> {
       first: level === 1 ? target : null,
       card: entry.card ?? null,
       from: entry.from,
+      host: entry.host ?? null,
     };
     this.grown = level === 2 ? target : null;
     this.shown = place;
@@ -377,6 +393,16 @@ export class TownInPlaceState<P extends { key: string }> {
     this.changed();
   }
 
+  /**
+   * Show another host's section: the building stays open at its level, and
+   * a card, which shows one host's facts, closes.
+   */
+  showHost(host: string) {
+    if (!this.open || this.open.host === host) return;
+    this.open = { ...this.open, host, card: null };
+    this.changed();
+  }
+
   /** The place on screen has a new description: show it. */
   refresh() {
     if (this.shown) this.changed();
@@ -392,6 +418,26 @@ export class TownInPlaceState<P extends { key: string }> {
 
 /** The scroll bar's thumb at least this share of its track, to grab. */
 const TOWN_SCROLL_THUMB_MIN = 0.12;
+
+/**
+ * How far a desktop card is lifted (in its parent's pixels) so the whole
+ * card stays inside the window: it stands at its object's top, and when its
+ * bottom would pass the window's bottom it rises by that much, never above
+ * `top` (below the location path). `card` is its screen box as drawn with
+ * `lifted` already applied; `scale` is screen pixels per parent pixel.
+ */
+export function townInPlaceCardLift(
+  card: { top: number; bottom: number },
+  window: { top: number; bottom: number },
+  scale: number,
+  lifted: number,
+): number {
+  if (!(scale > 0)) return lifted;
+  const top = card.top + lifted * scale;
+  const bottom = card.bottom + lifted * scale;
+  const over = Math.min(bottom - window.bottom, top - window.top);
+  return Math.max(0, over) / scale;
+}
 
 /**
  * Where a place's scroll bar thumb lies (InPlaceScroll.tsx), as shares

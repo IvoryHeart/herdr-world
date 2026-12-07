@@ -45,7 +45,9 @@ Your shells and agents
 
 - **Herdr TUI or herdr-core** runs the terminals. They keep running when you close
   the browser, but stop if the computer sleeps or shuts down.
-- **World** shows them in your browser and lets you act on them.
+- **World** shows them in your browser and lets you act on them. Every view
+  shows the same World, and a change made in any view goes to the runtime or
+  store that owns it.
 - **Agents** stay ordinary command-line tools. World does not provide models
   or sign you in to them.
 
@@ -198,7 +200,7 @@ Tap the domed **town center** at the top of the town for a ring of actions:
 **New agent**, **Town master** (your coordinating agent's Chat),
 **Buildings**, **Focus**, **Summary**, **Lenses**, **Profiles** and **New
 room**. **Buildings** opens Apartments, the Library, the Post office, the
-Observatory or the Warehouse, wherever they stand.
+Observatory, Warehouse or University.
 
 Around it you will find:
 
@@ -206,9 +208,9 @@ Around it you will find:
   or a tap outside closes it. It counts every agent. **Summary** lists who
   needs you, unreviewed work, each host and spend.
 - **The FUEL gauges** on the Town board. Each harness shows how much of its
-  5-hour and weekly limit is left, read from that harness's own login. Hover a
-  gauge for its reset time and source; **needs sign-in** means its login has
-  to sign in again.
+  5-hour and weekly limit is left, read from that harness's own login. Limits
+  are per host: each host shows its own account's limits. Hover a gauge for its
+  reset time and source; **needs sign-in** means its login has to sign in again.
 - **The City expenses billboard.** Estimated cost for today and the last 7
   days. Each building's reception board shows its own share. Costs need a
   price table; see [harness usage](./usage.md).
@@ -223,38 +225,40 @@ you see inside. It stays open while you zoom or pan. **×** (Close) at the end
 of the path at the top leaves at once; **Escape** or the path steps back one
 level.
 
-Each building also says what it shows for a remote host that has only `sh` and
-its runtime: no Bun, Node, Python, Git or bash.
+Choose a host in Apartments, Library, Observatory or University; the Hosts
+filter controls which hosts appear.
 
 - **Warehouse.** Connect GitHub first; until then its sign opens
-  **Integrations**. Inside, your open pull requests sit as crates by bay and
+  **Integrations**. Inside, your open pull requests sit as crates by status and
   repository. Tap one for its card and **Merge…**; **Merged this week** goes up
   a floor. It reads GitHub from World's computer, but without Git on a remote
   host, rooms there cannot show their branch.
-- **Harbour.** At the town's right edge, the **Shipyard** sign opens every
+- **Shipyard.** At the town's right edge, the **Shipyard** sign opens every
   project that has a GitHub release as a pier. **Walk the pier** shows its
   releases, what waits since the last one and main's checks. A remote folder
   gets a pier only when its host has Git.
 - **Observatory.** A board per harness shows how much of each limit is used,
   when it resets and whether you are on pace. **This week's usage** opens tokens
-  by day and what used the most. A remote host without Bun or Node sends no
-  usage: the Town board says "No data from 1 host … Missing, not zero."
+  by day and what used the most. If usage is unavailable, the Town board says so.
 - **Library.** Search the instructions, rules and memory your agents read,
-  per host, and press a reader's name to light its books. A remote host
-  without Python 3 says its memory cannot be read; **Made by agents** still
-  shows.
+  and press a reader's name to light its books. **Made by agents** keeps past work.
 - **Apartments.** Finished agents sleep here, one block per harness and one
   floor per day. Tap a name for its card, **Read history** and **Resume in
-  room**. On a remote host without bash, an agent still moves in when its
-  terminal ends, but World cannot look through older sessions there.
+  room**. After a runtime restart, **Resume agents** brings away agents back.
+- **University.** Choose a host, hire a saved agent or enrol a new one.
+  **Set up agents** shows installed harnesses, skills and MCP servers.
+
+The Library, file moves and Chat no longer need Python 3 or scripts on other hosts.
 
 ### Rearrange Town
 
-These moves change the real Herdr TUI tabs and panes, and agents keep running.
-Core rooms keep their own World layout; Herdr’s app layout stays separate.
+Within a runtime, agents keep running when moved. Between runtimes, idle
+agents resume their conversations.
+Core rooms and tabs share their layout with the Herdr app. To import an old
+World layout, use **Hosts → Manage connections → Publish legacy layout**.
 
 - **Move a table to another room:** zoom in until you see tables, then drag
-  one onto another room of the same building. On a phone, hold it first. From
+  one onto another room, even on the other runtime. On a phone, hold it first. From
   the keyboard, focus it and press **M**.
 - **Move one agent:** drag it onto another table.
 - **Reorder tables:** drag a table onto another table in the same room.
@@ -381,6 +385,8 @@ you chose.
 2. Under **Town master**, choose your coordinating agent and tap
    **Make Town master**. Its chime is a sound of its own.
 3. Tap anywhere in World once: browsers play sound only after a tap.
+4. To quiet this device in one click, switch **Menu → Chimes** off. Its
+   notifications then stay silent too; switch it on to hear them again.
 
 **You are done when:** an agent finishing in another tab chimes, and a toast
 names it.
@@ -416,6 +422,8 @@ results, and ask you questions.
 
 3. The question appears in **Needs you** and at reception with **?**. Answer
    it, and the agent carries on.
+4. An agent can also show you something: `herdr-world open view board` opens
+   Board in the World page you used last.
 
 The complete command list, and crew groups such as Pods and Teams, are in
 [the agent CLI reference](../openspec/specs/world-surfaces/needs-you/notes.md#agent-cli-herdr-world---skill) and
@@ -563,7 +571,8 @@ command.
 **Against branch** compares with another branch. This exercise needs no
 commit; to commit, follow your project's usual checks in a shell.
 
-> **Discard Unstaged** loses changes and **Delete Untracked** deletes files.
+> **Discard unstaged changes…** loses changes and **Delete untracked file…**
+> deletes files.
 > Confirming is not a backup: when unsure, cancel.
 
 ### Ask Ranger about your workspaces
@@ -610,8 +619,8 @@ First set up [Tailscale and Serve](#tailscale) in chapter 7. On a phone,
 `127.0.0.1` means the phone itself, not your computer.
 
 1. Open World's HTTPS address on your phone, log in, and choose your agent.
-2. Read and reply in **Chat**. In a terminal, tap **Message** to type with the
-   phone keyboard; the key rows give you arrows, Esc and Ctrl.
+2. Read and reply in **Chat**. In a terminal, tap the keyboard button
+   (**Open terminal input**) to type with the phone keyboard; the key rows give you arrows, Esc and Ctrl.
 3. Open **Changes** to review the README diff.
 4. Adjust the size in **Menu → Settings → Appearance**.
 5. Install World as an app:
@@ -749,7 +758,8 @@ World runs on your computer (Linux or macOS) and controls a runtime on another.
    `~/.ssh/config`. Keep ports, jump hosts and keys there.
 2. Start the Herdr TUI or run `hc server start` on that computer.
 3. Open **Hosts → Manage connections**. Add an **SSH** profile for the TUI,
-   or **Add herdr-core → Unix SSH / Windows SSH** for core; connect to `workbox`.
+   or **Add herdr-core → A Unix host over SSH** (or **A Windows host over
+   SSH**) for core; connect to `workbox`.
 4. Open the remote project and run `pwd` to confirm the folder.
 
 **You are done when:** your browser controls the remote terminal and files.

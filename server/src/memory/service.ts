@@ -49,7 +49,7 @@ const required = (value: unknown, name: string, max = 256): string => {
 function absolute(value: unknown): value is string {
   return (
     typeof value === "string" &&
-    value.startsWith("/") &&
+    (value.startsWith("/") || /^[A-Za-z]:[\\/]/.test(value)) &&
     value.length <= 4096 &&
     !/[\x00-\x1f]/.test(value)
   );
@@ -229,7 +229,7 @@ export class MemoryService {
                   0,
                   200,
                 ),
-                path: path.normalize(root),
+                path: path.normalize(root.replace(/\\/g, "/")),
               },
             ]
           : [];
@@ -247,7 +247,7 @@ export class MemoryService {
               {
                 id,
                 project_id: project.id,
-                path: path.normalize(cwd),
+                path: path.normalize(cwd.replace(/\\/g, "/")),
                 harness:
                   harnessName(
                     row.agent_type ?? row.agent ?? row.harness ?? row.app,
@@ -282,6 +282,10 @@ export class MemoryService {
       ],
     });
     const all = memorySources(projects, agents, env);
+    // Links are followed only inside these projects (engine.ts).
+    const roots = [
+      ...new Set(Object.values(env.contexts ?? {}).map((at) => at.root)),
+    ];
     truncated ||= all.length > MEMORY_LIMITS.sources;
     const selected = all
       .slice(0, MEMORY_LIMITS.sources)
@@ -307,12 +311,17 @@ export class MemoryService {
         states: Pick<MemorySource, "id" | "state" | "reason">[];
         entries: MemoryEntry[];
         truncated: boolean;
-      }>({ action: "list", sources: selected });
+      }>({ action: "list", sources: selected, roots });
       const now = this.deps.now?.() ?? Date.now();
       const entries = listed.entries.map((entry) => ({
         ...entry,
-        age_ms: Math.max(0, now - entry.modified_at),
-        stale: now - entry.modified_at >= MEMORY_LIMITS.stale_ms,
+        age_ms:
+          entry.metadata_known === false
+            ? 0
+            : Math.max(0, now - entry.modified_at),
+        stale:
+          entry.metadata_known !== false &&
+          now - entry.modified_at >= MEMORY_LIMITS.stale_ms,
       }));
       memoryLoadEvidence(entries, selected);
       const sources = selected.map((source) => ({
@@ -328,6 +337,9 @@ export class MemoryService {
       const supported = (harness: string) =>
         MEMORY_ADAPTERS.some((adapter) => adapter.harness === harness);
       const catalog: MemoryCatalog = {
+        ...(env.read_only_reason
+          ? { read_only_reason: env.read_only_reason }
+          : {}),
         ...where,
         observed_at: now,
         projects,
@@ -371,6 +383,7 @@ export class MemoryService {
         ...where,
         ...(await run<Omit<MemorySearch, keyof MemoryTarget>>({
           action: "search",
+          roots,
           query,
           sources: catalog.sources,
           entries: catalog.entries,
@@ -399,13 +412,14 @@ export class MemoryService {
     if (action === "read") {
       const read = await run<
         Omit<MemoryRead, keyof MemoryTarget | "source_id" | "path">
-      >({ action, source, path: relative });
+      >({ action, source, roots, path: relative });
       return { ...where, source_id: source.id, path: relative, ...read };
     }
     current();
     const result = await host.execute<Record<string, unknown>>({
       action,
       source,
+      roots,
       path: relative,
       content: params.content,
       revision: params.revision,

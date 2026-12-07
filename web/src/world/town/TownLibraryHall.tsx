@@ -11,7 +11,9 @@ import type { MemoryEntry, MemorySource } from "../../../../shared/memory";
 import { closeTopLayer, useLayer } from "../../layerStack";
 import { useMediaQuery } from "../deskMediaQuery";
 import { ArtefactReader, type ArtefactRoute } from "../memory/LibraryArtefacts";
+import { memoryHosts } from "../memory/memoryClient";
 import type { MemoryLibraryRequest } from "../memory/memoryEvents";
+import { memoryFixtureOn } from "../memory/memoryFixture";
 import {
   onLibraryRequest,
   takeLibraryRequest,
@@ -19,6 +21,7 @@ import {
 } from "../memory/libraryRequest";
 import { useLibrary, type Library } from "../memory/useLibrary";
 import { HallBand, HallDesk } from "./LibraryHallDesk";
+import { LibrarySectionsFound } from "./LibrarySectionsFound";
 import { LightBar, ReaderCard, ReadingRoom, Stacks } from "./LibraryHallPanes";
 import { HallIcon, plural, type HallView } from "./LibraryHallParts";
 import { Board, OpenBook, Results, useResults } from "./LibraryHallSide";
@@ -57,6 +60,7 @@ import {
 import type { TownLayout } from "./townLayout";
 import { townPlaceBoxes } from "./townPlaces";
 import { requestTownPlace } from "../spatial/placeRequest";
+import { townSectionHostOf, useTownSection } from "./townSections";
 import "./townLibraryHall.css";
 import "./townLibraryHallStacks.css";
 import "./townLibraryHallBook.css";
@@ -179,13 +183,21 @@ const LibraryHall = memo(function LibraryHall({
         if (!next) return;
         apply.current(next);
         setWant((before) => wantOf(next, (before?.seq ?? 0) + 1));
-        // Opens as soon as the Library's place is there (its hosts read).
-        requestTownPlace("library", { from: "view" });
+        // Opens as soon as the Library's place is there (its hosts read),
+        // on the section of the host the request names.
+        requestTownPlace("library", {
+          from: "view",
+          host: townSectionHostOf("library", next.connectionId),
+        });
       }),
     [controller],
   );
   useEffect(() => {
-    if (initial) requestTownPlace("library", { from: "view" });
+    if (initial)
+      requestTownPlace("library", {
+        from: "view",
+        host: townSectionHostOf("library", initial.connectionId),
+      });
   }, [initial]);
 
   const box = townPlaceBoxes(layout).find(([key]) => key === "library")?.[1];
@@ -242,6 +254,16 @@ function HallBody({
   controller: TownInPlaceController;
 }) {
   const { host, catalog } = lib;
+  // The hosts' sections (towns-per-host 3.1): with more than one host, the
+  // hall shows the open section's host, and its strip replaces the picker.
+  const sections = useTownSection("library");
+  const synced = sections.sections.length > 1 && !memoryFixtureOn();
+  const sectionOpen = synced ? sections.open : null;
+  const sectionHost = sectionOpen
+    ? (memoryHosts().find((each) =>
+        sectionOpen.connections.includes(each.connection_id),
+      ) ?? null)
+    : null;
   const names = host?.names ?? {};
   const rooms = host?.rooms;
   const agents = host?.agents;
@@ -394,6 +416,22 @@ function HallBody({
     setCard(false);
     setOnlyLit(false);
   };
+  // Another section shows another host: everything on the old one is left.
+  const follow = useRef({ lib, clearLight });
+  follow.current = { lib, clearLight };
+  const sectionConnection = sectionHost?.connection_id ?? null;
+  useEffect(() => {
+    const { lib: now, clearLight: clear } = follow.current;
+    if (!sectionConnection || sectionConnection === now.hostId) return;
+    clear();
+    now.chooseHost(sectionConnection);
+  }, [sectionConnection]);
+  /** Open a host's memory: its section, with more than one host. */
+  const openHost = (connection: string) => {
+    const section = synced ? townSectionHostOf("library", connection) : null;
+    if (section) sections.choose(section);
+    else lib.chooseHost(connection);
+  };
   const openEntry = (
     source: MemorySource,
     entry: MemoryEntry,
@@ -541,17 +579,29 @@ function HallBody({
   const header = (
     <HallBand
       lib={lib}
+      sections={sections}
       phone={phone}
       night={night}
       close={() => controller.stepTo(0)}
-      chooseHost={(id) => {
-        clearLight();
-        lib.chooseHost(id);
-      }}
     />
   );
 
-  if (!host)
+  // The Hosts filter hides every host: the strip says so, and no host's
+  // shelves or search show.
+  if (synced && !sectionOpen)
+    return (
+      <div
+        className="lamp"
+        data-theme={night ? "night" : "day"}
+        data-phone={phone || undefined}
+      >
+        {header}
+      </div>
+    );
+
+  // No host, or the open section's host has no memory World can read now:
+  // nothing of another host shows under its tab.
+  if (!host || (sectionOpen && !sectionHost))
     return (
       <div
         className="lamp"
@@ -561,19 +611,25 @@ function HallBody({
         {header}
         <div className="lamp-notice" role="status">
           <span>
-            {lib.hostLabel ?? "This host"} is no longer connected, so its memory
-            is unavailable here.
+            {sectionOpen && sectionOpen.state !== "offline"
+              ? `World can't read memory on ${sectionOpen.label} now.`
+              : `${sectionOpen?.label ?? lib.hostLabel ?? "This host"} is no longer connected, so its memory is unavailable here.`}
           </span>
-          {lib.hosts.map((candidate) => (
-            <button
-              key={candidate.connection_id}
-              type="button"
-              className="lamp-btn"
-              onClick={() => lib.chooseHost(candidate.connection_id)}
-            >
-              Open {candidate.label}
-            </button>
-          ))}
+          {lib.hosts
+            .filter(
+              (candidate) =>
+                !sectionOpen?.connections.includes(candidate.connection_id),
+            )
+            .map((candidate) => (
+              <button
+                key={candidate.connection_id}
+                type="button"
+                className="lamp-btn"
+                onClick={() => openHost(candidate.connection_id)}
+              >
+                Open {candidate.label}
+              </button>
+            ))}
         </div>
       </div>
     );
@@ -594,7 +650,19 @@ function HallBody({
   );
 
   const board = <Board lib={lib} names={names} tips={!phone} />;
-  const resultsPane = <Results lib={lib} view={view} items={results} kb={kb} />;
+  const resultsPane = (
+    <>
+      <Results lib={lib} view={view} items={results} kb={kb} />
+      {synced ? (
+        <LibrarySectionsFound
+          shown={sections.shown}
+          open={sectionOpen}
+          query={lib.query}
+          onOpen={sections.choose}
+        />
+      ) : null}
+    </>
+  );
 
   const readersMeta = `${view ? view.readers.filter((r) => chip === "all" || r.projectId === chip).length : 0} readers`;
   const readingRoom = view ? (

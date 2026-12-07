@@ -103,6 +103,11 @@ export type FakeCoreOptions = {
     method: "file.read" | "file.write" | "machine.exec",
     params: Record<string, unknown>,
   ) => unknown;
+  /**
+   * `terminal.put` (core 0.1.23): offered when set; `"refuse"` answers
+   * core's `io` refusal. Kept files are in `FakeCore.puts`.
+   */
+  terminalPut?: true | "refuse";
 };
 
 /** What an observe-only core leaves out of `hello`. */
@@ -115,6 +120,7 @@ const WRITE_METHODS = new Set([
   "terminal.keep",
   "doc.set",
   "terminal.attach",
+  "terminal.put",
 ]);
 
 export class FakeCore {
@@ -157,6 +163,13 @@ export class FakeCore {
   private listener: { stop(closeActive?: boolean): void } | null = null;
   private running = false;
   private heldReads: Array<() => void> | null = null;
+  /** Files kept beside terminals with `terminal.put`, in order. */
+  readonly puts: Array<{
+    terminal: string;
+    name: string;
+    path: string;
+    content: string;
+  }> = [];
   /** Calls received on channel 0, for assertions about what World sends. */
   readonly calls: Array<{ method: string; params: unknown }> = [];
   /** Every frame a viewer sent on an attach channel. */
@@ -1060,6 +1073,7 @@ export class FakeCore {
         ...(this.options.hostFiles
           ? ["file.read", "file.write", "machine.exec"]
           : []),
+        ...(this.options.terminalPut ? ["terminal.put"] : []),
       ].filter(
         (method) =>
           !this.withoutMethods.has(method) &&
@@ -1398,6 +1412,30 @@ export class FakeCore {
           return;
         }
         return reply({ ...this.terminals.get(address)! });
+      }
+      case "terminal.put": {
+        const put = this.options.terminalPut;
+        if (!put || this.options.observeOnly) break;
+        const p = request.params ?? {};
+        const address = String(p.terminal);
+        const record = this.terminals.get(address);
+        if (!record || record.state !== "live")
+          return error(-32000, `no live terminal "${address}"`, "not_found");
+        if (
+          typeof p.name !== "string" ||
+          !/^[\w.-]+$/.test(p.name) ||
+          typeof p.data !== "string"
+        )
+          return error(
+            -32602,
+            "fixture refuses these params",
+            "invalid_params",
+          );
+        if (put === "refuse") return error(-32000, "disk full", "io");
+        const path = `/state/herdr-core/default/files/${address}/${p.name}`;
+        const content = Buffer.from(p.data, "base64").toString("utf8");
+        this.puts.push({ terminal: address, name: p.name, path, content });
+        return reply({ bytes: content.length, path });
       }
       case "file.read":
       case "file.write":

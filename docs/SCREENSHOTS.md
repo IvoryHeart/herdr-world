@@ -309,7 +309,7 @@ Existing captures use 1440 × 900 desktop and 390 × 844 mobile viewports.
 | --- | --- | --- |
 | Desktop Spaces | `herdr-world-desktop-spaces.png` | Workspace list with agent states, Zen off, and a shell running `bun test` |
 | Desktop Chat | `herdr-world-desktop-chat.png` | Town with the agent window docked on Chat: request, tool rows and the agent's report |
-| Desktop Files | `herdr-world-desktop-files.png` | Board Inspector previewing `docs/guide.md` with its Mermaid diagram |
+| Desktop Files | `herdr-world-desktop-files.png` | Board Inspector previewing a Markdown file with a Mermaid diagram |
 | Desktop Changes | `herdr-world-desktop-changes.png` | Board Inspector with the README section the agent added (unified diff) |
 | Mobile Chat | `herdr-world-mobile-chat.png` | An agent's Chat with its answer and the composer |
 | Mobile Board | `herdr-world-mobile-board.png` | Close-up of a note strung to an agent and its workspace |

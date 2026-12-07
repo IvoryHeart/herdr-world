@@ -17,6 +17,10 @@ import { townHarbourLot } from "./townHarbour";
 import { townWarehouseReserve } from "./townHarbourLot";
 import { townLibraryLotBeside, townLibraryReserve } from "./townLibraryLot";
 import {
+  townUniversityLotBeside,
+  townUniversityReserve,
+} from "./townUniversityLot";
+import {
   townObservatoryLotBeside,
   townObservatoryReserve,
 } from "./townObservatoryLot";
@@ -136,6 +140,7 @@ export function townBoardObstacles(
   for (const lot of [
     townPostReserve(townPostLotBeside(center)),
     townWarehouseReserve(townHarbourLot(layout).warehouse),
+    townUniversityReserve(townUniversityLotBeside(center)),
     townLibraryReserve(townLibraryLotBeside(center)),
     townObservatoryReserve(townObservatoryLotBeside(center)),
   ])

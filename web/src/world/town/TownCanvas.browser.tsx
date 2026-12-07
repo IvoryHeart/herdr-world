@@ -26,6 +26,10 @@ import {
 } from "../runtimeStore";
 import { resolveWorldAppearance } from "../../../../shared/worldAppearance";
 import {
+  harnessSupports,
+  type WorldHostHarnesses,
+} from "../../../../shared/hostHarnesses";
+import {
   hostColorKey,
   type TerminalColorName,
   workspaceColorKey,
@@ -48,6 +52,7 @@ import { checkTownPlaces } from "./townPlaces.browser";
 import { checkTownInPlace } from "./townInPlace.browser";
 import { FeatureHosts } from "../../features/FeatureHosts";
 import { NeedsYouHost } from "../NeedsYouTab";
+import { WorldViewPicker } from "../WorldViewPicker";
 import { setApartmentsClient } from "../places/apartments/useApartments";
 import { setMemoryFixtureForTests } from "../memory/memoryFixture";
 import { fixtureApartmentsClient } from "../testing/apartmentsFixture";
@@ -770,6 +775,35 @@ const publishedConnections = () =>
       },
     },
   }));
+/**
+ * Each shown host's harnesses as World publishes them (one list,
+ * shared/harnessRegistry.ts), in World's order: registry harnesses first,
+ * then one only the runtime reports. Claude, Codex, Pi and the made-up
+ * Zephyr are installed; Oh My Pi and Kimi Code are not.
+ */
+const publishedHarnesses = (): WorldHostHarnesses[] =>
+  shownConnections.map((connection) => ({
+    connection_id: connection.connectionId,
+    generation: connection.generation,
+    read_at: 1,
+    harnesses: (
+      [
+        ["claude", "ready"],
+        ["codex", "ready"],
+        ["pi", "ready"],
+        ["omp", "not-installed"],
+        ["kimi", "not-installed"],
+        ["zephyr", "ready"],
+      ] as const
+    ).map(([harness, state]) => ({
+      harness,
+      readiness: null,
+      state,
+      supports: harnessSupports(harness),
+      skills: [],
+      servers: [],
+    })),
+  }));
 const publishedAppearance = () =>
   resolveWorldAppearance(
     { board: boardDocument, profileOf: () => null },
@@ -786,6 +820,7 @@ worldBridge.call = async (method, params) => {
       observed_at: 1,
       connections: publishedConnections(),
       appearance: publishedAppearance(),
+      harnesses: publishedHarnesses(),
       ...publishedRelationsAndTeams(
         boardDocument.relations,
         connectionObservations(shownConnections),
@@ -1493,6 +1528,25 @@ async function run() {
               onChat={() => {}}
               onOpenTerminal={() => {}}
             />
+            {/* World's floating views, as the shell mounts them, so an
+                open building's Close is shown clear of them (#1791). */}
+            {phone ? (
+              <WorldViewPicker
+                view="town"
+                mobile
+                onSelect={() => {}}
+                onExitZen={() => {}}
+              />
+            ) : (
+              <div className="zen-dock">
+                <WorldViewPicker
+                  view="town"
+                  mobile={false}
+                  onSelect={() => {}}
+                  onExitZen={() => {}}
+                />
+              </div>
+            )}
           </>
         ) : null}
         {launch && scale === "plates" ? (

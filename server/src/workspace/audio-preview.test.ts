@@ -81,7 +81,8 @@ test.each([false, true])(
       sshHost: () => (remote ? "example.invalid" : undefined),
       shQuote,
       runProcessWithCodeTimeout: async (argv, timeout) => {
-        if (changeBeforeRead && argv[argv.length - 1]!.includes("dd if=")) {
+        const command = argv.at(-1)!;
+        if (changeBeforeRead && command.startsWith("env LC_ALL=C 'od' ")) {
           changeBeforeRead = false;
           await writeFile(join(root, "changing.wav"), "changed");
         }
@@ -89,7 +90,9 @@ test.each([false, true])(
           ["bash", "-c", argv[argv.length - 1]!],
           timeout,
         );
-        remoteOutputs.push(result.stdout.length);
+        // Count content transfers, separately from realpath/stat metadata.
+        if (command.startsWith("env LC_ALL=C 'od' "))
+          remoteOutputs.push(result.stdout.length);
         return { ...result, stdout: result.stdout.toString("utf8") };
       },
     });
@@ -145,10 +148,12 @@ test.each([false, true])(
         expect(Buffer.from(await partial.arrayBuffer())).toEqual(
           bytes.subarray(start, end),
         );
-        if (remote)
+        if (remote) {
+          expect(remoteOutputs.length).toBeGreaterThan(0);
           expect(
             remoteOutputs.reduce((sum, length) => sum + length, 0),
           ).toBeLessThan((bytes.length * 4) / 3);
+        }
       }
 
       const staleRange = await fetch(server.url, {
@@ -183,7 +188,7 @@ test.each([false, true])(
         });
         expect(tooLarge.status).toBe(413);
         expect(await tooLarge.text()).toContain("Use Download");
-        if (remote) expect(remoteOutputs).toEqual([0]);
+        if (remote) expect(remoteOutputs).toEqual([]);
       }
       const download = await fetch(
         new URL("?path=large.wav&inline=0", server.url),
@@ -205,7 +210,7 @@ test.each([false, true])(
             inline: true,
             range: "bytes=0-1",
           }),
-        ).rejects.toThrow("file changed during download");
+        ).rejects.toThrow("File changed during download");
       }
 
       current = false;

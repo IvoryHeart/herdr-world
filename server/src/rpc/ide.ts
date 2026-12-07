@@ -28,18 +28,24 @@ export async function handleIdeRpc(rpc: BridgeRpcContext): Promise<void> {
     else if (method === "world.ide.configure")
       await ide.configure(params.provider, params.binary ?? null);
     else if (method === "world.ide.open") {
-      sendReply(
-        {
-          id,
-          result: await ide.open({
-            provider: params.provider,
-            connectionId: params.connectionId,
-            generation: params.generation,
-            folder: params.folder,
-          }),
-        },
-        method,
+      const result = await ide.open({
+        provider: params.provider,
+        connectionId: params.connectionId,
+        generation: params.generation,
+        folder: params.folder,
+      });
+      // How it went, never where: no folder, host or token.
+      rpc.services.logger.info(
+        "IDE open",
+        result.ok
+          ? {
+              outcome: result.opened ?? "attached",
+              server: result.instance.id,
+              state: result.instance.state,
+            }
+          : { outcome: "refused", refusal: result.refusal.code },
       );
+      sendReply({ id, result }, method);
       return;
     } else if (method === "world.ide.stop") await ide.stop(params.instanceId);
     else if (method === "world.ide.forget") ide.forget(params.instanceId);
