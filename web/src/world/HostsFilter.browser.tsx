@@ -121,11 +121,14 @@ const coldHost =
   operation === "navigator" ||
   operation === "spaces-navigator" ||
   operation === "zen-rail-navigator" ||
+  operation === "zen-rail-keyboard" ||
   operation === "bare-navigator" ||
   operation === "room";
 // Spaces with two tabs in its one room.
 const twoTabs =
-  operation === "spaces-navigator" || operation === "zen-rail-navigator";
+  operation === "spaces-navigator" ||
+  operation === "zen-rail-navigator" ||
+  operation === "zen-rail-keyboard";
 const dispatches: Array<{
   connectionId: string;
   generation: number | null;
@@ -877,7 +880,7 @@ async function operationalScenario(unmount: () => void) {
     }
     return;
   }
-  if (operation === "zen-rail-navigator") {
+  if (operation === "zen-rail-navigator" || operation === "zen-rail-keyboard") {
     // Spaces opens in Zen. On a desktop the navigator is a left-edge rail
     // that slides open on hover or focus; it lists the rooms and tabs when it
     // opens. On a phone, Spaces' list is a screen of its own.
@@ -890,9 +893,15 @@ async function operationalScenario(unmount: () => void) {
           '[data-world-navigator-host="alpha"] .agent-row',
         ),
       ].map((row) => row.dataset.paneId);
+    const railLeft = () => navigator.getBoundingClientRect().left;
     if (window.innerWidth <= 720) {
       namedButton("Show workspaces")!.click();
       await frame();
+      check(
+        !!document.querySelector(".app.zen") &&
+          !!document.querySelector(".body.mobile-view-workspaces"),
+        "The phone's Spaces list did not open in Zen",
+      );
     } else {
       check(
         !!document.querySelector(".app.zen.sidebar-hidden"),
@@ -903,13 +912,49 @@ async function operationalScenario(unmount: () => void) {
         !navigator.querySelector("[data-world-navigator-host]"),
         "The Zen rail mounted its navigator before it was opened",
       );
-      navigator.dispatchEvent(
-        new PointerEvent("pointerover", { bubbles: true, relatedTarget: null }),
-      );
+      check(railLeft() < 0, "The Zen rail started open");
+      if (operation === "zen-rail-keyboard") {
+        // Nothing focusable is inside yet: the rail itself is the tab stop.
+        check(
+          navigator.tabIndex === 0 &&
+            navigator.getAttribute("role") === "navigation" &&
+            navigator.getAttribute("aria-label") === "Workspaces",
+          "The Zen rail is not a named tab stop",
+        );
+        // Start where Spaces leaves the keyboard: in its terminal.
+        await waitFor(
+          () =>
+            document.activeElement?.classList.contains(
+              "xterm-helper-textarea",
+            ) === true,
+          "Spaces' terminal did not take the keyboard",
+        );
+        navigator.focus();
+      } else {
+        // A real pointer at the left edge, through hit-testing and :hover.
+        const y = Math.round(window.innerHeight / 2);
+        for (const x of [200, 2])
+          await fetch("/input", {
+            method: "POST",
+            body: JSON.stringify({
+              method: "Input.dispatchMouseEvent",
+              params: { type: "mouseMoved", x, y },
+            }),
+          });
+      }
+      await waitFor(() => railLeft() === 0, "The Zen rail did not open");
     }
     await waitFor(
       () => rows().length === 2,
       "The opened navigator did not list the room's tabs",
+    );
+    const box = navigator.getBoundingClientRect();
+    check(
+      getComputedStyle(navigator).display !== "none" &&
+        box.width > 0 &&
+        box.left >= 0 &&
+        box.right <= window.innerWidth,
+      "The opened navigator is not on screen",
     );
     check(
       navigator.textContent?.includes("Synthetic Studio") === true,
@@ -3195,7 +3240,7 @@ async function run() {
     );
     await frame();
     // The Zen rail case opens the navigator from Zen itself.
-    if (operation !== "zen-rail-navigator") await visitNavigator();
+    if (!operation.startsWith("zen-rail-")) await visitNavigator();
     if (operation === "filters") {
       const launcher = document.querySelector<HTMLElement>(
         ".mobile-workspace-shortcut",

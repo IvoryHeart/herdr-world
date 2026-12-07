@@ -24,6 +24,10 @@ export const hostFilterCases: {
     ].map((operation) => ({ width, operation, view: "spaces" })),
     { width, operation: "spaces-navigator", view: "spaces" },
     { width, operation: "zen-rail-navigator", view: "spaces" },
+    // The keyboard reaches the desktop rail; a phone has no rail.
+    ...(width > 720
+      ? [{ width, operation: "zen-rail-keyboard", view: "spaces" }]
+      : []),
     { width, operation: "spaces-notifications", view: "spaces" },
     { width, operation: "bare-navigator", view: "town" },
     // Idle agents rest in the lounge, the fixture's only motion. A phone's
@@ -173,6 +177,7 @@ export function hostFilterGroup({
       "bare-navigator",
       "spaces-navigator",
       "zen-rail-navigator",
+      "zen-rail-keyboard",
       "spaces-notifications",
       "shortcut",
       "focus-tab",
