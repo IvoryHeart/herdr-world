@@ -113,7 +113,11 @@ export function HostsFilterOptions({
       {!connections.length ? (
         <p>Add a connection profile to observe hosts.</p>
       ) : null}
-      <button type="button" onClick={onManage}>
+      <button
+        type="button"
+        onClick={onManage}
+        data-help-opens="world.core-layout"
+      >
         Manage connections
       </button>
     </>
@@ -145,6 +149,8 @@ export function HostsControl({
           <button
             type="button"
             className="connection-switcher-trigger"
+            data-help="world.phone-hosts"
+            data-help-opens="world.core-layout"
             aria-label="Hosts"
             title={`Hosts (${count})`}
             aria-expanded={open}
