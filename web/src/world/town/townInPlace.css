@@ -183,7 +183,6 @@
   position: absolute;
   left: 12px;
   top: 12px;
-  max-width: calc(100% - 24px);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -238,28 +237,37 @@
   min-width: 0;
 }
 
-/* Close leaves the place at once; it ends the path on every place (#1665). */
-.town-in-place-path .town-in-place-close {
-  flex: none;
-  min-width: 32px;
-  margin-left: 2px;
-  padding: 0;
-  font-size: 20px;
-  line-height: 1;
-  border-left: 1px solid var(--border, #343a48);
-  border-radius: 0 4px 4px 0;
+/* Close (PlaceClose.tsx) leaves the place at once: the place
+   window's close button, at the top right of the expanded view on every
+   place, level with the path; the path keeps clear of it. */
+.town-in-place-chrome > .place-close {
+  position: absolute;
+  top: 18px;
+  right: 12px;
+  pointer-events: auto;
 }
 
-.town-in-place-path .town-in-place-close:hover,
-.town-in-place-path .town-in-place-close:focus-visible {
-  background: rgb(255 255 255 / 0.08);
+.town-in-place-path {
+  max-width: calc(100% - 32px - var(--place-close-size));
 }
 
-/* A phone's finger target. */
 @media (max-width: 640px) {
-  .town-in-place-path .town-in-place-close {
-    min-width: 44px;
-    min-height: 44px;
+  .town-in-place-chrome > .place-close {
+    top: 12px;
+  }
+}
+
+/* A hall's Close stands at its top right, over its header. */
+.town-in-place-hall > .place-close {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  z-index: 1;
+}
+
+@media (max-width: 719px) {
+  .town-in-place-hall > .place-close {
+    top: 10px;
   }
 }
 

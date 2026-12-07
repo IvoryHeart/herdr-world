@@ -158,7 +158,7 @@ function checkInside(board: HTMLElement, label: string) {
 /**
  * The status chip is one compact indicator: the waiting count only, the
  * board a popover that a tap or click pins open, a mouse over the chip
- * shows, and Escape or a tap outside closes (#1006).
+ * shows, and its Close, Escape or a tap outside closes (#1006).
  */
 async function checkPopover() {
   await waitFor(
@@ -195,6 +195,22 @@ async function checkPopover() {
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   );
   await expect(false, "Escape did not close the board");
+  // Its Close, the one every building shows, closes it and hands focus back.
+  chip.click();
+  await expect(true, "a tap on the chip did not open the board again");
+  const close = board.querySelector<HTMLButtonElement>(
+    ".town-board-title > .place-close",
+  );
+  if (close?.getAttribute("aria-label") !== "Close Town board")
+    failures.push(
+      `the board has no "Close Town board" button: ${close?.getAttribute("aria-label")}`,
+    );
+  close?.click();
+  await expect(false, "its Close did not close the board");
+  if (document.activeElement !== chip)
+    failures.push(
+      `closing the board left focus on ${document.activeElement?.className}`,
+    );
   chip.click();
   await expect(true, "a second tap on the chip did not open the board");
   document.body.dispatchEvent(

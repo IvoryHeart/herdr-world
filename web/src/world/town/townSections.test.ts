@@ -34,6 +34,7 @@ const section = (
   actions: ["hire", "teach"],
   connection_id: `conn-${host}`,
   generation: 1,
+  connections: [`conn-${host}`],
   ...over,
 });
 const hosts = (count: number) =>

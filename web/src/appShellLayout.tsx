@@ -193,6 +193,8 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
     zenActive,
     sidebarShown,
     sidebarVisited,
+    sidebarRail,
+    revealSidebarRail,
     mobileNavigationView,
     workspaceSurfaceInspectorSupports,
     selectWorkspaceSurfaceInspectorView,
@@ -553,6 +555,14 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
           className="sidebar"
           id="workspace-navigator"
           style={!mobile ? { width: sidebarWidth } : undefined}
+          onPointerEnter={sidebarRail ? revealSidebarRail : undefined}
+          onFocus={sidebarRail ? revealSidebarRail : undefined}
+          // Zen's rail is a tab stop too: focus opens it (:focus-within) and
+          // loads its rooms, so the keyboard reaches it before anything in it
+          // exists.
+          {...(sidebarRail
+            ? { role: "navigation", "aria-label": "Workspaces", tabIndex: 0 }
+            : {})}
         >
           <div className="sidebar-content">
             <Suspense fallback={null}>

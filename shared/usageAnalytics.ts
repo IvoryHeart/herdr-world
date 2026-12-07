@@ -18,6 +18,8 @@ export type UsageAnalyticsQuery = {
   group_by?: UsageAnalyticsGroup;
   connection_id?: string;
   connection_generation?: number;
+  /** One host's connections, every generation: a Town section's read. */
+  connection_ids?: string[];
   pane_id?: string;
   workspace_id?: string;
   project_id?: string;
