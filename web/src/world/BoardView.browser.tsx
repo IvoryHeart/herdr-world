@@ -279,6 +279,55 @@ const world = fixtureWorld([
   ]),
 ]);
 
+/**
+ * A small Board: three projects (workspaces) and eight agents on two
+ * machines. A scenario checks it fits one screen;
+ * `?mode=preview&fixture=small` shows it.
+ */
+const smallWorld = fixtureWorld([
+  fixtureHost("studio", [
+    space("web-app", [
+      ["login fix", "blocked"],
+      ["review", "done"],
+      ["pair", "working"],
+    ]),
+    space("docs", [
+      ["tutorial", "working"],
+      ["site build", "idle"],
+    ]),
+  ]),
+  fixtureHost("build-box", [
+    space("infra", [
+      ["deploy", "working"],
+      ["tests", "working"],
+      ["lint", "done"],
+    ]),
+  ]),
+]);
+/**
+ * A lot of work: three machines with six projects each and two to five
+ * agents per project (`?mode=preview&fixture=large`).
+ */
+const largeWorld = fixtureWorld(
+  ["studio", "build-box", "lab"].map((machine, m) =>
+    fixtureHost(
+      machine,
+      Array.from({ length: 6 }, (_, w) =>
+        space(
+          `project ${m * 6 + w + 1}`,
+          Array.from(
+            { length: 2 + ((m + w) % 4) },
+            (_, t): [string, Status] => [
+              `agent ${t + 1}`,
+              (["working", "idle", "blocked", "done"] as const)[(w + t) % 4]!,
+            ],
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
 /** An in-memory board store applying the service's operations. */
 const emptyDocument = (): BoardDocument => ({
   version: 1,
@@ -859,14 +908,32 @@ async function rest(limit = 600) {
 }
 
 const boardEl = () => host.querySelector<HTMLElement>(".board")!;
+/** What covers the board: cards and the overlays Board keeps over it. */
+const NOT_BOARD =
+  ".board-card, .board-controls, .board-zone-label, .board-notebar, .board-chooser, .board-cut, .board-toast, .board-trace, .board-banner, .board-tray, .work-lens, .board-lens-dock, .board-facts, .board-peek";
 const emptySpot = () => {
   for (let y = innerHeight - 40; y > 80; y -= 37)
     for (let x = 30; x < innerWidth - 30; x += 41) {
       const el = document.elementFromPoint(x, y);
-      if (el && !el.closest(".board-card, .board-controls, .board-zone-label"))
-        return { x, y };
+      if (el && !el.closest(NOT_BOARD)) return { x, y };
     }
   throw new Error("no empty board to tap");
+};
+/** The top-left of a `w`×`h` stretch of bare board, wholly clear of cards. */
+const emptyArea = (w: number, h: number, right = w, below = h) => {
+  const bare = (x: number, y: number) => {
+    const el = document.elementFromPoint(x, y);
+    return Boolean(el && !el.closest(NOT_BOARD));
+  };
+  for (let y = innerHeight - below - 20; y > 80; y -= 23)
+    for (let x = 30; x + right < innerWidth - 20; x += 29) {
+      let clear = true;
+      for (let dy = -12; clear && dy <= h + 12; dy += 12)
+        for (let dx = -12; clear && dx <= w + 12; dx += 12)
+          clear = bare(x + dx, y + dy);
+      if (clear) return { x, y };
+    }
+  throw new Error(`no ${w}x${h} stretch of empty board`);
 };
 const bringIntoView = async (el: () => Element) => {
   for (let i = 0; i < 12 && boardEl().classList.contains("board-far"); i++) {
@@ -3422,9 +3489,10 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         "Select is the starting tool",
       );
       const pad = () => host.querySelector<HTMLElement>(".board-sketch-pad")!;
-      const spot = emptySpot();
-      const x = Math.max(spot.x, 200),
-        y = Math.min(spot.y, innerHeight - 200);
+      // The rectangle goes on bare board, so the arrow drawn from it starts
+      // on the rectangle, not on a card; the shapes after it go to its right
+      // and below it.
+      const { x, y } = emptyArea(140, 90, 560, 230);
       const drawWith = async (
         label: string,
         path: { x: number; y: number }[],
@@ -3836,6 +3904,67 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         () => boardEl().classList.contains("board-far"),
         "back to the overview",
       );
+    },
+  ],
+  [
+    "a small board fits one screen",
+    async () => {
+      // About three projects and eight agents, placed for the first time:
+      // at the default zoom every card is on screen, close up (not the
+      // overview), at a size that reads, and none overlap.
+      mount(++mountKey, smallWorld);
+      await waitFor(
+        () => host.querySelectorAll(".board-tab").length === 8,
+        "the small board did not render every agent",
+      );
+      await rest();
+      const rects = [
+        ...host.querySelectorAll<HTMLElement>(".board-card, .board-zone"),
+      ].map((el) => el.getBoundingClientRect());
+      check(rects.length === 13, `cards and zones are drawn (${rects.length})`);
+      let overlapping = 0;
+      const cardRects = [
+        ...host.querySelectorAll<HTMLElement>(".board-card"),
+      ].map((el) => el.getBoundingClientRect());
+      for (let i = 0; i < cardRects.length; i++)
+        for (let j = i + 1; j < cardRects.length; j++) {
+          const a = cardRects[i]!,
+            b = cardRects[j]!;
+          if (
+            a.left < b.right &&
+            a.right > b.left &&
+            a.top < b.bottom &&
+            a.bottom > b.top
+          )
+            overlapping++;
+        }
+      check(overlapping === 0, `no cards overlap (${overlapping} pairs)`);
+      if (innerWidth > 720) {
+        const outside = rects.filter(
+          (r) =>
+            r.left < 0 ||
+            r.top < 0 ||
+            r.right > innerWidth ||
+            r.bottom > innerHeight,
+        ).length;
+        check(
+          outside === 0,
+          `the whole board is on one screen (${outside} off it)`,
+        );
+        check(
+          !boardEl().classList.contains("board-far"),
+          "a small board opens close up, not in the overview",
+        );
+        const scale = Number(
+          /scale\(([\d.e+-]+)\)/.exec(
+            host.querySelector<HTMLElement>(".board-world")!.style.transform,
+          )?.[1],
+        );
+        check(
+          scale >= 0.8,
+          `a small board opens at a readable zoom (${scale})`,
+        );
+      }
     },
   ],
   [
@@ -4449,9 +4578,16 @@ async function run() {
   current = "";
 }
 
-// `?mode=preview`: the synthetic board with one spawn, for screenshots.
+// `?mode=preview`: the synthetic board with one spawn, for screenshots;
+// `&fixture=small` or `&fixture=large` shows a small or a large Board instead.
+const previewFixture = params.get("fixture");
 if (mode === "preview")
   void fresh().then(async () => {
+    if (previewFixture === "small" || previewFixture === "large") {
+      mount(2, previewFixture === "small" ? smallWorld : largeWorld);
+      for (let frame = 0; frame < 240; frame += 1) await clock.advance(16);
+      return;
+    }
     await publishWorld();
     mount(
       2,

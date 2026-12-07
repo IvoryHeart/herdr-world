@@ -254,3 +254,121 @@ describe("Board placement", () => {
     );
   });
 });
+
+describe("Board packs for the screen", () => {
+  /** What the board's cards cover, at their normal sizes. */
+  const extent = (model: BoardModel, layout: BoardLayout) => {
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (const [key, point] of positions(model, layout)) {
+      const r = rectAt(
+        DEFAULT_SIZE[model.workspaceByKey.has(key) ? "workspace" : "tab"],
+        point,
+      );
+      x0 = Math.min(x0, r.x0);
+      y0 = Math.min(y0, r.y0);
+      x1 = Math.max(x1, r.x1);
+      y1 = Math.max(y1, r.y1);
+    }
+    return { w: x1 - x0, h: y1 - y0 };
+  };
+  // A 1440×900 window's room for cards, with fit()'s margins (BoardView).
+  const screen = { w: 1416, h: 820 };
+  const fitZoom = ({ w, h }: { w: number; h: number }) =>
+    Math.min(screen.w / (w + 140), screen.h / (h + 210));
+
+  test("a small board, three projects and eight agents on two machines, fits one screen close up", () => {
+    const model = projectBoard(
+      fixtureWorld([
+        fixtureHost("alpha", spaces([3, 2])),
+        fixtureHost("beta", spaces([3])),
+      ]),
+    );
+    const layout = placeNew(model, emptyLayout(), {
+      aspect: screen.w / screen.h,
+    });
+    expect(overlapping(model, layout)).toBe(0);
+    // Main gave each workspace a 640×480 cell, two columns, and 220 px
+    // between machines: this board fit at about 0.66.
+    expect(fitZoom(extent(model, layout))).toBeGreaterThan(0.9);
+  });
+
+  test("one machine's many projects take rows and columns near the screen's shape", () => {
+    const model = projectBoard(
+      fixtureWorld([fixtureHost("alpha", spaces(Array(9).fill(1)))]),
+    );
+    for (const aspect of [1.6, 0.5]) {
+      const layout = placeNew(model, emptyLayout(), {
+        aspect,
+        phone: aspect < 1,
+      });
+      const { w, h } = extent(model, layout);
+      expect(w / h).toBeGreaterThan(aspect / 2);
+      expect(w / h).toBeLessThan(aspect * 2);
+      expect(overlapping(model, layout)).toBe(0);
+    }
+  });
+
+  test("tidying the whole board packs it as a first layout does", () => {
+    const model = projectBoard(
+      fixtureWorld([
+        fixtureHost("alpha", spaces([4, 3, 2])),
+        fixtureHost("beta", spaces([3, 5])),
+      ]),
+    );
+    for (const phone of [false, true]) {
+      const first = placeNew(model, emptyLayout(), { phone });
+      const messy = cloneLayout(first);
+      messy.offsets.set("alpha:w2", { x: 4000, y: -900 });
+      expect(positions(model, tidy(model, messy, { phone }))).toEqual(
+        positions(model, first),
+      );
+    }
+  });
+
+  test("a machine joining the board leaves pinned and placed cards where they are", () => {
+    const before = projectBoard(
+      fixtureWorld([fixtureHost("alpha", spaces([2, 3]))]),
+    );
+    const layout = placeNew(before, emptyLayout());
+    layout.pinned.set("alpha:w2", { x: 2600, y: 40 });
+    const was = positions(before, layout);
+    const after = projectBoard(
+      fixtureWorld([
+        fixtureHost("alpha", spaces([2, 3])),
+        fixtureHost("beta", spaces([3, 1])),
+      ]),
+    );
+    const next = placeNew(after, layout);
+    const now = positions(after, next);
+    for (const [key, point] of was) expect(now.get(key)).toEqual(point);
+    expect(overlapping(after, next)).toBe(0);
+  });
+
+  test("a large, spread board placed again keeps every card and places only what is new", () => {
+    // 24 projects of 15 agents: 384 cards, past the spread threshold.
+    const big = (projects: number) =>
+      projectBoard(
+        fixtureWorld([fixtureHost("alpha", spaces(Array(projects).fill(15)))]),
+      );
+    const model = big(24);
+    // A large board's overview places workspaces only; leaving it places tabs.
+    const overview = placeNew(model, emptyLayout(), { skipTabs: true });
+    const first = placeNew(model, overview);
+    expect(placeNew(model, overview, { skipTabs: true })).toEqual(overview);
+    // A saved layout loaded or refreshed with nothing new keeps every card.
+    expect(positions(model, placeNew(model, first))).toEqual(
+      positions(model, first),
+    );
+    // A new project still gets a free cell; nothing placed moves.
+    const grown = big(25);
+    const next = placeNew(grown, first);
+    const now = positions(grown, next);
+    for (const [key, point] of positions(model, first))
+      expect(now.get(key)).toEqual(point);
+    expect(now.has("alpha:w24")).toBe(true);
+    expect(overlapping(grown, next)).toBe(0);
+  });
+});
