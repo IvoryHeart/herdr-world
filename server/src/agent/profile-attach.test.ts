@@ -7,6 +7,7 @@ import {
   STARTER_PROFILES,
 } from "../../../shared/agentProfile";
 import {
+  harnessSupports,
   hireNote,
   hireWarning,
   unattachable,
@@ -427,6 +428,7 @@ describe("what the hall knows before a hire", () => {
         harness: "claude" as const,
         readiness: null,
         state: "unknown" as const,
+        supports: harnessSupports("claude"),
         skills: [{ name: "alpha", source: "user" as const }],
         servers: [
           {

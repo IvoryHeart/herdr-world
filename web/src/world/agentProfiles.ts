@@ -15,7 +15,11 @@ import {
 } from "../../../shared/harnessReadiness";
 export type { HarnessReadiness } from "../../../shared/harnessReadiness";
 import type { ChimeSettings } from "../../../shared/chimes";
-import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
+import {
+  harnessStatusText,
+  hostHarness,
+  type WorldHostHarnesses,
+} from "../../../shared/hostHarnesses";
 import type { TownLook } from "./town/townSprites";
 import type { AgentStartFrom } from "./agentStarts";
 
@@ -403,27 +407,22 @@ export function diplomaDegree(
 }
 
 /**
- * A profile harness's note on one host: whether this host's Herdr has the
- * kind (the catalog), then, for a harness with a college, the college state
- * World published (agent-university D4), the same fact the University's
- * floors show; any other kind keeps the launcher's readiness.
+ * A profile harness's note on one host, from World's one published harness
+ * list (`harnesses` in world.snapshot), the same fact the University's
+ * floors and the CLI show: null when it is installed and signed in.
  */
 export function profileHarnessNote(
   kind: string,
-  catalog: LauncherCatalog | null,
   host: WorldHostHarnesses | null,
 ): { blocked: boolean; text: string; login: boolean } | null {
-  if (catalog && !catalog.kinds.includes(kind))
-    return readinessNote(kind, catalog);
-  const college = host?.harnesses.find((c) => c.harness === kind);
-  if (!college) return readinessNote(kind, catalog);
-  if (college.state === "not-installed")
-    return { blocked: true, text: "Not installed on this host", login: false };
-  if (host?.stale || college.state === "unknown")
-    return { blocked: false, text: "Readiness unknown", login: false };
-  if (college.state === "logged-out")
-    return { blocked: false, text: "Logged out", login: false };
-  return null;
+  const row = hostHarness(host, kind);
+  if (!row) return null;
+  if (row.state === "ready" && row.readiness?.logged_in === true) return null;
+  return {
+    blocked: row.state === "not-installed",
+    text: harnessStatusText(row),
+    login: row.state === "logged-out",
+  };
 }
 
 /** What the user needs to know before starting a harness on this host. */

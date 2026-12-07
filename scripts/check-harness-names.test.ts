@@ -149,6 +149,7 @@ test("tests, test data, the registry, the composition root and service adapters 
     "server/src/herdr-core/headless-fixture.ts",
     "server/src/usage/testing/factory.ts",
     "shared/harnessLabels.ts",
+    "shared/harnessRegistry.ts",
     "server/src/agent/chat-harnesses.ts",
     "server/src/index.ts",
     "server/src/usage/claude-tap.ts",
