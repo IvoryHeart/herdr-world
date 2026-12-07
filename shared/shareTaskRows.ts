@@ -1,0 +1,81 @@
+/**
+ * A share's tasks as views and the CLI show them (openspec share-world, task
+ * 2.6): read only from the published `share_tasks` and this World's published
+ * person, so whether a task is yours, offered to you or helped on by you is
+ * the same everywhere. Nothing here is derived from anything else.
+ */
+
+import {
+  type Person,
+  type ShareTask,
+  type ShareTasksAt,
+  samePerson,
+} from "./shareTasks";
+
+/** One task as a row: its people by name, and how this World's person relates. */
+export type ShareTaskRow = {
+  id: string;
+  title: string;
+  owner: string;
+  mine: boolean;
+  /** The person a handover waits for, by name. */
+  offeredTo: string | null;
+  offeredToMe: boolean;
+  helpers: string[];
+  helping: boolean;
+  /** Who runs it now, by name, and whether as help. */
+  running: { by: string; help: boolean; mine: boolean } | null;
+  branch: string;
+  revision: number;
+};
+
+/** The rows of one task, for one viewer. */
+function shareTaskRow(task: ShareTask, me: Person): ShareTaskRow {
+  return {
+    id: task.id,
+    title: task.title,
+    owner: task.owner.name,
+    mine: samePerson(task.owner, me),
+    offeredTo: task.offer?.to.name ?? null,
+    offeredToMe: task.offer ? samePerson(task.offer.to, me) : false,
+    helpers: task.helpers.map((helper) => helper.name),
+    helping: task.helpers.some((helper) => samePerson(helper, me)),
+    running: task.run
+      ? {
+          by: task.run.by.name,
+          help: task.run.help,
+          mine: samePerson(task.run.by, me),
+        }
+      : null,
+    branch: task.branch,
+    revision: task.revision,
+  };
+}
+
+/** Every task of a published list as rows, in the file's order. */
+export const shareTaskRows = (list: ShareTasksAt, me: Person): ShareTaskRow[] =>
+  list.tasks.map((task) => shareTaskRow(task, me));
+
+/** One line for a row: title, owner, handover, helpers and run. */
+export function shareTaskLine(row: ShareTaskRow): string {
+  return [
+    `${row.title} — ${row.owner}${row.mine ? " (you)" : ""}`,
+    ...(row.offeredTo
+      ? [`offered to ${row.offeredTo}${row.offeredToMe ? " (you)" : ""}`]
+      : []),
+    ...(row.helpers.length ? [`helpers: ${row.helpers.join(", ")}`] : []),
+    ...(row.running
+      ? [`running: ${row.running.by}${row.running.help ? " helping" : ""}`]
+      : []),
+  ].join(" · ");
+}
+
+/** What a list's state means for a person, or null when it is ready. */
+export function shareTasksNotice(
+  list: Pick<ShareTasksAt, "state" | "reason">,
+): string | null {
+  if (list.state === "reading") return "Reading the share's tasks…";
+  if (list.state === "unavailable")
+    return `${list.reason ?? "The share's tasks could not be read."} Shown as last read; nothing can be started from them.`;
+  return null;
+}

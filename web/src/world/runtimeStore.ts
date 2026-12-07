@@ -1,3 +1,4 @@
+import type { WorldShareTasks } from "../../../shared/shareTasks";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
@@ -164,10 +165,7 @@ export type WorldRuntimeState = {
   uiSettings?: WorldUiSettings;
   /** Commands in progress and recently settled. */
   commands?: WorldCommand[];
-  /**
-   * How every view groups the runtimes, derived by World under this
-   * revision (shared/hostGrouping.ts); views never group on their own.
-   */
+  /** How every view groups runtimes, as World derived it (shared/hostGrouping.ts). */
   hostGrouping?: HostGrouping;
   /** Who needs you, as World derived it under this revision (worldNeedsYou.ts). */
   needsYou?: WorldNeedsYou;
@@ -196,6 +194,8 @@ export type WorldRuntimeState = {
   harnesses?: WorldHostHarnesses[];
   /** Each per-host building's section per host (shared/townSections.ts). */
   sections?: TownSection[];
+  /** Each shared container's tasks and this World's person (shared/shareTasks.ts). */
+  shareTasks?: WorldShareTasks;
   error: string | null;
 };
 

@@ -15,6 +15,7 @@ import {
   CORE_LAUNCH_FILE_NAME,
   coreLaunchFileArgv,
 } from "../herdr-core/launch-file";
+import { SharedRunRefused } from "../share/run-env";
 import { handleCoreRpc } from "./core";
 import type { BridgeRpcContext } from "./context";
 
@@ -199,6 +200,108 @@ describe("world.core.* answers only the core connection it names", () => {
       const w = await world();
       const result = await launchClaude(w, { sharedHost: () => true });
       expect(result.error).toContain("Integrations → Vault");
+      expect(runs(w)).toEqual([]);
+    });
+
+    /** A share's task runs that record what the launch asked and settled. */
+    const taskRuns = (refuse?: string) => {
+      const seen: unknown[] = [];
+      return {
+        seen,
+        shareTasks: {
+          runs: {
+            claim: async (at: unknown, task: unknown, help: boolean) => {
+              seen.push(["claim", at, task, help]);
+              if (refuse) throw new SharedRunRefused(refuse);
+              return {
+                cwd: "/workspace/tasks/t-aaaa1111",
+                started: async (terminal: string) => {
+                  seen.push(["started", terminal]);
+                },
+                failed: async (reason: string) => {
+                  seen.push(["failed", reason]);
+                },
+              };
+            },
+          },
+        },
+      };
+    };
+    const launchOnTask = (
+      w: World,
+      shareTasks: unknown,
+      extra: Record<string, unknown> = {},
+    ) =>
+      call(
+        w,
+        "world.core.launch",
+        {
+          connection_id: "box",
+          connection_generation: w.lease().generation,
+          workspace_id: "hc:unplaced",
+          kind: "claude",
+          label: "Claude",
+          text: "Fix the failing test",
+          share_task: "t-aaaa1111",
+          ...extra,
+        },
+        {
+          coreControl: {
+            sharedHost: () => true,
+            sharedRunToken: () => ({
+              kind: "oauth",
+              value: "test-token-not-real",
+            }),
+          },
+          services: { shareTasks },
+        },
+      );
+
+    test("a run on a share task is claimed first, starts in its worktree and names its terminal", async () => {
+      const w = await world();
+      const runsOf = taskRuns();
+      const result = await launchOnTask(w, runsOf.shareTasks, { help: true });
+      expect(result.error).toBeUndefined();
+      expect(runsOf.seen).toEqual([
+        [
+          "claim",
+          { connection_id: "box", generation: w.lease().generation },
+          "t-aaaa1111",
+          true,
+        ],
+        ["started", "t1"],
+      ]);
+      expect(runs(w)[0]?.params).toMatchObject({
+        cwd: "/workspace/tasks/t-aaaa1111",
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "test-token-not-real" },
+      });
+    });
+
+    test("a refused claim starts nothing and says why", async () => {
+      const w = await world();
+      const runsOf = taskRuns("Dev A is running this task; one run at a time.");
+      const result = await launchOnTask(w, runsOf.shareTasks);
+      expect(result.error).toBe(
+        "Dev A is running this task; one run at a time.",
+      );
+      expect(runs(w)).toEqual([]);
+    });
+
+    test("a task named on a host that isn't a shared container is refused", async () => {
+      const w = await world();
+      const result = await call(
+        w,
+        "world.core.launch",
+        {
+          connection_id: "box",
+          connection_generation: w.lease().generation,
+          workspace_id: "hc:unplaced",
+          shell: true,
+          share_task: "t-aaaa1111",
+        },
+        { services: { shareTasks: taskRuns().shareTasks } },
+      );
+      expect(result.error).toBe("A task runs only in its shared container.");
       expect(runs(w)).toEqual([]);
     });
 

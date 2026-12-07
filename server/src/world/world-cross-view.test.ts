@@ -63,6 +63,11 @@ import type {
 import type { ConnectionSummary } from "../../../web/src/api";
 import { coreSessionPlace } from "../connections/container-profile";
 import { shareHostProfile } from "../features/containers/share-host";
+import type { ShareTasksSource } from "../share/tasks/compose";
+import { SHARE_TASKS_WATCH_MS, ShareTaskWatch } from "../share/tasks/watch";
+import { fakeContainer, fakeScheduler } from "../share/tasks/testing/container";
+import { shareTaskLine } from "../../../shared/shareTaskRows";
+import { shareTaskListOf } from "../../../web/src/world/sharing/shareTaskRowsModel";
 import {
   hostGroupCount,
   buildingGroupOf,
@@ -445,6 +450,8 @@ function service(
       >
     >;
   },
+  /** A shared container's tasks file watch, given World's publish (share-world 2.5). */
+  share?: (publish: () => void) => ShareTasksSource,
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -1082,6 +1089,7 @@ function service(
       })
     : undefined;
   const world = composeWorldPublication({
+    ...(share ? { shareTasks: share(() => world.publishWorld()) } : {}),
     ...(branches ? { pullRequests } : {}),
     ...(library ? { library } : {}),
     ...(towns?.usage ? { usage: () => towns.usage! } : {}),
@@ -1836,6 +1844,164 @@ test("grouping: a shared container's share is published once and every view and 
   expect(await world.cli(["ls"])).toContain(
     "Shared container demo (Docker) (Shared · shared account)",
   );
+});
+
+/**
+ * share-world 2.5 and 2.6: one shared container's tasks file, read by Dev A's
+ * and Dev B's Worlds. Each World publishes the same tasks and owners as
+ * `share_tasks` with its own person; the navigator's task list and
+ * `herdr-world ls` read only that, so they agree, and which task is yours
+ * differs only by the World looking.
+ */
+test("share tasks: both Worlds publish one owner, and every view and the CLI agree", async () => {
+  const box = fakeContainer({ repositories: ["checkout-api"] });
+  const clock = { now: 50_000 };
+  const shareWorld = (worldKey: string) => {
+    const scheduler = fakeScheduler();
+    const hosts = {
+      shared: (id: string) => id === shareCore.id,
+      generation: (id: string) => (id === shareCore.id ? 1 : null),
+      host: (id: string) => (id === shareCore.id ? box : null),
+    };
+    return {
+      scheduler,
+      source: (publish: () => void): ShareTasksSource => ({
+        watch: new ShareTaskWatch({
+          scheduler,
+          now: () => clock.now,
+          watching: () => true,
+          shared: hosts.shared,
+          host: hosts.host,
+          publish,
+        }),
+        hosts,
+        worldKey,
+      }),
+    };
+  };
+  const sideA = shareWorld("a1b2c3d4e5f60718");
+  const sideB = shareWorld("b1b2c3d4e5f60718");
+  const a = service(
+    sharedContainer,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    sideA.source,
+  );
+  const b = service(
+    sharedContainer,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    sideB.source,
+  );
+  const replicaA = browser(a.reply);
+  const replicaB = browser(b.reply);
+  /** Each World's watch reads the file, then its browser takes the revision. */
+  const observe = async () => {
+    for (const [side, replica] of [
+      [sideA, replicaA],
+      [sideB, replicaB],
+    ] as const) {
+      await replica.refresh();
+      clock.now += SHARE_TASKS_WATCH_MS;
+      await side.scheduler.fire();
+      await replica.refresh();
+    }
+  };
+  await observe();
+  const devB = replicaB.get().shareTasks!.me;
+  expect(devB).toEqual({ world: "b1b2c3d4e5f60718", name: "World b1b2c3" });
+  // Dev A creates a task and offers it to Dev B, through World's commands.
+  const shareTasks = a.world.shareTasks!;
+  expect(
+    await shareTasks.commands.submit({
+      id: "share-1",
+      entity: {
+        kind: "share_tasks",
+        connection_id: shareCore.id,
+        generation: 1,
+      },
+      field: "create",
+      expected: "",
+      value: {
+        title: "Fix the login form",
+        body: "",
+        repository: "checkout-api",
+      },
+    }),
+  ).toMatchObject({ state: "stored" });
+  const taskId = [...box.worktrees.keys()][0]!;
+  expect(
+    await shareTasks.commands.submit({
+      id: "share-2",
+      entity: {
+        kind: "share_task",
+        connection_id: shareCore.id,
+        generation: 1,
+        task_id: taskId,
+      },
+      field: "offer",
+      expected: "0",
+      value: devB,
+    }),
+  ).toMatchObject({ state: "stored" });
+  await observe();
+  /** What each view and the CLI of one World show of the shared tasks. */
+  const seen = async (world: typeof a, replica: typeof replicaA) => {
+    const navigator = shareTaskListOf(replica.get().shareTasks, shareCore.id);
+    const listed = JSON.parse(
+      await world.cli(["ls", "--json"]),
+    ).result.groups.find(
+      (group: { key: string }) => group.key === `connection:${shareCore.id}`,
+    ).share_tasks;
+    expect(listed.tasks).toEqual(navigator!.rows);
+    expect(await world.cli(["ls"])).toContain(
+      shareTaskLine(navigator!.rows[0]!),
+    );
+    return navigator!.rows;
+  };
+  const [forA] = await seen(a, replicaA);
+  const [forB] = await seen(b, replicaB);
+  // One owner, one offer, in both Worlds; "you" is each World's own.
+  for (const row of [forA, forB])
+    expect(row).toMatchObject({
+      owner: "World a1b2c3",
+      offeredTo: "World b1b2c3",
+    });
+  expect([forA?.mine, forA?.offeredToMe]).toEqual([true, false]);
+  expect([forB?.mine, forB?.offeredToMe]).toEqual([false, true]);
+  // Dev B accepts from the revision Dev B's view shows; both Worlds follow.
+  expect(
+    await b.world.shareTasks!.commands.submit({
+      id: "share-3",
+      entity: {
+        kind: "share_task",
+        connection_id: shareCore.id,
+        generation: 1,
+        task_id: taskId,
+      },
+      field: "accept",
+      expected: String(forB!.revision),
+      value: "",
+    }),
+  ).toMatchObject({ state: "stored" });
+  await observe();
+  const [afterA] = await seen(a, replicaA);
+  const [afterB] = await seen(b, replicaB);
+  expect(afterA).toMatchObject({
+    owner: "World b1b2c3",
+    mine: false,
+    offeredTo: null,
+  });
+  expect(afterB).toMatchObject({ owner: "World b1b2c3", mine: true });
+  // Each World's history names the person and World that acted.
+  expect(b.ledger.get().changes.at(-1)).toMatchObject({
+    command: "share.task.accept",
+    actor: { person: devB },
+  });
 });
 
 // Fact 2. agents (world-agent-identity task 6.1): one record per agent, in

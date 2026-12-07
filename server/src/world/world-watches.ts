@@ -9,6 +9,9 @@ import { watchPublishedHosts } from "./host-watch";
 import { memoryKey } from "../features/memory/register";
 import { MemoryWatch, type MemoryShelves } from "./memory-watch";
 import { PullRequestWatch, roomPullRequestReader } from "./pull-request-watch";
+import { ShareTaskWatch } from "../share/tasks/watch";
+import { type ShareCoreServices, shareTaskHosts } from "../share/tasks/hosts";
+import type { ShareTasksSource } from "../share/tasks/compose";
 
 type HostWatchDeps<Runtime extends { operations: unknown }> = Parameters<
   typeof watchPublishedHosts<Runtime>
@@ -24,7 +27,8 @@ type HarnessHosts = Parameters<typeof hostHarnessReader>[0];
  * (server/src/world/host-watch.ts), and each room's pull request, looked up on
  * the room's own host (server/src/world/pull-request-watch.ts, 10.2), and each
  * host's harnesses (server/src/world/harness-watch.ts) and Library shelves
- * (server/src/world/memory-watch.ts). They run only while
+ * (server/src/world/memory-watch.ts), and each shared container's tasks file
+ * (server/src/share/tasks/watch.ts). They run only while
  * `watching()` holds and start or stop together; a new host generation's
  * harnesses are read at once.
  */
@@ -39,7 +43,9 @@ export function watchWorld<
     hosts: HostWatchDeps<Runtime>["hosts"] &
       RoomHosts<CoreLease>["tui"] &
       HarnessHosts["tui"];
-    core: RoomHosts<CoreLease>["core"] & HarnessHosts["core"];
+    core: RoomHosts<CoreLease>["core"] &
+      HarnessHosts["core"] &
+      ShareCoreServices;
     /** This World instance, whose per-launch files a host sweep may delete. */
     world?: string;
     /** Tells every browser; a re-read that advanced the revision is announced. */
@@ -109,11 +115,28 @@ export function watchWorld<
     },
     publish: deps.publish,
   });
+  const shareHosts = shareTaskHosts(deps.core);
+  const shareWatch = new ShareTaskWatch({
+    scheduler: deps.scheduler,
+    now: deps.now,
+    watching: deps.watching,
+    shared: shareHosts.shared,
+    host: shareHosts.host,
+    publish: deps.publish,
+  });
+  const shareTasks: ShareTasksSource | undefined = deps.world
+    ? { watch: shareWatch, hosts: shareHosts, worldKey: deps.world }
+    : undefined;
   return {
     pullRequests,
     harnesses,
     /** What World publishes from these watches (towns-per-host 2.7). */
-    published: { pullRequests, harnesses, library },
+    published: {
+      pullRequests,
+      harnesses,
+      library,
+      ...(shareTasks ? { shareTasks } : {}),
+    },
     /** Teach a skill on a connection's own host (agent-university D12). */
     teach: hostSkillTeacher({ tui: deps.hosts, core: deps.core }),
     reconcile() {
@@ -121,12 +144,14 @@ export function watchWorld<
       pullRequests.reconcile();
       harnesses.reconcile();
       library.reconcile();
+      shareWatch.reconcile();
     },
     stop() {
       hosts.stop();
       pullRequests.stop();
       harnesses.stop();
       library.stop();
+      shareWatch.stop();
     },
   };
 }

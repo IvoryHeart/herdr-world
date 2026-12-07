@@ -45,6 +45,7 @@ export function prepareModelInputs(root: string, files: string[]) {
     "quint/traces.ts",
     "quint/replay.ts",
     "quint/composed-cases.ts",
+    "quint/composed-runners.ts",
     "scripts/verification-replay.ts",
   ]);
   for (const path of files) {

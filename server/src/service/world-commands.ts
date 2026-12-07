@@ -5,6 +5,10 @@ import type { PullRequestWatch } from "../world/pull-request-watch";
 import type { HarnessWatch } from "../world/harness-watch";
 import type { MemoryWatch } from "../world/memory-watch";
 import {
+  composeShareTasks,
+  type ShareTasksSource,
+} from "../share/tasks/compose";
+import {
   observatoryCountsKey,
   observatorySectionCounts,
 } from "../world/observatory-sections";
@@ -182,6 +186,8 @@ export function composeWorldPublication(
     } | null;
     /** Each host's Library shelves, as World last listed them (2.7, 3.1). */
     library?: Pick<MemoryWatch, "published">;
+    /** Each shared container's tasks file, as World last read it (share-world 2.5). */
+    shareTasks?: ShareTasksSource;
     /**
      * The account limits World last read, for the Observatory's sections
      * (3.2); null without usage.
@@ -244,6 +250,17 @@ export function composeWorldPublication(
   const boardRelations =
     deps.boardRelations ?? (() => boardRelationsOf(deps.board().get()));
   const reach = new HostReachPublication(() => publishWorld());
+  // A share's tasks: published as `share_tasks`, changed by world.command.
+  const shareTasks = deps.shareTasks
+    ? composeShareTasks({
+        ...deps.shareTasks,
+        titleSuffix: async () => (await deps.settings.read()).title_suffix,
+        now: deps.now,
+        ledger: deps.ledger,
+        publish: () => publishWorld(),
+        log: deps.log,
+      })
+    : null;
   /** The Observatory's counts as last published; a read that changes them republishes. */
   let observatoryKey = "";
   let limitsHeard = false;
@@ -267,6 +284,7 @@ export function composeWorldPublication(
   };
   deps.snapshots.publishWith({
     values: async () => {
+      await shareTasks?.refreshPerson();
       const apartments = deps.apartments?.()?.counts() ?? null;
       const file_reach: PublishedHostReach[] = [];
       const core = deps.core?.();
@@ -416,6 +434,10 @@ export function composeWorldPublication(
           : {}),
         // Each host's harnesses (shared/hostHarnesses.ts).
         ...(harnesses ? { harnesses } : {}),
+        // Each shared container's tasks (shared/shareTasks.ts).
+        ...(shareTasks
+          ? { share_tasks: shareTasks.published(connections) }
+          : {}),
         // Each host's Apartments counts, beside the whole town's.
         ...(apartments && perHost && grouping!.hosts.length > 1
           ? { apartments: { ...apartments, hosts: perHost.counts } }
@@ -589,6 +611,8 @@ export function composeWorldPublication(
     },
     settingCommands,
     undoSetting,
+    /** A share's task commands and task-bound runs (share-world 2.6). */
+    shareTasks,
     runtimeRenamed,
     tabPinned,
   };

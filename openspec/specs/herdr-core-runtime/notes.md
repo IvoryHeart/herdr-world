@@ -85,6 +85,10 @@
   instead of offering Remove)
 - `server/src/containers/share-container.ts` (pair-box facts: container name,
   core session and state directory, login and host-key commands)
+- `server/src/share/tasks/runs.ts` (share-world 2.6: `world.core.launch` with
+  `share_task` claims the task's one run in the shared container's tasks file
+  before starting, starts in the task's worktree and records the terminal;
+  wired in `server/src/rpc/core.ts`)
 - `server/src/herdr-core/host-runtime.ts`
 - `server/src/herdr-core/host-runtime.test.ts`
 - `server/src/herdr-core/town-move.ts`
