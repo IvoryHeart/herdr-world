@@ -457,7 +457,8 @@ export class TownInPlaceController {
    * by townInPlaceCloseOn.ts, loaded the first time a place opens so Town's
    * startup stays small. Until then, and for a hall, it keeps its place at
    * the screen part's top right (townInPlace.css). Without a `drawn` camera
-   * the screen part rendered, so Close, path and sheet are measured again.
+   * the screen part rendered. It never reads the page's layout here, which
+   * can run inside a frame: a ResizeObserver measures (townInPlaceCloseOn).
    * All but the load is in that module: this runs in Town's startup chunk.
    */
   placeClose(drawn?: TownCamera) {
