@@ -163,7 +163,6 @@ export default function MessageFoldersFixture() {
           previewRequestRef,
           onSelection: setSelection,
           onOpen() {},
-          onChoose() {},
         }}
       >
         <div style={{ height: 380 }}>
