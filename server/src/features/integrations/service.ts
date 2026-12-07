@@ -1,5 +1,10 @@
 import type { CliRuntime } from "../../cli/command";
+import {
+  type HarnessTokenHarness,
+  harnessToken,
+} from "../../integrations/harness-tokens";
 import { withIntegrations } from "../../integrations/http";
+import { fileVault } from "../../integrations/vault";
 import { runProcessWithCodeTimeout } from "../../utils/process-utils";
 import type { FeatureRpcHandler } from "../contract";
 import { handleWorldIntegrationRpc } from "./rpc";
@@ -10,12 +15,17 @@ export function createIntegrations(
   owners: Parameters<typeof withIntegrations>[1],
   runtime?: () => CliRuntime,
 ) {
+  const vault = fileVault(owners.vaultPath);
   return {
     http: withIntegrations(sources, {
       engineRun: (argv, timeoutMs) =>
         runProcessWithCodeTimeout(argv, timeoutMs),
       ...owners,
+      vault,
     }),
+    /** For the service only (a run's environment); never routed. */
+    harnessToken: (harness: HarnessTokenHarness) =>
+      harnessToken(vault, harness),
     rpc: (rpc: Parameters<FeatureRpcHandler>[0]) =>
       handleWorldIntegrationRpc(rpc, runtime),
   };

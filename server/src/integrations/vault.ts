@@ -6,6 +6,7 @@ import {
   openSync,
   readFileSync,
 } from "node:fs";
+import { harnessEntry, knownHarness } from "../../../shared/harnessRegistry";
 import type { VaultStatus } from "../../../shared/integrations";
 import { assertSafeDataPath, replaceDataFile } from "../config/data-paths";
 
@@ -20,12 +21,32 @@ import { assertSafeDataPath, replaceDataFile } from "../config/data-paths";
  * keychain prompt has nobody to answer it.
  */
 
-export type VaultSecretName = keyof typeof VAULT_SECRETS;
+/** `jira.token`, or a registered harness's token for shared runs and its kind. */
+export type VaultSecretName =
+  | "jira.token"
+  | `harness.${string}.token`
+  | `harness.${string}.token.kind`;
 
-/** Every secret World may keep, with the integration that uses it. */
-export const VAULT_SECRETS = {
-  "jira.token": { label: "Jira API token", usedBy: "source:jira" },
-} as const;
+type SecretInfo = { label: string; usedBy: string; hidden?: boolean };
+
+const HARNESS_SECRET = /^harness\.([a-z0-9-]+)\.token(\.kind)?$/u;
+
+/**
+ * Every secret World may keep, with the integration that uses it: Jira's
+ * token, and for each harness in the registry its token for shared runs plus
+ * that token's kind (not a secret, so status hides it). Anything else is
+ * unknown and dropped.
+ */
+function vaultSecretInfo(name: string): SecretInfo | undefined {
+  if (name === "jira.token")
+    return { label: "Jira API token", usedBy: "source:jira" };
+  const match = HARNESS_SECRET.exec(name);
+  if (!match?.[1] || !knownHarness(match[1])) return undefined;
+  const harness = harnessEntry(match[1]).name;
+  return match[2]
+    ? { label: `${harness} token kind`, usedBy: "Shared runs", hidden: true }
+    : { label: `${harness} token for shared runs`, usedBy: "Shared runs" };
+}
 
 export interface Vault {
   get(name: VaultSecretName): string | undefined;
@@ -34,11 +55,12 @@ export interface Vault {
   status(): VaultStatus;
 }
 
+/** Fits Jira plus every harness token at its 1 KiB bound with room to spare. */
 const MAX_BYTES = 8 * 1024;
 const VERSION = 2;
 
 function isSecretName(name: string): name is VaultSecretName {
-  return Object.hasOwn(VAULT_SECRETS, name);
+  return vaultSecretInfo(name) !== undefined;
 }
 
 type Values = Partial<Record<VaultSecretName, string>>;
@@ -92,8 +114,8 @@ function readValues(path: string): Values {
 
 function writeValues(path: string, values: Values): void {
   const secrets: Values = {};
-  for (const name of Object.keys(VAULT_SECRETS) as VaultSecretName[]) {
-    if (values[name]) secrets[name] = values[name];
+  for (const name of (Object.keys(values) as VaultSecretName[]).sort()) {
+    if (values[name] && isSecretName(name)) secrets[name] = values[name];
   }
   replaceDataFile(path, `${JSON.stringify({ version: VERSION, secrets })}\n`);
 }
@@ -130,11 +152,12 @@ export function fileVault(
         backend: "file",
         label: "Private file",
         detail,
-        secrets: (Object.keys(values) as VaultSecretName[]).map((name) => ({
-          name,
-          label: VAULT_SECRETS[name].label,
-          usedBy: VAULT_SECRETS[name].usedBy,
-        })),
+        secrets: (Object.keys(values) as VaultSecretName[]).flatMap((name) => {
+          const info = vaultSecretInfo(name);
+          return info && !info.hidden
+            ? [{ name, label: info.label, usedBy: info.usedBy }]
+            : [];
+        }),
       };
     },
   };
