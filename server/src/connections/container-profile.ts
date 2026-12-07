@@ -1,0 +1,83 @@
+/**
+ * herdr-core in a shared container on this computer's engine (openspec
+ * share-world, D1 and D11): the one core profile type whose place World
+ * derives instead of storing it.
+ */
+import {
+  type ContainerEngineId,
+  parseContainerEngine,
+} from "../../../shared/containerEngine";
+import { isShareId, PAIR_BOX } from "../containers/share-container";
+import {
+  assertExactKeys,
+  type CoreProfileCommon,
+  validateLabel,
+} from "./profile-fields";
+import type { CoreConnectionProfile } from "./profiles";
+import { validateConnectionId } from "./protocol";
+import { STARTUP_DEFAULT_CONNECTION_ID } from "./types";
+
+/**
+ * A share container's core profile. It keeps only the engine and the share id: the
+ * container name, the login command, the SSH options and the core's place
+ * are derived by World (`containers/share-container.ts`), never stored.
+ */
+export type ContainerCoreConnectionProfile = CoreProfileCommon & {
+  type: "container";
+  container_engine: ContainerEngineId;
+  share_id: string;
+};
+
+/** Where a core keeps its session: stored for a host, derived for a share container. */
+export function coreSessionPlace(profile: CoreConnectionProfile): {
+  session: string;
+  stateDir: string;
+} {
+  return profile.type === "container"
+    ? { session: PAIR_BOX.coreSession, stateDir: PAIR_BOX.coreStateDir }
+    : { session: profile.core_session, stateDir: profile.core_state_dir };
+}
+
+/**
+ * A share container's core profile: its engine and share id and nothing
+ * else. Any SSH field, socket path or core place is refused, because World
+ * derives them and never stores an SSH option.
+ */
+export function validateContainerCoreProfile(
+  value: Record<string, unknown>,
+): ContainerCoreConnectionProfile {
+  assertExactKeys(
+    value,
+    [
+      "id",
+      "label",
+      "type",
+      "runtime",
+      "container_engine",
+      "share_id",
+      "auto_connect",
+    ],
+    "connection profile",
+  );
+  const id = validateConnectionId(value.id);
+  if (id === STARTUP_DEFAULT_CONNECTION_ID)
+    throw new Error(`${STARTUP_DEFAULT_CONNECTION_ID} is reserved`);
+  if (value.runtime !== "herdr-core") throw new Error("invalid runtime");
+  const engine = parseContainerEngine(value.container_engine);
+  if (!engine) throw new Error("container_engine must be docker or podman");
+  if (!isShareId(value.share_id))
+    throw new Error(
+      "share_id must be lowercase letters, digits and dashes (at most 40)",
+    );
+  if (typeof value.auto_connect !== "boolean")
+    throw new Error("auto_connect must be a boolean");
+  return {
+    id,
+    label: validateLabel(value.label),
+    type: "container",
+    runtime: "herdr-core",
+    container_engine: engine,
+    share_id: value.share_id,
+    auto_connect: value.auto_connect,
+  };
+}

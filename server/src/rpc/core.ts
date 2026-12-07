@@ -23,7 +23,7 @@ import {
   coreHostForProfile,
   resolveCoreExecutable,
 } from "../herdr-core/host";
-import type { CoreConnectionProfile } from "../connections/profiles";
+import type { PublicCoreConnectionProfile } from "../connections/profiles";
 import { createCoreConnections } from "../herdr-core/connections";
 import { memoryCoreTopologyPort } from "../storage/core-topology";
 import { inspectWorkspacePath } from "../workspace/path";
@@ -91,7 +91,7 @@ export function composeCore(
       ReturnType<CoreConnectionsArgs["profiles"]>,
       "coreList"
     > & {
-      coreList(): Array<CoreConnectionProfile & { state: string }>;
+      coreList(): Array<PublicCoreConnectionProfile & { state: string }>;
     };
     topology?: CoreTopologyPort;
     /** The service's settings (repository hooks, worktree commands). */

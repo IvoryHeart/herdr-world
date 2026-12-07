@@ -61,6 +61,8 @@ import type {
   HostGrouping,
 } from "../../../shared/hostGrouping";
 import type { ConnectionSummary } from "../../../web/src/api";
+import { coreSessionPlace } from "../connections/container-profile";
+import { shareHostProfile } from "../features/containers/share-host";
 import {
   hostGroupCount,
   buildingGroupOf,
@@ -236,7 +238,9 @@ const rooms: Record<string, string[]> = {
 type Fixture = {
   fileReach?: Record<string, Promise<{ route: "local"; windows: boolean }>>;
   catalogue: (GroupingProfile & ConnectionSummary)[];
-  core: (GroupingProfile & ConnectionSummary & { runtime: "herdr-core" })[];
+  /** herdr-core rows; a share container's row has its own `type`. */
+  core: (GroupingProfile &
+    Omit<ConnectionSummary, "type"> & { runtime: "herdr-core" })[];
   rooms: Record<string, string[]>;
   harness?: HarnessSessionFixture;
   /**
@@ -1708,6 +1712,59 @@ test("grouping: two runtimes on one machine and a second machine are 2 hosts eve
       `Group runtimes: one per ${setting} (${town.length} Town buildings)\nLaptop\n`,
     );
   }
+});
+
+// share-world task 1.2: a started share container joins as a herdr-core
+// host of its own (its profile from the containers verb, its place derived),
+// so the shared host grouping stands it as its own island, with no new view.
+const shareCore = shareHostProfile("docker", "demo");
+const sharedContainer: Fixture = {
+  ...twoMachines,
+  core: [
+    ...twoMachines.core,
+    {
+      ...shareCore,
+      core_session: coreSessionPlace(shareCore).session,
+      core_state_dir: coreSessionPlace(shareCore).stateDir,
+      source: "core-profile",
+      is_default: false,
+      state: "ready",
+      generation: 1,
+    },
+  ],
+  rooms: { ...twoMachines.rooms, [shareCore.id]: ["Pairing"] },
+};
+
+test("grouping: a started shared container is a host and an island of its own in every view and the CLI", async () => {
+  const world = service(sharedContainer);
+  const replica = browser(world.reply);
+  await replica.refresh();
+  const island: Partition[number] = [
+    `connection:${shareCore.id}`,
+    [shareCore.id],
+  ];
+  const machines: Partition = [
+    ["local", ["tui", "core"]],
+    ["ssh:dev.example.test", ["box"]],
+    island,
+  ];
+  const seen = expectAgreement(replica, sharedContainer);
+  expect(seen.grouping.grouping).toBe("machine");
+  expect(seen.hosts).toEqual(machines);
+  expect(seen.hostCount).toBe(3);
+  for (const view of [seen.navigator, seen.desk])
+    expect(view).toEqual(machines);
+  expect(seen.board).toContainEqual(island);
+  expect(seen.town).toContainEqual(
+    townBuilding(island[0], shareCore.id, [shareCore.id]),
+  );
+  const ls = JSON.parse(await world.cli(["ls", "--json"])).result.groups.map(
+    (group: { key: string; runtimes: { connection_id: string }[] }) => [
+      group.key,
+      group.runtimes.map((runtime) => runtime.connection_id),
+    ],
+  );
+  expect(ls).toEqual(machines);
 });
 
 // Fact 2. agents (world-agent-identity task 6.1): one record per agent, in

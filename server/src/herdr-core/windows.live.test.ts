@@ -20,9 +20,9 @@ import {
   loadConnectionProfileBootstrap,
 } from "../connections/profile-service";
 import {
-  type CoreConnectionProfile,
   ConnectionProfileStore,
-  validateCoreConnectionProfile,
+  type HostCoreConnectionProfile,
+  validateHostCoreConnectionProfile,
 } from "../connections/profiles";
 import { silentLogger } from "../utils/logger";
 import { createCoreConnections } from "./connections";
@@ -154,7 +154,7 @@ function account() {
       if (child.exitCode === null && child.signalCode === null)
         child.kill("SIGKILL");
   });
-  const transport = (profile: CoreConnectionProfile) => {
+  const transport = (profile: HostCoreConnectionProfile) => {
     const directory = mkdtempSync(join(root, "rt-"));
     return windowsSshCoreTransport(profile, {
       readRemote,
@@ -171,8 +171,8 @@ function account() {
   return { ...dirs, writeLock, pipePath, readRemote, relays, transport };
 }
 
-const windowsProfile = (): CoreConnectionProfile =>
-  validateCoreConnectionProfile({
+const windowsProfile = (): HostCoreConnectionProfile =>
+  validateHostCoreConnectionProfile({
     id: "win-core",
     label: "Windows core",
     type: "ssh",
@@ -186,13 +186,17 @@ const windowsProfile = (): CoreConnectionProfile =>
 
 function world(
   root: string,
-  transports: Record<string, (profile: CoreConnectionProfile) => unknown>,
+  transports: Record<string, (profile: HostCoreConnectionProfile) => unknown>,
 ) {
   const core = createCoreConnections({
     logger: silentLogger,
     changed: () => {},
     profiles: () => service,
-    transportFor: (profile) => transports[profile.id]!(profile) as never,
+    transportFor: (profile) => {
+      if (profile.type === "container")
+        throw new Error("this world has only Windows SSH cores");
+      return transports[profile.id]!(profile) as never;
+    },
   });
   const store = new ConnectionProfileStore({
     path: join(root, `connections-${roots.length}.json`),

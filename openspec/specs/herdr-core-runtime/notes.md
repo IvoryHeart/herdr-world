@@ -55,6 +55,22 @@
 - `server/src/herdr-core/native-send.test.ts`
 - `server/src/herdr-core/recipient.ts`
 
+- `server/src/herdr-core/transport.ts` (transport per core profile: this
+  computer, an SSH host, a Windows SSH host or a share container),
+  `server/src/herdr-core/ssh-forward.ts` (the shared Unix SSH flow: one
+  remote `cat` of `core.lock`, then a stream-local forward to that socket),
+  `server/src/herdr-core/transport.test.ts`
+- `server/src/herdr-core/container-transport.ts`,
+  `server/src/herdr-core/container-transport.test.ts` (share-world 1.2: a
+  share container's core over SSH through `<engine> exec -i … sshd -i`; the
+  host key is read through the engine on each connect and pinned in a
+  known-hosts file in the connection's own runtime directory, never
+  `~/.ssh/known_hosts`; user `box`, the person's own agent or default keys;
+  every option derived from engine and share id, golden argv in the test)
+- `server/src/herdr-core/host.ts` (`coreHostForProfile`: a share container's
+  scripts run inside it through its engine, never on this computer)
+- `server/src/containers/share-container.ts` (pair-box facts: container name,
+  core session and state directory, login and host-key commands)
 - `server/src/herdr-core/host-runtime.ts`
 - `server/src/herdr-core/host-runtime.test.ts`
 - `server/src/herdr-core/town-move.ts`

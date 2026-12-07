@@ -507,6 +507,14 @@ test("runtime settings, SSH options and credentials cannot enter a host record",
   expect(store.load()?.hosts).toBeUndefined();
 });
 
+test("a shared container's host is never added by hand; only its started container adds it", async () => {
+  const { service, store } = await fixture([tui("local-old")], async () => []);
+  await expect(service.hosts.add({ type: "container" })).rejects.toThrow(
+    "added when World starts its container",
+  );
+  expect(store.load()?.hosts).toBeUndefined();
+});
+
 test("a late discovery cannot start runtimes after service shutdown", async () => {
   let release!: (value: Awaited<ReturnType<DiscoverHost>>) => void;
   const pending = new Promise<Awaited<ReturnType<DiscoverHost>>>((resolve) => {

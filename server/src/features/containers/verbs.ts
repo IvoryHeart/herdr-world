@@ -1,6 +1,7 @@
 import { Type } from "typebox";
 import { CONTAINER_ENGINE_IDS } from "../../../../shared/containerEngine";
 import { declare, object, policies, result } from "../../verbs/declaration";
+import { SHARE_ID } from "../../containers/share-container";
 
 /** Fixed bounds for what a person may ask of one shared container. */
 export const CONTAINER_LIMIT_BOUNDS = {
@@ -9,8 +10,6 @@ export const CONTAINER_LIMIT_BOUNDS = {
   pids: { min: 64, max: 2_048, default: 512 },
 } as const;
 
-/** A share id is a short lowercase slug, safe in a container and volume name. */
-export const SHARE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Optional: without it the engine chosen in World's settings is used. */
 const engine = Type.Optional(
   Type.Union(CONTAINER_ENGINE_IDS.map((id) => Type.Literal(id))),

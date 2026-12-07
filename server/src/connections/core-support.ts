@@ -3,7 +3,10 @@ import type {
   ConnectionRuntime,
   ConnectionRuntimeFactory,
 } from "./manager";
-import type { CoreConnectionProfile } from "./profiles";
+import type {
+  CoreConnectionProfile,
+  PublicCoreConnectionProfile,
+} from "./profiles";
 
 /** herdr-core connections: their own manager, generations and identity. */
 export type CoreConnectionSupport<CoreRuntime extends ConnectionRuntime> = {
@@ -35,4 +38,4 @@ export type RoutedManager = Pick<
 export type CoreConnectionListItem = ReturnType<
   ConnectionManager<ConnectionRuntime>["status"]
 > &
-  CoreConnectionProfile & { read_only: boolean; observation: unknown };
+  PublicCoreConnectionProfile & { observation: unknown };

@@ -1,0 +1,363 @@
+import { afterEach, expect, spyOn, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ContainerCoreConnectionProfile } from "../connections/container-profile";
+import * as sshConfig from "../connections/ssh-profile-runtime";
+import type { EngineRun } from "../containers/engines";
+import { SSH_NONINTERACTIVE_ARGS } from "../terminal/ssh-command";
+import * as tunnels from "../terminal/ssh-tunnel";
+import * as processes from "../utils/process-utils";
+import {
+  type ContainerCoreTransportDependencies,
+  containerCoreTransport,
+  containerSshOptions,
+  pinnedHostKeyLine,
+} from "./container-transport";
+import { CoreUnavailableError } from "./errors";
+import { coreHostForProfile } from "./host";
+import { coreTransportForProfile } from "./transport";
+
+const HOST_KEY =
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExample02";
+const REMOTE_SOCKET = "/workspace/state/herdr-core/default/default.sock";
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0))
+    rmSync(root, { recursive: true, force: true });
+});
+
+function profile(
+  patch: Partial<ContainerCoreConnectionProfile> = {},
+): ContainerCoreConnectionProfile {
+  return {
+    id: "share-docker-demo",
+    label: "Shared container demo",
+    type: "container",
+    runtime: "herdr-core",
+    container_engine: "docker",
+    share_id: "demo",
+    auto_connect: true,
+    ...patch,
+  };
+}
+
+/** A private runtime directory, an engine and a remote read, all recorded. */
+function harness(engine: EngineRun) {
+  const directory = mkdtempSync(join(tmpdir(), "share-route-"));
+  roots.push(directory);
+  const engineCalls: string[][] = [];
+  const reads: string[][] = [];
+  const tunnelConfigs: tunnels.SshTunnelConfig[] = [];
+  const spawned: string[][] = [];
+  const dependencies: ContainerCoreTransportDependencies = {
+    createConfig: (destination) => ({
+      socketPath: join(directory, "control.sock"),
+      clientSocketPath: join(directory, "render.sock"),
+      sshHost: destination,
+      hasExplicitSocketPath: false,
+      hasExplicitClientSocketPath: false,
+      ownedRuntimeDirectory: directory,
+      masterControlPath: join(directory, "m.ctl"),
+    }),
+    run: async (argv, timeoutMs) => {
+      engineCalls.push(argv);
+      return engine(argv, timeoutMs);
+    },
+    readRemote: async (argv) => {
+      reads.push(argv);
+      return { code: 0, stdout: REMOTE_SOCKET };
+    },
+    // The real tunnel manager, with only its process replaced.
+    createTunnel: (args) => {
+      tunnelConfigs.push(args.config);
+      return tunnels.createSshTunnelManager({
+        ...args,
+        dependencies: {
+          platform: "linux",
+          exists: () => true,
+          spawn: (argv) => {
+            spawned.push(argv);
+            const exit = Promise.withResolvers<number>();
+            return { exited: exit.promise, kill: () => exit.resolve(0) };
+          },
+        },
+      });
+    },
+  };
+  return {
+    directory,
+    engineCalls,
+    reads,
+    tunnelConfigs,
+    spawned,
+    dependencies,
+  };
+}
+
+const runningEngine: EngineRun = async () => ({
+  code: 0,
+  stdout: `${HOST_KEY} root@pair-box\n`,
+  stderr: "",
+});
+
+test("the route is derived from engine and share id alone: golden host-key, read and tunnel argv", async () => {
+  const route = harness(runningEngine);
+  const transport = containerCoreTransport(
+    profile(),
+    { connectionId: "share-docker-demo" },
+    route.dependencies,
+  );
+  try {
+    expect(await transport.open(new AbortController().signal)).toBe(
+      join(route.directory, "control.sock"),
+    );
+    const knownHosts = join(route.directory, "known_hosts");
+    const options = [
+      "-o",
+      "ProxyCommand=docker exec -i -u box herdr-world-share-demo /usr/sbin/sshd -i -e -f /run/sshd_config",
+      "-o",
+      "HostKeyAlias=herdr-world-share-demo",
+      "-o",
+      `UserKnownHostsFile=${knownHosts}`,
+      "-o",
+      "GlobalKnownHostsFile=/dev/null",
+      "-o",
+      "CheckHostIP=no",
+      "-o",
+      "UpdateHostKeys=no",
+    ];
+    expect(route.engineCalls).toEqual([
+      [
+        "docker",
+        "exec",
+        "-u",
+        "box",
+        "herdr-world-share-demo",
+        "cat",
+        "--",
+        "/workspace/ssh/ssh_host_ed25519_key.pub",
+      ],
+    ]);
+    expect(readFileSync(knownHosts, "utf8")).toBe(
+      `herdr-world-share-demo ${HOST_KEY}\n`,
+    );
+    expect(statSync(knownHosts).mode & 0o777).toBe(0o600);
+    const read = route.reads[0]!;
+    expect(read.slice(0, -1)).toEqual([
+      "ssh",
+      ...SSH_NONINTERACTIVE_ARGS,
+      ...options,
+      "--",
+      "box@herdr-world-share-demo",
+    ]);
+    expect(read.at(-1)).toContain(
+      "/workspace/state/herdr-core/default/core.lock",
+    );
+    expect(route.spawned).toEqual([
+      [
+        "ssh",
+        ...SSH_NONINTERACTIVE_ARGS,
+        ...options,
+        "-o",
+        "ExitOnForwardFailure=yes",
+        "-o",
+        "StreamLocalBindUnlink=yes",
+        "-o",
+        "StreamLocalBindMask=0177",
+        "-N",
+        "-L",
+        `${join(route.directory, "control.sock")}:${REMOTE_SOCKET}`,
+        "--",
+        "box@herdr-world-share-demo",
+      ],
+    ]);
+    // Strict host checking stays on; no command master carries the route.
+    expect(read).toContain("StrictHostKeyChecking=yes");
+    expect(route.tunnelConfigs[0]!.masterControlPath).toBeUndefined();
+  } finally {
+    await transport.close();
+  }
+  // The pinned key goes with the connection's own directory.
+  expect(existsSync(route.directory)).toBe(false);
+});
+
+test("a Podman share logs in through Podman", () => {
+  const options = containerSshOptions(
+    profile({ container_engine: "podman", share_id: "team-7" }),
+    "/tmp/herdr-world-ssh-abc123/known_hosts",
+  );
+  expect(options[1]).toBe(
+    "ProxyCommand=podman exec -i -u box herdr-world-share-team-7 /usr/sbin/sshd -i -e -f /run/sshd_config",
+  );
+  expect(options[3]).toBe("HostKeyAlias=herdr-world-share-team-7");
+});
+
+test("nothing from a profile reaches the route unchecked", () => {
+  expect(() =>
+    containerSshOptions(
+      profile({ share_id: "demo -oProxyCommand=sh" }),
+      "/tmp/k",
+    ),
+  ).toThrow("invalid share id");
+  expect(() =>
+    containerSshOptions(profile(), "/tmp/a dir/known_hosts"),
+  ).toThrow("plain words");
+  expect(() => containerSshOptions(profile(), "/tmp/%d/known_hosts")).toThrow(
+    "plain words",
+  );
+});
+
+test("only one ed25519 key line is pinned", () => {
+  expect(pinnedHostKeyLine(profile(), `${HOST_KEY}\n`)).toBe(
+    `herdr-world-share-demo ${HOST_KEY}\n`,
+  );
+  for (const printed of [
+    "",
+    "ssh-rsa AAAAB3NzaC1yc2E root@pair-box\n",
+    `${HOST_KEY}\n${HOST_KEY}\n`,
+    `@cert-authority * ${HOST_KEY}`,
+  ])
+    expect(() => pinnedHostKeyLine(profile(), printed)).toThrow(
+      "no readable SSH host key",
+    );
+});
+
+test("an engine that is missing, slow or has no such container stops the connect before any SSH", async () => {
+  const cases: [EngineRun, string][] = [
+    [
+      async () => {
+        throw new Error("spawn docker ENOENT");
+      },
+      "Docker isn't installed here",
+    ],
+    [
+      async () => {
+        throw new Error("docker exec timed out after 10000ms");
+      },
+      "Docker didn't answer in time",
+    ],
+    [
+      async () => ({
+        code: 1,
+        stdout: "",
+        stderr: "Error: No such container: herdr-world-share-demo",
+      }),
+      "herdr-world-share-demo isn't running in Docker",
+    ],
+    [
+      async () => ({ code: 0, stdout: "not a key\n", stderr: "" }),
+      "no readable SSH host key",
+    ],
+  ];
+  for (const [engine, message] of cases) {
+    const route = harness(engine);
+    const transport = containerCoreTransport(
+      profile(),
+      { connectionId: "share-docker-demo" },
+      route.dependencies,
+    );
+    const opened = transport.open(new AbortController().signal);
+    await expect(opened).rejects.toThrow(message);
+    await expect(opened).rejects.toBeInstanceOf(CoreUnavailableError);
+    expect(route.reads).toEqual([]);
+    expect(route.spawned).toEqual([]);
+    await transport.close();
+    expect(existsSync(route.directory)).toBe(false);
+  }
+});
+
+test("profile selection routes a share container's core through its engine", async () => {
+  const route = harness(runningEngine);
+  const config = route.dependencies.createConfig!("", profile());
+  const configSpy = spyOn(
+    sshConfig,
+    "createSshProfileRuntimeConfig",
+  ).mockImplementation(() => config);
+  const runSpy = spyOn(
+    processes,
+    "runProcessWithCodeTimeout",
+  ).mockImplementation(async (argv) =>
+    argv[0] === "ssh"
+      ? { code: 0, stdout: REMOTE_SOCKET, stderr: "" }
+      : runningEngine(argv, 0),
+  );
+  const tunnelSpy = spyOn(tunnels, "createSshTunnelManager").mockImplementation(
+    () => ({
+      startAutoSshTunnel: async () => {},
+      cleanupAutoSshTunnel: async () => {},
+    }),
+  );
+  try {
+    const transport = coreTransportForProfile(profile(), {
+      connectionId: "share-docker-demo",
+      platform: "linux",
+    });
+    expect(await transport.open(new AbortController().signal)).toBe(
+      config.socketPath,
+    );
+    const calls = runSpy.mock.calls.map(([argv]) => argv);
+    expect(calls[0]![0]).toBe("docker");
+    expect(calls[1]).toContain("box@herdr-world-share-demo");
+    await transport.close();
+  } finally {
+    configSpy.mockRestore();
+    runSpy.mockRestore();
+    tunnelSpy.mockRestore();
+  }
+});
+
+test("a share container's scripts run inside it through its engine, never on this computer", async () => {
+  const runs: string[][] = [];
+  const inputs: [string[], string][] = [];
+  const host = coreHostForProfile(
+    profile({ container_engine: "podman" }),
+    async (argv) => {
+      runs.push(argv);
+      return { code: 0, stdout: "", stderr: "" };
+    },
+    async (argv, input) => {
+      inputs.push([argv, String(input)]);
+      return { code: 0, stdout: "", stderr: "" };
+    },
+  );
+  expect(host.destination).toBe("box@herdr-world-share-demo");
+  expect(host.windows).toBe(false);
+  await host.run("printf ok", 1000);
+  await host.runInput!("cat > f", "data", 1000);
+  expect(runs).toEqual([
+    [
+      "podman",
+      "exec",
+      "-u",
+      "box",
+      "herdr-world-share-demo",
+      "sh",
+      "-c",
+      "printf ok",
+    ],
+  ]);
+  expect(inputs).toEqual([
+    [
+      [
+        "podman",
+        "exec",
+        "-i",
+        "-u",
+        "box",
+        "herdr-world-share-demo",
+        "sh",
+        "-c",
+        "cat > f",
+      ],
+      "data",
+    ],
+  ]);
+});

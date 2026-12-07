@@ -10,14 +10,21 @@ import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
 import { runProcessWithInputTimeout } from "../workspace/process";
 import { windowsCoreCommand } from "./windows";
 import { coreShellArgv } from "./shell";
+import { shareExecArgv } from "../containers/share-container";
+import { containerSshDestination } from "./container-transport";
 
 /**
- * Where a core runs, locally or over the profile's SSH, and how World runs
+ * Where a core runs, locally, over the profile's SSH or in a share
+ * container (through its engine), and how World runs
  * one fixed script there: POSIX `sh` on Unix, Windows PowerShell 5.1 on
  * Windows (the same route as the named-pipe probe).
  */
 export type CoreHost = {
-  /** The SSH destination, or absent for this computer. */
+  /**
+   * The SSH destination, or absent for this computer. A share container
+   * names its login (`box@herdr-world-share-<id>`), so it is never taken for
+   * this computer; its scripts run through its engine, below.
+   */
   destination?: string;
   /** A Windows host: scripts are PowerShell, executables Windows paths. */
   windows: boolean;
@@ -38,6 +45,21 @@ export function coreHostForProfile(
   run: typeof runProcessWithCodeTimeout = runProcessWithCodeTimeout,
   runInput: typeof runProcessWithInputTimeout = runProcessWithInputTimeout,
 ): CoreHost {
+  if (profile.type === "container") {
+    const { container_engine: engine, share_id: shareId } = profile;
+    return {
+      destination: containerSshDestination(profile),
+      windows: false,
+      run: (script, timeoutMs) =>
+        run(shareExecArgv(engine, shareId, ["sh", "-c", script]), timeoutMs),
+      runInput: (script, input, timeoutMs) =>
+        runInput(
+          shareExecArgv(engine, shareId, ["sh", "-c", script], true),
+          input,
+          timeoutMs,
+        ),
+    };
+  }
   if (profile.type === "ssh" && profile.ssh_destination) {
     const destination = profile.ssh_destination;
     const windows = profile.remote_platform === "windows";

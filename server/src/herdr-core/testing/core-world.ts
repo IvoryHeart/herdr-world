@@ -13,6 +13,7 @@ import {
   type TuiManagedProfile,
 } from "../../connections/profile-service";
 import { ConnectionProfileStore } from "../../connections/profiles";
+import { coreSessionPlace } from "../../connections/container-profile";
 import {
   type CoreTopologyPort,
   memoryCoreTopologyPort,
@@ -27,6 +28,7 @@ import { createCoreConnections } from "../connections";
 import { localCoreTransport } from "../transport";
 import { FakeCore, type FakeCoreOptions } from "./fake-core";
 import { until, notifyCoreFixtureChange } from "./events";
+
 export { until } from "./events";
 
 /**
@@ -62,7 +64,8 @@ export async function coreWorld(
       notifyCoreFixtureChange();
     },
     profiles: () => service,
-    transportFor: (profile) => localCoreTransport(profile.core_state_dir),
+    transportFor: (profile) =>
+      localCoreTransport(coreSessionPlace(profile).stateDir),
     topology: () => topology,
   });
   const store = new ConnectionProfileStore({

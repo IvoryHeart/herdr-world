@@ -14,6 +14,7 @@ import {
   type StartupLocalProfile,
 } from "../connections/profile-service";
 import { ConnectionProfileStore } from "../connections/profiles";
+import { coreSessionPlace } from "../connections/container-profile";
 import { silentLogger } from "../utils/logger";
 import { worldRuntimeRegistry } from "../world/runtime-registry";
 import {
@@ -184,7 +185,8 @@ function world() {
     changed: () => {},
     observed: (id) => invalidate(id),
     profiles: () => service,
-    transportFor: (profile) => localCoreTransport(profile.core_state_dir),
+    transportFor: (profile) =>
+      localCoreTransport(coreSessionPlace(profile).stateDir),
   });
   const store = new ConnectionProfileStore({
     path: join(root, "data", "connections.json"),

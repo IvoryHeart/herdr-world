@@ -11,9 +11,9 @@ import {
   loadConnectionProfileBootstrap,
 } from "../connections/profile-service";
 import {
-  type CoreConnectionProfile,
   ConnectionProfileStore,
-  validateCoreConnectionProfile,
+  type HostCoreConnectionProfile,
+  validateHostCoreConnectionProfile,
 } from "../connections/profiles";
 import { silentLogger } from "../utils/logger";
 import { CoreUnavailableError } from "./client";
@@ -58,9 +58,9 @@ async function until(predicate: () => boolean, ms = 5_000) {
 const PIPE = "herdr-core-example-default.sock";
 
 function windowsProfile(
-  patch: Partial<CoreConnectionProfile> = {},
-): CoreConnectionProfile {
-  return validateCoreConnectionProfile({
+  patch: Partial<HostCoreConnectionProfile> = {},
+): HostCoreConnectionProfile {
+  return validateHostCoreConnectionProfile({
     id: "win-core",
     label: "Windows core",
     type: "ssh",
@@ -257,7 +257,7 @@ describe("herdr-core on Windows SSH hosts: the fixed scripts", () => {
         "Windows directory",
       );
     expect(() =>
-      validateCoreConnectionProfile({
+      validateHostCoreConnectionProfile({
         id: "c",
         label: "c",
         type: "local",
@@ -488,7 +488,7 @@ describe("herdr-core on Windows SSH hosts: the relay", () => {
 
 describe("herdr-core on this Windows computer: the local relay", () => {
   const localProfile = () =>
-    validateCoreConnectionProfile(
+    validateHostCoreConnectionProfile(
       {
         id: "core-local",
         label: "This computer",
@@ -519,7 +519,7 @@ describe("herdr-core on this Windows computer: the local relay", () => {
     expect(() =>
       windowsLocalCoreTransport(windowsProfile(), { env: {} }),
     ).toThrow("this computer");
-    const profile = validateCoreConnectionProfile(
+    const profile = validateHostCoreConnectionProfile(
       {
         ...localProfile(),
         core_state_dir: String.raw`C:\Users\example\AppData\Local\herdr-core\work`,
@@ -528,7 +528,7 @@ describe("herdr-core on this Windows computer: the local relay", () => {
     );
     expect(profile.core_state_dir).toContain("herdr-core");
     expect(() =>
-      validateCoreConnectionProfile(
+      validateHostCoreConnectionProfile(
         { ...localProfile(), core_state_dir: "/home/example/state" },
         "win32",
       ),

@@ -209,13 +209,19 @@ export function sshMasterCheckArgv(
   ];
 }
 
+/**
+ * A stream-local forward. `trustedArgs` are options World derives itself
+ * (a share container's login route), never a profile's or a person's text.
+ */
 export function sshTunnelArgv(
   destination: string,
   forwards: ReadonlyArray<{ local: string; remote: string }>,
+  trustedArgs: readonly string[] = [],
 ): string[] {
   const argv = [
     "ssh",
     ...SSH_NONINTERACTIVE_ARGS,
+    ...trustedArgs,
     "-o",
     "ExitOnForwardFailure=yes",
     "-o",
