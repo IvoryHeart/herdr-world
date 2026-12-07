@@ -1,4 +1,4 @@
-import { Container, Play, Square, Trash2 } from "lucide-react";
+import { Container, FolderInput, Play, Square, Trash2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
 import { ConfirmDialog } from "../../components/ModalDialogs";
@@ -9,6 +9,7 @@ import {
   type ContainersClient,
 } from "./containersClient";
 import type { SharedContainer } from "./containersReply";
+import { CopyInDialog } from "./CopyInDialog";
 import { ShareDialog } from "./ShareDialog";
 import "./ShareDialog.css";
 import { failureText, useSharedContainers } from "./useSharedContainers";
@@ -22,11 +23,13 @@ const STATE_LABELS: Record<SharedContainer["state"], string> = {
 function ContainerRow({
   container,
   busy,
+  onCopyIn,
   onStop,
   onRemove,
 }: {
   container: SharedContainer;
   busy: boolean;
+  onCopyIn: () => void;
   onStop: () => void;
   onRemove: () => void;
 }) {
@@ -47,14 +50,24 @@ function ContainerRow({
       </div>
       <span className="integration-row-actions">
         {container.state === "running" ? (
-          <button
-            type="button"
-            className="ghost"
-            disabled={busy}
-            onClick={onStop}
-          >
-            <Square size={12} aria-hidden="true" /> Stop
-          </button>
+          <>
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy}
+              onClick={onCopyIn}
+            >
+              <FolderInput size={12} aria-hidden="true" /> Copy in…
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy}
+              onClick={onStop}
+            >
+              <Square size={12} aria-hidden="true" /> Stop
+            </button>
+          </>
         ) : null}
         <button
           type="button"
@@ -85,6 +98,8 @@ export function SharedContainersPanel({
     containerEngineControl.get,
   );
   const [sharing, setSharing] = useState(false);
+  const [copyingInto, setCopyingInto] = useState<SharedContainer | null>(null);
+  const [justStarted, setJustStarted] = useState<SharedContainer | null>(null);
   const [removing, setRemoving] = useState<SharedContainer | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -141,6 +156,7 @@ export function SharedContainersPanel({
               key={`${container.engine}:${container.id}`}
               container={container}
               busy={busy}
+              onCopyIn={() => setCopyingInto(container)}
               onStop={() => void act(() => client.stop(container))}
               onRemove={() => setRemoving(container)}
             />
@@ -152,6 +168,28 @@ export function SharedContainersPanel({
           {failure}
         </p>
       ) : null}
+      {justStarted ? (
+        <p className="integrations-help" role="status">
+          {justStarted.shareId} is running.{" "}
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              setCopyingInto(justStarted);
+              setJustStarted(null);
+            }}
+          >
+            Copy items in now
+          </button>
+        </p>
+      ) : null}
+      {copyingInto ? (
+        <CopyInDialog
+          container={copyingInto}
+          client={client}
+          onClose={() => setCopyingInto(null)}
+        />
+      ) : null}
       {sharing && list ? (
         <ShareDialog
           engine={engine}
@@ -161,8 +199,9 @@ export function SharedContainersPanel({
             setSharing(false);
             openSettings("world.container-engine");
           }}
-          onStarted={() => {
+          onStarted={(container) => {
             setSharing(false);
+            setJustStarted(container);
             void refresh();
           }}
           onClose={() => setSharing(false)}

@@ -27,8 +27,9 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
 } else {
   const { act, createElement: h } = await import("react");
   const { createRoot } = await import("react-dom/client");
+  const { provideContainerEngineControl } = await import("../containerEngine");
   const { SharedContainersPanel } = await import("./SharedContainersPanel");
-  const { fakeClient, listing, running, stopped } = await import(
+  const { fakeClient, KEY, listing, running, stopped } = await import(
     "./sharing.fixture"
   );
   type Client = ReturnType<typeof fakeClient>["client"];
@@ -143,6 +144,63 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
       document.body.querySelector('[aria-label="Share a container"]'),
     ).toBeNull();
     expect(calls.map((c) => c.verb)).toEqual(["list"]);
+    view.close();
+  });
+
+  test("Copy in… is offered on a running container only and opens the dialog for it", async () => {
+    const { client } = fakeClient({
+      list: async () => listing([running, stopped]),
+    });
+    const view = await show(client);
+    const rows = view.host.querySelectorAll("li");
+    expect(rows[0]?.textContent).toContain("Copy in…");
+    expect(rows[1]?.textContent).not.toContain("Copy in…");
+    await view.click("Copy in…");
+    expect(
+      document.body.querySelector('[aria-label="Copy into a container"]')
+        ?.textContent,
+    ).toContain(`Copy into ${running.shareId}`);
+    await view.click("Cancel");
+    expect(
+      document.body.querySelector('[aria-label="Copy into a container"]'),
+    ).toBeNull();
+    view.close();
+  });
+
+  test("a started share offers Copy items in now, which opens the dialog for it", async () => {
+    const { client } = fakeClient({
+      start: async () => running,
+    });
+    provideContainerEngineControl({
+      subscribe: () => () => {},
+      get: () => "docker",
+      set: () => {},
+    });
+    const view = await show(client);
+    await view.click("Share…");
+    const q = <T extends Element>(selector: string) =>
+      document.body.querySelector<T>(selector);
+    const type = async (element: Element | null, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(element),
+        "value",
+      )?.set;
+      await act(async () => {
+        setter?.call(element, value);
+        element?.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    await type(q("input[aria-label='Share name']"), "pair-box");
+    await type(q("textarea"), KEY);
+    await act(async () => {
+      q("form")?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    expect(view.host.textContent).toContain("pair-box is running.");
+    await view.click("Copy items in now");
+    expect(q('[aria-label="Copy into a container"]')).not.toBeNull();
+    expect(view.host.textContent).not.toContain("Copy items in now");
     view.close();
   });
 }

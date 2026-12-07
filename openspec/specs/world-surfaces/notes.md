@@ -21,7 +21,7 @@
 - `web/src/world/testing/`
 - `web/src/world/devtools/`
 - `web/src/world/sharing/ShareMark.tsx` (the "Shared · access mode" mark every host list shows beside a shared container's host; its tooltip says "trusted teammates only" for a shared account; the share is World's published `host_grouping` `share`, `shared/hostShare.ts`)
-- `web/src/world/sharing/` (Settings → Integrations → Containers: the shared containers on this computer with Stop and Remove, and the Share… dialog; replies parsed in `containersReply.ts`, rules from `shared/containerShare.ts`)
+- `web/src/world/sharing/` (Settings → Integrations → Containers: the shared containers on this computer with Stop and Remove, the Share… dialog, and Copy in… on a running container (also offered right after a share starts): `CopyInDialog.tsx`, `CopyInParts.tsx`, `copyInForm.ts` take typed full paths and a branch name (no folder picker or branch list exists in the web app yet), send `world.containers.copy_in` through `containersClient.ts` `copyIn` with a 30 minute wait, and show each item's outcome in the service's words, retrying only the items not copied; replies parsed in `containersReply.ts`, rules from `shared/containerShare.ts`)
 - `web/src/world/bin/`
 - `server/src/*.{ts,tsx}`
 - `server/src/rpc/`

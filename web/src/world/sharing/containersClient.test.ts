@@ -1,14 +1,16 @@
 import { expect, test } from "bun:test";
-import { containersClientOver } from "./containersClient";
+import { COPY_IN_TIMEOUT_MS, containersClientOver } from "./containersClient";
 import { KEY, listing, running } from "./sharing.fixture";
 
 function recorder(reply: unknown) {
   const calls: [string, Record<string, unknown>][] = [];
-  const client = containersClientOver(async (method, params) => {
+  const waits: (number | undefined)[] = [];
+  const client = containersClientOver(async (method, params, wait) => {
     calls.push([method, params]);
+    waits.push(wait);
     return reply;
   });
-  return { client, calls };
+  return { client, calls, waits };
 }
 
 test("start names World's chosen engine by leaving it out, and says the person acted", async () => {
@@ -60,4 +62,47 @@ test("list reads the reply; a service error passes through as it is", async () =
     throw new Error("Docker is not running.");
   });
   await expect(failing.list()).rejects.toThrow("Docker is not running.");
+});
+
+test("copyIn names the container on its engine, sends the items, says the person acted and waits long", async () => {
+  const items = [
+    { kind: "repository", path: "/home/example/app", branch: "main" },
+    { kind: "file", path: "/home/example/notes.txt" },
+  ] as const;
+  const { client, calls, waits } = recorder({
+    container: running,
+    results: items.map((item) => ({ item, status: "copied" })),
+    history_recorded: true,
+  });
+  const reply = await client.copyIn(running, [...items]);
+  expect(calls).toEqual([
+    [
+      "world.containers.copy_in",
+      {
+        engine: "docker",
+        name: running.name,
+        items,
+        user_action: true,
+      },
+    ],
+  ]);
+  expect(waits).toEqual([COPY_IN_TIMEOUT_MS]);
+  expect(COPY_IN_TIMEOUT_MS).toBeGreaterThan(30_000);
+  expect(reply.results.map((r) => r.status)).toEqual(["copied", "copied"]);
+});
+
+test("copyIn passes a service error through and refuses a reply that counts wrongly", async () => {
+  const failing = containersClientOver(async () => {
+    throw new Error("The container is not running.");
+  });
+  await expect(
+    failing.copyIn(running, [{ kind: "file", path: "/home/example/a" }]),
+  ).rejects.toThrow("The container is not running.");
+  await expect(
+    recorder({
+      container: running,
+      results: [],
+      history_recorded: true,
+    }).client.copyIn(running, [{ kind: "file", path: "/home/example/a" }]),
+  ).rejects.toThrow(/not understood/);
 });
