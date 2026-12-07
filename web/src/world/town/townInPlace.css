@@ -50,6 +50,14 @@
   overflow: hidden;
 }
 
+/* The open building's outline (townInPlaceCloseOn.ts): invisible, where
+   its Close stands and what tests measure it against. */
+.town-in-place-building {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* The second level slides out from behind the building as it grows. */
 .town-in-place-grow {
   position: absolute;
@@ -238,8 +246,11 @@
 }
 
 /* Close (PlaceClose.tsx) leaves the place at once: the place
-   window's close button, at the top right of the expanded view on every
-   place, level with the path; the path keeps clear of it. */
+   window's close button, on the open building's top right on every place
+   (#1791). The controller (TownInPlaceLayer.tsx `placeClose`) moves it there
+   with `translate` every drawn frame, on the visible edge nearest that
+   corner when it is off screen and clear of the path and zoom controls;
+   until then it waits at the screen's top right, level with the path. */
 .town-in-place-chrome > .place-close {
   position: absolute;
   top: 18px;
@@ -247,12 +258,18 @@
   pointer-events: auto;
 }
 
+.town-in-place-chrome > .place-close[data-on-building] {
+  top: 0;
+  right: auto;
+  left: 0;
+}
+
 .town-in-place-path {
   max-width: calc(100% - 32px - var(--place-close-size));
 }
 
 @media (max-width: 640px) {
-  .town-in-place-chrome > .place-close {
+  .town-in-place-chrome > .place-close:not([data-on-building]) {
     top: 12px;
   }
 }

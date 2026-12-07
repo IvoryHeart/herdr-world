@@ -205,6 +205,8 @@ export class TownInPlaceController {
   private cardLift = 0;
   private cardSize: ResizeObserver | null = null;
   private cardFrameRequest: number | null = null;
+  /** What puts the open building's Close on it, loaded when a place opens. */
+  declare private closeOn: Promise<typeof import("./townInPlaceCloseOn")>;
 
   constructor(
     private readonly renderer: RefObject<TownRendererHandle | null>,
@@ -294,7 +296,7 @@ export class TownInPlaceController {
     const { shape } = this.place(open.place.key) ?? open.place;
     const part =
       open.level === 2 && (shape.part || shape.focus) ? this.state.grown : null;
-    return { shape, part };
+    return { shape, part, level: open.level };
   }
 
   /**
@@ -438,12 +440,29 @@ export class TownInPlaceController {
   drew(camera: TownCamera) {
     this.settle();
     this.fitCardSoon();
+    this.placeClose(camera);
     if (!this.state.shown) return;
     const crisp =
       !camera.moving && townArtSharp((camera.z * (devicePixelRatio || 1)) / D);
     if (crisp === this.crisp) return;
     this.crisp = crisp;
     this.write();
+  }
+
+  /**
+   * The open building's Close on the building (#1791), every drawn frame,
+   * by townInPlaceCloseOn.ts, loaded the first time a place opens so Town's
+   * startup stays small. Until then, and for a hall, it keeps its place at
+   * the screen part's top right (townInPlace.css). Without a `drawn` camera
+   * the screen part rendered, so Close, path and sheet are measured again.
+   */
+  placeClose(drawn?: TownCamera) {
+    const camera = drawn ?? this.renderer.current?.camera;
+    const aimed = this.shape();
+    if (this.chrome && camera && aimed)
+      void (this.closeOn ??= import("./townInPlaceCloseOn")).then((on) =>
+        on.townInPlaceCloseOn(this.chrome, camera, aimed, this.below, !drawn),
+      );
   }
 }
 
@@ -798,7 +817,8 @@ function TownInPlaceCanvas({
 
 /**
  * The open place's screen part: the location path (Back, Town › place ›
- * steps and the place's slot), Close (PlaceClose) at its top right and, on
+ * steps and the place's slot), Close (PlaceClose) on the building's top
+ * right (the controller keeps it there, `placeClose`) and, on
  * a phone, the card as a bottom sheet with the place framed above it. Back, Escape and the path step out
  * one level at a time (layerStack.ts): the card, then the second level, then
  * the place; Close leaves the place at once. A press outside closes only the
@@ -835,6 +855,7 @@ export function TownInPlaceChrome({
         ? ref.current.clientHeight - sheet.current.offsetTop
         : 0,
     );
+    controller.placeClose();
   });
   // Each level starts at its first control, so Tab and Enter work at once.
   const level = open ? `${open.place.key}:${open.level}` : "";
@@ -850,7 +871,8 @@ export function TownInPlaceChrome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controller, level]);
   if (!open || !place) return null;
-  // Every building's one Close, at the top right of its expanded view.
+  // Every building's one Close, at the top right of its expanded view: the
+  // building's own, or a hall's.
   const close = (
     <PlaceClose name={place.name} onClose={() => controller.stepTo(0)} />
   );
