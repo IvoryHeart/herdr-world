@@ -1,12 +1,9 @@
-import {
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { ConnectionClient } from "../api";
-import type { AgentWorktreeView } from "../useAgentWorktree";
+import {
+  agentHasNoWorktree,
+  type AgentWorktreeView,
+} from "../useAgentWorktree";
 import {
   SourceFileLinkContext,
   parseSourceFileLink,
@@ -14,9 +11,16 @@ import {
 } from "../sourceFileLinks";
 import { requestFilePreview } from "./fileExplorerResources";
 import type { ActiveFilePreviewSelection } from "./FilePreviewContent";
+import { inspectorFileEntry } from "./inspectorCheckout";
 
 export type InspectorSourceFilesProps = {
   client: ConnectionClient;
+  /**
+   * The same connection without a worktree binding. An agent with no
+   * selected worktree reads an absolute (or message-folder) link through it,
+   * under the host's existing Files read rules (#1790).
+   */
+  hostClient?: ConnectionClient;
   worktree?: AgentWorktreeView;
   paneId: string;
   sessionFingerprint?: string;
@@ -24,10 +28,13 @@ export type InspectorSourceFilesProps = {
   previewRequestRef: React.MutableRefObject<number>;
   onSelection?: (selection: ActiveFilePreviewSelection) => void;
   onOpen(): void;
-  onChoose(): void;
 };
 
-/** A Chat link can use only this Inspector's currently admitted resource binding. */
+/**
+ * A Chat link opens in this Inspector's Files: through its admitted worktree
+ * binding, or, when the agent has no worktree, on the host. A link that
+ * cannot open says why in Files; Chat itself never shows the notice.
+ */
 export function InspectorSourceFiles({
   source,
   children,
@@ -47,14 +54,6 @@ export function InspectorSourceFiles({
     worktree?.selected?.canonicalRoot,
   ]);
   const binding = useMemo(() => Symbol(identity), [identity]);
-  const [noticeState, setNoticeState] = useState<{
-    binding: symbol;
-    message: string;
-    chooseWorktree: boolean;
-  } | null>(null);
-  const notice = noticeState?.binding === binding ? noticeState.message : "";
-  const setNotice = (message: string, chooseWorktree = false) =>
-    setNoticeState({ binding, message, chooseWorktree });
   const current = useRef<typeof binding | null>(binding);
   current.current = binding;
   useLayoutEffect(() => {
@@ -64,24 +63,38 @@ export function InspectorSourceFiles({
     };
   }, [binding]);
   const navigate = (href: string, cwd?: string) => {
+    const onSelection = source.onSelection;
+    if (!onSelection) return;
     const parsed = parseSourceFileLink(href);
+    // No worktree to bind: the host's Files rules decide what may be read.
+    const host = Boolean(agentHasNoWorktree(worktree) && source.hostClient);
+    const reader = host ? source.hostClient! : client;
+    const show = (selection: ActiveFilePreviewSelection) => {
+      onSelection(host ? { ...selection, host: true } : selection);
+      source.onOpen();
+    };
+    const fail = (message: string) => {
+      ++source.previewRequestRef.current;
+      show({
+        entry: inspectorFileEntry(parsed?.path || href),
+        preview: null,
+        loading: false,
+        error: message,
+        unopened: true,
+      });
+    };
     const target = worktree?.target;
-    if (!client.isCurrent() || current.current !== binding) {
-      setNotice(
-        "This source link is unavailable because its host or worktree changed. Refresh or choose a worktree.",
-        Boolean(worktree),
+    if (!reader.isCurrent() || current.current !== binding)
+      return fail(
+        "This link is unavailable because its host or worktree changed. Refresh and try again.",
       );
-      return;
-    }
-    if ((worktree && (!target || !worktree.selected)) || !source.onSelection) {
-      setNotice(
-        "Choose a current agent worktree before opening this source link.",
-        Boolean(worktree),
+    if (worktree && !host && (!target || !worktree.selected))
+      return fail(
+        "This link needs the agent's worktree, which is being read again. Refresh or choose a worktree.",
       );
-      return;
-    }
     if (
       worktree &&
+      !host &&
       target &&
       worktree.selected &&
       (target.subject.connectionId !== client.connectionId ||
@@ -91,39 +104,23 @@ export function InspectorSourceFiles({
           (source.sessionFingerprint ?? null) ||
         target.candidateId !== worktree.selected.candidateId ||
         JSON.stringify(client.agentWorktree) !== JSON.stringify(target))
-    ) {
-      setNotice(
-        "This source link is unavailable for the current agent. Refresh or choose a worktree.",
-        true,
+    )
+      return fail(
+        "This link is unavailable for the current agent. Refresh or choose a worktree.",
       );
-      return;
-    }
-    if (parsed && !cwd && !/^(?:\/|[a-z]:[\\/])/i.test(parsed.path)) {
-      setNotice(
-        "This source link is unavailable because the transcript does not record the message's working folder. Use an absolute file link.",
+    if (parsed && !cwd && !/^(?:\/|[a-z]:[\\/])/i.test(parsed.path))
+      return fail(
+        "This link is unavailable because the transcript does not record the message's working folder. Use an absolute file link.",
       );
-      return;
-    }
     const link =
       parsed &&
       sourceFileFromMessage(worktree?.selected?.canonicalRoot, parsed, cwd);
-    if (!link) {
-      setNotice(
-        "This source link is unavailable because its recorded folder or file location is unsupported, or it attempts to leave its relative root. Use an absolute file link.",
+    if (!link)
+      return fail(
+        "This link is unavailable because its recorded folder or file location is unsupported, or it attempts to leave its relative root. Use an absolute file link.",
       );
-      return;
-    }
-    setNotice("");
-    const name = link.path.split("/").pop()!;
     const selection: ActiveFilePreviewSelection = {
-      entry: {
-        path: link.path,
-        name,
-        type: "file",
-        size: 0,
-        mtime_ms: 0,
-        hidden: name.startsWith("."),
-      },
+      entry: inspectorFileEntry(link.path),
       preview: null,
       loading: true,
       error: null,
@@ -131,41 +128,29 @@ export function InspectorSourceFiles({
       fragment: link.fragment,
     };
     const request = ++source.previewRequestRef.current;
-    source.onSelection(selection);
-    source.onOpen();
+    show(selection);
     const admitted = () =>
-      client.isCurrent() &&
+      reader.isCurrent() &&
       current.current === binding &&
       source.previewRequestRef.current === request;
+    const settle = (change: Partial<ActiveFilePreviewSelection>) => {
+      if (!admitted()) return;
+      const next = { ...selection, ...change, loading: false };
+      source.onSelection?.(host ? { ...next, host: true } : next);
+    };
     void requestFilePreview(source.workspaceId, link.path, {
-      client,
+      client: reader,
       refresh: true,
     })
-      .then((preview) => {
-        if (admitted())
-          source.onSelection?.({ ...selection, preview, loading: false });
-      })
-      .catch((error: unknown) => {
-        if (admitted())
-          source.onSelection?.({
-            ...selection,
-            loading: false,
-            error: error instanceof Error ? error.message : String(error),
-          });
-      });
+      .then((preview) => settle({ preview }))
+      .catch((error: unknown) =>
+        settle({
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
   };
   return (
     <SourceFileLinkContext.Provider value={navigate}>
-      {notice ? (
-        <div className="workspace-inspector-unavailable" role="alert">
-          <span>{notice}</span>
-          {noticeState?.chooseWorktree ? (
-            <button type="button" onClick={source.onChoose}>
-              Choose a worktree
-            </button>
-          ) : null}
-        </div>
-      ) : null}
       {children}
     </SourceFileLinkContext.Provider>
   );

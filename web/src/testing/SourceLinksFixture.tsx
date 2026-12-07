@@ -15,7 +15,9 @@ import type { SourceFileLink } from "../sourceFileLinks";
 
 export type SourceLinksFixtureData = {
   main: string;
-  paths: Record<"linked" | "ignored" | "sibling" | "missing", string>;
+  paths: Record<string, string>;
+  /** Replaces the default transcript: these messages, oldest first. */
+  chat?: { cwd?: string; text: string }[];
   pane: {
     workspace_id: string;
     pane_id: string;
@@ -32,6 +34,8 @@ export function mountSourceLinksFixture(
     method: string,
     params: Record<string, unknown>,
   ) => Promise<unknown>,
+  /** Mount as Town's agent window: a managed window with its own bar. */
+  options: { window?: boolean } = {},
 ) {
   const fingerprint = "a".repeat(64);
   const observation = data.observation;
@@ -71,10 +75,20 @@ export function mountSourceLinksFixture(
   const olderMessage = {
     ...message,
     id: "older",
-    cwd: data.paths.sibling.slice(0, data.paths.sibling.lastIndexOf("/")),
+    cwd: (data.paths.sibling ?? "").replace(/\/[^/]*$/, ""),
     text: "Older chat — recorded folder: [Older recorded file](main.ts:12)",
     sent_at: "2025-12-01T00:00:00Z",
   };
+  const entries = data.chat
+    ? data.chat.map((entry, index) => ({
+        ...message,
+        id: `chat-${index}`,
+        cwd: entry.cwd,
+        text: entry.text,
+        sent_at: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+      }))
+    : [olderMessage, message];
+  const latest = entries[entries.length - 1]!;
   const reads: Record<string, unknown>[] = [];
   const client: ConnectionClient = {
     connectionId: "box",
@@ -101,7 +115,7 @@ export function mountSourceLinksFixture(
           session_label: "Example",
           status: "ok",
           unavailable: null,
-          latest: message,
+          latest,
           deliveries: [],
           pending_prompt: null,
         };
@@ -115,9 +129,9 @@ export function mountSourceLinksFixture(
           pane_id: data.pane.pane_id,
           workspace_id: data.pane.workspace_id,
           tab_id: data.pane.tab_id,
-          updated_at: message.sent_at,
+          updated_at: latest.sent_at,
           path: "",
-          entries: [olderMessage, message],
+          entries,
         };
       if (method === "git.diff_summary")
         return {
@@ -254,6 +268,20 @@ export function mountSourceLinksFixture(
           onClose={() => {}}
           onResourceFocus={() => {}}
           onTerminalPortalChange={() => {}}
+          windowControls={
+            options.window
+              ? {
+                  compact: innerWidth < 640,
+                  maximized: true,
+                  onMinimize() {},
+                  onMaximize() {},
+                  onClose() {},
+                  onSnap() {},
+                  onFit() {},
+                  onFloat() {},
+                }
+              : undefined
+          }
         />
       </>
     );

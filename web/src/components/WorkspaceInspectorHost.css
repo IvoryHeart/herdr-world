@@ -155,6 +155,9 @@
 
 .workspace-inspector-resource.inspector-history-resource {
   display: flex;
+  /* Stack, never share a row: nothing beside Chat may squeeze its column or
+     message box (#1790). */
+  flex-direction: column;
   padding: 8px;
 }
 
