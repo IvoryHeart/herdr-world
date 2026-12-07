@@ -363,12 +363,15 @@ export async function checkTownPlaces(
   const lowered: TownPlaceKey[] = [];
   const notLowered: string[] = [];
   /**
-   * A building open in place stands its Close on itself (#1791): 4 px inside
-   * its expanded frame's top-right corner, so within the building, or with
-   * that corner off screen on the visible edge nearest it (12 px in, above
-   * a phone's floating controls); either way beside the location path or the
-   * zoom controls when it would cover them. A press at its centre
-   * hits it. Returns whether the corner was off screen.
+   * A building open in place stands its Close at itself (#1791, #1802):
+   * just outside its drawn top-right corner (6 px right of the wall, level
+   * with the roof; else 6 px above the corner), so it covers none of the
+   * building's signs, boards or controls; with neither spot on screen or
+   * clear, on the visible edge nearest that corner (12 px in, above a
+   * phone's floating controls), right of the wall where it can, and beside
+   * the location path, the zoom controls or a desktop's views when it would
+   * cover them. A press at its centre hits it. Returns whether the corner's
+   * spots were off screen.
    */
   const onBuilding = (
     key: TownPlaceKey,
@@ -397,8 +400,6 @@ export async function checkTownPlaces(
       bottom: screen.bottom - band - 12,
     };
     const near = (a: number, b: number) => Math.abs(a - b) <= 1;
-    const right = Math.min(edge.right, Math.max(edge.left + size, b.right - 4));
-    const top = Math.min(edge.bottom - size, Math.max(edge.top, b.top + 4));
     const clear = [
       view.querySelector(".town-in-place-path"),
       host.querySelector(".town-zoom"),
@@ -406,43 +407,50 @@ export async function checkTownPlaces(
     ]
       .map((element) => element?.getBoundingClientRect())
       .filter((box): box is DOMRect => !!box?.width);
-    // Just clear of the path or the zoom controls, beside it on one side.
-    const besideX = clear.some(
-      (box) => near(at.right, box.left - 6) || near(at.left, box.right + 6),
-    );
-    const besideY = clear.some(
-      (box) => near(at.bottom, box.top - 6) || near(at.top, box.bottom + 6),
-    );
+    const covers = (left: number, top: number, box: DOMRect, gap = 6) =>
+      left < box.right + gap - 0.5 &&
+      left + size > box.left - gap + 0.5 &&
+      top < box.bottom + gap - 0.5 &&
+      top + size > box.top - gap + 0.5;
+    const shown = (left: number, top: number) =>
+      left >= edge.left - 0.5 &&
+      left + size <= edge.right + 0.5 &&
+      top >= edge.top - 0.5 &&
+      top + size <= edge.bottom + 0.5 &&
+      !clear.some((box) => covers(left, top, box));
+    const spots = [
+      { left: b.right + 6, top: b.top },
+      { left: b.right - size, top: b.top - 6 - size },
+    ];
+    const spot = spots.find(({ left, top }) => shown(left, top));
     const where = JSON.stringify({ building: b, close: at, edge });
-    check(
-      (near(at.right, right) || besideX) &&
-        (near(at.top, top) || besideY) &&
-        at.left >= edge.left - 1 &&
-        at.right <= edge.right + 1 &&
-        at.top >= edge.top - 1 &&
-        at.bottom <= edge.bottom + 1 &&
-        !clear.some(
-          (box) =>
-            at.left < box.right &&
-            at.right > box.left &&
-            at.top < box.bottom &&
-            at.bottom > box.top,
-        ),
-      `the ${key} building's Close is not on its top-right corner or the visible edge nearest it: ${where}`,
-    );
-    const off =
-      b.right - 4 > edge.right ||
-      b.right - 4 - size < edge.left ||
-      b.top + 4 < edge.top ||
-      b.top + 4 + size > edge.bottom;
-    if (!off)
+    if (spot)
       check(
-        at.left >= b.left - 0.5 &&
-          at.right <= b.right + 0.5 &&
-          at.top >= b.top - 0.5 &&
-          at.bottom <= b.bottom + 0.5,
-        `the ${key} building's Close is not within the building: ${where}`,
+        near(at.left, spot.left) &&
+          near(at.top, spot.top) &&
+          !covers(at.left, at.top, b, 0),
+        `the ${key} building's Close is not just outside its top-right corner: ${where}`,
       );
+    else {
+      // Just clear of the path or the zoom controls, beside it on one side.
+      const besideX = clear.some(
+        (box) => near(at.right, box.left - 6) || near(at.left, box.right + 6),
+      );
+      const besideY = clear.some(
+        (box) => near(at.top, box.bottom + 6) || near(at.bottom, box.top - 6),
+      );
+      const left = Math.min(
+        edge.right - size,
+        Math.max(edge.left, b.right + 6),
+      );
+      const top = Math.min(edge.bottom - size, Math.max(edge.top, b.top));
+      check(
+        (near(at.left, left) || besideX) &&
+          (near(at.top, top) || besideY) &&
+          shown(at.left, at.top),
+        `the ${key} building's Close is not on the visible edge nearest its top-right corner: ${where}`,
+      );
+    }
     const hit = document.elementFromPoint(
       at.left + at.width / 2,
       at.top + at.height / 2,
@@ -451,7 +459,7 @@ export async function checkTownPlaces(
       hit !== null && (hit === close || close.contains(hit)),
       `a press on the ${key} building's Close hits ${hit?.className}, not the Close`,
     );
-    return off;
+    return !spot;
   };
   const press = async (
     key: TownPlaceKey,
@@ -551,7 +559,97 @@ export async function checkTownPlaces(
    * D13). The fixture publishes Claude, Codex, Pi and the made-up Zephyr
    * installed, and Oh My Pi and Kimi Code not installed.
    */
+  /**
+   * The open University leaves its Close and Town's zoom controls clear of
+   * its controls, signs and art (#1802): the Close stands off the drawn
+   * building and covers no in-place control or label nor the University's
+   * sign; the zoom controls cover none of them; and, when the whole
+   * building shows (`whole`), every control lies in the area the floating
+   * controls leave free and a press at its centre reaches it.
+   */
+  const universityClear = async (what: string, whole: boolean) => {
+    const close = host.querySelector<HTMLElement>(
+      ".town-in-place-chrome > .place-close",
+    );
+    const outline = host.querySelector<HTMLElement>(
+      ".town-in-place .town-in-place-building",
+    );
+    const zoom = host.querySelector<HTMLElement>(".town-zoom");
+    check(
+      close !== null && outline !== null && zoom !== null,
+      `the University ${what} has no Close, outline or zoom controls`,
+    );
+    if (!close || !outline || !zoom) return;
+    await waitFor(
+      () => close.dataset.onBuilding !== undefined,
+      `the University's Close was not placed ${what}`,
+    );
+    const overlap = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right - 0.5 &&
+      a.right > b.left + 0.5 &&
+      a.top < b.bottom - 0.5 &&
+      a.bottom > b.top + 0.5;
+    const at = close.getBoundingClientRect();
+    const rail = zoom.getBoundingClientRect();
+    const building = outline.getBoundingClientRect();
+    const screen = rect();
+    const name = (element: Element) =>
+      (element as HTMLElement).dataset.control ?? element.className;
+    const items = [
+      ...host.querySelectorAll(
+        ".town-in-place .town-in-place-control, .town-in-place .town-in-place-label",
+      ),
+    ].filter((element) => {
+      const box = element.getBoundingClientRect();
+      return box.width > 0 && box.height > 0;
+    });
+    const sign = host.querySelector('[data-town-place="university"]');
+    check(
+      !overlap(at, building),
+      `the University's Close covers the building ${what}: ${JSON.stringify([at, building])}`,
+    );
+    const covered = [...items, ...(sign ? [sign] : [])].filter((element) =>
+      overlap(at, element.getBoundingClientRect()),
+    );
+    check(
+      covered.length === 0,
+      `the University's Close covers ${covered.map(name).join(", ")} ${what}`,
+    );
+    const railed = items.filter((element) =>
+      overlap(rail, element.getBoundingClientRect()),
+    );
+    check(
+      railed.length === 0 && !overlap(rail, building),
+      `Town's zoom controls cover the University's ${railed.map(name).join(", ") || "building"} ${what}`,
+    );
+    if (!whole) return;
+    const bottom = screen.bottom - townPhoneControlsBand(host);
+    const hidden = items.filter((element) => {
+      if (!(element as HTMLElement).dataset.control) return false;
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      return (
+        box.left < screen.left ||
+        box.right > rail.left ||
+        box.top < screen.top ||
+        box.bottom > bottom ||
+        !hit ||
+        !(hit === element || element.contains(hit))
+      );
+    });
+    check(
+      hidden.length === 0,
+      `the University's ${hidden.map(name).join(", ")} is not fully shown and pressable ${what}`,
+    );
+  };
   const university = async (settle: (what: string) => Promise<void>) => {
+    // The Close's measures move the camera once (it keeps room for the
+    // zoom controls): let it settle there.
+    await settle("into the University again");
+    await universityClear("at its hall", true);
     const controls = () =>
       [
         ...host.querySelectorAll<HTMLElement>(
@@ -584,6 +682,7 @@ export async function checkTownPlaces(
       "Set up agents did not open the colleges",
     );
     await settle("set up agents");
+    await universityClear("at its colleges", true);
     // Until one is chosen, each floor is its college's own control.
     const colleges = controls().filter((id) => id.startsWith("college:"));
     check(
@@ -592,6 +691,49 @@ export async function checkTownPlaces(
           "college:claude,college:codex,college:pi,college:zephyr",
       `the University's floors are not every college bottom up: ${colleges.join(", ")}`,
     );
+    // On a college, zoomed in on its floor with the tower's top off
+    // screen: the Close stands at the tower's right wall, not out on the
+    // room kept for the docked card (#1802).
+    host
+      .querySelector<HTMLElement>(
+        '.town-in-place .town-in-place-control[data-control="college:codex"]',
+      )
+      ?.click();
+    const card = () =>
+      host.querySelector(".town-in-place-card, .town-in-place-sheet");
+    await waitFor(
+      () =>
+        host.querySelector(
+          '.town-in-place .town-in-place-control[data-control="college:codex"]',
+        ) === null,
+      "Codex's college did not open its floor",
+    );
+    await settle("onto Codex's floor");
+    await universityClear("on Codex's floor", false);
+    {
+      const at = host
+        .querySelector(".town-in-place-chrome > .place-close")!
+        .getBoundingClientRect();
+      const wall = host
+        .querySelector(".town-in-place .town-in-place-building")!
+        .getBoundingClientRect();
+      check(
+        wall.top < rect().top,
+        `Codex's floor shows the tower's top, so the zoomed-in Close is not checked: ${JSON.stringify(wall)}`,
+      );
+      check(
+        at.left >= wall.right - 0.5 &&
+          at.left - wall.right <= (phone ? 64 : 12),
+        `the University's Close is not at the tower's right wall on Codex's floor: ${JSON.stringify([at, wall])}`,
+      );
+    }
+    // A signed-out floor opens its panel as a card: Escape closes it first.
+    if (card()) {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+      await waitFor(() => card() === null, "Escape did not close Codex's card");
+    }
     // Escape steps down to the hall first.
     (document.activeElement ?? document.body).dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
@@ -689,8 +831,10 @@ export async function checkTownPlaces(
               .querySelector(".town-in-place .town-in-place-building")!
               .getBoundingClientRect();
           const size = close.getBoundingClientRect().width;
+          // Low enough that neither spot outside the corner (beside it or
+          // above it) is on screen.
           const bottom = () =>
-            rect().bottom - townPhoneControlsBand(view) - 12 - size - 4;
+            rect().bottom - townPhoneControlsBand(view) - 12 + 6;
           const target = () => rect().left + 12 + size + 16;
           for (let step = 0; step < 4; step += 1) {
             const b = outline();
