@@ -1,0 +1,196 @@
+import { expect, test } from "bun:test";
+
+if (process.env.SHARE_DIALOG_DOM !== "1") {
+  test("share dialog in an isolated React DOM", async () => {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "test",
+        "--preload",
+        new URL("../../testing/reactDomPreload.ts", import.meta.url).pathname,
+        import.meta.path,
+      ],
+      {
+        env: { ...process.env, SHARE_DIALOG_DOM: "1" },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [out, err, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (code !== 0) throw new Error(`${out}\n${err}`);
+    expect(code).toBe(0);
+  }, 30000);
+} else {
+  const { act, createElement: h } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { ShareDialog } = await import("./ShareDialog");
+  const { fakeClient, KEY, listing, running } = await import(
+    "./sharing.fixture"
+  );
+  type Client = ReturnType<typeof fakeClient>["client"];
+
+  async function open(
+    options: {
+      engine?: "docker" | "podman" | null;
+      client?: Client;
+      onStarted?: (c: unknown) => void;
+      onChooseEngine?: () => void;
+    } = {},
+  ) {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const { client, calls } = fakeClient();
+    await act(async () => {
+      root.render(
+        h(ShareDialog, {
+          engine: options.engine === undefined ? "docker" : options.engine,
+          info: listing(),
+          client: options.client ?? client,
+          onChooseEngine: options.onChooseEngine ?? (() => {}),
+          onStarted: options.onStarted ?? (() => {}),
+          onClose: () => {},
+        }),
+      );
+    });
+    const q = <T extends Element>(selector: string) =>
+      host.querySelector<T>(selector) as T;
+    const type = async (element: HTMLElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(element),
+        "value",
+      )?.set;
+      await act(async () => {
+        setter?.call(element, value);
+        element.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    const submit = () =>
+      act(async () => {
+        q("form").dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true }),
+        );
+      });
+    return {
+      host,
+      calls,
+      q,
+      type,
+      submit,
+      close: () => {
+        act(() => root.unmount());
+        host.remove();
+      },
+    };
+  }
+
+  test("an unset engine says to choose one in Settings, opens that setting and cannot start", async () => {
+    let chosen = 0;
+    const view = await open({ engine: null, onChooseEngine: () => chosen++ });
+    expect(view.host.textContent).toContain("No container engine is chosen");
+    expect(view.q<HTMLButtonElement>('button[type="submit"]').disabled).toBe(
+      true,
+    );
+    await act(async () => {
+      [...view.host.querySelectorAll("button")]
+        .find((b) => b.textContent === "Choose in Settings")
+        ?.click();
+    });
+    expect(chosen).toBe(1);
+    view.close();
+  });
+
+  test("the engine in use is shown, per person is disabled with its reason, the shared-account warning is stated", async () => {
+    const view = await open({ engine: "podman" });
+    expect(view.q('[data-field="engine"]').textContent).toContain("Podman");
+    const radios = view.host.querySelectorAll<HTMLInputElement>(
+      'input[type="radio"]',
+    );
+    expect(radios[0]?.checked).toBe(true);
+    expect(radios[1]?.disabled).toBe(true);
+    expect(view.q('[data-field="access"]').textContent).toContain(
+      "not available yet",
+    );
+    expect(view.q('[role="note"]').textContent).toContain(
+      "Trusted teammates only",
+    );
+    expect(view.q('[data-field="harnesses"]').textContent).toContain(
+      "Claude Code can run now",
+    );
+    expect(view.host.textContent).toContain("never as root");
+    view.close();
+  });
+
+  test("the share name and keys are checked as the person types", async () => {
+    const view = await open();
+    await view.type(view.q("input[aria-label='Share name']"), "Bad Name");
+    expect(
+      view.q('[data-field="share-id"] [role="alert"]').textContent,
+    ).toContain("lowercase");
+    await view.type(view.q("input[aria-label='Share name']"), "pair-box");
+    expect(
+      view.host.querySelector('[data-field="share-id"] [role="alert"]'),
+    ).toBeNull();
+    await view.type(view.q("textarea"), "ssh-rsa nope");
+    expect(view.q('[data-field="keys"] [role="alert"]').textContent).toContain(
+      "Line 1",
+    );
+    await view.type(view.q("input[aria-label='Memory (MB)']"), "5");
+    expect(
+      view.q('[data-field="limits"] [role="alert"]').textContent,
+    ).toContain("512 to 16384");
+    view.close();
+  });
+
+  test("an incomplete form sends nothing and names what is missing", async () => {
+    const view = await open();
+    await view.submit();
+    expect(view.calls).toEqual([]);
+    expect(view.host.textContent).toContain("Name the share.");
+    expect(view.host.textContent).toContain("Add at least one public key.");
+    view.close();
+  });
+
+  test("start sends the name, keys and limits, and reports the container", async () => {
+    const started: unknown[] = [];
+    const view = await open({ onStarted: (c) => started.push(c) });
+    await view.type(view.q("input[aria-label='Share name']"), "pair-box");
+    await view.type(view.q("textarea"), `${KEY}\n`);
+    await view.type(view.q("input[aria-label='Processes']"), "128");
+    await view.submit();
+    expect(view.calls).toEqual([
+      {
+        verb: "start",
+        arg: { shareId: "pair-box", logins: [KEY], limits: { pids: 128 } },
+      },
+    ]);
+    expect(started).toEqual([running]);
+    view.close();
+  });
+
+  test("the service's sentence is shown as it is, and the person can try again", async () => {
+    let attempts = 0;
+    const { client } = fakeClient({
+      start: async () => {
+        attempts++;
+        throw new Error("A shared container named pair-box already exists.");
+      },
+    });
+    const view = await open({ client });
+    await view.type(view.q("input[aria-label='Share name']"), "pair-box");
+    await view.type(view.q("textarea"), KEY);
+    await view.submit();
+    expect(view.q('form > [role="alert"]').textContent).toBe(
+      "A shared container named pair-box already exists.",
+    );
+    expect(view.q<HTMLButtonElement>('button[type="submit"]').disabled).toBe(
+      false,
+    );
+    await view.submit();
+    expect(attempts).toBe(2);
+    view.close();
+  });
+}

@@ -1,0 +1,185 @@
+import { Container, Play, Square, Trash2 } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
+import { ConfirmDialog } from "../../components/ModalDialogs";
+import { openSettings } from "../../settings/host";
+import { containerEngineControl } from "../containerEngine";
+import {
+  bridgeContainersClient,
+  type ContainersClient,
+} from "./containersClient";
+import type { SharedContainer } from "./containersReply";
+import { ShareDialog } from "./ShareDialog";
+import "./ShareDialog.css";
+import { failureText, useSharedContainers } from "./useSharedContainers";
+
+const STATE_LABELS: Record<SharedContainer["state"], string> = {
+  running: "Running",
+  stopped: "Stopped",
+  other: "Not running",
+};
+
+function ContainerRow({
+  container,
+  busy,
+  onStop,
+  onRemove,
+}: {
+  container: SharedContainer;
+  busy: boolean;
+  onStop: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <li className="integration-row" data-share={container.shareId}>
+      <span className="integration-icon" aria-hidden="true">
+        <Container size={15} />
+      </span>
+      <div className="integration-row-copy">
+        <span className="integration-row-title">
+          <strong>{container.shareId}</strong>
+        </span>
+        <p className="integration-row-detail">
+          {STATE_LABELS[container.state]} ·{" "}
+          {CONTAINER_ENGINE_LABELS[container.engine]}
+          {container.status ? ` · ${container.status}` : ""}
+        </p>
+      </div>
+      <span className="integration-row-actions">
+        {container.state === "running" ? (
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={onStop}
+          >
+            <Square size={12} aria-hidden="true" /> Stop
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="ghost"
+          disabled={busy}
+          onClick={onRemove}
+        >
+          <Trash2 size={12} aria-hidden="true" /> Remove
+        </button>
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Integrations → Containers: the shared containers on this computer, each
+ * with Stop and Remove, and Share… to start one. The list is the service's;
+ * this panel keeps only what is open and what is pending.
+ */
+export function SharedContainersPanel({
+  client = bridgeContainersClient,
+}: {
+  client?: ContainersClient;
+}) {
+  const { list, error, refresh } = useSharedContainers(client);
+  const engine = useSyncExternalStore(
+    containerEngineControl.subscribe,
+    containerEngineControl.get,
+  );
+  const [sharing, setSharing] = useState(false);
+  const [removing, setRemoving] = useState<SharedContainer | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const act = async (task: () => Promise<void>) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await task();
+    } catch (cause) {
+      setFailure(failureText(cause, "World could not change the container."));
+    } finally {
+      setBusy(false);
+      void refresh();
+    }
+  };
+
+  return (
+    <section className="shared-containers" aria-label="Shared containers">
+      <div className="shared-containers-head">
+        <h3>Shared containers</h3>
+        <button
+          type="button"
+          className="ghost"
+          disabled={!list}
+          onClick={() => setSharing(true)}
+        >
+          <Play size={12} aria-hidden="true" /> Share…
+        </button>
+      </div>
+      {error ? (
+        <p className="modal-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {list?.unavailable.map((problem) => (
+        <p key={problem.engine} className="integrations-help">
+          {CONTAINER_ENGINE_LABELS[problem.engine]}: {problem.reason}
+        </p>
+      ))}
+      {list && !list.containers.length ? (
+        <p className="integrations-empty">
+          Nothing is shared yet. Share… starts a container your teammates log in
+          to.
+        </p>
+      ) : null}
+      {list?.containers.length ? (
+        <ul
+          className="integrations-list"
+          aria-label="Shared containers on this computer"
+        >
+          {list.containers.map((container) => (
+            <ContainerRow
+              key={`${container.engine}:${container.id}`}
+              container={container}
+              busy={busy}
+              onStop={() => void act(() => client.stop(container))}
+              onRemove={() => setRemoving(container)}
+            />
+          ))}
+        </ul>
+      ) : null}
+      {failure ? (
+        <p className="modal-error" role="alert">
+          {failure}
+        </p>
+      ) : null}
+      {sharing && list ? (
+        <ShareDialog
+          engine={engine}
+          info={list}
+          client={client}
+          onChooseEngine={() => {
+            setSharing(false);
+            openSettings("world.container-engine");
+          }}
+          onStarted={() => {
+            setSharing(false);
+            void refresh();
+          }}
+          onClose={() => setSharing(false)}
+        />
+      ) : null}
+      <ConfirmDialog
+        open={!!removing}
+        title="Remove shared container"
+        message={`Remove ${removing?.shareId ?? "this container"}? Its workspace volume is kept, so starting the same share name again finds the files.`}
+        confirmLabel="Remove"
+        danger
+        onClose={() => setRemoving(null)}
+        onConfirm={() => {
+          const target = removing;
+          if (target) void act(() => client.remove(target));
+        }}
+      />
+    </section>
+  );
+}
