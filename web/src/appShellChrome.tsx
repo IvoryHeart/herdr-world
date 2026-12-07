@@ -5,7 +5,7 @@ import { TerminalLoadingFallback } from "./components/AppTerminalView";
 import { blurActiveInput } from "./appInput";
 import { shortcutTitle } from "./shortcutPreferences";
 import { Compass } from "lucide-react";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { zenCovers } from "./appearance";
 import { focusIfUnchanged } from "./components/dialogFocus";
 import { assistantActionExecuting } from "./assistant";
@@ -225,13 +225,20 @@ export function useAppShellChrome(ctx: AppShellChromeScope) {
   const onZenActiveChangeRef = useRef(onZenActiveChange);
   onZenActiveChangeRef.current = onZenActiveChange;
   useEffect(() => onZenActiveChangeRef.current?.(zenActive), [zenActive]);
+  // A phone's Spaces list is its own screen, shown in Zen too
+  // (zenOnMobileList); Zen over another view hides it.
   const sidebarShown = mobile
-    ? mobileView === "workspaces" && !zenActive
+    ? mobileView === "workspaces" && (!zenActive || zenOnMobileList)
     : !desktopSidebarHidden;
   const [sidebarVisited, setSidebarVisited] = useState(sidebarShown);
   useEffect(() => {
     if (sidebarShown) setSidebarVisited(true);
   }, [sidebarShown]);
+  // Desktop Zen keeps the navigator as a left-edge rail that slides open on
+  // hover or focus. Opening the rail is a reveal: mount its content then,
+  // or the rail opens empty.
+  const sidebarRail = desktopSidebarHidden && zenActive;
+  const revealSidebarRail = useCallback(() => setSidebarVisited(true), []);
   const workspaceSurfaceMobileView =
     workspaceSurfaceInspector?.view === "terminal"
       ? "session"
@@ -286,6 +293,8 @@ export function useAppShellChrome(ctx: AppShellChromeScope) {
     zenActive,
     sidebarShown,
     sidebarVisited,
+    sidebarRail,
+    revealSidebarRail,
     mobileNavigationView,
     workspaceSurfaceInspectorSupports,
     selectWorkspaceSurfaceInspectorView,

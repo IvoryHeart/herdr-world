@@ -3,7 +3,6 @@ import {
   FilePreviewError,
   isMarkdownPath,
   isMermaidPath,
-  isPdfPath,
 } from "./filePreviewDetails";
 import {
   FilePreviewBoundary,
@@ -11,8 +10,6 @@ import {
 } from "./FilePreviewBoundary";
 import { shortcutMatches } from "../shortcutPreferences";
 import {
-  audioMimeForPath,
-  AUDIO_INLINE_PREVIEW_MAX_BYTES,
   HTML_PREVIEW_MAX_BYTES,
   isHtmlPath,
 } from "../../../shared/filePreview";
@@ -47,7 +44,7 @@ import {
 } from "./AnnotationComposerPopover";
 import { MermaidDiagram } from "./MermaidDiagram";
 import { ImagePreview } from "./ImagePreview";
-import { PdfPreview } from "./PdfPreview";
+import { FileMediaPreview, hasFileMediaPreview } from "./FileMediaPreview";
 import {
   handlePreviewEditorCopy,
   isEditablePreviewTarget,
@@ -71,8 +68,6 @@ export type {
   ActiveFilePreviewSelection,
   FilePreviewSelectionMeta,
 } from "./FilePreviewBoundary";
-
-const PDF_INLINE_PREVIEW_MAX_BYTES = 25 * 1024 * 1024;
 
 type PendingFileAnnotation =
   | {
@@ -231,15 +226,7 @@ function FilePreviewBody({
   const hasPreviewText = previewText !== null;
   const hasMarkdownPreview = hasPreviewText && isMarkdownPath(previewPath);
   const hasMermaidPreview = hasPreviewText && isMermaidPath(previewPath);
-  const hasPdfPreview = Boolean(preview && isPdfPath(previewPath));
-  const pdfTooLarge =
-    hasPdfPreview && (preview?.size ?? 0) > PDF_INLINE_PREVIEW_MAX_BYTES;
-  const hasAudioPreview = Boolean(
-    preview && preview.type !== "directory" && audioMimeForPath(previewPath),
-  );
-  const audioTooLarge =
-    hasAudioPreview && (preview?.size ?? 0) > AUDIO_INLINE_PREVIEW_MAX_BYTES;
-  const hasMediaPreview = hasPdfPreview || hasAudioPreview;
+  const hasMediaPreview = hasFileMediaPreview(preview, previewPath);
   const hasHtmlPreview =
     hasPreviewText &&
     !preview?.binary &&
@@ -268,6 +255,10 @@ function FilePreviewBody({
     preview?.workspace_id,
     previewPath,
   ]);
+  const downloadUrl =
+    preview?.workspace_id && previewPath
+      ? workspaceFileUrl(connectionClient, preview.workspace_id, previewPath)
+      : null;
   const markdownImageUrlResolver = useMemo(() => {
     if (!preview?.workspace_id || !previewPath) return undefined;
     return (source: string) =>
@@ -620,50 +611,14 @@ function FilePreviewBody({
               name={entry?.name ?? preview.path}
             />
           ) : null}
-          {!loading &&
-          !error &&
-          hasPdfPreview &&
-          !pdfTooLarge &&
-          inlinePreviewUrl ? (
-            <PdfPreview
-              url={inlinePreviewUrl}
+          {!loading && !error && preview ? (
+            <FileMediaPreview
+              preview={preview}
+              path={previewPath}
               name={entry?.name ?? previewPath}
+              inlineUrl={inlinePreviewUrl}
+              downloadUrl={downloadUrl}
             />
-          ) : null}
-          {!loading && !error && pdfTooLarge ? (
-            <div className="file-preview-state">
-              PDF is too large to preview. Use Download from the file menu.
-            </div>
-          ) : null}
-          {!loading && !error && audioTooLarge ? (
-            <div className="file-preview-state">
-              Audio is too large to preview (25 MiB maximum). Use Download from
-              the file menu.
-            </div>
-          ) : null}
-          {!loading &&
-          !error &&
-          hasAudioPreview &&
-          !audioTooLarge &&
-          inlinePreviewUrl ? (
-            <div className="file-preview-audio">
-              <audio
-                key={inlinePreviewUrl}
-                controls
-                preload="metadata"
-                src={inlinePreviewUrl}
-                aria-label={`Audio preview: ${entry?.name ?? previewPath}`}
-              />
-            </div>
-          ) : null}
-          {!loading &&
-          !error &&
-          preview?.binary &&
-          !preview.image_data_url &&
-          !hasMediaPreview ? (
-            <div className="file-preview-state">
-              Binary file cannot be previewed.
-            </div>
           ) : null}
           {!loading && !error && hasHtmlPreview && renderRichPreview ? (
             htmlTooLarge ? (

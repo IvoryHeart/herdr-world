@@ -161,20 +161,24 @@ if (process.env.TOWN_IN_PLACE_CLOSE_DOM !== "1") {
     await settle();
   };
   const closeButton = () =>
-    document.querySelector<HTMLButtonElement>(".town-in-place-close");
+    document.querySelector<HTMLButtonElement>("[data-place-close]");
   const leave = async () => {
     await act(async () => controller.stepTo(0));
     await settle();
     expect(openLayerCount()).toBe(0);
   };
 
-  test("every open place shows a named Close with a tooltip in its path", async () => {
+  test("every open place shows the one shared Close, named, with a tooltip", async () => {
     await enter();
     const close = closeButton();
-    expect(close?.closest(".town-in-place-path")).not.toBeNull();
+    // The place window's close button (PlaceClose), beside the path, not in it.
+    expect(
+      close?.matches(".town-in-place-chrome > .close-button.place-close"),
+    ).toBe(true);
+    expect(close?.closest(".town-in-place-path")).toBeNull();
     expect(close?.getAttribute("aria-label")).toBe("Close Observatory");
     expect(close?.getAttribute("title")).toBe("Close Observatory");
-    expect(close?.textContent).toBe("×");
+    expect(close?.dataset.placeClose).toBe("Observatory");
     await leave();
     await act(async () => {
       controller.enter("library", { from: "sign" });

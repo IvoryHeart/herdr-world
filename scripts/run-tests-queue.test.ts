@@ -31,7 +31,7 @@ test.each([
     const root = mkdtempSync(join(tmpdir(), "test-wrapper-queue-"));
     roots.push(root);
     const marker = join(root, "ran");
-    const path = join(root, "web/src/uiScale.browser.test.ts");
+    const path = join(root, "web/src/uiScale.panes.browser.test.ts");
     const worldPath = join(
       root,
       "web/src/world/WorldTerminalHandoff.shell.quick.browser.test.ts",
@@ -53,7 +53,7 @@ test.each([
       log: () => {},
     });
     const args: Record<string, string[]> = {
-      "dot-file": ["./web/src/uiScale.browser.test.ts"],
+      "dot-file": ["./web/src/uiScale.panes.browser.test.ts"],
       "absolute-file": [path],
       "symlink-file": ["./alias.test.ts"],
       directory: ["./web/src/world"],

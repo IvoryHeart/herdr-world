@@ -10,8 +10,8 @@ import {
  * The window each place's building opens (PlaceWindow's `name`), or null for
  * a place that opens in place instead (Apartments, town-apartments-blocks;
  * the warehouse, town-warehouse-inside; the harbour, town-shipyard-pier;
- * the observatory at its Limits, town-observatory-inside; the Library's
- * reading hall, town-library-inside).
+ * the University, agent-university; the observatory at its Limits,
+ * town-observatory-inside; the Library's reading hall, town-library-inside).
  */
 const WINDOWS: Record<TownPlaceKey, string | null> = {
   post: "needs-you",
@@ -20,6 +20,7 @@ const WINDOWS: Record<TownPlaceKey, string | null> = {
   observatory: null,
   warehouse: null,
   shipyard: null,
+  university: null,
 };
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -57,7 +58,7 @@ export async function checkTownPlaces(
   );
   // A phone stands every civic building a desktop does (#1351).
   check(
-    ["library", "observatory", "apartments"].every((key) =>
+    ["library", "observatory", "apartments", "university"].every((key) =>
       keys.includes(key as TownPlaceKey),
     ),
     `${phone ? "a phone's" : "a desktop"} Town lacks a place building: ${keys.join(", ")}`,
@@ -118,6 +119,24 @@ export async function checkTownPlaces(
         `a phone's library and ${name} signs overlap ${when}: ${JSON.stringify([library, box])}`,
       );
     }
+    // The University stands between the town center and the library: its
+    // sign covers neither, nor the observatory's (agent-university D2).
+    const university = sign("university")!.getBoundingClientRect();
+    for (const [name, other] of [
+      ...others,
+      ["library", sign("library")!],
+    ] as const) {
+      const box = other.getBoundingClientRect();
+      check(
+        apart(university, box),
+        `a phone's University and ${name} signs overlap ${when}: ${JSON.stringify([university, box])}`,
+      );
+    }
+    if (when === "at home")
+      check(
+        university.height >= 44,
+        `a phone's University sign is under 44 px at home: ${university.height}`,
+      );
   };
   if (phone) await civicApart("at home");
 
@@ -258,6 +277,9 @@ export async function checkTownPlaces(
   const frames: { key: string; box: DOMRect }[] = [];
   /** Hovers (on a desktop) and presses the building, away from its sign. */
   const pressBuilding = async (key: TownPlaceKey) => {
+    // Two presses within the double-tap window and distance zoom instead of
+    // opening; zoomed out on a phone, neighbouring buildings are that close.
+    await clock.advance(400);
     await bringIntoView(town().layout!.places[key]!);
     const at = pointOn(town().layout!.places[key]!);
     check(at !== null, `the ${key} building is not on screen to press`);
@@ -283,10 +305,53 @@ export async function checkTownPlaces(
         clientY: rect().top + 2,
       });
   };
-  const press = async (key: TownPlaceKey, name: string | null) => {
+  /**
+   * The building's one Close (PlaceClose), at its expanded view's top right:
+   * within 24 px of its top, or inside a window's header row.
+   */
+  const closeOf = (
+    key: TownPlaceKey,
+    label: string,
+    view: HTMLElement,
+    head?: HTMLElement,
+  ) => {
+    const close = view.querySelector<HTMLButtonElement>(
+      ":scope > .place-close, :scope > .place-window-head > .place-close",
+    );
+    check(close !== null, `the ${key} building has no Close`);
+    if (!close) return null;
+    check(
+      close.getAttribute("aria-label") === label &&
+        close.getAttribute("title") === label,
+      `the ${key} building's Close is named "${close.getAttribute("aria-label")}", not "${label}"`,
+    );
+    const at = close.getBoundingClientRect();
+    const frame = view.getBoundingClientRect();
+    const row = head?.getBoundingClientRect();
+    const least = phone ? 44 : 30;
+    check(
+      at.width >= least &&
+        at.height >= least &&
+        frame.right - at.right <= 24 &&
+        (row
+          ? row.top - frame.top <= 24 &&
+            at.top >= row.top - 0.5 &&
+            at.bottom <= row.bottom + 0.5
+          : at.top - frame.top <= 24) &&
+        at.top >= 0 &&
+        at.right <= innerWidth,
+      `the ${key} building's Close is not a ${least} px button at its top right: ${JSON.stringify([frame, at])}`,
+    );
+    return close;
+  };
+  const press = async (
+    key: TownPlaceKey,
+    name: string | null,
+    by: "close" | "escape" = "close",
+  ) => {
     if (!(await pressBuilding(key))) return;
     if (name === null) {
-      await inPlace(key);
+      await inPlace(key, by);
       return;
     }
     const selector = `.modal.place-window[data-place-window="${name}"]`;
@@ -321,10 +386,14 @@ export async function checkTownPlaces(
     );
     const head = win.querySelector<HTMLElement>(":scope > .place-window-head");
     check(
-      head !== null &&
-        head.querySelector("h2") !== null &&
-        head.querySelector(":scope > .close-button") !== null,
-      `the ${key} window lacks the shared header and close button`,
+      head !== null && head.querySelector("h2") !== null,
+      `the ${key} window lacks the shared header`,
+    );
+    const close = closeOf(
+      key,
+      `Close ${win.getAttribute("aria-label")}`,
+      win,
+      head ?? undefined,
     );
     const body = win.querySelector<HTMLElement>(":scope > .place-window-body");
     check(
@@ -354,13 +423,95 @@ export async function checkTownPlaces(
       () => openLayerCount() === 1,
       `the ${key} window is not on the layer stack`,
     );
-    (document.activeElement ?? win).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    if (by === "close") close?.click();
+    else
+      (document.activeElement ?? win).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    await waitFor(
+      () => frame() === null,
+      `${by === "close" ? "Close" : "Escape"} left the ${key} window open`,
     );
-    await waitFor(() => frame() === null, `Escape left the ${key} window open`);
     leave();
   };
-  const inPlace = async (key: TownPlaceKey) => {
+  /**
+   * The University's Hiring hall reads in keyboard order: its agents' name
+   * tags, + New agent, then Set up agents, which shows a floor for every
+   * harness World publishes as installed on the host, bottom up in World's
+   * order, and the rest in the Other harnesses band (agent-university D3,
+   * D13). The fixture publishes Claude, Codex, Pi and the made-up Zephyr
+   * installed, and Oh My Pi and Kimi Code not installed.
+   */
+  const university = async (settle: (what: string) => Promise<void>) => {
+    const controls = () =>
+      [
+        ...host.querySelectorAll<HTMLElement>(
+          ".town-in-place .town-in-place-control",
+        ),
+      ].map((control) => control.dataset.control ?? "");
+    const hall = controls();
+    const at = (id: string) => hall.indexOf(id);
+    check(
+      at("new") >= 0 && at("up") > at("new"),
+      `the University's hall controls are out of order: ${hall.join(", ")}`,
+    );
+    check(
+      hall.every((id, index) => !id.startsWith("tag:") || index < at("new")),
+      `a University name tag follows + New agent: ${hall.join(", ")}`,
+    );
+    const setUp = host.querySelector<HTMLButtonElement>(
+      '.town-in-place .town-in-place-control[data-control="up"]',
+    )!;
+    check(
+      setUp.getAttribute("aria-label") === "Set up agents" &&
+        setUp.textContent === (phone ? "Set up" : "Set up agents"),
+      `the University's call to action reads "${setUp.textContent}"`,
+    );
+    setUp.click();
+    await waitFor(
+      () =>
+        host.querySelector<HTMLElement>(".town-in-place")?.dataset.level ===
+        "2",
+      "Set up agents did not open the colleges",
+    );
+    await settle("set up agents");
+    // Until one is chosen, each floor is its college's own control.
+    const colleges = controls().filter((id) => id.startsWith("college:"));
+    check(
+      controls().includes("others") &&
+        colleges.join(",") ===
+          "college:claude,college:codex,college:pi,college:zephyr",
+      `the University's floors are not every college bottom up: ${colleges.join(", ")}`,
+    );
+    // Escape steps down to the hall first.
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await waitFor(
+      () =>
+        host.querySelector<HTMLElement>(".town-in-place")?.dataset.level ===
+        "1",
+      "Escape did not step down from the colleges to the hall",
+    );
+    await settle("down to the hall");
+  };
+  const NAMES: Partial<Record<TownPlaceKey, string>> = {
+    library: "Library",
+    apartments: "Apartments",
+    observatory: "Observatory",
+    warehouse: "Warehouse",
+    shipyard: "Shipyard",
+    university: "University",
+  };
+  /**
+   * The place open in place, then left with its Close (focus goes back to
+   * what had it before it opened) or with Escape, which closes a docked card
+   * first (the warehouse's), then the place.
+   */
+  const inPlace = async (
+    key: TownPlaceKey,
+    by: "close" | "escape" = "escape",
+  ) => {
     const stage = () => host.querySelector<HTMLElement>(".town-in-place");
     const level = () => stage()?.dataset.level ?? "0";
     const settle = async (what: string) => {
@@ -376,7 +527,24 @@ export async function checkTownPlaces(
       `the ${key} building opened a window as well`,
     );
     await settle(`into ${key}`);
-    // Escape closes a docked card first (the warehouse's), then the place.
+    if (key === "university") await university(settle);
+    // The Library is a hall on screen; every other place keeps the path.
+    const view =
+      host.querySelector<HTMLElement>(".town-in-place-hall") ??
+      host.querySelector<HTMLElement>(".town-in-place-chrome");
+    const close = view ? closeOf(key, `Close ${NAMES[key]}`, view) : null;
+    if (by === "close" && close) {
+      const before = document.activeElement;
+      close.click();
+      await waitFor(() => level() === "0", `Close did not leave ${key}`);
+      check(
+        !document.activeElement ||
+          document.activeElement === document.body ||
+          document.activeElement === before ||
+          !view?.contains(document.activeElement),
+        `focus stayed on ${key}'s closed view`,
+      );
+    }
     for (let step = 0; step < 3 && level() !== "0"; step += 1) {
       const card = () =>
         host.querySelector(".town-in-place-card, .town-in-place-sheet");
@@ -389,9 +557,9 @@ export async function checkTownPlaces(
         `Escape did not step out of ${key}`,
       );
     }
-    check(level() === "0", `Escape did not leave ${key}`);
+    check(level() === "0", `${by} did not leave ${key}`);
     await settle(`out of ${key}`);
-    await waitFor(() => stage() === null, `${key} stayed shown after Escape`);
+    await waitFor(() => stage() === null, `${key} stayed shown after ${by}`);
     // Leaving keeps the camera on the building: zoom out for the next.
     await zoomOut();
     leave();
@@ -400,8 +568,17 @@ export async function checkTownPlaces(
   if (keys.includes("apartments")) {
     // Apartments opens in place from its sign and from the town center's
     // Buildings ring too (town-apartments-blocks).
-    host.querySelector<HTMLButtonElement>(".town-apartments-sign")!.click();
-    await inPlace("apartments");
+    // Opened from its focused sign, Close hands focus back to the sign.
+    const sign = host.querySelector<HTMLButtonElement>(
+      ".town-apartments-sign",
+    )!;
+    sign.focus();
+    sign.click();
+    await inPlace("apartments", "close");
+    check(
+      document.activeElement === sign,
+      `Close left focus on ${document.activeElement?.className}, not the Apartments sign`,
+    );
     const ring = () => host.querySelector<HTMLElement>(".town-center-ring");
     const choose = async (action: string, ringAfter: string | null) => {
       host
@@ -432,7 +609,7 @@ export async function checkTownPlaces(
   );
   // A second press on the same spot this soon would be a double tap (zoom).
   await clock.advance(400);
-  await press("warehouse", "integrations");
+  await press("warehouse", "integrations", "escape");
   const [first] = frames;
   for (const { key, box } of frames)
     check(

@@ -16,6 +16,7 @@ import { townCenterForecourt, type TownCenterLot } from "./townCenter";
 import { TOWN_HARBOUR_ROOM, townHarbourGeometry } from "./townHarbourLot";
 import { townLibraryLotBeside } from "./townLibraryLot";
 import { townObservatoryLotBeside } from "./townObservatoryLot";
+import { townUniversityLotBeside } from "./townUniversityLot";
 import { townPostLotBeside } from "./townPostLot";
 import {
   ADD_ROOM_WIDTH,
@@ -608,12 +609,10 @@ export function layoutTown(
   // warehouse on the first street, a promenade the streets run into, and
   // the open sea. A phone's stacked town has it too, right of its buildings,
   // reached by panning or zooming like the rest of Town.
-  const town =
-    Math.max(
-      lots.width + BUS_STOP_CLEARANCE,
-      37,
-      center.x + center.w + MARGIN,
-    ) + MARGIN;
+  const townOf = (lotsWidth: number) =>
+    Math.max(lotsWidth + BUS_STOP_CLEARANCE, 37, center.x + center.w + MARGIN) +
+    MARGIN;
+  const town = townOf(lots.width);
   const width = town + TOWN_HARBOUR_ROOM;
   const lastRoad = roads[roads.length - 1]!;
   const height = lastRoad + ROAD_GAP + PARK_HEIGHT + MARGIN;
@@ -778,9 +777,10 @@ export function layoutTown(
   strip(court.x0, court.y0, court.x1, court.y1, TownGround.plaza);
 
   // Centred on the town before it shifted for the post office's lawn, and
-  // shifted with it (townLots.ts).
+  // shifted with it, and before the University's columns (townLots.ts).
+  const park = townOf(lots.parkWidth);
   const plaza = {
-    x: lots.shift + Math.floor((town - lots.shift) / 2),
+    x: lots.shift + Math.floor((park - lots.shift) / 2),
     y: lastRoad + ROAD_GAP + 6,
   };
   for (let ty = plaza.y - 5; ty <= plaza.y + 5; ty += 1)
@@ -802,6 +802,7 @@ export function layoutTown(
   }
 
   const post = townPostLotBeside(center);
+  const university = townUniversityLotBeside(center);
   const library = townLibraryLotBeside(center);
   const observatory = townObservatoryLotBeside(center);
   const lamps: TownPoint[] = [];
@@ -822,6 +823,12 @@ export function layoutTown(
       const underWarehouse =
         ry === center.street && tx >= house.x - 1 && tx <= house.x + house.w;
       if (underWarehouse) continue;
+      // So does the University's forecourt (townUniversityLot.ts).
+      const underUniversity =
+        ry === center.street &&
+        tx >= university.x - 1 &&
+        tx <= university.x + university.w;
+      if (underUniversity) continue;
       // So does the library's reading garden (townLibraryLot.ts).
       const underLibrary =
         ry === center.street &&

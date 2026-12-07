@@ -49,9 +49,15 @@ import { chatRows } from "./chat/chatSenders";
 
 import "./AgentHistoryChat.css";
 
-// Treat the list as pinned while the reader is within this distance of the
-// newest message, so polling refreshes keep following live output.
-const FOLLOW_THRESHOLD_PX = 48;
+/**
+ * Near the end, Chat follows: a new message goes to the bottom. Only a reader
+ * clearly reading back, more than half the list's height above the newest
+ * line, keeps their place. A 48px band let a finger's nudge stop Chat
+ * following, so new messages landed below the view (#1719).
+ */
+const nearEnd = (list: HTMLElement, height = list.scrollHeight) =>
+  height - list.scrollTop - list.clientHeight <
+  Math.max(120, list.clientHeight / 2);
 // Scrolling this close to the top loads the next older page.
 const OLDER_THRESHOLD_PX = 240;
 
@@ -612,10 +618,13 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
   const followRef = useRef(true);
   // Where the list last was: put there by itself, or by the reader.
   const topRef = useRef(0);
+  // How tall the list was when it was last read: what the reader saw.
+  const heightRef = useRef(0);
   // Show the newest line, and remember that the list moved itself there.
   const pin = useCallback((list: HTMLElement) => {
     list.scrollTop = list.scrollHeight;
     topRef.current = list.scrollTop;
+    heightRef.current = list.scrollHeight;
   }, []);
   const rows = useMemo(
     () => (transcript ? chatRows(items, transcript.agents) : null),
@@ -693,12 +702,27 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
   // (older history, the window dropping its oldest entry, late images) move
   // the list by as much, so the message being read stays put.
   const anchorRef = useRef<RowAnchor | null>(null);
+  // The list was hidden (another inspector view in front) since it last
+  // settled: the reader could not scroll it, and the browser may have reset
+  // its scroll.
+  const hiddenRef = useRef(false);
   // Follow the newest line, or move the list as far as the rows above the one
   // being read moved it, then note the row now in view. A scroll the reader
   // made since the row was noted is theirs, so it stays.
   const settle = useCallback(
     (list: HTMLElement, content: HTMLElement) => {
+      // A hidden list has no geometry: keep the reader's place for when it
+      // shows again, instead of reading it as a list at its newest line.
+      if (list.clientHeight === 0) {
+        hiddenRef.current = true;
+        return;
+      }
       unsettledRef.current = false;
+      if (hiddenRef.current) {
+        hiddenRef.current = false;
+        if (!followRef.current && anchorRef.current)
+          list.scrollTop = anchorRef.current.scrollTop;
+      }
       // A list that does not overflow is at its newest message already.
       if (list.scrollHeight <= list.clientHeight) followRef.current = true;
       if (followRef.current) {
@@ -716,6 +740,7 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
         if (moved !== 0) list.scrollTop += moved;
         topRef.current = list.scrollTop;
       }
+      heightRef.current = list.scrollHeight;
       anchorRef.current = rowInView(list, content);
     },
     [pin],
@@ -765,23 +790,25 @@ export const AgentHistoryChat = memo(function AgentHistoryChat({
       onLoadOlder();
   };
 
-  // The reader scrolled: follow while at the newest line, else note the
-  // row being read and fetch older history near the top.
+  // The reader scrolled: follow while near the end, else note the row
+  // being read and fetch older history near the top.
   const readScroll = (list: HTMLDivElement) => {
     // A hidden list reports zero geometry; keep the last pin state.
     if (list.clientHeight === 0) return;
-    const atBottom =
-      list.scrollHeight - list.scrollTop - list.clientHeight <
-      FOLLOW_THRESHOLD_PX;
     // A scroll event arrives a frame after the scroll that caused it.
     // Content that grew in between (an image loading, late markdown, a
     // block's payload, the next commit) shows a gap the reader never made,
     // after the resize re-pin already ran. While following, only the reader
-    // moving up leaves the newest message.
-    if (followRef.current && !atBottom && list.scrollTop >= topRef.current)
-      pin(list);
-    else followRef.current = atBottom;
+    // moving up leaves the newest line, and only beyond the end's band stops
+    // following. The band is measured on the list the reader saw: a message
+    // that landed in the same frame as a nudge is not the reader's gap.
+    if (followRef.current && list.scrollTop >= topRef.current) pin(list);
+    else
+      followRef.current =
+        nearEnd(list) ||
+        (followRef.current && nearEnd(list, heightRef.current));
     topRef.current = list.scrollTop;
+    heightRef.current = list.scrollHeight;
     setAway(!followRef.current);
     anchorRef.current = followRef.current
       ? null

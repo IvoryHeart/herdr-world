@@ -4,11 +4,12 @@ import { runSshCommand } from "../terminal/ssh-sessions";
 export async function runBinaryProcessWithTimeout(
   argv: string[],
   timeoutMs: number,
+  input?: Buffer | string,
 ) {
   return runSshCommand(
     argv,
     (argv, remainingMs, signal) =>
-      spawnBinaryWithTimeout(argv, remainingMs ?? timeoutMs, signal),
+      spawnBinaryWithTimeout(argv, remainingMs ?? timeoutMs, input, signal),
     { timeoutMs },
   );
 }
@@ -16,6 +17,7 @@ export async function runBinaryProcessWithTimeout(
 async function spawnBinaryWithTimeout(
   argv: string[],
   timeoutMs: number,
+  input?: Buffer | string,
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted();
@@ -23,10 +25,14 @@ async function spawnBinaryWithTimeout(
     signal,
     killSignal: "SIGKILL",
     env: { ...process.env, COPYFILE_DISABLE: "1" },
-    stdin: "ignore",
+    stdin: input === undefined ? "ignore" : "pipe",
     stdout: "pipe",
     stderr: "pipe",
   });
+  if (input !== undefined) {
+    ignoreBrokenStdin(proc.stdin!.write(input));
+    ignoreBrokenStdin(proc.stdin!.end());
+  }
   const stderrText = new Response(proc.stderr).text();
   trackSshProcess(argv, proc.exited, stderrText);
   let timer: ReturnType<typeof setTimeout> | null = null;

@@ -338,8 +338,18 @@ test("subscription limits are per host, age to stale, survive a failed read as s
       },
     ],
   });
+  // Nothing read yet: the Observatory's sections have no limits to count.
+  expect(s.service.lastLimits()).toBeNull();
+  let heard = 0;
+  const stop = s.service.onLimits(() => {
+    heard += 1;
+  });
   const first = await s.service.get();
   expect(first.limits).toHaveLength(4);
+  // Each read keeps its limits for the sections and tells who listens.
+  expect(heard).toBe(1);
+  expect(s.service.lastLimits()?.limits).toEqual(first.limits);
+  stop();
   expect(
     first.limits.filter((l) => l.harness === "codex").map((l) => l.state),
   ).toEqual(["available", "available"]);

@@ -9,8 +9,17 @@ import { createRpcDispatcher } from "../service/rpc-dispatch";
 import { createRuntimeMemoryService } from "../features/memory/runtime-service";
 import type { MemoryLease } from "./service";
 import { withFeatures } from "../testing/features";
-import { createMemoryHost } from "./host";
-import { MEMORY_LIMITS, type MemoryCatalog } from "../../../shared/memory";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createMemoryHost, tuiMemoryFiles } from "./host";
+import type { MemoryCatalog } from "../../../shared/memory";
 import { admitVerb } from "../verbs/admission";
 import { registeredVerb } from "../verbs/registry";
 
@@ -194,56 +203,106 @@ test("browser dispatcher requires explicit write and delete acknowledgements bef
   });
 });
 
-test("SSH memory uses the selected bound runner, sends content only on stdin and never retries writes", async () => {
-  const calls: { argv: string[]; input: string }[] = [];
-  const remote = createMemoryHost({
-    sshHost: () => "memory.example",
-    run: async (argv, input) => {
-      calls.push({ argv, input: String(input) });
-      return {
-        code: 0,
-        stdout: JSON.stringify({
-          ok: true,
-          result: { status: "created", revision: "a".repeat(64) },
-        }),
-        stderr: "",
-      };
-    },
-  });
-  const result = await remote.execute({
-    action: "create",
-    content: "private synthetic note",
-    user_action: true,
-  });
-  expect(result).toMatchObject({ status: "created" });
-  expect(calls[0]!.argv).toContain("memory.example");
-  expect(calls[0]!.argv.join(" ")).not.toContain("private synthetic note");
-  expect(JSON.parse(calls[0]!.input)).toMatchObject({
-    content: "private synthetic note",
-    limits: MEMORY_LIMITS,
-  });
-  let attempts = 0;
-  const broken = createMemoryHost({
-    sshHost: () => "memory.example",
-    run: async () => {
-      attempts++;
-      throw new Error("lost connection");
-    },
-  });
-  await expect(broken.execute({ action: "delete" })).rejects.toMatchObject({
-    code: "uncertain",
-  });
-  expect(attempts).toBe(1);
-  const windows = createMemoryHost({
-    sshHost: () => "memory.example",
-    remotePlatform: "windows",
-    run: async () => {
-      throw new Error("must not run");
-    },
-  });
-  await expect(windows.execute({ action: "list" })).rejects.toMatchObject({
-    code: "refused",
-  });
+test("SSH memory runs one plain command per fact on the connection's host, content only on stdin, and never retries writes", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "world-memory-ssh-")));
+  try {
+    const home = join(root, "home");
+    mkdirSync(home);
+    const calls: { argv: string[]; input: string }[] = [];
+    // The SSH host is this computer's `sh`, with only a synthetic HOME.
+    const remote = createMemoryHost({
+      files: tuiMemoryFiles({
+        sshHost: () => "memory.example",
+        run: async (argv, input, timeoutMs) => {
+          calls.push({ argv, input: String(input) });
+          expect(timeoutMs).toBeGreaterThan(0);
+          const proc = Bun.spawn(["sh", "-c", argv.at(-1)!], {
+            env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home },
+            stdin: Buffer.from(input),
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+          const [stdout, stderr, code] = await Promise.all([
+            new Response(proc.stdout).text(),
+            new Response(proc.stderr).text(),
+            proc.exited,
+          ]);
+          return { code, stdout, stderr };
+        },
+      }),
+    });
+    const folder = join(home, "notes");
+    const source = {
+      id: "s1",
+      kind: "memory",
+      shape: "directory",
+      path: folder,
+      harnesses: ["claude"],
+    };
+    const created = await remote.execute<{ status: string; revision: string }>({
+      action: "create",
+      source,
+      roots: [],
+      path: "topic.md",
+      content: "private synthetic note",
+      user_action: true,
+    });
+    expect(created).toMatchObject({ status: "created" });
+    expect(readFileSync(join(folder, "topic.md"), "utf8")).toBe(
+      "private synthetic note",
+    );
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) {
+      expect(call.argv).toContain("memory.example");
+      expect(call.argv.join(" ")).not.toContain("private synthetic note");
+      expect(call.argv.at(-1)).not.toContain("\n");
+      expect(call.argv.at(-1)).not.toMatch(/python/);
+    }
+    expect(calls.some((call) => call.input === "private synthetic note")).toBe(
+      true,
+    );
+
+    let attempts = 0;
+    const broken = createMemoryHost({
+      files: tuiMemoryFiles({
+        sshHost: () => "memory.example",
+        run: async () => {
+          attempts++;
+          throw new Error("lost connection");
+        },
+      }),
+    });
+    await expect(
+      broken.execute({
+        action: "delete",
+        source,
+        roots: [],
+        path: "topic.md",
+        revision: created.revision,
+        user_action: true,
+        confirmed: true,
+      }),
+    ).rejects.toMatchObject({ code: "uncertain" });
+    expect(attempts).toBe(1);
+    expect(readFileSync(join(folder, "topic.md"), "utf8")).toBe(
+      "private synthetic note",
+    );
+
+    const windows = createMemoryHost({
+      files: tuiMemoryFiles({
+        sshHost: () => "memory.example",
+        remotePlatform: "windows",
+        run: async () => {
+          throw new Error("must not run");
+        },
+      }),
+    });
+    await expect(
+      windows.execute({ action: "list", sources: [source], roots: [] }),
+    ).rejects.toMatchObject({ code: "unavailable" });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("automation and assistant actors cannot turn memory edits into background work", () => {

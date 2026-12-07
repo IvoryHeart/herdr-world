@@ -216,6 +216,22 @@ async function run() {
         `A code block that grew late left Chat ${gap(list)}px above the bottom ${where}`,
       );
 
+      // Near the end, a nudge and a long message in the same frame: the
+      // message's height is not the reader's gap, so Chat still follows
+      // (#1719).
+      list.scrollTop -= 80;
+      list.dispatchEvent(new Event("scroll"));
+      entries = [
+        ...entries,
+        say(`${width}-nudge`, "assistant", "New line.\n\n".repeat(30)),
+      ];
+      show(entries);
+      await settle();
+      check(
+        newestShown(list),
+        `A message that landed with an 80px nudge left Chat ${gap(list)}px above the bottom ${where}`,
+      );
+
       // The reader scrolls up and a message commits before Chat reads the
       // scroll (#1741): the move is still the reader's, not undone by a pin.
       list.scrollTop -= 300;

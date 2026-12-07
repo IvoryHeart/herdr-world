@@ -116,8 +116,7 @@ test("Chat source links navigate through the admitted Inspector binding", async 
   };
   let client = agentWorktreeClient(base, target);
   let selection: Selection | null = null;
-  let opens = 0,
-    chooses = 0;
+  let opens = 0;
   const previewRequestRef = { current: 0 };
   let messageCwd: string | undefined = "/project/demo";
   let surface: import("react").ReactNode = null;
@@ -140,14 +139,12 @@ test("Chat source links navigate through the admitted Inspector binding", async 
             sessionFingerprint: "session",
             workspaceId: "workspace",
             previewRequestRef,
+            hostClient: base,
             onSelection: (value) => {
               selection = value;
             },
             onOpen: () => {
               opens++;
-            },
-            onChoose: () => {
-              chooses++;
             },
           },
           children: surface ?? [
@@ -171,6 +168,12 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       anchor.dispatchEvent(event);
     });
     expect(event.defaultPrevented).toBe(true);
+  };
+  // A link that cannot open says why in Files; Chat itself shows no notice.
+  const failed = (reason: string) => {
+    expect(selection).toMatchObject({ unopened: true, loading: false });
+    expect(selection?.error).toContain(reason);
+    expect(node.querySelector("[role=alert]")).toBeNull();
   };
   try {
     await render();
@@ -216,10 +219,7 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     await render();
     await click("bare");
     expect(calls.length).toBe(beforeUnresolved);
-    expect(node.querySelector("[role=alert]")?.textContent).toContain(
-      "does not record",
-    );
-    expect(node.querySelector("[role=alert] button")).toBeNull();
+    failed("does not record");
     messageCwd = "/project/demo";
     await render();
     const { ChatBubble } = await import("./components/HistoryChatBubbles");
@@ -573,22 +573,49 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       agent_worktree: target,
     });
     const before = calls.length;
+    const opensBefore = opens;
     await act(async () => navigate?.("../../../escape.ts:3", messageCwd));
-    expect(node.querySelector("[role=alert]")?.textContent).toContain(
-      "relative root",
-    );
+    failed("relative root");
+    expect(opens).toBe(opensBefore + 1);
     expect(calls.length).toBe(before);
-    expect(node.querySelector("[role=alert] button")).toBeNull();
     view = { ...view, target: null };
     await render();
-    expect(node.querySelector("[role=alert]")).toBeNull();
     await click("source");
-    expect(node.textContent).toContain("Choose a current agent worktree");
+    failed("being read again");
     expect(calls.length).toBe(before);
-    await act(async () =>
-      node.querySelector<HTMLButtonElement>("[role=alert] button")!.click(),
-    );
-    expect(chooses).toBe(1);
+    // Evidence read, no worktree: the link opens on the host's Files rules,
+    // through the same connection without a binding (#1790).
+    const bound = view;
+    view = {
+      ...view,
+      selected: null,
+      target: null,
+      observation: {
+        subject: target.subject,
+        revision: "r2",
+        state: "unavailable",
+        candidates: [],
+        selectedCandidateId: null,
+        observedAt: "2026-01-01T00:00:00Z",
+      } as unknown as View["observation"],
+    };
+    await render();
+    await click("source");
+    expect(selection).toMatchObject({
+      entry: { path: "/project/demo/src/main.ts" },
+      line: 12,
+      host: true,
+      loading: false,
+      error: null,
+    });
+    expect(calls.at(-1)).toMatchObject({
+      method: "file.read",
+      path: "/project/demo/src/main.ts",
+    });
+    expect(calls.at(-1)).not.toHaveProperty("agent_worktree");
+    view = bound;
+    await render();
+    const afterHost = calls.length;
     for (const mismatch of [
       { connectionId: "beta" },
       { generation: 8 },
@@ -601,14 +628,15 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       };
       await render();
       await click("source");
-      expect(node.textContent).toContain("unavailable for the current agent");
-      expect(calls.length).toBe(before);
+      failed("unavailable for the current agent");
+      expect(calls.length).toBe(afterHost);
     }
     view = { ...view, target };
     await render();
     online = false;
     await click("source");
-    expect(calls.length).toBe(before);
+    expect(calls.length).toBe(afterHost);
+    failed("host or worktree changed");
     online = true;
     client = agentWorktreeClient({ ...base, generation: 2 }, target);
     await render();
@@ -776,9 +804,6 @@ test("Chat source links navigate through the admitted Inspector binding", async 
             onSelection(value) {
               selection = value;
             },
-            onChoose() {
-              throw new Error("Spaces has no agent-worktree chooser");
-            },
           },
         }),
       ),
@@ -879,9 +904,9 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     const staleCalls = calls.length;
     await click("source");
     expect(calls.length).toBe(staleCalls);
-    expect(node.querySelector("[role=alert]")?.textContent).toContain(
-      "host or worktree changed",
-    );
+    expect(
+      node.querySelector(".inspector-history-resource [role=alert]"),
+    ).toBeNull();
     expect(node.querySelector(".agent-worktree-picker")).toBeNull();
   } finally {
     await act(async () => root.unmount());

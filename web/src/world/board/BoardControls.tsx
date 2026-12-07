@@ -43,6 +43,7 @@ const CONTROLS: readonly BoardControl[] = [
 const HELP_ANCHORS: Partial<Record<BoardControl, { "data-help": string }>> = {
   next: helpAnchor("board.next"),
   lens: helpAnchor("board.lenses"),
+  work: helpAnchor("board.github-issues"),
   fit: helpAnchor("board.camera"),
 };
 

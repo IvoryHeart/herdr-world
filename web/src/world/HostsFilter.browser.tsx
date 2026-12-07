@@ -120,8 +120,15 @@ const coldHost =
   operation === "cold-master-connect" ||
   operation === "navigator" ||
   operation === "spaces-navigator" ||
+  operation === "zen-rail-navigator" ||
+  operation === "zen-rail-keyboard" ||
   operation === "bare-navigator" ||
   operation === "room";
+// Spaces with two tabs in its one room.
+const twoTabs =
+  operation === "spaces-navigator" ||
+  operation === "zen-rail-navigator" ||
+  operation === "zen-rail-keyboard";
 const dispatches: Array<{
   connectionId: string;
   generation: number | null;
@@ -133,8 +140,8 @@ const workspace: Workspace = {
   number: 1,
   label: "Synthetic Studio",
   focused: operation === "focus-tab",
-  pane_count: operation === "spaces-navigator" ? 2 : 1,
-  tab_count: operation === "spaces-navigator" ? 2 : 1,
+  pane_count: twoTabs ? 2 : 1,
+  tab_count: twoTabs ? 2 : 1,
   agent_status: "idle",
 };
 const coldObservation = Promise.withResolvers<unknown>();
@@ -184,20 +191,18 @@ const tab: Tab = {
   pane_count: 1,
   agent_status: "idle",
 };
-const fixturePanes =
-  operation === "spaces-navigator"
-    ? [
-        pane,
-        { ...pane, pane_id: "second", terminal_id: "second", tab_id: "second" },
-      ]
-    : [pane];
-const fixtureTabs =
-  operation === "spaces-navigator"
-    ? [
-        tab,
-        { ...tab, tab_id: "second", number: 2, label: "Second synthetic tab" },
-      ]
-    : [tab];
+const fixturePanes = twoTabs
+  ? [
+      pane,
+      { ...pane, pane_id: "second", terminal_id: "second", tab_id: "second" },
+    ]
+  : [pane];
+const fixtureTabs = twoTabs
+  ? [
+      tab,
+      { ...tab, tab_id: "second", number: 2, label: "Second synthetic tab" },
+    ]
+  : [tab];
 const files = Promise.withResolvers<unknown>();
 let filesPending = false;
 const layout = {
@@ -873,6 +878,92 @@ async function operationalScenario(unmount: () => void) {
         "discarded pending Inspector opened a resource later",
       );
     }
+    return;
+  }
+  if (operation === "zen-rail-navigator" || operation === "zen-rail-keyboard") {
+    // Spaces opens in Zen. On a desktop the navigator is a left-edge rail
+    // that slides open on hover or focus; it lists the rooms and tabs when it
+    // opens. On a phone, Spaces' list is a screen of its own.
+    const navigator = document.querySelector<HTMLElement>(
+      "#workspace-navigator",
+    )!;
+    const rows = () =>
+      [
+        ...navigator.querySelectorAll<HTMLElement>(
+          '[data-world-navigator-host="alpha"] .agent-row',
+        ),
+      ].map((row) => row.dataset.paneId);
+    const railLeft = () => navigator.getBoundingClientRect().left;
+    if (window.innerWidth <= 720) {
+      namedButton("Show workspaces")!.click();
+      await frame();
+      check(
+        !!document.querySelector(".app.zen") &&
+          !!document.querySelector(".body.mobile-view-workspaces"),
+        "The phone's Spaces list did not open in Zen",
+      );
+    } else {
+      check(
+        !!document.querySelector(".app.zen.sidebar-hidden"),
+        "Desktop Spaces did not open in Zen with its navigator as a rail",
+      );
+      // The rail's content waits for the first reveal (#1678).
+      check(
+        !navigator.querySelector("[data-world-navigator-host]"),
+        "The Zen rail mounted its navigator before it was opened",
+      );
+      check(railLeft() < 0, "The Zen rail started open");
+      if (operation === "zen-rail-keyboard") {
+        // Nothing focusable is inside yet: the rail itself is the tab stop.
+        check(
+          navigator.tabIndex === 0 &&
+            navigator.getAttribute("role") === "navigation" &&
+            navigator.getAttribute("aria-label") === "Workspaces",
+          "The Zen rail is not a named tab stop",
+        );
+        // Start where Spaces leaves the keyboard: in its terminal.
+        await waitFor(
+          () =>
+            document.activeElement?.classList.contains(
+              "xterm-helper-textarea",
+            ) === true,
+          "Spaces' terminal did not take the keyboard",
+        );
+        navigator.focus();
+      } else {
+        // A real pointer at the left edge, through hit-testing and :hover.
+        const y = Math.round(window.innerHeight / 2);
+        for (const x of [200, 2])
+          await fetch("/input", {
+            method: "POST",
+            body: JSON.stringify({
+              method: "Input.dispatchMouseEvent",
+              params: { type: "mouseMoved", x, y },
+            }),
+          });
+      }
+      await waitFor(() => railLeft() === 0, "The Zen rail did not open");
+    }
+    await waitFor(
+      () => rows().length === 2,
+      "The opened navigator did not list the room's tabs",
+    );
+    const box = navigator.getBoundingClientRect();
+    check(
+      getComputedStyle(navigator).display !== "none" &&
+        box.width > 0 &&
+        box.left >= 0 &&
+        box.right <= window.innerWidth,
+      "The opened navigator is not on screen",
+    );
+    check(
+      navigator.textContent?.includes("Synthetic Studio") === true,
+      "The opened navigator did not name the room",
+    );
+    check(
+      rows().join(",") === "shared,second",
+      `The opened navigator listed ${rows().join(",")} for the room's tabs`,
+    );
     return;
   }
   if (operation === "spaces-navigator" || operation === "bare-navigator") {
@@ -1692,8 +1783,26 @@ async function operationalScenario(unmount: () => void) {
     return;
   }
   if (operation === "hidden-selection") {
+    const inspectors = () =>
+      [...document.querySelectorAll<HTMLElement>(".workspace-inspector-head")]
+        .map(
+          (header) =>
+            header.closest<HTMLElement>("[data-window-id]")?.dataset.windowId ??
+            "(no window)",
+        )
+        .join(" ") || "none";
+    const selectedInspector = () =>
+      [
+        ...document.querySelectorAll<HTMLElement>(".workspace-inspector-head"),
+      ].some((header) => inspectorForHost(header, "alpha"));
     leaf("alpha")!.click();
-    await frame();
+    // Filtering can only keep an Inspector that opened (#1750).
+    await waitFor(
+      selectedInspector,
+      "Selecting alpha did not open its Inspector",
+    ).catch((error: Error) => {
+      throw new Error(`${error.message} (open: ${inspectors()})`);
+    });
     await shellCommands();
     check(
       !!command("visual-files"),
@@ -1707,10 +1816,8 @@ async function operationalScenario(unmount: () => void) {
       "Filtering did not clear the open visual Actions capture",
     );
     check(
-      [
-        ...document.querySelectorAll<HTMLElement>(".workspace-inspector-head"),
-      ].some((header) => inspectorForHost(header, "alpha")),
-      "Filtering retired the selected Inspector rather than its visual menu capture",
+      selectedInspector(),
+      `Filtering retired the selected Inspector rather than its visual menu capture (open: ${inspectors()})`,
     );
     check(
       !dispatches
@@ -3132,7 +3239,8 @@ async function run() {
       "Board did not mount",
     );
     await frame();
-    await visitNavigator();
+    // The Zen rail case opens the navigator from Zen itself.
+    if (!operation.startsWith("zen-rail-")) await visitNavigator();
     if (operation === "filters") {
       const launcher = document.querySelector<HTMLElement>(
         ".mobile-workspace-shortcut",

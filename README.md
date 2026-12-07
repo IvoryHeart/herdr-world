@@ -7,6 +7,8 @@
 See your coding agents, answer their questions and review their work from a
 browser or phone. World connects to local and SSH hosts and shows them together.
 
+Chat with us on [Discord](https://discord.gg/7E82afgBTQ) · Ask questions in [Discussions](https://github.com/IvoryHeart/herdr-world/discussions).
+
 ## Runtimes
 
 World works with the **Herdr TUI**, **herdr-core**, or both on one computer.
@@ -85,9 +87,13 @@ unchanged. See [deployment](./docs/DEPLOYMENT.md) for upgrades, services and SSH
 | **Spaces** | Focus one Herdr TUI workspace's terminals and repository tools. |
 
 **Hosts** filters the overview. It never disconnects a host or redirects an
-open terminal. **Ctrl+K** (**Cmd+K** on Mac) opens **Find or act**; on phones,
-use the corner view menu. Town's sky button below **ALL** sets the time of day
-and the weather. Amber light means someone needs you.
+open terminal. **/**, **Ctrl+F** or **Ctrl+K** (**Cmd+K** on Mac) opens
+**Find or act**; on phones, use the corner view menu. Town's sky button below
+**ALL** sets the time of day and the weather. Amber light means someone needs you.
+
+Town's buildings open in place. Choose a host in Apartments, Library,
+Observatory or University. The Library, file moves and Chat need no Python
+on other hosts.
 
 GitHub pull requests appear after `gh auth login` for the account running
 World. Add Jira in **Settings → Integrations**.

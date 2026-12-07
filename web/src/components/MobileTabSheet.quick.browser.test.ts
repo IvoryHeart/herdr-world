@@ -113,7 +113,7 @@ test.skipIf(!chrome)(
         ],
         rows: 2,
         minimized: true,
-        hasClose: true,
+        rowActions: ["Close One"],
         hasNew: true,
       });
     } finally {

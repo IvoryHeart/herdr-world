@@ -16,7 +16,12 @@ World SHALL use plain `sh` over SSH only on a host whose only runtime is Herdr T
 #### Scenario: A Herdr-TUI-only host
 
 - **WHEN** World reads pi-lab's memory files, and pi-lab runs only Herdr TUI
-- **THEN** World reads them with plain `sh` over SSH, using only standard commands
+- **THEN** World reads them with plain `sh` over SSH, using only individual quoted standard commands, never a multi-line shell script
+
+#### Scenario: Compressed transcripts on a Herdr-TUI-only host
+
+- **WHEN** World reads a Codex `.jsonl.zst` transcript on a Herdr-TUI-only host without a zstd tool
+- **THEN** whole, prefix and incremental reads preserve the compressed bytes before World decompresses them locally for Chat, History and the transcript census; downloads retain the original bytes
 
 #### Scenario: An hc too old for a read
 
@@ -63,6 +68,21 @@ In the same revision as its host grouping, World SHALL publish each host's reach
 
 - **WHEN** macbook's Codex keeps its login in the system keyring
 - **THEN** macbook's Observatory section carries "Codex limits not read: login kept in the keyring", while its usage from logs stays `live`
+- **AND** Town, the World view and `herdr-world ls --json` show that section `live`, with its count and that reason, also when macbook is the only host
+
+### Requirement: A live section says what it could not read
+
+A section's reason SHALL say why it is not live; a live section's reason SHALL say what World could not read there and why. A live Observatory section read with nothing to count SHALL NOT show a count of 0 without that reason. An Observatory section whose limits World has never read SHALL be `live` with no count and no reason, its limits read when it opens.
+
+#### Scenario: No limits recorded on a host
+
+- **WHEN** World reads macbook's limits and neither Codex nor Claude Code has recorded any there
+- **THEN** macbook's Observatory section is `live` with a count of 0 and a reason naming each harness whose limits were not read
+
+#### Scenario: Limits never read
+
+- **WHEN** World has not yet read macbook's limits
+- **THEN** macbook's Observatory section is `live` with no count and no reason, and its limits are read when the section opens
 
 ### Requirement: Views read the published sections
 
@@ -77,3 +97,17 @@ Town, the World view and the CLI SHALL read the published hosts, reach and secti
 
 - **WHEN** the user runs `herdr-world ls --json` while pi-lab is offline
 - **THEN** it lists pi-lab's reach and each of its sections: offline, with the same as-of time Town shows, and no allowed actions
+
+### Requirement: Host file reach is generation-scoped
+
+World SHALL probe file reach once per immutable connection ID and runtime generation, retain failures for that generation and discard retired replies. `host_grouping.hosts` SHALL publish aliases, first-runtime colour and the selected route, generation, state, missing facts and fix. Missing core methods or `needs_update` SHALL say "update hc" without SSH fallback.
+
+#### Scenario: An unavailable generation is read repeatedly
+
+- **WHEN** several consumers ask for a host's reach and the probe fails
+- **THEN** that generation is probed once, all consumers see that failure, and only a new generation probes again
+
+#### Scenario: A generation ends before its probe replies
+
+- **WHEN** a host reconnects while its old probe is still running
+- **THEN** the old reply changes neither the new reach nor the published revision

@@ -26,7 +26,7 @@ import { createCoreConnections } from "./connections";
 import { CoreFenceError, CoreOperationFence } from "./fence";
 import { CORE_FIXTURE_CONNECTION_ID, createCoreFixture } from "./fixture";
 import type { CoreObservation } from "./observations";
-import { readCoreScreen } from "./runtime";
+import { readCoreScreen } from "./screen";
 import { coreAgentStatus } from "./topology";
 import { handleCoreSharedRpc } from "../rpc/core-shared";
 import { localCoreTransport } from "./transport";

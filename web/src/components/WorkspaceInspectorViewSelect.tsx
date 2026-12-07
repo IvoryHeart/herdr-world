@@ -172,3 +172,73 @@ export function WorkspaceInspectorSecondaryControls({
     </>
   );
 }
+
+type PrimaryTab = "history" | "terminal" | "files" | "changes";
+const PRIMARY_TABS = [
+  { view: "history", label: "Chat", Icon: MessagesSquare },
+  { view: "terminal", label: "Terminal", Icon: SquareTerminal },
+  { view: "files", label: "Files", Icon: FolderTree },
+  { view: "changes", label: "Changes", Icon: FileDiff },
+] as const;
+
+/** One selector in the window's top bar, Chat first: Chat, Terminal, Files,
+ * Changes (then Commits). When the bar is too narrow for the tabs, the view
+ * menu replaces them. */
+export function WorkspaceInspectorTabs({
+  hidden,
+  view,
+  shown,
+  historyAvailable,
+  changeCount,
+  refs,
+  onViewChange,
+  onKeyDown,
+}: {
+  hidden: boolean;
+  view: InspectorView;
+  shown: Record<PrimaryTab, boolean>;
+  historyAvailable: boolean;
+  changeCount: number;
+  refs: Record<PrimaryTab, Ref<HTMLButtonElement>>;
+  onViewChange: (view: InspectorView) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
+}) {
+  return (
+    <div className="workspace-inspector-tabs" role="tablist" hidden={hidden}>
+      {PRIMARY_TABS.map(({ view: tab, label, Icon }) => {
+        if (!shown[tab]) return null;
+        const chat = tab === "history";
+        return (
+          <button
+            key={tab}
+            ref={refs[tab]}
+            type="button"
+            role="tab"
+            aria-label={label}
+            title={
+              !chat
+                ? label
+                : historyAvailable
+                  ? "Agent conversation"
+                  : "Select an agent pane to chat with it"
+            }
+            aria-selected={view === tab}
+            tabIndex={view === tab ? 0 : -1}
+            className={view === tab ? "is-active" : ""}
+            disabled={chat && !historyAvailable && view !== "history"}
+            onClick={() => {
+              if (!chat || historyAvailable) onViewChange(tab);
+            }}
+            onKeyDown={onKeyDown}
+          >
+            <Icon size={14} aria-hidden="true" />
+            <span className="workspace-inspector-tab-label">{label}</span>
+            {tab === "changes" && changeCount > 0 ? (
+              <span className="workspace-inspector-count">{changeCount}</span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

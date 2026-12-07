@@ -10,26 +10,6 @@ type Files = {
   readPrefix(path: string, bytes: number): Promise<Uint8Array>;
 };
 
-/** Discovery carries paths only; JSON authority is checked in the service. */
-export function claudeSuccessorCandidates(
-  path: string,
-  quote: (value: string) => string,
-) {
-  return `f=${quote(path)}
-find "$(dirname "$f")" -maxdepth 1 -type f -name '*.jsonl' -newer "$f" -print0`;
-}
-
-export function parseClaudeCandidatePaths(output: Buffer) {
-  if (!output.length) return [];
-  if (output.length > PREFIX_BYTES || output.at(-1) !== 0)
-    throw new Error("Invalid Claude successor discovery response.");
-  const paths = output.toString("utf8").split("\0");
-  paths.pop();
-  if (paths.length > MAX_CANDIDATES || new Set(paths).size !== paths.length)
-    throw new Error("Claude successor discovery exceeds its bounded scope.");
-  return paths;
-}
-
 function continuationMetadata(
   bytes: Uint8Array,
   size: number | undefined,

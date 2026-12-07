@@ -35,3 +35,38 @@ test("an absent core event reaches its failure bound and removes the listener", 
     jest.useRealTimers();
   }
 });
+
+test("a condition that holds while the deadline's diagnostic runs still fails the wait", async () => {
+  jest.useFakeTimers();
+  try {
+    let ready = false;
+    const described = Promise.withResolvers<void>();
+    const diagnostic = Promise.withResolvers<string>();
+    const observed = until(
+      () => ready,
+      3000,
+      () => {
+        described.resolve();
+        return diagnostic.promise;
+      },
+    );
+    let settled = false;
+    observed.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    await Promise.resolve();
+    jest.advanceTimersByTime(3000);
+    await described.promise;
+    ready = true;
+    notifyCoreFixtureChange();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    diagnostic.resolve("still waiting");
+    await expect(observed).rejects.toThrow(
+      "condition not reached: still waiting",
+    );
+  } finally {
+    jest.useRealTimers();
+  }
+});

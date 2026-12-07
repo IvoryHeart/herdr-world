@@ -1,5 +1,6 @@
 import {
   MEMORY_LIMITS,
+  WINDOWS_MEMORY_READ_ONLY_REASON,
   type MemoryCatalog,
   type MemoryEntry,
   type MemoryHarness,
@@ -42,6 +43,7 @@ let on: boolean | undefined;
 let unsupportedOnly = false;
 let goneOnly = false;
 let crowd = false;
+let readOnly = false;
 
 export function memoryFixtureHasMemory() {
   return !unsupportedOnly && !goneOnly;
@@ -63,6 +65,7 @@ export function memoryFixtureOn(): boolean {
   unsupportedOnly = url.searchParams.get(PARAM) === "unsupported";
   goneOnly = url.searchParams.get(PARAM) === "gone";
   crowd = url.searchParams.get(PARAM) === "crowd";
+  readOnly = url.searchParams.get(PARAM) === "windows";
   url.searchParams.delete(PARAM);
   history.replaceState(history.state, "", url);
   return on;
@@ -74,10 +77,12 @@ export function setMemoryFixtureForTests(
   unsupported = false,
   gone = false,
   many = false,
+  readonlyHost = false,
 ) {
   unsupportedOnly = unsupported;
   goneOnly = gone;
   crowd = many;
+  readOnly = readonlyHost;
   on = value;
   library = null;
 }
@@ -527,6 +532,7 @@ function catalog(target: MemoryTarget): MemoryCatalog {
     },
   );
   const result: MemoryCatalog = {
+    ...(readOnly ? { read_only_reason: WINDOWS_MEMORY_READ_ONLY_REASON } : {}),
     ...target,
     observed_at: now,
     projects: [
@@ -687,6 +693,7 @@ export function memoryFixtureClient(): MemoryClient {
       };
     },
     async create(target, sourceId, path, content) {
+      if (readOnly) fail("refused", WINDOWS_MEMORY_READ_ONLY_REASON);
       await pause();
       const found = owned(sourceId);
       if (
@@ -707,6 +714,7 @@ export function memoryFixtureClient(): MemoryClient {
       };
     },
     async update(target, sourceId, path, revision, content) {
+      if (readOnly) fail("refused", WINDOWS_MEMORY_READ_ONLY_REASON);
       await pause();
       owned(sourceId);
       const file = lib().files.get(key(sourceId, path));
@@ -735,6 +743,7 @@ export function memoryFixtureClient(): MemoryClient {
       };
     },
     async remove(target, sourceId, path, revision) {
+      if (readOnly) fail("refused", WINDOWS_MEMORY_READ_ONLY_REASON);
       await pause();
       owned(sourceId);
       const k = key(sourceId, path);

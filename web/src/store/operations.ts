@@ -38,6 +38,12 @@ import {
   paneCloseBlockReason,
 } from "../tabPins";
 import { endpointMethodReason } from "../endpointAvailability";
+import { setStartNoteSink } from "../world/agentProfiles";
+
+// A start's note (what it left out, and why), from every view that starts an
+// agent, as the app's notice. agentProfiles cannot import the store: the
+// store's own imports load it.
+setStartNoteSink((message) => store.notify({ kind: "info", message }));
 
 function qualifiedRuntimeTargetIsCurrent(
   target: QualifiedRuntimeTarget,

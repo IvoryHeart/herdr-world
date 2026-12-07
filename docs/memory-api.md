@@ -15,7 +15,7 @@ bun server/src/index.ts memory demo --json
 ```
 
 The installed command is `herdr-world memory demo --json`. This testing-only
-fixture uses temporary synthetic files and the real memory service/worker. It
+fixture uses temporary synthetic files and the real Bun memory service. It
 starts no server and needs no connected agent. Expect `shared_agents:["p1","p2"]`,
 `stale:true`, `created:"created"`, `updated:"updated"`, `deleted:"deleted"`,
 `stale_revision:"conflict"`, `unconfirmed_delete:"refused"`, `truncated:true`,
@@ -107,7 +107,7 @@ reads "5 made" and the Library opens on **Made by agents** alone, every maker
 named "(gone)", without reading memory. The parameters are removed immediately;
 reload to return to real topology. No fixture reads real files or starts agents.
 
-The worker uses the owning host's `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
+Each harness's adapter discovers its folders using the owning host's `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
 `PI_CODING_AGENT_DIR`, plus `XDG_CONFIG_HOME`, `COPILOT_HOME`, `HERMES_HOME`,
 `QWEN_HOME` and `KIMI_CODE_HOME`, never the service computer's home for an SSH
 connection. Other harnesses expose their documented default roots; per-process
@@ -313,21 +313,18 @@ wire `error.code`. Keep content and search excerpts out of logs and telemetry.
 
 ## Limits and refusals
 
-Unix and Python 3 are required on the owning host. Each host request has a
+No Python is needed, including on World's computer. World uses Bun locally, native hc file calls and argv commands on core hosts, and individual quoted standard commands on TUI-only hosts. Linux/macOS support the complete Library. Windows core reads known project instruction files natively; missing folder listings and metadata are explicit, and edits refuse until safe runtime operations arrive. Each host request has a
 15-second deadline; discovery needs two requests and search needs three. Allow
 up to 60 seconds for a client call. At most eight service requests are active or
 queued. Mutations serialize per connection; reads remain independent. There is
 no background scan, persisted content cache or search index.
 
-Only regular UTF-8 Markdown files with one link are supported. Every path
-component is opened without following symlinks. Absolute entry names, traversal,
-special files, hardlinks, symlinked sources and files over 256 KiB refuse. New
+Only regular UTF-8 Markdown files with one link are supported. Contained project links are resolved and their target is checked before and after reading. Links outside the project refuse; editing a contained link atomically replaces its target while deleting it removes the link itself. Absolute entry names, traversal,
+special files, hardlinks, external links and files over 256 KiB refuse. New
 directories/files use private permissions; updates preserve existing permission
 bits and atomically replace the file. Creates never overwrite. Revisions include
 file identity, metadata and content, so replacing a file with identical text
-still invalidates the old revision. Advisory directory locks coordinate World
-writes; external tools do not share those locks, so revision checks are not a
-filesystem-wide transaction against an editor writing at the exact commit instant.
+still invalidates the old revision. Mutations serialize per connection and recheck the content revision immediately before publishing a private copy. Remote checks and actions are separate requests, leaving a check-then-act gap until hc provides revision-checked safe operations (A8). A stock Windows core has no equivalent safe mutation primitives: the Library shows "Editing on this Windows host needs herdr-core's safe file operations (requested upstream)" and stays read-only. `?memoryFixture=windows` previews that state; the parameter is removed immediately.
 
 Discovery scans at most 32 projects, 128 agents, 256 sources, 512 entries and
 2048 directory items; recursion is four levels below a source. Paths under

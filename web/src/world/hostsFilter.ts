@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { worldLocalStorage } from "../browserStorage";
 import { hostsFilterByGroup, type WorldHost } from "../worldHosts";
 import { useHostGrouping } from "./useHostGroups";
@@ -27,6 +27,37 @@ export function writeHostsFilter(ids: HostsFilter) {
     /* Session state still works without storage. */
   }
   window.dispatchEvent(new CustomEvent(EVENT, { detail: ids }));
+}
+
+/** The stored filter, kept as one value per stored text for snapshots. */
+let readText: string | null | undefined;
+let readValue: HostsFilter = null;
+function stored(): HostsFilter {
+  let text: string | null = null;
+  try {
+    text = worldLocalStorage.getItem(KEY);
+  } catch {
+    /* No storage: All hosts. */
+  }
+  if (text !== readText) {
+    readText = text;
+    readValue = read();
+  }
+  return readValue;
+}
+function subscribe(changed: () => void) {
+  window.addEventListener(EVENT, changed);
+  return () => window.removeEventListener(EVENT, changed);
+}
+
+/**
+ * The Hosts filter as a view that only reads it sees it (Town's section
+ * strip): the stored choice widened to whole hosts, null for All hosts.
+ */
+export function useHostsFilterIds(): HostsFilter {
+  const ids = useSyncExternalStore(subscribe, stored, stored);
+  const grouping = useHostGrouping();
+  return useMemo(() => hostsFilterByGroup(ids, grouping), [ids, grouping]);
 }
 
 /**

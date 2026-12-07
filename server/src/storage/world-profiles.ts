@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { storedProfile } from "../../../shared/agentProfile";
 import {
   ProfileStore,
   type ProfilesDocument,
@@ -54,7 +55,7 @@ export function readProfiles(db: Database): ProfilesDocument | null {
       db
         .query("SELECT body FROM agent_profiles ORDER BY position,id")
         .all() as { body: string }[]
-    ).map((row) => JSON.parse(row.body)),
+    ).map((row) => storedProfile(JSON.parse(row.body))),
     chimes: JSON.parse(chimes.body),
     assignments: db
       .query(
@@ -98,17 +99,31 @@ export function writeProfiles(db: Database, next: ProfilesDocument) {
   ])
     reserve.run(id, id);
   const keep = new Set(next.profiles.map((profile) => profile.id));
-  for (const row of db.query("SELECT id FROM agent_profiles").all() as {
+  const stored = new Map<string, string>();
+  for (const row of db.query("SELECT id,body FROM agent_profiles").all() as {
     id: string;
+    body: string;
   }[])
     if (!keep.has(row.id))
       db.query("DELETE FROM agent_profiles WHERE id=?").run(row.id);
+    else stored.set(row.id, row.body);
+  // A body an earlier World wrote reads with today's defaults (storedProfile);
+  // it is rewritten only when the profile itself changes, never by a read or
+  // another profile's save.
+  const body = (profile: ProfilesDocument["profiles"][number]) => {
+    const fresh = JSON.stringify(profile);
+    const old = stored.get(profile.id);
+    return old !== undefined &&
+      JSON.stringify(storedProfile(JSON.parse(old))) === fresh
+      ? old
+      : fresh;
+  };
   const put =
     db.query(`INSERT INTO agent_profiles(id,position,body) VALUES(?,?,?)
     ON CONFLICT(id) DO UPDATE SET position=excluded.position,body=excluded.body
     WHERE agent_profiles.position<>excluded.position OR agent_profiles.body<>excluded.body`);
   next.profiles.forEach((profile, position) =>
-    put.run(profile.id, position, JSON.stringify(profile)),
+    put.run(profile.id, position, body(profile)),
   );
   db.query(`INSERT INTO profile_chimes VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET body=excluded.body
     WHERE profile_chimes.body<>excluded.body`).run(JSON.stringify(next.chimes));

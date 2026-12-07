@@ -2,7 +2,7 @@ import {
   launchTestBrowser,
   type TestBrowser,
 } from "../../../../scripts/testing/browser-session";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm, readFile, mkdir, readdir } from "node:fs/promises";
 import { tmpdir, loadavg } from "node:os";
 import { join, basename } from "node:path";
@@ -26,6 +26,14 @@ export function registerCaptureReadinessTests(
 ) {
   const chrome =
     Bun.env.CHROME_BIN || Bun.which("google-chrome") || Bun.which("chromium");
+  // A case Bun stops at its timeout never reaches its own catch: name the
+  // phase it was in (#1750).
+  let unfinished: (() => string) | null = null;
+  afterEach(() => {
+    if (unfinished)
+      console.error(`capture readiness stopped in ${unfinished()}`);
+    unfinished = null;
+  });
   test.skipIf(!chrome).each(CAPTURE_CASES[family])(
     "capture readiness (%s): controlled assets, resize/view fences and negative controls",
     async (scenario) => {
@@ -79,6 +87,7 @@ export function registerCaptureReadinessTests(
       let child: TestBrowser | undefined;
       let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
       let phase = "startup";
+      unfinished = () => `${scenario} ${phase}`;
       const networkFailures: unknown[] = [];
       const resourceEvents: string[] = [];
       try {
@@ -521,12 +530,14 @@ export function registerCaptureReadinessTests(
         }
         expect(
           await evaluate(
-            "captureFixture.serviceCalls().filter((method) => !['world.asks.get', 'world.bin.list', 'world.usage.get', 'world.usage.analytics', 'world.ask.deliveries.get', 'world.apartments.list', 'world.focus.get', 'world.desk.get'].includes(method))",
+            "captureFixture.serviceCalls().filter((method) => !['world.asks.get', 'world.bin.list', 'world.usage.get', 'world.usage.analytics', 'world.ask.deliveries.get', 'world.apartments.list', 'world.focus.get', 'world.desk.get', 'world.profiles.get'].includes(method))",
           ),
         ).toEqual([]);
         expect(unexpectedServices).toEqual([]);
         expect(resourceErrors).toEqual([]);
+        unfinished = null;
       } catch (error) {
+        unfinished = null;
         throw new Error(
           `${scenario} ${phase}: ${String(error)}; resources=${JSON.stringify(resourceEvents)}; network=${JSON.stringify(networkFailures)}`,
           { cause: error },

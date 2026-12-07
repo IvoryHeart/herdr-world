@@ -1022,6 +1022,18 @@ test("unit shards run four files at a time, build only for their consumers and r
   expect(job.steps.filter((step) => step.run === "bun run build")).toHaveLength(
     1,
   );
+  const hostBuild = job.steps.findIndex(
+    (step) => step.run === "bun scripts/test-hosts.ts --build-only",
+  );
+  expect(hostBuild).toBeGreaterThan(
+    job.steps.findIndex((step) => step.id === "unit-plan"),
+  );
+  expect(job.steps[hostBuild]?.if).toBe(
+    "steps.unit-plan.outputs.hosts == 'true'",
+  );
+  expect(hostBuild).toBeLessThan(
+    job.steps.findIndex((step) => step.id === "units"),
+  );
   expect(
     job.steps.find(
       (step) =>

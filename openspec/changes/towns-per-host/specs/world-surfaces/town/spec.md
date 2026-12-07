@@ -192,3 +192,144 @@ The World view SHALL keep an island per host for its offices, and its per-host b
 
 - **WHEN** the user opens the Library from buildbox's island in the World view
 - **THEN** the Library opens on the buildbox section, with the same tabs Town shows
+
+## MODIFIED Requirements
+
+### Requirement: Town Observatory opens in place
+
+The observatory SHALL open in place, as Places that open in place requires,
+with Limits as its first level and This week as its second. Its exterior,
+sign and lit tower windows SHALL keep today's art. Every fact it shows
+SHALL come from the shared usage read and World's agents and rooms; it
+SHALL write nothing.
+With more than one host, its boards and budget cards SHALL show only the
+open section's host.
+
+#### Scenario: Town Observatory acceptance rules
+
+- **WHEN** the user presses the observatory, its sign or Buildings →
+  Observatory in the town center
+- **THEN** the observatory SHALL open in place on Limits.
+
+  A harness SHALL appear when it has agents at work, a limits reading or
+  runs this week; the supported harnesses not used this week SHALL only be
+  counted, "9 not used this week ›", which opens a card naming them.
+
+  Limits SHALL hang one board per harness with a limits reading on the hall
+  wall, most urgent first (limit reached, runs out early, out of date, on
+  pace), then by most at work, in 3 places on a wide Town and 2 on a phone;
+  when a harness in use has no limits reading, the last place SHALL be the
+  Other harnesses board. A board SHALL have one row per limit window: its
+  name, a large "72% used", a straight bar filled to the share used with a
+  white line where even use up to the reset would be now, "Resets 01:30 (in
+  2 h 30 m)" and one verdict: "Too fast: runs out about 23:58" in red, "On
+  pace: about 32% by the reset" in green, "Limit reached", "Too soon to
+  tell", or "Out of date" in grey with the board dimmed. Colour SHALL show
+  pace only; the harness colour SHALL appear only on the name plate's dot.
+  A reading of one window SHALL show that window and say the other is not
+  reported, such as "5-hour limit not reported". Each board's level,
+  reset, verdict and even-use line SHALL be one host's reading. One caption
+  under the building SHALL say how to read the boards.
+
+  Other harnesses SHALL list, in order, the harnesses with a limits reading
+  that got no board, each with its verdict and two small bars; then those
+  whose tokens World reads, as "170 M tokens this week · no limits reader";
+  then the rest, as "12 h at work · tokens not read"; every row SHALL be on
+  the board, the rows past its height scrolling inside it, then "9 not used
+  this week ›". A harness without a limits reading SHALL
+  never show a gauge, a bar or 0%.
+
+  Agents at work SHALL stand on the hall floor in front of their harness's
+  board, never over a board: up to 4 (3 on a phone), then a "+N more" plate,
+  so the figures and plate add up to the board's count at work. Pressing an
+  agent SHALL open its current run; "N at work ›" SHALL list them. Pressing a
+  board SHALL open its budget card: each host's reading (with more than one
+  host, the open section's host only) and the agents at work.
+
+  A plaque right of the tower SHALL read "This week's usage › 3.1 B tokens ·
+  412 runs · busiest: #101", or with more harnesses than This week colours,
+  "3.4 B tokens · 9 harnesses used"; it and the tower SHALL open This week.
+
+  This week SHALL show one board with the week's range, harness count and
+  tokens, Table of every run and Back to limits; a bar split by harness with
+  a Tokens / Time at work switch, the 4 harnesses with the most of the
+  measure in their colour and the rest as a hatched Other (N), the same 4
+  and Other on every bar of the level, with a legend of each one's value and
+  share; a line naming the harnesses whose tokens are not read; seven
+  stacked day bars, linear from 0, with today outlined; and What used the
+  most by Work, Agent, Project or Room, every row ranked, the rows past its
+  part of the board scrolling inside it (on a phone the whole board
+  scrolls). Its footer SHALL say how far back each harness's logs were
+  read, naming in red the part of the week not read. A day bar or row SHALL
+  open its runs as a list card, and each run its run card; Table of every
+  run SHALL list every run of the week and open each run's card by
+  keyboard. The Tokens / Time at work switch is per-browser presentation.
+
+  Numbers, names, verdicts and captions SHALL use World's sans text at 15 px
+  or larger on a wide Town and 13.5 px or larger on a phone at the zoom the
+  place opens at, the large percents 28 to 34 px; pixel lettering SHALL stay
+  only on the plates and the plaque title. Close-up art SHALL follow the
+  Town art rules; percents, times, names and actions SHALL be text, not
+  painted. The location path SHALL read Town › Observatory › Limits or This
+  week.
+
+#### Scenario: Read the budget
+
+- **WHEN** Claude has used 72% of its 5-hour window, even use is at 61% and
+  at this rate it runs out at 23:58, before the 01:30 reset
+- **THEN** Claude's board shows "72% used", a red bar with a white line at
+  61%, "Resets 01:30 (in 2 h 30 m)" and "Too fast: runs out about 23:58"
+
+#### Scenario: Agents at work
+
+- **WHEN** nine Claude agents are at work and the user opens the observatory
+- **THEN** four stand in front of Claude's board with a "+5 more" plate,
+  the board says "9 at work ›", and pressing a figure opens its current run
+
+#### Scenario: What used the most
+
+- **WHEN** the user opens This week and groups What used the most by Agent
+- **THEN** every agent stands ranked by tokens with its runs and a bar
+  split by harness, the rows past the board's part scrolling inside it,
+  and pressing Builder's row
+  opens a card of Builder's runs, each opening its run card
+
+#### Scenario: Many harnesses
+
+- **WHEN** nine harnesses were used this week, two of them with limits
+  readings, and nine supported harnesses were not
+- **THEN** a wide Town shows Claude's and Codex's boards and Other
+  harnesses with a row for each other harness used, the ones past the
+  board's height scrolling inside it, then "9 not used this week ›",
+  and This week's bar shows the top 4 and Other (N) under Time at work
+
+#### Scenario: Tokens but no limits
+
+- **WHEN** a Pi agent is at work, World reads Pi's tokens but has no limits
+  reader for Pi
+- **THEN** Other harnesses shows "170 M tokens this week · no limits
+  reader" for Pi with no bar or percent, and its card says "World has no
+  limits reader for Pi"
+
+#### Scenario: From an agent's usage line
+
+- **WHEN** the user presses the usage line in Builder's peek
+- **THEN** the observatory opens on This week by Agent with Builder's run
+  card open
+
+#### Scenario: Phone
+
+- **WHEN** the observatory is open on a phone
+- **THEN** one full board and Other harnesses hang in the hall with three
+  agents at most in front of each, the caption reads "Bar: share used ·
+  ▌even use · red runs out first", the plaque reads "This week ›", This
+  week stacks its bar, days and every row on one board that scrolls, and
+  cards open as bottom sheets
+
+#### Scenario: One host's limits
+
+- **WHEN** atlas and buildbox each have a Claude limits reading, and the
+  observatory is open on the buildbox section
+- **THEN** Claude's board shows buildbox's reading and its budget card
+  lists buildbox only; choosing the atlas tab shows atlas's, and the sign
+  outside is unchanged

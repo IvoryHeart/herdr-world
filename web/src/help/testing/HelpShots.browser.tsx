@@ -19,6 +19,9 @@ Math.random = () => {
 
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import { CoreConnectionCards } from "../../components/CoreConnections";
+import { HostsControl } from "../../world/HostsControl";
+import type { CoreConnectionSummary } from "../../coreConnections";
 import { AgentChat } from "../../components/AgentChat";
 import type { Pane } from "../../types";
 import type { TownQuietMarks } from "../../world/town/TownBoard";
@@ -51,10 +54,12 @@ import {
 } from "../../world/shipyard/shipyardFixture";
 import { WorldViewPicker } from "../../world/WorldViewPicker";
 import type { WorldView } from "../../world/worldViewRouting";
-import { findHelpTarget } from "../helpTry";
+import { findHelpTarget, HELP_REVEAL_EVENT } from "../helpTry";
+import { installTownMasterFixture } from "../../world/testing/townMasterFixture";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../../styles/vendor.css";
+import "../../components/ConnectionSwitcher.css";
 import "../../world/world.css";
 import "../../components/WorkspaceInspectorFrame.css";
 import "../../components/WorkspaceInspectorHost.css";
@@ -66,7 +71,8 @@ const scene = (params.get("scene") ?? "town") as
   | "town"
   | "board"
   | "code"
-  | "chat";
+  | "chat"
+  | "connections";
 const phone = params.get("phone") === "1";
 const theme = params.get("theme") === "light" ? "light" : "dark";
 document.documentElement.dataset.theme = theme;
@@ -140,6 +146,11 @@ quietGreetingForTest();
 // in place from its sign, as the Library's host (MemoryLibraryHost.tsx)
 // hands Town the request; the stage is Town already.
 if (scene === "town") {
+  const url = new URL(location.href);
+  url.searchParams.set("usageFixture", "busy");
+  url.searchParams.set("townWarehouseFixture", "pile");
+  history.replaceState(history.state, "", url);
+  installTownMasterFixture();
   setApartmentsClient(fixtureApartmentsClient(Date.parse(AT)));
   setMemoryFixtureForTests(true);
   window.addEventListener(WORLD_MEMORY_EVENT, (event) =>
@@ -231,11 +242,54 @@ let setQuietShown: (shown: boolean) => void = noAction;
 /** Swaps in the town of two runtimes; set while the Town stage is mounted. */
 let setRuntimesShown: (shown: boolean) => void = noAction;
 
+const coreConnection: CoreConnectionSummary = {
+  id: "site-core",
+  label: "studio",
+  type: "local",
+  runtime: "herdr-core",
+  state: "ready",
+  generation: 1,
+  core_session: "default",
+  core_state_dir: "",
+  auto_connect: true,
+  read_only: false,
+  observation: {
+    state: "live",
+    reason: null,
+    core: null,
+    observed_ms: Date.parse(AT),
+    terminals: [],
+    counts: { live: 0, finished: 0, remote: 0 },
+    unknown_events: [],
+    stops_at_logout: null,
+  },
+};
+
 function Stage() {
   const [quietShown, setShown] = useState(false);
   setQuietShown = setShown;
   const [runtimesShown, setRuntimes] = useState(false);
   setRuntimesShown = setRuntimes;
+  if (scene === "connections")
+    return (
+      <div
+        style={{
+          position: "fixed",
+          width: phone ? 390 : 600,
+          top: 0,
+          left: 0,
+          padding: 16,
+        }}
+      >
+        <h2>Manage connections</h2>
+        <CoreConnectionCards
+          connections={[coreConnection]}
+          pending={null}
+          act={noAction}
+          onRemove={noAction}
+        />
+      </div>
+    );
   if (scene === "board")
     return (
       <div style={{ position: "fixed", inset: 0, display: "flex" }}>
@@ -389,10 +443,13 @@ const helpShots = {
     createRoot(document.getElementById("root")!).render(
       <>
         <Stage />
-        {scene === "code" ? null : phone ? (
+        {scene === "code" || scene === "connections" ? null : phone ? (
           picker
         ) : (
-          <div className="zen-dock">{picker}</div>
+          <div className="zen-dock">
+            <HostsControl {...hosts} />
+            {picker}
+          </div>
         )}
       </>,
     );
@@ -427,6 +484,12 @@ const helpShots = {
     }
     const target = findHelpTarget(control);
     if (!target) return null;
+    if (scene === "town" && target.closest(".town-world")) {
+      target.dispatchEvent(
+        new Event(HELP_REVEAL_EVENT, { bubbles: true, cancelable: true }),
+      );
+      await waitForSceneIdle();
+    }
     ringed = target;
     target.setAttribute("data-help-spotlight", "");
     await frames(6);
@@ -444,12 +507,15 @@ const helpShots = {
     ringed = null;
     for (const button of pressed.reverse()) button.click();
     pressed = [];
-    // A place open in Town (the Library) steps out one level per Back.
-    for (let step = 0; step < 4; step++) {
-      const back = document.querySelector<HTMLElement>(".town-in-place-back");
-      if (!back) break;
-      back.click();
-      await frames(20);
+    // One shared Close leaves a place, including its nested cards.
+    const close = document.querySelector<HTMLElement>(
+      ".town-in-place-chrome > .place-close",
+    );
+    if (close) {
+      close.click();
+      await waitForSceneIdle();
+      if (document.querySelector(".town-in-place-chrome > .place-close"))
+        throw new Error("An open Town place survived help capture cleanup");
     }
     setQuietShown(false);
     await frames(20);

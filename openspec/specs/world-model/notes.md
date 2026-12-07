@@ -14,6 +14,49 @@
   [tasks.md](../../changes/archive/2026-12-04-world-one-object/tasks.md).
 - Known breaks by fact, as found: [audit.md](audit.md).
 
+**Harnesses (one list for all of World):**
+
+- The registry `shared/harnessRegistry.ts` (`HARNESS_REGISTRY`, `harnessEntry`,
+  `harnessId`) is the one place a harness's identity and capabilities live, as
+  data: Herdr's id and aliases, display name and colour, install and login probe
+  (`probe`, read by `server/src/agent/harness-readiness.ts`), transcript reader,
+  usage, memory, skills (per-launch attach and the user `skills.folder`), MCP
+  (per-launch attach, where it keeps servers, and its own `mcp.add` command),
+  per-launch options (`launch`: models, efforts, permission modes), plugins and
+  install. A harness the registry lacks (one only a runtime reports) gets a plain
+  entry, so it is still listed everywhere. `shared/harnessLabels.ts` reads its
+  names and colours from it; `HARNESS_CHOICES` in `shared/agentProfile.ts` is its
+  `launch`.
+- The per-host list is published once as `harnesses` in `world.snapshot`
+  (`WorldHostHarnesses[]`, parsed by `parseWorldHarnesses` in
+  `shared/hostHarnesses.ts`): for each host every registry harness and every kind
+  the host's runtime reports (`hostHarnessKinds`: Herdr's manifests on a Herdr
+  TUI host, `coreHarnessNames` on a herdr-core host), all probed, each with `readiness`
+  (installed, signed in), `state` (`harnessState`), `supports`
+  (`harnessSupports`: skills, MCP, skill folder, where servers live, the add
+  command, launch options, install) and its skills and MCP servers. The service
+  owns it: `server/src/world/harness-watch.ts` reads each host on its own
+  connection and generation (`server/src/agent/host-harnesses.ts`; on a Herdr TUI
+  host Herdr's `integration.list` fills in only what the probe could not tell)
+  and publishes changes; `fresh(connectionId)` reads one host again and answers
+  with what it then publishes.
+- Every view reads that one field: the University, its panels and the saved
+  agent's editor (`web/src/world/colleges.ts`), the New agent dialog and Board
+  (`launcher.catalog` / `launcher.readiness` and `world.core.catalog` list the
+  published rows' harnesses and readiness, read again at the request's
+  generation, through `publishedCatalog` in `server/src/rpc/launcher-probe.ts`;
+  without the watch, or for another generation, the same union probed there)
+  and `herdr-world harnesses` (`server/src/cli/world.ts`, grouping the rest by
+  `harnessStatusText`: only a harness found missing is "Not installed"). The
+  browser keeps every published `supports` field as sent; only a field an older
+  service did not publish reads as its own registry's. Cross-surface test:
+  `server/src/world/harness-list.test.ts` (a registry harness a Herdr's
+  manifests omit, and a kind only core recognises). No view keeps a harness
+  list of its own; per-feature lists still outside the registry move onto it
+  under issue #1764.
+- Adding a harness: its adapter and one registry entry, see the
+  [world-adapters notes](../world-adapters/notes.md).
+
 **Code:**
 
 - `server/src/world/snapshot.ts` (aggregate observation, per-host epoch fence, one
@@ -50,7 +93,7 @@
 - `server/src/world/commands.ts` (World commands: compare-and-set, own connection and
   generation, settle only on a read that started after the acknowledgement)
 - `shared/hostGrouping.ts` (runtime grouping at two levels: `hosts`, the machines
-  every host list and count reads, and `groups`, Town's buildings under "Group
+  every host list and count reads, including core identity aliases, first-runtime colour and generation-scoped file reach (probed by `server/src/host-access/reach.ts`, published by `server/src/service/world-commands.ts` and listed by `server/src/world/world-cli-ls.ts`), and `groups`, Town's buildings under "Group
   runtimes", each naming its host; World's host order, endpoint anchors and the
   view Town shows; derived in every `world.snapshot` reply, never stored)
 - `shared/worldNames.ts` (one name per agent, terminal and tab, in its documented

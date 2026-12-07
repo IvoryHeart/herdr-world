@@ -62,12 +62,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/agent/session-file-access.ts": {
-      "counts": {
-        "Date.now": 2
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "server/src/agent/session-projection-cache.ts": {
       "counts": {
         "Date.now": 1
