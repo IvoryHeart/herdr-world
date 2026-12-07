@@ -665,8 +665,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   model to `places/observatory/model.ts`), at most three on the wall, read
   ones first; its agents are those World publishes at work on each
   harness. The sky chart shows one star per run of the week's read. The
-  prototype's regrouping by agent, project and room and its runs-at-once
-  skyline are not built yet; its Table card lists the heaviest runs. The
+  prototype's regrouping by agent, project and room is not built yet; its
+  Table card lists the heaviest runs. Its runs-at-once skyline stands
+  under the horizon: per hour of the last 24, the most runs going at once
+  on one harness, stacked building, checking and other, from World's run
+  read (`runs.at_once`), with −24 h, −12 h and now marks and a switch per
+  harness (per-browser presentation). The
   chart stands in front of the tower's dome, where the prototype hides the
   tower instead.
 - **As built (port commit 4: night and phone).** Streets take the

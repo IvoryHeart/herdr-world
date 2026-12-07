@@ -266,6 +266,7 @@ export function useIslesObservatory(
         runs: [],
         window: null,
         tokens: null,
+        atOnce: null,
         now,
       };
     const { data } = state;
@@ -290,15 +291,21 @@ export function useIslesObservatory(
       ),
       window: { from: data.window.from, until: data.window.until },
       tokens: data.runs?.total_tokens.value ?? null,
+      atOnce: data.runs?.at_once ?? null,
       now,
     };
   }, [state, published, world.leaves, looks, now]);
+  // The skyline's harness: per-browser presentation, as the prototype's switch.
+  const [chosen, choose] = useState<string | null>(null);
   const place = useMemo(
     () =>
       spot
-        ? islesObservatoryPlace(facts, spot.at, spot.building, spot.dz, phone)
+        ? islesObservatoryPlace(facts, spot.at, spot.building, spot.dz, phone, {
+            chosen,
+            choose,
+          })
         : null,
-    [spot, facts, phone],
+    [spot, facts, phone, chosen],
   );
   useIslesPlace(controller, place);
   return place !== null;

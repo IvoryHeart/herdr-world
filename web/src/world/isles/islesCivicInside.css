@@ -819,3 +819,46 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
+
+/* The sky chart's "Runs at once · last 24 h" board and its harness switch
+   (islesObservatory.tsx), as the prototype's. */
+.isles-in-place-label[data-look="obs-at-once"] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+:root[data-layout="mobile"] .isles-in-place-label[data-look="obs-at-once"] {
+  justify-content: center;
+}
+
+.isles-in-place-label[data-look="obs-at-once"] > span {
+  padding: 4px 9px;
+  color: #f0c35a;
+  background: #3a2618;
+  border: 1px solid #8a6420;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.isles-in-place-control[data-look="obs-switch"] .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  padding: 3px 9px;
+  color: #f6ecd6;
+  background: #3a2618;
+  border-color: #8a6420;
+  border-radius: 6px;
+  font-weight: 700;
+}
+
+.isles-in-place-control[data-look="obs-switch"][aria-pressed="true"]
+  .isles-in-place-tag {
+  color: #3a2618;
+  background: #f0c35a;
+}

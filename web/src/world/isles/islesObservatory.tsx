@@ -7,6 +7,7 @@ import {
   TorusGeometry,
 } from "three";
 import { harnessColour } from "../../../../shared/harnessLabels";
+import type { UsageRunsAtOnce } from "../../../../shared/usageAnalytics";
 import { usagePaceVerdict } from "../../../../shared/usageDerived";
 import { townResetTime } from "../places/limits";
 import type { TownDomeGauge, TownDomeRing } from "../places/observatory/model";
@@ -27,6 +28,12 @@ import type {
 } from "./islesPlaceController";
 import { ISLES_GROUND } from "./islesPlaces";
 import "./islesCivicInside.css";
+import {
+  islesDrawSkyline,
+  islesSkyline,
+  islesSkylineBoard,
+  islesSkylineHarness,
+} from "./islesSkyline";
 
 /**
  * The Observatory opened in place in the World view (world-view design D6,
@@ -108,6 +115,8 @@ export type IslesObservatoryFacts = {
   window: { from: number; until: number } | null;
   /** The week's tokens, null when none were read. */
   tokens: number | null;
+  /** Runs at once over the last 24 hours, per harness; null without a read. */
+  atOnce: UsageRunsAtOnce | null;
   now: number;
 };
 
@@ -419,7 +428,11 @@ function days(window: { from: number; until: number }) {
 }
 
 /** The sky chart, from the upper level's floor. */
-function sky(k: IslesKit, facts: IslesObservatoryFacts) {
+function sky(
+  k: IslesKit,
+  facts: IslesObservatoryFacts,
+  harness: string | null,
+) {
   const g = k.grp(0, LIFT, 0);
   k.mesh(new CircleGeometry(R, 48, 0, Math.PI), lit("#13204e"), 0, 0, DZ, g);
   k.mesh(new TorusGeometry(R, 0.14, 6, 48, Math.PI), gold, 0, 0, DZ, g);
@@ -444,6 +457,7 @@ function sky(k: IslesKit, facts: IslesObservatoryFacts) {
       g,
     );
   }
+  islesDrawSkyline(k, g, facts.atOnce, harness, XS, DZ + 0.02);
   const window = facts.window;
   if (!window) return;
   // A line at each midnight.
@@ -620,8 +634,17 @@ export function islesObservatoryPlace(
   building: { w: number; h: number; d: number },
   dz: number,
   phone: boolean,
+  /** The skyline's chosen harness and how to choose another. */
+  horizon: { chosen: string | null; choose(harness: string): void } = {
+    chosen: null,
+    choose: () => {},
+  },
 ): IslesInPlacePlace {
   const rect = islesPrototypeRect(at, ISLES_GROUND, dz);
+  const skyline = {
+    harness: islesSkylineHarness(facts.atOnce, horizon.chosen),
+    choose: horizon.choose,
+  };
   // The upper level's floor, in the prototype's units over the ground.
   const UP = (at.y + building.h - ISLES_GROUND) / P + LIFT;
   const gauges = shownGauges(facts);
@@ -819,13 +842,26 @@ export function islesObservatoryPlace(
       </span>
     ),
   });
+  const horizonParts = islesSkylineBoard({
+    atOnce: facts.atOnce,
+    harness: skyline.harness,
+    choose: skyline.choose,
+    phone,
+    up: UP,
+    xs: XS,
+    at: (x, y, w, h) => rect(x, y, DZ + 0.1, w, h),
+  });
+  secondLabels.push(...horizonParts.labels);
   const secondControls: IslesInPlaceControl[] = [
+    ...horizonParts.controls,
     {
       id: "runs",
       label: "The week's runs",
       look: "library-bar",
       text: "Table",
-      rect: rect(phone ? -2 : -R * 0.55, UP - 0.9, DZ + 0.1, 1.6, 0.5),
+      rect: phone
+        ? rect(-7.2, UP - 1.8, DZ + 0.1, 4.4, 0.5)
+        : rect(R * 0.55 - 2.6, UP - 0.9, DZ + 0.1, 1.6, 0.5),
       card: { title: "This week", body: <RunsCard facts={facts} /> },
     },
     {
@@ -834,7 +870,9 @@ export function islesObservatoryPlace(
       look: "library-bar",
       text: "▼ Back to the dome",
       down: true,
-      rect: rect(phone ? 2 : R * 0.55, UP - 0.9, DZ + 0.1, 3.0, 0.5),
+      rect: phone
+        ? rect(3.4, UP - 1.8, DZ + 0.1, 10.4, 0.5)
+        : rect(R * 0.55, UP - 0.9, DZ + 0.1, 3.0, 0.5),
     },
   ];
 
@@ -871,17 +909,21 @@ export function islesObservatoryPlace(
         ]),
         starsOf(facts).map((r) => [r.at, r.tokens, r.role, r.live, r.pr]),
         facts.window,
+        islesSkyline(facts.atOnce, skyline.harness),
       ]),
       inside: [],
       upper: [],
-      art: { inside: (k) => hall(k, facts), upper: (k) => sky(k, facts) },
+      art: {
+        inside: (k) => hall(k, facts),
+        upper: (k) => sky(k, facts, skyline.harness),
+      },
     },
     frame: (level) =>
       level === 2
         ? islesPrototypeFrame(
             rect,
             0,
-            UP + (phone ? 6.5 : 5.4),
+            UP + (phone ? 1.5 : 5.4),
             DZ,
             phone ? 92 : 31,
             phone,
