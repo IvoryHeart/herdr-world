@@ -23,6 +23,7 @@ export const hostFilterCases: {
       "pending-inspector-delayed",
     ].map((operation) => ({ width, operation, view: "spaces" })),
     { width, operation: "spaces-navigator", view: "spaces" },
+    { width, operation: "zen-rail-navigator", view: "spaces" },
     { width, operation: "spaces-notifications", view: "spaces" },
     { width, operation: "bare-navigator", view: "town" },
     // Idle agents rest in the lounge, the fixture's only motion. A phone's
@@ -171,6 +172,7 @@ export function hostFilterGroup({
       "navigator",
       "bare-navigator",
       "spaces-navigator",
+      "zen-rail-navigator",
       "spaces-notifications",
       "shortcut",
       "focus-tab",

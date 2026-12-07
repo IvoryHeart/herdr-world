@@ -6,6 +6,7 @@
 
 - Town, Board, Desk and Spaces share the shell, host filter and operational contexts.
 - Desktop and phone use the same qualified selection and accessibility contracts.
+- Spaces in Zen: on a desktop the navigator is a left-edge rail that slides open on hover or focus (`web/src/styles/layout/sidebar.css`); on a phone Spaces' list is its own screen (`zenOnMobileList`). The navigator loads on its first reveal: the phone list, leaving Zen, or opening the rail (`sidebarShown` and `revealSidebarRail` in `web/src/appShellChrome.tsx`). `zen-rail-navigator` in `web/src/world/HostsFilter.browser.tsx` covers both widths.
 - Herdr TUI and herdr-core share projections; native operation support remains runtime-specific.
 - Start with a feature's spec and adjacent notes from the capability index.
 

@@ -193,6 +193,8 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
     zenActive,
     sidebarShown,
     sidebarVisited,
+    sidebarRail,
+    revealSidebarRail,
     mobileNavigationView,
     workspaceSurfaceInspectorSupports,
     selectWorkspaceSurfaceInspectorView,
@@ -553,6 +555,8 @@ export function renderAppShell(ctx: AppShellLayoutScope) {
           className="sidebar"
           id="workspace-navigator"
           style={!mobile ? { width: sidebarWidth } : undefined}
+          onPointerEnter={sidebarRail ? revealSidebarRail : undefined}
+          onFocus={sidebarRail ? revealSidebarRail : undefined}
         >
           <div className="sidebar-content">
             <Suspense fallback={null}>

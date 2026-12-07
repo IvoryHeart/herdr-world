@@ -120,8 +120,12 @@ const coldHost =
   operation === "cold-master-connect" ||
   operation === "navigator" ||
   operation === "spaces-navigator" ||
+  operation === "zen-rail-navigator" ||
   operation === "bare-navigator" ||
   operation === "room";
+// Spaces with two tabs in its one room.
+const twoTabs =
+  operation === "spaces-navigator" || operation === "zen-rail-navigator";
 const dispatches: Array<{
   connectionId: string;
   generation: number | null;
@@ -133,8 +137,8 @@ const workspace: Workspace = {
   number: 1,
   label: "Synthetic Studio",
   focused: operation === "focus-tab",
-  pane_count: operation === "spaces-navigator" ? 2 : 1,
-  tab_count: operation === "spaces-navigator" ? 2 : 1,
+  pane_count: twoTabs ? 2 : 1,
+  tab_count: twoTabs ? 2 : 1,
   agent_status: "idle",
 };
 const coldObservation = Promise.withResolvers<unknown>();
@@ -184,20 +188,18 @@ const tab: Tab = {
   pane_count: 1,
   agent_status: "idle",
 };
-const fixturePanes =
-  operation === "spaces-navigator"
-    ? [
-        pane,
-        { ...pane, pane_id: "second", terminal_id: "second", tab_id: "second" },
-      ]
-    : [pane];
-const fixtureTabs =
-  operation === "spaces-navigator"
-    ? [
-        tab,
-        { ...tab, tab_id: "second", number: 2, label: "Second synthetic tab" },
-      ]
-    : [tab];
+const fixturePanes = twoTabs
+  ? [
+      pane,
+      { ...pane, pane_id: "second", terminal_id: "second", tab_id: "second" },
+    ]
+  : [pane];
+const fixtureTabs = twoTabs
+  ? [
+      tab,
+      { ...tab, tab_id: "second", number: 2, label: "Second synthetic tab" },
+    ]
+  : [tab];
 const files = Promise.withResolvers<unknown>();
 let filesPending = false;
 const layout = {
@@ -873,6 +875,50 @@ async function operationalScenario(unmount: () => void) {
         "discarded pending Inspector opened a resource later",
       );
     }
+    return;
+  }
+  if (operation === "zen-rail-navigator") {
+    // Spaces opens in Zen. On a desktop the navigator is a left-edge rail
+    // that slides open on hover or focus; it lists the rooms and tabs when it
+    // opens. On a phone, Spaces' list is a screen of its own.
+    const navigator = document.querySelector<HTMLElement>(
+      "#workspace-navigator",
+    )!;
+    const rows = () =>
+      [
+        ...navigator.querySelectorAll<HTMLElement>(
+          '[data-world-navigator-host="alpha"] .agent-row',
+        ),
+      ].map((row) => row.dataset.paneId);
+    if (window.innerWidth <= 720) {
+      namedButton("Show workspaces")!.click();
+      await frame();
+    } else {
+      check(
+        !!document.querySelector(".app.zen.sidebar-hidden"),
+        "Desktop Spaces did not open in Zen with its navigator as a rail",
+      );
+      // The rail's content waits for the first reveal (#1678).
+      check(
+        !navigator.querySelector("[data-world-navigator-host]"),
+        "The Zen rail mounted its navigator before it was opened",
+      );
+      navigator.dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, relatedTarget: null }),
+      );
+    }
+    await waitFor(
+      () => rows().length === 2,
+      "The opened navigator did not list the room's tabs",
+    );
+    check(
+      navigator.textContent?.includes("Synthetic Studio") === true,
+      "The opened navigator did not name the room",
+    );
+    check(
+      rows().join(",") === "shared,second",
+      `The opened navigator listed ${rows().join(",")} for the room's tabs`,
+    );
     return;
   }
   if (operation === "spaces-navigator" || operation === "bare-navigator") {
@@ -3148,7 +3194,8 @@ async function run() {
       "Board did not mount",
     );
     await frame();
-    await visitNavigator();
+    // The Zen rail case opens the navigator from Zen itself.
+    if (operation !== "zen-rail-navigator") await visitNavigator();
     if (operation === "filters") {
       const launcher = document.querySelector<HTMLElement>(
         ".mobile-workspace-shortcut",
