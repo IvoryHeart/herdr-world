@@ -1,0 +1,419 @@
+/**
+ * The share container's `run` command (openspec share-world, D1, D8, D11,
+ * D13): one validated spec in, the exact argv for Docker or Podman out, with
+ * the same hardening profile for both. The spec has no field for a
+ * credential: tokens reach a run through the per-run path (D5), never the
+ * container's definition.
+ *
+ * Pure: it reads no file, no environment and no clock. The host home folder
+ * and the bind-mount allow-list arrive as parameters. Every value is its own
+ * argv element (never a shell string), and every value is checked first, so a
+ * refused spec throws a `RunSpecError` with one plain sentence.
+ */
+import { posix } from "node:path";
+import type { ContainerEngineId } from "./engines";
+
+export class RunSpecError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RunSpecError";
+  }
+}
+
+export type ShareMount =
+  | {
+      kind: "volume";
+      /** The named volume (the workspace volume, for example). */
+      volume: string;
+      /** Absolute path inside the container. */
+      target: string;
+      writable?: boolean;
+    }
+  | {
+      kind: "bind";
+      /** Absolute host path; must sit under an allow-listed folder. */
+      source: string;
+      target: string;
+      /** Bind mounts are read-only unless marked writable. */
+      writable?: boolean;
+    };
+
+export type ShareNetwork =
+  | { mode: "none" }
+  /** The egress allow-list itself is enforced on this network elsewhere. */
+  | { mode: "egress"; networkName: string };
+
+/** D8: who opens the core socket. */
+export type ShareUsers =
+  | { access: "shared-account"; user: string }
+  | { access: "per-person"; people: string[] };
+
+export type ShareLimits = {
+  memoryMb: number;
+  cpus: number;
+  pids: number;
+};
+
+export type ShareRunSpec = {
+  engine: ContainerEngineId;
+  name: string;
+  image: string;
+  hostname: string;
+  /** The share id, published as the `herdr-world.share` label. */
+  shareId: string;
+  /** Extra labels; the `herdr-world.` prefix is reserved for World. */
+  labels?: Record<string, string>;
+  workdir: string;
+  mounts: ShareMount[];
+  network: ShareNetwork;
+  users: ShareUsers;
+  limits: ShareLimits;
+  /** Plain settings only; names that look like credentials are refused. */
+  env?: Record<string, string>;
+  /** Non-root numeric user the container runs as. Default 10001:10001. */
+  runAs?: { uid: number; gid: number };
+  /** Minimal capabilities added back after dropping all. Default none. */
+  capAdd?: string[];
+  /** Size of the /tmp and /run in-memory folders in MB. Default 64. */
+  tmpfsMb?: number;
+  /** Podman only: map the caller's user into the container. */
+  podmanKeepId?: boolean;
+};
+
+export type RunSpecContext = {
+  /** The host home folder, used only to refuse its sensitive folders. */
+  homeDir: string;
+  /** Host folders a bind mount may come from (and anything below them). */
+  bindAllowList?: string[];
+};
+
+export type RunCommand = { argv: string[] };
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
+const HOSTNAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+const USER_NAME = /^[a-z_][a-z0-9_-]{0,31}$/;
+const IMAGE = /^[A-Za-z0-9][A-Za-z0-9._\-/:@]*$/;
+const LABEL_KEY = /^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/;
+const LABEL_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const CREDENTIAL_KEY = /TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIAL/i;
+const CREDENTIAL_VALUE =
+  /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY)/;
+const SHARE_PREFIX = "herdr-world.";
+
+/** Capabilities a share may ask back; anything else is refused. */
+export const ALLOWED_CAPABILITIES = [
+  "CHOWN",
+  "DAC_OVERRIDE",
+  "FOWNER",
+  "FSETID",
+  "KILL",
+  "SETGID",
+  "SETUID",
+  "NET_BIND_SERVICE",
+] as const;
+
+/** Container folders a mount may never replace. */
+const PROTECTED_TARGETS = ["/", "/proc", "/sys", "/dev", "/tmp", "/run"];
+
+const DEFAULT_RUN_AS = { uid: 10001, gid: 10001 };
+const DEFAULT_TMPFS_MB = 64;
+
+function refuse(message: string): never {
+  throw new RunSpecError(message);
+}
+
+function checkText(
+  label: string,
+  value: string,
+  pattern: RegExp,
+  hint: string,
+): void {
+  if (typeof value !== "string" || !pattern.test(value))
+    refuse(`${label} ${hint}.`);
+}
+
+function checkInt(
+  label: string,
+  value: number,
+  min: number,
+  max: number,
+): void {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    refuse(`${label} must be a whole number from ${min} to ${max}.`);
+  }
+}
+
+/** A path with no shell/option surprises: absolute, normalised, no `..`. */
+function checkAbsolutePath(label: string, value: string): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 1024) {
+    refuse(`${label} must be a path.`);
+  }
+  if (!value.startsWith("/")) refuse(`${label} must be an absolute path.`);
+  if (/[\0\n\r,=]/.test(value))
+    refuse(`${label} has a character a mount cannot carry.`);
+  if (value.split("/").includes(".."))
+    refuse(`${label} must not contain "..".`);
+  return posix.normalize(value).replace(/(.)\/$/, "$1");
+}
+
+function isUnder(path: string, folder: string): boolean {
+  return (
+    path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`)
+  );
+}
+
+function checkImage(image: string): void {
+  checkText("The image", image, IMAGE, "must be a plain image reference");
+  if (image.length > 255 || image.includes("..") || image.includes("//")) {
+    refuse("The image must be a plain image reference.");
+  }
+}
+
+function checkBindSource(source: string, ctx: RunSpecContext): string {
+  const path = checkAbsolutePath("A bind mount source", source);
+  const home = checkAbsolutePath("The home folder", ctx.homeDir);
+  // Every hidden folder in the home holds credentials or agent state (keys,
+  // cloud and forge logins, agent settings), so none may be mounted, and no
+  // folder that contains the home (and so all of them) either.
+  if (isUnder(home, path))
+    refuse("A bind mount may not expose the home folder's hidden folders.");
+  if (isUnder(path, home) && posix.relative(home, path).startsWith(".")) {
+    refuse("A bind mount may not expose the home folder's hidden folders.");
+  }
+  const allowed = (ctx.bindAllowList ?? []).map((entry) =>
+    checkAbsolutePath("An allow-listed folder", entry),
+  );
+  if (!allowed.some((entry) => isUnder(path, entry))) {
+    refuse("A bind mount source must sit under a folder the sharer allowed.");
+  }
+  return path;
+}
+
+function mountArg(mount: ShareMount, ctx: RunSpecContext): string {
+  if (mount.kind !== "volume" && mount.kind !== "bind") {
+    return refuse("A mount must be a named volume or an allowed bind mount.");
+  }
+  const target = checkAbsolutePath("A mount target", mount.target);
+  if (PROTECTED_TARGETS.includes(target))
+    refuse(`A mount may not replace ${target}.`);
+  if (mount.kind === "volume") {
+    checkText(
+      "A volume name",
+      mount.volume,
+      NAME,
+      "must be a plain volume name",
+    );
+    const mode = mount.writable === false ? ",readonly" : "";
+    return `--mount=type=volume,src=${mount.volume},dst=${target}${mode}`;
+  }
+  const source = checkBindSource(mount.source, ctx);
+  const mode = mount.writable === true ? "" : ",readonly";
+  return `--mount=type=bind,src=${source},dst=${target}${mode}`;
+}
+
+function checkEnv(env: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const [key, value] of Object.entries(env)) {
+    checkText(
+      "An environment name",
+      key,
+      ENV_KEY,
+      "must be a plain variable name",
+    );
+    if (CREDENTIAL_KEY.test(key)) {
+      refuse(
+        `${key} looks like a credential; credentials never go in the container's definition.`,
+      );
+    }
+    if (
+      typeof value !== "string" ||
+      /[\0\n\r]/.test(value) ||
+      value.length > 1024
+    ) {
+      refuse(`The value of ${key} must be one short line.`);
+    }
+    if (CREDENTIAL_VALUE.test(value)) {
+      refuse(`The value of ${key} looks like a credential.`);
+    }
+    out.push(`--env=${key}=${value}`);
+  }
+  return out;
+}
+
+function accessLabelsAndEnv(users: ShareUsers): {
+  labels: string[];
+  env: string[];
+} {
+  if (users.access === "shared-account") {
+    checkText(
+      "The account name",
+      users.user,
+      USER_NAME,
+      "must be a plain user name",
+    );
+    return {
+      labels: ["herdr-world.access=shared-account"],
+      env: [
+        `--env=HERDR_SHARE_ACCESS=shared-account`,
+        `--env=HERDR_SHARE_USERS=${users.user}`,
+      ],
+    };
+  }
+  if (users.access === "per-person") {
+    if (
+      !Array.isArray(users.people) ||
+      users.people.length < 1 ||
+      users.people.length > 8
+    ) {
+      refuse("A per-person share needs from 1 to 8 people.");
+    }
+    for (const person of users.people) {
+      checkText(
+        "A person's user name",
+        person,
+        USER_NAME,
+        "must be a plain user name",
+      );
+    }
+    if (new Set(users.people).size !== users.people.length) {
+      refuse("A per-person share lists each person once.");
+    }
+    return {
+      labels: ["herdr-world.access=per-person"],
+      env: [
+        `--env=HERDR_SHARE_ACCESS=per-person`,
+        `--env=HERDR_SHARE_USERS=${users.people.join(",")}`,
+      ],
+    };
+  }
+  return refuse("The access mode must be shared-account or per-person.");
+}
+
+export function buildRunCommand(
+  spec: ShareRunSpec,
+  ctx: RunSpecContext,
+): RunCommand {
+  if (spec.engine !== "docker" && spec.engine !== "podman")
+    refuse("The engine must be Docker or Podman.");
+  checkText(
+    "The container name",
+    spec.name,
+    NAME,
+    "must be 1 to 63 letters, digits, dots, dashes or underscores",
+  );
+  checkImage(spec.image);
+  checkText(
+    "The hostname",
+    spec.hostname,
+    HOSTNAME,
+    "must be a lowercase DNS label",
+  );
+  checkText("The share id", spec.shareId, LABEL_VALUE, "must be a plain id");
+  const workdir = checkAbsolutePath("The working folder", spec.workdir);
+
+  const runAs = spec.runAs ?? DEFAULT_RUN_AS;
+  checkInt("The user id", runAs.uid, 1, 2_000_000_000);
+  checkInt("The group id", runAs.gid, 1, 2_000_000_000);
+
+  checkInt("Memory", spec.limits.memoryMb, 64, 262_144);
+  checkInt("Processes", spec.limits.pids, 16, 65_536);
+  if (
+    !Number.isFinite(spec.limits.cpus) ||
+    spec.limits.cpus < 0.25 ||
+    spec.limits.cpus > 64
+  ) {
+    refuse("CPUs must be from 0.25 to 64.");
+  }
+  const tmpfsMb = spec.tmpfsMb ?? DEFAULT_TMPFS_MB;
+  checkInt("The temporary folder size", tmpfsMb, 8, 4096);
+
+  const caps = spec.capAdd ?? [];
+  for (const cap of caps) {
+    if (!(ALLOWED_CAPABILITIES as readonly string[]).includes(cap)) {
+      refuse(`The capability ${String(cap)} is not one a share may have.`);
+    }
+  }
+  if (spec.podmanKeepId && spec.engine !== "podman")
+    refuse("keep-id belongs to Podman only.");
+
+  const labels: string[] = [`herdr-world.share=${spec.shareId}`];
+  for (const [key, value] of Object.entries(spec.labels ?? {})) {
+    checkText("A label name", key, LABEL_KEY, "must be a plain label name");
+    if (key.startsWith(SHARE_PREFIX))
+      refuse(`The ${SHARE_PREFIX} label names belong to World.`);
+    checkText(
+      `The label ${key}`,
+      value,
+      LABEL_VALUE,
+      "must have a plain value",
+    );
+    labels.push(`${key}=${value}`);
+  }
+  const access = accessLabelsAndEnv(spec.users);
+  labels.push(...access.labels);
+
+  const mounts = spec.mounts.map((mount) => mountArg(mount, ctx));
+  const env = checkEnv(spec.env ?? {});
+
+  let network: string;
+  if (spec.network.mode === "none") network = "--network=none";
+  else if (spec.network.mode === "egress") {
+    checkText(
+      "The network name",
+      spec.network.networkName,
+      NAME,
+      "must be a plain network name",
+    );
+    if (
+      ["host", "none", "bridge", "container"].includes(spec.network.networkName)
+    ) {
+      refuse("The egress network must be World's own, not a built-in one.");
+    }
+    network = `--network=${spec.network.networkName}`;
+  } else return refuse("The network must be none or egress.");
+
+  const argv: string[] = [
+    spec.engine,
+    "run",
+    "--detach",
+    "--init",
+    `--name=${spec.name}`,
+    `--hostname=${spec.hostname}`,
+    `--workdir=${workdir}`,
+    `--user=${runAs.uid}:${runAs.gid}`,
+    "--cap-drop=ALL",
+    ...caps.map((cap) => `--cap-add=${cap}`),
+    "--security-opt=no-new-privileges",
+    "--read-only",
+    `--tmpfs=/tmp:rw,nosuid,nodev,size=${tmpfsMb}m`,
+    `--tmpfs=/run:rw,nosuid,nodev,size=${tmpfsMb}m`,
+    `--pids-limit=${spec.limits.pids}`,
+    `--memory=${spec.limits.memoryMb}m`,
+    `--memory-swap=${spec.limits.memoryMb}m`,
+    `--cpus=${spec.limits.cpus}`,
+    "--ipc=private",
+    network,
+  ];
+  if (spec.engine === "podman" && spec.podmanKeepId)
+    argv.push("--userns=keep-id");
+  for (const label of labels) argv.push(`--label=${label}`);
+  argv.push(...access.env, ...env, ...mounts, spec.image);
+  return { argv };
+}
+
+/** The protections every share container gets, as plain sentences for the share dialog. */
+export function describeHardening(): string[] {
+  return [
+    "The container runs as an ordinary user, never as root.",
+    "Every Linux privilege is dropped, and no extra privilege is added unless the share needs it.",
+    "Programs inside cannot gain new privileges.",
+    "The container's own files are read-only; only the workspace volume and small temporary folders can be written.",
+    "It is not privileged, and shares no network, process or inter-process memory with your computer.",
+    "Memory, processor time and the number of processes are capped.",
+    "Only the volumes and folders you allow are visible; your home folder's keys and agent settings never are.",
+    "The network is off, or limited to the allowed destinations.",
+    "No password, key or token is written into the container's definition.",
+    "The container is archived when the share ends, never removed automatically.",
+  ];
+}
