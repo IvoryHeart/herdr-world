@@ -199,6 +199,19 @@
   accepted is settled by the next command or start, as uncertain when the value held
   is not the one asked for; an agent order based on one that has changed since is
   refused and recorded nowhere)
+- Share tasks (share-world 2.5 and 2.6): `shared/shareTasks.ts` (the tasks
+  file's types, limits and parser, and `share_tasks` as published),
+  `shared/shareTaskRules.ts` (owner, offer, accept, decline, withdraw, help,
+  remove and the one run), `shared/shareTaskRows.ts` (the rows and line every
+  view and `herdr-world ls` show, "you" from the published person);
+  `server/src/share/tasks/` (`file.ts` compare-and-swap read and write
+  scripts, `update.ts`, `worktree.ts`, `watch.ts` the bounded cached read and
+  run end, `commands.ts` the `world.command`s, `runs.ts` the
+  `world.core.launch` claim, `person.ts`, `history.ts`, `compose.ts`, wired
+  through `server/src/world/world-watches.ts` and
+  `server/src/service/world-commands.ts`; fakes in `testing/`); the navigator's
+  read-only list `web/src/world/sharing/ShareTaskList.tsx` and
+  `shareTaskRowsModel.ts`; model `quint/share-task-ownership.qnt`
 - `shared/worldAgentOrder.ts` (the `agentOrder` setting: `connection/pane`
   entries, bounded; one connection's order read and replaced, the others kept)
 - `shared/worldProfiles.ts` (the published `profiles`: the Town master and each

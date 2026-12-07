@@ -81,6 +81,26 @@ Every run in pair-box SHALL use the token of the person whose World started it, 
 - **WHEN** Dev A's run stops on a usage limit and Dev B chooses to help
 - **THEN** Dev B's World starts the next run with Dev B's token, Dev A stays the owner, and both histories record "Dev B helped"
 
+#### Scenario: Accept while a run is going
+
+- **WHEN** Dev A has offered task 2 to Dev B and Dev A's run on task 2 is still going
+- **THEN** World refuses Dev B's accept with "The current run must finish or be stopped first." and Dev A stays the owner
+
+#### Scenario: A helper who has not chosen to help
+
+- **WHEN** Dev B, not the owner of task 2, starts a run on it without choosing to help
+- **THEN** World refuses and starts nothing; once Dev B chooses help, Dev B's run starts and is recorded as help
+
+#### Scenario: Two runs at once
+
+- **WHEN** Dev B's World tries to start a run on task 2 while Dev A's run on it is recorded
+- **THEN** World refuses the second run, naming who is running the task
+
+#### Scenario: A stale handover
+
+- **WHEN** Dev B accepts from a view that showed task 2 before it changed
+- **THEN** World refuses the accept and Dev B's views show the task as it now is
+
 ### Requirement: Work leaves through git
 
 Each task SHALL have its own worktree and branch in pair-box. Code SHALL leave pair-box only through git; World SHALL NOT sync files back.

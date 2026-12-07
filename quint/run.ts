@@ -2,15 +2,9 @@ import {
   prepareModelVerification,
   assertModelCommand,
 } from "./model-verification";
-import { runTapLockVerification } from "./claude-tap-lock-verification";
 import { composedCases, replayTracesPerSeed } from "./composed-cases";
-import { runRegistryVerification } from "./connection-registry-verification";
+import { composedRunners as composed } from "./composed-runners";
 import { runCoreVerification } from "./herdr-core-verification";
-import { runSeenVerification } from "./herdr-core-seen";
-import { runMoveVerification } from "./agent-move-verification";
-import { runWritePathVerification } from "./world-write-path-verification";
-import { runAgentIdentityVerification } from "./agent-identity-verification";
-import { runIdeLifecycleVerification } from "./ide-lifecycle-verification";
 import { replayEffectRecovery } from "./effect-recovery";
 import { verificationModels } from "./models";
 import {
@@ -688,15 +682,6 @@ export async function runReviewedQuintModels(
     );
     const results = [];
     for (const item of runCases) {
-      const composed = {
-        "claude-tap-lock": runTapLockVerification,
-        "connection-registry": runRegistryVerification,
-        "herdr-core-seen": runSeenVerification,
-        "ide-lifecycle": runIdeLifecycleVerification,
-        "agent-move": runMoveVerification,
-        "world-write-path": runWritePathVerification,
-        "agent-identity": runAgentIdentityVerification,
-      } as const;
       if (item.name in composed) {
         const { name } = item;
         const result = await composed[name as keyof typeof composed]({

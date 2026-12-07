@@ -25,6 +25,7 @@ const actions = {
   "agent-move": [],
   "world-write-path": [],
   "agent-identity": [],
+  "share-task-ownership": [],
   "ide-lifecycle": [],
   "effect-recovery": effectActions,
   "binding-resolution": [],
@@ -210,6 +211,10 @@ export function validateTrace(
   if (model === "agent-identity")
     throw new Error(
       "Agent identity scenarios use their dedicated replay validator",
+    );
+  if (model === "share-task-ownership")
+    throw new Error(
+      "Share task scenarios use their dedicated replay validator",
     );
   if (model === "effect-recovery") return validateEffectTrace(value);
   if (model === "observation-base") return validateObservationTrace(value);

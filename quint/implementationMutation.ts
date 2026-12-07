@@ -50,6 +50,7 @@ export type ImplementationFault =
   | "write-settle-publish"
   | "identity-end"
   | "identity-conflict"
+  | "share-one-run"
   | "ide-queue"
   | "ide-start-epoch";
 export async function mutateImplementation(
@@ -91,6 +92,7 @@ export async function mutateImplementation(
     "ide-lifecycle": ["ide-queue", "ide-start-epoch"],
     "world-write-path": ["primary", "write-cas", "write-settle-publish"],
     "agent-identity": ["primary", "identity-end", "identity-conflict"],
+    "share-task-ownership": ["primary", "share-one-run"],
     "effect-recovery": [
       "primary",
       "effect-authorization",
@@ -130,6 +132,7 @@ export async function mutateImplementation(
     "agent-move": "server/src/world/agent-move.ts",
     "world-write-path": "server/src/world/snapshot.ts",
     "agent-identity": "server/src/world/agent-resolver.ts",
+    "share-task-ownership": "shared/shareTaskRules.ts",
     "ide-lifecycle": "server/src/ide/instances.ts",
     "binding-resolution": "server/src/world/binding-resolution.ts",
     "observation-base": "server/src/world/observation-v1.ts",
@@ -329,6 +332,22 @@ export async function mutateImplementation(
       "write-settle-publish": [
         "if (changed || settled) this.revision += 1;",
         "if (changed) this.revision += 1;",
+      ],
+    };
+    const [guard, replacement] = guards[fault]!;
+    assert.equal(original.split(guard).length, 2, `${fault} target changed`);
+    contents = original.replace(guard, replacement);
+  } else if (name === "share-task-ownership") {
+    const guards: Record<string, [string, string]> = {
+      // The person a task was offered to accepts it while a run is going.
+      primary: [
+        "      if (task.run) return refuse(RUN_GOING);\n      return next(withoutOffer(task), {",
+        "      return next(withoutOffer(task), {",
+      ],
+      // A second run is claimed while the task's run is going.
+      "share-one-run": [
+        "      if (task.run)\n        return refuse(\n          `${task.run.by.name} is running",
+        "      if (false)\n        return refuse(\n          `${task.run.by.name} is running",
       ],
     };
     const [guard, replacement] = guards[fault]!;
@@ -634,7 +653,9 @@ export async function mutateImplementation(
                       ? "quint/world-write-path.ts"
                       : name === "agent-identity"
                         ? "quint/agent-identity.ts"
-                        : owner,
+                        : name === "share-task-ownership"
+                          ? "quint/share-task-ownership.ts"
+                          : owner,
       ),
     ],
     target: "bun",

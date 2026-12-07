@@ -4,6 +4,7 @@ import { seenMismatches, seenWitnesses } from "./herdr-core-seen";
 import type { Model } from "./traces";
 import { writePathScenarios } from "./world-write-path";
 import { identityScenarios } from "./agent-identity";
+import { shareTaskScenarios } from "./share-task-ownership";
 
 // Composed cases have dedicated replay/exploration runners.
 export const composedCases = [
@@ -38,6 +39,11 @@ export const composedCases = [
     name: "agent-identity",
     witnesses: identityScenarios,
     mismatches: identityScenarios.map((s) => `agent-identity.${s}` as const),
+  },
+  {
+    name: "share-task-ownership",
+    witnesses: shareTaskScenarios,
+    mismatches: shareTaskScenarios.map((s) => `share-task.${s}` as const),
   },
 ] as const;
 
