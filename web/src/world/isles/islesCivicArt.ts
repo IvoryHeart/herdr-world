@@ -582,7 +582,11 @@ function warehouse(k: IslesKit, part: IslesCivicPart) {
   ).rotation.x = a;
 }
 
-/** The prototype's square (`SQ`) and fountain, with benches round it. */
+/**
+ * The prototype's square (`SQ`) and fountain, its café tables (`tables`,
+ * where the prototype's quiet agents sit) and benches where they leave room.
+ * Dressing only: a figure stands for an agent, never for scenery.
+ */
 function townCentre(k: IslesKit, part: IslesCivicPart) {
   if (part === "shell") return;
   const stone = lit("#d7cdbd");
@@ -601,8 +605,10 @@ function townCentre(k: IslesKit, part: IslesCivicPart) {
   k.cyl(0.22, 0.3, 1.1, 10, stone, 0, 0.9, 0);
   k.cyl(0.55, 0.2, 0.18, 12, stone, 0, 1.45, 0);
   k.sphere(0.16, lit("#d5f1f5"), 0, 1.62, 0);
-  for (let i = 0; i < 6; i++) {
-    const angle = Math.PI / 6 + (i * Math.PI) / 3;
+  // The benches at the front, the left rear and the back; the café tables
+  // take the other three places.
+  for (const degrees of [90, 210, 270]) {
+    const angle = (degrees * Math.PI) / 180;
     const bench = k.grp(
       Math.cos(angle) * 4.3,
       0,
@@ -615,6 +621,39 @@ function townCentre(k: IslesKit, part: IslesCivicPart) {
     for (const x of [-0.6, 0.6])
       k.box(0.08, 0.44, 0.4, IRON, x, 0.22, 0, bench);
   }
+  cafeTables(k);
+}
+
+/** The prototype's café tables on the square (`tables('studio', …)`), from its centre. */
+const CAFE_TABLES = [
+  [-2.9, 3],
+  [2.9, 3],
+  [3.5, -1.8],
+  [-3.9, 0.8],
+] as const;
+const PARASOLS = ["#2c6b70", "#e6d7b2", "#b9654c", "#55698a"];
+
+/** A round table under a parasol, a stool either side. */
+function cafeTables(k: IslesKit) {
+  const top = lit("#f4efe6");
+  const pole = lit("#3d4650");
+  const stool = lit("#c9a57d");
+  CAFE_TABLES.forEach(([x, z], i) => {
+    const t = k.grp(x, 0, z);
+    k.cyl(0.38, 0.38, 0.05, 16, top, 0, 0.62, 0, t);
+    k.cyl(0.04, 0.06, 0.6, 6, pole, 0, 0.31, 0, t);
+    k.cyl(0.02, 0.02, 1.9, 6, pole, 0, 1.1, 0, t);
+    k.mesh(
+      new ConeGeometry(1.05, 0.42, 8),
+      lit(PARASOLS[i % PARASOLS.length] ?? "#2c6b70"),
+      0,
+      2.05,
+      0,
+      t,
+    );
+    for (const side of [-1, 1])
+      k.box(0.3, 0.3, 0.3, stool, side * 0.72, 0.15, 0, t);
+  });
 }
 
 /** The prototype's Town hall: columns, a pediment, a clock and a copper dome. */
