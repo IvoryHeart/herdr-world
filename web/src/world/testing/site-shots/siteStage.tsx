@@ -31,7 +31,7 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "../../herdrOfficeProjection";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../../officeObservability";
-import { readWorldObject } from "../../worldObject";
+import { publishedWorldObject } from "../publishedNames";
 import { siteConnections, siteConversation, siteUsage } from "./scene";
 import { needsYouFor, publishedFinished } from "../needsYouFixture";
 import { townWaiting, withTownWaiting } from "../../town/townWaiting";
@@ -139,7 +139,7 @@ export function siteTownScene(now = Date.now(), { runtimes = false } = {}) {
   const connections = siteConnections();
   if (runtimes)
     connections[1] = { ...connections[1]!, runtime: "herdr-core" as const };
-  const world = readWorldObject(connections, "site-host-0");
+  const world = publishedWorldObject(connections, "site-host-0");
   const office = projectWorldOffice(world, now, null, TOWN_PRESENTATION_BOUNDS);
   const projection = runtimes
     ? createTownBuildings()(office, SITE_GROUPING)
@@ -234,10 +234,10 @@ export function siteBoardStore() {
 
 /** Code's projects: every room on both hosts, grouped by host. */
 export function siteCodeWorld() {
-  return readWorldObject(siteConnections());
+  return publishedWorldObject(siteConnections());
 }
 
 /** Board shows one host, so its cards stay legible at a laptop's width. */
 export function siteBoardWorld() {
-  return readWorldObject(siteConnections().slice(0, 1), "site-host-0");
+  return publishedWorldObject(siteConnections().slice(0, 1), "site-host-0");
 }
