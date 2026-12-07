@@ -1,4 +1,5 @@
 import type { TownCamera } from "./townCamera";
+import type { TownInPlaceController } from "./TownInPlaceLayer";
 import {
   type TownBox,
   type TownInPlaceLevel,
@@ -124,24 +125,28 @@ let put = "";
 
 /**
  * Keeps the open building's Close on the building (#1791): each drawn frame
- * it is put just inside the corner of the `open` building at its level
- * (`townInPlaceBuilding`) as `camera` shows it (`townInPlaceClose`), with the `translate` property, which the
- * button's own hover transform leaves alone. `chrome` is the open place's
- * screen layer (TownInPlaceChrome) and `below` a phone sheet's height. The
- * page's layout is read only when Town's size or the sheet changed, or the
- * screen part rendered (`fresh`); a still frame writes nothing.
+ * it is put just inside the corner of the open building at its level
+ * (`townInPlaceBuilding`) as the camera shows it (`townInPlaceClose`), with
+ * the `translate` property, which the button's own hover transform leaves
+ * alone. The `controller` (TownInPlaceController.placeClose) gives the open
+ * place's screen layer (`chrome`, TownInPlaceChrome), a phone sheet's height
+ * (`below`), the open place and the camera; a `drawn` camera is a drawn
+ * frame's, none means the screen part rendered. The page's layout is read
+ * only when Town's size or the sheet changed, or the screen part rendered;
+ * a still frame writes nothing.
  */
 export function townInPlaceCloseOn(
-  chrome: HTMLElement | null,
-  camera: TownCamera,
-  open: {
-    shape: TownInPlaceShape;
-    part: string | null;
-    level: TownInPlaceLevel;
-  },
-  below: number,
-  fresh: boolean,
+  controller: Pick<
+    TownInPlaceController,
+    "chrome" | "below" | "renderer" | "shape"
+  >,
+  drawn?: TownCamera,
 ) {
+  const { chrome, below } = controller;
+  const camera = drawn ?? controller.renderer.current?.camera;
+  const open = controller.shape();
+  const fresh = !drawn;
+  if (!camera || !open) return;
   const close = chrome?.querySelector<HTMLElement>(":scope > .place-close");
   if (!chrome || !close) return;
   const building = townInPlaceBuilding(open.shape, open.level, open.part);

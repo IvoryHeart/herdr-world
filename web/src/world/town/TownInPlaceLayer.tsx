@@ -195,7 +195,7 @@ export class TownInPlaceController {
   chrome: HTMLElement | null = null;
   private readonly places = new Map<TownPlaceKey, TownInPlacePlace>();
   /** Screen pixels a phone's sheet covers at the bottom. */
-  private below = 0;
+  /** @internal */ below = 0;
   /** The open level the camera last settled on. */
   private aimed = "";
   private frame: (() => void) | null = null;
@@ -209,7 +209,7 @@ export class TownInPlaceController {
   declare private closeOn: Promise<typeof import("./townInPlaceCloseOn")>;
 
   constructor(
-    private readonly renderer: RefObject<TownRendererHandle | null>,
+    /** @internal */ readonly renderer: RefObject<TownRendererHandle | null>,
   ) {}
 
   /** Take requests from other views while Town shows; returns the undo. */
@@ -289,8 +289,11 @@ export class TownInPlaceController {
     this.step();
   }
 
-  /** The open place's latest description, and the part its level grew on. */
-  private shape() {
+  /**
+   * The open place's latest description, the part its level grew on and
+   * the level. @internal
+   */
+  shape() {
     const open = this.state.open;
     if (!open) return null;
     const { shape } = this.place(open.place.key) ?? open.place;
@@ -455,13 +458,12 @@ export class TownInPlaceController {
    * startup stays small. Until then, and for a hall, it keeps its place at
    * the screen part's top right (townInPlace.css). Without a `drawn` camera
    * the screen part rendered, so Close, path and sheet are measured again.
+   * All but the load is in that module: this runs in Town's startup chunk.
    */
   placeClose(drawn?: TownCamera) {
-    const camera = drawn ?? this.renderer.current?.camera;
-    const aimed = this.shape();
-    if (this.chrome && camera && aimed)
+    if (this.state.open)
       void (this.closeOn ??= import("./townInPlaceCloseOn")).then((on) =>
-        on.townInPlaceCloseOn(this.chrome, camera, aimed, this.below, !drawn),
+        on.townInPlaceCloseOn(this, drawn),
       );
   }
 }
