@@ -55,6 +55,13 @@ export interface SharedRunHarness {
    */
   readonly savedLoginFiles: readonly string[];
   /**
+   * Where the pair-box image installs the harness: an absolute, root-owned
+   * path (containers/pair-box/Containerfile). A shared run starts exactly
+   * this program; it is never looked up on the account's PATH or in its
+   * home, which the other person writes.
+   */
+  readonly pairBoxExecutable: string;
+  /**
    * The headless command: argv (program first, options only) and the prompt
    * as stdin, so a prompt can never be read as an option. Throws a plain
    * error for an option value the harness would not accept.

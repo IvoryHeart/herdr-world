@@ -52,7 +52,11 @@ import type { ReadyRuntimeLease } from "../connections/manager";
 import { defaultGuiSettings, type GuiSettings } from "../config/gui-settings";
 import type { CoreTopologyPort } from "../storage/core-topology";
 import { vaultHarnessToken } from "../integrations/harness-tokens";
-import { SharedRunRefused, sharedRunSecretEnv } from "../share/run-env";
+import {
+  SharedRunRefused,
+  type SharedRunPlan,
+  sharedRunPlan,
+} from "../share/run-env";
 import type { SharedRunToken } from "../share/harness/types";
 import {
   claimShareTaskRun,
@@ -241,19 +245,30 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                   .slice(0, 64),
                 text: String(p.text ?? "").slice(0, 16_000),
               });
-        // In a shared container a harness runs only with this World's own
-        // token, as that run's secret environment (share-world D5).
-        let secretEnv: Record<string, string> | undefined;
+        // In a shared container a harness runs only headless, started
+        // directly, with this World's own token as that run's secret
+        // environment (share-world D5).
+        let sharedRun: SharedRunPlan | undefined;
         // A run on a share task: its owner's, or a helper's who chose to
         // help, one at a time, in the task's worktree (share-world D6).
         let taskRun: ShareTaskRunClaim | null = null;
         try {
           const sharedHost = core.sharedHost(connectionId);
-          const kind = launch ? launch.kind : null;
-          secretEnv = sharedRunSecretEnv(
-            { sharedHost, kind },
+          sharedRun = sharedRunPlan(
+            {
+              sharedHost,
+              kind: launch ? launch.kind : null,
+              profile: profile !== null,
+              resume: resume !== null,
+              prompt: launch ? launch.text : "",
+            },
             { token: core.sharedRunToken },
           );
+          // The prompt reaches the run as a file core keeps beside it.
+          if (sharedRun && !lease.runtime.offers("terminal.put"))
+            throw new SharedRunRefused(
+              "This shared container's herdr-core can't take a run's prompt; rebuild the pair-box image.",
+            );
           taskRun = await claimShareTaskRun(rpc.services.shareTasks, {
             sharedHost,
             at: { connection_id: connectionId, generation: lease.generation },
@@ -283,9 +298,16 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
               : String(p.label ?? "Shell")
                   .trim()
                   .slice(0, 64),
-            ...(launch?.args ? { args: launch.args } : {}),
-            text: launch ? launch.text : "",
-            ...(secretEnv ? { secretEnv } : {}),
+            ...(sharedRun
+              ? {
+                  text: "",
+                  program: sharedRun.program,
+                  secretEnv: sharedRun.secretEnv,
+                }
+              : {
+                  ...(launch?.args ? { args: launch.args } : {}),
+                  text: launch ? launch.text : "",
+                }),
             ...(typeof p.parent_pane_id === "string"
               ? { spawnedBy: p.parent_pane_id }
               : {}),

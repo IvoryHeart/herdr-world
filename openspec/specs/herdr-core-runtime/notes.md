@@ -99,6 +99,17 @@
   `share_task` claims the task's one run in the shared container's tasks file
   before starting, starts in the task's worktree and records the terminal;
   wired in `server/src/rpc/core.ts`)
+- `server/src/share/run-env.ts`, `server/src/share/run-env.test.ts`,
+  `server/src/share/shared-run-program.ts`,
+  `server/src/share/shared-run-program.test.ts` (share-world D5: a harness
+  launch on a shared container carries this World's token, so it runs only
+  as the adapter's headless command at the image's root-owned path
+  (`pairBoxExecutable`), through a plain `/bin/sh` that reads the prompt from
+  core's per-launch file, with a fixed `HOME` and `PATH`; a profile, a resume
+  or a launch with no prompt is refused; `launchCore` takes it as
+  `program` (`server/src/herdr-core/launch-file.ts` `CoreLaunchProgram`),
+  never `coreShellArgv`; `server/src/herdr-core/launch-failure.ts` words a
+  failed `terminal.run`)
 - `server/src/herdr-core/host-runtime.ts`
 - `server/src/herdr-core/host-runtime.test.ts`
 - `server/src/herdr-core/town-move.ts`

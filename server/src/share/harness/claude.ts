@@ -124,6 +124,9 @@ export const claudeSharedRun: SharedRunHarness = {
   id: "claude",
   support: { state: "supported" },
   savedLoginFiles: [".claude/.credentials.json"],
+  // `npm install -g` as root in the image: a root-owned link to the
+  // package's native binary.
+  pairBoxExecutable: "/usr/local/bin/claude",
 
   headlessArgv(
     prompt: string,

@@ -16,6 +16,8 @@ import {
   coreLaunchFileArgv,
 } from "../herdr-core/launch-file";
 import { SharedRunRefused } from "../share/run-env";
+import { claudeSharedRun } from "../share/harness/claude";
+import { sharedRunProgram } from "../share/shared-run-program";
 import { handleCoreRpc } from "./core";
 import type { BridgeRpcContext } from "./context";
 
@@ -178,7 +180,7 @@ describe("world.core.* answers only the core connection it names", () => {
       w.fake.calls.filter((c) => c.method === "terminal.run");
 
     test("starts with this World's own token as that run's environment", async () => {
-      const w = await world();
+      const w = await world({ terminalPut: true });
       const asked: string[] = [];
       const result = await launchClaude(w, {
         sharedHost: (id: string) => id === "box",
@@ -194,6 +196,105 @@ describe("world.core.* answers only the core connection it names", () => {
       });
       // The token is the run's environment only, never its reply.
       expect(JSON.stringify(result.reply)).not.toContain("test-token-not-real");
+    });
+
+    test("runs headless: the image's own program, started directly, with the prompt as a file and the token only in its environment", async () => {
+      const w = await world({ terminalPut: true });
+      const result = await launchClaude(w, {
+        sharedHost: () => true,
+        sharedRunToken: () => ({ kind: "oauth", value: "test-token-not-real" }),
+      });
+      expect(result.error).toBeUndefined();
+      const params = runs(w)[0]!.params as {
+        argv: string[];
+        env: Record<string, string>;
+      };
+      // Never the account's interactive shell (`coreShellArgv`) and never
+      // a program found on its PATH or in its home.
+      expect(params.argv).toEqual(
+        sharedRunProgram(claudeSharedRun, "Fix the failing test").argv,
+      );
+      expect(params.argv.join(" ")).not.toContain("SHELL");
+      expect(params.argv).toContain("/usr/local/bin/claude");
+      expect(params.env).toEqual({
+        HOME: "/workspace/home",
+        PATH: "/usr/local/bin:/usr/bin:/bin",
+        CLAUDE_CODE_OAUTH_TOKEN: "test-token-not-real",
+      });
+      // The prompt is the run's file, never an argument; the token is in
+      // neither.
+      expect(params.argv.join("\n")).not.toContain("Fix the failing test");
+      expect(JSON.stringify(params.argv)).not.toContain("test-token-not-real");
+      expect(w.fake.puts).toEqual([
+        expect.objectContaining({
+          terminal: "t1",
+          name: "prompt.txt",
+          content: "Fix the failing test",
+        }),
+      ]);
+      expect(
+        w.fake.calls.find((c) => c.method === "terminal.send")?.params,
+      ).toMatchObject({ terminal: "t1", text: w.fake.puts[0]!.path });
+    });
+
+    test("an interactive launch, which would carry the token, is refused and nothing starts", async () => {
+      const w = await world({ terminalPut: true });
+      const asked: string[] = [];
+      const coreControl = {
+        sharedHost: () => true,
+        sharedRunToken: (harness: string) => {
+          asked.push(harness);
+          return { kind: "oauth", value: "test-token-not-real" };
+        },
+      };
+      const noPrompt = await call(
+        w,
+        "world.core.launch",
+        {
+          connection_id: "box",
+          connection_generation: w.lease().generation,
+          workspace_id: "hc:unplaced",
+          kind: "claude",
+          label: "Claude",
+          text: "",
+        },
+        { coreControl },
+      );
+      expect(noPrompt.error).toBe(
+        "A run in a shared container needs a prompt: Claude Code runs there headless, with no interactive session.",
+      );
+      const withProfile = await call(
+        w,
+        "world.core.launch",
+        {
+          connection_id: "box",
+          connection_generation: w.lease().generation,
+          workspace_id: "hc:unplaced",
+          profile_id: STARTER_PROFILES[0]!.id,
+          text: "Review it",
+        },
+        {
+          coreControl,
+          profiles: {
+            profile: () => ({ ...STARTER_PROFILES[0]!, harness: "claude" }),
+          },
+        },
+      );
+      expect(withProfile.error).toContain("agent profiles aren't used there");
+      expect(asked).toEqual([]);
+      expect(runs(w)).toEqual([]);
+    });
+
+    test("a container core that can't take a prompt file starts nothing", async () => {
+      const w = await world();
+      const result = await launchClaude(w, {
+        sharedHost: () => true,
+        sharedRunToken: () => ({ kind: "oauth", value: "test-token-not-real" }),
+      });
+      expect(result.error).toBe(
+        "This shared container's herdr-core can't take a run's prompt; rebuild the pair-box image.",
+      );
+      expect(runs(w)).toEqual([]);
     });
 
     test("without this World's token nothing starts, and the person is told where to set it", async () => {
@@ -258,7 +359,7 @@ describe("world.core.* answers only the core connection it names", () => {
       );
 
     test("a run on a share task is claimed first, starts in its worktree and names its terminal", async () => {
-      const w = await world();
+      const w = await world({ terminalPut: true });
       const runsOf = taskRuns();
       const result = await launchOnTask(w, runsOf.shareTasks, { help: true });
       expect(result.error).toBeUndefined();
@@ -278,7 +379,7 @@ describe("world.core.* answers only the core connection it names", () => {
     });
 
     test("a refused claim starts nothing and says why", async () => {
-      const w = await world();
+      const w = await world({ terminalPut: true });
       const runsOf = taskRuns("Dev A is running this task; one run at a time.");
       const result = await launchOnTask(w, runsOf.shareTasks);
       expect(result.error).toBe(
