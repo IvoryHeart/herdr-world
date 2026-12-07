@@ -37,6 +37,7 @@ import {
   paintTownPier,
   paintTownWarehouseHouse,
   paintTownWarehouseYard,
+  townCrateUrl,
   townShipUrl,
 } from "../../web/src/world/town/townHarbourArt";
 import {
@@ -59,10 +60,12 @@ import {
   TOWN_POST_YARD_ROWS,
   townPostLotBeside,
 } from "../../web/src/world/town/townPostLot";
+import { townPostSlot } from "../../web/src/world/town/townPostModel";
 import { townWarehouseSlot } from "../../web/src/world/town/townWarehouseModel";
 import {
   paintTownPostHouse,
   paintTownPostYard,
+  townLetterUrl,
 } from "../../web/src/world/town/townPostPaint";
 import { townStepGlyphUrl } from "../../web/src/world/town/townStepArt";
 import { townUniversityLot } from "../../web/src/world/town/townUniversityLot";
@@ -88,14 +91,9 @@ import {
   townScreen,
 } from "../../web/src/world/town/townSprites";
 
-/**
- * The 0.3.0 film's post office, which held the pull requests then: its lot
- * left of the town center, and its parcels' slots, the yard grid the
- * warehouse's crates now use.
- */
+/** The post office's lot, left of the town center, on a wide town. */
 const townPostLot = (layout: ReturnType<typeof layoutTown>["layout"]) =>
   layout.formFactor === "narrow" ? null : townPostLotBeside(layout.center);
-const townPostSlot = townWarehouseSlot;
 
 Object.assign(window, {
   HerdrTownArt: {
@@ -137,12 +135,14 @@ Object.assign(window, {
     townCarpetFor,
     townCenterEmblem,
     townCharacter,
+    townCrateUrl,
     townCrowdSpots,
     townDeskSlots,
     townDeskTable,
     townHarbourLot,
     townHarbourPlaced,
     townLanePierAt,
+    townLetterUrl,
     townLibraryLot,
     townLighthouseAt,
     townLookFor,
@@ -158,5 +158,6 @@ Object.assign(window, {
     townStepGlyphUrl,
     townUniversityGate,
     townUniversityLot,
+    townWarehouseSlot,
   },
 });
