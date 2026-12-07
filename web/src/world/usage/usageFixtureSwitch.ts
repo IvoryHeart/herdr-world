@@ -1,4 +1,5 @@
 import type { UsageAnalyticsQuery } from "../../../../shared/usageAnalytics";
+import { clock as webClock } from "../../clock";
 
 /**
  * The switch for the testing-only usage fixture (`?usageFixture`, described
@@ -68,7 +69,7 @@ export type UsageFixturePane = {
  */
 export function usageFixtureClient(
   client: Client,
-  clock = Date.now,
+  clock: () => number = () => webClock.now(),
   panes: () => readonly UsageFixturePane[] = () => [],
 ): Client {
   return {
