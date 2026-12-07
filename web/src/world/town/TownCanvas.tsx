@@ -241,6 +241,8 @@ export function TownCanvas({
   const busFramed = useRef<(() => void) | null>(null);
   const [failure, setFailure] = useState(false);
   const [ready, setReady] = useState(false);
+  // Bumped when a lost GPU context never returns: a new renderer (#1815).
+  const [contextGeneration, setContextGeneration] = useState(0);
   const capture = useDrawReadiness("town", shellRef, () =>
     rendererRef.current?.invalidate("capture"),
   );
@@ -558,6 +560,7 @@ export function TownCanvas({
           pending || captureHolding.current ? "materialize/reflow" : undefined,
         ),
       (reason) => capture.current?.invalidate(reason),
+      () => !disposed && setContextGeneration((n) => n + 1),
     )
       .then(async (renderer) => {
         holdPixiSystemTicker();
@@ -607,7 +610,7 @@ export function TownCanvas({
       rendererRef.current?.destroy();
       rendererRef.current = null;
     };
-  }, [view, diff, capture, fitShape]);
+  }, [view, diff, capture, fitShape, contextGeneration]);
 
   // Before the new layout's DOM paints, each building's layer starts where
   // the renderer still draws its building (townBuildingLayers.ts).
