@@ -286,6 +286,7 @@ async function compose(
       publishWorldInvalidation(connectionId, generation);
     },
     profiles: () => connectionProfiles,
+    vaultPath: paths.sourceSecrets,
     topology: storage.coreTopology,
     remapLayout,
     // Its pages are always this service's sockets.
@@ -808,7 +809,6 @@ async function compose(
       createIntegrations,
     ),
   );
-  const handleWorldSources = features.get(integrationsKey).http;
   worldUsage = features.get(usageKey);
   rpcServices.apartments = features.get(apartmentsKey);
   rpcServices.featureRpc = features.rpc;
@@ -877,7 +877,7 @@ async function compose(
             update,
             herdrSetup,
             officeObservability: handleOfficeObservability,
-            sources: handleWorldSources,
+            sources: features.get(integrationsKey).http,
             ide,
             weatherCli: weatherCliHandler(worldSources),
             shipyard,

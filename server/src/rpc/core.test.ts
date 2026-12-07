@@ -51,6 +51,7 @@ async function call(
     host?: CoreHost;
     profiles?: unknown;
     services?: Record<string, unknown>;
+    coreControl?: Record<string, unknown>;
   } = {},
 ) {
   const replies: Record<string, unknown>[] = [];
@@ -72,6 +73,9 @@ async function call(
         manager: w.core.manager,
         topology: w.topology,
         host: () => options.host ?? host(),
+        sharedHost: () => false,
+        sharedRunToken: () => undefined,
+        ...options.coreControl,
       },
       profiles: () => options.profiles ?? { profile: () => null },
       publishWorldInvalidation: (_id: string, generation: number) => {
@@ -152,6 +156,67 @@ describe("world.core.* answers only the core connection it names", () => {
       terminal_id: "t1",
     });
     expect(result.invalidations).toEqual([generation]);
+  });
+
+  describe("a run in a shared container", () => {
+    const launchClaude = (w: World, coreControl: Record<string, unknown>) =>
+      call(
+        w,
+        "world.core.launch",
+        {
+          connection_id: "box",
+          connection_generation: w.lease().generation,
+          workspace_id: "hc:unplaced",
+          kind: "claude",
+          label: "Claude",
+          text: "Fix the failing test",
+        },
+        { coreControl },
+      );
+    const runs = (w: World) =>
+      w.fake.calls.filter((c) => c.method === "terminal.run");
+
+    test("starts with this World's own token as that run's environment", async () => {
+      const w = await world();
+      const asked: string[] = [];
+      const result = await launchClaude(w, {
+        sharedHost: (id: string) => id === "box",
+        sharedRunToken: (harness: string) => {
+          asked.push(harness);
+          return { kind: "oauth", value: "test-token-not-real" };
+        },
+      });
+      expect(result.error).toBeUndefined();
+      expect(asked).toEqual(["claude"]);
+      expect(runs(w)[0]?.params).toMatchObject({
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "test-token-not-real" },
+      });
+      // The token is the run's environment only, never its reply.
+      expect(JSON.stringify(result.reply)).not.toContain("test-token-not-real");
+    });
+
+    test("without this World's token nothing starts, and the person is told where to set it", async () => {
+      const w = await world();
+      const result = await launchClaude(w, { sharedHost: () => true });
+      expect(result.error).toContain("Integrations → Vault");
+      expect(runs(w)).toEqual([]);
+    });
+
+    test("a host that isn't a shared container never receives a token", async () => {
+      const w = await world();
+      const asked: string[] = [];
+      await launchClaude(w, {
+        sharedRunToken: (harness: string) => {
+          asked.push(harness);
+          return { kind: "oauth", value: "test-token-not-real" };
+        },
+      });
+      expect(asked).toEqual([]);
+      expect(runs(w)).toHaveLength(1);
+      expect(JSON.stringify(runs(w)[0]?.params)).not.toContain(
+        "test-token-not-real",
+      );
+    });
   });
 
   // The core host's harness files: Pi's user skills in a scratch home, read

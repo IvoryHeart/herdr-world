@@ -51,6 +51,9 @@ import {
 import type { ReadyRuntimeLease } from "../connections/manager";
 import { defaultGuiSettings, type GuiSettings } from "../config/gui-settings";
 import type { CoreTopologyPort } from "../storage/core-topology";
+import { vaultHarnessToken } from "../integrations/harness-tokens";
+import { SharedRunRefused, sharedRunSecretEnv } from "../share/run-env";
+import type { SharedRunToken } from "../share/harness/types";
 import type { BridgeRpcContext } from "./context";
 import { followCoreDeskMove } from "../world/agent-move-sides";
 import { settlingMessage } from "../world/move-settle";
@@ -76,6 +79,10 @@ export type CoreRpcServices = {
   hostRuntime(lease: ReadyRuntimeLease<CoreConnectionRuntime>): CoreHostRuntime;
   /** Where the core of a connection runs, for finding executables. */
   host(connectionId: string): CoreHost | null;
+  /** Whether a connection is a shared container (share-world D5). */
+  sharedHost(connectionId: string): boolean;
+  /** This World's own token for a harness, for runs in a shared container. */
+  sharedRunToken(harness: string): SharedRunToken | undefined;
 };
 
 /**
@@ -98,10 +105,12 @@ export function composeCore(
     readSettings?(): Promise<GuiSettings>;
     /** World's published conversations, which Chat reads. */
     conversations?: PublishedConversations;
+    /** The Vault file a shared run's token is read from; none in test doubles. */
+    vaultPath?: string;
   },
 ) {
   const topology = args.topology ?? memoryCoreTopologyPort();
-  const { readSettings, conversations, ...connections } = args;
+  const { readSettings, conversations, vaultPath, ...connections } = args;
   const core = createCoreConnections({
     ...connections,
     topology: () => topology,
@@ -117,6 +126,13 @@ export function composeCore(
     manager: core.manager,
     topology,
     host,
+    sharedHost: (connectionId) =>
+      args
+        .profiles()
+        .coreList()
+        .some((item) => item.id === connectionId && item.type === "container"),
+    sharedRunToken: (harness) =>
+      vaultPath ? vaultHarnessToken(vaultPath, harness) : undefined,
     hostRuntime: coreHostRuntimes({
       host,
       conversations,
@@ -220,6 +236,22 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                   .slice(0, 64),
                 text: String(p.text ?? "").slice(0, 16_000),
               });
+        // In a shared container a harness runs only with this World's own
+        // token, as that run's secret environment (share-world D5).
+        let secretEnv: Record<string, string> | undefined;
+        try {
+          secretEnv = sharedRunSecretEnv(
+            {
+              sharedHost: core.sharedHost(connectionId),
+              kind: launch ? launch.kind : null,
+            },
+            { token: core.sharedRunToken },
+          );
+        } catch (error) {
+          if (error instanceof SharedRunRefused)
+            throw new CoreOperationRefused(error.message);
+          throw error;
+        }
         const host = core.host(connectionId);
         // The core's own file API on its host (agent-university D5).
         const files = coreFiles(lease.runtime);
@@ -239,6 +271,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                   .slice(0, 64),
             ...(launch?.args ? { args: launch.args } : {}),
             text: launch ? launch.text : "",
+            ...(secretEnv ? { secretEnv } : {}),
             ...(typeof p.parent_pane_id === "string"
               ? { spawnedBy: p.parent_pane_id }
               : {}),

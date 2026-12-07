@@ -8,7 +8,8 @@ import {
   parseHarnessTokenKind,
 } from "../../../shared/harnessToken";
 import type { HarnessTokenRow } from "../../../shared/integrations";
-import type { Vault } from "./vault";
+import type { SharedRunToken } from "../share/harness/types";
+import { fileVault, type Vault } from "./vault";
 
 /**
  * Each person's harness token for shared runs, kept in the Vault. Views learn
@@ -118,6 +119,20 @@ export function harnessToken(
   const token = vault.get(names.token);
   const kind = parseHarnessTokenKind(vault.get(names.kind));
   return token && kind ? { token, kind } : undefined;
+}
+
+/**
+ * This World's token for a harness by Herdr's id, read from the Vault file
+ * at `path` when a run starts, in the shape a shared run receives it. A name
+ * that isn't a canonical registry id has no token.
+ */
+export function vaultHarnessToken(
+  path: string,
+  harness: string,
+): SharedRunToken | undefined {
+  if (!isCanonicalHarness(harness)) return undefined;
+  const found = harnessToken(fileVault(path), harness);
+  return found ? { kind: found.kind, value: found.token } : undefined;
 }
 
 /**
