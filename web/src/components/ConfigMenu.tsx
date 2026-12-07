@@ -21,6 +21,7 @@ import "./ConfigMenu.css";
 import { useLayer } from "../layerStack";
 import { WORLD_OPEN_UPDATE_MENU_EVENT } from "../world/townMasterGreeting";
 import { openCommandBox } from "../commandBoxKey";
+import { DISCORD_INVITE, openLink } from "../settings/publicLinks";
 import { ShortMenu } from "../settings/ShortMenu";
 import { openFocus } from "../world/focus";
 import { SettingsDialogs } from "../settings/SettingsDialogs";
@@ -228,6 +229,10 @@ export function ConfigMenu({
                 onUpdate={() => {
                   setOpen(false);
                   void store.updateOrCheck();
+                }}
+                onDiscord={() => {
+                  setOpen(false);
+                  openLink(DISCORD_INVITE);
                 }}
                 onLogOut={async () => {
                   setLoggingOut(true);

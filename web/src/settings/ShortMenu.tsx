@@ -4,6 +4,7 @@ import {
   Headphones,
   HelpCircle,
   LogOut,
+  MessagesSquare,
   Search,
   Settings,
   Volume2,
@@ -48,6 +49,7 @@ export function ShortMenu({
   onFocus,
   onZen,
   onUpdate,
+  onDiscord,
   onLogOut,
 }: {
   zenMode: boolean;
@@ -65,6 +67,8 @@ export function ShortMenu({
   onFocus: () => void;
   onZen: () => void;
   onUpdate: () => void;
+  /** Opens the community Discord in a new tab. */
+  onDiscord: () => void;
   onLogOut: () => void;
 }) {
   const focus = useFocusClock();
@@ -164,6 +168,13 @@ export function ShortMenu({
           {updateNote}
         </p>
       ) : null}
+      <ConfigMenuItem
+        icon={<MessagesSquare size={15} />}
+        label="Join our Discord"
+        description="Chat with other World users"
+        className="config-menu-item-row"
+        onClick={onDiscord}
+      />
       <ConfigMenuItem
         icon={<HelpCircle size={15} />}
         label="Help"
