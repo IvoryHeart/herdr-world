@@ -1,4 +1,5 @@
 import { CORE_LOCAL_ADDRESS_PATTERN } from "../../../shared/coreAddress";
+import { CONTAINER_ENGINE_SETTING_KEY } from "../../../shared/containerEngine";
 import { RUNTIME_GROUPING_SETTING_KEY } from "../../../shared/hostGrouping";
 import { Type } from "typebox";
 import {
@@ -716,6 +717,22 @@ export const rpcVerbs = [
         field: Type.Literal("value"),
         expected: Type.Union([agentOrder, Type.Null()]),
         value: agentOrder,
+      }),
+      // A World setting: the container engine for shared containers
+      // (share-world D13).
+      object({
+        id: text,
+        entity: object({
+          kind: Type.Literal("setting"),
+          key: Type.Literal(CONTAINER_ENGINE_SETTING_KEY),
+        }),
+        field: Type.Literal("value"),
+        expected: Type.Union([
+          Type.Literal("docker"),
+          Type.Literal("podman"),
+          Type.Null(),
+        ]),
+        value: Type.Union([Type.Literal("docker"), Type.Literal("podman")]),
       }),
       // Teach a skill at another harness (agent-university D12).
       object({

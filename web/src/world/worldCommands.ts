@@ -20,6 +20,12 @@ import {
 import { bridge } from "../api";
 import { store } from "../store";
 import { provideRuntimeGroupingControl } from "./runtimeGrouping";
+import {
+  CONTAINER_ENGINE_SETTING_KEY,
+  type ContainerEngineId,
+  parseContainerEngine,
+} from "../../../shared/containerEngine";
+import { provideContainerEngineControl } from "./containerEngine";
 import { worldRuntimeStore } from "./runtimeStore";
 import { worldRoomPinned, worldTabPinned } from "./worldPins";
 import {
@@ -506,6 +512,56 @@ export function installRuntimeGroupingControl() {
     },
     set: (value) =>
       void setRuntimeGroupingThroughWorld(published() ?? null, value),
+  });
+}
+
+/** Change World's "Container engine" setting, as "Group runtimes" is. */
+async function setContainerEngineThroughWorld(
+  expected: ContainerEngineId | null,
+  value: ContainerEngineId,
+) {
+  const failed = (detail: string) =>
+    store.notify({
+      kind: "error",
+      message: "Container engine was not changed",
+      detail,
+    });
+  try {
+    const reply = (await bridge.call(
+      "world.command",
+      {
+        id: newId(),
+        entity: { kind: "setting", key: CONTAINER_ENGINE_SETTING_KEY },
+        field: "value",
+        expected,
+        value,
+      },
+      30_000,
+    )) as { state?: unknown; detail?: unknown } | null;
+    if (reply?.state !== "stored")
+      failed(
+        typeof reply?.detail === "string"
+          ? reply.detail
+          : "World did not store the setting.",
+      );
+  } catch (cause) {
+    failed(cause instanceof Error ? cause.message : String(cause));
+  }
+}
+
+/** Give the Settings control World's published engine and its command. */
+export function installContainerEngineControl() {
+  const published = () =>
+    parseContainerEngine(
+      worldRuntimeStore.get().uiSettings?.ui[CONTAINER_ENGINE_SETTING_KEY],
+    );
+  provideContainerEngineControl({
+    get: published,
+    subscribe: (listener) => {
+      const off = worldRuntimeStore.subscribe(listener);
+      return () => void off();
+    },
+    set: (value) => void setContainerEngineThroughWorld(published(), value),
   });
 }
 

@@ -286,3 +286,58 @@ test("an agent order is stored whole; one based on a changed order is refused un
     "record stored",
   ]);
 });
+
+const engine = {
+  id: "cmd-engine",
+  entity: { kind: "setting" as const, key: "containerEngine" as const },
+  field: "value" as const,
+  expected: null,
+  value: "podman" as const,
+};
+
+test("a container engine command carries docker or podman; anything else is refused", () => {
+  expect(parseSettingCommand(engine)).toEqual(engine);
+  expect(parseSettingCommand({ ...engine, expected: "docker" })?.expected).toBe(
+    "docker",
+  );
+  for (const wrong of [
+    { ...engine, value: "lxc" },
+    { ...engine, value: null },
+    { ...engine, value: "Docker" },
+    { ...engine, expected: "lxc" },
+    { ...engine, field: "name" },
+  ])
+    expect(() => parseSettingCommand(wrong)).toThrow(
+      "invalid World setting command",
+    );
+});
+
+test("a container engine change reads in history by name, from unset or from the other engine", () => {
+  const record = (before: unknown, value: "docker" | "podman") =>
+    settingCommandSummary({
+      ...engine,
+      value,
+      state: "stored",
+      before,
+      at: 5,
+    });
+  expect(record(null, "podman")).toBe("Container engine unset → Podman");
+  expect(record("podman", "docker")).toBe("Container engine Podman → Docker");
+});
+
+test("a container engine write through the bridge is refused", async () => {
+  const errors: string[] = [];
+  await handleBridgeRpc({
+    id: "request",
+    method: "bridge.ui_settings.update",
+    params: { key: "containerEngine", value: "docker", only_if_absent: true },
+    sendReply: () => true,
+    sendError: (_context: string, error: unknown) => {
+      errors.push(error instanceof Error ? error.message : String(error));
+    },
+    services: { uiSettings: async () => ({}), publishWorld: () => 0 },
+  } as unknown as BridgeRpcContext);
+  expect(errors).toEqual([
+    "The container engine changes through world.command",
+  ]);
+});

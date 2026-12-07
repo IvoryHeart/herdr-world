@@ -12,8 +12,10 @@
  * as what it is, never as "not installed".
  */
 
-const CONTAINER_ENGINE_IDS = ["docker", "podman"] as const;
-export type ContainerEngineId = (typeof CONTAINER_ENGINE_IDS)[number];
+import {
+  CONTAINER_ENGINE_IDS,
+  type ContainerEngineId,
+} from "../../../shared/containerEngine";
 
 /**
  * - `ready`: installed and answering.

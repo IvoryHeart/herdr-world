@@ -11,7 +11,7 @@
  * refused spec throws a `RunSpecError` with one plain sentence.
  */
 import { posix } from "node:path";
-import type { ContainerEngineId } from "./engines";
+import type { ContainerEngineId } from "../../../shared/containerEngine";
 
 export class RunSpecError extends Error {
   constructor(message: string) {

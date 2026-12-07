@@ -45,6 +45,7 @@ import { useHostsFilter } from "./hostsFilter";
 import { HostsControl, selectedHostCount } from "./HostsControl";
 import { useHostGrouping } from "./useHostGroups";
 import {
+  installContainerEngineControl,
   installRuntimeGroupingControl,
   pinThroughWorld,
 } from "./worldCommands";
@@ -289,6 +290,7 @@ export default function WorldFoundationApp() {
     const offSettings = followPublishedUiSettings(worldRuntimeStore);
     // Settings' "Group runtimes" reads and changes the published grouping.
     installRuntimeGroupingControl();
+    installContainerEngineControl();
     // Pins this browser kept before World held them go to World once.
     const offLegacyPins = uploadLegacyPins(pinThroughWorld);
     // So does the manual agent order Spaces kept in this browser.
