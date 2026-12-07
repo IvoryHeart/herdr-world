@@ -1384,7 +1384,7 @@
     },
     "web/src/world/memory/artefactShelfClient.ts": {
       "counts": {
-        "Date.now": 4,
+        "Date.now": 3,
         "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."

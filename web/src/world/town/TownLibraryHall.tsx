@@ -13,7 +13,7 @@ import { useMediaQuery } from "../deskMediaQuery";
 import { ArtefactReader, type ArtefactRoute } from "../memory/LibraryArtefacts";
 import { memoryHosts } from "../memory/memoryClient";
 import type { MemoryLibraryRequest } from "../memory/memoryEvents";
-import { memoryFixtureOn } from "../memory/memoryFixture";
+import { memoryFixtureOn } from "../memory/memoryFixtureSwitch";
 import {
   onLibraryRequest,
   takeLibraryRequest,

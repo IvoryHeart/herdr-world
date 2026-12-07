@@ -27,7 +27,7 @@ import {
   type MemoryFilter,
 } from "./memoryClient";
 import type { MemoryLibraryRequest } from "./memoryEvents";
-import { memoryFixtureOn } from "./memoryFixture";
+import { memoryFixtureOn } from "./memoryFixtureSwitch";
 import {
   agentDisplayName,
   ALL_READERS,

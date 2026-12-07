@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { MemoryCatalog, MemoryEntry } from "../../../../../shared/memory";
 import {
-  MEMORY_FIXTURE_TARGET,
   memoryFixtureClient,
   setMemoryFixtureForTests,
 } from "../../memory/memoryFixture";
+import { MEMORY_FIXTURE_TARGET } from "../../memory/memoryFixtureSwitch";
 import {
   bookReaders,
   entriesBySource,

@@ -6,6 +6,7 @@ import {
   onlyShikiDiffHighlighter,
   UNBUNDLED_THEME,
   UNSELECTED_HIGHLIGHTER_MODULES,
+  townSharedChunk,
   WORLD_FOUNDATION_APP,
   worldStartupSharedChunk,
 } from "./vite.config";
@@ -86,6 +87,40 @@ test("startup modules that lazy views share land in one startup chunk", () => {
   expect(name("/src/a.ts", ctx)).toBeNull();
   expect(name("/src/Desk.tsx", ctx)).toBeNull();
   expect(name("/nm/node_modules/x.js", ctx)).toBeNull();
+});
+
+test("Town's modules that the World view shares land in one startup chunk", () => {
+  const app = "/src/App.tsx";
+  const town = "/src/TownView.tsx";
+  const graph: Record<string, { importers: string[]; importedIds: string[] }> =
+    {
+      [app]: { importers: [], importedIds: ["/src/startup.ts"] },
+      "/src/startup.ts": { importers: [app, town], importedIds: [] },
+      [town]: {
+        importers: [],
+        importedIds: ["/src/townOnly.ts", "/src/place.ts", "/src/startup.ts"],
+      },
+      "/src/townOnly.ts": { importers: [town], importedIds: [] },
+      "/src/place.ts": {
+        importers: [town, "/src/Isles.tsx"],
+        importedIds: ["/nm/node_modules/y.js"],
+      },
+      "/src/Isles.tsx": { importers: [], importedIds: ["/src/place.ts"] },
+      "/nm/node_modules/y.js": {
+        importers: ["/src/place.ts"],
+        importedIds: [],
+      },
+    };
+  const name = townSharedChunk(town, app);
+  const ctx = { getModuleInfo: (id: string) => graph[id] ?? null };
+  // Town's, shared with the World view: kept with Town's shared helpers.
+  expect(name("/src/place.ts", ctx)).toBe("spatial-shared");
+  // Town's alone, the app's startup (world-startup's), the World view's
+  // alone, or a vendor's: left to the other rules.
+  expect(name("/src/townOnly.ts", ctx)).toBeNull();
+  expect(name("/src/startup.ts", ctx)).toBeNull();
+  expect(name("/src/Isles.tsx", ctx)).toBeNull();
+  expect(name("/nm/node_modules/y.js", ctx)).toBeNull();
 });
 
 test.each([

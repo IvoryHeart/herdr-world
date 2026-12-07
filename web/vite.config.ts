@@ -94,6 +94,52 @@ export function worldStartupSharedChunk(app = WORLD_FOUNDATION_APP) {
   };
 }
 
+/**
+ * Town's view (TownView.tsx) and what it imports statically load with
+ * Town's first frame too. The World view's lazy chunk shares many of
+ * Town's modules (its places, peeks, moves and lenses), and each distinct
+ * sharing set would otherwise become its own small startup file: keep those
+ * shared Town modules with the small spatial helpers, in one startup chunk.
+ */
+const TOWN_VIEW = fileURLToPath(
+  new URL("./src/world/TownView.tsx", import.meta.url),
+);
+
+export function townSharedChunk(town = TOWN_VIEW, app = WORLD_FOUNDATION_APP) {
+  let reach: ((from: string) => Set<string>) | undefined;
+  let townGraph: Set<string> | undefined;
+  let appGraph: Set<string> | undefined;
+  return (
+    id: string,
+    ctx: {
+      getModuleInfo(
+        id: string,
+      ): { importers: string[]; importedIds: string[] } | null;
+    },
+  ) => {
+    reach ??= (from) => {
+      const seen = new Set<string>();
+      const pending = [from.replace(/\\/g, "/")];
+      for (let next = pending.pop(); next; next = pending.pop()) {
+        if (seen.has(next)) continue;
+        seen.add(next);
+        pending.push(...(ctx.getModuleInfo(next)?.importedIds ?? []));
+      }
+      return seen;
+    };
+    townGraph ??= reach(town);
+    appGraph ??= reach(app);
+    if (!townGraph.has(id) || appGraph.has(id) || /node_modules/.test(id))
+      return null;
+    const known = townGraph;
+    return ctx
+      .getModuleInfo(id)
+      ?.importers.some((importer) => !known.has(importer))
+      ? "spatial-shared"
+      : null;
+  };
+}
+
 // In dev, the web app talks to the bridge through Vite's proxy so the
 // frontend can use a relative /ws URL (same origin, no hardcoded port).
 export default defineConfig(({ mode }) => {
@@ -217,6 +263,12 @@ export default defineConfig(({ mode }) => {
                 name: "spatial-shared",
                 includeDependenciesRecursively: false,
                 test: /(?:src[\\/]world[\\/](?:spatial[\\/](?:outOfFuel|look|stateColors|daylight|lens|lensHarness)|places[\\/](?:limits|usage|usagePreview|usageScale)|scale[\\/]scaleValues|testing[\\/]usageFixture|officeObservability|coreSeen)|shared[\\/](?:usageStop|usageLimitText))\.ts$/,
+              },
+              {
+                // The rest of what Town shares with the World view's lazy
+                // chunk, in the same startup chunk (townSharedChunk).
+                name: townSharedChunk(),
+                includeDependenciesRecursively: false,
               },
               {
                 // Feature-only icons and name dictionaries share one lazy asset.

@@ -12,11 +12,11 @@ import { bridge } from "../../api";
 import {
   MEMORY_FIXTURE_AGENT_NAMES,
   MEMORY_FIXTURE_TARGET,
-  memoryFixtureClient,
+  memoryFixtureService,
   memoryFixtureOn,
   memoryFixtureHasMemory,
   memoryFixtureGone,
-} from "./memoryFixture";
+} from "./memoryFixtureSwitch";
 
 /**
  * The browser's side of the memory API (docs/memory-api.md): every call
@@ -154,7 +154,7 @@ export function setMemoryClientForTests(client: MemoryClient | null) {
 /** The client: a test's, the `?memoryFixture` switch's, else the bridge. */
 export function memoryClient(): MemoryClient {
   if (override) return override;
-  if (memoryFixtureOn()) return memoryFixtureClient();
+  if (memoryFixtureOn()) return memoryFixtureService;
   return bridgeClient;
 }
 
