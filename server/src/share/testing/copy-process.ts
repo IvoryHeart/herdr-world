@@ -3,6 +3,7 @@
  * and answers through the test's own rule, so golden argv and failure paths
  * are checked without running git or a container engine.
  */
+import { writeFile } from "node:fs/promises";
 import type { CopyProcess, CopyProcessOptions } from "../copy-process";
 
 type Answer = { code?: number; stdout?: string | Uint8Array; stderr?: string };
@@ -21,10 +22,14 @@ export function fakeCopyProcess(
     calls.push({ argv: copy, options });
     const reply = await answer(copy, options);
     const stdout = reply.stdout ?? "";
+    const bytes =
+      typeof stdout === "string" ? new TextEncoder().encode(stdout) : stdout;
+    // Like the native port: output asked into a file goes there, created new.
+    if (options.stdout)
+      await writeFile(options.stdout.file, bytes, { flag: "wx", mode: 0o600 });
     return {
       code: reply.code ?? 0,
-      stdout:
-        typeof stdout === "string" ? new TextEncoder().encode(stdout) : stdout,
+      stdout: options.stdout ? new Uint8Array() : bytes,
       stderr: reply.stderr ?? "",
     };
   };

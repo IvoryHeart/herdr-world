@@ -82,7 +82,36 @@
   most, read once and scanned as sent), `server/src/share/pair-box-copy.ts`
   (golden container argv), `server/src/share/copy-step.ts`,
   `server/src/share/copy-process.ts` (fixed argv, timeout, output bound,
-  stdin from a file or text), with their tests
+  stdin from a file or text, stdout into a new file), with their tests
+- `server/src/features/containers/share-update.ts`,
+  `server/src/features/containers/share-update.test.ts` (share-world 2.4a:
+  `world.containers.push_preview`, `push`, `pull_preview` and `pull`,
+  browser with `user_action`, the two applies also `confirmed`; only a
+  running container the engine lists with World's share label; previews
+  record nothing, each applied item is one `share.push` or `share.pull`
+  history entry naming paths and commits or sizes, never a secret)
+- `server/src/share/share-update.ts` (preview and apply, each in a World
+  temporary folder that is always removed), `server/src/share/share-update-items.ts`
+  (push and pull item schemas, the `expected` values an apply carries back),
+  `server/src/share/repository-push.ts` (fast-forward only; only the new
+  commits bundled from the container's commit; every blob they add scanned,
+  20,000 files and 64 MB at most; refused when the container's branch moved:
+  "pull first"), `server/src/share/file-push.ts` (replace
+  `/workspace/shared/<name>` only while its content hash matches the
+  preview, checked again before the rename), `server/src/share/repository-pull.ts`
+  (bundle packed inside the container, streamed out bounded, heads checked,
+  fetched only into `refs/heads/share/<share-id>/<branch>`, forward only, no
+  hook, no checkout), `server/src/share/file-pull.ts` (a new local file only,
+  never through a link on either side, 16 MB at most),
+  `server/src/share/pair-box-update.ts` (container argv: `stat`, `dd
+  iflag=nofollow`, `mv -T`, `fetch` then `merge --ff-only` or a
+  compare-and-swap `update-ref`, `bundle create` and `cat` out),
+  `server/src/share/git-history.ts` (one set of history questions for both
+  sides), `server/src/share/text-change.ts` (bounded line summary), with
+  `share-push.test.ts`, `share-pull.test.ts`, `pair-box-update.test.ts`,
+  `text-change.test.ts`, the fake `server/src/share/testing/update-world.ts`
+  and `server/src/share/share-update.live.test.ts` (Docker,
+  `HERDR_WORLD_LIVE_DOCKER=1`)
 - `server/src/share/secret-scan.ts`, `server/src/share/secret-scan.test.ts`
   (World's one secret recognizer: kinds only, never the value; the share
   run command's setting check and copy-in both use it; environment files and

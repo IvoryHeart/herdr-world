@@ -21,27 +21,60 @@ export type CopyInHistory = {
   record(summary: string): Promise<void>;
 };
 
+/**
+ * Record one change in World's history (`ledger_changes`) under `command`,
+ * timed by World's clock and made by World itself.
+ */
+export async function recordLedgerChange(
+  store: LedgerStore,
+  at: number,
+  command: string,
+  summary: string,
+): Promise<void> {
+  const id = await store.nextId("c");
+  await store.update((document) => {
+    document.changes.push({
+      id,
+      at,
+      actor: { label: "World", verified: false },
+      command,
+      summary,
+      undo: null,
+    });
+  });
+}
+
 /** World's history in `ledger_changes`, one change per item, timed by World's clock. */
 export function ledgerCopyInHistory(
   ledger: () => LedgerStore,
   now: () => number,
 ): CopyInHistory {
   return {
-    async record(summary) {
-      const store = ledger();
-      const id = await store.nextId("c");
-      await store.update((document) => {
-        document.changes.push({
-          id,
-          at: now(),
-          actor: { label: "World", verified: false },
-          command: "share.copy_in",
-          summary,
-          undo: null,
-        });
-      });
-    },
+    record: (summary) =>
+      recordLedgerChange(ledger(), now(), "share.copy_in", summary),
   };
+}
+
+/**
+ * The share container named `name`, when the engine lists it with World's
+ * share label and it is running; refused otherwise. `before` finishes "Start
+ * <name> before …".
+ */
+export async function findRunningShare(
+  placement: ContainerPlacement,
+  name: string,
+  before: string,
+): Promise<{ shareId: string }> {
+  const container = (await placement.list()).find(
+    (entry) => entry.name === name,
+  );
+  if (!container || !isShareId(container.shareId))
+    throw new PlacementError(
+      "That container isn't one of World's shared containers.",
+    );
+  if (container.state !== "running")
+    throw new PlacementError(`Start ${name} before ${before}.`);
+  return { shareId: container.shareId };
 }
 
 /** @internal One history line for one item's outcome; reasons never hold a secret. */
@@ -74,15 +107,11 @@ export async function handleCopyIn(
     throw new PlacementError(
       "List what to copy: repositories with a branch, or files.",
     );
-  const container = (await deps.placement.list()).find(
-    (entry) => entry.name === name,
+  const container = await findRunningShare(
+    deps.placement,
+    name,
+    "copying into it",
   );
-  if (!container || !isShareId(container.shareId))
-    throw new PlacementError(
-      "That container isn't one of World's shared containers.",
-    );
-  if (container.state !== "running")
-    throw new PlacementError(`Start ${name} before copying into it.`);
   const results = await copyIn(
     items,
     { engine: deps.engine, shareId: container.shareId },

@@ -4,6 +4,7 @@ import {
 } from "../../../../shared/containerEngine";
 import { defineFeature, featureKey } from "../contract";
 import { ledgerCopyInHistory } from "./copy-in";
+import { ledgerShareUpdateHistory } from "./share-update";
 import { createContainers } from "./service";
 import { containersVerbs } from "./verbs";
 
@@ -22,6 +23,10 @@ export const feature = defineFeature({
         ),
       hosts: kernel.profiles,
       copyHistory: ledgerCopyInHistory(
+        () => kernel.storage.ledger(),
+        () => kernel.clock.now(),
+      ),
+      updateHistory: ledgerShareUpdateHistory(
         () => kernel.storage.ledger(),
         () => kernel.clock.now(),
       ),
