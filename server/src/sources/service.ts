@@ -13,6 +13,7 @@ import {
 } from "../../../shared/pullRequestFreshness";
 import {
   issueCoverageDetail,
+  openPullRequestsByRepo,
   pullRequestBaysChangeAt,
   withPullRequestBays,
   type IssueCoverage,
@@ -318,6 +319,7 @@ export class SourcesService {
       linkClaims: this.#linkClaims.values(),
       actions: [...this.#actions],
       baysChangeAt: this.#armExpiry(pullRequestBaysChangeAt(items, now)),
+      pullRequestProjects: openPullRequestsByRepo(items),
     };
   }
 
