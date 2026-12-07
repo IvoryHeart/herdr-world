@@ -4,39 +4,53 @@ import {
   type TownBox,
   type TownInPlaceLevel,
   type TownInPlaceShape,
-  townInPlaceFrame,
+  townInPlaceUpper,
 } from "./townInPlace";
 import type { TownPoint } from "./townLayout";
 
 /**
- * The open building at `level`, in world pixels: what the camera frames
- * (`townInPlaceFrame`) less the room kept for boards and cards, which is not
- * the building. Close stands at its top-right corner.
+ * The open building at `level` as it is drawn, in world pixels: its box, and
+ * at the second level the part it grew from with its growth. Not what the
+ * camera frames: neither the room kept for boards and cards, nor a first
+ * level's or a focused floor's crop (the University's college with its
+ * docked card, #1802). Close stands at its top-right corner.
  */
 export function townInPlaceBuilding(
   shape: TownInPlaceShape,
   level: TownInPlaceLevel,
   target: string | null = null,
 ): TownBox {
-  return townInPlaceFrame({ ...shape, room: undefined }, level, target);
+  const upper = level === 2 ? townInPlaceUpper(shape, target) : null;
+  const base = (upper && shape.part?.(target)) || shape.box;
+  if (!upper) return base;
+  return {
+    x0: Math.min(base.x0, upper.x0),
+    y0: Math.min(base.y0, upper.y0),
+    x1: Math.max(base.x1, upper.x1),
+    y1: base.y1,
+  };
 }
 
-/** Close stands this far inside the building's corner, in screen pixels. */
-const TOWN_CLOSE_INSET = 4;
-/** And at least this far inside Town's visible area. */
+/** Close stands at least this far inside Town's visible area. */
 const TOWN_CLOSE_MARGIN = 12;
-/** And this far clear of the location path and Town's zoom controls. */
+/**
+ * And this far from the building's corner, the location path, Town's zoom
+ * controls and a desktop's views.
+ */
 const TOWN_CLOSE_GAP = 6;
 
 /**
  * Where the open building's Close stands on screen (its top-left corner, in
- * the screen layer's pixels): just inside the top-right corner of the open
- * `building` (its box on screen, `TownCamera.toScreen`), so it moves with
- * the building as Town pans and zooms. A corner off the visible `area` puts
- * it on the edge nearest that corner; it never covers what it must keep
- * `clear` of (the location path, the zoom controls, a desktop's views),
- * stepping beside it on the nearest side that keeps it on the building,
- * else the nearest side.
+ * the screen layer's pixels), given the open `building`'s box on screen
+ * (`TownCamera.toScreen`), so it moves with the building as Town pans and
+ * zooms: just outside the building's top-right corner, so it never covers
+ * the building's signs, boards or controls (#1802). Right of the wall level
+ * with the roof when that is on the visible `area` and clear of what it
+ * must keep `clear` of (the location path, the zoom controls, a desktop's
+ * views), else just above the corner. With neither on screen (Town zoomed
+ * in on the building), it waits on the visible edge nearest the corner,
+ * beside the wall where it can, stepping beside whatever it would cover on
+ * the nearest side that keeps it off the building, else the nearest side.
  */
 export function townInPlaceClose(
   building: TownBox,
@@ -64,19 +78,31 @@ export function townInPlaceClose(
     at.y < box.y1 + TOWN_CLOSE_GAP - 0.5 &&
     at.y + size > box.y0 - TOWN_CLOSE_GAP + 0.5;
   const on = (at: TownPoint) =>
-    at.x >= building.x0 &&
-    at.x + size <= building.x1 &&
-    at.y >= building.y0 &&
-    at.y + size <= building.y1;
-  let at = inside({
-    x: building.x1 - TOWN_CLOSE_INSET - size,
-    y: building.y0 + TOWN_CLOSE_INSET,
-  });
+    at.x < building.x1 - 0.5 &&
+    at.x + size > building.x0 + 0.5 &&
+    at.y < building.y1 - 0.5 &&
+    at.y + size > building.y0 + 0.5;
+  // Beside the wall, level with the roof; else above the corner.
+  const beside = { x: building.x1 + TOWN_CLOSE_GAP, y: building.y0 };
+  const above = {
+    x: building.x1 - size,
+    y: building.y0 - TOWN_CLOSE_GAP - size,
+  };
+  for (const at of [beside, above]) {
+    const shown = inside(at);
+    if (
+      shown.x === at.x &&
+      shown.y === at.y &&
+      !clear.some((box) => covers(at, box))
+    )
+      return at;
+  }
+  let at = inside(beside);
   for (const box of clear) {
     if (!covers(at, box)) continue;
     // Beside it, on a side that stays on screen and clear of it: the
-    // nearest that keeps it on the building, else the nearest (left, right,
-    // above, below: the first of equals).
+    // nearest that keeps it off the building, else the nearest (left,
+    // right, above, below: the first of equals).
     const from = at;
     const ways = [
       { x: box.x0 - TOWN_CLOSE_GAP - size, y: from.y },
@@ -88,7 +114,7 @@ export function townInPlaceClose(
       .filter((way) => !covers(way, box));
     const far = (way: TownPoint) =>
       Math.hypot(way.x - from.x, way.y - from.y) +
-      (on(way) || !on(from) ? 0 : Number.MAX_SAFE_INTEGER / 2);
+      (on(way) && !on(from) ? Number.MAX_SAFE_INTEGER / 2 : 0);
     if (ways.length)
       at = ways.reduce((best, way) => (far(way) < far(best) ? way : best));
   }
@@ -114,41 +140,144 @@ export function townPhoneControlsBand(within: HTMLElement): number {
   return band;
 }
 
-/** The Close's measures for Town's size then; null: measure again. */
-let fit: {
-  size: number;
-  area: TownBox;
-  clear: TownBox[];
-  key: string;
-} | null = null;
-let put = "";
+type CloseController = Pick<
+  TownInPlaceController,
+  "chrome" | "below" | "renderer" | "shape" | "reserve"
+>;
 
 /**
- * Keeps the open building's Close on the building (#1791): each drawn frame
- * it is put just inside the corner of the open building at its level
- * (`townInPlaceBuilding`) as the camera shows it (`townInPlaceClose`), with
+ * The Close's measures (its size, Town's screen part, the phone's controls
+ * band and the boxes it keeps clear of), taken by a ResizeObserver after
+ * the browser's own layout, never inside Town's frames; null: not yet.
+ */
+let fit: {
+  size: number;
+  width: number;
+  height: number;
+  band: number;
+  clear: TownBox[];
+} | null = null;
+let put = "";
+/** The placement the observer redoes once it has measured. */
+let placing: CloseController | null = null;
+let sizes: ResizeObserver | null = null;
+let watched: readonly Element[] = [];
+
+/**
+ * Measures the Close's surroundings in the screen layer `chrome`. Called
+ * from a ResizeObserver, where the page's layout is already up to date.
+ */
+function measure(
+  controller: CloseController,
+  chrome: HTMLElement,
+  close: HTMLElement,
+) {
+  const origin = chrome.getBoundingClientRect();
+  const local = (element: Element | null | undefined) => {
+    const rect = element?.getBoundingClientRect();
+    return rect?.width
+      ? {
+          x0: rect.left - origin.left,
+          y0: rect.top - origin.top,
+          x1: rect.right - origin.left,
+          y1: rect.bottom - origin.top,
+        }
+      : null;
+  };
+  const size = close.offsetWidth;
+  const width = chrome.clientWidth;
+  const zoom = local(chrome.parentElement?.querySelector(".town-zoom"));
+  // A phone's floating controls cover the bottom of Town.
+  const band = townPhoneControlsBand(chrome);
+  fit = {
+    size,
+    width,
+    height: chrome.clientHeight,
+    band,
+    clear: [
+      local(chrome.querySelector(".town-in-place-path")),
+      zoom,
+      // A desktop's views hang from the top edge (WorldViewPicker.css).
+      local(document.querySelector(".zen-dock")),
+    ].filter((box): box is TownBox => box !== null),
+  };
+  put = "";
+  // The camera frames the building left of the zoom controls, with room
+  // for its Close beside it, and above a phone's floating controls
+  // (#1802). The zoom controls carry a phone's More, so they stay while a
+  // building is open.
+  controller.reserve(
+    Math.round(
+      Math.max(zoom ? width - zoom.x0 : 0, size + TOWN_CLOSE_GAP) +
+        TOWN_CLOSE_GAP,
+    ),
+    Math.round(band),
+  );
+}
+
+/**
+ * What the Close's measures depend on: the screen layer, the Close, the
+ * location path, Town's zoom controls and a desktop's views. Their sizes
+ * change with the window, the sheet and the path's steps.
+ */
+function watch(
+  controller: CloseController,
+  chrome: HTMLElement,
+  close: HTMLElement,
+) {
+  const elements = [
+    chrome,
+    close,
+    chrome.querySelector(".town-in-place-path"),
+    chrome.parentElement?.querySelector(".town-zoom"),
+    document.querySelector(".zen-dock"),
+  ].filter((element): element is Element => !!element);
+  if (
+    elements.length === watched.length &&
+    elements.every((element, index) => element === watched[index])
+  )
+    return;
+  sizes?.disconnect();
+  watched = elements;
+  fit = null;
+  if (typeof ResizeObserver !== "function") return;
+  sizes = new ResizeObserver(() => {
+    if (!chrome.isConnected || !close.isConnected) return;
+    measure(controller, chrome, close);
+    if (placing) townInPlaceCloseOn(placing);
+  });
+  for (const element of elements) sizes.observe(element);
+}
+
+/**
+ * Keeps the open building's Close at the building (#1791, #1802): each
+ * drawn frame it is put just outside the corner of the open building at its
+ * level (`townInPlaceBuilding`) as the camera shows it (`townInPlaceClose`), with
  * the `translate` property, which the button's own hover transform leaves
  * alone. The `controller` (TownInPlaceController.placeClose) gives the open
  * place's screen layer (`chrome`, TownInPlaceChrome), a phone sheet's height
  * (`below`), the open place and the camera; a `drawn` camera is a drawn
- * frame's, none means the screen part rendered. The page's layout is read
- * only when Town's size or the sheet changed, or the screen part rendered;
- * a still frame writes nothing.
+ * frame's, none means the screen part rendered or was measured. It only
+ * writes: the page's layout is read by a ResizeObserver when the screen
+ * part, the Close, the path, the zoom controls or the views change size
+ * (`watch`), never in Town's frames, where reading it would force a layout
+ * (TownFrameBudget.browser.test.ts); it also tells the controller how much
+ * room to keep right of the building (`reserve`). Until that first measure the Close
+ * keeps its place at the screen part's top right (townInPlace.css). A still
+ * frame writes nothing.
  */
 export function townInPlaceCloseOn(
-  controller: Pick<
-    TownInPlaceController,
-    "chrome" | "below" | "renderer" | "shape"
-  >,
+  controller: CloseController,
   drawn?: TownCamera,
 ) {
   const { chrome, below } = controller;
   const camera = drawn ?? controller.renderer.current?.camera;
   const open = controller.shape();
-  const fresh = !drawn;
   if (!camera || !open) return;
   const close = chrome?.querySelector<HTMLElement>(":scope > .place-close");
   if (!chrome || !close) return;
+  placing = controller;
+  watch(controller, chrome, close);
   const building = townInPlaceBuilding(open.shape, open.level, open.part);
   // The building's outline in Town's overlay, invisible: placed by the
   // overlay's own transform, it is what tests measure the Close against.
@@ -171,47 +300,14 @@ export function townInPlaceCloseOn(
       outline.style.cssText = style;
     }
   }
-  const key = `${camera.viewport.width} ${camera.viewport.height} ${below}`;
-  if (fresh || fit?.key !== key) {
-    const origin = chrome.getBoundingClientRect();
-    const local = (element: Element | null | undefined) => {
-      const rect = element?.getBoundingClientRect();
-      return rect?.width
-        ? {
-            x0: rect.left - origin.left,
-            y0: rect.top - origin.top,
-            x1: rect.right - origin.left,
-            y1: rect.bottom - origin.top,
-          }
-        : null;
-    };
-    // A phone's floating controls cover the bottom of Town, and a sheet
-    // more of it.
-    const band = townPhoneControlsBand(chrome);
-    fit = {
-      size: close.offsetWidth,
-      area: {
-        x0: 0,
-        y0: 0,
-        x1: chrome.clientWidth,
-        y1: chrome.clientHeight - Math.max(below, band),
-      },
-      clear: [
-        local(chrome.querySelector(".town-in-place-path")),
-        local(chrome.parentElement?.querySelector(".town-zoom")),
-        // A desktop's views hang from the top edge (WorldViewPicker.css).
-        local(document.querySelector(".zen-dock")),
-      ].filter((box): box is TownBox => box !== null),
-      key,
-    };
-    put = "";
-  }
+  if (!fit) return;
   const from = camera.toScreen(building.x0, building.y0);
   const to = camera.toScreen(building.x1, building.y1);
   const at = townInPlaceClose(
     { x0: from.x, y0: from.y, x1: to.x, y1: to.y },
     fit.size,
-    fit.area,
+    // A phone's sheet covers more of Town than its controls.
+    { x0: 0, y0: 0, x1: fit.width, y1: fit.height - Math.max(below, fit.band) },
     fit.clear,
   );
   const next = `${Math.round(at.x)}px ${Math.round(at.y)}px`;
