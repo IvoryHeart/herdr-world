@@ -14,6 +14,9 @@ const KIND_LABELS: Record<HarnessTokenKind, string> = {
   api_key: "API key",
 };
 
+const isKind = (value: string): value is HarnessTokenKind =>
+  Object.hasOwn(KIND_LABELS, value);
+
 const errorText = (cause: unknown, fallback: string) =>
   cause instanceof Error ? cause.message : fallback;
 
@@ -109,9 +112,10 @@ export function HarnessTokenField({
         <select
           aria-label="Token kind"
           value={kind}
-          onChange={(event) =>
-            setKind(event.currentTarget.value as HarnessTokenKind)
-          }
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            if (isKind(next)) setKind(next);
+          }}
         >
           <option value="oauth">{KIND_LABELS.oauth}</option>
           <option value="api_key">{KIND_LABELS.api_key}</option>
