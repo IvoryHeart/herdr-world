@@ -7,6 +7,13 @@ are optional because the merged PR history records their source. New entries arr
 fragments under [changes/](changes/README.md) and are added here when a stable release is
 prepared.
 
+## [0.4.1](https://github.com/IvoryHeart/herdr-world/compare/v0.4.0...v0.4.1) (2026-12-07)
+
+
+### Features
+
+* the website film shows Town's buildings ([#1789](https://github.com/IvoryHeart/herdr-world/issues/1789)) ([fd77a3c](https://github.com/IvoryHeart/herdr-world/commit/fd77a3c3fbdee2f21ecd2f47a3b5b17aceeb74bd))
+
 ## [0.4.0](https://github.com/IvoryHeart/herdr-world/compare/v0.3.8-rc.1...v0.4.0) (2026-12-07)
 
 ### Added
