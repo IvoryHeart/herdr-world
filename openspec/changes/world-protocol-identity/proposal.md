@@ -22,14 +22,15 @@ this design. The workflow authoring model remains undecided. Runtime support fol
   watched once per pane. This change only fixes the owner key that change uses for
   interests: the connection ID and runtime generation, plus the agent session when the
   resource is session-scoped.
-- **The Herdr observation baseline**, as today. Herdr events only invalidate.
+- **The Herdr observation baseline**, with #1774's closure recovery correction. Herdr events only invalidate.
   - Reads may start before the subscription is acknowledged, and every acknowledgement
     forces a reconciling re-list.
   - A topology-dirtied read fails closed; follow-up reads progress and a clean read
     restores actionability once topology settles. Activity-only dirty reads may
     publish, and another read follows.
   - Lost events or re-acknowledgement invalidate and re-list the host. Subscription
-    closure only logs and retries today; changing that is follow-up #1774.
+    closure after ACK retains the last topology as stale and non-actionable until
+    a new ACK and admitted re-list, without retiring runtime ownership (#1774).
 
   Patching from event payloads is deferred until it is measured after v1 and shared
   acquisition.

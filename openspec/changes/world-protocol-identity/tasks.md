@@ -79,15 +79,23 @@ No v2 subscriptions or persisted-capture fences are implemented here.
     progress while events arrive, and a clean read restores actionability once
     topology settles; activity-only dirty reads are published and followed by a read;
   - `events_lost` and re-acknowledgement invalidate and re-list without retiring
-    runtime ownership; subscription closure only logs and retries today, retaining
-    cached topology and actionability (closure invalidation is follow-up #1774);
-  - a ready host with a failing subscription stays readable and actionable;
+    runtime ownership; follow-up #1774 invalidates an acknowledged subscription's
+    cached topology on closure, keeping it stale and non-actionable until a new ACK
+    and admitted re-list, including rejected closure, failed retries and in-flight reads;
+  - continuing topology events reject crossed recovery reads without blocking
+    follow-up attempts; activity-only reads can publish and request another read;
+  - a ready host whose subscription has never ACKed stays readable and actionable;
   - event payloads are never applied.
 
   Sync the baseline requirement with stage 3's docs. Event payload patching stays an
   open question until a measurement after v1 and shared acquisition.
   Baseline correction: hard invalidation already rejected topology-dirtied reads in
   `0ee0ad2b6ce39f73d30a1022a8a2fbb2df54a193`; this task pins that behaviour.
+  Closure decision (#1774): the former log-only baseline exposed possibly stale
+  actions in Town, Desk and the CLI. Recovery now retains read-only topology and
+  restores authority only after ACK and re-list. Q04 maps direct lifecycle,
+  deferred-read/publication and cross-view consumers; full gate and independent
+  candidate acceptance remain PR CI/review requirements.
 
 ## 5. Per-terminal settings
 
