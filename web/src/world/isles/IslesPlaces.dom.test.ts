@@ -623,6 +623,121 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     await view.unmount();
   });
 
+  test("the University's colleges are World's published harnesses: a college's plaque and its Skills, MCP servers and Saved agents rooms open its panel", async () => {
+    const { spyOn } = await import("bun:test");
+    const { worldRuntimeStore } = await import("../runtimeStore");
+    const { harnessSupports } = await import(
+      "../../../../shared/hostHarnesses"
+    );
+    type Row = import("../../../../shared/hostHarnesses").HostHarness;
+    const row = (
+      harness: string,
+      state: Row["state"],
+      more: Partial<Row> = {},
+    ): Row => ({
+      harness,
+      readiness: null,
+      state,
+      supports: harnessSupports(harness),
+      skills: [],
+      servers: [],
+      ...more,
+    });
+    const real = worldRuntimeStore.get();
+    const published = {
+      ...real,
+      harnesses: [
+        {
+          connection_id: "c1",
+          generation: 1,
+          read_at: 1,
+          harnesses: [
+            row("claude", "ready", {
+              skills: [{ name: "code-review", source: "user" }],
+              servers: [
+                {
+                  name: "github",
+                  transport: "stdio",
+                  scope: "user",
+                  state: "enabled",
+                },
+              ],
+            }),
+            row("codex", "logged-out"),
+            row("kimi", "not-installed"),
+          ],
+        },
+      ],
+    };
+    const get = spyOn(worldRuntimeStore, "get").mockImplementation(
+      () => published,
+    );
+    try {
+      const view = await mount();
+      await act(async () => {
+        view.places().open("university");
+      });
+      await settle();
+      await view.press(view.control("colleges"));
+      expect(view.level()).toBe("2");
+      const label = (id: string) =>
+        view.control(id)?.getAttribute("aria-label") ?? null;
+      // A floor per installed harness, named and counted from World's row;
+      // the one not installed in the Other harnesses band.
+      expect(label("college:claude")).toBe(
+        "College of Claude Code: 1 skill · 1 MCP server · 0 saved agents",
+      );
+      expect(label("college:codex")).toBe(
+        "College of Codex: signed out · Log in",
+      );
+      expect(label("college:others")).toBe(
+        "Other harnesses: 1 not installed here · how to install",
+      );
+      expect(view.controls()).toEqual(
+        expect.arrayContaining([
+          "skills:claude",
+          "mcp:claude",
+          "agents:claude",
+          "enrol:claude",
+        ]),
+      );
+      // A signed-out floor has no rooms to open: its plaque says Log in.
+      expect(view.control("skills:codex")).toBeNull();
+      expect(view.host.querySelector('[data-label="note"]')).toBeNull();
+      // The Library room opens the harness's one panel (Town's).
+      await view.press(view.control("skills:claude"));
+      for (
+        let turn = 0;
+        turn < 50 && !view.card()?.textContent?.includes("github");
+        turn += 1
+      )
+        await settle();
+      const card = view.card()?.textContent ?? "";
+      expect(view.card()?.getAttribute("aria-label")).toBe(
+        "College of Claude Code",
+      );
+      expect(card).toContain("code-review");
+      expect(card).toContain("github");
+      expect(card).toContain("Models: opus, sonnet, haiku");
+      // Its plaque frames its floor, named in the path, with the panel.
+      await view.press(view.control("college:claude"));
+      expect(view.path()).toEqual([
+        "World",
+        "University",
+        "Hiring hall",
+        "Colleges",
+        "Claude Code",
+      ]);
+      expect(
+        view.control("college:claude")?.getAttribute("aria-expanded"),
+      ).toBe("true");
+      await view.step("World");
+      await view.unmount();
+    } finally {
+      get.mockRestore();
+    }
+  });
+
   test("the Warehouse opens in place: a crate's card, Merged this week above, and a pull request's card there", async () => {
     const merged = [0, 1].map((index) =>
       fixturePullRequest(100 + index, {

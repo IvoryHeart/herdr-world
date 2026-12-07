@@ -9,6 +9,7 @@
  * card's drafts and open menus are this browser's presentation.
  */
 
+import { harnessEntry } from "../../../../../shared/harnessRegistry";
 import { useEffect, useRef, useState } from "react";
 import {
   AGENT_NAME,
@@ -17,8 +18,8 @@ import {
   fillBrief,
   PROFILE_LIMITS,
   STARTER_PROFILES,
-} from "../../../../shared/agentProfile";
-import { harnessName } from "../../../../shared/harnessLabels";
+} from "../../../../../shared/agentProfile";
+import { harnessName } from "../../../../../shared/harnessLabels";
 import {
   type HostHarness,
   type HarnessSkill,
@@ -32,29 +33,33 @@ import {
   SKILL_SOURCE_TEXT,
   skillCopyTargets,
   type WorldHostHarnesses,
-} from "../../../../shared/hostHarnesses";
+} from "../../../../../shared/hostHarnesses";
 import {
   hireReachNote,
   type TownSection,
   townSectionRefusal,
-} from "../../../../shared/townSections";
-import { copyTextWithFeedback } from "../../copyText";
-import { store } from "../../store";
+} from "../../../../../shared/townSections";
+import { copyTextWithFeedback } from "../../../copyText";
+import { store } from "../../../store";
 import {
   type LaunchTarget,
   launchAgent,
   openHarnessLogin,
   openProfileEditor,
   saveProfile,
-} from "../agentProfiles";
-import { launchConfirmedTerminal, launchCreatedTerminal } from "../agentStarts";
-import { resumeRooms } from "../places/apartments/ResumeAgents";
-import { copySkillThroughWorld } from "../colleges";
-import type { WorldObject, WorldSpaceObject } from "../worldObject";
-import { TOWN_UNIVERSITY_FULL } from "./townUniversityInside";
+} from "../../agentProfiles";
+import {
+  launchConfirmedTerminal,
+  launchCreatedTerminal,
+} from "../../agentStarts";
+import { resumeRooms } from "../apartments/ResumeAgents";
+import { copySkillThroughWorld } from "../../colleges";
+import type { WorldObject, WorldSpaceObject } from "../../worldObject";
+import "./universityCards.css";
+import { UNIVERSITY_FULL } from "./universityText";
 
 /** A confirmed hire: the terminal World started, on its room's host. */
-export type TownUniversityHired = {
+export type UniversityHired = {
   connectionId: string;
   generation: number;
   terminalId: string;
@@ -69,7 +74,7 @@ const roomTarget = (space: WorldSpaceObject): LaunchTarget => ({
 });
 
 /** The rooms an agent can start in on the University's host. */
-export function townUniversityRooms(
+export function universityRooms(
   world: Pick<WorldObject, "spaces" | "hosts">,
   host: Pick<WorldHostHarnesses, "connection_id"> | null,
 ) {
@@ -108,7 +113,7 @@ const label = harnessName;
  * its reason with **Log in**, **Open <harness>** and **Edit agent**, and
  * nobody leaves.
  */
-export function TownUniversityHire({
+export function UniversityHire({
   profile,
   world,
   host,
@@ -121,10 +126,10 @@ export function TownUniversityHire({
   host: WorldHostHarnesses | null;
   /** The section hired from: its host is the destination (towns-per-host D2). */
   section?: TownSection | null;
-  onHired(hired: TownUniversityHired): void;
+  onHired(hired: UniversityHired): void;
   onCollege(harness: string): void;
 }) {
-  const spaces = townUniversityRooms(world, host);
+  const spaces = universityRooms(world, host);
   const [roomId, setRoomId] = useState<string>("");
   const space =
     spaces.find((each) => each.id === roomId) ??
@@ -341,7 +346,7 @@ export async function enrolNewAgent(
 }
 
 /** + New agent: which harness the new agent uses, installed ones first. */
-export function TownUniversityNewAgent({
+export function UniversityNewAgent({
   profiles,
   host,
 }: {
@@ -424,7 +429,7 @@ function useLive() {
  * **Saved agents** (Edit, Hire, + New agent). Which saved agent gets which
  * skill or server is chosen in that agent's editor, never here.
  */
-export function TownUniversityHarness({
+export function UniversityHarness({
   host,
   row,
   profiles,
@@ -441,7 +446,7 @@ export function TownUniversityHarness({
   section?: TownSection | null;
   /** The part the user opened it from: its heading is scrolled to. */
   focus?: "skills" | "mcp" | "agents";
-  onHired(profile: AgentProfile, hired: TownUniversityHired): void;
+  onHired(profile: AgentProfile, hired: UniversityHired): void;
   onCollege(harness: string): void;
 }) {
   const name = label(row.harness);
@@ -451,7 +456,7 @@ export function TownUniversityHarness({
   }, []);
   const ref = (part: "skills" | "mcp" | "agents") =>
     focus === part ? focused : undefined;
-  const spaces = townUniversityRooms(world, host);
+  const spaces = universityRooms(world, host);
   return (
     <div className="town-university-harness" data-harness={row.harness}>
       <p className="town-university-status">
@@ -472,14 +477,16 @@ export function TownUniversityHarness({
         </p>
       ) : null}
       <h4 ref={ref("skills")}>Skills ({row.skills.length})</h4>
-      <TownUniversitySkills host={host} row={row} profiles={profiles} />
+      <UniversitySkills host={host} row={row} profiles={profiles} />
       <h4 ref={ref("mcp")}>MCP servers ({row.servers.length})</h4>
-      <TownUniversityServers row={row} profiles={profiles} />
+      <UniversityServers row={row} profiles={profiles} />
+      <h4>Models</h4>
+      <UniversityModels harness={row.harness} />
       <h4 ref={ref("agents")}>
         Saved agents ({profiles.filter((p) => p.harness === row.harness).length}
         )
       </h4>
-      <TownUniversityAgents
+      <UniversityAgents
         harness={row.harness}
         profiles={profiles}
         world={world}
@@ -496,8 +503,38 @@ export function TownUniversityHarness({
   );
 }
 
+/**
+ * The Lecture hall's board: the models, efforts and permission modes World
+ * maps when it starts this harness, from World's one harness registry.
+ */
+function UniversityModels({ harness }: { harness: string }) {
+  const launch = harnessEntry(harness).launch;
+  const lines = launch
+    ? [
+        ["Models", launch.models],
+        ["Efforts", launch.efforts],
+        ["Permission modes", launch.permissions.map(([mode]) => mode)],
+      ].filter(([, list]) => list.length > 0)
+    : [];
+  if (!lines.length)
+    return (
+      <p className="town-university-note">
+        Uses {harnessName(harness)}'s own model and settings.
+      </p>
+    );
+  return (
+    <>
+      {lines.map(([what, list]) => (
+        <p key={what as string} className="town-university-note">
+          {what}: {(list as readonly string[]).join(", ")}
+        </p>
+      ))}
+    </>
+  );
+}
+
 /** A harness's skills: where each comes from, who uses it, Copy to…. */
-function TownUniversitySkills({
+function UniversitySkills({
   host,
   row,
   profiles,
@@ -691,7 +728,7 @@ function CopyTo({
  * it, and **Add server…**: the harness's own command to run on the host
  * (World never adds or edits a server), or why World has none for it.
  */
-function TownUniversityServers({
+function UniversityServers({
   row,
   profiles,
 }: {
@@ -769,7 +806,7 @@ function TownUniversityServers({
 }
 
 /** A harness's saved agents: Edit and Hire each, and + New agent. */
-function TownUniversityAgents({
+function UniversityAgents({
   harness,
   profiles,
   world,
@@ -783,7 +820,7 @@ function TownUniversityAgents({
   world: WorldObject;
   host: WorldHostHarnesses | null;
   section?: TownSection | null;
-  onHired(profile: AgentProfile, hired: TownUniversityHired): void;
+  onHired(profile: AgentProfile, hired: UniversityHired): void;
   onCollege(harness: string): void;
 }) {
   const agents = profiles.filter((each) => each.harness === harness);
@@ -825,7 +862,7 @@ function TownUniversityAgents({
         </p>
       )}
       {hiringProfile ? (
-        <TownUniversityHire
+        <UniversityHire
           key={hiringProfile.id}
           profile={hiringProfile}
           world={world}
@@ -837,7 +874,7 @@ function TownUniversityAgents({
       ) : null}
       {full ? (
         <p className="town-university-note" role="note">
-          {TOWN_UNIVERSITY_FULL}.
+          {UNIVERSITY_FULL}.
         </p>
       ) : null}
       <button
@@ -857,7 +894,7 @@ function TownUniversityAgents({
  * host, with how to install it from World's harness registry: a command to
  * copy, its install page, or its own documentation. World never installs.
  */
-export function TownUniversityNotInstalled({
+export function UniversityNotInstalled({
   harnesses,
 }: {
   harnesses: readonly HostHarness[];

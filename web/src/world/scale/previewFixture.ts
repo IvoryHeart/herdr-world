@@ -22,6 +22,11 @@
  * page).
  */
 
+import {
+  harnessSupports,
+  type HostHarness,
+  type WorldHostHarnesses,
+} from "../../../../shared/hostHarnesses";
 import type { WorldProfiles } from "../../../../shared/worldProfiles";
 import {
   deriveHostGrouping,
@@ -439,10 +444,9 @@ function connection(
 }
 
 /**
- * The preview's launcher catalog (`launcher.catalog`), as the University's
- * colleges read it: a floor per harness in each state the prototype shows,
- * ready, logged out, not installed and not checked. Synthetic, read at
- * `observedAt`.
+ * The preview's launcher catalog (`launcher.catalog`), as World's launcher
+ * reads it: a harness in each readiness state, ready, logged out, not
+ * installed and not checked. Synthetic, read at `observedAt`.
  */
 export function worldPreviewCatalog(observedAt: number) {
   const row = (
@@ -473,6 +477,99 @@ export function worldPreviewCatalog(observedAt: number) {
       row("grok", null, null),
     ],
   };
+}
+
+/**
+ * The preview's colleges, as World's `world.snapshot` `harnesses` publish
+ * them (shared/hostHarnesses.ts) for this machine: two harnesses ready with
+ * skills and MCP servers in each state the prototype's racks light, one
+ * ready with skills only, one signed out and one not installed. Synthetic,
+ * read at `observedAt`.
+ */
+export function worldPreviewHarnesses(
+  observedAt: number,
+): WorldHostHarnesses[] {
+  const skills = (...names: string[]) =>
+    names.map((name) => ({ name, source: "user" as const }));
+  const server = (
+    name: string,
+    state: HostHarness["servers"][number]["state"],
+  ) => ({ name, transport: "stdio" as const, scope: "user" as const, state });
+  const row = (
+    harness: string,
+    state: HostHarness["state"],
+    more: Partial<HostHarness> = {},
+  ): HostHarness => ({
+    harness,
+    // Read at `observedAt`: signed in when ready, signed out when not.
+    readiness:
+      state === "not-installed"
+        ? null
+        : {
+            kind: harness,
+            installed: true,
+            logged_in: state === "ready",
+            can_log_in: true,
+            probe: {
+              source: "world-harness-probe",
+              state: "ok",
+              reason: "complete",
+              observed_at: observedAt,
+            },
+          },
+    state,
+    supports: harnessSupports(harness),
+    skills: [],
+    servers: [],
+    ...more,
+  });
+  return [
+    {
+      connection_id: connectionId(HOSTS[0]!),
+      generation: 1,
+      read_at: observedAt,
+      harnesses: [
+        row("claude", "ready", {
+          skills: skills(
+            "code-review",
+            "frontend-design",
+            "testing-strategy",
+            "debug",
+            "candidate-delivery",
+            "herdr-world",
+            "town-master",
+            "security-review",
+            "pdf",
+          ),
+          servers: [
+            server("github", "enabled"),
+            server("playwright", "enabled"),
+            server("postgres", "needs-approval"),
+            server("slack", "not-attachable"),
+          ],
+        }),
+        row("codex", "ready", {
+          skills: skills(
+            "code-review",
+            "herdr-world",
+            "candidate-delivery",
+            "debug",
+            "simplify",
+          ),
+          servers: [
+            server("github", "enabled"),
+            server("sentry", "needs-sign-in"),
+            server("postgres", "enabled"),
+          ],
+        }),
+        row("pi", "ready", {
+          skills: skills("herdr-world", "debug", "deep-research"),
+        }),
+        row("kimi", "logged-out"),
+        row("grok", "not-installed"),
+      ],
+    },
+  ];
 }
 
 /** The asking and blocked desks, with where each one's agent sits. */
@@ -811,6 +908,7 @@ installPreviewScene({
   worldPreviewColours,
   worldPreviewConnections,
   worldPreviewGrouping,
+  worldPreviewHarnesses,
   worldPreviewHostRecords,
   worldPreviewLimits,
   worldPreviewNeedsYou,

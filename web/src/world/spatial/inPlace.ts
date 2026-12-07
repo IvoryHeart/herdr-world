@@ -37,7 +37,11 @@ export type InPlaceControl = {
   look?: string;
   /** Pressing it opens this card beside its object (a sheet on a phone). */
   card?: InPlaceCard;
-  /** Pressing it goes up to the second level, opened on `target`. */
+  /**
+   * Pressing it goes up to the second level, opened on `target`. With a
+   * card too (the World view's college plaques), pressing frames `target`
+   * and opens the card there.
+   */
   up?: { target: string | null };
   /** Pressing it goes back down to the first level. */
   down?: true;

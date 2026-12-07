@@ -1,3 +1,4 @@
+import type { WorldHostHarnesses } from "../../../../shared/hostHarnesses";
 import { WORLD_ACT_METHOD } from "../../../../shared/worldActions";
 import type { WorldProfiles } from "../../../../shared/worldProfiles";
 import { clock } from "../../clock";
@@ -141,6 +142,8 @@ export class TownScaleRuntime {
   colours: TerminalColors = {};
   /** The machines the preview publishes; the scale scene publishes none. */
   hostRecords: readonly unknown[] = [];
+  /** The preview's colleges, as World publishes each host's harnesses. */
+  harnesses: WorldHostHarnesses[] | undefined;
   /** The preview's Town master; the scale scene keeps World's profiles. */
   private profiles: WorldProfiles | undefined;
   /**
@@ -186,6 +189,7 @@ export class TownScaleRuntime {
     this.connections = scene.worldPreviewConnections(loaded);
     this.colours = scene.worldPreviewColours();
     this.hostRecords = scene.worldPreviewHostRecords();
+    this.harnesses = scene.worldPreviewHarnesses(loaded);
     this.profiles = scene.worldPreviewProfiles();
     this.hostGrouping = scene.worldPreviewGrouping();
     this.bin = scene.worldPreviewBin(`scene-${loaded}`);
@@ -278,6 +282,7 @@ export class TownScaleRuntime {
         ? (this.hostRecords as Record<string, unknown>[])
         : undefined,
       hostGrouping: this.hostGrouping,
+      ...(this.harnesses ? { harnesses: this.harnesses } : {}),
       colours: this.colours,
       needsYou,
       profiles: this.profiles,
@@ -595,7 +600,7 @@ export class TownScaleRuntime {
         };
       }
       case "launcher.catalog":
-        // The preview's harnesses, for the University's colleges.
+        // The preview's harnesses, for World's launcher.
         if (this.preview) return previewScene().worldPreviewCatalog(this.now());
         throw new Error(`The scale scene's synthetic hosts cannot ${method}.`);
       default:

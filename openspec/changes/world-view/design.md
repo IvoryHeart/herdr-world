@@ -549,10 +549,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   island end is as large as the prototype's arch (towers 2.3 m over the
   deck, was 1.7), so it reads as the island's front door beside its
   reception queue.
-- **As built (port, colleges in the preview).** The preview scene's hosts
-  answer the launcher catalog with five synthetic harnesses, one in each
-  state the prototype's colleges show (ready, logged out, not installed,
-  not checked), so the University's second level has a floor per harness.
+- **As built (port, colleges in the preview).** The preview scene
+  publishes its machine's harnesses as World's `world.snapshot`
+  `harnesses` does: three ready with skills and MCP servers in each state
+  the prototype's racks light, one signed out and one not installed, so
+  the University's second level has a floor per harness.
   The Bus depot still shows beside it, where World's town stands it.
 - **As built (port, Warehouse floor).** A desktop's loading floor shows
   four repositories' storeys a page (was two), so every pull request's
@@ -684,13 +685,19 @@ The *Places that open in place* rules apply, drawn in 3D:
   two on a phone, the rest reached through the profile editor), each
   figure in its profile's look; Hire opens World's launcher with that
   profile chosen, so hiring goes through the launcher's own room and host
-  choice. The colleges are the harnesses the default host's launcher
-  catalog reports, plus any a profile names; their state is that
-  catalog's readiness (ready, logged out, not installed, not checked yet)
-  and their students the profiles of that harness. Not built yet: the
-  prototype's stale state, per-college skills and MCP counts as shelves
-  and racks (World does not publish them per harness), the college
-  chooser and the search field; the books and flasks are decoration.
+  choice; a profile World would refuse says why (`hireWarning`). The
+  colleges are World's published harnesses on the University's host, read
+  as Town's University reads them (colleges.ts): a floor per installed
+  harness, open, signed out or stale, and one boarded band for the rest.
+  Each floor's Library holds a book per skill, its Laboratory a rack per
+  MCP server lit by the server's state, and its Lecture hall a board of
+  the models or efforts World's harness registry maps, with its saved
+  agents seated and + New agent at the lectern. A college's plaque frames
+  its floor and opens Town's panel for that harness (state, skills with
+  who uses them and Copy to…, MCP servers with their states and Add
+  server…, models and permission modes, saved agents with Edit and Hire);
+  each room opens the same panel at its part. Not built yet: the college
+  chooser and the search field.
 - **As built (port, the Observatory).** The Observatory opens in place as
   the prototype's dome and sky chart instead of switching to Town's. Its
   gauges are the shared model's (the dome gauges move from Town's inside

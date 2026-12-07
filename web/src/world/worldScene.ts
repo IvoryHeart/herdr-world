@@ -1,4 +1,5 @@
 import type { HostGrouping } from "../../../shared/hostGrouping";
+import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { WorldAppearance } from "../../../shared/worldAppearance";
 import type { WorldProfiles } from "../../../shared/worldProfiles";
 import type { WorldRuntimeState } from "./runtimeStore";
@@ -14,6 +15,8 @@ export type WorldScenePublication = {
   /** Its machines; a scene with none (Town's scale scene) keeps World's. */
   hosts?: Record<string, unknown>[];
   hostGrouping?: HostGrouping;
+  /** Each host's harnesses (the University's colleges); none keeps World's. */
+  harnesses?: WorldHostHarnesses[];
   colours: WorldAppearance["colours"];
   needsYou?: WorldNeedsYou;
   /** Its Town master and launch profiles; a scene with none keeps World's. */
@@ -66,6 +69,7 @@ export class WorldScenePresentation {
       ...base,
       hosts: scene.hosts ?? base.hosts,
       hostGrouping: scene.hostGrouping ?? base.hostGrouping,
+      harnesses: scene.harnesses ?? base.harnesses,
       needsYou: scene.needsYou ?? base.needsYou,
       profiles: scene.profiles ?? base.profiles,
       appearance: {

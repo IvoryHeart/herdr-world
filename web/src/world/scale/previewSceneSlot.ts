@@ -5,6 +5,7 @@ import type {
   worldPreviewColours,
   worldPreviewConnections,
   worldPreviewGrouping,
+  worldPreviewHarnesses,
   worldPreviewHostRecords,
   worldPreviewLimits,
   worldPreviewNeedsYou,
@@ -25,6 +26,7 @@ export type PreviewScene = {
   worldPreviewColours: typeof worldPreviewColours;
   worldPreviewConnections: typeof worldPreviewConnections;
   worldPreviewGrouping: typeof worldPreviewGrouping;
+  worldPreviewHarnesses: typeof worldPreviewHarnesses;
   worldPreviewHostRecords: typeof worldPreviewHostRecords;
   worldPreviewLimits: typeof worldPreviewLimits;
   worldPreviewNeedsYou: typeof worldPreviewNeedsYou;

@@ -324,7 +324,10 @@ test("Enrol is a primary-sized button: 32 px on desktop, 44 px on a phone", asyn
     (await Bun.file(new URL(file, import.meta.url)).text())
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s+/g, " ");
-  const css = await read("./townUniversity.css");
+  // The hall's look, and the cards' (shared with the World view).
+  const css = `${await read("./townUniversity.css")} ${await read(
+    "../places/university/universityCards.css",
+  )}`;
   const PHONE =
     /@media \(max-width: 640px\) \{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g;
   const phone = [...css.matchAll(PHONE)].map((match) => match[1]!).join(" ");

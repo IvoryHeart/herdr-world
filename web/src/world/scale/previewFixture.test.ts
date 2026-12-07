@@ -266,6 +266,36 @@ test("a scene refuses every write to World's Board document in the page", async 
   }
 });
 
+test("the preview publishes this machine's colleges as World does: skills and MCP servers per harness, one signed out, one not installed", () => {
+  const runtime = new TownScaleRuntime(() => 7_000, 1, "world-preview");
+  const [studio, ...rest] = runtime.publication().harnesses ?? [];
+  expect(rest).toEqual([]);
+  expect(studio!.connection_id).toBe("scene-studio");
+  expect(
+    studio!.harnesses.map((row) => [
+      row.harness,
+      row.state,
+      row.skills.length,
+      row.servers.map((server) => server.state),
+    ]),
+  ).toEqual([
+    [
+      "claude",
+      "ready",
+      9,
+      ["enabled", "enabled", "needs-approval", "not-attachable"],
+    ],
+    ["codex", "ready", 5, ["enabled", "needs-sign-in", "enabled"]],
+    ["pi", "ready", 3, []],
+    ["kimi", "logged-out", 0, []],
+    ["grok", "not-installed", 0, []],
+  ]);
+  // The scale scene publishes none: World's own stay.
+  expect(new TownScaleRuntime(() => 7_000).publication().harnesses).toBe(
+    undefined,
+  );
+});
+
 test("the preview's hosts answer the launcher catalog with a harness in every college state; the scale scene's refuse", async () => {
   const runtime = new TownScaleRuntime(() => 7_000, 1, "world-preview");
   const catalog = parseLauncherCatalog(

@@ -175,11 +175,17 @@ export function IslesInPlaceStage({
               style={box}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => {
-                if (control.card)
-                  controller.showCard(
-                    open.card === control.id ? null : control.id,
-                  );
-                else if (control.up) controller.stepTo(2, control.up.target);
+                if (control.card) {
+                  const opening = open.card !== control.id;
+                  // A card that frames its own part too: step there first.
+                  if (
+                    opening &&
+                    control.up &&
+                    (open.level !== 2 || open.target !== control.up.target)
+                  )
+                    controller.stepTo(2, control.up.target);
+                  controller.showCard(opening ? control.id : null);
+                } else if (control.up) controller.stepTo(2, control.up.target);
                 else if (control.down) controller.stepTo(1);
                 else control.run?.();
               }}

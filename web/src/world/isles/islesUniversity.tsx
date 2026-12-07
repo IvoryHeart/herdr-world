@@ -1,8 +1,28 @@
+import type * as React from "react";
+import { Suspense } from "react";
 import { CircleGeometry, ConeGeometry, TorusGeometry } from "three";
-import type { AgentProfile } from "../../../../shared/agentProfile";
+import {
+  type AgentProfile,
+  PROFILE_LIMITS,
+} from "../../../../shared/agentProfile";
 import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
-import type { LauncherCatalog } from "../agentProfiles";
-import { readinessNote, townLookOf } from "../agentProfiles";
+import { harnessEntry } from "../../../../shared/harnessRegistry";
+import {
+  type HarnessServer,
+  type HostHarness,
+  hireWarning,
+  hostHarness,
+  type WorldHostHarnesses,
+} from "../../../../shared/hostHarnesses";
+import { lazyWithReload } from "../../lazyWithReload";
+import { UNIVERSITY_FULL } from "../places/university/universityText";
+import { townLookOf } from "../agentProfiles";
+import {
+  type CollegeFloorState,
+  collegeFloorState,
+  collegeTower,
+} from "../colleges";
+import type { WorldObject } from "../worldObject";
 import type { TownInPlaceLevel, TownInPlaceStep } from "../spatial/inPlace";
 import { islesFigure } from "./islesFigure";
 import {
@@ -29,11 +49,25 @@ import "./islesCivicInside.css";
  * saved agent profile (World's profiles store, agentProfiles.ts) on a pool
  * of light in its harness's colour, in the look the profile keeps, with a
  * Hire tag that opens World's launcher with the profile chosen, and a
- * "+ New agent" spot that opens the profile editor. Above, one college
- * floor per harness on the default host, as its launcher catalog reports
- * it: ready, logged out, not installed (boarded up) or not yet checked,
- * and the profiles of that harness as its students.
+ * "+ New agent" spot that opens the profile editor. Above, the colleges
+ * on the University's host from World's one published harness list
+ * (colleges.ts, as Town's University reads it): a floor per installed
+ * harness, open, signed out or stale, cut into a Library of its skills, a
+ * Laboratory of its MCP servers and a Lecture hall of its models and saved
+ * agents, with one boarded band for the harnesses not installed. Every
+ * plaque and room opens the University's one panel for that harness
+ * (places/university/UniversityCards.tsx, Town's too).
  */
+
+// The cards load when the first opens, not with the World view.
+const cards = () => import("../places/university/UniversityCards");
+const HarnessBody = lazyWithReload("isles-university-harness", () =>
+  cards().then((module) => ({ default: module.UniversityHarness })),
+);
+const OthersBody = lazyWithReload("isles-university-others", () =>
+  cards().then((module) => ({ default: module.UniversityNotInstalled })),
+);
+const reading = <p className="isles-library-card-sub">Reading…</p>;
 
 const P = 0.5;
 const FL = 0.27;
@@ -46,6 +80,8 @@ const BZ = -2.45;
 const COLLEGES = 6;
 /** At most this many students drawn in a college's lecture hall. */
 const STUDENTS = 4;
+/** A student's seat along its lecture hall's bench. */
+const SEAT = (n: number) => 2.85 + n * 0.92;
 
 const stone = lit("#efe3c8");
 const stoneD = lit("#dccdab");
@@ -55,64 +91,116 @@ const plaster = lit("#f3ead6");
 const wood = lit("#6e4a30");
 const woodD = lit("#553824");
 
-/** A harness's state on the host, from its launcher catalog. */
-type CollegeState = "ok" | "out" | "none" | "unknown";
+/** How a floor stands: World's college state (colleges.ts). */
+type CollegeState = "ok" | "out" | "stale" | "none";
+
+const STATE_OF: Record<CollegeFloorState, CollegeState> = {
+  open: "ok",
+  locked: "out",
+  stale: "stale",
+  missing: "none",
+};
 
 export type IslesUniversityFacts = {
   profiles: readonly AgentProfile[];
-  /** The default host's launcher catalog; null until read. */
-  catalog: LauncherCatalog | null;
+  /** The University's host's harnesses as World published them. */
+  colleges: WorldHostHarnesses | null;
   /** The host the colleges describe. */
   host: string | null;
-  /** Why the catalog is not shown, when it is not. */
+  /** Why the colleges are not shown, or are not current. */
   note: string | null;
+  world: WorldObject;
+};
+
+/** What the University's cards do in the World view. */
+export type IslesUniversityActions = {
+  /** Hire: World's launcher with the profile chosen. */
+  hire(profile: AgentProfile): void;
+  /** The profile editor; a new profile without an id. */
+  edit(id?: string): void;
+  /** + New agent with this harness. */
+  enrol(harness: string): void;
+  /** A hire from a college's panel was confirmed. */
+  hired(started: {
+    connectionId: string;
+    generation: number;
+    terminalId: string;
+  }): void;
+  /** A panel's Open <harness>: that college's card. */
+  college(harness: string): void;
 };
 
 type College = {
   kind: string;
   name: string;
   state: CollegeState;
-  note: string | null;
+  /** World's row for it; null for the Other harnesses band. */
+  row: HostHarness | null;
   students: AgentProfile[];
+  /** The band's harnesses not installed on the host. */
+  others?: HostHarness[];
 };
 
-function stateOf(kind: string, catalog: LauncherCatalog | null): CollegeState {
-  if (!catalog) return "unknown";
-  if (!catalog.kinds.includes(kind)) return "none";
-  const ready = catalog.readiness.find((r) => r.kind === kind);
-  if (!ready || ready.installed === null) return "unknown";
-  if (ready.installed === false) return "none";
-  if (ready.logged_in === false) return "out";
-  return ready.logged_in === true ? "ok" : "unknown";
-}
-
-const STATE_RANK: Record<CollegeState, number> = {
-  ok: 0,
-  unknown: 1,
-  out: 2,
-  none: 3,
-};
-
-/** The colleges, bottom up: ready ones first, then by students. */
+/**
+ * The colleges, bottom up, in World's order: a floor per installed
+ * harness, then one boarded band for the rest.
+ */
 function colleges(facts: IslesUniversityFacts): College[] {
-  const kinds = new Set<string>(facts.catalog?.kinds ?? []);
-  for (const profile of facts.profiles) kinds.add(profile.harness);
-  return [...kinds]
+  const { floors, others } = collegeTower(facts.colleges);
+  const list: College[] = floors
+    .slice(0, COLLEGES - (others.length ? 1 : 0))
     .map((kind) => ({
       kind,
       name: harnessName(kind),
-      state: stateOf(kind, facts.catalog),
-      note: readinessNote(kind, facts.catalog)?.text ?? null,
+      state: STATE_OF[collegeFloorState(facts.colleges, kind)],
+      row: hostHarness(facts.colleges, kind) ?? null,
       students: facts.profiles.filter((p) => p.harness === kind),
-    }))
-    .sort(
-      (a, b) =>
-        STATE_RANK[a.state] - STATE_RANK[b.state] ||
-        b.students.length - a.students.length ||
-        a.name.localeCompare(b.name),
-    )
-    .slice(0, COLLEGES);
+    }));
+  if (others.length)
+    list.push({
+      kind: "others",
+      name: "Other harnesses",
+      state: "none",
+      row: null,
+      students: [],
+      others,
+    });
+  return list;
 }
+
+const count = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/**
+ * A college's plaque line: in Town's words for its accessible name, and
+ * `short`, the prototype's, on the plaque itself.
+ */
+function summaryOf(college: College, short = false) {
+  if (college.others)
+    return short
+      ? `${college.others.length} not installed here`
+      : `${college.others.length} not installed here · how to install`;
+  if (college.state === "out") return "signed out · Log in";
+  if (college.state === "stale") return "last read · not current";
+  const skills = college.row?.skills.length ?? 0;
+  const servers = college.row?.servers.length ?? 0;
+  return short
+    ? `${count(skills, "skill")} · ${servers} MCP · ${count(college.students.length, "agent")}`
+    : [
+        count(skills, "skill"),
+        count(servers, "MCP server"),
+        count(college.students.length, "saved agent"),
+      ].join(" · ");
+}
+
+/** A server's rack light, by its state. */
+const RACK: Record<HarnessServer["state"], string | null> = {
+  enabled: "#3fae6a",
+  "needs-approval": "#e0a030",
+  "needs-sign-in": "#e0a030",
+  disabled: "#9ea3a8",
+  "not-attachable": null,
+};
 
 const heightOf = (college: College) => (college.state === "none" ? BH : FH);
 
@@ -308,7 +396,7 @@ function floors(k: IslesKit, facts: IslesUniversityFacts) {
         ? "#ece1c8"
         : college.state === "out"
           ? "#8a7f96"
-          : "#c9c2b2";
+          : "#b9b4a8";
     k.box(4.85, h - 0.14, 0.1, lit(wall), -4.95, h / 2 + 0.07, BZ, g);
     k.box(
       4.4,
@@ -332,22 +420,46 @@ function floors(k: IslesKit, facts: IslesUniversityFacts) {
         BZ + FD / 2,
         g,
       );
-    // Library: a shelf of books in the harness's colour.
+    // Library: a book per skill (up to two shelves of six) in the
+    // harness's colour.
     k.box(4.3, 1.45, 0.36, lit("#5a3a24"), -4.95, 0.86, BZ + 0.22, g);
     for (const sy of [0.55, 1.05, 1.5])
       k.box(4.2, 0.05, 0.34, lit("#7a5135"), -4.95, sy, BZ + 0.26, g);
-    for (let n = 0; n < 9; n++)
+    const books = [colour, "#3d5a80", "#6a8a5a", "#8a5a7a"];
+    const skills = Math.min(college.row?.skills.length ?? 0, 12);
+    for (let n = 0; n < skills; n++)
       k.box(
-        0.22,
-        0.36,
-        0.24,
-        lit(n % 3 ? colour : "#3d5a80"),
-        -6.75 + n * 0.34,
-        n < 5 ? 1.27 : 0.77,
+        0.26,
+        0.4,
+        0.26,
+        lit(books[n % books.length]!),
+        -6.75 + (n % 6) * 0.34,
+        n < 6 ? 1.27 : 0.77,
         BZ + 0.3,
         g,
       );
     k.box(1.4, 0.06, 0.7, wood, -4.4, 0.78, BZ + 1.4, g);
+    // Laboratory: a rack per MCP server (up to four), its lights in the
+    // server's state; a bare wall without servers.
+    const servers = college.row?.servers.slice(0, 4) ?? [];
+    servers.forEach((server, n) => {
+      const x = -1.8 + n * 0.85;
+      k.box(0.6, 1.35, 0.38, lit("#4a525c"), x, 0.82, BZ + 0.26, g);
+      const light = RACK[server.state];
+      for (let j = 0; j < 3; j++)
+        k.box(
+          0.07,
+          0.05,
+          0.02,
+          light ? glass(light) : lit("#3a3f45"),
+          x - 0.14 + j * 0.14,
+          0.95,
+          BZ + 0.46,
+          g,
+        );
+    });
+    if (!servers.length)
+      k.box(3.6, 1.0, 0.3, lit("#8a8f96"), -0.3, 0.64, BZ + 0.3, g);
     // Laboratory: a bench of flasks.
     k.box(2.6, 0.08, 0.55, lit("#2d3640"), -0.3, 0.76, BZ + 1.5, g);
     for (const x of [-1.5, 0.9])
@@ -356,7 +468,9 @@ function floors(k: IslesKit, facts: IslesUniversityFacts) {
       k.cyl(0.05, 0.08, 0.2, 8, lit(fc), -0.9 + n * 0.3, 0.9, BZ + 1.5, g),
     );
     // Lecture hall: a blackboard and its students.
-    k.box(2.6, 1.0, 0.06, lit("#26352c"), 4.2, 1.5, BZ + 0.1, g);
+    k.box(2.6, 1.0, 0.06, lit("#26352c"), 4.2, 1.2, BZ + 0.1, g);
+    // The lectern, where + New agent stands.
+    k.box(0.5, 0.9, 0.4, wood, 6.3, 0.55, BZ + 1.85, g);
     college.students
       .slice(0, STUDENTS)
       .forEach((profile, n) =>
@@ -364,7 +478,7 @@ function floors(k: IslesKit, facts: IslesUniversityFacts) {
           k,
           townLookOf(profile.look),
           "stand",
-          { x: 3.0 + n * 0.8, y: 0.14, z: BZ + 1.3 },
+          { x: SEAT(n), y: 0.14, z: BZ + 1.3 },
           { scale: 0.66 },
         ),
       );
@@ -374,13 +488,6 @@ function floors(k: IslesKit, facts: IslesUniversityFacts) {
   });
   crown(k, towerHeight(list));
 }
-
-const STATE_WORDS: Record<CollegeState, string> = {
-  ok: "ready",
-  out: "logged out",
-  none: "not installed",
-  unknown: "not checked yet",
-};
 
 /** A profile's card: what it is, and Hire or why it can't be hired. */
 function ProfileCard({
@@ -430,51 +537,10 @@ function ProfileCard({
   );
 }
 
-/** A college's card: its state on the host and its students. */
-function CollegeCard({
-  college,
-  host,
-  edit,
-}: {
-  college: College;
-  host: string | null;
-  edit(id: string): void;
-}) {
-  return (
-    <div className="isles-library-card">
-      <p className="isles-library-card-sub">
-        {host ? `On ${host}: ` : ""}
-        {college.note ?? STATE_WORDS[college.state]}
-      </p>
-      <h5>Students</h5>
-      {college.students.length ? (
-        <ul>
-          {college.students.map((profile) => (
-            <li key={profile.id}>
-              <button
-                type="button"
-                className="isles-uni-link"
-                onClick={() => edit(profile.id)}
-              >
-                {profile.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="isles-library-card-sub">
-          No saved profile uses {college.name}.
-        </p>
-      )}
-    </div>
-  );
-}
-
 /**
  * The University opened in place at `at` (its floor's centre in world
- * metres; its building's centre `dz` in front of its plot's). `hire` opens
- * the launcher with a profile chosen, `edit` the profile editor (a new
- * profile without an id).
+ * metres; its building's centre `dz` in front of its plot's), its cards
+ * doing `act`.
  */
 export function islesUniversityPlace(
   facts: IslesUniversityFacts,
@@ -482,8 +548,7 @@ export function islesUniversityPlace(
   building: { w: number; h: number; d: number },
   dz: number,
   phone: boolean,
-  hire: (profile: AgentProfile) => void,
-  edit: (id?: string) => void,
+  act: IslesUniversityActions,
 ): IslesInPlacePlace {
   const rect = islesPrototypeRect(at, ISLES_GROUND, dz);
   const UP = (at.y + building.h - ISLES_GROUND) / P;
@@ -493,12 +558,13 @@ export function islesUniversityPlace(
   const H = towerHeight(list);
 
   const firstControls: IslesInPlaceControl[] = shown.map((profile, i) => {
-    const note = readinessNote(profile.harness, facts.catalog);
-    const blocked = Boolean(note?.blocked);
+    // Why World would refuse its start on this host, as Town says it.
+    const note = hireWarning(profile, facts.colleges);
+    const blocked = note !== null;
     const tier = profile.model || profile.effort || "own model";
     return {
       id: `profile:${profile.id}`,
-      label: `${profile.name}, ${harnessName(profile.harness)} · ${tier}${blocked ? `: can't hire, ${note!.text}` : ""}`,
+      label: `${profile.name}, ${harnessName(profile.harness)} · ${tier}${note ? `: can't hire, ${note}` : ""}`,
       look: "uni-tag",
       rect: rect(x(i), FL + 2.3, -0.6, 1.35, phone ? 0.62 : 0.72),
       card: {
@@ -506,10 +572,10 @@ export function islesUniversityPlace(
         body: (
           <ProfileCard
             profile={profile}
-            note={note?.text ?? null}
+            note={note}
             blocked={blocked}
-            hire={() => hire(profile)}
-            edit={() => edit(profile.id)}
+            hire={() => act.hire(profile)}
+            edit={() => act.edit(profile.id)}
           />
         ),
       },
@@ -539,7 +605,7 @@ export function islesUniversityPlace(
         : "New agent",
     look: "uni-new",
     rect: rect(x(shown.length), FL + 1.1, -0.6, 1.35, 0.6),
-    run: () => edit(),
+    run: () => act.edit(),
     content: (
       <span className="isles-uni-new">
         <b>+ New agent</b>
@@ -568,36 +634,131 @@ export function islesUniversityPlace(
         },
       ];
 
-  const secondControls: IslesInPlaceControl[] = list.map((college, i) => ({
-    id: `college:${college.kind}`,
-    label: `College of ${college.name}: ${college.students.length} profiles, ${STATE_WORDS[college.state]}`,
-    look: "uni-college",
-    rect: rect(
-      phone ? -4.6 : -10.0,
-      UP + ys[i]! + heightOf(college) / 2,
-      BZ + FD,
-      4.4,
-      0.8,
-    ),
-    card: {
-      title: `College of ${college.name}`,
-      body: <CollegeCard college={college} host={facts.host} edit={edit} />,
-    },
-    content: (
-      <span
-        className="isles-uni-college"
-        data-state={college.state}
-        style={{ "--c": harnessColour(college.kind) } as React.CSSProperties}
-      >
-        <b>College of {college.name}</b>
-        <small>
-          {college.students.length} profile
-          {college.students.length === 1 ? "" : "s"} ·{" "}
-          {STATE_WORDS[college.state]}
-        </small>
-      </span>
-    ),
-  }));
+  // A college's one panel (Town's): its plaque and each room open it, at
+  // the part that room holds.
+  const panel = (
+    college: College,
+    focus?: "skills" | "mcp" | "agents",
+  ): React.ReactNode =>
+    college.others ? (
+      <Suspense fallback={reading}>
+        <OthersBody harnesses={college.others} />
+      </Suspense>
+    ) : facts.colleges && college.row ? (
+      <Suspense fallback={reading}>
+        <HarnessBody
+          host={facts.colleges}
+          row={college.row}
+          profiles={facts.profiles}
+          world={facts.world}
+          {...(focus ? { focus } : {})}
+          onHired={(_profile, started) => act.hired(started)}
+          onCollege={act.college}
+        />
+      </Suspense>
+    ) : (
+      reading
+    );
+  const full = facts.profiles.length >= PROFILE_LIMITS.profiles;
+  const secondControls: IslesInPlaceControl[] = list.flatMap((college, i) => {
+    const y = UP + ys[i]!;
+    const title = college.others ? college.name : `College of ${college.name}`;
+    const plaque: IslesInPlaceControl = {
+      id: `college:${college.kind}`,
+      label: `${title}: ${summaryOf(college)}`,
+      look: "uni-college",
+      rect: rect(
+        phone ? -3.2 : -10.5,
+        y + heightOf(college) / 2,
+        BZ + FD,
+        phone ? 7.8 : 5.4,
+        0.8,
+      ),
+      card: { title, body: panel(college) },
+      // Pressed, its floor is framed with the card beside it.
+      up: { target: college.kind },
+      content: (
+        <span
+          className="isles-uni-college"
+          data-state={college.state}
+          style={
+            {
+              "--c": college.others ? "#8a6a46" : harnessColour(college.kind),
+            } as React.CSSProperties
+          }
+        >
+          <b>{title}</b>
+          <small>{summaryOf(college, true)}</small>
+        </span>
+      ),
+    };
+    // On a phone the plaques alone: each opens the whole panel.
+    if (phone || college.state !== "ok" || !college.row) return [plaque];
+    const name = college.name;
+    const row = college.row;
+    const room = (
+      id: "skills" | "mcp" | "agents",
+      x: number,
+      text: string,
+      label: string,
+    ): IslesInPlaceControl => ({
+      id: `${id}:${college.kind}`,
+      label,
+      look: "uni-room",
+      text,
+      rect: rect(x, y + 1.95, BZ + 0.2, 2.6, 0.36),
+      card: { title, body: panel(college, id) },
+    });
+    const seated = college.students.slice(0, STUDENTS);
+    return [
+      plaque,
+      room(
+        "skills",
+        -4.95,
+        `Library · ${count(row.skills.length, "skill")}`,
+        `${name} skills: ${count(row.skills.length, "skill")}`,
+      ),
+      room(
+        "mcp",
+        -0.3,
+        `Laboratory · ${row.servers.length} MCP`,
+        `${name} MCP servers: ${count(row.servers.length, "server")}`,
+      ),
+      room(
+        "agents",
+        4.2,
+        `Lecture hall · ${count(college.students.length, "agent")}`,
+        `${name} saved agents: ${count(college.students.length, "saved agent")}`,
+      ),
+      ...seated.map(
+        (student, n): IslesInPlaceControl => ({
+          id: `seat:${student.id}`,
+          label: `Edit ${student.name}`,
+          look: "uni-seat",
+          text: student.name,
+          rect: rect(SEAT(n), y + 0.32, BZ + 1.6, 0.86, 0.3),
+          run: () => act.edit(student.id),
+        }),
+      ),
+      {
+        id: `enrol:${college.kind}`,
+        label: full
+          ? `New agent with ${name}: ${UNIVERSITY_FULL}`
+          : `New agent with ${name}`,
+        look: "uni-enrol",
+        text: "+ New agent",
+        rect: rect(6.3, y + 0.62, BZ + 1.85, 0.9, 0.3),
+        ...(full
+          ? {
+              card: {
+                title: `New agent with ${name}`,
+                body: <p>{UNIVERSITY_FULL}.</p>,
+              },
+            }
+          : { run: () => act.enrol(college.kind) }),
+      },
+    ];
+  });
   secondControls.push({
     id: "hall",
     label: "Down to the hiring hall",
@@ -606,8 +767,40 @@ export function islesUniversityPlace(
     down: true,
     rect: rect(phone ? 2.5 : 9.4, UP + 0.8, BZ + FD, 2.4, 0.5),
   });
+  // Each open college's blackboard: the models, efforts and permission
+  // modes World maps when it starts that harness (its one registry).
+  const boards: IslesInPlaceLabel[] = phone
+    ? []
+    : list.flatMap((college, i) => {
+        if (college.state !== "ok" || college.others) return [];
+        const launch = harnessEntry(college.kind).launch;
+        const lines = launch
+          ? launch.models.length
+            ? ["MODELS", ...launch.models]
+            : launch.efforts.length
+              ? ["EFFORTS", ...launch.efforts]
+              : []
+          : [];
+        return [
+          {
+            id: `board:${college.kind}`,
+            look: "uni-board",
+            rect: rect(4.2, UP + ys[i]! + 1.2, BZ + 0.15, 2.4, 0.95),
+            content: (
+              <span className="isles-uni-board">
+                {(lines.length ? lines : ["MODELS", "its own"]).map(
+                  (line, n) => (
+                    <span key={line}>{n ? `· ${line}` : line}</span>
+                  ),
+                )}
+              </span>
+            ),
+          },
+        ];
+      });
   const secondLabels: IslesInPlaceLabel[] = facts.note
     ? [
+        ...boards,
         {
           id: "note",
           look: "post-none",
@@ -615,15 +808,25 @@ export function islesUniversityPlace(
           content: <span>{facts.note}</span>,
         },
       ]
-    : [];
+    : boards;
 
-  const steps = (level: TownInPlaceLevel): readonly TownInPlaceStep[] =>
-    level === 2
+  const named = (target: string | null) =>
+    list.find((college) => college.kind === target) ?? null;
+  const steps = (
+    level: TownInPlaceLevel,
+    target: string | null,
+  ): readonly TownInPlaceStep[] => {
+    const college = level === 2 ? named(target) : null;
+    return level === 2
       ? [
           { label: "Hiring hall", level: 1, target: null },
           { label: "Colleges", level: 2, target: null },
+          ...(college
+            ? [{ label: college.name, level: 2 as const, target: college.kind }]
+            : []),
         ]
       : [{ label: "Hiring hall", level: 1, target: null }];
+  };
   return {
     key: "university",
     name: "University",
@@ -643,6 +846,8 @@ export function islesUniversityPlace(
         list.map((c) => [
           c.kind,
           c.state,
+          c.row?.skills.length ?? 0,
+          c.row?.servers.slice(0, 4).map((server) => server.state) ?? [],
           c.students.slice(0, STUDENTS).map((p) => p.look),
         ]),
         phone,
@@ -654,8 +859,20 @@ export function islesUniversityPlace(
         upper: (k) => floors(k, facts),
       },
     },
-    frame: (level) =>
-      level === 2
+    frame: (level, target) => {
+      // A college chosen: its floor, as the hall is framed.
+      const at = level === 2 ? list.findIndex((c) => c.kind === target) : -1;
+      if (at >= 0)
+        return islesPrototypeFrame(
+          rect,
+          0,
+          UP + ys[at]! + heightOf(list[at]!) / 2,
+          -0.3,
+          phone ? 23.5 : 19,
+          phone,
+          phone ? 5.2 : 15,
+        );
+      return level === 2
         ? islesPrototypeFrame(
             rect,
             0,
@@ -673,6 +890,7 @@ export function islesUniversityPlace(
             phone ? 23.5 : 19,
             phone,
             phone ? 5.2 : 15,
-          ),
+          );
+    },
   };
 }

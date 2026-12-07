@@ -50,27 +50,31 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
   const React = await import("react");
   const { act } = React;
   const { createRoot } = await import("react-dom/client");
-  const { bridge } = await import("../../api");
-  const { store } = await import("../../store");
+  const { bridge } = await import("../../../api");
+  const { store } = await import("../../../store");
   const { taskNotificationTargetFromNotice } = await import(
-    "../../store/notifications"
+    "../../../store/notifications"
   );
-  const { STARTER_PROFILES } = await import("../../../../shared/agentProfile");
-  const { harnessSupports } = await import("../../../../shared/hostHarnesses");
+  const { STARTER_PROFILES } = await import(
+    "../../../../../shared/agentProfile"
+  );
+  const { harnessSupports } = await import(
+    "../../../../../shared/hostHarnesses"
+  );
   const {
     WORLD_AGENT_PROFILES_EVENT,
     openProfileEditor,
     takeProfileEditorInTown,
-  } = await import("../agentProfiles");
+  } = await import("../../agentProfiles");
   const {
-    TownUniversityHarness,
-    TownUniversityHire,
-    TownUniversityNewAgent,
-    TownUniversityNotInstalled,
-  } = await import("./TownUniversityCards");
-  const { ProfileEditor } = await import("../ProfileEditor");
-  const { DEFAULT_CHIMES } = await import("../../../../shared/chimes");
-  type Props = Parameters<typeof TownUniversityHire>[0];
+    UniversityHarness,
+    UniversityHire,
+    UniversityNewAgent,
+    UniversityNotInstalled,
+  } = await import("./UniversityCards");
+  const { ProfileEditor } = await import("../../ProfileEditor");
+  const { DEFAULT_CHIMES } = await import("../../../../../shared/chimes");
+  type Props = Parameters<typeof UniversityHire>[0];
 
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   let answer: (method: string) => unknown = () => ({});
@@ -152,7 +156,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     answer = () => ({ status: "started", terminal_id: "term-9" });
     const hired: unknown[] = [];
     const view = await mount(
-      <TownUniversityHire
+      <UniversityHire
         profile={profile}
         world={world}
         host={host([college("codex")])}
@@ -194,7 +198,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       edited.push((event as CustomEvent<string | undefined>).detail);
     window.addEventListener(WORLD_AGENT_PROFILES_EVENT, onEdit);
     const view = await mount(
-      <TownUniversityHire
+      <UniversityHire
         profile={profile}
         world={world}
         host={host([college("codex")])}
@@ -229,7 +233,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       agent_name: "reviewer-2",
     });
     const view = await mount(
-      <TownUniversityHire
+      <UniversityHire
         profile={profile}
         world={world}
         host={host([college("codex")])}
@@ -268,7 +272,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
   test("a start World would refuse reads Can't hire with why and sends nothing", async () => {
     calls.length = 0;
     const view = await mount(
-      <TownUniversityHire
+      <UniversityHire
         profile={profile}
         world={world}
         host={host([
@@ -294,7 +298,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
   test("a harness World knows is signed out offers its next steps before any start", async () => {
     calls.length = 0;
     const view = await mount(
-      <TownUniversityHire
+      <UniversityHire
         profile={profile}
         world={world}
         host={host([
@@ -319,7 +323,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     calls.length = 0;
     answer = () => ({ status: "started", terminal_id: "term-9" });
     const view = await mount(
-      <TownUniversityHire
+      <UniversityHire
         profile={{ ...profile, skills: ["repo-skill"] }}
         world={world}
         host={host([college("codex")])}
@@ -343,7 +347,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     profiles: unknown[] = [],
   ) =>
     mount(
-      <TownUniversityHarness
+      <UniversityHarness
         host={host(rows)}
         row={rows[at] as never}
         profiles={profiles as never}
@@ -683,7 +687,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       college("zephyr"),
     ];
     const view = await mount(
-      <TownUniversityNewAgent profiles={[]} host={host(rows)} />,
+      <UniversityNewAgent profiles={[]} host={host(rows)} />,
     );
     const listed = [
       ...view.element.querySelectorAll(":scope .town-university-new > ul > li"),
@@ -842,7 +846,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     }) as typeof document.execCommand;
     const missing = { readiness: { installed: false }, state: "not-installed" };
     const view = await mount(
-      <TownUniversityNotInstalled
+      <UniversityNotInstalled
         harnesses={
           [
             college("claude", missing),

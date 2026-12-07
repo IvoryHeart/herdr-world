@@ -1,13 +1,5 @@
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import {
-  type LauncherCatalog,
-  launcherCatalog,
   openProfileEditor,
   requestAgentLaunch,
   useAgentProfiles,
@@ -15,6 +7,8 @@ import {
 import type { MemoryLibraryRequest } from "../memory/memoryEvents";
 import { memoryErrorText } from "../memory/memoryClient";
 import { useLibrary } from "../memory/useLibrary";
+import { noteAgentStarted } from "../agentStarts";
+import { useWorldColleges, worldCollegeHost } from "../colleges";
 import { townTerminalLook, usePublishedLooks } from "../spatial/look";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import {
@@ -313,11 +307,11 @@ export function useIslesObservatory(
 
 /**
  * The University opened in place: World's saved agent profiles
- * (agentProfiles.ts `useAgentProfiles`) and, while it shows, the default
- * host's launcher catalog for each harness's readiness, read through the
- * same call the launcher makes on that host's connection and generation.
- * Hiring opens World's launcher with the profile chosen; editing opens the
- * profile editor.
+ * (agentProfiles.ts `useAgentProfiles`) and the University's host's
+ * harnesses as World publishes them (colleges.ts, as Town's University
+ * reads them). Hiring opens World's launcher with the profile chosen;
+ * editing opens the profile editor; a college's panel hires, copies skills
+ * and adds servers through World as Town's does.
  */
 export function useIslesUniversity(
   controller: IslesInPlaceController,
@@ -325,72 +319,48 @@ export function useIslesUniversity(
   world: WorldObject,
   phone: boolean,
 ) {
-  const shown = useShown(controller, "university");
   const { document } = useAgentProfiles();
   const spot = useMemo(() => islesCivicSpot(layout, "university"), [layout]);
-  const host =
-    world.hosts.find(
-      (one) => one.connection.isDefault && one.connection.actionable,
-    ) ?? world.hosts.find((one) => one.connection.actionable);
-  const target = host
-    ? {
-        connectionId: host.connection.connectionId,
-        generation: host.connection.generation,
-        ...(host.connection.runtime
-          ? { runtime: host.connection.runtime }
-          : {}),
-      }
+  const published = useWorldColleges();
+  const colleges = worldCollegeHost(published, world, null);
+  const hostName = colleges
+    ? (world.hosts.find((one) => one.connectionId === colleges.connection_id)
+        ?.connection.label ?? null)
     : null;
-  const key = target ? `${target.connectionId}:${target.generation}` : "";
-  const [read, setRead] = useState<{
-    key: string;
-    catalog: LauncherCatalog | null;
-    failed: boolean;
-  } | null>(null);
-  const targetRef = useRef(target);
-  targetRef.current = target;
-  useEffect(() => {
-    const at = targetRef.current;
-    if (!shown || !at) return;
-    let live = true;
-    launcherCatalog(at).then(
-      (catalog) => live && setRead({ key, catalog, failed: false }),
-      () => live && setRead({ key, catalog: null, failed: true }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [shown, key]);
-  const current = read?.key === key ? read : null;
+  const connected = world.hosts.some((one) => one.connection.actionable);
   const facts = useMemo(
     (): IslesUniversityFacts => ({
       profiles: document?.profiles ?? [],
-      catalog: current?.catalog ?? null,
-      host: host?.connection.label ?? null,
-      note: !host
-        ? "No host is connected: harness readiness is unknown."
-        : current?.failed
-          ? "The host's harnesses could not be read."
-          : current
-            ? null
-            : "Checking the host's harnesses…",
+      colleges,
+      host: hostName,
+      world,
+      note: colleges
+        ? (colleges.stale?.message ?? null)
+        : connected
+          ? "Checking the host's harnesses…"
+          : "No host is connected: harness readiness is unknown.",
     }),
-    [document, current, host],
+    [document, colleges, hostName, world, connected],
   );
   const place = useMemo(
     () =>
       spot
-        ? islesUniversityPlace(
-            facts,
-            spot.at,
-            spot.building,
-            spot.dz,
-            phone,
-            (profile) => requestAgentLaunch({ profileId: profile.id }),
-            (id) => openProfileEditor(id),
-          )
+        ? islesUniversityPlace(facts, spot.at, spot.building, spot.dz, phone, {
+            hire: (profile) => requestAgentLaunch({ profileId: profile.id }),
+            edit: (id) => openProfileEditor(id),
+            enrol: (harness) =>
+              void import("../places/university/UniversityCards").then(
+                (module) =>
+                  module.enrolNewAgent(harness, document?.profiles ?? []),
+              ),
+            hired: (started) => {
+              controller.showCard(null);
+              noteAgentStarted({ ...started, from: "elsewhere" });
+            },
+            college: (harness) => controller.showCard(`college:${harness}`),
+          })
         : null,
-    [spot, facts, phone],
+    [spot, facts, phone, controller, document],
   );
   useIslesPlace(controller, place);
   return place !== null;
