@@ -20,7 +20,8 @@ the pinned release-please CLI's `release-pr` command. Automation never creates t
    `feat:`/`fix:` mix. Minor and major bumps require an explicit `release_as`,
    such as `0.4.0`. For subsequent rehearsal releases, use `0.3.8-rc.2`, then
    `0.3.8` for the final release.
-   CI is automatically dispatched for the bot PR with the existing workflow token.
+   CI (`ci.yml`) is automatically dispatched for the bot PR with the existing
+   workflow token; it includes privacy validation and the required **Delivery checks**.
 2. **Create `vX.Y.Z` on that merge commit.** Only the owner creates tags, under
    the unchanged tag ruleset. Tag before the next release-please run; this is how
    PR-only release-please finds the previous release. After all channels publish,
