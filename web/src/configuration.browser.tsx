@@ -1022,7 +1022,13 @@ async function run() {
   click("Menu");
   await advance();
   // The Menu holds the few things people do every day; Settings holds the rest.
-  for (const label of ["Settings", "Find or act", "Zen mode", "Help"])
+  for (const label of [
+    "Settings",
+    "Find or act",
+    "Zen mode",
+    "Join our Discord",
+    "Help",
+  ])
     check(
       (() => {
         try {
@@ -1101,7 +1107,13 @@ async function run() {
           .map((animation) => animation.finished.catch(() => {})),
       );
       const rect = menu.getBoundingClientRect();
-      for (const label of ["Settings", "Find or act", "Help", "Log out"]) {
+      for (const label of [
+        "Settings",
+        "Find or act",
+        "Join our Discord",
+        "Help",
+        "Log out",
+      ]) {
         const row = button(label);
         check(
           getComputedStyle(row).visibility === "visible" &&
@@ -2167,6 +2179,23 @@ async function run() {
         `${label} opened an incorrect or unsafe destination`,
       );
     }
+    // The Menu itself offers the Discord too, without opening Help.
+    click("Menu");
+    click("Join our Discord");
+    await waitFor(() => !document.getElementById("herdr-world-config-menu"));
+    check(
+      !document.querySelector(".settings-home"),
+      "Join our Discord on the Menu opened Settings",
+    );
+    check(
+      JSON.stringify(openedLinks[openedLinks.length - 1]) ===
+        JSON.stringify([
+          "https://discord.gg/7E82afgBTQ",
+          "_blank",
+          "noopener,noreferrer",
+        ]),
+      "the Menu's Join our Discord opened an incorrect or unsafe destination",
+    );
   } finally {
     window.open = originalOpen;
   }

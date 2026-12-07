@@ -29,6 +29,7 @@
 - `web/src/settings/SettingsHome.tsx`
 - `web/src/components/CommandCombobox.tsx`
 - `web/src/help/helpEntry.ts`
+- `web/src/settings/publicLinks.ts` (repository and Discord invite links, one place)
 
 **Tests:**
 
@@ -53,9 +54,11 @@
 one search. Paths in this file such as **Settings → Theme** name a row you can
 also find by typing its name.
 
-- **Menu** lists **Settings**, **Find or act**, **Zen mode**, **Help**,
-  **Upgrade** (only when one is offered) and **Log out** (only when World asks
-  for a password). **Help** opens Settings at its Help tab.
+- **Menu** lists **Settings**, **Find or act**, **Focus**, **Zen mode**,
+  **Chimes**, **Upgrade** (only when one is offered), **Join our Discord**,
+  **Help** and **Log out** (only when World asks for a password). **Help** opens
+  Settings at its Help tab; **Join our Discord** opens the community invite in a
+  new tab, and search finds it too.
 - **Menu → Settings** lists every setting and command under **All** and nine
   tabs: Appearance, Town & views, Notifications & sounds, Agents, Keyboard,
   Integrations, This World, Commands and Help. Each row names where it applies
@@ -79,8 +82,7 @@ also find by typing its name.
 - **This World** holds **Herdr and connection details** (Herdr version,
   upgrade or setup, connection address), **World name**, update checks,
   **Reload page** and **Log out**. **Help** opens the tutorial, this file,
-  troubleshooting, issues, the community Discord
-  (**Join our Discord**) and the changelog in a new tab. **Features and shortcuts**
+  troubleshooting, issues, the community Discord and the changelog in a new tab. **Features and shortcuts**
   opens the [generated public feature reference](https://herdr.world/features/).
 - **Commands** lists what Cmd+K offers for the open workspace, tab and pane
   (**new workspace** finds **Create workspace**). A command Cmd+K refuses is

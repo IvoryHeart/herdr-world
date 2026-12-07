@@ -63,18 +63,11 @@ import {
   worktreeCommandPage,
   worldNamePage,
 } from "../pages/simplePages";
+import { DISCORD_INVITE, openLink, REPOSITORY } from "../publicLinks";
 import { defineSettings } from "../registry";
 import { openViewControl } from "../viewControls";
 
 const subscribeStore = (listener: () => void) => store.subscribe(listener);
-
-function openLink(url: string) {
-  window.open(url, "_blank", "noopener,noreferrer");
-}
-
-const REPOSITORY = "https://github.com/IvoryHeart/herdr-world";
-/** The community Discord; its invite never expires. */
-const DISCORD = "https://discord.gg/7E82afgBTQ";
 
 defineSettings("agents", [
   {
@@ -510,9 +503,10 @@ defineSettings("help", [
     category: "help",
     title: "Join our Discord",
     description: "Chat with other World users",
+    // Also a row on the Menu itself (ShortMenu).
     words: ["discord", "community", "chat"],
     icon: <MessagesSquare size={15} />,
-    run: () => openLink(DISCORD),
+    run: () => openLink(DISCORD_INVITE),
   },
   {
     kind: "command",
