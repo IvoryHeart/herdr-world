@@ -9,12 +9,12 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 ## 1. Solo container sessions (P0)
 
-- [ ] 1.0 `ContainerEngine` interface with Docker and Podman adapters (D13); detection, version, rootless; engine chosen in Settings (a `settings.json` key through `world.command`, listed in the catalog).
-- [ ] 1.1 Container runner behind the `ContainerPlacement` interface (D11), `local` placement first: hardening profile (rootless, no privileged mode, capabilities dropped, read-only root, egress allow-list), start, stop, archive, destroy.
-- [ ] 1.1a `SharedRunHarness` interface (D12) with the Claude adapter; every other registry harness listed as planned with its reason.
+- [ ] 1.0 `ContainerEngine` interface with Docker and Podman adapters (D13); detection, version, rootless (done: `server/src/containers/engines.ts`, listed under Integrations → Containers); still to do: engine chosen in Settings (a `settings.json` key through `world.command`, listed in the catalog).
+- [ ] 1.1 Container runner behind the `ContainerPlacement` interface (D11), `local` placement first (hardened run command done: `server/src/containers/run-spec.ts`): hardening profile (rootless, no privileged mode, capabilities dropped, read-only root, egress allow-list), start, stop, archive, destroy.
+- [x] 1.1a `SharedRunHarness` interface (D12) with the Claude adapter; every other registry harness listed as planned with its reason.
 - [ ] 1.2 Start herdr-core inside the container and add it as a host profile; it appears as an island through `shared/hostGrouping.ts` with no layout change.
-- [ ] 1.3 Per-run environment on `terminal.run` (`server/src/herdr-core/run-params.ts` `env`, `operations.ts`); never logged, never stored by World.
-- [ ] 1.4 Per-harness tokens in the Vault (`server/src/integrations/vault.ts` `VAULT_SECRETS`), status only to views.
+- [x] 1.3 Per-run environment on `terminal.run` (`server/src/herdr-core/run-params.ts` `env`, `operations.ts`); never logged, never stored by World.
+- [ ] 1.4 Per-harness tokens in the Vault (`server/src/integrations/vault.ts`), status only to views. Done: `harness.<id>.token` and its kind, `PUT /api/world/integrations/harness-token/<harness>`, server-side `harnessToken`. Still to do: the browser field to set and clear it.
 - [ ] 1.5 Headless launch for every harness in `server/src/herdr-core/harness.ts` `HEADLESS`, each marked supported, planned or not supported with the reason.
 
 ## 2. Share and shared island (P0.5)
