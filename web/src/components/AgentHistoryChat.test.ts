@@ -128,10 +128,12 @@ test("chat renders user text plainly, assistant markdown, and collapsed tool blo
   );
 });
 
-test("long chat messages are clipped behind a full-message button", () => {
+test("long chat messages are clipped behind Read more, which opens in place", () => {
   const text = "x".repeat(HISTORY_PREVIEW_CHARS + 10);
   const markup = renderChat([entry("1", "user", { text })]);
-  expect(markup).toContain("View full message");
+  expect(markup).toMatch(
+    /class="agent-history-chat-expand" aria-expanded="false"[^>]*>.*Read more/,
+  );
   expect(markup).not.toContain(text);
 });
 
