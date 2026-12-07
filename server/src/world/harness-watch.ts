@@ -2,12 +2,13 @@ import type {
   HostHarness,
   WorldHostHarnesses,
 } from "../../../shared/hostHarnesses";
-import { ATTACH_HARNESSES } from "../../../shared/hostHarnesses";
 import { harnessReadiness } from "../agent/harness-readiness";
+import { agentKinds } from "../agent/launch";
 import type { HarnessHostInput } from "../agent/harness-host";
 import {
   coreFiles,
   coreHarnessRunner,
+  hostHarnessKinds,
   readHostHarnesses,
   runHarnessHost,
   sameHostCoreRunner,
@@ -16,6 +17,7 @@ import {
 } from "../agent/host-harnesses";
 import { launchFileOwner } from "../agent/profile-attach";
 import type { CoreHost } from "../herdr-core/host";
+import { coreHarnessNames } from "../herdr-core/harness";
 import { coreHarnessReadiness } from "../herdr-core/host";
 import type { Scheduler } from "../service/ports";
 import { shQuote } from "../utils/process-utils";
@@ -96,6 +98,8 @@ export class HarnessWatch {
   private readonly graceTimers = new Set<{ cancel(): void }>();
   private timer: { cancel(): void } | undefined;
   private running = false;
+  /** fresh() callers, per host, answered after that host's next read. */
+  private waiters = new Map<string, (() => void)[]>();
   private again = false;
   private stopped = false;
 
@@ -325,6 +329,33 @@ export class HarnessWatch {
     this.soon();
   }
 
+  /**
+   * Read one host again now and answer with that read, which is also what
+   * World publishes: the launcher's Check again and the University see one
+   * answer. A connection World does not watch answers what it has (null).
+   */
+  fresh(
+    connectionId: string,
+  ): Promise<{ generation: number; harnesses: HostHarness[] } | null> {
+    if (this.stopped || !this.targets.has(connectionId))
+      return Promise.resolve(this.read(connectionId));
+    return new Promise((resolve) => {
+      const waiting = this.waiters.get(connectionId) ?? [];
+      waiting.push(() => resolve(this.read(connectionId)));
+      this.waiters.set(connectionId, waiting);
+      this.refresh(connectionId);
+    });
+  }
+
+  /** Answer every fresh() waiting on these hosts. */
+  private answer(ids: Iterable<string>) {
+    for (const id of ids) {
+      const waiting = this.waiters.get(id);
+      this.waiters.delete(id);
+      for (const resolve of waiting ?? []) resolve();
+    }
+  }
+
   /** Start or stop with the browser count. */
   reconcile(): void {
     if (this.stopped || this.running) return;
@@ -339,6 +370,7 @@ export class HarnessWatch {
 
   stop(): void {
     this.stopped = true;
+    this.answer([...this.waiters.keys()]);
     for (const timer of this.graceTimers) timer.cancel();
     this.graceTimers.clear();
     this.timer?.cancel();
@@ -394,12 +426,14 @@ export class HarnessWatch {
     if (this.stopped) return;
     this.running = true;
     let changed = false;
+    let read: string[] = [];
     try {
       const now = this.deps.now();
       const due = [...this.targets].filter(([id, target]) =>
         this.isDue(id, target, now),
       );
       for (const [id] of due) this.due.delete(id);
+      read = due.map(([id]) => id);
       const queue = due.values();
       const worker = async () => {
         for (const [id, target] of queue) {
@@ -440,7 +474,13 @@ export class HarnessWatch {
       await Promise.all(Array.from({ length: READS_AT_ONCE }, () => worker()));
     } finally {
       this.running = false;
+      // Published first, so an answer is never ahead of what views show.
       if (changed && !this.stopped) this.deps.publish();
+      this.answer(read);
+      // A waiter whose host left the watch meanwhile gets what World has.
+      this.answer(
+        [...this.waiters.keys()].filter((id) => !this.targets.has(id)),
+      );
       if (this.again) {
         this.again = false;
         this.soon();
@@ -503,7 +543,6 @@ function hostHarnessRunner(
   target: { connection_id: string; generation: number },
 ) {
   const id = target.connection_id;
-  const kinds = [...ATTACH_HARNESSES];
   if (hosts.tui.has(id)) {
     const lease = hosts.tui.readyRuntimeLease(id);
     if (!lease?.isCurrent() || lease.generation !== target.generation)
@@ -514,7 +553,7 @@ function hostHarnessRunner(
       ? runtime.remotePlatform === "windows"
       : process.platform === "win32";
     const run = runtime.runProcessWithCodeTimeout;
-    const probe = () =>
+    const probe = (kinds: string[]) => () =>
       harnessReadiness({
         kinds,
         ...(host ? { host } : {}),
@@ -530,13 +569,22 @@ function hostHarnessRunner(
       runner:
         sameHostCoreRunner(hosts.core?.(), host, windows) ??
         tuiHarnessRunner({ ...(host ? { host } : {}), windows, run }),
-      readiness: () =>
+      // The registry's harnesses and every one Herdr reports there.
+      kinds: async () =>
+        hostHarnessKinds(
+          tui && (hosts.watching?.() ?? true)
+            ? await agentKinds((method, params) =>
+                tui.call(method, params, 10_000),
+              ).catch(() => [])
+            : [],
+        ),
+      readiness: (kinds: string[]) =>
         tui && (hosts.watching?.() ?? true)
           ? withHerdrIntegrations(
               (method, params) => tui.call(method, params, 10_000),
-              probe,
+              probe(kinds),
             )
-          : probe(),
+          : probe(kinds)(),
     };
   }
   const core = hosts.core?.();
@@ -554,7 +602,9 @@ function hostHarnessRunner(
     return {
       lease,
       runner: coreHarnessRunner(files, host.windows),
-      readiness: () => coreHarnessReadiness(host, kinds),
+      // The registry's harnesses and every one core recognises.
+      kinds: async () => hostHarnessKinds(coreHarnessNames()),
+      readiness: (kinds: string[]) => coreHarnessReadiness(host, kinds),
     };
   }
   return null;
@@ -570,17 +620,21 @@ export function hostHarnessReader(hosts: HarnessHostPorts) {
   return async (target: HarnessTarget) => {
     const on = hostHarnessRunner(hosts, target);
     if (!on) return null;
+    const kinds = await on.kinds();
     const harnesses = await readHostHarnesses(
       on.runner,
-      on.readiness,
-      target.terminals
-        ? {
-            live: {
-              owner: launchFileOwner(hosts.world, target.connection_id),
-              terminals: target.terminals,
-            },
-          }
-        : {},
+      () => on.readiness(kinds),
+      {
+        kinds,
+        ...(target.terminals
+          ? {
+              live: {
+                owner: launchFileOwner(hosts.world, target.connection_id),
+                terminals: target.terminals,
+              },
+            }
+          : {}),
+      },
     );
     return on.lease.isCurrent() ? harnesses : null;
   };

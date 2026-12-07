@@ -744,7 +744,7 @@ async function compose(
     agents: () => storage.agents,
     serviceIncarnation,
     worldKey,
-    launchClaimed: (id, terminal) => watch.now?.harnesses.claimed(id, terminal),
+    hostHarnesses: () => watch.now?.harnesses,
     skillTeach: createSkillTeach({
       now: () => clock.now(),
       ledger: () => storage.ledger(),

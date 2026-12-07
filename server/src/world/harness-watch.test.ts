@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import type { HostHarness } from "../../../shared/hostHarnesses";
+import {
+  type HostHarness,
+  harnessSupports,
+} from "../../../shared/hostHarnesses";
 import {
   HARNESS_WATCH_MS,
   HarnessWatch,
@@ -48,6 +51,7 @@ const hostHarness = (skill: string): HostHarness[] => [
     harness: "claude",
     readiness: null,
     state: "unknown",
+    supports: harnessSupports("claude"),
     skills: [{ name: skill, source: "user" }],
     servers: [
       { name: "docs", transport: "http", scope: "user", state: "enabled" },
@@ -136,6 +140,39 @@ test("a new host is read at once, without a browser, sweeping its own launch fil
   expect(h.watch.published([connection()])[0]?.harnesses).toEqual(
     hostHarness("beta"),
   );
+});
+
+test("fresh() reads the host again and answers with what World then publishes", async () => {
+  let skill = "alpha";
+  const h = harness(async () => hostHarness(skill));
+  h.watch.published([connection()]);
+  await h.scheduler.fire();
+  expect(h.reads).toHaveLength(1);
+  // The New agent dialog's Check again: one more read, the same answer the
+  // snapshot carries.
+  skill = "beta";
+  let answered: unknown = "waiting";
+  const read = h.watch.fresh("host-a").then((value) => {
+    answered = value;
+    return value;
+  });
+  await Promise.resolve();
+  expect(answered).toBe("waiting");
+  await h.scheduler.fire();
+  expect(await read).toEqual({ generation: 1, harnesses: hostHarness("beta") });
+  expect(h.reads).toHaveLength(2);
+  expect(h.watch.published([connection()])[0]?.harnesses).toEqual(
+    hostHarness("beta"),
+  );
+  // A host World does not watch answers at once, with nothing.
+  expect(await h.watch.fresh("host-z")).toBeNull();
+  // Stopping answers anyone still waiting.
+  const pending = h.watch.fresh("host-a");
+  h.watch.stop();
+  expect(await pending).toEqual({
+    generation: 1,
+    harnesses: hostHarness("beta"),
+  });
 });
 
 test("a failed read keeps the last harnesses, marked stale; a stale connection is not swept", async () => {
@@ -268,6 +305,15 @@ test("a Herdr TUI host with herdr-core on it is read through core's file API, an
           tui: {
             call: async (method: string) => {
               tuiCalls.push(method);
+              // Herdr's agent kinds: one World's registry does not know.
+              if (method === "server.agent_manifests")
+                return {
+                  manifests: [
+                    { agent: "claude" },
+                    { agent: "codex" },
+                    { agent: "zephyr" },
+                  ],
+                };
               return {
                 integrations: [
                   { target: "claude", available: true, state: "installed" },
@@ -307,16 +353,22 @@ test("a Herdr TUI host with herdr-core on it is read through core's file API, an
   // Only the readiness probe's own script went over SSH: no file reads.
   for (const line of sh.lines)
     expect(line).not.toMatch(/\bhead\b|\bprintenv\b|\bfind\b/);
-  expect(tuiCalls).toEqual(["integration.list"]);
+  expect(tuiCalls).toEqual(["server.agent_manifests", "integration.list"]);
   const installed = (kind: string) =>
     harnesses?.find((row) => row.harness === kind)?.readiness?.installed;
+  // Herdr adds what it found; it never hides what the probe found.
   expect(installed("claude")).toBe(true);
   expect(installed("codex")).toBe(false);
+  // Every registry harness and the runtime's own kinds are listed, once.
+  const listed = harnesses!.map((row) => row.harness);
+  expect(listed).toContain("zephyr");
+  expect(listed).toContain("gemini");
+  expect(new Set(listed).size).toBe(listed.length);
   // With no browser connected, World calls no runtime: the read still
   // answers (the probe's readiness), and Herdr is not asked.
   watching = false;
   expect(await read({ connection_id: "host-a", generation: 1 })).not.toBeNull();
-  expect(tuiCalls).toEqual(["integration.list"]);
+  expect(tuiCalls).toEqual(["server.agent_manifests", "integration.list"]);
 });
 
 test("a claimed launch file goes with its terminal, without a browser", async () => {

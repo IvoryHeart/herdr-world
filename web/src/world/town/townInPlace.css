@@ -296,7 +296,7 @@
 
 @media (max-width: 719px) {
   .town-in-place-hall {
-    inset: 0;
+    inset: 0 0 var(--world-phone-controls-band, 0px);
     max-width: none;
     max-height: none;
   }
@@ -308,16 +308,18 @@
   }
 }
 
-/* ...and a bottom sheet with the place above it on a phone. */
+/* ...and a bottom sheet with the place above it on a phone, ending above
+   the phone's floating controls (WorldViewPicker.css) so they never cover
+   its buttons. */
 .town-in-place-sheet {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--world-phone-controls-band, 0px);
   display: flex;
   flex-direction: column;
   max-height: 45%;
-  border-radius: 12px 12px 0 0;
+  border-radius: 12px;
   pointer-events: auto;
 }
 

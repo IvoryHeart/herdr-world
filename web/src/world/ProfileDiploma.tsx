@@ -1,23 +1,29 @@
 import { Copy, Play, Trash2 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   agentNameFor,
   type AgentProfile,
   HARNESS_CHOICES,
 } from "../../../shared/agentProfile";
 import {
-  type AttachHarness,
-  harnessAttach,
+  harnessInstalled,
+  harnessSupports,
+  hostHarness,
   type WorldHostHarnesses,
 } from "../../../shared/hostHarnesses";
 import {
   diplomaDegree,
   harnessLabel,
-  type LauncherCatalog,
   profileHarnessNote,
 } from "./agentProfiles";
 import { ProfileSprite } from "./ProfileSprite";
-import { TOWN_COLLEGE_COLOURS } from "./town/townCollegeColours";
+import { townCollegeColours } from "./town/townCollegeColours";
 import type { WorldObject } from "./worldObject";
 
 /** The editor's own fields the diploma lays out in its sections. */
@@ -41,7 +47,6 @@ export function ProfileDiploma({
   draft,
   update,
   kinds,
-  catalog,
   world,
   colleges,
   collegeHost,
@@ -55,8 +60,8 @@ export function ProfileDiploma({
 }: {
   draft: AgentProfile;
   update(patch: Partial<AgentProfile>): void;
+  /** World's published harnesses for the host, installed ones first. */
   kinds: readonly string[];
-  catalog: LauncherCatalog | null;
   world: WorldObject;
   colleges: readonly WorldHostHarnesses[];
   collegeHost: WorldHostHarnesses | null | undefined;
@@ -69,8 +74,21 @@ export function ProfileDiploma({
   onRemove(): void;
 }) {
   const [removing, setRemoving] = useState(false);
+  const keep = useRef<HTMLButtonElement>(null);
+  // The question appears where Remove was pressed, in view, with Keep
+  // focused: never below the fold.
+  useEffect(() => {
+    if (!removing) return;
+    keep.current?.scrollIntoView?.({ block: "nearest" });
+    keep.current?.focus();
+  }, [removing]);
   const choices = HARNESS_CHOICES[draft.harness];
-  const attach = harnessAttach(draft.harness);
+  const row = hostHarness(collegeHost, draft.harness);
+  const attach = row?.supports ?? harnessSupports(draft.harness);
+  const installed = (kind: string) => {
+    const each = hostHarness(collegeHost, kind);
+    return !each || harnessInstalled(each.state);
+  };
   const section = (title: string, children: ReactNode, note?: ReactNode) => (
     <section className="profile-diploma-section" aria-label={title}>
       <h5>{title}</h5>
@@ -96,19 +114,19 @@ export function ProfileDiploma({
     </button>
   );
   const degree = diplomaDegree(draft);
-  const crest =
-    TOWN_COLLEGE_COLOURS[draft.harness as AttachHarness]?.main ?? "#8a6420";
-  const ready = profileHarnessNote(draft.harness, catalog, collegeHost ?? null);
+  const crest = townCollegeColours(draft.harness).main;
+  const ready = profileHarnessNote(draft.harness, collegeHost ?? null);
   const permissionHelp = choices?.permissions.find(
     ([mode]) => mode === draft.permission,
   )?.[1];
   const ranks = choices?.models.length
     ? "The model sets the rank: haiku Bachelor, sonnet Master, opus Doctor."
     : "The effort sets the rank: Bachelor, Master, Doctor.";
-  const skillsShown =
-    attach?.skills.state === "supported" || draft.skills.length > 0;
-  const serversShown =
-    attach?.mcp.state === "supported" || draft.mcp_servers.length > 0;
+  const option = (kind: string) => (
+    <option key={kind} value={kind}>
+      {harnessLabel(kind)}
+    </option>
+  );
   return (
     <article
       className="profile-diploma"
@@ -119,7 +137,7 @@ export function ProfileDiploma({
         <h4>Herdr World University</h4>
         <label className="profile-diploma-college">
           <select
-            aria-label="College"
+            aria-label="Harness"
             value={draft.harness}
             onChange={(event) =>
               update({
@@ -130,14 +148,12 @@ export function ProfileDiploma({
               })
             }
           >
-            {kinds.map((kind) => (
-              <option key={kind} value={kind}>
-                {harnessLabel(kind)}
-                {profileHarnessNote(kind, catalog, collegeHost ?? null)?.blocked
-                  ? " (not ready)"
-                  : ""}
-              </option>
-            ))}
+            {kinds.filter(installed).map(option)}
+            {kinds.some((kind) => !installed(kind)) ? (
+              <optgroup label="Not installed on this host">
+                {kinds.filter((kind) => !installed(kind)).map(option)}
+              </optgroup>
+            ) : null}
           </select>
         </label>
         {ready ? <small>{ready.text}</small> : null}
@@ -252,27 +268,23 @@ export function ProfileDiploma({
                 </option>
               ))}
             </select>,
-            "Whose library and laboratory are listed.",
+            "Whose skills and MCP servers are listed.",
           )
         : null}
-      {skillsShown
-        ? section(
-            "Skills from the library",
-            parts.skills,
-            attach?.skills.state === "supported"
-              ? "Only the skills named here attach at launch."
-              : `${attach?.skills.state === "planned" ? "Planned" : "Not built"}: ${attach?.skills.reason}`,
-          )
-        : null}
-      {serversShown
-        ? section(
-            "MCP servers from the laboratory",
-            parts.servers,
-            attach?.mcp.state === "supported"
-              ? "Only the servers named here attach; World never adds or edits a server."
-              : `${attach?.mcp.state === "planned" ? "Planned" : "Not built"}: ${attach?.mcp.reason}`,
-          )
-        : null}
+      {section(
+        "Skills",
+        parts.skills,
+        attach.skills.state === "supported"
+          ? "Only the ticked skills attach at launch."
+          : `World can't give ${harnessLabel(draft.harness)} a chosen set of skills per launch yet: ${attach.skills.reason}`,
+      )}
+      {section(
+        "MCP servers",
+        parts.servers,
+        attach.mcp.state === "supported"
+          ? "Only the ticked servers attach at launch; World never adds or edits a server."
+          : `World can't give ${harnessLabel(draft.harness)} a chosen set of MCP servers per launch yet: ${attach.mcp.reason}`,
+      )}
       {section(
         "Tools",
         parts.tools,
@@ -362,31 +374,28 @@ export function ProfileDiploma({
         {parts.launch}
       </section>
       {parts.foot}
-      <div className="profile-diploma-actions">
-        <button
-          type="button"
-          className="profile-primary"
-          disabled={saving}
-          onClick={onGraduate}
-        >
-          <Play size={13} aria-hidden="true" /> Graduate and start
-        </button>
-        <button type="button" onClick={onDuplicate}>
-          <Copy size={13} aria-hidden="true" /> Duplicate
-        </button>
-        <button type="button" onClick={() => setRemoving(true)}>
-          <Trash2 size={13} aria-hidden="true" /> Remove
-        </button>
-      </div>
       {removing ? (
-        <div className="profile-diploma-remove" role="alert">
+        <div
+          className="profile-diploma-actions profile-diploma-remove"
+          role="alertdialog"
+          aria-label={`Remove ${draft.name}?`}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              setRemoving(false);
+            }
+          }}
+        >
           <span>
             Remove {draft.name}? Running agents keep running with what they were
             launched with.
           </span>
+          <button ref={keep} type="button" onClick={() => setRemoving(false)}>
+            Keep
+          </button>
           <button
             type="button"
-            className="profile-primary"
+            className="profile-danger"
             onClick={() => {
               setRemoving(false);
               onRemove();
@@ -394,11 +403,25 @@ export function ProfileDiploma({
           >
             Remove
           </button>
-          <button type="button" onClick={() => setRemoving(false)}>
-            Keep
+        </div>
+      ) : (
+        <div className="profile-diploma-actions">
+          <button
+            type="button"
+            className="profile-primary"
+            disabled={saving}
+            onClick={onGraduate}
+          >
+            <Play size={13} aria-hidden="true" /> Save and start
+          </button>
+          <button type="button" onClick={onDuplicate}>
+            <Copy size={13} aria-hidden="true" /> Duplicate
+          </button>
+          <button type="button" onClick={() => setRemoving(true)}>
+            <Trash2 size={13} aria-hidden="true" /> Remove
           </button>
         </div>
-      ) : null}
+      )}
     </article>
   );
 }
