@@ -96,7 +96,7 @@ export function islesPreviewPose(
       x: home.x + Math.cos(ISLES_HARBOUR_ANGLE) * out + Math.cos(side) * 2.3,
       y: 0.4,
       z: home.z + Math.sin(ISLES_HARBOUR_ANGLE) * out + Math.sin(side) * 2.3,
-      distance: 23,
+      distance: 28,
       azimuth: TURN,
       elevation: 0.95,
     };

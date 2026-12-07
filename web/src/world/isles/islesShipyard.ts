@@ -78,16 +78,22 @@ function pierFrame(pier: IslesPier) {
   return { dir, across, at, turn: facing(across) };
 }
 
-/** Where each station stands on a walked pier: along it, across it, how high. */
+/**
+ * Where each station stands on a walked pier: along it, across it, how
+ * high. As the prototype's pier (`hbBuild2`), they are spread from root to
+ * head, so each one's words stand clear of the next: the slipway by the
+ * root, the pull requests' crates, the project's board, the Worlds'
+ * cabins, main's checks by the signal mast, the lighthouse at the head.
+ */
 const STATIONS: Record<
   ShipyardStation,
   { along: number; side: number; y: number; w: number; h: number }
 > = {
-  crates: { along: -0.6, side: 0, y: 0.62, w: 0.42, h: 0.34 },
-  board: { along: 0, side: -0.05, y: 0.75, w: 0.62, h: 0.4 },
-  slipway: { along: 0.75, side: -0.62, y: 0.46, w: 1.0, h: 0.24 },
-  checks: { along: 0.75, side: -0.1, y: 1.22, w: 1.3, h: 0.5 },
-  worlds: { along: 1.4, side: 0.15, y: 0.6, w: 0.62, h: 0.24 },
+  slipway: { along: 0.55, side: -0.62, y: 0.46, w: 1.0, h: 0.24 },
+  crates: { along: 1.25, side: 0, y: 0.62, w: 0.42, h: 0.34 },
+  board: { along: 1.95, side: -0.05, y: 0.75, w: 0.62, h: 0.4 },
+  worlds: { along: 2.7, side: 0.15, y: 0.6, w: 0.62, h: 0.24 },
+  checks: { along: 3.5, side: -0.1, y: 1.22, w: 1.1, h: 0.5 },
   mast: {
     along: ISLES_PIER_LENGTH - 0.35,
     side: -0.05,
@@ -101,6 +107,8 @@ const STATIONS: Record<
 /** A phone's stations: the boards in one column, every hit 44 px wide. */
 const PHONE_STATIONS: typeof STATIONS = {
   ...STATIONS,
+  slipway: { along: 0.75, side: -0.62, y: 0.46, w: 1.0, h: 0.24 },
+  worlds: { along: 1.4, side: 0.15, y: 0.6, w: 0.62, h: 0.24 },
   crates: { along: -0.35, side: 0, y: 0.62, w: 0.42, h: 0.34 },
   board: { along: 1, side: -0.05, y: 1.9, w: 2.1, h: 0.4 },
   checks: { along: 1, side: -0.1, y: 2.4, w: 2.3, h: 0.85 },
@@ -111,11 +119,12 @@ const PHONE_STATIONS: typeof STATIONS = {
 const PIER_CARD = { w: 2.1, h: 0.62 };
 /**
  * The camera's pitch over the harbour (radians): the prototype's harbour
- * looks out across its piers from above the beach (0.62); a walked pier is
- * seen low from its side (0.45), root to lighthouse, its boats in front.
+ * (`level1.view`, el 0.95) looks down on its piers running side by side; a
+ * walked pier (`level2.view`, el 0.78) is seen from its boats' side, root
+ * to lighthouse, its boats in front.
  */
-const HARBOUR_PITCH = 0.62;
-const PIER_PITCH = 0.45;
+const HARBOUR_PITCH = 0.95;
+const PIER_PITCH = 0.78;
 
 /** A phone's notes, stacked under the boards: where each line stands. */
 const PHONE_NOTES = {
@@ -492,10 +501,12 @@ export function islesShipyardPlace(
       );
       return {
         x: point.x,
-        y: phone ? 1.1 : 0.9,
+        y: phone ? 1.1 : 0.75,
         z: point.z,
-        w: ISLES_PIER_LENGTH + (phone ? 0.9 : 1.3),
-        h: phone ? 3.4 : 2.6,
+        // A desktop's pier fills the frame, root to head, as the
+        // prototype's walked pier does; its neighbours fall outside it.
+        w: ISLES_PIER_LENGTH + (phone ? 0.9 : -0.15),
+        h: phone ? 3.4 : 1.8,
         turn: frame.turn,
         ...(phone ? {} : { pitch: PIER_PITCH }),
       };
