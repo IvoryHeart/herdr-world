@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react";
+import {
+  CONTAINER_ENGINE_LABELS,
+  type ContainerEngineId,
+  parseContainerEngine,
+} from "../../shared/containerEngine";
 import { bridge, type ConnectionLifecycleState } from "./api";
 
 /** One terminal as a herdr-core connection last observed it. */
@@ -27,17 +32,14 @@ export type CoreObservation = {
   stops_at_logout: { linger_user: string | null } | null;
 };
 
-/** A herdr-core connection: kept apart from Herdr (TUI) connections. */
-export type CoreConnectionSummary = {
+/** What every herdr-core connection shows, wherever its core runs. */
+type CoreConnectionCommon = {
   id: string;
   label: string;
-  type: "local" | "ssh";
   runtime: "herdr-core";
   state: ConnectionLifecycleState;
   generation: number;
   error?: { message: string };
-  ssh_destination?: string;
-  remote_platform?: "windows";
   core_session: string;
   core_state_dir: string;
   auto_connect: boolean;
@@ -45,14 +47,41 @@ export type CoreConnectionSummary = {
   observation: CoreObservation | null;
 };
 
-const STATES = new Set([
+/** A herdr-core connection on this computer or an SSH host. */
+export type HostCoreConnectionSummary = CoreConnectionCommon & {
+  type: "local" | "ssh";
+  ssh_destination?: string;
+  remote_platform?: "windows";
+};
+
+/**
+ * A herdr-core connection inside a shared container (openspec share-world).
+ * It has no SSH fields: World reaches it through the engine, and only the
+ * containers verbs start or destroy it.
+ */
+export type ContainerCoreConnectionSummary = CoreConnectionCommon & {
+  type: "container";
+  container_engine: ContainerEngineId;
+  share_id: string;
+};
+
+/** A herdr-core connection: kept apart from Herdr (TUI) connections. */
+export type CoreConnectionSummary =
+  | HostCoreConnectionSummary
+  | ContainerCoreConnectionSummary;
+
+const STATES: readonly ConnectionLifecycleState[] = [
   "disconnected",
   "connecting",
   "ready",
   "reconnecting",
   "stopping",
   "error",
-]);
+];
+
+function isLifecycleState(value: string): value is ConnectionLifecycleState {
+  return STATES.some((state) => state === value);
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -122,43 +151,77 @@ function parseObservation(value: unknown): CoreObservation | null {
 export function parseCoreConnections(value: unknown): CoreConnectionSummary[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
-    if (
-      !record(item) ||
-      item.runtime !== "herdr-core" ||
-      typeof item.id !== "string" ||
-      typeof item.label !== "string" ||
-      (item.type !== "local" && item.type !== "ssh") ||
-      typeof item.state !== "string" ||
-      !STATES.has(item.state) ||
-      typeof item.core_session !== "string" ||
-      typeof item.core_state_dir !== "string"
-    )
-      return [];
-    return [
-      {
-        id: item.id,
-        label: item.label,
-        type: item.type,
-        runtime: "herdr-core" as const,
-        state: item.state as ConnectionLifecycleState,
-        generation: Number(item.generation) || 0,
-        ...(record(item.error) && typeof item.error.message === "string"
-          ? { error: { message: item.error.message } }
-          : {}),
-        ...(typeof item.ssh_destination === "string"
-          ? { ssh_destination: item.ssh_destination }
-          : {}),
-        ...(item.type === "ssh" && item.remote_platform === "windows"
-          ? { remote_platform: "windows" as const }
-          : {}),
-        core_session: item.core_session,
-        core_state_dir: item.core_state_dir,
-        auto_connect: item.auto_connect === true,
-        read_only: item.read_only === true,
-        observation: parseObservation(item.observation),
-      },
-    ];
+    const connection = parseCoreConnection(item);
+    return connection ? [connection] : [];
   });
+}
+
+function parseCoreConnection(item: unknown): CoreConnectionSummary | null {
+  const common = parseCommon(item);
+  if (!common || !record(item)) return null;
+  if (item.type === "container") {
+    const engine = parseContainerEngine(item.container_engine);
+    return engine && typeof item.share_id === "string"
+      ? {
+          ...common,
+          type: "container",
+          container_engine: engine,
+          share_id: item.share_id,
+        }
+      : null;
+  }
+  if (item.type !== "local" && item.type !== "ssh") return null;
+  return {
+    ...common,
+    type: item.type,
+    ...(typeof item.ssh_destination === "string"
+      ? { ssh_destination: item.ssh_destination }
+      : {}),
+    ...(item.type === "ssh" && item.remote_platform === "windows"
+      ? { remote_platform: "windows" as const }
+      : {}),
+  };
+}
+
+/** The fields every core connection row has, or null when the row is invalid. */
+function parseCommon(item: unknown): CoreConnectionCommon | null {
+  if (
+    !record(item) ||
+    item.runtime !== "herdr-core" ||
+    typeof item.id !== "string" ||
+    typeof item.label !== "string" ||
+    typeof item.state !== "string" ||
+    !isLifecycleState(item.state) ||
+    typeof item.core_session !== "string" ||
+    typeof item.core_state_dir !== "string"
+  )
+    return null;
+  return {
+    id: item.id,
+    label: item.label,
+    runtime: "herdr-core",
+    state: item.state,
+    generation: Number(item.generation) || 0,
+    ...(record(item.error) && typeof item.error.message === "string"
+      ? { error: { message: item.error.message } }
+      : {}),
+    core_session: item.core_session,
+    core_state_dir: item.core_state_dir,
+    auto_connect: item.auto_connect === true,
+    read_only: item.read_only === true,
+    observation: parseObservation(item.observation),
+  };
+}
+
+/** Where a core runs, in one phrase. */
+export function coreConnectionPlace(connection: CoreConnectionSummary): string {
+  if (connection.type === "container")
+    return `${CONTAINER_ENGINE_LABELS[connection.container_engine]} container · share ${connection.share_id}`;
+  if (connection.type === "ssh")
+    return `${connection.ssh_destination}${
+      connection.remote_platform === "windows" ? " (Windows)" : ""
+    }`;
+  return "this computer";
 }
 
 /** One plain status line for a core connection. */

@@ -12,6 +12,7 @@ import { CoreInstallPanel } from "./CoreInstall";
 import {
   type CoreConnectionSummary,
   type CoreProfileDraft,
+  coreConnectionPlace,
   coreConnectionStatus,
   coreProfilePayload,
   coreTerminalLabel,
@@ -262,16 +263,7 @@ export function CoreConnectionCards({
               />
               <div>
                 <strong>{connection.label}</strong>
-                <span>
-                  herdr-core ·{" "}
-                  {connection.type === "ssh"
-                    ? `${connection.ssh_destination}${
-                        connection.remote_platform === "windows"
-                          ? " (Windows)"
-                          : ""
-                      }`
-                    : "this computer"}
-                </span>
+                <span>herdr-core · {coreConnectionPlace(connection)}</span>
               </div>
               <div className="connection-profile-badges">
                 <span>{coreConnectionStatus(connection)}</span>
@@ -333,7 +325,9 @@ export function CoreConnectionCards({
                   <CircleAlert size={13} /> Programs on{" "}
                   {connection.type === "ssh"
                     ? connection.ssh_destination
-                    : "this computer"}{" "}
+                    : connection.type === "container"
+                      ? "the container"
+                      : "this computer"}{" "}
                   stop when your last login there ends. To keep them running,
                   run this there once:
                 </span>
@@ -424,7 +418,12 @@ export function CoreConnectionCards({
                   Install herdr-core…
                 </button>
               ) : null}
-              {connection.read_only ? null : (
+              {connection.type === "container" ? (
+                <span className="connection-profile-policy">
+                  Start, stop and remove this container in Integrations,
+                  Containers. Removing the container removes this connection.
+                </span>
+              ) : connection.read_only ? null : (
                 <button
                   type="button"
                   disabled={!!pending}
@@ -448,6 +447,7 @@ export function CoreConnectionCards({
  */
 function offersInstall(connection: CoreConnectionSummary) {
   return (
+    connection.type !== "container" &&
     connection.remote_platform !== "windows" &&
     connection.id !== CORE_FIXTURE_ID &&
     connection.state !== "ready" &&

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  coreConnectionPlace,
   coreConnectionStatus,
   coreProfilePayload,
   coreTerminalLabel,
@@ -69,8 +70,8 @@ describe("herdr-core connections in the browser", () => {
       }),
       item({ remote_platform: "windows" }),
     ]);
-    expect(windows!.remote_platform).toBe("windows");
-    expect(local!.remote_platform).toBeUndefined();
+    expect(windows).toMatchObject({ remote_platform: "windows" });
+    expect(local).not.toHaveProperty("remote_platform");
     expect(parseCoreConnections(undefined)).toEqual([]);
   });
 
@@ -207,5 +208,41 @@ describe("herdr-core connections in the browser", () => {
     expect(() => coreProfilePayload({ ...base, stateDir: "relative" })).toThrow(
       "absolute",
     );
+  });
+});
+
+describe("a shared container's core connection", () => {
+  const container = (overrides: Record<string, unknown> = {}) =>
+    item({
+      id: "share-docker-demo",
+      label: "Shared container demo (Docker)",
+      type: "container",
+      container_engine: "docker",
+      share_id: "demo",
+      core_session: "pair-box",
+      core_state_dir: "/home/example/.local/state/herdr-core",
+      ...overrides,
+    });
+
+  test("is listed with its engine and share id and no SSH fields", () => {
+    const [parsed] = parseCoreConnections([container()]);
+    expect(parsed).toMatchObject({
+      type: "container",
+      container_engine: "docker",
+      share_id: "demo",
+      state: "ready",
+    });
+    expect(parsed).not.toHaveProperty("ssh_destination");
+    expect(coreConnectionPlace(parsed!)).toBe("Docker container · share demo");
+  });
+
+  test("is dropped when the engine or share id is missing or unknown", () => {
+    expect(
+      parseCoreConnections([
+        container({ container_engine: "lxc" }),
+        container({ share_id: undefined }),
+        container({ state: "paused" }),
+      ]),
+    ).toEqual([]);
   });
 });

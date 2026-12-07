@@ -10,7 +10,10 @@
  * The page drops the parameter at once; the switch lasts until a reload.
  */
 import type { ConnectionSummary } from "./api";
-import type { CoreConnectionSummary } from "./coreConnections";
+import type {
+  ContainerCoreConnectionSummary,
+  HostCoreConnectionSummary,
+} from "./coreConnections";
 
 export type CoreInstallHost =
   | { type: "local" }
@@ -60,6 +63,17 @@ export const hostLabel = (host: CoreInstallHost) =>
   host.type === "local" ? "this computer" : host.destination;
 
 /**
+ * What the install list reads of a core connection. A shared container has
+ * no host to install on, so only its type and state are read.
+ */
+type CoreInstallSource =
+  | Pick<
+      HostCoreConnectionSummary,
+      "type" | "ssh_destination" | "remote_platform" | "state"
+    >
+  | Pick<ContainerCoreConnectionSummary, "type" | "state">;
+
+/**
  * Hosts that could take herdr-core: this computer and each Unix SSH host in
  * Manage connections, unless a herdr-core connection there is already ready.
  */
@@ -68,20 +82,21 @@ export function coreInstallHosts(
     ConnectionSummary,
     "type" | "ssh_destination" | "remote_platform"
   >[],
-  cores: Pick<
-    CoreConnectionSummary,
-    "type" | "ssh_destination" | "remote_platform" | "state"
-  >[],
+  cores: CoreInstallSource[],
 ): CoreInstallHost[] {
   const ready = new Set(
     cores
       .filter((core) => core.state === "ready")
-      .map((core) =>
-        hostKey(
-          core.type === "ssh"
-            ? { type: "ssh", destination: core.ssh_destination ?? "" }
-            : { type: "local" },
-        ),
+      .flatMap((core) =>
+        core.type === "container"
+          ? []
+          : [
+              hostKey(
+                core.type === "ssh"
+                  ? { type: "ssh", destination: core.ssh_destination ?? "" }
+                  : { type: "local" },
+              ),
+            ],
       ),
   );
   const hosts: CoreInstallHost[] = [{ type: "local" }];
