@@ -5,6 +5,7 @@ import {
   TOWN_IN_PLACE_FADE_MS,
   TOWN_IN_PLACE_GROW_MS,
   townDimRects,
+  townInPlaceBuilding,
   townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlacePath,
@@ -17,7 +18,7 @@ import {
   type TownBox,
   type TownInPlaceShape,
 } from "./townInPlace";
-import { townInPlaceBuilding, townInPlaceClose } from "./townInPlaceCloseOn";
+import { townInPlaceClose } from "./townInPlaceCloseOn";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import { TownPlaces } from "./townPlaces";
 
@@ -297,6 +298,41 @@ test("a first-level entry keeps its target and card, and gets it back when the s
   expect(state.open?.target).toBeNull();
 });
 
+test("the camera frames the place clear of what it keeps clear above, right of and below it (#1802)", () => {
+  const { layout } = layoutTown(
+    {
+      hosts: [{ key: "a", displayOrder: 0 }],
+      rooms: [{ key: "a/0", hostKey: "a", order: 0, deskKeys: ["a/0/0"] }],
+    },
+    TOWN_SHAPES.wide,
+  );
+  const frame = { x0: 160, y0: 96, x1: 256, y1: 160 };
+  for (const keep of [
+    { top: 126, right: 0, bottom: 76 },
+    { top: 0, right: 62, bottom: 0 },
+    { top: 70, right: 56, bottom: 200 },
+  ]) {
+    const camera = new TownCamera();
+    camera.configure(layout, {
+      width: 390,
+      height: 844,
+      inset: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    camera.settleOn(frame, 1 / D, 1, keep);
+    camera.update(10);
+    const a = camera.toScreen(frame.x0, frame.y0);
+    const b = camera.toScreen(frame.x1, frame.y1);
+    // Whole, 24 px in from the screen and from what is kept clear.
+    expect(a.x).toBeGreaterThanOrEqual(24 - 1e-6);
+    expect(a.y).toBeGreaterThanOrEqual(keep.top + 24 - 1e-6);
+    expect(b.x).toBeLessThanOrEqual(390 - keep.right - 24 + 1e-6);
+    expect(b.y).toBeLessThanOrEqual(844 - keep.bottom - 24 + 1e-6);
+    // Centred in what is left.
+    expect((a.x + b.x) / 2).toBeCloseTo((390 - keep.right) / 2);
+    expect((a.y + b.y) / 2).toBeCloseTo((844 + keep.top - keep.bottom) / 2);
+  }
+});
+
 test("the camera settles crisp on the place, above the town if it must, and comes back", () => {
   const { layout } = layoutTown(
     {
@@ -402,19 +438,19 @@ test("a desktop card rises just enough to stay inside the window, never above th
   expect(townInPlaceCardLift({ top: 0, bottom: 10 }, window, 0, 7)).toBe(7);
 });
 
-test("Close stands at the open building's drawn top-right corner, its second level's when grown, never the room kept for boards nor a focused crop", () => {
+test("Close stands at the open building's drawn top-right corner, its second level's when grown, over the boards kept above it, never the room kept right for cards nor a focused crop", () => {
   const room = { top: 3 * T, right: 5 * T };
   const corner = (b: TownBox) => ({ x: b.x1, y: b.y0 });
   expect(corner(townInPlaceBuilding(shape({ room }), 1))).toEqual({
     x: box.x1,
-    y: box.y0,
+    y: box.y0 - 3 * T,
   });
   // The observatory's planetarium reaches past the building's sides.
   expect(
     corner(townInPlaceBuilding(shape({ room, spread: 2 * T }), 2)),
   ).toEqual({
     x: box.x1 + 2 * T,
-    y: box.y0 - 6 * T,
+    y: box.y0 - 9 * T,
   });
   // A place that focuses part of its growth (the University's college, with
   // room for its docked card): still the whole drawn building (#1802).
@@ -426,7 +462,7 @@ test("Close stands at the open building's drawn top-right corner, its second lev
   };
   expect(
     corner(townInPlaceBuilding(shape({ room, focus: () => floor }), 2, "a")),
-  ).toEqual({ x: box.x1, y: box.y0 - 6 * T });
+  ).toEqual({ x: box.x1, y: box.y0 - 9 * T });
   // A place with parts: the part it grew from, not the whole building.
   const part = { x0: 176, y0: 32, x1: 208, y1: 96 };
   expect(

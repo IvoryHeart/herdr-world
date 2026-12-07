@@ -624,6 +624,9 @@ export async function checkTownPlaces(
     );
     if (!whole) return;
     const bottom = screen.bottom - townPhoneControlsBand(host);
+    // Left of the zoom controls where they stand on the right edge; on a
+    // phone, tucked into the top-right corner, off them (`railed`).
+    const right = rail.height > rail.width ? rail.left : screen.right;
     const hidden = items.filter((element) => {
       if (!(element as HTMLElement).dataset.control) return false;
       const box = element.getBoundingClientRect();
@@ -633,7 +636,7 @@ export async function checkTownPlaces(
       );
       return (
         box.left < screen.left ||
-        box.right > rail.left ||
+        box.right > right ||
         box.top < screen.top ||
         box.bottom > bottom ||
         !hit ||
