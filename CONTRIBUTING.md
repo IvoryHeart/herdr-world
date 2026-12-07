@@ -1,5 +1,7 @@
 # Contributing
 
+Questions or ideas? Chat on [Discord](https://discord.gg/7E82afgBTQ) or ask in [Discussions](https://github.com/IvoryHeart/herdr-world/discussions); see [SUPPORT.md](SUPPORT.md).
+
 ## Development Setup
 
 1. Install Bun 1.4.4 or newer (CI uses 1.4.4) and start a local Herdr TUI or herdr-core runtime.

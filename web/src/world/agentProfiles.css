@@ -627,3 +627,51 @@ button.profile-primary {
 .profile-diploma .profile-chips button[aria-pressed="true"] small {
   color: #4a3a1c;
 }
+
+/* The saved agent's Skills and MCP servers: checklists, each item named
+   with where it comes from (Your skills folder, Your settings…). */
+.profile-checklist {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.profile-checklist label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+.profile-checklist input {
+  margin-top: 3px;
+}
+.profile-checklist span {
+  display: grid;
+  min-width: 0;
+}
+.profile-checklist b {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.profile-checklist small {
+  opacity: 0.8;
+}
+
+/* The diploma's actions stay at the bottom of its scrolling card, so Remove
+   and its question are always in view where they were asked. */
+.profile-diploma .profile-diploma-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 6px;
+  background: #1d2440;
+  border-top: 1px solid #8a6420;
+}
+.profile-diploma button.profile-danger {
+  color: #fff4ee;
+  background: #a33a2a;
+  border-color: #a33a2a;
+}

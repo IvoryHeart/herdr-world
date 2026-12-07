@@ -91,6 +91,8 @@ test("CI and release jobs install once from the workspace root", () => {
           "./.github/workflows/installer-upgrade.yml",
           "./.github/workflows/release-walk.yml",
           "./.github/workflows/release-candidate.yml",
+          // Posts the published release to Discord; installs nothing.
+          "./.github/workflows/discord-release.yml",
         ]).toContain(job.uses);
         expect(job.steps).toBeUndefined();
         continue;

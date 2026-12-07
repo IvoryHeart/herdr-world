@@ -2,12 +2,14 @@ import { expect, test } from "bun:test";
 
 /*
  * The University's cards (openspec agent-university D3, D12): the hire card
- * starts the saved agent through world.launch in the chosen room, a start
- * World refuses shows its reason with Log in / Open the college / Edit
- * agent, a start World already knows it would refuse reads Can't hire, and
- * the Library and Laboratory turn a skill or server on per agent through the
- * profile write path. Runs in its
- * own process with happy-dom, so its globals never reach other tests.
+ * starts the saved agent through world.launch in the chosen room (Hire and
+ * start), a start World refuses shows its reason with Log in / Open
+ * <harness> / Edit agent, a start World already knows it would refuse reads
+ * Can't hire; one harness's panel lists its skills and MCP servers with
+ * where each comes from, one Copy to… per skill, Add server… with the
+ * harness's own command, and its saved agents; + New agent chooses among
+ * World's published harnesses. Runs in its own process with happy-dom, so
+ * its globals never reach other tests.
  */
 if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
   test("the University's hire card and shelves go through World", async () => {
@@ -54,16 +56,17 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     "../../store/notifications"
   );
   const { STARTER_PROFILES } = await import("../../../../shared/agentProfile");
+  const { harnessSupports } = await import("../../../../shared/hostHarnesses");
   const {
     WORLD_AGENT_PROFILES_EVENT,
     openProfileEditor,
     takeProfileEditorInTown,
   } = await import("../agentProfiles");
   const {
+    TownUniversityHarness,
     TownUniversityHire,
-    TownUniversityLaboratory,
-    TownUniversityLibrary,
-    TownUniversityOtherHarnesses,
+    TownUniversityNewAgent,
+    TownUniversityNotInstalled,
   } = await import("./TownUniversityCards");
   const { ProfileEditor } = await import("../ProfileEditor");
   const { DEFAULT_CHIMES } = await import("../../../../shared/chimes");
@@ -109,6 +112,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     harness,
     readiness: { installed: true, logged_in: true },
     state: "ready",
+    supports: harnessSupports(harness),
     skills: [],
     servers: [],
     ...extra,
@@ -156,14 +160,16 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
         onCollege={() => {}}
       />,
     );
-    expect(view.button("Hire and start in Alpha room")).toBeDefined();
-    expect(view.button("Change this agent in Codex")).toBeDefined();
+    // The label is a plain verb; the room is chosen just above it.
+    expect(view.button("Hire and start")).toBeDefined();
+    expect(view.element.textContent).not.toContain("Hire and start in");
+    expect(view.button("Edit agent")).toBeDefined();
     const select = view.element.querySelector("select")!;
     await act(async () => {
       select.value = "two";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await click(view.button("Hire and start in Beta room"));
+    await click(view.button("Hire and start"));
     expect(calls).toHaveLength(1);
     expect(calls[0]!.method).toBe("world.launch");
     expect(calls[0]!.params).toMatchObject({
@@ -179,7 +185,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     await act(async () => view.root.unmount());
   });
 
-  test("a refused start shows why with Log in, Open the college and Edit agent", async () => {
+  test("a refused start shows why with Log in, Open Codex and Edit agent", async () => {
     calls.length = 0;
     answer = () => ({ status: "failed", message: "Codex is not logged in." });
     const opened: string[] = [];
@@ -198,13 +204,13 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
         onCollege={(harness) => opened.push(harness)}
       />,
     );
-    await click(view.button("Hire and start in Alpha room"));
+    await click(view.button("Hire and start"));
     const alert = view.element.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain("Codex is not logged in.");
     expect(
       [...alert!.querySelectorAll("button")].map((each) => each.textContent),
-    ).toEqual(["Log in", "Open the college", "Edit agent"]);
-    await click(view.button("Open the college"));
+    ).toEqual(["Log in", "Open Codex", "Edit agent"]);
+    await click(view.button("Open Codex"));
     await click(view.button("Edit agent"));
     expect(opened).toEqual(["codex"]);
     expect(edited).toEqual(["reviewer"]);
@@ -233,7 +239,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
         onCollege={() => {}}
       />,
     );
-    await click(view.button("Hire and start in Alpha room"));
+    await click(view.button("Hire and start"));
     expect(store.get().notice).toMatchObject({
       kind: "info",
       message:
@@ -285,7 +291,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     await act(async () => view.root.unmount());
   });
 
-  test("a harness World knows is logged out offers its next steps before any start", async () => {
+  test("a harness World knows is signed out offers its next steps before any start", async () => {
     calls.length = 0;
     const view = await mount(
       <TownUniversityHire
@@ -303,7 +309,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     );
     expect(view.button("Can't hire")?.disabled).toBe(true);
     expect(view.button("Log in")).toBeTruthy();
-    expect(view.button("Open the college")).toBeTruthy();
+    expect(view.button("Open Codex")).toBeTruthy();
     expect(view.button("Edit agent")).toBeTruthy();
     expect(calls).toHaveLength(0);
     await act(async () => view.root.unmount());
@@ -324,75 +330,175 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     expect(view.element.querySelector('[role="note"]')?.textContent).toContain(
       "skill repo-skill",
     );
-    const hire = view.button("Hire and start in Alpha room");
+    const hire = view.button("Hire and start");
     expect(hire?.disabled).toBe(false);
     await click(hire);
     expect(calls.map((call) => call.method)).toEqual(["world.launch"]);
     await act(async () => view.root.unmount());
   });
 
-  test("the Library lists the harness's skills with where each is defined and turns one on per agent", async () => {
+  const panel = (
+    rows: Record<string, unknown>[],
+    at: number,
+    profiles: unknown[] = [],
+  ) =>
+    mount(
+      <TownUniversityHarness
+        host={host(rows)}
+        row={rows[at] as never}
+        profiles={profiles as never}
+        world={world}
+        onHired={() => {}}
+        onCollege={() => {}}
+      />,
+    );
+  const itemTexts = (view: { element: HTMLElement }, heading: string) => {
+    const head = [...view.element.querySelectorAll("h4")].find((each) =>
+      each.textContent?.startsWith(heading),
+    )!;
+    const list = head.nextElementSibling?.matches("ul")
+      ? head.nextElementSibling
+      : head.nextElementSibling?.nextElementSibling;
+    return [...(list?.querySelectorAll(":scope > li") ?? [])].map(
+      (each) => each.querySelector("span")?.textContent,
+    );
+  };
+
+  test("a harness's panel lists its skills and MCP servers with where each comes from and who uses it", async () => {
     calls.length = 0;
-    const saved = {
+    const builder = {
       ...profile,
       harness: "claude",
       id: "builder",
       name: "Builder",
+      skills: ["lint"],
+      mcp_servers: ["github"],
     };
-    answer = () => ({ revision: 2, profiles: [] });
-    const colleges = [
+    const rows = [
       college("claude", {
         skills: [
           { name: "release-notes", source: "user" },
           { name: "lint", source: "repository" },
           { name: "pdf", source: "plugin" },
         ],
+        servers: [
+          {
+            name: "github",
+            transport: "stdio",
+            scope: "user",
+            state: "enabled",
+          },
+          {
+            name: "linear",
+            transport: "http",
+            scope: "project",
+            state: "needs-sign-in",
+          },
+        ],
       }),
     ];
-    const view = await mount(
-      <TownUniversityLibrary
-        host={host(colleges)}
-        college={colleges[0] as never}
-        profiles={[
-          { ...saved, skills: ["lint"] },
-          // Another college's student is not offered here.
-          { ...profile, id: "other", name: "Other" },
-        ]}
-      />,
-    );
-    const rows = [...view.element.querySelectorAll("li")].map(
-      (each) => each.querySelector("span")?.textContent,
-    );
-    expect(rows).toEqual([
-      "release-notes · user",
-      "lint · project",
-      "pdf · plugin",
+    const view = await panel(rows, 0, [
+      builder,
+      // Another harness's agent is not listed here.
+      { ...profile, id: "other", name: "Other" },
     ]);
-    expect(view.element.textContent).not.toContain("Teach");
-    expect(view.element.textContent).not.toContain("Other");
-    const toggle = (name: string) =>
-      view.element.querySelector(
-        `button[aria-label="${name} for Builder"]`,
-      ) as unknown as HTMLButtonElement;
-    expect(toggle("lint").getAttribute("aria-pressed")).toBe("true");
-    expect(toggle("release-notes").getAttribute("aria-pressed")).toBe("false");
-    await click(toggle("release-notes"));
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.method).toBe("world.profiles.save");
     expect(
-      calls[0]!.params.profile as { id: string; skills: string[] },
-    ).toMatchObject({ id: "builder", skills: ["lint", "release-notes"] });
-    await click(toggle("lint"));
-    expect((calls[1]!.params.profile as { skills: string[] }).skills).toEqual(
-      [],
+      view.element.querySelector(".town-university-status")?.textContent,
+    ).toBe("Installed · signed in");
+    expect(itemTexts(view, "Skills")).toEqual([
+      "release-notesYour skills folder · Not used by a saved agent",
+      "lintThis project's skills folder · Used by Builder",
+      "pdfFrom a plugin · Not used by a saved agent",
+    ]);
+    expect(itemTexts(view, "MCP servers")).toEqual([
+      "githubYour settings · stdio · On · Used by Builder",
+      "linearThis project · http · Needs sign-in · Not used by a saved agent",
+    ]);
+    expect(itemTexts(view, "Saved agents")).toEqual(["Builder"]);
+    expect(view.element.textContent).not.toContain("Other");
+    // No bare agent-name toggles: which agent gets what is chosen in its editor.
+    expect(view.element.querySelectorAll("button[aria-pressed]")).toHaveLength(
+      0,
     );
+    expect(view.element.textContent).toContain("in its editor (Edit)");
+    // A project's skill has no Copy to…; the others have one each.
+    expect(
+      [...view.element.querySelectorAll("button")].filter(
+        (each) => each.textContent === "Copy to…",
+      ),
+    ).toHaveLength(2);
+    // Edit opens the saved agent's editor; nothing was sent.
+    const edited: (string | undefined)[] = [];
+    const onEdit = (event: Event) =>
+      edited.push((event as CustomEvent<string | undefined>).detail);
+    window.addEventListener(WORLD_AGENT_PROFILES_EVENT, onEdit);
+    await click(view.button("Edit"));
+    expect(edited).toEqual(["builder"]);
+    window.removeEventListener(WORLD_AGENT_PROFILES_EVENT, onEdit);
+    // Hire opens the hire card with Hire and start.
+    await click(view.button("Hire"));
+    expect(view.button("Hire and start")).toBeDefined();
+    expect(view.button("+ New agent with Claude Code")).toBeDefined();
+    expect(calls).toHaveLength(0);
     await act(async () => view.root.unmount());
   });
 
-  test("a Library skill's one Copy to… opens a chooser of every other harness, choosable where World would copy it, and names where it went", async () => {
+  test("Add server… shows the harness's own command to copy and its docs, or why there is none", async () => {
+    calls.length = 0;
+    const copied: string[] = [];
+    const execCommand = document.execCommand;
+    document.execCommand = ((command: string) => {
+      if (command === "copy")
+        copied.push((document.activeElement as HTMLTextAreaElement).value);
+      return command === "copy";
+    }) as typeof document.execCommand;
+    const rows = [college("claude"), college("codex"), college("zephyr")];
+    const addOf = (view: { element: HTMLElement }) =>
+      view.element.querySelector("details.town-university-add")!;
+    const claude = await panel(rows, 0);
+    expect(addOf(claude).querySelector("summary")?.textContent).toBe(
+      "Add server…",
+    );
+    expect(addOf(claude).querySelector("code")?.textContent).toBe(
+      "claude mcp add --scope user <name> -- <command> [args…]",
+    );
+    expect(addOf(claude).querySelector("a")?.getAttribute("href")).toBe(
+      "https://code.claude.com/docs/en/mcp",
+    );
+    await click(
+      claude.element.querySelector(
+        'button[aria-label="Copy Claude Code\'s add server command"]',
+      ) as unknown as HTMLButtonElement,
+    );
+    expect(copied).toEqual([
+      "claude mcp add --scope user <name> -- <command> [args…]",
+    ]);
+    await act(async () => claude.root.unmount());
+    const codex = await panel(rows, 1);
+    expect(addOf(codex).querySelector("code")?.textContent).toBe(
+      "codex mcp add <name> -- <command> [args…]",
+    );
+    await act(async () => codex.root.unmount());
+    // A harness World knows only from its runtime: no command, a reason.
+    const zephyr = await panel(rows, 2);
+    expect(addOf(zephyr).querySelector("code")).toBeNull();
+    expect(addOf(zephyr).textContent).toContain(
+      "World knows no command that adds a server to Zephyr.",
+    );
+    // No documentation link known: it says so, and offers none.
+    expect(addOf(zephyr).querySelector("a")).toBeNull();
+    expect(addOf(zephyr).textContent).toContain(
+      "World knows no link to Zephyr's documentation.",
+    );
+    expect(calls).toHaveLength(0);
+    document.execCommand = execCommand;
+    await act(async () => zephyr.root.unmount());
+  });
+
+  test("a skill's one Copy to… lists the installed harnesses, disables the ones World won't copy to with why, and hides the rest", async () => {
     calls.length = 0;
     answer = () => ({ id: "x", state: "taught" });
-    const colleges = [
+    const rows = [
       college("claude", {
         skills: [
           { name: "release-notes", source: "user" },
@@ -404,58 +510,58 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       college("pi"),
       college("kimi", { state: "not-installed" }),
       college("omp"),
+      college("zephyr"),
+      college("gemini", { state: "unknown" }),
     ];
-    const view = await mount(
-      <TownUniversityLibrary
-        host={host(colleges)}
-        college={colleges[0] as never}
-        profiles={[]}
-      />,
-    );
-    const buttons = () =>
-      [...view.element.querySelectorAll("button")].map(
-        (each) => each.textContent,
-      );
+    const view = await panel(rows, 0);
     // One button per skill, never one per harness; a project's skill has none.
-    expect(buttons().filter((text) => text?.startsWith("Copy"))).toEqual([
-      "Copy to…",
-    ]);
-    expect(view.element.textContent).not.toContain("Teach");
+    expect(
+      [...view.element.querySelectorAll("button")]
+        .map((each) => each.textContent)
+        .filter((text) => text?.startsWith("Copy to")),
+    ).toEqual(["Copy to…"]);
+    expect(view.element.textContent).toContain(
+      "A project's skill stays with its project",
+    );
     await click(view.button("Copy to…"));
+    const menu = () => view.element.querySelector(".town-university-copy-menu");
     const choices = () =>
-      [...view.element.querySelectorAll(".town-university-copy li")].map(
-        (each) => ({
-          text: each.textContent,
-          choosable: Boolean(each.querySelector("input[type=radio]")),
-        }),
-      );
-    // Every other published harness, by its name; Grok and Pi can take it.
+      [...menu()!.querySelectorAll(":scope > ul > li")].map((each) => ({
+        text: each.textContent,
+        enabled: !(each.querySelector("button") as unknown as HTMLButtonElement)
+          .disabled,
+      }));
+    // The installed harnesses only, signed out included, in World's order.
     expect(choices()).toEqual([
-      { text: " Grok", choosable: true },
+      { text: "Grok", enabled: true },
       {
-        text: "Codex · Codex already has a skill named release-notes; World never overwrites one.",
-        choosable: false,
+        text: "CodexCodex already has a skill named release-notes; World never overwrites one.",
+        enabled: false,
       },
-      { text: " Pi", choosable: true },
+      { text: "Pi", enabled: true },
       {
-        text: "Kimi Code · Kimi Code is not installed on this host.",
-        choosable: false,
+        text: expect.stringMatching(
+          /^Oh My PiWorld can't copy skills to Oh My Pi: /,
+        ),
+        enabled: false,
       },
       {
-        text: "Oh My Pi · Copying skills to Oh My Pi is planned: omp has no documented user skill folder.",
-        choosable: false,
+        text: expect.stringMatching(
+          /^ZephyrWorld can't copy skills to Zephyr: /,
+        ),
+        enabled: false,
       },
     ]);
-    // Nothing is sent until a harness is chosen and confirmed.
-    expect(view.button("Copy")?.disabled).toBe(true);
-    const grok = [
-      ...view.element.querySelectorAll(".town-university-copy label"),
-    ].find((each) => each.textContent?.includes("Grok"));
-    await act(async () => {
-      (grok!.querySelector("input") as unknown as HTMLInputElement).click();
-    });
+    // Not installed or not checked: behind one collapsed line.
+    const more = menu()!.querySelector("details")!;
+    expect(more.hasAttribute("open")).toBe(false);
+    expect(more.querySelector("summary")?.textContent).toBe(
+      "Not installed (2)",
+    );
+    expect(more.textContent).toContain("Kimi Code, Gemini");
+    // A press on an enabled harness copies through World.
     expect(calls).toHaveLength(0);
-    await click(view.button("Copy to Grok"));
+    await click(view.button("Grok"));
     expect(calls).toHaveLength(1);
     expect(calls[0]!.method).toBe("world.command");
     expect(calls[0]!.params).toMatchObject({
@@ -475,11 +581,11 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       message: "Copied release-notes to Grok, in ~/.grok/skills/release-notes.",
     });
     store.clearNotice();
-    // The chooser closed; Cancel closes it without sending anything.
-    expect(view.element.querySelector(".town-university-copy")).toBeNull();
+    // The menu closed; Cancel closes it without sending anything.
+    expect(menu()).toBeNull();
     await click(view.button("Copy to…"));
     await click(view.button("Cancel"));
-    expect(view.element.querySelector(".town-university-copy")).toBeNull();
+    expect(menu()).toBeNull();
     // World's refusal is said.
     answer = () => ({
       id: "y",
@@ -487,13 +593,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       detail: "That harness already has a skill of this name.",
     });
     await click(view.button("Copy to…"));
-    const pi = [
-      ...view.element.querySelectorAll(".town-university-copy label"),
-    ].find((each) => each.textContent?.includes("Pi"));
-    await act(async () => {
-      (pi!.querySelector("input") as unknown as HTMLInputElement).click();
-    });
-    await click(view.button("Copy to Pi"));
+    await click(view.button("Pi"));
     expect(store.get().notice).toMatchObject({
       kind: "error",
       message: "Did not copy release-notes to Pi.",
@@ -503,124 +603,102 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     await act(async () => view.root.unmount());
   });
 
-  test("Copy to… lists all four harnesses that can take a skill, and leaves out one reading the same folder with its reason", async () => {
-    const four = [
+  test("Copy to… with five installed harnesses, one made up, and a shared folder", async () => {
+    const five = [
       college("claude", { skills: [{ name: "review", source: "user" }] }),
       college("codex"),
       college("kimi"),
       college("grok"),
-      college("agy"),
+      college("antigravity-cli"),
+      college("zephyr"),
     ];
-    const library = await mount(
-      <TownUniversityLibrary
-        host={host(four)}
-        college={four[0] as never}
-        profiles={[]}
-      />,
-    );
-    await click(library.button("Copy to…"));
-    const chosen = (view: typeof library) =>
-      [...view.element.querySelectorAll(".town-university-copy label")].map(
-        (each) => each.textContent?.trim(),
-      );
-    expect(chosen(library)).toEqual([
+    const enabled = (view: { element: HTMLElement }) =>
+      [...view.element.querySelectorAll(".town-university-copy-menu li button")]
+        .filter((each) => !(each as unknown as HTMLButtonElement).disabled)
+        .map((each) => each.textContent);
+    const claude = await panel(five, 0);
+    await click(claude.button("Copy to…"));
+    expect(enabled(claude)).toEqual([
       "Codex",
       "Kimi Code",
       "Grok",
       "Antigravity",
     ]);
-    await act(async () => library.root.unmount());
+    // The made-up harness is listed, disabled with its reason.
+    expect(claude.element.textContent).toContain(
+      "ZephyrWorld can't copy skills to Zephyr: World does not know Zephyr's skill folder.",
+    );
+    await act(async () => claude.root.unmount());
     // Kimi Code's shared skill: Codex reads that folder too.
     const shared = [
       college("claude"),
       college("codex", { skills: [{ name: "review", source: "shared" }] }),
       college("kimi", { skills: [{ name: "review", source: "shared" }] }),
       college("grok"),
-      college("agy"),
+      college("antigravity-cli"),
     ];
-    const kimi = await mount(
-      <TownUniversityLibrary
-        host={host(shared)}
-        college={shared[2] as never}
-        profiles={[]}
-      />,
-    );
+    const kimi = await panel(shared, 2);
     await click(kimi.button("Copy to…"));
-    expect(chosen(kimi)).toEqual(["Claude Code", "Grok", "Antigravity"]);
+    expect(enabled(kimi)).toEqual(["Claude Code", "Grok", "Antigravity"]);
     expect(kimi.element.textContent).toContain(
-      "Codex · Kimi Code and Codex read the same shared skill folder.",
+      "Codex already reads this skill from the shared folder.",
     );
     await act(async () => kimi.root.unmount());
   });
 
-  test("the Laboratory shows where each server is defined and never offers one no agent can have", async () => {
+  test("a harness that cannot take skills or servers per launch says why in plain words", async () => {
     calls.length = 0;
-    const colleges = [
-      college("codex", {
-        servers: [
-          {
-            name: "github",
-            transport: "stdio",
-            scope: "user",
-            state: "enabled",
-          },
-          {
-            name: "linear",
-            transport: "http",
-            scope: "project",
-            state: "needs-sign-in",
-          },
-        ],
-      }),
+    const rows = [
+      college("grok", { skills: [{ name: "review", source: "user" }] }),
     ];
-    const view = await mount(
-      <TownUniversityLaboratory
-        host={host(colleges)}
-        college={colleges[0] as never}
-        profiles={[profile]}
-      />,
+    const view = await panel(rows, 0, [{ ...profile, harness: "grok" }]);
+    const notes = [...view.element.querySelectorAll('[role="note"]')].map(
+      (each) => each.textContent,
     );
-    expect(
-      [...view.element.querySelectorAll("li")].map(
-        (each) => each.querySelector("span")?.textContent,
-      ),
-    ).toEqual([
-      "github · user · stdio",
-      "linear · project · http · needs sign in",
+    expect(notes[0]).toStartWith(
+      "World can't give Grok a chosen set of skills per launch yet: ",
+    );
+    expect(itemTexts(view, "Skills")).toEqual([
+      "reviewYour skills folder · Not used by a saved agent",
     ]);
-    const linear = view.element.querySelector(
-      'button[aria-label="linear for Reviewer"]',
-    ) as unknown as HTMLButtonElement;
-    expect(linear.disabled).toBe(true);
-    await click(
-      view.element.querySelector(
-        'button[aria-label="github for Reviewer"]',
-      ) as unknown as HTMLButtonElement,
+    expect(view.element.querySelectorAll("button[aria-pressed]")).toHaveLength(
+      0,
     );
-    expect(calls.map((call) => call.method)).toEqual(["world.profiles.save"]);
-    expect(
-      (calls[0]!.params.profile as { mcp_servers: string[] }).mcp_servers,
-    ).toEqual(["github"]);
     await act(async () => view.root.unmount());
   });
 
-  test("a harness that cannot take skills per launch lists them with why, and no toggles", async () => {
+  test("+ New agent offers World's published harnesses, installed first, the rest collapsed", async () => {
     calls.length = 0;
-    const colleges = [
-      college("grok", { skills: [{ name: "review", source: "user" }] }),
+    const rows = [
+      college("claude"),
+      college("codex", {
+        readiness: { installed: true, logged_in: false },
+        state: "logged-out",
+      }),
+      college("kimi", {
+        readiness: { installed: false },
+        state: "not-installed",
+      }),
+      college("pi", { readiness: { installed: true, logged_in: null } }),
+      college("zephyr"),
     ];
     const view = await mount(
-      <TownUniversityLibrary
-        host={host(colleges)}
-        college={colleges[0] as never}
-        profiles={[{ ...profile, harness: "grok" }]}
-      />,
+      <TownUniversityNewAgent profiles={[]} host={host(rows)} />,
     );
-    expect(view.element.querySelector('[role="note"]')?.textContent).toContain(
-      "Turning skills on per agent is planned for Grok",
+    const listed = [
+      ...view.element.querySelectorAll(":scope .town-university-new > ul > li"),
+    ].map((each) => each.textContent);
+    expect(listed).toEqual([
+      "Claude Code · Installed · signed in",
+      "Codex · Installed · signed out",
+      "Pi · Installed · sign-in not checked",
+      "Zephyr · Installed · signed in",
+    ]);
+    const more = view.element.querySelector("details")!;
+    expect(more.querySelector("summary")?.textContent).toBe(
+      "Not installed (1)",
     );
-    expect(view.element.querySelector("li")?.textContent).toBe("review · user");
-    expect(view.element.querySelectorAll("button")).toHaveLength(0);
+    expect(more.textContent).toContain("Kimi Code");
     await act(async () => view.root.unmount());
   });
 
@@ -704,8 +782,8 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       "Model",
       "Effort",
       "Permission",
-      "Skills from the library",
-      "MCP servers from the laboratory",
+      "Skills",
+      "MCP servers",
       "Tools",
       "Charge",
       "Starting brief",
@@ -716,25 +794,33 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     expect(
       (
         view.element.querySelector(
-          'select[aria-label="College"]',
+          'select[aria-label="Harness"]',
         ) as unknown as HTMLSelectElement | null
       )?.value,
     ).toBe("codex");
     // The effort sets the rank, and Save sends it through World.
     await click(view.button("medium"));
     expect(view.element.textContent).toContain("Master of Review");
-    await click(view.button(/Save/));
+    await click(view.button(/^\s*Save$/));
     expect(
       calls.find((c) => c.method === "world.profiles.save")?.params,
     ).toMatchObject({ profile: { id: "reviewer", effort: "medium" } });
-    // Remove asks on the certificate, then deletes through World.
+    // Remove asks in place of the actions row, Keep focused, then deletes
+    // through World.
+    const actions = () =>
+      view.element.querySelector(".profile-diploma-actions")!;
+    expect(actions().getAttribute("role")).toBeNull();
     await click(view.button(/Remove/));
-    expect(view.element.querySelector('[role="alert"]')?.textContent).toContain(
-      "Running agents keep running",
-    );
+    const ask = view.element.querySelector('[role="alertdialog"]')!;
+    expect(ask).toBe(actions());
+    expect(ask.textContent).toContain("Running agents keep running");
+    expect(browser.document.activeElement?.textContent).toBe("Keep");
+    expect(view.button(/Save and start/)).toBeUndefined();
     await click(view.button("Keep"));
-    expect(view.element.querySelector('[role="alert"]')).toBeNull();
+    expect(view.element.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(view.button(/Save and start/)).toBeDefined();
     await click(view.button(/Remove/));
+    expect(calls.some((c) => c.method === "world.profiles.delete")).toBe(false);
     await click(view.button("Remove"));
     expect(calls.at(-1)).toEqual({
       method: "world.profiles.delete",
@@ -754,19 +840,28 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
         copied.push((document.activeElement as HTMLTextAreaElement).value);
       return command === "copy";
     }) as typeof document.execCommand;
+    const missing = { readiness: { installed: false }, state: "not-installed" };
     const view = await mount(
-      <TownUniversityOtherHarnesses harnesses={["claude", "codex", "kimi"]} />,
+      <TownUniversityNotInstalled
+        harnesses={
+          [
+            college("claude", missing),
+            college("codex", missing),
+            college("zephyr", missing),
+          ] as never
+        }
+      />,
     );
     const rows = [...view.element.querySelectorAll("li")];
     expect(rows.map((row) => row.dataset.harness)).toEqual([
       "claude",
       "codex",
-      "kimi",
+      "zephyr",
     ]);
     expect(rows.map((row) => row.querySelector("span")?.textContent)).toEqual([
       "Claude Code",
       "Codex",
-      "Kimi Code",
+      "Zephyr",
     ]);
     // Claude: its install page, opened outside World.
     const link = rows[0]!.querySelector("a")!;
@@ -778,7 +873,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     );
     await click(view.button("Copy"));
     expect(copied).toEqual(["npm install -g @openai/codex"]);
-    // Kimi: neither, so its documentation.
+    // A harness the registry has no install entry for: its documentation.
     expect(rows[2]!.textContent).toContain("Install it from its documentation");
     expect(view.element.textContent).toContain("World never runs an installer");
     expect(calls).toHaveLength(0);

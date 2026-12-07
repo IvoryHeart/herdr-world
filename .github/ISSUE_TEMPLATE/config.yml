@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+    - name: Chat on Discord
+      url: https://discord.gg/7E82afgBTQ
+      about: Talk with other Herdr World users.
+    - name: Ask a question
+      url: https://github.com/IvoryHeart/herdr-world/discussions/categories/q-a
+      about: Questions go to Discussions; issues are for bugs and requests.

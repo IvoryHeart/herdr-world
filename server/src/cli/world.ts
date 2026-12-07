@@ -1,5 +1,7 @@
+import { harnessName } from "../../../shared/harnessLabels";
 import {
-  harnessAttach,
+  harnessInstalled,
+  harnessStatusText,
   type WorldHostHarnesses,
 } from "../../../shared/hostHarnesses";
 import { featureCli } from "../features/cli-catalog";
@@ -631,20 +633,39 @@ function human(command: string, reply: Reply): string {
   return JSON.stringify(result);
 }
 
-/** One line per harness: its state, skills and MCP servers, as World published them. */
+/**
+ * One line per installed harness (its status, skills and MCP servers), then
+ * the rest grouped by the shared status text (`harnessStatusText`): only a
+ * harness World found missing is "Not installed"; one it could not check is
+ * "Not checked yet", as every view says.
+ */
 function harnessesHuman(hosts: WorldHostHarnesses[]) {
-  const lines = hosts.flatMap((host) => [
-    `${host.connection_id}${host.stale ? ` (stale: ${host.stale.message})` : ""}`,
-    ...host.harnesses.map((hostHarness) => {
-      const skills = hostHarness.skills.map((skill) => skill.name).join(", ");
-      const servers = hostHarness.servers
-        .map(
-          (server) => `${server.name} (${server.transport}, ${server.state})`,
-        )
-        .join(", ");
-      return `  ${harnessAttach(hostHarness.harness)?.label ?? hostHarness.harness} (${hostHarness.state.replace(/-/g, " ")}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
-    }),
-  ]);
+  const lines = hosts.flatMap((host) => {
+    const rest = new Map<string, string[]>();
+    for (const row of host.harnesses) {
+      if (harnessInstalled(row.state)) continue;
+      const status = harnessStatusText(row);
+      rest.set(status, [...(rest.get(status) ?? []), harnessName(row.harness)]);
+    }
+    return [
+      `${host.connection_id}${host.stale ? ` (stale: ${host.stale.message})` : ""}`,
+      ...host.harnesses
+        .filter((row) => harnessInstalled(row.state))
+        .map((hostHarness) => {
+          const skills = hostHarness.skills
+            .map((skill) => skill.name)
+            .join(", ");
+          const servers = hostHarness.servers
+            .map(
+              (server) =>
+                `${server.name} (${server.transport}, ${server.state})`,
+            )
+            .join(", ");
+          return `  ${harnessName(hostHarness.harness)} (${harnessStatusText(hostHarness)}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
+        }),
+      ...[...rest].map(([status, names]) => `  ${status}: ${names.join(", ")}`),
+    ];
+  });
   return lines.join("\n") || "(none)";
 }
 

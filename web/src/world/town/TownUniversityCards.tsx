@@ -1,10 +1,12 @@
 /**
  * The University's cards (openspec agent-university D3, D4, D9), loaded
- * when the first opens: the hire card, + New agent's harness choice, a
- * college's Library, Laboratory and Lecture hall, a locked floor's Log
- * in, and Other harnesses. Every fact comes from the published World object and the saved
- * profiles; every change goes through World (world.launch, world.command,
- * the profile write path). A card's drafts are this browser's presentation.
+ * when the first opens: the hire card, + New agent's harness choice, one
+ * harness's panel (its status, Skills with Copy to…, MCP servers with Add
+ * server…, and its saved agents), and Not installed. Standard controls,
+ * labelled in plain words. Every fact comes from the published World object
+ * (`harnesses` in world.snapshot) and the saved profiles; every change goes
+ * through World (world.launch, world.command, the profile write path). A
+ * card's drafts and open menus are this browser's presentation.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -13,19 +15,21 @@ import {
   type AgentProfile,
   agentNameFor,
   fillBrief,
-  HARNESS_CHOICES,
   PROFILE_LIMITS,
   STARTER_PROFILES,
 } from "../../../../shared/agentProfile";
+import { harnessName } from "../../../../shared/harnessLabels";
 import {
-  ATTACH_HARNESSES,
   type HostHarness,
-  type AttachHarness,
-  type HarnessServer,
   type HarnessSkill,
-  HARNESS_ATTACH,
+  harnessInstalled,
+  harnessStatusText,
   hireNote,
   hireWarning,
+  hostHarness,
+  SERVER_SCOPE_TEXT,
+  SERVER_STATE_TEXT,
+  SKILL_SOURCE_TEXT,
   skillCopyTargets,
   type WorldHostHarnesses,
 } from "../../../../shared/hostHarnesses";
@@ -95,14 +99,14 @@ async function logIn(space: WorldSpaceObject | undefined, harness: string) {
   }
 }
 
-const label = (harness: string) =>
-  HARNESS_ATTACH[harness as AttachHarness]?.label ?? harness;
+const label = harnessName;
 
 /**
  * The hire card: a first assignment, a room on the University's host, and
- * **Hire and start in <room>**. A start World already knows it would refuse
- * reads **Can't hire** with why; a refused start shows its reason with
- * **Log in**, **Open the college** and **Edit agent**, and nobody leaves.
+ * **Hire and start** (the room is chosen just above). A start World already
+ * knows it would refuse reads **Can't hire** with why; a refused start shows
+ * its reason with **Log in**, **Open <harness>** and **Edit agent**, and
+ * nobody leaves.
  */
 export function TownUniversityHire({
   profile,
@@ -142,9 +146,7 @@ export function TownUniversityHire({
   const reach = space
     ? hireReachNote(section, space.coreControl ? "herdr-core" : "herdr")
     : null;
-  const loggedOut =
-    host?.harnesses.find((c) => c.harness === profile.harness)?.state ===
-    "logged-out";
+  const loggedOut = hostHarness(host, profile.harness)?.state === "logged-out";
   const hire = async () => {
     if (!space || busy || warning) return;
     setBusy(true);
@@ -272,7 +274,7 @@ export function TownUniversityHire({
               </button>
             ) : null}
             <button type="button" onClick={() => onCollege(profile.harness)}>
-              Open the college
+              Open {label(profile.harness)}
             </button>
             <button type="button" onClick={() => openProfileEditor(profile.id)}>
               Edit agent
@@ -285,18 +287,14 @@ export function TownUniversityHire({
         className="town-university-primary"
         disabled={!space || busy || Boolean(warning)}
       >
-        {warning
-          ? "Can't hire"
-          : busy
-            ? "Starting…"
-            : `Hire and start in ${space?.label ?? "a room"}`}
+        {warning ? "Can't hire" : busy ? "Starting…" : "Hire and start"}
       </button>
       <button
         type="button"
         className="town-university-link"
-        onClick={() => onCollege(profile.harness)}
+        onClick={() => openProfileEditor(profile.id)}
       >
-        Change this agent in {label(profile.harness)}
+        Edit agent
       </button>
     </form>
   );
@@ -342,7 +340,7 @@ export async function enrolNewAgent(
   }
 }
 
-/** + New agent: which college the new agent studies at. */
+/** + New agent: which harness the new agent uses, installed ones first. */
 export function TownUniversityNewAgent({
   profiles,
   host,
@@ -351,111 +349,62 @@ export function TownUniversityNewAgent({
   host: WorldHostHarnesses | null;
 }) {
   const [busy, setBusy] = useState(false);
+  const rows = host?.harnesses ?? [];
+  const installed = rows.filter((row) => harnessInstalled(row.state));
+  const others = rows.filter((row) => !harnessInstalled(row.state));
+  const choice = (row: HostHarness) => (
+    <li key={row.harness}>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void enrolNewAgent(row.harness, profiles).finally(() =>
+            setBusy(false),
+          );
+        }}
+      >
+        {label(row.harness)} <small>· {harnessStatusText(row)}</small>
+      </button>
+    </li>
+  );
   return (
     <div className="town-university-new">
       <p>Which harness does it use?</p>
-      <ul className="town-university-list">
-        {(host?.harnesses.map((each) => each.harness) ?? ATTACH_HARNESSES).map(
-          (harness) => {
-            const college = host?.harnesses.find((c) => c.harness === harness);
-            const missing = college?.state === "not-installed";
-            return (
-              <li key={harness}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setBusy(true);
-                    void enrolNewAgent(harness, profiles).finally(() =>
-                      setBusy(false),
-                    );
-                  }}
-                >
-                  {label(harness)}
-                  {missing ? <small> · not installed here</small> : null}
-                </button>
-              </li>
-            );
-          },
-        )}
-      </ul>
+      {installed.length ? (
+        <ul className="town-university-list">{installed.map(choice)}</ul>
+      ) : (
+        <p className="town-university-note">
+          {host
+            ? "No harness is installed on this host."
+            : "World has not read this host's harnesses yet."}
+        </p>
+      )}
+      {others.length ? (
+        <details className="town-university-more">
+          <summary>Not installed ({others.length})</summary>
+          <ul className="town-university-list">{others.map(choice)}</ul>
+        </details>
+      ) : null}
     </div>
   );
 }
 
-/** Where a harness defines a skill, in the Library's words. */
-const SKILL_WHERE: Record<HarnessSkill["source"], string> = {
-  repository: "project",
-  user: "user",
-  shared: "user (shared folder)",
-  plugin: "plugin",
-  "built-in": "built-in",
-};
-/** Where a harness defines an MCP server, in the Laboratory's words. */
-const SERVER_WHERE: Record<HarnessServer["scope"], string> = {
-  user: "user",
-  local: "project (local)",
-  project: "project",
-  plugin: "plugin",
-  connector: "connector",
-};
+const usedBy = (
+  profiles: readonly AgentProfile[],
+  harness: string,
+  kind: "skills" | "mcp_servers",
+  name: string,
+) =>
+  profiles
+    .filter((each) => each.harness === harness && each[kind].includes(name))
+    .map((each) => each.name);
 
-type ShelfItem = {
-  key: string;
-  name: string;
-  /** The Library's skill, which can be copied to another harness. */
-  skill?: HarnessSkill;
-  where: string;
-  /** Why no agent can have it, or null when it can be turned on. */
-  blocked: string | null;
-};
+const usedText = (names: readonly string[]) =>
+  names.length ? `Used by ${names.join(", ")}` : "Not used by a saved agent";
 
-/**
- * One college's shelf, the Library's skills or the Laboratory's MCP
- * servers: what this harness has on this host and where each is defined,
- * and for each agent hired from it whether it gets that one. Turning one on
- * or off saves that agent's profile through World; at its next start World
- * gives it only what is on, through the harness's own per-launch options.
- * World never edits the harness's own files here; the Library's **Copy to**
- * copies a skill into another installed harness's own skill folder through
- * World (D12), never over an existing one.
- */
-function TownUniversityShelf({
-  host,
-  college,
-  profiles,
-  kind,
-}: {
-  host: WorldHostHarnesses;
-  college: HostHarness;
-  profiles: readonly AgentProfile[];
-  kind: "skills" | "mcp_servers";
-}) {
-  const attach = HARNESS_ATTACH[college.harness];
-  const can = kind === "skills" ? attach.skills : attach.mcp;
-  const noun = kind === "skills" ? "skills" : "MCP servers";
-  const items: ShelfItem[] =
-    kind === "skills"
-      ? college.skills.map((skill) => ({
-          key: `${skill.source}:${skill.name}`,
-          name: skill.name,
-          skill,
-          where: SKILL_WHERE[skill.source],
-          blocked: null,
-        }))
-      : college.servers.map((server) => ({
-          key: `${server.scope}:${server.name}`,
-          name: server.name,
-          where: `${SERVER_WHERE[server.scope]} · ${server.transport}`,
-          blocked:
-            server.state === "enabled" || server.state === "disabled"
-              ? null
-              : server.state.replace(/-/g, " "),
-        }));
-  const students = profiles.filter(
-    (profile) => profile.harness === college.harness,
-  );
-  const [busy, setBusy] = useState<string | null>(null);
+/** Live while mounted: a card's async work never updates it after closing. */
+function useLive() {
   const live = useRef(true);
   useEffect(
     () => () => {
@@ -463,55 +412,124 @@ function TownUniversityShelf({
     },
     [],
   );
-  const turn = async (student: AgentProfile, name: string) => {
-    const at = `${student.id}\n${name}`;
-    if (busy) return;
-    setBusy(at);
-    const had = student[kind];
-    try {
-      await saveProfile({
-        ...student,
-        [kind]: had.includes(name)
-          ? had.filter((each) => each !== name)
-          : [...had, name],
-      });
-    } catch (cause) {
-      store.notify({
-        kind: "error",
-        message: cause instanceof Error ? cause.message : String(cause),
-      });
-    } finally {
-      if (live.current) setBusy(null);
-    }
-  };
-  const canTurn = can.state === "supported" && !host.stale;
+  return live;
+}
+
+/**
+ * One harness on this host, the University's one panel for it (a floor's
+ * sign and each of its rooms open it): whether it is installed and signed
+ * in, its **Skills** (where each comes from, which saved agents use it, and
+ * one **Copy to…**), its **MCP servers** (where each is defined, its state,
+ * who uses it, and **Add server…** with the harness's own command), and its
+ * **Saved agents** (Edit, Hire, + New agent). Which saved agent gets which
+ * skill or server is chosen in that agent's editor, never here.
+ */
+export function TownUniversityHarness({
+  host,
+  row,
+  profiles,
+  world,
+  section,
+  focus,
+  onHired,
+  onCollege,
+}: {
+  host: WorldHostHarnesses;
+  row: HostHarness;
+  profiles: readonly AgentProfile[];
+  world: WorldObject;
+  section?: TownSection | null;
+  /** The part the user opened it from: its heading is scrolled to. */
+  focus?: "skills" | "mcp" | "agents";
+  onHired(profile: AgentProfile, hired: TownUniversityHired): void;
+  onCollege(harness: string): void;
+}) {
+  const name = label(row.harness);
+  const focused = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    focused.current?.scrollIntoView?.({ block: "start" });
+  }, []);
+  const ref = (part: "skills" | "mcp" | "agents") =>
+    focus === part ? focused : undefined;
+  const spaces = townUniversityRooms(world, host);
+  return (
+    <div className="town-university-harness" data-harness={row.harness}>
+      <p className="town-university-status">
+        <b>{harnessStatusText(row)}</b>
+        {row.state === "logged-out" ? (
+          <button
+            type="button"
+            onClick={() => void logIn(spaces[0], row.harness)}
+          >
+            Log in
+          </button>
+        ) : null}
+      </p>
+      {host.stale ? (
+        <p className="town-university-note" role="note">
+          {host.stale.message} This shows World's last read; actions wait for a
+          fresh one.
+        </p>
+      ) : null}
+      <h4 ref={ref("skills")}>Skills ({row.skills.length})</h4>
+      <TownUniversitySkills host={host} row={row} profiles={profiles} />
+      <h4 ref={ref("mcp")}>MCP servers ({row.servers.length})</h4>
+      <TownUniversityServers row={row} profiles={profiles} />
+      <h4 ref={ref("agents")}>
+        Saved agents ({profiles.filter((p) => p.harness === row.harness).length}
+        )
+      </h4>
+      <TownUniversityAgents
+        harness={row.harness}
+        profiles={profiles}
+        world={world}
+        host={host}
+        section={section}
+        onHired={onHired}
+        onCollege={onCollege}
+      />
+      <p className="town-university-note">
+        Choose which skills and MCP servers each saved agent gets in its editor
+        (Edit). {name} keeps its own files; World only reads them.
+      </p>
+    </div>
+  );
+}
+
+/** A harness's skills: where each comes from, who uses it, Copy to…. */
+function TownUniversitySkills({
+  host,
+  row,
+  profiles,
+}: {
+  host: WorldHostHarnesses;
+  row: HostHarness;
+  profiles: readonly AgentProfile[];
+}) {
+  const [busy, setBusy] = useState(false);
+  const live = useLive();
   const read = host.stale
     ? null
     : { generation: host.generation, harnesses: host.harnesses };
-  const copyTargets = (skill: HarnessSkill) =>
-    skillCopyTargets(
-      { ...skill, harness: college.harness, generation: host.generation },
-      read,
-    );
-  const copy = async (skill: HarnessSkill, to: AttachHarness) => {
+  const copy = async (skill: HarnessSkill, to: string) => {
     if (busy) return;
-    setBusy(`copy\n${skill.name}\n${to}`);
+    setBusy(true);
     try {
       const outcome = await copySkillThroughWorld(
         host,
-        { harness: college.harness, ...skill },
+        { harness: row.harness, ...skill },
         to,
       );
-      const into = HARNESS_ATTACH[to];
+      const folder = hostHarness(host, to)?.supports.skill_folder.path;
       store.notify(
         outcome.state === "taught"
           ? {
               kind: "info",
-              message: `Copied ${skill.name} to ${into.label}, in ${into.teach.folder}/${skill.name}.`,
+              message: `Copied ${skill.name} to ${label(to)}${folder ? `, in ${folder}/${skill.name}` : ""}.`,
             }
           : {
               kind: "error",
-              message: `Did not copy ${skill.name} to ${into.label}.`,
+              message: `Did not copy ${skill.name} to ${label(to)}.`,
               ...(outcome.detail ? { detail: outcome.detail } : {}),
             },
       );
@@ -521,83 +539,64 @@ function TownUniversityShelf({
         message: cause instanceof Error ? cause.message : String(cause),
       });
     } finally {
-      if (live.current) setBusy(null);
+      if (live.current) setBusy(false);
     }
   };
+  const can = row.supports.skills;
   return (
-    <div className="town-university-shelf">
+    <>
       {can.state === "supported" ? null : (
         <p className="town-university-note" role="note">
-          Turning {noun} on per agent is {can.state.replace(/-/g, " ")} for{" "}
-          {attach.label}: {can.reason}
+          World can't give {label(row.harness)} a chosen set of skills per
+          launch yet: {can.reason}
         </p>
       )}
-      {!items.length ? (
-        <p className="town-university-note">
-          {attach.label} has no {noun} on this host.
-        </p>
-      ) : canTurn && !students.length ? (
-        <p className="town-university-note">
-          Enrol an agent to choose which {noun} it gets.
-        </p>
-      ) : null}
-      <ul className="town-university-list">
-        {items.map((item) => (
-          <li key={item.key} className="town-university-shelf-item">
-            <span>
-              {item.name} <small>· {item.where}</small>
-              {item.blocked ? <small> · {item.blocked}</small> : null}
-            </span>
-            {canTurn && students.length ? (
-              <span
-                className="town-university-actions"
-                role="group"
-                aria-label={`Agents with ${item.name}`}
-              >
-                {students.map((student) => (
-                  <button
-                    key={student.id}
-                    type="button"
-                    aria-pressed={student[kind].includes(item.name)}
-                    aria-label={`${item.name} for ${student.name}`}
-                    title={
-                      item.blocked && !student[kind].includes(item.name)
-                        ? `${item.name} is ${item.blocked}`
-                        : undefined
-                    }
-                    disabled={
-                      busy !== null ||
-                      (item.blocked !== null &&
-                        !student[kind].includes(item.name))
-                    }
-                    onClick={() => void turn(student, item.name)}
-                  >
-                    {student.name}
-                  </button>
-                ))}
+      {row.skills.length ? (
+        <ul className="town-university-list">
+          {row.skills.map((skill) => (
+            <li
+              key={`${skill.source}:${skill.name}`}
+              className="town-university-item"
+            >
+              <span>
+                <b>{skill.name}</b>
+                <small>
+                  {SKILL_SOURCE_TEXT[skill.source]} ·{" "}
+                  {usedText(
+                    usedBy(profiles, row.harness, "skills", skill.name),
+                  )}
+                </small>
               </span>
-            ) : null}
-            {item.skill ? (
               <CopyTo
-                skill={item.skill}
-                targets={copyTargets(item.skill)}
-                busy={busy !== null}
-                onCopy={(to) => void copy(item.skill as HarnessSkill, to)}
+                skill={skill}
+                targets={skillCopyTargets(
+                  {
+                    ...skill,
+                    harness: row.harness,
+                    generation: host.generation,
+                  },
+                  read,
+                )}
+                busy={busy}
+                onCopy={(to) => void copy(skill, to)}
               />
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="town-university-note">
+          {label(row.harness)} has no skills on this host.
+        </p>
+      )}
+    </>
   );
 }
 
 /**
- * A Library skill's one **Copy to…** button. It opens a chooser listing
- * every other harness World publishes on this host by its harness name: the
- * ones World would copy the skill to can be chosen, and each of the others
- * says in a short note why not (not installed, reads the same folder,
- * already has a skill of that name, copying planned). Choose one, confirm.
+ * A skill's one **Copy to…** menu: the other harnesses installed on this
+ * host, by name; one World would copy it to copies on a press, and each of
+ * the others is disabled with its one-line reason. Harnesses that are not
+ * installed sit behind a collapsed Not installed line.
  */
 function CopyTo({
   skill,
@@ -606,116 +605,171 @@ function CopyTo({
   onCopy,
 }: {
   skill: HarnessSkill;
-  targets: { harness: AttachHarness; refused: string | null }[];
+  targets: ReturnType<typeof skillCopyTargets>;
   busy: boolean;
-  onCopy(to: AttachHarness): void;
+  onCopy(to: string): void;
 }) {
-  const eligible = targets.filter((target) => target.refused === null);
-  const only = eligible.length === 1 ? eligible[0]!.harness : null;
   const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState<AttachHarness | null>(null);
-  if (!targets.length) return null;
-  const chosen = eligible.some((target) => target.harness === picked)
-    ? picked
-    : only;
-  const close = () => {
-    setOpen(false);
-    setPicked(null);
-  };
-  if (!open)
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) menu.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [open]);
+  if (skill.source === "repository")
     return (
+      <small className="town-university-aside">
+        A project's skill stays with its project
+      </small>
+    );
+  return (
+    <span className="town-university-copy">
       <button
         type="button"
-        className="town-university-copy-open"
-        aria-expanded={false}
-        aria-label={`Copy ${skill.name} to…`}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label={`Copy ${skill.name} to another harness`}
         disabled={busy}
-        onClick={() => setOpen(true)}
+        onClick={() => setOpen(!open)}
       >
         Copy to…
       </button>
-    );
-  return (
-    <fieldset className="town-university-copy">
-      <legend>Copy {skill.name} to</legend>
-      <ul className="town-university-copy-choices">
-        {targets.map(({ harness, refused }) => (
-          <li key={harness}>
-            {refused === null ? (
-              <label>
-                <input
-                  type="radio"
-                  name={`copy-${skill.source}-${skill.name}`}
-                  checked={chosen === harness}
-                  onChange={() => setPicked(harness)}
-                />{" "}
-                {label(harness)}
-              </label>
-            ) : (
-              <span className="town-university-copy-out">
-                {label(harness)} <small>· {refused}</small>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-      {eligible.length ? null : (
-        <p className="town-university-note">
-          No other harness on this host can take a copy of {skill.name}.
-        </p>
-      )}
-      <span className="town-university-actions">
-        <button
-          type="button"
-          disabled={busy || chosen === null}
-          onClick={() => {
-            if (chosen === null) return;
-            close();
-            onCopy(chosen);
+      {open ? (
+        <div
+          ref={menu}
+          className="town-university-copy-menu"
+          role="group"
+          aria-label={`Copy ${skill.name} to`}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              setOpen(false);
+            }
           }}
         >
-          {chosen === null ? "Copy" : `Copy to ${label(chosen)}`}
-        </button>
-        <button type="button" onClick={close}>
-          Cancel
-        </button>
-      </span>
-    </fieldset>
+          <b>Copy {skill.name} to</b>
+          {targets.installed.length ? (
+            <ul>
+              {targets.installed.map(({ harness, refused }) => (
+                <li key={harness}>
+                  <button
+                    type="button"
+                    disabled={busy || refused !== null}
+                    onClick={() => {
+                      setOpen(false);
+                      onCopy(harness);
+                    }}
+                  >
+                    {label(harness)}
+                  </button>
+                  {refused ? <small>{refused}</small> : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="town-university-note">
+              No other harness is installed on this host.
+            </p>
+          )}
+          {targets.notInstalled.length ? (
+            <details>
+              <summary>Not installed ({targets.notInstalled.length})</summary>
+              <p className="town-university-note">
+                {targets.notInstalled.map(label).join(", ")}
+              </p>
+            </details>
+          ) : null}
+          <button type="button" onClick={() => setOpen(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : null}
+    </span>
   );
 }
 
 /**
- * A college's Library: the skills its harness has on this host, where each
- * is defined (project, user, shared folder, plugin, built-in), and which of
- * its agents get each one.
+ * A harness's MCP servers: where each is defined, its state and who uses
+ * it, and **Add server…**: the harness's own command to run on the host
+ * (World never adds or edits a server), or why World has none for it.
  */
-export function TownUniversityLibrary(props: {
-  host: WorldHostHarnesses;
-  college: HostHarness;
+function TownUniversityServers({
+  row,
+  profiles,
+}: {
+  row: HostHarness;
   profiles: readonly AgentProfile[];
 }) {
-  return <TownUniversityShelf {...props} kind="skills" />;
+  const name = label(row.harness);
+  const { mcp, mcp_add: add, mcp_where: where } = row.supports;
+  return (
+    <>
+      {mcp.state === "supported" ? null : (
+        <p className="town-university-note" role="note">
+          World can't give {name} a chosen set of MCP servers per launch yet:{" "}
+          {mcp.reason}
+        </p>
+      )}
+      {row.servers.length ? (
+        <ul className="town-university-list">
+          {row.servers.map((server) => (
+            <li
+              key={`${server.scope}:${server.name}`}
+              className="town-university-item"
+            >
+              <span>
+                <b>{server.name}</b>
+                <small>
+                  {SERVER_SCOPE_TEXT[server.scope]} · {server.transport} ·{" "}
+                  {SERVER_STATE_TEXT[server.state]} ·{" "}
+                  {usedText(
+                    usedBy(profiles, row.harness, "mcp_servers", server.name),
+                  )}
+                </small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="town-university-note">
+          {name} has no MCP servers on this host
+          {where ? ` (it keeps them in ${where})` : ""}.
+        </p>
+      )}
+      <details className="town-university-add">
+        <summary>Add server…</summary>
+        {add.command !== null ? (
+          <>
+            <p>
+              Run {name}'s own command on this host, then World lists the new
+              server here:
+            </p>
+            <span className="town-university-actions">
+              <code>{add.command}</code>
+              <button
+                type="button"
+                aria-label={`Copy ${name}'s add server command`}
+                onClick={() => void copyTextWithFeedback(add.command ?? "")}
+              >
+                Copy
+              </button>
+            </span>
+          </>
+        ) : (
+          <p>{add.reason}</p>
+        )}
+        {add.url ? (
+          <a href={add.url} target="_blank" rel="noopener noreferrer">
+            {name}'s MCP documentation
+          </a>
+        ) : (
+          <p>World knows no link to {name}'s documentation.</p>
+        )}
+      </details>
+    </>
+  );
 }
 
-/**
- * A college's Laboratory: the MCP servers its harness has on this host, by
- * name, where each is defined, transport and state, and which of its agents
- * get each one.
- */
-export function TownUniversityLaboratory(props: {
-  host: WorldHostHarnesses;
-  college: HostHarness;
-  profiles: readonly AgentProfile[];
-}) {
-  return <TownUniversityShelf {...props} kind="mcp_servers" />;
-}
-
-/**
- * A college's Lecture hall: the blackboard (the models or efforts and
- * permission modes World maps, or "Uses <harness>'s own model and
- * settings"), its students with **Diploma** and **Hire**, and **Enrol**.
- */
-export function TownUniversityLecture({
+/** A harness's saved agents: Edit and Hire each, and + New agent. */
+function TownUniversityAgents({
   harness,
   profiles,
   world,
@@ -724,7 +778,7 @@ export function TownUniversityLecture({
   onHired,
   onCollege,
 }: {
-  harness: AttachHarness;
+  harness: string;
   profiles: readonly AgentProfile[];
   world: WorldObject;
   host: WorldHostHarnesses | null;
@@ -732,51 +786,31 @@ export function TownUniversityLecture({
   onHired(profile: AgentProfile, hired: TownUniversityHired): void;
   onCollege(harness: string): void;
 }) {
-  const attach = HARNESS_ATTACH[harness];
-  const choices = HARNESS_CHOICES[harness];
-  const students = profiles.filter((each) => each.harness === harness);
+  const agents = profiles.filter((each) => each.harness === harness);
   const [hiring, setHiring] = useState<string | null>(null);
   const full = profiles.length >= PROFILE_LIMITS.profiles;
-  const hiringProfile = students.find((each) => each.id === hiring);
+  const hiringProfile = agents.find((each) => each.id === hiring);
   return (
-    <div className="town-university-lecture">
-      <div className="town-university-blackboard">
-        {!attach.mapping || !choices ? (
-          <p>Uses {attach.label}'s own model and settings</p>
-        ) : (
-          <>
-            {choices.models.length ? (
-              <p>Models: {choices.models.join(", ")}</p>
-            ) : null}
-            {choices.efforts.length ? (
-              <p>Efforts: {choices.efforts.join(", ")}</p>
-            ) : null}
-            {choices.permissions.length ? (
-              <p>
-                Permissions:{" "}
-                {choices.permissions.map(([, text]) => text).join("; ")}
-              </p>
-            ) : null}
-          </>
-        )}
-      </div>
-      {students.length ? (
+    <>
+      {agents.length ? (
         <ul className="town-university-list">
-          {students.map((student) => (
-            <li key={student.id}>
-              <span>{student.name}</span>
+          {agents.map((agent) => (
+            <li key={agent.id} className="town-university-item">
+              <span>
+                <b>{agent.name}</b>
+              </span>
               <span className="town-university-actions">
                 <button
                   type="button"
-                  onClick={() => openProfileEditor(student.id)}
+                  onClick={() => openProfileEditor(agent.id)}
                 >
-                  Diploma
+                  Edit
                 </button>
                 <button
                   type="button"
-                  aria-expanded={hiring === student.id}
+                  aria-expanded={hiring === agent.id}
                   onClick={() =>
-                    setHiring(hiring === student.id ? null : student.id)
+                    setHiring(hiring === agent.id ? null : agent.id)
                   }
                 >
                   Hire
@@ -786,7 +820,9 @@ export function TownUniversityLecture({
           ))}
         </ul>
       ) : (
-        <p className="town-university-note">No students yet.</p>
+        <p className="town-university-note">
+          No saved agent uses {label(harness)} yet.
+        </p>
       )}
       {hiringProfile ? (
         <TownUniversityHire
@@ -810,57 +846,42 @@ export function TownUniversityLecture({
         disabled={full}
         onClick={() => void enrolNewAgent(harness, profiles)}
       >
-        Enrol a new agent
+        + New agent with {label(harness)}
       </button>
-    </div>
-  );
-}
-
-/** A locked floor: its harness is logged out on this host. */
-export function TownUniversityLogin({
-  harness,
-  world,
-  host,
-}: {
-  harness: AttachHarness;
-  world: WorldObject;
-  host: WorldHostHarnesses;
-}) {
-  const spaces = townUniversityRooms(world, host);
-  return (
-    <div>
-      <p>{label(harness)} is logged out on this host.</p>
-      <button type="button" onClick={() => void logIn(spaces[0], harness)}>
-        Log in
-      </button>
-    </div>
+    </>
   );
 }
 
 /**
- * Other harnesses: each harness World published as not installed on this
- * host, with how to install it from World's harness table: a command to
+ * Not installed: each harness World lists that is not installed on this
+ * host, with how to install it from World's harness registry: a command to
  * copy, its install page, or its own documentation. World never installs.
  */
-export function TownUniversityOtherHarnesses({
+export function TownUniversityNotInstalled({
   harnesses,
 }: {
-  harnesses: readonly AttachHarness[];
+  harnesses: readonly HostHarness[];
 }) {
   return (
     <div className="town-university-others">
       <ul className="town-university-list">
-        {harnesses.map((harness) => {
-          const { command, url } = HARNESS_ATTACH[harness].install;
+        {harnesses.map((row) => {
+          const { command, url } = row.supports.install;
           return (
-            <li key={harness} data-harness={harness}>
-              <span>{label(harness)}</span>
+            <li
+              key={row.harness}
+              data-harness={row.harness}
+              className="town-university-item"
+            >
+              <span>
+                <b>{label(row.harness)}</b>
+              </span>
               {command ? (
                 <span className="town-university-actions">
                   <code>{command}</code>
                   <button
                     type="button"
-                    aria-label={`Copy ${label(harness)}'s install command`}
+                    aria-label={`Copy ${label(row.harness)}'s install command`}
                     onClick={() => void copyTextWithFeedback(command)}
                   >
                     Copy

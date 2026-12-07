@@ -7,10 +7,10 @@
 
 import { HARNESS_CHOICES } from "../../../../shared/agentProfile";
 import {
-  type AttachHarness,
-  HARNESS_ATTACH,
-} from "../../../../shared/hostHarnesses";
-import { mix, TOWN_COLLEGE_COLOURS } from "./townCollegeColours";
+  mix,
+  type TownCollegeColours,
+  townCollegeColours,
+} from "./townCollegeColours";
 import { townCloseupFrame } from "./townCloseup";
 import { TOWN_IN_PLACE_DENSITY as D, type TownBox } from "./townInPlace";
 import type { TownLook } from "./townSprites";
@@ -35,13 +35,11 @@ import { C, planPainter } from "./townUniversityPalette";
  * What a college's blackboard teaches: the models or efforts World passes
  * for it, or that it keeps its own model and settings.
  */
-function townUniversityChalk(harness: AttachHarness): {
+function townUniversityChalk(harness: string): {
   key: "models" | "effort" | "own";
   tiers: readonly string[];
 } {
-  const choices = HARNESS_ATTACH[harness].mapping
-    ? HARNESS_CHOICES[harness]
-    : undefined;
+  const choices = HARNESS_CHOICES[harness];
   if (choices?.models.length) return { key: "models", tiers: choices.models };
   if (choices?.efforts.length) return { key: "effort", tiers: choices.efforts };
   return { key: "own", tiers: [] };
@@ -285,8 +283,7 @@ export function paintTownUniversityHall(
       return;
     }
     // A pool of light in its college's colour under the agent.
-    const colours =
-      TOWN_COLLEGE_COLOURS[agent.harness as AttachHarness] ?? null;
+    const colours = townCollegeColours(agent.harness);
     context.fillStyle = colours?.main ?? C.cream;
     context.globalAlpha = 0.28;
     context.beginPath();
@@ -308,7 +305,7 @@ export type TownUniversityFloorState = "open" | "locked" | "missing" | "stale";
 
 /** What a college's floor shows, from World's read of its college. */
 export type TownUniversityFloorPaint = {
-  harness: AttachHarness;
+  harness: string;
   state: TownUniversityFloorState;
   /** Library, Laboratory, Lecture hall: greyed when false (planned). */
   rooms: [boolean, boolean, boolean];
@@ -403,7 +400,7 @@ function floorShell(R: ReturnType<typeof planPainter>, band: string) {
 
 function library(
   R: ReturnType<typeof planPainter>,
-  colours: (typeof TOWN_COLLEGE_COLOURS)[AttachHarness],
+  colours: TownCollegeColours,
   skills: readonly string[],
   seed: number,
   staff: () => void,
@@ -472,7 +469,7 @@ function library(
 
 function laboratory(
   R: ReturnType<typeof planPainter>,
-  colours: (typeof TOWN_COLLEGE_COLOURS)[AttachHarness],
+  colours: TownCollegeColours,
   servers: readonly string[],
   staff: () => void,
 ) {
@@ -517,8 +514,8 @@ function lectureHall(
   context: CanvasRenderingContext2D,
   R: ReturnType<typeof planPainter>,
   at: Plan,
-  colours: (typeof TOWN_COLLEGE_COLOURS)[AttachHarness],
-  harness: AttachHarness,
+  colours: TownCollegeColours,
+  harness: string,
   students: readonly TownLook[],
   floor: TownBox,
   staff: () => void,
@@ -720,7 +717,7 @@ export function paintTownUniversityFloors(
     const state = facts?.state ?? "stale";
     const at = plan(b, [0, PLAN.w], [0, PLAN.h]);
     const R = planPainter(context, at);
-    const colours = TOWN_COLLEGE_COLOURS[harness];
+    const colours = townCollegeColours(harness);
     floorShell(R, colours.main);
     const open = state === "open";
     const staff = (look: TownLook, x: number, feet: number, cap = false) =>

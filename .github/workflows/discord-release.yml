@@ -1,0 +1,91 @@
+name: Discord release post
+
+# Release (release.yml) calls this after publishing; a release a person
+# publishes starts it directly.
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      url:
+        type: string
+        required: true
+      prerelease:
+        type: boolean
+        required: true
+    secrets:
+      DISCORD_RELEASES_WEBHOOK:
+        required: false
+
+permissions: {}
+
+jobs:
+  # A rerun posts only if no earlier attempt of this run already sent the post.
+  sent:
+    name: Check for an earlier post
+    # Only this repository, from a published release or Release's tag push;
+    # never a fork or any other caller event.
+    if: ${{ github.repository == 'IvoryHeart/herdr-world' && (github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      sent: ${{ steps.earlier.outputs.sent }}
+    steps:
+      - name: Look for a successful post in an earlier attempt
+        id: earlier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          sent=false
+          if [ "$ATTEMPT" -gt 1 ]; then
+            sent=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN/jobs?filter=all&per_page=100" |
+              jq -s --argjson attempt "$ATTEMPT" \
+                '[.[].jobs[] | select(.run_attempt < $attempt) | .steps[]? | select(.name == "Post to the announcements channel" and .conclusion == "success")] | length > 0')
+          fi
+          if [ "$sent" = true ]; then echo "An earlier attempt already posted this release; skipping."; fi
+          echo "sent=$sent" >> "$GITHUB_OUTPUT"
+
+  announce:
+    name: Post the release to Discord
+    needs: sent
+    if: ${{ needs.sent.outputs.sent == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # Forks and unconfigured copies have no webhook: the post is skipped, not
+      # failed, so only a real send counts as an earlier post.
+      - name: Check the webhook is configured
+        id: webhook
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_RELEASES_WEBHOOK }}
+        run: |
+          if [ -n "$WEBHOOK" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Discord webhook configured; skipping."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+      # Only the tag name and release URL reach Discord, never the release body.
+      - name: Post to the announcements channel
+        if: ${{ steps.webhook.outputs.configured == 'true' }}
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_RELEASES_WEBHOOK }}
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+          URL: ${{ github.event_name == 'release' && github.event.release.html_url || inputs.url }}
+          PRERELEASE: ${{ github.event_name == 'release' && github.event.release.prerelease || inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          jq -n --arg tag "$TAG" --arg url "$URL" --arg pre "$PRERELEASE" \
+            '{content: "Herdr World \($tag)\(if $pre == "true" then " (prerelease)" else "" end) is out: \($url)", allowed_mentions: {parse: []}}' |
+            curl --silent --show-error --fail --max-time 30 --output /dev/null \
+              --header "Content-Type: application/json" --data-binary @- "$WEBHOOK"
