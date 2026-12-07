@@ -309,5 +309,7 @@
   "rpc:world.watchlist.unpin": "allow deny deny deny deny deny",
   "source:github.pull-request.close": "confirm deny deny deny deny deny",
   "source:github.pull-request.merge": "confirm deny deny deny deny deny",
-  "source:github.pull-request.ready": "confirm deny deny deny deny deny"
+  "source:github.pull-request.ready": "confirm deny deny deny deny deny",
+  "source:harness-token.clear": "allow deny deny deny deny deny",
+  "source:harness-token.set": "allow deny deny deny deny deny"
 }
