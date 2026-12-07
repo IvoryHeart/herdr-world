@@ -1,8 +1,10 @@
 /**
- * Harness harnesses (openspec/changes/agent-university D4–D6, D12): what each
- * supported harness can be given per launch, and what World read on a host
- * about its skills and MCP servers. Data only, beside the harness specs, so
- * the service, every view and the CLI read one table.
+ * Each host's harnesses as World publishes them (`harnesses` in
+ * `world.snapshot`; openspec/changes/agent-university D4–D6, D12): every
+ * harness in World's one registry (shared/harnessRegistry.ts) plus any other
+ * the host's runtime reports, with whether it is installed and signed in
+ * there, what it supports, and its skills and MCP servers. The service, every
+ * view and the CLI read this; none keeps a harness list of its own.
  *
  * Only a skill's folder name and source, and a server's name, transport,
  * scope and state, ever leave the host; never a command, argument,
@@ -14,186 +16,47 @@ import {
   type HarnessReadiness,
   parseHarnessReadiness,
 } from "./harnessReadiness";
-
-/** Every harness World integrates (server/src/agent/chat-harnesses.ts). */
-export const ATTACH_HARNESSES = [
-  "claude",
-  "codex",
-  "kimi",
-  "grok",
-  "pi",
-  "omp",
-  "muse",
-  "agy",
-] as const;
-export type AttachHarness = (typeof ATTACH_HARNESSES)[number];
+import {
+  harnessEntry,
+  harnessId,
+  type HarnessEntry,
+  type HarnessSupport,
+} from "./harnessRegistry";
 
 /**
- * Supported: a per-launch option attaches exactly the profile's set, checked
- * with that harness in isolation. Planned: a mechanism exists but is not
- * exact, not documented or not checked. Not built: only editing the user's
- * configuration or replacing the harness's home would do it.
+ * What one harness supports, as the service publishes it for each host's
+ * row: from World's one harness registry (shared/harnessRegistry.ts), so
+ * every view and the CLI read the same answer.
  */
-type AttachState = "supported" | "planned" | "not-built";
-type Attach = { state: AttachState; reason: string };
-
-export type HarnessAttach = {
-  label: string;
-  skills: Attach;
-  mcp: Attach;
-  /** The harness's own plugin or package registry; never browsed by World. */
-  registry: Attach;
-  /**
-   * The user skill folder **Copy to** copies a skill into, from World's
-   * integration registry, as a `~`-relative path; null when it is planned.
-   */
-  teach: { folder: string; shared: boolean } | { folder: null; reason: string };
-  /** World maps a model, effort or permission for it (launchPlan). */
-  mapping: boolean;
-  /**
-   * How to install it, listed under Other harnesses while it is not
-   * installed: a command to copy, or a page to open; with neither, its own
-   * documentation. World never runs an installer.
-   */
-  install: { command?: string; url?: string };
+export type HarnessSupports = {
+  /** Giving a launch exactly a profile's skills. */
+  skills: HarnessSupport;
+  /** Giving a launch exactly a profile's MCP servers. */
+  mcp: HarnessSupport;
+  /** Copy to…'s destination folder, or why there is none. */
+  skill_folder: HarnessEntry["skills"]["folder"];
+  /** Where its MCP servers are defined, in plain words; null when unknown. */
+  mcp_where: string | null;
+  /** The harness's own command to add an MCP server (Add server…). */
+  mcp_add: HarnessEntry["mcp"]["add"];
+  /** World maps a model, effort or permission for it per launch. */
+  launch_options: boolean;
+  /** How to install it: a command to copy, or a page to open. */
+  install: HarnessEntry["install"];
 };
 
-const SUPPORTED = (reason: string): Attach => ({ state: "supported", reason });
-const PLANNED = (reason: string): Attach => ({ state: "planned", reason });
-const NOT_BUILT = (reason: string): Attach => ({ state: "not-built", reason });
-
-/**
- * D6, as checked on 2026-12-03 in isolation (scratch homes, fake servers):
- * see openspec/specs/world-harness-integration/notes.md, "Per-launch skills
- * and MCP servers". A failed or impossible check makes a cell planned.
- */
-const ATTACH: Record<AttachHarness, Omit<HarnessAttach, "label">> = {
-  claude: {
-    skills: SUPPORTED(
-      "Loaded at start through the agent definition; Claude can still find the other skills on this host.",
-    ),
-    mcp: SUPPORTED(
-      "Only the named servers, from a per-launch file on the host (--mcp-config with --strict-mcp-config).",
-    ),
-    registry: NOT_BUILT(
-      "Claude's plugin marketplaces are managed with `claude plugin`.",
-    ),
-    teach: { folder: "~/.claude/skills", shared: false },
-    mapping: true,
-    install: { url: "https://code.claude.com/docs" },
-  },
-  codex: {
-    skills: SUPPORTED(
-      "Only the named skills: every other skill is turned off for this launch (skills.config).",
-    ),
-    mcp: SUPPORTED(
-      "Only the named servers: the others are turned off for this launch (mcp_servers.<name>.enabled).",
-    ),
-    registry: NOT_BUILT(
-      "Codex's plugin marketplaces are managed with `codex plugin marketplace`.",
-    ),
-    teach: { folder: "~/.agents/skills", shared: true },
-    mapping: true,
-    install: { command: "npm install -g @openai/codex" },
-  },
-  kimi: {
-    skills: PLANNED(
-      "--skills-dir replaces only the user and project folders; built-in and plugin skills still load.",
-    ),
-    mcp: NOT_BUILT(
-      "Kimi reads servers only from its home, and a new home needs a new login.",
-    ),
-    registry: NOT_BUILT("Kimi's plugins are managed with /plugins."),
-    teach: { folder: "~/.agents/skills", shared: true },
-    mapping: false,
-    install: {},
-  },
-  grok: {
-    skills: PLANNED(
-      "--plugin-dir only adds skills; disabled skills have no per-launch override.",
-    ),
-    mcp: NOT_BUILT(
-      "Grok reads servers only from its home, and a new home needs a new login.",
-    ),
-    registry: NOT_BUILT(
-      "Grok's marketplaces are managed with `grok plugin marketplace`.",
-    ),
-    teach: { folder: "~/.grok/skills", shared: false },
-    mapping: false,
-    install: {},
-  },
-  pi: {
-    skills: SUPPORTED(
-      "Only the named skills: discovery is off and each skill is given by its folder (--no-skills --skill).",
-    ),
-    mcp: PLANNED(
-      "Pi 0.87 has no MCP support; Pi 1.x needs an extension World would ship.",
-    ),
-    registry: NOT_BUILT("Pi's packages are installed with `pi install`."),
-    teach: { folder: "~/.agents/skills", shared: true },
-    mapping: false,
-    install: { url: "https://pi.dev" },
-  },
-  omp: {
-    skills: PLANNED(
-      "omp documents --skills, but it was not installed where World's check ran, so it is unchecked.",
-    ),
-    mcp: PLANNED(
-      "A --config overlay with enabledServers is undocumented together with imported servers.",
-    ),
-    registry: NOT_BUILT("omp's plugins are managed with `omp plugin`."),
-    teach: { folder: null, reason: "omp has no documented user skill folder." },
-    mapping: false,
-    install: {},
-  },
-  muse: {
-    skills: NOT_BUILT(
-      "Muse has no skills option, and its --agents definitions have no skills field.",
-    ),
-    mcp: NOT_BUILT("Muse reads servers only from its settings.json."),
-    registry: NOT_BUILT("Muse documents no registry."),
-    teach: {
-      folder: null,
-      reason: "Muse is not in World's integration registry.",
-    },
-    mapping: false,
-    install: {},
-  },
-  agy: {
-    skills: NOT_BUILT("Antigravity runs skills only as /<name> in a session."),
-    mcp: NOT_BUILT(
-      "Antigravity reads servers only from its global or workspace mcp_config.json.",
-    ),
-    registry: NOT_BUILT("Antigravity's plugins are managed with /plugin."),
-    teach: { folder: "~/.gemini/config/skills", shared: false },
-    mapping: false,
-    install: {},
-  },
-};
-
-/**
- * Herdr's agent id for a harness harness where it differs, so a harness's
- * name and colour come from shared/harnessLabels.ts like every other view's.
- */
-const HERDR_KIND: Partial<Record<AttachHarness, string>> = {
-  agy: "antigravity-cli",
-};
-export const attachKind = (harness: AttachHarness) =>
-  HERDR_KIND[harness] ?? harness;
-
-/** Each harness's attachment, named as harnessName names its harness. */
-export const HARNESS_ATTACH = Object.fromEntries(
-  ATTACH_HARNESSES.map((harness) => [
-    harness,
-    {
-      label: harnessName(attachKind(harness)),
-      ...ATTACH[harness],
-    },
-  ]),
-) as Record<AttachHarness, HarnessAttach>;
-
-export function harnessAttach(harness: string): HarnessAttach | null {
-  return (HARNESS_ATTACH as Record<string, HarnessAttach>)[harness] ?? null;
+/** A harness's support, from the registry (unknown harnesses: none). */
+export function harnessSupports(harness: string): HarnessSupports {
+  const each = harnessEntry(harness);
+  return {
+    skills: each.skills.attach,
+    mcp: each.mcp.attach,
+    skill_folder: each.skills.folder,
+    mcp_where: each.mcp.where,
+    mcp_add: each.mcp.add,
+    launch_options: each.launch !== null,
+    install: each.install,
+  };
 }
 
 export const SKILL_SOURCES = [
@@ -221,11 +84,42 @@ const SERVER_STATES = [
 ] as const;
 
 export type HarnessSkill = { name: string; source: SkillSource };
+
+/** Where a skill comes from, in the words every view and the CLI use. */
+export const SKILL_SOURCE_TEXT: Readonly<Record<SkillSource, string>> = {
+  repository: "This project's skills folder",
+  user: "Your skills folder",
+  shared: "Shared skills folder (~/.agents/skills)",
+  plugin: "From a plugin",
+  "built-in": "Built in",
+};
 export type HarnessServer = {
   name: string;
   transport: (typeof SERVER_TRANSPORTS)[number];
   scope: (typeof SERVER_SCOPES)[number];
   state: (typeof SERVER_STATES)[number];
+};
+
+/** Where an MCP server is defined, in the words every view uses. */
+export const SERVER_SCOPE_TEXT: Readonly<
+  Record<HarnessServer["scope"], string>
+> = {
+  user: "Your settings",
+  local: "This project, only you",
+  project: "This project",
+  plugin: "From a plugin",
+  connector: "A connector",
+};
+
+/** An MCP server's state, in the words every view uses. */
+export const SERVER_STATE_TEXT: Readonly<
+  Record<HarnessServer["state"], string>
+> = {
+  enabled: "On",
+  disabled: "Off",
+  "needs-approval": "Needs approval",
+  "needs-sign-in": "Needs sign-in",
+  "not-attachable": "Can't be attached",
 };
 
 /**
@@ -241,19 +135,48 @@ const HARNESS_STATES = [
 ] as const;
 export type HarnessState = (typeof HARNESS_STATES)[number];
 
+/**
+ * Installed and not known to be signed out is ready: a harness without a
+ * sign-in check (the registry has no login probe for it) is as usable as
+ * one that is signed in, and every view says "sign-in not checked" from its
+ * readiness. Only an unanswered probe is unknown.
+ */
 export function harnessState(readiness: HarnessReadiness | null): HarnessState {
   if (readiness?.installed === false) return "not-installed";
-  if (!readiness || readiness.probe.state !== "ok") return "unknown";
+  if (readiness?.installed !== true) return "unknown";
   if (readiness.logged_in === false) return "logged-out";
   return "ready";
 }
 
+/**
+ * A published harness's status in plain words, as every view and the CLI
+ * say it: "Installed · signed in", "Installed · sign-in not checked",
+ * "Installed · signed out", "Not installed" or "Not checked yet".
+ */
+export function harnessStatusText(
+  row: Pick<HostHarness, "state" | "readiness">,
+): string {
+  if (row.state === "not-installed") return "Not installed";
+  if (row.state === "unknown") return "Not checked yet";
+  if (row.state === "logged-out") return "Installed · signed out";
+  return row.readiness?.logged_in === true
+    ? "Installed · signed in"
+    : "Installed · sign-in not checked";
+}
+
+/** Whether a published harness is installed on its host. */
+export const harnessInstalled = (state: HarnessState) =>
+  state === "ready" || state === "logged-out";
+
 /** One harness on one host. */
 export type HostHarness = {
-  harness: AttachHarness;
+  /** Herdr's agent id (the registry's id). */
+  harness: string;
   readiness: HarnessReadiness | null;
   /** harnessState(readiness), as the service published it. */
   state: HarnessState;
+  /** What World can do with it, from the registry. */
+  supports: HarnessSupports;
   skills: HarnessSkill[];
   servers: HarnessServer[];
 };
@@ -333,19 +256,25 @@ export function unattachable(profile: {
   skills: readonly string[];
   mcp_servers: readonly string[];
 }): string[] {
-  const attach = harnessAttach(profile.harness);
+  const supports = harnessSupports(profile.harness);
+  const label = harnessName(profile.harness);
   const problems: string[] = [];
-  const label = attach?.label ?? profile.harness;
-  if (profile.skills.length && attach?.skills.state !== "supported")
+  if (profile.skills.length && supports.skills.state !== "supported")
     problems.push(
-      `${label} cannot be given skills per launch (${attach?.skills.reason ?? "World does not know this harness"}).`,
+      `${label} cannot be given skills per launch (${supports.skills.reason})`,
     );
-  if (profile.mcp_servers.length && attach?.mcp.state !== "supported")
+  if (profile.mcp_servers.length && supports.mcp.state !== "supported")
     problems.push(
-      `${label} cannot be given MCP servers per launch (${attach?.mcp.reason ?? "World does not know this harness"}).`,
+      `${label} cannot be given MCP servers per launch (${supports.mcp.reason})`,
     );
   return problems;
 }
+
+/** A host's published row for a profile's harness (ids or aliases). */
+export const hostHarness = (
+  host: Pick<WorldHostHarnesses, "harnesses"> | null | undefined,
+  harness: string,
+) => host?.harnesses.find((each) => each.harness === harnessId(harness));
 
 /**
  * Whether World already knows a start would be refused on this host (the
@@ -363,17 +292,14 @@ export function hireWarning(
 ): string | null {
   const problem = unattachable(profile)[0];
   if (problem) return problem;
-  const hostHarness = host?.harnesses.find(
-    (c) => c.harness === profile.harness,
-  );
-  if (!hostHarness) return null;
-  const label = harnessAttach(profile.harness)?.label ?? profile.harness;
-  if (hostHarness.state === "not-installed")
+  const row = hostHarness(host, profile.harness);
+  if (!row) return null;
+  const label = harnessName(profile.harness);
+  if (row.state === "not-installed")
     return `${label} is not installed on this host.`;
-  if (hostHarness.state === "logged-out")
-    return `${label} is logged out on this host.`;
+  if (row.state === "logged-out") return `${label} is signed out on this host.`;
   if (host?.stale) return null;
-  const servers = new Map(hostHarness.servers.map((s) => [s.name, s]));
+  const servers = new Map(row.servers.map((s) => [s.name, s]));
   for (const name of profile.mcp_servers) {
     const state = servers.get(name)?.state;
     if (state && state !== "enabled" && state !== "disabled")
@@ -395,12 +321,10 @@ export function hireNote(
   },
   host: WorldHostHarnesses | null | undefined,
 ): string | null {
-  const hostHarness = host?.harnesses.find(
-    (c) => c.harness === profile.harness,
-  );
-  if (!hostHarness || host?.stale) return null;
-  const skills = new Set(hostHarness.skills.map((s) => s.name));
-  const servers = new Set(hostHarness.servers.map((s) => s.name));
+  const row = hostHarness(host, profile.harness);
+  if (!row || host?.stale) return null;
+  const skills = new Set(row.skills.map((s) => s.name));
+  const servers = new Set(row.servers.map((s) => s.name));
   const missing = [
     ...profile.skills
       .filter((name) => !skills.has(name))
@@ -416,6 +340,102 @@ export function hireNote(
 
 /** At most this many hosts' harnesses in one publication. */
 const WORLD_HARNESS_HOSTS_LIMIT = 64;
+/** At most this many harnesses on one host (the probe's own bound). */
+export const HOST_HARNESS_LIMIT = 40;
+/** Herdr's agent id rule (shared/agentProfile.ts AGENT_KIND). */
+const AGENT_KIND = /^[a-z][a-z0-9_-]{0,31}$/;
+
+const support = (value: unknown): HarnessSupport | null => {
+  const v = value as Partial<HarnessSupport> | null;
+  return v &&
+    (v.state === "supported" ||
+      v.state === "planned" ||
+      v.state === "not-built") &&
+    typeof v.reason === "string"
+    ? { state: v.state, reason: v.reason.slice(0, 300) }
+    : null;
+};
+
+const text = (value: unknown, limit: number): string | null =>
+  typeof value === "string" && value.length > 0 && value.length <= limit
+    ? value
+    : null;
+const link = (value: unknown): string | null => {
+  const url = text(value, 500);
+  return url && /^https:\/\/[^\s]+$/.test(url) ? url : null;
+};
+const withUrl = (value: unknown) => {
+  const url = link(value);
+  return url ? { url } : {};
+};
+
+/** Each published capability, kept as World sent it, or null if malformed. */
+const CAPABILITIES: {
+  [K in keyof HarnessSupports]: (value: unknown) => HarnessSupports[K] | null;
+} = {
+  skills: support,
+  mcp: support,
+  launch_options: (value) => (typeof value === "boolean" ? value : null),
+  mcp_where: (value) => (value === null ? null : text(value, 300)),
+  skill_folder: (value) => {
+    const v = (value ?? {}) as Record<string, unknown>;
+    const path = text(v.path, 300);
+    if (path?.startsWith("~/") && typeof v.shared === "boolean")
+      return { path, shared: v.shared };
+    const reason = text(v.reason, 300);
+    return v.path === null && reason ? { path: null, reason } : null;
+  },
+  mcp_add: (value) => {
+    const v = (value ?? {}) as Record<string, unknown>;
+    const command = text(v.command, 500);
+    if (command) return { command, ...withUrl(v.url) };
+    const reason = text(v.reason, 300);
+    return v.command === null && reason
+      ? { command: null, reason, ...withUrl(v.url) }
+      : null;
+  },
+  install: (value) => {
+    if (!value || typeof value !== "object") return null;
+    const v = value as Record<string, unknown>;
+    const command = text(v.command, 500);
+    return { ...(command ? { command } : {}), ...withUrl(v.url) };
+  },
+};
+
+/** What a malformed capability reads as: nothing known, never a guess. */
+const NOTHING_KNOWN: HarnessSupports = {
+  skills: { state: "not-built", reason: "World published no valid answer." },
+  mcp: { state: "not-built", reason: "World published no valid answer." },
+  launch_options: false,
+  mcp_where: null,
+  skill_folder: { path: null, reason: "World published no valid folder." },
+  mcp_add: {
+    command: null,
+    reason: "World published no valid command for it.",
+  },
+  install: {},
+};
+
+/**
+ * A row's published `supports`, every field kept as World published it, so
+ * a browser with an older registry shows what the service knows. Only a
+ * field an older service did not publish at all reads as this browser's
+ * registry (`harnessSupports`), the legacy fallback; a malformed field reads
+ * as nothing known.
+ */
+function parseSupports(harness: string, value: unknown): HarnessSupports {
+  const v = (value && typeof value === "object" ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  const registry = harnessSupports(harness);
+  const parsed = { ...registry } as Record<string, unknown>;
+  for (const key of Object.keys(CAPABILITIES) as (keyof HarnessSupports)[]) {
+    if (!(key in v)) continue;
+    parsed[key] = CAPABILITIES[key](v[key]) ?? NOTHING_KNOWN[key];
+  }
+  return parsed as HarnessSupports;
+}
 
 /**
  * `harnesses` in `world.snapshot`, as every view and the CLI read it; anything
@@ -440,20 +460,24 @@ export function parseWorldHarnesses(
     for (const row of host.harnesses) {
       const harness = (row as { harness?: unknown })?.harness;
       if (
-        !(ATTACH_HARNESSES as readonly string[]).includes(harness as string) ||
-        harnesses.some((hostHarness) => hostHarness.harness === harness)
+        typeof harness !== "string" ||
+        !AGENT_KIND.test(harness) ||
+        harnesses.some((each) => each.harness === harness) ||
+        harnesses.length >= HOST_HARNESS_LIMIT
       )
         continue;
       const readiness = (row as { readiness?: unknown }).readiness;
       harnesses.push({
-        harness: harness as AttachHarness,
-        readiness: readiness
-          ? parseHarnessReadiness(harness as string, readiness)
-          : null,
+        harness,
+        readiness: readiness ? parseHarnessReadiness(harness, readiness) : null,
         state: oneOf(
           (row as { state?: unknown }).state,
           HARNESS_STATES,
           "unknown",
+        ),
+        supports: parseSupports(
+          harness,
+          (row as { supports?: unknown }).supports,
         ),
         ...sanitizeHostHarness(row),
       });
@@ -474,66 +498,62 @@ export function parseWorldHarnesses(
   return hosts;
 }
 
+/** A skill on one harness of one host, as Copy to… names it. */
+export type SkillEntity = {
+  harness: string;
+  source: SkillSource;
+  name: string;
+  generation: number;
+};
+
 /** Why World would not copy a skill to harness `to`, or null. */
 function skillCopyCheck(
-  entity: {
-    harness: AttachHarness;
-    source: SkillSource;
-    name: string;
-    generation: number;
-  },
+  entity: SkillEntity,
   to: string,
   read: { generation: number; harnesses: HostHarness[] } | null,
 ): string | null {
-  const into = harnessAttach(to);
-  if (!into) return "World does not know that harness.";
-  if (into.teach.folder === null)
-    return `Copying skills to ${into.label} is planned: ${into.teach.reason}`;
-  const from = HARNESS_ATTACH[entity.harness];
   if (to === entity.harness) return "That is the skill's own harness.";
+  const into = harnessEntry(to).skills.folder;
+  const name = harnessName(to);
   if (entity.source === "repository")
     return "A repository's skill stays with its repository.";
-  if (
-    into.teach.shared &&
-    (entity.source === "shared" ||
-      (from.teach.folder !== null && from.teach.shared))
-  )
-    return `${from.label} and ${into.label} read the same shared skill folder.`;
   if (!read) return "World has not read this host's harnesses yet.";
   if (read.generation !== entity.generation)
     return "This host reconnected since; look again.";
-  const hostHarness = (harness: string) =>
+  const row = (harness: string) =>
     read.harnesses.find((each) => each.harness === harness);
+  if (!row(to) || !harnessInstalled(row(to)!.state))
+    return `${name} is not installed on this host.`;
+  if (into.path === null)
+    return `World can't copy skills to ${name}: ${into.reason}`;
+  const from = harnessEntry(entity.harness).skills.folder;
   if (
-    !hostHarness(entity.harness)?.skills?.some(
+    into.shared &&
+    (entity.source === "shared" || (from.path !== null && from.shared))
+  )
+    return `${name} already reads this skill from the shared folder.`;
+  if (
+    !row(entity.harness)?.skills.some(
       (skill) => skill.name === entity.name && skill.source === entity.source,
     )
   )
     return "The skill is no longer in its harness.";
-  const state = hostHarness(to)?.state;
-  if (state !== "ready" && state !== "logged-out")
-    return `${into.label} is not installed on this host.`;
-  if (hostHarness(to)?.skills?.some((skill) => skill.name === entity.name))
-    return `${into.label} already has a skill named ${entity.name}; World never overwrites one.`;
+  if (row(to)!.skills.some((skill) => skill.name === entity.name))
+    return `${name} already has a skill named ${entity.name}; World never overwrites one.`;
   return null;
 }
 
 /**
  * Why World will not copy a skill to harness `to` (D12, the `skill.teach`
- * command), or null when it will: a planned destination, the skill's own
- * harness, a repository's skill, two harnesses that read the same shared
- * folder, a host that reconnected, a skill no longer there, a destination
- * not installed on that host, or one that already has a skill of that name.
- * The service decides with this; the University's Library asks the same
- * question through skillCopyTargets.
+ * command), or null when it will: the skill's own harness, a repository's
+ * skill, a host not read or reconnected since, a destination not installed
+ * on that host or without a known skill folder, two harnesses that read the
+ * same shared folder, a skill no longer there, or a destination that already
+ * has a skill of that name. The service decides with this; Copy to… asks the
+ * same question through skillCopyTargets.
  */
 export function skillTeachRefusal(
-  entity: {
-    harness: AttachHarness;
-    source: SkillSource;
-    name: string;
-    generation: number;
-  },
+  entity: SkillEntity,
   to: string,
   read: { generation: number; harnesses: HostHarness[] } | null,
 ): string | null {
@@ -541,37 +561,30 @@ export function skillTeachRefusal(
 }
 
 /**
- * The Library's **Copy to…** chooser for one skill: every other harness World
- * publishes on that host, in its published order, each with `refused` null
- * when World would copy the skill there (installed, not already reading that
- * folder, no skill of that name), or the short reason it would not. Empty
- * when the skill cannot be copied anywhere from here: a repository's skill,
- * a host not read or reconnected since, or a skill no longer listed.
+ * Copy to…'s choices for one skill, from the host's published harnesses:
+ * `installed` lists every other harness installed on that host, each with
+ * `refused` null when World would copy the skill there, or the one-line
+ * reason it would not; `notInstalled` lists the rest, for a collapsed line.
  */
 export function skillCopyTargets(
-  entity: {
-    harness: AttachHarness;
-    source: SkillSource;
-    name: string;
-    generation: number;
-  },
+  entity: SkillEntity,
   read: { generation: number; harnesses: HostHarness[] } | null,
-): { harness: AttachHarness; refused: string | null }[] {
-  if (
-    entity.source === "repository" ||
-    !read ||
-    read.generation !== entity.generation ||
-    !read.harnesses
-      .find((each) => each.harness === entity.harness)
-      ?.skills.some(
-        (skill) => skill.name === entity.name && skill.source === entity.source,
-      )
-  )
-    return [];
-  return read.harnesses
-    .filter((each) => each.harness !== entity.harness)
-    .map((each) => ({
-      harness: each.harness,
-      refused: skillCopyCheck(entity, each.harness, read),
-    }));
+): {
+  installed: { harness: string; refused: string | null }[];
+  notInstalled: string[];
+} {
+  const others = (read?.harnesses ?? []).filter(
+    (each) => each.harness !== entity.harness,
+  );
+  return {
+    installed: others
+      .filter((each) => harnessInstalled(each.state))
+      .map((each) => ({
+        harness: each.harness,
+        refused: skillCopyCheck(entity, each.harness, read),
+      })),
+    notInstalled: others
+      .filter((each) => !harnessInstalled(each.state))
+      .map((each) => each.harness),
+  };
 }

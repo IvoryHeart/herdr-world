@@ -1,9 +1,12 @@
 import {
-  ATTACH_HARNESSES,
+  HOST_HARNESS_LIMIT,
   type HostHarness,
   harnessState,
+  harnessSupports,
   sanitizeHostHarness,
 } from "../../../shared/hostHarnesses";
+import { HARNESS_REGISTRY, harnessId } from "../../../shared/harnessRegistry";
+import { AGENT_KIND } from "../../../shared/agentProfile";
 import type { HarnessReadiness } from "../../../shared/harnessReadiness";
 import { sshCommandArgv } from "../terminal/ssh-command";
 import type { CoreHost } from "../herdr-core/host";
@@ -108,10 +111,27 @@ export function sameHostCoreRunner(
 type IntegrationRow = { target?: unknown; available?: unknown };
 
 /**
- * A Herdr TUI host's readiness with Herdr's own answer for which harnesses
- * are installed: `integration.list` (its `available`: the harness's program
- * is on that host). Login state stays the readiness probe's. A Herdr without
- * that list keeps the probe's answer.
+ * The harnesses World lists on one host: every harness in World's registry,
+ * then any other the host's runtime reports (Herdr's agent manifests), by
+ * Herdr's id, at most HOST_HARNESS_LIMIT. Every view and the CLI read this
+ * one list as the service publishes it.
+ */
+export function hostHarnessKinds(reported: readonly string[] = []): string[] {
+  const kinds = new Set(HARNESS_REGISTRY.map((each) => each.id));
+  for (const kind of reported)
+    if (typeof kind === "string" && AGENT_KIND.test(kind))
+      kinds.add(harnessId(kind));
+  return [...kinds].slice(0, HOST_HARNESS_LIMIT);
+}
+
+/**
+ * A Herdr TUI host's readiness, with Herdr's own answer for which harnesses
+ * are installed (`integration.list`, `available`) where World's probe could
+ * not tell. The probe's answer wins wherever it has one: Herdr's
+ * `available` follows its hook integration, not the program alone, so a
+ * program the probe found is never marked missing; and Herdr adds a harness
+ * it sees on the login shell's PATH that the probe's plain `sh` missed.
+ * Sign-in stays the probe's. A Herdr without that list keeps the probe's.
  */
 export async function withHerdrIntegrations(
   call: (method: string, params: Record<string, unknown>) => Promise<unknown>,
@@ -127,14 +147,17 @@ export async function withHerdrIntegrations(
   for (const row of rows as IntegrationRow[])
     if (typeof row?.target === "string" && typeof row.available === "boolean")
       available.set(
-        row.target === "antigravity" ? "agy" : row.target,
-        row.available,
+        harnessId(row.target),
+        row.available || (available.get(harnessId(row.target)) ?? false),
       );
-  return ready.map((row) =>
-    available.has(row.kind)
-      ? { ...row, installed: available.get(row.kind)! }
-      : row,
-  );
+  return ready.map((row) => {
+    if (row.installed === true) return row;
+    const herdr = available.get(harnessId(row.kind));
+    if (herdr === true) return { ...row, installed: true };
+    if (herdr === false && row.installed === null)
+      return { ...row, installed: false };
+    return row;
+  });
 }
 
 /**
@@ -148,6 +171,8 @@ export async function readHostHarnesses(
   runner: HarnessRunner,
   readiness: () => Promise<HarnessReadiness[]>,
   options: {
+    /** hostHarnessKinds: the registry's harnesses and the runtime's. */
+    kinds?: readonly string[];
     cwd?: string;
     live?: { owner: string; terminals: readonly string[] };
   } = {},
@@ -167,13 +192,14 @@ export async function readHostHarnesses(
         : {}),
     }),
   ]);
-  return ATTACH_HARNESSES.map((harness) => {
+  return (options.kinds ?? hostHarnessKinds()).map((harness) => {
     const listed = sanitizeHostHarness(read[harness]);
     const readiness = ready.find((row) => row.kind === harness) ?? null;
     return {
       harness,
       readiness,
       state: harnessState(readiness),
+      supports: harnessSupports(harness),
       ...listed,
     };
   });
