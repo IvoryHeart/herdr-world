@@ -59,6 +59,22 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 - **WHEN** Dev A chooses a path in their home folder's hidden folders (directly or through a link), a link, a folder, a file over the size limit, a path that is not the top of a git work tree, or a branch that does not exist
 - **THEN** World refuses that item with a plain reason, and refuses the whole copy when the named container is not one of World's own share containers or is not running
 
+#### Scenario: Dev A pushes newer commits as a fast-forward
+
+- **WHEN** Dev A previews a push of `checkout-api`'s `main` after committing on top of what pair-box has
+- **THEN** World shows the container's commit, the new commit, the number of commits and the changed paths without changing anything; on Dev A's confirmation with those values it scans every file the new commits add, sends only those commits, moves pair-box's `main` forward, and records the push in Dev A's World history
+- **AND** a branch on Dev A's computer that does not contain pair-box's commit is refused rather than forced
+
+#### Scenario: A push refused because the shared copy moved
+
+- **WHEN** pair-box's branch or shared file changed after Dev A's preview
+- **THEN** World refuses the push with "pull first" and changes nothing in pair-box
+
+#### Scenario: Dev A pulls a branch into a new ref only
+
+- **WHEN** Dev A pulls pair-box's `main` into their own `checkout-api` work tree
+- **THEN** World shows the change first, then saves the branch only as `share/<share-id>/main`, never touching Dev A's checked-out branch, working folder, index or other branches and running no hook; a `share/<share-id>/main` that already holds commits pair-box lacks is refused, never overwritten, and a pulled file is written only as a new file
+
 #### Scenario: Dev B pushes an updated task
 
 - **WHEN** Dev B edits a shared task in their World and pushes it
