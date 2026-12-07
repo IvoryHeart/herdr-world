@@ -44,6 +44,37 @@ const RING = { first: 150, step: 80, wide: 1.25, tall: 0.78 };
 const CLUSTER_GAP = 3 * GAP;
 /** Between two hosts' zones in the hosts' flow (across their frames and labels). */
 const HOST_GAP = 160;
+/**
+ * Above this many workspace and tab cards, Board lays out only the cards on
+ * screen (and no tabs in the overview). Below it every card stays in layout,
+ * as a typical board needs for measuring and placing.
+ */
+export const CULL_ABOVE = 300;
+/**
+ * A board past Board's culling threshold keeps the roomy grid: two columns
+ * of cells sized for each host's busiest workspace, hosts further apart. It
+ * pans rather than fits, and its overview mounts only so many cards.
+ */
+const spreads = (model: BoardModel) =>
+  model.workspaces.length + model.tabs.length > CULL_ABOVE;
+const SPREAD = { cols: 2, hostGap: 220 };
+const hostGapOf = (model: BoardModel) =>
+  spreads(model) ? SPREAD.hostGap : HOST_GAP;
+/**
+ * A spread host's grid cell, sized for its busiest workspace so every
+ * workspace's tabs fit around it without reaching the next workspace.
+ */
+function spreadCell(model: BoardModel, hostKey: string): Point {
+  let most = 0;
+  for (const key of model.hostByKey.get(hostKey)?.workspaceKeys ?? [])
+    most = Math.max(most, model.workspaceByKey.get(key)?.tabKeys.length ?? 0);
+  const r = RING.first + RING.step * Math.max(0, Math.ceil((most - 5) / 7));
+  const tab = DEFAULT_SIZE.tab;
+  return {
+    x: Math.max(640, Math.round(2 * (r * RING.wide + tab.w / 2) + 3 * GAP)),
+    y: Math.max(480, Math.round(2 * (r * RING.tall + tab.h / 2) + 3 * GAP)),
+  };
+}
 /** Between a runtime and the next runtime of its machine, in one zone. */
 const RUNTIME_GAP = 4 * GAP;
 /**
@@ -52,6 +83,19 @@ const RUNTIME_GAP = 4 * GAP;
  */
 const DESKTOP_ASPECT = 1.6;
 const PHONE_ASPECT = 0.5;
+
+/**
+ * The room a workspace card takes in Board's overview, where it is drawn
+ * larger (board.css `.board-far .board-workspace`) and its tabs are hidden.
+ * Packed neighbours keep this much apart so the overview never overlaps.
+ */
+const OVERVIEW_WORKSPACE: Size = { w: 400 + GAP, h: 230 };
+const overviewRect = () => rectAt(OVERVIEW_WORKSPACE, { x: 0, y: 0 });
+/** A workspace card's size, or its overview room where that is larger. */
+const overviewRoom = (size: Size): Size => ({
+  w: Math.max(size.w, OVERVIEW_WORKSPACE.w),
+  h: Math.max(size.h, OVERVIEW_WORKSPACE.h),
+});
 
 const clusterBoxes = new Map<string, Rect>();
 /**
@@ -66,6 +110,7 @@ function clusterBox(space: Size, tabs: readonly Size[]): Rect {
   const own = rectAt(space, { x: 0, y: 0 });
   const items = tabs.map((size, i) => ({ key: String(i), size }));
   const box = { ...own };
+  grow(box, overviewRect());
   for (const [key, spot] of freeSpots({ x: 0, y: 0 }, items, [own]))
     grow(box, rectAt(items[Number(key)]!.size, spot));
   if (clusterBoxes.size > 512) clusterBoxes.clear();
@@ -215,6 +260,32 @@ function hostPlans(
   phone: boolean,
   sizeOf: SizeOf,
 ): Map<string, HostPlan> {
+  if (spreads(model))
+    return new Map(
+      model.hosts.map((host) => {
+        const cell = spreadCell(model, host.key);
+        const rows = Math.max(
+          1,
+          Math.ceil(host.workspaceKeys.length / SPREAD.cols),
+        );
+        // Every cell is alike, so placeNew fills them in order (fillCells).
+        return [
+          host.key,
+          {
+            boxes: new Map(),
+            offsets: new Map(),
+            extent: {
+              x0: 0,
+              y0: 0,
+              x1: SPREAD.cols * cell.x,
+              y1: rows * cell.y,
+            },
+            cell,
+            cols: SPREAD.cols,
+          },
+        ];
+      }),
+    );
   const boxes = model.hosts.map((host) =>
     host.workspaceKeys.map((key) =>
       clusterBox(
@@ -489,19 +560,25 @@ export function placeNew(
       host.key,
       phone ? { x: 0, y: start } : { x: start, y: 0 },
     );
-    cursor = start + (phone ? own.y1 : own.x1) + HOST_GAP;
+    cursor = start + (phone ? own.y1 : own.x1) + hostGapOf(model);
   }
-  if (model.workspaces.some((space) => unplaced(space.key))) {
+  if (spreads(model))
+    for (const host of model.hosts)
+      fillCells(host, plans.get(host.key)!, layout);
+  else if (model.workspaces.some((space) => unplaced(space.key))) {
     // Each placed workspace holds its cluster's room (its tabs to come
     // included). A new workspace takes its packed place if that clears every
     // one, else the first cell of its host's grid that does, so cards laid
     // out another way are never overlapped.
     const held = new RectIndex();
-    const at = positions(model, layout, sizeOf);
-    for (const space of model.workspaces) {
+    const placed = model.workspaces.filter((space) => !unplaced(space.key));
+    const at = placed.length
+      ? positions(model, layout, sizeOf)
+      : new Map<string, Point>();
+    for (const space of placed) {
       const point = at.get(space.key);
       const box = plans.get(space.hostKey)?.boxes.get(space.key);
-      if (!point || unplaced(space.key)) continue;
+      if (!point) continue;
       held.add(
         box
           ? shifted(box, point)
@@ -567,6 +644,40 @@ export function placeNew(
 }
 
 /**
+ * A spread host's new workspaces go in its free cells, in order, centred.
+ * The next free cell is searched from where the last one was found, so a host
+ * with many workspaces is placed in one pass, not quadratically.
+ */
+function fillCells(
+  host: BoardModel["hosts"][number],
+  { cell, cols }: HostPlan,
+  layout: BoardLayout,
+) {
+  const used = new Set<string>();
+  const cellOf = (offset: Point) =>
+    `${Math.floor(offset.x / cell.x)},${Math.floor(offset.y / cell.y)}`;
+  for (const key of host.workspaceKeys) {
+    const offset = layout.offsets.get(key);
+    if (offset) used.add(cellOf(offset));
+  }
+  let index = 0;
+  for (const key of host.workspaceKeys) {
+    if (layout.offsets.has(key) || layout.pinned.has(key)) continue;
+    for (; ; index++) {
+      const offset = {
+        x: ((index % cols) + 0.5) * cell.x,
+        y: (Math.floor(index / cols) + 0.5) * cell.y,
+      };
+      if (used.has(cellOf(offset))) continue;
+      used.add(cellOf(offset));
+      layout.offsets.set(key, offset);
+      index++;
+      break;
+    }
+  }
+}
+
+/**
  * Where a new runtime goes beside its zone's runtimes already on the board:
  * past their cards across the hosts' flow (below on desktop, to the right on
  * a phone). `along` is their anchor's place along the flow, `edge` where
@@ -595,7 +706,10 @@ function zoneMatesEdge(
       for (const cardKey of [key, ...(space?.tabKeys ?? [])]) {
         const point = at.get(cardKey);
         if (!point) continue;
-        const size = sizeOf(cardKey, cardKey === key ? "workspace" : "tab");
+        const size =
+          cardKey === key
+            ? overviewRoom(sizeOf(key, "workspace"))
+            : sizeOf(cardKey, "tab");
         edge = Math.max(
           edge,
           phone ? point.x + size.w / 2 : point.y + size.h / 2,
@@ -623,7 +737,10 @@ function hostExtent(
       for (const cardKey of [key, ...(space?.tabKeys ?? [])]) {
         const point = at.get(cardKey);
         if (!point) continue;
-        const size = sizeOf(cardKey, cardKey === key ? "workspace" : "tab");
+        const size =
+          cardKey === key
+            ? overviewRoom(sizeOf(key, "workspace"))
+            : sizeOf(cardKey, "tab");
         extent = Math.max(
           extent,
           phone ? point.y + size.h / 2 : point.x + size.w / 2,
@@ -631,7 +748,7 @@ function hostExtent(
       }
     }
   }
-  return placedAny && extent > -Infinity ? extent + HOST_GAP : null;
+  return placedAny && extent > -Infinity ? extent + hostGapOf(model) : null;
 }
 
 /**
@@ -727,6 +844,7 @@ function tidyBoard(
         .map((tabKey) => ({ key: tabKey, size: sizeOf(tabKey, "tab") }));
       const spots = freeSpots({ x: 0, y: 0 }, items, [own, ...shelf]);
       const box = { ...own };
+      grow(box, overviewRect());
       for (const r of shelf) grow(box, r);
       for (const item of items)
         grow(box, rectAt(item.size, spots.get(item.key)!));
@@ -736,12 +854,14 @@ function tidyBoard(
   const hostBoxes = hostClusters.map((clusters) =>
     clusters.map((cluster) => cluster.box),
   );
-  const columns = chooseColumns(
-    hostBoxes.map((boxes) => (cols: number) => pack(boxes, cols)),
-    hostBoxes.map((boxes) => boxes.length),
-    aspect,
-    phone,
-  );
+  const columns = spreads(model)
+    ? hostBoxes.map((boxes) => Math.min(SPREAD.cols, Math.max(1, boxes.length)))
+    : chooseColumns(
+        hostBoxes.map((boxes) => (cols: number) => pack(boxes, cols)),
+        hostBoxes.map((boxes) => boxes.length),
+        aspect,
+        phone,
+      );
   let cursor = 0;
   model.hosts.forEach((host, h) => {
     const clusters = hostClusters[h]!;
@@ -755,7 +875,7 @@ function tidyBoard(
       for (const [tabKey, spot] of cluster.spots)
         layout.offsets.set(tabKey, spot);
     });
-    cursor += (phone ? packed.h : packed.w) + HOST_GAP;
+    cursor += (phone ? packed.h : packed.w) + hostGapOf(model);
   });
   // Clusters that landed on a pinned card move clear of it, as one piece.
   if (pinnedRects.length) {

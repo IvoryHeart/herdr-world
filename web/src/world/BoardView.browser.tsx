@@ -908,14 +908,32 @@ async function rest(limit = 600) {
 }
 
 const boardEl = () => host.querySelector<HTMLElement>(".board")!;
+/** What covers the board: cards and the overlays Board keeps over it. */
+const NOT_BOARD =
+  ".board-card, .board-controls, .board-zone-label, .board-notebar, .board-chooser, .board-cut, .board-toast, .board-trace, .board-banner, .board-tray, .work-lens, .board-lens-dock, .board-facts, .board-peek";
 const emptySpot = () => {
   for (let y = innerHeight - 40; y > 80; y -= 37)
     for (let x = 30; x < innerWidth - 30; x += 41) {
       const el = document.elementFromPoint(x, y);
-      if (el && !el.closest(".board-card, .board-controls, .board-zone-label"))
-        return { x, y };
+      if (el && !el.closest(NOT_BOARD)) return { x, y };
     }
   throw new Error("no empty board to tap");
+};
+/** The top-left of a `w`×`h` stretch of bare board, wholly clear of cards. */
+const emptyArea = (w: number, h: number, right = w, below = h) => {
+  const bare = (x: number, y: number) => {
+    const el = document.elementFromPoint(x, y);
+    return Boolean(el && !el.closest(NOT_BOARD));
+  };
+  for (let y = innerHeight - below - 20; y > 80; y -= 23)
+    for (let x = 30; x + right < innerWidth - 20; x += 29) {
+      let clear = true;
+      for (let dy = -12; clear && dy <= h + 12; dy += 12)
+        for (let dx = -12; clear && dx <= w + 12; dx += 12)
+          clear = bare(x + dx, y + dy);
+      if (clear) return { x, y };
+    }
+  throw new Error(`no ${w}x${h} stretch of empty board`);
 };
 const bringIntoView = async (el: () => Element) => {
   for (let i = 0; i < 12 && boardEl().classList.contains("board-far"); i++) {
@@ -3471,9 +3489,10 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         "Select is the starting tool",
       );
       const pad = () => host.querySelector<HTMLElement>(".board-sketch-pad")!;
-      const spot = emptySpot();
-      const x = Math.max(spot.x, 200),
-        y = Math.min(spot.y, innerHeight - 200);
+      // The rectangle goes on bare board, so the arrow drawn from it starts
+      // on the rectangle, not on a card; the shapes after it go to its right
+      // and below it.
+      const { x, y } = emptyArea(140, 90, 560, 230);
       const drawWith = async (
         label: string,
         path: { x: number; y: number }[],

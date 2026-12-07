@@ -117,6 +117,7 @@ import {
   type BoardLayout,
   clearSpots,
   cloneLayout,
+  CULL_ABOVE,
   DEFAULT_SIZE,
   emptyLayout,
   makeShelfRoom,
@@ -4954,12 +4955,6 @@ const EMPTY_MODEL = projectBoard({
   nodes: [],
   nodeById: new Map(),
 } as unknown as WorldObject);
-/**
- * Above this many workspace and tab cards, Board lays out only the cards on
- * screen (and no tabs in the overview). Below it every card stays in layout,
- * as a typical board needs for measuring and placing.
- */
-const CULL_ABOVE = 300;
 /**
  * The values paint last wrote, per element. A frame rewrites only what
  * changed: rewriting every card's transform and every line's path on each

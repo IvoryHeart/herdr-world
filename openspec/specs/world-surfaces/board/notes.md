@@ -58,10 +58,14 @@
     / `pack` in `boardPlacement.ts`, aspect from `boardAspect` in
     `BoardView.tsx`). A small board (about three projects and eight agents)
     then fits a 1440×900 screen at about 0.9 zoom; a large board still
-    spreads out and pans. Placed and pinned cards stay put, so saved layouts
-    change only when you tidy the whole board. Preview fixtures:
-    `?mode=preview&fixture=small` or `fixture=large` on the Board browser
-    fixture (`BoardView.browser.tsx`).
+    spreads out and pans. Each workspace keeps room for its larger overview
+    card (`OVERVIEW_WORKSPACE`), so zoomed-out cards never overlap. A board
+    past Board's culling threshold (`CULL_ABOVE`, 300 workspace and tab
+    cards) keeps the roomy two-column grid (`spreadCell` / `fillCells`), so
+    its overview mounts as few cards as before. Placed and pinned cards stay
+    put, so saved layouts change only when you tidy the whole board. Preview
+    fixtures: `?mode=preview&fixture=small` or `fixture=large` on the Board
+    browser fixture (`BoardView.browser.tsx`).
   - **Zones follow Group runtimes** (Settings → This World). With **One per
     machine**, this computer's Herdr TUI and herdr-core share one zone that
     names the machine once, with a row per runtime (colour, counts, its own

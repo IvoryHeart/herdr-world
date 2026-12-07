@@ -23,8 +23,10 @@ Board SHALL keep cards where the user places them.
   restores the previous positions. A first placement and a whole-board Tidy
   SHALL pack each machine's workspaces, with their tabs, into rows and columns
   chosen so the whole board nears the shape of the screen, with even gaps and no
-  overlaps; a small board SHALL then fit one desktop screen at a readable
-  default zoom, and a large board SHALL still spread out and pan. Cards already
+  overlaps, including in the zoomed-out overview; a small board SHALL then fit
+  one desktop screen at a readable default zoom, and a large board SHALL still
+  spread out and pan. A board past Board's card-culling threshold SHALL keep the
+  roomy two-column grid. Cards already
   placed and pinned cards SHALL NOT move until the user tidies. Pinned tab cards SHALL occupy a derived shelf
   above their workspace in native tab order, under a shared tinted band, and
   SHALL follow that workspace. A pinned tab dragged away SHALL return to its
