@@ -196,6 +196,13 @@ export class TownInPlaceController {
   private readonly places = new Map<TownPlaceKey, TownInPlacePlace>();
   /** Screen pixels a phone's sheet covers at the bottom. */
   /** @internal */ below = 0;
+  /**
+   * Screen pixels kept clear right of and below the open building: Town's
+   * zoom controls and the Close beside it, and a phone's floating controls
+   * (townInPlaceCloseOn measures them).
+   */
+  private beside = 0;
+  private beneath = 0;
   /** The open level the camera last settled on. */
   private aimed = "";
   private frame: (() => void) | null = null;
@@ -282,6 +289,19 @@ export class TownInPlaceController {
     this.moved();
   }
 
+  /**
+   * The screen pixels the camera keeps clear right of and below the open
+   * building (#1802), so neither the zoom controls, its Close nor a
+   * phone's floating controls cover it.
+   * @internal
+   */
+  reserve(beside: number, beneath: number) {
+    if (beside === this.beside && beneath === this.beneath) return;
+    this.beside = beside;
+    this.beneath = beneath;
+    this.moved();
+  }
+
   /** After the open level changed: aim the motion and settle the camera. */
   private moved() {
     this.motion.to(this.state.open?.level ?? 0, clock.monotonic());
@@ -316,7 +336,7 @@ export class TownInPlaceController {
       open.level,
       aimed.part,
     );
-    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}`;
+    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}:${this.beside}:${this.beneath}`;
   }
 
   /**
@@ -337,7 +357,9 @@ export class TownInPlaceController {
         townInPlaceFrame(shape, open.level, aimed.part),
         shape.artPixel,
         devicePixelRatio || 1,
-        this.below,
+        Math.max(this.below, this.beneath),
+        undefined,
+        this.beside,
       );
     } else camera.settleBack();
     renderer.invalidate("place");
@@ -457,7 +479,8 @@ export class TownInPlaceController {
    * by townInPlaceCloseOn.ts, loaded the first time a place opens so Town's
    * startup stays small. Until then, and for a hall, it keeps its place at
    * the screen part's top right (townInPlace.css). Without a `drawn` camera
-   * the screen part rendered, so Close, path and sheet are measured again.
+   * the screen part rendered. It never reads the page's layout here, which
+   * can run inside a frame: a ResizeObserver measures (townInPlaceCloseOn).
    * All but the load is in that module: this runs in Town's startup chunk.
    */
   placeClose(drawn?: TownCamera) {
