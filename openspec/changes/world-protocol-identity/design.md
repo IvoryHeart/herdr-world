@@ -226,7 +226,7 @@ host has no snapshot).
 
 ### 4. The Herdr observation baseline
 
-The baseline is today's behaviour, written down:
+The baseline, with the subscription-closure recovery correction from #1774:
 - **Events invalidate.** Every event invalidates its host for a re-list. Event payloads
   are never applied to the model.
 - **Reads before the ACK.** Reads may start before the subscription's ACK, and every
@@ -243,17 +243,25 @@ The baseline is today's behaviour, written down:
 - **Lost events and re-acknowledgement.** `events_lost` and re-acknowledgement invalidate
   and re-list the host without retiring its runtime ownership. Runtime replacement and
   connection loss retire actionability under the existing qualified-admission rules.
-- **Subscription closure and failure.** Closure only logs and retries today; it does
-  not invalidate cached topology or retire actionability. Whether closure should make
-  retained topology stale and non-actionable is follow-up #1774. A ready host whose
-  subscription keeps failing stays readable and actionable through the host watch and
-  the browser's 15 s fallback; a later ACK forces reconciliation.
+- **Subscription closure and failure.** Closing an acknowledged stream (including
+  a rejected closure) hard-invalidates the owning host and retains its last listing
+  as stale and non-actionable. Its runtime ownership and generation stay intact.
+  `event-subscription.ts` emits qualified lifecycle invalidations through the
+  existing event consumer; `snapshot-invalidation.ts` holds a generation-scoped
+  barrier. No reads start while that stream is closed. A later ACK opens re-listing,
+  but only an admitted read clears the barrier and advances the publication revision,
+  even if the topology is identical. In-flight reads and already-gathered replies
+  cannot restore authority across closure. Ordinary events cannot clear the barrier;
+  topology/activity progress rules above still apply after ACK. Initial subscription
+  failures before any ACK retain pre-ACK/fallback reads. Failed retries after closure
+  retain stale topology. Other hosts and replacement generations stay independent.
 
 Baseline correction: `0ee0ad2b6ce39f73d30a1022a8a2fbb2df54a193` already fenced
 topology-dirtied reads; the earlier unconditional dirty-publication text was outdated.
-Task 4.1 characterizes today's fence and log-only closure handling without changing
-product behaviour. Waiting for the ACK before reading or retiring a ready runtime on
-subscription failure would require separate product decisions and progress bounds.
+Task 4.1 originally pinned log-only closure. The #1774 fake-runtime reproduction
+showed cached actions remained offered without any new listing, so closure now
+removes authority in World's publication, shared by Town, Desk and the CLI.
+Initial pre-ACK reads and runtime ownership remain unchanged.
 
 Patching the model from event payloads (for example renames, order lists, one tab's
 layout or one pane's status) is **deferred**. The measured cost is browsers × events,

@@ -1,4 +1,4 @@
-import { DEFAULT_EVENTS } from "./runtime-events";
+import { createRuntimeEventSubscription } from "./event-subscription";
 import { herdrAdapter } from "../adapters/herdr";
 import { createMemoryHost, tuiMemoryFiles } from "../memory/host";
 import { hostReach } from "../host-access/host";
@@ -36,7 +36,6 @@ import {
 } from "../terminal/endpoint-client";
 import {
   assertSupportedHerdrProtocol,
-  HerdrCompatibilityError,
   isTerminalHelloProtocol,
 } from "../terminal/protocol-compat";
 import { worldEnv } from "../config/environment";
@@ -95,12 +94,9 @@ import { createTabAutoRenamer } from "./tab-auto-rename";
 import { createAgentTabTitleReader } from "./agent-tab-title";
 import { sanitizeConnectionError } from "./manager";
 import {
-  createEventSubscriptionLoop,
-  deferredSubscription,
-} from "./subscription-loop";
-import {
   type ConnectionIdentity,
   type MarkRpcError,
+  type RuntimeEventConsumer,
   type SafeSend,
   STARTUP_DEFAULT_CONNECTION,
 } from "./types";
@@ -124,11 +120,7 @@ export function createLegacyConnectionRuntime(args: {
   broadcast?: (payload: string, context?: string) => void;
   clientLabel: (ws: ServerWebSocket<unknown>) => string;
   markRpcError: MarkRpcError;
-  onEvent: (
-    event: unknown,
-    identity: ConnectionIdentity,
-    kind?: "activity",
-  ) => void;
+  onEvent: RuntimeEventConsumer;
   onTaskEvent?: (event: TaskEvent) => void;
   /** A tab rename through World; without it no tab is auto-renamed. */
   renameTab?: (tabId: string, expected: string, label: string) => Promise<void>;
@@ -770,50 +762,13 @@ export function createLegacyConnectionRuntime(args: {
   herdr.on("event", onHerdrEvent);
   herdr.on("error", onHerdrError);
 
-  const eventSubscriptionRecovery = createRecoveryReporter({
-    logger: logger.child("events"),
-    failureMessage: "event subscription failed",
-    recoveryMessage: "event subscription recovered",
-  });
-  const subscriptionLoop = createEventSubscriptionLoop({
-    // Herdr refuses a subscription that names an event it does not know, so
-    // tab order events are asked for only where tab.move exists. A failed
-    // probe fails this attempt and the loop retries; only a Herdr this build
-    // does not support is subscribed without them.
-    subscribe: () =>
-      deferredSubscription(
-        terminalBridge
-          .tabMoveSupported()
-          .catch((error) => {
-            if (error instanceof HerdrCompatibilityError) return false;
-            throw error;
-          })
-          .then((tabMove) =>
-            herdr.subscribe(
-              tabMove ? [...DEFAULT_EVENTS, "tab.moved"] : DEFAULT_EVENTS,
-            ),
-          ),
-      ),
-    onReady: () => {
-      paneActivity.reset();
-      // Browser snapshots may start before the subscription ACK. Reconcile
-      // after every ACK (including reconnect) to close that missed-event gap.
-      // The browser's generic refresh path queues another snapshot if busy.
-      args.onEvent({ event: "session.resync_required", data: {} }, identity);
-      if (!eventSubscriptionRecovery.recovered({ connection: identity.id })) {
-        logger.info("subscribed to Herdr events", { connection: identity.id });
-      }
-    },
-    onSubscribeError: (error) =>
-      eventSubscriptionRecovery.failure(sanitizeConnectionError(error), {
-        connection: identity.id,
-        retry_ms: 2_000,
-      }),
-    onSubscriptionClosed: () =>
-      eventSubscriptionRecovery.failure("subscription closed", {
-        connection: identity.id,
-        retry_ms: 2_000,
-      }),
+  const subscriptionLoop = createRuntimeEventSubscription({
+    herdr,
+    tabMoveSupported: () => terminalBridge.tabMoveSupported(),
+    identity,
+    logger,
+    onEvent: args.onEvent,
+    resetActivity: () => paneActivity.reset(),
   });
 
   let transportStart: Promise<void> | null = null;

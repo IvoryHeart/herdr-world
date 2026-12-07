@@ -187,7 +187,7 @@ test("Q04 baseline: reads start before ACK and every ACK forces a reconciling re
   }
 });
 
-test("Q04 baseline: events_lost and re-ACK re-list without retiring actionability; closure only logs (#1774)", async () => {
+test("Q04 recovery: closure retains stale topology until re-ACK and a reconciling re-list", async () => {
   const f = observationFixture();
   try {
     await f.start();
@@ -217,25 +217,52 @@ test("Q04 baseline: events_lost and re-ACK re-list without retiring actionabilit
     await f.attempts[0]!.failed.promise;
     const closed = await f.snapshots.snapshot();
     expect(f.failures).toEqual(["subscription closed"]);
-    expect(f.snapshots.epoch("synthetic")).toBe(epoch + 1);
+    expect(f.snapshots.epoch("synthetic")).toBe(epoch + 2);
     expect(f.reads()).toBe(2);
     expect(closed.connections[0]).toMatchObject({
       state: "ready",
       generation: 1,
-      stale: false,
-      actionable: true,
+      stale: true,
+      actionable: false,
+      authority: { state: "offline-stale" },
       snapshot: { workspaces: [{ label: "After lost events" }] },
     });
+    // Neither ongoing activity nor an expired fallback refresh reopens authority.
+    f.runtime.herdr.emit("event", { event: "pane.updated", data: {} });
+    f.source.now += 15_000;
+    const fallback = await f.snapshots.snapshot();
+    expect(fallback.connections[0]).toMatchObject({
+      stale: true,
+      actionable: false,
+    });
+    expect(f.reads()).toBe(2);
 
     await f.retry(1);
     await f.acknowledge(1);
     expect(f.events).toEqual([
       "session.resync_required",
       "events_lost",
+      "session.subscription_closed",
+      "pane.updated",
       "session.resync_required",
     ]);
-    expect(f.snapshots.epoch("synthetic")).toBe(epoch + 2);
-    const reacknowledged = await f.snapshots.snapshot();
+    expect(f.snapshots.epoch("synthetic")).toBe(epoch + 4);
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const call = f.runtime.herdr.call;
+    f.runtime.herdr.call = async (method, ...rest) => {
+      if (method === "workspace.list") {
+        started.resolve();
+        await release.promise;
+      }
+      return call(method, ...rest);
+    };
+    const pending = f.snapshots.snapshot();
+    await started.promise;
+    // The ACK alone has not replaced the previously published stale topology.
+    expect(closed.connections[0]!.actionable).toBe(false);
+    release.resolve();
+    const reacknowledged = await pending;
     expect(f.reads()).toBe(3);
     expect(reacknowledged.connections[0]).toMatchObject({
       state: "ready",
@@ -244,6 +271,47 @@ test("Q04 baseline: events_lost and re-ACK re-list without retiring actionabilit
       actionable: true,
       snapshot: { workspaces: [{ label: "Changed while closed" }] },
     });
+  } finally {
+    await f.stop();
+  }
+});
+
+test("Q04 recovery: rejected closure and failed retry keep cached topology non-actionable", async () => {
+  const f = observationFixture();
+  try {
+    await f.start();
+    await f.acknowledge(0);
+    await f.snapshots.snapshot();
+    f.attempts[0]!.closed.reject(new Error("synthetic stream error"));
+    await f.attempts[0]!.failed.promise;
+    expect((await f.snapshots.snapshot()).connections[0]).toMatchObject({
+      stale: true,
+      actionable: false,
+      snapshot: { workspaces: [{ label: "Listed room" }] },
+    });
+    await f.retry(1);
+    f.attempts[1]!.ready.reject(new Error("synthetic subscription refused"));
+    await f.attempts[1]!.failed.promise;
+    expect((await f.snapshots.snapshot()).connections[0]).toMatchObject({
+      stale: true,
+      actionable: false,
+    });
+    expect(f.reads()).toBe(1);
+    await f.retry(2);
+    await f.acknowledge(2);
+    const ackRevision = f.snapshots.currentRevision();
+    const recovered = await f.snapshots.snapshot();
+    expect(recovered.revision).toBeGreaterThan(ackRevision);
+    expect(recovered.connections[0]).toMatchObject({
+      stale: false,
+      actionable: true,
+    });
+    expect(f.reads()).toBe(2);
+    expect(f.events).toEqual([
+      "session.resync_required",
+      "session.subscription_closed",
+      "session.resync_required",
+    ]);
   } finally {
     await f.stop();
   }

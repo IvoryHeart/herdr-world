@@ -7,11 +7,23 @@ export const LEGACY_DEFAULT_CONNECTION_ID = "legacy-default";
 
 export type ConnectionId = string;
 
+/** How a runtime event changes World's observation of its owning connection. */
+export type RuntimeEventInvalidation =
+  | "activity"
+  | "subscription-closed"
+  | "subscription-ready";
+
 export type ConnectionIdentity = {
   id: ConnectionId;
   label: string;
   source: string;
 };
+
+export type RuntimeEventConsumer = (
+  event: unknown,
+  identity: ConnectionIdentity,
+  kind?: RuntimeEventInvalidation,
+) => void;
 
 export type StartupConnectionIdentity = ConnectionIdentity & {
   id: typeof STARTUP_DEFAULT_CONNECTION_ID;

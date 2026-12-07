@@ -95,8 +95,9 @@ This reconciles the remaining baseline entries without treating a component mode
 
 ### Herdr observation baseline (Q04)
 
-`world-protocol-identity` task 4.1 pins existing behaviour without changing the
-subscription protocol. `server/src/connections/runtime-observation.test.ts` runs
+`world-protocol-identity` task 4.1 pins the observation baseline; issue #1774
+corrects its former log-only closure handling without changing the wire protocol.
+`server/src/connections/runtime-observation.test.ts` runs
 the actual legacy runtime, subscription loop, runtime operations and
 `WorldSnapshotService` against a fake Herdr transport. A synthetic ready registry
 keeps the runtime generation fixed, and the event consumer invalidates the owning
@@ -104,28 +105,38 @@ snapshot service as the service does. Completion promises establish ordering;
 fake timers advance the legacy subscription retry, and a controlled snapshot
 clock crosses cache expiry without a wall-clock wait.
 
-Every test below starts with `Q04 baseline:`. The runtime file contains the
-subscription cases; `server/src/world/snapshot.test.ts` contains both dirty-read
-cases.
+The runtime and snapshot cases below start with `Q04 baseline:` or `Q04 recovery:`.
+`server/src/world/world-cross-view.test.ts` adds the actual replica and view/CLI
+consumer case. `event-subscription.ts` owns lifecycle invalidations and
+`snapshot-invalidation.ts` holds the observation barrier; neither owns a runtime.
 
 | Baseline | Direct case |
 | --- | --- |
 | A read can finish before ACK; ACK forces all four lists again | `reads start before ACK and every ACK forces a reconciling re-list` |
 | Hard invalidation rejects each of two successive topology-dirtied reads, emits follow-up notices, then admits and caches a clean, actionable read | `topology-dirtied reads are rejected and follow-up reads progress until clean` |
 | Activity-only invalidations permit both successive reads to publish but keep them dirty for the next read | `activity-dirtied reads are published and follow-up reads progress until clean` |
-| Lost events and re-ACK advance the host epoch and re-list on the same ready generation; closure only logs/retries and retains the cached actionable snapshot | `events_lost and re-ACK re-list without retiring actionability; closure only logs (#1774)` |
+| Lost events re-list on the same ready generation; closure retains stale, non-actionable topology through activity and expired fallback requests until ACK and re-list | `closure retains stale topology until re-ACK and a reconciling re-list` |
+| Rejected closure and a refused retry cannot restore authority; a subsequent ACK and identical re-list can | `rejected closure and failed retry keep cached topology non-actionable` |
+| Closure fences an in-flight read; after ACK, two successive topology-dirtied reads are rejected while activity-only reads publish and stay dirty, then a clean read is cached | `topology events preserve follow-up progress after closure`, `activity events preserve follow-up progress after closure` |
+| Closure fences an already-gathered cached reply; a replacement generation is independent | `closure fences a cached reply gathered before publication` |
+| Town, Desk and CLI keep the same last topology as stale, offer no node capabilities, refuse a CLI colour command without writes, retain healthy sibling authority, then restore after ACK/re-list | `subscription closure: Town, Desk and CLI retain stale topology without actions until re-listed` |
 | Two refused subscription attempts leave fallback snapshots readable and actionable | `repeated subscription failure leaves a ready host readable and actionable through fallback` |
 | Conflicting workspace and pane-move payloads before ACK and live do not alter retained or freshly read topology | `pre-ACK and live event payloads never replace the listed model` |
 
 The hard-invalidation fence predates this task
 (`0ee0ad2b6ce39f73d30a1022a8a2fbb2df54a193`); unconditional dirty-read
-publication was outdated planning text. Closure invalidation remains product
-follow-up [#1774](https://github.com/IvoryHeart/herdr-world/issues/1774).
-Event payload patching remains an open question in the active change.
+publication was outdated planning text. The unchanged stacked base's four runtime
+characterization cases and 44 snapshot cases passed (340 assertions), demonstrating
+that closure retained `stale: false` and `actionable: true` without a new list. The
+#1774 recovery expectation failed against that implementation before the fix.
+The shared published authority therefore now removes the possibly stale actions;
+no view-local state or workaround is added. Event payload patching stays deferred.
 
-These finite characterization cases add consumer evidence to Q04's unchanged
-runtime-leases/runtime-drain models; a duplicate model would not test these
-callbacks and cache reads. They do not establish arbitrary transport liveness,
+These finite characterization and recovery cases add consumer evidence to Q04's
+unchanged runtime-leases/runtime-drain ownership models. Direct schedules drive
+both closure outcomes, failed retries, read and publication suspension boundaries,
+activity/topology invalidation, generation replacement and actual view consumers;
+a duplicate ownership model would not test these callbacks or cache reads. They do not establish arbitrary transport liveness,
 wire buffering, native reconnect timing, or a clean snapshot while topology
 never settles. The full verification gate in PR CI and independent review remain
 required; focused tests alone do not constitute that acceptance.
