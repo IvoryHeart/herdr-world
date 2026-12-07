@@ -2,7 +2,10 @@ import type { ContainerEngineId } from "../../../../shared/containerEngine";
 import { bridge } from "../../api";
 import {
   type ContainersList,
+  type CopyInItem,
+  type CopyInReply,
   parseContainersList,
+  parseCopyIn,
   parseStarted,
   type SharedContainer,
 } from "./containersReply";
@@ -20,12 +23,23 @@ export type ContainersClient = {
   stop(container: SharedContainer): Promise<void>;
   /** Removes the container; its workspace volume stays. */
   remove(container: SharedContainer): Promise<void>;
+  /** Copies the items into a running container; one outcome per item. */
+  copyIn(container: SharedContainer, items: CopyInItem[]): Promise<CopyInReply>;
 };
 
 type Call = (
   method: string,
   params: Record<string, unknown>,
+  timeoutMs?: number,
 ) => Promise<unknown>;
+
+/**
+ * The browser's default wait is 30 seconds. One copied branch may take
+ * minutes (the service allows a repository's transfer 5 minutes and its
+ * clone 2), and a copy carries up to 20 items, so this call waits 30 minutes.
+ * @internal Tests read the wait; the page uses it through `copyIn`.
+ */
+export const COPY_IN_TIMEOUT_MS = 30 * 60 * 1000;
 
 const on = (engine: ContainerEngineId) => ({ engine });
 
@@ -67,9 +81,23 @@ export function containersClientOver(call: Call): ContainersClient {
         confirmed: true,
       });
     },
+    copyIn: async (container, items) =>
+      parseCopyIn(
+        await call(
+          "world.containers.copy_in",
+          {
+            ...on(container.engine),
+            name: container.name,
+            items,
+            user_action: true,
+          },
+          COPY_IN_TIMEOUT_MS,
+        ),
+        items.length,
+      ),
   };
 }
 
-export const bridgeContainersClient = containersClientOver((method, params) =>
-  bridge.call(method, params),
+export const bridgeContainersClient = containersClientOver(
+  (method, params, timeoutMs) => bridge.call(method, params, timeoutMs),
 );

@@ -128,3 +128,66 @@ export function parseContainersList(reply: unknown): ContainersList {
 export function parseStarted(reply: unknown): SharedContainer {
   return readContainer(fields(reply).container);
 }
+
+/** One thing to copy in; the same two shapes the service takes. */
+export type CopyInItem =
+  | { kind: "repository"; path: string; branch: string }
+  | { kind: "file"; path: string };
+
+/** How one item ended, in the service's own words. */
+export type CopyInOutcome = {
+  item: CopyInItem;
+  status: "copied" | "refused" | "failed";
+  reason?: string;
+  destination?: string;
+};
+
+export type CopyInReply = {
+  container: SharedContainer;
+  /** One outcome per item sent, in the order sent. */
+  results: CopyInOutcome[];
+  historyRecorded: boolean;
+};
+
+function readCopyInItem(value: unknown): CopyInItem {
+  const row = fields(value);
+  if (row.kind === "repository")
+    return {
+      kind: "repository",
+      path: text(row.path),
+      branch: text(row.branch),
+    };
+  if (row.kind === "file") return { kind: "file", path: text(row.path) };
+  throw new ReplyError();
+}
+
+function readOutcome(value: unknown): CopyInOutcome {
+  const row = fields(value);
+  const { status } = row;
+  if (status !== "copied" && status !== "refused" && status !== "failed")
+    throw new ReplyError();
+  return {
+    item: readCopyInItem(row.item),
+    status,
+    ...(row.reason === undefined ? {} : { reason: text(row.reason) }),
+    ...(row.destination === undefined
+      ? {}
+      : { destination: text(row.destination) }),
+  };
+}
+
+/**
+ * The reply of `world.containers.copy_in`. It must carry one outcome for each
+ * of the `sent` items, or it is not understood.
+ */
+export function parseCopyIn(reply: unknown, sent: number): CopyInReply {
+  const body = fields(reply);
+  const results = list(body.results, readOutcome);
+  if (results.length !== sent || typeof body.history_recorded !== "boolean")
+    throw new ReplyError();
+  return {
+    container: readContainer(body.container),
+    results,
+    historyRecorded: body.history_recorded,
+  };
+}

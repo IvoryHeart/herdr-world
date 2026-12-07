@@ -74,3 +74,35 @@
   opacity: 0.75;
   margin-left: 6px;
 }
+
+.copy-in-items {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.copy-in-item-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+}
+
+.copy-in-item-fields .form-field:nth-child(2) {
+  grid-column: 1;
+}
+
+.copy-in-outcome {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.copy-in-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}

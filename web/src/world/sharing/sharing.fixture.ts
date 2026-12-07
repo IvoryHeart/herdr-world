@@ -1,5 +1,9 @@
 import type { ContainersClient } from "./containersClient";
-import type { ContainersList, SharedContainer } from "./containersReply";
+import type {
+  ContainersList,
+  CopyInReply,
+  SharedContainer,
+} from "./containersReply";
 
 export const KEY =
   "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExample01 pat@example";
@@ -36,6 +40,20 @@ export const listing = (
   ],
 });
 
+/** What the service answers when every item was copied. */
+export const copiedAll = (
+  container: SharedContainer,
+  items: CopyInReply["results"][number]["item"][],
+): CopyInReply => ({
+  container,
+  results: items.map((item) => ({
+    item,
+    status: "copied",
+    destination: `/workspace/${item.kind === "file" ? "shared/" : ""}${item.path.split("/").pop()}`,
+  })),
+  historyRecorded: true,
+});
+
 /** A client that records each call and answers from `overrides`. */
 export function fakeClient(overrides: Partial<ContainersClient> = {}) {
   const calls: { verb: string; arg?: unknown }[] = [];
@@ -53,6 +71,10 @@ export function fakeClient(overrides: Partial<ContainersClient> = {}) {
     },
     remove: async (container) => {
       calls.push({ verb: "remove", arg: container.name });
+    },
+    copyIn: async (container, items) => {
+      calls.push({ verb: "copyIn", arg: items });
+      return copiedAll(container, items);
     },
     ...overrides,
   };
