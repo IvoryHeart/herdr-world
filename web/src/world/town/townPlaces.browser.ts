@@ -384,9 +384,11 @@ export async function checkTownPlaces(
   };
   /**
    * The University's Hiring hall reads in keyboard order: its agents' name
-   * tags, + New agent, then Set up agents, which shows every installed
-   * college's floor bottom up (agent-university D3, D13). The fixture's
-   * colleges are all stale, so none is listed under Other harnesses.
+   * tags, + New agent, then Set up agents, which shows a floor for every
+   * harness World publishes as installed on the host, bottom up in World's
+   * order, and the rest in the Other harnesses band (agent-university D3,
+   * D13). The fixture publishes Claude, Codex, Pi and the made-up Zephyr
+   * installed, and Oh My Pi and Kimi Code not installed.
    */
   const university = async (settle: (what: string) => Promise<void>) => {
     const controls = () =>
@@ -424,9 +426,9 @@ export async function checkTownPlaces(
     // Until one is chosen, each floor is its college's own control.
     const colleges = controls().filter((id) => id.startsWith("college:"));
     check(
-      !controls().includes("others") &&
+      controls().includes("others") &&
         colleges.join(",") ===
-          "college:claude,college:codex,college:kimi,college:grok,college:pi,college:omp,college:muse,college:agy",
+          "college:claude,college:codex,college:pi,college:zephyr",
       `the University's floors are not every college bottom up: ${colleges.join(", ")}`,
     );
     // Escape steps down to the hall first.
