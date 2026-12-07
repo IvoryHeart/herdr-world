@@ -108,6 +108,8 @@ const REGISTRY: Readonly<Record<string, string>> = {
   "server/src/cli/harness-names.ts": "Herdr's integration names",
   "server/src/herdr-core/harness.ts":
     "harness names and aliases herdr-core programs report",
+  "server/src/share/harness/registry.ts":
+    "the shared-run adapter seam: which harness has a shared-run adapter",
 };
 const COMPOSITION_ROOT: Readonly<Record<string, string>> = {
   "server/src/index.ts": "the service's composition root",
