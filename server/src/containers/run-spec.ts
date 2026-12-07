@@ -13,6 +13,7 @@
 import { posix } from "node:path";
 import type { ContainerEngineId } from "../../../shared/containerEngine";
 import { LOGIN_KEY, MAX_SHARE_LOGINS } from "../../../shared/containerShare";
+import { looksLikeSecret } from "../share/secret-scan";
 
 export class RunSpecError extends Error {
   constructor(message: string) {
@@ -106,8 +107,6 @@ const LABEL_KEY = /^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/;
 const LABEL_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const CREDENTIAL_KEY = /TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIAL/i;
-const CREDENTIAL_VALUE =
-  /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY)/;
 const SHARE_PREFIX = "herdr-world.";
 /** Every network World makes for a share is named with this prefix. */
 export const SHARE_NETWORK_PREFIX = "herdr-world-share-";
@@ -174,6 +173,18 @@ function isUnder(path: string, folder: string): boolean {
   );
 }
 
+/**
+ * Whether a path would expose the home folder's hidden entries: it is one of
+ * them or sits inside one, or it contains the home folder (and so all of
+ * them). Every hidden entry in the home holds credentials or agent state
+ * (keys, cloud and forge logins, agent settings). Both paths must be
+ * absolute and normalised.
+ */
+export function exposesHomeSecrets(path: string, home: string): boolean {
+  if (isUnder(home, path)) return true;
+  return isUnder(path, home) && posix.relative(home, path).startsWith(".");
+}
+
 function checkImage(image: string): void {
   checkText("The image", image, IMAGE, "must be a plain image reference");
   if (image.length > 255 || image.includes("..") || image.includes("//")) {
@@ -184,14 +195,8 @@ function checkImage(image: string): void {
 function checkBindSource(source: string, ctx: RunSpecContext): string {
   const path = checkAbsolutePath("A bind mount source", source);
   const home = checkAbsolutePath("The home folder", ctx.homeDir);
-  // Every hidden folder in the home holds credentials or agent state (keys,
-  // cloud and forge logins, agent settings), so none may be mounted, and no
-  // folder that contains the home (and so all of them) either.
-  if (isUnder(home, path))
+  if (exposesHomeSecrets(path, home))
     refuse("A bind mount may not expose the home folder's hidden folders.");
-  if (isUnder(path, home) && posix.relative(home, path).startsWith(".")) {
-    refuse("A bind mount may not expose the home folder's hidden folders.");
-  }
   const allowed = (ctx.bindAllowList ?? []).map((entry) =>
     checkAbsolutePath("An allow-listed folder", entry),
   );
@@ -247,7 +252,7 @@ function checkEnv(env: Record<string, string>): string[] {
     ) {
       refuse(`The value of ${key} must be one short line.`);
     }
-    if (CREDENTIAL_VALUE.test(value)) {
+    if (looksLikeSecret(value)) {
       refuse(`The value of ${key} looks like a credential.`);
     }
     out.push(`--env=${key}=${value}`);

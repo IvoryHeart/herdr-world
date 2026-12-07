@@ -1,0 +1,99 @@
+/**
+ * `world.containers.copy_in` (openspec share-world, task 2.4): the person
+ * copies chosen repository branches and files into one of World's own share
+ * containers. The container must be in the engine's list of World's labelled
+ * containers and running; the copy itself is `share/copy-in.ts`. Each item's
+ * outcome is a `share.copy_in` entry in World's history (`ledger_changes`),
+ * naming the item and the container, never a secret.
+ */
+import type { ContainerEngineId } from "../../../../shared/containerEngine";
+import {
+  type ContainerPlacement,
+  PlacementError,
+} from "../../containers/placement";
+import { isShareId } from "../../containers/share-container";
+import { copyIn, type CopyInPorts } from "../../share/copy-in";
+import { type CopyInResult, parseCopyInItems } from "../../share/copy-in-items";
+import type { LedgerStore } from "../../world/world-ledger";
+
+/** Where copy-in outcomes are recorded. */
+export type CopyInHistory = {
+  record(summary: string): Promise<void>;
+};
+
+/** World's history in `ledger_changes`, one change per item, timed by World's clock. */
+export function ledgerCopyInHistory(
+  ledger: () => LedgerStore,
+  now: () => number,
+): CopyInHistory {
+  return {
+    async record(summary) {
+      const store = ledger();
+      const id = await store.nextId("c");
+      await store.update((document) => {
+        document.changes.push({
+          id,
+          at: now(),
+          actor: { label: "World", verified: false },
+          command: "share.copy_in",
+          summary,
+          undo: null,
+        });
+      });
+    },
+  };
+}
+
+/** @internal One history line for one item's outcome; reasons never hold a secret. */
+export function copyInSummary(result: CopyInResult, container: string): string {
+  const { item } = result;
+  const what =
+    item.kind === "repository"
+      ? `repository ${item.path} (branch ${item.branch})`
+      : `file ${item.path}`;
+  if (result.status === "copied")
+    return `Copied ${what} into ${container} at ${result.destination}`;
+  const verb = result.status === "refused" ? "Refused" : "Failed";
+  return `${verb} to copy ${what} into ${container}: ${result.reason}`;
+}
+
+/** Handle one copy-in call on the given engine's placement. */
+export async function handleCopyIn(
+  params: Readonly<Record<string, unknown>>,
+  deps: {
+    engine: ContainerEngineId;
+    placement: ContainerPlacement;
+    ports: CopyInPorts;
+    history?: CopyInHistory;
+  },
+) {
+  const name = params.name;
+  if (typeof name !== "string") throw new PlacementError("Name the container.");
+  const items = parseCopyInItems(params.items);
+  if (!items)
+    throw new PlacementError(
+      "List what to copy: repositories with a branch, or files.",
+    );
+  const container = (await deps.placement.list()).find(
+    (entry) => entry.name === name,
+  );
+  if (!container || !isShareId(container.shareId))
+    throw new PlacementError(
+      "That container isn't one of World's shared containers.",
+    );
+  if (container.state !== "running")
+    throw new PlacementError(`Start ${name} before copying into it.`);
+  const results = await copyIn(
+    items,
+    { engine: deps.engine, shareId: container.shareId },
+    deps.ports,
+  );
+  // The copies happened whether or not history takes them; say so rather
+  // than turning copied items into an error.
+  let recorded = true;
+  for (const result of results)
+    await deps.history?.record(copyInSummary(result, name)).catch(() => {
+      recorded = false;
+    });
+  return { container: name, results, history_recorded: recorded };
+}

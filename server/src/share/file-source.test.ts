@@ -1,0 +1,90 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  truncate,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CopyInError } from "./copy-step";
+import { MAX_COPY_FILE_BYTES, scanFile, stageFile } from "./file-source";
+
+let root = "";
+let home = "";
+let stage = "";
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), "copy-in-file-test-")));
+  home = join(root, "home");
+  stage = join(root, "stage");
+  await mkdir(join(home, ".ssh"), { recursive: true });
+  await mkdir(join(home, "notes"));
+  await mkdir(stage);
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+async function refusal(path: string): Promise<string> {
+  const error = await stageFile({ path, homeDir: home }, stage).then(
+    () => null,
+    (caught: unknown) => caught,
+  );
+  if (!(error instanceof CopyInError) || error.status !== "refused")
+    throw new Error(`expected a refusal for ${path}`);
+  return error.message;
+}
+
+test("a regular file is read once into World's folder, private, by its own name", async () => {
+  const path = join(home, "notes", "plan.md");
+  await writeFile(path, "# Plan\n");
+  const file = await stageFile({ path, homeDir: home }, stage);
+  expect(file.name).toBe("plan.md");
+  expect(file.staged).toBe(join(stage, "plan.md"));
+  expect(await readFile(file.staged, "utf8")).toBe("# Plan\n");
+  expect(scanFile(path, file)).toEqual([]);
+});
+
+test("links, folders, hidden home folders, oversized files and odd names are refused", async () => {
+  const real = join(home, "notes", "real.txt");
+  await writeFile(real, "x");
+  await symlink(real, join(home, "notes", "link.txt"));
+  expect(await refusal(join(home, "notes", "link.txt"))).toContain("is a link");
+  expect(await refusal(join(home, "notes"))).toContain("isn't a regular file");
+  await writeFile(join(home, ".ssh", "config"), "Host example");
+  expect(await refusal(join(home, ".ssh", "config"))).toContain(
+    "hidden folders",
+  );
+  // A folder link on the way into a hidden folder is caught by the real path.
+  await symlink(join(home, ".ssh"), join(home, "keys"));
+  expect(await refusal(join(home, "keys", "config"))).toContain(
+    "hidden folders",
+  );
+  const big = join(home, "notes", "big.bin");
+  await writeFile(big, "");
+  await truncate(big, MAX_COPY_FILE_BYTES + 1);
+  expect(await refusal(big)).toContain("larger than 16 MB");
+  await writeFile(join(home, "notes", "my notes.txt"), "x");
+  expect(await refusal(join(home, "notes", "my notes.txt"))).toContain(
+    "must be plain",
+  );
+  expect(await refusal("notes/real.txt")).toContain("full path");
+  expect(await refusal(join(home, "notes", "gone.txt"))).toContain(
+    "doesn't exist",
+  );
+});
+
+test("the scan reads text and binary content and names path and kind", async () => {
+  const path = join(home, "notes", "dump.bin");
+  const key = ["-----BEGIN ", "RSA PRIVATE", " KEY-----"].join("");
+  await writeFile(
+    path,
+    Buffer.concat([Buffer.from([0, 0, 1]), Buffer.from(key)]),
+  );
+  const file = await stageFile({ path, homeDir: home }, stage);
+  expect(scanFile(path, file)).toEqual([`${path}: private key`]);
+});

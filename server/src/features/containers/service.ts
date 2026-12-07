@@ -26,6 +26,10 @@ import {
   PAIR_BOX,
   shareContainerName,
 } from "../../containers/share-container";
+import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { type CopyProcess, spawnCopyProcess } from "../../share/copy-process";
+import { type CopyInHistory, handleCopyIn } from "./copy-in";
 import {
   addShareHost,
   removeShareHost,
@@ -42,6 +46,12 @@ type Ports = {
    * host and a destroyed one's removed. Absent only where no catalogue runs.
    */
   hosts?: ShareHostCatalogue;
+  /** Copy-in's process runner (git here, `<engine> exec` there). */
+  copyProcess?: CopyProcess;
+  /** Where copy-in makes its temporary folders; the system's by default. */
+  tempRoot?: string;
+  /** World's history, where each copied, refused or failed item is recorded. */
+  copyHistory?: CopyInHistory;
 };
 
 /** Verb parameters, already checked against the verb's schema at admission. */
@@ -218,6 +228,18 @@ export function createContainers(ports: Ports = {}) {
       );
     const engine = await engineFor(params);
     if (method === "world.containers.start") return start(params, engine);
+    if (method === "world.containers.copy_in")
+      return handleCopyIn(params, {
+        engine,
+        placement: placement(engine),
+        ports: {
+          process: ports.copyProcess ?? spawnCopyProcess,
+          homeDir: context.homeDir,
+          tempRoot: ports.tempRoot ?? tmpdir(),
+          newId: randomUUID,
+        },
+        history: ports.copyHistory,
+      });
     const name = params.name;
     if (typeof name !== "string")
       throw new PlacementError("Name the container.");

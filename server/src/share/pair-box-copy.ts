@@ -1,0 +1,122 @@
+/**
+ * The container side of a copy-in (openspec share-world, D3, task 2.4):
+ * every command runs inside the share's container as its `box` account
+ * through `<engine> exec`, as a fixed argv with the container name derived
+ * from a checked share id. Bytes arrive on standard input into `dd`, so
+ * nothing is written as root and no shell reads a person's text.
+ *
+ * Copy once: a destination that already exists is refused, never replaced
+ * (`git clone` refuses a non-empty folder, `ln -T` an existing name).
+ * Updating a copied item is task 2.4a.
+ */
+import {
+  CONTAINER_ENGINE_LABELS,
+  type ContainerEngineId,
+} from "../../../shared/containerEngine";
+import { shareExecArgv } from "../containers/share-container";
+import type { CopyProcess } from "./copy-process";
+import { refuse, runStep } from "./copy-step";
+
+/** Where copied items go in the pair-box image's workspace volume. */
+export const COPY_IN_PATHS = {
+  workspace: "/workspace",
+  /** Chosen files, each by its own name. */
+  shared: "/workspace/shared",
+  /** Bytes on their way in; each staged item is removed after it lands. */
+  staging: "/workspace/.herdr-copy-in",
+} as const;
+
+const EXEC_TIMEOUT_MS = 30_000;
+const SEND_TIMEOUT_MS = 300_000;
+const CLONE_TIMEOUT_MS = 120_000;
+
+/** One share container that is World's own and running. */
+export type CopyTarget = { engine: ContainerEngineId; shareId: string };
+
+/** The commands a copy-in runs inside one share container. */
+export type PairBoxCopy = ReturnType<typeof pairBoxCopy>;
+
+/** The container-side steps for one target; `newId` names staged files. */
+export function pairBoxCopy(
+  process: CopyProcess,
+  target: CopyTarget,
+  newId: () => string,
+) {
+  const tool = CONTAINER_ENGINE_LABELS[target.engine];
+  const exec = (command: readonly string[], stdin = false) =>
+    shareExecArgv(target.engine, target.shareId, command, stdin);
+  const step = (
+    command: readonly string[],
+    doing: string,
+    options: { timeoutMs?: number; allowExit?: readonly number[] } = {},
+  ) =>
+    runStep(
+      process,
+      exec(command),
+      { timeoutMs: options.timeoutMs ?? EXEC_TIMEOUT_MS },
+      { tool, doing, allowExit: options.allowExit },
+    );
+
+  return {
+    /** Refuse when something already has this path in the container. */
+    async requireFree(path: string, what: string): Promise<void> {
+      const result = await step(
+        ["test", "!", "-e", path],
+        "look in the container",
+        { allowExit: [1] },
+      );
+      if (result.code === 1)
+        refuse(
+          `${what} is already in the container at ${path}; copy-in copies once, and updating it is a separate step.`,
+        );
+    },
+
+    /** Stream a local file into the container's staging folder; returns where it landed. */
+    async send(localFile: string): Promise<string> {
+      await step(["mkdir", "-p", "--", COPY_IN_PATHS.staging], "make a folder");
+      const remote = `${COPY_IN_PATHS.staging}/${newId()}.part`;
+      await runStep(
+        process,
+        exec(["dd", `of=${remote}`, "bs=1M", "conv=excl", "status=none"], true),
+        { timeoutMs: SEND_TIMEOUT_MS, stdin: { file: localFile } },
+        { tool, doing: "copy into the container" },
+      );
+      return remote;
+    },
+
+    /** Clone `branch` from a bundle in the container, with no remote left behind. */
+    async clone(bundle: string, branch: string, dest: string): Promise<void> {
+      await step(
+        [
+          "git",
+          "clone",
+          "--quiet",
+          "--branch",
+          branch,
+          "--single-branch",
+          "--",
+          bundle,
+          dest,
+        ],
+        "clone the repository in the container",
+        { timeoutMs: CLONE_TIMEOUT_MS },
+      );
+      // The bundle is removed next; a remote pointing at it would dangle.
+      await step(
+        ["git", "-C", dest, "remote", "remove", "origin"],
+        "finish the clone in the container",
+      );
+    },
+
+    /** Give a staged file its name in the shared folder; an existing name is refused. */
+    async place(staged: string, dest: string): Promise<void> {
+      await step(["mkdir", "-p", "--", COPY_IN_PATHS.shared], "make a folder");
+      await step(["ln", "-T", "--", staged, dest], "place the file");
+    },
+
+    /** Remove a staged file; one already gone is fine. */
+    async remove(path: string): Promise<void> {
+      await step(["rm", "-f", "--", path], "tidy the container");
+    },
+  };
+}

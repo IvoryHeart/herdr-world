@@ -1,6 +1,7 @@
 import { Type } from "typebox";
 import { CONTAINER_ENGINE_IDS } from "../../../../shared/containerEngine";
 import { declare, object, policies, result } from "../../verbs/declaration";
+import { COPY_IN_ITEMS } from "../../share/copy-in-items";
 import {
   CONTAINER_LIMIT_BOUNDS,
   SHARE_ID,
@@ -71,4 +72,8 @@ export const containersVerbs = [
   ),
   verb("world.containers.stop", { engine, name }, [USER_ACTION]),
   verb("world.containers.destroy", { engine, name }, [USER_ACTION, CONFIRMED]),
+  // Copy chosen repository branches and files in, once, each scanned first.
+  verb("world.containers.copy_in", { engine, name, items: COPY_IN_ITEMS }, [
+    USER_ACTION,
+  ]),
 ];

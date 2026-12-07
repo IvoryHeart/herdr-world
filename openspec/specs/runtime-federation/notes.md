@@ -60,6 +60,32 @@
   `server/src/features/containers/share-host.test.ts` (`containers.start`
   adds the share's core profile through the profile service's own create;
   `containers.destroy` removes it; `containers.stop` keeps it offline)
+- `server/src/features/containers/copy-in.ts`,
+  `server/src/features/containers/copy-in.test.ts` (share-world 2.4:
+  `world.containers.copy_in`, browser with `user_action`; only a running
+  container the engine lists with World's share label; one `share.copy_in`
+  history entry per item)
+- `server/src/share/copy-in.ts`, `server/src/share/copy-in.test.ts`,
+  `server/src/share/copy-in.live.test.ts` (copy once: a repository branch as
+  a `git bundle` from a World temporary folder that is always removed,
+  streamed in on `dd`'s stdin as `box` and cloned at `/workspace/<name>`; a
+  file at `/workspace/shared/<name>`; an existing destination is refused;
+  the live test runs against Docker with `HERDR_WORLD_LIVE_DOCKER=1`)
+- `server/src/share/copy-in-items.ts` (the item schema the verb and the
+  service share; plain names, branch names, full paths),
+  `server/src/share/repository-source.ts` (work tree and branch checks, the
+  scan of the branch's tracked files at the packed commit: 20,000 files and
+  64 MB at most, binaries skipped, history not scanned; the bundle, 512 MB at
+  most), `server/src/share/file-source.ts` (a regular file, not a link, not
+  in the home folder's hidden folders even through a folder link, 16 MB at
+  most, read once and scanned as sent), `server/src/share/pair-box-copy.ts`
+  (golden container argv), `server/src/share/copy-step.ts`,
+  `server/src/share/copy-process.ts` (fixed argv, timeout, output bound,
+  stdin from a file or text), with their tests
+- `server/src/share/secret-scan.ts`, `server/src/share/secret-scan.test.ts`
+  (World's one secret recognizer: kinds only, never the value; the share
+  run command's setting check and copy-in both use it; environment files and
+  private SSH keys by name)
 - `server/src/connections/host-service.test.ts`
 - `server/src/connections/host-discovery.test.ts`
 - `server/src/service/host-connections.test.ts`
