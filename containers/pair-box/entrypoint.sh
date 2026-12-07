@@ -72,7 +72,12 @@ PermitEmptyPasswords no
 PermitRootLogin no
 AllowUsers box
 AllowAgentForwarding no
-AllowTcpForwarding no
+# OpenSSH applies AllowTcpForwarding (and PermitOpen) to Unix-socket
+# forwards too, so the core socket forward needs "local" and no PermitOpen.
+# A local TCP forward gives a logged-in person nothing their shell doesn't;
+# no listener is ever opened on the person's side of the container.
+AllowTcpForwarding local
+PermitListen none
 AllowStreamLocalForwarding local
 GatewayPorts no
 PermitTunnel no
