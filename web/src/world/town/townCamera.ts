@@ -432,22 +432,23 @@ export class TownCamera {
 
   /**
    * Settle on a place that opens in place (townInPlace.ts): `area` whole in
-   * the usable view, less `below` screen pixels a card covers at the bottom
-   * and `right` screen pixels kept clear on the right (Town's zoom controls
-   * and the place's Close beside the building), at the largest zoom that fits where one of its art pixels (`artPixel`
-   * Town pixels) lands on whole canvas pixels at `resolution`
-   * (townCrispZoom), else at the zoom that fits. The camera may go above the
-   * town to frame a place grown over its top. Returns the zoom it settles on.
+   * the usable view, less the screen pixels `keep` holds clear at its top,
+   * right and bottom (a phone's card and floating controls, Town's zoom
+   * controls and the place's Close: #1802), at the largest zoom that fits
+   * where one of its art pixels (`artPixel` Town pixels) lands on whole
+   * canvas pixels at `resolution` (townCrispZoom), else at the zoom that
+   * fits. The camera may go above the town to frame a place grown over its
+   * top. Returns the zoom it settles on.
    */
   settleOn(
     area: TownBox,
     artPixel: number,
     resolution: number,
-    below = 0,
+    keep: { top?: number; right?: number; bottom?: number } = {},
     duration = 0.6,
-    right = 0,
   ) {
     const { width, height, inset } = this.viewport;
+    const { top = 0, right = 0, bottom: below = 0 } = keep;
     const usable = {
       w: Math.max(
         1,
@@ -455,7 +456,7 @@ export class TownCamera {
       ),
       h: Math.max(
         1,
-        height - inset.top - inset.bottom - below - 2 * SETTLE_MARGIN,
+        height - inset.top - inset.bottom - top - below - 2 * SETTLE_MARGIN,
       ),
     };
     const fit = this.clampZoom(
@@ -472,8 +473,8 @@ export class TownCamera {
       fit;
     // The area's middle left of what is kept clear on the right.
     const wx = (area.x0 + area.x1) / 2 + right / 2 / z;
-    // The focus point less half the card: the area's middle above the card.
-    const wy = (area.y0 + area.y1) / 2 + below / 2 / z;
+    // The area's middle between what is kept clear above and below it.
+    const wy = (area.y0 + area.y1) / 2 + (below - top) / 2 / z;
     // The camera's centre there, which may lie above the town's top.
     const centre = this.centreFor(wx, wy, z);
     this.leaving = false;
