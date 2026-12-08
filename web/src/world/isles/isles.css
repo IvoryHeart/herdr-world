@@ -639,7 +639,7 @@
   position: absolute;
   display: flex;
   flex-direction: column;
-  width: 320px;
+  width: var(--isles-card-width, 320px);
   max-height: 60%;
   pointer-events: auto;
 }

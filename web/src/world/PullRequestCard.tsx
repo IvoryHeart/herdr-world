@@ -1,5 +1,5 @@
 import { ChevronRight, Copy, ExternalLink } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import {
   freshPullRequestDetail,
   PR_DETAILS_UNAVAILABLE,
@@ -58,6 +58,7 @@ export function PullRequestCard({
   attention = null,
   compact = false,
   detailed = false,
+  banner,
   onSelectAgent,
   onAskAuthor,
 }: {
@@ -71,6 +72,8 @@ export function PullRequestCard({
    * action), as a pull request docked on its own is (the Warehouse's dock).
    */
   detailed?: boolean;
+  /** Its state across the card, in its colour ("Ready to merge"). */
+  banner?: { text: string; colour: string };
   onSelectAgent?(id: string): void;
   /** Ask the agent on it to fix, as a Chat message; absent where there is no Chat. */
   onAskAuthor?(item: WorkItem): void;
@@ -197,6 +200,14 @@ export function PullRequestCard({
         </a>
         <p className="pr-card-title">{item.title}</p>
       </header>
+      {banner ? (
+        <p
+          className="pr-card-banner"
+          style={{ "--banner": banner.colour } as CSSProperties}
+        >
+          {banner.text}
+        </p>
+      ) : null}
       <p className="pr-card-summary">
         <CheckDots item={item} fresh={detailFresh} />
         {item.pr?.reviewers.map((entry) => (
@@ -303,34 +314,46 @@ export function PullRequestCard({
               )}
             </div>
           ) : null}
-          {actionable && !sheet ? (
-            <div className="pr-card-actions">
-              {compact ? null : mergeControl}
-              {item.draft ? (
+          <div className="pr-card-foot">
+            {actionable && !sheet ? (
+              <div className="pr-card-actions">
+                {compact ? null : mergeControl}
+                {item.draft ? (
+                  <button
+                    type="button"
+                    disabled={running}
+                    onClick={() => setSheet("ready")}
+                  >
+                    {running && state.verb === "ready"
+                      ? RUNNING.ready
+                      : "Mark ready…"}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   disabled={running}
-                  onClick={() => setSheet("ready")}
+                  onClick={() => setSheet("close")}
                 >
-                  {running && state.verb === "ready"
-                    ? RUNNING.ready
-                    : "Mark ready…"}
+                  {running && state.verb === "close" ? RUNNING.close : "Close…"}
                 </button>
-              ) : null}
-              <button
-                type="button"
-                disabled={running}
-                onClick={() => setSheet("close")}
-              >
-                {running && state.verb === "close" ? RUNNING.close : "Close…"}
-              </button>
-              {onAskAuthor && agents.length ? (
-                <button type="button" onClick={() => onAskAuthor(item)}>
-                  Ask the author to fix
-                </button>
-              ) : null}
-            </div>
-          ) : null}
+                {onAskAuthor && agents.length ? (
+                  <button type="button" onClick={() => onAskAuthor(item)}>
+                    Ask the author to fix
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {detailed && item.url ? (
+              <div className="pr-card-links">
+                <a href={item.url} target="_blank" rel="noopener noreferrer">
+                  Open on GitHub ↗
+                </a>
+                {item.number != null && item.repo ? (
+                  <CopyCommand command={mergeCommand(item)} />
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </article>
@@ -427,8 +450,26 @@ function Checks({
   );
 }
 
-function MergeCommand({ item, reason }: { item: WorkItem; reason: string }) {
+/** Copies a command to the clipboard and says so. */
+function CopyCommand({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard
+          ?.writeText(command)
+          .then(() => setCopied(true))
+          .catch(() => setCopied(false));
+      }}
+    >
+      <Copy size={13} aria-hidden="true" />
+      {copied ? "Copied" : "Copy merge command"}
+    </button>
+  );
+}
+
+function MergeCommand({ item, reason }: { item: WorkItem; reason: string }) {
   const command = mergeCommand(item);
   return (
     <div className="pr-card-command">
@@ -443,18 +484,7 @@ function MergeCommand({ item, reason }: { item: WorkItem; reason: string }) {
         >
           Open on GitHub
         </a>
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard
-              ?.writeText(command)
-              .then(() => setCopied(true))
-              .catch(() => setCopied(false));
-          }}
-        >
-          <Copy size={13} aria-hidden="true" />
-          {copied ? "Copied" : "Copy merge command"}
-        </button>
+        <CopyCommand command={command} />
       </span>
     </div>
   );

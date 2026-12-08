@@ -901,13 +901,24 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     const crates = view.controls().filter((id) => id.startsWith("row:"));
     expect(crates.length).toBe(3);
     await view.press(view.control(crates[0]!));
-    expect(view.card()?.textContent).toContain("Synthetic");
-    // However tall, the card's foot stops above the controls' band.
-    const { ISLES_CONTROLS_BAND } = await import("./IslesInPlace");
-    const style = view.card()!.style;
+    // The prototype's panel: docked at the right, a truck tile and the bay
+    // under its title, World's words for the bay across it, and its
+    // actions, Open on GitHub and Copy merge command at its foot.
+    const card = view.card()!;
+    expect(card.textContent).toContain("Synthetic");
+    expect(card.dataset.dock).toBe("right");
+    expect(card.querySelector(".town-in-place-card-icon svg")).not.toBeNull();
+    const bay = card.querySelector(".town-in-place-card-titles small")!;
+    expect(bay.textContent).toMatch(/^Warehouse · /);
+    expect(card.querySelector(".pr-card-banner")?.textContent).toMatch(
+      /^[A-Z]/,
+    );
+    const foot = card.querySelector(".pr-card-foot")!;
     expect(
-      Number.parseFloat(style.top) + Number.parseFloat(style.maxHeight),
-    ).toBe(H - ISLES_CONTROLS_BAND);
+      [...foot.querySelectorAll(".pr-card-links :is(a, button)")].map(
+        (link) => link.textContent,
+      ),
+    ).toEqual(["Open on GitHub ↗", "Copy merge command"]);
     await view.press(view.control("up"));
     expect(view.level()).toBe("2");
     const days = view.controls().filter((id) => id.startsWith("day:"));
@@ -961,6 +972,13 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     onStage(view);
     await view.press(view.control("lighthouse"));
     expect(view.card()).not.toBeNull();
+    // A card beside its object: however tall, its foot stops above the
+    // controls' band.
+    const { ISLES_CONTROLS_BAND } = await import("./IslesInPlace");
+    const style = view.card()!.style;
+    expect(
+      Number.parseFloat(style.top) + Number.parseFloat(style.maxHeight),
+    ).toBeCloseTo(H - ISLES_CONTROLS_BAND, 3);
     await view.press(view.control("crates"));
     expect(view.place()).toBe("warehouse");
     await view.step("World");

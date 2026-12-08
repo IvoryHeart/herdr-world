@@ -24,10 +24,32 @@
   margin-bottom: 6px;
 }
 
-.town-in-place-card-head h3 {
+.town-in-place-card-titles {
+  display: grid;
   flex: 1;
+  min-width: 0;
+}
+
+.town-in-place-card-head h3 {
   margin: 0;
   font-size: 14px;
+}
+
+.town-in-place-card-titles small {
+  color: var(--muted, #888);
+  font-size: 12px;
+}
+
+/* What kind of thing the card is, on a tile in its colour. */
+.town-in-place-card-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #fff;
+  background: var(--tone, #5d6773);
+  border-radius: 12px;
 }
 
 .town-in-place-card-close {

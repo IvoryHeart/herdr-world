@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -51,7 +52,19 @@ export function InPlaceCardBody({
   return (
     <>
       <div className="town-in-place-card-head">
-        <h3>{card.title}</h3>
+        {card.icon ? (
+          <span
+            className="town-in-place-card-icon"
+            style={{ "--tone": card.tone } as CSSProperties}
+            aria-hidden="true"
+          >
+            {card.icon}
+          </span>
+        ) : null}
+        <div className="town-in-place-card-titles">
+          <h3>{card.title}</h3>
+          {card.sub ? <small>{card.sub}</small> : null}
+        </div>
         <button
           ref={close}
           type="button"

@@ -222,9 +222,14 @@
 }
 
 /* The docked card is today's pull request card, a little wider. */
-.town-world .town-in-place[data-place="warehouse"] .town-in-place-card,
-.isles-in-place[data-place="warehouse"] .town-in-place-card {
+.town-world .town-in-place[data-place="warehouse"] .town-in-place-card {
   width: 320px;
+  max-height: 70vh;
+}
+
+/* The World view's is the prototype's panel: wide, its actions in view. */
+.isles-in-place[data-place="warehouse"] .town-in-place-card {
+  --isles-card-width: 400px;
   max-height: 70vh;
 }
 

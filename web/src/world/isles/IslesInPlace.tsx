@@ -210,13 +210,8 @@ export function IslesInPlaceStage({
             card.card.dock
               ? undefined
               : {
-                  left: Math.max(
-                    8,
-                    Math.min(
-                      cardBox.left + cardBox.width + 8,
-                      stage.size.width - CARD_WIDTH - 8,
-                    ),
-                  ),
+                  // Its width is the place's (--isles-card-width, isles.css).
+                  left: `max(8px, min(${cardBox.left + cardBox.width + 8}px, calc(100% - var(--isles-card-width, ${CARD_WIDTH}px) - 8px)))`,
                   // Its max-height is 60% of the stage (isles.css).
                   top: cardTop(cardBox.top, stage.size.height),
                   // And its foot stops above the controls' band.

@@ -21,6 +21,11 @@ import { openPlace } from "./openPlace";
 export type InPlaceCard = {
   title: string;
   body: ReactNode;
+  /** A line under the title: where it is ("Warehouse · Ready"). */
+  sub?: string;
+  /** A tile left of the title, in `tone`: what kind of thing it is. */
+  icon?: ReactNode;
+  tone?: string;
   /**
    * The World view docks it at the stage's right, full height and compact,
    * beside its object framed in the room left (a college's panel). Town

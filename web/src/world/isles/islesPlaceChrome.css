@@ -367,3 +367,21 @@
     min-height: 44px;
   }
 }
+
+/* The Warehouse's docked pull request: the title is the panel's (with its
+   tile and bay), and its actions stay at the panel's foot in view while
+   its readiness and checks scroll, as the prototype's fit. */
+.isles-view .town-warehouse-docked .pr-card-title,
+.isles-view .town-warehouse-docked .pr-card > .pr-card-actions {
+  display: none;
+}
+
+.isles-view .town-warehouse-docked .pr-card-foot {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px 0 2px;
+  background: rgb(251 250 247 / 0.97);
+  border-top: 1px solid rgb(23 32 42 / 0.08);
+}

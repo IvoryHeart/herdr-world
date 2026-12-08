@@ -6,7 +6,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Truck } from "lucide-react";
 import {
+  PULL_REQUEST_BAY_LABELS,
   PULL_REQUEST_BAYS,
   type PullRequestBay,
   type WorldSourcesSnapshot,
@@ -29,6 +31,7 @@ import {
   townWarehouseName,
   townWarehousePage,
   townWarehouseStoreys,
+  WAREHOUSE_BAY_COLORS,
   warehouseRepoColors,
   type TownWarehouse as Office,
   type TownWarehouseFilter,
@@ -36,6 +39,9 @@ import {
 } from "./model";
 import { WarehouseFilterBoard } from "./WarehouseFilterBoard";
 import "./warehouseInPlace.css";
+
+/** A bay read on stale detail: the prototype's grey. */
+const UNKNOWN_BAY = "#7b7f83";
 
 /**
  * The warehouse inside (town-warehouse-inside), opened in place in Town or
@@ -298,6 +304,10 @@ export function useWarehouseInPlace({
       const name = docked
         ? `${docked.number == null ? "" : `#${docked.number} `}${docked.title}`
         : "";
+      const bay = docked?.bay;
+      const tone = bay?.unknown
+        ? UNKNOWN_BAY
+        : WAREHOUSE_BAY_COLORS[bay?.name ?? "waiting"];
       return docked
         ? [
             {
@@ -307,12 +317,36 @@ export function useWarehouseInPlace({
               look: "dock",
               card: {
                 title: name,
+                // The World view docks it full height at the right, as the
+                // prototype's panel; Town keeps it beside the dock.
+                dock: "right",
+                // As the prototype's: a truck tile in its bay's colour,
+                // the bay under the title and World's words for it across.
+                ...(bay
+                  ? {
+                      sub: `Warehouse · ${PULL_REQUEST_BAY_LABELS[bay.name]}`,
+                      icon: <Truck size={22} />,
+                      tone,
+                    }
+                  : {}),
                 body: (
                   <div className="town-warehouse-docked">
                     {/* Keyed by the pull request: a confirmation, comment
                         or refusal never carries over to another one, even
                         on the same head. */}
-                    <PullRequestCard key={docked.key} item={docked} detailed />
+                    <PullRequestCard
+                      key={docked.key}
+                      item={docked}
+                      detailed
+                      {...(bay
+                        ? {
+                            banner: {
+                              text: `${bay.why.charAt(0).toUpperCase()}${bay.why.slice(1)}`,
+                              colour: tone,
+                            },
+                          }
+                        : {})}
+                    />
                   </div>
                 ),
               },
