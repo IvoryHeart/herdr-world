@@ -291,3 +291,34 @@
 .isles-uni-college b {
   font-size: clamp(10.5px, 21cqh, 13px);
 }
+
+/* The compact panel's state and host on a white bar, as the prototype's
+   "Installed and logged in · Buildbox". */
+.isles-in-place-card[data-dock="right"] .town-university-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 4px;
+  padding: 10px 14px;
+  background: rgb(255 255 255 / 0.85);
+  border-radius: 12px;
+}
+
+.isles-in-place-card[data-dock="right"] .town-university-status b {
+  flex: 1;
+  font-weight: 500;
+}
+
+.isles-in-place-card[data-dock="right"] .town-university-status::before {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  content: "";
+  background: #9aa0a6;
+  border-radius: 2px;
+}
+
+.isles-in-place-card[data-dock="right"]
+  .town-university-status[data-state="ready"]::before {
+  background: #3f9b4f;
+}

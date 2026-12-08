@@ -408,6 +408,23 @@ const usedBy = (
 const usedText = (names: readonly string[]) =>
   names.length ? `Used by ${names.join(", ")}` : "Not used by a saved agent";
 
+/**
+ * A row's facts: in full ("Your skills folder · Used by Builder"), or, in a
+ * compact panel, as the prototype's college card has them, its users or
+ * "unused" (a server: its state), the full line on hover.
+ */
+function RowFacts({
+  compact,
+  full,
+  short,
+}: {
+  compact: boolean;
+  full: string;
+  short: string;
+}) {
+  return compact ? <small title={full}>{short}</small> : <small>{full}</small>;
+}
+
 /** Live while mounted: a card's async work never updates it after closing. */
 function useLive() {
   const live = useRef(true);
@@ -436,6 +453,8 @@ export function UniversityHarness({
   world,
   section,
   focus,
+  compact = false,
+  hostName = null,
   onHired,
   onCollege,
 }: {
@@ -446,6 +465,14 @@ export function UniversityHarness({
   section?: TownSection | null;
   /** The part the user opened it from: its heading is scrolled to. */
   focus?: "skills" | "mcp" | "agents";
+  /**
+   * The World view's docked panel, as the prototype's college card: its
+   * state and host on a bar, the rooms' names over their lists and one
+   * short fact a row.
+   */
+  compact?: boolean;
+  /** The host the colleges describe, on the compact panel's bar. */
+  hostName?: string | null;
   onHired(profile: AgentProfile, hired: UniversityHired): void;
   onCollege(harness: string): void;
 }) {
@@ -459,8 +486,11 @@ export function UniversityHarness({
   const spaces = universityRooms(world, host);
   return (
     <div className="town-university-harness" data-harness={row.harness}>
-      <p className="town-university-status">
-        <b>{harnessStatusText(row)}</b>
+      <p className="town-university-status" data-state={row.state}>
+        <b>
+          {harnessStatusText(row)}
+          {compact && hostName ? ` · ${hostName}` : ""}
+        </b>
         {row.state === "logged-out" ? (
           <button
             type="button"
@@ -476,11 +506,22 @@ export function UniversityHarness({
           fresh one.
         </p>
       ) : null}
-      <h4 ref={ref("skills")}>Skills ({row.skills.length})</h4>
-      <UniversitySkills host={host} row={row} profiles={profiles} />
-      <h4 ref={ref("mcp")}>MCP servers ({row.servers.length})</h4>
-      <UniversityServers row={row} profiles={profiles} />
-      <h4>Models</h4>
+      <h4 ref={ref("skills")}>
+        {compact ? "Library · skills" : `Skills (${row.skills.length})`}
+      </h4>
+      <UniversitySkills
+        host={host}
+        row={row}
+        profiles={profiles}
+        compact={compact}
+      />
+      <h4 ref={ref("mcp")}>
+        {compact
+          ? "Laboratory · MCP servers"
+          : `MCP servers (${row.servers.length})`}
+      </h4>
+      <UniversityServers row={row} profiles={profiles} compact={compact} />
+      <h4>{compact ? "Lecture hall" : "Models"}</h4>
       <UniversityModels harness={row.harness} />
       <h4 ref={ref("agents")}>
         Saved agents ({profiles.filter((p) => p.harness === row.harness).length}
@@ -538,10 +579,12 @@ function UniversitySkills({
   host,
   row,
   profiles,
+  compact,
 }: {
   host: WorldHostHarnesses;
   row: HostHarness;
   profiles: readonly AgentProfile[];
+  compact: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const live = useLive();
@@ -597,12 +640,15 @@ function UniversitySkills({
             >
               <span>
                 <b>{skill.name}</b>
-                <small>
-                  {SKILL_SOURCE_TEXT[skill.source]} ·{" "}
-                  {usedText(
-                    usedBy(profiles, row.harness, "skills", skill.name),
-                  )}
-                </small>
+                <RowFacts
+                  compact={compact}
+                  full={`${SKILL_SOURCE_TEXT[skill.source]} · ${usedText(usedBy(profiles, row.harness, "skills", skill.name))}`}
+                  short={
+                    usedBy(profiles, row.harness, "skills", skill.name).join(
+                      ", ",
+                    ) || "unused"
+                  }
+                />
               </span>
               <CopyTo
                 skill={skill}
@@ -731,9 +777,11 @@ function CopyTo({
 function UniversityServers({
   row,
   profiles,
+  compact,
 }: {
   row: HostHarness;
   profiles: readonly AgentProfile[];
+  compact: boolean;
 }) {
   const name = label(row.harness);
   const { mcp, mcp_add: add, mcp_where: where } = row.supports;
@@ -755,13 +803,11 @@ function UniversityServers({
             >
               <span>
                 <b>{server.name}</b>
-                <small>
-                  {SERVER_SCOPE_TEXT[server.scope]} · {server.transport} ·{" "}
-                  {SERVER_STATE_TEXT[server.state]} ·{" "}
-                  {usedText(
-                    usedBy(profiles, row.harness, "mcp_servers", server.name),
-                  )}
-                </small>
+                <RowFacts
+                  compact={compact}
+                  full={`${SERVER_SCOPE_TEXT[server.scope]} · ${server.transport} · ${SERVER_STATE_TEXT[server.state]} · ${usedText(usedBy(profiles, row.harness, "mcp_servers", server.name))}`}
+                  short={SERVER_STATE_TEXT[server.state].toLowerCase()}
+                />
               </span>
             </li>
           ))}

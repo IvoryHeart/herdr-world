@@ -445,6 +445,39 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     expect(view.button("+ New agent with Claude Code")).toBeDefined();
     expect(calls).toHaveLength(0);
     await act(async () => view.root.unmount());
+    // The World view's compact panel, as the prototype's college card: its
+    // state and host on the bar, the rooms' names, one short fact a row
+    // and the full line on hover.
+    const compact = await mount(
+      <UniversityHarness
+        host={host(rows)}
+        row={rows[0] as never}
+        profiles={[builder] as never}
+        world={world}
+        compact
+        hostName="studio"
+        onHired={() => {}}
+        onCollege={() => {}}
+      />,
+    );
+    expect(
+      compact.element.querySelector(".town-university-status")?.textContent,
+    ).toBe("Installed · signed in · studio");
+    expect(itemTexts(compact, "Library · skills")).toEqual([
+      "release-notesunused",
+      "lintBuilder",
+      "pdfunused",
+    ]);
+    expect(itemTexts(compact, "Laboratory · MCP servers")).toEqual([
+      "githubon",
+      "linearneeds sign-in",
+    ]);
+    expect(
+      compact.element
+        .querySelector(".town-university-item small")
+        ?.getAttribute("title"),
+    ).toBe("Your skills folder · Not used by a saved agent");
+    await act(async () => compact.root.unmount());
   });
 
   test("Add server… shows the harness's own command to copy and its docs, or why there is none", async () => {

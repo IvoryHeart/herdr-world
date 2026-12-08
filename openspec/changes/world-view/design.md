@@ -685,6 +685,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   you, the Post office's label is the prototype's red POST board, its
   counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
   reads; it too reads from any distance.
+- **As built (port 30).** Lawn flowers are the prototype's single small
+  heads in its five pale colours; lamp globes are its cream by day (the
+  glow shader gives parts in the lamps' colour their own day and night);
+  the Post office's gable and inside wall carry its envelope clock; an
+  island's name that would sit under the stats card stands just beside it.
+  The Warehouse docks its pull request at the right as the prototype's
+  panel: a truck tile in the bay's colour, the bay under the title,
+  World's words for the bay across the card and its actions in view. A
+  college's docked panel has the harness tile, what the college holds,
+  its state and host on a bar, the rooms' names and one short fact a row.
 - **As built (port, place search).** Apartments, the harbour, the
   Observatory, the University, the Post office and the Library carry the
   prototype's search field under the path (`spatial/InPlaceSearch.tsx`,

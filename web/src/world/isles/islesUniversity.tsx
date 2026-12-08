@@ -1,3 +1,4 @@
+import { Landmark } from "lucide-react";
 import type * as React from "react";
 import { Suspense } from "react";
 import { CircleGeometry, ConeGeometry, TorusGeometry } from "three";
@@ -653,6 +654,8 @@ export function islesUniversityPlace(
           profiles={facts.profiles}
           world={facts.world}
           {...(focus ? { focus } : {})}
+          compact
+          hostName={facts.host}
           onHired={(_profile, started) => act.hired(started)}
           onCollege={act.college}
         />
@@ -660,6 +663,24 @@ export function islesUniversityPlace(
     ) : (
       reading
     );
+  // As the prototype's college card: a tile in the harness's colour and
+  // what the college holds under its name.
+  const cardOf = (
+    college: College,
+    title: string,
+    focus?: "skills" | "mcp" | "agents",
+  ) => ({
+    title,
+    body: panel(college, focus),
+    dock: "right" as const,
+    ...(college.row
+      ? {
+          sub: `${count(college.row.skills.length, "skill")} · ${college.row.servers.length} MCP · ${count(facts.profiles.filter((p) => p.harness === college.kind).length, "agent")}`,
+          icon: <Landmark size={22} />,
+          tone: harnessColour(college.kind),
+        }
+      : {}),
+  });
   const full = facts.profiles.length >= PROFILE_LIMITS.profiles;
   const secondControls: IslesInPlaceControl[] = list.flatMap((college, i) => {
     const y = UP + ys[i]!;
@@ -676,7 +697,7 @@ export function islesUniversityPlace(
         phone ? 10 : 5.4,
         phone ? 1.15 : 0.8,
       ),
-      card: { title, body: panel(college), dock: "right" },
+      card: cardOf(college, title),
       // Pressed, its floor is framed with the card beside it.
       up: { target: college.kind },
       content: (
@@ -709,7 +730,7 @@ export function islesUniversityPlace(
       look: "uni-room",
       text,
       rect: rect(x, y + 1.95, BZ + 0.2, 2.6, 0.36),
-      card: { title, body: panel(college, id), dock: "right" },
+      card: cardOf(college, title, id),
     });
     const seated = college.students.slice(0, STUDENTS);
     return [
