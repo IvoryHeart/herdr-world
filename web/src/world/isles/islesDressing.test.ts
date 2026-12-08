@@ -175,6 +175,16 @@ test("the dressing is the prototype's: globe lamps, flower-dotted lawns, boulder
       return Math.hypot(centre.x, centre.z) > island.radius + 3;
     }).length;
     expect(sails).toBe(island.home ? 2 : 1);
+    // The home town's avenue is lit along its length, lamps either side.
+    if (island.home) {
+      const avenue = glow.filter((head) => {
+        const centre = new Vector3();
+        head.computeBoundingBox();
+        head.boundingBox!.getCenter(centre);
+        return Math.abs(Math.abs(centre.z - 5.25) - 0.95) < 0.05;
+      }).length;
+      expect(avenue).toBeGreaterThanOrEqual(4);
+    }
     for (const part of [...lit, ...glow]) part.dispose();
   }
 });

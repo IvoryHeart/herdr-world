@@ -685,6 +685,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   you, the Post office's label is the prototype's red POST board, its
   counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
   reads; it too reads from any distance.
+- **As built (port, street lamps).** The home town's avenue and lane are
+  lit along their length, a globe lamp every few metres on alternate
+  sides, as the prototype's night town is.
 - **As built (port, merged rows).** A merged day's rows on the
   Warehouse's upper floor are paper labels, as the loading floor's are.
 - **As built (port, labels and furniture).** No label is placed under the

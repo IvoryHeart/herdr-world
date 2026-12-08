@@ -264,6 +264,18 @@ export function islesDressing(
       [rect.x1, rect.z1],
     ] as const)
       lamp(x, z, grey, dressing);
+  // The home town's avenue and lane lit along their length, the
+  // prototype's lamps on alternate sides every few metres.
+  if (island.home)
+    for (const [ax, az, bx, bz, width] of ISLES_HOME_STREETS.slice(0, 2)) {
+      const length = Math.hypot(bx - ax, bz - az);
+      const count = Math.floor(length / HOME_LAMP_EVERY);
+      for (let n = 1; n < count; n++) {
+        const t = n / count;
+        const side = (n % 2 ? 1 : -1) * (width / 2 + 0.3);
+        lamp(ax + (bx - ax) * t, az + (bz - az) * t + side, grey, dressing);
+      }
+    }
   // Bushes and flowers on the grass, clear of paving, paths and plots, and
   // of each tower's view: its close-up looks square on and low from in
   // front (islesHousePose), so nothing grows between it and that camera.
@@ -513,6 +525,8 @@ export function islesDressing(
   return dressing;
 }
 
+/** How far apart the home town's street lamps stand, in metres. */
+const HOME_LAMP_EVERY = 5.5;
 /** The prototype's sailboats' hulls (`mkSailboat`). */
 const SAILBOATS = ["#b9654c", "#55698a", "#c69a4b"];
 /** A sailboat's cream sail. */
