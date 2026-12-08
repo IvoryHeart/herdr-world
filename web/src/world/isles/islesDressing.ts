@@ -490,5 +490,53 @@ export function islesDressing(
       ),
     );
   }
+  // The prototype's sailboats out at sea: one off each island, two off the
+  // home town, well away from its bridges and landings.
+  const boats = island.home ? 2 : 1;
+  const afloat: number[] = [];
+  for (let n = 0, tries = 0; n < boats && tries < 64; tries++) {
+    const angle = islesHash(island.key, 6100 + tries) * Math.PI * 2;
+    if (decks.some((deck) => apart(angle, deck) < 0.7)) continue;
+    if (afloat.some((other) => apart(angle, other) < 1)) continue;
+    afloat.push(angle);
+    const r = island.radius + 5 + shoreWobble(island)(angle);
+    sailboat(
+      Math.cos(angle) * r,
+      Math.sin(angle) * r,
+      angle + Math.PI / 2,
+      SAILBOATS[(n + tries) % SAILBOATS.length]!,
+      grey,
+      dressing,
+    );
+    n++;
+  }
   return dressing;
+}
+
+/** The prototype's sailboats' hulls (`mkSailboat`). */
+const SAILBOATS = ["#b9654c", "#55698a", "#c69a4b"];
+/** A sailboat's cream sail. */
+const SAIL = "#f2ebdc";
+
+/**
+ * A sailboat on the water, heading `turn`: a hull in its colour, a deck, a
+ * mast and a triangular sail (the prototype's `mkSailboat`, a third of its
+ * size).
+ */
+function sailboat(
+  x: number,
+  z: number,
+  turn: number,
+  hull: string,
+  grey: boolean,
+  dressing: IslesDressing,
+) {
+  const sail = new ConeGeometry(0.55, 1.7, 3);
+  sail.scale(0.25, 1, 1);
+  dressing.lit.push(
+    part(box(0.6, 0.32, 1.7), hull, x, 0.08, z, grey, turn),
+    part(box(0.5, 0.06, 1.45), WOOD, x, 0.26, z, grey, turn),
+    part(new CylinderGeometry(0.03, 0.03, 1.8, 5), "#d9d4cc", x, 1.15, z, grey),
+    part(sail, SAIL, x, 1.15, z, grey, turn),
+  );
 }

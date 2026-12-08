@@ -110,7 +110,7 @@ function extent(part: {
   return part.boundingBox!.getSize(new Vector3());
 }
 
-test("the dressing is the prototype's: globe lamps, flower-dotted lawns and boulders on the rim", () => {
+test("the dressing is the prototype's: globe lamps, flower-dotted lawns, boulders on the rim and boats at sea", () => {
   const input: IslandInput[] = [
     {
       key: "home",
@@ -166,6 +166,15 @@ test("the dressing is the prototype's: globe lamps, flower-dotted lawns and boul
       return centre.y < ISLES_GROUND;
     }).length;
     expect(rim).toBeGreaterThanOrEqual(Math.round(island.radius * 1.2));
+    // Sailboats out at sea, past the shore: two off the home town.
+    const sails = lit.filter((part) => {
+      if (colourOf(part) !== "#f2ebdc") return false;
+      const centre = new Vector3();
+      part.computeBoundingBox();
+      part.boundingBox!.getCenter(centre);
+      return Math.hypot(centre.x, centre.z) > island.radius + 3;
+    }).length;
+    expect(sails).toBe(island.home ? 2 : 1);
     for (const part of [...lit, ...glow]) part.dispose();
   }
 });
