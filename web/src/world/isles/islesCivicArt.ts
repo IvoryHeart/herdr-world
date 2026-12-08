@@ -665,9 +665,9 @@ function townCentre(k: IslesKit, part: IslesCivicPart) {
   k.cyl(0.22, 0.3, 1.1, 10, stone, 0, 0.9, 0);
   k.cyl(0.55, 0.2, 0.18, 12, stone, 0, 1.45, 0);
   k.sphere(0.16, lit("#d5f1f5"), 0, 1.62, 0);
-  // The benches at the front, the left rear and the back; the café tables
-  // take the other three places.
-  for (const degrees of [90, 210, 270]) {
+  // The benches at the front and the back; the café and its tables take
+  // the other places.
+  for (const degrees of [90, 270]) {
     const angle = (degrees * Math.PI) / 180;
     const bench = k.grp(
       Math.cos(angle) * 4.3,
@@ -682,6 +682,31 @@ function townCentre(k: IslesKit, part: IslesCivicPart) {
       k.box(0.08, 0.44, 0.4, IRON, x, 0.22, 0, bench);
   }
   cafeTables(k);
+  cafe(k);
+}
+
+/**
+ * The prototype's café on the square's rear left (`landmark('cafe')`): a
+ * cream kiosk with a teal roof, a teal-and-cream striped awning over its
+ * counter and a lit window.
+ */
+function cafe(k: IslesKit) {
+  const g = k.grp(-3.5, 0, -3.1, undefined, Math.PI / 4);
+  k.box(2.6, 2.1, 1.8, lit("#f3ede3"), 0, 1.05, 0, g);
+  k.box(2.9, 0.18, 2.1, lit("#2f5d61"), 0, 2.2, 0, g);
+  for (let i = 0; i < 7; i++)
+    k.box(
+      0.42,
+      0.06,
+      1.1,
+      lit(i % 2 ? "#f4efe6" : "#2c6b70"),
+      -1.26 + i * 0.42,
+      1.75,
+      1.35,
+      g,
+    ).rotation.x = 0.38;
+  k.box(2.2, 0.9, 0.3, lit("#c79a6a"), 0, 0.45, 1.05, g);
+  k.box(1.8, 0.7, 0.05, WIN, 0, 1.3, 0.92, g);
 }
 
 /** The prototype's café tables on the square (`tables('studio', …)`), from its centre. */

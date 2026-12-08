@@ -686,7 +686,10 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **As built (port, lamps and lawns).** Street lamps are the prototype's:
   a globe on a black pole. The lawns carry few bushes and many clumps of
   bright flowers, as the prototype's do, and their sandy rims are set
-  with grey boulders. A sailboat or two (the prototype's `mkSailboat`)
+  with grey boulders. The square has the prototype's café on its rear
+  left, a kiosk with a striped awning beside its tables; it carries no
+  "N resting" label, as World seats quiet agents in each island's lounge,
+  not at its tables. A sailboat or two (the prototype's `mkSailboat`)
   sits at sea off each island, away from its bridges and landings.
 - **As built (port, card text).** The places' cards and tags (the
   Library's readers, the residents, the harness gauges, the profiles and
