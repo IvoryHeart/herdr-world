@@ -210,7 +210,8 @@
   `world.core.launch` claim, `person.ts`, `history.ts`, `compose.ts`, wired
   through `server/src/world/world-watches.ts` and
   `server/src/service/world-commands.ts`; fakes in `testing/`); the navigator's
-  read-only list `web/src/world/sharing/ShareTaskList.tsx` and
+  read-only list `web/src/world/sharing/ShareTaskList.tsx` (with its own
+  `ShareTaskList.css`, loaded only under a shared host) and
   `shareTaskRowsModel.ts`; model `quint/share-task-ownership.qnt`
 - `shared/worldAgentOrder.ts` (the `agentOrder` setting: `connection/pane`
   entries, bounded; one connection's order read and replaced, the others kept)

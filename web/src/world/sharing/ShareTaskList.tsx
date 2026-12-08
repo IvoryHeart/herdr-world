@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { shareTaskLine } from "../../../../shared/shareTaskRows";
 import { worldRuntimeStore } from "../runtimeStore";
 import { shareTaskListOf } from "./shareTaskRowsModel";
-import "./ShareDialog.css";
+import "./ShareTaskList.css";
 
 const publishedTasks = () => worldRuntimeStore.get().shareTasks;
 

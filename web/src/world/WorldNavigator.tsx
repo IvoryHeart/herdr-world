@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Server } from "lucide-react";
 import { WorkspaceTree } from "../components/WorkspaceTree";
 import { useLayoutPreferences } from "../layoutPreferences";
@@ -22,8 +22,14 @@ import type { ConnectionLifecycleState } from "../api";
 import { machineStatus } from "../worldHosts";
 import { navigatorHostGroups } from "./navigatorGroups";
 import { ShareMark } from "./sharing/ShareMark";
-import { ShareTaskList } from "./sharing/ShareTaskList";
 import type { HostShare } from "../../../shared/hostShare";
+
+/** A shared host's task list loads only where a shared host is shown. */
+const ShareTaskList = lazy(() =>
+  import("./sharing/ShareTaskList").then((module) => ({
+    default: module.ShareTaskList,
+  })),
+);
 
 export function WorldNavigator({
   world,
@@ -181,7 +187,11 @@ export function WorldNavigator({
             </WorkspaceColorContext.Provider>
           </OperationalContext.Provider>
         ) : null}
-        <ShareTaskList connectionId={host.source.connectionId} />
+        {share ? (
+          <Suspense fallback={null}>
+            <ShareTaskList connectionId={host.source.connectionId} />
+          </Suspense>
+        ) : null}
         {host.omittedSpaceCount ? (
           <p>{host.omittedSpaceCount} observed spaces omitted</p>
         ) : null}

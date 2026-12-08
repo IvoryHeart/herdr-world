@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import {
   type ReactNode,
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useRef,
@@ -49,7 +51,6 @@ import {
   JiraSourceFields,
   type RunIntegrationTask,
 } from "../world/SourceFields";
-import { SharedContainersPanel } from "../world/sharing/SharedContainersPanel";
 import {
   saveUsageMetrics,
   UsageMetricsFields,
@@ -67,6 +68,21 @@ import type { AgentMatches } from "./AgentIntegrationsSettings";
 import { ConnectionManagerDialog } from "./ConnectionSwitcher";
 import { HarnessTokenField } from "./HarnessTokenField";
 import "./IntegrationsSettings.css";
+
+/** Shared containers load with their panel, not with World's startup. */
+const SharedContainersPanel = lazy(() =>
+  import("../world/sharing/SharedContainersPanel").then((module) => ({
+    default: module.SharedContainersPanel,
+  })),
+);
+
+function SharedContainers() {
+  return (
+    <Suspense fallback={null}>
+      <SharedContainersPanel />
+    </Suspense>
+  );
+}
 
 type Action = {
   label: string;
@@ -703,7 +719,7 @@ export function IntegrationsSettings({
       ) : (
         <p className="integrations-empty">{PANELS[kind]?.empty}</p>
       )}
-      {kind === "container" && !terms.length ? <SharedContainersPanel /> : null}
+      {kind === "container" && !terms.length ? <SharedContainers /> : null}
     </section>
   );
 
@@ -771,7 +787,7 @@ export function IntegrationsSettings({
       before = (
         <>
           {before}
-          <SharedContainersPanel />
+          <SharedContainers />
         </>
       );
   }
