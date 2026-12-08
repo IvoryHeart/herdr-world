@@ -43,8 +43,8 @@ Connection and retry never install or start herdr-core.
    | Channel | Install |
    | --- | --- |
    | Standalone, Linux/macOS | Run the command below; add `~/.local/bin` to `PATH`. |
-   | Homebrew, Linux/macOS | `brew install IvoryHeart/tap/herdr-world` |
-   | npm, including Windows | `npm install --global @ivoryheart/herdr-world` (Node.js 22.14.0+). |
+   | Homebrew, Linux/macOS | `brew install IvoryHeart/tap/herdr-world && herdr-world service install --automatic` |
+   | npm, including Windows | `npm install --global --foreground-scripts @ivoryheart/herdr-world` (Node.js 22.14.0+). |
    | Windows archive | Extract the matching x64 or ARM64 [release](https://github.com/IvoryHeart/herdr-world/releases/latest); run `herdr-world.exe`. |
 
    ```bash
@@ -60,11 +60,17 @@ Connection and retry never install or start herdr-core.
    | Only herdr-core | Run `hc server start`; World's first run finds it and makes it the default. No Herdr TUI is needed. |
    | Only Herdr TUI | Run `herdr-world herdr setup`. |
    | Both | Start both; World discovers and connects both on this computer. |
-   | Neither | Standalone installs core; Homebrew does so on first launch. With npm or an archive, run `herdr-world herdr upgrade --install`. |
+   | Neither | Standalone installs core. With the other channels, use World's runtime setup or run `herdr-world herdr upgrade --install`. |
 
    Setup starts a new core now and at login, including Windows x64. Existing
    runtimes are kept. `HERDR_WORLD_SKIP_HERDR=1` skips automatic setup.
-3. Run `herdr-world` and open its printed login URL. **Town** opens first.
+   Set `HERDR_WORLD_NO_SERVICE=1` in your installing terminal to keep World manual;
+   it is independent of the runtime opt-out. For Homebrew, export it before the
+   whole command so the service setup step sees it.
+3. On Linux/macOS, World is already running as your user service and starts again
+   at login. Open the login URL printed by installation, or run `herdr-world url`
+   to see it and the token file path. **Town** opens first. On Windows, or after
+   opting out, run `herdr-world` and open its printed URL.
    If no runtime is running, choose **Set up herdr-core**, or **Use the Herdr
    TUI instead**, and confirm. **Hosts → Manage connections** also offers
    **Install herdr-core…** locally and on saved Unix SSH hosts.
@@ -72,11 +78,12 @@ Connection and retry never install or start herdr-core.
    and start it. Tap its desk for Chat or Terminal. With core, the launcher
    says **Starts in herdr-core**.
 
-Rerun your install channel to update World. **npm service users:**
-[stop World before upgrading, then start the service again and verify its served version](./docs/DEPLOYMENT.md#upgrade-an-npm-managed-service).
-npm installation does not start or restart World. If you already upgraded with
-the service running, run `herdr-world service restart` to load the new version;
-`herdr-world --version` alone only checks the installed binary.
+Rerun the standalone installer, use `brew upgrade herdr-world`, or run
+`npm install --global --foreground-scripts @ivoryheart/herdr-world@latest` to
+update. A running managed service from that installation switches to the new
+version automatically, preserving config and data. Bare Homebrew installation
+prints `herdr-world service install` for initial setup. npm needs lifecycle
+scripts enabled; see [upgrade recovery and served-version verification](./docs/DEPLOYMENT.md#upgrade-an-npm-managed-service).
 
 Standalone replacements and `herdr-world update` refresh Herdr TUI integrations and World's
 [harness skills](./docs/harness-integrations.md); they leave an installed core

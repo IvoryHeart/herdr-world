@@ -17,6 +17,13 @@ const root = resolve(import.meta.dir, "..");
 const version = process.argv[2];
 const distDir = resolve(process.argv[3] ?? join(root, "dist"));
 const outputDir = join(distDir, "npm");
+// Native channel acceptance builds one archive; publish staging still requires all six.
+const selectedPlatform = process.argv[4];
+if (
+  selectedPlatform &&
+  !RELEASE_PLATFORMS.some((platform) => platform.id === selectedPlatform)
+)
+  throw new Error("unknown npm staging platform");
 const repository = {
   type: "git",
   url: "git+https://github.com/IvoryHeart/herdr-world.git",
@@ -35,14 +42,18 @@ const notices = [
   "UPSTREAM.md",
   "LICENSES",
 ] as const;
-const archives = RELEASE_PLATFORMS.map((platform) => ({
+const archives = RELEASE_PLATFORMS.filter(
+  (platform) => !selectedPlatform || platform.id === selectedPlatform,
+).map((platform) => ({
   platform,
   ...readReleaseArchive(distDir, version, platform.id),
 }));
 
 rmSync(outputDir, { recursive: true, force: true });
 mkdirSync(outputDir, { recursive: true });
-const optionalDependencies: Record<string, string> = {};
+const optionalDependencies = Object.fromEntries(
+  RELEASE_PLATFORMS.map((platform) => [npmPlatformName(platform.id), version]),
+);
 
 for (const { platform, archive } of archives) {
   const packageName = npmPlatformName(platform.id);
@@ -83,7 +94,6 @@ for (const { platform, archive } of archives) {
       2,
     )}\n`,
   );
-  optionalDependencies[packageName] = version;
   rmSync(extracted, { recursive: true, force: true });
 }
 
@@ -94,6 +104,10 @@ cpSync(
   join(launcherDir, "bin", "herdr-world.mjs"),
 );
 chmodSync(join(launcherDir, "bin", "herdr-world.mjs"), 0o755);
+cpSync(
+  join(root, "scripts", "npm-postinstall.mjs"),
+  join(launcherDir, "bin", "postinstall.mjs"),
+);
 cpSync(join(root, "README.md"), join(launcherDir, "README.md"));
 cpSync(join(root, "LICENSE"), join(launcherDir, "LICENSE"));
 writeFileSync(
@@ -109,6 +123,7 @@ writeFileSync(
       homepage: "https://herdr.world/",
       engines: { node: ">=22.14.0" },
       bin: { "herdr-world": "bin/herdr-world.mjs" },
+      scripts: { postinstall: "node bin/postinstall.mjs" },
       optionalDependencies,
       files: ["bin", "README.md", "LICENSE"],
       publishConfig: { access: "public" },

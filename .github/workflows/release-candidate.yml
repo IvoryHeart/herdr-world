@@ -380,7 +380,10 @@ jobs:
           fixture_home="$(mktemp -d /tmp/hw.XXXXXX)"
           trap 'rm -rf "$fixture_home"' EXIT
           ruby tap/.github/scripts/check-homebrew-runtime.rb "$world" "$fixture_home"
-      - name: Upgrade running service from previous published release through installer and Homebrew
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Verify automatic fresh services and running installer, Homebrew and npm upgrades
         env:
           GH_TOKEN: ${{ github.token }}
           BASELINE_TAG: ${{ needs.validate.outputs.baseline_tag }}

@@ -137,6 +137,9 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls partitioned five per existing runner over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
 - `scripts/pipeline-retry.ts`
 - `server/src/config/service-executable.ts`
+- `server/src/config/service-install-admission.ts` (automatic service ownership, loaded-job refusal and inactive/opt-out preservation)
+- `server/src/config/service-automatic.test.ts`, `scripts/npm-postinstall.mjs`, `scripts/npm-postinstall.test.js`, `scripts/stage-npm-release.ts`, `scripts/stage-npm-release.test.ts` (automatic global package service lifecycle, opt-out and exact generated-service ownership)
+- `scripts/release-channel-upgrade.py`, `scripts/release-walk/channel_upgrade_test.py` (independent fresh standalone/Homebrew/npm journeys, running upgrades, authenticated served-version checks, preserved data and persisted service paths)
 - `server/src/cli/update-finish.ts`
 - `server/src/config/homebrew-handoff.ts` (Homebrew upgrade restart from the post-install sandbox, signalling only the launchd job for World's label or the systemd unit's main process; startup move of a keg-pinned definition)
 - `scripts/release-walk/`
@@ -272,10 +275,17 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
   `HERDR_WORLD_SKIP_HERDR=1` skips Herdr and its integration/plugin changes while
   keeping the World restart. `herdr-world rollback` restores the previous World
   binary, leaving Herdr and integrations as they are.
-- **npm service upgrades.** npm replaces files without starting or restarting
-  World. Stop the Linux systemd user service or unload the macOS LaunchAgent
-  before installing the new package, then use `service restart` on Linux or
-  `service reload` on macOS. An already upgraded but still active service needs
-  `herdr-world service restart`. Verify the authenticated `/api/health` version,
-  since `--version` only identifies the installed binary. See the
+- **Managed installs and upgrades.** Standalone fresh installs and global npm
+  lifecycle scripts start and enable World's user service on Linux/macOS.
+  The documented Homebrew one-liner runs service setup in the user's terminal
+  after installation; bare formula caveats print `herdr-world service install`.
+  Bare Homebrew upgrades retain the sandboxed handoff. No `brew services` job
+  is added. Automatic setup preserves configuration, tokens and data, refuses
+  another installation's or an unmarked service, and leaves stopped services
+  stopped. `HERDR_WORLD_NO_SERVICE=1` leaves service management manual,
+  independently of runtime/integration opt-outs. npm's `--foreground-scripts`
+  shows the login URL and token-file guidance; `herdr-world url` retrieves it
+  later. Disabled scripts require explicit service setup or upgrade restart.
+  Local npm installs and Windows keep explicit startup. Verify authenticated
+  `/api/health`, since `--version` only identifies the installed binary. See the
   [commands and browser verification](../../../docs/DEPLOYMENT.md#upgrade-an-npm-managed-service).

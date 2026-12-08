@@ -46,14 +46,16 @@ class ChannelUpgradeTests(unittest.TestCase):
                 binary = Path(env['HERDR_WORLD_INSTALL_DIR']) / 'herdr-world'
                 binary.parent.mkdir(parents=True, exist_ok=True)
                 binary.write_text(env['HERDR_WORLD_VERSION'])
-                if running is not None:
+                if running is not None or env['HERDR_WORLD_VERSION'] == version:
                     running = env['HERDR_WORLD_VERSION']
+                    definition.parent.mkdir(parents=True, exist_ok=True)
+                    definition.write_text('<key>RunAtLoad</key>\nExecStart=' + str(binary))
             elif args[:2] == ['brew', '--repository']:
                 output = str(tap)
             elif args == ['brew', '--prefix']:
                 output = str(prefix)
             elif args[:2] == ['brew', 'install']:
-                brew_world.write_text(baseline)
+                brew_world.write_text(version if f'version "{version}"' in formula.read_text() else baseline)
             elif args[:2] == ['brew', 'upgrade']:
                 self.assertIn(f'version "{version}"', formula.read_text())
                 brew_world.write_text(version)
@@ -62,10 +64,27 @@ class ChannelUpgradeTests(unittest.TestCase):
                 output = 'synthetic-commit\n'
             elif args[0] == 'git' and 'show' in args:
                 output = f'class HerdrWorld < Formula\nversion "{baseline}"\n'
-            elif args[1:] in (['service', 'install'], ['service', 'restart']):
+            elif args[0] == 'bun' and 'stage-npm-release.ts' in args[1]:
+                manifest = Path(args[3]) / 'npm' / args[4] / 'package.json'
+                manifest.parent.mkdir(parents=True, exist_ok=True)
+                manifest.write_text(json.dumps({'name': '@ivoryheart/herdr-world-' + args[4], 'version': version}))
+            elif args[:2] == ['npm', 'pack']:
+                name = Path(args[2]).name
+                package = f'ivoryheart-herdr-world{("-" + name) if name != "launcher" else ""}-{version}.tgz'
+                (Path(args[4]) / package).write_bytes(b'synthetic package')
+            elif args[:2] == ['npm', 'install']:
+                binary = Path(args[args.index('--prefix') + 1]) / 'bin/herdr-world'
+                binary.parent.mkdir(parents=True, exist_ok=True)
+                selected = baseline if args[-1] == f'@ivoryheart/herdr-world@{baseline}' else version
+                binary.write_text(selected)
+                if selected == version:
+                    running = version
+                    definition.parent.mkdir(parents=True, exist_ok=True)
+                    definition.write_text('<key>RunAtLoad</key>\nExecStart=' + str(binary))
+            elif args[1:] in (['service', 'install'], ['service', 'install', '--automatic'], ['service', 'restart']):
                 running = Path(args[0]).read_text()
                 definition.parent.mkdir(parents=True, exist_ok=True)
-                definition.write_text('ExecStart=' + args[0])
+                definition.write_text('<key>RunAtLoad</key>\nExecStart=' + args[0])
             elif args[1:] == ['service', 'uninstall']:
                 running = None
             return SimpleNamespace(stdout=output, returncode=0)
@@ -86,6 +105,7 @@ class ChannelUpgradeTests(unittest.TestCase):
             observations.append((expected, state))
 
         with patch.object(channel.Path, 'home', return_value=home), \
+                patch.object(channel.Path, 'cwd', return_value=root / 'source'), \
                 patch.object(channel.platform, 'system', return_value=system), \
                 patch.object(channel, 'service_guard'), patch.object(channel, 'run', side_effect=run), \
                 patch.object(channel, 'health', side_effect=health), \
@@ -96,13 +116,21 @@ class ChannelUpgradeTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             channel.main(version, 'v' + baseline)
         self.assertEqual([item[0] for item in observations],
-                         [version, baseline, version, baseline, version, version])
-        fresh, installer, brew = [observations[i][1] for i in (0, 1, 3)]
-        self.assertEqual(len({fresh, installer, brew}), 3)
+                         [version, baseline, version, version, baseline, version, version,
+                          version, version, baseline, version, version])
+        fresh, installer, brew_fresh, brew, npm_fresh, npm_upgrade = [observations[i][1] for i in (0, 1, 3, 4, 7, 9)]
+        self.assertEqual(len({fresh, installer, brew_fresh, brew, npm_fresh, npm_upgrade}), 6)
         self.assertEqual([item[1] for item in observations],
-                         [fresh, installer, installer, brew, brew, brew])
+                         [fresh, installer, installer, brew_fresh, brew, brew, brew,
+                          npm_fresh, npm_fresh, npm_upgrade, npm_upgrade, npm_upgrade])
         self.assertTrue(any(args[:2] == ['brew', 'upgrade'] for args in commands))
         self.assertTrue(any(args[:2] == ['brew', 'cleanup'] for args in commands))
+        npm_installs = [args for args in commands if args[:2] == ['npm', 'install']]
+        self.assertEqual(len(npm_installs), 3)
+        self.assertTrue(all('--global' in args and '--foreground-scripts' in args for args in npm_installs))
+        manual_starts = [args for args in commands if args[1:] == ['service', 'install']]
+        self.assertEqual(len(manual_starts), 3, 'only previous releases need explicit setup')
+        self.assertEqual(sum(args[1:] == ['service', 'install', '--automatic'] for args in commands), 1, 'Homebrew fresh wrapper performs automatic setup once')
 
 
 if __name__ == '__main__':

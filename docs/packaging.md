@@ -87,8 +87,14 @@ archive. It checks the executable header's format and native machine ID rather t
 
 The same verified archives feed six public npm platform packages and the
 `@ivoryheart/herdr-world` launcher. npm selects one binary through optional
-dependencies and runs no install script; Node.js 22.14.0 or newer is required for
-the launcher. The candidate workflow also generates a checksum-pinned Homebrew
+dependencies; Node.js 22.14.0 or newer is required for the launcher. Its global
+Linux/macOS postinstall registers World's user service on fresh installation
+and hands off a matching running service on upgrade. Local dependencies and
+Windows retain explicit startup. `HERDR_WORLD_NO_SERVICE=1` opts out; use
+`--foreground-scripts` to see service access information. The native channel
+contract installs the untouched tarballs through a loopback registry so npm
+retains its published dependency layout, then checks the authenticated served
+version. The candidate workflow also generates a checksum-pinned Homebrew
 Formula for macOS and Linux and opens a reviewable PR in
 `IvoryHeart/homebrew-tap` after the GitHub assets are published. Windows uses npm
 or the standalone archive; Homebrew does not manage Windows.
