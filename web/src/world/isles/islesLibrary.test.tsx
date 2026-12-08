@@ -81,3 +81,39 @@ test("on a phone the bar is two rows: All shelves over Past readers and Made by 
   expect(at("past").y).toBe(at("made-list").y);
   expect(at("past").x).toBeLessThan(at("made-list").x);
 });
+
+test("the Library's search field stands in its bar on a desktop, with the prototype's words, and under the path on a phone", () => {
+  const desktop = place(facts(undefined));
+  expect(desktop.search).toEqual({
+    placeholder: "Search memory and what agents made",
+    inPlace: true,
+  });
+  const labels = desktop.labels!(1, null);
+  const field = labels.find((label) => label.id === "search");
+  const bar = labels.find((label) => label.id === "bar")!;
+  expect(field?.search).toBe(true);
+  // Inside the bar, between its name and its buttons.
+  expect(field!.rect.x - field!.rect.w / 2).toBeGreaterThan(
+    bar.rect.x - bar.rect.w / 2,
+  );
+  expect(field!.rect.x + field!.rect.w / 2).toBeLessThan(
+    bar.rect.x + bar.rect.w / 2,
+  );
+  for (const control of desktop
+    .controls(1, null)
+    .filter((one) => one.look?.startsWith("library-bar")))
+    expect(control.rect.x - control.rect.w / 2).toBeGreaterThanOrEqual(
+      field!.rect.x + field!.rect.w / 2,
+    );
+  const phone = islesLibraryPlace(
+    facts(undefined),
+    { x: 0, y: 0, z: 0 },
+    { w: 8, h: 4, d: 6 },
+    0,
+    true,
+  );
+  expect(phone.search?.inPlace).toBe(false);
+  expect(phone.labels!(1, null).some((label) => label.id === "search")).toBe(
+    false,
+  );
+});

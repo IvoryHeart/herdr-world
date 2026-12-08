@@ -214,8 +214,8 @@
   color: #3a2618;
   text-align: left;
   background: #fbf3e2;
-  border: 1.5px solid #c9a35a;
-  border-radius: 4px;
+  border: 2px solid var(--c, #c9a35a);
+  border-radius: 8px;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
   font:
     500 9px / 1.2 ui-sans-serif,
@@ -240,16 +240,18 @@
   white-space: nowrap;
 }
 
+/* The prototype's chips: padded pills a little apart. */
 .isles-library-chips {
   display: flex;
-  gap: 3px;
+  gap: 4px;
+  margin-top: 3px;
 }
 
 .isles-library-chip {
-  padding: 0 3px;
+  padding: 2px 6px;
   color: #fff;
-  border-radius: 2px;
-  font-size: clamp(8px, 18cqh, 10.5px);
+  border-radius: 5px;
+  font-size: clamp(8.5px, 16cqh, 11px);
   font-weight: 600;
   white-space: nowrap;
 }

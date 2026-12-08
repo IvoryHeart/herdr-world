@@ -736,17 +736,17 @@ export function islesLibraryPlace(
   // On a desktop the prototype's search field stands in the bar after its
   // name (a label holding the shared field); a phone's is under the path.
   const bar = {
-    back: barAt([0.5, 0], [0, 0.35]),
-    search: barAt([-1.3, 0], [0, 0]),
-    shelves: barAt([0.85, 0], [1.4, 0.7]),
-    past: barAt([2.2, 0], [-1.8, 0]),
-    made: barAt([3.75, 0], [1.8, 0]),
+    back: barAt([1.1, 0], [0, 0.35]),
+    search: barAt([-0.8, 0], [0, 0]),
+    shelves: barAt([1.95, 0], [1.4, 0.7]),
+    past: barAt([3.3, 0], [-1.8, 0]),
+    made: barAt([4.85, 0], [1.8, 0]),
   };
   if (!phone)
     firstLabels.unshift({
       id: "search",
       look: "library-search",
-      rect: rect(bar.search.x, bar.search.y, BACK, 2.9, 0.5),
+      rect: rect(bar.search.x, bar.search.y, BACK, 4.1, 0.5),
       content: null,
       search: true,
     });
@@ -757,7 +757,7 @@ export function islesLibraryPlace(
       bar.back.x,
       bar.back.y,
       BACK,
-      phone ? 8.6 : 8.8,
+      phone ? 8.6 : 10.6,
       phone ? 1.5 : 0.72,
     ),
     content: <span data-rows={phone ? "2" : undefined}>Library</span>,
@@ -844,11 +844,18 @@ export function islesLibraryPlace(
           0,
           4.3 + row * 1.5,
           cardW,
-          0.8,
+          0.9,
         ),
         card: readerCard(seat),
         content: (
-          <span className="isles-library-reader">
+          <span
+            className="isles-library-reader"
+            style={
+              {
+                "--c": harnessColour(seat.reader.agent.harness ?? ""),
+              } as React.CSSProperties
+            }
+          >
             <b>{seat.reader.name}</b>
             <small>
               {seat.reader.harness} · {seat.reader.project}
@@ -935,7 +942,7 @@ export function islesLibraryPlace(
     // The prototype's search field, in its bar on a desktop and under the
     // path on a phone (InPlaceSearch.tsx).
     search: {
-      placeholder: "Search the Library",
+      placeholder: "Search memory and what agents made",
       inPlace: !phone,
     },
     hasUpper: true,
