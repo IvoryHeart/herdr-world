@@ -240,6 +240,10 @@ export function islesIslandPose(
 export function applyIslesPose(
   camera: PerspectiveCamera,
   pose: IslesCameraPose,
+  /** The view's centre moved this many CSS pixels (islesStage `shiftView`)… */
+  shift?: readonly [number, number],
+  /** …on a view this many CSS pixels high. */
+  height = 0,
 ) {
   const flat = Math.cos(pose.elevation) * pose.distance;
   const y = pose.y ?? 0;
@@ -251,6 +255,12 @@ export function applyIslesPose(
   camera.lookAt(pose.x, y, pose.z);
   camera.near = Math.max(0.5, pose.distance / 50);
   camera.far = pose.distance * 12 + 2000;
+  const view = camera.view;
+  const [dx, dy] = shift ?? [0, 0];
+  if ((dx || dy) && height > 0) {
+    const width = height * camera.aspect;
+    camera.setViewOffset(width, height, dx, dy, width, height);
+  } else if (view?.enabled) camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
 
@@ -359,15 +369,29 @@ export function islesWorldPose(pose: IslesCameraPose): IslesCameraPose {
  * tall, centred at (x, y, z) and facing the camera at `azimuth`, filling
  * the view with a margin (design D7: the camera settles in front of it).
  */
+/** A stage's share of its window, from a half (never closer) to whole. */
+const clampFill = (fill = 1) => Math.min(1, Math.max(0.5, fill));
+
 export function islesPlacePose(
-  rect: { x: number; y: number; z: number; w: number; h: number },
+  rect: {
+    x: number;
+    y: number;
+    z: number;
+    w: number;
+    h: number;
+    /** The stage's share of the window's height (IslesRect `fill`). */
+    fill?: number;
+  },
   aspect: number,
   azimuth = 0,
   elevation = PLACE_ELEVATION,
 ): IslesCameraPose {
   const tan = Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
+  // The prototype frames its place's height for its whole window: a stage
+  // inside World's frame comes as much closer to show it at the prototype's
+  // size. Its width spans the window (a phone's fit), so that stays.
   const fit = Math.max(
-    rect.h / 2 / tan,
+    (rect.h / 2 / tan) * clampFill(rect.fill),
     rect.w / 2 / (tan * Math.max(0.2, aspect)),
   );
   return {

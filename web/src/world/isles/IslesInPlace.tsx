@@ -4,6 +4,7 @@ import {
   useEffect,
   useLayoutEffect,
   useReducer,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -31,6 +32,13 @@ import type { IslesStageHandle } from "./islesStage";
 
 /** The card's width (isles.css .isles-in-place-card). */
 const CARD_WIDTH = 320;
+/**
+ * The prototype's free area (`freeArea`) on a desktop: its panel and the gap
+ * beside it off the right, its bottom bar's 76 px off the foot. An open place
+ * centres in what is left.
+ */
+const PANEL_GAP = 32;
+const DOCK_HEIGHT = 76;
 
 /** The World view's controller, made once and attached while the view shows. */
 export function useIslesInPlaceController(stage: IslesStageHandle | null) {
@@ -121,6 +129,16 @@ export function IslesInPlaceStage({
   // The controls follow the camera.
   const [, viewed] = useReducer((n: number) => n + 1, 0);
   useEffect(() => stage?.onView(viewed), [stage]);
+  const panel = useRef<HTMLDivElement>(null);
+  const framed = !!state.open && !phone;
+  useLayoutEffect(() => {
+    const width = framed ? (panel.current?.offsetWidth ?? 0) : 0;
+    stage?.shiftView(
+      width ? (width + PANEL_GAP) / 2 : 0,
+      framed ? DOCK_HEIGHT / 2 : 0,
+    );
+  });
+  useEffect(() => () => stage?.shiftView(0, 0), [stage]);
   const open = state.open;
   const place = open ? controller.place(open.place.key) : null;
   if (!open || !place || !stage) return null;
@@ -212,6 +230,7 @@ export function IslesInPlaceStage({
       </div>
       {card?.card && cardBox && !phone ? (
         <div
+          ref={panel}
           className="town-in-place-card isles-in-place-card"
           role="dialog"
           aria-label={card.card.title}

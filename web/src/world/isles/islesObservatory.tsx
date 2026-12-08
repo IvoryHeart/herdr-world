@@ -985,16 +985,16 @@ export function islesObservatoryPlace(
         upper: (k) => sky(k, facts, skyline.harness, by),
       },
     },
+    // Level 1 nearer than the prototype's 25 and aimed higher: World's dome
+    // holds fewer harnesses and stands taller.
     frame: (level) =>
-      level === 2
-        ? islesPrototypeFrame(
-            rect,
-            0,
-            UP + (phone ? 1.5 : 5.4),
-            DZ,
-            phone ? 92 : 31,
-            phone,
-          )
-        : islesPrototypeFrame(rect, 0, 3.5, -0.6, phone ? 42 : 25, phone),
+      islesPrototypeFrame(
+        rect,
+        0,
+        level === 2 ? UP + (phone ? 1.5 : 5.4) : phone ? 3.5 : 3.75,
+        level === 2 ? DZ : -0.6,
+        level === 2 ? (phone ? 92 : 31) : phone ? 42 : 23.5,
+        phone,
+      ),
   };
 }

@@ -135,9 +135,9 @@ test("a closed place is framed as the prototype's, and the deep link opens one",
     islesPreviewPose({ kind: "place", place: "library" }, layout, 1.6, roomKey),
   ).toEqual({
     x: studio.x + library.x,
-    y: 0.75,
+    y: 0.85,
     z: studio.z + library.z,
-    distance: 9.5,
+    distance: 10,
     azimuth: 0,
     elevation: 0.42,
   });

@@ -499,11 +499,13 @@ export function islesShipyardPlace(
     });
     return {
       x: point.x,
-      y: BASE,
+      // Aimed over the quay: room above for the lighthouses and boards.
+      y: BASE + 0.35,
       z: point.z,
-      // Nearer piers' boards look wider to a pitched camera: a margin.
-      w: (rightmost - leftmost) * 1.18,
-      h: (near - far) * Math.sin(HARBOUR_PITCH) + 0.6,
+      // Its piers, ships and boards fill the frame, as the prototype's
+      // harbour does: no more margin than the place's framing gives.
+      w: rightmost - leftmost,
+      h: (near - far) * Math.sin(HARBOUR_PITCH) + 0.3,
       turn,
       pitch: HARBOUR_PITCH,
     };

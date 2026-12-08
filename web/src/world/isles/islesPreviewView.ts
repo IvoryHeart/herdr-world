@@ -40,9 +40,11 @@ const PLACE_FRAMES: Record<
   // Taller here than the prototype draws them: aimed higher, from
   // farther, so the dome and the clock tower stay in the frame.
   observatory: { distance: 15.5, y: 2.6 },
-  library: { distance: 9.5, y: 0.75 },
+  // A little farther: its steps and the path before them in the frame.
+  library: { distance: 10, y: 0.85 },
   university: { distance: 12.5, y: 1.7 },
-  "post-office": { distance: 8.75, y: 1 },
+  // Aimed higher: its roof and the envelope sign in the frame.
+  "post-office": { distance: 8.25, y: 1.5 },
 };
 
 /** The prototype's names for places World names otherwise. */
@@ -107,7 +109,7 @@ export function islesPreviewPose(
       x: home.x + Math.cos(ISLES_HARBOUR_ANGLE) * out + Math.cos(side) * 2.8,
       y: 0.4,
       z: home.z + Math.sin(ISLES_HARBOUR_ANGLE) * out + Math.sin(side) * 2.8,
-      distance: 17,
+      distance: 22,
       azimuth: Math.PI / 2 - side - 0.32,
       elevation: 0.95,
     };

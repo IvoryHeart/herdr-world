@@ -69,6 +69,7 @@ import {
 } from "./islesGesture";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
+import { type IslesStats, islesStatsAtStart } from "./islesStats";
 import { createIslesWeather } from "./islesWeather";
 import {
   IslesFrameWatch,
@@ -108,35 +109,6 @@ const SKY_RADIUS = 1500;
 /** Closer than this roofs lift and houses open (D7; prototype `updateHouses`). */
 const ROOF_LIFT = 25;
 
-type IslesStats = {
-  ready: boolean;
-  frames: number;
-  /** Draw calls in the last frame, every pass included. */
-  calls: number;
-  triangles: number;
-  geometries: number;
-  textures: number;
-  programs: number;
-  /** Live WebGL contexts the stage holds: 0 or 1. */
-  contexts: number;
-  islands: number;
-  visibleIslands: number;
-  bridges: number;
-  figures: number;
-  closeups: number;
-  trucks: number;
-  riders: number;
-  quality: "high" | "low";
-  attached: boolean;
-  lost: boolean;
-};
-
-declare global {
-  interface Window {
-    __HERDR_WORLD_ISLES__?: IslesStats;
-  }
-}
-
 type AttachOptions = {
   phone: boolean;
   /** The context was lost and did not come back: the stage is gone. */
@@ -165,6 +137,7 @@ export type IslesStageHandle = Pick<
   | "frameIsland"
   | "frameAll"
   | "setFrameBand"
+  | "shiftView"
   | "frame"
   | "zoomStep"
   | "turnStep"
@@ -229,6 +202,7 @@ class IslesStage {
   private placeMotion = { open: 0, rise: 0 };
   /** Where the camera was when a place opened, to settle back to. */
   private beforePlace: IslesCameraPose | null = null;
+  private shift: [number, number] = [0, 0];
   private shownArgs: Parameters<IslesStage["show"]> | null = null;
   private shownScene: IslesScene | null = null;
   /** The pose the last close-ups, roofs and bridges were judged for. */
@@ -277,26 +251,7 @@ class IslesStage {
   private readonly tapListeners = new Set<(x: number, y: number) => void>();
   private readonly projected = new Vector3();
   disposed = false;
-  readonly stats: IslesStats = {
-    ready: false,
-    frames: 0,
-    calls: 0,
-    triangles: 0,
-    geometries: 0,
-    textures: 0,
-    programs: 0,
-    contexts: 1,
-    islands: 0,
-    visibleIslands: 0,
-    bridges: 0,
-    figures: 0,
-    closeups: 0,
-    trucks: 0,
-    riders: 0,
-    quality: "high",
-    attached: false,
-    lost: false,
-  };
+  readonly stats: IslesStats = islesStatsAtStart();
 
   constructor() {
     this.canvas.className = "isles-canvas";
@@ -492,6 +447,16 @@ class IslesStage {
     this.band = band;
     const to = this.flight?.to;
     if (islesFramedStill(this.framed, this.pose, to)) this.frameAll(!!to);
+  }
+
+  /**
+   * The prototype's free area (`freeArea`): the view's centre moved `x`, `y`
+   * CSS pixels, so an open place stands clear of a panel and the dock.
+   */
+  shiftView(x: number, y: number) {
+    if (this.shift[0] === x && this.shift[1] === y) return;
+    this.shift = [x, y];
+    this.request("state");
   }
 
   /** Puts the camera at `pose` at once (the preview scene's framings). */
@@ -823,7 +788,8 @@ class IslesStage {
     const driving =
       this.delivery.frame(clock.monotonic(), this.ambientTime, animated) ||
       (bus && !this.calm && this.frames?.motionAllowed !== false);
-    if (this.pose) applyIslesPose(this.camera, this.pose);
+    if (this.pose)
+      applyIslesPose(this.camera, this.pose, this.shift, this.size.height);
     this.camera.updateMatrixWorld();
     this.judge();
     this.sky.mesh.position.copy(this.camera.position);

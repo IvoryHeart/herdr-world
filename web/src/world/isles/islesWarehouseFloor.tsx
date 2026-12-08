@@ -515,13 +515,15 @@ export function islesWarehouseFloorPlace(
         : // The loading floor fills the frame, as the prototype's: from the
           // cards' lines under the plinth up to the band over the back wall
           // where the docked filter board stands, the repositories' signs at
-          // its left edge.
+          // its left edge, kept in the free area beside its card
+          // (IslesInPlace.tsx): straight on, a little left and farther than
+          // the prototype's 25, for those signs.
           islesPrototypeFrame(
             rect,
-            0.7,
+            -0.5,
             (low + TOP + 2.9) / 2,
             0.6,
-            Math.max(22.5, (TOP + 2.9 - low) * 2.25),
+            Math.max(27.5, (TOP + 2.9 - low) * 2.25),
             false,
             0.04,
           ),

@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { PerspectiveCamera, Vector3 } from "three";
 import {
+  applyIslesPose,
   blendIslesPose,
   ISLES_FOV,
   type IslesCameraPose,
   islesFootprint,
   islesFramedStill,
   islesHousePose,
+  islesPlacePose,
 } from "./islesCamera";
 import { TOWER_WIDTH } from "./islesPlaces";
 
@@ -101,4 +104,45 @@ test("the minimap's view: the screen's corners on the sea, wider at the top, nul
   expect(bl.z).toBeGreaterThan(-4);
   // Nearly level, the top of the screen sees the sky.
   expect(islesFootprint({ ...pose, elevation: 0.1 }, 1440, 900)).toBeNull();
+});
+
+describe("an open place's framing", () => {
+  const rect = { x: 0, y: 1, z: 0, w: 0.04, h: 4 };
+
+  test("comes as much closer as World's frame takes of the window's height", () => {
+    const whole = islesPlacePose(rect, 1.6);
+    const share = islesPlacePose({ ...rect, fill: 0.9 }, 1.6);
+    expect(share.distance).toBeCloseTo(whole.distance * 0.9, 9);
+    // Never closer than half, never farther than whole.
+    expect(islesPlacePose({ ...rect, fill: 0.2 }, 1.6).distance).toBeCloseTo(
+      whole.distance * 0.5,
+      9,
+    );
+    expect(islesPlacePose({ ...rect, fill: 3 }, 1.6).distance).toBeCloseTo(
+      whole.distance,
+      9,
+    );
+    // A width fit (a phone's) keeps its distance: the stage spans the width.
+    const wide = { ...rect, w: 40, h: 0.1 };
+    expect(islesPlacePose({ ...wide, fill: 0.9 }, 0.5).distance).toBeCloseTo(
+      islesPlacePose(wide, 0.5).distance,
+      9,
+    );
+  });
+
+  test("moves the view's centre for the free area, and back", () => {
+    const camera = new PerspectiveCamera(30, 2, 0.1, 100);
+    const at = pose({ x: 0, z: 0, distance: 10, elevation: 0.42 });
+    const centre = () => new Vector3(0, 0, 0).project(camera);
+    applyIslesPose(camera, at);
+    expect(centre().x).toBeCloseTo(0, 6);
+    // 100 px right and 50 down on an 800 by 400 view: the target moves left
+    // by a quarter of the half-width and up by a quarter of the half-height.
+    applyIslesPose(camera, at, [100, 50], 400);
+    expect(centre().x).toBeCloseTo(-0.25, 6);
+    expect(centre().y).toBeCloseTo(0.25, 6);
+    applyIslesPose(camera, at, [0, 0], 400);
+    expect(camera.view?.enabled ?? false).toBe(false);
+    expect(centre().x).toBeCloseTo(0, 6);
+  });
 });

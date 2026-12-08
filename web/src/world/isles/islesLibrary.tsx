@@ -986,12 +986,13 @@ export function islesLibraryPlace(
           phone,
         );
       }
+      // Farther than the prototype's 19: World's reading room is larger.
       return islesPrototypeFrame(
         rect,
         0,
         1.5,
         phone ? 3.2 : 1.2,
-        phone ? 40 : 19,
+        phone ? 40 : 22.5,
         phone,
       );
     },

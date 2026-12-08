@@ -672,6 +672,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   the time of day, the turns, Next, the island chooser (All islands first
   and the bin last) and the shell's More; it has no top right, as the
   prototype's phone has none, World's bar carrying search and Needs you.
+- **As built (the prototype's camera).** An open place is framed as the
+  prototype frames it for its whole window: as much closer as World's own
+  frame takes of the window's height, and on a desktop centred in the
+  prototype's free area (`freeArea`): left of an open card by half the
+  card's width and a 32 px gap, and 38 px up for the dock's 76. Its
+  framings are the prototype's `viewFor`, except where World's building
+  stands larger than its half (the reading room, 22.5 not 19) or holds
+  less (the dome, 23.5 not 25, for fewer harnesses; the harbour fills the
+  frame with its piers). The closed Library, Post office and Shipyard take
+  in the steps, the roof's envelope and the yard as the prototype's do.
 - **As built (port, the desktop's minimap).** As the prototype's, a desktop
   keeps a map of the archipelago from above at the bottom left: each shown
   island's coast and name, the bridges between them (an offline machine's

@@ -113,6 +113,8 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     let frame: IslesRect | null = null;
     const listeners = new Set<() => void>();
     const asked: string[] = [];
+    /** The free area's shifts of the view's centre (islesStage `shiftView`). */
+    const shifts: [number, number][] = [];
     /** A view change, as a pan, turn or zoom by the user fires it. */
     const moved = () => {
       for (const listener of listeners) listener();
@@ -130,6 +132,9 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
         asked.push(`draw ${drawing?.key ?? "none"}`);
       },
       movePlace() {},
+      shiftView(x: number, y: number) {
+        shifts.push([x, y]);
+      },
       settlePlace(rect: IslesRect | null) {
         frame = rect;
         asked.push(rect ? "settle" : "back");
@@ -155,6 +160,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     return {
       handle: handle as unknown as IslesStageHandle,
       asked,
+      shifts,
       moved,
       /** The screen changes shape (a phone turned). */
       resize(width: number, height: number) {
@@ -919,6 +925,11 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(card.textContent).toContain("Synthetic");
     expect(card.dataset.dock).toBe("right");
     expect(card.querySelector(".town-in-place-card-icon svg")).not.toBeNull();
+    // The prototype's free area: the view centres left of the 400 px panel
+    // and its 32 px gap, and above the dock's 76 px.
+    Object.defineProperty(card, "offsetWidth", { value: 400 });
+    await act(async () => view.stage.moved());
+    expect(view.stage.shifts.at(-1)).toEqual([216, 38]);
     const bay = card.querySelector(".town-in-place-card-titles small")!;
     expect(bay.textContent).toMatch(/^Warehouse · /);
     expect(card.querySelector(".pr-card-banner")?.textContent).toMatch(
@@ -942,6 +953,8 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(view.card()).not.toBeNull();
     await view.step("World");
     expect(view.place()).toBeNull();
+    // Closed, the view's centre is the stage's again.
+    expect(view.stage.shifts.at(-1)).toEqual([0, 0]);
     await view.unmount();
   });
 

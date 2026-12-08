@@ -131,6 +131,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         flights.push("all");
       },
       setFrameBand() {},
+      shiftView() {},
       zoomStep() {},
       turnStep() {},
       setLens() {},

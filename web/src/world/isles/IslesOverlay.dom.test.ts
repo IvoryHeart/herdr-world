@@ -130,6 +130,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       },
       frameAll: () => calls.push("frame all"),
       setFrameBand: () => {},
+      shiftView: () => {},
       frame: () => calls.push("frame"),
       zoomStep: (n: number) => calls.push(`zoom ${n}`),
       turnStep: (n: number) => calls.push(`turn ${n}`),

@@ -43,6 +43,12 @@ export type IslesRect = {
    * before it (the harbour's piers); otherwise a place's own.
    */
   pitch?: number;
+  /**
+   * The stage's share of the window's height: the prototype frames a place
+   * for its whole window, and World's frame takes the rest
+   * (islesCamera.ts `islesPlacePose`).
+   */
+  fill?: number;
 };
 
 /** A control pinned over its object's rectangle. */
@@ -229,7 +235,8 @@ export class IslesInPlaceController implements InPlaceDriver {
       return;
     }
     const place = this.places.get(open.place.key) ?? open.place;
-    handle.settlePlace(place.frame(open.level, open.target));
+    const fill = handle.size.height / (globalThis.innerHeight || 1);
+    handle.settlePlace({ ...place.frame(open.level, open.target), fill });
   }
 
   /**
