@@ -470,7 +470,7 @@ function floors(k: IslesKit, facts: IslesUniversityFacts) {
     );
     // Lecture hall: a blackboard and its students.
     k.box(2.6, 1.0, 0.06, lit("#26352c"), 4.2, 1.2, BZ + 0.1, g);
-    // The lectern, where + New agent stands.
+    // The lectern beside the students' bench.
     k.box(0.5, 0.9, 0.4, wood, 6.3, 0.55, BZ + 1.85, g);
     college.students
       .slice(0, STUDENTS)
@@ -748,8 +748,9 @@ export function islesUniversityPlace(
           ? `New agent with ${name}: ${UNIVERSITY_FULL}`
           : `New agent with ${name}`,
         look: "uni-enrol",
-        text: "+ New agent",
-        rect: rect(6.3, y + 0.62, BZ + 1.85, 0.9, 0.3),
+        // The prototype's "+ Enrol", in the seat after the students.
+        text: "+ Enrol",
+        rect: rect(SEAT(seated.length), y + 0.32, BZ + 1.6, 0.86, 0.3),
         ...(full
           ? {
               card: {

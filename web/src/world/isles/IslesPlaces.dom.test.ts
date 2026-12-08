@@ -718,6 +718,8 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
           "enrol:claude",
         ]),
       );
+      // The lecture hall's "+ Enrol", as the prototype's, enrols one.
+      expect(view.control("enrol:claude")?.textContent).toBe("+ Enrol");
       // A signed-out floor has no rooms to open: its plaque says Log in.
       expect(view.control("skills:codex")).toBeNull();
       expect(view.host.querySelector('[data-label="note"]')).toBeNull();
