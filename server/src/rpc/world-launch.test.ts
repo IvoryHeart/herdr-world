@@ -71,7 +71,14 @@ async function launch(
     services: {
       connectionManager: tuiRegistry,
       coreControl: w
-        ? { manager: w.core.manager, topology: w.topology, host: () => host }
+        ? {
+            manager: w.core.manager,
+            topology: w.topology,
+            host: () => host,
+            // Not a shared container: no token is asked for.
+            sharedHost: () => false,
+            sharedRunToken: () => undefined,
+          }
         : undefined,
       profiles: () => ({ profile: () => null }),
       publishWorldInvalidation: () => {},
