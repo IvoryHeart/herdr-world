@@ -243,6 +243,16 @@ function Scene() {
 const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
 const stats = () => window.__HERDR_WORLD_ISLES__;
 
+/**
+ * Asks the stage for a frame at rest: it sleeps 30 s after its last change
+ * (islesStage.ts AMBIENT_AWAKE_MS), and software GL can take that long to
+ * load, so a wait for a frame at rest would wait on nothing. No place is
+ * open: the motion of none changes nothing but asks for the frame.
+ */
+function redraw() {
+  shownStage?.movePlace(0, 0);
+}
+
 /** Waits for the stage to draw `count` more frames. */
 async function drawn(count = 1, limit = 600) {
   const from = stats()?.frames ?? 0;
@@ -306,6 +316,7 @@ const scale = {
   })(),
   /** Counts at rest, after a few frames. */
   async rest() {
+    redraw();
     await drawn(2);
     return counts();
   },
@@ -353,6 +364,7 @@ const scale = {
     const stage = shownStage;
     if (!stage) throw new Error("No stage to open places on");
     const drawings = placeDrawings();
+    redraw();
     await drawn(1);
     const rest = counts();
     const open: ReturnType<typeof counts>[] = [];
