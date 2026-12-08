@@ -71,7 +71,7 @@ import { useIslesMoves } from "./useIslesMoves";
 import { useIslesCenter } from "./IslesCenter";
 import type { DeskPins } from "../deskPins";
 import { islesStopSpot } from "./islesBus";
-import { worldBinStore } from "../bin/useWorldBin";
+import { useWorldBin, worldBinStore } from "../bin/useWorldBin";
 import type { OfficeAgent } from "../officeProjectionTypes";
 import type { TownLook } from "../spatial/look";
 import { IslesCard } from "./IslesCard";
@@ -237,6 +237,8 @@ export function IslesLayer(props: Props) {
     () => townObservatoryShort(townObservatory(usage, NO_LIGHTS, clock.now())),
     [usage],
   );
+  const bin = useWorldBin();
+  const binned = bin.entries.length + bin.closing.length;
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
     const shown = scene.agents.filter((agent) => visible.has(agent.island));
@@ -276,9 +278,16 @@ export function IslesLayer(props: Props) {
                   sign: posted,
                   look: "post" as const,
                 }
-              : target.kind === "agent" && target.agent && !target.mark
-                ? { ...target, ...workOf(target.agent) }
-                : target,
+              : // The prototype's Bus depot sign: who waits in the bin.
+                target.key === ISLES_BUS_DEPOT_KEY && binned
+                ? {
+                    ...target,
+                    name: `${target.name}: ${binned} in the bin`,
+                    sign: `${binned} in the bin`,
+                  }
+                : target.kind === "agent" && target.agent && !target.mark
+                  ? { ...target, ...workOf(target.agent) }
+                  : target,
       ),
       ...islesDeliveryTargets(
         home,
@@ -305,6 +314,7 @@ export function IslesLayer(props: Props) {
     seats,
     post,
     used,
+    binned,
   ]);
   const byKey = useMemo(
     () => new Map(targets.map((target) => [target.key, target])),

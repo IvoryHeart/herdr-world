@@ -95,7 +95,11 @@ export function townRealWeatherLine(
  * search and the command box find too. The button's icon shows the weather Town shows, or the
  * time of day without weather.
  */
-export function TownSkyControl() {
+/**
+ * `named`: the time of day's name beside the icon, as the World view's dock
+ * shows it (the prototype's time button).
+ */
+export function TownSkyControl({ named = false }: { named?: boolean } = {}) {
   const daylight = useSyncExternalStore(
     subscribeTownDaylight,
     townDaylightMode,
@@ -172,6 +176,7 @@ export function TownSkyControl() {
         onClick={() => setOpen((value) => !value)}
       >
         <Icon size={17} aria-hidden="true" />
+        {named ? <span>{TIME_LABEL[daylight]}</span> : null}
       </button>
       {open ? (
         <div ref={panel} className="town-sky" role="dialog" aria-label="Sky">

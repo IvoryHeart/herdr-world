@@ -1,20 +1,6 @@
-import { useLayer } from "../../layerStack";
-import { TownSkyControl } from "../spatial/TownSkyControl";
-import {
-  StageMoreButton,
-  useStageShellControls,
-} from "../spatial/StageMoreButton";
 import { AGENT_MARKS } from "../agentMarks";
 import { AGENT_MARK_COLORS } from "../spatial/stateColors";
-import {
-  Layers,
-  Map as MapIcon,
-  Maximize,
-  RotateCcw,
-  RotateCw,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { IslesDock, IslesTopRight } from "./IslesDock";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -23,12 +9,10 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import { matchesShortcut } from "../../shortcutBindings";
 import {
   getShortcutSnapshot,
-  shortcutTitle,
   useShortcutPreferences,
 } from "../../shortcutPreferences";
 import { townKeyIgnored } from "../spatial/next";
@@ -38,8 +22,7 @@ import {
   type IslesScreenBox,
   islesVisibleLabels,
 } from "./islesLabels";
-import { TOWN_LENS_HINTS, TOWN_LENS_NAMES } from "../spatial/lens";
-import { ISLES_LENSES, type IslesLensId, islesLensStep } from "./islesLens";
+import { type IslesLensId, islesLensStep } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
 import {
   ISLES_BUS_DEPOT_KEY,
@@ -54,6 +37,7 @@ import {
   GraduationCap,
   Landmark,
   LibraryBig,
+  Map as MapIcon,
   type LucideIcon,
   Mail,
   Hammer,
@@ -463,14 +447,16 @@ export function IslesOverlay({
           ) : null}
         </ul>
       </nav>
-      <IslesControls
+      <IslesDock
         stage={stage}
         lens={lens}
         onLens={onLens}
         islands={islands}
         onIsland={(island) => reach(byKey.get(island.key) ?? island)}
+        onNext={() => onNext(1)}
         placeOpen={placeOpen}
       />
+      {placeOpen ? null : <IslesTopRight />}
       <div className="world-sr-only" role="status" aria-live="polite">
         {status}
       </div>
@@ -480,258 +466,6 @@ export function IslesOverlay({
         </div>
       ) : null}
       {children}
-    </div>
-  );
-}
-
-/** The phone's chooser item that frames every island. */
-const FRAME_ALL = "frame-all";
-
-function IslesControls({
-  stage,
-  lens,
-  onLens,
-  islands,
-  onIsland,
-  placeOpen,
-}: {
-  stage: IslesStageHandle | null;
-  lens: IslesLensId;
-  onLens(lens: IslesLensId): void;
-  islands: readonly IslesTarget[];
-  onIsland(island: IslesTarget): void;
-  placeOpen: boolean;
-}) {
-  // On the phone the controls are Town's rail, carrying the shell's More
-  // button, and the lenses fold into a menu (design D14).
-  const shell = useStageShellControls();
-  const phone = shell !== null;
-  // While a place is open the camera's controls stay (zooming out steps
-  // out, as a pinch does) and those that fly to the world wait, as the
-  // world's keys do: the lens, Frame all and the island chooser. A phone
-  // keeps only zoom and More, so the place has the screen. A phone's world
-  // bar has no zoom, as the prototype's has none: a pinch zooms, and seven
-  // 48 px touch targets are all a 390 px phone fits.
-  const world = !placeOpen;
-  const turns = world || !phone;
-  const zooms = !(world && phone);
-  return (
-    <div
-      className="isles-controls"
-      role="toolbar"
-      aria-label="World view controls"
-      data-phone={phone ? "true" : undefined}
-    >
-      {!world ? null : phone ? (
-        <IslesMenu
-          label="Lens"
-          icon={<Layers size={16} aria-hidden="true" />}
-          items={ISLES_LENSES.map((id) => ({
-            key: id,
-            label: TOWN_LENS_NAMES[id],
-            checked: lens === id,
-          }))}
-          onPick={(id) => onLens(id as IslesLensId)}
-        />
-      ) : (
-        <div
-          className="isles-lenses"
-          role="group"
-          aria-label="Lens"
-          title={shortcutTitle("Lens", "stage.lens")}
-        >
-          {ISLES_LENSES.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={lens === id}
-              title={TOWN_LENS_HINTS[id]}
-              onClick={() => onLens(id)}
-            >
-              {TOWN_LENS_NAMES[id]}
-            </button>
-          ))}
-        </div>
-      )}
-      {zooms ? (
-        <>
-          <button
-            type="button"
-            aria-label="Zoom in"
-            title={shortcutTitle("Zoom in", "stage.zoomIn")}
-            onClick={() => stage?.zoomStep(1)}
-          >
-            <ZoomIn size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom out"
-            title={shortcutTitle("Zoom out", "stage.zoomOut")}
-            onClick={() => stage?.zoomStep(-1)}
-          >
-            <ZoomOut size={16} aria-hidden="true" />
-          </button>
-        </>
-      ) : null}
-      {turns ? (
-        <>
-          <button
-            type="button"
-            aria-label="Turn left"
-            title={shortcutTitle("Turn left", "stage.turnLeft")}
-            onClick={() => stage?.turnStep(1)}
-          >
-            <RotateCcw size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label="Turn right"
-            title={shortcutTitle("Turn right", "stage.turnRight")}
-            onClick={() => stage?.turnStep(-1)}
-          >
-            <RotateCw size={16} aria-hidden="true" />
-          </button>
-        </>
-      ) : null}
-      {world && !phone ? (
-        <button
-          type="button"
-          aria-label="Frame all islands"
-          title="Frame all islands"
-          onClick={() => stage?.frameAll(true)}
-        >
-          <Maximize size={16} aria-hidden="true" />
-        </button>
-      ) : null}
-      {turns ? (
-        <div className="isles-sky">
-          <TownSkyControl />
-        </div>
-      ) : null}
-      {world ? (
-        <IslesMenu
-          label="Choose an island"
-          menu="Islands"
-          icon={<MapIcon size={16} aria-hidden="true" />}
-          // A phone's bar holds eight targets: Frame all is the chooser's first.
-          items={[
-            ...(phone
-              ? [
-                  {
-                    key: FRAME_ALL,
-                    label: "All islands",
-                    name: "Frame all islands",
-                  },
-                ]
-              : []),
-            ...islands.map((island, n) => ({
-              key: island.key,
-              label: island.text,
-              name: island.name,
-              kbd: n < 9 ? String(n + 1) : undefined,
-            })),
-          ]}
-          onPick={(key) => {
-            if (key === FRAME_ALL) {
-              stage?.frameAll(true);
-              return;
-            }
-            const island = islands.find((one) => one.key === key);
-            if (island) onIsland(island);
-          }}
-        />
-      ) : null}
-      {shell ? <StageMoreButton controls={shell} /> : null}
-    </div>
-  );
-}
-
-/**
- * A control that opens a menu above it (to its left on the phone's rail):
- * the island chooser, and the lenses on the phone. Arrow keys move through
- * it and Escape closes it; an item with `checked` is a radio item.
- */
-function IslesMenu({
-  label,
-  menu: menuLabel = label,
-  icon,
-  items,
-  onPick,
-}: {
-  label: string;
-  menu?: string;
-  icon: ReactNode;
-  items: readonly {
-    key: string;
-    label: string;
-    name?: string;
-    kbd?: string;
-    checked?: boolean;
-  }[];
-  onPick(key: string): void;
-}) {
-  const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLUListElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  // On the layer stack, as World's other menus: Escape, or a press outside
-  // it and its button (the map, another control), closes it.
-  useLayer(open, () => setOpen(false), {
-    element: () => menu.current,
-    anchors: () => [trigger.current],
-  });
-  useEffect(() => {
-    if (open) menu.current?.querySelector("button")?.focus();
-  }, [open]);
-  return (
-    <div className="isles-chooser">
-      <button
-        ref={trigger}
-        type="button"
-        aria-label={label}
-        title={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
-      >
-        {icon}
-      </button>
-      {open ? (
-        <ul
-          ref={menu}
-          role="menu"
-          aria-label={menuLabel}
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-            event.preventDefault();
-            const buttons = [
-              ...(menu.current?.querySelectorAll("button") ?? []),
-            ];
-            const at = buttons.indexOf(
-              document.activeElement as HTMLButtonElement,
-            );
-            const step = event.key === "ArrowDown" ? 1 : -1;
-            buttons[(at + step + buttons.length) % buttons.length]?.focus();
-          }}
-        >
-          {items.map((item) => (
-            <li key={item.key} role="none">
-              <button
-                type="button"
-                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-                aria-checked={item.checked}
-                aria-label={item.name ?? item.label}
-                onClick={() => {
-                  setOpen(false);
-                  onPick(item.key);
-                }}
-              >
-                {item.kbd ? <kbd>{item.kbd}</kbd> : null}
-                {item.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
     </div>
   );
 }
@@ -932,7 +666,7 @@ function furniture(overlay: HTMLElement | null): IslesScreenBox[] {
   const origin = overlay.getBoundingClientRect();
   const pieces = [
     ...overlay.querySelectorAll<HTMLElement>(
-      ":scope > :is(.isles-controls, .isles-phone-card, .isles-corner)",
+      ":scope > :is(.isles-controls, .isles-topright, .isles-phone-card, .isles-corner)",
     ),
     ...(overlay.parentElement?.querySelectorAll<HTMLElement>(
       ":scope > .town-master-figure",

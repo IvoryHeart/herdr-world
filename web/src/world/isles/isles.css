@@ -341,80 +341,6 @@
   z-index: 1;
 }
 
-.isles-controls {
-  position: absolute;
-  /* Above an open place's boards (.isles-in-place), as Town's controls. */
-  z-index: 5;
-  right: 12px;
-  bottom: 12px;
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
-  background: rgba(14, 17, 28, 0.88);
-  pointer-events: auto;
-}
-
-.isles-controls button {
-  display: grid;
-  place-items: center;
-  min-width: 32px;
-  min-height: 32px;
-  border: 0;
-  border-radius: 8px;
-  color: #f1efe6;
-  background: transparent;
-  cursor: pointer;
-}
-
-.isles-controls button:hover,
-.isles-controls button[aria-expanded="true"] {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.isles-controls button:focus-visible {
-  outline: 2px solid #f1efe6;
-  outline-offset: 1px;
-}
-
-.isles-chooser {
-  position: relative;
-}
-
-.isles-chooser ul {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
-  min-width: 200px;
-  max-height: min(360px, 60dvh);
-  overflow-y: auto;
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
-  background: rgba(14, 17, 28, 0.95);
-}
-
-.isles-chooser ul button {
-  display: flex;
-  gap: 8px;
-  justify-items: start;
-  width: 100%;
-  padding: 4px 8px;
-  font:
-    500 13px / 20px system-ui,
-    sans-serif;
-  text-align: left;
-}
-
-.isles-chooser kbd {
-  min-width: 14px;
-  color: #b6bec9;
-  font: inherit;
-}
-
 .isles-next {
   position: absolute;
   top: 12px;
@@ -442,22 +368,7 @@
 
 .isles-lenses {
   display: flex;
-  gap: 2px;
-  margin-right: 4px;
-  padding-right: 4px;
-  border-right: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.isles-controls .isles-lenses button {
-  padding: 0 8px;
-  font:
-    600 12px / 18px system-ui,
-    sans-serif;
-}
-
-.isles-controls .isles-lenses button[aria-pressed="true"] {
-  color: #14161f;
-  background: #f1efe6;
+  gap: 4px;
 }
 
 /* A lens's legend: its scale and what it measures (spatial/lens.ts). */
@@ -502,14 +413,6 @@
 
 .isles-swatch-no-data {
   background: var(--town-lens-no-data);
-}
-
-/* Touch: controls are 48 px targets (design D11); labels stay compact. */
-@media (pointer: coarse) {
-  .isles-controls button {
-    min-width: 48px;
-    min-height: 48px;
-  }
 }
 
 /* A truck's pull request or a pier's Shipyard stations, in the peek's frame:

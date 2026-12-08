@@ -656,6 +656,22 @@ The *Places that open in place* rules apply, drawn in 3D:
   board slot with the Town Master's figure beside it; it has no tray, and
   the islands frame over the whole stage. The card's chevron folds its
   counts for the page.
+- **As built (the prototype's frame).** The view's frame is the
+  prototype's, under World's own bar. A glass dock at the bottom centre
+  holds the lens (each lens with its icon and name), the time of day by
+  name, turn left and right, All and Next. On a desktop the top right holds
+  Find or act (World's one search, ⌘K), chimes on this device, Spec (Help at
+  this view: what each element shows) and Needs you with its count, which
+  opens World's Needs you list. What World offers beyond the prototype's
+  frame folds into the dock's More: zoom in and out, the Town Master (its
+  greeting, which now opens at the World card), the bin (its count and the
+  bus's time) and every island. World's edge tab, bus pill and Town Master
+  portrait do not show in this view; the Bus depot's sign carries the bin's
+  count, as the prototype's does, and pressing the depot still opens the
+  bin. A phone's dock has the prototype's seven targets: the lens as a menu,
+  the time of day, the turns, Next, the island chooser (All islands first
+  and the bin last) and the shell's More; it has no top right, as the
+  prototype's phone has none, World's bar carrying search and Needs you.
 - **As built (port, the desktop's minimap).** As the prototype's, a desktop
   keeps a map of the archipelago from above at the bottom left: each shown
   island's coast and name, the bridges between them (an offline machine's
@@ -1046,7 +1062,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   then agent. One search also reaches every agent, room, host and place
   without the canvas.
 - **Visible controls.** Every gesture has a visible control: zoom in and out,
-  turn left and right, frame all, and the island chooser.
+  turn left and right, frame all, and the island chooser (on a desktop, zoom
+  and the islands are in the dock's More).
 - **Shortcuts.** Q, E, N, 1–9, + and − work only while the stage has focus,
   never while typing. They are registered in the shortcut editor
   (`keyboard.shortcuts`), where they can be remapped or cleared.

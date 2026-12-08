@@ -1,3 +1,4 @@
+import { sharedGreeting } from "../townMasterGreeting";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { itemName, needsYouItems, openNeedsYou } from "../needsYou";
 import { useStageShellControls } from "../spatial/StageMoreButton";
@@ -86,6 +87,20 @@ export function IslesPhoneSummary({
       stage.setFrameBand(null);
     };
   }, [stage, shown, phone]);
+  // On a desktop the Town Master's greeting opens at this card, as the
+  // prototype's from the town's almanac: World's portrait beside it is not
+  // in this view's frame (IslesDock.tsx).
+  useLayoutEffect(() => {
+    const top = card.current;
+    if (phone || !top) return;
+    const greeting = sharedGreeting();
+    const before = greeting.get().anchor;
+    greeting.anchor(top);
+    return () => {
+      if (greeting.get().anchor === top)
+        greeting.anchor(before?.isConnected ? before : null);
+    };
+  }, [phone, shown]);
   if (!shown) return null;
   const status = world.coverage.status;
   const review = items.filter((item) => item.kind === "done").length;

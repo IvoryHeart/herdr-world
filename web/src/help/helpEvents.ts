@@ -1,19 +1,11 @@
 import { worldViewFromPath, type WorldView } from "../world/worldViewRouting";
 import { HELP_VIEW_PLACES, type HelpPlace } from "./helpEntry";
 
-/** A tab of the help panel: what is new, or what you can do in a place. */
-export type HelpTab = "new" | HelpPlace;
+import type { HelpTab } from "./openHelp";
 
-/** Opens the help panel (HelpPanelHost.tsx) at a tab. */
-export const OPEN_HELP_EVENT = "herdr-world:open-help";
+export { type HelpTab, OPEN_HELP_EVENT, openHelp } from "./openHelp";
 /** Try: show a help entry's control on screen (helpTry.ts). */
 export const HELP_TRY_EVENT = "herdr-world:help-try";
-
-export function openHelp(tab: HelpTab) {
-  window.dispatchEvent(
-    new CustomEvent<{ tab: HelpTab }>(OPEN_HELP_EVENT, { detail: { tab } }),
-  );
-}
 
 export function tryHelp(id: string) {
   window.dispatchEvent(

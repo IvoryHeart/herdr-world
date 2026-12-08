@@ -1,0 +1,188 @@
+/* The prototype's dock (IslesDock.tsx): a glass bar at the bottom centre
+   with the lens, the time of day, the turns, All and Next. */
+.isles-controls {
+  position: absolute;
+  /* Above an open place's boards (.isles-in-place), as Town's controls. */
+  z-index: 5;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  color: #4a5462;
+  background: rgb(251 250 247 / 0.8);
+  backdrop-filter: blur(22px) saturate(1.5);
+  border: 1px solid rgb(255 255 255 / 0.75);
+  border-radius: 18px;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.6) inset,
+    0 12px 40px -12px rgb(18 30 42 / 0.28),
+    0 2px 8px rgb(18 30 42 / 0.06);
+  pointer-events: auto;
+}
+
+.isles-controls button,
+.isles-topright button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 13px;
+  color: inherit;
+  background: transparent;
+  font:
+    600 13px / 1 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.isles-controls button:hover,
+.isles-controls button[aria-expanded="true"],
+.isles-topright button:hover {
+  color: #17202a;
+  background: rgb(23 32 42 / 0.06);
+}
+
+.isles-controls button[aria-pressed="true"] {
+  color: rgb(252 251 249 / 0.96);
+  background: #17202a;
+}
+
+.isles-controls button:focus-visible,
+.isles-topright button:focus-visible {
+  outline: 2px solid #17202a;
+  outline-offset: 1px;
+}
+
+.isles-dock-sep {
+  flex: none;
+  width: 1px;
+  height: 24px;
+  margin: 0 4px;
+  background: rgb(23 32 42 / 0.1);
+}
+
+/* The time of day, named, as the prototype's time button. */
+.isles-controls .town-zoom-daylight {
+  justify-content: flex-start;
+}
+
+.isles-controls:not([data-phone]) .town-zoom-daylight {
+  min-width: 112px;
+}
+
+/* The prototype's top right: Find or act, chimes, Spec and Needs you. */
+.isles-topright {
+  position: absolute;
+  z-index: 5;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #17202a;
+  pointer-events: auto;
+}
+
+.isles-topright button {
+  border-radius: 14px;
+  background: rgb(251 250 247 / 0.8);
+  backdrop-filter: blur(22px) saturate(1.5);
+  border: 1px solid rgb(255 255 255 / 0.75);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.6) inset,
+    0 12px 40px -12px rgb(18 30 42 / 0.28),
+    0 2px 8px rgb(18 30 42 / 0.06);
+}
+
+.isles-topright kbd {
+  padding: 1px 5px;
+  color: #7b8492;
+  border: 1px solid rgb(23 32 42 / 0.1);
+  border-radius: 6px;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+
+.isles-needs-you b {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  color: #1d1305;
+  background: #d98314;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.isles-needs-you b[data-zero] {
+  color: #7b8492;
+  background: rgb(23 32 42 / 0.1);
+}
+
+/* World's edge tab, bus pill and Town Master portrait: in this view the
+   top right's Needs you, the dock's More and the Town hall's steps hold
+   them (IslesDock.tsx). */
+.world-foundation-shell[data-view="world"]
+  :is(.needs-you-handle, .world-bin-chip, .town-master-figure) {
+  display: none;
+}
+
+.isles-chooser {
+  position: relative;
+}
+
+.isles-chooser ul {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  min-width: 200px;
+  max-height: min(360px, 60dvh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  color: #17202a;
+  border: 1px solid rgb(255 255 255 / 0.75);
+  border-radius: 14px;
+  background: rgb(252 251 249 / 0.96);
+  box-shadow: 0 12px 40px -12px rgb(18 30 42 / 0.28);
+}
+
+.isles-chooser ul button {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  font:
+    500 13px / 20px system-ui,
+    sans-serif;
+  text-align: left;
+}
+
+.isles-chooser kbd {
+  min-width: 14px;
+  color: #7b8492;
+  font: inherit;
+}
+
+/* Touch: controls are 48 px targets (design D11); labels stay compact. */
+@media (pointer: coarse) {
+  .isles-controls button {
+    min-width: 48px;
+    min-height: 48px;
+  }
+}
