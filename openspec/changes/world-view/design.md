@@ -655,6 +655,15 @@ The *Places that open in place* rules apply, drawn in 3D:
   it adds no fact of its own; the islands list and keys still reach every
   island. A lens's legend stands above it. Not on a phone, nor while a
   place is open, as the prototype's.
+- **As built (port, the open place's chrome).** In the World view an open
+  place's path is the prototype's wooden breadcrumb: a dark wood pill, cream
+  steps, the current one in gold and a round back button with its return
+  arrow; Town's shared path keeps its own look. While it shows, the Town
+  Master's figure steps aside, as the prototype shows none there. The
+  Library's reading room carries the prototype's bar, a wooden board named
+  Library with All shelves, Past readers and Made by agents; Made by agents
+  lists the newest things on World's artefact shelf, the shelf Town's
+  Library reads. The per-place search field stays out (D7).
 - **As built (port, the sky chart and two framings).** The sky chart
   spreads the week's runs by the day they started and joins the runs of one
   pull request with a line, labelling the five pull requests that read most

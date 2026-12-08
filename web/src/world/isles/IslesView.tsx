@@ -70,6 +70,7 @@ import {
   islesSceneKey,
 } from "./islesModel";
 import "./isles.css";
+import "./islesPlaceChrome.css";
 
 type Props = IslesViewProps & {
   /** The context was lost and did not come back; `early`: before a frame. */

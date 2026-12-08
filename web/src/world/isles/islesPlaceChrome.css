@@ -1,0 +1,79 @@
+/* An open place's location path in the World view, as the prototype's
+   breadcrumb: a dark wooden pill, cream steps, the current one in gold, a
+   round back button with its return arrow. Town keeps its own path. */
+.isles-view .town-in-place-path {
+  gap: 2px;
+  padding: 4px 10px 4px 4px;
+  color: #fbf4e3;
+  background: #3a2a20;
+  border: 2px solid rgb(20 12 6 / 0.55);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 10px 30px -10px rgb(0 0 0 / 0.5);
+  font-family: system-ui, sans-serif;
+}
+
+.isles-view .town-in-place-path li + li::before {
+  padding: 0 2px;
+  opacity: 0.5;
+}
+
+.isles-view .town-in-place-path button,
+.isles-view .town-in-place-path [aria-current="location"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.isles-view .town-in-place-path button:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.isles-view .town-in-place-path [aria-current="location"] {
+  color: #d8a94c;
+}
+
+.isles-view .town-in-place-path .town-in-place-back {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 0;
+  background: #4a3628;
+}
+
+.isles-view .town-in-place-path .town-in-place-back::before {
+  width: 16px;
+  height: 16px;
+  content: "";
+  background: currentcolor;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5'/%3E%3Cpath d='M4 9h11a5 5 0 0 1 0 10h-3'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.isles-view .town-in-place-slot select {
+  margin-left: 4px;
+  padding: 4px 8px;
+  color: #fbf4e3;
+  background: #4a3628;
+  border: 1px solid rgb(20 12 6 / 0.55);
+  border-radius: 999px;
+  font:
+    600 12px system-ui,
+    sans-serif;
+}
+
+/* While a place is open its path holds the top left: the Town Master's
+   figure steps aside with the summary card, as the prototype shows none. */
+.isles-view:has(.town-in-place-path) > .town-master-figure {
+  display: none;
+}

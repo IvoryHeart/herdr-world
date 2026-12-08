@@ -130,6 +130,8 @@ export type IslesLibraryFacts = {
   cases: readonly HallCase[];
   past: number;
   made: number;
+  /** The newest things agents made here, for the bar's card. */
+  madeList?: readonly { id: string; title: string; kind: string }[];
   /** Why the shelves are empty, if they are ("Reading…", an error). */
   note: string | null;
 };
@@ -724,9 +726,35 @@ export function islesLibraryPlace(
       content: <span>+{more} more</span>,
     });
 
+  // The prototype's Library bar over the front: a wooden board named
+  // Library holding its buttons, All shelves first; on a phone in two rows,
+  // its name and All shelves over the other two.
+  const BAR = WALL + 1.0;
+  const barAt = (desk: [number, number], hand: [number, number]) =>
+    phone ? { x: hand[0], y: BAR + hand[1] } : { x: desk[0], y: BAR };
+  const bar = {
+    back: barAt([-0.12, 0], [0, 0.35]),
+    shelves: barAt([-1.05, 0], [1.4, 0.7]),
+    past: barAt([0.25, 0], [-1.8, 0]),
+    made: barAt([1.75, 0], [1.8, 0]),
+  };
+  firstLabels.unshift({
+    id: "bar",
+    look: "library-bar-back",
+    rect: rect(
+      bar.back.x,
+      bar.back.y,
+      BACK,
+      phone ? 8.6 : 5.8,
+      phone ? 1.5 : 0.72,
+    ),
+    content: <span data-rows={phone ? "2" : undefined}>Library</span>,
+  });
+
   // The first level's controls: the bar, each reader and each reader's card.
   const columns = phone ? 3 : 6;
   const cardW = phone ? 2.4 : 1.9;
+  const madeList = facts.madeList ?? [];
   const firstControls: IslesInPlaceControl[] = [
     {
       id: "shelves",
@@ -734,14 +762,38 @@ export function islesLibraryPlace(
       look: "library-bar",
       text: "▲ All shelves",
       up: { target: null },
-      rect: rect(-1.3, WALL + 1.0, BACK, 2.2, 0.5),
+      rect: rect(bar.shelves.x, bar.shelves.y, BACK, phone ? 3.2 : 1.25, 0.5),
+    },
+    {
+      id: "made-list",
+      label: `Made by agents: ${facts.made}`,
+      look: "library-bar-sec",
+      text: `Made by agents · ${facts.made.toLocaleString()}`,
+      rect: rect(bar.made.x, bar.made.y, BACK, phone ? 3.8 : 1.55, 0.5),
+      card: {
+        title: "Made by agents",
+        body: madeList.length ? (
+          <ul className="isles-library-made">
+            {madeList.map((one) => (
+              <li key={one.id}>
+                <b>{one.title}</b>
+                <small>{one.kind}</small>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="isles-library-card-sub">
+            Nothing agents made here yet.
+          </p>
+        ),
+      },
     },
     {
       id: "past",
       label: `Past readers: ${facts.past}`,
-      look: "library-bar",
+      look: "library-bar-sec",
       text: `Past readers · ${facts.past.toLocaleString()}`,
-      rect: rect(1.3, WALL + 1.0, BACK, 2.6, 0.5),
+      rect: rect(bar.past.x, bar.past.y, BACK, phone ? 3.6 : 1.3, 0.5),
       card: {
         title: "Past readers",
         body: (

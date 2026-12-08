@@ -105,6 +105,11 @@ export function useIslesLibrary(
         : [],
       past: catalog ? hallPastReaders(catalog, rooms).length : 0,
       made: lib.shelf?.artefacts.length ?? 0,
+      madeList: (lib.shelf?.artefacts ?? []).slice(0, 8).map((one) => ({
+        id: one.id,
+        title: one.title,
+        kind: one.kind,
+      })),
       note: !lib.hasMemory
         ? "No agent that keeps memory runs here now."
         : state?.status === "failed"
