@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { type Box3, Color, Vector3 } from "three";
 import {
   type IslandInput,
   islandBridges,
@@ -86,4 +87,85 @@ test("no tree stands between a room tower and its close-up camera", () => {
   }
   expect(towers).toBeGreaterThan(10);
   expect(trees).toBeGreaterThan(40);
+});
+
+/** A part's colour, as the hex it was given. */
+function colourOf(part: {
+  getAttribute(name: "color"): {
+    getX(i: number): number;
+    getY(i: number): number;
+    getZ(i: number): number;
+  };
+}) {
+  const at = part.getAttribute("color");
+  return `#${new Color().setRGB(at.getX(0), at.getY(0), at.getZ(0)).getHexString()}`;
+}
+
+/** A part's extent along each axis. */
+function extent(part: {
+  computeBoundingBox(): void;
+  boundingBox: Box3 | null;
+}) {
+  part.computeBoundingBox();
+  return part.boundingBox!.getSize(new Vector3());
+}
+
+test("the dressing is the prototype's: globe lamps, flower-dotted lawns and boulders on the rim", () => {
+  const input: IslandInput[] = [
+    {
+      key: "home",
+      label: "home",
+      local: true,
+      rooms: Array.from({ length: 4 }, (_, r) => ({
+        key: `home-room-${r}`,
+        desks: 3,
+      })),
+    },
+    ...Array.from({ length: 3 }, (_, g) => ({
+      key: `yard-${g}`,
+      label: `host ${g}`,
+      local: false,
+      rooms: [{ key: `yard-${g}-room`, desks: 3 }],
+    })),
+  ];
+  const layout = layoutIslands(input);
+  const beaches = islesBeaches(layout, islandBridges(layout));
+  const blooms = new Set([
+    "#e86a8e",
+    "#f2a23a",
+    "#d9463b",
+    "#a774d6",
+    "#f5d04a",
+  ]);
+  const bushes = new Set(["#6f9a55", "#7fae5f", "#5e8a4a"]);
+  const stones = new Set(["#9c9a94", "#8b8d89", "#b3b0a8"]);
+  for (const island of layout.islands) {
+    const { lit, glow } = islesDressing(
+      island,
+      island.plots,
+      beaches.get(island.key)!,
+      false,
+    );
+    // Every lamp head is a round globe, as wide as it is tall, not a box.
+    expect(glow.length).toBeGreaterThan(0);
+    for (const head of glow) {
+      expect(head.getAttribute("position").count).not.toBe(36);
+      const size = extent(head);
+      expect(Math.abs(size.x - size.y)).toBeLessThan(0.02);
+    }
+    // More flowers than bushes on the lawns.
+    const flowers = lit.filter((part) => blooms.has(colourOf(part))).length;
+    const shrubs = lit.filter((part) => bushes.has(colourOf(part))).length;
+    expect(flowers).toBeGreaterThan(shrubs * 4);
+    // Grey boulders along the rim, below the lawn.
+    const rim = lit.filter((part) => {
+      if (!stones.has(colourOf(part))) return false;
+      const centre = new Vector3();
+      part.computeBoundingBox();
+      part.boundingBox!.getCenter(centre);
+      return centre.y < ISLES_GROUND;
+    }).length;
+    expect(rim).toBeGreaterThanOrEqual(Math.round(island.radius * 1.2));
+    for (const part of [...lit, ...glow]) part.dispose();
+  }
 });

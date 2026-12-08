@@ -55,7 +55,8 @@ const ROOF = "#5a4a40";
 const SHED = "#a86b4a";
 const CRATE = "#c79a6a";
 /** The prototype's small light stones at the waterline. */
-const STONES = [0xd6cdbb, 0xc4b9a5, 0xe4ddcf];
+/** The prototype's grey shore boulders. */
+const STONES = [0x9c9a94, 0x8b8d89, 0xb3b0a8];
 
 type Rect = { x0: number; x1: number; z0: number; z1: number };
 type Segment = { ax: number; az: number; bx: number; bz: number };
@@ -465,15 +466,16 @@ export function islesDressing(
       );
     }
   }
-  // Rocks at the waterline, clear of every deck.
+  // Boulders set in the sandy rim, as the prototype's shores, clear of
+  // every deck.
   const decks = [beach.gate, ...beach.landings];
-  const rocks = Math.round(island.radius * 0.9);
+  const rocks = Math.round(island.radius * 2.2);
   for (let n = 0, tries = 0; n < rocks && tries < rocks * 6; tries++) {
     const angle = islesHash(island.key, 2000 + tries) * Math.PI * 2;
     const r = island.radius + 0.15 + shoreWobble(island)(angle);
     if (decks.some((deck) => apart(angle, deck) * r < DECK_CLEAR)) continue;
     n++;
-    const size = 0.12 + 0.16 * islesHash(island.key, 2400 + tries);
+    const size = 0.16 + 0.26 * islesHash(island.key, 2400 + tries);
     const stone = new IcosahedronGeometry(size, 0);
     stone.scale(1, 0.6, 1);
     dressing.lit.push(
