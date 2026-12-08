@@ -53,3 +53,17 @@ test("a merged day's rows on the Warehouse's upper floor are paper labels, never
   expect(rows).toContain("background: #fffaf0");
   expect(rows).toContain("box-shadow:");
 });
+
+test("a Library shelf's plaque is the prototype's two lines: kind and count over the file's name, never shrunk below its case", () => {
+  const plaque = declarations(
+    css("islesCivicInside.css"),
+    '.isles-in-place-label[data-look="library-shelf"] > span',
+  );
+  expect(plaque).toContain("display: grid");
+  expect(plaque).toContain("flex: none");
+  const name = declarations(
+    css("islesCivicInside.css"),
+    '.isles-in-place-label[data-look="library-shelf"] > span small',
+  );
+  expect(name).toContain("text-overflow: ellipsis");
+});

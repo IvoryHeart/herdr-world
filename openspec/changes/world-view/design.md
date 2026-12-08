@@ -685,6 +685,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   you, the Post office's label is the prototype's red POST board, its
   counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
   reads; it too reads from any distance.
+- **As built (port, shelf plaques).** A Library shelf's plaque is the
+  prototype's two lines, its kind and count over the file's name.
 - **As built (port, rugs).** A room's rug is a soft pastel in the room's
   hue at the prototype's lightness, no longer darkened toward the wood.
 - **As built (port, a card's foot).** A card beside its object stops

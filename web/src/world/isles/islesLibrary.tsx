@@ -877,13 +877,14 @@ export function islesLibraryPlace(
         return {
           id: `shelf:${one.id}:${source.id}`,
           look: "library-shelf",
-          rect: rect(x, y + 1.45, BACK + 0.7, bw, 0.32),
+          // The prototype's plaque: kind and count over the file's name.
+          rect: rect(x, y + 1.55, BACK + 0.7, bw, 0.56),
           content: (
             <span data-kind={source.kind}>
               <b>
                 {KIND[source.kind].short.toUpperCase()} {count}
-              </b>{" "}
-              {librarySourceName(source)}
+              </b>
+              <small>{librarySourceName(source)}</small>
             </span>
           ),
         };

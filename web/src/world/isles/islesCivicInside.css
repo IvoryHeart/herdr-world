@@ -76,20 +76,33 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
 }
 
+/* A shelf's plaque, as the prototype's: its kind and count over the file's
+   name, which ends in an ellipsis only past the case's width. */
 .isles-in-place-label[data-look="library-shelf"] > span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 1px 4px;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  flex: none;
+  max-width: calc(100% + 10px);
+  min-width: 0;
+  padding: 2px 3px 3px;
   color: #fff;
   background: #3a2618;
-  border-radius: 2px;
-  font-size: 8px;
+  border-radius: 3px;
+  font-size: 9px;
 }
 
 .isles-in-place-label[data-look="library-shelf"] > span b {
   padding: 0 3px;
   border-radius: 2px;
+}
+
+.isles-in-place-label[data-look="library-shelf"] > span small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 9px;
+  font-weight: 650;
 }
 
 :is([data-kind="instructions"]) > b,
