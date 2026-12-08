@@ -1,5 +1,6 @@
 import {
   CircleGeometry,
+  Color,
   ConeGeometry,
   CylinderGeometry,
   IcosahedronGeometry,
@@ -46,9 +47,9 @@ import {
  */
 
 /** A window's light; dimmed to glass by day (islesGlow.ts). */
-export const ISLES_WINDOW = 0xffd9a0;
+export const ISLES_WINDOW = 0xffd8ba;
 
-const WIN = glass("#ffd7a0");
+const WIN = glass(ISLES_WINDOW);
 const IRON = lit("#39424b");
 
 /** Block letters, five rows high: enough for the places' signs. */
@@ -543,6 +544,7 @@ function apartments(
     return;
   }
   k.box(LW, 3.4, 0.1, sand, LX, 1.9, ZF + 0.05);
+  sandstone(k, LW, 3.2, LX, 0.3, ZF + 0.104);
   k.box(1.0, 1.7, 0.06, navy, LX, 1.05, ZF + 0.11);
   k.box(1.2, 0.14, 0.08, trim, LX, 1.96, ZF + 0.12);
   for (const sx of [-1, 1]) {
@@ -553,6 +555,7 @@ function apartments(
     const x = bx(b);
     const colour = harness ? harnessColour(harness) : "#9aa0a6";
     k.box(BW, top - 0.2, 0.1, sand, x, 0.2 + (top - 0.2) / 2, ZF + 0.05);
+    sandstone(k, BW, top - 0.4, x, 0.3, ZF + 0.104);
     k.box(1.0, 1.25, 0.06, navy, x, 0.82, ZF + 0.11);
     k.box(1.2, 0.16, 0.08, lit(colour), x, 1.52, ZF + 0.12);
     for (let f = 0; f < 2; f++)
@@ -584,13 +587,32 @@ function apartments(
         0.14,
         top - 0.2,
         0.14,
-        lit(colour),
+        lit(tint(colour)),
         x + sx * (BW / 2 - 0.07),
         0.2 + (top - 0.2) / 2,
         ZF + 0.12,
       );
   });
 }
+
+/** The prototype's sandstone blocks (`apSand`) on a front, behind its windows. */
+function sandstone(
+  k: IslesKit,
+  w: number,
+  h: number,
+  x: number,
+  y0: number,
+  z: number,
+) {
+  k.courses(w, h, x, y0, z, undefined, "#cdb68c", {
+    course: 0.38,
+    block: 0.86,
+  });
+}
+
+/** A harness's pale tint (the prototype's `tint`): its colour toward cream. */
+const tint = (colour: string) =>
+  `#${new Color(colour).lerp(new Color("#f6efe2"), 0.7).getHexString()}`;
 
 /** The prototype's Warehouse (`whExt`): a brick hall with roller doors and its lettered board. */
 function warehouse(k: IslesKit, part: IslesCivicPart) {

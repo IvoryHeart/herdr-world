@@ -36,3 +36,12 @@ test("by day the glow is glass, and the bloom's threshold is above anything the 
   expect(islesBloomAt(0).threshold).toBeGreaterThan(2);
   glow.material.dispose();
 });
+
+test("by day the windows are the prototype's blue-grey glass", () => {
+  const glow = createIslesGlow();
+  glow.night(0);
+  const glass = new Color(ISLES_WINDOW).multiply(glow.material.color);
+  expect(glass.b).toBeGreaterThan(glass.r * 1.4);
+  expect(glass.b).toBeGreaterThan(glass.g * 1.2);
+  glow.material.dispose();
+});

@@ -1,7 +1,10 @@
 import { Color, MeshBasicMaterial } from "three";
 
-/** What the glow parts' light becomes by day: blue-grey glass. */
-const DAY = new Color(0.42, 0.5, 0.66);
+/**
+ * What the glow parts' light becomes by day: the windows (linear 1, 0.68,
+ * 0.5) turn the prototype's blue-grey glass (about #959bb7).
+ */
+const DAY = new Color(0.3, 0.48, 0.95);
 /**
  * Their light at night: warm, red past 1 and green and blue held back, so
  * the windows (linear 1, 0.69, 0.35) and lamps (1, 0.64, 0.19) become

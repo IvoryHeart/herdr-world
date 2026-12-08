@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Color, Vector3 } from "three";
+import { harnessColour } from "../../../../shared/harnessLabels";
 import type { IslandPlot } from "../spatial/islands";
 import { islesCivicArt } from "./islesCivicArt";
 import type { IslesDressing } from "./islesDressing";
@@ -57,5 +58,29 @@ test("the Library is the prototype's stone with a shingled roof: block courses o
   expect(courses.some((at) => at.z > 0)).toBe(true);
   expect(courses.some((at) => at.z < -0.5)).toBe(true);
   expect(of("#1f5a5c").length).toBeGreaterThan(courses.length * 4);
+  for (const part of [...out.lit, ...out.glow]) part.dispose();
+});
+
+test("the Apartments' fronts are sandstone blocks, each block's pilasters its harness's pale tint", () => {
+  const plot = { key: "apartments", kind: "civic", x: 0, z: 0 } as IslandPlot;
+  const out: IslesDressing = { lit: [], glow: [] };
+  islesCivicArt(plot, out, { harnesses: ["claude"] });
+  const of = (hex: string) => out.lit.filter((part) => colourOf(part) === hex);
+  expect(of("#cdb68c").length).toBeGreaterThan(60);
+  const colour = new Color(harnessColour("claude"));
+  const tint = `#${colour.clone().lerp(new Color("#f6efe2"), 0.7).getHexString()}`;
+  // Two full-height pilasters in the tint; the full colour only on trim.
+  const pilasters = of(tint).filter((part) => {
+    part.computeBoundingBox();
+    const box = part.boundingBox!;
+    return box.max.y - box.min.y > 1;
+  });
+  expect(pilasters.length).toBe(2);
+  const full = of(`#${colour.getHexString()}`).filter((part) => {
+    part.computeBoundingBox();
+    const box = part.boundingBox!;
+    return box.max.y - box.min.y > 1;
+  });
+  expect(full.length).toBe(0);
   for (const part of [...out.lit, ...out.glow]) part.dispose();
 });
