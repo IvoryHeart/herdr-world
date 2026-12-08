@@ -746,7 +746,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   opens as the prototype's: its roof lifts, its walls drop to a fifth and
   its facade comes off; a tower loses its front. A room's close-up is the
   prototype's `focusOnHouse` at half scale, and the nearest zoom is its
-  6.5 units. Differences from the prototype: the island line says "this
+  6.5 units; a tower's is square on and low, close enough that its floors
+  fill the frame's height (its width on a narrow screen). Differences from the prototype: the island line says "this
   machine" for the home island and nothing for another (World publishes
   no transport word yet); a tower's floors do not part; roofs lift by the
   camera's distance, not by the focused house.

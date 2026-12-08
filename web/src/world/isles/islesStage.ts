@@ -506,7 +506,8 @@ class IslesStage {
 
   /** Closes in on one room's house, as the prototype's `focusOnHouse`. */
   focusHouse(x: number, z: number, tower: number) {
-    this.fly(islesHousePose(x, z, tower, this.pose?.azimuth ?? 0));
+    const { aspect } = this.camera;
+    this.fly(islesHousePose(x, z, tower, this.pose?.azimuth ?? 0, aspect));
   }
 
   /** Frames one island, by key; false when there is no such island. */

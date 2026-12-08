@@ -1,6 +1,6 @@
 import { MathUtils, type PerspectiveCamera } from "three";
 import type { IslandLayout } from "../spatial/islands";
-import { shoreWobble } from "./islesPlaces";
+import { shoreWobble, TOWER_WIDTH } from "./islesPlaces";
 
 /**
  * The World view's camera: it looks down at a point on the sea from a
@@ -60,10 +60,16 @@ export function islesFrame(
   };
 }
 
+/** How much of the frame's height a tower's close-up fills. */
+const TOWER_FILL = 0.8;
+/** A tower's close-up looks from just above its middle, as the prototype's. */
+const TOWER_ELEVATION = 0.16;
+
 /**
  * The prototype's close-up of one room (`focusOnHouse`), at half scale: a
  * house from above and a little in front, so its open walls show its
- * desks; an apartment block from the front, low, so its open floors read.
+ * desks; a tower square on and low, close enough that it fills the frame's
+ * height (and its width on a narrow screen), so its open floors read.
  */
 export function islesHousePose(
   x: number,
@@ -71,17 +77,24 @@ export function islesHousePose(
   /** A tower's height, which the camera aims halfway up; 0 for a house. */
   tower: number,
   azimuth = 0,
+  /** The screen's width over its height. */
+  aspect = 16 / 10,
 ): IslesCameraPose {
-  return tower > 0
-    ? {
-        x,
-        y: tower / 2,
-        z: z + 0.5,
-        distance: 13.5,
-        azimuth: 0,
-        elevation: 0.42,
-      }
-    : { x, z: z + 0.2, distance: 10, azimuth, elevation: 1 };
+  if (tower <= 0) return { x, z: z + 0.2, distance: 10, azimuth, elevation: 1 };
+  const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
+  const distance = Math.max(
+    8,
+    tower / TOWER_FILL / k,
+    (TOWER_WIDTH * 1.3) / (k * aspect),
+  );
+  return {
+    x,
+    y: tower / 2,
+    z: z + 0.5,
+    distance,
+    azimuth: 0,
+    elevation: TOWER_ELEVATION,
+  };
 }
 
 /** A box on the sea, in metres. */

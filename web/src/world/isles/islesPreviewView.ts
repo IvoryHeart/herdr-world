@@ -148,6 +148,7 @@ export function islesPreviewPose(
           island.z + plot.z,
           towerHeight(plot),
           TURN,
+          aspect,
         );
     }
     return null;

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { blendIslesPose, type IslesCameraPose } from "./islesCamera";
+import {
+  blendIslesPose,
+  ISLES_FOV,
+  type IslesCameraPose,
+  islesHousePose,
+} from "./islesCamera";
+import { TOWER_WIDTH } from "./islesPlaces";
 
 /* The camera's flight between two poses (world-view design D11). */
 
@@ -40,4 +46,23 @@ describe("the camera's flight", () => {
     );
     expect(middle.distance).toBeCloseTo(100, 6);
   });
+});
+
+test("a tower's close-up stands square on and low, its height filling the frame, its width on a narrow screen", () => {
+  const k = 2 * Math.tan((ISLES_FOV / 2) * (Math.PI / 180));
+  const tower = 6;
+  const wide = islesHousePose(3, -2, tower, 1.1, 16 / 10);
+  expect(wide.azimuth).toBe(0);
+  expect(wide.elevation).toBeLessThan(0.3);
+  expect(wide.y).toBe(tower / 2);
+  // The tower fills most of the frame's height, with room above and below.
+  const fill = tower / (wide.distance * k);
+  expect(fill).toBeGreaterThan(0.7);
+  expect(fill).toBeLessThan(0.9);
+  // A phone stands back until the tower's width fits across.
+  const phone = islesHousePose(3, -2, tower, 1.1, 390 / 844);
+  expect(TOWER_WIDTH / (phone.distance * k * (390 / 844))).toBeLessThan(1);
+  expect(phone.distance).toBeGreaterThan(wide.distance);
+  // A house keeps its view from above, turned as the camera was.
+  expect(islesHousePose(3, -2, 0, 1.1).elevation).toBe(1);
 });
