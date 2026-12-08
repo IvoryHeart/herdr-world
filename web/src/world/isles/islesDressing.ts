@@ -3,6 +3,7 @@ import {
   ConeGeometry,
   CylinderGeometry,
   IcosahedronGeometry,
+  SphereGeometry,
 } from "three";
 import {
   ISLES_HOME_STREETS,
@@ -195,14 +196,15 @@ function apart(a: number, b: number) {
 
 function lamp(x: number, z: number, grey: boolean, dressing: IslesDressing) {
   dressing.lit.push(
-    part(box(0.07, 0.95, 0.07), "#3d3a36", x, ISLES_GROUND + 0.47, z, grey),
+    part(box(0.06, 0.95, 0.06), "#1f1f22", x, ISLES_GROUND + 0.47, z, grey),
   );
+  // The prototype's globe on its black pole.
   dressing.glow.push(
     part(
-      box(0.18, 0.18, 0.18),
+      new SphereGeometry(0.11, 8, 6),
       grey ? ISLES_PALETTE.lampDark : ISLES_PALETTE.lampLit,
       x,
-      ISLES_GROUND + 1.02,
+      ISLES_GROUND + 1.04,
       z,
     ),
   );
