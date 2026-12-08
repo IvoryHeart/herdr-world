@@ -3,7 +3,6 @@ import {
   FileText,
   GitPullRequest,
   House,
-  Layers,
   Map as MapIcon,
   MapPin,
   Maximize,
@@ -166,7 +165,12 @@ export function IslesDock({
       {phone ? (
         <IslesMenu
           label="Lens"
-          icon={<Layers size={18} aria-hidden="true" />}
+          // The chosen lens's own icon, as the prototype's phone dock opens
+          // with its Town house.
+          icon={(() => {
+            const Icon = LENS_ICON[lens];
+            return <Icon size={18} aria-hidden="true" data-lens={lens} />;
+          })()}
           items={ISLES_LENSES.map((id) => ({
             key: id,
             label: TOWN_LENS_NAMES[id],

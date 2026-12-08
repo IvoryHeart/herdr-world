@@ -556,6 +556,13 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       );
       expect(moreButton === null).toBe(!phone);
       if (phone) {
+        // The lens menu wears the shown lens's icon, as the prototype's
+        // phone dock opens with its Town house.
+        const icon = () =>
+          host
+            .querySelector('.isles-controls [aria-label="Lens"] svg')
+            ?.getAttribute("data-lens");
+        expect(icon()).toBe("attention");
         // The lens menu: one radio item per lens, the shown one checked.
         click('.isles-controls [aria-label="Lens"]');
         const items = [
@@ -581,6 +588,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         );
         expect(calls).toEqual(["lens spend"]);
         expect(host.querySelector('[role="menu"]')).toBeNull();
+        expect(icon()).toBe("spend");
         click('.isles-controls [aria-label="More options"]');
         expect(more).toBe(1);
         // Seven 48 px touch targets fit a 390 px phone: no zoom (a pinch
