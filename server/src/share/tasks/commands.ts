@@ -35,7 +35,11 @@ import {
   shareTaskWorktree,
 } from "../../../../shared/shareTasks";
 import type { LedgerStore } from "../../world/world-ledger";
-import type { ShareTasksHost, ShareTasksVersion } from "./file";
+import {
+  readShareTasks,
+  type ShareTasksHost,
+  type ShareTasksVersion,
+} from "./file";
 import { recordShareTask } from "./history";
 import { type ShareTasksChange, updateShareTasks } from "./update";
 import type { ShareTasksTarget } from "./watch";
@@ -290,6 +294,7 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
     });
     let result: ShareTaskResult;
     let made = false;
+    let keepWorktree = false;
     try {
       await addShareWorktree(host, repository, id);
       made = true;
@@ -317,8 +322,22 @@ export function createShareTaskCommands(ports: ShareTaskPorts) {
         };
     } catch (error) {
       result = { id: command.id, state: "failed", detail: plain(error) };
+      // A write that did not answer plainly may have landed: read again.
+      if (made) {
+        const after = await readShareTasks(host).catch(() => null);
+        if (after?.file.tasks.some((task) => task.id === id)) {
+          ports.watch.remember(at, after);
+          result = { id: command.id, state: "stored", task_id: id };
+        } else if (!after) {
+          keepWorktree = true;
+          ports.log(
+            "A share task's worktree was kept: the tasks file could not be read to see whether the task was recorded.",
+          );
+        }
+      }
     }
-    if (made && result.state !== "stored")
+    // Only a task that is surely not in the file gives its worktree back.
+    if (made && !keepWorktree && result.state !== "stored")
       await removeShareWorktree(host, repository, id).catch((error) =>
         ports.log(
           `A share task's worktree was not taken back: ${plain(error)}`,

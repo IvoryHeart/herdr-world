@@ -90,6 +90,33 @@ test("create is refused without the repository, and takes back a worktree it mad
   expect(a.ledger.get().changes.at(-1)?.summary).toContain("did not create");
 });
 
+test("a write that landed but did not answer keeps the worktree of the task it recorded", async () => {
+  const { a, box } = twoWorlds(["t-aaaa1111"]);
+  box.loseWriteAnswer = true;
+  const result = await a.commands.submit(create());
+  // The file holds the task, so create stored it and kept its worktree.
+  expect(result).toMatchObject({ state: "stored", task_id: "t-aaaa1111" });
+  expect((await tasksOf(box)).map((task) => task.id)).toEqual(["t-aaaa1111"]);
+  expect(box.worktrees.has("t-aaaa1111")).toBe(true);
+  expect(a.ledger.get().changes.at(-1)?.summary).toContain(
+    "Dev A created “Fix the login form”",
+  );
+});
+
+test("a write that did not answer and a file that can't be read again keep the worktree", async () => {
+  const { a, box } = twoWorlds(["t-aaaa1111"]);
+  box.loseWriteAnswer = true;
+  // The write lands, then the container stops answering reads.
+  box.beforeWrite = () => {
+    box.failWith = 75;
+  };
+  const result = await a.commands.submit(create());
+  expect(result.state).toBe("failed");
+  expect(result.detail).toContain("did not confirm the write");
+  expect(box.worktrees.has("t-aaaa1111")).toBe(true);
+  expect(a.logs.join("\n")).toContain("worktree was kept");
+});
+
 test("handover: offer, then only the offered World accepts", async () => {
   const { a, b, box } = twoWorlds(["t-aaaa1111"]);
   await a.commands.submit(create());

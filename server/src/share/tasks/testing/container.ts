@@ -31,6 +31,8 @@ export type FakeContainer = ShareTasksHost & {
   failWith: number | null;
   /** Only a tasks-file write fails with this exit code while set. */
   failWrite: number | null;
+  /** A tasks-file write is made but its answer is lost while set. */
+  loseWriteAnswer: boolean;
 };
 
 export function fakeContainer(
@@ -44,6 +46,7 @@ export function fakeContainer(
     beforeWrite: null,
     failWith: null,
     failWrite: null,
+    loseWriteAnswer: false,
     async run(script) {
       if (script !== SHARE_TASKS_READ_SCRIPT) throw new Error("unknown script");
       if (box.failWith !== null)
@@ -69,6 +72,7 @@ export function fakeContainer(
         if (current !== expected) return { code: 0, stdout: "conflict\n" };
         box.text = input.slice(newline + 1);
         box.writes += 1;
+        if (box.loseWriteAnswer) return { code: 0, stdout: "" };
         return { code: 0, stdout: `written\n${digest(box.text)}\n` };
       }
       const [repository = "", id = ""] = input.split("\n");
