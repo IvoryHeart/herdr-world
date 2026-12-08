@@ -55,6 +55,10 @@ import { askingKeysForWorld } from "../worldAskTargets";
 import { useWorldAsks } from "../worldAsks";
 import type { WorldObject } from "../worldObject";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
+import { useCreationProgress } from "../../creationRequests";
+import { useStoreSelector } from "../../store";
+import { officeCreationInputsEqual } from "../officeCreationInputs";
+import { launchInRoom, useRoomSeats } from "../spatial/roomSeats";
 import { IslesLayer } from "./IslesLayer";
 import { islesPreviewPose, islesPreviewView } from "./islesPreviewView";
 import { type IslesStageHandle, islesStage } from "./islesStage";
@@ -193,6 +197,7 @@ export default function IslesView({
     () => islandsShown(office, shownConnections, hosts),
     [office, shownConnections, hosts],
   );
+  const roomActions = useIslesRoomActions(world, office);
   const asks = useWorldAsks();
   const needsYou = useWorldNeedsYou();
   // The Apartments' blocks: World's published harnesses with residents.
@@ -322,6 +327,7 @@ export default function IslesView({
         world={world}
         source={source}
         office={office}
+        roomActions={roomActions}
         layout={layout}
         visible={visible}
         scene={scene}
@@ -407,4 +413,32 @@ export function IslesStageView({
       {children}
     </>
   );
+}
+
+/**
+ * Each room's + (spatial/roomSeats.ts, as Town's): whether it shows, can
+ * start a seat there and why not, and the room's launcher it opens.
+ */
+function useIslesRoomActions(
+  world: WorldObject,
+  office: HerdrOfficeProjection,
+) {
+  const creationProgress = useCreationProgress();
+  const creationSnapshot = useStoreSelector(
+    (snapshot) => snapshot,
+    (previous, next) => officeCreationInputsEqual(previous, next, world.hosts),
+  );
+  const seats = useRoomSeats({
+    world,
+    office,
+    creationSnapshot,
+    creationProgress,
+  });
+  return {
+    ...seats,
+    onNewAgent(roomKey: string) {
+      const room = office.rooms.find((one) => one.key === roomKey);
+      if (room && seats.canCreateSeat(roomKey)) launchInRoom(room);
+    },
+  };
 }

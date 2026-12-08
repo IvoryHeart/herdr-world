@@ -13,6 +13,7 @@ import {
   townDeskEmptyReason,
   townDeskOpenKey,
   townDeskOpensAtOnce,
+  townDeskPress,
   townTargetActionable,
 } from "../spatial/press";
 
@@ -208,6 +209,49 @@ test("a tap on an empty desk explains itself instead of doing nothing", () => {
   const live = desk([["working"]]);
   expect(townDeskEmptyReason(live, live.deskRoster[0]!.desk.key)).toBeNull();
   expect(townDeskEmptyReason(live, "no-such-desk")).toBeNull();
+});
+
+test("a desk press, the same in Town and the World view: open its pane, list a crowded desk, or say why nothing opens", () => {
+  const live = office(false);
+  const liveDesk = live.deskRoster[0]!.desk.key;
+  expect(townDeskPress(live, liveDesk)).toEqual({
+    kind: "open",
+    key: townDeskOpenKey(live, liveDesk)!,
+  });
+  // A cached desk never opens: its agent is history only.
+  const cached = office(true);
+  expect(townDeskPress(cached, cached.deskRoster[0]!.desk.key)).toEqual({
+    kind: "none",
+    reason: null,
+  });
+  // An empty tab's desk says why it opens nothing.
+  const empty = projectWorldOffice(
+    fixtureWorld([
+      fixtureHost("synthetic-a", [
+        { label: "Room", tabs: [{ label: "Desk", panes: [] }] },
+      ]),
+    ]),
+    0,
+  );
+  const emptyDesk = empty.deskRoster[0]!.desk.key;
+  expect(townDeskPress(empty, emptyDesk)).toEqual({
+    kind: "none",
+    reason: townDeskEmptyReason(empty, emptyDesk),
+  });
+  const crowded = deskOffice([
+    ["unknown", false],
+    ["unknown", false],
+  ]);
+  const desk = crowded.deskRoster[0]!;
+  crowded.deskRoster[0] = {
+    ...desk,
+    desk: { ...desk.desk, observedPaneCount: 5 },
+  };
+  expect(townDeskPress(crowded, desk.desk.key)).toEqual({ kind: "choose" });
+  expect(townDeskPress(live, "no-such-desk")).toEqual({
+    kind: "none",
+    reason: null,
+  });
 });
 
 test("the peek's Terminal, in Town and the World view: a finish is marked reviewed, a stale agent never opens, a watched one opens as it is", async () => {

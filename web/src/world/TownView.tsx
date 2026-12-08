@@ -8,8 +8,7 @@ import { useWorldNeedsYou } from "./useWorldNeedsYou";
 import {
   inspectTownTerminal,
   openPeekTerminal,
-  townDeskEmptyReason,
-  townDeskOpenKey,
+  townDeskPress,
   townTargetActionable,
 } from "./spatial/press";
 import { questMark, useAgentDeskReads } from "./agentQuests";
@@ -500,18 +499,18 @@ export default function TownView({
     // A desk opens its default pane (townDeskOpenKey); a crowded desk with
     // nothing to go by lists them all.
     const isDesk = office.deskRoster.some(({ desk }) => desk.key === tapped);
-    const key = isDesk ? townDeskOpenKey(office, tapped) : tapped;
-    if (key === null) {
-      if (crowdedDesk(tapped) && townTargetActionable(office, tapped)) {
-        window.clearTimeout(peekTimer.current);
-        setPeek(null);
-        setChooser(tapped);
-        return;
-      }
-      const empty = isDesk ? townDeskEmptyReason(office, tapped) : null;
-      if (empty) toast("error", empty);
+    const press = isDesk ? townDeskPress(office, tapped) : null;
+    if (press?.kind === "choose") {
+      window.clearTimeout(peekTimer.current);
+      setPeek(null);
+      setChooser(tapped);
       return;
     }
+    if (press?.kind === "none") {
+      if (press.reason) toast("error", press.reason);
+      return;
+    }
+    const key = press?.kind === "open" ? press.key : tapped;
     // A cached target only inspects as history; a live herdr-core one opens
     // as a Herdr one does (its view-only reason is for review controls).
     if (!townTargetActionable(office, key)) return;

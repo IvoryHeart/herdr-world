@@ -16,6 +16,12 @@ import { ISLES_FOV } from "./islesCamera";
 export const ISLES_LABEL_CAP = 120;
 
 /**
+ * An agent without a pin is named only this close, where the houses open
+ * and their desks show (the stage's roof lift, at a 900-pixel screen).
+ */
+const DESK_NAMES_READ_FROM = 33;
+
+/**
  * How many screen pixels a prototype unit (half a metre) must cover before
  * a kind's label reads, as the prototype rules its labels
  * (docs/design/world-view/prototype.html, "labels": its major places from
@@ -25,6 +31,9 @@ export const ISLES_LABEL_CAP = 120;
 const READS_FROM: Record<IslesTargetKind, number> = {
   island: 0,
   agent: 0,
+  // Named close up, as the agents at their desks.
+  desk: DESK_NAMES_READ_FROM,
+  seat: DESK_NAMES_READ_FROM,
   gate: 10,
   reception: 10,
   place: 10,
@@ -33,12 +42,6 @@ const READS_FROM: Record<IslesTargetKind, number> = {
   truck: 15,
   rider: 15,
 };
-
-/**
- * An agent without a pin is named only this close, where the houses open
- * and their desks show (the stage's roof lift, at a 900-pixel screen).
- */
-const DESK_NAMES_READ_FROM = 33;
 
 /**
  * How close a kind's label still shows, as the prototype rules its labels:
@@ -55,6 +58,18 @@ const readsFrom = (target: IslesTarget) =>
   target.kind === "agent" && !target.mark
     ? DESK_NAMES_READ_FROM
     : READS_FROM[target.kind];
+
+/** Whether `target`'s label reads at this camera distance (its kind's range). */
+export function islesTargetReads(
+  target: IslesTarget,
+  view: { height: number; distance: number },
+) {
+  const pixels = unitPixels(view.height, view.distance);
+  return (
+    pixels >= readsFrom(target) &&
+    pixels < (READS_UNTIL[target.kind] ?? Number.POSITIVE_INFINITY)
+  );
+}
 
 /** Screen pixels per prototype unit at `distance` on a screen `height` tall. */
 const unitPixels = (height: number, distance: number) =>
@@ -187,10 +202,7 @@ export function islesVisibleLabels(
     .filter(
       (target) =>
         target.key === focused ||
-        (Number.isFinite(target.priority) &&
-          unitPixels(view.height, view.distance) >= readsFrom(target) &&
-          unitPixels(view.height, view.distance) <
-            (READS_UNTIL[target.kind] ?? Number.POSITIVE_INFINITY)),
+        (Number.isFinite(target.priority) && islesTargetReads(target, view)),
     )
     .map((target, order) => ({ target, order }))
     .sort(

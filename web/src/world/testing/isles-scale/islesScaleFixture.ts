@@ -33,8 +33,9 @@ function host(index: number): WorldRuntimeConnection {
 
 /**
  * One synthetic Herdr runtime named `name`: a room per entry of `rooms`, a
- * tab (desk) per status, one agent pane per desk in that status. Used by
- * the scale fixtures and the World view's model tests.
+ * tab (desk) per status, one agent pane per desk in that status ("shell": a
+ * plain shell, no agent). Used by the scale fixtures and the World view's
+ * model tests.
  */
 export function islesSceneConnection(
   name: string,
@@ -55,8 +56,10 @@ export function islesSceneConnection(
         tab_id: tabId,
         focused: true,
         cwd: `/synthetic/${workspaceId}`,
-        agent: "claude",
-        agent_status: status,
+        // "shell": a plain shell, no agent at its desk.
+        ...(status === "shell"
+          ? {}
+          : { agent: "claude", agent_status: status }),
         revision: 1,
       });
       tabs.push({
@@ -66,7 +69,7 @@ export function islesSceneConnection(
         label: `desk ${d + 1}`,
         focused: d === 0,
         pane_count: 1,
-        agent_status: status,
+        ...(status === "shell" ? {} : { agent_status: status }),
       });
     });
     workspaces.push({

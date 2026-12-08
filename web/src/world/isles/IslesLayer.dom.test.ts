@@ -516,6 +516,39 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
+  test("a desk no agent sits at opens its terminal, as Town's does; a room's + opens its launcher there, or says why it can't", async () => {
+    const shells = sceneOf([
+      { name: "local", rooms: [["working", "shell"], ["idle"]] },
+    ]);
+    const [room, other] = shells.office.rooms;
+    const shell = room!.desks[1]!;
+    const opened: string[] = [];
+    const launched: string[] = [];
+    const view = await mount(shells, {
+      onOpenTerminal: async (nodeId) => void opened.push(nodeId),
+      roomActions: {
+        showCreateSeat: () => true,
+        canCreateSeat: (key) => key === room!.key,
+        createSeatReason: (key) =>
+          key === room!.key ? null : "The host is reconnecting.",
+        onNewAgent: (key) => void launched.push(key),
+      },
+    });
+    // The agent's desk is its agent's: only the shell's desk is a target.
+    expect(view.entry(`desk:${room!.desks[0]!.key}`)).toBeNull();
+    await view.press(view.entry(`desk:${shell.key}`));
+    expect(opened).toEqual([shell.terminalSelectionKeys[0]!]);
+    expect(document.querySelector(".town-peek")).toBeNull();
+    await view.press(view.entry(`seat:${room!.key}`));
+    expect(launched).toEqual([room!.key]);
+    await view.press(view.entry(`seat:${other!.key}`));
+    expect(launched).toEqual([room!.key]);
+    expect(
+      document.querySelector('.isles-overlay [role="status"]')?.textContent,
+    ).toBe("The host is reconnecting.");
+    await view.unmount();
+  });
+
   test("with GitHub off the quay stands empty, says to connect GitHub, and pressing it opens Integrations", async () => {
     const now = Date.now();
     await act(async () => {

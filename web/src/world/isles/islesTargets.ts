@@ -1,6 +1,7 @@
 /**
  * What the World view lets you reach (world-view design D2, D11): every
- * island, gate, reception, house, agent and place, in the keyboard order,
+ * island, gate, reception, house (its + and the desks no agent sits at),
+ * agent and place, in the keyboard order,
  * with its accessible name (which carries its state), its label text and
  * where its label stands. Pure: the labels, the list tree, keys, Next and
  * One search all read this one list, so they never disagree.
@@ -20,12 +21,15 @@ import type {
   IslesWindow,
 } from "./islesModel";
 import {
+  deskSpot,
   gateSpot,
   HOUSE_HEIGHT,
+  houseSize,
   ISLES_FLOOR,
   TOWER_STOREY,
   type IslesBeach,
   receptionSpot,
+  TOWER_DEPTH,
   towerHeight,
 } from "./islesPlaces";
 
@@ -35,6 +39,8 @@ export type IslesTargetKind =
   | "reception"
   | "house"
   | "agent"
+  | "desk"
+  | "seat"
   | "place"
   | "truck"
   | "pier"
@@ -67,11 +73,14 @@ export type IslesTarget = {
   priority: number;
   /** An agent target's office key (its World node ID). */
   agent?: string;
-  /** A house's room key, a place's id, or an agent's room. */
+  /** A house's room key, a place's id, or an agent's, desk's or +'s room. */
   plot?: string;
   /** Where an agent is, as its peek says it; a truck's lane and reason. */
   detail?: string;
-  /** A truck's work item key; a pier's repository; a rider's bin entry. */
+  /**
+   * A truck's work item key; a pier's repository; a rider's bin entry; a
+   * desk's key.
+   */
   item?: string;
   /** A working agent's current step, its bubble over its desk. */
   work?: string;
@@ -103,6 +112,9 @@ export type IslesPinMark = "blocked" | "ask" | "fuel" | "done";
 
 const PRIORITY: Record<IslesTargetKind, number> = {
   agent: 0,
+  // Named close up, with the agents at their desks.
+  desk: 5.5,
+  seat: 5.5,
   island: 1,
   // Places are always named at island distance, before a house's label.
   place: 2,
@@ -149,11 +161,17 @@ export function islesTargets(input: {
   beaches: ReadonlyMap<string, IslesBeach>;
   figures: readonly PlacedFigure[];
   shown(island: IslandLayout): boolean;
+  /**
+   * A room's + (Town's, town/townRoomActions.ts): null where Town shows
+   * none, else whether it can start a seat now and why not.
+   */
+  seat?(roomKey: string): { enabled: boolean; reason: string | null } | null;
 }): IslesTarget[] {
   const { layout, scene, office } = input;
   const roomName = new Map(
     office.rooms.map((room) => [room.key, room.displayLabel]),
   );
+  const roomOf = new Map(office.rooms.map((room) => [room.key, room]));
   const agentOf = new Map(office.roster.map(({ agent }) => [agent.key, agent]));
   const bridgeOf = new Map(scene.bridges.map((b) => [b.island, b]));
   const figuresOf = new Map<string, PlacedFigure[]>();
@@ -299,6 +317,53 @@ export function islesTargets(input: {
         plot: plot.key,
         ...(look?.windows.length ? { dots: look.windows } : {}),
         ...(plot.kind === "tower" ? { tower: towerHeight(plot) } : {}),
+      });
+      const room = roomOf.get(plot.key);
+      if (!room || look?.grey) continue;
+      // Its + by the door, as Town's seat +: a new agent or terminal here.
+      const seat = input.seat?.(plot.key);
+      if (seat) {
+        const front =
+          plot.kind === "tower" ? TOWER_DEPTH / 2 : houseSize(plot).d / 2;
+        islands.push({
+          key: `seat:${plot.key}`,
+          kind: "seat",
+          island: island.key,
+          name: `New agent or terminal in ${name}${seat.enabled || !seat.reason ? "" : `: ${seat.reason}`}`,
+          text: "+ New",
+          x: island.x + plot.x,
+          y: ISLES_FLOOR + 0.5,
+          z: island.z + plot.z + front + 0.5,
+          radius: 3,
+          priority: PRIORITY.seat,
+          plot: plot.key,
+        });
+      }
+      // The desks no agent sits at (a plain shell, an empty tab): each
+      // opens what Town's desk opens (spatial/press.ts).
+      const seated = new Set(
+        scene.agents
+          .filter((agent) => agent.plot === plot.key)
+          .map((agent) => agent.desk),
+      );
+      room.desks.forEach((desk, index) => {
+        if (seated.has(index) || desk.stale) return;
+        const spot = deskSpot(plot, index, room.desks.length).seat;
+        islands.push({
+          key: `desk:${desk.key}`,
+          kind: "desk",
+          island: island.key,
+          name: `Desk ${desk.displayLabel} in ${name}: opens its terminal`,
+          text: desk.displayLabel,
+          // At the desk, before its chair, as an agent's name plate.
+          x: island.x + spot.x,
+          y: spot.y + 0.15,
+          z: island.z + spot.z + 0.39,
+          radius: 3,
+          priority: PRIORITY.desk,
+          plot: plot.key,
+          item: desk.key,
+        });
       });
     }
     for (const figure of figures) {
@@ -460,6 +525,8 @@ export function islesRiderTargets(
 /** Which target a press means when several are within reach. */
 const PICK_ORDER: Record<IslesTargetKind, number> = {
   agent: 0,
+  desk: 0,
+  seat: 0,
   gate: 1,
   reception: 1,
   house: 2,
@@ -473,6 +540,8 @@ const PICK_ORDER: Record<IslesTargetKind, number> = {
 /** How near a press must land to a target's label anchor, in CSS pixels. */
 const REACH: Record<IslesTargetKind, number> = {
   agent: 26,
+  desk: 26,
+  seat: 26,
   gate: 26,
   reception: 26,
   house: 34,
@@ -485,16 +554,21 @@ const REACH: Record<IslesTargetKind, number> = {
 
 /**
  * The target a press at (x, y) on the stage means: the nearest within its
- * reach, agents before houses before islands.
+ * reach, agents before houses before islands. A desk and a room's + are
+ * pressed only where their labels read (`reads`, islesLabels.ts): from
+ * further off a press there means their house.
  */
 export function islesPick(
   targets: readonly IslesTarget[],
   project: (target: IslesTarget) => { x: number; y: number; front: boolean },
   x: number,
   y: number,
+  reads: (target: IslesTarget) => boolean = () => true,
 ): IslesTarget | null {
   let best: { target: IslesTarget; score: number } | null = null;
   for (const target of targets) {
+    if ((target.kind === "desk" || target.kind === "seat") && !reads(target))
+      continue;
     const spot = project(target);
     if (!spot.front) continue;
     const distance = Math.hypot(spot.x - x, spot.y - y);

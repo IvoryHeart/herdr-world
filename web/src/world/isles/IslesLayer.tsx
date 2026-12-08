@@ -25,7 +25,14 @@ import {
   sendPeekReply,
   useAgentPeek,
 } from "../spatial/peek/useAgentPeek";
-import { openPeekTerminal, townTargetActionable } from "../spatial/press";
+import {
+  inspectTownTerminal,
+  openPeekTerminal,
+  townDeskPress,
+  townTargetActionable,
+} from "../spatial/press";
+import type { RoomSeats } from "../spatial/roomSeats";
+import { islesTargetReads } from "./islesLabels";
 import { townQuietText } from "../spatial/quietWork";
 import type { SpatialViewProps } from "../spatial/spatialView";
 import { IslesPhoneSummary } from "./IslesPhoneSummary";
@@ -91,6 +98,8 @@ type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
   look: (agent: OfficeAgent) => TownLook;
   /** World's desk pins: a move among pinned desks keeps their order. */
   deskPins: DeskPins;
+  /** Each room's +, as Town's (spatial/roomSeats.ts): it opens the launcher. */
+  roomActions?: RoomSeats & { onNewAgent(roomKey: string): void };
 };
 
 /** A notice the World view shows for a moment, such as a sent answer. */
@@ -119,6 +128,7 @@ function useNotice() {
  */
 export function IslesLayer(props: Props) {
   const { stage, office, scene, layout, visible } = props;
+  const rooms = props.roomActions;
   const beaches = useMemo(
     () => islesBeaches(layout, scene.bridges),
     [layout, scene.bridges],
@@ -175,6 +185,30 @@ export function IslesLayer(props: Props) {
       return work ? { work } : {};
     };
   }, [office, props.source, props.deskReads.quests]);
+  // Each room's + as Town shows it, by value: Town's actions are new each
+  // render, and the targets are rebuilt only when one changes.
+  const seatText = JSON.stringify(
+    office.rooms.flatMap((room) =>
+      rooms?.showCreateSeat(room.key)
+        ? [
+            [
+              room.key,
+              {
+                enabled: rooms.canCreateSeat(room.key),
+                reason: rooms.createSeatReason(room.key),
+              },
+            ],
+          ]
+        : [],
+    ),
+  );
+  const seats = useMemo(
+    () =>
+      new Map<string, { enabled: boolean; reason: string | null }>(
+        JSON.parse(seatText),
+      ),
+    [seatText],
+  );
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
     const shown = scene.agents.filter((agent) => visible.has(agent.island));
@@ -188,6 +222,7 @@ export function IslesLayer(props: Props) {
         beaches,
         figures: placeFigures(shown, byKey, beaches, scene.plots),
         shown: (island) => visible.has(island.key),
+        seat: (room) => seats.get(room) ?? null,
       }).map((target) =>
         // The Warehouse's label carries its short sign (ready, failing and
         // waiting; closed, "connect GitHub") when there is room; its name always shows
@@ -217,7 +252,17 @@ export function IslesLayer(props: Props) {
         })),
       ),
     ];
-  }, [layout, scene, office, beaches, visible, delivery, bus.riders, workOf]);
+  }, [
+    layout,
+    scene,
+    office,
+    beaches,
+    visible,
+    delivery,
+    bus.riders,
+    workOf,
+    seats,
+  ]);
   const byKey = useMemo(
     () => new Map(targets.map((target) => [target.key, target])),
     [targets],
@@ -346,6 +391,29 @@ export function IslesLayer(props: Props) {
       return;
     }
     setPeek(null);
+    // A desk no agent sits at opens what Town's opens (spatial/press.ts);
+    // a crowded one, with no chooser here, its seated or first pane.
+    if (target.kind === "desk" && target.item) {
+      const press = townDeskPress(office, target.item);
+      if (press.kind === "none")
+        return void (press.reason && toast("error", press.reason));
+      if (press.kind === "open" && agentByKey.has(press.key))
+        return setPeek({ key: press.key, anchor });
+      const open = props.onOpenTerminal;
+      const key = press.kind === "open" ? press.key : target.item;
+      if (open)
+        void inspectTownTerminal(office, key, open).catch(() => undefined);
+      return;
+    }
+    // A room's + opens its launcher there, as Town's does.
+    if (target.kind === "seat" && target.plot) {
+      if (rooms?.canCreateSeat(target.plot)) rooms.onNewAgent(target.plot);
+      else {
+        const why = rooms?.createSeatReason(target.plot);
+        if (why) toast("error", why);
+      }
+      return;
+    }
     // A pier is walked in place (the Shipyard).
     if (target.kind === "pier" && target.item && places.walk(target.item))
       return;
@@ -401,6 +469,8 @@ export function IslesLayer(props: Props) {
         (target) => stage.project(target.x, target.y, target.z),
         x,
         y,
+        (target) =>
+          islesTargetReads(target, { ...stage.size, distance: stage.distance }),
       );
       if (!hit) {
         setCard(null);

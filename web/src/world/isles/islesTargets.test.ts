@@ -32,6 +32,7 @@ import { islesYard } from "./islesYard";
 function targetsOf(
   machines: Parameters<typeof sceneOf>[0],
   shown: (key: string) => boolean = () => true,
+  seat?: Parameters<typeof islesTargets>[0]["seat"],
 ) {
   const { scene, office, layout } = sceneOf(machines);
   const beaches = islesBeaches(layout, scene.bridges);
@@ -44,6 +45,7 @@ function targetsOf(
     beaches,
     figures,
     shown: (island) => island.home || shown(island.key),
+    seat,
   });
 }
 
@@ -223,6 +225,59 @@ describe("targets", () => {
     expect(working.priority).toBeGreaterThan(
       targets.find((target) => target.kind === "house")!.priority,
     );
+  });
+
+  test("a desk no agent sits at is reached at the desk and opens its terminal; an agent's desk is reached through its agent", () => {
+    const { scene, office } = sceneOf([
+      { name: "home", rooms: [["working", "shell"]] },
+    ]);
+    const targets = targetsOf([
+      { name: "home", rooms: [["working", "shell"]] },
+    ]);
+    const desks = targets.filter((target) => target.kind === "desk");
+    const room = office.rooms.find((one) => one.desks.length === 2)!;
+    // Only the shell's desk: the agent's desk is its agent's target.
+    expect(desks.map((desk) => desk.item)).toEqual([room.desks[1]!.key]);
+    const [desk] = desks;
+    expect(desk!.plot).toBe(room.key);
+    expect(desk!.name).toBe(
+      `Desk ${room.desks[1]!.displayLabel} in ${room.displayLabel}: opens its terminal`,
+    );
+    // Inside its house, beside the agent's desk, named with the desks.
+    const house = targets.find((target) => target.key === `house:${room.key}`)!;
+    expect(Math.abs(desk!.x - house.x)).toBeLessThan(2);
+    expect(Math.abs(desk!.z - house.z)).toBeLessThan(2);
+    expect(desk!.y).toBeLessThan(house.y);
+    const agent = targets.find((target) => target.kind === "agent")!;
+    expect(desk!.priority).toBe(agent.priority);
+    expect(scene.agents).toHaveLength(1);
+    // In the keyboard order, after its house.
+    expect(targets.indexOf(desk!)).toBeGreaterThan(targets.indexOf(house));
+  });
+
+  test("a room's + stands where Town shows one, named for its launcher and why it can't start", () => {
+    const machines = [{ name: "home", rooms: [["working"], ["idle"]] }];
+    const { office } = sceneOf(machines);
+    const [first, second] = office.rooms;
+    // Town shows no + (a view-only room): none here.
+    expect(
+      targetsOf(machines, undefined, () => null).filter(
+        (target) => target.kind === "seat",
+      ),
+    ).toEqual([]);
+    const seats = targetsOf(machines, undefined, (room) =>
+      room === first!.key
+        ? { enabled: true, reason: null }
+        : { enabled: false, reason: "The host is reconnecting." },
+    ).filter((target) => target.kind === "seat");
+    expect(seats.map((seat) => [seat.plot, seat.name, seat.text])).toEqual([
+      [first!.key, `New agent or terminal in ${first!.displayLabel}`, "+ New"],
+      [
+        second!.key,
+        `New agent or terminal in ${second!.displayLabel}: The host is reconnecting.`,
+        "+ New",
+      ],
+    ]);
   });
 
   test("the Hosts filter leaves out an island's targets but never the places", () => {
@@ -634,6 +689,26 @@ describe("a press on the stage", () => {
     expect(pick(items, 405, 300)).toBe("a");
     // Away from the agent, the island is what was meant.
     expect(pick(items, 370, 300)).toBe("island");
+  });
+
+  test("a desk or a room's + is pressed only where its label reads; further off the press means its house", () => {
+    const items = [
+      at("house", "house", 400, 300),
+      at("desk", "desk", 404, 300),
+      at("seat", "seat", 396, 300),
+    ];
+    const targets = items.map(({ target }) => target);
+    const spots = new Map(items.map(({ spot }) => [spot.key, spot]));
+    const press = (reads: boolean) =>
+      islesPick(
+        targets,
+        (target) => spots.get(target.key)!,
+        403,
+        300,
+        () => reads,
+      )?.key;
+    expect(press(true)).toBe("desk");
+    expect(press(false)).toBe("house");
   });
 
   test("nothing within reach, or only behind the camera, picks nothing", () => {

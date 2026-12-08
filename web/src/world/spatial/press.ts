@@ -40,6 +40,8 @@ export function townTargetActionable(
  * none of those to go by returns null: the chooser lists them. Otherwise the
  * seated agent, else the first pane. The key is an agent's when the pane
  * holds one, else the pane's. The same for Herdr TUI and herdr-core desks.
+ *
+ * @internal Views press desks through townDeskPress.
  */
 export function townDeskOpenKey(
   office: Pick<HerdrOfficeProjection, "deskRoster" | "roster" | "paneRoster">,
@@ -83,6 +85,8 @@ export function townDeskOpenKey(
  * Why a tap on this desk opens nothing, or null when it has something to
  * open or list. A desk whose tab holds no terminal (an empty tab, or one
  * whose terminal ended) says so instead of doing nothing.
+ *
+ * @internal Views press desks through townDeskPress.
  */
 export function townDeskEmptyReason(
   office: Pick<HerdrOfficeProjection, "deskRoster" | "paneRoster">,
@@ -98,6 +102,36 @@ export function townDeskEmptyReason(
     return "This desk's terminal can't be reached right now. It opens again once its host is back.";
   if (desk.observedPaneCount > 0) return null;
   return "Nothing to open: this desk has no terminal. Its tab is empty, or its terminal has ended.";
+}
+
+/**
+ * What a press on a desk does, in every spatial view: open the agent or
+ * pane `townDeskOpenKey` names, when it may open; list a crowded desk's
+ * panes (`choose`); or nothing, with the reason when there is one
+ * (`townDeskEmptyReason`).
+ */
+export type TownDeskPress =
+  | { kind: "open"; key: string }
+  | { kind: "choose" }
+  | { kind: "none"; reason: string | null };
+
+export function townDeskPress(
+  office: HerdrOfficeProjection,
+  deskKey: string,
+): TownDeskPress {
+  const key = townDeskOpenKey(office, deskKey);
+  if (key !== null)
+    return townTargetActionable(office, key)
+      ? { kind: "open", key }
+      : { kind: "none", reason: null };
+  const desk = office.deskRoster.find((x) => x.desk.key === deskKey)?.desk;
+  if (
+    desk &&
+    desk.observedPaneCount > desk.paneDevices.length &&
+    townTargetActionable(office, deskKey)
+  )
+    return { kind: "choose" };
+  return { kind: "none", reason: townDeskEmptyReason(office, deskKey) };
 }
 
 /**

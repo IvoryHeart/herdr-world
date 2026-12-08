@@ -259,6 +259,25 @@
   font-weight: 600;
 }
 
+/* A desk no agent sits at, named as an agent at its desk: a terminal's. */
+.isles-label-desk {
+  min-height: 18px;
+  padding: 1px 7px;
+  box-shadow: 0 4px 12px -6px rgba(18, 30, 42, 0.4);
+  font:
+    500 11px / 14px ui-monospace,
+    monospace;
+}
+
+/* A room's + by its door, as Town's seat +: a new agent or terminal. */
+.isles-label-seat {
+  min-height: 20px;
+  padding: 1px 8px;
+  border-style: dashed;
+  font-size: 11px;
+  font-weight: 700;
+}
+
 .isles-label-agent[data-quiet="true"] .isles-pin-name {
   padding-right: 0;
 }

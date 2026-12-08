@@ -871,6 +871,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   - The peek's buttons follow Town's press rules (`spatial/press.ts`): a
     stale agent's terminal never opens, and opening a finished one marks
     its work reviewed.
+  - Close up, a room offers what Town's room offers: its **+ New** by the
+    door opens the room's launcher (Terminal, a profile or an agent kind)
+    under Town's seat rules (`spatial/roomSeats.ts`), and a desk no agent
+    sits at (a plain shell, an empty tab) opens what Town's desk opens
+    (`townDeskPress`), or says why it opens nothing. From further off a
+    press there means the house.
   - Next follows the Hosts filter in both views: its order comes from the
     presented World (`spatial/next.ts`), so a hidden host's items are not
     in it.

@@ -305,8 +305,15 @@ export function IslesOverlay({
     const own = targets.filter(
       (target) => target.island === island.island && target !== island,
     );
+    // A house holds its agents, then its +, then the desks no agent sits at.
     const agentsOf = (plot: string | undefined) =>
-      own.filter((target) => target.kind === "agent" && target.plot === plot);
+      own.filter(
+        (target) =>
+          (target.kind === "agent" ||
+            target.kind === "seat" ||
+            target.kind === "desk") &&
+          target.plot === plot,
+      );
     const houses = own.filter((target) => target.kind === "house");
     // Those in the bin wait at the island's bus stop, by its gate; the
     // home island has no gate (no road home), so there they follow the
