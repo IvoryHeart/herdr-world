@@ -228,11 +228,16 @@ export function islesVisibleLabels(
         a.target.priority - b.target.priority ||
         a.order - b.order,
     );
+  const overlaps = (box: IslesScreenBox, other: IslesScreenBox) =>
+    box.x0 < other.x1 &&
+    other.x0 < box.x1 &&
+    box.y0 < other.y1 &&
+    other.y0 < box.y1;
   for (const { target } of candidates) {
     if (shown.size >= cap) break;
     const spot = spots.get(target.key);
     if (!spot?.front) continue;
-    for (const fit of fitsOf(target, near)) {
+    const boxOf = (fit: IslesLabelFit) => {
       const text = fit.signed ? `${target.text} · ${target.sign}` : target.text;
       const { width, height } = islesLabelSize(
         target,
@@ -243,35 +248,49 @@ export function islesVisibleLabels(
       );
       // Labels stand above their anchor, centred on it.
       const x = spot.x + fit.dx;
-      const box = {
+      return {
         x0: x - width / 2,
         y0: spot.y + fit.dy - height,
         x1: x + width / 2,
         y1: spot.y + fit.dy,
       };
+    };
+    const place = (fit: IslesLabelFit) => {
+      const box = boxOf(fit);
       if (
         box.x1 < 0 ||
         box.y1 < 0 ||
         box.x0 > view.width ||
         box.y0 > view.height
       )
-        continue;
-      if (
-        target.key !== focused &&
-        taken.some(
-          (other) =>
-            box.x0 < other.x1 &&
-            other.x0 < box.x1 &&
-            box.y0 < other.y1 &&
-            other.y0 < box.y1,
-        )
-      )
-        continue;
+        return false;
+      if (target.key !== focused && taken.some((other) => overlaps(box, other)))
+        return false;
       taken.push(box);
       shown.add(target.key);
       fits?.set(target.key, fit);
-      break;
-    }
+      return true;
+    };
+    if (fitsOf(target, near).some(place)) continue;
+    // An island's name under the view's furniture (the stats card, the
+    // minimap) stands just beside it instead, on the side nearer, so the
+    // island is still named, as the prototype's always are.
+    if (target.kind !== "island") continue;
+    const plain = { dx: 0, dy: 0, signed: false };
+    const box = boxOf(plain);
+    const under = blocked.find((other) => overlaps(box, other));
+    if (!under) continue;
+    const right = under.x1 + ASIDE - box.x0;
+    const below = under.y1 + ASIDE - box.y0;
+    const aside = [
+      { dx: right, dy: 0, signed: false },
+      { dx: 0, dy: below, signed: false },
+    ].sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
+    for (const fit of aside)
+      if (fit.dx + fit.dy <= view.width / 3 && place(fit)) break;
   }
   return shown;
 }
+
+/** The gap between furniture and an island's name moved beside it, in pixels. */
+const ASIDE = 8;

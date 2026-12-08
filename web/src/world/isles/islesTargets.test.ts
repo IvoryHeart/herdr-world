@@ -963,22 +963,27 @@ describe("a working agent's bubble", () => {
   });
 });
 
-test("no label is placed under the view's furniture: its summary card, map and controls", () => {
+test("no label is placed under the view's furniture; an island's name stands beside it instead", () => {
   const items = [
     at("studio", "island", 120, 90),
     at("atlas", "island", 500, 300),
+    at("café", "place", 60, 60),
   ];
   const card = { x0: 0, y0: 0, x1: 240, y1: 130 };
+  const fits = new Map();
   const shown = islesVisibleLabels(
     items.map(({ target }) => target),
     new Map(items.map(({ spot }) => [spot.key, spot])),
     { width: 800, height: 600, distance: 50 },
     null,
     undefined,
-    undefined,
+    fits,
     [card],
   );
-  expect([...shown]).toEqual(["atlas"]);
-  // Without it, both read.
-  expect(visible(items).size).toBe(2);
+  expect([...shown].sort()).toEqual(["atlas", "studio"]);
+  // Studio's name moved just clear of the card: right of it or below it.
+  const fit = fits.get("studio")!;
+  expect(fit.dx > 0 || fit.dy > 0).toBe(true);
+  // Without it, all read in place.
+  expect(visible(items).size).toBe(3);
 });
