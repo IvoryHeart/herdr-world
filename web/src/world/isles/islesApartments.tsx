@@ -498,6 +498,22 @@ export function islesApartmentsPlace(
   // The prototype's "Back to the complex" beside the grown block's
   // Directory, on a desktop (a phone's path keeps its Back).
   const directory = second.find((control) => control.id === "directory");
+  // And its "Search everyone" on the Directory's other side: the
+  // concierge's search, as the prototype's older floors carry it.
+  const search = first.find((control) => control.id === "concierge")?.card;
+  if (directory && search && !phone)
+    second.push({
+      id: "search",
+      label: "Search everyone",
+      text: "Search everyone",
+      look: "library-bar",
+      card: search,
+      rect: {
+        ...directory.rect,
+        x: directory.rect.x - 1.5,
+        w: 1.8,
+      },
+    });
   if (directory && !phone)
     second.push({
       id: "complex",

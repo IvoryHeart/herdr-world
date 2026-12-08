@@ -688,6 +688,8 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **As built (port, the Apartments' block chooser).** A block's older
   floors carry the prototype's Block chooser in the path ("Claude Code ·
   65 ▾"); choosing another block opens its older floors in their place.
+  A desktop's older floors carry "Search everyone" left of the Directory,
+  the concierge's search, as "▾ Back to the complex" stands on its right.
 - **As built (port, street lamps).** The home town's avenue and lane are
   lit along their length, a globe lamp every few metres on alternate
   sides, as the prototype's night town is.

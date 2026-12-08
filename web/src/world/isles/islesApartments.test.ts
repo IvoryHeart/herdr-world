@@ -52,7 +52,10 @@ function shared(
     spot,
   });
   const first: ApartmentsControl[] = [
-    control("concierge", { at: "concierge" }),
+    {
+      ...control("concierge", { at: "concierge" }),
+      card: { title: "Search everyone", body: null },
+    },
     control("board", { at: "board" }),
     ...blocks.flatMap((one, index) => [
       control(`plate:${index}`, { at: "plate", block: index }),
@@ -130,12 +133,13 @@ for (const count of [1, 2, 4]) {
     for (const level of [1, 2] as const) {
       const controls = place.controls(level, null);
       // The shared place's controls, and on the second level the
-      // prototype's Back to the complex beside the Directory.
+      // prototype's Search everyone and Back to the complex either side of
+      // the Directory.
       expect(controls.map((control) => control.id)).toEqual([
         ...shared(blocks, older)
           .controls(level)
           .map((control) => control.id),
-        ...(level === 2 ? ["complex"] : []),
+        ...(level === 2 ? ["search", "complex"] : []),
       ]);
       for (const { id, rect } of controls) {
         // On the front, within the plinth.
@@ -182,6 +186,14 @@ for (const count of [1, 2, 4]) {
     expect(complex.rect.y).toBe(directory.y);
     expect(complex.rect.x).toBeGreaterThan(directory.x);
     expect(complex.rect.x - directory.x).toBeLessThan(directory.w);
+    // Search everyone opens the concierge's search, just left of it.
+    const search = second.find((one) => one.id === "search")!;
+    expect(search.card).toBe(
+      place.controls(1, null).find((one) => one.id === "concierge")!.card,
+    );
+    expect(search.rect.y).toBe(directory.y);
+    expect(search.rect.x).toBeLessThan(directory.x);
+    expect(directory.x - search.rect.x).toBeLessThan(directory.w);
     // The camera frames the second level above the first.
     expect(place.frame(2, null).y).toBeGreaterThan(place.frame(1, null).y);
   });
@@ -206,7 +218,7 @@ test("a resident moving in, or a block growing, redraws the building", () => {
   expect(draw(0, 8).rise).toBeGreaterThan(empty.rise);
 });
 
-test("a phone's older floors keep the path's Back, without Back to the complex", () => {
+test("a phone's older floors keep the path's Back, without Back to the complex or Search everyone", () => {
   const older = block("h0", 5, 4);
   const place = islesApartmentsPlace(
     shared([block("h0", 2, 3)], older),
@@ -216,6 +228,8 @@ test("a phone's older floors keep the path's Back, without Back to the complex",
     true,
   );
   expect(
-    place.controls(2, null).some((control) => control.id === "complex"),
+    place
+      .controls(2, null)
+      .some((control) => control.id === "complex" || control.id === "search"),
   ).toBe(false);
 });
