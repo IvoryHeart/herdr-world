@@ -683,6 +683,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   named only close up. While something waits on you, the Post office's
   label is the prototype's red POST board, its counts by kind in glyphs
   (?, !, ✓, ✉) from the counts Town's sign reads.
+- **As built (port, the phone's path).** On a phone the path's slot
+  (Apartments' away line with Resume agents, a block chooser) takes its own
+  wooden row under the breadcrumb, as the prototype's does, so its words
+  never wrap over the steps.
 - **As built (port, the Library's stone and shingles).** The Library's
   front is laid in the prototype's stone blocks (islesKit.ts `courses`, at
   a stone's size), and its roof in courses of teal shingles, each course's

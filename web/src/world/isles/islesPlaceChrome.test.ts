@@ -69,11 +69,30 @@ test("the World view's path is the prototype's wooden pill: cream steps, the cur
     rule(sheet, ".isles-view:has(.town-in-place-path) > .town-master-figure"),
   ).toContain("display: none");
   // Every rule is the World view's: Town's path is left as it was.
-  for (const [, selector] of sheet.matchAll(/^([^\s/*}][^{}]*)\{/gm))
+  // At-rules aside, the rules inside them included.
+  const bare = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const [, selector] of bare.matchAll(/^\s*([^\s/*}@][^{}]*)\{/gm))
     for (const part of selector!.split(/,(?![^(]*\))/))
       expect(part.trim().startsWith(".isles-view")).toBe(true);
   const town = rule(css("../spatial/inPlaceChrome.css"), ".town-in-place-path");
   expect(town).toContain("background: var(--panel, #1b1f29)");
+});
+
+test("on a phone the path's slot takes its own wooden row under the breadcrumb, its words unbroken", () => {
+  const sheet = css("islesPlaceChrome.css");
+  const at = sheet.indexOf("@media (max-width: 719px)");
+  expect(at).toBeGreaterThanOrEqual(0);
+  const phone = sheet.slice(at);
+  const row = phone.slice(
+    phone.indexOf(".town-in-place-slot:not(:empty) {"),
+    phone.indexOf("}", phone.indexOf(".town-in-place-slot:not(:empty) {")),
+  );
+  expect(row).toContain("position: absolute");
+  expect(row).toContain("top: calc(100% + 6px)");
+  expect(row).toContain("background: #3a2a20");
+  expect(phone).toMatch(
+    /\.town-in-place-slot :is\(span, p, button\) \{\s*white-space: nowrap;/,
+  );
 });
 
 test("the World view loads the path's look", () => {

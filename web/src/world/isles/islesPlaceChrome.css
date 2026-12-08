@@ -91,6 +91,27 @@
   background: #f6d27a;
 }
 
+/* On a phone the path's slot (Apartments' away line and Resume agents, a
+   block chooser) takes its own wooden row under the breadcrumb, as the
+   prototype's does, so neither squeezes the steps. */
+@media (max-width: 719px) {
+  .isles-view .town-in-place-path .town-in-place-slot:not(:empty) {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    max-width: calc(100vw - 24px);
+    padding: 4px 6px 4px 12px;
+    background: #3a2a20;
+    border: 2px solid rgb(20 12 6 / 0.55);
+    border-radius: 18px;
+    box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.5);
+  }
+
+  .isles-view .town-in-place-path .town-in-place-slot :is(span, p, button) {
+    white-space: nowrap;
+  }
+}
+
 /* The Shipyard's cards, as the prototype's: a sans face, the title bold
    over a muted line, dark glass with a coloured left edge (the plate's
    tone where it has one, else bronze). */
