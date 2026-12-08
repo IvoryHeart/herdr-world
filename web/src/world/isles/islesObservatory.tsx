@@ -991,7 +991,7 @@ export function islesObservatoryPlace(
       islesPrototypeFrame(
         rect,
         0,
-        level === 2 ? UP + (phone ? 1.5 : 5.4) : phone ? 3.5 : 3.75,
+        level === 2 ? UP + (phone ? 1.5 : 4.9) : phone ? 3.5 : 3.75,
         level === 2 ? DZ : -0.6,
         level === 2 ? (phone ? 92 : 31) : phone ? 42 : 23.5,
         phone,

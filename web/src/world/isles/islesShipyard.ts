@@ -530,12 +530,12 @@ export function islesShipyardPlace(
       );
       return {
         x: point.x,
-        y: phone ? 1.1 : 0.75,
+        y: phone ? 1.1 : 0.5,
         z: point.z,
         // A desktop's pier fills the frame, root to head, as the
         // prototype's walked pier does; its neighbours fall outside it.
-        w: ISLES_PIER_LENGTH + (phone ? 0.9 : -0.15),
-        h: phone ? 3.4 : 1.8,
+        w: ISLES_PIER_LENGTH + (phone ? 0.9 : 0.4),
+        h: phone ? 3.4 : 1.9,
         turn: frame.turn,
         ...(phone ? {} : { pitch: PIER_PITCH }),
       };

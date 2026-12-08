@@ -434,9 +434,9 @@ export function islesPostPlace(
       islesPrototypeFrame(
         rect,
         0,
-        phone ? 0.9 : 2.0,
+        phone ? 0.9 : 1.3,
         -0.2,
-        phone ? 36 : 17.5,
+        phone ? 36 : 18.5,
         phone,
       ),
   };

@@ -951,12 +951,12 @@ export function islesUniversityPlace(
       if (at >= 0)
         return islesPrototypeFrame(
           rect,
-          phone ? 0 : 4.2,
+          0,
           UP + ys[at]! + heightOf(list[at]!) / 2,
           -0.3,
-          phone ? 23.5 : 30,
+          phone ? 23.5 : 21,
           phone,
-          phone ? 16 : 15,
+          phone ? 16 : 10.5,
         );
       return level === 2
         ? islesPrototypeFrame(
@@ -975,7 +975,7 @@ export function islesUniversityPlace(
             0,
             phone ? 1.6 : 2.0,
             -0.3,
-            phone ? 23.5 : 13,
+            phone ? 23.5 : 11.5,
             phone,
             phone ? 5.2 : 12.4,
           );

@@ -31,18 +31,30 @@ type PreviewView =
  */
 const PLACE_FRAMES: Record<
   string,
-  { distance: number; y: number; dx?: number }
+  {
+    distance: number;
+    y: number;
+    dx?: number;
+    azimuth?: number;
+    elevation?: number;
+  }
 > = {
   apartments: { distance: 15, y: 1.65 },
   // Aimed where the prototype's camera aims: its Warehouse stands 0.85 m
   // west of World's plot, so the dome stands beside the doors, not before.
-  warehouse: { distance: 13, y: 1.9, dx: -0.85 },
+  warehouse: {
+    distance: 14,
+    y: 1.5,
+    dx: -0.7,
+    azimuth: -0.12,
+    elevation: 0.48,
+  },
   // Taller here than the prototype draws them: aimed higher, from
   // farther, so the dome and the clock tower stay in the frame.
-  observatory: { distance: 15.5, y: 2.6 },
+  observatory: { distance: 13.5, y: 2.6 },
   // A little farther: its steps and the path before them in the frame.
   library: { distance: 10, y: 0.85 },
-  university: { distance: 12.5, y: 1.7 },
+  university: { distance: 10, y: 1.7 },
   // Aimed higher: its roof and the envelope sign in the frame.
   "post-office": { distance: 8.25, y: 1.5 },
 };
@@ -109,7 +121,7 @@ export function islesPreviewPose(
       x: home.x + Math.cos(ISLES_HARBOUR_ANGLE) * out + Math.cos(side) * 2.8,
       y: 0.4,
       z: home.z + Math.sin(ISLES_HARBOUR_ANGLE) * out + Math.sin(side) * 2.8,
-      distance: 22,
+      distance: 30,
       azimuth: Math.PI / 2 - side - 0.32,
       elevation: 0.95,
     };
@@ -126,8 +138,8 @@ export function islesPreviewPose(
           y: frame.y,
           z: island.z + plot.z,
           distance: frame.distance,
-          azimuth: 0,
-          elevation: 0.42,
+          azimuth: frame.azimuth ?? 0,
+          elevation: frame.elevation ?? 0.42,
         };
     }
     return null;

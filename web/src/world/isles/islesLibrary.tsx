@@ -982,17 +982,17 @@ export function islesLibraryPlace(
           phone ? -1.6 : 0,
           WALL + H / 2 + 1.2,
           -0.6,
-          (H + WALL + 4) * 2,
+          (H + WALL + 4) * 1.75,
           phone,
         );
       }
-      // Farther than the prototype's 19: World's reading room is larger.
+      // The prototype's 19, a little nearer for its desks and cards.
       return islesPrototypeFrame(
         rect,
         0,
         1.5,
         phone ? 3.2 : 1.2,
-        phone ? 40 : 22.5,
+        phone ? 40 : 18,
         phone,
       );
     },

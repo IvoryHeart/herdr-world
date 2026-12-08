@@ -660,7 +660,7 @@ export function islesApartmentsPlace(
             0,
             phone
               ? Math.max(44, (TOP + floors * FH + 1.3 - GH) * 3.6)
-              : Math.max(33, (TOP + floors * FH + 1.3 - GH) * 2.75),
+              : Math.max(29, (TOP + floors * FH + 1.3 - GH) * 2.4),
             phone,
             two.w,
           )
@@ -669,7 +669,7 @@ export function islesApartmentsPlace(
             one.tx,
             3.3,
             0,
-            phone ? 36 : 30,
+            phone ? 36 : 26,
             phone,
             one.w,
           ),
