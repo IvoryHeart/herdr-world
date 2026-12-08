@@ -63,9 +63,9 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 ## 6. Places (checkpoint 6, one review per place)
 
 - [x] 6.1 Open in place in 3D from the shared mechanism: shell fade, dimming, level 2 growth (the Shipyard's pier rule), stepping out (Back, Escape, the path, and Close; the zoom-out fold was removed when an open place came to stay open until closed, #1665), room lights, path rooted at World, focus in and out.
-- [ ] 6.2 Each place, after its Town change ships its shared model: Apartments, Warehouse, Library, Observatory, Shipyard, Post office, University. Each runs its place scenarios in both views. Until a place is adopted, pressing it opens what Town opens. Adopting a place moves its cards and panels into `places/<place>/` (D6), off Town's renderer and layout.
-  - Adopted at checkpoint 6: Apartments, Warehouse, Shipyard (shared models in `places/apartments/`, `places/warehouse/`, `places/shipyard/`; Town's place tests run on them; in the World view `isles/IslesPlaces.dom.test.ts` runs each place's open, level 2, card and close scenarios through the view's own hooks and overlay, and the placement has unit tests). Still to come: real-Chrome World view scenarios for them; the Library, Observatory and University when their Town changes land; the Post office.
-  - No dead ends (fidelity 2): the town centre opens the center ring, the same ring as Town's (`spatial/center/`, its Buildings listing the World view's places); with GitHub off or signed out the harbour's quay stands empty, its label the Warehouse's sign, and opens Integrations; place names outrank houses' at island distance and an island's name stands on its front beach; the University, not yet built in either view, opens a Coming soon card.
+- [x] 6.2 Each place, after its Town change ships its shared model: Apartments, Warehouse, Library, Observatory, Shipyard, Post office, University. Each runs its place scenarios in both views. Until a place is adopted, pressing it opens what Town opens. Adopting a place moves its cards and panels into `places/<place>/` (D6), off Town's renderer and layout.
+  - All seven are adopted, each with its shared model in `places/<place>/` and its World view in `isles/` (`islesApartments.tsx`, `islesWarehouse.ts`, `islesLibrary.tsx`, `islesObservatory.tsx`, `islesShipyard.ts`, `islesPost.tsx`, `islesUniversity.tsx`). Town's place tests run on the shared models; in the World view `isles/IslesPlaces.dom.test.ts` runs each place's open, level 2, card and close scenarios through the view's own hooks and overlay. The real-Chrome places case (`IslesPlacesTown` / `IslesPlacesThirty`) opens the Apartments, Warehouse and Shipyard within their draw-call budget; real-Chrome scenarios for the other four stay with 8.5.
+  - No dead ends (fidelity 2): the town centre opens the center ring, the same ring as Town's (`spatial/center/`, its Buildings listing the World view's places); with GitHub off or signed out the harbour's quay stands empty, its label the Warehouse's sign, and opens Integrations; place names outrank houses' at island distance and an island's name stands on its front beach. The University opens its hiring hall and colleges (no Coming soon card).
 
 ## 7. Calm and phone layout (checkpoint 7)
 
@@ -73,6 +73,19 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
   - Calm is Town's calm setting or the system's reduced motion (`isles/islesCalm.ts`). Figures in the World view are placed, never walked, under any setting.
 - [x] 7.2 Phone layout when reached by address: stage, bottom sheets, choosers, Town's target sizes, Auto picks Low.
   - The rail, the More button and the sheets above the dock are shared with Town (`spatial/StageMoreButton.tsx`, `spatial/peek/usePeekPlacement.ts`, `spatial/inPlaceChrome.css`), so Town's phone sheets moved above the dock too. Checkpoint 6 review fixes folded in: SC1 to SC4 and N1 to N5; N6 (real-Chrome place scenarios) stays with 6.2.
+
+## 7b. Prototype port (request of 2026-12-08)
+
+"As close to the prototype as possible in all aspects and elements", judged screen by screen against the prototype's captures (`parity.md`); each step is an "As built (port …)" entry in the design.
+
+- [x] 7b.1 Figures: the prototype's peg figures seated at their desks in each agent's look, its lantern in the mark's colour; close-up figures at 48 / 40 px.
+- [x] 7b.2 Frame: World's bar stays; the prototype's bottom glass dock (lens, time of day, turns, All, Next) and top right (Find or act, chimes, Spec, Needs you); everything else folds into the dock's More, on desktop and phone; an open place keeps the whole frame.
+- [x] 7b.3 Camera: each island, place and level framed as the prototype frames it, in the free area its card, dock and (on a phone) path, search, bar and tray leave.
+- [x] 7b.4 Search fields and choosers in the places: the Apartments, the harbour, the Library, the Post office and the University's colleges, each over World's published facts.
+- [x] 7b.5 Minimap: the desktop's map of the archipelago at the bottom left, drawn from what the stage draws; a press flies the camera there.
+- [x] 7b.6 University: the hiring hall (World's saved profiles; Hire opens World's launcher) and the colleges (a floor per published harness, its skills, MCP servers and models), its college chooser and search.
+- [x] 7b.7 Work bubbles: each working agent's step over its desk, leaning as the prototype's and laid out clear of the stage's edge, its neighbours and the other labels.
+- [ ] 7b.8 Decisions pending: the dock's first lens named Town or Attention, World's phone bottom bar in this view, and the phone icon set that follows from it.
 
 ## 8. Merge readiness (checkpoint 8, owner)
 
