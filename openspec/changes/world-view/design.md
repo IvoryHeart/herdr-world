@@ -680,7 +680,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   places' names and stay off the minimap, which marks what wants you. A
   truck that wants you (ready or in your review, green; failing, red with
   ✕) is tagged with its number from the island's distance; the rest are
-  named only close up.
+  named only close up. While something waits on you, the Post office's
+  label is the prototype's red POST board, its counts by kind in glyphs
+  (?, !, ✓, ✉) from the counts Town's sign reads.
 - **As built (port, the detail panels).** The World view's open place's
   card and sheet and its peeks (an agent's, a truck's pull request, a
   rider's) are the prototype's light glass with dark ink and a large

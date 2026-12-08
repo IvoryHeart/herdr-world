@@ -17,7 +17,7 @@
  * TownPostOffice.tsx draws it.
  */
 
-import type { AgentMarkKind } from "../../agentMarks";
+import { AGENT_MARKS, type AgentMarkKind } from "../../agentMarks";
 import type { NeedsYouItem } from "../../needsYou";
 import { askerName, type WorldAsk } from "../../worldAsks";
 /** What the post office counts: Needs you's kinds and the Outbox. */
@@ -104,6 +104,19 @@ export function townPostParts(counts: TownPostCounts): TownPostPart[] {
     },
   ];
   return parts.filter((part) => part.count > 0);
+}
+
+/**
+ * The sign's counts in glyphs, as the prototype's POST board: "?2 · !2 · ✓4
+ * · ✉2"; empty when nothing is addressed to you.
+ */
+export function townPostShort(counts: TownPostCounts) {
+  return townPostParts(counts)
+    .map(
+      (part) =>
+        `${part.mark ? AGENT_MARKS[part.mark].glyph : "\u2709"}${part.count}`,
+    )
+    .join(" · ");
 }
 
 /** The sign in words: its counts, or that nothing is addressed to you. */

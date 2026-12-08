@@ -106,6 +106,13 @@ function islesLabelSize(
       height: target.line ? (target.runtimes ? 56 : 42) : 22,
     };
   }
+  // The POST board: its title over its counts, two lines.
+  if (target.look === "post")
+    return {
+      width:
+        20 + Math.max(text.length, signed ? (target.sign ?? "").length : 0) * 7,
+      height: signed ? 36 : 24,
+    };
   const extra =
     (target.dots && !plain ? 6 + target.dots.length * 9 : 0) +
     (target.kind === "place" ? 20 : 0);

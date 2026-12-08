@@ -898,3 +898,30 @@
   display: inline-flex;
   align-items: center;
 }
+
+/* The Post office's red POST board while something waits on you, as the
+   prototype's: the title in spaced capitals over its counts by kind. */
+.isles-label-place[data-look="post"] {
+  flex-direction: column;
+  gap: 0;
+  padding: 3px 10px 4px;
+  color: #ffffff;
+  background: #c9302c;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: 4px;
+  line-height: 1.15;
+}
+
+.isles-label-place[data-look="post"] > span:first-of-type {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+
+.isles-label-place[data-look="post"] .isles-label-icon {
+  display: none;
+}
+
+.isles-label-place[data-look="post"] .isles-label-sign {
+  color: #ffffff;
+  font-weight: 700;
+}

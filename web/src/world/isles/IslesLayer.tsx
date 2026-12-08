@@ -79,6 +79,8 @@ import {
   townWarehouseShortSign,
   townWarehouseSignText,
 } from "../places/warehouse/model";
+import { townPostShort, townPostSpoken } from "../places/post/model";
+import { usePostCounts } from "../places/post/usePostCounts";
 import type { TownLensView } from "../spatial/lens";
 
 type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
@@ -215,11 +217,13 @@ export function IslesLayer(props: Props) {
       ),
     [seatText],
   );
+  const post = usePostCounts(props.world);
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
     const shown = scene.agents.filter((agent) => visible.has(agent.island));
     const home = layout.islands.find((island) => island.home)?.key ?? "";
     const sign = townWarehouseSignText(delivery.warehouse);
+    const posted = townPostShort(post);
     return [
       ...islesTargets({
         layout,
@@ -241,9 +245,19 @@ export function IslesLayer(props: Props) {
                 ? "connect GitHub"
                 : townWarehouseShortSign(delivery.warehouse),
             }
-          : target.kind === "agent" && target.agent && !target.mark
-            ? { ...target, ...workOf(target.agent) }
-            : target,
+          : // The prototype's red POST board while something is addressed
+            // to you: its counts by kind (places/post/model.ts).
+            target.key === "place:post-office" && posted
+            ? {
+                ...target,
+                name: `${target.name}: ${townPostSpoken(post)}`,
+                text: "POST",
+                sign: posted,
+                look: "post" as const,
+              }
+            : target.kind === "agent" && target.agent && !target.mark
+              ? { ...target, ...workOf(target.agent) }
+              : target,
       ),
       ...islesDeliveryTargets(
         home,
@@ -268,6 +282,7 @@ export function IslesLayer(props: Props) {
     bus.riders,
     workOf,
     seats,
+    post,
   ]);
   const byKey = useMemo(
     () => new Map(targets.map((target) => [target.key, target])),

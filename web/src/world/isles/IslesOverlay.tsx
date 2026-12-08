@@ -405,6 +405,7 @@ export function IslesOverlay({
             }
             data-focused={target.key === focused ? "true" : undefined}
             data-tone={target.kind === "truck" ? target.tone : undefined}
+            data-look={target.look}
             data-quiet={
               target.kind === "agent" && !target.mark ? "true" : undefined
             }
@@ -877,7 +878,10 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
         </span>
       ) : null}
       {target.sign ? (
-        <span className="isles-label-sign"> · {target.sign}</span>
+        <span className="isles-label-sign">
+          {target.look === "post" ? "" : " · "}
+          {target.sign}
+        </span>
       ) : null}
     </>
   );

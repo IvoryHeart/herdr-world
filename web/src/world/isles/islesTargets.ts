@@ -67,6 +67,8 @@ export type IslesTarget = {
    * in your review (pass), or failing (fail).
    */
   tone?: "pass" | "fail";
+  /** The Post office's red POST board, while something waits on you. */
+  look?: "post";
   /** Where its label stands, in world metres. */
   x: number;
   y: number;
