@@ -495,6 +495,22 @@ export function islesApartmentsPlace(
   };
   const first = pin(1, shared.controls(1));
   const second = pin(2, shared.controls(2));
+  // The prototype's "Back to the complex" beside the grown block's
+  // Directory, on a desktop (a phone's path keeps its Back).
+  const directory = second.find((control) => control.id === "directory");
+  if (directory && !phone)
+    second.push({
+      id: "complex",
+      label: "Back to the complex",
+      text: "▾ Back to the complex",
+      look: "library-bar",
+      down: true,
+      rect: {
+        ...directory.rect,
+        x: directory.rect.x + 1.5,
+        w: 1.8,
+      },
+    });
   /**
    * A level framed at `tx`, wide enough for its controls (a desktop keeps
    * the prototype's centre; a phone centres on them).

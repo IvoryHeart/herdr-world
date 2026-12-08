@@ -129,9 +129,14 @@ for (const count of [1, 2, 4]) {
     const rise = place.drawing.rise;
     for (const level of [1, 2] as const) {
       const controls = place.controls(level, null);
-      expect(controls.length).toBe(
-        shared(blocks, older).controls(level).length,
-      );
+      // The shared place's controls, and on the second level the
+      // prototype's Back to the complex beside the Directory.
+      expect(controls.map((control) => control.id)).toEqual([
+        ...shared(blocks, older)
+          .controls(level)
+          .map((control) => control.id),
+        ...(level === 2 ? ["complex"] : []),
+      ]);
       for (const { id, rect } of controls) {
         // On the front, within the plinth.
         expect(rect.z).toBeCloseTo(at.z + 2.3 / 2, 9);
@@ -168,6 +173,15 @@ for (const count of [1, 2, 4]) {
           );
       }
     }
+    // Back to the complex steps down, standing just right of the Directory.
+    const second = place.controls(2, null);
+    const directory = second.find((one) => one.id === "directory")!.rect;
+    const complex = second.find((one) => one.id === "complex")!;
+    expect(complex.text).toBe("▾ Back to the complex");
+    expect(complex.down).toBe(true);
+    expect(complex.rect.y).toBe(directory.y);
+    expect(complex.rect.x).toBeGreaterThan(directory.x);
+    expect(complex.rect.x - directory.x).toBeLessThan(directory.w);
     // The camera frames the second level above the first.
     expect(place.frame(2, null).y).toBeGreaterThan(place.frame(1, null).y);
   });
@@ -190,4 +204,18 @@ test("a resident moving in, or a block growing, redraws the building", () => {
   // More older days than its own two floors and the four grown above
   // grow the building upward.
   expect(draw(0, 8).rise).toBeGreaterThan(empty.rise);
+});
+
+test("a phone's older floors keep the path's Back, without Back to the complex", () => {
+  const older = block("h0", 5, 4);
+  const place = islesApartmentsPlace(
+    shared([block("h0", 2, 3)], older),
+    at,
+    building,
+    dz,
+    true,
+  );
+  expect(
+    place.controls(2, null).some((control) => control.id === "complex"),
+  ).toBe(false);
 });
