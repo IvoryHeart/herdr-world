@@ -45,6 +45,8 @@ const DECK_CLEAR = 2;
 const BUSHES = ["#6f9a55", "#7fae5f", "#5e8a4a"];
 /** Small blooms beside a bush, soft so they read as flowers, not confetti. */
 const FLOWERS = ["#e9a9bf", "#f0d57e", "#f6f0e2"];
+/** The lawns' flower clumps: the prototype's pinks, oranges, reds and violets. */
+const BLOOMS = ["#e86a8e", "#f2a23a", "#d9463b", "#a774d6", "#f5d04a"];
 /** An outer island's yard: trees, its water tower, shed and crates. */
 const TREES = ["#4f8a45", "#5f9a50", "#46803f"];
 const WOOD = "#8a6440";
@@ -290,7 +292,8 @@ export function islesDressing(
         z < view.z0 ||
         z > view.z1,
     );
-  const bushes = Math.round(island.radius * 1.3);
+  // Few bushes and many flowers, as the prototype's lawns.
+  const bushes = Math.round(island.radius * 0.6);
   for (let n = 0, tries = 0; n < bushes && tries < bushes * 8; tries++) {
     const angle = islesHash(island.key, 100 + tries) * Math.PI * 2;
     const reach = island.radius - 1.6 + shoreWobble(island)(angle);
@@ -325,6 +328,34 @@ export function islesDressing(
           FLOWERS[tries % FLOWERS.length]!,
           fx,
           ISLES_GROUND + 0.07,
+          fz,
+          grey,
+        ),
+      );
+    }
+  }
+  // Clumps of flowers dotted over the lawns, the prototype's bright blooms.
+  const clumps = Math.round(island.radius * 2.4);
+  for (let n = 0, tries = 0; n < clumps && tries < clumps * 8; tries++) {
+    const angle = islesHash(island.key, 5100 + tries) * Math.PI * 2;
+    const reach = island.radius - 1.4 + shoreWobble(island)(angle);
+    const r =
+      reach * Math.sqrt(0.15 + 0.85 * islesHash(island.key, 5400 + tries));
+    const x = Math.cos(angle) * r;
+    const z = Math.sin(angle) * r;
+    if (!clear(x, z, 0.35)) continue;
+    n++;
+    const colour = BLOOMS[tries % BLOOMS.length]!;
+    for (let f = 0; f < 4; f++) {
+      const turn = islesHash(island.key, 5700 + tries * 4 + f) * Math.PI * 2;
+      const fx = x + Math.cos(turn) * 0.22;
+      const fz = z + Math.sin(turn) * 0.22;
+      dressing.lit.push(
+        part(
+          new IcosahedronGeometry(0.11, 0),
+          colour,
+          fx,
+          ISLES_GROUND + 0.1,
           fz,
           grey,
         ),
