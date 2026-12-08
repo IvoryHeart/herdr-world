@@ -475,6 +475,18 @@ The *Places that open in place* rules apply, drawn in 3D:
   - **Switch:** to the close-up when a figure's on-screen height reaches
     48 px, and back below 40 px.
   - The tab colour never recolours the body.
+  - **As built (the prototype's figures).** The far figure is the
+    prototype's peg (`makeFigure`): a body in the look's shirt, a head in
+    its skin, a cap of its hair and two eyes, at the prototype's size at
+    our half scale, sitting on its chair at a desk. It carries its state as
+    the prototype does: its lantern over the head in its mark's colour, and
+    its head's pose (a stale figure bows, a tired one droops, a working one
+    looks down at its work, one waiting on you or done looks up). The
+    close-up is the prototype's close-up figure (`makeCloseup`,
+    `islesFigure.ts`, the one places use), at its 0.78 scale, typing while
+    it works, else sitting or standing. Each look and pose is baked once
+    into one mesh (a bounded cache), so a close-up is one draw call. Town's
+    pixel-art close-ups are no longer drawn in the World view.
 - **Daylight and weather** follow Town's settings and published weather. At
   night windows light by Town's urgency order (D3).
 - **As built (checkpoint 5: legible at every hour).** Owner review at night

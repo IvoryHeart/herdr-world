@@ -204,7 +204,7 @@ class IslesStage {
     this.lampMaterial,
     this.glow.halos,
   );
-  private readonly actors = new IslesActors();
+  private readonly actors = new IslesActors(this.islandMaterial);
   private readonly grass = createIslesGrass();
   private readonly roofs = createIslesRoofMaterial();
   private readonly islandMeshes = new IslesIslands(
