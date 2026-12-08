@@ -202,11 +202,13 @@ function trolley(k: IslesKit, x: number, z: number, ry: number) {
 
 /** The counter's room, from the plot's centre on the ground. */
 function counter(k: IslesKit, facts: IslesPostFacts) {
-  // The prototype's plank floor.
-  k.planks(7.9, FZ - BZ, 0, FL + 0.03, (FZ + BZ) / 2, undefined, [
-    "#b07a4e",
-    "#9e6a40",
-  ]);
+  // The prototype's parquet: short boards in a checker of rows.
+  k.parquet(7.9, FZ - BZ, 0, FL + 0.03, (FZ + BZ) / 2, undefined, {
+    length: 7.9 / 24,
+    hue: [28, 28],
+    sat: [38, 48],
+    light: [36, 48],
+  });
   for (const x of [-4.1, 4.1]) {
     k.box(0.3, WH, FZ - BZ + 0.1, brick, x, WH / 2 + 0.1, (FZ + BZ) / 2);
     // Brick courses on the wall's inner face.

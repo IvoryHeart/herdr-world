@@ -1,6 +1,7 @@
 import {
   BoxGeometry,
   type BufferGeometry,
+  Color,
   CylinderGeometry,
   ExtrudeGeometry,
   Group,
@@ -9,6 +10,7 @@ import {
   type Object3D,
   Shape,
   SphereGeometry,
+  SRGBColorSpace,
 } from "three";
 import { MathUtils } from "three";
 import { ISLES_FOV } from "./islesCamera";
@@ -123,6 +125,95 @@ export class IslesKit {
         z - d / 2 + board * (i + 0.5),
         parent,
       );
+  }
+
+  /**
+   * A parquet floor (the prototype's parquet texture, as geometry): short
+   * boards `length` long in rows, every other row offset by half a board,
+   * each its own shade of the wood (`hue`, `sat` and `light` ranges, as the
+   * prototype's hsl), over a dark joint, its top at `y`.
+   */
+  parquet(
+    w: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    parent?: Object3D,
+    {
+      length = w / 10,
+      hue = [26, 32],
+      sat = [42, 52],
+      light = [40, 49],
+    }: {
+      length?: number;
+      hue?: readonly [number, number];
+      sat?: readonly [number, number];
+      light?: readonly [number, number];
+    } = {},
+  ) {
+    const rows = Math.max(1, Math.round(d / 0.3));
+    const row = d / rows;
+    this.box(w, 0.02, d, lit("#4a3020"), x, y - 0.02, z, parent);
+    for (let i = 0; i < rows; i++)
+      for (
+        let left = -w / 2 - (i % 2 ? length / 2 : 0), j = 0;
+        left < w / 2;
+        left += length, j++
+      ) {
+        const a = Math.max(left, -w / 2);
+        const b = Math.min(left + length, w / 2);
+        const span = (lo: number, hi: number, k: number) =>
+          lo + (hi - lo) * shade(i, j, k);
+        this.box(
+          b - a - 0.016,
+          0.02,
+          row - 0.016,
+          lit(
+            new Color()
+              .setHSL(
+                span(hue[0], hue[1], 1) / 360,
+                span(sat[0], sat[1], 2) / 100,
+                span(light[0], light[1], 3) / 100,
+                SRGBColorSpace,
+              )
+              .getHex(SRGBColorSpace),
+          ),
+          x + (a + b) / 2,
+          y - 0.01,
+          z - d / 2 + row * (i + 0.5),
+          parent,
+        );
+      }
+  }
+
+  /**
+   * A herringbone band (the prototype's floor band texture, as geometry):
+   * slats leaning one way then the other along `w`, on a dark ground, its
+   * top at `y`.
+   */
+  herringbone(
+    w: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    parent?: Object3D,
+  ) {
+    this.box(w, 0.02, d, lit("#5a3a22"), x, y - 0.01, z, parent);
+    const step = d * 0.25;
+    const count = Math.floor(w / step);
+    for (let n = 0; n < count; n++)
+      this.box(
+        d * 0.44,
+        0.02,
+        d * 0.16,
+        lit(n % 2 ? "#a8743c" : "#c9935a"),
+        x - w / 2 + step * (n + 0.5),
+        y,
+        z,
+        parent,
+      ).rotation.y = n % 2 ? 0.7 : -0.7;
   }
 
   /**
@@ -265,4 +356,10 @@ export function islesPrototypeRect(
     w: w * P,
     h: h * P,
   });
+}
+
+/** A board's steady shade, 0–1: the same board, the same shade, every draw. */
+function shade(i: number, j: number, k: number) {
+  const v = Math.sin(i * 12.9898 + j * 78.233 + k * 37.719) * 43758.5453;
+  return v - Math.floor(v);
 }

@@ -101,7 +101,6 @@ const M = {
   plaster: lit("#f1e6cf"),
   shingle: lit("#2f7472"),
   teal: lit("#2b6466"),
-  band: lit("#9a4a3a"),
   floor: lit("#c9955f"),
   dark: lit("#3a2618"),
   dark2: lit("#4d3322"),
@@ -299,9 +298,11 @@ function room(k: IslesKit) {
     k.box(0.3, 3.6, 4.8, M.stone, s * 4.55, FL + 1.8, -0.5);
     k.box(0.4, 0.2, 5.0, M.trim, s * 4.55, WALL + 0.1, -0.5);
   }
-  // The prototype's plank floor, wall to wall, under the band.
-  k.planks(8.8, 1.9 - BACK, 0, FL + 0.015, (1.9 + BACK) / 2);
-  k.box(9.4, 0.02, 0.5, M.band, 0, FL + 0.03, 1.45);
+  // The prototype's parquet, wall to wall, under its herringbone band.
+  // Both stand clear of the building's base floor (islesCivicArt.ts, its
+  // top 0.03 m above FL), which stays while the place is open.
+  k.parquet(8.8, 1.9 - BACK, 0, FL + 0.045, (1.9 + BACK) / 2);
+  k.herringbone(9.4, 0.5, 0, FL + 0.06, 1.45);
   for (const z of [-1.6, 0.2])
     k.box(9.0, 0.16, 0.14, M.dark, 0, WALL - 0.15, z);
   // No roof: the tower of shelves grows where it stood.
