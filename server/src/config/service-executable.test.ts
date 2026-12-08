@@ -14,10 +14,55 @@ import { restartServiceUsing } from "../cli/update-finish";
 import {
   renderLaunchdService,
   renderSystemdService,
+  renderWindowsTaskDefinition,
   resolveServicePaths,
 } from "./service-definitions";
-import { ownsHomebrewService } from "./service-executable";
+import {
+  ownsHomebrewService,
+  ownsServiceExecutable,
+} from "./service-executable";
 import { runServiceCommand } from "./service-manager";
+
+test("automatic ownership retains exact wrapped/escaped paths and Windows task identity", () => {
+  const executable = "/opt/World & Tools/herdr-world";
+  const paths = resolveServicePaths("launchd", "/tmp/synthetic-home");
+  expect(
+    ownsServiceExecutable(
+      executable,
+      renderSystemdService(executable, paths.config),
+    ),
+  ).toBe(true);
+  expect(
+    ownsServiceExecutable(executable, renderLaunchdService(executable, paths)),
+  ).toBe(true);
+  expect(
+    ownsServiceExecutable(
+      executable,
+      renderSystemdService(
+        executable,
+        paths.config,
+        `/bin/supervisor "${executable}"`,
+      ),
+    ),
+  ).toBe(true);
+  for (const definition of [
+    renderSystemdService(executable + "-other", paths.config),
+    renderLaunchdService(executable + "-other", paths),
+    renderSystemdService("/opt/other/herdr-world", paths.config) +
+      `\n# ${executable}`,
+  ])
+    expect(ownsServiceExecutable(executable, definition)).toBe(false);
+  const windows = "C:\\World\\herdr-world.exe";
+  expect(
+    ownsServiceExecutable(
+      windows,
+      renderWindowsTaskDefinition(
+        windows,
+        resolveServicePaths("windows-task", "C:\\Synthetic"),
+      ),
+    ),
+  ).toBe(true);
+});
 
 test("Homebrew service follows opt across a keg replacement", () => {
   if (process.platform === "win32") return;

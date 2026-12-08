@@ -40,7 +40,7 @@ const serviceCommand: CliCommand = {
   name: "service",
   summary: "install and manage the Herdr World user service",
   actions: ["install", "status", "restart", "reload", "uninstall", "logs"],
-  flags: ["--force", "--follow", "--lines"],
+  flags: ["--force", "--automatic", "--follow", "--lines"],
   help: () => "Run `herdr-world service --help`.",
   async run(args, context) {
     if (args[0] === "logs" && !wantsHelp(args.slice(1)))
@@ -48,6 +48,7 @@ const serviceCommand: CliCommand = {
     const result = runServiceCommand(["service", ...args], {
       runtime: serviceRuntime(context.runtime),
       runCommand: context.runCommand,
+      captureCommand: context.captureCommand,
       log: context.log,
       error: context.error,
     });

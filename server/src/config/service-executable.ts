@@ -1,5 +1,58 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import {
+  escapeSystemdExecPath,
+  GENERATED_MARKER,
+  xmlEscape,
+} from "./service-definitions";
+
+/** Automatic lifecycle operations require a generated definition and exact executable argument. */
+export function ownsServiceExecutable(
+  executable: string,
+  definition: string,
+): boolean {
+  if (!definition.includes(GENERATED_MARKER)) return false;
+  if (ownsHomebrewService(executable, definition)) return true;
+  const argumentsXml =
+    /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(
+      definition,
+    )?.[1];
+  if (argumentsXml !== undefined)
+    return argumentsXml.includes(`<string>${xmlEscape(executable)}</string>`);
+  const command = /^ExecStart=(.+)$/m.exec(definition)?.[1]?.trim();
+  if (command)
+    return [
+      executable,
+      escapeSystemdExecPath(executable),
+      `"${executable.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%")}"`,
+    ].some((form) => commandContainsArgument(command, form));
+  return definition
+    .split(/\r?\n/)
+    .some((line) =>
+      line.startsWith(
+        `$action = New-ScheduledTaskAction -Execute '${executable.replaceAll("'", "''")}' -Argument `,
+      ),
+    );
+}
+
+export function commandContainsArgument(
+  command: string,
+  argument: string,
+): boolean {
+  let offset = 0;
+  while (offset < command.length) {
+    const index = command.indexOf(argument, offset);
+    if (index < 0) return false;
+    const before = index === 0 ? "" : command[index - 1];
+    const afterIndex = index + argument.length;
+    const after = afterIndex >= command.length ? "" : command[afterIndex];
+    const hasStartBoundary = before === "" || /\s|["']/.test(before);
+    const hasEndBoundary = after === "" || /\s|["']/.test(after);
+    if (hasStartBoundary && hasEndBoundary) return true;
+    offset = index + argument.length;
+  }
+  return false;
+}
 
 /** Bun resolves the executable through Homebrew's symlinks before invoking us. */
 export function stableServiceExecutable(execPath: string): string {

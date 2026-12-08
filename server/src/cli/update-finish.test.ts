@@ -54,6 +54,32 @@ function service(platform: string, executable?: string) {
 
 describe("installer update finalization", () => {
   test.each(["linux", "darwin"])(
+    "%s service opt-out preserves an active service during finalization",
+    async (platform) => {
+      cli = createTestCli({
+        runtime: {
+          platform,
+          env: { HERDR_WORLD_NO_SERVICE: "1", HERDR_WORLD_SKIP_HERDR: "1" },
+        },
+        runCommand: () => {
+          throw new Error("must not query or mutate services");
+        },
+        captureCommand: () => {
+          throw new Error("must not query or mutate services");
+        },
+      });
+      service(platform);
+      expect(
+        await createUpdateCommand(fakeHerdr()).run(
+          ["--finish-install"],
+          cli.context,
+        ),
+      ).toBe(0);
+      expect(cli.commands).toHaveLength(0);
+      expect(cli.output.join("\n")).toContain("HERDR_WORLD_NO_SERVICE=1");
+    },
+  );
+  test.each(["linux", "darwin"])(
     "%s upgrades Herdr and integrations before restarting its running service without another World download",
     async (platform) => {
       const fake = fakeHerdr();

@@ -3,14 +3,17 @@ import functools
 import http.cookiejar
 import http.server
 import json
+import hashlib
 import os
 from pathlib import Path
 import platform
 import socket
+import shutil
 import sys
 import tempfile
 import threading
 import urllib.request
+from urllib.parse import unquote
 import time
 
 sys.path.insert(0, str(Path(__file__).parent / 'release-walk'))
@@ -63,6 +66,44 @@ def prepare_state(root, config, port):
     return marker, settings
 
 
+def npm_packages(source, root, version, target, env):
+    # Use production staging/packing; this runner only needs its native archive.
+    run(['bun', source / 'scripts/stage-npm-release.ts', version, source / 'dist', target], env)
+    packs = root / 'npm-packs'
+    packs.mkdir()
+    for name in (target, 'launcher'):
+        run(['npm', 'pack', source / 'dist/npm' / name, '--pack-destination', packs, '--silent'], env)
+    return [packs / f'ivoryheart-herdr-world-{target}-{version}.tgz',
+            packs / f'ivoryheart-herdr-world-{version}.tgz']
+
+
+def enabled(world, definition, env, linux):
+    assert definition.is_file(), 'automatic setup did not register a user service'
+    if linux:
+        run(['systemctl', '--user', 'is-enabled', 'herdr-world.service'], env)
+    else:
+        assert '<key>RunAtLoad</key>' in definition.read_text(), 'LaunchAgent does not start at login'
+    run([world, 'service', 'status'], env)
+
+
+def channel_handler(registry, *args, **kwargs):
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            entry = registry.get(unquote(self.path).split('?', 1)[0])
+            if entry is None:
+                return super().do_GET()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json' if isinstance(entry, bytes) else 'application/octet-stream')
+            self.send_header('Content-Length', str(len(entry) if isinstance(entry, bytes) else entry.stat().st_size))
+            self.end_headers()
+            if isinstance(entry, bytes):
+                self.wfile.write(entry)
+            else:
+                with entry.open('rb') as package:
+                    shutil.copyfileobj(package, self.wfile)
+    return Handler(*args, **kwargs)
+
+
 def main(version, baseline):
     assert '--disposable-host' in sys.argv, 'requires a disposable native runner'
     home = Path.home()
@@ -85,7 +126,8 @@ def main(version, baseline):
         base = f'http://127.0.0.1:{port}'
         prepare_state(root / 'fresh', config, port)
         # Serve candidate bytes to the production installer. Only transport changes.
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(source / 'dist')))
+        registry = {}
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(channel_handler, registry, directory=str(source / 'dist')))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         installed = None
         try:
@@ -95,8 +137,8 @@ def main(version, baseline):
                              'HERDR_WORLD_RELEASE_BASE_URL': f'http://127.0.0.1:{server.server_port}'}
             run(['sh', source / 'scripts/install-herdr-world.sh'], installer_env, timeout=300)
             installed = world
-            run([world, 'service', 'install'], env)
             health(base, version)
+            enabled(world, definition, env, linux)
             uninstall(world, env, linux)
             world.unlink()
             marker, settings = prepare_state(root / 'installer', config, port)
@@ -110,11 +152,22 @@ def main(version, baseline):
             health(base, version)
             assert marker.read_text() == 'preserve user data' and json.loads(settings.read_text())['custom']['channelUpgrade'], 'installer upgrade lost data'
             uninstall(world, env, linux)
+            # Fresh Homebrew uses the documented wrapper in the user's terminal;
+            # bare brew upgrade below must work without that wrapper.
+            marker, settings = prepare_state(root / 'brew-fresh', config, port)
+            package = 'herdr-world-rc' if '-rc.' in version else 'herdr-world'
+            tap = 'herdrworld/release-smoke'
+            run(['brew', 'uninstall', '--force', f'{tap}/{package}'], env)
+            run(['brew', 'install', '--formula', f'{tap}/{package}'], env, timeout=600)
+            world = Path(run(['brew', '--prefix'], env).stdout.strip()) / 'opt' / package / 'bin/herdr-world'
+            installed = world
+            run([world, 'service', 'install', '--automatic'], env)
+            health(base, version)
+            enabled(world, definition, env, linux)
+            uninstall(world, env, linux)
             marker, settings = prepare_state(root / 'homebrew', config, port)
             # The release's own formula plus the previous release's formula,
             # on the same temporary tap, exercises brew upgrade (not reinstall).
-            package = 'herdr-world-rc' if '-rc.' in version else 'herdr-world'
-            tap = 'herdrworld/release-smoke'
             run(['brew', 'uninstall', '--force', f'{tap}/{package}'], env)
             tap_root = Path(run(['brew', '--repository', tap], env).stdout.strip())
             formula = tap_root / 'Formula' / (package + '.rb')
@@ -150,7 +203,38 @@ def main(version, baseline):
             run([world, 'service', 'restart'], env)
             health(base, version)
             assert marker.read_text() == 'preserve user data' and json.loads(settings.read_text())['custom']['channelUpgrade'], 'Homebrew upgrade lost data'
-            print('PASS running installer and Homebrew upgrades: new served version, preserved data, healthy service')
+            uninstall(world, env, linux)
+            packages = npm_packages(source, root, version, target, env)
+            # Only npm registry transport changes: install the untouched launcher
+            # alone, so its payload stays nested exactly as on a published install.
+            package_name = '@ivoryheart/herdr-world-' + target
+            native_manifest = json.loads((source / 'dist/npm' / target / 'package.json').read_text())
+            native_manifest['dist'] = dict(tarball=f'http://127.0.0.1:{server.server_port}/npm-payload.tgz',
+                                           shasum=hashlib.sha1(packages[0].read_bytes()).hexdigest())
+            registry['/' + package_name] = json.dumps({'name': package_name, 'dist-tags': {'latest': version}, 'versions': {version: native_manifest}}).encode()
+            registry['/npm-payload.tgz'] = packages[0]
+            for fresh in (True, False):
+                name = 'npm-fresh' if fresh else 'npm-upgrade'
+                marker, settings = prepare_state(root / name, config, port)
+                prefix = root / (name + '-prefix')
+                world = prefix / 'bin/herdr-world'
+                npm = ['npm', 'install', '--global', '--prefix', prefix, '--foreground-scripts', '--no-audit', '--no-fund']
+                if not fresh:
+                    run([*npm, f'@ivoryheart/herdr-world@{baseline.removeprefix("v")}'], env, timeout=300)
+                    installed = world
+                    run([world, 'service', 'install'], env)
+                    health(base, baseline.removeprefix('v'))
+                run([*npm, '--registry', f'http://127.0.0.1:{server.server_port}', packages[1]], env, timeout=300)
+                installed = world
+                # No manual start/restart after the candidate npm installation.
+                health(base, version)
+                enabled(world, definition, env, linux)
+                assert marker.read_text() == 'preserve user data' and json.loads(settings.read_text())['custom']['channelUpgrade'], 'npm upgrade lost data'
+                # The persisted definition must also restart onto the candidate.
+                run([world, 'service', 'restart'], env)
+                health(base, version)
+                uninstall(world, env, linux)
+            print('PASS fresh standalone/Homebrew/npm and running channel upgrades: installed served version, preserved data, enabled service')
         finally:
             if installed:
                 run([installed, 'service', 'uninstall'], env, check=False)

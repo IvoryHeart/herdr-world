@@ -275,6 +275,20 @@ terminal context still apply; do not treat clipboard delivery as pane isolation.
 
 On Linux or macOS:
 
+The documented installation commands register World's systemd user service or
+macOS LaunchAgent, start World now and enable it at login. Installation prints
+the login URL and, with token authentication, its token file path. Use
+`herdr-world url` to recover them later. Existing service config, tokens and data
+are preserved. An installed but stopped service stays stopped; automatic setup
+refuses a service belonging to another installation or a user-written definition.
+
+Set `HERDR_WORLD_NO_SERVICE=1` in the installing terminal to keep service setup
+and handoff manual. It is independent of `HERDR_WORLD_SKIP_HERDR=1` and
+`HERDR_WORLD_SKIP_INTEGRATIONS=1`. With the Homebrew command below, export the
+variable before the whole command. Run `herdr-world` yourself after opting out.
+If the user manager is unavailable, installation keeps the package and reports
+the failure with `herdr-world service install` as the retry command.
+
 A fresh standalone install keeps an installed Herdr TUI or herdr-core. With
 neither installed, it installs herdr-core, starts it now and at login, and saves
 its connection. With only core already installed, run `hc server start`; World's
@@ -311,7 +325,6 @@ uninstall. See [integration paths, shared skills and isolated checks](harness-in
 curl -fsSL \
   https://github.com/IvoryHeart/herdr-world/releases/latest/download/install-herdr-world.sh \
   | HERDR_WORLD_VERSION= sh
-~/.local/bin/herdr-world
 ```
 
 Set `HERDR_WORLD_VERSION=X.Y.Z` to install a specific release, or
@@ -319,7 +332,7 @@ Set `HERDR_WORLD_VERSION=X.Y.Z` to install a specific release, or
 download the matching x64 or ARM64 archive and checksum from the release, extract it,
 and run `herdr-world.exe`.
 
-The process prints the application URL. The default is <http://127.0.0.1:8787>.
+World is already running on Linux/macOS. The default is <http://127.0.0.1:8787>.
 Open it directly or install it as a PWA. PWA mode removes browser chrome; it is not
 offline mode and the World process must remain reachable.
 
@@ -327,8 +340,8 @@ For 0.2.0 and newer releases, install the same version through Homebrew on macOS
 or Linux, or npm on any supported desktop platform:
 
 ```bash
-brew install IvoryHeart/tap/herdr-world
-npm install --global @ivoryheart/herdr-world
+brew install IvoryHeart/tap/herdr-world && herdr-world service install --automatic
+npm install --global --foreground-scripts @ivoryheart/herdr-world
 ```
 
 Choose one channel. Homebrew uses the published platform archive; npm installs a
@@ -340,10 +353,16 @@ installs herdr-core from its checksum-verified official release into
 `~/.local/bin` and starts it now and at each login. Installed runtimes are never
 replaced. `HERDR_WORLD_SKIP_HERDR=1` skips this. This applies to Apple Silicon,
 Intel and Linux. No Intel source build is needed. Add `~/.local/bin` to `PATH`
-for direct `hc` use. npm leaves the runtime to you (see
-[Herdr installation and upgrades](#herdr-installation-and-upgrades)) and starts
-none. For an existing installation, stop the old World process
-before upgrading the channel.
+for direct `hc` use. The Homebrew service command runs outside the formula's
+sandbox. A plain `brew install` prints that setup command in its caveats; do
+not add `brew services` alongside World's service. `brew upgrade herdr-world`
+hands off an existing running service without this wrapper. npm starts World
+on Linux/macOS but leaves external runtime setup to you (see
+[Herdr installation and upgrades](#herdr-installation-and-upgrades)). Windows
+and local npm dependency installs keep explicit startup. npm's
+`--foreground-scripts` displays the service login information in the installing
+terminal. If npm scripts are disabled, use `herdr-world service install` for
+fresh setup and the recovery command below after upgrading a running service.
 
 For a release candidate, request its exact version. The standalone installer
 accepts `HERDR_WORLD_VERSION=X.Y.Z-rc.N`, npm accepts
@@ -364,6 +383,42 @@ unpacking a release archive, then removes it. Browser storage is tied to the Wor
 origin, so opening the same service through a different hostname or port shows that
 browser's separate state. Saved connection profiles and service settings remain in
 the service user's config directory.
+
+### Upgrade an npm managed service
+
+Use the same account and npm prefix that installed the service. On Linux and
+macOS, upgrade while the service runs:
+
+```bash
+npm install --global --foreground-scripts @ivoryheart/herdr-world@latest
+```
+
+The global package lifecycle restarts its matching running World service onto
+the new binary. It preserves the service environment file, token and data.
+It leaves a deliberately stopped service stopped and refuses another
+installation's service. `HERDR_WORLD_NO_SERVICE=1` skips this automatic handoff.
+
+If npm lifecycle scripts were disabled, or an older package had no handoff,
+run `herdr-world service restart` to load the newly installed version. For an
+unloaded macOS job use `herdr-world service reload`. A service setup failure
+prints its cause and `herdr-world service install` to retry. Check ownership
+with `herdr-world service status` before changing a refused service.
+For a World process started in a terminal, stop it before upgrading and run
+`herdr-world` again afterwards.
+
+Verify the **served** version after upgrading through any channel:
+
+1. Run `herdr-world --version` to see the installed version, and
+   `herdr-world service status` to check the managed service.
+2. Run `herdr-world url`, open its printed login URL and sign in if needed.
+   In that browser, open `/api/health` on the same scheme, host and port.
+   Its JSON must report `"ok": true` and a `version` matching the installed
+   version. `/healthz` checks readiness only; it does not identify the version.
+3. Return to World and click **Reload** if the build-change notice appears,
+   or reload the tab, then check that World opens normally.
+
+If health still reports the old version, check `herdr-world service logs` and
+confirm that the service and your shell use the same npm installation and URL.
 
 ### Terminal profile settings migration
 
