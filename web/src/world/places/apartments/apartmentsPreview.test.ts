@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { apartmentsPreviewClient } from "./apartmentsPreview";
+import { loadPreviewScene } from "../../scale/previewSceneSlot";
+import { TownScaleRuntime } from "../../scale/sceneRuntime";
+import { apartmentsPreviewClient, previewHost } from "./apartmentsPreview";
 import type { ApartmentsClient } from "./apartmentsStore";
 
 const real: ApartmentsClient = {
@@ -112,4 +114,20 @@ test("the many preview pages 5,500 more residents, one bounded page at a time", 
   })) as { residents: { id: string }[] };
   expect(last.residents).toHaveLength(75);
   expect(last.residents.at(-1)!.id).toBe("r-many5500");
+});
+
+test("on a page showing a synthetic scene, the preview's residents live on the scene's first ready host, where its rooms are", async () => {
+  await loadPreviewScene("world-preview");
+  const scene = new TownScaleRuntime(() => 5_000, 1, "world-preview");
+  const shown = scene.get().find((connection) => connection.state === "ready")!;
+  // World's own host is not the one the scene shows.
+  const world = [{ ...shown, connectionId: "world-own", label: "Own host" }];
+  expect(previewHost(scene, world)).toEqual({
+    connection_id: shown.connectionId,
+    connection_label: shown.label,
+    runtime: shown.runtime ?? "herdr",
+  });
+  // Without a scene, World's own first ready host.
+  expect(previewHost(null, world)?.connection_id).toBe("world-own");
+  expect(previewHost(null, [])).toBeNull();
 });

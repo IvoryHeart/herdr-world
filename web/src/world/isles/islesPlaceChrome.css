@@ -77,3 +77,16 @@
 .isles-view:has(.town-in-place-path) > .town-master-figure {
   display: none;
 }
+
+/* A place's action on the path, as the prototype's: a gold pill on the wood
+   (Apartments' Resume agents). */
+.isles-view .town-in-place-path .apartments-resume-button {
+  padding: 0 12px;
+  color: #3a2618;
+  background: #f0c35a;
+  border: 1px solid #8a6420;
+}
+
+.isles-view .town-in-place-path .apartments-resume-button:hover {
+  background: #f6d27a;
+}

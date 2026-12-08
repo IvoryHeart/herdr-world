@@ -1,6 +1,10 @@
 import { clock } from "../../../clock";
 import { STARTER_PROFILES } from "../../../../../shared/agentProfile";
-import { worldRuntimeStore } from "../../runtimeStore";
+import {
+  type WorldRuntimeConnection,
+  worldRuntimeStore,
+} from "../../runtimeStore";
+import { townScaleRuntime } from "../../scale/sceneRuntime";
 import {
   type FixtureApartmentsHost,
   fixtureApartmentsClient,
@@ -18,8 +22,9 @@ export const APARTMENTS_PREVIEW_PARAM = "apartments-preview";
  * harness World reads no log of, in place of the service's; with
  * `?usageFixture` too, their usage lines read the Usage fixture's agents.
  * `?apartments-preview=blocks` shows the residents of Town's Apartments
- * blocks (fixtureBlockResidents) on this World's first ready host, so the
- * away line finds rooms; `?apartments-preview=reading` shows them as World's
+ * blocks (fixtureBlockResidents) on this World's first ready host (a
+ * synthetic scene's, `?scene=`, on a page that shows one), so the away line
+ * finds rooms; `?apartments-preview=reading` shows them as World's
  * first census publishes them while it still reads the hosts' histories;
  * `?apartments-preview=many` shows the blocks' residents and 5,500 more
  * found asleep, so the window pages and every view asks for one page
@@ -57,10 +62,20 @@ export function apartmentsPreviewClient(
     : client;
 }
 
-const firstReadyHost: FixtureApartmentsHost = () => {
-  const host = worldRuntimeStore
-    .get()
-    .connections.find((connection) => connection.state === "ready");
+const firstReadyHost: FixtureApartmentsHost = () =>
+  previewHost(townScaleRuntime(), worldRuntimeStore.get().connections);
+
+/**
+ * The first ready host the page shows: a synthetic scene's (`?scene=`) in
+ * World's place, else World's own.
+ * @internal exported for its test.
+ */
+export function previewHost(
+  scene: { get(): readonly WorldRuntimeConnection[] } | null,
+  world: readonly WorldRuntimeConnection[],
+): ReturnType<FixtureApartmentsHost> {
+  const connections = scene?.get() ?? world;
+  const host = connections.find((connection) => connection.state === "ready");
   return host
     ? {
         connection_id: host.connectionId,
@@ -68,4 +83,4 @@ const firstReadyHost: FixtureApartmentsHost = () => {
         runtime: host.runtime ?? "herdr",
       }
     : null;
-};
+}

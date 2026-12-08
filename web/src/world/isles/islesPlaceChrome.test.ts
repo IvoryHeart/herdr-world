@@ -40,6 +40,10 @@ test("the World view's path is the prototype's wooden pill: cream steps, the cur
   expect(
     rule(sheet, ".isles-view .town-in-place-path .town-in-place-back::before"),
   ).toContain("M9 14 4 9l5-5");
+  // A place's action on the path is a gold pill, as Resume agents.
+  expect(
+    rule(sheet, ".isles-view .town-in-place-path .apartments-resume-button"),
+  ).toContain("background: #f0c35a");
   // While the path holds the top left, the Town Master's figure steps aside.
   expect(
     rule(sheet, ".isles-view:has(.town-in-place-path) > .town-master-figure"),
