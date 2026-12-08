@@ -572,10 +572,12 @@ export function islesApartmentsPlace(
       return { tx, w: phone ? 5.2 : 0.04 };
     if (phone) return { tx: (span[0] + span[1]) / 2, w: span[1] - span[0] };
     return {
-      tx,
-      // islesPlacePose keeps a desktop's 1.45 height margin; a width needs
-      // a quarter spare (the controls stand on the front, nearer).
-      w: (2 * Math.max(span[1] - tx, tx - span[0]) * 1.25) / 1.45,
+      // Centred on its controls, so the complex spans the window as the
+      // prototype's does; islesPlacePose keeps a desktop's 1.45 height
+      // margin, and a width needs a quarter spare (the controls stand on the
+      // front, nearer).
+      tx: (span[0] + span[1]) / 2,
+      w: ((span[1] - span[0]) * 1.25) / 1.45,
     };
   };
   // The prototype's lobby framing, unless the shown blocks slid past its

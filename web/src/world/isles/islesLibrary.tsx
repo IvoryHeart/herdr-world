@@ -982,7 +982,7 @@ export function islesLibraryPlace(
           phone ? -1.6 : 0,
           WALL + H / 2 + 1.2,
           -0.6,
-          (H + WALL + 4) * 1.75,
+          (H + WALL + 4) * 1.6,
           phone,
         );
       }
@@ -992,7 +992,7 @@ export function islesLibraryPlace(
         0,
         1.5,
         phone ? 3.2 : 1.2,
-        phone ? 40 : 18,
+        phone ? 40 : 17.25,
         phone,
       );
     },
