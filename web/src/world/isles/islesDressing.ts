@@ -10,6 +10,7 @@ import {
   type IslandPlot,
   plotRect,
 } from "../spatial/islands";
+import { islesHousePose } from "./islesCamera";
 import { ISLES_PALETTE } from "./islesPalette";
 import { box, part } from "./islesParts";
 import {
@@ -18,6 +19,8 @@ import {
   type IslesBeach,
   islesHash,
   shoreWobble,
+  TOWER_WIDTH,
+  towerHeight,
 } from "./islesPlaces";
 
 /**
@@ -256,14 +259,35 @@ export function islesDressing(
       [rect.x1, rect.z1],
     ] as const)
       lamp(x, z, grey, dressing);
-  // Bushes and flowers on the grass, clear of paving, paths and plots.
+  // Bushes and flowers on the grass, clear of paving, paths and plots, and
+  // of each tower's view: its close-up looks square on and low from in
+  // front (islesHousePose), so nothing grows between it and that camera.
+  const views = plots
+    .filter((plot) => plot.kind === "tower")
+    .map((plot) => {
+      const pose = islesHousePose(plot.x, plot.z, towerHeight(plot));
+      const out = pose.distance * Math.cos(pose.elevation);
+      return {
+        x0: plot.x - TOWER_WIDTH / 2 - 0.6,
+        x1: plot.x + TOWER_WIDTH / 2 + 0.6,
+        z0: plot.z,
+        z1: pose.z + out,
+      };
+    });
   const clear = (x: number, z: number, margin: number) =>
     (!rect ||
       x < rect.x0 - margin ||
       x > rect.x1 + margin ||
       z < rect.z0 - margin ||
       z > rect.z1 + margin) &&
-    paths.every((path) => fromSegment(x, z, path) > PATH / 2 + margin);
+    paths.every((path) => fromSegment(x, z, path) > PATH / 2 + margin) &&
+    views.every(
+      (view) =>
+        x < view.x0 - margin ||
+        x > view.x1 + margin ||
+        z < view.z0 ||
+        z > view.z1,
+    );
   const bushes = Math.round(island.radius * 1.3);
   for (let n = 0, tries = 0; n < bushes && tries < bushes * 8; tries++) {
     const angle = islesHash(island.key, 100 + tries) * Math.PI * 2;
