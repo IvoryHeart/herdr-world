@@ -111,6 +111,11 @@ export type IslesTarget = {
    */
   workLine?: string;
   workKind?: "todo" | "plan" | "goal" | "loop" | "task";
+  /**
+   * Which way a desk's bubble leans, as the prototype's: away from the
+   * room's middle, so two working neighbours' bubbles stand apart.
+   */
+  lean?: "left" | "right";
   /** An agent's pin: Town's mark over its head, when it has one. */
   mark?: IslesPinMark;
   /**
@@ -494,6 +499,13 @@ export function islesTargets(input: {
             : figure.agent.place.kind === "hall"
               ? "Town master, at the Town hall"
               : `in ${roomName.get(figure.agent.plot) ?? "its room"}`;
+      const home = island.plots.find((one) => one.key === figure.agent.plot);
+      const lean =
+        figure.agent.place.kind === "desk" && home
+          ? figure.spot.x < island.x + home.x
+            ? "left"
+            : "right"
+          : undefined;
       islands.push({
         key: `agent:${figure.agent.key}`,
         kind: "agent",
@@ -518,6 +530,7 @@ export function islesTargets(input: {
         plot: figure.agent.plot,
         detail: where,
         ...(pin ? { mark: pin } : {}),
+        ...(lean ? { lean } : {}),
       });
     }
   }

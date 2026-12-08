@@ -679,6 +679,7 @@ export function IslesLayer(props: Props) {
         lens={lens}
         onLens={setLens}
         placeOpen={places.controller.state.open !== null}
+        onLeavePlace={() => places.controller.stepTo(0)}
         onMove={(target) => {
           if (!target.agent) return;
           setPeek(null);

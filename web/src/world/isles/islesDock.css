@@ -50,9 +50,11 @@
   background: rgb(23 32 42 / 0.06);
 }
 
+/* The prototype's chosen lens: a light pill on the glass. */
 .isles-controls button[aria-pressed="true"] {
-  color: rgb(252 251 249 / 0.96);
-  background: #17202a;
+  color: #17202a;
+  background: rgb(252 251 249 / 0.96);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.1);
 }
 
 .isles-controls button:focus-visible,
@@ -185,4 +187,11 @@
     min-width: 48px;
     min-height: 48px;
   }
+}
+
+/* The prototype's open place keeps its top right: its path closes it (the
+   World crumb; back and Escape step out a level), with no close over the
+   stage. */
+.isles-view .town-in-place-chrome > .place-close {
+  display: none;
 }

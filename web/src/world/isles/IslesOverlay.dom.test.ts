@@ -171,6 +171,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
             status: "",
             lens,
             placeOpen,
+            onLeavePlace: () => calls.push("leave"),
             onLens: (next) => {
               lens = next;
               calls.push(`lens ${next}`);
@@ -271,22 +272,41 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     home.done();
   });
 
-  test("a place open on the phone has the screen: the rail keeps zoom and More", () => {
-    const { host, done } = mount(targets, true, true);
-    expect(
+  test("a place open keeps the prototype's whole dock, on a phone and a desktop; zoom waits in More", () => {
+    const labels = (host: HTMLElement) =>
       [...host.querySelectorAll(".isles-controls button")].map((b) =>
         b.getAttribute("aria-label"),
-      ),
-    ).toEqual(["Zoom in", "Zoom out", "More options"]);
-    done();
-    // A desktop's zoom is in the dock's More, as the prototype's dock has none.
+      );
+    const phone = mount(targets, true, true);
+    const phoneOpen = labels(phone.host);
+    phone.done();
+    const phoneClosed = mount(targets, true, false);
+    expect(phoneOpen).toEqual(labels(phoneClosed.host));
+    expect(phoneOpen).toEqual([
+      "Lens",
+      expect.stringMatching(/^Sky: /),
+      "Turn left",
+      "Turn right",
+      "Next that needs you",
+      "Choose an island",
+      "More options",
+    ]);
+    phoneClosed.done();
+    // A desktop's zoom is in the dock's More, as the prototype's dock has
+    // none, with World's further lens and what World adds.
     const desk = mount(targets, false, true);
     desk.click('.isles-controls [aria-label="More"]');
     expect(
-      [...desk.host.querySelectorAll('[role="menuitem"]')].map((item) =>
-        item.getAttribute("aria-label"),
-      ),
-    ).toEqual(["Zoom in", "Zoom out"]);
+      [...desk.host.querySelectorAll('[role^="menuitem"]')]
+        .map((item) => item.getAttribute("aria-label"))
+        .slice(0, 5),
+    ).toEqual([
+      "Pull requests",
+      "Zoom in",
+      "Zoom out",
+      "Town Master",
+      expect.stringMatching(/^Bin/),
+    ]);
     desk.done();
   });
 
@@ -302,33 +322,30 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     done();
   });
 
-  test("while a place is open nothing on the toolbar or in the list flies to the world", () => {
+  test("while a place is open the dock's All, Next and islands leave it first; its lens, sky and turns keep it open", () => {
     const labels = (host: HTMLElement) =>
-      [...host.querySelectorAll(".isles-controls button")].map((b) =>
-        b.getAttribute("aria-label"),
+      [...host.querySelectorAll(".isles-controls button")].map(
+        (b) => b.getAttribute("aria-label") ?? b.textContent,
       );
     const open = mount(targets, false, true);
-    // The camera's controls stay (zoom in More); the lens, Frame all, Next
-    // and the islands wait.
-    expect(labels(open.host).slice(1)).toEqual([
+    // The prototype's whole dock: Town, Spend, the sky, the turns, All, Next.
+    expect(labels(open.host)).toEqual([
+      "Attention",
+      "Spend",
+      expect.stringMatching(/^Sky: /),
       "Turn left",
       "Turn right",
-      "More",
-    ]);
-    for (const gone of [
       "Frame all islands",
       "Next that needs you",
-      "Choose an island",
-      "Lens",
-    ])
-      expect(labels(open.host)).not.toContain(gone);
-    expect(open.host.querySelector(".isles-lenses")).toBeNull();
-    open.click('.isles-controls [aria-label="More"]');
-    expect(
-      [...open.host.querySelectorAll('[role="menuitem"]')].map((item) =>
-        item.getAttribute("aria-label"),
-      ),
-    ).toEqual(["Zoom in", "Zoom out"]);
+      "More",
+    ]);
+    open.click('.isles-controls [aria-label="Turn left"]');
+    open.click(".isles-lenses button:nth-child(2)");
+    expect(open.calls).toEqual(["turn 1", "lens spend"]);
+    open.calls.length = 0;
+    open.click('.isles-controls [aria-label="Frame all islands"]');
+    open.click('.isles-controls [aria-label="Next that needs you"]');
+    expect(open.calls).toEqual(["leave", "frame all", "leave", "next 1"]);
     // The world's list is out of the Tab order and the reading order.
     const tree = open.host.querySelector<HTMLElement>(".isles-tree")!;
     expect(tree.hidden).toBe(true);
@@ -470,13 +487,17 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     ).toBe("Needs you: 0");
     for (const stop of stops) stop();
     done();
-    // A phone's frame has none (World's bar carries search and Needs you),
-    // nor has an open place.
+    // A phone's frame has none (World's bar carries search and Needs you);
+    // an open place keeps it whole, as the prototype's does.
     const phone = mount(targets, true);
     expect(phone.host.querySelector(".isles-topright")).toBeNull();
     phone.done();
     const open = mount(targets, false, true);
-    expect(open.host.querySelector(".isles-topright")).toBeNull();
+    expect(
+      [...open.host.querySelectorAll(".isles-topright button")].map(
+        (b) => b.textContent,
+      ),
+    ).toEqual(["Find or act⌘K", "", "Spec", "Needs you0"]);
     open.done();
   });
 

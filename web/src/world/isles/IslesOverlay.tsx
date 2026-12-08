@@ -69,6 +69,8 @@ type Props = {
   onLens(lens: IslesLensId): void;
   /** A place is open in place: the world's keys wait (design D7). */
   placeOpen?: boolean;
+  /** Leaves the open place (the dock's All, Next and islands). */
+  onLeavePlace?: () => void;
   /** M on an agent in the list moves it, as in Town (useIslesMoves.tsx). */
   onMove?: (target: IslesTarget) => void;
   children?: ReactNode;
@@ -134,6 +136,7 @@ export function IslesOverlay({
   lens,
   onLens,
   placeOpen = false,
+  onLeavePlace,
   onMove,
   children,
 }: Props) {
@@ -455,8 +458,9 @@ export function IslesOverlay({
         onIsland={(island) => reach(byKey.get(island.key) ?? island)}
         onNext={() => onNext(1)}
         placeOpen={placeOpen}
+        onLeave={() => onLeavePlace?.()}
       />
-      {placeOpen ? null : <IslesTopRight />}
+      <IslesTopRight />
       <div className="world-sr-only" role="status" aria-live="polite">
         {status}
       </div>
@@ -598,7 +602,7 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
           </span>
         ) : null}
         {target.work ? (
-          <span className="isles-pin-work">
+          <span className="isles-pin-work" data-lean={target.lean}>
             {target.workKind ? (
               <span className="isles-pin-work-icon" aria-hidden="true">
                 {(() => {

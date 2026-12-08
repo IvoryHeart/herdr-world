@@ -658,12 +658,14 @@ The *Places that open in place* rules apply, drawn in 3D:
   counts for the page.
 - **As built (the prototype's frame).** The view's frame is the
   prototype's, under World's own bar. A glass dock at the bottom centre
-  holds the lens (each lens with its icon and name), the time of day by
-  name, turn left and right, All and Next. On a desktop the top right holds
+  holds the prototype's two lenses, Town and Spend (each with its icon and
+  name, the chosen one a light pill), the time of day by name, turn left
+  and right, All and Next. On a desktop the top right holds
   Find or act (World's one search, ⌘K), chimes on this device, Spec (Help at
   this view: what each element shows) and Needs you with its count, which
   opens World's Needs you list. What World offers beyond the prototype's
-  frame folds into the dock's More: zoom in and out, the Town Master (its
+  frame folds into the dock's More: World's Pull requests lens, zoom in and
+  out, the Town Master (its
   greeting, which now opens at the World card), the bin (its count and the
   bus's time) and every island. World's edge tab, bus pill and Town Master
   portrait do not show in this view; the Bus depot's sign carries the bin's
@@ -675,17 +677,28 @@ The *Places that open in place* rules apply, drawn in 3D:
   Its tray is the prototype's sheet head: "N need you", what is to review
   and at work, and the prototype's All · Asks · Done filter over World's
   one Needs you list (the questions, the finished work to review), its
-  first item under it; the tray still opens Needs you.
+  first item under it; the tray still opens Needs you. An open place keeps
+  the whole frame, as the prototype's does: the top right, the whole dock
+  and, on a phone, the tray (only the World card gives the top to the
+  place's path). Its path closes it (the World crumb), and its back
+  button and Escape step out a level at a time; there is no close of its
+  own over the stage. The dock's All, Next and an island
+  leave the place first, as the prototype's do; its lenses, sky and turns
+  keep it open. The stage's keys are unchanged while a place is open.
 - **As built (the prototype's camera).** An open place is framed as the
   prototype frames it for its whole window: as much closer as World's own
   frame takes of the window's height, and on a desktop centred in the
   prototype's free area (`freeArea`): left of an open card by half the
   card's width and a 32 px gap, and 38 px up for the dock's 76. Its
   framings are the prototype's `viewFor`, except where World's building
-  stands larger than its half (the reading room, 22.5 not 19) or holds
-  less (the dome, 23.5 not 25, for fewer harnesses; the harbour fills the
-  frame with its piers). The closed Library, Post office and Shipyard take
-  in the steps, the roof's envelope and the yard as the prototype's do.
+  holds less (the dome, 23.5 not 25, for fewer harnesses; the
+  harbour fills the frame with its piers). A college's floor is framed
+  close beside its card, a walked pier whole from its root to its
+  lighthouse, and the sky chart and the counter clear of the dock. The
+  closed Library, Post office and Shipyard take in the steps, the roof's
+  envelope and the yard as the prototype's do; the closed Warehouse is
+  seen from its front, turned a little so the dome stands to its right,
+  and the closed Shipyard shows its whole yard.
 - **As built (port, the desktop's minimap).** As the prototype's, a desktop
   keeps a map of the archipelago from above at the bottom left: each shown
   island's coast and name, the bridges between them (an offline machine's
@@ -870,7 +883,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   loop; a hammer for the runtime's task), the step in bold and a status
   line, the quest's progress as Town's pennant words it or the agent's
   state word. World publishes no activity verb ("reading", "testing"), so
-  the line says what World knows.
+  the line says what World knows. As the prototype's, a desk's bubble leans
+  away from its room's middle (left of a desk on the left, right of one on
+  the right), so two working neighbours' bubbles stand apart.
 - **As built (port, the detail panels).** The World view's open place's
   card and sheet and its peeks (an agent's, a truck's pull request, a
   rider's) are the prototype's light glass with dark ink and a large

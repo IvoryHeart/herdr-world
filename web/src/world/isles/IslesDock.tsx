@@ -13,8 +13,6 @@ import {
   Search,
   Volume2,
   VolumeX,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import {
   type ReactNode,
@@ -67,6 +65,17 @@ const LENS_ICON: Record<IslesLensId, typeof House> = {
   pulls: GitPullRequest,
 };
 
+/**
+ * The prototype's dock holds its two lenses, Town and Spend; World's further
+ * lenses (Pull requests) wait in the dock's More on a desktop.
+ */
+const DOCK_LENSES: readonly IslesLensId[] = ISLES_LENSES.filter(
+  (id) => id !== "pulls",
+);
+const MORE_LENSES = ISLES_LENSES.filter((id) => !DOCK_LENSES.includes(id));
+const isLens = (key: string): key is IslesLensId =>
+  (ISLES_LENSES as readonly string[]).includes(key);
+
 /** Menu keys that are actions, not islands. */
 const ZOOM_IN = "zoom-in";
 const ZOOM_OUT = "zoom-out";
@@ -82,6 +91,7 @@ export function IslesDock({
   onIsland,
   onNext,
   placeOpen,
+  onLeave,
 }: {
   stage: IslesStageHandle | null;
   lens: IslesLensId;
@@ -90,17 +100,19 @@ export function IslesDock({
   onIsland(island: IslesTarget): void;
   onNext(): void;
   placeOpen: boolean;
+  /** Leaves the open place: All, Next and an island fly to the world. */
+  onLeave(): void;
 }) {
   const shell = useStageShellControls();
   const phone = shell !== null;
   const bin = useWorldBin();
   const held = bin.entries.length + bin.closing.length;
-  // While a place is open the camera's controls stay (zooming out steps
-  // out, as a pinch does) and those that fly to the world wait, as the
-  // world's keys do. A phone keeps only zoom and More, so the place has
-  // the screen; its world dock has no zoom, as the prototype's has none.
-  const world = !placeOpen;
-  const turns = world || !phone;
+  // The prototype keeps its whole dock while a place is open: All, Next and
+  // an island leave the place first, as its own buttons do.
+  const leave = (then: () => void) => () => {
+    if (placeOpen) onLeave();
+    then();
+  };
   const button = (
     label: string,
     icon: ReactNode,
@@ -137,10 +149,11 @@ export function IslesDock({
     else if (key === ZOOM_OUT) stage?.zoomStep(-1);
     else if (key === MASTER) sharedGreeting().toggle();
     else if (key === BIN) openWorldBin();
-    else if (key === FRAME_ALL) stage?.frameAll(true);
+    else if (isLens(key)) onLens(key);
+    else if (key === FRAME_ALL) leave(() => stage?.frameAll(true))();
     else {
       const island = islands.find((one) => one.key === key);
-      if (island) onIsland(island);
+      if (island) leave(() => onIsland(island))();
     }
   };
   return (
@@ -150,7 +163,7 @@ export function IslesDock({
       aria-label="World view controls"
       data-phone={phone ? "true" : undefined}
     >
-      {!world ? null : phone ? (
+      {phone ? (
         <IslesMenu
           label="Lens"
           icon={<Layers size={18} aria-hidden="true" />}
@@ -168,7 +181,7 @@ export function IslesDock({
           aria-label="Lens"
           title={shortcutTitle("Lens", "stage.lens")}
         >
-          {ISLES_LENSES.map((id) => {
+          {DOCK_LENSES.map((id) => {
             const Icon = LENS_ICON[id];
             return (
               <button
@@ -186,95 +199,73 @@ export function IslesDock({
           })}
         </div>
       )}
-      {turns ? (
-        <>
-          {world && !phone ? <span className="isles-dock-sep" /> : null}
-          <div className="isles-sky">
-            <TownSkyControl named={!phone} />
-          </div>
-          {!phone ? <span className="isles-dock-sep" /> : null}
-          {button(
-            "Turn left",
-            <RotateCcw size={18} aria-hidden="true" />,
-            () => stage?.turnStep(1),
-            undefined,
-            shortcutTitle("Turn left", "stage.turnLeft"),
+      {!phone ? <span className="isles-dock-sep" /> : null}
+      <div className="isles-sky">
+        <TownSkyControl named={!phone} />
+      </div>
+      {!phone ? <span className="isles-dock-sep" /> : null}
+      {button(
+        "Turn left",
+        <RotateCcw size={18} aria-hidden="true" />,
+        () => stage?.turnStep(1),
+        undefined,
+        shortcutTitle("Turn left", "stage.turnLeft"),
+      )}
+      {button(
+        "Turn right",
+        <RotateCw size={18} aria-hidden="true" />,
+        () => stage?.turnStep(-1),
+        undefined,
+        shortcutTitle("Turn right", "stage.turnRight"),
+      )}
+      {/* A phone's seven 48 px targets: All is its chooser's first. */}
+      {phone
+        ? null
+        : button(
+            "Frame all islands",
+            <Maximize size={18} aria-hidden="true" />,
+            leave(() => stage?.frameAll(true)),
+            "All",
           )}
-          {button(
-            "Turn right",
-            <RotateCw size={18} aria-hidden="true" />,
-            () => stage?.turnStep(-1),
-            undefined,
-            shortcutTitle("Turn right", "stage.turnRight"),
-          )}
-        </>
-      ) : null}
-      {world ? (
-        <>
-          {/* A phone's seven 48 px targets: All is its chooser's first. */}
-          {phone
-            ? null
-            : button(
-                "Frame all islands",
-                <Maximize size={18} aria-hidden="true" />,
-                () => stage?.frameAll(true),
-                "All",
-              )}
-          {button(
-            "Next that needs you",
-            <MapPin size={18} aria-hidden="true" />,
-            onNext,
-            "Next",
-            shortcutTitle("Next that needs you", "town.next"),
-          )}
-        </>
-      ) : null}
+      {button(
+        "Next that needs you",
+        <MapPin size={18} aria-hidden="true" />,
+        leave(onNext),
+        "Next",
+        shortcutTitle("Next that needs you", "town.next"),
+      )}
       {phone ? (
-        world ? (
-          <IslesMenu
-            label="Choose an island"
-            menu="Islands"
-            icon={<MapIcon size={18} aria-hidden="true" />}
-            items={[
-              {
-                key: FRAME_ALL,
-                label: "All islands",
-                name: "Frame all islands",
-              },
-              ...islandItems,
-              binItem,
-            ]}
-            onPick={pick}
-          />
-        ) : (
-          <>
-            {button(
-              "Zoom in",
-              <ZoomIn size={18} aria-hidden="true" />,
-              () => stage?.zoomStep(1),
-              undefined,
-              shortcutTitle("Zoom in", "stage.zoomIn"),
-            )}
-            {button(
-              "Zoom out",
-              <ZoomOut size={18} aria-hidden="true" />,
-              () => stage?.zoomStep(-1),
-              undefined,
-              shortcutTitle("Zoom out", "stage.zoomOut"),
-            )}
-          </>
-        )
+        <IslesMenu
+          label="Choose an island"
+          menu="Islands"
+          icon={<MapIcon size={18} aria-hidden="true" />}
+          items={[
+            {
+              key: FRAME_ALL,
+              label: "All islands",
+              name: "Frame all islands",
+            },
+            ...islandItems,
+            binItem,
+          ]}
+          onPick={pick}
+        />
       ) : (
         <IslesMenu
           label="More"
           menu="More"
           icon={<MoreHorizontal size={18} aria-hidden="true" />}
           items={[
+            ...MORE_LENSES.map((id) => ({
+              key: id,
+              label: TOWN_LENS_NAMES[id],
+              checked: lens === id,
+            })),
             { key: ZOOM_IN, label: "Zoom in" },
             { key: ZOOM_OUT, label: "Zoom out" },
-            ...(world
-              ? [{ key: MASTER, label: "Town Master" }, binItem, ...islandItems]
-              : []),
+            { key: MASTER, label: "Town Master" },
+            binItem,
+            ...islandItems,
           ]}
           onPick={pick}
         />

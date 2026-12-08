@@ -331,6 +331,14 @@
   -webkit-box-orient: vertical;
 }
 
+/* As the prototype's desks: a bubble leans away from its room's middle. */
+.isles-pin-work[data-lean="left"] {
+  transform: translateX(-86%);
+}
+.isles-pin-work[data-lean="right"] {
+  transform: translateX(-14%);
+}
+
 .isles-label-agent[data-named="true"] .isles-pin-work {
   display: -webkit-box;
 }

@@ -269,10 +269,22 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     done();
   });
 
-  test("nothing shows while a place is open", () => {
+  test("while a place is open the card gives way; a phone keeps its tray, as the prototype its sheet", () => {
+    const head = (host: HTMLElement) =>
+      host.querySelector(".isles-phone-tray-head")?.textContent;
+    const closed = mount();
+    const shown = head(closed.host);
+    closed.done();
     const { host, done } = mount({ placeOpen: true });
     expect(host.querySelector(".isles-phone-card")).toBeNull();
-    expect(host.querySelector(".isles-phone-tray")).toBeNull();
+    expect(host.querySelector(".isles-phone-tray")).not.toBeNull();
+    expect(shown).toBeTruthy();
+    expect(head(host)).toBe(shown);
     done();
+    // A desktop shows nothing while a place is open.
+    const desk = mount({ phone: false, placeOpen: true });
+    expect(desk.host.querySelector(".isles-phone-card")).toBeNull();
+    expect(desk.host.querySelector(".isles-phone-tray")).toBeNull();
+    desk.done();
   });
 }

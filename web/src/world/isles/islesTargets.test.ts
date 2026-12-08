@@ -234,6 +234,24 @@ describe("targets", () => {
     );
   });
 
+  test("a desk's bubble leans away from its room's middle, as the prototype's, so neighbours' bubbles stand apart", () => {
+    const targets = targetsOf([
+      { name: "home", rooms: [["working", "working", "working", "working"]] },
+    ]);
+    const agents = targets.filter(
+      (target) => target.kind === "agent" && target.plot,
+    );
+    expect(agents).toHaveLength(4);
+    const middle = targets.find(
+      (target) => target.kind === "house" && target.plot === agents[0]!.plot,
+    )!.x;
+    for (const agent of agents)
+      expect(agent.lean).toBe(agent.x < middle ? "left" : "right");
+    expect(new Set(agents.map((agent) => agent.lean))).toEqual(
+      new Set(["left", "right"]),
+    );
+  });
+
   test("a desk no agent sits at is reached at the desk and opens its terminal; an agent's desk is reached through its agent", () => {
     const { scene, office } = sceneOf([
       { name: "home", rooms: [["working", "shell"]] },

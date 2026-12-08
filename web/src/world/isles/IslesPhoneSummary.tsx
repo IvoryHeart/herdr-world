@@ -34,7 +34,8 @@ const WAITS: Record<"asks" | "needs" | "done", string> = {
  * quiet from its published status counts, Needs you from its one Needs you
  * set and the finished work to review from the same list Needs you shows
  * (needsYou.ts `needsYouItems`). The tray opens Needs you; the card's
- * chevron folds its counts for this page. Not shown while a place is open.
+ * chevron folds its counts for this page. While a place is open the card
+ * gives the top to its path; a phone keeps its tray, as the prototype its sheet.
  */
 export function IslesPhoneSummary({
   world,
@@ -110,7 +111,9 @@ export function IslesPhoneSummary({
         greeting.anchor(before?.isConnected ? before : null);
     };
   }, [phone, shown]);
-  if (!shown) return null;
+  // A phone keeps its tray while a place is open, as the prototype keeps its
+  // sheet; the card gives the top to the place's path.
+  if (!shown && !phone) return null;
   const status = world.coverage.status;
   const review = items.filter((item) => item.kind === "done").length;
   const listed = items.filter(
@@ -128,38 +131,42 @@ export function IslesPhoneSummary({
     `${n} ${n === 1 ? one : many}`;
   return (
     <>
-      <section
-        ref={card}
-        className="isles-phone-card"
-        aria-label="World at a glance"
-        data-form={phone ? "phone" : "desktop"}
-      >
-        <header>
-          <img src="/herdr-world-logo.svg" alt="" width={28} height={28} />
-          <strong>Herdr World</strong>
-          <span>
-            {plural(world.coverage.agents, "agent")} ·{" "}
-            {plural(islands, "island")}
-          </span>
-          <button
-            type="button"
-            className="isles-phone-card-fold"
-            aria-expanded={!folded}
-            aria-label={folded ? "Show World's counts" : "Hide World's counts"}
-            onClick={() => setFolded(!folded)}
-          />
-        </header>
-        {folded ? null : (
-          <ul>
-            {tiles.map((tile) => (
-              <li key={tile.key} data-tile={tile.key}>
-                <b>{tile.count}</b>
-                <span>{tile.label}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {shown ? (
+        <section
+          ref={card}
+          className="isles-phone-card"
+          aria-label="World at a glance"
+          data-form={phone ? "phone" : "desktop"}
+        >
+          <header>
+            <img src="/herdr-world-logo.svg" alt="" width={28} height={28} />
+            <strong>Herdr World</strong>
+            <span>
+              {plural(world.coverage.agents, "agent")} ·{" "}
+              {plural(islands, "island")}
+            </span>
+            <button
+              type="button"
+              className="isles-phone-card-fold"
+              aria-expanded={!folded}
+              aria-label={
+                folded ? "Show World's counts" : "Hide World's counts"
+              }
+              onClick={() => setFolded(!folded)}
+            />
+          </header>
+          {folded ? null : (
+            <ul>
+              {tiles.map((tile) => (
+                <li key={tile.key} data-tile={tile.key}>
+                  <b>{tile.count}</b>
+                  <span>{tile.label}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
       {phone ? (
         <section className="isles-phone-tray" aria-label="Needs you">
           <div className="isles-phone-tray-top">
