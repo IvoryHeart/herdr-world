@@ -160,6 +160,8 @@ export class IslesInPlaceMeshes {
    * parts): glass by day, glowing at night, as the island's windows do.
    */
   private readonly glow: Mesh;
+  /** The upper level's flat parts (the sky chart's stars), rising with it. */
+  private readonly upperGlow: Mesh;
   private readonly frontMaterial = new MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -196,6 +198,8 @@ export class IslesInPlaceMeshes {
     this.inside = mesh("isles-in-place-inside", material);
     this.upper = mesh("isles-in-place-upper", material);
     this.glow = mesh("isles-in-place-glow", this.glowMaterial);
+    this.upperGlow = mesh("isles-in-place-upper-glow", this.glowMaterial);
+    this.upper.add(this.upperGlow);
     this.shell.receiveShadow = this.inside.receiveShadow = true;
     // The light stays in the scene, dark while closed: a light that came
     // and went would change every lit shader's light count, compiling them
@@ -244,6 +248,7 @@ export class IslesInPlaceMeshes {
       this.inside,
       this.upper,
       this.glow,
+      this.upperGlow,
     ]) {
       mesh.geometry.dispose();
       mesh.geometry = new BoxGeometry(0, 0, 0);
@@ -270,6 +275,7 @@ export class IslesInPlaceMeshes {
     };
     // The inside's and the kept building's glow parts, drawn apart.
     const glows: BufferGeometry[] = [];
+    const upperGlows: BufferGeometry[] = [];
     const kitArt = (
       draw: ((kit: IslesKit) => void) | undefined,
       y: number,
@@ -344,10 +350,17 @@ export class IslesInPlaceMeshes {
             ? []
             : shell(size.w, drawing.rise, size.d, walls, this.down)),
           ...drawing.upper.map(piece),
-          ...kitArt(drawing.art?.upper, 0),
+          ...kitArt(drawing.art?.upper, 0).filter((part) => {
+            // A flat part (stored negated, islesKit.ts) shows in the glow.
+            if (part.getAttribute("color")!.array[0]! >= 0) return true;
+            upperGlows.push(part);
+            return false;
+          }),
         ],
         this.upper,
       );
+      geometry(upperGlows, this.upperGlow);
+      this.upperGlow.visible = upperGlows.length > 0;
       this.upper.position.y = size.h;
     }
     this.light.position.set(0, bare ? 1.4 : size.h * 0.7, size.d * 0.2);
@@ -391,6 +404,7 @@ export class IslesInPlaceMeshes {
       this.inside,
       this.upper,
       this.glow,
+      this.upperGlow,
     ])
       mesh.geometry.dispose();
     this.frontMaterial.dispose();

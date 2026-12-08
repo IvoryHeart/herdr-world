@@ -1,4 +1,5 @@
 import {
+  Color,
   CircleGeometry,
   RingGeometry,
   Shape,
@@ -20,6 +21,7 @@ import {
   type IslesKit,
   islesPrototypeFrame,
   islesPrototypeRect,
+  flat,
   lit,
 } from "./islesKit";
 import type {
@@ -76,6 +78,9 @@ const XS = R * 0.76;
 const DZ = -0.9;
 /** The sky chart stands this far over the hall's roof. */
 const LIFT = 0.5;
+/** The sky chart's disc, unlit as the prototype's (#070d27 to #1d2c60). */
+const SKY = "#111b44";
+const WHITE = new Color(0xffffff);
 /** At most this many stars, the newest. */
 const STARS = 240;
 
@@ -460,7 +465,7 @@ function sky(
   by: IslesStarsBy,
 ) {
   const g = k.grp(0, LIFT, 0);
-  k.mesh(new CircleGeometry(R, 48, 0, Math.PI), lit("#13204e"), 0, 0, DZ, g);
+  k.mesh(new CircleGeometry(R, 48, 0, Math.PI), flat(SKY), 0, 0, DZ, g);
   k.mesh(new TorusGeometry(R, 0.14, 6, 48, Math.PI), gold, 0, 0, DZ, g);
   k.box(2 * R + 0.3, 0.22, 0.3, gold, 0, -0.05, DZ, g);
   k.box(2 * R - 0.4, 0.02, 0.01, lit("#5a6aa0"), 0, 1.62, DZ + 0.01, g);
@@ -469,14 +474,16 @@ function sky(
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 90; i++) {
+  const speck = new Color();
+  for (let i = 0; i < 220; i++) {
     const a = rand() * Math.PI;
     const r = 1.8 + rand() * (R - 2.2);
+    speck.set(SKY).lerp(WHITE, 0.15 + rand() * 0.35);
     k.box(
-      0.04,
-      0.04,
+      0.035,
+      0.035,
       0.01,
-      lit("#5d6a9c"),
+      flat(speck.getHex()),
       Math.cos(a) * r,
       Math.sin(a) * r,
       DZ + 0.01,
@@ -522,7 +529,7 @@ function sky(
     if (fill === null) {
       k.mesh(
         new RingGeometry(0.7 * size, size, 12),
-        lit("#c8d0e8"),
+        flat("#c8d0e8"),
         x,
         y,
         z,
@@ -537,11 +544,11 @@ function sky(
       if (p) shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
       else shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
     }
-    k.mesh(new ShapeGeometry(shape), lit(colour), x, y, z, g);
+    k.mesh(new ShapeGeometry(shape), flat(colour), x, y, z, g);
     if (run.live)
       k.mesh(
         new RingGeometry(1.5 * size, 1.85 * size, 16),
-        lit(colour),
+        flat(colour),
         x,
         y,
         z - 0.001,

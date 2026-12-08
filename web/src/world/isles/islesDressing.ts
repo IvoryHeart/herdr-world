@@ -1,3 +1,4 @@
+import { type IslesHalo, STREET_HALO } from "./islesHalos";
 import {
   type BufferGeometry,
   ConeGeometry,
@@ -34,6 +35,8 @@ import {
  * dark glass by day and lit toward night (islesGlow.ts).
  */
 export type IslesDressing = { lit: BufferGeometry[]; glow: BufferGeometry[] };
+/** An island's dressing with its lamps' pools of light (islesHalos.ts). */
+type IslesIslandDressing = IslesDressing & { halos: IslesHalo[] };
 
 /** A street's width: on the edges of the plot cells, between their pads. */
 const STREET = 0.6;
@@ -199,7 +202,12 @@ function apart(a: number, b: number) {
   return d > Math.PI ? Math.PI * 2 - d : d;
 }
 
-function lamp(x: number, z: number, grey: boolean, dressing: IslesDressing) {
+function lamp(
+  x: number,
+  z: number,
+  grey: boolean,
+  dressing: IslesIslandDressing,
+) {
   dressing.lit.push(
     part(box(0.06, 0.95, 0.06), "#1f1f22", x, ISLES_GROUND + 0.47, z, grey),
   );
@@ -213,6 +221,9 @@ function lamp(x: number, z: number, grey: boolean, dressing: IslesDressing) {
       z,
     ),
   );
+  // Its warm pool of light, as the prototype's; a grey island's are out.
+  if (!grey)
+    dressing.halos.push({ ...STREET_HALO, x, y: ISLES_GROUND + 1.04, z });
 }
 
 /** The island's dressing for these shown plots and its beach. */
@@ -221,8 +232,8 @@ export function islesDressing(
   plots: readonly IslandPlot[],
   beach: IslesBeach,
   grey: boolean,
-): IslesDressing {
-  const dressing: IslesDressing = { lit: [], glow: [] };
+): IslesIslandDressing {
+  const dressing: IslesIslandDressing = { lit: [], glow: [], halos: [] };
   const rect = paving(plots);
   const paths: Segment[] = [];
   dressing.lit.push(

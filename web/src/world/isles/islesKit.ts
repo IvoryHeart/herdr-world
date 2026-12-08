@@ -30,7 +30,12 @@ import { part } from "./islesParts";
 /** The prototype's units to this view's metres. */
 const ISLES_PROTOTYPE_SCALE = 0.5;
 
-export type IslesPaint = { colour: string | number; glow?: boolean };
+export type IslesPaint = {
+  colour: string | number;
+  glow?: boolean;
+  /** Its own colour day and night, unlit (the prototype's `basic`). */
+  flat?: boolean;
+};
 
 /** A lit colour (the prototype's `M`). */
 export const lit = (colour: string | number): IslesPaint => ({ colour });
@@ -38,6 +43,18 @@ export const lit = (colour: string | number): IslesPaint => ({ colour });
 export const glass = (colour: string | number): IslesPaint => ({
   colour,
   glow: true,
+});
+
+/**
+ * An unlit colour (the prototype's `basic`): the sky chart's stars, shown
+ * in their own colour by day and night. It joins the glow parts, which
+ * show it as it is (islesGlow.ts, a flat part's colours are stored
+ * negated).
+ */
+export const flat = (colour: string | number): IslesPaint => ({
+  colour,
+  glow: true,
+  flat: true,
 });
 
 export type IslesKitParts = { lit: BufferGeometry[]; glow: BufferGeometry[] };
@@ -306,9 +323,20 @@ export class IslesKit {
         const paint = node.userData.paint as IslesPaint;
         const geometry = node.geometry.clone();
         geometry.applyMatrix4(node.matrixWorld);
-        (paint.glow ? out.glow : out.lit).push(
-          part(geometry, paint.colour, 0, 0, 0, options.grey ?? false),
+        const baked = part(
+          geometry,
+          paint.colour,
+          0,
+          0,
+          0,
+          options.grey ?? false,
         );
+        if (paint.flat) {
+          const colours = baked.getAttribute("color");
+          for (let i = 0; i < colours.array.length; i++)
+            (colours.array as Float32Array)[i] = -colours.array[i]!;
+        }
+        (paint.glow ? out.glow : out.lit).push(baked);
       }
       for (const child of node.children) visit(child);
     };

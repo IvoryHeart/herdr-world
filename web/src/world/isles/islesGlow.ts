@@ -1,4 +1,5 @@
 import { Color, MeshBasicMaterial } from "three";
+import { createIslesHalos } from "./islesHalos";
 import { ISLES_PALETTE } from "./islesPalette";
 
 /**
@@ -25,6 +26,9 @@ const LAMP_DAY = new Color(0xfff1d0).multiplyScalar(0.92);
 /** A lamp at night: its light under the night multiply, as before. */
 const LAMP_NIGHT = new Color(ISLES_PALETTE.lampLit).multiply(ISLES_GLOW_NIGHT);
 
+/** How much brighter a flat part is at night (a star on the sky chart). */
+const FLAT_NIGHT = 0.35;
+
 /**
  * The material of the islands' glow parts (world-view design D8): windows
  * and street lamps, drawn unlit in their light's colour and multiplied
@@ -39,22 +43,31 @@ export function createIslesGlow() {
   });
   material.color.copy(DAY);
   const lamp = { value: new Color(LAMP_DAY) };
+  // A flat part's gain: 1 by day; at night above 1, as the lamps are, so
+  // the night's tone mapping (islesBloom.ts) leaves it as bright.
+  const flat = { value: 1 };
   const key = new Color(ISLES_PALETTE.lampLit);
-  // A part in the lamps' own colour takes the lamp's light, every other
-  // part the multiply. Other hooks (islesOpen.ts) chain after this one.
+  // A part in the lamps' own colour takes the lamp's light, a flat part
+  // (stored negated, islesKit.ts flat) its own colour, every other part
+  // the multiply. Other hooks (islesOpen.ts) chain after this one.
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uIslesLamp = lamp;
-    shader.fragmentShader = `uniform vec3 uIslesLamp;\n${shader.fragmentShader.replace(
+    shader.uniforms.uIslesFlat = flat;
+    shader.fragmentShader = `uniform vec3 uIslesLamp;\nuniform float uIslesFlat;\n${shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>
       #ifdef USE_COLOR
       if (dot(abs(vColor.rgb - vec3(${key.r.toFixed(4)}, ${key.g.toFixed(4)}, ${key.b.toFixed(4)})), vec3(1.0)) < 0.01) diffuseColor.rgb = uIslesLamp;
+      if (vColor.r < 0.0) diffuseColor.rgb = -vColor.rgb * uIslesFlat;
       #endif`,
     )}`;
   };
   material.customProgramCacheKey = () => "isles-glow";
+  const halos = createIslesHalos();
   return {
     material,
+    /** The lamps' pools of light, following the same night. */
+    halos,
     /** The lamps' colour now (for tests). */
     lamp: lamp.value,
     /** How far toward night the sky is (0–1, `TownSky.lights`). */
@@ -62,6 +75,12 @@ export function createIslesGlow() {
       const n = Math.min(1, Math.max(0, lights));
       material.color.copy(DAY).lerp(ISLES_GLOW_NIGHT, n);
       lamp.value.copy(LAMP_DAY).lerp(LAMP_NIGHT, n);
+      flat.value = 1 + FLAT_NIGHT * n;
+      halos.night(n);
+    },
+    dispose() {
+      material.dispose();
+      halos.material.dispose();
     },
   };
 }

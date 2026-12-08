@@ -198,12 +198,13 @@ class IslesStage {
     vertexColors: true,
     toneMapped: false,
   });
+  private readonly glow = createIslesGlow();
   private readonly bridges = new IslesBridgeMeshes(
     this.islandMaterial,
     this.lampMaterial,
+    this.glow.halos,
   );
   private readonly actors = new IslesActors();
-  private readonly glow = createIslesGlow();
   private readonly grass = createIslesGrass();
   private readonly roofs = createIslesRoofMaterial();
   private readonly islandMeshes = new IslesIslands(
@@ -212,6 +213,7 @@ class IslesStage {
     this.glow.material,
     this.grass.material,
     this.roofs.material,
+    this.glow.halos,
   );
   private readonly lens = new IslesLensMeshes();
   private readonly delivery = new IslesDelivery(
@@ -693,7 +695,7 @@ class IslesStage {
     this.bridges.dispose();
     this.actors.dispose();
     this.lampMaterial.dispose();
-    this.glow.material.dispose();
+    this.glow.dispose();
     this.grass.dispose();
     this.roofs.dispose();
     this.islandMaterial.dispose();

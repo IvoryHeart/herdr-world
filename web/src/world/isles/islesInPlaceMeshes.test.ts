@@ -108,3 +108,53 @@ test("a wall of the open place that faces the camera comes down; closed, every w
   expect(vertices()).toBe(whole);
   meshes.dispose();
 });
+
+/*
+ * The upper level's flat parts (the sky chart's stars, islesKit.ts flat)
+ * are drawn in the glow material on a mesh that rises with that level, so
+ * the glow shader shows them in their own colour; its other parts stay
+ * lit.
+ */
+test("an upper level's flat parts are drawn in the glow, rising with it; the rest stay lit", async () => {
+  const { flat, lit } = await import("./islesKit");
+  const glowMaterial = new MeshBasicMaterial();
+  const meshes = new IslesInPlaceMeshes(
+    new MeshStandardMaterial(),
+    glowMaterial,
+  );
+  meshes.set({
+    ...drawing,
+    art: {
+      upper: (k) => {
+        k.box(0.2, 0.2, 0.2, flat("#f0c35a"), 0, 0, 0);
+        k.box(0.2, 0.2, 0.2, flat("#ffffff"), 1, 0, 0);
+        k.box(1, 1, 1, lit("#7a5135"), 0, 1, 0);
+      },
+    },
+  });
+  const upper = meshes.group.getObjectByName("isles-in-place-upper")!;
+  const stars = meshes.group.getObjectByName(
+    "isles-in-place-upper-glow",
+  ) as unknown as {
+    material: unknown;
+    visible: boolean;
+    parent: unknown;
+    geometry: { getAttribute(name: string): { count: number } };
+  };
+  expect(stars.parent).toBe(upper);
+  expect(stars.material).toBe(glowMaterial);
+  expect(stars.visible).toBe(true);
+  // Two boxes of 36 vertices; the lit box stays in the upper mesh.
+  expect(stars.geometry.getAttribute("position").count).toBe(72);
+  expect(
+    (upper as unknown as typeof stars).geometry.getAttribute("position").count,
+  ).toBeGreaterThanOrEqual(36);
+  meshes.set({
+    ...drawing,
+    // Its facts changed, so it draws again.
+    facts: "without stars",
+    art: { upper: (k) => k.box(1, 1, 1, lit("#7a5135"), 0, 1, 0) },
+  });
+  expect(stars.visible).toBe(false);
+  meshes.dispose();
+});

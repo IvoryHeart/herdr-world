@@ -1,3 +1,4 @@
+import { islesHaloGeometry } from "./islesHalos";
 import type { BufferGeometry } from "three";
 import type {
   ArchipelagoLayout,
@@ -242,6 +243,8 @@ export function islandGeometry(
   lit: BufferGeometry;
   glow: BufferGeometry | null;
   roof: BufferGeometry | null;
+  /** The lamps' pools of light (islesHalos.ts). */
+  halos: BufferGeometry | null;
 } {
   const parts = [
     ...islandLand(island, dress.grey),
@@ -264,6 +267,7 @@ export function islandGeometry(
     lit: merge([...parts, ...out.lit]),
     glow: out.glow.length ? merge(out.glow) : null,
     roof: out.roof.length ? merge(out.roof) : null,
+    halos: islesHaloGeometry(out.halos),
   };
 }
 

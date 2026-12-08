@@ -140,7 +140,7 @@ test("the dressing is the prototype's: globe lamps, flower-dotted lawns, boulder
   const bushes = new Set(["#6f9a55", "#7fae5f", "#5e8a4a"]);
   const stones = new Set(["#9c9a94", "#8b8d89", "#b3b0a8"]);
   for (const island of layout.islands) {
-    const { lit, glow } = islesDressing(
+    const { lit, glow, halos } = islesDressing(
       island,
       island.plots,
       beaches.get(island.key)!,
@@ -148,6 +148,21 @@ test("the dressing is the prototype's: globe lamps, flower-dotted lawns, boulder
     );
     // Every lamp head is a round globe, as wide as it is tall, not a box.
     expect(glow.length).toBeGreaterThan(0);
+    // Each casts the prototype's warm pool of light around its globe; a
+    // grey island's lamps are out.
+    expect(halos.length).toBe(glow.length);
+    for (const [n, halo] of halos.entries()) {
+      const centre = new Vector3();
+      glow[n]!.computeBoundingBox();
+      glow[n]!.boundingBox!.getCenter(centre);
+      expect(
+        centre.distanceTo(new Vector3(halo.x, halo.y, halo.z)),
+      ).toBeLessThan(1e-6);
+      expect(halo.size).toBe(1.3);
+    }
+    expect(
+      islesDressing(island, island.plots, beaches.get(island.key)!, true).halos,
+    ).toEqual([]);
     for (const head of glow) {
       expect(head.getAttribute("position").count).not.toBe(36);
       const size = extent(head);

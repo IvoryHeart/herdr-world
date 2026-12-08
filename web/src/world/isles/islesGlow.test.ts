@@ -25,7 +25,7 @@ test("at night every glow keeps its hue: red past 1, blue held well under it, ab
     expect(lit.b).toBeLessThan(0.3);
     expect(luminance(lit)).toBeGreaterThan(threshold);
   }
-  glow.material.dispose();
+  glow.dispose();
 });
 
 test("by day the glow is glass, and the bloom's threshold is above anything the sun lights", () => {
@@ -34,7 +34,7 @@ test("by day the glow is glass, and the bloom's threshold is above anything the 
   const glass = new Color(ISLES_WINDOW).multiply(glow.material.color);
   expect(Math.max(glass.r, glass.g, glass.b)).toBeLessThan(1);
   expect(islesBloomAt(0).threshold).toBeGreaterThan(2);
-  glow.material.dispose();
+  glow.dispose();
 });
 
 test("by day the windows are the prototype's blue-grey glass", () => {
@@ -43,7 +43,7 @@ test("by day the windows are the prototype's blue-grey glass", () => {
   const glass = new Color(ISLES_WINDOW).multiply(glow.material.color);
   expect(glass.b).toBeGreaterThan(glass.r * 1.4);
   expect(glass.b).toBeGreaterThan(glass.g * 1.2);
-  glow.material.dispose();
+  glow.dispose();
 });
 
 test("the lamps are the prototype's cream globes by day and amber at night, and the houses' opening keeps them so", async () => {
@@ -78,5 +78,5 @@ test("the lamps are the prototype's cream globes by day and amber at night, and 
   expect(shader.uniforms.uIslesLamp).toEqual({ value: glow.lamp });
   expect(glow.material.customProgramCacheKey()).toBe("isles-glow|isles-open");
   opened.dispose();
-  glow.material.dispose();
+  glow.dispose();
 });

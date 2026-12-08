@@ -705,6 +705,19 @@ The *Places that open in place* rules apply, drawn in 3D:
   resident tags are a third of a storey tall and their type, the
   residents board's and the concierge's scale with them up to the
   prototype's sizes.
+- **As built (port 32).** At night each street lamp casts the prototype's
+  warm pool of light and each lit bridge lamp a teal one (its additive
+  glow sprites, at half scale), drawn as one additive point cloud per
+  island and one for the bridges, on the prototype's night curve
+  (`islesHalos.ts`). The sky chart's disc and stars are unlit (the kit's
+  `flat` paint, drawn by the glow material in its own colour, a little
+  brighter at night), so they read as the prototype's by day and night.
+  A signed-out college carries a "Log in" plate across its floor that
+  opens its panel, and while World's read of the host is stale every floor
+  carries a "Stale" plate with the read's age. The Library's reader cards
+  are edged in their harness's colour with the prototype's chip pills, its
+  bar's field carries the prototype's words, and the hiring hall's role
+  cards are the prototype's height.
 - **As built (port, place search).** Apartments, the harbour, the
   Observatory, the University, the Post office and the Library carry the
   prototype's search field under the path (`spatial/InPlaceSearch.tsx`,

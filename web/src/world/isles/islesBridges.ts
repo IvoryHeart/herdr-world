@@ -1,17 +1,24 @@
 import {
   BoxGeometry,
-  type BufferGeometry,
+  BufferGeometry,
   type Camera,
   Color,
   ConeGeometry,
   Float32BufferAttribute,
   type Material,
   Mesh,
+  type Points,
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { AGENT_MARK_COLORS } from "../spatial/stateColors";
 import type { IslesBridge, IslesGateState, IslesLamp } from "./islesModel";
+import {
+  BRIDGE_HALO,
+  type IslesHalo,
+  type IslesHaloMaterial,
+  islesHaloGeometry,
+} from "./islesHalos";
 import { ISLES_PALETTE } from "./islesPalette";
 
 /**
@@ -69,7 +76,12 @@ const GATE_COLOURS: Record<IslesGateState, number> = {
   unknown: ISLES_PALETTE.stale,
 };
 
-type Piece = { geometry: BufferGeometry; colour: Color };
+type Piece = {
+  geometry: BufferGeometry;
+  colour: Color;
+  /** A lamp's pool of light in this colour (islesHalos.ts). */
+  halo?: number;
+};
 
 function piece(
   w: number,
@@ -217,9 +229,19 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
       const at = 0.8 + ((length - 3) * i) / posts;
       const z = side * (width / 2 + 0.05);
       structure.push(piece(0.05, 0.62, 0.05, POST, at, DECK_Y + 0.37, z));
-      lamps.push(
-        piece(0.12, 0.12, 0.12, LAMP_COLOURS[lane.lamp], at, DECK_Y + 0.74, z),
-      );
+      // A lit runtime's lamps cast their pool of light, as the prototype's.
+      lamps.push({
+        ...piece(
+          0.12,
+          0.12,
+          0.12,
+          LAMP_COLOURS[lane.lamp],
+          at,
+          DECK_Y + 0.74,
+          z,
+        ),
+        ...(lane.lamp === "lit" ? { halo: LAMP_COLOURS.lit } : {}),
+      });
     }
   for (let at = 2.5; at < length - 1.5; at += 5)
     structure.push(
@@ -367,6 +389,17 @@ function merged(pieces: Piece[]): BufferGeometry | null {
   return geometry;
 }
 
+/** Where each lit lamp's pool of light stands, once its piece is placed. */
+function halosOf(lamps: readonly Piece[]): IslesHalo[] {
+  const centre = new Vector3();
+  return lamps.flatMap(({ geometry, halo }) => {
+    if (halo === undefined) return [];
+    geometry.computeBoundingBox();
+    geometry.boundingBox!.getCenter(centre);
+    return [{ ...BRIDGE_HALO, colour: halo, ...centre }];
+  });
+}
+
 /** Every bridge's structure and lamps, each merged into one geometry. */
 function bridgesGeometry(bridges: readonly DrawnBridge[]) {
   const structure: Piece[] = [];
@@ -376,7 +409,8 @@ function bridgesGeometry(bridges: readonly DrawnBridge[]) {
     structure.push(...pieces.structure);
     lamps.push(...pieces.lamps);
   }
-  return { structure: merged(structure), lamps: merged(lamps) };
+  const halos = islesHaloGeometry(halosOf(lamps));
+  return { structure: merged(structure), lamps: merged(lamps), halos };
 }
 
 /** What the bridges' geometry depends on. */
@@ -401,17 +435,22 @@ const BRIDGE_CLOSE_PX = 240;
 export class IslesBridgeMeshes {
   readonly structure: Mesh;
   readonly lamps: Mesh;
+  /** The lit lamps' pools of light (islesHalos.ts). */
+  readonly halos: Points;
   private drawn: DrawnBridge[] = [];
   private key = "";
   private close = new Set<string>();
 
-  constructor(structure: Material, lamps: Material) {
+  constructor(structure: Material, lamps: Material, halos: IslesHaloMaterial) {
+    // Under the lamps, so they come and go with them.
+    this.halos = halos.points(null, "isles-bridge-halos");
     this.structure = new Mesh(undefined, structure);
     this.lamps = new Mesh(undefined, lamps);
     this.structure.name = "isles-bridges";
     this.structure.castShadow = true;
     this.structure.receiveShadow = true;
     this.lamps.name = "isles-bridge-lamps";
+    this.lamps.add(this.halos);
   }
 
   /** The bridges drawn; returns how many. */
@@ -458,9 +497,13 @@ export class IslesBridgeMeshes {
     const key = bridgesSignature(this.drawn);
     if (key === this.key) return;
     this.key = key;
-    const { structure, lamps } = bridgesGeometry(this.drawn);
+    const { structure, lamps, halos } = bridgesGeometry(this.drawn);
     this.structure.geometry.dispose();
     this.lamps.geometry.dispose();
+    this.halos.geometry.dispose();
+    this.halos.geometry = halos ?? new BufferGeometry();
+    this.halos.frustumCulled = halos !== null;
+    this.halos.visible = halos !== null;
     if (structure) this.structure.geometry = structure;
     if (lamps) this.lamps.geometry = lamps;
     this.structure.visible = structure !== null;
@@ -470,5 +513,6 @@ export class IslesBridgeMeshes {
   dispose() {
     this.structure.geometry.dispose();
     this.lamps.geometry.dispose();
+    this.halos.geometry.dispose();
   }
 }

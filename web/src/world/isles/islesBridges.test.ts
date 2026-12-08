@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Color, MeshBasicMaterial } from "three";
+import { createIslesHalos } from "./islesHalos";
 import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslesBridge, IslesLamp } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
@@ -31,6 +32,7 @@ function heads(lamps: IslesLamp[], length: number) {
   const meshes = new IslesBridgeMeshes(
     new MeshBasicMaterial(),
     new MeshBasicMaterial(),
+    createIslesHalos(),
   );
   meshes.set([
     {
@@ -72,4 +74,35 @@ test("each rail's lamps follow its outer lane: a runtime on its way is dim", () 
   const { counts } = heads(["lit", "dim"], 20);
   expect(counts.get(ISLES_PALETTE.laneLit.toString(16))).toBe(9);
   expect(counts.get(ISLES_PALETTE.lampDim.toString(16))).toBe(9);
+});
+
+test("a lit lane's lamps cast the prototype's teal pools of light; a dim lane's none", () => {
+  const halos = (lamps: IslesLamp[]) => {
+    const meshes = new IslesBridgeMeshes(
+      new MeshBasicMaterial(),
+      new MeshBasicMaterial(),
+      createIslesHalos(),
+    );
+    meshes.set([
+      {
+        bridge: bridge(lamps),
+        start: { x: 0, z: 0 },
+        end: { x: 20, z: 0 },
+        causeway: false,
+      },
+    ]);
+    const geometry = meshes.halos.geometry;
+    const count = geometry.getAttribute("position")?.count ?? 0;
+    const colour = geometry.getAttribute("color");
+    const teal = new Color(ISLES_PALETTE.laneLit);
+    for (let i = 0; i < count; i++)
+      expect(colour.getX(i)).toBeCloseTo(teal.r, 5);
+    // On the lamps, under their mesh so they come and go with it.
+    expect(meshes.halos.parent).toBe(meshes.lamps);
+    meshes.dispose();
+    return count;
+  };
+  expect(halos(["lit"])).toBe(18);
+  expect(halos(["lit", "dim"])).toBe(9);
+  expect(halos(["dim"])).toBe(0);
 });

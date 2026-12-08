@@ -1,9 +1,10 @@
 import {
-  type BufferGeometry,
+  BufferGeometry,
   type Material,
   Mesh,
   type MeshStandardMaterial,
   type Object3D,
+  type Points,
 } from "three";
 import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
 import {
@@ -12,6 +13,7 @@ import {
   islandSignature,
 } from "./islesGeometry";
 import { islandGrass } from "./islesGround";
+import type { IslesHaloMaterial } from "./islesHalos";
 import { createIslesOpenMaterials } from "./islesOpen";
 
 type Entry = {
@@ -21,6 +23,8 @@ type Entry = {
   roof: Mesh | null;
   /** Its windows and lamps (islesGlow.ts), when it has any. */
   glow: Mesh | null;
+  /** Its lamps' pools of light (islesHalos.ts). */
+  halos: Points;
   signature: string;
 };
 
@@ -52,6 +56,8 @@ export class IslesIslands {
     private readonly grassMaterial: Material,
     /** The roofs' tiles (islesHouses.ts). */
     private readonly roofMaterial: Material,
+    /** The lamps' pools of light (islesHalos.ts). */
+    private readonly halos: IslesHaloMaterial,
   ) {
     this.opening = createIslesOpenMaterials(material, glowMaterial);
   }
@@ -66,7 +72,7 @@ export class IslesIslands {
     const signature = islandSignature(island, dress);
     let entry = this.entries.get(island.key);
     if (!entry) {
-      const { lit, glow, roof } = islandGeometry(island, dress);
+      const { lit, glow, roof, halos } = islandGeometry(island, dress);
       const mesh = new Mesh(lit, this.opening.lit);
       mesh.name = `isles-island:${island.key}`;
       mesh.customDepthMaterial = this.opening.depth;
@@ -78,13 +84,23 @@ export class IslesIslands {
       );
       grass.name = `isles-grass:${island.key}`;
       grass.receiveShadow = true;
-      entry = { mesh, grass, roof: null, glow: null, signature };
+      entry = {
+        mesh,
+        grass,
+        roof: null,
+        glow: null,
+        halos: this.halos.points(halos, `isles-halos:${island.key}`),
+        signature,
+      };
       this.entries.set(island.key, entry);
-      this.parent.add(mesh, grass);
+      this.parent.add(mesh, grass, entry.halos);
       this.setRoof(entry, island, roof);
       this.setGlow(entry, island, glow);
     } else if (entry.signature !== signature) {
-      const { lit, glow, roof } = islandGeometry(island, dress);
+      const { lit, glow, roof, halos } = islandGeometry(island, dress);
+      entry.halos.geometry.dispose();
+      entry.halos.geometry = halos ?? new BufferGeometry();
+      entry.halos.frustumCulled = halos !== null;
       entry.mesh.geometry.dispose();
       entry.mesh.geometry = lit;
       entry.grass.geometry.dispose();
@@ -97,6 +113,8 @@ export class IslesIslands {
     entry.mesh.visible = shown;
     entry.grass.position.copy(entry.mesh.position);
     entry.grass.visible = shown;
+    entry.halos.position.copy(entry.mesh.position);
+    entry.halos.visible = shown;
     if (entry.glow) {
       entry.glow.position.copy(entry.mesh.position);
       entry.glow.visible = shown;
@@ -136,7 +154,8 @@ export class IslesIslands {
   }
 
   private free(entry: Entry) {
-    this.parent.remove(entry.mesh, entry.grass);
+    this.parent.remove(entry.mesh, entry.grass, entry.halos);
+    entry.halos.geometry.dispose();
     entry.mesh.geometry.dispose();
     entry.grass.geometry.dispose();
     if (entry.glow) {

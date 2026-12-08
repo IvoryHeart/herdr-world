@@ -69,3 +69,38 @@ test("a herringbone band's slats lean one way then the other along it", () => {
   expect(new Set(tones).size).toBe(2);
   expect(tones[0]).not.toBe(tones[1]);
 });
+
+test("a flat paint joins the glow parts with its colour stored negated, which the glow shader shows as it is, brighter at night", async () => {
+  const { flat, lit } = await import("./islesKit");
+  const { createIslesGlow } = await import("./islesGlow");
+  const k = new IslesKit();
+  k.box(1, 1, 1, flat("#f0c35a"), 0, 0, 0);
+  k.box(1, 1, 1, lit("#f0c35a"), 2, 0, 0);
+  const out: IslesKitParts = { lit: [], glow: [] };
+  k.bake(out, { x: 0, y: 0, z: 0 }, { scale: 1 });
+  expect(out.lit).toHaveLength(1);
+  expect(out.glow).toHaveLength(1);
+  const gold = new Color("#f0c35a");
+  const stored = out.glow[0]!.getAttribute("color");
+  expect(stored.getX(0)).toBeCloseTo(-gold.r, 6);
+  expect(stored.getZ(0)).toBeCloseTo(-gold.b, 6);
+  expect(out.lit[0]!.getAttribute("color").getX(0)).toBeCloseTo(gold.r, 6);
+  // The shader shows a negated part as its own colour, times its gain: 1
+  // by day, more at night so the night's tone mapping leaves it as bright.
+  const glow = createIslesGlow();
+  const shader = {
+    uniforms: {} as Record<string, { value: number }>,
+    vertexShader: "#include <begin_vertex>",
+    fragmentShader: "#include <color_fragment>",
+  };
+  glow.material.onBeforeCompile(shader as never, null as never);
+  expect(shader.fragmentShader).toContain(
+    "if (vColor.r < 0.0) diffuseColor.rgb = -vColor.rgb * uIslesFlat;",
+  );
+  glow.night(0);
+  expect(shader.uniforms.uIslesFlat!.value).toBe(1);
+  glow.night(1);
+  expect(shader.uniforms.uIslesFlat!.value).toBeGreaterThan(1);
+  glow.dispose();
+  for (const part of [...out.lit, ...out.glow]) part.dispose();
+});
