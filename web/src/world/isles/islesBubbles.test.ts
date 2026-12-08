@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type IslesBubble, islesLayBubbles } from "./islesBubbles";
+import {
+  type IslesBubble,
+  islesClearBubbles,
+  islesLayBubbles,
+} from "./islesBubbles";
 
 /*
  * The desks' work bubbles across the stage (world-view design, the work
@@ -67,5 +71,97 @@ describe("a desk's bubble", () => {
     expect(a!.right).toBeLessThanOrEqual(b!.left - 6);
     expect(b!.right).toBeLessThanOrEqual(c!.left - 6);
     expect(islesLayBubbles(row, 1440).get("far")!.left).toBe(380 - 172);
+  });
+});
+
+describe("a desk's bubble over the other labels", () => {
+  const box = (left: number, top: number, w = 200, h = 40) => ({
+    left,
+    top,
+    w,
+    h,
+  });
+  const shared = (
+    a: { left: number; top: number; w: number; h: number },
+    b: { left: number; top: number; w: number; h: number },
+  ) =>
+    Math.max(
+      0,
+      Math.min(a.left + a.w, b.left + b.w) - Math.max(a.left, b.left),
+    ) *
+    Math.max(0, Math.min(a.top + a.h, b.top + b.h) - Math.max(a.top, b.top));
+
+  test("stays put where it covers nothing", () => {
+    const moved = islesClearBubbles(
+      [{ key: "tune", ...box(500, 40) }],
+      [box(800, 40, 60, 20)],
+    );
+    expect(moved.get("tune")).toEqual({ dx: 0, dy: 0 });
+  });
+
+  test("steps up off a room's chip it would cover (O3's '1 waiting')", () => {
+    const chip = box(470, 60, 70, 22);
+    const moved = islesClearBubbles([{ key: "tune", ...box(500, 40) }], [chip]);
+    const { dx, dy } = moved.get("tune")!;
+    expect(dx).toBe(0);
+    expect(dy).toBeLessThan(0);
+    expect(40 + dy + 40).toBeLessThanOrEqual(chip.top);
+  });
+
+  test("slides sideways off a name it cannot step over (O3's 'scorer')", () => {
+    // A name as tall as the bubble's whole reach up and down.
+    const moved = islesClearBubbles(
+      [{ key: "ship", ...box(500, 40) }],
+      [box(470, -40, 60, 160)],
+      1440,
+    );
+    expect(moved.get("ship")).toEqual({ dx: 30, dy: 0 });
+  });
+
+  test("never slides past the stage's edge", () => {
+    const moved = islesClearBubbles(
+      [{ key: "edge", ...box(1236, 40) }],
+      [box(1200, -40, 60, 160)],
+      1440,
+    );
+    expect(moved.get("edge")!.dx).toBeLessThanOrEqual(0);
+  });
+
+  test("a moved bubble does not land on another bubble", () => {
+    // A name across the lower bubble's top; up runs into the upper bubble.
+    const name = box(500, 40, 60, 16);
+    const moved = islesClearBubbles(
+      [
+        { key: "upper", ...box(500, -2) },
+        { key: "lower", ...box(500, 40) },
+      ],
+      [name],
+    );
+    expect(moved.get("upper")).toEqual({ dx: 0, dy: 0 });
+    const { dx, dy } = moved.get("lower")!;
+    const lower = box(500 + dx, 40 + dy);
+    expect(shared(lower, box(500, -2))).toBe(0);
+    expect(shared(lower, name)).toBe(0);
+  });
+
+  test("one with no clear place covers least, never a whole bubble", () => {
+    // Wide names over and under it; only the upper bubble's place is free of
+    // names.
+    const labels = [box(440, 40, 320, 16), box(440, 82, 320, 48)];
+    const moved = islesClearBubbles(
+      [
+        { key: "upper", ...box(500, -2) },
+        { key: "lower", ...box(500, 40) },
+      ],
+      labels,
+    );
+    const { dx, dy } = moved.get("lower")!;
+    const lower = box(500 + dx, 40 + dy);
+    const covered =
+      shared(lower, box(500, -2)) +
+      labels.reduce((sum, label) => sum + shared(lower, label), 0);
+    // Staying covers the name above: 200 x 16.
+    expect(covered).toBeLessThanOrEqual(200 * 16);
+    expect(shared(lower, box(500, -2))).toBeLessThan(200 * 40);
   });
 });

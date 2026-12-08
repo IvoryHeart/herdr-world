@@ -1,8 +1,9 @@
 /**
  * Where the desks' work bubbles stand across the stage, as the prototype's
  * do: each leans away from its room's middle (86% of its width on that
- * side), back in where it would cross the stage's edge, and clear of its
- * neighbours on the same row, so no bubble covers another's words.
+ * side), back in where it would cross the stage's edge, clear of its
+ * neighbours on the same row, and stepped up or down off the other labels
+ * (desk names, room chips), so no bubble covers another's words.
  */
 
 export type IslesBubble = {
@@ -76,4 +77,78 @@ export function islesLayBubbles(
 
 function clampTo(left: number, w: number, width: number) {
   return Math.min(Math.max(left, MARGIN), Math.max(MARGIN, width - MARGIN - w));
+}
+
+/** A box on the stage (CSS pixels). */
+export type IslesBox = {
+  left: number;
+  top: number;
+  w: number;
+  h: number;
+};
+
+/** How far a bubble may move from its place (px). */
+const STEP = 6;
+const REACH_UP = 54;
+const REACH_DOWN = 24;
+const REACH_SIDE = 48;
+
+/**
+ * How far each bubble moves (`dx`, `dy`; up is negative) so it covers no
+ * other label (a desk's name, a room's chip) and no bubble moved before it,
+ * on a stage `width` wide: the nearest such place, a step up before a step
+ * down and both before a slide sideways. Bubbles are taken top to bottom;
+ * one that finds no clear place takes the one that covers least.
+ */
+export function islesClearBubbles(
+  bubbles: readonly (IslesBox & { key: string })[],
+  labels: readonly IslesBox[],
+  width = Number.POSITIVE_INFINITY,
+): Map<string, { dx: number; dy: number }> {
+  const moves: { dx: number; dy: number; cost: number }[] = [];
+  for (let dy = -REACH_UP; dy <= REACH_DOWN; dy += STEP)
+    for (let dx = -REACH_SIDE; dx <= REACH_SIDE; dx += STEP)
+      moves.push({
+        dx,
+        dy,
+        cost: Math.abs(dx) * 2 + (dy > 0 ? dy * 1.5 : -dy),
+      });
+  moves.sort((a, b) => a.cost - b.cost);
+  const placed: IslesBox[] = [];
+  const moved = new Map<string, { dx: number; dy: number }>();
+  for (const bubble of [...bubbles].sort((a, b) => a.top - b.top)) {
+    let best = { dx: 0, dy: 0 };
+    let least = Number.POSITIVE_INFINITY;
+    for (const move of moves) {
+      const box = {
+        ...bubble,
+        left: bubble.left + move.dx,
+        top: bubble.top + move.dy,
+      };
+      if (box.left < MARGIN || box.left + box.w > width - MARGIN) continue;
+      const covered = [...labels, ...placed].reduce(
+        (sum, other) => sum + overlap(box, other),
+        0,
+      );
+      if (covered < least) {
+        least = covered;
+        best = { dx: move.dx, dy: move.dy };
+      }
+      if (covered === 0) break;
+    }
+    moved.set(bubble.key, best);
+    placed.push({
+      ...bubble,
+      left: bubble.left + best.dx,
+      top: bubble.top + best.dy,
+    });
+  }
+  return moved;
+}
+
+/** The area two boxes share (px²). */
+function overlap(a: IslesBox, b: IslesBox) {
+  const w = Math.min(a.left + a.w, b.left + b.w) - Math.max(a.left, b.left);
+  const h = Math.min(a.top + a.h, b.top + b.h) - Math.max(a.top, b.top);
+  return w > 0 && h > 0 ? w * h : 0;
 }

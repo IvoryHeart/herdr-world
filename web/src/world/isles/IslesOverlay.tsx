@@ -24,7 +24,12 @@ import {
 } from "./islesLabels";
 import { type IslesLensId, islesLensStep } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
-import { type IslesBubble, islesLayBubbles } from "./islesBubbles";
+import {
+  type IslesBox,
+  type IslesBubble,
+  islesClearBubbles,
+  islesLayBubbles,
+} from "./islesBubbles";
 import {
   ISLES_BUS_DEPOT_KEY,
   type IslesPinMark,
@@ -104,6 +109,8 @@ const PIN_INK: Record<IslesPinMark, string> = {
 
 /** A bubble's width before the page has laid it out: its widest, 210 px. */
 const BUBBLE_WIDTH = 214;
+/** Its height before layout: three lines, 44 px. */
+const BUBBLE_HEIGHT = 44;
 
 /** A work bubble's icon: its quest's source, or the runtime's task. */
 const WORK_ICONS: Record<NonNullable<IslesTarget["workKind"]>, LucideIcon> = {
@@ -188,7 +195,10 @@ export function IslesOverlay({
         target.lean ? [[target.key, target.lean] as const] : [],
       ),
     );
-    const bubbles: (IslesBubble & { element: HTMLElement })[] = [];
+    const bubbles: (IslesBubble & {
+      element: HTMLElement;
+      work: HTMLElement;
+    })[] = [];
     for (const [key, element] of labels.current) {
       const spot = next.get(key);
       const show = Boolean(spot) && shown.has(key);
@@ -213,21 +223,52 @@ export function IslesOverlay({
             w: bubble.offsetWidth || BUBBLE_WIDTH,
             lean,
             element,
+            work: bubble,
           });
       }
     }
     // The desks' bubbles: each leaning away from its room's middle, in at
     // the stage's edge and clear of its neighbours (islesBubbles.ts).
     const laid = islesLayBubbles(bubbles, stage.size.width);
+    // Then off every shown label's own box (a desk's name, a room's chip)
+    // and the bubbles moved before it; a bubble stands 34 px over its label
+    // (isles.css).
+    const boxes: IslesBox[] = [];
+    for (const [key, element] of labels.current) {
+      const spot = next.get(key);
+      if (element.hidden || !spot) continue;
+      const fit = fits.get(key);
+      const w = element.offsetWidth;
+      const h = element.offsetHeight;
+      boxes.push({
+        left: spot.x + (fit?.dx ?? 0) - w / 2,
+        top: spot.y + (fit?.dy ?? 0) - h,
+        w,
+        h,
+      });
+    }
+    const cleared = islesClearBubbles(
+      bubbles.map((bubble) => {
+        const h = bubble.work.offsetHeight || BUBBLE_HEIGHT;
+        return {
+          key: bubble.key,
+          left: laid.get(bubble.key)!.left,
+          top: bubble.y - bubble.element.offsetHeight - 34 - h,
+          w: bubble.w,
+          h,
+        };
+      }),
+      boxes,
+      stage.size.width,
+    );
     for (const bubble of bubbles) {
       const at = laid.get(bubble.key)!;
+      const move = cleared.get(bubble.key) ?? { dx: 0, dy: 0 };
       bubble.element.dataset.lean = at.side;
-      bubble.element
-        .querySelector<HTMLElement>(".isles-pin-work")
-        ?.style.setProperty(
-          "transform",
-          `translateX(${Math.round(at.left - bubble.x)}px)`,
-        );
+      bubble.work.style.setProperty(
+        "transform",
+        `translate(${Math.round(at.left + move.dx - bubble.x)}px, ${move.dy}px)`,
+      );
     }
     root.current?.setAttribute("data-labels", String(shown.size));
   }, [stage, labelled]);

@@ -648,10 +648,10 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       label(key).querySelector<HTMLElement>(".isles-pin-work")!.style.transform;
     // Leaning left: 86% of it left of its desk.
     expect(label("agent:l").dataset.lean).toBe("left");
-    expect(bubble("agent:l")).toBe("translateX(-184px)");
+    expect(bubble("agent:l")).toBe("translate(-184px, 0px)");
     // Leaning right at the edge: back in, 4 px from it.
     expect(label("agent:edge-r").dataset.lean).toBe("left");
-    expect(bubble("agent:edge-r")).toBe("translateX(-178px)");
+    expect(bubble("agent:edge-r")).toBe("translate(-178px, 0px)");
     done();
   });
 
