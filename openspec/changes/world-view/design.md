@@ -723,7 +723,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   capitals, LIBRARY and APARTMENTS in a spaced serif. Each face is drawn
   once on a canvas and read back as blocks, so a sign stays part of its
   building's geometry (it fades and cuts with it); without a canvas the
-  block letters stand.
+  block letters stand. The signs inside the open Warehouse and Post office
+  are lettered in the same faces.
 - **As built (port, the Shipyard's lettering).** The harbour's and a
   walked pier's cards are the prototype's: a sans face, a bold title over a
   muted line, dark glass with a left edge in the card's tone; "▾ Back to

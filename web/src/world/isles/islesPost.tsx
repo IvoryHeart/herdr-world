@@ -220,7 +220,17 @@ function counter(k: IslesKit, facts: IslesPostFacts) {
   // The back wall: green-painted, its sign, three windows.
   k.box(7.9, WH - FL, 0.12, lit("#2a5a42"), 0, (WH + FL) / 2, BZ);
   k.box(7.9, 0.38, 0.1, lit("#1f4a33"), 0, WH - 0.24, BZ + 0.12);
-  letters(k, "POST OFFICE", 0.06, 0, WH - 0.24, BZ + 0.18, lit("#f3ead6"));
+  letters(
+    k,
+    "POST OFFICE",
+    0.06,
+    0,
+    WH - 0.24,
+    BZ + 0.18,
+    lit("#f3ead6"),
+    undefined,
+    "caps",
+  );
   k.box(7.9, 0.14, 0.08, greenF, 0, WH - 0.5, BZ + 0.14);
   // The slate roof behind, with the envelope clock.
   k.mesh(gableGeo(8.6, 1.8, 1.3), lit("#5c6470"), 0, WH + 0.15, BZ - 0.8);

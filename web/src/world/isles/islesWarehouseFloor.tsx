@@ -275,7 +275,17 @@ function upper(k: IslesKit, shared: WarehouseInPlace, base: number) {
   });
   // The sign, on top of the grown floor.
   k.box(5.4, 1.05, 0.16, lit("#1c2531"), 0, y0 + L2H + 0.6, -2.9);
-  letters(k, "WAREHOUSE", 0.13, 0, y0 + L2H + 0.6, -2.8, lit("#f3ecdf"));
+  letters(
+    k,
+    "WAREHOUSE",
+    0.13,
+    0,
+    y0 + L2H + 0.6,
+    -2.8,
+    lit("#f3ecdf"),
+    undefined,
+    "sans",
+  );
   shared.art.dayCounts.slice(0, 7).forEach((count, i) => {
     for (let n = 0; n < Math.min(count, 4); n++)
       crate(
