@@ -199,6 +199,7 @@ type Part = {
 };
 
 const EYE = "#22262b";
+const SHADOWLESS = new Set(["isles-figure-hair", "isles-figure-eyes"]);
 /** The prototype's head at its neck, in its units. */
 const NECK = 0.86;
 
@@ -280,11 +281,14 @@ export class IslesActors {
         colour: () => EYE,
       },
     ];
+    // The prototype's shapes, with fewer segments: a peg is at most 48 px
+    // tall before its close-up takes over, and every figure in World draws
+    // them (a third of the prototype's triangles, the same look).
     const shapes = [
-      new CapsuleGeometry(0.17, 0.32, 4, 12),
-      new SphereGeometry(0.155, 16, 12),
-      new SphereGeometry(0.165, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
-      new SphereGeometry(0.024, 6, 6),
+      new CapsuleGeometry(0.17, 0.32, 2, 8),
+      new SphereGeometry(0.155, 10, 8),
+      new SphereGeometry(0.165, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      new SphereGeometry(0.024, 4, 3),
     ];
     const names = ["body", "head", "hair", "eyes"];
     this.parts = parts.map((part, index) => ({
@@ -322,7 +326,8 @@ export class IslesActors {
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.count = 0;
     mesh.frustumCulled = false;
-    mesh.castShadow = material === this.figureMaterial;
+    // The hair's cap and the eyes lie in the head's shadow: they cast none.
+    mesh.castShadow = material === this.figureMaterial && !SHADOWLESS.has(name);
     this.group.add(mesh);
     return mesh;
   }
