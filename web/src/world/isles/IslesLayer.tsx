@@ -648,6 +648,7 @@ export function IslesLayer(props: Props) {
           stage={stage}
           drawing={minimap}
           placeOpen={places.controller.state.open !== null}
+          bus={bus.busOut}
         >
           {lensMarks ? <IslesLegend view={lensMarks} /> : null}
           {lens === "pulls" ? (

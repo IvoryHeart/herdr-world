@@ -48,6 +48,8 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
   const { act, createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { IslesMinimap } = await import("./IslesMinimap");
+  const { injectClock } = await import("../../clock");
+  const { islesFitInBand } = await import("./islesCamera");
   const { usePublishMobileControls } = await import(
     "../../components/MobileControls"
   );
@@ -98,7 +100,15 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
     trucks: [{ key: "t", x: 2, z: 2 }],
   };
 
-  function mount({ phone = false, placeOpen = false } = {}) {
+  function mount({
+    phone = false,
+    placeOpen = false,
+    bus,
+  }: {
+    phone?: boolean;
+    placeOpen?: boolean;
+    bus?: () => { x: number; z: number } | null;
+  } = {}) {
     const flights: Pose[] = [];
     const views = new Set<() => void>();
     const state = {
@@ -129,7 +139,7 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
         phone ? createElement(PhoneShell, { key: "shell" }) : null,
         createElement(
           IslesMinimap,
-          { key: "map", stage, drawing, placeOpen },
+          { key: "map", stage, drawing, placeOpen, bus },
           createElement("div", { className: "isles-legend" }, "Spend"),
         ),
       ]),
@@ -206,6 +216,18 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
     expect(bl![1]).toBeGreaterThan(-2);
     view.move({ x: 0, z: 0, distance: 200, azimuth: 0, elevation: 0.92 });
     expect(outline.getAttribute("points")).toBe("");
+    // An island's view, a little closer than the whole world, shows it too.
+    const all = islesFitInBand(drawing.fit, 1440, 900, null).distance;
+    view.move({
+      x: 0,
+      z: 0,
+      distance: all * 0.85,
+      azimuth: 0,
+      elevation: 0.92,
+    });
+    expect(outline.getAttribute("points")).not.toBe("");
+    view.move({ x: 0, z: 0, distance: all, azimuth: 0, elevation: 0.92 });
+    expect(outline.getAttribute("points")).toBe("");
     view.unmount();
   });
 
@@ -220,5 +242,29 @@ if (process.env.ISLES_MINIMAP_DOM !== "1") {
     );
     expect(open.host.querySelector(".isles-legend")).not.toBeNull();
     open.unmount();
+  });
+
+  test("the bin bus's square follows the bus while it is out, on the view's clock, and goes when it is home", () => {
+    const ticks: (() => void)[] = [];
+    const restore = injectClock({
+      setInterval: (callback: () => void) => ticks.push(callback),
+      clearInterval: () => {},
+    });
+    let at: { x: number; z: number } | null = { x: 3, z: -1 };
+    const view = mount({ bus: () => at });
+    const square = view.host.querySelector("rect.bus")!;
+    const half = 1.3 * drawing.unit;
+    expect(square.getAttribute("visibility")).toBe("visible");
+    expect(Number(square.getAttribute("x"))).toBeCloseTo(3 - half, 2);
+    expect(ticks).toHaveLength(1);
+    at = { x: 6, z: 2 };
+    ticks[0]!();
+    expect(Number(square.getAttribute("x"))).toBeCloseTo(6 - half, 2);
+    expect(Number(square.getAttribute("y"))).toBeCloseTo(2 - half, 2);
+    at = null;
+    ticks[0]!();
+    expect(square.getAttribute("visibility")).toBe("hidden");
+    view.unmount();
+    restore();
   });
 }

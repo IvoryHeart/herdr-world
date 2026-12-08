@@ -785,12 +785,14 @@
   position: static;
 }
 
+/* The prototype's glass: translucent, so it takes the scene's tint. */
 .isles-minimap {
   width: 232px;
   padding: 6px;
   color: #4a5462;
-  background: rgb(226 236 243 / 0.92);
-  border: 1px solid rgb(255 255 255 / 0.7);
+  background: rgb(251 250 247 / 0.8);
+  backdrop-filter: blur(22px) saturate(1.5);
+  border: 1px solid rgb(255 255 255 / 0.75);
   border-radius: 18px;
   box-shadow: 0 8px 24px rgb(9 30 48 / 0.25);
   pointer-events: auto;
@@ -840,6 +842,10 @@
 
 .isles-minimap .truck {
   fill: #7a8491;
+}
+
+.isles-minimap .bus {
+  fill: #c8322a;
 }
 
 .isles-minimap .dot {

@@ -5,7 +5,7 @@ import { useBinSecondClock } from "../bin/binSecondClock";
 import { useWorldBin } from "../bin/useWorldBin";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { OfficeAgent } from "../officeProjectionTypes";
-import { townBusTimeline } from "../spatial/busDrive";
+import { townBusPose, townBusTimeline } from "../spatial/busDrive";
 import type { ArchipelagoLayout, IslandBridge } from "../spatial/islands";
 import type { TownLook } from "../spatial/look";
 import {
@@ -13,6 +13,7 @@ import {
   islesBinRiders,
   islesBusRoute,
   islesStopSpot,
+  fromBus,
   toBus,
 } from "./islesBus";
 import type { IslesBeach } from "./islesPlaces";
@@ -111,5 +112,19 @@ export function useIslesBus(
         })),
     });
   }, [stage, layout, route, timeline, bin, riders, look, second]);
-  return { route, riders };
+  // Where the bus is now while it is out, as the stage draws it; null at home.
+  const out = useRef({ bin, route, timeline });
+  out.current = { bin, route, timeline };
+  const busOut = useMemo(
+    () => () => {
+      const now = out.current;
+      const elapsed = binBusClock(now.bin, clock.monotonic()).elapsed;
+      if (elapsed === null || !now.timeline || !now.route.terminus) return null;
+      return fromBus(
+        townBusPose(now.timeline, toBus(now.route.terminus), elapsed),
+      );
+    },
+    [],
+  );
+  return { route, riders, busOut };
 }

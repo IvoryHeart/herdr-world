@@ -649,8 +649,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   island's coast and name, the bridges between them (an offline machine's
   island and bridge dashed), a dot where each thing that needs you stands
   (an agent's pin, a machine down, a failing pull request, one for your
-  review), the yard's other trucks, and, once the camera is closer than the
-  whole world, the part on screen. A press there flies the camera to that
+  review), the yard's other trucks, the bin bus while it is out, and, once
+  the camera is closer than the whole world, the part on screen. A press there flies the camera to that
   point from its turn and pitch. It is drawn from what the stage draws, so
   it adds no fact of its own; the islands list and keys still reach every
   island. A lens's legend stands above it. Not on a phone, nor while a
