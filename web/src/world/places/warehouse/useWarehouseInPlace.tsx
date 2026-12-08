@@ -220,6 +220,9 @@ export function useWarehouseInPlace({
       }));
       if (docked) driver.showCard(DOCK);
     }
+    // Up to the merged days, the docked pull request stays open beside
+    // them, as the prototype keeps its card.
+    if (level === 2 && was === 1 && docked) driver.showCard(DOCK);
   }, [driver, level, docked]);
 
   const page = (key: string) => pages[key] ?? 0;

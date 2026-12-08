@@ -685,6 +685,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   you, the Post office's label is the prototype's red POST board, its
   counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
   reads; it too reads from any distance.
+- **As built (port, the docked card upstairs).** Going up to Merged this
+  week keeps the docked pull request's card open beside the merged days,
+  as the prototype keeps its card over the aisles.
 - **As built (port, the Library's host chooser).** The Library's path
   names the host it reads in its Host chooser even when it is the only
   one, as the prototype's does; World's label, with no "this machine"

@@ -332,7 +332,8 @@
     under their own heads, with
     **Floor 1 of 3 ›**. The most urgent pull request is
     already open in the docked card, today's pull request card with every
-    action, confirm and refusal (**Details**, **Merge…** and the rest), and
+    action, confirm and refusal (**Merge…** and the rest), opened with its
+    **Details** shown; it stays open going up to **Merged this week**, and
     its storey is on show; a yard crate opens with its own pull request
     docked instead. Press a crate to swap the card; each pull request gets
     its own card, so an open confirm never carries to another. The

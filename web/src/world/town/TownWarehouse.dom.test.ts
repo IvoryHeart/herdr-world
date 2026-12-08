@@ -433,6 +433,10 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       "Loading floor",
       "Merged this week",
     ]);
+    // The docked pull request's card stays open beside the merged days.
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#1 Synthetic ready change",
+    );
     expect(office.label("title:merged")).toBe(
       "Merged this week · nothing merged yet",
     );
