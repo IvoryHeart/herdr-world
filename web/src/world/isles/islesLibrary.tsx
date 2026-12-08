@@ -912,6 +912,8 @@ export function islesLibraryPlace(
   return {
     key: "library",
     name: "Library",
+    // The prototype's search field under the path (InPlaceSearch.tsx).
+    search: { placeholder: "Search readers, cases and what agents made" },
     hasUpper: true,
     steps,
     slot,

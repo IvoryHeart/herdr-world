@@ -579,6 +579,8 @@ export function islesApartmentsPlace(
   return {
     key: "apartments",
     name: shared.name,
+    // The prototype's search field under the path (InPlaceSearch.tsx).
+    search: { placeholder: "Search residents: name, project, day" },
     hasUpper: true,
     steps: shared.steps,
     slot: shared.slot,

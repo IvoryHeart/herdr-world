@@ -278,3 +278,55 @@
     top: 10px;
   }
 }
+
+/* A place's search field under the location path (InPlaceSearch.tsx); a
+   view styles it as its own (the World view: islesPlaceChrome.css). */
+.town-in-place-search {
+  position: absolute;
+  left: 12px;
+  top: 64px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: min(320px, calc(100% - 24px));
+  padding: 4px 6px 4px 10px;
+  color: var(--text, #e8eaf0);
+  background: var(--panel, #1b1f29);
+  border: 1px solid var(--border, #343a48);
+  border-radius: 8px;
+  pointer-events: auto;
+}
+
+.town-in-place-search input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font: inherit;
+}
+
+.town-in-place-search-found {
+  flex-basis: 100%;
+  max-height: min(320px, 50vh);
+  overflow: auto;
+}
+
+.town-in-place-search-found ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-in-place-search-found li button {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  min-height: 40px;
+  text-align: left;
+}

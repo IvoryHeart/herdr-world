@@ -1,10 +1,12 @@
 import {
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
 } from "react";
 import { anyInputYet, closeTopLayer, useLayer } from "../../layerStack";
+import { lazyWithReload } from "../../lazyWithReload";
 import { useMediaQuery } from "../deskMediaQuery";
 import { PlaceClose } from "../PlaceClose";
 import {
@@ -15,6 +17,13 @@ import {
 import { TownInPlaceScroll } from "./InPlaceScroll";
 import { useStageSheet } from "./StageMoreButton";
 import "./inPlaceChrome.css";
+
+/** A place's search field, loaded when a place first has one. */
+const InPlaceSearch = lazyWithReload("in-place-search", () =>
+  import("./InPlaceSearch").then((module) => ({
+    default: module.InPlaceSearch,
+  })),
+);
 
 /** A phone's screen: cards open as a bottom sheet. */
 export const IN_PLACE_PHONE = "(max-width: 640px)";
@@ -190,6 +199,11 @@ export function InPlaceChrome({
           <div className="town-in-place-slot">{place.slot}</div>
         ) : null}
       </nav>
+      {place.search ? (
+        <Suspense fallback={null}>
+          <InPlaceSearch key={open.place.key} place={place} driver={driver} />
+        </Suspense>
+      ) : null}
       {close}
       {card ? (
         <div

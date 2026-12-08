@@ -409,6 +409,8 @@ export function islesPostPlace(
   return {
     key: "post-office",
     name: "Post office",
+    // The prototype's search field under the path (InPlaceSearch.tsx).
+    search: { placeholder: "Search letters: agent, question, sender" },
     hasUpper: false,
     steps,
     controls: () => controls,

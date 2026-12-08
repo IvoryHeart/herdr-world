@@ -511,6 +511,8 @@ export function islesShipyardPlace(
   return {
     key: "shipyard",
     name: shared.name,
+    // The prototype's search field under the path (InPlaceSearch.tsx).
+    search: { placeholder: "Search repositories, releases, pull requests" },
     hasUpper: true,
     steps: shared.steps,
     controls: (level) => (level === 2 ? second : first),

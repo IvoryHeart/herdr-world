@@ -393,6 +393,26 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       card: () =>
         host.querySelector<HTMLElement>('.isles-in-place-card[role="dialog"]'),
       path: () => all(".town-in-place-path li").map((step) => step.textContent),
+      /** The open place's search field, once it has loaded. */
+      search: () =>
+        host.querySelector<HTMLInputElement>(
+          '.town-in-place-search input[role="combobox"]',
+        ),
+      /** What the search field lists, by title. */
+      found: () =>
+        all(".town-in-place-search-found li b").map((b) => b.textContent),
+      /** Types `text` into `field` as a person would, replacing its words. */
+      async type(field: HTMLInputElement, text: string) {
+        const set = Object.getOwnPropertyDescriptor(
+          browser.HTMLInputElement.prototype,
+          "value",
+        )!.set!;
+        await act(async () => {
+          set.call(field, text);
+          field.dispatchEvent(new browser.Event("input", { bubbles: true }));
+        });
+        await settle();
+      },
       /** A step of the location path: "World" closes the place. */
       async step(label: string) {
         const button = all(".town-in-place-path li button").find(
@@ -643,6 +663,58 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(
       view.host.querySelector('[data-label="note"]')?.textContent,
     ).toContain("No host is connected");
+    // The search field under the path finds the place's own things as they
+    // are typed; Enter goes to the first, as pressing it would.
+    await view.step("Hiring hall");
+    for (let turn = 0; turn < 50 && !view.search(); turn += 1) await settle();
+    const field = view.search()!;
+    expect(field.getAttribute("aria-label")).toBe("Search University");
+    expect(field.placeholder).toBe("Search agents: name, harness, skill");
+    await act(async () => field.focus());
+    await view.type(field, "c");
+    expect(view.found()).toEqual([]);
+    await view.type(field, "colleg");
+    expect(view.found()).toEqual(["Up to the colleges"]);
+    expect(
+      view.host.querySelector(".town-in-place-search-count")?.textContent,
+    ).toBe("1 found");
+    await act(async () => {
+      field.dispatchEvent(
+        new browser.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    await settle();
+    expect(view.level()).toBe("2");
+    expect(field.value).toBe("");
+    // Nothing here: it says so and hands the words to One search.
+    const { COMMAND_BOX_OPEN_EVENT } = await import("../../commandBoxKey");
+    const asked: unknown[] = [];
+    const onOpen = (event: Event) => asked.push((event as CustomEvent).detail);
+    window.addEventListener(COMMAND_BOX_OPEN_EVENT, onOpen);
+    await act(async () => field.focus());
+    await view.type(field, "zzq");
+    expect(
+      view.host.querySelector(".town-in-place-search-none p")?.textContent,
+    ).toBe("Nothing in the University matches “zzq”.");
+    // Escape clears the words first; the level stays.
+    await act(async () => {
+      field.dispatchEvent(
+        new browser.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await settle();
+    expect(field.value).toBe("");
+    expect(view.level()).toBe("2");
+    await view.type(field, "zzq");
+    const everywhere = [
+      ...view.host.querySelectorAll<HTMLButtonElement>(
+        ".town-in-place-search-none button",
+      ),
+    ].find((button) => button.textContent === "Search all of World")!;
+    await view.press(everywhere);
+    window.removeEventListener(COMMAND_BOX_OPEN_EVENT, onOpen);
+    expect(asked).toEqual([{ resume: false, query: "zzq" }]);
+    expect(field.value).toBe("");
     await view.step("World");
     expect(view.place()).toBeNull();
     await view.unmount();

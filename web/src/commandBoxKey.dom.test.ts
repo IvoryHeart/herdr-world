@@ -507,6 +507,10 @@ if (process.env.COMMAND_BOX_KEY_DOM !== "1") {
     act(() => openCommandBox({ resume: true }));
     expect(input().value).toBe("harbor");
     close();
+    // A place's search hands its words over: the box opens with them.
+    act(() => openCommandBox({ query: "pier lamp" }));
+    expect(input().value).toBe("pier lamp");
+    close();
     // In a text field `/` types there.
     const typedField = document.createElement("input");
     document.body.append(typedField);

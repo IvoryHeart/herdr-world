@@ -832,6 +832,8 @@ export function islesUniversityPlace(
   return {
     key: "university",
     name: "University",
+    // The prototype's search field under the path (InPlaceSearch.tsx).
+    search: { placeholder: "Search agents: name, harness, skill" },
     hasUpper: true,
     steps,
     controls: (level) => (level === 2 ? secondControls : firstControls),

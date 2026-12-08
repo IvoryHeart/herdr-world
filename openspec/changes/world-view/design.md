@@ -672,7 +672,7 @@ The *Places that open in place* rules apply, drawn in 3D:
   agent, project or room into named constellations from the service's run
   groups (one naming rule with Town's week board), with Table, By role and
   What World can read cards; the Warehouse's filter board is wood. The
-  per-place search field stays out (D7).
+  per-place search field is built (see "place search").
 - **As built (port, the status chips).** Beside the attention pins (!, ?,
   ✓, fuel), the World view raises the prototype's calm chips from World's
   facts: the held Town master's ★, ~ for an agent with no signal or on an
@@ -685,6 +685,18 @@ The *Places that open in place* rules apply, drawn in 3D:
   you, the Post office's label is the prototype's red POST board, its
   counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
   reads; it too reads from any distance.
+- **As built (port, place search).** Apartments, the harbour, the
+  Observatory, the University, the Post office and the Library carry the
+  prototype's search field under the path (`spatial/InPlaceSearch.tsx`,
+  one shared component, loaded when a place first has one; a place sets
+  `InPlaceNav.search` with its prototype placeholder). It lists the place's
+  own things as they are typed, from two letters, at most eight: without a
+  `find` of its own, the place's controls on its first level and the one
+  shown, by name and card title. Arrow keys move, Enter or a press goes to
+  one as pressing it would, × and Escape (a layer while it holds words)
+  clear it; with nothing here it says so and offers "Search all of World",
+  which opens One search with the same words (`openCommandBox({ query })`).
+  The Warehouse keeps its filter board's Search instead of a second field.
 - **As built (port, shelf plaques).** A Library shelf's plaque is the
   prototype's two lines, its kind and count over the file's name.
 - **As built (port, rugs).** A room's rug is a soft pastel in the room's

@@ -942,6 +942,8 @@ export function islesObservatoryPlace(
   return {
     key: "observatory",
     name: "Observatory",
+    // The prototype's search field under the path (InPlaceSearch.tsx).
+    search: { placeholder: "Search runs: agent, item, project" },
     hasUpper: true,
     steps,
     controls: (level) => (level === 2 ? secondControls : firstControls),

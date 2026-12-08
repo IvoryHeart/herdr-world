@@ -75,6 +75,24 @@ export type InPlaceControl = {
   pinned?: true;
 };
 
+/**
+ * A place's search field (spatial/InPlaceSearch.tsx): what it says, and what
+ * it finds. Without `find` it finds the place's own controls by their names
+ * and cards' titles, on its first level and the one shown.
+ */
+type InPlaceSearchSpec = {
+  placeholder: string;
+  find?(query: string): readonly InPlaceSearchHit[];
+};
+
+/** One thing a place's search found, and how to go to it. */
+export type InPlaceSearchHit = {
+  id: string;
+  title: string;
+  detail?: string;
+  go(): void;
+};
+
 /** What a place says in the location path, the same in every view. */
 export type InPlaceNav = {
   /** Its name in the location path. */
@@ -86,6 +104,8 @@ export type InPlaceNav = {
   ): readonly TownInPlaceStep[];
   /** A control in the location path, such as a host picker. */
   slot?: ReactNode;
+  /** A search field under the path that finds this place's own contents. */
+  search?: InPlaceSearchSpec;
   /** The open level's controls, in tab order. */
   controls(
     level: TownInPlaceLevel,

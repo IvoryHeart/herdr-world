@@ -116,6 +116,21 @@ test("the harbour's pier boards are the prototype's cream cards with a dark Walk
   );
 });
 
+test("a place's search field is the prototype's wooden box under the path, below a phone's slot row, its finds on cream cards", () => {
+  const sheet = css("islesPlaceChrome.css");
+  const box = rule(sheet, ".isles-view .town-in-place-search");
+  expect(box).toContain("background: #3a2a20");
+  expect(box).toContain("border-radius: 14px");
+  expect(
+    rule(sheet, ".isles-view .town-in-place-search-found li button"),
+  ).toContain("background: #fbf4e3");
+  const phone = sheet.slice(sheet.lastIndexOf("@media (max-width: 719px)"));
+  expect(phone).toMatch(
+    /:has\(\.town-in-place-slot:not\(:empty\)\)\s*\.town-in-place-search \{\s*top: 114px;/,
+  );
+  expect(phone).toContain("min-height: 44px");
+});
+
 test("the World view loads the path's look", () => {
   expect(css("IslesView.tsx")).toContain('import "./islesPlaceChrome.css";');
 });
