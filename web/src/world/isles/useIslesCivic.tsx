@@ -131,9 +131,11 @@ export function useIslesLibrary(
   const { hosts } = lib;
   const choose = useRef(lib.chooseHost);
   choose.current = lib.chooseHost;
+  // The prototype's host chooser names the host read, even when it is the
+  // only one.
   const slot = useMemo(
     () =>
-      hosts.length > 1 ? (
+      hosts.length ? (
         <select
           className="isles-library-host"
           aria-label="Host"

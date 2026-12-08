@@ -685,6 +685,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   you, the Post office's label is the prototype's red POST board, its
   counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
   reads; it too reads from any distance.
+- **As built (port, the Library's host chooser).** The Library's path
+  names the host it reads in its Host chooser even when it is the only
+  one, as the prototype's does; World's label, with no "this machine"
+  added in the view.
 - **As built (port, the University's college chooser).** The colleges'
   level carries the prototype's "All colleges" chooser in the path; a
   college frames its floor, as its plaque does, and All colleges the tower.

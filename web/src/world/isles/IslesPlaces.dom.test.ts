@@ -478,6 +478,14 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(view.level()).toBe("1");
     expect(view.path()).toEqual(["World", "Library", "Reading room"]);
     expect(view.stage.asked).toContain("draw library");
+    // The path names the host read in its chooser, as the prototype's,
+    // even when it is the only one.
+    const chooser = view.host.querySelector<HTMLSelectElement>(
+      '.town-in-place-path select[aria-label="Host"]',
+    );
+    expect([...(chooser?.options ?? [])].map((one) => one.text)).toEqual([
+      "Laptop",
+    ]);
     // Every reader the catalog seats, and a card for each in front.
     const readers = view.controls().filter((id) => id.startsWith("reader:"));
     expect(readers.length).toBeGreaterThan(0);
