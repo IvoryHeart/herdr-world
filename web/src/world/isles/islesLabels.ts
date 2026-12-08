@@ -193,10 +193,15 @@ export type IslesLabelSpot = {
   front: boolean;
 };
 
+/** A box on the screen, in the overlay's pixels. */
+export type IslesScreenBox = { x0: number; y0: number; x1: number; y1: number };
+
 /**
  * The labels to show, by key. `focused` (the target the keyboard is on)
  * always shows and is placed first; agents without a pin never show. `fits`
- * receives how each shown label stands.
+ * receives how each shown label stands. `blocked` is the screen the view's
+ * own furniture holds (its summary card, map and controls): no label is
+ * placed under it, as none is under another label.
  */
 export function islesVisibleLabels(
   targets: readonly IslesTarget[],
@@ -205,9 +210,10 @@ export function islesVisibleLabels(
   focused: string | null = null,
   cap = ISLES_LABEL_CAP,
   fits?: Map<string, IslesLabelFit>,
+  blocked: readonly IslesScreenBox[] = [],
 ): Set<string> {
   const shown = new Set<string>();
-  const taken: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  const taken: IslesScreenBox[] = [...blocked];
   const near = unitPixels(view.height, view.distance) >= READS_FROM.house;
   const candidates = targets
     .filter(

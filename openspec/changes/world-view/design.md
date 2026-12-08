@@ -685,6 +685,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   you, the Post office's label is the prototype's red POST board, its
   counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
   reads; it too reads from any distance.
+- **As built (port, labels and furniture).** No label is placed under the
+  view's own furniture (its summary card, map corner, controls and the
+  Town Master's figure), so an island's name clears the stats card, as
+  the prototype's does.
 - **As built (port, the docked pull request).** A pull request docked in
   the Warehouse opens with its details shown, as the prototype's card
   does: readiness, checks on its head, reviews, then its actions (the

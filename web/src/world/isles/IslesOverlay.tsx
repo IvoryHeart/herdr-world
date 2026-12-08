@@ -35,6 +35,7 @@ import { townKeyIgnored } from "../spatial/next";
 import {
   type IslesLabelFit,
   type IslesLabelSpot,
+  type IslesScreenBox,
   islesVisibleLabels,
 } from "./islesLabels";
 import { TOWN_LENS_HINTS, TOWN_LENS_NAMES } from "../spatial/lens";
@@ -189,6 +190,7 @@ export function IslesOverlay({
       focusedRef.current,
       undefined,
       fits,
+      furniture(root.current),
     );
     for (const [key, element] of labels.current) {
       const spot = next.get(key);
@@ -918,4 +920,34 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
       ) : null}
     </>
   );
+}
+
+/**
+ * The screen the view's furniture holds, in the overlay's pixels: its
+ * summary card, map corner and controls, and the Town Master's figure, so
+ * no label hides under them (the prototype's island names clear its card).
+ */
+function furniture(overlay: HTMLElement | null): IslesScreenBox[] {
+  if (!overlay) return [];
+  const origin = overlay.getBoundingClientRect();
+  const pieces = [
+    ...overlay.querySelectorAll<HTMLElement>(
+      ":scope > :is(.isles-controls, .isles-phone-card, .isles-corner)",
+    ),
+    ...(overlay.parentElement?.querySelectorAll<HTMLElement>(
+      ":scope > .town-master-figure",
+    ) ?? []),
+  ];
+  return pieces.flatMap((piece) => {
+    const box = piece.getBoundingClientRect();
+    if (!box.width || !box.height) return [];
+    return [
+      {
+        x0: box.left - origin.left,
+        y0: box.top - origin.top,
+        x1: box.right - origin.left,
+        y1: box.bottom - origin.top,
+      },
+    ];
+  });
 }
