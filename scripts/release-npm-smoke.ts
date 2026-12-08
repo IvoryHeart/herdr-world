@@ -55,6 +55,7 @@ try {
     undefined,
     200,
     [binary],
+    version,
   );
 } finally {
   await removeInstallerFixture(root);
