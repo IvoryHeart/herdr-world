@@ -15,9 +15,12 @@ import { islesBeaches } from "./islesPlaces";
 import { type IslesAgent, islesPublishedCounts } from "./islesModel";
 import { islesHarbour } from "./islesHarbour";
 import { shipyardLane } from "./islesHarbour.fixture";
+import type { Quest } from "../agentQuests";
+import type { OfficeAgent } from "../officeProjectionTypes";
 import {
   CALM_PINS,
   islesPinMark,
+  islesWork,
   type IslesTarget,
   islesDeliveryTargets,
   islesPick,
@@ -862,5 +865,86 @@ describe("an agent's pin", () => {
     for (const calm of ["master", "stale", "idle"] as const)
       expect(CALM_PINS.has(calm)).toBe(true);
     expect(CALM_PINS.has("blocked")).toBe(false);
+  });
+});
+
+describe("a working agent's bubble", () => {
+  const agent = (over: Partial<OfficeAgent>) =>
+    ({
+      semanticStatus: "working",
+      stateLabels: {},
+      stale: false,
+      ...over,
+    }) as OfficeAgent;
+  const quest = (over: Partial<Quest>): Quest => ({
+    quest_version: 1,
+    source: "todo",
+    tool: "TodoWrite",
+    title: "Ship the board",
+    status: "active",
+    steps: [
+      {
+        id: "1",
+        text: "Read the gateway middleware",
+        status: "done",
+        step_ids: [],
+      },
+      {
+        id: "2",
+        text: "Run the proration tests",
+        status: "active",
+        step_ids: [],
+      },
+    ],
+    progress: { done: 1, total: 2 },
+    started_at: "2026-12-08T10:00:00Z",
+    updated_at: "2026-12-08T10:04:00Z",
+    set_by: null,
+    helpers: 0,
+    ...over,
+  });
+
+  test("its quest's step under the quest's icon, with its progress as Town's pennant words it", () => {
+    expect(islesWork(agent({}), quest({}))).toEqual({
+      work: "Run the proration tests",
+      workLine: "checklist · 1/2",
+      workKind: "todo",
+    });
+    // A loop without steps reads its wake-ups; a goal its source alone.
+    expect(
+      islesWork(
+        agent({}),
+        quest({
+          source: "loop",
+          steps: [],
+          progress: { done: 0, total: 0 },
+          iterations: 3,
+        }),
+      ),
+    ).toEqual({
+      work: "Ship the board",
+      workLine: "loop · Loop ×3",
+      workKind: "loop",
+    });
+    expect(
+      islesWork(
+        agent({}),
+        quest({ source: "goal", steps: [], progress: { done: 0, total: 0 } }),
+      ),
+    ).toEqual({ work: "Ship the board", workLine: "goal", workKind: "goal" });
+  });
+
+  test("else the task its runtime publishes with its state word; nothing while not working", () => {
+    expect(
+      islesWork(agent({ taskSummary: "Prorate invoices" }), undefined),
+    ).toEqual({
+      work: "Prorate invoices",
+      workLine: "working",
+      workKind: "task",
+    });
+    expect(islesWork(agent({}), undefined)).toEqual({});
+    expect(
+      islesWork(agent({ semanticStatus: "idle", taskSummary: "x" }), quest({})),
+    ).toEqual({});
   });
 });

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { clock } from "../../clock";
 import { formatShortcut } from "../../shortcutBindings";
 import { getShortcutSnapshot } from "../../shortcutPreferences";
-import { type AgentDeskReads, questCurrentStep } from "../agentQuests";
+import type { AgentDeskReads } from "../agentQuests";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import { openNeedsYou } from "../needsYou";
 import { officePresentationKey } from "../officeSelection";
@@ -56,6 +56,7 @@ import type { IslesStageHandle } from "./islesStage";
 import type { IslesLensId } from "./islesLens";
 import {
   type IslesTarget,
+  islesWork,
   islesDeliveryTargets,
   islesRiderTargets,
   islesPick,
@@ -182,15 +183,16 @@ export function IslesLayer(props: Props) {
     const agents = new Map(
       office.roster.map(({ agent }) => [agent.key, agent]),
     );
-    return (key: string): { work?: string } => {
+    return (
+      key: string,
+    ): Pick<IslesTarget, "work" | "workLine" | "workKind"> => {
       const agent = agents.get(key);
       if (agent?.semanticStatus !== "working") return {};
       const leaf = townLeaf(props.source, agent.nodeId);
-      const quest = leaf ? props.deskReads.quests.get(leaf.id) : undefined;
-      const work = quest
-        ? (questCurrentStep(quest)?.text ?? quest.title)
-        : agent.taskSummary;
-      return work ? { work } : {};
+      return islesWork(
+        agent,
+        leaf ? props.deskReads.quests.get(leaf.id) : undefined,
+      );
     };
   }, [office, props.source, props.deskReads.quests]);
   // Each room's + as Town shows it, by value: Town's actions are new each

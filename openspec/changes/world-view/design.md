@@ -683,6 +683,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   named only close up. While something waits on you, the Post office's
   label is the prototype's red POST board, its counts by kind in glyphs
   (?, !, ✓, ✉) from the counts Town's sign reads.
+- **As built (port, the work bubbles).** A working agent's bubble is the
+  prototype's: an icon tile for its quest's source (checklist, plan, goal,
+  loop; a hammer for the runtime's task), the step in bold and a status
+  line, the quest's progress as Town's pennant words it or the agent's
+  state word. World publishes no activity verb ("reading", "testing"), so
+  the line says what World knows.
 - **As built (port, the detail panels).** The World view's open place's
   card and sheet and its peeks (an agent's, a truck's pull request, a
   rider's) are the prototype's light glass with dark ink and a large

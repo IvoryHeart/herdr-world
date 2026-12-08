@@ -9,6 +9,13 @@
 
 import type { PullRequestBay } from "../../../../shared/worldSources";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
+import {
+  type Quest,
+  QUEST_SOURCE_LABELS,
+  questCurrentStep,
+  questProgressText,
+} from "../agentQuests";
+import type { OfficeAgent } from "../officeProjectionTypes";
 import { townStatusText } from "../spatial/peek/TownPeek";
 import { ISLES_CIVIC_LABELS } from "../spatial/civicPlaces";
 import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
@@ -93,6 +100,13 @@ export type IslesTarget = {
   item?: string;
   /** A working agent's current step, its bubble over its desk. */
   work?: string;
+  /**
+   * The bubble's status line and icon, as the prototype's: the quest's
+   * progress ("2/5", "Loop ×3") and its source, else its state word and
+   * the task its runtime publishes.
+   */
+  workLine?: string;
+  workKind?: "todo" | "plan" | "goal" | "loop" | "task";
   /** An agent's pin: Town's mark over its head, when it has one. */
   mark?: IslesPinMark;
   /**
@@ -166,6 +180,36 @@ const PRIORITY: Record<IslesTargetKind, number> = {
   truck: 6,
   rider: 6,
 };
+
+/**
+ * A working agent's bubble, as the prototype's: its quest's step under the
+ * quest's icon, with the quest's progress as Town's pennant words it; else
+ * the task its runtime publishes, with its state word. Nothing while it is
+ * not working or has nothing to say.
+ */
+export function islesWork(
+  agent: OfficeAgent,
+  quest: Quest | undefined,
+): Pick<IslesTarget, "work" | "workLine" | "workKind"> {
+  if (agent.semanticStatus !== "working") return {};
+  if (quest) {
+    const progress = questProgressText(quest);
+    const source = QUEST_SOURCE_LABELS[quest.source].toLowerCase();
+    return {
+      work: questCurrentStep(quest)?.text ?? quest.title,
+      workLine:
+        progress.toLowerCase() === source ? source : `${source} · ${progress}`,
+      workKind: quest.source,
+    };
+  }
+  return agent.taskSummary
+    ? {
+        work: agent.taskSummary,
+        workLine: townStatusText(agent).toLowerCase(),
+        workKind: "task",
+      }
+    : {};
+}
 
 /** The trucks tagged on the road: the bays that want you. */
 const TRUCK_TONES: Partial<Record<PullRequestBay, "pass" | "fail">> = {

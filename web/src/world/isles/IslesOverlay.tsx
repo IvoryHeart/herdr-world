@@ -50,6 +50,10 @@ import {
   LibraryBig,
   type LucideIcon,
   Mail,
+  Hammer,
+  ListChecks,
+  Repeat,
+  Target,
   Telescope,
   Truck,
   Warehouse,
@@ -103,6 +107,15 @@ const PIN_INK: Record<IslesPinMark, string> = {
   master: "#0d2a24",
   stale: "#ffffff",
   idle: "#ffffff",
+};
+
+/** A work bubble's icon: its quest's source, or the runtime's task. */
+const WORK_ICONS: Record<NonNullable<IslesTarget["workKind"]>, LucideIcon> = {
+  todo: ListChecks,
+  plan: MapIcon,
+  goal: Target,
+  loop: Repeat,
+  task: Hammer,
 };
 
 /** A pin's colour: the shared marks', and the calm chips' as the prototype's. */
@@ -844,7 +857,20 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
           </span>
         ) : null}
         {target.work ? (
-          <span className="isles-pin-work">{target.work}</span>
+          <span className="isles-pin-work">
+            {target.workKind ? (
+              <span className="isles-pin-work-icon" aria-hidden="true">
+                {(() => {
+                  const Icon = WORK_ICONS[target.workKind];
+                  return <Icon size={13} />;
+                })()}
+              </span>
+            ) : null}
+            <span className="isles-pin-work-text">
+              <b>{target.work}</b>
+              {target.workLine ? <small>{target.workLine}</small> : null}
+            </span>
+          </span>
         ) : null}
         <span className="isles-pin-name">{target.text}</span>
       </>
