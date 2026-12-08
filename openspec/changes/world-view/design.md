@@ -679,10 +679,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   offline machine, z for an idle one. They give way to the islands' and
   places' names and stay off the minimap, which marks what wants you. A
   truck that wants you (ready or in your review, green; failing, red with
-  ✕) is tagged with its number from the island's distance; the rest are
-  named only close up. While something waits on you, the Post office's
-  label is the prototype's red POST board, its counts by kind in glyphs
-  (?, !, ✓, ✉) from the counts Town's sign reads.
+  ✕) is tagged with its number from any distance, the whole world's zoom
+  included; the rest are named only close up. While something waits on
+  you, the Post office's label is the prototype's red POST board, its
+  counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
+  reads; it too reads from any distance.
 - **As built (port, the phone's path).** On a phone the path's slot
   (Apartments' away line with Resume agents, a block chooser) takes its own
   wooden row under the breadcrumb, as the prototype's does, so its words

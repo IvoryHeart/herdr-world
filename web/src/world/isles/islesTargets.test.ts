@@ -502,22 +502,25 @@ describe("delivery", () => {
     const waiting = trucks.find((truck) => !truck.tone)!;
     expect(waiting.text).toBe("#10 Change 10");
     expect(waiting.priority).toBe(Number.POSITIVE_INFINITY);
-    // A tag reads from the island's distance, as the places do, after them.
+    // A tag reads from anywhere, the whole world's zoom included, as the
+    // prototype's do and the agents' pins do, after the places.
     const place = { kind: "place" } as IslesTarget;
+    const post = { kind: "place", look: "post" } as IslesTarget;
     const tagged = by.get("#7")!;
     const view = { height: 600, distance: 0 };
-    for (const distance of [20, 60, 120]) {
+    for (const distance of [20, 60, 120, 400]) {
       view.distance = distance;
-      expect(islesTargetReads(tagged, view)).toBe(
-        islesTargetReads(place, view),
-      );
+      expect(islesTargetReads(tagged, view)).toBe(true);
+      expect(islesTargetReads(post, view)).toBe(true);
     }
-    // At the farthest a place still reads, the tag reads too, where an
-    // untagged truck does not.
+    // Past the farthest a place still reads, the tag and the POST board
+    // read on, where an untagged truck and the other places do not.
     let far = 1;
     while (islesTargetReads(place, { height: 600, distance: far + 1 })) far++;
-    view.distance = far;
+    view.distance = far + 1;
+    expect(islesTargetReads(place, view)).toBe(false);
     expect(islesTargetReads(tagged, view)).toBe(true);
+    expect(islesTargetReads(post, view)).toBe(true);
     expect(islesTargetReads(waiting, view)).toBe(false);
     expect(tagged.priority).toBeGreaterThan(2);
     expect(tagged.priority).toBeLessThan(3);
