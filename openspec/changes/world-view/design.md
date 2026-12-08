@@ -728,7 +728,8 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **As built (port, the signs).** The civic signs are lettered in the
   prototype's faces: WAREHOUSE and BUS in bold sans, POST OFFICE in spaced
   capitals, LIBRARY and APARTMENTS in a spaced serif. Each face is drawn
-  once on a canvas and read back as blocks, so a sign stays part of its
+  once on a canvas and read back as blocks (28 to a capital's height, so
+  the face holds close up), so a sign stays part of its
   building's geometry (it fades and cuts with it); without a canvas the
   block letters stand. The signs inside the open Warehouse and Post office
   are lettered in the same faces.

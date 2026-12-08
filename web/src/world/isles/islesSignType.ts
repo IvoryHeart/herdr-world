@@ -10,7 +10,7 @@
 export type IslesSignFace = "sans" | "caps" | "serif";
 
 /** Rows of cells a capital stands: fine enough for the face to read. */
-export const ISLES_SIGN_ROWS = 16;
+export const ISLES_SIGN_ROWS = 28;
 
 const FONTS: Record<IslesSignFace, { font: string; spacing: string }> = {
   sans: {
