@@ -44,3 +44,12 @@ test("a desktop's Library case headers are a size larger than a phone's", () => 
     /\[data-look="library-sign"\] b \{\s*font-size: 11px;/,
   );
 });
+
+test("a merged day's rows on the Warehouse's upper floor are paper labels, never bare words over the shelves", () => {
+  const rows = declarations(
+    css("islesCivicInside.css"),
+    '.isles-view\n  .place-world\n  .town-warehouse-in.town-warehouse-in-row[data-state="merged"]',
+  );
+  expect(rows).toContain("background: #fffaf0");
+  expect(rows).toContain("box-shadow:");
+});
