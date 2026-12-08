@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { clock } from "../../clock";
 import {
   openProfileEditor,
   requestAgentLaunch,
@@ -372,6 +373,7 @@ export function useIslesUniversity(
       colleges,
       host: hostName,
       world,
+      now: clock.now(),
       note: colleges
         ? (colleges.stale?.message ?? null)
         : connected

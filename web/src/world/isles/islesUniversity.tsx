@@ -17,6 +17,7 @@ import {
 } from "../../../../shared/hostHarnesses";
 import { lazyWithReload } from "../../lazyWithReload";
 import { UNIVERSITY_FULL } from "../places/university/universityText";
+import { townLetterAge } from "../places/post/model";
 import { townLookOf } from "../agentProfiles";
 import {
   type CollegeFloorState,
@@ -111,6 +112,8 @@ export type IslesUniversityFacts = {
   host: string | null;
   /** Why the colleges are not shown, or are not current. */
   note: string | null;
+  /** The clock's time the facts were read at, for a stale floor's age. */
+  now?: number;
   world: WorldObject;
 };
 
@@ -568,7 +571,7 @@ export function islesUniversityPlace(
       id: `profile:${profile.id}`,
       label: `${profile.name}, ${harnessName(profile.harness)} · ${tier}${note ? `: can't hire, ${note}` : ""}`,
       look: "uni-tag",
-      rect: rect(x(i), FL + 2.3, -0.6, 1.35, phone ? 0.62 : 0.72),
+      rect: rect(x(i), FL + 2.42, -0.6, 1.35, phone ? 0.7 : 0.96),
       card: {
         title: profile.name,
         body: (
@@ -716,7 +719,31 @@ export function islesUniversityPlace(
       ),
     };
     // On a phone the plaques alone: each opens the whole panel.
-    if (phone || college.state !== "ok" || !college.row) return [plaque];
+    if (phone) return [plaque];
+    // A signed-out floor's "Log in" plate across its front, as the
+    // prototype's; it opens the college's panel, whose Log in starts it.
+    if (college.state === "out")
+      return [
+        plaque,
+        {
+          id: `login:${college.kind}`,
+          label: `Log in to ${college.name}`,
+          look: "uni-plate",
+          rect: rect(0, y + heightOf(college) / 2, BZ + FD, 6.2, 0.62),
+          card: cardOf(college, title),
+          up: { target: college.kind },
+          content: (
+            <span className="isles-uni-plate" data-state="out">
+              <b>Log in</b>
+              <small>
+                {college.name} is logged out
+                {facts.host ? ` on ${facts.host}` : ""}
+              </small>
+            </span>
+          ),
+        },
+      ];
+    if (college.state !== "ok" || !college.row) return [plaque];
     const name = college.name;
     const row = college.row;
     const room = (
@@ -821,8 +848,40 @@ export function islesUniversityPlace(
           },
         ];
       });
+  // A stale floor's plate, as the prototype's: shown, but no actions.
+  const readAt = facts.colleges?.read_at ?? null;
+  const checked =
+    readAt !== null && facts.now !== undefined
+      ? `last checked ${townLetterAge(readAt, facts.now)}`
+      : "last read";
+  const stale: IslesInPlaceLabel[] = phone
+    ? []
+    : list.flatMap((college, i) =>
+        college.state === "stale"
+          ? [
+              {
+                id: `stale:${college.kind}`,
+                look: "uni-plate",
+                rect: rect(
+                  0,
+                  UP + ys[i]! + heightOf(college) / 2,
+                  BZ + FD,
+                  6.2,
+                  0.62,
+                ),
+                content: (
+                  <span className="isles-uni-plate" data-state="stale">
+                    <b>Stale</b>
+                    <small>{checked} · no actions</small>
+                  </span>
+                ),
+              },
+            ]
+          : [],
+      );
   const secondLabels: IslesInPlaceLabel[] = facts.note
     ? [
+        ...stale,
         ...boards,
         {
           id: "note",
@@ -831,7 +890,7 @@ export function islesUniversityPlace(
           content: <span>{facts.note}</span>,
         },
       ]
-    : boards;
+    : [...stale, ...boards];
 
   const named = (target: string | null) =>
     list.find((college) => college.kind === target) ?? null;

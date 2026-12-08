@@ -35,13 +35,16 @@
   color: #6b5a48;
 }
 
+/* The prototype's Hire: a wide rounded pill under the role. */
 .isles-uni-tag em {
-  padding: 0 6px;
+  min-width: 46%;
+  margin-top: 2px;
+  padding: 1px 10px;
   color: #fff;
   font-style: normal;
   font-weight: 700;
   background: var(--c, #c9a24a);
-  border-radius: 3px;
+  border-radius: 6px;
 }
 
 .isles-uni-tag em[data-blocked] {
@@ -284,12 +287,12 @@
 .isles-uni-tag,
 .isles-uni-college {
   container-type: size;
-  font-size: clamp(9px, 17cqh, 11px);
+  font-size: clamp(9px, 15cqh, 11px);
 }
 
 .isles-uni-tag b,
 .isles-uni-college b {
-  font-size: clamp(10.5px, 21cqh, 13px);
+  font-size: clamp(10.5px, 20cqh, 13px);
 }
 
 /* The compact panel's state and host on a white bar, as the prototype's
@@ -321,4 +324,46 @@
 .isles-in-place-card[data-dock="right"]
   .town-university-status[data-state="ready"]::before {
   background: #3f9b4f;
+}
+
+/* A floor's state plate across its front, as the prototype's: a dark
+   pill with a gold "Log in" (it opens the panel) or a grey "Stale". */
+.isles-uni-plate {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 14px;
+  overflow: hidden;
+  color: #f6eed6;
+  white-space: nowrap;
+  background: rgb(42 30 22 / 0.88);
+  border: 1.5px solid rgb(216 169 76 / 0.7);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px -8px rgb(0 0 0 / 0.6);
+  font:
+    500 11.5px / 1.2 system-ui,
+    sans-serif;
+}
+
+.isles-uni-plate b {
+  color: #f0c35a;
+  font-size: 13px;
+}
+
+.isles-uni-plate[data-state="stale"] {
+  border-color: rgb(200 200 190 / 0.5);
+}
+
+.isles-uni-plate[data-state="stale"] b {
+  color: #dcd6c8;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.isles-uni-plate small {
+  color: #d8ccb4;
+  font-size: 11px;
 }
