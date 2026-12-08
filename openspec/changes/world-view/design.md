@@ -685,6 +685,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   you, the Post office's label is the prototype's red POST board, its
   counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
   reads; it too reads from any distance.
+- **As built (port, a card's foot).** A card beside its object stops
+  above the controls' band at the stage's foot, however tall its content.
 - **As built (port, the docked card upstairs).** Going up to Merged this
   week keeps the docked pull request's card open beside the merged days,
   as the prototype keeps its card over the aisles.

@@ -218,10 +218,12 @@ export function IslesInPlaceStage({
                     ),
                   ),
                   // Its max-height is 60% of the stage (isles.css).
-                  top: Math.max(
-                    8,
-                    Math.min(cardBox.top, stage.size.height * 0.4 - 8),
-                  ),
+                  top: cardTop(cardBox.top, stage.size.height),
+                  // And its foot stops above the controls' band.
+                  maxHeight:
+                    stage.size.height -
+                    cardTop(cardBox.top, stage.size.height) -
+                    ISLES_CONTROLS_BAND,
                 }
           }
           onPointerDown={(event) => event.stopPropagation()}
@@ -244,4 +246,12 @@ export function IslesInPlaceChrome({
   controller: IslesInPlaceController;
 }) {
   return <InPlaceChrome driver={controller} root="World" />;
+}
+
+/** @internal The stage's foot the view's controls hold: a card stops above it. */
+export const ISLES_CONTROLS_BAND = 64;
+
+/** A card's top beside an object whose top is `top`, on a `height` stage. */
+function cardTop(top: number, height: number) {
+  return Math.max(8, Math.min(top, height * 0.4 - 8));
 }

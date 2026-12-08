@@ -830,6 +830,12 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(crates.length).toBe(3);
     await view.press(view.control(crates[0]!));
     expect(view.card()?.textContent).toContain("Synthetic");
+    // However tall, the card's foot stops above the controls' band.
+    const { ISLES_CONTROLS_BAND } = await import("./IslesInPlace");
+    const style = view.card()!.style;
+    expect(
+      Number.parseFloat(style.top) + Number.parseFloat(style.maxHeight),
+    ).toBe(H - ISLES_CONTROLS_BAND);
     await view.press(view.control("up"));
     expect(view.level()).toBe("2");
     const days = view.controls().filter((id) => id.startsWith("day:"));
