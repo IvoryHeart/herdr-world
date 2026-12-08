@@ -32,7 +32,7 @@ export type ForwardedCoreDependencies = {
  * The SSH options World derives for one route: the socket forward's, and a
  * remote command's (which may also clear every forward).
  */
-export type RouteSshOptions = {
+type RouteSshOptions = {
   tunnel: readonly string[];
   command: readonly string[];
 };

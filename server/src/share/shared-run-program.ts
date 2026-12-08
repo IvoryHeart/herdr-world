@@ -17,7 +17,7 @@ import {
 } from "../herdr-core/launch-file";
 import type { SharedRunHarness } from "./harness/types";
 
-/** Core's name for the prompt file beside the run's terminal. */
+/** @internal Core's name for the prompt file beside the run's terminal. */
 export const SHARED_RUN_PROMPT_FILE = "prompt.txt";
 
 /** `$1` is the prompt file; the rest is the program, run reading it. */

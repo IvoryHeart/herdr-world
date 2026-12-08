@@ -9,7 +9,7 @@
 import { type CopyProcess, spawnCopyProcess } from "../share/copy-process";
 import type { EngineRun } from "./engines";
 
-/** The most World reads of one command's standard output from a container. */
+/** @internal The most World reads of one command's standard output from a container. */
 export const SHARE_OUTPUT_LIMIT_BYTES = 1024 * 1024;
 
 export type BoundedRunOptions = {
