@@ -560,7 +560,18 @@ describe("labels", () => {
     const places = targets
       .filter((target) => target.kind === "place")
       .map((target) => target.key);
-    expect(places).toHaveLength(8);
+    // The seven civic places, the Shipyard and the Bus depot.
+    expect([...places].sort()).toEqual([
+      "place:apartments",
+      "place:bus-depot",
+      "place:library",
+      "place:observatory",
+      "place:post-office",
+      "place:shipyard",
+      "place:town-centre",
+      "place:university",
+      "place:warehouse",
+    ]);
     const width = 1440;
     const height = 900;
     for (const kind of ["home", "overview"] as const) {

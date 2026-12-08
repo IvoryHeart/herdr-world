@@ -683,6 +683,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   named only close up. While something waits on you, the Post office's
   label is the prototype's red POST board, its counts by kind in glyphs
   (?, !, ✓, ✉) from the counts Town's sign reads.
+- **As built (port, the place labels).** The Observatory's label carries
+  the 5-hour window nearest its limit ("5 h 62% used", "5 h limit"), from
+  the read Town's sign shows; the Bus depot is named and opens the bin, as
+  the bus pill does. The plaza keeps World's name, Town centre.
 - **As built (port, the signs).** The civic signs are lettered in the
   prototype's faces: WAREHOUSE and BUS in bold sans, POST OFFICE in spaced
   capitals, LIBRARY and APARTMENTS in a spaced serif. Each face is drawn

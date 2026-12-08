@@ -241,6 +241,30 @@ export function townObservatoryCellSpoken(cell: TownObservatoryCell) {
   }
 }
 
+/**
+ * The sign in short, as the prototype's Observatory label: the 5-hour
+ * window nearest its limit, "5 h 39% used" or "5 h limit"; null with no
+ * reading.
+ */
+export function townObservatoryShort(observatory: TownObservatory) {
+  if (observatory.status !== "ready") return null;
+  let best: { text: string; used: number } | null = null;
+  for (const dial of observatory.dials) {
+    const cell = dial.cells[0];
+    if (!cell || cell.kind === "none") continue;
+    const used = cell.kind === "reached" ? 101 : cell.used;
+    if (!best || used > best.used)
+      best = {
+        used,
+        text:
+          cell.kind === "reached"
+            ? `${cell.label} limit`
+            : `${cell.label} ${cell.used}% used`,
+      };
+  }
+  return best?.text ?? null;
+}
+
 /** The whole sign in words, for the button's name. */
 export function townObservatorySpoken(observatory: TownObservatory) {
   if (observatory.status === "loading") return "reading usage";

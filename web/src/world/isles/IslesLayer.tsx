@@ -55,6 +55,7 @@ import { islesBeaches } from "./islesPlaces";
 import type { IslesStageHandle } from "./islesStage";
 import type { IslesLensId } from "./islesLens";
 import {
+  ISLES_BUS_DEPOT_KEY,
   type IslesTarget,
   islesWork,
   islesDeliveryTargets,
@@ -82,6 +83,12 @@ import {
 } from "../places/warehouse/model";
 import { townPostShort, townPostSpoken } from "../places/post/model";
 import { usePostCounts } from "../places/post/usePostCounts";
+import { openWorldBin } from "../bin/worldBinEvents";
+import {
+  townObservatory,
+  townObservatoryShort,
+} from "../places/observatory/model";
+import { useUsageAnalytics } from "../usage/usageStore";
 import type { TownLensView } from "../spatial/lens";
 
 type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
@@ -135,6 +142,9 @@ function useNotice() {
  * same peek as Town, with its Chat, terminal and answers; N steps through
  * Needs you; One search's chosen result flies the camera to it.
  */
+/** No lights: the label reads only the windows. */
+const NO_LIGHTS: ReadonlyMap<string, number> = new Map();
+
 export function IslesLayer(props: Props) {
   const { stage, office, scene, layout, visible } = props;
   const rooms = props.roomActions;
@@ -220,6 +230,13 @@ export function IslesLayer(props: Props) {
     [seatText],
   );
   const post = usePostCounts(props.world);
+  // The Observatory's label carries the 5-hour window nearest its limit, as
+  // Town's sign reads it (places/observatory/model.ts).
+  const usage = useUsageAnalytics("run", "7d");
+  const used = useMemo(
+    () => townObservatoryShort(townObservatory(usage, NO_LIGHTS, clock.now())),
+    [usage],
+  );
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
     const shown = scene.agents.filter((agent) => visible.has(agent.island));
@@ -249,17 +266,19 @@ export function IslesLayer(props: Props) {
             }
           : // The prototype's red POST board while something is addressed
             // to you: its counts by kind (places/post/model.ts).
-            target.key === "place:post-office" && posted
-            ? {
-                ...target,
-                name: `${target.name}: ${townPostSpoken(post)}`,
-                text: "POST",
-                sign: posted,
-                look: "post" as const,
-              }
-            : target.kind === "agent" && target.agent && !target.mark
-              ? { ...target, ...workOf(target.agent) }
-              : target,
+            target.key === "place:observatory" && used
+            ? { ...target, name: `${target.name}: ${used}`, sign: used }
+            : target.key === "place:post-office" && posted
+              ? {
+                  ...target,
+                  name: `${target.name}: ${townPostSpoken(post)}`,
+                  text: "POST",
+                  sign: posted,
+                  look: "post" as const,
+                }
+              : target.kind === "agent" && target.agent && !target.mark
+                ? { ...target, ...workOf(target.agent) }
+                : target,
       ),
       ...islesDeliveryTargets(
         home,
@@ -285,6 +304,7 @@ export function IslesLayer(props: Props) {
     workOf,
     seats,
     post,
+    used,
   ]);
   const byKey = useMemo(
     () => new Map(targets.map((target) => [target.key, target])),
@@ -484,6 +504,11 @@ export function IslesLayer(props: Props) {
       delivery.closed
     ) {
       setConnecting(true);
+      return;
+    }
+    // The Bus depot opens the bin, as the bus pill does.
+    if (target.key === ISLES_BUS_DEPOT_KEY) {
+      openWorldBin();
       return;
     }
     // The town centre opens the center ring, as in Town (D7).

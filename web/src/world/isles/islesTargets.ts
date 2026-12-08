@@ -18,7 +18,11 @@ import {
 import type { OfficeAgent } from "../officeProjectionTypes";
 import { townStatusText } from "../spatial/peek/TownPeek";
 import { ISLES_CIVIC_LABELS } from "../spatial/civicPlaces";
-import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
+import {
+  type ArchipelagoLayout,
+  ISLES_BUS_DEPOT,
+  type IslandLayout,
+} from "../spatial/islands";
 import type { PlacedFigure } from "./islesActors";
 import type { IslesHarbour } from "./islesHarbour";
 import { type IslesYard, ISLES_YARD_TOP, islesTruckWords } from "./islesYard";
@@ -211,6 +215,9 @@ export function islesWork(
     : {};
 }
 
+/** The Bus depot's label, which opens the bin. */
+export const ISLES_BUS_DEPOT_KEY = "place:bus-depot";
+
 /** The trucks tagged on the road: the bays that want you. */
 const TRUCK_TONES: Partial<Record<PullRequestBay, "pass" | "fail">> = {
   ready: "pass",
@@ -300,6 +307,21 @@ export function islesTargets(input: {
             plot: plot.key,
           });
         }
+    // The prototype names the Bus depot too; it opens the bin, as the bus
+    // does.
+    if (island.home)
+      places.push({
+        key: ISLES_BUS_DEPOT_KEY,
+        kind: "place",
+        island: island.key,
+        name: "Bus depot: open the bin",
+        text: "Bus depot",
+        x: island.x + ISLES_BUS_DEPOT.x,
+        y: HOUSE_HEIGHT + 2.4,
+        z: island.z + ISLES_BUS_DEPOT.z,
+        radius: 5,
+        priority: PRIORITY.place,
+      });
     if (!shown) continue;
     const rooms = island.plots.filter((plot) => plot.kind !== "civic");
     const figures = figuresOf.get(island.key) ?? [];

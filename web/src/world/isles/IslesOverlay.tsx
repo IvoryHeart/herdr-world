@@ -40,11 +40,16 @@ import {
 import { TOWN_LENS_HINTS, TOWN_LENS_NAMES } from "../spatial/lens";
 import { ISLES_LENSES, type IslesLensId, islesLensStep } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
-import type { IslesPinMark, IslesTarget } from "./islesTargets";
+import {
+  ISLES_BUS_DEPOT_KEY,
+  type IslesPinMark,
+  type IslesTarget,
+} from "./islesTargets";
 import type { IslesWindow } from "./islesModel";
 import {
   Anchor,
   Building2,
+  Bus,
   GraduationCap,
   Landmark,
   LibraryBig,
@@ -887,7 +892,9 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
   const Icon =
     target.kind === "place" && target.plot
       ? PLACE_ICONS[target.plot]
-      : undefined;
+      : target.key === ISLES_BUS_DEPOT_KEY
+        ? Bus
+        : undefined;
   return (
     <>
       {Icon ? <Icon className="isles-label-icon" aria-hidden="true" /> : null}

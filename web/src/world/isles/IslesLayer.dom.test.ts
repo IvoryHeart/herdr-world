@@ -79,6 +79,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const { worldFinder } = await import("../worldFinder");
   const { openPlace } = await import("../spatial/openPlace");
   const { ISLES_TOWN_HALL } = await import("../spatial/islands");
+  const { WORLD_BIN_OPEN_EVENT } = await import("../bin/worldBinEvents");
   const { publishProfilesForFixture } = await import("../useWorldProfiles");
   const { fixtureApartmentsClient, fixtureBlockResidents } = await import(
     "../testing/apartmentsFixture"
@@ -547,6 +548,23 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       document.querySelector('.isles-overlay [role="status"]')?.textContent,
     ).toBe("The host is reconnecting.");
     await view.unmount();
+  });
+
+  test("the Bus depot is named at home, and pressing it opens the bin, as the bus does", async () => {
+    const view = await mount();
+    const depot = view.entry("place:bus-depot");
+    expect(depot?.textContent).toContain("Bus depot");
+    let opened = 0;
+    const count = () => {
+      opened += 1;
+    };
+    window.addEventListener(WORLD_BIN_OPEN_EVENT, count);
+    try {
+      await view.press(depot);
+    } finally {
+      window.removeEventListener(WORLD_BIN_OPEN_EVENT, count);
+    }
+    expect(opened).toBe(1);
   });
 
   test("with GitHub off the quay stands empty, says to connect GitHub, and pressing it opens Integrations", async () => {
