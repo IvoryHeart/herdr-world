@@ -113,6 +113,27 @@ test("a stranger's container and a stopped one are refused before anything is re
   expect(copy.calls).toEqual([]);
 });
 
+test("a container whose name and share label disagree is refused, so nothing reaches the label's container", async () => {
+  const path = join(root, "plan.md");
+  await writeFile(path, "x");
+  const items = [{ kind: "file", path }];
+  // Labelled as share `demo`, which derives herdr-world-share-demo, but
+  // named as another; and one named for `demo` but labelled `other`.
+  const { containers, copy } = service([
+    "herdr-world-share-other:running:demo",
+    "herdr-world-share-demo:running:other",
+  ]);
+  for (const name of ["herdr-world-share-other", "herdr-world-share-demo"])
+    await expect(
+      containers.handle("world.containers.copy_in", {
+        engine: "docker",
+        name,
+        items,
+      }),
+    ).rejects.toThrow("isn't one of World's shared containers");
+  expect(copy.calls).toEqual([]);
+});
+
 test("each item's outcome is returned and recorded in World's history", async () => {
   const path = join(root, "plan.md");
   await writeFile(path, "# Plan\n");

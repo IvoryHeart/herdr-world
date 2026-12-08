@@ -11,7 +11,10 @@ import {
   type ContainerPlacement,
   PlacementError,
 } from "../../containers/placement";
-import { isShareId } from "../../containers/share-container";
+import {
+  isShareId,
+  shareContainerName,
+} from "../../containers/share-container";
 import { copyIn, type CopyInPorts } from "../../share/copy-in";
 import { type CopyInResult, parseCopyInItems } from "../../share/copy-in-items";
 import type { LedgerStore } from "../../world/world-ledger";
@@ -57,7 +60,8 @@ export function ledgerCopyInHistory(
 
 /**
  * The share container named `name`, when the engine lists it with World's
- * share label and it is running; refused otherwise. `before` finishes "Start
+ * share label, its name is the one that label's share id derives, and it is
+ * running; refused otherwise. `before` finishes "Start
  * <name> before …".
  */
 export async function findRunningShare(
@@ -68,7 +72,14 @@ export async function findRunningShare(
   const container = (await placement.list()).find(
     (entry) => entry.name === name,
   );
-  if (!container || !isShareId(container.shareId))
+  // The name must be the one World derives from the label's share id: a
+  // container named one way and labelled another is not World's, and every
+  // later command would reach the label's container instead.
+  if (
+    !container ||
+    !isShareId(container.shareId) ||
+    shareContainerName(container.shareId) !== name
+  )
     throw new PlacementError(
       "That container isn't one of World's shared containers.",
     );
