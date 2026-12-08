@@ -698,7 +698,8 @@ export function islesUniversityPlace(
         y + heightOf(college) / 2,
         BZ + FD,
         phone ? 10 : 5.4,
-        phone ? 1.15 : 0.95,
+        // Room for its name and its line at their full height.
+        phone ? 1.45 : 1.05,
       ),
       card: cardOf(college, title),
       // Pressed, its floor is framed with the card beside it.

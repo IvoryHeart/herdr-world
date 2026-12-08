@@ -85,6 +85,21 @@
   color: #e0d4bc;
 }
 
+/* Each line keeps its full height: a flex item that clips its overflow
+   would otherwise shrink to the plaque and cut its capitals. */
+.isles-uni-college > * {
+  flex-shrink: 0;
+}
+
+/* A phone's plaques, a floor apart: their two lines set close. */
+@media (max-width: 719px) {
+  .isles-uni-college {
+    gap: 0;
+    padding-block: 1px;
+    line-height: 1.1;
+  }
+}
+
 .isles-uni-college[data-state="none"],
 .isles-uni-college[data-state="out"] {
   opacity: 0.85;

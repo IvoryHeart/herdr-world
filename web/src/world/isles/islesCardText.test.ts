@@ -87,3 +87,15 @@ test("a card's second line reads at its card's size, not the browser's smaller o
   );
   expect(wide).toMatch(/\.isles-uni-college small \{\s*font-size: inherit;/);
 });
+
+test("a college plaque's lines keep their full height: the flex column never shrinks a clipped title", () => {
+  const university = css("islesUniversity.css");
+  expect(declarations(university, ".isles-uni-college > *")).toContain(
+    "flex-shrink: 0",
+  );
+  // Its title clips its overflow (an ellipsis), which would otherwise let
+  // the column shrink it below its line and cut its capitals.
+  expect(declarations(university, ".isles-uni-college b")).toContain(
+    "overflow: hidden",
+  );
+});
