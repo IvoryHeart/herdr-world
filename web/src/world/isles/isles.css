@@ -331,14 +331,9 @@
   -webkit-box-orient: vertical;
 }
 
-/* As the prototype's desks: a bubble leans away from its room's middle
-   (IslesOverlay.tsx flips it back in at the stage's edge). */
-.isles-label[data-lean="left"] .isles-pin-work {
-  transform: translateX(-86%);
-}
-.isles-label[data-lean="right"] .isles-pin-work {
-  transform: translateX(-14%);
-}
+/* A desk's bubble stands where IslesOverlay.tsx lays it (islesBubbles.ts):
+   leaning away from its room's middle, clear of the edge and its
+   neighbours. */
 
 .isles-label-agent[data-named="true"] .isles-pin-work {
   display: -webkit-box;

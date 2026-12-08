@@ -893,7 +893,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   the line says what World knows. As the prototype's, a desk's bubble leans
   away from its room's middle (left of a desk on the left, right of one on
   the right), so two working neighbours' bubbles stand apart, and back in
-  where it would cross the stage's edge.
+  where it would cross the stage's edge. Bubbles on one row are laid out
+  together at their measured widths (`islesBubbles.ts`): one brought in at
+  the edge pushes its neighbour aside, never over its words.
 - **As built (port, the detail panels).** The World view's open place's
   card and sheet and its peeks (an agent's, a truck's pull request, a
   rider's) are the prototype's light glass with dark ink and a large

@@ -24,6 +24,7 @@ import {
 } from "./islesLabels";
 import { type IslesLensId, islesLensStep } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
+import { type IslesBubble, islesLayBubbles } from "./islesBubbles";
 import {
   ISLES_BUS_DEPOT_KEY,
   type IslesPinMark,
@@ -101,11 +102,8 @@ const PIN_INK: Record<IslesPinMark, string> = {
   idle: "#ffffff",
 };
 
-/**
- * How far a leaning bubble reaches past its desk: 86% of its widest, 210 px
- * with its icon and padding (isles.css).
- */
-const BUBBLE_REACH = 190;
+/** A bubble's width before the page has laid it out: its widest, 210 px. */
+const BUBBLE_WIDTH = 214;
 
 /** A work bubble's icon: its quest's source, or the runtime's task. */
 const WORK_ICONS: Record<NonNullable<IslesTarget["workKind"]>, LucideIcon> = {
@@ -190,6 +188,7 @@ export function IslesOverlay({
         target.lean ? [[target.key, target.lean] as const] : [],
       ),
     );
+    const bubbles: (IslesBubble & { element: HTMLElement })[] = [];
     for (const [key, element] of labels.current) {
       const spot = next.get(key);
       const show = Boolean(spot) && shown.has(key);
@@ -202,19 +201,33 @@ export function IslesOverlay({
       if (show && spot) {
         const x = spot.x + (fit?.dx ?? 0);
         element.style.transform = `translate(${Math.round(x)}px, ${Math.round(spot.y + (fit?.dy ?? 0))}px) translate(-50%, -100%)`;
-        // A desk's bubble leans away from its room's middle, and back in
-        // where it would cross the stage's edge.
         const lean = leans.get(key);
-        if (lean)
-          element.dataset.lean =
-            lean === "right"
-              ? x + BUBBLE_REACH > stage.size.width
-                ? "left"
-                : "right"
-              : x - BUBBLE_REACH < 0
-                ? "right"
-                : "left";
+        const bubble = lean
+          ? element.querySelector<HTMLElement>(".isles-pin-work")
+          : null;
+        if (lean && bubble)
+          bubbles.push({
+            key,
+            x,
+            y: spot.y + (fit?.dy ?? 0),
+            w: bubble.offsetWidth || BUBBLE_WIDTH,
+            lean,
+            element,
+          });
       }
+    }
+    // The desks' bubbles: each leaning away from its room's middle, in at
+    // the stage's edge and clear of its neighbours (islesBubbles.ts).
+    const laid = islesLayBubbles(bubbles, stage.size.width);
+    for (const bubble of bubbles) {
+      const at = laid.get(bubble.key)!;
+      bubble.element.dataset.lean = at.side;
+      bubble.element
+        .querySelector<HTMLElement>(".isles-pin-work")
+        ?.style.setProperty(
+          "transform",
+          `translateX(${Math.round(at.left - bubble.x)}px)`,
+        );
     }
     root.current?.setAttribute("data-labels", String(shown.size));
   }, [stage, labelled]);

@@ -624,7 +624,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       expect("stageControls" in document.documentElement.dataset).toBe(false);
     });
 
-  test("a desk's bubble leans as its target says, and back in where it would cross the stage's edge", () => {
+  test("a desk's bubble stands where its layout puts it: leaning as its target says, back in at the stage's edge", () => {
     const agent = (key: string, x: number, lean: "left" | "right") =>
       target(key, "agent", "home", x, {
         plot: "r1",
@@ -635,21 +635,23 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         work: "Redraw the icon set",
         lean,
       });
-    // The stage is 600 px wide; a bubble reaches 190 px past its desk.
+    // The stage is 600 px wide; a bubble not yet laid out is 214 px.
     const { host, done } = mount([
-      agent("agent:l", 200, "left"),
-      agent("agent:r", 380, "right"),
+      agent("agent:l", 250, "left"),
       agent("agent:edge-r", 560, "right"),
-      agent("agent:edge-l", 40, "left"),
     ]);
-    const lean = (key: string) =>
+    const label = (key: string) =>
       [...host.querySelectorAll<HTMLElement>(".isles-label")].find(
         (element) => !element.hidden && element.textContent?.includes(key),
-      )?.dataset.lean;
-    expect(lean("agent:l")).toBe("left");
-    expect(lean("agent:r")).toBe("right");
-    expect(lean("agent:edge-r")).toBe("left");
-    expect(lean("agent:edge-l")).toBe("right");
+      )!;
+    const bubble = (key: string) =>
+      label(key).querySelector<HTMLElement>(".isles-pin-work")!.style.transform;
+    // Leaning left: 86% of it left of its desk.
+    expect(label("agent:l").dataset.lean).toBe("left");
+    expect(bubble("agent:l")).toBe("translateX(-184px)");
+    // Leaning right at the edge: back in, 4 px from it.
+    expect(label("agent:edge-r").dataset.lean).toBe("left");
+    expect(bubble("agent:edge-r")).toBe("translateX(-178px)");
     done();
   });
 
