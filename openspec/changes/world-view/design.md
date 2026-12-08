@@ -876,7 +876,9 @@ The *Places that open in place* rules apply, drawn in 3D:
     under Town's seat rules (`spatial/roomSeats.ts`), and a desk no agent
     sits at (a plain shell, an empty tab) opens what Town's desk opens
     (`townDeskPress`), or says why it opens nothing. From further off a
-    press there means the house.
+    press there means the house. Only the room the camera was brought to
+    (pressed, selected or the keyboard's) shows its +, so a house behind
+    never shows its + through the walls; every room's + stays in the list.
   - Next follows the Hosts filter in both views: its order comes from the
     presented World (`spatial/next.ts`), so a hidden host's items are not
     in it.

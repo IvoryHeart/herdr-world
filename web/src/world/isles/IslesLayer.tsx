@@ -33,6 +33,7 @@ import {
 } from "../spatial/press";
 import type { RoomSeats } from "../spatial/roomSeats";
 import { islesTargetReads } from "./islesLabels";
+import { officeRoomKeyForSelection } from "../officeRoomActions";
 import { townQuietText } from "../spatial/quietWork";
 import type { SpatialViewProps } from "../spatial/spatialView";
 import { IslesPhoneSummary } from "./IslesPhoneSummary";
@@ -56,6 +57,7 @@ import {
   islesDeliveryTargets,
   islesRiderTargets,
   islesPick,
+  islesSeatsAt,
   islesTargets,
 } from "./islesTargets";
 import { useIslesLens } from "./useIslesLens";
@@ -100,6 +102,8 @@ type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
   deskPins: DeskPins;
   /** Each room's +, as Town's (spatial/roomSeats.ts): it opens the launcher. */
   roomActions?: RoomSeats & { onNewAgent(roomKey: string): void };
+  /** The room the preview's `view=house:` link brought the camera to. */
+  previewRoom?: string | null;
 };
 
 /** A notice the World view shows for a moment, such as a sent answer. */
@@ -268,6 +272,12 @@ export function IslesLayer(props: Props) {
     [targets],
   );
   const [focused, setFocused] = useState<string | null>(null);
+  // The rooms the camera was brought to: selected, or the keyboard's.
+  const selectedRoom = officeRoomKeyForSelection(
+    props.world,
+    props.selectedId ?? null,
+  );
+  const focusedRoom = focused ? (byKey.get(focused)?.plot ?? null) : null;
 
   /* ---------- Lens ---------- */
   const [lens, setLens] = useState<IslesLensId>("attention");
@@ -282,26 +292,33 @@ export function IslesLayer(props: Props) {
   // Under Spend a room's label says its spend, in words for screen readers.
   const labelled = useMemo(
     () =>
-      lensMarks
-        ? targets.map((target) => {
-            const mark =
-              target.kind === "house" && target.plot
-                ? lensMarks.rooms.get(target.plot)
-                : undefined;
-            return mark
-              ? {
-                  ...target,
-                  // The lens's reading outranks the island's name.
-                  priority: 0.5,
-                  name: `${target.name}, ${mark.words}`,
-                  text: mark.short
-                    ? `${target.text} · ${mark.short}`
-                    : target.text,
-                }
-              : target;
-          })
-        : targets,
-    [targets, lensMarks],
+      islesSeatsAt(
+        lensMarks
+          ? targets.map((target) => {
+              const mark =
+                target.kind === "house" && target.plot
+                  ? lensMarks.rooms.get(target.plot)
+                  : undefined;
+              return mark
+                ? {
+                    ...target,
+                    // The lens's reading outranks the island's name.
+                    priority: 0.5,
+                    name: `${target.name}, ${mark.words}`,
+                    text: mark.short
+                      ? `${target.text} · ${mark.short}`
+                      : target.text,
+                  }
+                : target;
+            })
+          : targets,
+        new Set(
+          [selectedRoom, focusedRoom, props.previewRoom ?? null].filter(
+            (room) => room !== null,
+          ),
+        ),
+      ),
+    [targets, lensMarks, selectedRoom, focusedRoom, props.previewRoom],
   );
   const { notice, show } = useNotice();
   const toast = (_kind: "ok" | "error", text: string) => show(text);
@@ -457,8 +474,8 @@ export function IslesLayer(props: Props) {
   };
   const activateRef = useRef(activate);
   activateRef.current = activate;
-  const targetsRef = useRef(targets);
-  targetsRef.current = targets;
+  const targetsRef = useRef(labelled);
+  targetsRef.current = labelled;
   useEffect(() => {
     if (!stage) return;
     return stage.onTap((x, y) => {

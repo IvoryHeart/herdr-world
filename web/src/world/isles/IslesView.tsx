@@ -117,6 +117,8 @@ const leafOf = (world: WorldObject, nodeId: string) => {
 /**
  * The preview scene's framing (`&view=`, islesPreviewView.ts), put once its
  * layout has drawn, so a parity screen is taken from the prototype's camera.
+ * A house's view stands for pressing that house: its room is the one the
+ * camera was brought to, which it returns.
  */
 function usePreviewFraming(
   stage: IslesStageHandle | null,
@@ -124,6 +126,7 @@ function usePreviewFraming(
   office: HerdrOfficeProjection,
 ) {
   const done = useRef(false);
+  const [room, setRoom] = useState<string | null>(null);
   useEffect(() => {
     if (done.current || !stage || !layout.islands.length) return;
     const view = islesPreviewView(location.search);
@@ -132,17 +135,21 @@ function usePreviewFraming(
       return;
     }
     const { width, height } = stage.size;
+    const keyOf = (name: string) =>
+      office.rooms.find((one) => one.displayLabel === name)?.key;
     const pose = islesPreviewPose(
       view,
       layout,
       width / Math.max(1, height),
-      (name) => office.rooms.find((room) => room.displayLabel === name)?.key,
+      keyOf,
       height,
     );
     if (!pose) return;
     done.current = true;
     stage.frame(pose);
+    if (view.kind === "house") setRoom(keyOf(view.room) ?? null);
   }, [stage, layout, office]);
+  return room;
 }
 
 /**
@@ -311,7 +318,7 @@ export default function IslesView({
     binnedKey,
   ]);
   const [stage, setStage] = useState<IslesStageHandle | null>(null);
-  usePreviewFraming(stage, layout, office);
+  const previewRoom = usePreviewFraming(stage, layout, office);
   return (
     <IslesStageView
       layout={layout}
@@ -328,6 +335,7 @@ export default function IslesView({
         source={source}
         office={office}
         roomActions={roomActions}
+        previewRoom={previewRoom}
         layout={layout}
         visible={visible}
         scene={scene}

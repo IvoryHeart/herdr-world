@@ -553,10 +553,27 @@ const REACH: Record<IslesTargetKind, number> = {
 };
 
 /**
+ * A room's + shows only on the rooms the camera was brought to (`rooms`:
+ * pressed, selected or the keyboard's): close up, the houses behind would
+ * show theirs through its walls. The rest keep only their list entries.
+ */
+export function islesSeatsAt(
+  targets: readonly IslesTarget[],
+  rooms: ReadonlySet<string>,
+): IslesTarget[] {
+  return targets.map((target) =>
+    target.kind === "seat" && !(target.plot && rooms.has(target.plot))
+      ? { ...target, priority: Number.POSITIVE_INFINITY }
+      : target,
+  );
+}
+
+/**
  * The target a press at (x, y) on the stage means: the nearest within its
  * reach, agents before houses before islands. A desk and a room's + are
- * pressed only where their labels read (`reads`, islesLabels.ts): from
- * further off a press there means their house.
+ * pressed only where their labels read (`reads`, islesLabels.ts), and
+ * never while they have no label (islesSeatsAt): a press there means their
+ * house.
  */
 export function islesPick(
   targets: readonly IslesTarget[],
@@ -567,7 +584,10 @@ export function islesPick(
 ): IslesTarget | null {
   let best: { target: IslesTarget; score: number } | null = null;
   for (const target of targets) {
-    if ((target.kind === "desk" || target.kind === "seat") && !reads(target))
+    if (
+      (target.kind === "desk" || target.kind === "seat") &&
+      (!Number.isFinite(target.priority) || !reads(target))
+    )
       continue;
     const spot = project(target);
     if (!spot.front) continue;

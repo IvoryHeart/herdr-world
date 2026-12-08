@@ -18,6 +18,7 @@ import {
   type IslesTarget,
   islesDeliveryTargets,
   islesPick,
+  islesSeatsAt,
   islesTargets,
 } from "./islesTargets";
 import { islesPreviewPose } from "./islesPreviewView";
@@ -278,6 +279,41 @@ describe("targets", () => {
         "+ New",
       ],
     ]);
+  });
+
+  test("only the room the camera was brought to shows its +; the houses behind keep theirs in the list, unlabelled and unpressed", () => {
+    const machines = [{ name: "home", rooms: [["working"], ["idle"]] }];
+    const { office } = sceneOf(machines);
+    const [first, second] = office.rooms;
+    const all = targetsOf(machines, undefined, () => ({
+      enabled: true,
+      reason: null,
+    }));
+    const shown = islesSeatsAt(all, new Set([first!.key]));
+    const seat = (room: string) =>
+      shown.find((target) => target.key === `seat:${room}`)!;
+    // Both stay in the list; only the current room's has a label.
+    expect(Number.isFinite(seat(first!.key).priority)).toBe(true);
+    expect(seat(second!.key).priority).toBe(Number.POSITIVE_INFINITY);
+    // Nothing else changes.
+    expect(shown.filter((target) => target.kind !== "seat")).toEqual(
+      all.filter((target) => target.kind !== "seat"),
+    );
+    // A press where the other's + stands means its house.
+    const behind = { ...seat(second!.key), key: "seat" };
+    const house = at("house", "house", 400, 300);
+    const spots = new Map([
+      ["seat", { key: "seat", x: 402, y: 300, front: true }],
+      ["house", house.spot],
+    ]);
+    expect(
+      islesPick(
+        [house.target, behind],
+        (target) => spots.get(target.key)!,
+        402,
+        300,
+      )?.key,
+    ).toBe("house");
   });
 
   test("the Hosts filter leaves out an island's targets but never the places", () => {
