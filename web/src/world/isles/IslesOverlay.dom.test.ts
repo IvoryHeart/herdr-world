@@ -428,7 +428,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     press(host.querySelector(".isles-stage")!);
     expect(menu()).toBeNull();
     click('[aria-label="Lens"]');
-    press(host.querySelector('[aria-label="Zoom in"]')!);
+    press(host.querySelector('[aria-label="Turn left"]')!);
     expect(menu()).toBeNull();
     click('[aria-label="Choose an island"]');
     // A press inside the menu keeps it.
@@ -485,14 +485,18 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         expect(host.querySelector('[role="menu"]')).toBeNull();
         click('.isles-controls [aria-label="More options"]');
         expect(more).toBe(1);
-        // Eight 40 px targets fit a 390 px phone: Frame all is the island
+        // Seven 48 px touch targets fit a 390 px phone: no zoom (a pinch
+        // zooms, as on the prototype's phone), and Frame all is the island
         // chooser's first item there.
         const bar = [
           ...host.querySelectorAll(
             ".isles-controls > button, .isles-controls > * > button",
           ),
         ];
-        expect(bar.length).toBeLessThanOrEqual(8);
+        expect(bar.length).toBeLessThanOrEqual(7);
+        expect(
+          host.querySelector('.isles-controls [aria-label="Zoom in"]'),
+        ).toBeNull();
         expect(
           host.querySelector(
             '.isles-controls > [aria-label="Frame all islands"]',

@@ -464,9 +464,12 @@ function IslesControls({
   // While a place is open the camera's controls stay (zooming out steps
   // out, as a pinch does) and those that fly to the world wait, as the
   // world's keys do: the lens, Frame all and the island chooser. A phone
-  // keeps only zoom and More, so the place has the screen.
+  // keeps only zoom and More, so the place has the screen. A phone's world
+  // bar has no zoom, as the prototype's has none: a pinch zooms, and seven
+  // 48 px touch targets are all a 390 px phone fits.
   const world = !placeOpen;
   const turns = world || !phone;
+  const zooms = !(world && phone);
   return (
     <div
       className="isles-controls"
@@ -505,22 +508,26 @@ function IslesControls({
           ))}
         </div>
       )}
-      <button
-        type="button"
-        aria-label="Zoom in"
-        title={shortcutTitle("Zoom in", "stage.zoomIn")}
-        onClick={() => stage?.zoomStep(1)}
-      >
-        <ZoomIn size={16} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Zoom out"
-        title={shortcutTitle("Zoom out", "stage.zoomOut")}
-        onClick={() => stage?.zoomStep(-1)}
-      >
-        <ZoomOut size={16} aria-hidden="true" />
-      </button>
+      {zooms ? (
+        <>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            title={shortcutTitle("Zoom in", "stage.zoomIn")}
+            onClick={() => stage?.zoomStep(1)}
+          >
+            <ZoomIn size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom out"
+            title={shortcutTitle("Zoom out", "stage.zoomOut")}
+            onClick={() => stage?.zoomStep(-1)}
+          >
+            <ZoomOut size={16} aria-hidden="true" />
+          </button>
+        </>
+      ) : null}
       {turns ? (
         <>
           <button
