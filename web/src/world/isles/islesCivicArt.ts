@@ -22,6 +22,12 @@ import {
   lit,
 } from "./islesKit";
 import { ISLES_GROUND } from "./islesPlaces";
+import {
+  ISLES_SIGN_ROWS,
+  type IslesSignFace,
+  islesSignGrid,
+  islesSignRects,
+} from "./islesSignType";
 
 /**
  * The civic places' buildings outside (world-view design D5, D8), ported
@@ -79,12 +85,36 @@ export function letters(
   z: number,
   paint: ReturnType<typeof lit>,
   parent?: Object3D,
+  face?: IslesSignFace,
 ) {
   const glyphs = [...text].map((char) => GLYPHS[char] ?? GLYPHS[" "]!);
   const cells =
     glyphs.reduce((sum, glyph) => sum + glyph[0]!.length, 0) +
     glyphs.length -
     1;
+  // In the prototype's face where a canvas can draw it: five cells high,
+  // as the block letters stand, and no wider than they are (their board).
+  const grid = face ? islesSignGrid(text, face) : null;
+  if (grid) {
+    const size = Math.min(
+      (cell * 5) / ISLES_SIGN_ROWS,
+      (cells * cell) / grid[0]!.length,
+    );
+    const left = x - (grid[0]!.length * size) / 2;
+    const top = y + (grid.length * size) / 2;
+    for (const rect of islesSignRects(grid))
+      k.box(
+        rect.w * size,
+        rect.h * size,
+        cell * 0.4,
+        paint,
+        left + (rect.x + rect.w / 2) * size,
+        top - (rect.y + rect.h / 2) * size,
+        z,
+        parent,
+      );
+    return;
+  }
   let left = x - (cells * cell) / 2;
   for (const glyph of glyphs) {
     glyph.forEach((row, n) => {
@@ -169,7 +199,7 @@ function library(k: IslesKit, part: IslesCivicPart) {
   }
   k.box(4.9, 0.5, 1.3, trim, 0, WALL + 0.05, 2.3);
   k.box(3.4, 0.34, 0.02, lit("#f7f2e6"), 0, WALL + 0.05, 2.96);
-  letters(k, "LIBRARY", 0.05, 0, WALL + 0.05, 2.98, teal);
+  letters(k, "LIBRARY", 0.05, 0, WALL + 0.05, 2.98, teal, undefined, "serif");
   k.mesh(gableGeo(1.3, 5.1, 1.1), trim, 0, WALL + 0.3, 2.3).rotation.y =
     Math.PI / 2;
   const em = k.grp(0, WALL + 0.72, 2.97);
@@ -363,7 +393,17 @@ function postOffice(k: IslesKit, part: IslesCivicPart) {
   k.mesh(gableGeo(8.6, 4.4, 1.6), lit("#4d5a6e"), 0, WH + 0.38, BZ + 1.95);
   // The prototype's green sign band, lettered in cream.
   k.box(8.0, 0.5, 0.1, lit("#2f6b45"), 0, WH - 0.15, FZ + 0.02);
-  letters(k, "POST OFFICE", 0.065, 0, WH - 0.15, FZ + 0.08, lit("#f3ead6"));
+  letters(
+    k,
+    "POST OFFICE",
+    0.065,
+    0,
+    WH - 0.15,
+    FZ + 0.08,
+    lit("#f3ead6"),
+    undefined,
+    "caps",
+  );
   k.box(1.2, 2.0, 0.1, lit("#2f6b45"), 0, FL + 1.0, FZ + 0.01);
   for (const x of [-2.75, 2.75]) {
     k.box(1.6, 1.6, 0.08, WIN, x, 1.75, FZ + 0.01);
@@ -413,7 +453,17 @@ function apartments(
     k.mesh(gableGeo(0.1, LW - 0.1, 1.05), trim, LX, 3.76, 2.31).rotation.y =
       Math.PI / 2;
     k.box(2.6, 0.46, 0.06, lit("#2f6b45"), LX, 4.18, 2.36);
-    letters(k, "APARTMENTS", 0.045, LX, 4.18, 2.4, lit("#f6eed6"));
+    letters(
+      k,
+      "APARTMENTS",
+      0.045,
+      LX,
+      4.18,
+      2.4,
+      lit("#f6eed6"),
+      undefined,
+      "serif",
+    );
     blocks.forEach((harness, b) => {
       const x = bx(b);
       const colour = lit(harness ? harnessColour(harness) : "#9aa0a6");
@@ -556,7 +606,17 @@ function warehouse(k: IslesKit, part: IslesCivicPart) {
   k.box(5.4, 1.05, 0.16, lit("#1c2531"), 0, TOP + rise + 0.62, -0.1);
   for (const s of [-1, 1])
     k.box(0.12, 0.5, 0.12, IRON, s * 2.2, TOP + rise + 0.1, -0.1);
-  letters(k, "WAREHOUSE", 0.13, 0, TOP + rise + 0.62, 0.0, lit("#f3ecdf"));
+  letters(
+    k,
+    "WAREHOUSE",
+    0.13,
+    0,
+    TOP + rise + 0.62,
+    0.0,
+    lit("#f3ecdf"),
+    undefined,
+    "sans",
+  );
   k.box(0.8, 0.5, 0.8, lit("#7d868e"), 3.6, TOP + rise - 0.15, -1.4);
   k.box(11.6, H, 0.24, brick, 0, 0.26 + H / 2, 2.7);
   for (let i = 0; i < 6; i++) {
@@ -717,7 +777,7 @@ function busDepot(k: IslesKit) {
   arch.scale.set(1, 1, 0.32);
   k.box(3.4, 2.6, 0.12, lit("#2f3439"), 0, 1.5, 2.75);
   k.box(4.2, 0.55, 0.1, lit("#f4efe6"), 0, 3.05, 2.76);
-  letters(k, "BUS", 0.07, -0.4, 3.05, 2.82, lit("#1f3d8a"));
+  letters(k, "BUS", 0.07, -0.4, 3.05, 2.82, lit("#1f3d8a"), undefined, "sans");
   const roundel = k.grp(2.9, 3.05, 2.82);
   k.mesh(
     new TorusGeometry(0.34, 0.09, 6, 16),
