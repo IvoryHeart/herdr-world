@@ -60,6 +60,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { injectClock } = await import("../../clock");
   const { openPlace } = await import("../spatial/openPlace");
+  const { forgetInputForTest } = await import("../../layerStack");
   const { layoutIslands } = await import("../spatial/islands");
   const { worldSourcesStore } = await import("../worldSources");
   const { withPullRequestBays } = await import(
@@ -606,6 +607,21 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(view.stage.asked).toContain("draw university");
     expect(view.controls()).toContain("new");
     onStage(view);
+    const control = () =>
+      (document.activeElement as HTMLElement | null)?.closest(
+        ".town-in-place-control",
+      ) ?? null;
+    // IslesLayer names the stage the level's controls stand on.
+    view.places().controller.stage = view.host;
+    // A link opens the colleges before any input: focus stays, so no
+    // control wears the keyboard's ring with its card closed.
+    forgetInputForTest();
+    await act(async () => view.places().controller.stepTo(2));
+    await settle();
+    expect(view.level()).toBe("2");
+    expect(control()).toBeNull();
+    // Opened from the hall, the level's first control takes focus.
+    await view.step("Hiring hall");
     await view.press(view.control("colleges"));
     expect(view.level()).toBe("2");
     expect(view.path()).toEqual([
@@ -614,6 +630,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       "Hiring hall",
       "Colleges",
     ]);
+    expect(control()).not.toBeNull();
     // No host: the colleges say readiness is unknown, never a state.
     expect(
       view.host.querySelector('[data-label="note"]')?.textContent,

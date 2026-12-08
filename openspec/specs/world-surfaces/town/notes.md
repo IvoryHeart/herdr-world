@@ -313,7 +313,11 @@
     next release (with calm or reduced motion it just goes); a closed one
     fades. More than the yard holds make a "+N" pile.
   - **Inside the warehouse.** Its building, its sign, a yard crate or "+N"
-    opens the warehouse in place (as every place that opens in place does):
+    opens the warehouse in place (as every place that opens in place does;
+    a level puts focus on its first control, except one a link opened
+    before any press, click or key, so no control wears the keyboard's ring
+    with its card closed: `InPlaceChrome.tsx`, `anyInputYet` in
+    `web/src/layerStack.ts`):
     the front wall fades onto the **loading floor**, grouped by project:
     the six bays by what to do head it once along the top (**Ready**,
     **Your review**, **Failing**, **Waiting**, **Changes**, **Draft**, each

@@ -111,11 +111,27 @@ function closeTop(reason: LayerCloseReason) {
 
 // Whether the latest input was a press or a key: focus moved right after a
 // press follows the press, a key after it (a quick Tab) moves it by keyboard.
-let lastInput: "press" | "key" = "key";
+// A page just loaded has had neither; a click with no press before it is a
+// key's (Enter or Space on a button, or a script acting for one).
+let lastInput: "none" | "press" | "key" = "none";
 
 /** Whether focus is moving because of a press rather than a key. */
 export function lastInputWasPress() {
   return lastInput === "press";
+}
+
+/**
+ * Whether the page has had a press, click or key yet. Before any, as on a
+ * page a link opened, focus moved by the page would show the keyboard's
+ * ring though nobody used a keyboard.
+ */
+export function anyInputYet() {
+  return lastInput !== "none";
+}
+
+/** @internal A test's page as just loaded, before any input. */
+export function forgetInputForTest() {
+  lastInput = "none";
 }
 
 function rememberInputFocus(target: EventTarget | null) {
@@ -155,6 +171,13 @@ function listen() {
         }
       lastInput = "press";
       rememberInputFocus(event.target);
+    },
+    true,
+  );
+  window.addEventListener(
+    "click",
+    () => {
+      if (lastInput === "none") lastInput = "key";
     },
     true,
   );

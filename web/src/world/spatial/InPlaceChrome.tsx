@@ -4,7 +4,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { closeTopLayer, useLayer } from "../../layerStack";
+import { anyInputYet, closeTopLayer, useLayer } from "../../layerStack";
 import { useMediaQuery } from "../deskMediaQuery";
 import { PlaceClose } from "../PlaceClose";
 import {
@@ -112,9 +112,11 @@ export function InPlaceChrome({
   useStageSheet(phone && !!open?.card);
   const level = open ? `${open.place.key}:${open.level}` : "";
   const hall = place?.hall;
-  // A hall focuses its own first field.
+  // A level focuses its first control, so Tab goes on from there; a hall
+  // focuses its own first field. Opened by a link before any input, focus
+  // stays, so no control wears the keyboard's ring with its card closed.
   useEffect(() => {
-    if (!level || hall) return;
+    if (!level || hall || !anyInputYet()) return;
     driver.stage
       ?.querySelector<HTMLElement>(
         '.town-in-place-control:not([tabindex="-1"])',
