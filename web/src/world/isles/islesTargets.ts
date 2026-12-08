@@ -7,6 +7,7 @@
  * One search all read this one list, so they never disagree.
  */
 
+import type { PullRequestBay } from "../../../../shared/worldSources";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import { townStatusText } from "../spatial/peek/TownPeek";
 import { ISLES_CIVIC_LABELS } from "../spatial/civicPlaces";
@@ -61,6 +62,11 @@ export type IslesTarget = {
    * or the closed quay's sign); dropped before the label is (islesLabels.ts).
    */
   sign?: string;
+  /**
+   * A truck that wants you, tagged on the road as the prototype's: ready or
+   * in your review (pass), or failing (fail).
+   */
+  tone?: "pass" | "fail";
   /** Where its label stands, in world metres. */
   x: number;
   y: number;
@@ -157,6 +163,13 @@ const PRIORITY: Record<IslesTargetKind, number> = {
   pier: 5,
   truck: 6,
   rider: 6,
+};
+
+/** The trucks tagged on the road: the bays that want you. */
+const TRUCK_TONES: Partial<Record<PullRequestBay, "pass" | "fail">> = {
+  ready: "pass",
+  your_review: "pass",
+  failing: "fail",
 };
 
 /** The island's label: on its front beach (+z, where the camera starts). */
@@ -459,18 +472,22 @@ export function islesDeliveryTargets(
 ): IslesTarget[] {
   const trucks = yard.trucks.map((truck): IslesTarget => {
     const words = islesTruckWords(truck);
+    const tone = truck.unknown ? undefined : TRUCK_TONES[truck.bay];
     return {
       key: `truck:${truck.key}`,
       kind: "truck",
       island: home,
       name: `${words.name}, ${words.detail}`,
-      text: words.name,
+      // A tagged truck reads its number, "#12", from the island's distance.
+      text: tone ? `#${truck.ref.split("#").pop()}` : words.name,
+      ...(tone ? { tone } : {}),
       x: truck.x,
       y: ISLES_YARD_TOP + 0.5,
       z: truck.z,
       // The camera comes close: a truck is half a metre long.
       radius: 0.8,
-      priority: Number.POSITIVE_INFINITY,
+      // A tag after the calm pins; the rest only close up, last.
+      priority: tone ? PRIORITY.place + 0.6 : Number.POSITIVE_INFINITY,
       detail: words.detail,
       item: truck.key,
     };

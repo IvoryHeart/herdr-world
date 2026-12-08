@@ -876,3 +876,25 @@
     display: none;
   }
 }
+
+/* A truck that wants you, tagged on the road as the prototype's: green for
+   ready or your review, red with ✕ for failing (islesTargets.ts `tone`). */
+.isles-label-truck[data-tone] {
+  gap: 5px;
+  font-weight: 700;
+}
+
+.isles-label-truck[data-tone="pass"] {
+  color: #0d2a14;
+  background: rgb(123 224 143 / 0.92);
+}
+
+.isles-label-truck[data-tone="fail"] {
+  color: #ffffff;
+  background: rgb(201 72 58 / 0.94);
+}
+
+.isles-truck-tag {
+  display: inline-flex;
+  align-items: center;
+}

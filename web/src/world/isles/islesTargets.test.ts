@@ -8,6 +8,7 @@ import {
   ISLES_LABEL_CAP,
   type IslesLabelFit,
   type IslesLabelSpot,
+  islesTargetReads,
   islesVisibleLabels,
 } from "./islesLabels";
 import { islesBeaches } from "./islesPlaces";
@@ -452,6 +453,71 @@ describe("delivery", () => {
       "Shipyard: Closed · connect GitHub in Integrations",
     );
     expect(rest).toEqual([]);
+  });
+
+  test("a truck that wants you is tagged on the road with its number, as the prototype's: green ready or your review, red failing", () => {
+    const { layout } = sceneOf([{ name: "home", rooms: [["a1"]] }]);
+    const parcel = (
+      n: number,
+      bay: "ready" | "your_review" | "failing" | "waiting",
+    ) => ({
+      key: `github:example-org/project-1#${n}`,
+      number: n,
+      title: `Change ${n}`,
+      repo: "example-org/project-1",
+      bay,
+      why: bay,
+      unknown: false,
+      state: bay,
+      author: null,
+      roles: [],
+      checks: null as never,
+      updatedAt: 0,
+      createdAt: null,
+    });
+    const yard = islesYard(
+      layout,
+      {
+        status: "open",
+        parcels: [
+          parcel(7, "failing"),
+          parcel(8, "ready"),
+          parcel(9, "your_review"),
+          parcel(10, "waiting"),
+        ],
+        counts: { ready: 1, failing: 1, waiting: 1, unknown: 0, draft: 0 },
+        stale: false,
+      } as never,
+      () => "#4f7cc9",
+    );
+    const trucks = islesDeliveryTargets("home", yard, null);
+    const by = new Map(trucks.map((truck) => [truck.text, truck]));
+    expect(by.get("#7")!.tone).toBe("fail");
+    expect(by.get("#8")!.tone).toBe("pass");
+    expect(by.get("#9")!.tone).toBe("pass");
+    // A waiting truck carries no tag: its label stays close up and last.
+    const waiting = trucks.find((truck) => !truck.tone)!;
+    expect(waiting.text).toBe("#10 Change 10");
+    expect(waiting.priority).toBe(Number.POSITIVE_INFINITY);
+    // A tag reads from the island's distance, as the places do, after them.
+    const place = { kind: "place" } as IslesTarget;
+    const tagged = by.get("#7")!;
+    const view = { height: 600, distance: 0 };
+    for (const distance of [20, 60, 120]) {
+      view.distance = distance;
+      expect(islesTargetReads(tagged, view)).toBe(
+        islesTargetReads(place, view),
+      );
+    }
+    // At the farthest a place still reads, the tag reads too, where an
+    // untagged truck does not.
+    let far = 1;
+    while (islesTargetReads(place, { height: 600, distance: far + 1 })) far++;
+    view.distance = far;
+    expect(islesTargetReads(tagged, view)).toBe(true);
+    expect(islesTargetReads(waiting, view)).toBe(false);
+    expect(tagged.priority).toBeGreaterThan(2);
+    expect(tagged.priority).toBeLessThan(3);
   });
 });
 

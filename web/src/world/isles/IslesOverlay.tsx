@@ -51,6 +51,7 @@ import {
   type LucideIcon,
   Mail,
   Telescope,
+  Truck,
   Warehouse,
 } from "lucide-react";
 
@@ -403,6 +404,7 @@ export function IslesOverlay({
                 : undefined
             }
             data-focused={target.key === focused ? "true" : undefined}
+            data-tone={target.kind === "truck" ? target.tone : undefined}
             data-quiet={
               target.kind === "agent" && !target.mark ? "true" : undefined
             }
@@ -844,6 +846,15 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
           <span className="isles-pin-work">{target.work}</span>
         ) : null}
         <span className="isles-pin-name">{target.text}</span>
+      </>
+    );
+  if (target.kind === "truck" && target.tone)
+    return (
+      <>
+        <span className="isles-truck-tag" aria-hidden="true">
+          {target.tone === "fail" ? "\u2715" : <Truck size={12} />}
+        </span>
+        <span>{target.text}</span>
       </>
     );
   const Icon =

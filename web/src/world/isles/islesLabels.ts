@@ -57,7 +57,10 @@ const READS_UNTIL: Partial<Record<IslesTargetKind, number>> = {
 const readsFrom = (target: IslesTarget) =>
   target.kind === "agent" && !target.mark
     ? DESK_NAMES_READ_FROM
-    : READS_FROM[target.kind];
+    : // A tagged truck reads at island distance, as the places do.
+      target.kind === "truck" && target.tone
+      ? READS_FROM.place
+      : READS_FROM[target.kind];
 
 /** Whether `target`'s label reads at this camera distance (its kind's range). */
 export function islesTargetReads(
