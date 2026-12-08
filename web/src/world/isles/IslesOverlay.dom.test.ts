@@ -624,6 +624,35 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       expect("stageControls" in document.documentElement.dataset).toBe(false);
     });
 
+  test("a desk's bubble leans as its target says, and back in where it would cross the stage's edge", () => {
+    const agent = (key: string, x: number, lean: "left" | "right") =>
+      target(key, "agent", "home", x, {
+        plot: "r1",
+        agent: key,
+        name: `${key}, Working, in r1`,
+        priority: 0,
+        mark: "blocked",
+        work: "Redraw the icon set",
+        lean,
+      });
+    // The stage is 600 px wide; a bubble reaches 150 px past its desk.
+    const { host, done } = mount([
+      agent("agent:l", 200, "left"),
+      agent("agent:r", 380, "right"),
+      agent("agent:edge-r", 560, "right"),
+      agent("agent:edge-l", 40, "left"),
+    ]);
+    const lean = (key: string) =>
+      [...host.querySelectorAll<HTMLElement>(".isles-label")].find(
+        (element) => !element.hidden && element.textContent?.includes(key),
+      )?.dataset.lean;
+    expect(lean("agent:l")).toBe("left");
+    expect(lean("agent:r")).toBe("right");
+    expect(lean("agent:edge-r")).toBe("left");
+    expect(lean("agent:edge-l")).toBe("right");
+    done();
+  });
+
   test("labels: names and pins that fit show; a hidden label is inert; an agent with nothing to say has none", () => {
     const { host, done } = mount();
     const label = (text: string) =>

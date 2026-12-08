@@ -331,11 +331,12 @@
   -webkit-box-orient: vertical;
 }
 
-/* As the prototype's desks: a bubble leans away from its room's middle. */
-.isles-pin-work[data-lean="left"] {
+/* As the prototype's desks: a bubble leans away from its room's middle
+   (IslesOverlay.tsx flips it back in at the stage's edge). */
+.isles-label[data-lean="left"] .isles-pin-work {
   transform: translateX(-86%);
 }
-.isles-pin-work[data-lean="right"] {
+.isles-label[data-lean="right"] .isles-pin-work {
   transform: translateX(-14%);
 }
 

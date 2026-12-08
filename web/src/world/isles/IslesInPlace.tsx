@@ -116,6 +116,30 @@ function screenBox(stage: IslesStageHandle, rect: IslesRect) {
   };
 }
 
+/**
+ * A phone's free band over the stage: under the place's path and search,
+ * over the bar, the tray and a card's sheet: how far up the view's centre
+ * moves to the band's. As the prototype's `freeArea`, it moves the centre
+ * only: its phone framings already leave room for its sheet.
+ * @internal Exported for its test.
+ */
+export function phoneBand(view: HTMLElement) {
+  const box = view.getBoundingClientRect();
+  const edge = (selector: string, side: "top" | "bottom") =>
+    [...view.querySelectorAll(selector)].map(
+      (element) => element.getBoundingClientRect()[side],
+    );
+  const top = Math.max(
+    box.top,
+    ...edge(".town-in-place-path, .town-in-place-search", "bottom"),
+  );
+  const bottom = Math.min(
+    box.bottom,
+    ...edge(".isles-controls, .isles-phone-tray, .town-in-place-sheet", "top"),
+  );
+  return (box.bottom - bottom - (top - box.top)) / 2;
+}
+
 export function IslesInPlaceStage({
   controller,
   stage,
@@ -132,6 +156,13 @@ export function IslesInPlaceStage({
   const panel = useRef<HTMLDivElement>(null);
   const framed = !!state.open && !phone;
   useLayoutEffect(() => {
+    // A phone centres in the band its path, bar and sheets leave free, as
+    // the prototype's phone `freeArea` does.
+    const view = controller.stage?.closest<HTMLElement>(".isles-view");
+    if (state.open && phone && view) {
+      stage?.shiftView(0, phoneBand(view));
+      return;
+    }
     const width = framed ? (panel.current?.offsetWidth ?? 0) : 0;
     stage?.shiftView(
       width ? (width + PANEL_GAP) / 2 : 0,

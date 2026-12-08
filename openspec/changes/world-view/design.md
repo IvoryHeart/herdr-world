@@ -689,7 +689,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   prototype frames it for its whole window: as much closer as World's own
   frame takes of the window's height, and on a desktop centred in the
   prototype's free area (`freeArea`): left of an open card by half the
-  card's width and a 32 px gap, and 38 px up for the dock's 76. Its
+  card's width and a 32 px gap, and 38 px up for the dock's 76. On a
+  phone it is centred in the band its path and search leave above the bar,
+  the tray and a card's sheet; as the prototype's phone `freeArea`, this
+  moves the centre only. Its
   framings are the prototype's `viewFor`, except where World's building
   holds less (the dome, 23.5 not 25, for fewer harnesses; the
   harbour fills the frame with its piers). A college's floor is framed
@@ -698,7 +701,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   closed Library, Post office and Shipyard take in the steps, the roof's
   envelope and the yard as the prototype's do; the closed Warehouse is
   seen from its front, turned a little so the dome stands to its right,
-  and the closed Shipyard shows its whole yard.
+  and the closed Shipyard shows its whole yard. The Apartments' lobby is
+  centred on its controls, so the complex spans the window; the hiring
+  hall is centred on its slots, its width kept so its edge profiles stay
+  on screen.
 - **As built (port, the desktop's minimap).** As the prototype's, a desktop
   keeps a map of the archipelago from above at the bottom left: each shown
   island's coast and name, the bridges between them (an offline machine's
@@ -885,7 +891,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   state word. World publishes no activity verb ("reading", "testing"), so
   the line says what World knows. As the prototype's, a desk's bubble leans
   away from its room's middle (left of a desk on the left, right of one on
-  the right), so two working neighbours' bubbles stand apart.
+  the right), so two working neighbours' bubbles stand apart, and back in
+  where it would cross the stage's edge.
 - **As built (port, the detail panels).** The World view's open place's
   card and sheet and its peeks (an agent's, a truck's pull request, a
   rider's) are the prototype's light glass with dark ink and a large

@@ -88,7 +88,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
   const { MEMORY_LIMITS } = await import("../../../../shared/memory");
   const { useIslesDelivery } = await import("./useIslesDelivery");
   const { useIslesPlaces } = await import("./useIslesPlaces");
-  const { IslesInPlaceChrome, IslesInPlaceStage } = await import(
+  const { IslesInPlaceChrome, IslesInPlaceStage, phoneBand } = await import(
     "./IslesInPlace"
   );
   type IslesRect = import("./islesPlaceController").IslesRect;
@@ -633,6 +633,40 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     await view.step("World");
     expect(view.place()).toBeNull();
     await view.unmount();
+  });
+
+  test("a phone centres an open place in the band under its path and search, over the bar, the tray and a card's sheet", () => {
+    const view = document.createElement("div");
+    const box = (element: HTMLElement, top: number, bottom: number) => {
+      element.getBoundingClientRect = () =>
+        ({
+          top,
+          bottom,
+          left: 0,
+          right: 390,
+          width: 390,
+          height: bottom - top,
+        }) as DOMRect;
+      return element;
+    };
+    const part = (className: string, top: number, bottom: number) =>
+      view.append(
+        box(
+          Object.assign(document.createElement("div"), { className }),
+          top,
+          bottom,
+        ),
+      );
+    box(view, 50, 850);
+    part("town-in-place-path", 60, 110);
+    part("town-in-place-search", 118, 160);
+    part("isles-controls", 600, 656);
+    part("isles-phone-tray", 668, 850);
+    // Free from 160 to 600: its middle 380 stands 70 above the view's 450.
+    expect(phoneBand(view)).toBe(70);
+    // A card's sheet rising over the bar takes its place as the floor.
+    part("town-in-place-sheet", 500, 850);
+    expect(phoneBand(view)).toBe(120);
   });
 
   test("the University opens in place at its hiring hall, offers a new agent and raises its colleges", async () => {

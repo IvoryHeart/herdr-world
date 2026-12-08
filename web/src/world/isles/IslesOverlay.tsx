@@ -101,6 +101,9 @@ const PIN_INK: Record<IslesPinMark, string> = {
   idle: "#ffffff",
 };
 
+/** How far a leaning bubble reaches past its desk: 86% of its 170 px. */
+const BUBBLE_REACH = 150;
+
 /** A work bubble's icon: its quest's source, or the runtime's task. */
 const WORK_ICONS: Record<NonNullable<IslesTarget["workKind"]>, LucideIcon> = {
   todo: ListChecks,
@@ -179,6 +182,11 @@ export function IslesOverlay({
       fits,
       furniture(root.current),
     );
+    const leans = new Map(
+      labelled.flatMap((target) =>
+        target.lean ? [[target.key, target.lean] as const] : [],
+      ),
+    );
     for (const [key, element] of labels.current) {
       const spot = next.get(key);
       const show = Boolean(spot) && shown.has(key);
@@ -188,8 +196,22 @@ export function IslesOverlay({
       element.dataset.signed = fit?.signed ? "true" : "false";
       element.dataset.named = fit?.named ? "true" : "false";
       element.dataset.plain = fit?.plain ? "true" : "false";
-      if (show && spot)
-        element.style.transform = `translate(${Math.round(spot.x + (fit?.dx ?? 0))}px, ${Math.round(spot.y + (fit?.dy ?? 0))}px) translate(-50%, -100%)`;
+      if (show && spot) {
+        const x = spot.x + (fit?.dx ?? 0);
+        element.style.transform = `translate(${Math.round(x)}px, ${Math.round(spot.y + (fit?.dy ?? 0))}px) translate(-50%, -100%)`;
+        // A desk's bubble leans away from its room's middle, and back in
+        // where it would cross the stage's edge.
+        const lean = leans.get(key);
+        if (lean)
+          element.dataset.lean =
+            lean === "right"
+              ? x + BUBBLE_REACH > stage.size.width
+                ? "left"
+                : "right"
+              : x - BUBBLE_REACH < 0
+                ? "right"
+                : "left";
+      }
     }
     root.current?.setAttribute("data-labels", String(shown.size));
   }, [stage, labelled]);
@@ -602,7 +624,7 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
           </span>
         ) : null}
         {target.work ? (
-          <span className="isles-pin-work" data-lean={target.lean}>
+          <span className="isles-pin-work">
             {target.workKind ? (
               <span className="isles-pin-work-icon" aria-hidden="true">
                 {(() => {
