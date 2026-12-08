@@ -683,6 +683,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   named only close up. While something waits on you, the Post office's
   label is the prototype's red POST board, its counts by kind in glyphs
   (?, !, ✓, ✉) from the counts Town's sign reads.
+- **As built (port, card text).** The places' cards and tags (the
+  Library's readers, the residents, the harness gauges, the profiles and
+  colleges) size their words to the card, up to the prototype's sizes and
+  never below the earlier ones, so a desktop reads them as the prototype
+  does and a phone's smaller cards keep their words inside; a desktop's
+  Library case headers are a size larger.
 - **As built (port, the place labels).** The Observatory's label carries
   the 5-hour window nearest its limit ("5 h 62% used", "5 h limit"), from
   the read Town's sign shows; the Bus depot is named and opens the bin, as

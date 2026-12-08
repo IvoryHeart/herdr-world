@@ -278,3 +278,16 @@
 .isles-in-place-card[data-dock="right"] .town-university-note {
   font-size: 11.5px;
 }
+
+/* The role cards and college tags read at the prototype's sizes where they
+   have room: in proportion to the tag, never below the old sizes. */
+.isles-uni-tag,
+.isles-uni-college {
+  container-type: size;
+  font-size: clamp(9px, 17cqh, 11px);
+}
+
+.isles-uni-tag b,
+.isles-uni-college b {
+  font-size: clamp(10.5px, 21cqh, 13px);
+}

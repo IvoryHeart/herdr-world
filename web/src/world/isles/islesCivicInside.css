@@ -208,11 +208,13 @@
     500 9px / 1.2 ui-sans-serif,
     system-ui,
     sans-serif;
+  /* Its words in proportion to the card, up to the prototype's sizes. */
+  container-type: size;
 }
 
 .isles-library-reader b {
   overflow: hidden;
-  font-size: 10px;
+  font-size: clamp(10px, 24cqh, 13px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -220,7 +222,7 @@
 .isles-library-reader small {
   overflow: hidden;
   color: #6b5a48;
-  font-size: 8.5px;
+  font-size: clamp(8.5px, 19cqh, 11px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -234,7 +236,7 @@
   padding: 0 3px;
   color: #fff;
   border-radius: 2px;
-  font-size: 8px;
+  font-size: clamp(8px, 18cqh, 10.5px);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -854,4 +856,34 @@
   margin-right: 6px;
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3);
+}
+
+/* The residents' and harnesses' tags read at the prototype's sizes where
+   they have room: their words in proportion to the tag, never below the
+   old sizes (the reader cards' rule above). */
+.isles-apt-tag,
+.isles-obs-tag {
+  container-type: size;
+  font-size: clamp(9.5px, 19cqh, 11.5px);
+}
+
+.isles-apt-tag b,
+.isles-obs-tag b {
+  font-size: clamp(10.5px, 23cqh, 13px);
+}
+
+.isles-obs-tag b em {
+  font-size: clamp(9.5px, 19cqh, 11.5px);
+}
+
+/* A desktop's case headers at the prototype's size; a phone's cases stand
+   too close for more. */
+@media (min-width: 900px) {
+  .isles-in-place-label[data-look="library-sign"] b {
+    font-size: 11px;
+  }
+
+  .isles-in-place-label[data-look="library-sign"] small {
+    font-size: 10px;
+  }
 }
