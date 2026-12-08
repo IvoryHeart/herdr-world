@@ -80,9 +80,24 @@ const TANK = 0x6d5a48;
 /** A room without a chosen colour. */
 const ROOF = ISLES_PALETTE.roof;
 
-/** The rug: the room's colour, softened toward the floor's wood. */
-const rugOf = (colour: string | number) =>
-  new Color(colour).lerp(new Color(DESK_WOOD), 0.3).getHex();
+/**
+ * @internal
+ * The rug: the room's hue as the prototype's rugs are, a soft pastel (their
+ * lightness about 0.57, saturation 0.2–0.45), never darkened toward wood.
+ */
+export function islesRugOf(colour: string | number) {
+  const hsl = { h: 0, s: 0, l: 0 };
+  new Color(colour).getHSL(hsl, SRGBColorSpace);
+  return new Color()
+    .setHSL(
+      hsl.h,
+      Math.min(0.45, Math.max(0.2, hsl.s * 0.8)),
+      0.57,
+      SRGBColorSpace,
+    )
+    .getHex(SRGBColorSpace);
+}
+const rugOf = islesRugOf;
 
 /** Builds parts in the prototype's units about a plot's centre. */
 function builder(plot: IslandPlot, grey: boolean) {
