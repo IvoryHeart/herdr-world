@@ -229,13 +229,18 @@ export class IslesKit {
     z: number,
     parent?: Object3D,
     mortar = "#d9c3a5",
+    /** A course's height and a block's length: brick by default, or stone. */
+    { course = 0.17, block = 0.4 }: { course?: number; block?: number } = {},
   ) {
-    const course = 0.17;
     const rows = Math.floor(h / course);
     for (let r = 1; r < rows; r++)
       this.box(w, 0.018, 0.012, lit(mortar), x, y0 + r * course, z, parent);
     for (let r = 0; r < rows; r++)
-      for (let jx = -w / 2 + (r % 2 ? 0.2 : 0.4); jx < w / 2 - 0.05; jx += 0.4)
+      for (
+        let jx = -w / 2 + (r % 2 ? block / 2 : block);
+        jx < w / 2 - 0.05;
+        jx += block
+      )
         this.box(
           0.018,
           course - 0.018,

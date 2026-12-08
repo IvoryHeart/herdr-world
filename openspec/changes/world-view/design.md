@@ -683,6 +683,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   named only close up. While something waits on you, the Post office's
   label is the prototype's red POST board, its counts by kind in glyphs
   (?, !, ✓, ✉) from the counts Town's sign reads.
+- **As built (port, the Library's stone and shingles).** The Library's
+  front is laid in the prototype's stone blocks (islesKit.ts `courses`, at
+  a stone's size), and its roof in courses of teal shingles, each course's
+  joints offset from the one above. Its windows keep the wall's colour by
+  day: the glow material that lights them at night tints, and cannot turn
+  them blue.
 - **As built (port, floors).** The Library's reading room and the Post
   office have the prototype's parquet: short boards in offset rows, each
   its own shade of the wood (islesKit.ts `parquet`); the Library's has its

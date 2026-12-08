@@ -44,3 +44,18 @@ test("the square has the prototype's café on its rear left: a teal roof over a 
   expect(stripes.length).toBe(7);
   for (const part of [...out.lit, ...out.glow]) part.dispose();
 });
+
+test("the Library is the prototype's stone with a shingled roof: block courses on its front, tile courses on both slopes", () => {
+  const plot = { key: "library", kind: "civic", x: 0, z: 0 } as IslandPlot;
+  const out: IslesDressing = { lit: [], glow: [] };
+  islesCivicArt(plot, out);
+  const of = (hex: string) => out.lit.filter((part) => colourOf(part) === hex);
+  // Mortar: a line per course and a joint per block, staggered.
+  expect(of("#cbbd9f").length).toBeGreaterThan(60);
+  // Shingle courses in two tones, on the slope in front and the one behind.
+  const courses = [...of("#2a6b6b"), ...of("#33797a")].map(centreOf);
+  expect(courses.some((at) => at.z > 0)).toBe(true);
+  expect(courses.some((at) => at.z < -0.5)).toBe(true);
+  expect(of("#1f5a5c").length).toBeGreaterThan(courses.length * 4);
+  for (const part of [...out.lit, ...out.glow]) part.dispose();
+});

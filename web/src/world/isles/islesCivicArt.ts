@@ -173,6 +173,11 @@ function library(k: IslesKit, part: IslesCivicPart) {
     return;
   }
   k.box(9.4, 3.6, 4.8, stone, 0, FL + 1.8, -0.5);
+  // The prototype's stone blocks on the front, behind its windows and door.
+  k.courses(9.4, 3.4, 0, FL + 0.2, 1.904, undefined, "#cbbd9f", {
+    course: 0.34,
+    block: 0.94,
+  });
   k.box(9.8, 0.26, 5.2, trim, 0, WALL + 0.13, -0.5);
   k.box(9.6, 0.2, 5, trim, 0, FL + 0.1, -0.5);
   const rh = 1.5;
@@ -180,16 +185,12 @@ function library(k: IslesKit, part: IslesCivicPart) {
   const ang = Math.atan2(rh, half);
   const len = Math.hypot(rh, half) + 0.1;
   k.mesh(gableGeo(9.6, 5.4, rh), stone, 0, WALL + 0.26, -0.5);
-  for (const s of [-1, 1])
-    k.box(
-      10.1,
-      0.14,
-      len,
-      shingle,
-      0,
-      WALL + 0.26 + rh / 2 + 0.07,
-      -0.5 + (s * half) / 2,
-    ).rotation.x = s * ang;
+  for (const s of [-1, 1]) {
+    const slope = k.grp(0, WALL + 0.26 + rh / 2 + 0.07, -0.5 + (s * half) / 2);
+    slope.rotation.x = s * ang;
+    k.box(10.1, 0.14, len, shingle, 0, 0, 0, slope);
+    shingles(k, slope, 10.1, len, 0.07);
+  }
   k.box(10.2, 0.16, 0.2, teal, 0, WALL + 0.28 + rh + 0.05, -0.5);
   for (let i = 0; i < 4; i++) {
     const x = -1.8 + i * 1.2;
@@ -218,6 +219,42 @@ function library(k: IslesKit, part: IslesCivicPart) {
   for (const sx of [-1, 1])
     for (const z of [-2.0, -0.2])
       k.box(0.06, 1.7, 0.9, WIN, sx * 4.71, FL + 1.7, z);
+}
+
+/**
+ * The prototype's teal shingles (`lbShingle`) on a roof slope `w` by `len`,
+ * its face at `top` in the slope's frame: courses of tiles in turn light
+ * and dark, each tile's joint offset by half a tile from the course above.
+ */
+function shingles(
+  k: IslesKit,
+  slope: Object3D,
+  w: number,
+  len: number,
+  top: number,
+) {
+  const row = len / Math.round(len / 0.24);
+  const tile = 0.42;
+  const gap = lit("#1f5a5c");
+  for (let r = 0; r * row < len - 0.01; r++) {
+    const z = -len / 2 + row * (r + 0.5);
+    k.box(
+      w,
+      0.012,
+      row - 0.035,
+      lit(r % 2 ? "#2a6b6b" : "#33797a"),
+      0,
+      top + 0.006,
+      z,
+      slope,
+    );
+    for (
+      let x = -w / 2 + (r % 2 ? tile / 2 : tile);
+      x < w / 2 - 0.05;
+      x += tile
+    )
+      k.box(0.03, 0.016, row - 0.035, gap, x, top + 0.008, z, slope);
+  }
 }
 
 /** The prototype's Observatory: a green dome with its slit on a stone drum over a hall. */
