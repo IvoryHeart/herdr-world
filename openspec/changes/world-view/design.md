@@ -637,7 +637,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   the tray, or its item, opens Needs you there. Both step aside while a
   place is open. The islands frame in the band between the card and the
   tool bar, and the bar holds eight 40 px buttons so it fits a 390 px
-  phone: Frame all is the island chooser's first item there.
+  phone: Frame all is the island chooser's first item there. A desktop
+  keeps the same card at the top left, as the prototype's does, in Town's
+  board slot with the Town Master's figure beside it; it has no tray, and
+  the islands frame over the whole stage. The card's chevron folds its
+  counts for the page.
 - **As built (port, the sky chart and two framings).** The sky chart
   spreads the week's runs by the day they started and joins the runs of one
   pull request with a line, labelling the five pull requests that read most

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { itemName, needsYouItems, openNeedsYou } from "../needsYou";
 import { useStageShellControls } from "../spatial/StageMoreButton";
 import type { useReviewedWork } from "../useReviewedWork";
@@ -6,6 +6,7 @@ import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import type { WorldAsk } from "../worldAsks";
 import type { WorldObject } from "../worldObject";
 import type { IslesStageHandle } from "./islesStage";
+import "./islesSummary.css";
 
 /** The tray lists this many of what waits on you; Needs you has the rest. */
 const TRAY_ITEMS = 1;
@@ -17,13 +18,14 @@ const WAITS: Record<"asks" | "needs" | "done", string> = {
 };
 
 /**
- * A phone's World at a glance, as the prototype's phone keeps it (M1): a
- * card at the top with World's agents and islands and its four counts,
- * and a tray at the bottom with what needs you. Every figure is World's:
- * agents at work and quiet from its published status counts, Needs you
- * from its one Needs you set and the finished work to review from the
- * same list Needs you shows (needsYou.ts `needsYouItems`). Pressing either
- * opens Needs you. Shown on a phone only, and not while a place is open.
+ * World at a glance, as the prototype keeps it: a card with World's agents
+ * and islands and its four counts, across a phone's top (M1) or in Town's
+ * board slot at a desktop's top left (H1), and on a phone a tray at the
+ * bottom with what needs you. Every figure is World's: agents at work and
+ * quiet from its published status counts, Needs you from its one Needs you
+ * set and the finished work to review from the same list Needs you shows
+ * (needsYou.ts `needsYouItems`). The tray opens Needs you; the card's
+ * chevron folds its counts for this page. Not shown while a place is open.
  */
 export function IslesPhoneSummary({
   world,
@@ -45,19 +47,22 @@ export function IslesPhoneSummary({
   stage: IslesStageHandle | null;
 }) {
   const phone = useStageShellControls() !== null;
+  // Presentation for this page only, as the camera is.
+  const [folded, setFolded] = useState(false);
   const published = useWorldNeedsYou();
   const { toReview } = work;
   const items = useMemo(
     () => needsYouItems(world, asks, (leaf) => toReview(leaf, now), published),
     [world, asks, toReview, published, now],
   );
-  const shown = phone && !placeOpen;
+  const shown = !placeOpen;
   const card = useRef<HTMLElement | null>(null);
-  // The islands frame in the band the card and the tool bar leave free.
+  // On a phone the islands frame in the band the card and the tool bar
+  // leave free; a desktop's card stands over the sea's corner.
   useLayoutEffect(() => {
     const top = card.current;
     const view = top?.closest<HTMLElement>(".isles-view");
-    if (!stage || !top || !view) return;
+    if (!phone || !stage || !top || !view) return;
     const measure = () => {
       const box = view.getBoundingClientRect();
       const bar = view
@@ -80,7 +85,7 @@ export function IslesPhoneSummary({
       observer.disconnect();
       stage.setFrameBand(null);
     };
-  }, [stage, shown]);
+  }, [stage, shown, phone]);
   if (!shown) return null;
   const status = world.coverage.status;
   const review = items.filter((item) => item.kind === "done").length;
@@ -99,50 +104,63 @@ export function IslesPhoneSummary({
         ref={card}
         className="isles-phone-card"
         aria-label="World at a glance"
+        data-form={phone ? "phone" : "desktop"}
       >
         <header>
+          <img src="/herdr-world-logo.svg" alt="" width={28} height={28} />
           <strong>Herdr World</strong>
           <span>
             {plural(world.coverage.agents, "agent")} ·{" "}
             {plural(islands, "island")}
           </span>
+          <button
+            type="button"
+            className="isles-phone-card-fold"
+            aria-expanded={!folded}
+            aria-label={folded ? "Show World's counts" : "Hide World's counts"}
+            onClick={() => setFolded(!folded)}
+          />
         </header>
-        <ul>
-          {tiles.map((tile) => (
-            <li key={tile.key} data-tile={tile.key}>
-              <b>{tile.count}</b>
-              <span>{tile.label}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="isles-phone-tray" aria-label="Needs you">
-        <button
-          type="button"
-          className="isles-phone-tray-head"
-          onClick={() => openNeedsYou()}
-        >
-          <strong>{published.count} need you</strong>
-          <span>
-            {review} to review · {plural(status.working, "agent")} working
-          </span>
-        </button>
-        {waiting.length ? (
+        {folded ? null : (
           <ul>
-            {waiting.slice(0, TRAY_ITEMS).map((item) => (
-              <li key={item.key}>
-                <button type="button" onClick={() => openNeedsYou(item.key)}>
-                  <b data-kind={item.kind}>
-                    {item.kind === "asks" ? "?" : "!"}
-                  </b>
-                  <span>{itemName(item)}</span>
-                  <small>{WAITS[item.kind]}</small>
-                </button>
+            {tiles.map((tile) => (
+              <li key={tile.key} data-tile={tile.key}>
+                <b>{tile.count}</b>
+                <span>{tile.label}</span>
               </li>
             ))}
           </ul>
-        ) : null}
+        )}
       </section>
+      {phone ? (
+        <section className="isles-phone-tray" aria-label="Needs you">
+          <button
+            type="button"
+            className="isles-phone-tray-head"
+            onClick={() => openNeedsYou()}
+          >
+            <strong>{published.count} need you</strong>
+            <span>
+              {review} to review · {plural(status.working, "agent")} working
+            </span>
+          </button>
+          {waiting.length ? (
+            <ul>
+              {waiting.slice(0, TRAY_ITEMS).map((item) => (
+                <li key={item.key}>
+                  <button type="button" onClick={() => openNeedsYou(item.key)}>
+                    <b data-kind={item.kind}>
+                      {item.kind === "asks" ? "?" : "!"}
+                    </b>
+                    <span>{itemName(item)}</span>
+                    <small>{WAITS[item.kind]}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
     </>
   );
 }

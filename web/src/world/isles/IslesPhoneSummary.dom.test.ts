@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 
 /*
- * A phone's World at a glance (IslesPhoneSummary) in an isolated React DOM,
- * on a synthetic World: the card's counts are World's published status
- * counts and Needs you count, the review count and the tray's first item
- * come from the shared Needs you list, pressing the tray opens Needs you
- * (at the item), and nothing shows off the phone or while a place is open.
- * The stage is told the band the card and the tool bar leave free.
+ * World at a glance (IslesPhoneSummary) in an isolated React DOM, on a
+ * synthetic World: the card's counts are World's published status counts
+ * and Needs you count, the review count and the tray's first item come
+ * from the shared Needs you list, pressing the tray opens Needs you (at the
+ * item), the chevron folds the counts, a desktop shows the card without
+ * the tray, and nothing shows while a place is open. On a phone the stage
+ * is told the band the card and the tool bar leave free.
  */
 if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
   test("a phone's World at a glance in an isolated React DOM", async () => {
@@ -203,14 +204,48 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     expect(bands.at(-1)).toBeNull();
   });
 
-  for (const [what, options] of [
-    ["off the phone", { phone: false }],
-    ["while a place is open", { placeOpen: true }],
-  ] as const)
-    test(`nothing shows ${what}`, () => {
-      const { host, done } = mount(options);
-      expect(host.querySelector(".isles-phone-card")).toBeNull();
-      expect(host.querySelector(".isles-phone-tray")).toBeNull();
-      done();
-    });
+  test("the chevron folds the counts and shows them again", () => {
+    const { host, done } = mount();
+    const fold = host.querySelector<HTMLButtonElement>(
+      ".isles-phone-card-fold",
+    )!;
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(fold.getAttribute("aria-label")).toBe("Show World's counts");
+    expect(host.querySelectorAll(".isles-phone-card li")).toHaveLength(0);
+    click(fold);
+    expect(host.querySelectorAll(".isles-phone-card li")).toHaveLength(4);
+    done();
+  });
+
+  test("a desktop shows the card with the same counts, without the tray or a framing band", () => {
+    const { host, bands, done } = mount({ phone: false });
+    const card = host.querySelector<HTMLElement>(".isles-phone-card")!;
+    expect(card.dataset.form).toBe("desktop");
+    expect(card.querySelector("header")?.textContent).toBe(
+      "Herdr World7 agents · 2 islands",
+    );
+    expect(
+      [...card.querySelectorAll("li")].map((tile) => [
+        tile.dataset.tile,
+        tile.querySelector("b")?.textContent,
+      ]),
+    ).toEqual([
+      ["busy", "5"],
+      ["needs", "1"],
+      ["review", "1"],
+      ["quiet", "1"],
+    ]);
+    expect(host.querySelector(".isles-phone-tray")).toBeNull();
+    expect(bands).toEqual([]);
+    done();
+  });
+
+  test("nothing shows while a place is open", () => {
+    const { host, done } = mount({ placeOpen: true });
+    expect(host.querySelector(".isles-phone-card")).toBeNull();
+    expect(host.querySelector(".isles-phone-tray")).toBeNull();
+    done();
+  });
 }
