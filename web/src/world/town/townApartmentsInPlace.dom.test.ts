@@ -160,6 +160,44 @@ if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
     expect(flats()).toEqual(picked);
   });
 
+  test("older floors name their block in the path's chooser; another block's opens in its place", async () => {
+    const slot = document.createElement("div");
+    const slotRoot = createRoot(slot);
+    const draw = () =>
+      act(async () =>
+        slotRoot.render(
+          createElement(
+            TownInPlaceContext.Provider,
+            { value: controller },
+            place().slot as Element,
+          ),
+        ),
+      );
+    await draw();
+    const chooser = slot.querySelector<HTMLSelectElement>(
+      'select[aria-label="Block"]',
+    )!;
+    expect(chooser.selectedOptions[0]!.textContent).toMatch(/^Claude Code · /);
+    const other = [...chooser.options].find(
+      (option) => !option.selected && option.value,
+    )!;
+    await act(async () => {
+      chooser.value = other.value;
+      chooser.dispatchEvent(new browser.Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(controller.state.open!.level).toBe(2);
+    expect(controller.state.open!.target).not.toBe(
+      JSON.stringify({ h: "claude" }),
+    );
+    expect(JSON.parse(controller.state.open!.target!).h).not.toBe("claude");
+    await act(async () => slotRoot.unmount());
+    await act(async () =>
+      controller.stepTo(2, JSON.stringify({ h: "claude" })),
+    );
+    await settle();
+  });
+
   test("a resident without a flat on screen opens its own card", async () => {
     // The first Claude Code resident of today: 28th newest, no flat.
     const hidden = residents.find((r) => r.id === "r-block1")!;

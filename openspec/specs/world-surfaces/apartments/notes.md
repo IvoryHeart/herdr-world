@@ -118,7 +118,9 @@ resident: an ending World sees replaces the found record of that session.
   draws (four blocks side by side hold one flat each; a block's older
   floors hold three), and draws exactly the residents the service picked.
   A wide screen shows four blocks; more, and every block on a phone, are
-  reached with the **Block** chooser in the bar along the top.
+  reached with the **Block** chooser in the bar along the top. A block's
+  older floors name their block in the same chooser; choosing another opens
+  its older floors instead.
   - The concierge (**Search**) searches every resident, as the dialog does;
     choosing one opens its card, going up to its block's floor when it is
     older. A resident with no flat on screen (beyond a day's newest, or on a

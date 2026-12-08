@@ -774,7 +774,8 @@ export function useApartmentsInPlace({
       slot:
         section ||
         (world && away) ||
-        (chooser && level === 1 && blocks.length) ? (
+        (chooser && level === 1 && blocks.length) ||
+        (level === 2 && target && blocks.length > 1) ? (
           <div className="town-apartments-slot">
             {section?.strip ?? null}
             {world && away ? (
@@ -791,6 +792,34 @@ export function useApartmentsInPlace({
                 aria-label="Block"
                 value={apartmentsBlockKey(shownBlocks[0]?.harness ?? null)}
                 onChange={(event) => setChosen(event.currentTarget.value)}
+              >
+                {blocks.map((block) => (
+                  <option
+                    key={apartmentsBlockKey(block.harness)}
+                    value={apartmentsBlockKey(block.harness)}
+                  >
+                    {apartmentBlockName(block.harness)} ·{" "}
+                    {block.count.toLocaleString("en-US")}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {/* A block's older floors name it in a chooser, as the lobby's
+                does on a phone: another block's opens in its place. */}
+            {level === 2 && target && blocks.length > 1 ? (
+              <select
+                className="town-apartments-chooser"
+                aria-label="Block"
+                value={apartmentsBlockKey(target.h ?? null)}
+                onChange={(event) => {
+                  const key = event.currentTarget.value;
+                  const block = blocks.find(
+                    (entry) => apartmentsBlockKey(entry.harness) === key,
+                  );
+                  if (!block) return;
+                  setChosen(key);
+                  driver?.stepTo(2, olderTarget({ h: block.harness }));
+                }}
               >
                 {blocks.map((block) => (
                   <option
