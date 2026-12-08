@@ -169,6 +169,21 @@ for (const count of [1, 2, 4]) {
           floors.set(floor, [...(floors.get(floor) ?? []), rect]);
         }
       expect(floors.size).toBeGreaterThan(0);
+      // A resident's tag is a third of a storey's height (the rise between
+      // two floors' tags), as the prototype's, so its name reads in the
+      // prototype's type.
+      const ys = [
+        ...new Set(
+          controls
+            .filter(({ id }) => id.startsWith("flat:"))
+            .map(({ rect }) => Math.round(rect.y * 1000) / 1000),
+        ),
+      ].sort((a, b) => a - b);
+      const storey = Math.min(...ys.slice(1).map((y, n) => y - ys[n]!));
+      expect(Number.isFinite(storey)).toBe(true);
+      for (const { id, rect } of controls)
+        if (id.startsWith("flat:"))
+          expect(rect.h * 3).toBeGreaterThanOrEqual(storey - EPS);
       for (const flats of floors.values()) {
         const sorted = [...flats].sort((a, b) => a.x - b.x);
         for (let n = 1; n < sorted.length; n++)

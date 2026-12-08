@@ -606,11 +606,20 @@
   white-space: nowrap;
 }
 
+/* A tag's words in proportion to it, up to the prototype's sizes. */
+.isles-in-place-control[data-look="apt-tag"] {
+  container-type: size;
+}
+
+.isles-apt-tag {
+  font-size: clamp(9px, 30cqh, 11.5px);
+}
+
 .isles-apt-tag b {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 10.5px;
+  font-size: clamp(10.5px, 37cqh, 13.5px);
 }
 
 .isles-apt-tag small,
@@ -649,6 +658,14 @@
   font-weight: 500;
 }
 
+.isles-in-place-control[data-look="apt-desk"] {
+  container-type: size;
+}
+
+.isles-apt-desk {
+  font-size: clamp(10px, 44cqh, 13px);
+}
+
 .isles-apt-board {
   align-items: stretch;
   justify-content: flex-start;
@@ -660,9 +677,17 @@
   border-radius: 3px;
 }
 
+.isles-in-place-control[data-look="apt-board"] {
+  container-type: size;
+}
+
+.isles-apt-board {
+  font-size: clamp(9.5px, 13cqh, 13px);
+}
+
 .isles-apt-board > b {
   color: #d9b24a;
-  font-size: 9px;
+  font-size: clamp(9px, 11cqh, 11.5px);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }

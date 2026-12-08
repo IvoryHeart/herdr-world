@@ -219,7 +219,7 @@ function floor(
 function lobby(k: IslesKit, shared: ApartmentsInPlace) {
   k.box(LW - 0.3, 3.3, 0.06, sandPlain, LX, 1.9, ZB + 0.03);
   k.box(LW - 0.3, 0.04, ZF - ZB, floorM, LX, 0.22, 1.6);
-  k.box(1.9, 1.05, 0.06, board, LX, 2.55, ZB + 0.08);
+  k.box(BOARD[0], BOARD[1], 0.06, board, LX, BOARD_Y, ZB + 0.08);
   k.box(2.0, 1.15, 0.03, wood, LX, 2.55, ZB + 0.05);
   shared.lobby.blocks.forEach((block, b) =>
     k.box(
@@ -324,7 +324,7 @@ function spotOf(
     case "concierge":
       return [LX, 0.55, 2.6, 0.55];
     case "board":
-      return [LX, 2.55, 1.9, 1.05];
+      return [LX, BOARD_Y, BOARD[0], BOARD[1]];
     case "blocks":
       return [shownX, GH + FH, 7, 0.6];
     case "directory":
@@ -353,14 +353,26 @@ function spotOf(
           : [ox - BW / 2 - 1.85, olderY(spot.floor) + FH / 2, 3.3, 0.7]
         : [ox, olderY(spot.floor) + FH / 2 - 0.06, BW, FH];
     case "flat":
+      // As tall as the prototype's tags, a third of the floor, under its
+      // ceiling and over the bed.
       return [
         (spot.level === 1 ? block(spot.block) : ox) + (spot.flat - 1) * FW,
-        (spot.level === 1 ? floorY(spot.floor) : olderY(spot.floor)) + 1.5,
-        1.3,
-        0.44,
+        (spot.level === 1 ? floorY(spot.floor) : olderY(spot.floor)) + 1.42,
+        1.34,
+        TAG_H,
       ];
   }
 }
+
+/**
+ * The lobby's residents board (w, h) and its middle's height: room for its
+ * heading and a row a harness in the prototype's type, over the desk.
+ */
+const BOARD = [2.3, 1.5] as const;
+const BOARD_Y = 2.5;
+
+/** A resident's tag's height, in metres. */
+const TAG_H = 0.6;
 
 /** Floors grown above the roof: the block's older days past its own two. */
 const upperFloors = (shared: ApartmentsInPlace) =>
