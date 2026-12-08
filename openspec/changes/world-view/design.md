@@ -683,6 +683,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   named only close up. While something waits on you, the Post office's
   label is the prototype's red POST board, its counts by kind in glyphs
   (?, !, ✓, ✉) from the counts Town's sign reads.
+- **As built (port, the Shipyard's lettering).** The harbour's and a
+  walked pier's cards are the prototype's: a sans face, a bold title over a
+  muted line, dark glass with a left edge in the card's tone; "▾ Back to
+  the harbour" is a brown pill with gold words. Ships' hulls keep their
+  repository's colour, the one the Warehouse's crates wear.
 - **As built (port, the work bubbles).** A working agent's bubble is the
   prototype's: an icon tile for its quest's source (checklist, plan, goal,
   loop; a hammer for the runtime's task), the step in bold and a status

@@ -52,6 +52,14 @@ test("the World view's path is the prototype's wooden pill: cream steps, the cur
     ),
   ).toContain("background: #4a3628");
   expect(sheet).toContain('content: "+ "');
+  // The Shipyard's cards are the prototype's sans lettering, not pixels.
+  const pier = rule(sheet, ".isles-view .place-world .town-pier-in");
+  expect(pier).toContain("system-ui");
+  expect(pier).not.toContain("Pixelify");
+  expect(pier).toContain("border-left: 3px solid var(--pier-tone, #b8743a)");
+  expect(
+    rule(sheet, '.isles-view [data-control="harbour"] .isles-in-place-tag'),
+  ).toContain("background: #4a3628");
   // The Warehouse's filter board is wood with gold labels.
   expect(
     rule(sheet, ".isles-view .town-warehouse-board .town-warehouse-filter"),

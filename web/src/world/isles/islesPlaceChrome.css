@@ -91,6 +91,31 @@
   background: #f6d27a;
 }
 
+/* The Shipyard's cards, as the prototype's: a sans face, the title bold
+   over a muted line, dark glass with a coloured left edge (the plate's
+   tone where it has one, else bronze). */
+.isles-view .place-world .town-pier-in {
+  padding: 4px 9px 5px;
+  color: #ffffff;
+  background: rgb(22 27 38 / 0.9);
+  border: 0;
+  border-left: 3px solid var(--pier-tone, #b8743a);
+  border-radius: 4px;
+  font:
+    500 12px / 1.3 system-ui,
+    sans-serif;
+}
+
+.isles-view .place-world .town-pier-in b {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.isles-view .place-world .town-pier-in small {
+  color: #c4cad3;
+  opacity: 1;
+}
+
 /* The Shipyard's "Another repository…", as the prototype's: a brown pill
    with gold words and its plus. */
 .isles-view .isles-in-place-control[data-look="another"] .town-pier-in {
@@ -136,4 +161,12 @@
   background: #4a3628;
   border: 1px solid rgb(20 12 6 / 0.55);
   border-radius: 8px;
+}
+
+/* A walked pier's "▾ Back to the harbour", as the prototype's: a brown
+   pill with gold words, the harbour master's wood. */
+.isles-view [data-control="harbour"] .isles-in-place-tag {
+  color: #f0c35a;
+  background: #4a3628;
+  border-color: rgb(20 12 6 / 0.55);
 }
