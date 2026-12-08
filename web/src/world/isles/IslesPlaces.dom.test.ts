@@ -752,6 +752,36 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       expect(
         view.control("college:claude")?.getAttribute("aria-expanded"),
       ).toBe("true");
+      // The path's "All colleges" chooser names that college, as the
+      // prototype's; choosing another frames its floor instead.
+      const chooser = view.host.querySelector<HTMLSelectElement>(
+        '.town-in-place-path select[aria-label="Go to a college"]',
+      )!;
+      expect([...chooser.options].map((option) => option.textContent)).toEqual([
+        "All colleges",
+        "College of Claude Code",
+        "College of Codex",
+        "Other harnesses",
+      ]);
+      expect(chooser.value).toBe("claude");
+      await act(async () => {
+        chooser.value = "codex";
+        chooser.dispatchEvent(new browser.Event("change", { bubbles: true }));
+      });
+      await settle();
+      expect(view.path()).toEqual([
+        "World",
+        "University",
+        "Hiring hall",
+        "Colleges",
+        "Codex",
+      ]);
+      await act(async () => {
+        chooser.value = "";
+        chooser.dispatchEvent(new browser.Event("change", { bubbles: true }));
+      });
+      await settle();
+      expect(view.path().at(-1)).toBe("Colleges");
       await view.step("World");
       await view.unmount();
     } finally {

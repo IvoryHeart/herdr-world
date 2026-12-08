@@ -685,6 +685,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   you, the Post office's label is the prototype's red POST board, its
   counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
   reads; it too reads from any distance.
+- **As built (port, the University's college chooser).** The colleges'
+  level carries the prototype's "All colleges" chooser in the path; a
+  college frames its floor, as its plaque does, and All colleges the tower.
 - **As built (port, the Apartments' block chooser).** A block's older
   floors carry the prototype's Block chooser in the path ("Claude Code ·
   65 ▾"); choosing another block opens its older floors in their place.

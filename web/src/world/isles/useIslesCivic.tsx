@@ -36,6 +36,7 @@ import {
   worldRunNames,
 } from "../places/observatory/runGroups";
 import type { IslesStarsBy } from "./islesSkyBoard";
+import { IslesCollegeChooser } from "./IslesCollegeChooser";
 import { islesCivicSpot } from "./islesGeometry";
 import {
   type IslesUniversityFacts,
@@ -380,20 +381,32 @@ export function useIslesUniversity(
   const place = useMemo(
     () =>
       spot
-        ? islesUniversityPlace(facts, spot.at, spot.building, spot.dz, phone, {
-            hire: (profile) => requestAgentLaunch({ profileId: profile.id }),
-            edit: (id) => openProfileEditor(id),
-            enrol: (harness) =>
-              void import("../places/university/UniversityCards").then(
-                (module) =>
-                  module.enrolNewAgent(harness, document?.profiles ?? []),
-              ),
-            hired: (started) => {
-              controller.showCard(null);
-              noteAgentStarted({ ...started, from: "elsewhere" });
-            },
-            college: (harness) => controller.showCard(`college:${harness}`),
-          })
+        ? {
+            ...islesUniversityPlace(
+              facts,
+              spot.at,
+              spot.building,
+              spot.dz,
+              phone,
+              {
+                hire: (profile) =>
+                  requestAgentLaunch({ profileId: profile.id }),
+                edit: (id) => openProfileEditor(id),
+                enrol: (harness) =>
+                  void import("../places/university/UniversityCards").then(
+                    (module) =>
+                      module.enrolNewAgent(harness, document?.profiles ?? []),
+                  ),
+                hired: (started) => {
+                  controller.showCard(null);
+                  noteAgentStarted({ ...started, from: "elsewhere" });
+                },
+                college: (harness) => controller.showCard(`college:${harness}`),
+              },
+            ),
+            // The prototype's "All colleges" chooser in the path.
+            slot: <IslesCollegeChooser driver={controller} />,
+          }
         : null,
     [spot, facts, phone, controller, document],
   );
