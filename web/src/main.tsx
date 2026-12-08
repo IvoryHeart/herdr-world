@@ -1,8 +1,4 @@
-import { coreFixtureEnabled } from "./coreFixture";
-import { moveBoardRefuses } from "./world/moveBoardRefuses";
-import { latePingMs } from "./latePing";
-import { coreInstallFake } from "./coreInstall";
-import { integrationsFixtureEnabled } from "./integrationsFixture";
+import { readTestingSwitches } from "./testingSwitches";
 import { initializeLayoutPreferences } from "./layoutPreferences";
 import { initializeShortcutPreferences } from "./shortcutPreferences";
 import { initializeInstanceName } from "./instanceName";
@@ -123,14 +119,8 @@ class ErrorBoundary extends React.Component<
 
 initializeLayoutPreferences();
 initializeShortcutPreferences();
-// Testing switches: read `?coreFixture`, `?coreInstall`,
-// `?integrationsFixture`, `?moveBoardRefuses` and `?latePing` before any
-// view rewrites the URL; each drops its parameter at once.
-coreFixtureEnabled();
-coreInstallFake();
-moveBoardRefuses();
-latePingMs();
-integrationsFixtureEnabled();
+// Testing switches, read before any view rewrites the URL.
+readTestingSwitches();
 const stopInstanceNameSync =
   siblingQuestionsFixture ||
   titleSpinnerFixture ||
