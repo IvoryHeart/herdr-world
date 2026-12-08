@@ -1,4 +1,4 @@
-import { MathUtils, type PerspectiveCamera } from "three";
+import { MathUtils, PerspectiveCamera, Vector3 } from "three";
 import type { IslandLayout } from "../spatial/islands";
 import { shoreWobble, TOWER_WIDTH } from "./islesPlaces";
 
@@ -379,4 +379,41 @@ export function islesPlacePose(
     azimuth,
     elevation,
   };
+}
+
+/**
+ * Where the screen's corners, `inset` pixels in, fall on the sea for
+ * `pose` on a `width` by `height` screen, clockwise from the top left (the
+ * minimap's view, as the prototype's `groundAt`); null when one looks
+ * above the horizon.
+ */
+export function islesFootprint(
+  pose: IslesCameraPose,
+  width: number,
+  height: number,
+  inset = 4,
+): { x: number; z: number }[] | null {
+  if (width <= 2 * inset || height <= 2 * inset) return null;
+  const camera = new PerspectiveCamera(ISLES_FOV, width / height);
+  applyIslesPose(camera, pose);
+  camera.updateMatrixWorld();
+  const corners = [
+    [inset, inset],
+    [width - inset, inset],
+    [width - inset, height - inset],
+    [inset, height - inset],
+  ];
+  const points: { x: number; z: number }[] = [];
+  for (const [px, py] of corners) {
+    const ray = new Vector3((px! / width) * 2 - 1, 1 - (py! / height) * 2, 0.5)
+      .unproject(camera)
+      .sub(camera.position);
+    if (ray.y >= -1e-6) return null;
+    const t = -camera.position.y / ray.y;
+    points.push({
+      x: camera.position.x + ray.x * t,
+      z: camera.position.z + ray.z * t,
+    });
+  }
+  return points;
 }

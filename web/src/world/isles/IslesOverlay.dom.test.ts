@@ -144,6 +144,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       setBus: () => {},
       setPlace: () => undefined,
       flying: false,
+      view: null,
+      fly: () => undefined,
       movePlace: () => undefined,
       settlePlace: () => undefined,
     };

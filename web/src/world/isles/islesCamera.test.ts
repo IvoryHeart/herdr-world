@@ -3,10 +3,13 @@ import {
   blendIslesPose,
   ISLES_FOV,
   type IslesCameraPose,
+  islesFootprint,
   islesFramedStill,
   islesHousePose,
 } from "./islesCamera";
 import { TOWER_WIDTH } from "./islesPlaces";
+
+type P = { x: number; z: number };
 
 /* The camera's flight between two poses (world-view design D11). */
 
@@ -82,4 +85,20 @@ test("a flight away from the framing of all islands keeps it, whatever the scree
   // Moved by hand, or never framed: the band leaves the camera alone.
   expect(islesFramedStill(framed, pose({ x: 9 }))).toBe(false);
   expect(islesFramedStill(null, all)).toBe(false);
+});
+
+test("the minimap's view: the screen's corners on the sea, wider at the top, null above the horizon", () => {
+  const pose = { x: 10, z: -4, distance: 30, azimuth: 0, elevation: 0.92 };
+  const corners = islesFootprint(pose, 1440, 900, 0)!;
+  expect(corners).toHaveLength(4);
+  const [tl, tr, br, bl] = corners as [P, P, P, P];
+  // Looking north (−z): the top edge lies farther north and wider than the bottom.
+  expect(tl.z).toBeLessThan(bl.z);
+  expect(tr.x - tl.x).toBeGreaterThan(br.x - bl.x);
+  // Around the point looked at, symmetric left to right.
+  expect((tl.x + tr.x) / 2).toBeCloseTo(10, 5);
+  expect(tl.z).toBeLessThan(-4);
+  expect(bl.z).toBeGreaterThan(-4);
+  // Nearly level, the top of the screen sees the sky.
+  expect(islesFootprint({ ...pose, elevation: 0.1 }, 1440, 900)).toBeNull();
 });

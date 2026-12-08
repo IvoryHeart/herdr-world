@@ -36,6 +36,8 @@ import { islesTargetReads } from "./islesLabels";
 import { officeRoomKeyForSelection } from "../officeRoomActions";
 import { townQuietText } from "../spatial/quietWork";
 import type { SpatialViewProps } from "../spatial/spatialView";
+import { IslesMinimap } from "./IslesMinimap";
+import { islesMinimap } from "./islesMinimapDrawing";
 import { IslesPhoneSummary } from "./IslesPhoneSummary";
 import "../town/town.css";
 import "../town/townLens.css";
@@ -270,6 +272,17 @@ export function IslesLayer(props: Props) {
   const byKey = useMemo(
     () => new Map(targets.map((target) => [target.key, target])),
     [targets],
+  );
+  const minimap = useMemo(
+    () =>
+      islesMinimap({
+        layout,
+        bridges: scene.bridges,
+        shown: (island) => visible.has(island.key),
+        targets,
+        trucks: delivery.yard.trucks,
+      }),
+    [layout, scene.bridges, visible, targets, delivery.yard.trucks],
   );
   const [focused, setFocused] = useState<string | null>(null);
   // The rooms the camera was brought to: selected, or the keyboard's.
@@ -631,16 +644,22 @@ export function IslesLayer(props: Props) {
         />
         <IslesInPlaceStage controller={places.controller} stage={stage} />
         <IslesInPlaceChrome controller={places.controller} />
-        {lensMarks ? <IslesLegend view={lensMarks} /> : null}
-        {lens === "pulls" ? (
-          <div className="isles-legend" role="note">
-            <strong>Pull requests</strong>
-            <span>
-              The Warehouse holds open pull requests and their checks; the
-              harbour, main's checks and what waits to ship.
-            </span>
-          </div>
-        ) : null}
+        <IslesMinimap
+          stage={stage}
+          drawing={minimap}
+          placeOpen={places.controller.state.open !== null}
+        >
+          {lensMarks ? <IslesLegend view={lensMarks} /> : null}
+          {lens === "pulls" ? (
+            <div className="isles-legend" role="note">
+              <strong>Pull requests</strong>
+              <span>
+                The Warehouse holds open pull requests and their checks; the
+                harbour, main's checks and what waits to ship.
+              </span>
+            </div>
+          ) : null}
+        </IslesMinimap>
         {card && (cardItem || cardRider) ? (
           <div className="town-view-shell isles-peek-layer">
             <IslesCard

@@ -766,3 +766,107 @@
   font-size: 13px;
   line-height: 1.4;
 }
+
+/* The desktop's bottom left (IslesMinimap.tsx): a lens's legend above the
+   prototype's minimap, a glass card of the archipelago from above. */
+.isles-corner {
+  position: absolute;
+  z-index: 3;
+  left: 16px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.isles-corner > .isles-legend {
+  position: static;
+}
+
+.isles-minimap {
+  width: 232px;
+  padding: 6px;
+  color: #4a5462;
+  background: rgb(226 236 243 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgb(9 30 48 / 0.25);
+  pointer-events: auto;
+}
+
+.isles-minimap[hidden] {
+  display: none;
+}
+
+.isles-minimap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+
+.isles-minimap .isl {
+  fill: #cee4d7;
+  stroke: rgb(23 32 42 / 0.25);
+}
+
+.isles-minimap .isl.down {
+  fill: rgb(23 32 42 / 0.1);
+}
+
+.isles-minimap .br {
+  fill: none;
+  stroke: rgb(23 32 42 / 0.4);
+  stroke-linecap: round;
+}
+
+.isles-minimap .br.down {
+  opacity: 0.5;
+}
+
+.isles-minimap text {
+  font-family: system-ui, sans-serif;
+  font-weight: 600;
+  fill: currentcolor;
+  pointer-events: none;
+}
+
+.isles-minimap .vp {
+  fill: rgb(44 107 112 / 0.12);
+  stroke: #2c6b70;
+}
+
+.isles-minimap .truck {
+  fill: #7a8491;
+}
+
+.isles-minimap .dot {
+  stroke: rgb(252 251 249 / 0.96);
+}
+
+/* The summary card's own colours for what needs you and finished work. */
+.isles-minimap .dot.ask {
+  fill: #e0911f;
+}
+
+.isles-minimap .dot.done {
+  fill: #2e9b5b;
+}
+
+.isles-minimap .dot.fail {
+  fill: #c9483a;
+}
+
+@media (max-width: 1100px) {
+  .isles-minimap {
+    width: 180px;
+  }
+}
+
+@media (max-width: 760px) {
+  .isles-minimap {
+    display: none;
+  }
+}

@@ -157,7 +157,9 @@ export type IslesStageHandle = Pick<
   | "project"
   | "size"
   | "distance"
+  | "view"
   | "flying"
+  | "fly"
   | "focus"
   | "focusHouse"
   | "frameIsland"
@@ -540,11 +542,7 @@ class IslesStage {
     this.fly(turnIslesPose(pose, direction * TURN_STEP));
   }
 
-  /**
-   * Calls `listener` after each frame drawn from a new camera pose or stage
-   * size, so the labels project again; never for frames that moved only
-   * the sea. Returns the unsubscribe.
-   */
+  /** After each frame drawn from a new pose or size (not one that moved only the sea), so labels project again. Returns the unsubscribe. */
   onView(listener: () => void) {
     this.viewListeners.add(listener);
     // A new listener hears the next frame, though nothing moved: it may
@@ -578,6 +576,11 @@ class IslesStage {
     return this.pose?.distance ?? Number.POSITIVE_INFINITY;
   }
 
+  /** The camera's pose: what it looks at, from how far, its turn and pitch. */
+  get view() {
+    return this.pose;
+  }
+
   /** Where a world point falls on the stage, in CSS pixels from its top left, and whether it is in front of the camera. */
   project(x: number, y: number, z: number) {
     const point = this.projected.set(x, y, z).project(this.camera);
@@ -607,11 +610,7 @@ class IslesStage {
     this.request("state");
   }
 
-  /**
-   * The bin bus and those waiting at the stops (islesBusMeshes.ts): drawn
-   * every frame while the bus drives; under calm the caller sets it again
-   * once a second, so the bus moves on in steps.
-   */
+  /** The bin bus and its stops' riders (islesBusMeshes.ts): drawn each frame while it drives; under calm, set again each second. */
   setBus(drawing: IslesBusDrawing) {
     if (this.disposed) return;
     this.bus.set(drawing);
@@ -664,7 +663,7 @@ class IslesStage {
   }
 
   /** Eases the camera to `to`; at once under calm or reduced motion. */
-  private fly(to: IslesCameraPose) {
+  fly(to: IslesCameraPose) {
     if (!this.pose || this.calm || this.frames?.motionAllowed === false) {
       this.flight = null;
       this.pose = to;
