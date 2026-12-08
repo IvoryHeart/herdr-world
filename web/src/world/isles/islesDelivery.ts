@@ -155,7 +155,7 @@ function moveAt(move: Move, now: number) {
 /** A parked truck faces the building's loading dock (-z). */
 const PARKED_FACE = Math.PI;
 
-function staticParts(drawing: IslesDeliveryDrawing) {
+function staticParts(drawing: IslesDeliveryDrawing, walked: string | null) {
   const parts: BufferGeometry[] = [];
   const lamps: BufferGeometry[] = [];
   const flash: BufferGeometry[] = [];
@@ -206,6 +206,8 @@ function staticParts(drawing: IslesDeliveryDrawing) {
     );
     parts.push(...harbourMasterHut(harbour));
     for (const pier of harbour.piers) {
+      // A walked pier stands alone, as the prototype's does.
+      if (walked !== null && pier.repo !== walked) continue;
       parts.push(...pierParts(pier));
       const lamp = new CylinderGeometry(0.13, 0.13, 0.22, 8);
       (pier.beacon === "fail" ? flash : lamps).push(
@@ -502,6 +504,8 @@ export class IslesDelivery {
   private cabs: InstancedMesh;
   private key = "";
   private drawing: IslesDeliveryDrawing | null = null;
+  /** The pier walked in place (its repository), drawn alone; null: all. */
+  private walked: string | null = null;
   private trucks = new Map<string, TruckState>();
   private readonly matrix = new Matrix4();
   private readonly rotation = new Quaternion();
@@ -563,20 +567,7 @@ export class IslesDelivery {
    */
   set(drawing: IslesDeliveryDrawing, now: number, calm: boolean) {
     this.drawing = drawing;
-    const key = staticKey(drawing);
-    if (key !== this.key) {
-      this.key = key;
-      const { parts, lamps, flash } = staticParts(drawing);
-      for (const [mesh, list] of [
-        [this.structure, parts],
-        [this.lamps, lamps],
-        [this.flash, flash],
-      ] as const) {
-        mesh.geometry.dispose();
-        mesh.geometry = merge(list);
-        mesh.visible = list.length > 0;
-      }
-    }
+    this.build();
     const shown = drawing.yard.trucks.filter((truck) => truck.slot !== null);
     const listed = new Set(drawing.yard.trucks.map((truck) => truck.key));
     const next = new Map<string, TruckState>();
@@ -737,6 +728,35 @@ export class IslesDelivery {
 
   /** False while the Warehouse stands open: its yard's trucks would hide its floor. */
   private trucksShown = true;
+
+  /**
+   * The pier walked in place, or null: the harbour is built again with that
+   * pier alone, or with every pier again.
+   */
+  walk(repo: string | null) {
+    if (repo === this.walked) return;
+    this.walked = repo;
+    this.build();
+  }
+
+  /** The quay, piers, lamps and yard lanes, built again when they change. */
+  private build() {
+    const drawing = this.drawing;
+    if (!drawing) return;
+    const key = JSON.stringify([staticKey(drawing), this.walked]);
+    if (key === this.key) return;
+    this.key = key;
+    const { parts, lamps, flash } = staticParts(drawing, this.walked);
+    for (const [mesh, list] of [
+      [this.structure, parts],
+      [this.lamps, lamps],
+      [this.flash, flash],
+    ] as const) {
+      mesh.geometry.dispose();
+      mesh.geometry = merge(list);
+      mesh.visible = list.length > 0;
+    }
+  }
 
   showTrucks(shown: boolean) {
     this.trucksShown = shown;

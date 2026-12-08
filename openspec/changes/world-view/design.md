@@ -658,9 +658,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   sailing boat per release in the project's colour; the camera stands
   inland and looks out to sea over them, with each project's card beside
   its lighthouse. Walking a pier frames it from root to lighthouse.
-  Differences kept: the piers leave a quay off the home beach rather than
-  the yard island's shore (World has no yard island); the other piers stay
-  in place when one is walked; boats are the releases the Shipyard lists,
+  A walked pier stands alone, as the prototype's does: the harbour draws
+  it without its neighbours and their boats until it is left
+  (`IslesInPlaceDrawing.pier`, `IslesDelivery.walk`). Differences kept: the
+  piers leave a quay off the home beach rather than the yard island's shore
+  (World has no yard island); boats are the releases the Shipyard lists,
   three to a pier.
 - **As built (port, the Warehouse).** On a desktop the Warehouse opens as
   the prototype's loading floor: crates by bay on pallets, a card per bay

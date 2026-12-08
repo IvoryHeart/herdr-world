@@ -54,6 +54,11 @@ export type IslesInPlaceDrawing = {
   /** No building: no walls, front or roof (the harbour). */
   bare?: boolean;
   /**
+   * A walked pier (its repository): the harbour draws it alone, as the
+   * prototype's walked pier stands, its neighbours and their boats gone.
+   */
+  pier?: string;
+  /**
    * Its building is the civic place's prototype art (islesCivicArt.ts):
    * the base stands and the shell fades as it opens, in place of plain walls.
    */

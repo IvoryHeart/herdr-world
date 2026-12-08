@@ -623,6 +623,7 @@ class IslesStage {
     const was = this.place.key;
     this.place.set(drawing);
     this.delivery.showTrucks(this.place.key !== "warehouse");
+    this.delivery.walk(drawing?.pier ?? null);
     if (this.place.key !== was) this.refresh();
     this.request("state");
   }

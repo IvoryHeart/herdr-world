@@ -257,6 +257,12 @@ for (const phone of [false, true]) {
         9,
       );
     expect(place.frame(2, null).turn).toBeCloseTo(all[0]!.rect.turn!, 9);
+    // The harbour draws the walked pier alone; the harbour itself, none.
+    expect(place.drawing.pier).toBe(pier.repo);
+    expect(
+      islesShipyardPlace(shared(), harbour, null, art, drawn, phone).drawing
+        .pier,
+    ).toBeUndefined();
     // Words never overlap one another.
     const origin = { x: pier.root.x, y: 0, z: pier.root.z };
     const words = place.labels!(2, null).filter(

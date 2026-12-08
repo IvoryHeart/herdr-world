@@ -256,3 +256,42 @@ test("with no trucks, their meshes are hidden, so no shader is built for them", 
   stage.frame(0, 0, true);
   for (const mesh of meshes) expect(mesh.visible).toBe(true);
 });
+
+test("a walked pier stands alone: its neighbours, their boats and lamps go until it is left", () => {
+  const stage = delivery();
+  const three = {
+    layout,
+    yard: islesYard(layout, warehouse([]), () => "#4f7cc9"),
+    harbour: islesHarbour(layout, [
+      shipyardLane(1, "pass", 0),
+      shipyardLane(2, "pass", 0),
+      shipyardLane(3, "pass", 0),
+    ]),
+  };
+  const pier = three.harbour!.piers[1]!;
+  const vertices = () =>
+    (
+      stage.group.children.find(
+        (one) => one.name === "isles-delivery",
+      ) as unknown as {
+        geometry: { attributes: { position: { count: number } } };
+      }
+    ).geometry.attributes.position.count;
+  const lamps = () =>
+    (
+      stage.group.getObjectByName("isles-delivery-lamps") as unknown as {
+        geometry: { attributes: { position?: { count: number } } };
+      }
+    ).geometry.attributes.position?.count ?? 0;
+  stage.set(three, 0, false);
+  const all = { vertices: vertices(), lamps: lamps() };
+  stage.walk(pier.repo);
+  const alone = { vertices: vertices(), lamps: lamps() };
+  expect(alone.vertices).toBeLessThan(all.vertices);
+  expect(alone.lamps * 3).toBe(all.lamps);
+  // A new drawing keeps the walked pier alone; leaving it brings all back.
+  stage.set(three, 1, false);
+  expect(vertices()).toBe(alone.vertices);
+  stage.walk(null);
+  expect({ vertices: vertices(), lamps: lamps() }).toEqual(all);
+});

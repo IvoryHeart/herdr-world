@@ -431,6 +431,8 @@ export function islesShipyardPlace(
     size: { w: rowW, h: 0, d: 1 },
     turn,
     bare: true,
+    // A walked pier stands alone, as the prototype's does.
+    ...(pier ? { pier: pier.repo } : {}),
     // The stations grow as tall as the lighthouse's lamp.
     rise: frame && art ? 2 : 0,
     walls: PANEL,
