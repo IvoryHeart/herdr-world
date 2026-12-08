@@ -11,10 +11,12 @@ import {
   islesVisibleLabels,
 } from "./islesLabels";
 import { islesBeaches } from "./islesPlaces";
-import { islesPublishedCounts } from "./islesModel";
+import { type IslesAgent, islesPublishedCounts } from "./islesModel";
 import { islesHarbour } from "./islesHarbour";
 import { shipyardLane } from "./islesHarbour.fixture";
 import {
+  CALM_PINS,
+  islesPinMark,
   type IslesTarget,
   islesDeliveryTargets,
   islesPick,
@@ -756,5 +758,43 @@ describe("a press on the stage", () => {
       pick([at("a", "agent", 400, 300), behind], 100, 100),
     ).toBeUndefined();
     expect(pick([at("a", "agent", 400, 300)], 600, 500)).toBeUndefined();
+  });
+});
+
+describe("an agent's pin", () => {
+  const agent = (over: Partial<IslesAgent>): IslesAgent =>
+    ({
+      key: "a",
+      island: "i",
+      plot: "p",
+      desk: 0,
+      seat: 0,
+      place: { kind: "desk" },
+      status: "working",
+      mark: null,
+      grey: false,
+      actionable: true,
+      viewOnly: null,
+      look: null,
+      ...over,
+    }) as unknown as IslesAgent;
+
+  test("attention first, then the prototype's calm chips: the Town master's star, no signal or offline, idle", () => {
+    expect(
+      islesPinMark(agent({ mark: "blocked", place: { kind: "hall" } })),
+    ).toBe("blocked");
+    expect(islesPinMark(agent({ mark: "done", grey: true }))).toBe("done");
+    expect(islesPinMark(agent({ place: { kind: "hall" } }))).toBe("master");
+    expect(islesPinMark(agent({ grey: true, status: "idle" }))).toBe("stale");
+    expect(islesPinMark(agent({ mark: "unknown", status: "unknown" }))).toBe(
+      "stale",
+    );
+    expect(islesPinMark(agent({ status: "idle" }))).toBe("idle");
+    // Working, or working without progress, raises no pin.
+    expect(islesPinMark(agent({}))).toBeNull();
+    expect(islesPinMark(agent({ mark: "quiet" }))).toBeNull();
+    for (const calm of ["master", "stale", "idle"] as const)
+      expect(CALM_PINS.has(calm)).toBe(true);
+    expect(CALM_PINS.has("blocked")).toBe(false);
   });
 });

@@ -7,7 +7,7 @@ import {
   islesMinimapPose,
 } from "./islesMinimapDrawing";
 import { islesBeaches } from "./islesPlaces";
-import { type IslesTarget, islesTargets } from "./islesTargets";
+import { CALM_PINS, type IslesTarget, islesTargets } from "./islesTargets";
 import type { IslesTruck } from "./islesYard";
 
 /*
@@ -121,9 +121,18 @@ test("a dot where each thing that needs you stands: asks, finished work, a machi
     },
   );
   const pinned = targets.filter(
-    (target) => target.kind === "agent" && target.mark,
+    (target) =>
+      target.kind === "agent" && target.mark && !CALM_PINS.has(target.mark),
   );
   expect(pinned.map((pin) => pin.mark).sort()).toEqual(["blocked", "done"]);
+  // The stale machine's agent wears its calm pin, but the map draws no dot.
+  const calm = targets.filter(
+    (target) =>
+      target.kind === "agent" && target.mark && CALM_PINS.has(target.mark),
+  );
+  expect(calm.map((pin) => pin.mark)).toEqual(["stale"]);
+  for (const pin of calm)
+    expect(drawing.dots.some((dot) => dot.key === pin.key)).toBe(false);
   for (const pin of pinned) {
     const dot = drawing.dots.find((one) => one.key === pin.key)!;
     expect([dot.x, dot.z]).toEqual([pin.x, pin.z]);

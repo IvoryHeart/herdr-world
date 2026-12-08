@@ -89,12 +89,27 @@ const PIN_GLYPHS: Record<IslesPinMark, string> = {
   ask: AGENT_MARKS.asks.glyph,
   done: AGENT_MARKS.done.glyph,
   fuel: "\u26fd\ufe0e",
+  // The prototype's calm chips: the Town master's star, no signal, idle.
+  master: "\u2605",
+  stale: AGENT_MARKS["no-signal"].glyph,
+  idle: "z",
 };
 const PIN_INK: Record<IslesPinMark, string> = {
   blocked: "#2a1a04",
   ask: "#ffffff",
   fuel: "#ffffff",
   done: "#0d2a14",
+  master: "#0d2a24",
+  stale: "#ffffff",
+  idle: "#ffffff",
+};
+
+/** A pin's colour: the shared marks', and the calm chips' as the prototype's. */
+const PIN_COLORS: Record<IslesPinMark, string> = {
+  ...AGENT_MARK_COLORS,
+  master: "#7fd8c4",
+  stale: "#8b93ad",
+  idle: "#9b7fd6",
 };
 
 /**
@@ -382,7 +397,7 @@ export function IslesOverlay({
             style={
               target.kind === "agent" && target.mark
                 ? {
-                    background: AGENT_MARK_COLORS[target.mark],
+                    background: PIN_COLORS[target.mark],
                     color: PIN_INK[target.mark],
                   }
                 : undefined

@@ -9,7 +9,7 @@ import {
   islesLayoutBox,
 } from "./islesCamera";
 import { islesRoads, shoreWobble } from "./islesPlaces";
-import type { IslesTarget } from "./islesTargets";
+import { CALM_PINS, type IslesTarget } from "./islesTargets";
 import type { IslesTruck } from "./islesYard";
 
 /**
@@ -131,7 +131,8 @@ export function islesMinimap(input: {
   );
   const dots: MinimapDot[] = [];
   for (const target of targets) {
-    if (target.kind === "agent" && target.mark)
+    // Only what wants attention: the calm pins (CALM_PINS) stay off the map.
+    if (target.kind === "agent" && target.mark && !CALM_PINS.has(target.mark))
       dots.push({
         key: target.key,
         x: target.x,

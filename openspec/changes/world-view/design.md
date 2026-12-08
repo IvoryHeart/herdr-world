@@ -673,6 +673,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   groups (one naming rule with Town's week board), with Table, By role and
   What World can read cards; the Warehouse's filter board is wood. The
   per-place search field stays out (D7).
+- **As built (port, the status chips).** Beside the attention pins (!, ?,
+  ✓, fuel), the World view raises the prototype's calm chips from World's
+  facts: the held Town master's ★, ~ for an agent with no signal or on an
+  offline machine, z for an idle one. They give way to the islands' and
+  places' names and stay off the minimap, which marks what wants you.
 - **As built (port, the detail panels).** The World view's open place's
   card and sheet and its peeks (an agent's, a truck's pull request, a
   rider's) are the prototype's light glass with dark ink and a large

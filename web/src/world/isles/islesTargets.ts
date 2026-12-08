@@ -15,6 +15,7 @@ import type { PlacedFigure } from "./islesActors";
 import type { IslesHarbour } from "./islesHarbour";
 import { type IslesYard, ISLES_YARD_TOP, islesTruckWords } from "./islesYard";
 import type {
+  IslesAgent,
   IslesBridge,
   IslesLamp,
   IslesScene,
@@ -107,8 +108,40 @@ export type IslesTarget = {
   tower?: number;
 };
 
-/** The marks that raise a pin: an agent needs you, asks, is out of fuel or finished. */
-export type IslesPinMark = "blocked" | "ask" | "fuel" | "done";
+/**
+ * The marks that raise a pin: an agent needs you, asks, is out of fuel or
+ * finished; and, as the prototype's chips, the Town master's star, an agent
+ * with no signal or on an offline machine, and an idle one.
+ */
+export type IslesPinMark =
+  | "blocked"
+  | "ask"
+  | "fuel"
+  | "done"
+  | "master"
+  | "stale"
+  | "idle";
+
+/** The pins that only show who is where; an attention pin outranks them. */
+export const CALM_PINS: ReadonlySet<IslesPinMark> = new Set([
+  "master",
+  "stale",
+  "idle",
+]);
+
+/**
+ * An agent's pin: its attention mark, else the Town master's star, else no
+ * signal or an offline machine, else idle.
+ * @internal exported for its test
+ */
+export function islesPinMark(agent: IslesAgent): IslesPinMark | null {
+  const mark = agent.mark;
+  if (mark && mark !== "unknown" && mark !== "quiet") return mark;
+  if (agent.place.kind === "hall") return "master";
+  if (agent.grey || mark === "unknown") return "stale";
+  if (agent.status === "idle") return "idle";
+  return null;
+}
 
 const PRIORITY: Record<IslesTargetKind, number> = {
   agent: 0,
@@ -369,7 +402,9 @@ export function islesTargets(input: {
     for (const figure of figures) {
       const agent = agentOf.get(figure.agent.key);
       if (!agent) continue;
-      const mark = figure.agent.mark ? MARK_WORDS[figure.agent.mark] : null;
+      const pin = islesPinMark(figure.agent);
+      // A calm pin's agent reads its status, as an unpinned one does.
+      const mark = pin && !CALM_PINS.has(pin) ? MARK_WORDS[pin] : null;
       const where =
         figure.agent.place.kind === "queue"
           ? "at reception"
@@ -387,16 +422,21 @@ export function islesTargets(input: {
         x: figure.spot.x,
         // A pin over its head; a name plate at its feet, as the prototype's
         // desk names.
-        y: figure.spot.y + (mark ? 2.1 : 0.15),
+        y: figure.spot.y + (pin ? 2.1 : 0.15),
         z: figure.spot.z,
         radius: 3,
         // An agent that needs you raises a pin over its head; the rest are
         // named close up, after the houses, as the prototype's desks are.
-        priority: mark ? PRIORITY.agent : PRIORITY.house + 0.5,
+        // The calm pins (CALM_PINS) after the islands' and places' names.
+        priority: pin
+          ? CALM_PINS.has(pin)
+            ? PRIORITY.place + 0.5
+            : PRIORITY.agent
+          : PRIORITY.house + 0.5,
         agent: figure.agent.key,
         plot: figure.agent.plot,
         detail: where,
-        ...(mark ? { mark: figure.agent.mark as IslesPinMark } : {}),
+        ...(pin ? { mark: pin } : {}),
       });
     }
   }
