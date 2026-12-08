@@ -613,15 +613,10 @@
   container-type: size;
 }
 
-.isles-apt-tag {
-  font-size: clamp(9px, 30cqh, 11.5px);
-}
-
 .isles-apt-tag b {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: clamp(10.5px, 37cqh, 13.5px);
 }
 
 .isles-apt-tag small,
@@ -664,15 +659,18 @@
   container-type: size;
 }
 
+/* Its words in proportion to the plate, by its height and its width, so
+   "Concierge · Search everyone" always fits it. */
 .isles-apt-desk {
-  font-size: clamp(10px, 44cqh, 13px);
+  font-size: clamp(9px, min(44cqh, 6.2cqw), 13px);
+  white-space: nowrap;
 }
 
 .isles-apt-board {
   align-items: stretch;
   justify-content: flex-start;
-  gap: 2px;
-  padding: 4px 8px;
+  gap: 1px;
+  padding: 3px 8px;
   color: #f6eed6;
   background: #2a1d14;
   border-color: #7a5536;
@@ -684,12 +682,12 @@
 }
 
 .isles-apt-board {
-  font-size: clamp(9.5px, 13cqh, 13px);
+  font-size: clamp(9.5px, min(15cqh, 6.5cqw), 13px);
 }
 
 .isles-apt-board > b {
   color: #d9b24a;
-  font-size: clamp(9px, 11cqh, 11.5px);
+  font-size: clamp(9px, min(12.5cqh, 5.5cqw), 11.5px);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -915,16 +913,42 @@
 .isles-apt-tag,
 .isles-obs-tag {
   container-type: size;
-  font-size: clamp(9.5px, 19cqh, 11.5px);
 }
 
-.isles-apt-tag b,
+/* A resident's tag is two lines (name, time), a harness's four, so each
+   takes its share of its own height. */
+.isles-apt-tag {
+  font-size: clamp(9.5px, 30cqh, 11.5px);
+}
+
+.isles-apt-tag b {
+  font-size: clamp(10.5px, 36cqh, 13px);
+}
+
+.isles-obs-tag {
+  font-size: clamp(9.5px, 20cqh, 11px);
+}
+
+/* Each of a harness's lines on one line, as the prototype's. */
+.isles-obs-tag small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .isles-obs-tag b {
-  font-size: clamp(10.5px, 23cqh, 13px);
+  font-size: clamp(10.5px, 25cqh, 13px);
 }
 
 .isles-obs-tag b em {
-  font-size: clamp(9.5px, 19cqh, 11.5px);
+  font-size: clamp(9.5px, 21cqh, 11.5px);
+}
+
+/* Their second lines at the tag's size, as the prototype's, not the
+   browser's smaller <small>. */
+.isles-apt-tag small,
+.isles-obs-tag small {
+  font-size: inherit;
 }
 
 /* A desktop's case headers at the prototype's size; a phone's cases stand

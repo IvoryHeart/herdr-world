@@ -718,6 +718,14 @@ The *Places that open in place* rules apply, drawn in 3D:
   are edged in their harness's colour with the prototype's chip pills, its
   bar's field carries the prototype's words, and the hiring hall's role
   cards are the prototype's height.
+- **As built (port 33).** The Apartments' residents board is as tall as
+  its rows, hung from under the ceiling with its foot above the
+  concierge's head (higher on a phone, whose camera stands closer), and
+  the concierge's plate sizes its words by its width as well as its
+  height. Resident tags are two fifths of a storey; their times, the
+  harness cards' lines and a desktop's college plaque lines read at their
+  card's size rather than the browser's smaller one; the harness cards
+  are a little wider and keep each line on one line.
 - **As built (port, place search).** Apartments, the harbour, the
   Observatory, the University, the Post office and the Library carry the
   prototype's search field under the path (`spatial/InPlaceSearch.tsx`,

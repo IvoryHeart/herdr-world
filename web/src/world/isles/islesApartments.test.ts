@@ -9,6 +9,7 @@ import { fixtureBlockResidents } from "../testing/apartmentsFixture";
 import {
   islesApartmentsFlatsAsked,
   islesApartmentsPlace,
+  lobbyBoard,
 } from "./islesApartments";
 
 /*
@@ -247,4 +248,23 @@ test("a phone's older floors keep the path's Back, without Back to the complex o
       .controls(2, null)
       .some((control) => control.id === "complex" || control.id === "search"),
   ).toBe(false);
+});
+
+test("the residents board is as tall as its rows, hung from under the ceiling, its foot above the concierge's head", () => {
+  const foot = ([, y, , h]: [number, number, number, number]) => y - h / 2;
+  const top = ([, y, , h]: [number, number, number, number]) => y + h / 2;
+  for (const phone of [true, false]) {
+    const one = lobbyBoard(1, phone);
+    const four = lobbyBoard(4, phone);
+    // One harness, a short board; more, a taller one, from the same top.
+    expect(four[3]).toBeGreaterThan(one[3]);
+    expect(top(four)).toBeCloseTo(top(one), 9);
+    // Never down over the concierge: a phone's camera stands closer.
+    for (const rows of [1, 2, 4, 8])
+      expect(foot(lobbyBoard(rows, phone))).toBeGreaterThanOrEqual(
+        (phone ? 1.95 : 1.75) - 1e-9,
+      );
+  }
+  // A phone's one-harness board leaves his face clear by a hand's width.
+  expect(foot(lobbyBoard(1, true))).toBeGreaterThan(2.3);
 });

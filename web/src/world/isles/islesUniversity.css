@@ -35,6 +35,14 @@
   color: #6b5a48;
 }
 
+/* A college plaque's line at the plaque's size, as the prototype's; a
+   phone's plaques, a floor apart, keep the smaller line. */
+@media (min-width: 720px) {
+  .isles-uni-college small {
+    font-size: inherit;
+  }
+}
+
 /* The prototype's Hire: a wide rounded pill under the role. */
 .isles-uni-tag em {
   min-width: 46%;

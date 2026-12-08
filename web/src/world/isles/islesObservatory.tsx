@@ -738,7 +738,7 @@ export function islesObservatoryPlace(
       id: `budget:${g.harness}`,
       label: `${g.name} budget: ${g.covered ? "no reading" : `5 hours ${used(five)}% used, week ${used(week)}% used`}, ${g.atWork} at work`,
       look: "obs-tag",
-      rect: rect(x, 0.2, 2.9, 2.6, phone ? 0.6 : 1.0),
+      rect: rect(x, 0.2, 2.9, phone ? 2.6 : 2.85, phone ? 0.95 : 1.12),
       card,
       content: (
         <span

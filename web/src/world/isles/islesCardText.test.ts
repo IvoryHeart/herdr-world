@@ -67,3 +67,23 @@ test("a Library shelf's plaque is the prototype's two lines: kind and count over
   );
   expect(name).toContain("text-overflow: ellipsis");
 });
+
+test("a card's second line reads at its card's size, not the browser's smaller one, and the concierge's plate fits its width", () => {
+  const civic = css("islesCivicInside.css");
+  for (const line of [".isles-apt-tag small", ".isles-obs-tag small"])
+    expect(declarations(civic, line)).toContain("font-size: inherit");
+  // A harness's lines stay on one line each, as the prototype's.
+  expect(declarations(civic, ".isles-obs-tag small")).toContain(
+    "white-space: nowrap",
+  );
+  // "Concierge · Search everyone" by the plate's height and its width.
+  expect(declarations(civic, ".isles-apt-desk")).toMatch(
+    /font-size: clamp\(9px, min\([\d.]+cqh, [\d.]+cqw\), 13px\)/,
+  );
+  // A desktop's college plaques too; a phone's keep the smaller line.
+  const university = css("islesUniversity.css");
+  const wide = university.slice(
+    university.indexOf("@media (min-width: 720px)"),
+  );
+  expect(wide).toMatch(/\.isles-uni-college small \{\s*font-size: inherit;/);
+});
