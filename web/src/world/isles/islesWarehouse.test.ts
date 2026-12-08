@@ -234,6 +234,14 @@ for (const phone of [false, true]) {
       expect(Math.min(...top(2, "day:"))).toBeGreaterThan(
         Math.max(...top(1, "row:")),
       );
+      // The filter board docks under the path, off the back wall; nothing
+      // else docks.
+      for (const level of [1, 2] as const)
+        expect(
+          place.labels!(level, null)
+            .filter((label) => label.dock)
+            .map((label) => [label.id, label.dock]),
+        ).toEqual(level === 1 ? [["board", "top-left"]] : []);
       return;
     }
     const rise = place.drawing.rise;

@@ -429,6 +429,9 @@ export function islesWarehouseFloorPlace(
       const stripe = spot.at === "row" ? stripes.get(spot.storey) : undefined;
       return {
         ...entry,
+        // The filter board docks under the path, as the prototype's does,
+        // so the back wall and the town behind it stand clear.
+        ...(spot.at === "board" ? { dock: "top-left" as const } : {}),
         ...(stripe
           ? {
               content: (
@@ -500,8 +503,9 @@ export function islesWarehouseFloorPlace(
       level === 2
         ? islesPrototypeFrame(rect, 1.0, TOP + 2.2, 0.6, 31, false, 0.04)
         : // The loading floor fills the frame, as the prototype's: from the
-          // cards' lines under the plinth up to the filter board over the
-          // back wall, the repositories' signs at its left edge.
+          // cards' lines under the plinth up to the band over the back wall
+          // where the docked filter board stands, the repositories' signs at
+          // its left edge.
           islesPrototypeFrame(
             rect,
             0.7,

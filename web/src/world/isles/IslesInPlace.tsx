@@ -136,15 +136,16 @@ export function IslesInPlaceStage({
       <div className="isles-in-place-dim" aria-hidden="true" />
       <div className="isles-in-place-controls">
         {place.labels?.(open.level, open.target).map((label) => {
-          const box = screenBox(stage, label.rect);
-          if (!box) return null;
+          const box = label.dock ? null : screenBox(stage, label.rect);
+          if (!label.dock && !box) return null;
           return (
             <div
               key={label.id}
               className="isles-in-place-label"
               data-label={label.id}
               data-look={label.look}
-              style={box}
+              data-dock={label.dock}
+              style={box ?? undefined}
               onPointerDown={(event) => event.stopPropagation()}
             >
               {label.content}

@@ -778,6 +778,13 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     await settle();
     expect(view.place()).toBe("warehouse");
     expect(view.level()).toBe("1");
+    // The filter board is docked under the path, not placed on the stage.
+    const board = view.host.querySelector<HTMLElement>('[data-label="board"]');
+    expect(board?.dataset.dock).toBe("top-left");
+    expect(board?.getAttribute("style")).toBeNull();
+    expect(board?.querySelector("form")?.getAttribute("aria-label")).toBe(
+      "Filter pull requests",
+    );
     onStage(view);
     const crates = view.controls().filter((id) => id.startsWith("row:"));
     expect(crates.length).toBe(3);

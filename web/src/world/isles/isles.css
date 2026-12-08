@@ -645,6 +645,20 @@
   pointer-events: auto;
 }
 
+/* Docked under the location path (IslesInPlaceLabel dock). */
+.isles-in-place-label[data-dock="top-left"] {
+  top: 64px;
+  left: 16px;
+  width: min(720px, calc(100% - 32px));
+}
+
+/* A docked label's content flows at its own height, not a projected box's. */
+.isles-in-place-label[data-dock] > * {
+  position: static;
+  height: auto;
+  overflow: visible;
+}
+
 /* The phone layout (design D14): the stage fills the screen, and the
    controls are Town's rail, centred on the right edge with Town's 40 px
    targets; its menus open to its left. A lens's legend takes the top, clear

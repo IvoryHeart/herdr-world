@@ -636,8 +636,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   counts, its one Needs you set and the same list Needs you shows. Pressing
   the tray, or its item, opens Needs you there. Both step aside while a
   place is open. The islands frame in the band between the card and the
-  tool bar, and the bar holds eight 40 px buttons so it fits a 390 px
-  phone: Frame all is the island chooser's first item there. A desktop
+  tool bar. The bar holds at most seven 48 px touch targets, all a 390 px
+  phone fits: it has no zoom, as the prototype's phone has none (a pinch
+  zooms; an open place keeps Zoom in and out, which steps out), and Frame
+  all is the island chooser's first item there. A desktop
   keeps the same card at the top left, as the prototype's does, in Town's
   board slot with the Town Master's figure beside it; it has no tray, and
   the islands frame over the whole stage. The card's chevron folds its
@@ -666,7 +668,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   three to a pier.
 - **As built (port, the Warehouse).** On a desktop the Warehouse opens as
   the prototype's loading floor: crates by bay on pallets, a card per bay
-  on the plinth, the filter board over the back wall; upstairs a racked
+  on the plinth, the filter board docked under the location path as the
+  prototype's is (a label's `dock`), clear of the back wall; upstairs a racked
   aisle per repository and the merged-this-week shelf. The shared place
   still pages its pull requests by repository (two storeys at a time, two
   rows a bay each); this view only places them by bay, each row striped in

@@ -54,6 +54,11 @@ export type IslesInPlaceLabel = {
   look?: string;
   rect: IslesRect;
   content: ReactNode;
+  /**
+   * Docked on the screen instead of standing at `rect`: the top left, under
+   * the location path, as the prototype keeps the Warehouse's filter board.
+   */
+  dock?: "top-left";
 };
 
 /** What a place that opens in place supplies in the World view. */
