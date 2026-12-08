@@ -330,3 +330,61 @@ test("the preview publishes a Town master on one of its own agents' terminals; t
   expect(preview.publication().profiles?.town_master).toEqual(master);
   expect(new TownScaleRuntime(() => 0).publication().profiles).toBeUndefined();
 });
+
+test("the preview publishes its finished, unreviewed agents as World does; a review takes one out, and the scale scene keeps World's", async () => {
+  const runtime = new TownScaleRuntime(() => 1_000_000, 0, "world-preview");
+  const panes = runtime
+    .get()
+    .filter((connection) => !connection.stale)
+    .flatMap((connection) =>
+      (connection.snapshot?.panes ?? []).map((pane) => ({
+        connection,
+        pane,
+      })),
+    );
+  const done = panes.filter(({ pane }) => pane.agent_status === "done");
+  expect(done.length).toBeGreaterThanOrEqual(4);
+  const set = runtime.finished!;
+  // The same object until something changes; oldest finish first.
+  expect(set).toBe(runtime.finished!);
+  expect(runtime.publication().finished).toBe(set);
+  expect(set.entries.map((entry) => entry.pane.paneId).sort()).toEqual(
+    done.map(({ pane }) => pane.pane_id).sort(),
+  );
+  const times = set.entries.map((entry) => entry.at!);
+  expect(times).toEqual([...times].sort((a, b) => a - b));
+  // Nothing idle without a stop, working or out of reach is in it.
+  expect(
+    set.entries.some((entry) => entry.pane.connectionId === "scene-pi-lab"),
+  ).toBe(false);
+  // Marking one reviewed takes it out, and the scene says so.
+  let told = 0;
+  const stop = runtime.subscribe(() => void told++);
+  const first = done.find(
+    ({ pane }) => pane.pane_id === set.entries[0]!.pane.paneId,
+  )!;
+  const desk = (await runtime.deskClient.call("world.desk.get")) as {
+    records: { terminal_id: string; observed_stop_id: string }[];
+  };
+  const record = desk.records.find(
+    (one) => one.terminal_id === first.pane.terminal_id,
+  )!;
+  await runtime.deskClient.call("world.desk.review", {
+    connection_id: first.connection.connectionId,
+    connection_generation: first.connection.generation,
+    terminal_id: first.pane.terminal_id,
+    agent_session_fingerprint: null,
+    stop_id: record.observed_stop_id,
+  });
+  stop();
+  expect(told).toBe(1);
+  expect(
+    runtime.finished!.entries.map((entry) => entry.pane.paneId),
+  ).not.toContain(first.pane.pane_id);
+  expect(runtime.finished!.entries).toHaveLength(set.entries.length - 1);
+  expect(runtime.publication().finished).toBe(runtime.finished);
+  // The Town scale scene publishes none: World's own set stands.
+  const scale = new TownScaleRuntime(() => 1_000_000, 0);
+  expect(scale.finished).toBeUndefined();
+  expect(scale.publication().finished).toBeUndefined();
+});

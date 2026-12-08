@@ -3,6 +3,7 @@ import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { WorldAppearance } from "../../../shared/worldAppearance";
 import type { WorldProfiles } from "../../../shared/worldProfiles";
 import type { WorldRuntimeState } from "./runtimeStore";
+import type { WorldFinished } from "./worldFinished";
 import type { WorldNeedsYou } from "./worldNeedsYou";
 
 /**
@@ -19,6 +20,8 @@ export type WorldScenePublication = {
   harnesses?: WorldHostHarnesses[];
   colours: WorldAppearance["colours"];
   needsYou?: WorldNeedsYou;
+  /** Its finished, unreviewed agents; a scene with none keeps World's. */
+  finished?: WorldFinished;
   /** Its Town master and launch profiles; a scene with none keeps World's. */
   profiles?: WorldProfiles;
 };
@@ -71,6 +74,7 @@ export class WorldScenePresentation {
       hostGrouping: scene.hostGrouping ?? base.hostGrouping,
       harnesses: scene.harnesses ?? base.harnesses,
       needsYou: scene.needsYou ?? base.needsYou,
+      ...(scene.finished ? { finished: scene.finished } : {}),
       profiles: scene.profiles ?? base.profiles,
       appearance: {
         terminals: base.appearance?.terminals ?? NO_TERMINALS,

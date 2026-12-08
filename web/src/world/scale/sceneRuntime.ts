@@ -17,6 +17,7 @@ import { clock } from "../../clock";
 import { bridge, type BridgeControlMsg } from "../../api";
 import type { ConnectionClient } from "../../connectionClient";
 import {
+  DESK_IDLE_WINDOW_MS,
   deskKey,
   type DeskIdentity,
   type DeskRecord,
@@ -27,6 +28,7 @@ import {
   type WorldRuntimeConnection,
   worldRuntimeStore,
 } from "../runtimeStore";
+import type { WorldFinished } from "../worldFinished";
 import type { WorldScenePublication } from "../worldScene";
 import {
   publishSceneSnapshot,
@@ -265,6 +267,7 @@ export class TownScaleRuntime {
    */
   private published: {
     needsYou: WorldNeedsYou | undefined;
+    finished: WorldFinished | undefined;
     value: WorldScenePublication;
   } | null = null;
 
@@ -275,7 +278,12 @@ export class TownScaleRuntime {
    */
   publication(): WorldScenePublication {
     const needsYou = this.needsYou;
-    if (this.published && this.published.needsYou === needsYou)
+    const finished = this.finished;
+    if (
+      this.published &&
+      this.published.needsYou === needsYou &&
+      this.published.finished === finished
+    )
       return this.published.value;
     const value: WorldScenePublication = {
       hosts: this.hostRecords.length
@@ -285,10 +293,67 @@ export class TownScaleRuntime {
       ...(this.harnesses ? { harnesses: this.harnesses } : {}),
       colours: this.colours,
       needsYou,
+      ...(finished ? { finished } : {}),
       profiles: this.profiles,
     };
-    this.published = { needsYou, value };
+    this.published = { needsYou, finished, value };
     return value;
+  }
+
+  private finishedSet: {
+    from: readonly WorldRuntimeConnection[];
+    revision: number;
+    set: WorldFinished;
+  } | null = null;
+
+  /**
+   * The preview's finished, unreviewed agents, shown instead of World's, by
+   * World's rule (shared/worldFinished.ts): on a live host, an agent Herdr
+   * reports done, or idle with a stop seen within Desk's idle window, whose
+   * stop is not marked reviewed; oldest finish first. The same object until
+   * the scene's agents or reviews change.
+   */
+  get finished(): WorldFinished | undefined {
+    if (!this.preview) return undefined;
+    const known = this.finishedSet;
+    if (
+      known?.from === this.connections &&
+      known.revision === this.deskRevision
+    )
+      return known.set;
+    const now = this.now();
+    const entries: (WorldFinished["entries"][number] & { at: number })[] = [];
+    for (const connection of this.connections) {
+      if (connection.stale) continue;
+      for (const pane of connection.snapshot?.panes ?? []) {
+        const status = pane.agent_status;
+        if (status !== "done" && status !== "idle") continue;
+        const record = this.desk.get(
+          deskKey({
+            connection_id: connection.connectionId,
+            connection_generation: connection.generation,
+            terminal_id: pane.terminal_id,
+            agent_session_fingerprint: null,
+          }),
+        );
+        const at = record?.stopped_at;
+        if (at == null || record!.reviewed_stop === record!.observed_stop_id)
+          continue;
+        if (status === "idle" && now - at > DESK_IDLE_WINDOW_MS) continue;
+        entries.push({
+          pane: { connectionId: connection.connectionId, paneId: pane.pane_id },
+          at,
+        });
+      }
+    }
+    entries.sort((left, right) => left.at - right.at);
+    const set = { entries };
+    this.finishedSet = {
+      from: this.connections,
+      revision: this.deskRevision,
+      set,
+    };
+    return set;
   }
 
   get needsYou(): WorldNeedsYou | undefined {
@@ -396,6 +461,8 @@ export class TownScaleRuntime {
             : { ...record, opened_at: this.now() },
         );
         this.deskRevision += 1;
+        // A review changes the preview's finished set, which it publishes.
+        if (this.preview && method === "world.desk.review") this.emit();
         return this.deskState();
       }
       throw new Error(`The scale scene cannot ${method}.`);
