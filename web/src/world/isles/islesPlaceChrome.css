@@ -90,3 +90,22 @@
 .isles-view .town-in-place-path .apartments-resume-button:hover {
   background: #f6d27a;
 }
+
+/* The Shipyard's "Another repository…", as the prototype's: a brown pill
+   with gold words and its plus. */
+.isles-view .isles-in-place-control[data-look="another"] .town-pier-in {
+  color: #f0c35a;
+  background: #4a3628;
+  border: 2px solid rgb(20 12 6 / 0.55);
+  border-radius: 999px;
+  font-family: system-ui, sans-serif;
+  font-weight: 600;
+  text-align: center;
+}
+
+.isles-view
+  .isles-in-place-control[data-look="another"]
+  .town-pier-in
+  b::before {
+  content: "+ ";
+}

@@ -442,6 +442,26 @@ export function islesShipyardPlace(
   };
   const first = pin(shared.controls(1)) as IslesInPlaceControl[];
   const second = pin(shared.controls(2)) as IslesInPlaceControl[];
+  // The prototype's "Back to the harbour" on the beach at the walked pier's
+  // root, on a desktop (a phone's path keeps its Back).
+  if (frame && !phone) {
+    const point = frame.at(0.7, 1.1);
+    second.push({
+      id: "harbour",
+      label: "Back to the harbour",
+      text: "▾ Back to the harbour",
+      look: "library-bar",
+      down: true,
+      rect: {
+        x: point.x,
+        y: 0.3,
+        z: point.z,
+        w: 1.6,
+        h: 0.3,
+        turn: frame.turn,
+      },
+    });
+  }
   const firstLabels = pin(shared.labels(1)) as IslesInPlaceLabel[];
   const secondLabels = pin(shared.labels(2)) as IslesInPlaceLabel[];
   const wallFrame = () => {

@@ -223,8 +223,35 @@ for (const phone of [false, true]) {
       phone,
     );
     const dir = { x: Math.cos(pier.angle), z: Math.sin(pier.angle) };
-    const all = [...place.controls(2, null), ...place.labels!(2, null)];
+    // The pier's own controls and words; a desktop's Back to the harbour
+    // stands apart on the beach, below.
+    const back = place.controls(2, null).filter(({ id }) => id === "harbour");
+    const all = [
+      ...place.controls(2, null).filter(({ id }) => id !== "harbour"),
+      ...place.labels!(2, null),
+    ];
     expect(all.length).toBe(STATIONS.length + 3 + 5);
+    if (phone) expect(back).toEqual([]);
+    else {
+      expect(back).toHaveLength(1);
+      const [harbourBack] = back;
+      expect(harbourBack!.text).toBe("▾ Back to the harbour");
+      expect(harbourBack!.down).toBe(true);
+      const { rect } = harbourBack!;
+      const along =
+        (rect.x - pier.root.x) * dir.x + (rect.z - pier.root.z) * dir.z;
+      const side =
+        -(rect.x - pier.root.x) * dir.z + (rect.z - pier.root.z) * dir.x;
+      // By the pier's root, on the side its ships lie, past the berths.
+      expect(Math.abs(along)).toBeLessThan(1);
+      const ship = place
+        .controls(2, null)
+        .find(({ id }) => id.startsWith("ship:"))!.rect;
+      const shipSide =
+        -(ship.x - pier.root.x) * dir.z + (ship.z - pier.root.z) * dir.x;
+      expect(Math.sign(side)).toBe(Math.sign(shipSide));
+      expect(Math.abs(side)).toBeGreaterThan(Math.abs(shipSide));
+    }
     for (const { rect } of all) {
       // Its width runs along the pier.
       expect(Math.cos(rect.turn!)).toBeCloseTo(dir.x, 9);

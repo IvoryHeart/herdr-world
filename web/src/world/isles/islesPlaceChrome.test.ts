@@ -44,6 +44,14 @@ test("the World view's path is the prototype's wooden pill: cream steps, the cur
   expect(
     rule(sheet, ".isles-view .town-in-place-path .apartments-resume-button"),
   ).toContain("background: #f0c35a");
+  // The Shipyard's Another repository is a brown pill with its plus.
+  expect(
+    rule(
+      sheet,
+      '.isles-view .isles-in-place-control[data-look="another"] .town-pier-in',
+    ),
+  ).toContain("background: #4a3628");
+  expect(sheet).toContain('content: "+ "');
   // While the path holds the top left, the Town Master's figure steps aside.
   expect(
     rule(sheet, ".isles-view:has(.town-in-place-path) > .town-master-figure"),
