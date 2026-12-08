@@ -677,7 +677,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   ✓, fuel), the World view raises the prototype's calm chips from World's
   facts: the held Town master's ★, ~ for an agent with no signal or on an
   offline machine, z for an idle one. They give way to the islands' and
-  places' names and stay off the minimap, which marks what wants you. A
+  places' names and stay off the minimap, which marks what wants you (a dot that would
+  cover another steps aside, so two agents side by side show two). A
   truck that wants you (ready or in your review, green; failing, red with
   ✕) is tagged with its number from any distance, the whole world's zoom
   included; the rest are named only close up. While something waits on

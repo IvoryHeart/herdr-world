@@ -171,6 +171,7 @@ export function islesMinimap(input: {
       });
     else trucks.push({ key: truck.key, x: truck.x, z: truck.z });
   }
+  apart(dots, unit);
   return {
     box,
     fit: islesLayoutBox(layout.islands),
@@ -223,4 +224,27 @@ export function islesMinimapPose(
     azimuth: pose.azimuth,
     elevation: pose.elevation,
   };
+}
+
+/**
+ * Nudges each dot that would cover one before it sideways until it is
+ * clear, so two agents side by side (a review beside a question) show two
+ * dots, as the prototype's map does. Radii are in map units.
+ */
+function apart(dots: MinimapDot[], unit: number) {
+  for (let i = 1; i < dots.length; i++) {
+    const dot = dots[i]!;
+    for (let tries = 0; tries < 8; tries++) {
+      const over = dots
+        .slice(0, i)
+        .find(
+          (other) =>
+            Math.hypot(other.x - dot.x, other.z - dot.z) <
+            (other.r + dot.r) * unit,
+        );
+      if (!over) break;
+      const gap = (over.r + dot.r) * unit + 0.2 * unit;
+      dot.x = over.x + (dot.x >= over.x ? gap : -gap);
+    }
+  }
 }

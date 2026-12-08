@@ -181,3 +181,29 @@ test("a press flies to the point under it, keeping the turn and pitch, no farthe
     islesMinimapPose({ ...far, distance: 12 }, { x: 1, z: 1 }).distance,
   ).toBe(12);
 });
+
+test("two agents side by side show two dots: the later one steps aside until both are clear", () => {
+  const machines = [{ name: "home", rooms: [["blocked", "working"]] }];
+  let first: IslesTarget | null = null;
+  const { drawing } = mapOf(
+    machines,
+    () => true,
+    [],
+    (target) => {
+      if (target.kind !== "agent") return target;
+      // A review standing right beside a question, as Studio's did.
+      if (!first) {
+        first = target;
+        return target;
+      }
+      return { ...target, mark: "done", x: first.x + 0.3, z: first.z };
+    },
+  );
+  const [ask, done] = drawing.dots;
+  expect(ask!.tone).toBe("ask");
+  expect(done!.tone).toBe("done");
+  expect(done!.z).toBe(ask!.z);
+  expect(Math.hypot(done!.x - ask!.x, done!.z - ask!.z)).toBeGreaterThanOrEqual(
+    (ask!.r + done!.r) * drawing.unit,
+  );
+});
