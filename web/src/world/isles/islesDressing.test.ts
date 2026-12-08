@@ -131,11 +131,11 @@ test("the dressing is the prototype's: globe lamps, flower-dotted lawns, boulder
   const layout = layoutIslands(input);
   const beaches = islesBeaches(layout, islandBridges(layout));
   const blooms = new Set([
-    "#e86a8e",
-    "#f2a23a",
-    "#d9463b",
-    "#a774d6",
-    "#f5d04a",
+    "#f2c14e",
+    "#f6f1e8",
+    "#e07a8a",
+    "#c9a0dc",
+    "#ef9a5a",
   ]);
   const bushes = new Set(["#6f9a55", "#7fae5f", "#5e8a4a"]);
   const stones = new Set(["#9c9a94", "#8b8d89", "#b3b0a8"]);
@@ -154,9 +154,12 @@ test("the dressing is the prototype's: globe lamps, flower-dotted lawns, boulder
       expect(Math.abs(size.x - size.y)).toBeLessThan(0.02);
     }
     // More flowers than bushes on the lawns.
-    const flowers = lit.filter((part) => blooms.has(colourOf(part))).length;
+    const heads = lit.filter((part) => blooms.has(colourOf(part)));
+    const flowers = heads.length;
     const shrubs = lit.filter((part) => bushes.has(colourOf(part))).length;
     expect(flowers).toBeGreaterThan(shrubs * 4);
+    // Each a single tiny head, as the prototype's dots, not a gem clump.
+    for (const head of heads) expect(extent(head).x).toBeLessThan(0.12);
     // Grey boulders along the rim, below the lawn.
     const rim = lit.filter((part) => {
       if (!stones.has(colourOf(part))) return false;

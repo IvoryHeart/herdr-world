@@ -59,7 +59,11 @@ export type IslesOpenUniform = { value: number };
 
 /** Opens `material`'s geometry by the uniform (its shader's vertex stage). */
 function opening<T extends Material>(material: T, open: IslesOpenUniform) {
-  material.onBeforeCompile = (shader) => {
+  // After the material's own hook (the glow's lamps, islesGlow.ts).
+  const before = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey.bind(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
     shader.uniforms.uIslesOpen = open;
     shader.vertexShader = `attribute vec2 ${ATTRIBUTE};\nuniform float uIslesOpen;\n${shader.vertexShader.replace(
       "#include <begin_vertex>",
@@ -72,7 +76,7 @@ function opening<T extends Material>(material: T, open: IslesOpenUniform) {
       }`,
     )}`;
   };
-  material.customProgramCacheKey = () => "isles-open";
+  material.customProgramCacheKey = () => `${key()}|isles-open`;
   return material;
 }
 

@@ -1,4 +1,5 @@
 import { Color, MeshBasicMaterial } from "three";
+import { ISLES_PALETTE } from "./islesPalette";
 
 /**
  * What the glow parts' light becomes by day: the windows (linear 1, 0.68,
@@ -16,6 +17,15 @@ const DAY = new Color(0.3, 0.48, 0.95);
 const ISLES_GLOW_NIGHT = new Color(1.5, 1, 0.55);
 
 /**
+ * The street and door lamps (their own colour, `ISLES_PALETTE.lampLit`) by
+ * day: the prototype's cream globe (#fff1d0, its `nightMat` lit by the sun),
+ * where the windows' multiply would make them olive.
+ */
+const LAMP_DAY = new Color(0xfff1d0).multiplyScalar(0.92);
+/** A lamp at night: its light under the night multiply, as before. */
+const LAMP_NIGHT = new Color(ISLES_PALETTE.lampLit).multiply(ISLES_GLOW_NIGHT);
+
+/**
  * The material of the islands' glow parts (world-view design D8): windows
  * and street lamps, drawn unlit in their light's colour and multiplied
  * toward blue-grey glass by day, so they light up as the sky darkens, as
@@ -28,12 +38,30 @@ export function createIslesGlow() {
     toneMapped: false,
   });
   material.color.copy(DAY);
+  const lamp = { value: new Color(LAMP_DAY) };
+  const key = new Color(ISLES_PALETTE.lampLit);
+  // A part in the lamps' own colour takes the lamp's light, every other
+  // part the multiply. Other hooks (islesOpen.ts) chain after this one.
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uIslesLamp = lamp;
+    shader.fragmentShader = `uniform vec3 uIslesLamp;\n${shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+      #ifdef USE_COLOR
+      if (dot(abs(vColor.rgb - vec3(${key.r.toFixed(4)}, ${key.g.toFixed(4)}, ${key.b.toFixed(4)})), vec3(1.0)) < 0.01) diffuseColor.rgb = uIslesLamp;
+      #endif`,
+    )}`;
+  };
+  material.customProgramCacheKey = () => "isles-glow";
   return {
     material,
+    /** The lamps' colour now (for tests). */
+    lamp: lamp.value,
     /** How far toward night the sky is (0–1, `TownSky.lights`). */
     night(lights: number) {
       const n = Math.min(1, Math.max(0, lights));
       material.color.copy(DAY).lerp(ISLES_GLOW_NIGHT, n);
+      lamp.value.copy(LAMP_DAY).lerp(LAMP_NIGHT, n);
     },
   };
 }

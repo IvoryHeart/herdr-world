@@ -45,3 +45,38 @@ test("by day the windows are the prototype's blue-grey glass", () => {
   expect(glass.b).toBeGreaterThan(glass.g * 1.2);
   glow.material.dispose();
 });
+
+test("the lamps are the prototype's cream globes by day and amber at night, and the houses' opening keeps them so", async () => {
+  const glow = createIslesGlow();
+  glow.night(0);
+  const day = glow.lamp.clone();
+  expect(Math.min(day.r, day.g, day.b)).toBeGreaterThan(0.5);
+  expect(day.r).toBeGreaterThanOrEqual(day.g);
+  expect(day.g).toBeGreaterThan(day.b);
+  glow.night(1);
+  expect(
+    glow.lamp.equals(
+      new Color(ISLES_PALETTE.lampLit).multiply(glow.material.color),
+    ),
+  ).toBe(true);
+  // Its shader gives a part in the lamps' colour the lamp's light; the
+  // opening hook (islesOpen.ts) runs after it, not instead of it.
+  const { MeshStandardMaterial } = await import("three");
+  const { createIslesOpenMaterials } = await import("./islesOpen");
+  const opened = createIslesOpenMaterials(
+    new MeshStandardMaterial(),
+    glow.material,
+  );
+  const shader = {
+    uniforms: {} as Record<string, unknown>,
+    vertexShader: "#include <begin_vertex>",
+    fragmentShader: "#include <color_fragment>",
+  };
+  glow.material.onBeforeCompile(shader as never, null as never);
+  expect(shader.fragmentShader).toContain("diffuseColor.rgb = uIslesLamp");
+  expect(shader.vertexShader).toContain("uIslesOpen");
+  expect(shader.uniforms.uIslesLamp).toEqual({ value: glow.lamp });
+  expect(glow.material.customProgramCacheKey()).toBe("isles-glow|isles-open");
+  opened.dispose();
+  glow.material.dispose();
+});
