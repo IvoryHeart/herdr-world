@@ -5,6 +5,7 @@ import {
   CylinderGeometry,
   IcosahedronGeometry,
   type Object3D,
+  RingGeometry,
   SphereGeometry,
   TorusGeometry,
 } from "three";
@@ -385,6 +386,43 @@ function university(k: IslesKit, part: IslesCivicPart) {
   k.box(0.5, 0.3, 0.02, crimson, 0.26, 7.75, 0, t);
 }
 
+/**
+ * The prototype's envelope clock (its `clockTex`): a cream disc of radius
+ * `r` with a brown rim and a red envelope drawn on it, facing +z at `y`,
+ * `z` in `parent`. The Post office's gable and its inside wall carry it.
+ */
+export function envelopeClock(
+  k: IslesKit,
+  y: number,
+  z: number,
+  r: number,
+  parent?: Object3D,
+) {
+  const px = r / 64;
+  const at = k.grp(0, y, z, parent);
+  k.mesh(new CircleGeometry(r, 24), lit("#f7f1e2"), 0, 0, 0, at);
+  k.mesh(
+    new RingGeometry(56 * px, 62 * px, 24),
+    lit("#6e4a30"),
+    0,
+    0,
+    0.004,
+    at,
+  );
+  const red = lit("#7a2633");
+  const line = 5 * px;
+  for (const y of [22, -22])
+    k.box(68 * px + line, line, 0.008, red, 0, y * px, 0.006, at);
+  for (const x of [-34, 34])
+    k.box(line, 44 * px, 0.008, red, x * px, 0, 0.006, at);
+  // The flap: from the top corners to a point below the middle.
+  const run = Math.hypot(34, 28) * px;
+  for (const side of [-1, 1])
+    k.box(run, line, 0.008, red, side * 17 * px, 8 * px, 0.007, at).rotation.z =
+      side * Math.atan2(28, 34);
+  return at;
+}
+
 /** The prototype's Post office: a brick front lettered POST OFFICE, its envelope sign and post box. */
 function postOffice(k: IslesKit, part: IslesCivicPart) {
   const FL = 0.27;
@@ -393,7 +431,6 @@ function postOffice(k: IslesKit, part: IslesCivicPart) {
   const FZ = 0.9;
   const cream = lit("#f3ead6");
   const red = lit("#c8322a");
-  const envelope = lit("#fbf8f1");
   if (part === "base") {
     k.box(9.4, 0.24, 6.6, lit("#d9c9a8"), 0, 0.12, 0);
     // The red post box by the door, and letters waiting on the step.
@@ -447,14 +484,8 @@ function postOffice(k: IslesKit, part: IslesCivicPart) {
     k.box(1.6, 1.6, 0.08, WIN, x, 1.75, FZ + 0.01);
     k.box(1.8, 0.1, 0.16, cream, x, 2.6, FZ + 0.05);
   }
-  // The envelope sign in the gable.
-  const sign = k.grp(0, WH + 0.95, BZ + 1.95 + 2.21);
-  k.box(1.1, 0.7, 0.06, envelope, 0, 0, 0, sign);
-  k.box(0.62, 0.06, 0.02, lit("#c8b48a"), -0.25, 0.1, 0.04, sign).rotation.z =
-    -0.5;
-  k.box(0.62, 0.06, 0.02, lit("#c8b48a"), 0.25, 0.1, 0.04, sign).rotation.z =
-    0.5;
-  k.mesh(new CircleGeometry(0.08, 8), red, 0, -0.02, 0.05, sign);
+  // The envelope clock in the gable.
+  envelopeClock(k, WH + 0.95, BZ + 1.95 + 2.21, 0.5);
 }
 
 /** The prototype's Apartments (`apBody`, `apShell`): a lobby and a block per harness. */

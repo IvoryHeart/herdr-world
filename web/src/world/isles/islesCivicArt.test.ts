@@ -84,3 +84,22 @@ test("the Apartments' fronts are sandstone blocks, each block's pilasters its ha
   expect(full.length).toBe(0);
   for (const part of [...out.lit, ...out.glow]) part.dispose();
 });
+
+test("the Post office's gable carries the prototype's envelope clock: a cream disc, a brown rim and a red envelope", () => {
+  const plot = { key: "post-office", kind: "civic", x: 0, z: 0 } as IslandPlot;
+  const out: IslesDressing = { lit: [], glow: [] };
+  islesCivicArt(plot, out);
+  const disc = out.lit.filter((part) => colourOf(part) === "#f7f1e2");
+  const rim = out.lit.filter((part) => colourOf(part) === "#6e4a30");
+  const envelope = out.lit.filter((part) => colourOf(part) === "#7a2633");
+  expect(disc.length).toBe(1);
+  expect(rim.length).toBe(1);
+  // Four sides and the flap's two strokes, all on the disc.
+  expect(envelope.length).toBe(6);
+  const at = centreOf(disc[0]!);
+  for (const stroke of envelope) {
+    const centre = centreOf(stroke);
+    expect(Math.hypot(centre.x - at.x, centre.y - at.y)).toBeLessThan(0.35);
+    expect(centre.z).toBeGreaterThan(at.z);
+  }
+});

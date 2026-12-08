@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
-import { CircleGeometry, type Object3D } from "three";
+import type { Object3D } from "three";
 import { townLetterAge } from "../places/post/model";
 import type { TownInPlaceStep } from "../spatial/inPlace";
 import type { TownLook } from "../spatial/look";
-import { letters } from "./islesCivicArt";
+import { envelopeClock, letters } from "./islesCivicArt";
 import { islesFigure } from "./islesFigure";
 import {
   gableGeo,
@@ -235,8 +235,7 @@ function counter(k: IslesKit, facts: IslesPostFacts) {
   // The slate roof behind, with the envelope clock.
   k.mesh(gableGeo(8.6, 1.8, 1.3), lit("#5c6470"), 0, WH + 0.15, BZ - 0.8);
   k.box(8.6, 0.2, 2.0, cream, 0, WH + 0.1, BZ - 0.8);
-  k.mesh(new CircleGeometry(0.48, 20), envelope, 0, WH + 0.72, BZ - 0.2);
-  k.box(0.5, 0.32, 0.02, lit("#e8dcc4"), 0, WH + 0.72, BZ - 0.18);
+  envelopeClock(k, WH + 0.72, BZ - 0.2, 0.48);
   WINDOWS.forEach((kind, i) => window_(k, WX[i], kind));
   // The long counter.
   const wood = lit("#7a5135");
