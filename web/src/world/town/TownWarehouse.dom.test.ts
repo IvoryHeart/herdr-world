@@ -476,7 +476,8 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       [...office.card()!.querySelectorAll("button")].find(
         (entry) => entry.textContent === text,
       ) ?? null;
-    await office.press(button("Details"));
+    // A docked pull request opens with its details shown.
+    expect(button("Details")!.getAttribute("aria-expanded")).toBe("true");
     await office.press(button("Close…"));
     expect(office.card()!.querySelector('[data-verb="close"]')).not.toBeNull();
     // Another pull request on the same head: its card starts with no confirm.

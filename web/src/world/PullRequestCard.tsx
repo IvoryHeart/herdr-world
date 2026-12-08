@@ -57,6 +57,7 @@ export function PullRequestCard({
   agents = [],
   attention = null,
   compact = false,
+  detailed = false,
   onSelectAgent,
   onAskAuthor,
 }: {
@@ -65,13 +66,18 @@ export function PullRequestCard({
   attention?: PullRequestAttention | null;
   /** One line and Open, Details and Merge…, for Chat and popovers. */
   compact?: boolean;
+  /**
+   * Opens with its details shown (readiness, checks, reviewers and every
+   * action), as a pull request docked on its own is (the Warehouse's dock).
+   */
+  detailed?: boolean;
   onSelectAgent?(id: string): void;
   /** Ask the agent on it to fix, as a Chat message; absent where there is no Chat. */
   onAskAuthor?(item: WorkItem): void;
 }) {
   const [, expireDetail] = useState(0);
   const now = Date.now();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(detailed);
   // A sheet holds the head it was opened on: the confirm is for that head.
   const [sheet, setSheetState] = useState<{
     verb: PullRequestVerb;

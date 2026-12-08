@@ -685,6 +685,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   you, the Post office's label is the prototype's red POST board, its
   counts by kind in glyphs (?, !, ✓, ✉) from the counts Town's sign
   reads; it too reads from any distance.
+- **As built (port, the docked pull request).** A pull request docked in
+  the Warehouse opens with its details shown, as the prototype's card
+  does: readiness, checks on its head, reviews, then its actions (the
+  shared card's `detailed`; Town's Warehouse, the same place, shows the
+  same).
 - **As built (port, the phone's path).** On a phone the path's slot
   (Apartments' away line with Resume agents, a block chooser) takes its own
   wooden row under the breadcrumb, as the prototype's does, so its words

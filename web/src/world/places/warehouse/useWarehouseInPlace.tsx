@@ -309,7 +309,7 @@ export function useWarehouseInPlace({
                     {/* Keyed by the pull request: a confirmation, comment
                         or refusal never carries over to another one, even
                         on the same head. */}
-                    <PullRequestCard key={docked.key} item={docked} />
+                    <PullRequestCard key={docked.key} item={docked} detailed />
                   </div>
                 ),
               },
