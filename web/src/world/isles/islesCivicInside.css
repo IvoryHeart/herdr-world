@@ -819,3 +819,39 @@
   color: #3a2618;
   background: #f0c35a;
 }
+
+/* The sky chart's cards' tables (islesSkyBoard.tsx): By role, What World
+   can read and the Table's constellations. */
+.isles-obs-table {
+  width: 100%;
+  margin: 6px 0;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.isles-obs-table caption {
+  padding-bottom: 4px;
+  font-weight: 600;
+  text-align: left;
+  text-transform: capitalize;
+}
+
+.isles-obs-table :is(th, td) {
+  padding: 3px 6px 3px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.isles-obs-table th {
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.isles-obs-table td > i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3);
+}

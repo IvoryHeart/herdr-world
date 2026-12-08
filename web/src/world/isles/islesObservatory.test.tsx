@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { UsageRunsAtOnce } from "../../../../shared/usageAnalytics";
 import {
   type IslesObservatoryFacts,
@@ -79,7 +80,9 @@ describe("the sky chart's skyline", () => {
     const chose: string[] = [];
     const first = place(false, null, chose).controls(2, null);
     const pressed = (controls: typeof first) =>
-      controls.filter((c) => c.pressed).map((c) => c.id);
+      controls
+        .filter((c) => c.pressed && c.id.startsWith("at-once:"))
+        .map((c) => c.id);
     expect(pressed(first)).toEqual(["at-once:alpha"]);
     first.find((c) => c.id === "at-once:beta")?.run?.();
     expect(chose).toEqual(["beta"]);
@@ -141,4 +144,82 @@ describe("the sky chart's skyline", () => {
           });
         }
     });
+});
+
+describe("the sky chart's layouts", () => {
+  // Two runs of one pull request on one agent, a third on another.
+  const run = (key: string, at: number, tokens: number, pr: number | null) => ({
+    key,
+    harness: "alpha",
+    role: "worker",
+    at,
+    tokens,
+    live: false,
+    pr,
+  });
+  const read: IslesObservatoryFacts = {
+    ...facts(atOnce),
+    runs: [
+      run("r1", until - 50 * HOUR, 40_000, 7),
+      run("r2", until - 30 * HOUR, 90_000, 7),
+      run("r3", until - 10 * HOUR, 20_000, null),
+    ],
+    groups: {
+      agent: [
+        {
+          key: "a1",
+          label: "builder",
+          runKeys: ["r1", "r2"],
+          runs: 2,
+          tokens: 130_000,
+        },
+        { key: "a2", label: "scout", runKeys: ["r3"], runs: 1, tokens: 20_000 },
+      ],
+    },
+  };
+  const opened = (by: "day" | "agent") =>
+    islesObservatoryPlace(
+      read,
+      { x: 0, y: 0, z: 0 },
+      { w: 4, h: 3, d: 4 },
+      0,
+      false,
+      { chosen: null, choose: () => {}, starsBy: by, chooseStars: () => {} },
+    );
+
+  test("by day the stars name their days and pull requests; gathered, their constellations", () => {
+    const ids = (by: "day" | "agent") =>
+      opened(by).labels!(2, null).map((label) => label.id);
+    expect(ids("day")).toEqual(expect.arrayContaining(["pr:7"]));
+    expect(ids("day").some((id) => id.startsWith("day:"))).toBe(true);
+    expect(ids("day").some((id) => id.startsWith("group:"))).toBe(false);
+    expect(ids("agent")).toEqual(
+      expect.arrayContaining(["group:a1", "group:a2"]),
+    );
+    expect(
+      ids("agent").some((id) => id.startsWith("day:") || id.startsWith("pr:")),
+    ).toBe(false);
+    // The chart redraws for a new layout.
+    expect(opened("agent").drawing.facts).not.toBe(opened("day").drawing.facts);
+  });
+
+  test("gathered, the Table card lists each constellation's runs and tokens", () => {
+    const table = opened("agent")
+      .controls(2, null)
+      .find((control) => control.id === "runs")!;
+    const html = renderToStaticMarkup(<>{table.card!.body}</>);
+    expect(html).toContain("Stars by agent");
+    expect(html).toMatch(/builder<\/td><td>2<\/td><td>130k/);
+    expect(
+      renderToStaticMarkup(
+        <>
+          {
+            opened("day")
+              .controls(2, null)
+              .find((control) => control.id === "runs")!.card!.body
+          }
+        </>,
+      ),
+    ).not.toContain("Stars by");
+  });
 });

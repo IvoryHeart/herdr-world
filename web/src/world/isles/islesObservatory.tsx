@@ -11,6 +11,7 @@ import type { UsageRunsAtOnce } from "../../../../shared/usageAnalytics";
 import { usagePaceVerdict } from "../../../../shared/usageDerived";
 import { townResetTime } from "../places/limits";
 import type { TownDomeGauge, TownDomeRing } from "../places/observatory/model";
+import type { ObservatoryGrouping } from "../places/observatory/runGroups";
 import type { TownInPlaceLevel, TownInPlaceStep } from "../spatial/inPlace";
 import type { TownLook } from "../spatial/look";
 import { islesFigure } from "./islesFigure";
@@ -28,6 +29,15 @@ import type {
 } from "./islesPlaceController";
 import { ISLES_GROUND } from "./islesPlaces";
 import "./islesCivicInside.css";
+import {
+  ISLES_RUN_ROLES,
+  type IslesStarGroup,
+  IslesStarGroupsTable,
+  type IslesStarsBy,
+  islesSkyBoard,
+  islesStarCluster,
+  islesStarGroups,
+} from "./islesSkyBoard";
 import {
   islesDrawSkyline,
   islesSkyline,
@@ -71,13 +81,7 @@ const STARS = 240;
 
 const EARLY = "#f39a2e";
 const LOW = "#e5483d";
-const ROLE: Record<string, [string, string]> = {
-  worker: ["Worker", "#f2c45a"],
-  fixer: ["Fixer", "#8fd0ff"],
-  reviewer: ["Reviewer", "#ff7a8a"],
-  checker: ["Checker", "#ffffff"],
-  scout: ["Scout", "#c3a8ff"],
-};
+const ROLE = ISLES_RUN_ROLES;
 const NO_ROLE = "#d8dce8";
 
 const gold = lit("#d8a94c");
@@ -117,6 +121,8 @@ export type IslesObservatoryFacts = {
   tokens: number | null;
   /** Runs at once over the last 24 hours, per harness; null without a read. */
   atOnce: UsageRunsAtOnce | null;
+  /** The week's runs by agent, project and room, as World names them. */
+  groups?: Partial<Record<ObservatoryGrouping, readonly IslesStarGroup[]>>;
   now: number;
 };
 
@@ -402,6 +408,25 @@ function chains(facts: IslesObservatoryFacts) {
     .map((runs) => [...runs].sort((a, b) => a.at - b.at));
 }
 
+/**
+ * Where each shown run's star stands: by when it began, or (gathered) in
+ * its group's constellation, with each shown group's centre.
+ */
+function starPlaces(facts: IslesObservatoryFacts, by: IslesStarsBy) {
+  const groups = by === "day" ? [] : islesStarGroups(facts.groups?.[by] ?? []);
+  const shown = new Set(starsOf(facts).map((run) => run.key));
+  const cluster = islesStarCluster(groups, shown);
+  const scale = tokenScale(facts);
+  const place = (run: IslesObservatoryRun) => {
+    if (!facts.window) return null;
+    const star = starAt(facts.window, run, scale);
+    if (by === "day") return star;
+    const at = cluster.at.get(run.key);
+    return at ? { ...star, ...at } : null;
+  };
+  return { groups, centres: cluster.centres, place };
+}
+
 /** Pull requests labelled on the chart: the ones whose runs read the most. */
 const LABELLED = 5;
 
@@ -432,6 +457,7 @@ function sky(
   k: IslesKit,
   facts: IslesObservatoryFacts,
   harness: string | null,
+  by: IslesStarsBy,
 ) {
   const g = k.grp(0, LIFT, 0);
   k.mesh(new CircleGeometry(R, 48, 0, Math.PI), lit("#13204e"), 0, 0, DZ, g);
@@ -467,9 +493,10 @@ function sky(
     k.box(0.025, h, 0.01, lit("#3a4a86"), x, 1.62 + h / 2, DZ + 0.01, g);
   }
   // As the prototype's: a faint line joins the runs that worked on one
-  // pull request, oldest to newest.
+  // pull request, oldest to newest, while the stars stand by day.
   const scale = tokenScale(facts);
-  for (const chain of chains(facts))
+  const { place } = starPlaces(facts, by);
+  for (const chain of by === "day" ? chains(facts) : [])
     chain.slice(1).forEach((run, n) => {
       const a = starAt(window, chain[n]!, scale);
       const b = starAt(window, run, scale);
@@ -487,7 +514,9 @@ function sky(
       line.rotation.z = Math.atan2(b.y - a.y, b.x - a.x);
     });
   starsOf(facts).forEach((run, i) => {
-    const { x, y, size, fill } = starAt(window, run, scale);
+    const star = place(run);
+    if (!star) return;
+    const { x, y, size, fill } = star;
     const z = DZ + 0.03 + i * 0.0005;
     const colour = (run.role && ROLE[run.role]?.[1]) || NO_ROLE;
     if (fill === null) {
@@ -634,12 +663,21 @@ export function islesObservatoryPlace(
   building: { w: number; h: number; d: number },
   dz: number,
   phone: boolean,
-  /** The skyline's chosen harness and how to choose another. */
-  horizon: { chosen: string | null; choose(harness: string): void } = {
+  /**
+   * The skyline's chosen harness and how to choose another; how the stars
+   * stand (by day unless chosen) and how to choose another layout.
+   */
+  horizon: {
+    chosen: string | null;
+    choose(harness: string): void;
+    starsBy?: IslesStarsBy;
+    chooseStars?(by: IslesStarsBy): void;
+  } = {
     chosen: null,
     choose: () => {},
   },
 ): IslesInPlacePlace {
+  const by = horizon.starsBy ?? "day";
   const rect = islesPrototypeRect(at, ISLES_GROUND, dz);
   const skyline = {
     harness: islesSkylineHarness(facts.atOnce, horizon.chosen),
@@ -777,7 +815,7 @@ export function islesObservatoryPlace(
   });
 
   const secondLabels: IslesInPlaceLabel[] = [];
-  if (facts.window) {
+  if (facts.window && by === "day") {
     const window = facts.window;
     days(window).forEach((d, i) => {
       // Too narrow a part day (the read's first hours) goes unnamed.
@@ -798,7 +836,7 @@ export function islesObservatoryPlace(
   }
   // The pull requests that read the most carry "#N · tokens" over their
   // biggest star, as the prototype's chart labels its larger stars.
-  if (facts.window) {
+  if (facts.window && by === "day") {
     const window = facts.window;
     const byPr = new Map<number, IslesObservatoryRun[]>();
     for (const run of starsOf(facts))
@@ -832,10 +870,37 @@ export function islesObservatoryPlace(
         });
       });
   }
+  const gathered = starPlaces(facts, by);
+  const board = islesSkyBoard({
+    by,
+    gathered,
+    choose: horizon.chooseStars ?? (() => {}),
+    runs: facts.runs,
+    harnesses: [
+      ...new Set([
+        ...gauges.map((g) => g.harness),
+        ...facts.runs.map((run) => run.harness),
+      ]),
+    ],
+    table: {
+      title: "This week",
+      body: (
+        <>
+          <RunsCard facts={facts} />
+          <IslesStarGroupsTable by={by} groups={gathered.groups} />
+        </>
+      ),
+    },
+    phone,
+    top: phone ? UP + R + 5.4 : UP + R - 0.25,
+    up: UP,
+    at: (x, y, w, h) => rect(x, y, DZ + 0.1, w, h),
+  });
+  secondLabels.push(...board.labels);
   secondLabels.push({
     id: "hollow",
     look: "obs-sky",
-    rect: rect(0, UP + R + 0.6, DZ + 0.05, 8, 0.3),
+    rect: rect(0, UP + R + (phone ? 6.0 : 0.6), DZ + 0.05, 8, 0.3),
     content: (
       <span>
         One star per run this week: higher read more tokens; ◦ tokens not read
@@ -854,16 +919,7 @@ export function islesObservatoryPlace(
   secondLabels.push(...horizonParts.labels);
   const secondControls: IslesInPlaceControl[] = [
     ...horizonParts.controls,
-    {
-      id: "runs",
-      label: "The week's runs",
-      look: "library-bar",
-      text: "Table",
-      rect: phone
-        ? rect(-7.2, UP - 1.8, DZ + 0.1, 4.4, 0.5)
-        : rect(R * 0.55 - 2.6, UP - 0.9, DZ + 0.1, 1.6, 0.5),
-      card: { title: "This week", body: <RunsCard facts={facts} /> },
-    },
+    ...board.controls,
     {
       id: "dome",
       label: "Back to the dome",
@@ -908,6 +964,8 @@ export function islesObservatoryPlace(
           list.slice(0, AX.length).map((a) => a.look),
         ]),
         starsOf(facts).map((r) => [r.at, r.tokens, r.role, r.live, r.pr]),
+        by,
+        gathered.groups.map((group) => [group.key, group.runKeys]),
         facts.window,
         islesSkyline(facts.atOnce, skyline.harness),
       ]),
@@ -915,7 +973,7 @@ export function islesObservatoryPlace(
       upper: [],
       art: {
         inside: (k) => hall(k, facts),
-        upper: (k) => sky(k, facts, skyline.harness),
+        upper: (k) => sky(k, facts, skyline.harness, by),
       },
     },
     frame: (level) =>

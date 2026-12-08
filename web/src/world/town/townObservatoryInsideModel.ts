@@ -1,6 +1,5 @@
 import { harnessColour, harnessName } from "../../../../shared/harnessLabels";
 import type {
-  UsageAnalyticsIdentity,
   UsageHarnessTokens,
   UsageMetric,
   UsagePace,
@@ -21,6 +20,10 @@ import {
 } from "./townInPlace";
 import { TOWN_TILE as T } from "./townLayout";
 import { type TownDomeRing, townDomeGauges } from "../places/observatory/model";
+import {
+  type ObservatoryRunNames,
+  observatoryGroupLabel,
+} from "../places/observatory/runGroups";
 
 /**
  * The observatory inside (change town-observatory-inside, v2): what its two
@@ -667,10 +670,7 @@ export const townWeekGroupOf = (target: string | null): TownWeekGroup =>
     : "work";
 
 /** Town's names for a run's agent and room (World's agents and rooms). */
-export type TownWeekNames = {
-  agent(id: UsageAnalyticsIdentity | null): string | null;
-  room(id: UsageAnalyticsIdentity | null): string | null;
-};
+export type TownWeekNames = ObservatoryRunNames;
 
 export type TownWeekRow = {
   /** The row's card is `group:<key>`. */
@@ -711,15 +711,7 @@ export function townWeekRows(
           runKeys: item.run_keys,
         }))
       : runs.groups[group].map((g) => {
-          const label =
-            group === "agent"
-              ? (names.agent(g.identity) ??
-                (g.dimension ? "Earlier agent" : "No agent"))
-              : group === "project"
-                ? (data.projects.find((p) => p.id === g.dimension)?.label ??
-                  (g.dimension ? "Earlier project" : "No project"))
-                : (names.room(g.identity) ??
-                  (g.dimension ? "Earlier room" : "No room"));
+          const label = observatoryGroupLabel(group, g, data.projects, names);
           return {
             key: `${group}:${g.dimension ?? "none"}`,
             label,

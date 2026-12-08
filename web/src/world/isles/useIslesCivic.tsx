@@ -28,6 +28,14 @@ import {
   townObservatoryAtWork,
 } from "../places/observatory/model";
 import { useUsageAnalytics } from "../usage/usageStore";
+import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
+import {
+  type ObservatoryGrouping,
+  type ObservatoryRunNames,
+  observatoryGroupLabel,
+  worldRunNames,
+} from "../places/observatory/runGroups";
+import type { IslesStarsBy } from "./islesSkyBoard";
 import { islesCivicSpot } from "./islesGeometry";
 import {
   type IslesUniversityFacts,
@@ -225,6 +233,24 @@ export function useIslesPost(
  * World's published count at work, and the agents World publishes at work
  * on each harness, in their published looks.
  */
+/** The week's groups of runs by agent, project and room, named by World. */
+function starGroups(
+  data: WorldUsageAnalytics,
+  names: ObservatoryRunNames,
+): IslesObservatoryFacts["groups"] {
+  const groups = data.runs?.groups;
+  if (!groups) return undefined;
+  const of = (grouping: ObservatoryGrouping) =>
+    groups[grouping].map((group) => ({
+      key: group.key,
+      label: observatoryGroupLabel(grouping, group, data.projects, names),
+      runKeys: group.runs,
+      runs: group.count,
+      tokens: group.run_tokens.value,
+    }));
+  return { agent: of("agent"), project: of("project"), room: of("room") };
+}
+
 export function useIslesObservatory(
   controller: IslesInPlaceController,
   layout: ArchipelagoLayout,
@@ -291,20 +317,24 @@ export function useIslesObservatory(
       window: { from: data.window.from, until: data.window.until },
       tokens: data.runs?.total_tokens.value ?? null,
       atOnce: data.runs?.at_once ?? null,
+      groups: data.runs ? starGroups(data, worldRunNames(world)) : undefined,
       now,
     };
-  }, [state, published, world.leaves, looks, now]);
+  }, [state, published, world, looks, now]);
   // The skyline's harness: per-browser presentation, as the prototype's switch.
   const [chosen, choose] = useState<string | null>(null);
+  const [starsBy, chooseStars] = useState<IslesStarsBy>("day");
   const place = useMemo(
     () =>
       spot
         ? islesObservatoryPlace(facts, spot.at, spot.building, spot.dz, phone, {
             chosen,
             choose,
+            starsBy,
+            chooseStars,
           })
         : null,
-    [spot, facts, phone, chosen],
+    [spot, facts, phone, chosen, starsBy],
   );
   useIslesPlace(controller, place);
   return place !== null;

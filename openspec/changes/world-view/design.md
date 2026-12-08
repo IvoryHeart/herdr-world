@@ -667,8 +667,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   Apartments' Resume agents), and a desktop's older floors carry "▾ Back
   to the complex" beside the grown block's Directory; a desktop's walked
   pier "▾ Back to the harbour" on the beach by its root, and the harbour's
-  "+ Another repository…" is the prototype's brown pill. The per-place
-  search field stays out (D7).
+  "+ Another repository…" is the prototype's brown pill. The sky chart
+  carries the prototype's "Stars by" board: Day, or its stars gathered by
+  agent, project or room into named constellations from the service's run
+  groups (one naming rule with Town's week board), with Table, By role and
+  What World can read cards. The per-place search field stays out (D7).
 - **As built (port, the sky chart and two framings).** The sky chart
   spreads the week's runs by the day they started and joins the runs of one
   pull request with a line, labelling the five pull requests that read most
