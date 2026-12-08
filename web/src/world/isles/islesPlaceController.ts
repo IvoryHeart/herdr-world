@@ -59,6 +59,8 @@ export type IslesInPlaceLabel = {
    * the location path, as the prototype keeps the Warehouse's filter board.
    */
   dock?: "top-left";
+  /** The place's search field stands here (its `search.inPlace`). */
+  search?: true;
 };
 
 /** What a place that opens in place supplies in the World view. */

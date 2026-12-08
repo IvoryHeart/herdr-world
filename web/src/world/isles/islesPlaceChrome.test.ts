@@ -116,7 +116,7 @@ test("the harbour's pier boards are the prototype's cream cards with a dark Walk
   );
 });
 
-test("a place's search field is the prototype's wooden box under the path, below a phone's slot row, its finds on cream cards", () => {
+test("a place's search field is the prototype's wooden box under the path's rows or in the Library's bar, its finds on cream cards", () => {
   const sheet = css("islesPlaceChrome.css");
   const box = rule(sheet, ".isles-view .town-in-place-search");
   expect(box).toContain("background: #3a2a20");
@@ -124,11 +124,18 @@ test("a place's search field is the prototype's wooden box under the path, below
   expect(
     rule(sheet, ".isles-view .town-in-place-search-found li button"),
   ).toContain("background: #fbf4e3");
+  // A phone's height comes from the path's rows (InPlaceSearch.tsx), never
+  // a fixed offset that a grown path would sit under.
   const phone = sheet.slice(sheet.lastIndexOf("@media (max-width: 719px)"));
-  expect(phone).toMatch(
-    /:has\(\.town-in-place-slot:not\(:empty\)\)\s*\.town-in-place-search \{\s*top: 114px;/,
-  );
+  expect(phone.slice(0, phone.indexOf("\n}\n"))).not.toMatch(/\btop: \d+px/);
   expect(phone).toContain("min-height: 44px");
+  // The Library's in its bar, the bar's height.
+  const bar = sheet.slice(
+    sheet.indexOf(
+      '.isles-in-place-label[data-look="library-search"]\n  .town-in-place-search {',
+    ),
+  );
+  expect(bar.slice(0, bar.indexOf("}"))).toContain("min-height: 100%");
 });
 
 test("the World view loads the path's look", () => {

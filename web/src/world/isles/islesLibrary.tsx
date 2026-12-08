@@ -733,12 +733,23 @@ export function islesLibraryPlace(
   const BAR = WALL + 1.0;
   const barAt = (desk: [number, number], hand: [number, number]) =>
     phone ? { x: hand[0], y: BAR + hand[1] } : { x: desk[0], y: BAR };
+  // On a desktop the prototype's search field stands in the bar after its
+  // name (a label holding the shared field); a phone's is under the path.
   const bar = {
-    back: barAt([-0.12, 0], [0, 0.35]),
-    shelves: barAt([-1.05, 0], [1.4, 0.7]),
-    past: barAt([0.25, 0], [-1.8, 0]),
-    made: barAt([1.75, 0], [1.8, 0]),
+    back: barAt([0.5, 0], [0, 0.35]),
+    search: barAt([-1.3, 0], [0, 0]),
+    shelves: barAt([0.85, 0], [1.4, 0.7]),
+    past: barAt([2.2, 0], [-1.8, 0]),
+    made: barAt([3.75, 0], [1.8, 0]),
   };
+  if (!phone)
+    firstLabels.unshift({
+      id: "search",
+      look: "library-search",
+      rect: rect(bar.search.x, bar.search.y, BACK, 2.9, 0.5),
+      content: null,
+      search: true,
+    });
   firstLabels.unshift({
     id: "bar",
     look: "library-bar-back",
@@ -746,7 +757,7 @@ export function islesLibraryPlace(
       bar.back.x,
       bar.back.y,
       BACK,
-      phone ? 8.6 : 5.8,
+      phone ? 8.6 : 8.8,
       phone ? 1.5 : 0.72,
     ),
     content: <span data-rows={phone ? "2" : undefined}>Library</span>,
@@ -891,6 +902,15 @@ export function islesLibraryPlace(
       }),
     ];
   });
+  // The field beside the shelves' bar too, as the prototype's second bar.
+  if (!phone)
+    secondLabels.unshift({
+      id: "search",
+      look: "library-search",
+      rect: rect(-3.4, WALL + list.length * FH + 3.2, BACK + TD, 4.2, 0.5),
+      content: null,
+      search: true,
+    });
   const secondControls: IslesInPlaceControl[] = [
     {
       id: "reading-room",
@@ -912,8 +932,12 @@ export function islesLibraryPlace(
   return {
     key: "library",
     name: "Library",
-    // The prototype's search field under the path (InPlaceSearch.tsx).
-    search: { placeholder: "Search readers, cases and what agents made" },
+    // The prototype's search field, in its bar on a desktop and under the
+    // path on a phone (InPlaceSearch.tsx).
+    search: {
+      placeholder: "Search the Library",
+      inPlace: !phone,
+    },
     hasUpper: true,
     steps,
     slot,

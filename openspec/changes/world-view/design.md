@@ -698,6 +698,13 @@ The *Places that open in place* rules apply, drawn in 3D:
   A bridge has the prototype's lamp posts along both rails, about one
   every 2.25 m, lit as its outer lanes' runtimes are; a ready lane's lamp
   is the teal of its dot in the island's label.
+  A place's search field stands below every row of the path (measured, so
+  a phone's picker and away rows stay clear); the Library's stands in its
+  bar between its name and its buttons on a desktop, as the prototype's
+  (`InPlaceSearchSpec.inPlace`, a label's `search`). The Apartments'
+  resident tags are a third of a storey tall and their type, the
+  residents board's and the concierge's scale with them up to the
+  prototype's sizes.
 - **As built (port, place search).** Apartments, the harbour, the
   Observatory, the University, the Post office and the Library carry the
   prototype's search field under the path (`spatial/InPlaceSearch.tsx`,

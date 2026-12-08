@@ -19,8 +19,11 @@ import { TownInPlaceScroll } from "./InPlaceScroll";
 import { useStageSheet } from "./StageMoreButton";
 import "./inPlaceChrome.css";
 
-/** A place's search field, loaded when a place first has one. */
-const InPlaceSearch = lazyWithReload("in-place-search", () =>
+/**
+ * A place's search field, loaded when a place first has one; a view that
+ * shows it in the place itself (`search.inPlace`) renders this one too.
+ */
+export const InPlaceSearch = lazyWithReload("in-place-search", () =>
   import("./InPlaceSearch").then((module) => ({
     default: module.InPlaceSearch,
   })),
@@ -212,7 +215,7 @@ export function InPlaceChrome({
           <div className="town-in-place-slot">{place.slot}</div>
         ) : null}
       </nav>
-      {place.search ? (
+      {place.search && !place.search.inPlace ? (
         <Suspense fallback={null}>
           <InPlaceSearch key={open.place.key} place={place} driver={driver} />
         </Suspense>

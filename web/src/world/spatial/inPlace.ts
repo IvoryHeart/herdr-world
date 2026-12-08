@@ -88,6 +88,11 @@ export type InPlaceControl = {
 type InPlaceSearchSpec = {
   placeholder: string;
   find?(query: string): readonly InPlaceSearchHit[];
+  /**
+   * The view shows the field in the place itself (the Library's bar, as
+   * the prototype's), not under the location path.
+   */
+  inPlace?: boolean;
 };
 
 /** One thing a place's search found, and how to go to it. */

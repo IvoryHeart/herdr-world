@@ -506,6 +506,13 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect([...(chooser?.options ?? [])].map((one) => one.text)).toEqual([
       "Laptop",
     ]);
+    // Its search field stands in its bar, as the prototype's, not under
+    // the path.
+    for (let turn = 0; turn < 50 && !view.search(); turn += 1) await settle();
+    expect(view.search()?.closest('[data-label="search"]')).not.toBeNull();
+    expect(
+      view.host.querySelectorAll(".town-in-place-chrome .town-in-place-search"),
+    ).toHaveLength(0);
     // Every reader the catalog seats, and a card for each in front.
     const readers = view.controls().filter((id) => id.startsWith("reader:"));
     expect(readers.length).toBeGreaterThan(0);
@@ -669,6 +676,10 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     for (let turn = 0; turn < 50 && !view.search(); turn += 1) await settle();
     const field = view.search()!;
     expect(field.getAttribute("aria-label")).toBe("Search University");
+    // Under the path it takes its height from the path's rows.
+    expect(
+      field.closest<HTMLElement>(".town-in-place-search")!.style.top,
+    ).toMatch(/^-?\d+(\.\d+)?px$/);
     expect(field.placeholder).toBe("Search agents: name, harness, skill");
     await act(async () => field.focus());
     await view.type(field, "c");

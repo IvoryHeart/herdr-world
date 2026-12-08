@@ -349,17 +349,11 @@
   font-weight: 700;
 }
 
-/* Under a phone's slot row (Apartments' away line), the field goes below it;
-   its finds keep 44 px targets. */
+/* On a phone the field spans the stage under the path (whose last row it
+   follows, InPlaceSearch.tsx); its finds keep 44 px targets. */
 @media (max-width: 719px) {
   .isles-view .town-in-place-search {
     width: calc(100% - 24px);
-  }
-
-  .isles-view
-    .town-in-place-chrome:has(.town-in-place-slot:not(:empty))
-    .town-in-place-search {
-    top: 114px;
   }
 
   .isles-view .town-in-place-search-found li button,
@@ -384,4 +378,20 @@
   padding: 10px 0 2px;
   background: rgb(251 250 247 / 0.97);
   border-top: 1px solid rgb(23 32 42 / 0.08);
+}
+
+/* The Library's field in its bar, as the prototype's: the bar's height, its
+   finds dropping over the room below. */
+.isles-view .isles-in-place-label[data-look="library-search"] {
+  overflow: visible;
+}
+
+.isles-view
+  .isles-in-place-label[data-look="library-search"]
+  .town-in-place-search {
+  top: 0;
+  left: 0;
+  width: 100%;
+  min-height: 100%;
+  border-radius: 10px;
 }

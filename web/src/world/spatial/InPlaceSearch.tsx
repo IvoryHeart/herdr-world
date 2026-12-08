@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { openCommandBox } from "../../commandBoxKey";
 import { useLayer } from "../../layerStack";
 import type {
@@ -13,6 +13,8 @@ import type {
 const IN_PLACE_SEARCH_MIN = 2;
 /** At most this many found, the rest behind "Top 8". */
 const IN_PLACE_SEARCH_MAX = 8;
+/** The gap under the location path, in pixels. */
+const GAP = 8;
 
 /** Every word of `query` in `text`, any case. */
 function matches(query: string, text: string) {
@@ -129,6 +131,33 @@ export function InPlaceSearch({
   // Back) clear it first; with nothing typed they step out as anywhere.
   const [focused, setFocused] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
+  // Under the location path it stands below the path's last row, however
+  // many rows the path grows (a phone's picker and away line), so it never
+  // covers them; in a place's own bar it stays in the bar's flow.
+  const [top, setTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const parent = box.current?.parentElement;
+    const path = parent?.querySelector<HTMLElement>(
+      ":scope > .town-in-place-path",
+    );
+    if (!parent || !path) return;
+    // The path and its slot, which a phone draws on rows of its own.
+    const rows = () => [
+      path,
+      ...path.querySelectorAll<HTMLElement>(":scope > .town-in-place-slot"),
+    ];
+    const place = () => {
+      const bottom = Math.max(
+        ...rows().map((row) => row.getBoundingClientRect().bottom),
+      );
+      setTop(bottom - parent.getBoundingClientRect().top + GAP);
+    };
+    place();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(place);
+    for (const row of rows()) watch.observe(row);
+    return () => watch.disconnect();
+  }, []);
   useLayer(focused && query !== "", clear, {
     element: () => box.current,
     stays: true,
@@ -138,7 +167,12 @@ export function InPlaceSearch({
     hit.go();
   };
   return (
-    <div ref={box} className="town-in-place-search" role="search">
+    <div
+      ref={box}
+      className="town-in-place-search"
+      role="search"
+      style={top === null ? undefined : { top }}
+    >
       <span className="town-in-place-search-icon" aria-hidden="true" />
       <input
         ref={input}

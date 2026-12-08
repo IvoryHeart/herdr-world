@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useReducer,
@@ -11,6 +12,7 @@ import {
   IN_PLACE_PHONE,
   InPlaceCardBody,
   InPlaceChrome,
+  InPlaceSearch,
 } from "../spatial/InPlaceChrome";
 import {
   type IslesInPlacePlace,
@@ -149,6 +151,15 @@ export function IslesInPlaceStage({
               onPointerDown={(event) => event.stopPropagation()}
             >
               {label.content}
+              {label.search && place.search ? (
+                <Suspense fallback={null}>
+                  <InPlaceSearch
+                    key={place.key}
+                    place={place}
+                    driver={controller}
+                  />
+                </Suspense>
+              ) : null}
             </div>
           );
         })}
