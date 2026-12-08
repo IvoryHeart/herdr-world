@@ -3,6 +3,7 @@ import {
   blendIslesPose,
   ISLES_FOV,
   type IslesCameraPose,
+  islesFramedStill,
   islesHousePose,
 } from "./islesCamera";
 import { TOWER_WIDTH } from "./islesPlaces";
@@ -65,4 +66,20 @@ test("a tower's close-up stands square on and low, its height filling the frame,
   expect(phone.distance).toBeGreaterThan(wide.distance);
   // A house keeps its view from above, turned as the camera was.
   expect(islesHousePose(3, -2, 0, 1.1).elevation).toBe(1);
+});
+
+test("a flight away from the framing of all islands keeps it, whatever the screen's free band does", () => {
+  const all = pose({ distance: 300 });
+  const framed = JSON.stringify(all);
+  // At rest on the framing, or flying back to it: a band change frames again.
+  expect(islesFramedStill(framed, all)).toBe(true);
+  expect(islesFramedStill(framed, pose({ x: 9 }), all)).toBe(true);
+  // A place opening on a phone hides its card, so the band changes in the
+  // same moment its flight starts from the framing: that flight is kept.
+  expect(islesFramedStill(framed, all, pose({ x: 40, distance: 30 }))).toBe(
+    false,
+  );
+  // Moved by hand, or never framed: the band leaves the camera alone.
+  expect(islesFramedStill(framed, pose({ x: 9 }))).toBe(false);
+  expect(islesFramedStill(null, all)).toBe(false);
 });

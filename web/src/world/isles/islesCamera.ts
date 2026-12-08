@@ -60,6 +60,20 @@ export function islesFrame(
   };
 }
 
+/**
+ * Whether the camera still holds a framing of all islands (`framed`, as
+ * JSON): it rests there, or flies there. A flight anywhere else (a place
+ * opening, a house, an island) has moved it, so a change of the screen's
+ * free band must not frame all again over that flight.
+ */
+export function islesFramedStill(
+  framed: string | null,
+  pose: IslesCameraPose | null,
+  flyingTo?: IslesCameraPose | null,
+): boolean {
+  return framed !== null && framed === JSON.stringify(flyingTo ?? pose);
+}
+
 /** How much of the frame's height a tower's close-up fills. */
 const TOWER_FILL = 0.8;
 /** A tower's close-up looks from just above its middle, as the prototype's. */

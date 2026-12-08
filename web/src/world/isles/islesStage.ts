@@ -29,6 +29,7 @@ import {
   islesFrame,
   islesHousePose,
   islesIslandPose,
+  islesFramedStill,
   islesLayoutBox,
   islesPlacePose,
   ISLES_PLACE_MIN,
@@ -473,12 +474,9 @@ class IslesStage {
   frameAll(fly = false) {
     if (!this.layout) return;
     // The prototype's start: the archipelago's box at its pitch and turn.
-    const pose = islesFitInBand(
-      islesLayoutBox(this.layout.islands),
-      this.canvas.clientWidth || 1,
-      this.canvas.clientHeight || 1,
-      this.band,
-    );
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const box = islesLayoutBox(this.layout.islands);
+    const pose = islesFitInBand(box, w || 1, h || 1, this.band);
     this.framed = JSON.stringify(pose);
     if (fly) this.fly(pose);
     else this.frame(pose);
@@ -488,7 +486,8 @@ class IslesStage {
   setFrameBand(band: { top: number; bottom: number } | null) {
     if (JSON.stringify(band) === JSON.stringify(this.band)) return;
     this.band = band;
-    if (this.framed === JSON.stringify(this.pose)) this.frameAll();
+    const to = this.flight?.to;
+    if (islesFramedStill(this.framed, this.pose, to)) this.frameAll(!!to);
   }
 
   /** Puts the camera at `pose` at once (the preview scene's framings). */
