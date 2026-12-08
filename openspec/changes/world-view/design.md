@@ -695,6 +695,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   World's words for the bay across the card and its actions in view. A
   college's docked panel has the harness tile, what the college holds,
   its state and host on a bar, the rooms' names and one short fact a row.
+  A bridge has the prototype's lamp posts along both rails, about one
+  every 2.25 m, lit as its outer lanes' runtimes are; a ready lane's lamp
+  is the teal of its dot in the island's label.
 - **As built (port, place search).** Apartments, the harbour, the
   Observatory, the University, the Post office and the Library carry the
   prototype's search field under the path (`spatial/InPlaceSearch.tsx`,

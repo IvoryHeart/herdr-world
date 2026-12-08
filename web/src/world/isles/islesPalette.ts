@@ -42,6 +42,11 @@ export const ISLES_PALETTE = {
   lampLit: 0xffd27a,
   lampDim: 0x9a8350,
   lampDark: 0x2b2a28,
+  /**
+   * A ready runtime's lane lamp: the teal of its dot in the island's label
+   * (isles.css `.isles-label-runtimes`), as the prototype's lane lights.
+   */
+  laneLit: 0x5fd3c4,
   /** Window glass with no light behind it. */
   glass: 0x46525c,
   skyZenith: 0x6ea6da,

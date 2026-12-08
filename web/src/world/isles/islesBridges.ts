@@ -46,8 +46,13 @@ const LANE = 0.75;
 const LANE_GAP = 0.1;
 const PLAIN = 1.3;
 
+/** A rail's lamp posts apart, in metres: the prototype's 4.5 at half scale. */
+const LAMP_EVERY = 2.25;
+/** The posts' iron. */
+const POST = 0x2b2f36;
+
 const LAMP_COLOURS: Record<IslesLamp, number> = {
-  lit: ISLES_PALETTE.lampLit,
+  lit: ISLES_PALETTE.laneLit,
   dim: ISLES_PALETTE.lampDim,
   dark: ISLES_PALETTE.lampDark,
 };
@@ -175,11 +180,6 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
         z,
       ),
     );
-    // A lamp near each end and one in the middle of every lane.
-    for (const at of [1.2, length / 2, length - 1.8])
-      lamps.push(
-        piece(0.16, 0.12, 0.16, LAMP_COLOURS[lane.lamp], at, DECK_Y + 0.12, z),
-      );
     // A down runtime's lane carries a mark at the gate.
     if (down)
       lamps.push(
@@ -206,6 +206,21 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
         side * (width / 2 + 0.03),
       ),
     );
+  // The prototype's lamp posts along both rails, its outer lanes' lamps
+  // (one every LAMP_EVERY, short of the gate), lit as their runtime is.
+  const posts = Math.max(2, Math.round((length - 3) / LAMP_EVERY));
+  for (const [side, lane] of [
+    [-1, lanes[0]!],
+    [1, lanes[lanes.length - 1]!],
+  ] as const)
+    for (let i = 0; i <= posts; i++) {
+      const at = 0.8 + ((length - 3) * i) / posts;
+      const z = side * (width / 2 + 0.05);
+      structure.push(piece(0.05, 0.62, 0.05, POST, at, DECK_Y + 0.37, z));
+      lamps.push(
+        piece(0.12, 0.12, 0.12, LAMP_COLOURS[lane.lamp], at, DECK_Y + 0.74, z),
+      );
+    }
   for (let at = 2.5; at < length - 1.5; at += 5)
     structure.push(
       piece(
