@@ -12,6 +12,14 @@ import "./islesSummary.css";
 /** The tray lists this many of what waits on you; Needs you has the rest. */
 const TRAY_ITEMS = 1;
 
+/** The prototype's tray filter: everything, the questions, or finished work. */
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "asks", label: "Asks" },
+  { key: "done", label: "Done" },
+] as const;
+type TrayFilter = (typeof FILTERS)[number]["key"];
+
 const WAITS: Record<"asks" | "needs" | "done", string> = {
   asks: "asks you",
   needs: "waiting for you",
@@ -50,6 +58,7 @@ export function IslesPhoneSummary({
   const phone = useStageShellControls() !== null;
   // Presentation for this page only, as the camera is.
   const [folded, setFolded] = useState(false);
+  const [filter, setFilter] = useState<TrayFilter>("all");
   const published = useWorldNeedsYou();
   const { toReview } = work;
   const items = useMemo(
@@ -104,7 +113,11 @@ export function IslesPhoneSummary({
   if (!shown) return null;
   const status = world.coverage.status;
   const review = items.filter((item) => item.kind === "done").length;
-  const waiting = items.filter((item) => item.kind !== "done");
+  const listed = items.filter(
+    (item) =>
+      filter === "all" ||
+      (filter === "done" ? item.kind === "done" : item.kind === "asks"),
+  );
   const tiles = [
     { key: "busy", label: "Busy", count: status.working },
     { key: "needs", label: "Needs you", count: published.count },
@@ -149,23 +162,45 @@ export function IslesPhoneSummary({
       </section>
       {phone ? (
         <section className="isles-phone-tray" aria-label="Needs you">
-          <button
-            type="button"
-            className="isles-phone-tray-head"
-            onClick={() => openNeedsYou()}
-          >
-            <strong>{published.count} need you</strong>
-            <span>
-              {review} to review · {plural(status.working, "agent")} working
-            </span>
-          </button>
-          {waiting.length ? (
+          <div className="isles-phone-tray-top">
+            <button
+              type="button"
+              className="isles-phone-tray-head"
+              onClick={() => openNeedsYou()}
+            >
+              <strong>{published.count} need you</strong>
+              <span>
+                {review} to review · {plural(status.working, "agent")} working
+              </span>
+            </button>
+            <div
+              className="isles-phone-tray-filter"
+              role="group"
+              aria-label="Filter"
+            >
+              {FILTERS.map((one) => (
+                <button
+                  key={one.key}
+                  type="button"
+                  aria-pressed={filter === one.key}
+                  onClick={() => setFilter(one.key)}
+                >
+                  {one.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {listed.length ? (
             <ul>
-              {waiting.slice(0, TRAY_ITEMS).map((item) => (
+              {listed.slice(0, TRAY_ITEMS).map((item) => (
                 <li key={item.key}>
                   <button type="button" onClick={() => openNeedsYou(item.key)}>
                     <b data-kind={item.kind}>
-                      {item.kind === "asks" ? "?" : "!"}
+                      {item.kind === "asks"
+                        ? "?"
+                        : item.kind === "done"
+                          ? "✓"
+                          : "!"}
                     </b>
                     <span>{itemName(item)}</span>
                     <small>{WAITS[item.kind]}</small>
@@ -173,7 +208,11 @@ export function IslesPhoneSummary({
                 </li>
               ))}
             </ul>
-          ) : null}
+          ) : (
+            <p className="isles-phone-tray-empty">
+              {filter === "done" ? "Nothing to review" : "Nothing needs you"}
+            </p>
+          )}
         </section>
       ) : null}
     </>

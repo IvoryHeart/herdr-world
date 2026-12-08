@@ -4,8 +4,9 @@ import { expect, test } from "bun:test";
  * World at a glance (IslesPhoneSummary) in an isolated React DOM, on a
  * synthetic World: the card's counts are World's published status counts
  * and Needs you count, the review count and the tray's first item come
- * from the shared Needs you list, pressing the tray opens Needs you (at the
- * item), the chevron folds the counts, a desktop shows the card without
+ * from the shared Needs you list, filtered as the prototype's All, Asks
+ * and Done, pressing the tray opens Needs you (at the item), the chevron
+ * folds the counts, a desktop shows the card without
  * the tray, and nothing shows while a place is open. On a phone the stage
  * is told the band the card and the tool bar leave free.
  */
@@ -180,10 +181,36 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     expect(tray.querySelector(".isles-phone-tray-head")?.textContent).toBe(
       "1 need you1 to review · 5 agents working",
     );
-    // Only questions and blocked agents are listed; finished work is counted.
+    // The prototype's filter: All first, the question leading.
+    const filters = [
+      ...tray.querySelectorAll<HTMLButtonElement>(
+        ".isles-phone-tray-filter button",
+      ),
+    ];
+    expect(filters.map((one) => one.textContent)).toEqual([
+      "All",
+      "Asks",
+      "Done",
+    ]);
+    expect(filters.map((one) => one.getAttribute("aria-pressed"))).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
     const rows = [...tray.querySelectorAll("li")];
     expect(rows.map((row) => row.textContent)).toEqual(["?reviewerasks you"]);
-    click(rows[0]!.querySelector("button"));
+    // Done lists the finished work to review, Asks the questions.
+    click(filters[2]!);
+    expect(filters[2]!.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      [...tray.querySelectorAll("li")].map((row) => row.textContent),
+    ).toEqual(["✓builderto review"]);
+    click(filters[1]!);
+    expect(
+      [...tray.querySelectorAll("li")].map((row) => row.textContent),
+    ).toEqual(["?reviewerasks you"]);
+    click(filters[0]!);
+    click(tray.querySelector("li button"));
     expect(needsYouState().open).toBe(true);
     expect(needsYouState().request.itemKey).toBe(needsYouAskKey(ask.id));
     closeNeedsYou();

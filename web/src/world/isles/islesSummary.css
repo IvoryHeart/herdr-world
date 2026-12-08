@@ -198,6 +198,59 @@
   text-align: left;
 }
 
+/* The title beside the prototype's All · Asks · Done filter. */
+.isles-phone-tray-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.isles-phone-tray-top .isles-phone-tray-head {
+  min-width: 0;
+  flex: 1;
+}
+
+.isles-phone-tray-filter {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  background: rgb(23 32 42 / 0.06);
+  border-radius: 11px;
+}
+
+.isles-phone-tray-filter button {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 9px;
+  color: #4a5462;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.isles-phone-tray-filter button[aria-pressed="true"] {
+  color: #17202a;
+  background: rgb(252 251 249 / 0.96);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.1);
+}
+
+.isles-phone-tray-empty {
+  margin: 0;
+  padding: 10px;
+  color: #7a8491;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.isles-phone-tray li b[data-kind="done"] {
+  color: #0f5132;
+  background: #bfe6c9;
+}
+
 .isles-phone-tray-head strong {
   font-size: 16px;
 }

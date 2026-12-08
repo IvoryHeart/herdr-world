@@ -672,6 +672,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   the time of day, the turns, Next, the island chooser (All islands first
   and the bin last) and the shell's More; it has no top right, as the
   prototype's phone has none, World's bar carrying search and Needs you.
+  Its tray is the prototype's sheet head: "N need you", what is to review
+  and at work, and the prototype's All · Asks · Done filter over World's
+  one Needs you list (the questions, the finished work to review), its
+  first item under it; the tray still opens Needs you.
 - **As built (the prototype's camera).** An open place is framed as the
   prototype frames it for its whole window: as much closer as World's own
   frame takes of the window's height, and on a desktop centred in the
