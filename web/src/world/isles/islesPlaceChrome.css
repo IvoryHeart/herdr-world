@@ -137,6 +137,55 @@
   opacity: 1;
 }
 
+/* The harbour's pier boards, as the prototype's (`hb-board`): cream cards
+   edged in the repository's colour, dark ink, and a dark "Walk the pier"
+   button. */
+.isles-view .isles-in-place-control[data-look="board"] .town-pier-in {
+  gap: 3px;
+  padding: 7px 10px 8px;
+  color: #3a2618;
+  background: #fbf3e2;
+  border: 2.5px solid var(--lane, #b8743a);
+  border-radius: 10px;
+  justify-items: start;
+  text-align: left;
+  box-shadow: 0 8px 18px -10px rgb(0 0 0 / 0.6);
+}
+
+.isles-view .isles-in-place-control[data-look="board"] .town-pier-in small {
+  color: #6b5a48;
+}
+
+.isles-view .isles-in-place-control[data-look="board"] .town-pier-in em {
+  align-self: flex-start;
+  justify-self: start;
+  margin-top: 2px;
+  padding: 4px 9px;
+  color: #eef3f8;
+  background: #1d2a3a;
+  border-radius: 6px;
+  font:
+    700 11.5px system-ui,
+    sans-serif;
+}
+
+/* A phone's boards keep the name and the button, as the prototype's do. */
+@media (max-width: 640px) {
+  .isles-view .isles-in-place-control[data-look="board"] .town-pier-in {
+    gap: 2px;
+    padding: 3px 8px;
+  }
+
+  .isles-view .isles-in-place-control[data-look="board"] .town-pier-in small {
+    display: none;
+  }
+
+  .isles-view .isles-in-place-control[data-look="board"] .town-pier-in em {
+    margin-top: 0;
+    padding: 2px 8px;
+  }
+}
+
 /* The Shipyard's "Another repository…", as the prototype's: a brown pill
    with gold words and its plus. */
 .isles-view .isles-in-place-control[data-look="another"] .town-pier-in {

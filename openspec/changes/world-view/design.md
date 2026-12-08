@@ -732,8 +732,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   building's geometry (it fades and cuts with it); without a canvas the
   block letters stand. The signs inside the open Warehouse and Post office
   are lettered in the same faces.
-- **As built (port, the Shipyard's lettering).** The harbour's and a
-  walked pier's cards are the prototype's: a sans face, a bold title over a
+- **As built (port, the Shipyard's lettering).** The harbour's pier
+  boards are the prototype's cream cards edged in the repository's colour,
+  with a dark "Walk the pier" button (a phone's keep the name and the
+  button); a walked pier's cards are a sans face, a bold title over a
   muted line, dark glass with a left edge in the card's tone; "▾ Back to
   the harbour" is a brown pill with gold words. Ships' hulls keep their
   repository's colour, the one the Warehouse's crates wear.

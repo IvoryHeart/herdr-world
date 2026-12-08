@@ -95,6 +95,27 @@ test("on a phone the path's slot takes its own wooden row under the breadcrumb, 
   );
 });
 
+test("the harbour's pier boards are the prototype's cream cards with a dark Walk the pier, a phone's keeping the name and the button", () => {
+  const sheet = css("islesPlaceChrome.css");
+  const board = rule(
+    sheet,
+    '.isles-view .isles-in-place-control[data-look="board"] .town-pier-in',
+  );
+  expect(board).toContain("background: #fbf3e2");
+  expect(board).toContain("color: #3a2618");
+  expect(board).toContain("border: 2.5px solid var(--lane, #b8743a)");
+  const button = rule(
+    sheet,
+    '.isles-view .isles-in-place-control[data-look="board"] .town-pier-in em',
+  );
+  expect(button).toContain("background: #1d2a3a");
+  expect(button).toContain("justify-self: start");
+  const phone = sheet.slice(sheet.indexOf("@media (max-width: 640px)"));
+  expect(phone).toMatch(
+    /\[data-look="board"\] \.town-pier-in small \{\s*display: none;/,
+  );
+});
+
 test("the World view loads the path's look", () => {
   expect(css("IslesView.tsx")).toContain('import "./islesPlaceChrome.css";');
 });
