@@ -884,14 +884,16 @@ export function islesUniversityPlace(
             phone,
             phone ? 18 : 25,
           )
-        : islesPrototypeFrame(
+        : // The hiring hall close, its alcoves across the frame, as the
+          // prototype's: the clock tower rises out of the top.
+          islesPrototypeFrame(
             rect,
             0,
-            phone ? 1.6 : 2.3,
+            phone ? 1.6 : 2.0,
             -0.3,
-            phone ? 23.5 : 19,
+            phone ? 23.5 : 13,
             phone,
-            phone ? 5.2 : 15,
+            phone ? 5.2 : 12.4,
           );
     },
   };
