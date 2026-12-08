@@ -109,3 +109,31 @@
   b::before {
   content: "+ ";
 }
+
+/* The Warehouse's filter board, as the prototype's: wood, gold labels in
+   spaced capitals, cream-on-wood pickers. */
+.isles-view .town-warehouse-board .town-warehouse-filter {
+  padding: 8px 12px;
+  color: #fbf4e3;
+  background: #3a2a20;
+  border: 2px solid rgb(20 12 6 / 0.55);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 10px 26px -10px rgb(0 0 0 / 0.5);
+}
+
+.isles-view .town-warehouse-board .town-warehouse-filter label {
+  color: #d8a94c;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.isles-view .town-warehouse-board .town-warehouse-filter :is(select, input) {
+  color: #fbf4e3;
+  background: #4a3628;
+  border: 1px solid rgb(20 12 6 / 0.55);
+  border-radius: 8px;
+}

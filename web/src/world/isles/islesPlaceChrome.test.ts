@@ -52,13 +52,17 @@ test("the World view's path is the prototype's wooden pill: cream steps, the cur
     ),
   ).toContain("background: #4a3628");
   expect(sheet).toContain('content: "+ "');
+  // The Warehouse's filter board is wood with gold labels.
+  expect(
+    rule(sheet, ".isles-view .town-warehouse-board .town-warehouse-filter"),
+  ).toContain("background: #3a2a20");
   // While the path holds the top left, the Town Master's figure steps aside.
   expect(
     rule(sheet, ".isles-view:has(.town-in-place-path) > .town-master-figure"),
   ).toContain("display: none");
   // Every rule is the World view's: Town's path is left as it was.
   for (const [, selector] of sheet.matchAll(/^([^\s/*}][^{}]*)\{/gm))
-    for (const part of selector!.split(","))
+    for (const part of selector!.split(/,(?![^(]*\))/))
       expect(part.trim().startsWith(".isles-view")).toBe(true);
   const town = rule(css("../spatial/inPlaceChrome.css"), ".town-in-place-path");
   expect(town).toContain("background: var(--panel, #1b1f29)");

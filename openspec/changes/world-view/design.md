@@ -671,7 +671,13 @@ The *Places that open in place* rules apply, drawn in 3D:
   carries the prototype's "Stars by" board: Day, or its stars gathered by
   agent, project or room into named constellations from the service's run
   groups (one naming rule with Town's week board), with Table, By role and
-  What World can read cards. The per-place search field stays out (D7).
+  What World can read cards; the Warehouse's filter board is wood. The
+  per-place search field stays out (D7).
+- **As built (port, the detail panels).** The World view's open place's
+  card and sheet and its peeks (an agent's, a truck's pull request, a
+  rider's) are the prototype's light glass with dark ink and a large
+  title; their shared bodies follow through World's light tokens, and an
+  agent's terminal screen stays dark. Town's panels keep their own look.
 - **As built (port, the sky chart and two framings).** The sky chart
   spreads the week's runs by the day they started and joins the runs of one
   pull request with a line, labelling the five pull requests that read most
