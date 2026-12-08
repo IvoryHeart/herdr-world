@@ -697,14 +697,15 @@ The *Places that open in place* rules apply, drawn in 3D:
   holds less (the dome, 23.5 not 25, for fewer harnesses; the
   harbour fills the frame with its piers). A college's floor is framed
   close beside its card, a walked pier whole from its root to its
-  lighthouse, and the sky chart and the counter clear of the dock. The
+  lighthouse at the prototype's pitch, and the sky chart and the counter clear of the dock. The
   closed Library, Post office and Shipyard take in the steps, the roof's
   envelope and the yard as the prototype's do; the closed Warehouse is
   seen from its front, turned a little so the dome stands to its right,
   and the closed Shipyard shows its whole yard. The Apartments' lobby is
   centred on its controls, so the complex spans the window; the hiring
   hall is centred on its slots, its width kept so its edge profiles stay
-  on screen.
+  on screen. A phone's colleges stand far enough back that the
+  whole tower, clock to hall floor, fits between the search and the bar.
 - **As built (port, the desktop's minimap).** As the prototype's, a desktop
   keeps a map of the archipelago from above at the bottom left: each shown
   island's coast and name, the bridges between them (an offline machine's

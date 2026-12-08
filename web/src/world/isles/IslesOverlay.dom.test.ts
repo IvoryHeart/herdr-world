@@ -635,7 +635,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         work: "Redraw the icon set",
         lean,
       });
-    // The stage is 600 px wide; a bubble reaches 150 px past its desk.
+    // The stage is 600 px wide; a bubble reaches 190 px past its desk.
     const { host, done } = mount([
       agent("agent:l", 200, "left"),
       agent("agent:r", 380, "right"),

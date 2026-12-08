@@ -122,12 +122,11 @@ const PIER_CARD = { w: 2.1, h: 0.62 };
 /**
  * The camera's pitch over the harbour (radians): the prototype's harbour
  * (`level1.view`, el 0.95) looks down on its piers running side by side; a
- * walked pier is seen lower, from its boats' side, root to lighthouse, its
- * boats whole in front with their tags (0.62: lower than its `level2.view`
- * 0.78, whose larger boats stand taller under its deck).
+ * walked pier is seen at its `level2.view` 0.78, from its boats' side, the
+ * whole pier from root to lighthouse with its boats and their tags.
  */
 const HARBOUR_PITCH = 0.95;
-const PIER_PITCH = 0.62;
+const PIER_PITCH = 0.78;
 
 /** A phone's notes, stacked under the boards: where each line stands. */
 const PHONE_NOTES = {
@@ -530,12 +529,12 @@ export function islesShipyardPlace(
       );
       return {
         x: point.x,
-        y: phone ? 1.1 : 0.5,
+        y: phone ? 1.1 : 0.6,
         z: point.z,
         // A desktop's pier fills the frame, root to head, as the
         // prototype's walked pier does; its neighbours fall outside it.
-        w: ISLES_PIER_LENGTH + (phone ? 0.9 : 0.4),
-        h: phone ? 3.4 : 1.9,
+        w: ISLES_PIER_LENGTH + (phone ? 0.9 : 1.0),
+        h: phone ? 3.4 : 2.0,
         turn: frame.turn,
         ...(phone ? {} : { pitch: PIER_PITCH }),
       };

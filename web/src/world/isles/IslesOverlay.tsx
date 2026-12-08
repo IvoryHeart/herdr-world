@@ -101,8 +101,11 @@ const PIN_INK: Record<IslesPinMark, string> = {
   idle: "#ffffff",
 };
 
-/** How far a leaning bubble reaches past its desk: 86% of its 170 px. */
-const BUBBLE_REACH = 150;
+/**
+ * How far a leaning bubble reaches past its desk: 86% of its widest, 210 px
+ * with its icon and padding (isles.css).
+ */
+const BUBBLE_REACH = 190;
 
 /** A work bubble's icon: its quest's source, or the runtime's task. */
 const WORK_ICONS: Record<NonNullable<IslesTarget["workKind"]>, LucideIcon> = {

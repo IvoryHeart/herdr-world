@@ -964,7 +964,7 @@ export function islesUniversityPlace(
             0,
             UP + H / 2 + 1,
             -1,
-            phone ? Math.max(60, H * 4) : Math.max(36, H * 2.7),
+            phone ? Math.max(85, H * 5.8) : Math.max(36, H * 2.7),
             phone,
             phone ? 16 : 25,
           )
