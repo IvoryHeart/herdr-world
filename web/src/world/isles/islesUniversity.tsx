@@ -966,7 +966,7 @@ export function islesUniversityPlace(
             -1,
             phone ? Math.max(60, H * 4) : Math.max(36, H * 2.7),
             phone,
-            phone ? 18 : 25,
+            phone ? 16 : 25,
           )
         : // The hiring hall close, its alcoves across the frame, as the
           // prototype's: the clock tower rises out of the top.
