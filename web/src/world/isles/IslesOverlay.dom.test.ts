@@ -48,6 +48,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
   const { act, createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { IslesOverlay } = await import("./IslesOverlay");
+  const { islesRailRows, useIslesRail } = await import("./useIslesRail");
   const { usePublishMobileControls } = await import(
     "../../components/MobileControls"
   );
@@ -296,7 +297,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       "Turn left",
       "Turn right",
       expect.stringMatching(/^Sky: /),
-      "More",
+      "Lenses and islands",
       "More options",
     ]);
     phoneClosed.done();
@@ -509,6 +510,73 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     open.done();
   });
 
+  test("the phone's rail stacks its controls in the rows its band holds, one column where they fit, measured again as the view grows or its edges move", async () => {
+    // Eight controls of 40 px: one column needs 8 + 8 * 42 - 2 = 342 px.
+    expect(islesRailRows(342, 40, 8)).toBe(8);
+    expect(islesRailRows(341, 40, 8)).toBe(4);
+    expect(islesRailRows(173, 40, 8)).toBe(3);
+    expect(islesRailRows(20, 40, 8)).toBe(1);
+    // The owner's try: showing the bars live left the rail at a stale
+    // width. Its rows follow the view's height and the edges it keeps
+    // clear of (here a fake ResizeObserver and the view's style).
+    const resizes: (() => void)[] = [];
+    const Observer = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        resizes.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    const computed = window.getComputedStyle;
+    let height = 531;
+    window.getComputedStyle = ((element: Element) =>
+      element.classList.contains("isles-controls")
+        ? ({
+            top: getComputedStyleTop(),
+            bottom: "140px",
+            getPropertyValue: () => "40px",
+          } as unknown as CSSStyleDeclaration)
+        : computed(element)) as typeof window.getComputedStyle;
+    const view = document.createElement("div");
+    view.className = "isles-view";
+    Object.defineProperty(view, "clientHeight", { get: () => height });
+    const getComputedStyleTop = () =>
+      view.style.getPropertyValue("--isles-card") || "218px";
+    document.body.append(view);
+    function Rail() {
+      const rail = useIslesRail(true);
+      return createElement(
+        "div",
+        { ref: rail, className: "isles-controls" },
+        ...Array.from({ length: 8 }, (_, n) =>
+          createElement("button", { key: n }),
+        ),
+      );
+    }
+    const root = createRoot(view);
+    try {
+      act(() => root.render(createElement(Rail)));
+      const rail = view.querySelector<HTMLElement>(".isles-controls")!;
+      const rows = () => rail.style.getPropertyValue("--isles-rail-rows");
+      // 531 - 218 - 140 = 173: three rows of three columns.
+      expect(rows()).toBe("3");
+      // The bars hide (Zen): the view grows, and the rail is laid out again.
+      height = 667;
+      act(() => resizes.forEach((resize) => resize()));
+      expect(rows()).toBe("4");
+      // The card grows over it (667 - 420 - 140 = 107): two rows of four,
+      // measured as its edge moves, with no resize.
+      await act(async () => view.style.setProperty("--isles-card", "420px"));
+      expect(rows()).toBe("2");
+      act(() => root.unmount());
+    } finally {
+      view.remove();
+      globalThis.ResizeObserver = Observer;
+      window.getComputedStyle = computed;
+    }
+  });
+
   test("two views on the phone: the shell's controls stay hidden until the last lets go", () => {
     const flag = () => "stageControls" in document.documentElement.dataset;
     // The first brings the shell; the second shares it, as Town and the
@@ -529,14 +597,14 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       act(() =>
         element.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })),
       );
-    click('[aria-label="More"]');
+    click('[aria-label="Lenses and islands"]');
     expect(menu()).not.toBeNull();
     press(host.querySelector(".isles-stage")!);
     expect(menu()).toBeNull();
-    click('[aria-label="More"]');
+    click('[aria-label="Lenses and islands"]');
     press(host.querySelector('[aria-label="Turn left"]')!);
     expect(menu()).toBeNull();
-    click('[aria-label="More"]');
+    click('[aria-label="Lenses and islands"]');
     // A press inside the menu keeps it.
     press(menu()!.querySelector("button")!);
     expect(menu()).not.toBeNull();
@@ -574,10 +642,10 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         calls.length = 0;
         // Its More: one radio item per lens, the shown one checked, then
         // Next, the Town Master, the bin and the islands.
-        click('.isles-controls [aria-label="More"]');
+        click('.isles-controls [aria-label="Lenses and islands"]');
         const items = () => [
           ...host.querySelectorAll<HTMLElement>(
-            '[role="menu"][aria-label="More"] button',
+            '[role="menu"][aria-label="Lenses and islands"] button',
           ),
         ];
         expect(items().map((item) => item.getAttribute("aria-label"))).toEqual([
@@ -601,7 +669,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         expect(calls).toEqual(["lens spend"]);
         expect(host.querySelector('[role="menu"]')).toBeNull();
         calls.length = 0;
-        click('.isles-controls [aria-label="More"]');
+        click('.isles-controls [aria-label="Lenses and islands"]');
         act(() =>
           items()[3].dispatchEvent(new MouseEvent("click", { bubbles: true })),
         );

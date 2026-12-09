@@ -240,8 +240,12 @@ export function islesIslandPose(
 export function applyIslesPose(
   camera: PerspectiveCamera,
   pose: IslesCameraPose,
-  /** The view's centre moved this many CSS pixels (islesStage `shiftView`)… */
-  shift?: readonly [number, number],
+  /**
+   * The view's centre moved this many CSS pixels (islesStage `shiftView`),
+   * and the scene drawn this much smaller about it (a phone's open place
+   * clear of its camera rail)…
+   */
+  shift?: readonly [number, number, number?],
   /** …on a view this many CSS pixels high. */
   height = 0,
 ) {
@@ -256,10 +260,21 @@ export function applyIslesPose(
   camera.near = Math.max(0.5, pose.distance / 50);
   camera.far = pose.distance * 12 + 2000;
   const view = camera.view;
-  const [dx, dy] = shift ?? [0, 0];
-  if ((dx || dy) && height > 0) {
+  const [dx, dy, scale = 1] = shift ?? [0, 0];
+  if ((dx || dy || scale !== 1) && height > 0) {
     const width = height * camera.aspect;
-    camera.setViewOffset(width, height, dx, dy, width, height);
+    // A window `1 / scale` the view's size, its middle `dx`, `dy` screen
+    // pixels from the scene's: the scene stands that far left and up, that
+    // much smaller.
+    const k = Math.max(0.1, scale);
+    camera.setViewOffset(
+      width,
+      height,
+      width / 2 + dx / k - width / (2 * k),
+      height / 2 + dy / k - height / (2 * k),
+      width / k,
+      height / k,
+    );
   } else if (view?.enabled) camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
@@ -294,14 +309,24 @@ export function islesFitInBand(
   box: IslesBox,
   width: number,
   height: number,
-  band: { top: number; bottom: number } | null,
+  /** The free band's top and bottom, and its right edge (a phone's camera rail) when it has one, in CSS pixels. */
+  band: IslesFrameBand | null,
 ): IslesCameraPose {
   if (!band) return islesFitBox(box, width / height);
   const free = Math.max(1, band.bottom - band.top);
-  const pose = islesFitBox(box, width / free);
+  const right = Math.min(width, Math.max(1, band.right ?? width));
+  const pose = islesFitBox(box, right / free);
   const fitted = { ...pose, distance: (pose.distance * height) / free };
-  return panIslesPose(fitted, 0, (band.top + band.bottom - height) / 2, height);
+  return panIslesPose(
+    fitted,
+    (right - width) / 2,
+    (band.top + band.bottom - height) / 2,
+    height,
+  );
 }
+
+/** The screen left free to frame in: a phone's card, tray and camera rail kept out. */
+export type IslesFrameBand = { top: number; bottom: number; right?: number };
 
 export function zoomIslesPose(
   pose: IslesCameraPose,

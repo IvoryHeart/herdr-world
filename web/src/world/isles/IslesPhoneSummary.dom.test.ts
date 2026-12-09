@@ -110,7 +110,7 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     owner_only: false,
   };
 
-  function mount({ phone = true, placeOpen = false } = {}) {
+  function mount({ phone = true, placeOpen = false, rail = false } = {}) {
     publishNeedsYouForFixture({
       entries: [{ kind: "ask", askId: ask.id, at: ask.at }],
       count: 1,
@@ -123,7 +123,16 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     const host = document.createElement("div");
     host.className = "isles-view";
     document.body.append(host);
-    const root = createRoot(host);
+    // The phone's camera rail (IslesDock.tsx), beside the summary.
+    if (rail) {
+      const controls = document.createElement("div");
+      controls.className = "isles-controls";
+      controls.dataset.phone = "true";
+      host.append(controls);
+    }
+    const container = document.createElement("div");
+    host.append(container);
+    const root = createRoot(container);
     act(() =>
       root.render([
         phone ? createElement(PhoneShell, { key: "shell" }) : null,
@@ -203,6 +212,8 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
       if (this.classList.contains("isles-phone-card")) return box(73, 180);
       if (this.classList.contains("isles-phone-tray")) return box(659, 757);
       if (this.classList.contains("town-in-place-search")) return box(157, 203);
+      if (this.classList.contains("isles-controls"))
+        return { ...box(188, 651), left: 326, width: 56 } as DOMRect;
       return box(0, 0);
     };
     try {
@@ -211,6 +222,14 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
       expect(host.style.getPropertyValue("--isles-card")).toBe("119px");
       expect(bands.at(-1)).toEqual({ top: 127, bottom: 590 });
       done();
+      // With the camera rail on the right edge, the scene frames left of it.
+      const railed = mount({ rail: true });
+      expect(railed.bands.at(-1)).toEqual({
+        top: 127,
+        bottom: 590,
+        right: 318,
+      });
+      railed.done();
       expect(host.style.getPropertyValue("--isles-tray")).toBe("");
       expect(host.style.getPropertyValue("--isles-card")).toBe("");
       // A desktop has no tray or rail and sets nothing.

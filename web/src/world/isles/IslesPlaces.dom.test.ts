@@ -88,8 +88,13 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
   const { MEMORY_LIMITS } = await import("../../../../shared/memory");
   const { useIslesDelivery } = await import("./useIslesDelivery");
   const { useIslesPlaces } = await import("./useIslesPlaces");
-  const { IslesInPlaceChrome, IslesInPlaceStage, phoneBand, phoneRailTop } =
-    await import("./IslesInPlace");
+  const {
+    IslesInPlaceChrome,
+    IslesInPlaceStage,
+    phoneBand,
+    phoneRail,
+    phoneRailTop,
+  } = await import("./IslesInPlace");
   type IslesRect = import("./islesPlaceController").IslesRect;
   type IslesStageHandle = import("./islesStage").IslesStageHandle;
   type WorldObject = import("../worldObject").WorldObject;
@@ -669,6 +674,19 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     // A card's sheet rising over the tray takes its place as the floor.
     part("town-in-place-sheet", 500, 850);
     expect(phoneBand(view)).toBe(120);
+    // No rail, no move sideways.
+    expect(phoneRail(view)).toEqual({ shift: 0, scale: 1 });
+    // The rail, 56 wide at the right edge with its 8 px margin: the place
+    // is drawn in the 318 px left of it and its gap, its middle moved there,
+    // as a desktop's clears its panel.
+    const rail = Object.assign(document.createElement("div"), {
+      className: "isles-controls",
+    });
+    rail.dataset.phone = "true";
+    rail.getBoundingClientRect = () =>
+      ({ left: 326, right: 382, top: 200, bottom: 560 }) as DOMRect;
+    view.append(rail);
+    expect(phoneRail(view)).toEqual({ shift: 36, scale: 318 / 390 });
   });
 
   test("the University opens in place at its hiring hall, offers a new agent and raises its colleges", async () => {

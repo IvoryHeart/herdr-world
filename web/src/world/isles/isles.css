@@ -630,10 +630,15 @@
   max-height: calc(100% - var(--isles-rail-top) - var(--isles-rail-bottom));
   margin-block: auto;
   transform: none;
-  /* One column, or two where the band is too short for one. */
+  /* One column, or two where the band is too short for one: its rows are
+     measured from the band (useIslesRail.ts), never found by the grid. */
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(auto-fit, var(--isles-rail-target));
+  grid-template-rows: repeat(
+      var(--isles-rail-rows, 1),
+      var(--isles-rail-target)
+    );
+  grid-auto-columns: var(--isles-rail-target);
   align-content: start;
   gap: 2px;
   padding: 4px;

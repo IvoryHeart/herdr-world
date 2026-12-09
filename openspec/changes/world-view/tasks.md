@@ -90,6 +90,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.10 Pressing what you see (try 2): presses and hovers go to the figure, desk or building they land on, and the buildings in front of the hovered, focused or selected one are drawn see-through and let a press through, from every camera turn (design D11).
 - [x] 7b.11 Every room named (try 2): a 14-tab room on a crowded island, its tower's tall plate where the island's name stood from some turns, lost its label; room plates now go before the island's name, which steps beside them, and a test names all twenty rooms from every turn (design D8).
 - [x] 7b.12 Several agents at one desk (try 2): a shared desk's agents sit side by side, each pressed on its own stretch of the desk, and the peek (Town's and the World view's) lists the desk's other panes, each with its state and its own Open terminal (design D11).
+- [x] 7b.13 The phone rail kept (port 44): its rows are measured from its band on every resize, so a live switch between Zen and the bars keeps it a rail; the overview frames left of it and an open place is drawn in the width it leaves; its menu is "Lenses and islands", apart from World's More options (design D14).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

@@ -5,6 +5,7 @@ import {
   blendIslesPose,
   ISLES_FOV,
   type IslesCameraPose,
+  islesFitInBand,
   islesFootprint,
   islesFramedStill,
   islesHousePose,
@@ -144,5 +145,38 @@ describe("an open place's framing", () => {
     applyIslesPose(camera, at, [0, 0], 400);
     expect(camera.view?.enabled ?? false).toBe(false);
     expect(centre().x).toBeCloseTo(0, 6);
+    // A phone's open place clear of its rail: 100 px left and drawn at
+    // three quarters, so a point beside the target stands a quarter nearer.
+    const beside = () => new Vector3(1, 0, 0).project(camera);
+    const across = beside().x - centre().x;
+    applyIslesPose(camera, at, [100, 0, 0.75], 400);
+    expect(centre().x).toBeCloseTo(-0.25, 6);
+    expect(beside().x - centre().x).toBeCloseTo(across * 0.75, 6);
   });
+});
+
+test("a phone frames the islands in the band its card, tray and camera rail leave free, the rail's side too", () => {
+  const W = 390;
+  const H = 700;
+  const box = { x0: -60, x1: 60, z0: -40, z1: 40 };
+  /** The box's corners across the screen: its middle and its width. */
+  const across = (band: { top: number; bottom: number; right?: number }) => {
+    const camera = new PerspectiveCamera(ISLES_FOV, W / H, 0.5, 4000);
+    applyIslesPose(camera, islesFitInBand(box, W, H, band));
+    camera.updateMatrixWorld();
+    const xs = [box.x0, box.x1].flatMap((x) =>
+      [box.z0, box.z1].map(
+        (z) => ((new Vector3(x, 0, z).project(camera).x + 1) / 2) * W,
+      ),
+    );
+    const [left, right] = [Math.min(...xs), Math.max(...xs)];
+    return { middle: (left + right) / 2, width: right - left };
+  };
+  const free = across({ top: 130, bottom: 590 });
+  const railed = across({ top: 130, bottom: 590, right: 318 });
+  // Without the rail the islands stand in the screen's middle; with it, in
+  // the middle of what the rail leaves, as wide for that width.
+  expect(Math.abs(free.middle - W / 2)).toBeLessThan(15);
+  expect(Math.abs(railed.middle - 318 / 2)).toBeLessThan(15);
+  expect(railed.width / 318).toBeCloseTo(free.width / W, 1);
 });

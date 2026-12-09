@@ -648,8 +648,14 @@ The *Places that open in place* rules apply, drawn in 3D:
   counts, its one Needs you set and the same list Needs you shows. Pressing
   the tray, or its item, opens Needs you there. Both step aside while a
   place is open. The islands frame in the band between the card and the
-  tray, and the camera rail stands in that band at the right edge, so
-  neither covers it (D14). A desktop
+  tray and left of the camera rail, which stands in that band at the right
+  edge, so neither covers it (D14); an open place is drawn in the width the
+  rail leaves, as a desktop's clears its panel. The rail's rows are
+  measured from its band on every resize and every move of the card,
+  the place's search or the tray, so a live switch between Zen and the bars
+  lays it out again; its own menu (lenses, Next, the Town Master, the bin
+  and the islands) is "Lenses and islands", apart from World's More
+  options under it. A desktop
   keeps the same card at the top left, as the prototype's does, in Town's
   board slot with the Town Master's figure beside it; it has no tray, and
   the islands frame over the whole stage. The card's chevron folds its

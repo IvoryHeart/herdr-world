@@ -3,6 +3,7 @@ import {
   FileText,
   GitPullRequest,
   House,
+  Layers,
   MapPin,
   Maximize,
   Minus,
@@ -36,6 +37,7 @@ import { useWorldBin } from "../bin/useWorldBin";
 import { openWorldBin } from "../bin/worldBinEvents";
 import { needsYouState, subscribeNeedsYou, toggleNeedsYou } from "../needsYou";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
+import { useIslesRail } from "./useIslesRail";
 import { TOWN_LENS_HINTS, TOWN_LENS_NAMES } from "../spatial/lens";
 import {
   StageMoreButton,
@@ -103,6 +105,7 @@ export function IslesDock({
   onLeave(): void;
 }) {
   const shell = useStageShellControls();
+  const rail = useIslesRail(!!shell);
   const bin = useWorldBin();
   const held = bin.entries.length + bin.closing.length;
   // The prototype keeps its whole dock while a place is open: All, Next and
@@ -179,6 +182,7 @@ export function IslesDock({
   if (shell)
     return (
       <div
+        ref={rail}
         className="isles-controls isles-dock"
         role="toolbar"
         aria-label="World view controls"
@@ -200,10 +204,11 @@ export function IslesDock({
         <div className="isles-sky">
           <TownSkyControl named={false} />
         </div>
+        {/* Not "More": World's own More options (⋮) stands under it. */}
         <IslesMenu
-          label="More"
-          menu="More"
-          icon={<MoreHorizontal size={18} aria-hidden="true" />}
+          label="Lenses and islands"
+          menu="Lenses and islands"
+          icon={<Layers size={18} aria-hidden="true" />}
           items={[
             ...ISLES_LENSES.map((id) => ({
               key: id,

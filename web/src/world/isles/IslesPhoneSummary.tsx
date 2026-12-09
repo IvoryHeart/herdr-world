@@ -104,12 +104,23 @@ export function IslesPhoneSummary({
       const floor =
         view.querySelector(".isles-phone-tray")?.getBoundingClientRect().top ??
         box.bottom;
-      stage?.setFrameBand({ top: below + 8, bottom: floor - box.top - 8 });
+      // The camera rail on the right edge: the scene frames left of it.
+      const rail = view.querySelector(".isles-controls[data-phone]");
+      const right = rail
+        ? rail.getBoundingClientRect().left - box.left - 8
+        : undefined;
+      stage?.setFrameBand({
+        top: below + 8,
+        bottom: floor - box.top - 8,
+        ...(right === undefined ? {} : { right }),
+      });
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(view);
     observer.observe(top);
+    const rail = view.querySelector(".isles-controls[data-phone]");
+    if (rail) observer.observe(rail);
     // The tray's height moves the band's floor.
     if (tray.current) observer.observe(tray.current);
     return () => {

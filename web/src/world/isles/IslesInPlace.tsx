@@ -138,6 +138,22 @@ export function phoneRailTop(view: HTMLElement) {
   return Math.round(top - box.top);
 }
 
+/**
+ * How a phone's open place stands clear of the camera rail on the right
+ * edge (IslesDock.tsx), as a desktop's clears its panel: drawn in the width
+ * the rail and its gap leave (`scale`), its middle moved left to that
+ * width's (`shift`, CSS pixels).
+ * @internal Exported for its test.
+ */
+export function phoneRail(view: HTMLElement) {
+  const rail = view.querySelector(".isles-controls[data-phone]");
+  if (!rail) return { shift: 0, scale: 1 };
+  const box = view.getBoundingClientRect();
+  const free = Math.max(1, rail.getBoundingClientRect().left - 8 - box.left);
+  if (free >= box.width) return { shift: 0, scale: 1 };
+  return { shift: (box.width - free) / 2, scale: free / box.width };
+}
+
 function phoneEdges(view: HTMLElement) {
   const box = view.getBoundingClientRect();
   const edge = (selector: string, side: "top" | "bottom") =>
@@ -176,7 +192,8 @@ export function IslesInPlaceStage({
     const view = controller.stage?.closest<HTMLElement>(".isles-view");
     if (state.open && phone && view) {
       view.style.setProperty("--isles-place-top", `${phoneRailTop(view)}px`);
-      stage?.shiftView(0, phoneBand(view));
+      const rail = phoneRail(view);
+      stage?.shiftView(rail.shift, phoneBand(view), rail.scale);
       return;
     }
     view?.style.removeProperty("--isles-place-top");

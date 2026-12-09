@@ -23,6 +23,7 @@ import { islesCalmSetting } from "./islesCalm";
 import {
   applyIslesPose,
   type IslesCameraPose,
+  type IslesFrameBand,
   blendIslesPose,
   ISLES_FOV,
   islesFitInBand,
@@ -178,7 +179,7 @@ export class IslesStage {
   private placeMotion = { open: 0, rise: 0 };
   /** Where the camera was when a place opened, to settle back to. */
   private beforePlace: IslesCameraPose | null = null;
-  private shift: [number, number] = [0, 0];
+  private shift: [number, number, number] = [0, 0, 1];
   private shownArgs: Parameters<IslesStage["show"]> | null = null;
   private shownScene: IslesScene | null = null;
   /** The pose the last close-ups, roofs and bridges were judged for. */
@@ -192,7 +193,7 @@ export class IslesStage {
    * their runtimes are observed.
    */
   private emptyFrame: string | null = null;
-  private band: { top: number; bottom: number } | null = null;
+  private band: IslesFrameBand | null = null;
   private framed: string | null = null;
   private bloom: IslesBloom | null = null;
   private profile: IslesQualityProfile = ISLES_QUALITY_PROFILES.high;
@@ -422,7 +423,7 @@ export class IslesStage {
   }
 
   /** The screen's band left free (a phone's card and bar); a framing of all that wasn't moved frames again. */
-  setFrameBand(band: { top: number; bottom: number } | null) {
+  setFrameBand(band: IslesFrameBand | null) {
     if (JSON.stringify(band) === JSON.stringify(this.band)) return;
     this.band = band;
     const to = this.flight?.to;
@@ -433,9 +434,10 @@ export class IslesStage {
    * The prototype's free area (`freeArea`): the view's centre moved `x`, `y`
    * CSS pixels, so an open place stands clear of a panel and the dock.
    */
-  shiftView(x: number, y: number) {
-    if (this.shift[0] === x && this.shift[1] === y) return;
-    this.shift = [x, y];
+  shiftView(x: number, y: number, scale = 1) {
+    if (this.shift[0] === x && this.shift[1] === y && this.shift[2] === scale)
+      return;
+    this.shift = [x, y, scale];
     this.request("state");
   }
 
