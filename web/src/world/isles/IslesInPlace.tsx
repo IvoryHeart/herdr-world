@@ -118,12 +118,27 @@ function screenBox(stage: IslesStageHandle, rect: IslesRect) {
 
 /**
  * A phone's free band over the stage: under the place's path and search,
- * over the bar, the tray and a card's sheet: how far up the view's centre
+ * over the tray and a card's sheet (the camera rail stands at its side): how far up the view's centre
  * moves to the band's. As the prototype's `freeArea`, it moves the centre
  * only: its phone framings already leave room for its sheet.
  * @internal Exported for its test.
  */
 export function phoneBand(view: HTMLElement) {
+  const { box, top, bottom } = phoneEdges(view);
+  return (box.bottom - bottom - (top - box.top)) / 2;
+}
+
+/**
+ * How far below the view's top an open place's path and search reach: the
+ * phone's camera rail stands below them (isles.css `--isles-place-top`).
+ * @internal Exported for its test.
+ */
+export function phoneRailTop(view: HTMLElement) {
+  const { box, top } = phoneEdges(view);
+  return Math.round(top - box.top);
+}
+
+function phoneEdges(view: HTMLElement) {
   const box = view.getBoundingClientRect();
   const edge = (selector: string, side: "top" | "bottom") =>
     [...view.querySelectorAll(selector)].map(
@@ -135,9 +150,9 @@ export function phoneBand(view: HTMLElement) {
   );
   const bottom = Math.min(
     box.bottom,
-    ...edge(".isles-controls, .isles-phone-tray, .town-in-place-sheet", "top"),
+    ...edge(".isles-phone-tray, .town-in-place-sheet", "top"),
   );
-  return (box.bottom - bottom - (top - box.top)) / 2;
+  return { box, top, bottom };
 }
 
 export function IslesInPlaceStage({
@@ -156,13 +171,15 @@ export function IslesInPlaceStage({
   const panel = useRef<HTMLDivElement>(null);
   const framed = !!state.open && !phone;
   useLayoutEffect(() => {
-    // A phone centres in the band its path, bar and sheets leave free, as
+    // A phone centres in the band its path, tray and sheets leave free, as
     // the prototype's phone `freeArea` does.
     const view = controller.stage?.closest<HTMLElement>(".isles-view");
     if (state.open && phone && view) {
+      view.style.setProperty("--isles-place-top", `${phoneRailTop(view)}px`);
       stage?.shiftView(0, phoneBand(view));
       return;
     }
+    view?.style.removeProperty("--isles-place-top");
     const width = framed ? (panel.current?.offsetWidth ?? 0) : 0;
     stage?.shiftView(
       width ? (width + PANEL_GAP) / 2 : 0,

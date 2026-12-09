@@ -1,7 +1,7 @@
 /* World at a glance (IslesPhoneSummary.tsx), as the prototype: a card with
    World's four counts, across a phone's top or at a desktop's top left, and
-   on a phone a tray at the bottom with what needs you; the phone's tool bar
-   stands above the tray. */
+   on a phone a tray at the bottom with what needs you; the phone's camera
+   rail stands between them. */
 .isles-phone-card,
 .isles-phone-tray {
   position: absolute;
@@ -180,7 +180,7 @@
 }
 
 .isles-phone-tray {
-  bottom: calc(116px + env(safe-area-inset-bottom, 0px));
+  bottom: var(--isles-tray-gap);
   padding: 4px 6px 6px;
 }
 
@@ -308,17 +308,7 @@
   font-size: 12px;
 }
 
-/* With the tray shown, the tool bar stands just above it, and a lens's
-   legend below the card. */
-.isles-view:has(.isles-phone-tray) .isles-controls[data-phone="true"] {
-  bottom: calc(
-    116px +
-    var(--isles-tray, 0px) +
-    8px +
-    env(safe-area-inset-bottom, 0px)
-  );
-}
-
+/* A lens's legend stands below the card. */
 .isles-view:has(.isles-phone-card[data-form="phone"]) .isles-legend {
   top: 124px;
 }

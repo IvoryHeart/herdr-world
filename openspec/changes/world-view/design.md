@@ -632,9 +632,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   counter walls, and its green POST OFFICE band in cream letters. Inside an
   open place, lamps and the kept building's windows glow at night as the
   island's windows do.
-- **As built (port, the phone).** A phone's tools sit in one bar along
-  the bottom of the view rather than a rail down its right side, as the
-  prototype keeps them; the start frames most of the archipelago's width,
+- **As built (port, the phone).** A phone keeps World's usual frame
+  (D14): its controls are Town's camera rail down the right side, not the
+  prototype's bar along the bottom; the start frames most of the archipelago's width,
   so the cluster shows rather than the home island alone. An open place
   holds the Town Master's greeting until it closes, as any window does.
   Kept: the greeting still opens once per visit on the world screen (its
@@ -648,10 +648,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   counts, its one Needs you set and the same list Needs you shows. Pressing
   the tray, or its item, opens Needs you there. Both step aside while a
   place is open. The islands frame in the band between the card and the
-  tool bar. The bar holds at most seven 48 px touch targets, all a 390 px
-  phone fits: it has no zoom, as the prototype's phone has none (a pinch
-  zooms; an open place keeps Zoom in and out, which steps out), and Frame
-  all is the island chooser's first item there. A desktop
+  tray, and the camera rail stands in that band at the right edge, so
+  neither covers it (D14). A desktop
   keeps the same card at the top left, as the prototype's does, in Town's
   board slot with the Town Master's figure beside it; it has no tray, and
   the islands frame over the whole stage. The card's chevron folds its
@@ -670,18 +668,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   bus's time) and every island. World's edge tab, bus pill and Town Master
   portrait do not show in this view; the Bus depot's sign carries the bin's
   count, as the prototype's does, and pressing the depot still opens the
-  bin. A phone's dock has the prototype's seven targets: the lens as a menu,
-  the time of day, the turns, Next, the island chooser (All islands first
-  and the bin last) and the shell's More; it has no top right, as the
-  prototype's phone has none, World's bar carrying search and Needs you.
+  bin. A phone has no dock and no top right: World's bars carry search and
+  Needs you, and the camera rail (D14) holds what the dock does.
   Its tray is the prototype's sheet head: "N need you", what is to review
   and at work, and the prototype's All · Asks · Done filter over World's
   one Needs you list (the questions, the finished work to review), its
-  first item under it; the tray still opens Needs you. The dock stands
-  just above the tray at the tray's measured height, so it clears the tray
-  whether the tray lists what needs you or says nothing does. An open place keeps
+  first item under it; the tray still opens Needs you. The rail clears the
+  tray at the tray's measured height, whether it lists what needs you or
+  says nothing does. An open place keeps
   the whole frame, as the prototype's does: the top right, the whole dock
-  and, on a phone, the tray (only the World card gives the top to the
+  (on a phone the whole rail) and, on a phone, the tray (only the World card gives the top to the
   place's path). Its path closes it (the World crumb), and its back
   button and Escape step out a level at a time; there is no close of its
   own over the stage. The dock's All, Next and an island
@@ -692,8 +688,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   frame takes of the window's height, and on a desktop centred in the
   prototype's free area (`freeArea`): left of an open card by half the
   card's width and a 32 px gap, and 38 px up for the dock's 76. On a
-  phone it is centred in the band its path and search leave above the bar,
-  the tray and a card's sheet; as the prototype's phone `freeArea`, this
+  phone it is centred in the band its path and search leave above the
+  tray and a card's sheet; as the prototype's phone `freeArea`, this
   moves the centre only. Its
   framings are the prototype's `viewFor`, except where World's building
   holds less (the dome, 23.5 not 25, for fewer harnesses; the
@@ -1214,7 +1210,19 @@ views (decided on 2026-12-09, once the UI existed, from a phone report that
 Zen's menu left it out). The World feature no longer marks itself
 `phone: false`.
 
-On the phone layout:
+On the phone layout (decided on 2026-12-09 after a phone try, which found
+the prototype's phone bar crowded, with Needs you, the bar and the summary
+covering the scene):
+- World's usual bars stay: the bottom navigation, or Zen's floating
+  controls
+- the World view has no bar of its own; its controls are Town's camera
+  rail on the right edge (zoom in and out, Frame all islands, sky, the
+  shell's More) with turn left and right added, and its More holds what
+  only the desktop dock offers: the lenses, Next, the Town Master, the
+  bin and the islands
+- the rail stands in the band between the summary card and the Needs you
+  tray, at their measured heights, so neither covers it; where that band
+  is too short for one column it takes two
 - the World view fills the stage
 - cards are bottom sheets
 - choosers replace panning for wide levels

@@ -53,7 +53,7 @@ export function IslesPhoneSummary({
   placeOpen: boolean;
   /** The view's clock reading, for which finished work is still to review. */
   now: number;
-  /** The stage, which frames the islands between the card and the tool bar. */
+  /** The stage, which frames the islands between the card and the tray. */
   stage: IslesStageHandle | null;
 }) {
   const phone = useStageShellControls() !== null;
@@ -69,9 +69,10 @@ export function IslesPhoneSummary({
   const shown = !placeOpen;
   const card = useRef<HTMLElement | null>(null);
   const tray = useRef<HTMLElement | null>(null);
-  // The phone's tool bar stands just above the tray (islesSummary.css
-  // `--isles-tray`): the tray's own height, so the bar clears it whether it
-  // lists what needs you or says nothing does.
+  // The phone's camera rail stands in the band between the card and the
+  // tray (isles.css `--isles-card`, `--isles-tray`): the tray's own height,
+  // so the rail clears it whether it lists what needs you or says nothing
+  // does.
   useLayoutEffect(() => {
     const sheet = tray.current;
     const view = sheet?.closest<HTMLElement>(".isles-view");
@@ -88,35 +89,33 @@ export function IslesPhoneSummary({
       view.style.removeProperty("--isles-tray");
     };
   }, [phone]);
-  // On a phone the islands frame in the band the card and the tool bar
-  // leave free; a desktop's card stands over the sea's corner.
+  // On a phone the islands frame in the band the card and the tray leave
+  // free, and the rail stands below the card (an open place's path and
+  // search: IslesInPlace.tsx); a desktop's card stands over the sea's
+  // corner.
   useLayoutEffect(() => {
     const top = card.current;
     const view = top?.closest<HTMLElement>(".isles-view");
-    if (!phone || !stage || !top || !view) return;
+    if (!phone || !top || !view) return;
     const measure = () => {
       const box = view.getBoundingClientRect();
-      const bar = view
-        .querySelector(".isles-controls")
-        ?.getBoundingClientRect();
-      const tray = view
-        .querySelector(".isles-phone-tray")
-        ?.getBoundingClientRect();
-      const floor = bar?.top ?? tray?.top ?? box.bottom;
-      stage.setFrameBand({
-        top: top.getBoundingClientRect().bottom - box.top + 8,
-        bottom: floor - box.top - 8,
-      });
+      const below = top.getBoundingClientRect().bottom - box.top;
+      view.style.setProperty("--isles-card", `${Math.round(below)}px`);
+      const floor =
+        view.querySelector(".isles-phone-tray")?.getBoundingClientRect().top ??
+        box.bottom;
+      stage?.setFrameBand({ top: below + 8, bottom: floor - box.top - 8 });
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(view);
     observer.observe(top);
-    // The tray's height moves the tool bar, the band's floor.
+    // The tray's height moves the band's floor.
     if (tray.current) observer.observe(tray.current);
     return () => {
       observer.disconnect();
-      stage.setFrameBand(null);
+      view.style.removeProperty("--isles-card");
+      stage?.setFrameBand(null);
     };
   }, [stage, shown, phone]);
   // On a desktop the Town Master's greeting opens at this card, as the

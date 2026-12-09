@@ -85,7 +85,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.5 Minimap: the desktop's map of the archipelago at the bottom left, drawn from what the stage draws; a press flies the camera there.
 - [x] 7b.6 University: the hiring hall (World's saved profiles; Hire opens World's launcher) and the colleges (a floor per published harness, its skills, MCP servers and models), its college chooser and search.
 - [x] 7b.7 Work bubbles: each working agent's step over its desk, leaning as the prototype's and laid out clear of the stage's edge, its neighbours and the other labels.
-- [ ] 7b.8 Decisions pending: the dock's first lens named Town or Attention, World's phone bottom bar in this view, and the phone icon set that follows from it.
+- [x] 7b.8 Decided 2026-12-09: the dock's first lens keeps the name Attention; on a phone World's usual bars stay, and the view's controls are Town's camera rail with the turns (design D14), clear of the card and the tray.
 - [x] 7b.9 The phone offers the World view in every switcher (bottom navigation, Zen's view menu, command box), first before Town; the root on phones still opens Town.
 
 ## 8. Merge readiness (checkpoint 8, owner)

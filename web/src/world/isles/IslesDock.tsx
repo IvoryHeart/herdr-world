@@ -3,10 +3,11 @@ import {
   FileText,
   GitPullRequest,
   House,
-  Map as MapIcon,
   MapPin,
   Maximize,
+  Minus,
   MoreHorizontal,
+  Plus,
   RotateCcw,
   RotateCw,
   Search,
@@ -53,9 +54,8 @@ import "./islesDock.css";
  * All and Next) and, on a desktop, Find or act, chimes, Spec and Needs you
  * at the top right, under World's own bar. What World offers beyond the
  * prototype's frame folds into the dock's More: zoom, the islands, the
- * Town Master and the bin. A phone's dock has no labels and seven 48 px
- * targets: its lens is a menu, and All, the islands and the bin share a
- * chooser, beside the shell's More.
+ * Town Master and the bin. A phone keeps World's bottom bar and has
+ * Town's camera rail instead, with the turns, and the rest in its More.
  */
 
 const LENS_ICON: Record<IslesLensId, typeof House> = {
@@ -80,7 +80,7 @@ const ZOOM_IN = "zoom-in";
 const ZOOM_OUT = "zoom-out";
 const MASTER = "town-master";
 const BIN = "bin";
-const FRAME_ALL = "frame-all";
+const NEXT = "next";
 
 export function IslesDock({
   stage,
@@ -103,7 +103,6 @@ export function IslesDock({
   onLeave(): void;
 }) {
   const shell = useStageShellControls();
-  const phone = shell !== null;
   const bin = useWorldBin();
   const held = bin.entries.length + bin.closing.length;
   // The prototype keeps its whole dock while a place is open: All, Next and
@@ -127,7 +126,7 @@ export function IslesDock({
       onClick={onClick}
     >
       {icon}
-      {text && !phone ? <span>{text}</span> : null}
+      {text ? <span>{text}</span> : null}
     </button>
   );
   const islandItems = islands.map((island, n) => ({
@@ -143,71 +142,8 @@ export function IslesDock({
       : "Bin, empty",
     name: held ? `Bin, ${held} ${held === 1 ? "agent" : "agents"}` : undefined,
   };
-  const pick = (key: string) => {
-    if (key === ZOOM_IN) stage?.zoomStep(1);
-    else if (key === ZOOM_OUT) stage?.zoomStep(-1);
-    else if (key === MASTER) sharedGreeting().toggle();
-    else if (key === BIN) openWorldBin();
-    else if (isLens(key)) onLens(key);
-    else if (key === FRAME_ALL) leave(() => stage?.frameAll(true))();
-    else {
-      const island = islands.find((one) => one.key === key);
-      if (island) leave(() => onIsland(island))();
-    }
-  };
-  return (
-    <div
-      className="isles-controls isles-dock"
-      role="toolbar"
-      aria-label="World view controls"
-      data-phone={phone ? "true" : undefined}
-    >
-      {phone ? (
-        <IslesMenu
-          label="Lens"
-          // The chosen lens's own icon, as the prototype's phone dock opens
-          // with its Town house.
-          icon={(() => {
-            const Icon = LENS_ICON[lens];
-            return <Icon size={18} aria-hidden="true" data-lens={lens} />;
-          })()}
-          items={ISLES_LENSES.map((id) => ({
-            key: id,
-            label: TOWN_LENS_NAMES[id],
-            checked: lens === id,
-          }))}
-          onPick={(id) => onLens(id as IslesLensId)}
-        />
-      ) : (
-        <div
-          className="isles-lenses"
-          role="group"
-          aria-label="Lens"
-          title={shortcutTitle("Lens", "stage.lens")}
-        >
-          {DOCK_LENSES.map((id) => {
-            const Icon = LENS_ICON[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                className="isles-dock-button"
-                aria-pressed={lens === id}
-                title={TOWN_LENS_HINTS[id]}
-                onClick={() => onLens(id)}
-              >
-                <Icon size={18} aria-hidden="true" />
-                <span>{TOWN_LENS_NAMES[id]}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {!phone ? <span className="isles-dock-sep" /> : null}
-      <div className="isles-sky">
-        <TownSkyControl named={!phone} />
-      </div>
-      {!phone ? <span className="isles-dock-sep" /> : null}
+  const turns = (
+    <>
       {button(
         "Turn left",
         <RotateCcw size={18} aria-hidden="true" />,
@@ -222,15 +158,109 @@ export function IslesDock({
         undefined,
         shortcutTitle("Turn right", "stage.turnRight"),
       )}
-      {/* A phone's seven 48 px targets: All is its chooser's first. */}
-      {phone
-        ? null
-        : button(
-            "Frame all islands",
-            <Maximize size={18} aria-hidden="true" />,
-            leave(() => stage?.frameAll(true)),
-            "All",
-          )}
+    </>
+  );
+  const pick = (key: string) => {
+    if (key === NEXT) leave(onNext)();
+    else if (key === ZOOM_IN) stage?.zoomStep(1);
+    else if (key === ZOOM_OUT) stage?.zoomStep(-1);
+    else if (key === MASTER) sharedGreeting().toggle();
+    else if (key === BIN) openWorldBin();
+    else if (isLens(key)) onLens(key);
+    else {
+      const island = islands.find((one) => one.key === key);
+      if (island) leave(() => onIsland(island))();
+    }
+  };
+  // A phone keeps World's usual frame (design D14): its bottom bar, and
+  // Town's camera rail on the right edge with the turns added. What only
+  // the desktop dock holds (the lens, Next, the islands, the bin, the Town
+  // Master) waits in the rail's More.
+  if (shell)
+    return (
+      <div
+        className="isles-controls isles-dock"
+        role="toolbar"
+        aria-label="World view controls"
+        aria-orientation="vertical"
+        data-phone="true"
+      >
+        {button("Zoom in", <Plus size={18} aria-hidden="true" />, () =>
+          stage?.zoomStep(1),
+        )}
+        {button("Zoom out", <Minus size={18} aria-hidden="true" />, () =>
+          stage?.zoomStep(-1),
+        )}
+        {button(
+          "Frame all islands",
+          <Maximize size={18} aria-hidden="true" />,
+          leave(() => stage?.frameAll(true)),
+        )}
+        {turns}
+        <div className="isles-sky">
+          <TownSkyControl named={false} />
+        </div>
+        <IslesMenu
+          label="More"
+          menu="More"
+          icon={<MoreHorizontal size={18} aria-hidden="true" />}
+          items={[
+            ...ISLES_LENSES.map((id) => ({
+              key: id,
+              label: TOWN_LENS_NAMES[id],
+              checked: lens === id,
+            })),
+            { key: NEXT, label: "Next that needs you" },
+            { key: MASTER, label: "Town Master" },
+            binItem,
+            ...islandItems,
+          ]}
+          onPick={pick}
+        />
+        <StageMoreButton controls={shell} className="isles-dock-button" />
+      </div>
+    );
+  return (
+    <div
+      className="isles-controls isles-dock"
+      role="toolbar"
+      aria-label="World view controls"
+    >
+      <div
+        className="isles-lenses"
+        role="group"
+        aria-label="Lens"
+        title={shortcutTitle("Lens", "stage.lens")}
+      >
+        {DOCK_LENSES.map((id) => {
+          const Icon = LENS_ICON[id];
+          return (
+            <button
+              key={id}
+              type="button"
+              className="isles-dock-button"
+              aria-pressed={lens === id}
+              title={TOWN_LENS_HINTS[id]}
+              onClick={() => onLens(id)}
+            >
+              <Icon size={18} aria-hidden="true" />
+              <span>{TOWN_LENS_NAMES[id]}</span>
+            </button>
+          );
+        })}
+      </div>
+      <span className="isles-dock-sep" />
+      <div className="isles-sky">
+        <TownSkyControl named />
+      </div>
+      <span className="isles-dock-sep" />
+      {turns}
+      {button(
+        "Frame all islands",
+        <Maximize size={18} aria-hidden="true" />,
+        leave(() => stage?.frameAll(true)),
+        "All",
+      )}
       {button(
         "Next that needs you",
         <MapPin size={18} aria-hidden="true" />,
@@ -238,45 +268,24 @@ export function IslesDock({
         "Next",
         shortcutTitle("Next that needs you", "town.next"),
       )}
-      {phone ? (
-        <IslesMenu
-          label="Choose an island"
-          menu="Islands"
-          icon={<MapIcon size={18} aria-hidden="true" />}
-          items={[
-            {
-              key: FRAME_ALL,
-              label: "All islands",
-              name: "Frame all islands",
-            },
-            ...islandItems,
-            binItem,
-          ]}
-          onPick={pick}
-        />
-      ) : (
-        <IslesMenu
-          label="More"
-          menu="More"
-          icon={<MoreHorizontal size={18} aria-hidden="true" />}
-          items={[
-            ...MORE_LENSES.map((id) => ({
-              key: id,
-              label: TOWN_LENS_NAMES[id],
-              checked: lens === id,
-            })),
-            { key: ZOOM_IN, label: "Zoom in" },
-            { key: ZOOM_OUT, label: "Zoom out" },
-            { key: MASTER, label: "Town Master" },
-            binItem,
-            ...islandItems,
-          ]}
-          onPick={pick}
-        />
-      )}
-      {shell ? (
-        <StageMoreButton controls={shell} className="isles-dock-button" />
-      ) : null}
+      <IslesMenu
+        label="More"
+        menu="More"
+        icon={<MoreHorizontal size={18} aria-hidden="true" />}
+        items={[
+          ...MORE_LENSES.map((id) => ({
+            key: id,
+            label: TOWN_LENS_NAMES[id],
+            checked: lens === id,
+          })),
+          { key: ZOOM_IN, label: "Zoom in" },
+          { key: ZOOM_OUT, label: "Zoom out" },
+          { key: MASTER, label: "Town Master" },
+          binItem,
+          ...islandItems,
+        ]}
+        onPick={pick}
+      />
     </div>
   );
 }
@@ -361,8 +370,8 @@ export function IslesTopRight() {
 }
 
 /**
- * A control that opens a menu above it: the island chooser, More, and the
- * lenses on the phone. Arrow keys move through it and Escape closes it;
+ * A control that opens a menu: the dock's More, above it, or the phone
+ * rail's, beside it. Arrow keys move through it and Escape closes it;
  * an item with `checked` is a radio item.
  */
 function IslesMenu({

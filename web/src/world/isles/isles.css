@@ -585,40 +585,73 @@
   overflow: visible;
 }
 
-/* The phone layout (design D14): the stage fills the screen, and the
-   controls are Town's rail, centred on the right edge with Town's 40 px
-   targets; its menus open to its left. A lens's legend takes the top, clear
-   of the phone's dock. */
+/* The phone layout (design D14): the stage fills the screen above World's
+   bottom bar, and the controls are Town's camera rail on the right edge,
+   in the band the card (or an open place's path and search) and the tray
+   leave free (`--isles-card` and `--isles-tray`, measured by
+   IslesPhoneSummary.tsx; `--isles-place-top`, by IslesInPlace.tsx), so
+   none covers them. Its menus open to its left. A lens's legend takes the top. */
 :root[data-layout="mobile"] .world-view-stage:has(> .isles-view) {
   overflow: hidden;
   padding: 0;
 }
 
-/* A phone's tools sit in one bar along the bottom of the view, as the
-   prototype keeps them, so nothing covers the islands' sides. */
 .isles-controls[data-phone="true"] {
-  left: 50%;
-  right: auto;
-  top: auto;
-  /* Over the shell's own floating dock (World, Needs you, search) and the
-     bus's pill above it. */
-  bottom: calc(116px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
-  flex-direction: row;
-  max-width: calc(100% - 16px);
+  --isles-rail-top: calc(
+    max(var(--isles-card, 0px), var(--isles-place-top, 0px), 64px) +
+    8px
+  );
+  --isles-rail-bottom: calc(
+    var(--isles-tray-gap) +
+    var(--isles-tray, 0px) +
+    8px
+  );
+  --isles-rail-target: 40px;
+  left: auto;
+  right: 8px;
+  top: var(--isles-rail-top);
+  bottom: var(--isles-rail-bottom);
+  height: fit-content;
+  max-height: calc(100% - var(--isles-rail-top) - var(--isles-rail-bottom));
+  margin-block: auto;
+  transform: none;
+  /* One column, or two where the band is too short for one. */
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(auto-fit, var(--isles-rail-target));
+  align-content: start;
   gap: 2px;
   padding: 4px;
 }
 
+.isles-view {
+  /* The tray's gap from World's bottom bar, or in Zen from its floating
+     controls (WorldViewPicker.css). */
+  --isles-tray-gap: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.zen .isles-view {
+  --isles-tray-gap: calc(var(--world-phone-controls-band, 76px) + 4px);
+}
+
 .isles-controls[data-phone="true"] button {
-  width: 40px;
-  height: 40px;
+  width: var(--isles-rail-target);
+  min-width: 0;
+  height: var(--isles-rail-target);
+  min-height: 0;
+  padding: 0;
+}
+
+@media (pointer: coarse) {
+  .isles-controls[data-phone="true"] {
+    --isles-rail-target: 48px;
+  }
 }
 
 .isles-controls[data-phone="true"] .isles-chooser ul {
-  right: 0;
+  right: calc(100% + 10px);
   top: auto;
-  bottom: calc(100% + 10px);
+  bottom: 0;
   max-height: min(360px, 60dvh);
 }
 
@@ -626,6 +659,16 @@
   width: 100%;
   height: auto;
   min-height: 40px;
+  padding: 4px 10px;
+}
+
+/* Its sky panel opens beside it, as Town's. */
+.isles-controls[data-phone="true"] .isles-sky .town-sky {
+  top: 50%;
+  right: calc(100% + 10px);
+  bottom: auto;
+  transform: translateY(-50%);
+  max-height: calc(100dvh - 32px);
 }
 
 .isles-controls[data-phone="true"] ~ .isles-legend,

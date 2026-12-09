@@ -175,11 +175,13 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     done();
   });
 
-  test("the phone's tool bar stands above the tray at the tray's own height", () => {
+  test("the phone's camera rail stands between the card and the tray, at their own sizes, and the stage frames there", () => {
     // The judge's port-42 phone with nothing waiting: the empty tray is
-    // taller than a fixed guess, and the bar covered its head.
+    // taller than a fixed guess. The owner's try 2: the card and the tray
+    // never cover the rail.
     const proto = Object.getPrototypeOf(document.createElement("section"));
     const original = Object.getOwnPropertyDescriptor(proto, "offsetHeight");
+    const rect = Element.prototype.getBoundingClientRect;
     let trayHeight = 98;
     Object.defineProperty(proto, "offsetHeight", {
       configurable: true,
@@ -187,17 +189,38 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
         return this.classList.contains("isles-phone-tray") ? trayHeight : 0;
       },
     });
+    const box = (top: number, bottom: number) =>
+      ({
+        top,
+        bottom,
+        left: 0,
+        right: 390,
+        width: 390,
+        height: bottom - top,
+      }) as DOMRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      if (this.classList.contains("isles-view")) return box(61, 769);
+      if (this.classList.contains("isles-phone-card")) return box(73, 180);
+      if (this.classList.contains("isles-phone-tray")) return box(659, 757);
+      if (this.classList.contains("town-in-place-search")) return box(157, 203);
+      return box(0, 0);
+    };
     try {
-      const { host, done } = mount();
+      const { host, bands, done } = mount();
       expect(host.style.getPropertyValue("--isles-tray")).toBe("98px");
+      expect(host.style.getPropertyValue("--isles-card")).toBe("119px");
+      expect(bands.at(-1)).toEqual({ top: 127, bottom: 590 });
       done();
       expect(host.style.getPropertyValue("--isles-tray")).toBe("");
-      // A desktop has no tray and sets nothing.
+      expect(host.style.getPropertyValue("--isles-card")).toBe("");
+      // A desktop has no tray or rail and sets nothing.
       trayHeight = 140;
       const desk = mount({ phone: false });
       expect(desk.host.style.getPropertyValue("--isles-tray")).toBe("");
+      expect(desk.host.style.getPropertyValue("--isles-card")).toBe("");
       desk.done();
     } finally {
+      Element.prototype.getBoundingClientRect = rect;
       if (original) Object.defineProperty(proto, "offsetHeight", original);
       else delete (proto as { offsetHeight?: number }).offsetHeight;
     }
