@@ -9,6 +9,7 @@ import {
   Terminal as ShellIcon,
 } from "lucide-react";
 import type { OfficeAgent } from "../../herdrOfficeProjection";
+import type { TownDeskMate } from "../press";
 import { agentStateWord } from "../../agentMarks";
 import { AgentLatestMessage } from "../../AgentHoverCard";
 import { CORE_WATCH_TITLE as WATCH_TITLE } from "../../viewOnly";
@@ -71,7 +72,15 @@ export function TownPeek({
   deskColor = null,
   quiet = null,
   phoneSheet = true,
+  deskMates = [],
+  onMateTerminal,
 }: {
+  /**
+   * The other panes at the agent's desk (spatial/press.ts `townDeskMates`):
+   * each with its state and its own Open terminal (`onMateTerminal`).
+   */
+  deskMates?: readonly TownDeskMate[];
+  onMateTerminal?(key: string): void;
   /** On a phone, a bottom sheet above the dock rather than beside the agent. */
   phoneSheet?: boolean;
   /**
@@ -288,6 +297,38 @@ export function TownPeek({
           <Hourglass size={13} aria-hidden="true" />
           {quiet}
         </p>
+      ) : null}
+      {deskMates.length ? (
+        <section className="town-peek-mates" aria-label="At this desk">
+          <h3>At this desk</h3>
+          <ul>
+            {deskMates.map((mate) => (
+              <li key={mate.key}>
+                <b>{mate.label}</b>
+                {mate.agent ? (
+                  <span
+                    className={`town-pill town-pill-${mate.agent.semanticStatus}`}
+                  >
+                    {townStatusText(mate.agent)}
+                  </span>
+                ) : (
+                  <span className="town-pill">Shell</span>
+                )}
+                <button
+                  type="button"
+                  className="town-peek-terminal"
+                  aria-label={`Open ${mate.label}'s terminal`}
+                  title="Open terminal"
+                  disabled={!mate.open}
+                  onClick={() => onMateTerminal?.(mate.key)}
+                >
+                  <SquareTerminal size={14} aria-hidden="true" />
+                  <span>Open terminal</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       <AgentUsageLine
         pane={

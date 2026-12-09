@@ -9,7 +9,9 @@ import { townModelFromProjection, townAttention } from "./townModel";
 import {
   inspectTownTerminal,
   openPeekTerminal,
+  openTownDeskMate,
   townDeskCardOpens,
+  townDeskMates,
   townDeskEmptyReason,
   townDeskOpenKey,
   townDeskOpensAtOnce,
@@ -285,4 +287,41 @@ test("the peek's Terminal, in Town and the World view: a finish is marked review
   );
   expect(opened).toEqual([agent.nodeId]);
   expect(reviewed).toEqual([]);
+});
+
+test("an agent's peek lists every other pane at its desk, in tab order, each with its state and its own terminal, in Town and the World view", async () => {
+  const projection = deskOffice([["working"], ["done"], ["unknown", false]]);
+  const [working, done] = projection.paneRoster.map(({ device }) => device);
+  const shell = projection.paneRoster[2]!.device;
+  expect(shell.agentKey).toBeUndefined();
+  const agentOf = (key: string | undefined) =>
+    projection.roster.find((x) => x.agent.key === key)!.agent;
+  const mates = townDeskMates(projection, agentOf(working!.agentKey));
+  expect(
+    mates.map((mate) => [
+      mate.key,
+      mate.agent?.semanticStatus ?? null,
+      mate.open,
+    ]),
+  ).toEqual([
+    [done!.agentKey!, "done", true],
+    [shell.key, null, true],
+  ]);
+  expect(mates[1]!.label).toBe(shell.displayLabel);
+  // The finished one opens as its own peek's Terminal does, marked reviewed;
+  // the shell opens its pane.
+  const opened: string[] = [];
+  const reviewed: string[] = [];
+  for (const mate of mates)
+    await openTownDeskMate(
+      projection,
+      mate.key,
+      (id) => void opened.push(id),
+      (agent) => void reviewed.push(agent.key),
+    );
+  expect(opened).toEqual([agentOf(done!.agentKey).nodeId, shell.nodeId]);
+  expect(reviewed).toEqual([done!.agentKey!]);
+  // An agent alone at its desk lists nothing.
+  const alone = deskOffice([["working"]]);
+  expect(townDeskMates(alone, alone.roster[0]!.agent)).toEqual([]);
 });

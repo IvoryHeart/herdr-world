@@ -41,6 +41,7 @@ import {
   ISLES_FLOOR,
   TOWER_STOREY,
   type IslesBeach,
+  ISLES_DESK_HALF,
   receptionSpot,
   TOWER_DEPTH,
   towerHeight,
@@ -76,13 +77,15 @@ export type IslesShape = {
 function bodyShape(
   at: { x: number; y: number; z: number },
   desk: boolean,
+  /** Its own stretch of a desk it shares (islesActors.ts `span`). */
+  span?: { x0: number; x1: number },
 ): IslesShape {
-  const half = desk ? 0.45 : 0.3;
+  const half = desk ? ISLES_DESK_HALF : 0.3;
   return {
-    x0: at.x - half,
+    x0: span?.x0 ?? at.x - half,
     y0: at.y,
     z0: at.z - 0.3,
-    x1: at.x + half,
+    x1: span?.x1 ?? at.x + half,
     y1: at.y + 1.1,
     z1: at.z + (desk ? 0.75 : 0.3),
   };
@@ -566,7 +569,11 @@ export function islesTargets(input: {
         detail: where,
         ...(pin ? { mark: pin } : {}),
         ...(lean ? { lean } : {}),
-        shape: bodyShape(figure.spot, figure.agent.place.kind === "desk"),
+        shape: bodyShape(
+          figure.spot,
+          figure.agent.place.kind === "desk",
+          figure.span,
+        ),
       });
     }
   }

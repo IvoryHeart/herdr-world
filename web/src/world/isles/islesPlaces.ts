@@ -89,6 +89,9 @@ function beach(island: IslandLayout, angle: number, inset = 0.55): IslesSpot {
 /** The angle a point on an island faces from its centre. */
 const angleOf = (x: number, z: number) => Math.atan2(z, x);
 
+/** Half a desk's width that a press on its agents covers, in metres. */
+export const ISLES_DESK_HALF = 0.45;
+
 /**
  * A desk's place in its plot: where its agent sits (facing the street, +z),
  * and where its window is lit on the wall nearest it.

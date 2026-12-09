@@ -28,6 +28,8 @@ import {
 import {
   inspectTownTerminal,
   openPeekTerminal,
+  openTownDeskMate,
+  townDeskMates,
   townDeskPress,
   townTargetActionable,
 } from "../spatial/press";
@@ -783,6 +785,16 @@ export function IslesLayer(props: Props) {
                 // finished one's work is marked reviewed.
                 if (open)
                   void openPeekTerminal(office, peekAgent, open, (agent) => {
+                    const leaf = townLeaf(props.source, agent.nodeId);
+                    if (leaf) void props.work.mark(leaf);
+                  }).catch(() => undefined);
+              }}
+              deskMates={townDeskMates(office, peekAgent)}
+              onMateTerminal={(key) => {
+                setPeek(null);
+                const open = props.onOpenTerminal;
+                if (open)
+                  void openTownDeskMate(office, key, open, (agent) => {
                     const leaf = townLeaf(props.source, agent.nodeId);
                     if (leaf) void props.work.mark(leaf);
                   }).catch(() => undefined);

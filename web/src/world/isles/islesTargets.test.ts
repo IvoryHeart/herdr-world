@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PerspectiveCamera, Vector3 } from "three";
+import { PerspectiveCamera, Ray, Vector3 } from "three";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
 import { ISLES_TOWN_HALL } from "../spatial/islands";
 import { placeFigures } from "./islesActors";
@@ -12,6 +12,7 @@ import {
   islesVisibleLabels,
 } from "./islesLabels";
 import { islesBeaches } from "./islesPlaces";
+import { islesShapePick } from "./islesSight";
 import { type IslesAgent, islesPublishedCounts } from "./islesModel";
 import { islesHarbour } from "./islesHarbour";
 import { shipyardLane } from "./islesHarbour.fixture";
@@ -278,6 +279,48 @@ describe("targets", () => {
     expect(scene.agents).toHaveLength(1);
     // In the keyboard order, after its house.
     expect(targets.indexOf(desk!)).toBeGreaterThan(targets.indexOf(house));
+  });
+
+  test("several agents at one desk (a tab with several panes) each sit there as a figure of their own, and a press on each reaches that one", () => {
+    const machines = [
+      { name: "home", rooms: [["working+working+working+shell", "working"]] },
+    ];
+    const { office } = sceneOf(machines);
+    const targets = targetsOf(machines);
+    const room = office.rooms.find((one) => one.desks.length === 2)!;
+    const desk = room.desks[0]!;
+    expect(desk.paneDevices).toHaveLength(4);
+    const at = targets.filter(
+      (target) =>
+        target.kind === "agent" &&
+        office.roster.find((x) => x.agent.key === target.agent)?.agent
+          .deskKey === desk.key,
+    );
+    // Every agent working at the desk, the shell aside: three figures.
+    expect(at).toHaveLength(3);
+    const xs = at.map((target) => target.x).sort((a, b) => a - b);
+    // Side by side about the desk's chair, apart.
+    expect(xs[1]! - xs[0]!).toBeGreaterThan(0.2);
+    expect(xs[2]! - xs[1]!).toBeGreaterThan(0.2);
+    // Each has its own stretch of the desk: none overlaps another's.
+    const shapes = at
+      .map((target) => target.shape!)
+      .sort((a, b) => a.x0 - b.x0);
+    for (let n = 1; n < shapes.length; n++)
+      expect(shapes[n]!.x0).toBeGreaterThanOrEqual(shapes[n - 1]!.x1);
+    // A press straight down on each figure, the houses open, reaches it.
+    for (const target of at) {
+      const ray = new Ray(
+        new Vector3(target.x, 40, target.z),
+        new Vector3(0, -1, 0),
+      );
+      expect(
+        islesShapePick(at, new Map(), ray, {
+          ghosts: new Set(),
+          open: true,
+        }),
+      ).toBe(target);
+    }
   });
 
   test("a room's + stands where Town shows one, named for its launcher and why it can't start", () => {

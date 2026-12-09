@@ -34,8 +34,8 @@ function host(index: number): WorldRuntimeConnection {
 /**
  * One synthetic Herdr runtime named `name`: a room per entry of `rooms`, a
  * tab (desk) per status, one agent pane per desk in that status ("shell": a
- * plain shell, no agent). Used by the scale fixtures and the World view's
- * model tests.
+ * plain shell, no agent; "working+shell": one tab with a pane each). Used by
+ * the scale fixtures and the World view's model tests.
  */
 export function islesSceneConnection(
   name: string,
@@ -47,28 +47,35 @@ export function islesSceneConnection(
   const panes: unknown[] = [];
   rooms.forEach((statuses, r) => {
     const workspaceId = `${name}-room-${r + 1}`;
-    statuses.forEach((status, d) => {
+    let paneCount = 0;
+    statuses.forEach((desk, d) => {
       const tabId = `${workspaceId}-t${d}`;
-      panes.push({
-        pane_id: `${tabId}-p0`,
-        terminal_id: `${tabId}-term0`,
-        workspace_id: workspaceId,
-        tab_id: tabId,
-        focused: true,
-        cwd: `/synthetic/${workspaceId}`,
-        // "shell": a plain shell, no agent at its desk.
-        ...(status === "shell"
-          ? {}
-          : { agent: "claude", agent_status: status }),
-        revision: 1,
-      });
+      // "working+idle+shell": one tab, a pane each.
+      const seats = desk.split("+");
+      paneCount += seats.length;
+      seats.forEach((status, p) =>
+        panes.push({
+          pane_id: `${tabId}-p${p}`,
+          terminal_id: `${tabId}-term${p}`,
+          workspace_id: workspaceId,
+          tab_id: tabId,
+          focused: p === 0,
+          cwd: `/synthetic/${workspaceId}`,
+          // "shell": a plain shell, no agent at its desk.
+          ...(status === "shell"
+            ? {}
+            : { agent: "claude", agent_status: status }),
+          revision: 1,
+        }),
+      );
+      const status = seats.find((seat) => seat !== "shell") ?? "shell";
       tabs.push({
         tab_id: tabId,
         workspace_id: workspaceId,
         number: d + 1,
         label: `desk ${d + 1}`,
         focused: d === 0,
-        pane_count: 1,
+        pane_count: seats.length,
         ...(status === "shell" ? {} : { agent_status: status }),
       });
     });
@@ -77,7 +84,7 @@ export function islesSceneConnection(
       number: r + 1,
       label: `room ${r + 1}`,
       focused: r === 0,
-      pane_count: statuses.length,
+      pane_count: paneCount,
       tab_count: statuses.length,
       active_tab_id: `${workspaceId}-t0`,
       cwd: `/synthetic/${workspaceId}`,

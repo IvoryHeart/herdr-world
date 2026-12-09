@@ -1128,6 +1128,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   screen door, judged again at every camera move and turn, and a press
   passes through them. Nothing is see-through while a place is open (the
   cutaway clears it, D7).
+- **Several agents at one desk** (the same try). A tab with several panes
+  is one desk, as in 2D Town: its agents sit side by side about its chair,
+  each with its own stretch of the desk to press, and an agent's peek, in
+  Town and here alike, lists the other panes at its desk (agents and
+  shells, in tab order), each with its state and its own Open terminal
+  (`spatial/press.ts` `townDeskMates`).
 - **Places.** Focus moves into an opened place and returns to its opener on
   exit. Hidden labels are inert.
 - **Sizes.** Targets follow Town's sizes (24 px compact, 48 px otherwise),

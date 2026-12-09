@@ -8,6 +8,8 @@ import { useWorldNeedsYou } from "./useWorldNeedsYou";
 import {
   inspectTownTerminal,
   openPeekTerminal,
+  openTownDeskMate,
+  townDeskMates,
   townDeskPress,
   townTargetActionable,
 } from "./spatial/press";
@@ -732,6 +734,16 @@ export default function TownView({
               void openPeekTerminal(
                 office,
                 peekAgent,
+                onOpenTerminal,
+                markCompletionSeen,
+              ).catch(() => undefined);
+            }}
+            deskMates={townDeskMates(office, peekAgent)}
+            onMateTerminal={(key) => {
+              setPeek(null);
+              void openTownDeskMate(
+                office,
+                key,
                 onOpenTerminal,
                 markCompletionSeen,
               ).catch(() => undefined);

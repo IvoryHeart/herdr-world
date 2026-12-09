@@ -39,6 +39,7 @@ import {
   deskSpot,
   ISLES_GROUND,
   type IslesBeach,
+  ISLES_DESK_HALF,
   type IslesSpot,
   loungeSpot,
   queueSpot,
@@ -86,7 +87,15 @@ export type PlacedFigure = {
    * becomes a close-up until tower floors draw apart.
    */
   enclosed: boolean;
+  /**
+   * At a desk it shares (a tab with several agents), the stretch of the desk
+   * along x, in world metres, that is this agent's to press.
+   */
+  span?: { x0: number; x1: number };
 };
+
+/** How far apart agents sharing a desk sit, in metres. */
+const SEAT_GAP = 0.28;
 
 const MARK_COLOURS: Record<Exclude<IslesMark, null>, string> = {
   ...AGENT_MARK_COLORS,
@@ -115,6 +124,15 @@ export function placeFigures(
   plots: ReadonlyMap<string, IslesPlotLook>,
 ): PlacedFigure[] {
   const placed: PlacedFigure[] = [];
+  // The agents at each desk, in roster order: they sit side by side about
+  // its chair, each with its own stretch of the desk to press, as 2D Town
+  // seats a tab's panes at one table.
+  const deskOf = (agent: IslesAgent) => `${agent.plot}\n${agent.desk}`;
+  const sharing = new Map<string, number>();
+  for (const agent of agents)
+    if (agent.place.kind === "desk")
+      sharing.set(deskOf(agent), (sharing.get(deskOf(agent)) ?? 0) + 1);
+  const sat = new Map<string, number>();
   for (const agent of agents) {
     const island = islands.get(agent.island);
     if (!island) continue;
@@ -151,8 +169,30 @@ export function placeFigures(
       const desks = plots.get(plot.key)?.windows.length ?? 1;
       enclosed = plot.kind === "tower";
       spot = deskSpot(plot, agent.desk, desks).seat;
-      // A second agent at a desk sits beside the first.
-      spot = { ...spot, x: spot.x + agent.seat * 0.28 };
+      const count = sharing.get(deskOf(agent)) ?? 1;
+      const seat = sat.get(deskOf(agent)) ?? 0;
+      sat.set(deskOf(agent), seat + 1);
+      if (count > 1) {
+        const centre = spot.x + island.x;
+        const edge = (k: number) =>
+          k <= 0
+            ? centre - ISLES_DESK_HALF
+            : k >= count
+              ? centre + ISLES_DESK_HALF
+              : centre + (k - count / 2) * SEAT_GAP;
+        placed.push({
+          agent,
+          spot: {
+            ...spot,
+            x: centre + (seat - (count - 1) / 2) * SEAT_GAP,
+            z: spot.z + island.z,
+          },
+          seated,
+          enclosed,
+          span: { x0: edge(seat), x1: edge(seat + 1) },
+        });
+        continue;
+      }
     }
     placed.push({
       agent,

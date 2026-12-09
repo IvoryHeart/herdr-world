@@ -243,3 +243,58 @@ export function townDeskAgentKey(
       best = agent;
   return best?.key ?? occupant ?? null;
 }
+
+/** Another pane at an agent's desk, as its peek lists it. */
+export type TownDeskMate = {
+  /** Its agent's key, else its pane's: what `openTownDeskMate` opens. */
+  key: string;
+  label: string;
+  /** The agent working in it; null for a shell. */
+  agent: OfficeAgent | null;
+  /** Whether its terminal may open (`townTargetActionable`). */
+  open: boolean;
+};
+
+/**
+ * Every other pane at an agent's desk (its tab), in tab order, in every
+ * spatial view: a desk with several panes is one desk, and its peek lists
+ * each of them with its state and its own Open terminal.
+ */
+export function townDeskMates(
+  office: HerdrOfficeProjection,
+  agent: OfficeAgent,
+): TownDeskMate[] {
+  if (!agent.deskKey) return [];
+  const agents = new Map(office.roster.map((x) => [x.agent.key, x.agent]));
+  return office.paneRoster
+    .map(({ device }) => device)
+    .filter(
+      (device) =>
+        device.deskKey === agent.deskKey && device.agentKey !== agent.key,
+    )
+    .sort((a, b) => a.order - b.order)
+    .map((device) => {
+      const mate = device.agentKey
+        ? (agents.get(device.agentKey) ?? null)
+        : null;
+      const key = mate?.key ?? device.key;
+      return {
+        key,
+        label: mate?.displayLabel ?? device.displayLabel,
+        agent: mate,
+        open: townTargetActionable(office, key),
+      };
+    });
+}
+
+/** A desk mate's Open terminal: its agent's as the peek's own, else its pane's. */
+export async function openTownDeskMate(
+  office: HerdrOfficeProjection,
+  key: string,
+  open: (nodeId: string) => unknown,
+  reviewed?: (agent: OfficeAgent) => void,
+) {
+  const agent = office.roster.find((x) => x.agent.key === key)?.agent;
+  if (agent) await openPeekTerminal(office, agent, open, reviewed);
+  else await inspectTownTerminal(office, key, open, reviewed);
+}

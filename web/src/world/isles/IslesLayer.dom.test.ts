@@ -628,6 +628,50 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
+  test("an agent's peek lists the other panes at its desk, each with its state and its own Open terminal, as Town's does", async () => {
+    // The owner's try 2: a tab with several panes is one desk.
+    const shared = sceneOf([
+      { name: "local", rooms: [["working+working+shell", "idle"]] },
+    ]);
+    const desk = shared.office.rooms[0]!.desks[0]!;
+    const [one, two] = shared.office.roster
+      .map(({ agent }) => agent)
+      .filter((agent) => agent.deskKey === desk.key);
+    const shell = shared.office.paneRoster
+      .map(({ device }) => device)
+      .find((device) => device.deskKey === desk.key && !device.agentKey)!;
+    const opened: string[] = [];
+    const view = await mount(shared, {
+      onOpenTerminal: async (nodeId) => void opened.push(nodeId),
+    });
+    // Each agent at the desk is its own target.
+    expect(view.entry(`agent:${one!.key}`)).not.toBeNull();
+    expect(view.entry(`agent:${two!.key}`)).not.toBeNull();
+    await view.press(view.entry(`agent:${one!.key}`));
+    const rows = view.all(".town-peek-mates li");
+    expect(rows.map((row) => row.querySelector("b")?.textContent)).toEqual([
+      two!.displayLabel,
+      shell.displayLabel,
+    ]);
+    expect(
+      rows.map((row) => row.querySelector(".town-pill")?.textContent),
+    ).toEqual(["Working", "Shell"]);
+    const open = view.all<HTMLButtonElement>(".town-peek-mates button");
+    expect(open.map((button) => button.getAttribute("aria-label"))).toEqual([
+      `Open ${two!.displayLabel}'s terminal`,
+      `Open ${shell.displayLabel}'s terminal`,
+    ]);
+    await view.press(open[1]!);
+    expect(opened).toEqual([shell.nodeId]);
+    expect(document.querySelector(".town-peek")).toBeNull();
+    await view.press(view.entry(`agent:${one!.key}`));
+    await view.press(
+      view.all<HTMLButtonElement>(".town-peek-mates button")[0]!,
+    );
+    expect(opened).toEqual([shell.nodeId, two!.nodeId]);
+    await view.unmount();
+  });
+
   test("the Bus depot is named at home, and pressing it opens the bin, as the bus does", async () => {
     const view = await mount();
     const depot = view.entry("place:bus-depot");
