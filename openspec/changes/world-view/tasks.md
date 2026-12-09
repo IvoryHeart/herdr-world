@@ -87,6 +87,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.7 Work bubbles: each working agent's step over its desk, leaning as the prototype's and laid out clear of the stage's edge, its neighbours and the other labels.
 - [x] 7b.8 Decided 2026-12-09: the dock's first lens keeps the name Attention; on a phone World's usual bars stay, and the view's controls are Town's camera rail with the turns (design D14), clear of the card and the tray.
 - [x] 7b.9 The phone offers the World view in every switcher (bottom navigation, Zen's view menu, command box), first before Town; the root on phones still opens Town.
+- [x] 7b.10 Pressing what you see (try 2): presses and hovers go to the figure, desk or building they land on, and the buildings in front of the hovered, focused or selected one are drawn see-through and let a press through, from every camera turn (design D11).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

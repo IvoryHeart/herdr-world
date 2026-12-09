@@ -90,6 +90,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const { sceneOf } = await import("../testing/isles-scale/islesSceneFixture");
   const { createTownLookResolver } = await import("../spatial/look");
   const { IslesLayer } = await import("./IslesLayer");
+  const { Ray, Vector3 } = await import("three");
   type IslesStageHandle = import("./islesStage").IslesStageHandle;
   type IslesRect = import("./islesPlaceController").IslesRect;
   type WorldRuntimeState = import("../runtimeStore").WorldRuntimeState;
@@ -110,6 +111,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     /** The turn each focus asked for, undefined to keep the camera's. */
     const turns: (number | undefined)[] = [];
     const views = new Set<() => void>();
+    const taps = new Set<(x: number, y: number) => void>();
+    const hovers = new Set<(at: { x: number; y: number } | null) => void>();
     let frame: IslesRect | null = null;
     const handle = {
       distance: 80,
@@ -119,7 +122,27 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         views.add(listener);
         return () => views.delete(listener);
       },
-      onTap: () => () => {},
+      onTap(listener: (x: number, y: number) => void) {
+        taps.add(listener);
+        return () => taps.delete(listener);
+      },
+      onHover(listener: (at: { x: number; y: number } | null) => void) {
+        hovers.add(listener);
+        return () => hovers.delete(listener);
+      },
+      // Straight down from far above the stage's corner: it lands on nothing.
+      ray: new Ray(new Vector3(-9999, 500, -9999), new Vector3(0, -1, 0)),
+      rayAt() {
+        return this.ray;
+      },
+      open: false,
+      ghosts: [] as readonly string[],
+      setGhosts(keys: readonly string[]) {
+        this.ghosts = keys;
+      },
+      focusHouse(x: number, z: number) {
+        flights.push(`house ${Math.round(x)},${Math.round(z)}`);
+      },
       focus(x: number, z: number, _radius?: number, azimuth?: number) {
         flights.push(`focus ${Math.round(x)},${Math.round(z)}`);
         turns.push(azimuth);
@@ -150,6 +173,13 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     };
     return {
       handle: handle as unknown as IslesStageHandle,
+      raw: handle,
+      tap: (x: number, y: number) => {
+        for (const listener of taps) listener(x, y);
+      },
+      hover: (at: { x: number; y: number } | null) => {
+        for (const listener of hovers) listener(at);
+      },
       flights,
       turns,
       placed: () => frame,
@@ -280,6 +310,53 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const desks = office.deskRoster.map(({ desk }) => desk);
   const agents = office.roster.map(({ agent }) => agent);
   const first = agents.find((agent) => agent.deskKey === desks[0]!.key)!;
+
+  test("a press on an agent's figure opens its peek, as its label does, once the houses stand open; before that its house's walls take it; a hover shows the same", async () => {
+    // The owner's try 2: the inspector opened only from labels. Every label
+    // anchor projects to the stage's middle, so a press in its corner
+    // reaches none of them: only what the press lands on counts.
+    const view = await mount();
+    const { deskSpot } = await import("./islesPlaces");
+    const island = view.layout.islands.find((one) =>
+      one.plots.some((plot) => plot.key === first.roomKey),
+    )!;
+    const plot = island.plots.find((one) => one.key === first.roomKey)!;
+    const room = office.rooms.find((one) => one.key === first.roomKey)!;
+    const index = room.desks.findIndex((desk) => desk.key === first.deskKey);
+    const seat = deskSpot(plot, index, room.desks.length).seat;
+    // Straight down onto the agent's chair.
+    view.stage.raw.ray = new Ray(
+      new Vector3(island.x + seat.x, 40, island.z + seat.z),
+      new Vector3(0, -1, 0),
+    );
+    const peek = () => document.querySelector<HTMLElement>(".town-peek");
+    await act(async () => view.stage.tap(4, 4));
+    await settle();
+    // Roofs on: the house is what shows, and it is what opens.
+    expect(peek()).toBeNull();
+    expect(view.stage.flights.at(-1)).toBe(
+      `house ${Math.round(island.x + plot.x)},${Math.round(island.z + plot.z)}`,
+    );
+    view.stage.raw.open = true;
+    await act(async () => view.stage.hover({ x: 4, y: 4 }));
+    await settle();
+    // The hand, and the agent's label ringed as a hovered label is.
+    expect(
+      document.querySelector<HTMLElement>(".isles-overlay")?.dataset.pointing,
+    ).toBe("true");
+    expect(
+      document.querySelector<HTMLElement>('.isles-label[data-hover="true"]'),
+    ).not.toBeNull();
+    await act(async () => view.stage.tap(4, 4));
+    await settle();
+    expect(peek()?.dataset.agentKey).toBe(first.key);
+    await act(async () => view.stage.hover(null));
+    await settle();
+    expect(
+      document.querySelector<HTMLElement>(".isles-overlay")?.dataset.pointing,
+    ).toBeUndefined();
+    await view.unmount();
+  });
 
   test("the peek's Move opens Town's chooser for the agent's desk, and a room moves it through World", async () => {
     const view = await mount();

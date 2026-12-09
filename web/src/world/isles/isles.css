@@ -339,6 +339,21 @@
   display: -webkit-box;
 }
 
+/* What a press would open, its label hovered or its figure, desk or
+   building under the mouse (useIslesAim.ts): the same light ring on both,
+   and the stage shows a hand. */
+.isles-label:hover,
+.isles-label[data-hover="true"] {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.9),
+    0 10px 30px -12px rgba(18, 30, 42, 0.32);
+  z-index: 1;
+}
+
+.isles-view:has(.isles-overlay[data-pointing="true"]) .isles-canvas {
+  cursor: pointer;
+}
+
 .isles-label[data-focused="true"] {
   outline: 2px solid #f1efe6;
   outline-offset: 2px;

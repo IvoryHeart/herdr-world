@@ -59,7 +59,23 @@ export class IslesIslands {
     /** The lamps' pools of light (islesHalos.ts). */
     private readonly halos: IslesHaloMaterial,
   ) {
-    this.opening = createIslesOpenMaterials(material, glowMaterial);
+    this.opening = createIslesOpenMaterials(
+      material,
+      glowMaterial,
+      roofMaterial,
+    );
+  }
+
+  /**
+   * Draws the buildings `ids` (islesSight.ts `islesGhostId`) see-through;
+   * true when that changed.
+   */
+  ghost(ids: readonly number[]) {
+    const value = this.opening.ghost.value;
+    const next = value.map((_, n) => ids[n] ?? 0);
+    if (next.every((id, n) => id === value[n])) return false;
+    this.opening.ghost.value = next;
+    return true;
   }
 
   /** The land's tint, as the shared island material's (a lens dims it). */

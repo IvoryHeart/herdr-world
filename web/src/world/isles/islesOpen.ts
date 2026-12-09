@@ -17,6 +17,40 @@ import {
  */
 export type IslesOpening = "stays" | "lowers" | "hides";
 
+/**
+ * A building drawn see-through (world-view design D11): each building's
+ * parts carry its id (`islesGhostId`) in an `isleGhost` attribute, and the
+ * ids in the ghost uniform (islesSight.ts judges which) draw as a fine
+ * screen door, a quarter of their pixels, in the fragment stage: no draw
+ * call, no rebuild. Up to ISLES_GHOSTS buildings at once.
+ */
+export const ISLES_GHOSTS = 8;
+const GHOST = "isleGhost";
+export type IslesGhostUniform = { value: number[] };
+
+/**
+ * A building's id for the ghost uniform, from its plot key ("town-hall"
+ * and "bus-depot" for the town's scenery): a 20-bit hash, never 0, exact
+ * in a shader's float.
+ */
+export function islesGhostId(key: string) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return ((hash >>> 0) % 0xfffff) + 1;
+}
+
+/** Marks `geometry` (non-indexed, in place) as part of building `id`. */
+export function islesGhostTag(geometry: BufferGeometry, id: number) {
+  const count = geometry.getAttribute("position").count;
+  geometry.setAttribute(
+    GHOST,
+    new Float32BufferAttribute(new Float32Array(count).fill(id), 1),
+  );
+}
+
 const KIND: Record<IslesOpening, number> = { stays: 0, lowers: 1, hides: 2 };
 const ATTRIBUTE = "isleOpen";
 /** How far a lowered wall stays up, as the prototype's (0.2). */
@@ -43,7 +77,15 @@ export function islesOpens(
  * merge and the opening shader always reads its own attribute.
  */
 export function withOpenings(parts: readonly BufferGeometry[]) {
-  for (const each of parts)
+  for (const each of parts) {
+    if (!each.getAttribute(GHOST))
+      each.setAttribute(
+        GHOST,
+        new Float32BufferAttribute(
+          new Float32Array(each.getAttribute("position").count),
+          1,
+        ),
+      );
     if (!each.getAttribute(ATTRIBUTE))
       each.setAttribute(
         ATTRIBUTE,
@@ -52,10 +94,38 @@ export function withOpenings(parts: readonly BufferGeometry[]) {
           2,
         ),
       );
+  }
 }
 
 /** How far the houses are open, 0–1: shared by every material that opens. */
 export type IslesOpenUniform = { value: number };
+
+/**
+ * Draws `material`'s ghosted buildings as a screen door. Chained after its
+ * own hooks.
+ */
+function ghosting<T extends Material>(material: T, ghost: IslesGhostUniform) {
+  const before = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey.bind(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.uniforms.uIslesGhost = ghost;
+    shader.vertexShader = `attribute float ${GHOST};\nuniform float uIslesGhost[${ISLES_GHOSTS}];\nvarying float vIslesGhost;\n${shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+      vIslesGhost = 0.0;
+      for (int i = 0; i < ${ISLES_GHOSTS}; i++)
+        if (${GHOST} > 0.5 && abs(${GHOST} - uIslesGhost[i]) < 0.5) vIslesGhost = 1.0;`,
+    )}`;
+    shader.fragmentShader = `varying float vIslesGhost;\n${shader.fragmentShader.replace(
+      "#include <clipping_planes_fragment>",
+      `#include <clipping_planes_fragment>
+      if (vIslesGhost > 0.5 && mod(floor(gl_FragCoord.x), 2.0) + mod(floor(gl_FragCoord.y), 2.0) > 0.5) discard;`,
+    )}`;
+  };
+  material.customProgramCacheKey = () => `${key()}|isles-ghost`;
+  return material;
+}
 
 /** Opens `material`'s geometry by the uniform (its shader's vertex stage). */
 function opening<T extends Material>(material: T, open: IslesOpenUniform) {
@@ -83,22 +153,29 @@ function opening<T extends Material>(material: T, open: IslesOpenUniform) {
 /**
  * The islands' own materials that open: a copy of the lit material, the
  * glow material, and the shadows' depth material, so walls cast what they
- * show. Only the islands' meshes use them; each of their geometries has the
+ * show; the lit, glow and roof materials draw ghosted buildings see-through
+ * (their shadows stay). Only the islands' meshes use them; each of their geometries has the
  * attribute (`withOpenings`).
  */
 export function createIslesOpenMaterials<T extends Material>(
   lit: T,
   glow: Material,
+  roof?: Material,
 ) {
   const open: IslesOpenUniform = { value: 0 };
-  const opened = opening(lit.clone() as T, open);
-  opening(glow, open);
+  const ghost: IslesGhostUniform = {
+    value: new Array<number>(ISLES_GHOSTS).fill(0),
+  };
+  const opened = ghosting(opening(lit.clone() as T, open), ghost);
+  ghosting(opening(glow, open), ghost);
+  if (roof) ghosting(roof, ghost);
   const depth = opening(
     new MeshDepthMaterial({ depthPacking: RGBADepthPacking }),
     open,
   );
   return {
     open,
+    ghost,
     lit: opened,
     depth,
     dispose() {

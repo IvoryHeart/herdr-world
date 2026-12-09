@@ -59,6 +59,35 @@ export type IslesTargetKind =
   | "pier"
   | "rider";
 
+/** A box in world metres: what a press on the stage lands on (islesSight.ts). */
+export type IslesShape = {
+  x0: number;
+  y0: number;
+  z0: number;
+  x1: number;
+  y1: number;
+  z1: number;
+};
+
+/**
+ * A figure's box, and its desk's when it sits at one: the desk stands
+ * before its chair, toward the street (islesPlaces.ts `deskSpot`).
+ */
+function bodyShape(
+  at: { x: number; y: number; z: number },
+  desk: boolean,
+): IslesShape {
+  const half = desk ? 0.45 : 0.3;
+  return {
+    x0: at.x - half,
+    y0: at.y,
+    z0: at.z - 0.3,
+    x1: at.x + half,
+    y1: at.y + 1.1,
+    z1: at.z + (desk ? 0.75 : 0.3),
+  };
+}
+
 export type IslesTarget = {
   /** Unique: `<kind>:<island, room, agent or place key>`. */
   key: string;
@@ -137,6 +166,8 @@ export type IslesTarget = {
   dots?: IslesWindow[];
   /** A room's apartment block's height: the camera sees it from the front. */
   tower?: number;
+  /** An agent's figure (and its desk) or a desk: where a press lands. */
+  shape?: IslesShape;
 };
 
 /**
@@ -482,6 +513,10 @@ export function islesTargets(input: {
           priority: PRIORITY.desk,
           plot: plot.key,
           item: desk.key,
+          shape: bodyShape(
+            { x: island.x + spot.x, y: spot.y, z: island.z + spot.z },
+            true,
+          ),
         });
       });
     }
@@ -531,6 +566,7 @@ export function islesTargets(input: {
         detail: where,
         ...(pin ? { mark: pin } : {}),
         ...(lean ? { lean } : {}),
+        shape: bodyShape(figure.spot, figure.agent.place.kind === "desk"),
       });
     }
   }

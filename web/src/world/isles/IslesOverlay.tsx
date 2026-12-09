@@ -63,6 +63,9 @@ type Props = {
   targets: readonly IslesTarget[];
   /** The target the keyboard or Next is on; its label always shows. */
   focused: string | null;
+  /** What a mouse over the stage or a label would press (useIslesAim.ts). */
+  hovered?: string | null;
+  onHover?(key: string | null): void;
   onFocus(key: string | null): void;
   /** Press a target: an agent's peek, a room's selection, an island framed. */
   onActivate(target: IslesTarget, anchor: IslesAnchor): void;
@@ -140,6 +143,8 @@ export function IslesOverlay({
   stage,
   targets,
   focused,
+  hovered = null,
+  onHover,
   onFocus,
   onActivate,
   onNext,
@@ -464,6 +469,8 @@ export function IslesOverlay({
     <div
       ref={root}
       className="isles-overlay"
+      // The stage shows a hand where a press would open something.
+      data-pointing={hovered ? "true" : undefined}
       onKeyDown={keydown}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the stage takes focus for its keys
       tabIndex={0}
@@ -490,6 +497,9 @@ export function IslesOverlay({
                 : undefined
             }
             data-focused={target.key === focused ? "true" : undefined}
+            data-hover={target.key === hovered ? "true" : undefined}
+            onPointerEnter={() => onHover?.(target.key)}
+            onPointerLeave={() => onHover?.(null)}
             data-tone={target.kind === "truck" ? target.tone : undefined}
             data-look={target.look}
             data-quiet={

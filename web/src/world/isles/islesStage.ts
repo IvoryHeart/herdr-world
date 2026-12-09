@@ -67,6 +67,8 @@ import {
   movedIslesPose,
   pointerAt as at,
 } from "./islesGesture";
+import { islesGhostId } from "./islesOpen";
+import { islesRayAt } from "./islesSight";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
 import { type IslesStats, islesStatsAtStart } from "./islesStats";
@@ -123,36 +125,10 @@ const TURN_STEP = Math.PI / 8;
 /** How dark the land turns while a lens is on. */
 const LENS_DIM = 0.38;
 
-/** What the World view's DOM drives on the stage. */
-export type IslesStageHandle = Pick<
-  IslesStage,
-  | "project"
-  | "size"
-  | "distance"
-  | "view"
-  | "flying"
-  | "fly"
-  | "focus"
-  | "focusHouse"
-  | "frameIsland"
-  | "frameAll"
-  | "setFrameBand"
-  | "shiftView"
-  | "frame"
-  | "zoomStep"
-  | "turnStep"
-  | "onView"
-  | "onTap"
-  | "setLens"
-  | "setDelivery"
-  | "truckAt"
-  | "setBus"
-  | "setPlace"
-  | "movePlace"
-  | "settlePlace"
->;
+export type { IslesStageHandle } from "./islesStageHandle";
 
-class IslesStage {
+/** The page's 3D stage; the view drives it through IslesStageHandle. */
+export class IslesStage {
   readonly canvas = document.createElement("canvas");
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
@@ -249,6 +225,9 @@ class IslesStage {
   private viewKey = "";
   private readonly viewListeners = new Set<() => void>();
   private readonly tapListeners = new Set<(x: number, y: number) => void>();
+  private readonly hoverListeners = new Set<
+    (at: { x: number; y: number } | null) => void
+  >();
   private readonly projected = new Vector3();
   disposed = false;
   readonly stats: IslesStats = islesStatsAtStart();
@@ -286,6 +265,7 @@ class IslesStage {
     this.canvas.addEventListener("pointermove", this.onPointerMove);
     this.canvas.addEventListener("pointerup", this.onPointerUp);
     this.canvas.addEventListener("pointercancel", this.onPointerUp);
+    this.canvas.addEventListener("pointerleave", this.onPointerLeave);
     this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
     this.canvas.addEventListener("contextmenu", preventDefault);
     window.addEventListener("pagehide", this.onPageHide);
@@ -525,6 +505,28 @@ class IslesStage {
     return () => void this.tapListeners.delete(listener);
   }
 
+  /** Calls `listener` as a mouse moves over the stage with no button down, in CSS pixels; null as it leaves. */
+  onHover(listener: (at: { x: number; y: number } | null) => void) {
+    this.hoverListeners.add(listener);
+    return () => void this.hoverListeners.delete(listener);
+  }
+
+  /** The camera's ray through (x, y) on the stage, in CSS pixels. */
+  rayAt(x: number, y: number) {
+    const size = this.container;
+    return islesRayAt(this.camera, x, y, size?.clientWidth, size?.clientHeight);
+  }
+
+  /** The houses stand open: the roofs lifted close up. */
+  get open() {
+    return this.distance < ROOF_LIFT;
+  }
+
+  /** Draws the buildings `keys` see-through (islesSight.ts). */
+  setGhosts(keys: readonly string[]) {
+    if (this.islandMeshes.ghost(keys.map(islesGhostId))) this.request("state");
+  }
+
   /** Draws a lens (islesLens.ts): its pillars and beacons, and the land dimmed while it is on, so the lens's marks read. */
   setLens(drawing: IslesLensDrawing, colors: IslesLensColors) {
     if (this.disposed || !this.lens.set(drawing, colors)) return;
@@ -677,6 +679,7 @@ class IslesStage {
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerup", this.onPointerUp);
     this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     this.canvas.removeEventListener("wheel", this.onWheel);
     this.canvas.removeEventListener("contextmenu", preventDefault);
     this.renderer.dispose();
@@ -888,6 +891,11 @@ class IslesStage {
   };
 
   private readonly onPointerMove = (event: PointerEvent) => {
+    if (event.pointerType === "mouse" && event.buttons === 0) {
+      const box = this.canvas.getBoundingClientRect();
+      const point = { x: event.clientX - box.left, y: event.clientY - box.top };
+      for (const listener of this.hoverListeners) listener(point);
+    }
     this.apply(
       this.gestures.move(event.pointerId, at(event), clock.monotonic()),
     );
@@ -901,6 +909,10 @@ class IslesStage {
         clock.monotonic(),
       ),
     );
+  };
+
+  private readonly onPointerLeave = () => {
+    for (const listener of this.hoverListeners) listener(null);
   };
 
   /** Carries out the gestures' camera moves. */

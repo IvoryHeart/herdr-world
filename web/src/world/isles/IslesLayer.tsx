@@ -32,7 +32,6 @@ import {
   townTargetActionable,
 } from "../spatial/press";
 import type { RoomSeats } from "../spatial/roomSeats";
-import { islesTargetReads } from "./islesLabels";
 import { officeRoomKeyForSelection } from "../officeRoomActions";
 import { townQuietText } from "../spatial/quietWork";
 import type { SpatialViewProps } from "../spatial/spatialView";
@@ -60,10 +59,10 @@ import {
   islesWork,
   islesDeliveryTargets,
   islesRiderTargets,
-  islesPick,
   islesSeatsAt,
   islesTargets,
 } from "./islesTargets";
+import { useIslesAim } from "./useIslesAim";
 import { useIslesLens } from "./useIslesLens";
 import { useIslesDelivery } from "./useIslesDelivery";
 import { useIslesBus } from "./useIslesBus";
@@ -539,21 +538,24 @@ export function IslesLayer(props: Props) {
   };
   const activateRef = useRef(activate);
   activateRef.current = activate;
-  const targetsRef = useRef(labelled);
-  targetsRef.current = labelled;
+  // A press means the figure, desk or building it lands on, through any
+  // drawn see-through, else the nearest label (useIslesAim.ts).
+  const aim = useIslesAim({
+    stage,
+    layout,
+    targets: labelled,
+    focused,
+    selectedRoom,
+    placeOpen: places.controller.state.open !== null,
+  });
+  const pickRef = useRef(aim.pickAt);
+  pickRef.current = aim.pickAt;
   useEffect(() => {
     if (!stage) return;
     return stage.onTap((x, y) => {
       // While a place is open the world around it is inert.
       if (places.controller.state.open) return;
-      const hit = islesPick(
-        targetsRef.current,
-        (target) => stage.project(target.x, target.y, target.z),
-        x,
-        y,
-        (target) =>
-          islesTargetReads(target, { ...stage.size, distance: stage.distance }),
-      );
+      const hit = pickRef.current(x, y);
       if (!hit) {
         setCard(null);
         return setPeek(null);
@@ -672,6 +674,8 @@ export function IslesLayer(props: Props) {
         stage={stage}
         targets={labelled}
         focused={focused}
+        hovered={aim.hovered}
+        onHover={aim.setHovered}
         onFocus={setFocused}
         onActivate={activate}
         onNext={next}

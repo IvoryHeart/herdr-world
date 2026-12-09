@@ -27,7 +27,7 @@ import {
  */
 
 /** Where the camera stands for `pose` (as `applyIslesPose` places it), without moving the stage's camera. */
-const eye = (pose: IslesCameraPose) => {
+export const islesEye = (pose: IslesCameraPose) => {
   const flat = Math.cos(pose.elevation) * pose.distance;
   return new Vector3(
     pose.x + Math.sin(pose.azimuth) * flat,
@@ -37,7 +37,7 @@ const eye = (pose: IslesCameraPose) => {
 };
 
 /** A plot's building as a box in world metres, roof included. */
-function plotBox(island: IslandLayout, plot: IslandPlot) {
+export function islesPlotBox(island: IslandLayout, plot: IslandPlot) {
   const x = island.x + plot.x;
   const z = island.z + plot.z;
   let { w, d } = houseSize(plot);
@@ -64,13 +64,13 @@ function plotBox(island: IslandLayout, plot: IslandPlot) {
 }
 
 /** The home town's scenery buildings, as the cutaway cuts them, with their roofs' tops. */
-const ISLES_SCENERY = [
+export const ISLES_SCENERY = [
   ["town-hall", ISLES_TOWN_HALL, 4.3],
   ["bus-depot", ISLES_BUS_DEPOT, 2.8],
 ] as const;
 
 /** A scenery building's box in world metres. */
-function footprintBox(
+export function islesFootprintBox(
   home: IslandLayout,
   footprint: IslesFootprint,
   top: number,
@@ -127,7 +127,7 @@ export function islesCutaway(
   pose: IslesCameraPose,
 ): string[] {
   if (!home || !open) return [];
-  const from = eye(pose);
+  const from = islesEye(pose);
   const sights = floorPoints(open).map((to) => {
     const direction = to.clone().sub(from);
     const length = direction.length();
@@ -144,11 +144,11 @@ export function islesCutaway(
   for (const plot of home.plots) {
     // The Town centre is a plaza, ground that never covers anything.
     if (plot.key === open.key || plot.key === "town-centre") continue;
-    if (covers(plotBox(home, plot))) cut.push(plot.key);
+    if (covers(islesPlotBox(home, plot))) cut.push(plot.key);
   }
   // The town's scenery: the Town hall and the bus depot.
   for (const [key, footprint, top] of ISLES_SCENERY)
-    if (covers(footprintBox(home, footprint, top))) cut.push(key);
+    if (covers(islesFootprintBox(home, footprint, top))) cut.push(key);
   return cut.sort();
 }
 

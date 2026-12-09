@@ -139,6 +139,12 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         return () => void view.delete(listener);
       },
       onTap: () => () => undefined,
+      onHover: () => () => undefined,
+      rayAt: () => {
+        throw new Error("The overlay casts no rays");
+      },
+      open: false,
+      setGhosts: () => undefined,
       setLens: () => {},
       setDelivery: () => {},
       truckAt: () => null,

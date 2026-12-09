@@ -10,7 +10,7 @@ import { ISLES_PALETTE } from "./islesPalette";
 import { islesCivicArt, islesTownScenery } from "./islesCivicArt";
 import { type IslesDressing, islesDressing } from "./islesDressing";
 import { islesHouse, islesTower } from "./islesHouses";
-import { withOpenings } from "./islesOpen";
+import { islesGhostId, islesGhostTag, withOpenings } from "./islesOpen";
 import { box, merge, part } from "./islesParts";
 import { islandLand } from "./islesGround";
 import {
@@ -258,8 +258,26 @@ export function islandGeometry(
     ...islesDressing(island, shown, dress.beach, dress.grey),
     roof: [] as BufferGeometry[],
   };
-  for (const plot of shown) plotParts(plot, dress, out);
-  if (island.home) islesTownScenery(out, dress.grey, dress.cut ?? []);
+  // Each building's parts carry its id, so it can be drawn see-through
+  // (islesOpen.ts `islesGhostTag`).
+  const tagged = (key: string, draw: () => void) => {
+    const from = [out.lit.length, out.glow.length, out.roof.length];
+    draw();
+    const id = islesGhostId(key);
+    [out.lit, out.glow, out.roof].forEach((list, n) => {
+      for (const geometry of list.slice(from[n])) islesGhostTag(geometry, id);
+    });
+  };
+  for (const plot of shown) tagged(plot.key, () => plotParts(plot, dress, out));
+  if (island.home) {
+    const cut = dress.cut ?? [];
+    tagged("town-hall", () =>
+      islesTownScenery(out, dress.grey, [...cut, "bus-depot"]),
+    );
+    tagged("bus-depot", () =>
+      islesTownScenery(out, dress.grey, [...cut, "town-hall"]),
+    );
+  }
   withOpenings(parts);
   withOpenings(out.lit);
   withOpenings(out.glow);

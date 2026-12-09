@@ -1109,6 +1109,21 @@ The *Places that open in place* rules apply, drawn in 3D:
   never while typing. They are registered in the shortcut editor
   (`keyboard.shortcuts`), where they can be remapped or cleared.
 - **Closing the command box** returns focus to the stage.
+- **Pressing what you see** (decided on 2026-12-09 after a desktop try,
+  which found big buildings covering the ones behind and the inspector
+  opening only from labels). A press or a mouse hover on the stage goes to
+  what it lands on: an agent's figure (and its desk) or a free desk opens
+  what its label opens, a building's walls open its room or place, by a
+  ray from the camera against their boxes; only a press on none of them
+  falls back to the nearest label. A figure or desk inside a house takes
+  the press only while the houses stand open close up. A hover shows the
+  label's affordance: a hand over the stage and the same light ring on the
+  label. The buildings that stand between the camera and the one you mean
+  (hovered, else the keyboard's or the one pressed, else the selected
+  room; for an agent or a desk, its house) are drawn see-through as a fine
+  screen door, judged again at every camera move and turn, and a press
+  passes through them. Nothing is see-through while a place is open (the
+  cutaway clears it, D7).
 - **Places.** Focus moves into an opened place and returns to its opener on
   exit. Hidden labels are inert.
 - **Sizes.** Targets follow Town's sizes (24 px compact, 48 px otherwise),

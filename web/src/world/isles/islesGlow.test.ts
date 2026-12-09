@@ -76,7 +76,9 @@ test("the lamps are the prototype's cream globes by day and amber at night, and 
   expect(shader.fragmentShader).toContain("diffuseColor.rgb = uIslesLamp");
   expect(shader.vertexShader).toContain("uIslesOpen");
   expect(shader.uniforms.uIslesLamp).toEqual({ value: glow.lamp });
-  expect(glow.material.customProgramCacheKey()).toBe("isles-glow|isles-open");
+  expect(glow.material.customProgramCacheKey()).toBe(
+    "isles-glow|isles-open|isles-ghost",
+  );
   opened.dispose();
   glow.dispose();
 });
