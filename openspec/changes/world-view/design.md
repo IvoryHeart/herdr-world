@@ -677,7 +677,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   Its tray is the prototype's sheet head: "N need you", what is to review
   and at work, and the prototype's All · Asks · Done filter over World's
   one Needs you list (the questions, the finished work to review), its
-  first item under it; the tray still opens Needs you. An open place keeps
+  first item under it; the tray still opens Needs you. The dock stands
+  just above the tray at the tray's measured height, so it clears the tray
+  whether the tray lists what needs you or says nothing does. An open place keeps
   the whole frame, as the prototype's does: the top right, the whole dock
   and, on a phone, the tray (only the World card gives the top to the
   place's path). Its path closes it (the World crumb), and its back

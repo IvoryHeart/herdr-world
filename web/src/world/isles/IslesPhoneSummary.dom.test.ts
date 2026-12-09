@@ -175,6 +175,34 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     done();
   });
 
+  test("the phone's tool bar stands above the tray at the tray's own height", () => {
+    // The judge's port-42 phone with nothing waiting: the empty tray is
+    // taller than a fixed guess, and the bar covered its head.
+    const proto = Object.getPrototypeOf(document.createElement("section"));
+    const original = Object.getOwnPropertyDescriptor(proto, "offsetHeight");
+    let trayHeight = 98;
+    Object.defineProperty(proto, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains("isles-phone-tray") ? trayHeight : 0;
+      },
+    });
+    try {
+      const { host, done } = mount();
+      expect(host.style.getPropertyValue("--isles-tray")).toBe("98px");
+      done();
+      expect(host.style.getPropertyValue("--isles-tray")).toBe("");
+      // A desktop has no tray and sets nothing.
+      trayHeight = 140;
+      const desk = mount({ phone: false });
+      expect(desk.host.style.getPropertyValue("--isles-tray")).toBe("");
+      desk.done();
+    } finally {
+      if (original) Object.defineProperty(proto, "offsetHeight", original);
+      else delete (proto as { offsetHeight?: number }).offsetHeight;
+    }
+  });
+
   test("the tray names what needs you and opens Needs you, at the item", () => {
     const { host, done } = mount();
     const tray = host.querySelector(".isles-phone-tray")!;

@@ -323,10 +323,12 @@
   top: 124px;
 }
 
-.isles-view:has(.isles-phone-tray) {
-  --isles-tray: 56px;
-}
-
+/* Before IslesPhoneSummary.tsx measures the tray (its height, set on the
+   view): its head and one row, or its head and the empty line. */
 .isles-view:has(.isles-phone-tray li) {
   --isles-tray: 104px;
+}
+
+.isles-view:has(.isles-phone-tray-empty) {
+  --isles-tray: 96px;
 }

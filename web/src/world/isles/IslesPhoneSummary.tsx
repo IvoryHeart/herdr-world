@@ -68,6 +68,26 @@ export function IslesPhoneSummary({
   );
   const shown = !placeOpen;
   const card = useRef<HTMLElement | null>(null);
+  const tray = useRef<HTMLElement | null>(null);
+  // The phone's tool bar stands just above the tray (islesSummary.css
+  // `--isles-tray`): the tray's own height, so the bar clears it whether it
+  // lists what needs you or says nothing does.
+  useLayoutEffect(() => {
+    const sheet = tray.current;
+    const view = sheet?.closest<HTMLElement>(".isles-view");
+    if (!phone || !sheet || !view) return;
+    const measure = () => {
+      const height = sheet.offsetHeight;
+      if (height > 0) view.style.setProperty("--isles-tray", `${height}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(sheet);
+    return () => {
+      observer.disconnect();
+      view.style.removeProperty("--isles-tray");
+    };
+  }, [phone]);
   // On a phone the islands frame in the band the card and the tool bar
   // leave free; a desktop's card stands over the sea's corner.
   useLayoutEffect(() => {
@@ -92,6 +112,8 @@ export function IslesPhoneSummary({
     const observer = new ResizeObserver(measure);
     observer.observe(view);
     observer.observe(top);
+    // The tray's height moves the tool bar, the band's floor.
+    if (tray.current) observer.observe(tray.current);
     return () => {
       observer.disconnect();
       stage.setFrameBand(null);
@@ -168,7 +190,7 @@ export function IslesPhoneSummary({
         </section>
       ) : null}
       {phone ? (
-        <section className="isles-phone-tray" aria-label="Needs you">
+        <section ref={tray} className="isles-phone-tray" aria-label="Needs you">
           <div className="isles-phone-tray-top">
             <button
               type="button"
