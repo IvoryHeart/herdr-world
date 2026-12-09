@@ -26,8 +26,6 @@ export const Icon = Globe;
 export const spatial = true;
 /** An agent put in the bin here is reported as put in from the World view. */
 export const binOrigin = "world";
-/** The phone reaches it by address only (design D14). */
-export const phone = false;
 /**
  * The desktop default (design D13): the root, unknown paths and invalid
  * views open the World view on the desktop layout when this browser has

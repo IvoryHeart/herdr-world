@@ -482,8 +482,8 @@ export function worldViewGroup(
 ): ActionGroupDefinition {
   return {
     heading: "Views",
-    // The phone reaches a view out of its navigation (the World view) only
-    // by address, so its command box does not offer it either (design D14).
+    // A view left out of the phone's navigation (a feature's `phone: false`)
+    // is not offered by its command box either.
     actions: WORLD_VIEW_DESTINATIONS.filter(
       (destination) =>
         destination.view !== view && (destination.phone || !phone),

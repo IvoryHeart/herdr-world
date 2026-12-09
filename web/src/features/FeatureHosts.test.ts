@@ -6,7 +6,10 @@ import {
   featuresIn,
   type FeatureSlotProps,
 } from "./FeatureHosts";
-import { WORLD_VIEW_DESTINATIONS } from "../world/WorldMobileNav";
+import {
+  WORLD_PHONE_DESTINATIONS,
+  WORLD_VIEW_DESTINATIONS,
+} from "../world/WorldMobileNav";
 import { registryEntry } from "../settings/registry";
 import type { SettingsHost } from "../settings/registry";
 
@@ -26,7 +29,6 @@ test("the World view, Desk and appearance are discovered in their shell slots", 
       id: "world",
       label: "World",
       spatial: true,
-      phone: false,
       binOrigin: "world",
     },
     { id: "desk", reveal: true, binOrigin: "desk", greeting: true },
@@ -41,6 +43,15 @@ test("the World view, Desk and appearance are discovered in their shell slots", 
     "desk:Desk",
     "code:Code",
     "spaces:Spaces",
+  ]);
+  // The phone offers every view too, the World view first.
+  expect(WORLD_PHONE_DESTINATIONS.map(({ view }) => view)).toEqual([
+    "world",
+    "town",
+    "board",
+    "desk",
+    "code",
+    "spaces",
   ]);
   const theme = registryEntry("appearance.theme");
   if (theme?.kind !== "setting" || theme.control.type !== "choice")

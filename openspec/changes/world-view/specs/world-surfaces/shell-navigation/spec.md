@@ -2,8 +2,8 @@
 
 ### Requirement: Common view navigation
 
-The native World shell SHALL offer Town, Board, Desk, Code and Spaces once each, and the World view once in
-the desktop view switcher (the phone layout reaches it by address), and SHALL keep rendered view, browser
+The native World shell SHALL offer the World view, Town, Board, Desk, Code and Spaces once each in every
+view switcher, on the desktop and the phone layout, in Zen and with the bars, and SHALL keep rendered view, browser
 history and canonical paths `/world`, `/town`, `/board`, `/desk`, `/code` and `/spaces` consistent.
 
 #### Scenario: Common view navigation acceptance rules
@@ -110,11 +110,14 @@ history and canonical paths `/world`, `/town`, `/board`, `/desk`, `/code` and `/
 
 ### Requirement: World view in the shell
 
-The shell SHALL offer the World view at `/world`, placed before Town in the
-desktop view switcher, and SHALL load it only when first shown. It SHALL
+The shell SHALL offer the World view at `/world`, placed before Town in
+every view switcher (the desktop's, the phone's bottom navigation, Zen's
+view menu and the command box's views), and SHALL load it only when first
+shown. It SHALL
 render inside the shared shell and use its Needs you, One search, Settings
 and shared Inspector, so a terminal opened from it stays the same
-presentation after switching views. Phone navigation SHALL be unchanged.
+presentation after switching views. The root on the phone layout SHALL
+still open Town.
 
 #### Scenario: Open the World view
 
@@ -123,10 +126,10 @@ presentation after switching views. Phone navigation SHALL be unchanged.
 
 #### Scenario: Order in the switcher
 
-- **WHEN** the shell lists its views on the desktop layout
+- **WHEN** the shell lists its views on the desktop or the phone layout
 - **THEN** World comes immediately before Town
 
 #### Scenario: Phone navigation
 
-- **WHEN** the shell shows its phone navigation
-- **THEN** its destinations are unchanged by this change
+- **WHEN** the shell shows its phone navigation, with the bars or as Zen's view menu
+- **THEN** it offers the World view first, then Town, Board, Desk, Code and Spaces, and pressing World opens `/world`

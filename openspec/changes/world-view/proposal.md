@@ -29,9 +29,8 @@ Those checks also gate making it the desktop default (design D13).
 ## What Changes
 
 - **A new view, World**, at `/world` with a globe icon, placed **before Town**
-  in the desktop view switcher. It loads when first shown. The phone bar is
-  unchanged in this change; the owner will decide the phone entry when the UI
-  exists.
+  in every view switcher, desktop and phone. It loads when first shown. The
+  root on phones still opens Town.
 - **One vocabulary with World.** The view uses World's published facts and
   terms, and it diverges only where 3D needs it, saying why (design D3):
   - **Islands** are World's published host groups, following Group runtimes

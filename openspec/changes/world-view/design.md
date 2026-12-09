@@ -47,7 +47,7 @@ owner's decisions on them are on PR #1624. This revision follows them.
 - Dragging in 3D: room moves, drop on a bus stop, Tidy. The World view offers
   the same peek and Inspector actions as Town; drag gestures stay in Town and
   Board until their follow-up (D17).
-- Phone navigation. The phone bar entry is decided when the UI exists (D14).
+- Phone navigation. Decided once the UI existed: the World view is in every phone switcher (D14).
 
 ## Decisions
 
@@ -1206,11 +1206,14 @@ The default switch ships with the merge of `feature/world-3d` to main.
 
 ### D14. Phone
 
-The phone bar does not change in this change. The owner decides the phone
-entry when the UI exists; one idea is 2D and 3D as one view with a switch.
+The phone offers the World view wherever it offers the other views: first
+in the bottom navigation and in Zen's view menu, and in the command box's
+views (decided on 2026-12-09, once the UI existed, from a phone report that
+Zen's menu left it out). The World feature no longer marks itself
+`phone: false`.
 
-If the World view is reached on the phone layout (by address):
-- it fills the stage
+On the phone layout:
+- the World view fills the stage
 - cards are bottom sheets
 - choosers replace panning for wide levels
 - targets follow Town's sizes
@@ -1253,8 +1256,7 @@ The desktop default ships without these. Each is a listed follow-up on main
 after the branch merges:
 
 - drag gestures: moving rooms, dropping an agent on a bus stop, Tidy;
-- the Idle time, Quests and Harness lenses;
-- the phone entry for the World view (D14).
+- the Idle time, Quests and Harness lenses.
 
 Until then, users switch to Town for them.
 

@@ -4,7 +4,7 @@
 
 **Surfaces:**
 
-- View picker and canonical /world (desktop picker; phones by address), /town, /board, /desk, /spaces routes reach the views.
+- View picker and canonical /world (in every view switcher, desktop and phone, Zen and the bars), /town, /board, /desk, /spaces routes reach the views.
 - The shared navigator, tab strip, Hosts filter, Actions and Find or act work across views.
 - Phone navigation, Zen, Back, transient menus and mobile shell commands share that frame.
 - TUI/core use the same shell; unsupported target actions explain their runtime capability.

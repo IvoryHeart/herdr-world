@@ -675,9 +675,10 @@ describe("the command box's views", () => {
     expect(went).toEqual(["board"]);
   });
 
-  test("on the phone layout it leaves out views the phone reaches by address", () => {
+  test("on the phone layout it offers every other view, the World view first", () => {
     const group = worldViewGroup("town", () => {}, true);
     expect(group.actions.map((action) => action.title)).toEqual([
+      "Go to World",
       "Go to Board",
       "Go to Desk",
       "Go to Code",

@@ -86,6 +86,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.6 University: the hiring hall (World's saved profiles; Hire opens World's launcher) and the colleges (a floor per published harness, its skills, MCP servers and models), its college chooser and search.
 - [x] 7b.7 Work bubbles: each working agent's step over its desk, leaning as the prototype's and laid out clear of the stage's edge, its neighbours and the other labels.
 - [ ] 7b.8 Decisions pending: the dock's first lens named Town or Attention, World's phone bottom bar in this view, and the phone icon set that follows from it.
+- [x] 7b.9 The phone offers the World view in every switcher (bottom navigation, Zen's view menu, command box), first before Town; the root on phones still opens Town.
 
 ## 8. Merge readiness (checkpoint 8, owner)
 
@@ -100,4 +101,4 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
   - The review's additions (fidelity 2): the preview's own grouping (Studio is this machine) and Needs you; a `view=` framing per screen at the prototype's field of view and pitch; one status row per screen, with the Post office proposed as accepted different; the plan grows commits 6 (island layout) and 7 (Library, Observatory and University in place). Scenes refuse Board writes in the page.
   - Fidelity 3: the prototype's exterior (design D8, as built) with its haze and night glow; labels that drop their sign or step aside before they hide, so every place is named at island distance; and the review of fidelity 2: the preview's Needs you with the prototype's questions and permission prompt, islands framed at the prototype's distance, and stay-open tests for the card, Escape, pan and turn.
 - [ ] 8.6 Final review and squash merge of `feature/world-3d` to `main` with a `feat:` title and the owner's word.
-- [ ] 8.7 File the D17 follow-ups (drag gestures, Idle time, Quests and Harness lenses, phone entry) as issues on main.
+- [ ] 8.7 File the D17 follow-ups (drag gestures, Idle time, Quests and Harness lenses) as issues on main.
