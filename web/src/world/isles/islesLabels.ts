@@ -221,11 +221,11 @@ export function islesVisibleLabels(
         target.key === focused ||
         (Number.isFinite(target.priority) && islesTargetReads(target, view)),
     )
-    .map((target, order) => ({ target, order }))
+    .map((target, order) => ({ target, order, rank: rankOf(target, near) }))
     .sort(
       (a, b) =>
         Number(b.target.key === focused) - Number(a.target.key === focused) ||
-        a.target.priority - b.target.priority ||
+        a.rank - b.rank ||
         a.order - b.order,
     );
   const overlaps = (box: IslesScreenBox, other: IslesScreenBox) =>
@@ -273,24 +273,41 @@ export function islesVisibleLabels(
     };
     if (fitsOf(target, near).some(place)) continue;
     // An island's name under the view's furniture (the stats card, the
-    // minimap) stands just beside it instead, on the side nearer, so the
-    // island is still named, as the prototype's always are.
+    // minimap) or a room's plate stands just beside it instead, on the
+    // side nearer, so the island is still named, as the prototype's
+    // always are.
     if (target.kind !== "island") continue;
-    const plain = { dx: 0, dy: 0, signed: false };
-    const box = boxOf(plain);
-    const under = blocked.find((other) => overlaps(box, other));
-    if (!under) continue;
-    const right = under.x1 + ASIDE - box.x0;
-    const below = under.y1 + ASIDE - box.y0;
-    const aside = [
-      { dx: right, dy: 0, signed: false },
-      { dx: 0, dy: below, signed: false },
-    ].sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
-    for (const fit of aside)
-      if (fit.dx + fit.dy <= view.width / 3 && place(fit)) break;
+    const box = boxOf({ dx: 0, dy: 0, signed: false });
+    const aside = taken
+      .filter((other) => overlaps(box, other))
+      .flatMap((under) => [
+        { dx: under.x1 + ASIDE - box.x0, dy: 0, signed: false },
+        { dx: under.x0 - ASIDE - box.x1, dy: 0, signed: false },
+        { dx: 0, dy: under.y1 + ASIDE - box.y0, signed: false },
+        { dx: 0, dy: under.y0 - ASIDE - box.y1, signed: false },
+      ])
+      .filter((fit) => Math.abs(fit.dx) + Math.abs(fit.dy) <= view.width / 3)
+      .sort(
+        (a, b) =>
+          Math.abs(a.dx) + Math.abs(a.dy) - (Math.abs(b.dx) + Math.abs(b.dy)),
+      );
+    aside.some(place);
   }
   return shown;
 }
+
+/**
+ * A label's place in the queue. Once the houses read, every room's plate
+ * goes before its island's name, which moves aside or up instead, so no
+ * room loses its name to the island's (a tall tower's plate stands where
+ * the name does from some turns); the agents' pins still go first.
+ */
+function rankOf(target: IslesTarget, near: boolean) {
+  if (!near || target.kind !== "island") return target.priority;
+  return HOUSE_PLATES + 0.25;
+}
+/** The rooms' plates' priority (islesTargets.ts). */
+const HOUSE_PLATES = 5;
 
 /** The gap between furniture and an island's name moved beside it, in pixels. */
 const ASIDE = 8;

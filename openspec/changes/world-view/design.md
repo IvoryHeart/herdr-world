@@ -999,7 +999,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   runtimes, a status line from the agents World places there and the
   machine's state), rooms as light plates with a dot a desk (where a big
   room's dots would cover another label its name stands alone, as it is
-  or one label up or down, so a crowded island still names it), civic places
+  or one label up or down, so a crowded island still names it; once the
+  houses read every room's plate is placed before its island's name, which
+  steps beside whatever plate or furniture stands where it would, so no
+  room, the tall tower of a big room least of all, loses its name to the
+  island's from any turn), civic places
   with their icons, pins compact from afar and named close up, and every
   other agent named at its desk once the houses open. Close up a house
   opens as the prototype's: its roof lifts, its walls drop to a fifth and
