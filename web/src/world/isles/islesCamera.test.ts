@@ -10,6 +10,7 @@ import {
   islesFramedStill,
   islesHousePose,
   islesPlacePose,
+  islesPoseBesideRail,
 } from "./islesCamera";
 import { TOWER_WIDTH } from "./islesPlaces";
 
@@ -179,4 +180,37 @@ test("a phone frames the islands in the band its card, tray and camera rail leav
   expect(Math.abs(free.middle - W / 2)).toBeLessThan(15);
   expect(Math.abs(railed.middle - 318 / 2)).toBeLessThan(15);
   expect(railed.width / 318).toBeCloseTo(free.width / W, 1);
+});
+
+test("a room's close-up on a phone stands in the width its rail leaves, all of it in view", () => {
+  const W = 390;
+  const H = 700;
+  // A room's house (3 m wide at most, spatial/islands.ts `houseSize`): its
+  // walls' corners, 1.6 m either side of its middle.
+  const close = islesHousePose(20, 10, 0, 0, W / H);
+  const corners = [-1.6, 1.6].flatMap((dx) =>
+    [-1.6, 1.6].map((dz) => new Vector3(20 + dx, 0, 10 + dz)),
+  );
+  const across = (pose: IslesCameraPose) => {
+    const camera = new PerspectiveCamera(ISLES_FOV, W / H, 0.5, 4000);
+    applyIslesPose(camera, pose);
+    camera.updateMatrixWorld();
+    const xs = corners.map(
+      (at) => ((at.clone().project(camera).x + 1) / 2) * W,
+    );
+    return { left: Math.min(...xs), right: Math.max(...xs) };
+  };
+  // Without the rail's room, its right walls stand under the rail.
+  const band = { top: 130, bottom: 590, right: 326 };
+  expect(across(close).right).toBeGreaterThan(326);
+  const railed = across(islesPoseBesideRail(close, W, H, band));
+  // Clear of the rail, and its middle the free width's.
+  expect(railed.right).toBeLessThan(326);
+  expect(railed.left).toBeGreaterThan(0);
+  expect(Math.abs((railed.left + railed.right) / 2 - 326 / 2)).toBeLessThan(4);
+  // No rail, or one past the screen's edge: the close-up as it was.
+  expect(islesPoseBesideRail(close, W, H, null)).toEqual(close);
+  expect(
+    islesPoseBesideRail(close, W, H, { top: 0, bottom: H, right: W }),
+  ).toEqual(close);
 });

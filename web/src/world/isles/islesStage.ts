@@ -29,6 +29,7 @@ import {
   islesFitInBand,
   islesFrame,
   islesHousePose,
+  islesPoseBesideRail,
   islesIslandPose,
   islesFramedStill,
   islesLayoutBox,
@@ -262,7 +263,7 @@ export class IslesStage {
       this.delivery.group,
       this.bus.group,
       this.lens.group,
-      this.hoverMark.lines,
+      this.hoverMark.group,
     );
     this.canvas.addEventListener("webglcontextlost", this.onLost);
     this.canvas.addEventListener("webglcontextrestored", this.onRestored);
@@ -455,13 +456,19 @@ export class IslesStage {
   /** Flies the camera to frame a circle of `radius` around (x, z). */
   focus(x: number, z: number, radius: number, azimuth?: number) {
     const turn = azimuth ?? this.pose?.azimuth ?? 0;
-    this.fly(islesFrame(x, z, radius, this.camera.aspect, turn));
+    this.flyClose(islesFrame(x, z, radius, this.camera.aspect, turn));
   }
 
   /** Closes in on one room's house, as the prototype's `focusOnHouse`. */
   focusHouse(x: number, z: number, tower: number) {
     const { aspect } = this.camera;
-    this.fly(islesHousePose(x, z, tower, this.pose?.azimuth ?? 0, aspect));
+    this.flyClose(islesHousePose(x, z, tower, this.pose?.azimuth ?? 0, aspect));
+  }
+
+  /** Flies to a close-up, kept clear of a phone's rail (islesCamera.ts). */
+  private flyClose(pose: IslesCameraPose) {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    this.fly(islesPoseBesideRail(pose, w || 1, h || 1, this.band));
   }
 
   /** Frames one island, by key; false when there is no such island. */

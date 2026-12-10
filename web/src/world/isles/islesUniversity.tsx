@@ -818,7 +818,8 @@ export function islesUniversityPlace(
     look: "library-bar",
     text: "▼ Hiring hall",
     down: true,
-    rect: rect(phone ? 4.6 : 9.4, UP + 0.8, BZ + FD, 2.4, 0.5),
+    // On a phone clear of the bottom plaque's line, its words wider than it.
+    rect: rect(phone ? 6 : 9.4, UP + 0.8, BZ + FD, 2.4, 0.5),
   });
   // Each open college's blackboard: the models, efforts and permission
   // modes World maps when it starts that harness (its one registry).

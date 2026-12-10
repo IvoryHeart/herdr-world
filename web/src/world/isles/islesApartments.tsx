@@ -483,7 +483,7 @@ function tagged(
           {shared.lobby.blocks.map((block) => (
             <span key={block.harness ?? ""}>
               <i style={{ background: blockColour(block.harness) }} />
-              {apartmentBlockName(block.harness)}
+              <span>{apartmentBlockName(block.harness)}</span>
               <em>{block.count.toLocaleString("en-US")}</em>
             </span>
           ))}

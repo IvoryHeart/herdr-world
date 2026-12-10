@@ -818,6 +818,30 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     done();
   });
 
+  test("the arrow keys on the map step into its list, and a label focused is the keyboard's target", () => {
+    const { host, overlay, calls, done } = mount();
+    act(() => overlay.focus());
+    act(() => {
+      overlay.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    const active = document.activeElement as HTMLElement;
+    expect(active.closest(".isles-tree")).not.toBeNull();
+    expect(active.dataset.target).toBe(targets[0]!.key);
+    const label = [...host.querySelectorAll<HTMLElement>(".isles-label")].find(
+      (element) => !element.hidden && element.textContent?.includes("agent:a1"),
+    )!;
+    calls.length = 0;
+    act(() => label.focus());
+    expect(calls).toEqual(["focused agent:a1"]);
+    done();
+  });
+
   test("the list is one Tab stop before the controls, even at thirty hosts; the arrow keys move through it", () => {
     // Thirty islands, each with a gate, a reception, two houses and ten agents.
     const many: Target[] = [];

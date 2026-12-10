@@ -85,6 +85,9 @@ const TOWER_ELEVATION = 0.16;
  * desks; a tower square on and low, close enough that it fills the frame's
  * height (and its width on a narrow screen), so its open floors read.
  */
+/** The width a house's close-up holds, in metres: its widest walls and a margin. */
+const HOUSE_SPAN = 3.8;
+
 export function islesHousePose(
   x: number,
   z: number,
@@ -94,8 +97,16 @@ export function islesHousePose(
   /** The screen's width over its height. */
   aspect = 16 / 10,
 ): IslesCameraPose {
-  if (tower <= 0) return { x, z: z + 0.2, distance: 10, azimuth, elevation: 1 };
   const k = 2 * Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
+  // A house is framed whole across a narrow screen (a phone's) too.
+  if (tower <= 0)
+    return {
+      x,
+      z: z + 0.2,
+      distance: Math.max(10, HOUSE_SPAN / (k * aspect)),
+      azimuth,
+      elevation: 1,
+    };
   const distance = Math.max(
     8,
     tower / TOWER_FILL / k,
@@ -323,6 +334,23 @@ export function islesFitInBand(
     (band.top + band.bottom - height) / 2,
     height,
   );
+}
+
+/**
+ * A close-up (a room's house, a target the keyboard reached) framed in the
+ * width a phone's rail leaves: as far back as that width needs to hold what
+ * the whole width held, its middle moved to the free width's.
+ */
+export function islesPoseBesideRail(
+  pose: IslesCameraPose,
+  width: number,
+  height: number,
+  band: IslesFrameBand | null,
+): IslesCameraPose {
+  const right = band?.right;
+  if (right === undefined || right >= width || right <= 0) return pose;
+  const fitted = { ...pose, distance: (pose.distance * width) / right };
+  return panIslesPose(fitted, (right - width) / 2, 0, height);
 }
 
 /** The screen left free to frame in: a phone's card, tray and camera rail kept out. */

@@ -340,6 +340,17 @@ export function IslesOverlay({
       );
       const island = n ? islands[n - 1] : undefined;
       if (island) reach(island);
+      else if (
+        event.target === event.currentTarget &&
+        /^Arrow(Up|Down|Left|Right)$/.test(event.key)
+      )
+        // The arrow keys on the map step into its list (design D11): the
+        // keyboard's target, else the first island.
+        root.current
+          ?.querySelector<HTMLButtonElement>(
+            '.isles-tree button[data-target][tabindex="0"]',
+          )
+          ?.focus({ preventScroll: true });
       else handled = false;
     }
     if (handled) event.preventDefault();
@@ -508,6 +519,9 @@ export function IslesOverlay({
             data-hover={target.key === hovered ? "true" : undefined}
             onPointerEnter={() => onHover?.(target.key)}
             onPointerLeave={() => onHover?.(null)}
+            // A label focused (by script or a press) is the keyboard's
+            // target too: what hides it fades, as for its list entry.
+            onFocus={() => onFocus(target.key)}
             data-tone={target.kind === "truck" ? target.tone : undefined}
             data-look={target.look}
             data-quiet={

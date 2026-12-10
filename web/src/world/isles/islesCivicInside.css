@@ -714,10 +714,37 @@
 }
 
 .isles-apt-board em {
+  flex-shrink: 0;
   margin-left: auto;
   font-style: normal;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* A block's name gives way before its count: the count always shows. */
+.isles-apt-board > span > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A board framed small (a phone's place beside its rail): closer set, so
+   a block's name and count read whole. */
+@container (max-width: 100px) {
+  .isles-apt-board {
+    padding-inline: 4px;
+    font-size: 8px;
+  }
+
+  .isles-apt-board > b {
+    font-size: 8px;
+    letter-spacing: 0.08em;
+  }
+
+  .isles-apt-board > span {
+    gap: 3px;
+  }
 }
 
 .isles-in-place-label:is([data-look="apt-side"], [data-look="apt-asleep"]) {
