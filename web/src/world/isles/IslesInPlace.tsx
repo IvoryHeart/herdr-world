@@ -151,8 +151,16 @@ export function phoneRail(view: HTMLElement) {
   const box = view.getBoundingClientRect();
   const free = Math.max(1, rail.getBoundingClientRect().left - 8 - box.left);
   if (free >= box.width) return { shift: 0, scale: 1 };
-  return { shift: (box.width - free) / 2, scale: free / box.width };
+  // A little smaller than the free width: a phone's place framings fill the
+  // whole screen, edge to edge, so the rail's side needs a margin too.
+  return {
+    shift: (box.width - free) / 2,
+    scale: (free / box.width) * PHONE_PLACE_ROOM,
+  };
 }
+
+/** How much of the width a phone's rail leaves an open place fills. */
+const PHONE_PLACE_ROOM = 0.9;
 
 function phoneEdges(view: HTMLElement) {
   const box = view.getBoundingClientRect();

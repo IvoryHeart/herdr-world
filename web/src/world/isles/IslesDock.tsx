@@ -195,11 +195,15 @@ export function IslesDock({
         {button("Zoom out", <Minus size={18} aria-hidden="true" />, () =>
           stage?.zoomStep(-1),
         )}
-        {button(
-          "Frame all islands",
-          <Maximize size={18} aria-hidden="true" />,
-          leave(() => stage?.frameAll(true)),
-        )}
+        {/* In an open place its path's World leaves it, so the rail keeps
+            one column in the band its path and search leave. */}
+        {placeOpen
+          ? null
+          : button(
+              "Frame all islands",
+              <Maximize size={18} aria-hidden="true" />,
+              leave(() => stage?.frameAll(true)),
+            )}
         {turns}
         <div className="isles-sky">
           <TownSkyControl named={false} />

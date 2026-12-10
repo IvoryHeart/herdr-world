@@ -255,7 +255,21 @@ export function islesVisibleLabels(
         y1: spot.y + fit.dy,
       };
     };
-    const place = (fit: IslesLabelFit) => {
+    const place = (given: IslesLabelFit) => {
+      let fit = given;
+      // An island's name hanging over the screen's edge steps back in, so
+      // it reads whole; one whose island stands off screen stays hidden.
+      if (target.kind === "island" && spot.x >= 0 && spot.x <= view.width) {
+        const over = boxOf(fit);
+        const push =
+          over.x0 < EDGE
+            ? EDGE - over.x0
+            : over.x1 > view.width - EDGE
+              ? view.width - EDGE - over.x1
+              : 0;
+        if (push && Math.abs(push) <= view.width / 3)
+          fit = { ...fit, dx: fit.dx + push };
+      }
       const box = boxOf(fit);
       if (
         box.x1 < 0 ||
@@ -311,3 +325,5 @@ const HOUSE_PLATES = 5;
 
 /** The gap between furniture and an island's name moved beside it, in pixels. */
 const ASIDE = 8;
+/** The least gap between an island's name and the screen's edge, in pixels. */
+const EDGE = 4;

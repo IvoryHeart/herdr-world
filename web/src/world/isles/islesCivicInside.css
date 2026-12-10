@@ -666,6 +666,14 @@
   white-space: nowrap;
 }
 
+/* A plate framed too small for both (a phone's place beside its rail):
+   its name alone, whole, rather than both cut at the edges. */
+@container (max-width: 100px) {
+  .isles-apt-desk small {
+    display: none;
+  }
+}
+
 .isles-apt-board {
   align-items: stretch;
   justify-content: flex-start;

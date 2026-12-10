@@ -711,6 +711,7 @@ export function islesUniversityPlace(
           style={
             {
               "--c": college.others ? "#8a6a46" : harnessColour(college.kind),
+              "--n": title.length,
             } as React.CSSProperties
           }
         >

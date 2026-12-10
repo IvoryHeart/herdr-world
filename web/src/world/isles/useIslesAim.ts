@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import { islesTargetReads } from "./islesLabels";
-import { islesBuildings, islesGhosts, islesShapePick } from "./islesSight";
+import {
+  islesBehind,
+  islesBuildingOf,
+  islesBuildings,
+  islesGhosts,
+  islesShapePick,
+} from "./islesSight";
 import type { IslesStageHandle } from "./islesStage";
-import { type IslesTarget, islesPick } from "./islesTargets";
+import { type IslesShape, type IslesTarget, islesPick } from "./islesTargets";
 
 /** The kinds a building can stand in front of: what you mean on the map. */
 const AIMED = new Set<IslesTarget["kind"]>(["house", "place", "agent", "desk"]);
@@ -11,8 +17,9 @@ const AIMED = new Set<IslesTarget["kind"]>(["house", "place", "agent", "desk"]);
 /**
  * What the pointer means on the World view's stage (world-view design D11):
  * a press or a hover goes to the figure, desk or building it lands on, and
- * the buildings in front of the one you mean (hovered, else the keyboard's
- * or the pressed target, else the selected room) are drawn see-through and
+ * the buildings in front of the ones you mean (hovered, on the stage or by
+ * its label; the keyboard's or the pressed target; the selected room) are
+ * drawn see-through and
  * let a press through. A press that lands on none goes to the nearest
  * label's anchor, as before. While a place is open nothing is see-through:
  * the cutaway clears the place (islesCutaway.ts).
@@ -35,7 +42,12 @@ export function useIslesAim({
   placeOpen: boolean;
 }) {
   const buildings = useMemo(() => islesBuildings(layout), [layout]);
-  const [hovered, setHovered] = useState<string | null>(null);
+  // The stage's hover and a label's, apart: moving from the stage onto a
+  // label, React enters the label before the canvas reports it left, so
+  // one shared value lost the label's hover to the canvas's leave.
+  const [stageHover, setStageHover] = useState<string | null>(null);
+  const [labelHover, setHovered] = useState<string | null>(null);
+  const hovered = labelHover ?? stageHover;
   const ghosts = useRef<ReadonlySet<string>>(new Set());
   const latest = useRef({ targets, buildings });
   latest.current = { targets, buildings };
@@ -69,11 +81,11 @@ export function useIslesAim({
   useEffect(() => {
     if (!stage) return;
     const off = stage.onHover((at) =>
-      setHovered(at ? (pickRef.current(at.x, at.y)?.key ?? null) : null),
+      setStageHover(at ? (pickRef.current(at.x, at.y)?.key ?? null) : null),
     );
     return () => {
       off();
-      setHovered(null);
+      setStageHover(null);
     };
   }, [stage]);
 
@@ -81,15 +93,24 @@ export function useIslesAim({
     () => new Map(targets.map((target) => [target.key, target])),
     [targets],
   );
-  const aimed =
-    [hovered, focused, selectedRoom ? `house:${selectedRoom}` : null]
-      .map((key) => (key ? byKey.get(key) : undefined))
-      .find((target) => target && AIMED.has(target.kind)) ?? null;
+  // Each target you mean: the hovered (stage or label), the keyboard's or
+  // pressed one, the selected room; a hover never hides a focus's fade.
+  const aimed = [
+    ...new Set([
+      hovered,
+      focused,
+      selectedRoom ? `house:${selectedRoom}` : null,
+    ]),
+  ]
+    .map((key) => (key ? byKey.get(key) : undefined))
+    .filter(
+      (target): target is IslesTarget => !!target && AIMED.has(target.kind),
+    );
 
-  // What stands in front of it, judged again as the camera moves.
+  // What stands in front of them, judged again as the camera moves.
   const aimedRef = useRef(aimed);
   aimedRef.current = aimed;
-  const aimedKey = aimed?.key ?? null;
+  const aimedKey = aimed.map((target) => target.key).join("\n") || null;
   useEffect(() => {
     if (!stage) return;
     const judge = () => {
@@ -110,5 +131,50 @@ export function useIslesAim({
     };
   }, [stage, buildings, aimedKey, placeOpen]);
 
-  return { hovered: placeOpen ? null : hovered, setHovered, pickAt };
+  // The hovered figure or desk is outlined on the stage, as its label is
+  // ringed (islesHoverMark.ts).
+  const hoveredShape = placeOpen
+    ? null
+    : ((hovered ? byKey.get(hovered) : undefined)?.shape ?? null);
+  const markKey = hoveredShape ? JSON.stringify(hoveredShape) : "";
+  useEffect(() => {
+    if (!stage) return;
+    stage.setHoverMark(markKey ? (JSON.parse(markKey) as IslesShape) : null);
+  }, [stage, markKey]);
+  useEffect(() => () => stage?.setHoverMark(null), [stage]);
+
+  /**
+   * Whether a target's label stands behind the building you opened close
+   * up (the selected room's, or the keyboard's), so it is not drawn over
+   * its floors: only while the houses stand open.
+   */
+  const behindOpen = (target: IslesTarget) => {
+    if (!stage?.open || placeOpen) return false;
+    const pose = stage.view;
+    if (!pose) return false;
+    const focusedTarget = focused ? byKey.get(focused) : undefined;
+    const open = new Set(
+      [
+        selectedRoom,
+        focusedTarget?.kind === "house" || focusedTarget?.kind === "place"
+          ? islesBuildingOf(focusedTarget)
+          : null,
+      ].filter((key): key is string => !!key),
+    );
+    for (const key of open)
+      if (
+        target.plot !== key &&
+        islesBuildingOf(target) !== key &&
+        islesBehind(latest.current.buildings, pose, key, target)
+      )
+        return true;
+    return false;
+  };
+
+  return {
+    hovered: placeOpen ? null : hovered,
+    setHovered,
+    pickAt,
+    behindOpen,
+  };
 }

@@ -2,7 +2,12 @@ import { expect, test } from "bun:test";
 import { Box3, Ray, Vector3 } from "three";
 import type { IslesCameraPose } from "./islesCamera";
 import { islesEye } from "./islesCutaway";
-import { islesBuildingOf, islesGhosts, islesShapePick } from "./islesSight";
+import {
+  islesBehind,
+  islesBuildingOf,
+  islesGhosts,
+  islesShapePick,
+} from "./islesSight";
 import type { IslesTarget } from "./islesTargets";
 
 /** Two houses in a row: `front` stands 4 m nearer the street (+z). */
@@ -130,4 +135,34 @@ test("a building target names its building; the bus depot its scenery", () => {
       plot: undefined,
     }),
   ).toBe("bus-depot");
+});
+
+test("a label behind an open building is out of sight; one before it, above it or inside it is not", () => {
+  // From the street (+z, low): the front house stands before the back one.
+  const pose: IslesCameraPose = {
+    x: 0,
+    z: 2,
+    distance: 30,
+    azimuth: 0,
+    elevation: 0.15,
+  };
+  // The back house's label, low behind the front house: hidden by it.
+  expect(islesBehind(buildings, pose, "front", { x: 0, y: 2, z: 0 })).toBe(
+    true,
+  );
+  // A label in front of the front house, or high above it, is seen.
+  expect(islesBehind(buildings, pose, "front", { x: 0, y: 2, z: 8 })).toBe(
+    false,
+  );
+  expect(islesBehind(buildings, pose, "front", { x: 0, y: 40, z: 0 })).toBe(
+    false,
+  );
+  // A label inside the open building is its own.
+  expect(islesBehind(buildings, pose, "front", { x: 0, y: 2, z: 4 })).toBe(
+    false,
+  );
+  // A building it doesn't know hides nothing.
+  expect(islesBehind(buildings, pose, "none", { x: 0, y: 2, z: 0 })).toBe(
+    false,
+  );
 });

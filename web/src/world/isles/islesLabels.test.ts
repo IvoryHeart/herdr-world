@@ -8,9 +8,13 @@ import {
   islesIslandPose,
   zoomIslesPose,
 } from "./islesCamera";
-import { type IslesLabelSpot, islesVisibleLabels } from "./islesLabels";
+import {
+  type IslesLabelFit,
+  type IslesLabelSpot,
+  islesVisibleLabels,
+} from "./islesLabels";
 import { islesBeaches } from "./islesPlaces";
-import { islesTargets } from "./islesTargets";
+import { type IslesTarget, islesTargets } from "./islesTargets";
 
 const WIDTH = 1440;
 const HEIGHT = 900;
@@ -75,5 +79,43 @@ test("every room on a crowded island is named, its 14-tab tower too, from every 
       turn,
       island: true,
     });
+  }
+});
+
+test("an island's name at the screen's edge steps back in and reads whole", () => {
+  const island: IslesTarget = {
+    key: "island:pi-lab",
+    kind: "island",
+    island: "pi-lab",
+    name: "Pi-Lab",
+    text: "PI-LAB",
+    x: 0,
+    y: 0,
+    z: 0,
+    radius: 10,
+    priority: 1,
+  };
+  const fits = new Map<string, IslesLabelFit>();
+  for (const [x, inside] of [
+    [10, (box: { x0: number }) => box.x0 >= 4],
+    [WIDTH - 10, (box: { x1: number }) => box.x1 <= WIDTH - 4],
+  ] as const) {
+    const spots = new Map<string, IslesLabelSpot>([
+      [island.key, { key: island.key, x, y: 400, front: true }],
+    ]);
+    const shown = islesVisibleLabels(
+      [island],
+      spots,
+      { width: WIDTH, height: HEIGHT, distance: 200 },
+      null,
+      undefined,
+      fits,
+    );
+    expect(shown.has(island.key)).toBe(true);
+    // Its name is about 13.5 px a letter wide (islesLabels.ts), centred
+    // on its anchor and moved by its fit.
+    const width = Math.max(island.text.length * 13.5, 60);
+    const left = x + fits.get(island.key)!.dx - width / 2;
+    expect(inside({ x0: left, x1: left + width } as never)).toBe(true);
   }
 });

@@ -93,11 +93,19 @@
   margin: 8px 0 0;
 }
 
+/* In the peek's own ink, a little lighter: Town's dark card and the World
+   view's light one alike. */
 .town-peek-mates h3 {
   margin: 0 0 4px;
   font-size: 11.5px;
-  font-weight: 600;
-  color: #b9c6d3;
+  font-weight: 650;
+  color: inherit;
+  opacity: 0.78;
+}
+
+/* A shell has no agent state: light text on the pill's dark ground. */
+.town-peek-mates .town-pill-shell {
+  color: #c9d3de;
 }
 
 .town-peek-mates ul {

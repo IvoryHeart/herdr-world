@@ -24,6 +24,7 @@ export type IslesStageHandle = Pick<
   | "rayAt"
   | "open"
   | "setGhosts"
+  | "setHoverMark"
   | "setLens"
   | "setDelivery"
   | "truckAt"

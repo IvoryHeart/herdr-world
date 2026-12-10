@@ -54,10 +54,7 @@ export function islesBuildings(layout: ArchipelagoLayout) {
   return out;
 }
 
-/**
- * The building a target is: a room's house, a place's, the bus depot.
- * @internal Exported for its test.
- */
+/** The building a target is: a room's house, a place's, the bus depot. */
 export function islesBuildingOf(target: IslesTarget): string | null {
   if (target.kind !== "house" && target.kind !== "place") return null;
   return target.key === "place:bus-depot" ? BUS_DEPOT : (target.plot ?? null);
@@ -125,39 +122,48 @@ export function islesShapePick(
 }
 
 /**
- * The buildings between the camera at `pose` and the one `aimed` means (its
- * own, or for an agent or a desk the house it stands in): any whose box a
- * sight line from the camera to its corners, middle or label crosses,
- * nearest first, at most ISLES_GHOSTS.
+ * The buildings between the camera at `pose` and the ones `aimed` means
+ * (the hovered, the keyboard's and the selected target: each its own
+ * building, or for an agent or a desk the house it stands in): any whose
+ * box a sight line from the camera to their corners, middles or labels
+ * crosses, never one of theirs, nearest first, at most ISLES_GHOSTS.
  */
 export function islesGhosts(
   buildings: ReadonlyMap<string, Box3>,
   pose: IslesCameraPose,
-  aimed: IslesTarget | null,
+  aimed: IslesTarget | null | readonly IslesTarget[],
 ): string[] {
-  if (!aimed) return [];
-  // A building is its own; an agent or a desk in its house is the house's,
-  // and one elsewhere (the queue, the lounge) its own figure's.
-  let own = islesBuildingOf(aimed);
-  let box = own ? (buildings.get(own)?.clone() ?? null) : null;
-  if (!own && aimed.shape) {
-    const body = boxOf(aimed.shape);
-    const house = aimed.plot ? buildings.get(aimed.plot) : undefined;
-    if (house?.containsPoint(body.getCenter(new Vector3()))) {
-      own = aimed.plot ?? null;
-      box = house.clone();
-    } else box = body;
+  const list = (
+    Array.isArray(aimed) ? aimed : aimed ? [aimed] : []
+  ) as readonly IslesTarget[];
+  const owns = new Set<string>();
+  const points: Vector3[] = [];
+  for (const target of list) {
+    // A building is its own; an agent or a desk in its house is the
+    // house's, and one elsewhere (the queue, the lounge) its own figure's.
+    let own = islesBuildingOf(target);
+    let box = own ? (buildings.get(own)?.clone() ?? null) : null;
+    if (!own && target.shape) {
+      const body = boxOf(target.shape);
+      const house = target.plot ? buildings.get(target.plot) : undefined;
+      if (house?.containsPoint(body.getCenter(new Vector3()))) {
+        own = target.plot ?? null;
+        box = house.clone();
+      } else box = body;
+    }
+    if (own) owns.add(own);
+    points.push(new Vector3(target.x, target.y, target.z));
+    if (box) {
+      // A hair inside, so a sight line to a corner never grazes a neighbour.
+      box.expandByScalar(-0.1);
+      points.push(box.getCenter(new Vector3()));
+      for (const x of [box.min.x, box.max.x])
+        for (const y of [box.min.y, box.max.y])
+          for (const z of [box.min.z, box.max.z])
+            points.push(new Vector3(x, y, z));
+    }
   }
-  const points = [new Vector3(aimed.x, aimed.y, aimed.z)];
-  if (box) {
-    // A hair inside, so a sight line to a corner never grazes a neighbour.
-    box.expandByScalar(-0.1);
-    points.push(box.getCenter(new Vector3()));
-    for (const x of [box.min.x, box.max.x])
-      for (const y of [box.min.y, box.max.y])
-        for (const z of [box.min.z, box.max.z])
-          points.push(new Vector3(x, y, z));
-  }
+  if (!points.length) return [];
   const from = islesEye(pose);
   const sights = points.map((to) => {
     const direction = to.clone().sub(from);
@@ -167,7 +173,7 @@ export function islesGhosts(
   const ray = { origin: from, direction: new Vector3() } as Ray;
   const covering: { key: string; near: number }[] = [];
   for (const [key, building] of buildings) {
-    if (key === own) continue;
+    if (owns.has(key)) continue;
     let near = Number.POSITIVE_INFINITY;
     for (const sight of sights) {
       ray.direction = sight.direction;
@@ -180,4 +186,29 @@ export function islesGhosts(
     .sort((a, b) => a.near - b.near)
     .slice(0, ISLES_GHOSTS)
     .map(({ key }) => key);
+}
+
+/**
+ * Whether `point` stands behind the building `key` from the camera at
+ * `pose`: the sight line to it crosses the building's box. A label from
+ * behind an open building is not drawn over its floors.
+ */
+export function islesBehind(
+  buildings: ReadonlyMap<string, Box3>,
+  pose: IslesCameraPose,
+  key: string,
+  point: { x: number; y: number; z: number },
+) {
+  const box = buildings.get(key);
+  if (!box) return false;
+  const to = new Vector3(point.x, point.y, point.z);
+  if (box.containsPoint(to)) return false;
+  const from = islesEye(pose);
+  const direction = to.clone().sub(from);
+  const length = direction.length();
+  const hit = span(
+    { origin: from, direction: direction.normalize() } as Ray,
+    box,
+  );
+  return !!hit && hit.near < length - 0.3;
 }

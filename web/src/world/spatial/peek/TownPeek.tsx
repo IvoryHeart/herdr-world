@@ -312,7 +312,7 @@ export function TownPeek({
                     {townStatusText(mate.agent)}
                   </span>
                 ) : (
-                  <span className="town-pill">Shell</span>
+                  <span className="town-pill town-pill-shell">Shell</span>
                 )}
                 <button
                   type="button"

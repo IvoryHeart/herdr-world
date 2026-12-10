@@ -678,6 +678,7 @@ export function IslesLayer(props: Props) {
         focused={focused}
         hovered={aim.hovered}
         onHover={aim.setHovered}
+        hides={aim.behindOpen}
         onFocus={setFocused}
         onActivate={activate}
         onNext={next}

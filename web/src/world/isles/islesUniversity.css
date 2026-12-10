@@ -313,9 +313,26 @@
   font-size: clamp(9px, 15cqh, 11px);
 }
 
-.isles-uni-tag b,
-.isles-uni-college b {
+.isles-uni-tag b {
   font-size: clamp(10.5px, 20cqh, 13px);
+}
+
+/* A college's name the same, but in full where its plaque is narrower
+   (one framed smaller beside a phone's rail): as small as its length
+   needs (--n letters, about 0.74 em each in spaced capitals), to 8 px. */
+.isles-uni-college b {
+  font-size: max(
+    8px,
+    min(
+      clamp(10.5px, 20cqh, 13px),
+      calc((100cqi - 20px) / (var(--n, 16) * 0.74))
+    )
+  );
+  /* At that floor its spacing closes too: about 0.61 em a capital. */
+  letter-spacing: max(
+    0px,
+    min(0.06em, calc((100cqi - var(--n, 16) * 0.61em) / var(--n, 16)))
+  );
 }
 
 /* The compact panel's state and host on a white bar, as the prototype's

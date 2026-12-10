@@ -136,9 +136,16 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         return this.ray;
       },
       open: false,
+      /** The camera's pose, for what stands in front (null: none yet). */
+      view: null as null | Record<string, number>,
       ghosts: [] as readonly string[],
       setGhosts(keys: readonly string[]) {
         this.ghosts = keys;
+      },
+      /** The outlined figure or desk's box, null for none. */
+      mark: null as unknown,
+      setHoverMark(shape: unknown) {
+        this.mark = shape;
       },
       focusHouse(x: number, z: number) {
         flights.push(`house ${Math.round(x)},${Math.round(z)}`);
@@ -340,10 +347,23 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     view.stage.raw.open = true;
     await act(async () => view.stage.hover({ x: 4, y: 4 }));
     await settle();
-    // The hand, and the agent's label ringed as a hovered label is.
+    // The hand, the figure outlined on the stage, and the agent's label
+    // ringed as a hovered label is.
     expect(
       document.querySelector<HTMLElement>(".isles-overlay")?.dataset.pointing,
     ).toBe("true");
+    const mark = view.stage.raw.mark as {
+      x0: number;
+      x1: number;
+      z0: number;
+      z1: number;
+    } | null;
+    expect(mark).not.toBeNull();
+    const chair = { x: island.x + seat.x, z: island.z + seat.z };
+    expect(mark!.x0).toBeLessThanOrEqual(chair.x);
+    expect(mark!.x1).toBeGreaterThanOrEqual(chair.x);
+    expect(mark!.z0).toBeLessThanOrEqual(chair.z);
+    expect(mark!.z1).toBeGreaterThanOrEqual(chair.z);
     expect(
       document.querySelector<HTMLElement>('.isles-label[data-hover="true"]'),
     ).not.toBeNull();
@@ -355,6 +375,75 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(
       document.querySelector<HTMLElement>(".isles-overlay")?.dataset.pointing,
     ).toBeUndefined();
+    expect(view.stage.raw.mark).toBeNull();
+    await view.unmount();
+  });
+
+  test("hovering a building's label, or reaching it by keyboard while the mouse rests elsewhere, draws the building in front of it see-through", async () => {
+    // Port review 45: the fade followed a hover on the building but not on
+    // its label (the canvas's leave came after the label's enter), nor a
+    // keyboard focus while the mouse rested on something else.
+    const view = await mount();
+    const [one, two] = office.rooms;
+    const island = view.layout.islands.find((isle) =>
+      isle.plots.some((plot) => plot.key === two!.key),
+    )!;
+    const plot = (key: string) => island.plots.find((one) => one.key === key)!;
+    const back = plot(two!.key);
+    const front = plot(one!.key);
+    // Looking along the row from its far end: the first room's house
+    // stands in front of the second's.
+    expect(front.x).toBeLessThan(back.x);
+    view.stage.raw.view = {
+      x: island.x + back.x,
+      z: island.z + back.z,
+      distance: 40,
+      azimuth: -Math.PI / 2,
+      elevation: 0.2,
+    };
+    const ghosts = () => view.stage.raw.ghosts;
+    await act(async () => view.stage.hover({ x: 4, y: 4 }));
+    await settle();
+    expect(ghosts()).toEqual([]);
+    const label = view
+      .all(".isles-label-house")
+      .find((element) => element.textContent?.includes(two!.displayLabel))!;
+    const canvas = document.querySelector(".isles-stage")!;
+    // Onto the label: React enters it, then the canvas says it was left.
+    await act(async () => {
+      label.dispatchEvent(
+        new window.PointerEvent("pointerover", {
+          bubbles: true,
+          relatedTarget: canvas,
+        }) as unknown as Event,
+      );
+    });
+    await act(async () => view.stage.hover(null));
+    await settle();
+    expect(ghosts()).toEqual([one!.key]);
+    await act(async () => {
+      label.dispatchEvent(
+        new window.PointerEvent("pointerout", {
+          bubbles: true,
+          relatedTarget: canvas,
+        }) as unknown as Event,
+      );
+    });
+    await settle();
+    expect(ghosts()).toEqual([]);
+    // The mouse rests on the Library, and the keyboard reaches the second
+    // room: the first room's house still clears for it.
+    const library = plot("library");
+    view.stage.raw.ray = new Ray(
+      new Vector3(island.x + library.x, 40, island.z + library.z),
+      new Vector3(0, -1, 0),
+    );
+    await act(async () => view.stage.hover({ x: 4, y: 4 }));
+    await act(async () =>
+      view.entry(`house:${two!.key}`)!.focus({ preventScroll: true }),
+    );
+    await settle();
+    expect(ghosts()).toContain(one!.key);
     await view.unmount();
   });
 
@@ -656,6 +745,10 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(
       rows.map((row) => row.querySelector(".town-pill")?.textContent),
     ).toEqual(["Working", "Shell"]);
+    // Each pill in its state's colours; a shell's its own, light on dark.
+    expect(
+      rows.map((row) => row.querySelector(".town-pill")?.className),
+    ).toEqual(["town-pill town-pill-working", "town-pill town-pill-shell"]);
     const open = view.all<HTMLButtonElement>(".town-peek-mates button");
     expect(open.map((button) => button.getAttribute("aria-label"))).toEqual([
       `Open ${two!.displayLabel}'s terminal`,

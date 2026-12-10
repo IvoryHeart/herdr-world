@@ -686,7 +686,10 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     rail.getBoundingClientRect = () =>
       ({ left: 326, right: 382, top: 200, bottom: 560 }) as DOMRect;
     view.append(rail);
-    expect(phoneRail(view)).toEqual({ shift: 36, scale: 318 / 390 });
+    const fitted = phoneRail(view);
+    expect(fitted.shift).toBe(36);
+    // Nine tenths of the free width, so its edges stand clear too.
+    expect(fitted.scale).toBeCloseTo((318 / 390) * 0.9, 9);
   });
 
   test("the University opens in place at its hiring hall, offers a new agent and raises its colleges", async () => {

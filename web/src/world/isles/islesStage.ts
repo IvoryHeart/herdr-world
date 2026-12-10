@@ -69,6 +69,8 @@ import {
   pointerAt as at,
 } from "./islesGesture";
 import { islesGhostId } from "./islesOpen";
+import { IslesHoverMark } from "./islesHoverMark";
+import type { IslesShape } from "./islesTargets";
 import { islesRayAt } from "./islesSight";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
@@ -179,6 +181,7 @@ export class IslesStage {
   private placeMotion = { open: 0, rise: 0 };
   /** Where the camera was when a place opened, to settle back to. */
   private beforePlace: IslesCameraPose | null = null;
+  private readonly hoverMark = new IslesHoverMark();
   private shift: [number, number, number] = [0, 0, 1];
   private shownArgs: Parameters<IslesStage["show"]> | null = null;
   private shownScene: IslesScene | null = null;
@@ -259,6 +262,7 @@ export class IslesStage {
       this.delivery.group,
       this.bus.group,
       this.lens.group,
+      this.hoverMark.lines,
     );
     this.canvas.addEventListener("webglcontextlost", this.onLost);
     this.canvas.addEventListener("webglcontextrestored", this.onRestored);
@@ -529,6 +533,11 @@ export class IslesStage {
     if (this.islandMeshes.ghost(keys.map(islesGhostId))) this.request("state");
   }
 
+  /** Outlines the hovered figure or desk (islesHoverMark.ts), or nothing. */
+  setHoverMark(shape: IslesShape | null) {
+    if (!this.disposed && this.hoverMark.set(shape)) this.request("state");
+  }
+
   /** Draws a lens (islesLens.ts): its pillars and beacons, and the land dimmed while it is on, so the lens's marks read. */
   setLens(drawing: IslesLensDrawing, colors: IslesLensColors) {
     if (this.disposed || !this.lens.set(drawing, colors)) return;
@@ -658,6 +667,7 @@ export class IslesStage {
     );
     this.islandMeshes.dispose();
     this.lens.dispose();
+    this.hoverMark.dispose();
     this.delivery.dispose();
     this.bus.dispose();
     this.place.dispose();

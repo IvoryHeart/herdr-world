@@ -649,8 +649,13 @@ The *Places that open in place* rules apply, drawn in 3D:
   the tray, or its item, opens Needs you there. Both step aside while a
   place is open. The islands frame in the band between the card and the
   tray and left of the camera rail, which stands in that band at the right
-  edge, so neither covers it (D14); an open place is drawn in the width the
-  rail leaves, as a desktop's clears its panel. The rail's rows are
+  edge, so neither covers it (D14); an open place is drawn a little
+  smaller than the width the rail leaves, as a desktop's clears its panel,
+  and the rail drops Frame all islands there (the path's World does it),
+  so it keeps one column. A plate framed too small for its words keeps its
+  name whole: a college's name sets smaller and closer, the concierge's
+  plate shows its name alone. An island's name at the screen's edge steps
+  back in. The rail's rows are
   measured from its band on every resize and every move of the card,
   the place's search or the tray, so a live switch between Zen and the bars
   lays it out again; its own menu (lenses, Next, the Town Master, the bin
@@ -1128,11 +1133,14 @@ The *Places that open in place* rules apply, drawn in 3D:
   falls back to the nearest label. A figure or desk inside a house takes
   the press only while the houses stand open close up. A hover shows the
   label's affordance: a hand over the stage and the same light ring on the
-  label. The buildings that stand between the camera and the one you mean
-  (hovered, else the keyboard's or the one pressed, else the selected
-  room; for an agent or a desk, its house) are drawn see-through as a fine
-  screen door, judged again at every camera move and turn, and a press
-  passes through them. Nothing is see-through while a place is open (the
+  label; over a figure or a desk, a light outline round it on the stage
+  too. The buildings that stand between the camera and any you mean (the
+  one hovered, on the stage or by its label, the keyboard's or the one
+  pressed, and the selected room; for an agent or a desk, its house) are
+  drawn see-through as a fine screen door, judged again at every camera
+  move and turn, and a press passes through them. With a house open close
+  up (selected, or the keyboard's), labels standing behind it are not
+  drawn over its floors. Nothing is see-through while a place is open (the
   cutaway clears it, D7).
 - **Several agents at one desk** (the same try). A tab with several panes
   is one desk, as in 2D Town: its agents sit side by side about its chair,

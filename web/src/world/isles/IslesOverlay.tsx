@@ -66,6 +66,8 @@ type Props = {
   /** What a mouse over the stage or a label would press (useIslesAim.ts). */
   hovered?: string | null;
   onHover?(key: string | null): void;
+  /** A label out of sight: behind the building opened close up (useIslesAim.ts). */
+  hides?(target: IslesTarget): boolean;
   onFocus(key: string | null): void;
   /** Press a target: an agent's peek, a room's selection, an island framed. */
   onActivate(target: IslesTarget, anchor: IslesAnchor): void;
@@ -145,6 +147,7 @@ export function IslesOverlay({
   focused,
   hovered = null,
   onHover,
+  hides,
   onFocus,
   onActivate,
   onNext,
@@ -158,6 +161,8 @@ export function IslesOverlay({
 }: Props) {
   useShortcutPreferences();
   const root = useRef<HTMLDivElement>(null);
+  const hidesRef = useRef(hides);
+  hidesRef.current = hides;
   const labels = useRef(new Map<string, HTMLButtonElement>());
   const spots = useRef(new Map<string, IslesLabelSpot>());
   const focusedRef = useRef(focused);
@@ -179,11 +184,14 @@ export function IslesOverlay({
   const place = useCallback(() => {
     if (!stage) return;
     const next = new Map<string, IslesLabelSpot>();
-    for (const target of labelled)
+    for (const target of labelled) {
+      const spot = stage.project(target.x, target.y, target.z);
       next.set(target.key, {
         key: target.key,
-        ...stage.project(target.x, target.y, target.z),
+        ...spot,
+        front: spot.front && !hidesRef.current?.(target),
       });
+    }
     spots.current = next;
     const fits = new Map<string, IslesLabelFit>();
     const shown = islesVisibleLabels(

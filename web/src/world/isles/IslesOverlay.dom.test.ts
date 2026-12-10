@@ -115,7 +115,12 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     return null;
   }
 
-  function mount(list: Target[] = targets, phone = false, placeOpen = false) {
+  function mount(
+    list: Target[] = targets,
+    phone = false,
+    placeOpen = false,
+    hides?: (target: Target) => boolean,
+  ) {
     const calls: string[] = [];
     const view = new Set<() => void>();
     const stage = {
@@ -146,6 +151,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       },
       open: false,
       setGhosts: () => undefined,
+      setHoverMark: () => undefined,
       setLens: () => {},
       setDelivery: () => {},
       truckAt: () => null,
@@ -178,6 +184,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
             status: "",
             lens,
             placeOpen,
+            hides,
             onLeavePlace: () => calls.push("leave"),
             onLens: (next) => {
               lens = next;
@@ -279,7 +286,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     home.done();
   });
 
-  test("a place open keeps the whole dock or rail, on a phone and a desktop; a desktop's zoom waits in More", () => {
+  test("a place open keeps the whole dock, and the phone's rail all but All, which its path's World does; a desktop's zoom waits in More", () => {
     const labels = (host: HTMLElement) =>
       [...host.querySelectorAll(".isles-controls button")].map((b) =>
         b.getAttribute("aria-label"),
@@ -288,9 +295,12 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     const phoneOpen = labels(phone.host);
     phone.done();
     const phoneClosed = mount(targets, true, false);
-    expect(phoneOpen).toEqual(labels(phoneClosed.host));
+    // One fewer, so the rail keeps one column under the place's search.
+    expect(phoneOpen).toEqual(
+      labels(phoneClosed.host).filter((label) => label !== "Frame all islands"),
+    );
     // World's usual camera rail, as Town's, with the turns.
-    expect(phoneOpen).toEqual([
+    expect(labels(phoneClosed.host)).toEqual([
       "Zoom in",
       "Zoom out",
       "Frame all islands",
@@ -710,6 +720,17 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     // Leaning right at the edge: back in, 4 px from it.
     expect(label("agent:edge-r").dataset.lean).toBe("left");
     expect(bubble("agent:edge-r")).toBe("translate(-178px, 0px)");
+    done();
+  });
+
+  test("a label standing behind the building opened close up is not drawn over its floors", () => {
+    const behind = (target: Target) => target.key === "agent:a1";
+    const { host, done } = mount(targets, false, false, behind);
+    const label = (text: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>(".isles-label")].find(
+        (element) => element.textContent?.includes(text),
+      );
+    expect(label("agent:a1")?.hidden).toBe(true);
     done();
   });
 
