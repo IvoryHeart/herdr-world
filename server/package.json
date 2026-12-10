@@ -30,15 +30,15 @@
   },
   "dependencies": {
     "web-push": "^4.0.0",
-    "@earendil-works/chord": "1.7.0",
-    "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/pi-coding-agent": "1.7.0",
-    "@earendil-works/pi-durable": "1.7.0",
+    "@earendil-works/chord": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
+    "@earendil-works/pi-durable": "1.8.0",
     "proper-lockfile": "4.1.2",
     "qrcode-generator": "2.0.4",
-    "typebox": "1.4.7"
+    "typebox": "1.4.8"
   },
   "devDependencies": {
-    "undici": "8.14.0"
+    "undici": "8.14.1"
   }
 }
