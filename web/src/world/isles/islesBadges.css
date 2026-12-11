@@ -123,3 +123,15 @@
   font-size: 10px;
   line-height: 14px;
 }
+
+/* The bin bus's tag while it is out (IslesBusTag.tsx), as Town's bus
+   reads: it follows the bus and takes a press. */
+.isles-bus-tag {
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 2;
+}
+.isles-bus-tag[data-stopped] {
+  color: #ffffff;
+  background: rgb(201 72 58 / 0.94);
+}

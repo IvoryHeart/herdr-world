@@ -11,6 +11,7 @@ import type { ArchipelagoLayout, IslandBridge } from "../spatial/islands";
 import type { TownLook } from "../spatial/look";
 import {
   ISLES_STOP_SHOWN,
+  islesAboard,
   islesBinRiders,
   islesBusRoute,
   islesStopSign,
@@ -94,6 +95,24 @@ export function useIslesBus(
   }, [route, haltKey, seated, tripMs]);
   // Under calm the bus moves on once a second (the bin's own clock).
   const second = useBinSecondClock(bin.bus.elapsed_ms !== null);
+  // Who is aboard: one riding still waits at its stop until the bus halts
+  // there for it, as the stage draws it (port-62).
+  const aboardKey = [
+    ...islesAboard(
+      riders,
+      timeline?.halts ?? null,
+      binBusClock(bin, second).elapsed,
+    ),
+  ]
+    .sort()
+    .join("\n");
+  const shown = useMemo(() => {
+    const aboard = new Set(aboardKey ? aboardKey.split("\n") : []);
+    return riders.map((rider) => ({
+      ...rider,
+      aboard: aboard.has(rider.entry.id),
+    }));
+  }, [riders, aboardKey]);
   useEffect(() => {
     if (!stage) return;
     stage.setBus({
@@ -131,7 +150,7 @@ export function useIslesBus(
     },
     [],
   );
-  return { route, riders, busOut };
+  return { route, riders: shown, busOut };
 }
 
 /**

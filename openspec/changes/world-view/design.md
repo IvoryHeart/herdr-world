@@ -656,6 +656,14 @@ The *Places that open in place* rules apply, drawn in 3D:
   room or place open close up names no stop among its chips (the bin's chip
   is the drop target there), while one chosen but seen from afar still
   does.
+- **As built (port 62: the bus reads and is pressed; boarding at the
+  stop).** A room the camera was brought to (pressed, selected or by a
+  link) and looks at close up names no stop either. One riding still waits
+  at its stop until the bus halts there (the timeline's halt, as the stage
+  draws it): only then does it read "riding the bus" and leave the stop's
+  count. While out, the bus carries a tag that follows it every frame,
+  "Bus · 36 km/h" or "Bus · stopped", as Town's bus reads; pressed, it
+  does as the bus does: stops it on its trip and opens the bin.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

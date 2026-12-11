@@ -70,10 +70,11 @@ import { useIslesLens } from "./useIslesLens";
 import { useIslesDelivery } from "./useIslesDelivery";
 import { useIslesBinDrag } from "./useIslesBinDrag";
 import { islesPressBus, useIslesBus } from "./useIslesBus";
+import { IslesBusTag } from "./IslesBusTag";
 import { useIslesMoves } from "./useIslesMoves";
 import { useIslesCenter } from "./IslesCenter";
 import type { DeskPins } from "../deskPins";
-import { islesStopSign, islesStopSpot } from "./islesBus";
+import { islesStopSign, islesStopSpot, islesStopWaiting } from "./islesBus";
 import { useWorldBin, worldBinStore } from "../bin/useWorldBin";
 import type { OfficeAgent } from "../officeProjectionTypes";
 import type { TownLook } from "../spatial/look";
@@ -321,11 +322,7 @@ export function IslesLayer(props: Props) {
         [...bus.route.stops.values()]
           .filter((stop) => visible.has(stop.key))
           .map((stop) => ({ key: stop.key, at: islesStopSign(stop) })),
-        bus.riders.reduce(
-          (count, rider) =>
-            count.set(rider.stop.key, (count.get(rider.stop.key) ?? 0) + 1),
-          new Map<string, number>(),
-        ),
+        islesStopWaiting(bus.riders),
         carrying,
       ),
     ];
@@ -777,6 +774,12 @@ export function IslesLayer(props: Props) {
           placeOpen={places.controller.state.open !== null}
           now={props.now}
           stage={stage}
+        />
+        <IslesBusTag
+          stage={stage}
+          bus={bus.busOut}
+          aboard={bus.riders.filter((rider) => rider.aboard).length}
+          hidden={places.controller.state.open !== null}
         />
         <IslesInPlaceStage controller={places.controller} stage={stage} />
         <IslesInPlaceChrome controller={places.controller} />

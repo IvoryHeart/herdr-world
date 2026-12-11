@@ -9,6 +9,8 @@ import {
 import {
   fromBus,
   ISLES_STOP_SHOWN,
+  islesAboard,
+  islesStopWaiting,
   islesBinRiders,
   islesBusRoute,
   islesStopSpot,
@@ -255,6 +257,7 @@ describe("those in the bin", () => {
     const targets = islesRiderTargets(
       riders.map((rider) => ({
         ...rider,
+        aboard: rider.entry.riding,
         at: islesStopSpot(rider.stop, rider.slot),
       })),
     );
@@ -344,4 +347,53 @@ test("on one island the bus drives its ring road once round to the stop by its t
   expect(
     Math.hypot(home.x - route.terminus!.x, home.z - route.terminus!.z),
   ).toBeLessThan(0.01);
+});
+
+test("one riding is aboard only once the bus halts at its stop, and waits there till then (port-62)", () => {
+  const layout = layoutIslands([
+    {
+      key: "local",
+      label: "local",
+      local: true,
+      rooms: Array.from({ length: 17 }, (_, r) => ({
+        key: `room-${r}`,
+        desks: 1 + (r % 4),
+      })),
+    },
+  ]);
+  const bridges = islandBridges(layout);
+  const route = islesBusRoute(layout, bridges, islesBeaches(layout, bridges));
+  const stop = route.stops.get("local")!;
+  const timeline = townBusTimeline(
+    route.graph,
+    toBus(route.terminus!),
+    [{ key: stop.key, at: toBus(stop.halt) }],
+    1,
+    1,
+    60_000,
+  );
+  const halt = timeline.halts.get(stop.key)!.at;
+  // The bus is across the island for most of the trip before it halts.
+  expect(halt).toBeGreaterThan(20);
+  const riders = [
+    { entry: { id: "on", riding: true }, stop },
+    { entry: { id: "next", riding: false }, stop },
+  ];
+  const aboard = (ms: number | null) => [
+    ...islesAboard(riders, timeline.halts, ms),
+  ];
+  expect(aboard(0)).toEqual([]);
+  expect(aboard(halt * 1000 - 500)).toEqual([]);
+  expect(aboard(halt * 1000)).toEqual(["on"]);
+  // Its time out before the service says so: every one riding is aboard.
+  expect(aboard(null)).toEqual(["on"]);
+  // The stop counts those still there: two, then one once the bus halts.
+  const waiting = (ms: number) => {
+    const on = islesAboard(riders, timeline.halts, ms);
+    return islesStopWaiting(
+      riders.map((rider) => ({ ...rider, aboard: on.has(rider.entry.id) })),
+    ).get(stop.key);
+  };
+  expect(waiting(halt * 1000 - 500)).toBe(2);
+  expect(waiting(halt * 1000)).toBe(1);
 });

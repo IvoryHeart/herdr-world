@@ -26,7 +26,7 @@ import {
 } from "./islesLabels";
 import { islesBeaches, towerHeight } from "./islesPlaces";
 import { islesBehind, islesBuildings } from "./islesSight";
-import { type IslesTarget, islesTargets } from "./islesTargets";
+import { type IslesTarget, islesSeatsAt, islesTargets } from "./islesTargets";
 
 const WIDTH = 1440;
 const HEIGHT = 900;
@@ -1119,6 +1119,8 @@ test("a one-island World's bin stop with an agent waiting is named at the overvi
       beaches,
       figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
       shown: () => true,
+      // Each room's + (IslesLayer.tsx), shown on those brought to.
+      seat: () => ({ enabled: true, reason: null }),
     }),
     ...islesStopTargets(
       stops.map((stop) => ({ key: stop.key, at: islesStopSign(stop) })),
@@ -1188,6 +1190,23 @@ test("a one-island World's bin stop with an agent waiting is named at the overvi
         house.key,
       ).has(stop.key),
     ).toBe(false);
+    // A room brought to by a link (the preview's view=house:…), nothing
+    // pressed: open close up while the camera looks at it (port-62), and
+    // the stop named again once it looks elsewhere.
+    const brought = islesSeatsAt(targets, new Set([house.plot!]));
+    const close = { ...view, distance: 4 };
+    expect(
+      islesVisibleLabels(brought, spots, {
+        ...close,
+        at: { x: house.x, z: house.z },
+      }).has(stop.key),
+    ).toBe(false);
+    expect(
+      islesVisibleLabels(brought, spots, {
+        ...close,
+        at: { x: stop.x, z: stop.z },
+      }).has(stop.key),
+    ).toBe(true);
   }
 });
 

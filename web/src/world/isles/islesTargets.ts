@@ -780,19 +780,21 @@ export function islesDeliveryTargets(
 /**
  * Those in the bin at the stops (task 5.3), after the islands' own
  * targets: each by its name, waiting at its island's stop or riding the
- * bus. One folded into a stop's "+N" stands where the last shown one does.
+ * bus once it is aboard (useIslesBus.ts). One folded into a stop's "+N"
+ * stands where the last shown one does.
  */
 export function islesRiderTargets(
   riders: readonly {
-    entry: { id: string; label: string; riding: boolean };
+    entry: { id: string; label: string };
+    aboard: boolean;
     agent: { key: string; displayLabel: string };
     stop: { key: string };
     at: { x: number; z: number };
   }[],
 ): IslesTarget[] {
-  return riders.map(({ entry, agent, stop, at }) => {
+  return riders.map(({ entry, aboard, agent, stop, at }) => {
     const label = agent.displayLabel || entry.label;
-    const detail = entry.riding
+    const detail = aboard
       ? "in the bin, riding the bus"
       : "in the bin, waiting at the stop";
     return {

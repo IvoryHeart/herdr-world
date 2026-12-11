@@ -281,3 +281,37 @@ export function islesBinRiders<A extends PanedAgent>(
   }
   return riders;
 }
+
+/**
+ * Those of `riders` aboard `elapsed` ms into the trip (null: none under
+ * way): one riding boards as the bus halts at its stop, the timeline's
+ * halt the stage draws it at, and until then still waits there (port-62);
+ * once the trip's time is out, every one riding is aboard.
+ */
+export function islesAboard(
+  riders: readonly {
+    entry: { id: string; riding: boolean };
+    stop: { key: string };
+  }[],
+  halts: ReadonlyMap<string, { at: number }> | null,
+  elapsed: number | null,
+): Set<string> {
+  const aboard = new Set<string>();
+  for (const { entry, stop } of riders) {
+    if (!entry.riding) continue;
+    const halt = halts?.get(stop.key);
+    if (elapsed === null || !halt || elapsed / 1000 >= halt.at)
+      aboard.add(entry.id);
+  }
+  return aboard;
+}
+
+/** How many still wait at each stop: one aboard has left it (port-62). */
+export function islesStopWaiting(
+  riders: readonly { aboard: boolean; stop: { key: string } }[],
+): Map<string, number> {
+  const waiting = new Map<string, number>();
+  for (const { aboard, stop } of riders)
+    if (!aboard) waiting.set(stop.key, (waiting.get(stop.key) ?? 0) + 1);
+  return waiting;
+}

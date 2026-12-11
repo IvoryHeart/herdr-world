@@ -976,6 +976,16 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       bin.calls.length = 0;
       await act(async () => view.stage.tap(4, 4));
       expect(bin.calls).not.toContain("world.bin.pause");
+      // Its tag stands over it and reads as Town's bus does; pressed, it
+      // stops the bus as the bus does (port-62).
+      const tag = document.querySelector<HTMLButtonElement>(".isles-bus-tag");
+      expect(tag?.hidden).toBe(false);
+      expect(tag?.textContent).toBe("Bus · 36 km/h");
+      expect(tag?.getAttribute("aria-label")).toBe(
+        "The bus, 36 km/h, 0 aboard: stop it",
+      );
+      await act(async () => tag!.click());
+      expect(bin.calls).toContain("world.bin.pause");
     } finally {
       window.removeEventListener(WORLD_BIN_OPEN_EVENT, count);
       bin.state = null;

@@ -546,12 +546,17 @@ export function islesVisibleLabels(
   // A room or place open close up: no stop outside it names itself among
   // its chips (port-61); the bin's chip is the drop target there. One
   // chosen but seen from afar leaves them named.
+  // So is a room the camera was brought to (its + shown: pressed,
+  // selected or by a link, islesSeatsAt) while it looks at it (port-62).
   const open =
     pixels >= CLOSE_UP_READS_FROM &&
-    targets.some(
-      (target) =>
-        target.key === focused &&
-        (target.kind === "house" || target.kind === "place"),
+    targets.some((target) =>
+      target.key === focused
+        ? target.kind === "house" || target.kind === "place"
+        : target.kind === "seat" &&
+          Number.isFinite(target.priority) &&
+          target.plot !== undefined &&
+          target.plot === lookedAt,
     );
   const candidates = targets
     .filter(
