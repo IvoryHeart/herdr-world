@@ -116,6 +116,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.36 Port 57: a phone's crowded close-up names every desk; the room's pins go after its plates, leaning or clipped (design: as built, port 57: a crowded close-up names every desk).
 - [x] 7b.37 Port 58: a stop reads from afar while someone waits or a plate is carried; room names stay while the bin's tray is open; Put in bin on the World view's agent peek; compact bridge chips on a phone; a house's tab of two or three terminals in one row as one desk (design: as built, port 58: the bin on one island, phone chips).
 - [x] 7b.38 Port 58 (8807): a building before the room in focus drops out with its labels; a machine's core rooms one stretch after its TUI's, unnumbered as core publishes no number (design: as built, port 58).
+- [x] 7b.39 Port 59: a waiting or carried-to stop's label placed first; the bin's chip above the dock while a plate is carried (design: as built, port 59).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

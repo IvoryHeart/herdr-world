@@ -136,8 +136,21 @@
    top right's Needs you, the dock's More and the Town hall's steps hold
    them (IslesDock.tsx). */
 .world-foundation-shell[data-view="world"]
-  :is(.needs-you-handle, .world-bin-chip, .town-master-figure) {
+  :is(.needs-you-handle, .town-master-figure) {
   display: none;
+}
+/* The bin's chip only while an agent's plate is carried: a drop target in
+   reach wherever the camera is, its island's stop in view or not
+   (port-59), above the dock. */
+:root:not([data-bin-carry])
+  .world-foundation-shell[data-view="world"]
+  .world-bin-chip {
+  display: none;
+}
+:root[data-bin-carry]
+  .world-foundation-shell[data-view="world"]
+  .world-bin-chip {
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
 .isles-chooser {

@@ -511,8 +511,11 @@ export function islesVisibleLabels(
     .map((target, order) => ({
       target,
       order,
-      rank:
-        named(target) && !near && lead.has(target.key)
+      rank: target.beacon
+        ? // A stop where someone waits, or a plate is carried to: before
+          // every other label, whatever stands at its gate (port-59).
+          BEACON_FIRST
+        : named(target) && !near && lead.has(target.key)
           ? -3 - (target.focus ? 1 : 0)
           : // The room in close-up names its desks before any other
             // building's label stands over its facade (port-54).
@@ -778,6 +781,8 @@ function houseAt(
 
 /** The plates of the room in close-up: after the agents' pins (0), before the places' names (2). */
 const CLOSE_UP_PLATES = 1.5;
+/** A bin stop's beacon: placed first of all (islesTargets.ts `beacon`). */
+const BEACON_FIRST = -10;
 /** The rooms' plates' priority (islesTargets.ts). */
 const HOUSE_PLATES = 5;
 /** This machine's plates in the first view: after the places (2), before the calm pins (2.5). */

@@ -633,6 +633,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   plates carry no number for the same reason: core publishes none, and a
   number World made up would repeat the TUI's on one island and match no
   Herdr screen.
+- **As built (port 59: the stop placed first, the bin in reach).** A stop
+  where someone waits, or one a plate is carried to, is placed before every
+  other label, so the reception's badges and the island's name at the same
+  gate never take its place. While a plate is carried the bin's chip,
+  otherwise held by the dock in this view, stands above the dock as a drop
+  target in reach from any close-up, the island's stop in view or not.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

@@ -1094,3 +1094,65 @@ test("this machine's rooms stay named from afar while the bin's tray or a place 
   expect(open.every((key) => first.includes(key))).toBe(true);
   expect(open.length).toBeGreaterThanOrEqual(first.length - 1);
 });
+
+test("a one-island World's bin stop with an agent waiting is named at the overview, desktop and phone, whatever else stands at its gate (port-59)", async () => {
+  const { islesBusRoute, islesStopSign } = await import("./islesBus");
+  const { islesStopTargets } = await import("./islesTargets");
+  // As the judge's 8821: 17 rooms on one island, agents asking at its
+  // reception by the gate where the stop stands.
+  const rooms = Array.from({ length: 17 }, (_, n) =>
+    n % 4 === 0 ? ["blocked"] : ["working", "shell"],
+  );
+  const { scene, office, layout } = sceneOf([{ name: "local", rooms }]);
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const stops = [
+    ...islesBusRoute(layout, scene.bridges, beaches).stops.values(),
+  ];
+  expect(stops).toHaveLength(1);
+  const targets = [
+    ...islesTargets({
+      layout,
+      scene,
+      office,
+      beaches,
+      figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+      shown: () => true,
+    }),
+    ...islesStopTargets(
+      stops.map((stop) => ({ key: stop.key, at: islesStopSign(stop) })),
+      new Map([[stops[0]!.key, 1]]),
+    ),
+  ];
+  const stop = targets.find((target) => target.kind === "stop")!;
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
+    const framed = islesFitInBand(
+      islesLayoutBox(layout.islands),
+      width,
+      height,
+      null,
+    );
+    const camera = new PerspectiveCamera(ISLES_FOV, width / height, 0.5, 4000);
+    applyIslesPose(camera, framed);
+    camera.updateMatrixWorld();
+    const spots = new Map<string, IslesLabelSpot>();
+    for (const target of targets) {
+      const at = new Vector3(target.x, target.y, target.z).project(camera);
+      spots.set(target.key, {
+        key: target.key,
+        x: ((at.x + 1) / 2) * width,
+        y: ((1 - at.y) / 2) * height,
+        front: at.z > -1 && at.z < 1,
+      });
+    }
+    const shown = islesVisibleLabels(targets, spots, {
+      width,
+      height,
+      distance: framed.distance,
+    });
+    expect([width, shown.has(stop.key)]).toEqual([width, true]);
+  }
+});
