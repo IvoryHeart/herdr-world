@@ -76,3 +76,10 @@
 .isles-label[data-bare="true"] .isles-room-number {
   display: none;
 }
+
+/* A pin named compact in a crowded close-up (islesLabels.ts PIN_COMPACT):
+   its mark and its name clipped, as a compact plate's. */
+.isles-label-agent[data-named="true"][data-plain="true"] .isles-pin-name {
+  max-width: 58px;
+  font-size: 10px;
+}

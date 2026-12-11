@@ -754,11 +754,17 @@ test("a tower's close-up names every desk with Town's name, an agent away from i
   }
 });
 
-test("a phone's close-up of a tower, set back for its free band, names every desk of the room it shows, and only then (port-54)", () => {
-  const desks = new Array<string>(14).fill("shell");
-  const { scene, office, layout } = sceneOf([
-    { name: "local", rooms: [["working"], desks] },
-  ]);
+/** A phone's close-up of a 14-tab tower on this machine's island, set back for its free band. */
+function phoneTowerCloseUp(desks: readonly string[]) {
+  const machines = [{ name: "local", rooms: [["working"], [...desks]] }];
+  // Its done agents held at their desks by the reception filter, each with
+  // its check over it, as Town keeps them.
+  const held = new Set(
+    sceneOf(machines)
+      .office.roster.filter(({ agent }) => agent.semanticStatus === "done")
+      .map(({ agent }) => agent.key),
+  );
+  const { scene, office, layout } = sceneOf(machines, { held });
   const home = layout.islands.find((island) => island.home)!;
   const room = office.rooms.find((one) => one.desks.length === 14)!;
   const plot = home.plots.find((one) => one.key === room.key)!;
@@ -807,6 +813,13 @@ test("a phone's close-up of a tower, set back for its free band, names every des
       islesBehind(buildings, pose, room.key, target)
     )
       spots.set(target.key, { ...spots.get(target.key)!, front: false });
+  return { targets, spots, room, width, height, pose, scene };
+}
+
+test("a phone's close-up of a tower, set back for its free band, names every desk of the room it shows, and only then (port-54)", () => {
+  const { targets, spots, room, width, height, pose } = phoneTowerCloseUp(
+    new Array<string>(14).fill("shell"),
+  );
   const plates = targets
     .filter((target) => target.kind === "desk" && target.plot === room.key)
     .map((target) => target.key);
@@ -823,6 +836,64 @@ test("a phone's close-up of a tower, set back for its free band, names every des
   expect(named(`house:${room.key}`)).toBe(14);
   // Not pressed or found: at this distance no desk is named.
   expect(named(null)).toBe(0);
+});
+
+test("a phone's close-up of a crowded tower names every desk and every agent, its done pins after the plates, leaning or compact (port-57)", () => {
+  // TownControls' shape on 8807, its names synthetic: plates, agents at
+  // work and done pins (wide, named) in the right column.
+  const floors = [
+    ["working:Ivory", "working:Designer", "done:Lead agent"],
+    ["working:Oracle", "working:Reviewer", "working:Designer"],
+    ["working:claude", "shell:Tab 26", "done:reviewer-3"],
+    ["shell:Search notes here", "shell:Temrinal", "done:film"],
+    ["working:world-3d-builder", "done:world-3d-judge"],
+  ].flat();
+  const { targets, spots, room, width, height, pose, scene } =
+    phoneTowerCloseUp(floors.map((desk) => desk.split(":")[0]!));
+  // Each desk and agent named as the floors give it.
+  const nameOf = new Map(
+    room.desks.map((desk, index) => [desk.key, floors[index]!.split(":")[1]!]),
+  );
+  const agentDesk = new Map(
+    scene.agents.map((agent) => [agent.key, room.desks[agent.desk]?.key]),
+  );
+  const named = targets.map((target) =>
+    target.plot !== room.key
+      ? target
+      : target.kind === "desk"
+        ? { ...target, text: nameOf.get(target.item!)! }
+        : target.kind === "agent"
+          ? {
+              ...target,
+              text: nameOf.get(agentDesk.get(target.key.slice(6))!)!,
+            }
+          : target,
+  );
+  const fits = new Map<string, IslesLabelFit>();
+  const shown = islesVisibleLabels(
+    named,
+    spots,
+    { width, height, distance: pose.distance },
+    `house:${room.key}`,
+    undefined,
+    fits,
+  );
+  const ours = named.filter(
+    (target) =>
+      target.plot === room.key &&
+      (target.kind === "desk" || target.kind === "agent"),
+  );
+  // A plate on each desk where no agent sits, and every agent: 14.
+  expect(ours).toHaveLength(14);
+  expect(
+    ours.filter((target) => !shown.has(target.key)).map((t) => t.text),
+  ).toEqual([]);
+  // Every done pin keeps its agent's name.
+  const pins = ours.filter((target) => target.mark);
+  expect(pins).toHaveLength(4);
+  expect(
+    pins.filter((pin) => !fits.get(pin.key)?.named).map((p) => p.text),
+  ).toEqual([]);
 });
 
 test("close up, only the room looked at names its desks: no other room's plates stand over its facade or a place's sign (port-54, P1)", () => {

@@ -142,6 +142,13 @@ export function islesLabelSize(
   plain = false,
   bare = false,
 ) {
+  // A pin named compact in a crowded close-up: its mark and its name
+  // clipped as a compact plate's (isles.css, port-57).
+  if (target.kind === "agent" && target.mark && named && plain)
+    return {
+      width: Math.min(PIN_COMPACT, 36 + text.length * 7),
+      height: 26,
+    };
   if ((target.kind === "desk" || target.kind === "agent") && plain)
     return {
       width: Math.min(DESK_COMPACT, 14 + text.length * 6),
@@ -222,6 +229,10 @@ const DESK_ROW = 22;
 
 /** A desk's compact name plate at most, in CSS pixels (isles.css). */
 const DESK_COMPACT = 72;
+/** A pin named compact (isles.css): its mark and a compact plate's name. */
+const PIN_COMPACT = 94;
+/** A pin's mark alone, as wide as it is tall. */
+const PIN_MARK = 26;
 /** A desk plate's widest, about a desk's width at a close-up (isles.css). */
 const DESK_WIDE = 96;
 
@@ -246,6 +257,7 @@ function fitsOf(
   target: IslesTarget,
   near: boolean,
   narrow = false,
+  room = false,
 ): IslesLabelFit[] {
   // A desk's name plate (its own, or its agent's sitting there): where its
   // neighbours' plates stand, one row down or up, then compact (its name
@@ -262,6 +274,36 @@ function fitsOf(
     );
   // A pin names its agent once the houses read (`near`), compact (its mark
   // alone) from afar and where names crowd, as the prototype's pins.
+  // A pin in the room close up, placed after its desks' plates (port-57):
+  // named where it stands, leaning right (its mark still over the agent's
+  // head, its name beside it), or a row down or up; then its name clipped
+  // the same ways; then its mark alone.
+  if (target.kind === "agent" && target.mark && room)
+    return [
+      ...[false, true].flatMap((plain) => {
+        const { width } = islesLabelSize(
+          target,
+          target.text,
+          false,
+          true,
+          plain,
+        );
+        const lean = width / 2 - PIN_MARK / 2;
+        return [
+          [0, 0],
+          [lean, 0],
+          [0, DESK_ROW],
+          [0, -DESK_ROW],
+        ].map(([dx, dy]) => ({
+          dx: dx!,
+          dy: dy!,
+          signed: false,
+          named: true,
+          ...(plain ? { plain } : {}),
+        }));
+      }),
+      { dx: 0, dy: 0, signed: false },
+    ];
   if (target.kind === "agent")
     return target.mark && !near
       ? [{ dx: 0, dy: 0, signed: false }]
@@ -417,6 +459,14 @@ export function islesVisibleLabels(
       target.kind === "seat" ||
       (target.kind === "agent" && !target.mark)) &&
     pixels >= CLOSE_UP_READS_FROM;
+  // The room's pins, close up: after its desks' plates, so a wide pin never
+  // takes a neighbour's plate (port-57); they step aside or go compact.
+  const roomPin = (target: IslesTarget) =>
+    room !== undefined &&
+    target.plot === room &&
+    target.kind === "agent" &&
+    Boolean(target.mark) &&
+    pixels >= CLOSE_UP_READS_FROM;
   // On each named island its focused room (where Herdr's one focused pane
   // is) and its biggest lead: their plates go before every other label,
   // so no pin, name or smaller room's plate ever takes their place.
@@ -452,7 +502,9 @@ export function islesVisibleLabels(
             // building's label stands over its facade (port-54).
             closeUp(target)
             ? CLOSE_UP_PLATES + target.priority / 100
-            : rankOf(target, near, named(target), first),
+            : roomPin(target)
+              ? CLOSE_UP_PLATES + 0.5
+              : rankOf(target, near, named(target), first),
     }))
     .sort(
       (a, b) =>
@@ -596,7 +648,7 @@ export function islesVisibleLabels(
         .filter((fit) => fit.plain)
         .some((fit) => place(fit, true));
     if (
-      fitsOf(target, near, narrow)
+      fitsOf(target, near, narrow, roomPin(target))
         .filter((fit) => compact === undefined || !!fit.plain === compact)
         .some((fit) => place(fit))
     )

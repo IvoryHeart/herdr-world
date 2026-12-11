@@ -611,6 +611,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   agent window, Put back from a rider's card or the tray, and the bus over
   the bridges were already shared. All of it goes through World's bin
   commands (`shared/bin.ts`).
+- **As built (port 57: a crowded close-up names every desk).** In the
+  room close up, its agents' pins are placed after its desks' plates, so
+  a wide named pin never takes a neighbour's plate. A pin then stands
+  named where it is, leaning right (its mark still over the agent's head,
+  its name beside it), or a row down or up; then the same with its name
+  clipped; and only last its mark alone.
 - **As built (port 56: paths and bridge states).** An island with no
   street (no room seen, as an unreachable machine's or an empty one's)
   walks its bridges' paths to its gate's bus stop, so no path ends in the
