@@ -18,6 +18,12 @@ import {
   Vector3,
 } from "three";
 import {
+  ISLES_TERMINAL_FACE,
+  type IslesScreenFace,
+  IslesScreens,
+  islesScreenKey,
+} from "./islesScreens";
+import {
   type ArchipelagoLayout,
   type IslandLayout,
   ISLES_TOWN_HALL,
@@ -31,6 +37,7 @@ import type {
   IslesAgent,
   IslesMark,
   IslesPlotLook,
+  IslesScene,
   IslesWindow,
 } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
@@ -78,14 +85,14 @@ const LANTERN_Y = 1.32 * S;
 const CLOSEUP_SCALE = 0.78 * S;
 const CLOSEUP_TO_DESK = 0.12 * S;
 /**
- * A desk's screen on its monitor's face (islesHouses.ts: the monitor 0.31
- * by 0.18 m, its middle 0.44 m over the floor and 0.465 m in front of the
+ * A desk's screen on its monitor's face (islesHouses.ts: the monitor 0.43
+ * by 0.24 m, its middle 0.46 m over the floor and 0.465 m in front of the
  * seat), in metres: how far in front of the seat, how high, and its size
  * inside the monitor's rim.
  */
 const SCREEN_AHEAD = 0.43;
-const SCREEN_UP = 0.44;
-const SCREEN_SIZE = { w: 0.28, h: 0.15 };
+const SCREEN_UP = 0.46;
+const SCREEN_SIZE = { w: 0.4, h: 0.21 };
 
 export type PlacedFigure = {
   agent: IslesAgent;
@@ -283,6 +290,8 @@ export class IslesActors {
   private marks: InstancedMesh;
   private lights: InstancedMesh;
   private lastLights: readonly IslesDeskLight[] = [];
+  /** Each near desk's screen close up: its agent's status and task. */
+  private readonly screens = new IslesScreens();
   /** The houses are open close up: their window panes are down. */
   private housesOpen = false;
   private figures: PlacedFigure[] = [];
@@ -363,6 +372,7 @@ export class IslesActors {
       "isles-desk-lights",
     );
     this.group.name = "isles-actors";
+    this.group.add(this.screens.mesh);
   }
 
   private instanced(
@@ -477,6 +487,11 @@ export class IslesActors {
    */
   setLights(lights: readonly IslesDeskLight[]) {
     this.lastLights = lights;
+    this.screens.set(
+      lights.flatMap(({ seat, face, grey }) =>
+        face && !grey ? [{ seat, face }] : [],
+      ),
+    );
     this.lights = this.sized(this.lights, lights.length * 2);
     this.lights.count = lights.length * 2;
     this.rotation.identity();
@@ -504,11 +519,8 @@ export class IslesActors {
       this.scale.set(SCREEN_SIZE.w, SCREEN_SIZE.h, 0.02);
       this.matrix.compose(this.position, this.rotation, this.scale);
       this.lights.setMatrixAt(index * 2 + 1, this.matrix);
-      this.colour.set(
-        light === "working" && !grey
-          ? WINDOW_COLOURS.working
-          : ISLES_PALETTE.glass,
-      );
+      // Lit in its agent's mark's colour (working, or what it needs).
+      this.colour.set(lit ?? ISLES_PALETTE.glass);
       this.lights.setColorAt(index * 2 + 1, this.colour);
     });
     this.lights.instanceMatrix.needsUpdate = true;
@@ -567,6 +579,7 @@ export class IslesActors {
       mesh.rotation.y = Math.PI / 2 - spot.face;
     }
     this.shapes.tick();
+    this.screens.frame(camera, this.housesOpen);
     if (changed) this.writeFigures();
     return changed;
   }
@@ -596,6 +609,7 @@ export class IslesActors {
     }
     this.marks.dispose();
     this.lights.dispose();
+    this.screens.dispose();
     this.box.dispose();
     this.lantern.dispose();
     this.figureMaterial.dispose();
@@ -605,18 +619,19 @@ export class IslesActors {
   }
 }
 
-/** A desk's lights: its window pane and its screen. */
+/** A desk's lights: its window pane and its screen, and its screen's face close up. */
 type IslesDeskLight = {
   window: IslesSpot;
   seat: IslesSpot;
   light: IslesWindow;
   grey: boolean;
+  face?: IslesScreenFace;
 };
 
 /** Every shown room's desks: its screen and its window, in world metres. */
 export function islesDeskLights(
   layout: ArchipelagoLayout,
-  plots: ReadonlyMap<string, IslesPlotLook>,
+  { plots, screens }: Pick<IslesScene, "plots" | "screens">,
   roomsShown: (island: IslandLayout) => boolean,
 ) {
   const lights = [];
@@ -641,6 +656,14 @@ export function islesDeskLights(
           },
           light: look.windows[desk]!,
           grey: look.grey || Boolean(look.greyDesks[desk]),
+          // A desk no agent sits at shows its terminal's prompt.
+          ...(screens
+            ? {
+                face:
+                  screens.get(islesScreenKey(plot.key, desk)) ??
+                  ISLES_TERMINAL_FACE,
+              }
+            : {}),
         });
       }
     }

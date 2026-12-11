@@ -525,6 +525,18 @@ The *Places that open in place* rules apply, drawn in 3D:
   screens face the viewer; from behind the building you see their backs,
   as a room's furniture would show. A tower's agents become close-up
   figures once its front comes off close up, as a house's do.
+- **As built (owner try 4: screens show the status).** A monitor is wide
+  enough to read from the street (0.43 by 0.24 m). Far off, its screen is
+  lit in its desk's mark colour (working, or what it needs). Close up,
+  once the buildings open, the nearest 64 desks' screens show a face
+  (`islesScreens.ts`): the shared mark's glyph and word for its agent's
+  World status (`agentMarkKind`: offline, asks you, needs you, working,
+  done or reviewed, idle, no signal; Town's fuel can while out of fuel)
+  across the top in Town's colour, and the task its bubble reads under
+  it; a desk no agent sits at shows its terminal's prompt. The faces come
+  with the scene (`IslesScene.screens`, from `islesWorkOf`), drawn into
+  one canvas atlas and one instanced draw, so the agent in front still
+  hides part of its screen. A live terminal preview is not built.
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and

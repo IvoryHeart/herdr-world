@@ -58,7 +58,7 @@ import type { IslesLensId } from "./islesLens";
 import {
   ISLES_BUS_DEPOT_KEY,
   type IslesTarget,
-  islesWork,
+  islesWorkOf,
   islesDeliveryTargets,
   islesRiderTargets,
   islesSeatsAt,
@@ -190,22 +190,10 @@ export function IslesLayer(props: Props) {
   // A working agent's bubble, as the prototype's desks show it and Town's
   // step bubbles do: its quest's current step from World's desk reads, or
   // else the task its runtime publishes for it.
-  const workOf = useMemo(() => {
-    const agents = new Map(
-      office.roster.map(({ agent }) => [agent.key, agent]),
-    );
-    return (
-      key: string,
-    ): Pick<IslesTarget, "work" | "workLine" | "workKind"> => {
-      const agent = agents.get(key);
-      if (agent?.semanticStatus !== "working") return {};
-      const leaf = townLeaf(props.source, agent.nodeId);
-      return islesWork(
-        agent,
-        leaf ? props.deskReads.quests.get(leaf.id) : undefined,
-      );
-    };
-  }, [office, props.source, props.deskReads.quests]);
+  const workOf = useMemo(
+    () => islesWorkOf(office, props.source, props.deskReads.quests),
+    [office, props.source, props.deskReads.quests],
+  );
   // Each room's + as Town shows it, by value: Town's actions are new each
   // render, and the targets are rebuilt only when one changes.
   const seatText = JSON.stringify(

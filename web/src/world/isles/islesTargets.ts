@@ -16,6 +16,8 @@ import {
   questProgressText,
 } from "../agentQuests";
 import type { OfficeAgent } from "../officeProjectionTypes";
+import { townLeaf } from "../spatial/peek/townChat";
+import type { WorldObject } from "../worldObject";
 import { townStatusText } from "../spatial/peek/TownPeek";
 import { ISLES_CIVIC_LABELS } from "../spatial/civicPlaces";
 import {
@@ -229,6 +231,7 @@ const PRIORITY: Record<IslesTargetKind, number> = {
 };
 
 /**
+ * @internal Exported for its test.
  * A working agent's bubble, as the prototype's: its quest's step under the
  * quest's icon, with the quest's progress as Town's pennant words it; else
  * the task its runtime publishes, with its state word. Nothing while it is
@@ -256,6 +259,25 @@ export function islesWork(
         workKind: "task",
       }
     : {};
+}
+
+/**
+ * Each working agent's bubble by its key, as Town's step bubbles read it:
+ * its quest's current step from World's desk reads, or else the task its
+ * runtime publishes. Shared by the bubbles and the desks' screens.
+ */
+export function islesWorkOf(
+  office: HerdrOfficeProjection,
+  source: WorldObject,
+  quests: ReadonlyMap<string, Quest>,
+) {
+  const agents = new Map(office.roster.map(({ agent }) => [agent.key, agent]));
+  return (key: string): Pick<IslesTarget, "work" | "workLine" | "workKind"> => {
+    const agent = agents.get(key);
+    if (agent?.semanticStatus !== "working") return {};
+    const leaf = townLeaf(source, agent.nodeId);
+    return islesWork(agent, leaf ? quests.get(leaf.id) : undefined);
+  };
 }
 
 /** The Bus depot's label, which opens the bin. */

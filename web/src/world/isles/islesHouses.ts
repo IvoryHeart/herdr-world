@@ -199,7 +199,8 @@ function deskParts(
   box(out.lit, 1.34, 0.08, 0.66, DESK_WOOD, x, y + 0.58, z);
   box(out.lit, 1.22, 0.54, 0.5, rug, x, y + 0.27, at(0.02));
   box(out.lit, 0.1, 0.2, 0.1, STAND, x, y + 0.7, at(0.17));
-  box(out.lit, 0.62, 0.36, 0.06, MONITOR, x, y + 0.88, at(0.15));
+  // A monitor wide enough to read its screen from the street (owner try 4).
+  box(out.lit, 0.86, 0.48, 0.06, MONITOR, x, y + 0.92, at(0.15));
   box(out.lit, 0.42, 0.04, 0.18, KEYBOARD, x, y + 0.64, at(-0.14));
   box(out.lit, 0.44, 0.3, 0.44, CHAIR, x, y + 0.15, at(-0.78));
   box(out.lit, 0.44, 0.5, 0.08, CHAIR, x, y + 0.5, at(-1.0));

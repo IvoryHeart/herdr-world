@@ -74,9 +74,9 @@ describe("a room's desks face the street", () => {
         kind === "tower"
           ? islesTower(plot, lookOf(plot), false)
           : islesHouse(plot, lookOf(plot), false);
-      // The monitor (0.62 × 0.36 × 0.06) and the chair's back (0.44 ×
+      // The monitor (0.86 × 0.48 × 0.06) and the chair's back (0.44 ×
       // 0.5 × 0.08), in the prototype's units at half scale.
-      const monitors = partsSized(parts.lit, [0.31, 0.18, 0.03]);
+      const monitors = partsSized(parts.lit, [0.43, 0.24, 0.03]);
       const backs = partsSized(parts.lit, [0.22, 0.25, 0.04]);
       expect(monitors).toHaveLength(desks);
       expect(backs).toHaveLength(desks);
@@ -156,8 +156,8 @@ describe("an agent at its turned desk", () => {
       })
       .find(
         (box) =>
-          Math.abs(box.max.x - box.min.x - 0.31) < 0.002 &&
-          Math.abs(box.max.y - box.min.y - 0.18) < 0.002 &&
+          Math.abs(box.max.x - box.min.x - 0.43) < 0.002 &&
+          Math.abs(box.max.y - box.min.y - 0.24) < 0.002 &&
           box.containsPoint(
             new Vector3(
               seat.x,

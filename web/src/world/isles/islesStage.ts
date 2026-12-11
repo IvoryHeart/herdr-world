@@ -376,7 +376,7 @@ export class IslesStage {
     this.stats.bridges = this.bridges.set(
       islesRoads(layout, scene.bridges, islandShown),
     );
-    this.actors.setLights(islesDeskLights(layout, scene.plots, roomsShown));
+    this.actors.setLights(islesDeskLights(layout, scene, roomsShown));
     const figures = scene.agents.filter((agent) => {
       const island = byKey.get(agent.island);
       return island ? roomsShown(island) : false;

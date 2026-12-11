@@ -1,4 +1,5 @@
 import type { WorldNeedsYou } from "../worldNeedsYou";
+import type { IslesScreenFace } from "./islesScreens";
 import type { HostGrouping } from "../../../../shared/hostGrouping";
 import type {
   HerdrOfficeProjection,
@@ -145,6 +146,11 @@ export type IslesScene = {
   counts: ReadonlyMap<string, IslesIslandCounts>;
   /** The Apartments' blocks: World's published harnesses with residents, in order. */
   harnesses: readonly string[];
+  /**
+   * Each agent's desk's screen close up, keyed by desk (islesScreens.ts):
+   * its World status and its task.
+   */
+  screens?: ReadonlyMap<string, IslesScreenFace>;
 };
 
 type IslesIslandCounts = { busy: number; needs: number };
@@ -578,5 +584,6 @@ export function islesSceneKey(scene: IslesScene) {
     [...scene.loungeSpots],
     [...scene.counts],
     scene.harnesses,
+    [...(scene.screens ?? [])],
   ]);
 }

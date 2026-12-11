@@ -1,4 +1,6 @@
 import { binAgentKeys } from "../bin/binAgents";
+import { islesScreenFaces } from "./islesScreens";
+import { islesWorkOf } from "./islesTargets";
 import { useWorldBin } from "../bin/useWorldBin";
 import {
   type ReactNode,
@@ -319,13 +321,26 @@ export default function IslesView({
     lookOf,
     binnedKey,
   ]);
+  // Each desk's screen close up: its agent's World status and its task,
+  // as its bubble reads it (islesScreens.ts).
+  const workOf = useMemo(
+    () => islesWorkOf(office, source, deskReads.quests),
+    [office, source, deskReads.quests],
+  );
+  const screened = useMemo(
+    () => ({
+      ...scene,
+      screens: islesScreenFaces(scene.agents, (key) => workOf(key).work),
+    }),
+    [scene, workOf],
+  );
   const [stage, setStage] = useState<IslesStageHandle | null>(null);
   const previewRoom = usePreviewFraming(stage, layout, office);
   return (
     <IslesStageView
       layout={layout}
       visible={visible}
-      scene={scene}
+      scene={screened}
       phone={mobile}
       onLost={onLost}
       onStage={setStage}
