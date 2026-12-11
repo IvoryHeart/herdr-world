@@ -515,6 +515,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   gable in the room's colour. The prototype's front windows and side
   windows are both drawn; a desk's light shows in the side window by its
   row, as before.
+- **As built (owner try 4: desks face the street).** Every desk in a house
+  or a tower turns round: its agent sits with its back to the street,
+  between the street and its desk, and its monitor faces the street, so
+  the camera looks over the agent's shoulder at its screen
+  (`ISLES_SEAT_FACE`, `deskSpot`). The lit screen sits on the monitor's
+  face. Desks stay fixed in their building when the camera turns: from the
+  street side, the default view and any turn short of the back, the
+  screens face the viewer; from behind the building you see their backs,
+  as a room's furniture would show. A tower's agents become close-up
+  figures once its front comes off close up, as a house's do.
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and

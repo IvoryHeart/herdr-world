@@ -93,8 +93,18 @@ const angleOf = (x: number, z: number) => Math.atan2(z, x);
 export const ISLES_DESK_HALF = 0.45;
 
 /**
- * A desk's place in its plot: where its agent sits (facing the street, +z),
- * and where its window is lit on the wall nearest it.
+ * @internal Exported for the desk tests.
+ * Where an agent sits at its desk: its back to the street (+z) and its
+ * desk 0.39 m in front of it, so its screen faces the street and the camera
+ * looks over its shoulder at it (owner try 4).
+ */
+export const ISLES_SEAT_FACE = -Math.PI / 2;
+const SEAT_TO_DESK = 0.39;
+
+/**
+ * A desk's place in its plot: where its agent sits (its back to the
+ * street, ISLES_SEAT_FACE), and where its window is lit on the wall
+ * nearest it.
  */
 export function deskSpot(
   plot: IslandPlot,
@@ -107,8 +117,9 @@ export function deskSpot(
     const x = plot.x + (unit - 1) * TOWER_UNIT;
     const y = ISLES_FLOOR + floor * TOWER_STOREY;
     return {
-      // The prototype's desk a flat, set back from the window.
-      seat: { x, y, z: plot.z + 0.125 - 0.39, face: Math.PI / 2 },
+      // The prototype's desk a flat, set back from the window; its chair
+      // between it and the window.
+      seat: { x, y, z: plot.z + 0.125 + SEAT_TO_DESK, face: ISLES_SEAT_FACE },
       window: {
         x,
         y: y + TOWER_STOREY * 0.5,
@@ -118,7 +129,8 @@ export function deskSpot(
     };
   }
   // The prototype's two columns facing the street, a row of two behind the
-  // other; the chair 0.39 m behind its desk; the light in the side window.
+  // other; the chair 0.39 m on the street side of its desk; the light in
+  // the side window.
   const { w, d } = houseSize(plot);
   const rows = Math.max(1, Math.ceil(desks / 2));
   const column = desks === 1 ? 0.5 : desk % 2;
@@ -128,7 +140,7 @@ export function deskSpot(
   const z = plot.z + front - row * (rows >= 3 ? 0.9 : 1.15);
   const wall = w / 2 + 0.03;
   return {
-    seat: { x, y: ISLES_FLOOR, z: z - 0.39, face: Math.PI / 2 },
+    seat: { x, y: ISLES_FLOOR, z: z + SEAT_TO_DESK, face: ISLES_SEAT_FACE },
     window:
       desks === 1
         ? {

@@ -180,29 +180,39 @@ function gable(w: number, d: number, rh: number) {
   return geometry;
 }
 
-/** A desk, its monitor, keyboard and chair, the chair at prototype (x, z). */
+/**
+ * A desk, its monitor, keyboard and chair, the chair at prototype (x, z):
+ * the desk `ahead` of the chair along z (-1: away from the street), its
+ * screen facing the chair.
+ */
 function deskParts(
   build: ReturnType<typeof builder>,
   x: number,
   y: number,
   seatZ: number,
   rug: number,
+  ahead: number,
 ) {
   const { out, box } = build;
-  const z = seatZ + 0.78;
+  const z = seatZ + 0.78 * ahead;
+  const at = (dz: number) => z + dz * ahead;
   box(out.lit, 1.34, 0.08, 0.66, DESK_WOOD, x, y + 0.58, z);
-  box(out.lit, 1.22, 0.54, 0.5, rug, x, y + 0.27, z + 0.02);
-  box(out.lit, 0.1, 0.2, 0.1, STAND, x, y + 0.7, z + 0.17);
-  box(out.lit, 0.62, 0.36, 0.06, MONITOR, x, y + 0.88, z + 0.15);
-  box(out.lit, 0.42, 0.04, 0.18, KEYBOARD, x, y + 0.64, z - 0.14);
-  box(out.lit, 0.44, 0.3, 0.44, CHAIR, x, y + 0.15, z - 0.78);
-  box(out.lit, 0.44, 0.5, 0.08, CHAIR, x, y + 0.5, z - 1.0);
+  box(out.lit, 1.22, 0.54, 0.5, rug, x, y + 0.27, at(0.02));
+  box(out.lit, 0.1, 0.2, 0.1, STAND, x, y + 0.7, at(0.17));
+  box(out.lit, 0.62, 0.36, 0.06, MONITOR, x, y + 0.88, at(0.15));
+  box(out.lit, 0.42, 0.04, 0.18, KEYBOARD, x, y + 0.64, at(-0.14));
+  box(out.lit, 0.44, 0.3, 0.44, CHAIR, x, y + 0.15, at(-0.78));
+  box(out.lit, 0.44, 0.5, 0.08, CHAIR, x, y + 0.5, at(-1.0));
 }
 
-/** Where a desk's chair stands, in the prototype's units about the plot. */
+/** Where a desk's chair stands, in the prototype's units about the plot, and which way along z its desk is. */
 function seatOf(plot: IslandPlot, desk: number, desks: number) {
   const { seat } = deskSpot(plot, desk, desks);
-  return { x: (seat.x - plot.x) / S, z: (seat.z - plot.z) / S };
+  return {
+    x: (seat.x - plot.x) / S,
+    z: (seat.z - plot.z) / S,
+    ahead: Math.sign(Math.sin(seat.face)),
+  };
 }
 
 /** A house (`buildHouse`); without `walls`, cut down to its floor. */
@@ -229,7 +239,7 @@ export function islesHouse(
   box(out.lit, w - 1.1, 0.02, d - 1.1, rug, 0, F + 0.03, 0);
   for (let i = 0; i < desks; i++) {
     const seat = seatOf(plot, i, desks);
-    deskParts(build, seat.x, F, seat.z, rug);
+    deskParts(build, seat.x, F, seat.z, rug, seat.ahead);
   }
   at(
     out.lit,
@@ -468,7 +478,7 @@ export function islesTower(
   for (let i = 0; i < desks; i++) {
     const seat = seatOf(plot, i, desks);
     const floor = Math.floor(i / 3);
-    deskParts(build, seat.x, F + floor * FH, seat.z, rug);
+    deskParts(build, seat.x, F + floor * FH, seat.z, rug, seat.ahead);
   }
   // The entrance canopy and its lamp, off with the front close up.
   build.opening("hides");

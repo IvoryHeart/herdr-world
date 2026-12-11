@@ -77,14 +77,24 @@ const LANTERN_Y = 1.32 * S;
 /** The prototype's close-up at a desk: its scale, and its lean to the desk. */
 const CLOSEUP_SCALE = 0.78 * S;
 const CLOSEUP_TO_DESK = 0.12 * S;
+/**
+ * A desk's screen on its monitor's face (islesHouses.ts: the monitor 0.31
+ * by 0.18 m, its middle 0.44 m over the floor and 0.465 m in front of the
+ * seat), in metres: how far in front of the seat, how high, and its size
+ * inside the monitor's rim.
+ */
+const SCREEN_AHEAD = 0.43;
+const SCREEN_UP = 0.44;
+const SCREEN_SIZE = { w: 0.28, h: 0.15 };
 
 export type PlacedFigure = {
   agent: IslesAgent;
   spot: IslesSpot;
   seated: boolean;
   /**
-   * Inside a tower's storey: seen only through its lit window, so it never
-   * becomes a close-up until tower floors draw apart.
+   * Inside a tower's storey: seen only through its lit window while the
+   * tower's front is on, so it becomes a close-up only once the front comes
+   * off close up, with the houses' walls (islesOpen.ts).
    */
   enclosed: boolean;
   /**
@@ -483,11 +493,15 @@ export class IslesActors {
       this.lights.setMatrixAt(index * 2, this.matrix);
       this.colour.set(lit ?? ISLES_PALETTE.glass);
       this.lights.setColorAt(index * 2, this.colour);
-      // The screen on the desk, facing its seat.
+      // The screen on the desk, facing its seat (and the street behind it).
       this.euler.set(0, Math.PI / 2 - seat.face, 0);
       this.rotation.setFromEuler(this.euler);
-      this.position.set(seat.x, seat.y + 0.56, seat.z + 0.42);
-      this.scale.set(0.32, 0.2, 0.03);
+      this.position.set(
+        seat.x + Math.cos(seat.face) * SCREEN_AHEAD,
+        seat.y + SCREEN_UP,
+        seat.z + Math.sin(seat.face) * SCREEN_AHEAD,
+      );
+      this.scale.set(SCREEN_SIZE.w, SCREEN_SIZE.h, 0.02);
       this.matrix.compose(this.position, this.rotation, this.scale);
       this.lights.setMatrixAt(index * 2 + 1, this.matrix);
       this.colour.set(
@@ -511,7 +525,7 @@ export class IslesActors {
     const candidates: { figure: PlacedFigure; distance: number }[] = [];
     for (const figure of this.figures) {
       const { spot } = figure;
-      if (figure.enclosed) continue;
+      if (figure.enclosed && !this.housesOpen) continue;
       const distance = camPos.distanceTo(
         this.position.set(spot.x, spot.y, spot.z),
       );

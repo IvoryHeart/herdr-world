@@ -521,7 +521,7 @@ export function islesTargets(input: {
           // At the desk, before its chair, as an agent's name plate.
           x: island.x + spot.x,
           y: spot.y + 0.15,
-          z: island.z + spot.z + 0.39,
+          z: island.z + spot.z + Math.sin(spot.face) * 0.39,
           radius: 3,
           priority: PRIORITY.desk,
           plot: plot.key,
