@@ -109,6 +109,8 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.29 Port 54, item 4: the screen over the seated head, its word larger, every close-up desk's screen shown, offline on an offline room's screens (design: as built, port 54: screens).
 - [x] 7b.30 Port 54, item 5 (P1): desk plates only for the room looked at (design: as built, port 54: only the room looked at).
 - [x] 7b.31 Owner try 4, step 8: bus stops signed and labelled, opening the bin; the bus stops when pressed on a trip; an agent's plate dropped on a stop or the bin goes in the bin (design: as built, owner try 4, step 8).
+- [x] 7b.32 Port 57, T2: the Town centre opens at the hall with its ring, held master or not; its desk row, chosen, goes to the master's desk (design: as built, port, Town hall).
+- [x] 7b.33 Owner try 4, step 10: rooms in Herdr's order along one path, each plate numbered as Herdr numbers it; cross-view order test (design: as built, owner try 4, step 10).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

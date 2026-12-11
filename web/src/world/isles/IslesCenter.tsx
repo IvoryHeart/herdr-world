@@ -1,3 +1,4 @@
+import { MapPin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFocusClock } from "../FocusControls";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
@@ -66,6 +67,7 @@ export function islesCenterActions({
   focusing,
   places,
   openChat,
+  goToMaster,
   toast,
 }: {
   world: Pick<WorldObject, "leaves">;
@@ -74,6 +76,8 @@ export function islesCenterActions({
   focusing: boolean;
   places: { opens(plot: string): boolean; open(plot: string): boolean };
   openChat(agentKey: string): void;
+  /** Takes the camera to the Town master at its desk: a choice, never on its own. */
+  goToMaster?: () => void;
   toast(kind: "ok" | "error", text: string): void;
 }): TownCenterAction[] {
   const actions = [
@@ -85,6 +89,18 @@ export function islesCenterActions({
       openChat,
       toast,
     }),
+    // The hall points to the Town master's desk, where it sits (the port-54
+    // ruling): chosen here, the camera goes there.
+    ...(holder && goToMaster
+      ? [
+          {
+            id: "master-desk",
+            label: "Town master's desk",
+            icon: MapPin,
+            run: goToMaster,
+          },
+        ]
+      : []),
     needsYouAction(),
     focusAction(focusing ? "On" : null),
     profilesAction(),
@@ -165,6 +181,15 @@ export function useIslesCenter({
           focusing: !!focus.left,
           places,
           openChat,
+          goToMaster: () => {
+            close();
+            void resolveTownMaster(world, office.roster, holder!)
+              .catch(() => undefined)
+              .then((master) => {
+                if (master) openPeek(master.key);
+                else toast("error", "The Town master isn't in Town now");
+              });
+          },
           toast,
         })}
         viewportWidth={stage?.size.width ?? 0}
@@ -173,24 +198,14 @@ export function useIslesCenter({
       />
     </div>
   ) : null;
-  // With a Town master held, the camera goes to it at its desk, where
-  // World places it as Town does (port-54's ruling), and its peek opens
-  // there (its conversation, Chat and Terminal). With none, the camera flies
-  // down to the hall's steps, square on to its front, and the ring opens
-  // there and offers "Choose one".
+  // As the prototype's open Town hall: the camera flies down to the hall's
+  // steps, square on to its front, and the ring opens there. The Town
+  // master sits at its desk (port-54's ruling); the ring's Town master
+  // talks to it and its desk row takes the camera there, only when chosen.
   const openAtHall = () => {
-    if (!holder) {
-      const doors = centreDoors(layoutRef.current);
-      if (stage && doors) stage.focus(doors.x, doors.z - 1.2, 4.6, 0);
-      setOpen(true);
-      return;
-    }
-    void resolveTownMaster(world, office.roster, holder)
-      .catch(() => undefined)
-      .then((master) => {
-        if (master) openPeek(master.key);
-        else toast("error", "The Town master isn't in Town now");
-      });
+    const doors = centreDoors(layoutRef.current);
+    if (stage && doors) stage.focus(doors.x, doors.z - 1.2, 4.6, 0);
+    setOpen(true);
   };
   return { open: openAtHall, ring };
 }

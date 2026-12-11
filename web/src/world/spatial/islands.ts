@@ -148,28 +148,49 @@ export const ISLES_HOME_STREETS: readonly (readonly [
 ];
 
 /**
- * The home town's room slots, nearest first: the prototype's three houses
- * west of the plaza, then the ends of the civic rows, then rows behind the
- * civic row and in front of the Apartments' row, outward.
+ * The home town's room slots, one path in Herdr's room order (owner try 4,
+ * step 10): out from the plaza west along the avenue, then clockwise round
+ * the town (the row behind it west to east, down its east end, the row in
+ * front east to west, up its west end), and each further ring the same, a
+ * row further out. A slot depends only on its place in the order, so a room
+ * added or closed moves only the rooms after it.
  */
+const HOME_AVENUE = [
+  { x: -5, z: 1.25 },
+  { x: -9, z: 1.25 },
+  { x: -13, z: 1.25 },
+];
+const HOME_COLUMNS = [-12, -8, -4, 0, 4, 8, 12];
+/** The first ring's ends: the civic rows' east ends, then the front row's west end. */
+const HOME_EAST = [
+  { x: 13, z: -6.4 },
+  { x: 14, z: 8.6 },
+];
+const HOME_WEST = { x: -15, z: 8.6 };
+const FIRST_RING = HOME_COLUMNS.length * 2 + HOME_EAST.length + 1;
+const RING = HOME_COLUMNS.length * 2;
+
 function homeSlot(n: number): { x: number; z: number } {
-  const first = [
-    { x: -13, z: 1.25 },
-    { x: -9, z: 1.25 },
-    { x: -5, z: 1.25 },
-    { x: 13, z: -6.4 },
-    { x: 14, z: 8.6 },
-    { x: -15, z: 8.6 },
-  ];
-  if (n < first.length) return first[n]!;
-  // Then rows of seven, alternately behind and in front, each further out.
-  const k = n - first.length;
-  const row = Math.floor(k / 7);
-  const column = [0, -4, 4, -8, 8, -12, 12][k % 7]!;
-  const out = Math.floor(row / 2);
-  return row % 2 === 0
-    ? { x: column, z: -11.5 - out * 4.5 }
-    : { x: column, z: 13.5 + out * 4.5 };
+  if (n < HOME_AVENUE.length) return HOME_AVENUE[n]!;
+  const k = n - HOME_AVENUE.length;
+  const columns = HOME_COLUMNS.length;
+  const behind = (i: number, out: number) => ({
+    x: HOME_COLUMNS[i]!,
+    z: -11.5 - out * 4.5,
+  });
+  const front = (i: number, out: number) => ({
+    x: HOME_COLUMNS[columns - 1 - i]!,
+    z: 13.5 + out * 4.5,
+  });
+  if (k < FIRST_RING) {
+    if (k < columns) return behind(k, 0);
+    if (k < columns + HOME_EAST.length) return HOME_EAST[k - columns]!;
+    const i = k - columns - HOME_EAST.length;
+    return i < columns ? front(i, 0) : HOME_WEST;
+  }
+  const ring = Math.floor((k - FIRST_RING) / RING) + 1;
+  const i = (k - FIRST_RING) % RING;
+  return i < columns ? behind(i, ring) : front(i - columns, ring);
 }
 
 export type IslandPlot = {

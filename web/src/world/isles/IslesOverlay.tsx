@@ -236,6 +236,7 @@ export function IslesOverlay({
       element.dataset.signed = fit?.signed ? "true" : "false";
       element.dataset.named = fit?.named ? "true" : "false";
       element.dataset.plain = fit?.plain ? "true" : "false";
+      element.dataset.bare = fit?.bare ? "true" : "false";
       if (show && spot) {
         const x = spot.x + (fit?.dx ?? 0);
         element.style.transform = `translate(${Math.round(x)}px, ${Math.round(spot.y + (fit?.dy ?? 0))}px) translate(-50%, -100%)`;
@@ -778,6 +779,10 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
   return (
     <>
       {Icon ? <Icon className="isles-label-icon" aria-hidden="true" /> : null}
+      {target.number === undefined ? null : (
+        // Herdr's number for the room, as its workspace list shows it.
+        <span className="isles-room-number">{target.number}</span>
+      )}
       <span className="isles-label-text">{target.text}</span>
       {target.dots ? (
         <span className="isles-label-dots" aria-hidden="true">

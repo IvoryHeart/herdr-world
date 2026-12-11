@@ -51,3 +51,22 @@
   outline: 2px solid #e8b730;
   outline-offset: 2px;
 }
+
+/* Herdr's number for a room, before its name on its plate. */
+.isles-room-number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #2f3a46;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.isles-label[data-bare="true"] .isles-room-number {
+  display: none;
+}

@@ -125,11 +125,12 @@ describe("archipelago layout", () => {
       expect(home.plots.find((plot) => plot.key === key)).toMatchObject(
         ISLES_HOME_TOWN[key],
       );
-    // The first three rooms are the prototype's houses west of the plaza.
+    // The first three rooms are the prototype's houses west of the plaza,
+    // in Herdr's order out from the plaza (owner try 4, step 10).
     expect(home.plots.slice(7, 10).map(({ x, z }) => [x, z])).toEqual([
-      [-13, 1.25],
-      [-9, 1.25],
       [-5, 1.25],
+      [-9, 1.25],
+      [-13, 1.25],
     ]);
     // No two plots, nor a plot and the town's scenery, share ground.
     const rects = [
@@ -551,5 +552,59 @@ describe("published machines with no runtime observed", () => {
         publishedHostIslandKey("ssh:far"),
       ),
     ).toBe(true);
+  });
+
+  test("the home island's rooms stand in Herdr's order along one path round the town; a room added or closed moves only those after it (owner try 4, step 10)", () => {
+    const homeRooms = (keys: readonly string[]) =>
+      layoutIslands([
+        {
+          key: "here",
+          label: "Here",
+          local: true,
+          rooms: keys.map((key) => ({ key, desks: 2 })),
+        },
+      ])
+        .islands[0]!.plots.filter((plot) => plot.kind !== "civic")
+        .map(({ key, x, z }) => ({ key, x, z }));
+    const keys = Array.from({ length: 40 }, (_, n) => `r${n + 1}`);
+    const at = homeRooms(keys);
+    expect(at.map(({ key }) => key)).toEqual(keys);
+    // One path: out west along the avenue, the row behind west to east,
+    // its east end, the row in front east to west, its west end; then the
+    // next ring, a row further out, the same way.
+    const xs = (from: number, to: number) =>
+      at.slice(from, to).map(({ x }) => x);
+    expect(xs(0, 3)).toEqual([-5, -9, -13]);
+    expect(xs(3, 10)).toEqual([-12, -8, -4, 0, 4, 8, 12]);
+    expect(xs(12, 19)).toEqual([12, 8, 4, 0, -4, -8, -12]);
+    expect(xs(20, 27)).toEqual([-12, -8, -4, 0, 4, 8, 12]);
+    expect(xs(27, 34)).toEqual([12, 8, 4, 0, -4, -8, -12]);
+    // Each next room on the path stands near the last, never across the
+    // town (24 m or more): at most down the east end past the Warehouse
+    // (15 m).
+    for (let n = 1; n < 20; n++)
+      expect({
+        n,
+        near: Math.hypot(at[n]!.x - at[n - 1]!.x, at[n]!.z - at[n - 1]!.z) < 16,
+      }).toEqual({ n, near: true });
+    // Herdr opens a room at 5: those before keep their ground, each after
+    // steps on to the next; closing it puts them back.
+    const added = homeRooms([...keys.slice(0, 4), "new", ...keys.slice(4)]);
+    expect(added.slice(0, 4)).toEqual(at.slice(0, 4));
+    for (let n = 4; n < at.length; n++)
+      expect({
+        key: added[n + 1]!.key,
+        x: added[n + 1]!.x,
+        z: added[n + 1]!.z,
+      }).toEqual({
+        key: at[n]!.key,
+        x: at[n + 1]?.x ?? added[n + 1]!.x,
+        z: at[n + 1]?.z ?? added[n + 1]!.z,
+      });
+    expect(homeRooms(keys.filter((key) => key !== "r5"))).toEqual(
+      at
+        .filter(({ key }) => key !== "r5")
+        .map(({ key }, n) => ({ key, x: at[n]!.x, z: at[n]!.z })),
+    );
   });
 });

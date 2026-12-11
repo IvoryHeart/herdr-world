@@ -91,6 +91,10 @@ import {
 import { sortAgentPanes } from "../../../web/src/agentOrder";
 import { otherHostSummaries } from "../../../web/src/world/deskOtherHostsModel";
 import { projectWorldOffice } from "../../../web/src/world/herdrOfficeProjection";
+import {
+  islandInputs,
+  layoutIslands,
+} from "../../../web/src/world/spatial/islands";
 import { navigatorHostGroups } from "../../../web/src/world/navigatorGroups";
 import { WorldRuntimeStore } from "../../../web/src/world/runtimeStore";
 import {
@@ -2495,9 +2499,21 @@ test("order: one World command reorders a host's rooms; every view and the CLI s
       .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
       .map((room) => room.workspace_id);
     const worldObject = readWorldObject(replica.get().connections);
-    const town = projectWorldOffice(worldObject, 0)
-      .rooms.filter((room) => room.workspaceRef.connectionId === "tui")
+    const office = projectWorldOffice(worldObject, 0);
+    const town = office.rooms
+      .filter((room) => room.workspaceRef.connectionId === "tui")
       .map((room) => room.workspaceRef.nativeId);
+    // The World view (owner try 4, step 10): its houses stand along one
+    // path in this order, each plate numbered as Herdr numbers the room.
+    const roomOf = new Map(office.rooms.map((room) => [room.key, room]));
+    const houses = layoutIslands(islandInputs(office, undefined))
+      .islands.flatMap((island) => island.plots)
+      .flatMap((plot) => {
+        const room = roomOf.get(plot.key);
+        return room?.workspaceRef.connectionId === "tui" ? [room] : [];
+      });
+    const world3d = houses.map((room) => room.workspaceRef.nativeId);
+    const plates = houses.map((room) => room.order);
     const spaces = projectWorldTree(worldObject)
       .hosts.flatMap((host) => host.spaces)
       .filter((space) => space.source.connectionId === "tui")
@@ -2510,9 +2526,15 @@ test("order: one World command reorders a host's rooms; every view and the CLI s
       }))
       .sort((a, b) => a.at - b.at)
       .map((each) => each.room);
-    return { published, town, spaces, cli };
+    return { published, town, world3d, spaces, cli, plates };
   };
-  for (const [view, order] of Object.entries(await orders()))
+  const numbered = (orders: Record<string, unknown>) => {
+    // Herdr numbers its rooms 1, 2, 3 in its order: so do the plates.
+    const { plates, ...views } = orders;
+    expect(plates).toEqual([1, 2, 3]);
+    return views;
+  };
+  for (const [view, order] of Object.entries(numbered(await orders())))
     expect([view, order]).toEqual([view, ["w1", "w2", "w3"]]);
 
   const host = { kind: "host" as const, connection_id: "tui", generation: 1 };
@@ -2540,7 +2562,7 @@ test("order: one World command reorders a host's rooms; every view and the CLI s
   expect(world.writes).toEqual(["tui workspace.move w3 0"]);
   world.snapshots.invalidate("tui");
 
-  for (const [view, order] of Object.entries(await orders()))
+  for (const [view, order] of Object.entries(numbered(await orders())))
     expect([view, order]).toEqual([view, ["w3", "w1", "w2"]]);
   const settled = (await world.reply()) as {
     commands?: { id: string; state: string; observed?: string }[];
@@ -2568,7 +2590,7 @@ test("order: one World command reorders a host's rooms; every view and the CLI s
     "tui workspace.move w2 1",
   ]);
   world.snapshots.invalidate("tui");
-  for (const [view, order] of Object.entries(await orders()))
+  for (const [view, order] of Object.entries(numbered(await orders())))
     expect([view, order]).toEqual([view, ["w1", "w2", "w3"]]);
   const after = JSON.parse(await world.cli(["history", "--json"])).result as {
     id: string;

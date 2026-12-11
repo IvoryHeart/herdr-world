@@ -138,6 +138,7 @@ export function islesLabelSize(
   signed = false,
   named = false,
   plain = false,
+  bare = false,
 ) {
   if ((target.kind === "desk" || target.kind === "agent") && plain)
     return {
@@ -182,7 +183,12 @@ export function islesLabelSize(
     };
   const extra =
     (target.dots && !plain ? 6 + target.dots.length * 9 : 0) +
-    (target.kind === "place" ? 20 : 0);
+    (target.kind === "place" ? 20 : 0) +
+    // Herdr's room number (islesBadges.css), dropped only where even the
+    // name alone crowds (bare).
+    (target.number === undefined || bare
+      ? 0
+      : 12 + String(target.number).length * 7);
   return {
     width: Math.min(signed ? 280 : 220, 20 + text.length * 7 + extra),
     height: 24,
@@ -198,8 +204,10 @@ export type IslesLabelFit = {
   dy: number;
   signed: boolean;
   named?: boolean;
-  /** A room's plate without its desks' dots: its name alone. */
+  /** A room's plate without its desks' dots: its number and name. */
   plain?: boolean;
+  /** A room's plate crowded past that: its name alone, no number. */
+  bare?: boolean;
 };
 
 /**
@@ -215,6 +223,9 @@ const DESK_COMPACT = 72;
 /** A desk plate's widest, about a desk's width at a close-up (isles.css). */
 const DESK_WIDE = 96;
 
+/** Narrower than this, in CSS pixels, the view is a phone's. */
+const NARROW = 600;
+
 const PLACE_NUDGES: readonly [number, number][] = [
   [0, -26],
   [0, 26],
@@ -229,7 +240,11 @@ const PLACE_NUDGES: readonly [number, number][] = [
  * anywhere) nudged one label up, down or aside; a room's plate with its
  * dots, then its name alone, as it stands or one label up or down.
  */
-function fitsOf(target: IslesTarget, near: boolean): IslesLabelFit[] {
+function fitsOf(
+  target: IslesTarget,
+  near: boolean,
+  narrow = false,
+): IslesLabelFit[] {
   // A desk's name plate (its own, or its agent's sitting there): where its
   // neighbours' plates stand, one row down or up, then compact (its name
   // clipped, isles.css) as it stands or a row down or up: never unnamed.
@@ -255,13 +270,18 @@ function fitsOf(target: IslesTarget, near: boolean): IslesLabelFit[] {
           ]
         : [{ dx: 0, dy: 0, signed: false, named: true }];
   // A pressed island's plates from afar (rankOf): names alone, crowded.
+  // Its number first; its name alone where even that crowds, and on a
+  // phone, where the names crowd from afar, until it is near.
   if (target.kind === "house" && !near)
-    return [[0, 0], ...PLACE_NUDGES.slice(0, 2)].map(([dx, dy]) => ({
-      dx: dx!,
-      dy: dy!,
-      signed: false,
-      plain: true,
-    }));
+    return (narrow ? [true] : [false, true]).flatMap((bare) =>
+      [[0, 0], ...PLACE_NUDGES.slice(0, 2)].map(([dx, dy]) => ({
+        dx: dx!,
+        dy: dy!,
+        signed: false,
+        plain: true,
+        ...(bare && target.number !== undefined ? { bare } : {}),
+      })),
+    );
   const fits: IslesLabelFit[] = [];
   if (target.sign) fits.push({ dx: 0, dy: 0, signed: true });
   fits.push({ dx: 0, dy: 0, signed: false });
@@ -274,8 +294,15 @@ function fitsOf(target: IslesTarget, near: boolean): IslesLabelFit[] {
   // it would cover another, its name stands alone, then one label up or
   // down, so a crowded island still names every room it can.
   if (target.kind === "house" && target.dots?.length)
-    for (const [dx, dy] of [[0, 0], ...PLACE_NUDGES.slice(0, 2)] as const)
-      fits.push({ dx, dy, signed: false, plain: true });
+    for (const bare of [false, true])
+      for (const [dx, dy] of [[0, 0], ...PLACE_NUDGES.slice(0, 2)] as const)
+        fits.push({
+          dx,
+          dy,
+          signed: false,
+          plain: true,
+          ...(bare && target.number !== undefined ? { bare } : {}),
+        });
   // An island's name with no room for its status line beside its island
   // stands alone over it, as narrow as it can be.
   if (target.kind === "island" && target.line) {
@@ -334,6 +361,8 @@ export function islesVisibleLabels(
   const taken: IslesScreenBox[] = [...blocked];
   const pixels = unitPixels(view.height, view.distance);
   const near = pixels >= READS_FROM.house;
+  // A phone's width: its rooms' far plates name them alone.
+  const narrow = view.width < NARROW;
   // An island pressed (or reached by the keyboard) names its rooms from
   // any distance, so a phone's framing of it reads which house is which;
   // with nothing pressed, this machine's island does, so the first view
@@ -509,6 +538,7 @@ export function islesVisibleLabels(
         fit.signed,
         fit.named,
         fit.plain,
+        fit.bare,
       );
       // Labels stand above their anchor, centred on it.
       const x = spot.x + fit.dx;
@@ -553,11 +583,11 @@ export function islesVisibleLabels(
     // Last, an island still unnamed: its compact name on its own island,
     // over whatever label stands there, never over another's buildings.
     if (walk === "insist")
-      return fitsOf(target, near)
+      return fitsOf(target, near, narrow)
         .filter((fit) => fit.plain)
         .some((fit) => place(fit, true));
     if (
-      fitsOf(target, near)
+      fitsOf(target, near, narrow)
         .filter((fit) => compact === undefined || !!fit.plain === compact)
         .some((fit) => place(fit))
     )

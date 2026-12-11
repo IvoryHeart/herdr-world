@@ -611,6 +611,20 @@ The *Places that open in place* rules apply, drawn in 3D:
   agent window, Put back from a rider's card or the tray, and the bus over
   the bridges were already shared. All of it goes through World's bin
   commands (`shared/bin.ts`).
+- **As built (owner try 4, step 10: Herdr's room order).** Each island's
+  houses stand along one path in the order World publishes its rooms
+  (Herdr's workspace order, as Town and the finder read it): on the home
+  island out west from the plaza along the avenue, then clockwise round
+  the town (the row behind it west to east, down its east end, the row in
+  front east to west, up its west end), each further ring the same a row
+  further out; another island keeps its square spiral from its middle, one
+  path too. A room's slot depends only on its place in that order, so a
+  room added or closed moves only the rooms after it. Each house's plate
+  carries its room's number as Herdr numbers its workspace; where even a
+  name alone crowds, and on a phone's far plates, the name stands alone
+  until the camera is near. The cross-view order test checks the World
+  view's path and numbers against Town, Spaces and the CLI before and after
+  a reorder through World and its undo.
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and
@@ -645,13 +659,14 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **As built (port, Town hall; superseded by port 54's ruling).** The
   agent World publishes as the Town master sits at its desk, where World
   places it and Town shows it: where an agent stands is a World fact, so
-  the World view puts it nowhere else. Pressing the Town centre with a
-  master held flies to its room's close-up and opens its peek there (its
-  conversation, Open chat and the terminal): no ring covers the view. With
-  no Town master held the camera flies to the hall's steps, square on to
-  its front, and the ring opens there (D7), its Town master offering
-  Choose one; the ring's other actions stay in the top bar, the finder and
-  the places. The preview scene publishes a Town master (its Studio
+  the World view puts it nowhere else. Pressing the Town centre opens it
+  as before, held master or not (port 57, T2): the camera flies to the
+  hall's steps, square on to its front, and the ring opens there (D7). Its
+  Town master talks to the master (or offers Choose one), and with one held
+  its **Town master's desk** row, only when chosen, takes the camera to
+  its room's close-up and opens its peek there (its conversation, Open
+  chat and the terminal); the ring's other actions stay in the top bar,
+  the finder and the places. The preview scene publishes a Town master (its Studio
   checkout agent).
 - **As built (port, gatehouse size).** The gatehouse at each bridge's
   island end is as large as the prototype's arch (towers 2.3 m over the

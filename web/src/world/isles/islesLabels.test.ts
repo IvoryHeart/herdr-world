@@ -844,3 +844,77 @@ test("close up, only the room looked at names its desks: no other room's plates 
     );
   }
 });
+
+test("a desktop's overview numbers each room it names as Herdr numbers it; a phone's names them alone until near (owner try 4, step 10)", () => {
+  // As big as a real World: 17 rooms here, a second machine beside it, so
+  // the overview reads its plates from afar.
+  const rooms = Array.from({ length: 17 }, (_, n) =>
+    Array.from({ length: (n % 3) + 1 }, () => "shell"),
+  );
+  const { scene, office, layout } = sceneOf([
+    { name: "local", rooms },
+    { name: "spare", rooms: [["shell"], ["shell"]] },
+  ]);
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const targets = islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+    shown: () => true,
+  });
+  const houses = targets.filter((target) => target.kind === "house");
+  // Each plate carries its room's number, as Herdr numbers its workspace.
+  expect(houses.map((house) => house.number)).toEqual(
+    houses.map(
+      (house) => office.rooms.find((room) => room.key === house.plot)!.order,
+    ),
+  );
+  const look = (width: number, height: number, back = 1) => {
+    const framed = islesFitInBand(
+      islesLayoutBox(layout.islands),
+      width,
+      height,
+      null,
+    );
+    const pose = { ...framed, distance: framed.distance * back };
+    const camera = new PerspectiveCamera(ISLES_FOV, width / height, 0.5, 4000);
+    applyIslesPose(camera, pose);
+    camera.updateMatrixWorld();
+    const spots = new Map<string, IslesLabelSpot>();
+    for (const target of targets) {
+      const at = new Vector3(target.x, target.y, target.z).project(camera);
+      spots.set(target.key, {
+        key: target.key,
+        x: ((at.x + 1) / 2) * width,
+        y: ((1 - at.y) / 2) * height,
+        front: at.z > -1 && at.z < 1,
+      });
+    }
+    const fits = new Map<string, IslesLabelFit>();
+    const shown = islesVisibleLabels(
+      targets,
+      spots,
+      { width, height, distance: pose.distance },
+      null,
+      undefined,
+      fits,
+    );
+    const named = houses.filter((house) => shown.has(house.key));
+    // From afar: names without their desks' dots.
+    for (const house of named) expect(fits.get(house.key)!.plain).toBe(true);
+    return named.map((house) => !fits.get(house.key)!.bare);
+  };
+  // Further out, as a real World's islands frame: the plates read from afar.
+  const desktop = look(WIDTH, HEIGHT, 2);
+  expect(desktop.length).toBeGreaterThan(5);
+  // Nearly every one numbered; only where even that crowds a name alone.
+  expect(desktop.filter(Boolean).length).toBeGreaterThanOrEqual(
+    desktop.length - 1,
+  );
+  const phone = look(390, 844);
+  expect(phone.length).toBeGreaterThan(0);
+  expect(phone.some(Boolean)).toBe(false);
+});

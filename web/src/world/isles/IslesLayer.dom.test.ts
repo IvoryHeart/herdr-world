@@ -402,14 +402,15 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     const plot = (key: string) => island.plots.find((one) => one.key === key)!;
     const back = plot(two!.key);
     const front = plot(one!.key);
-    // Looking along the row from its far end: the first room's house
-    // stands in front of the second's.
-    expect(front.x).toBeLessThan(back.x);
+    // Looking along the row from between it and the plaza (Herdr's order
+    // runs west from the plaza): the first room's house stands in front of
+    // the second's, and nothing else.
+    expect(front.x).toBeGreaterThan(back.x);
     view.stage.raw.view = {
       x: island.x + back.x,
       z: island.z + back.z,
-      distance: 40,
-      azimuth: -Math.PI / 2,
+      distance: 6,
+      azimuth: Math.PI / 2,
       elevation: 0.2,
     };
     const ghosts = () => view.stage.raw.ghosts;
@@ -516,7 +517,11 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     const plate = () =>
       view
         .all(".isles-label-house")
-        .find((element) => element.textContent?.startsWith(back.displayLabel))!;
+        .find((element) =>
+          element
+            .querySelector(".isles-label-text")
+            ?.textContent?.startsWith(back.displayLabel),
+        )!;
     await act(async () => view.stage.drawn());
     await settle();
     expect(plate().hidden).toBe(false);
@@ -750,7 +755,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await again.unmount();
   });
 
-  test("with a Town master held, the town centre goes to it at its desk, its room open, and opens its peek there, with no ring (port-54's ruling)", async () => {
+  test("with a Town master held, the town centre still opens at the hall; only its desk row, chosen, takes the camera to its desk and opens its peek there (port-54's ruling, port-57 T2)", async () => {
     const { agent } = fixture.office.roster[0]!;
     const leaf = fixture.world.leaves.find((one) => one.id === agent.key)!;
     publishProfilesForFixture({
@@ -767,6 +772,24 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     });
     view.stage.flights.length = 0;
     await view.press(view.entry("place:town-centre"));
+    // The Town centre opens as before: the hall in view, its ring open,
+    // no flight away and no peek.
+    const home = view.layout.islands.find((island) => island.home)!;
+    const hall = {
+      x: Math.round(home.x + ISLES_TOWN_HALL.x),
+      z: Math.round(home.z + ISLES_TOWN_HALL.z + ISLES_TOWN_HALL.d / 2 - 0.6),
+    };
+    expect(document.querySelector(".town-center-ring")).not.toBeNull();
+    expect(view.stage.flights).toEqual([`focus ${hall.x},${hall.z}`]);
+    expect(document.querySelector(".town-peek")).toBeNull();
+    // Chosen, its desk row takes the camera there.
+    view.stage.flights.length = 0;
+    await view.press(
+      document.querySelector<HTMLButtonElement>(
+        '.town-center-action[data-action="master-desk"]',
+      ),
+    );
+    await settle();
     expect(document.querySelector(".town-center-ring")).toBeNull();
     // One flight, to its room's close-up, where it sits.
     const room = view.layout.islands

@@ -187,6 +187,11 @@ export type IslesTarget = {
   focus?: true;
   /** A room's desks: each one's window, in the prototype's dots. */
   dots?: IslesWindow[];
+  /**
+   * A room's number as Herdr numbers its workspace (the World snapshot's),
+   * on its plate: the order its houses stand in (owner try 4, step 10).
+   */
+  number?: number;
   /** A room's apartment block's height: the camera sees it from the front. */
   tower?: number;
   /** An agent's figure (and its desk) or a desk: where a press lands. */
@@ -519,12 +524,14 @@ export function islesTargets(input: {
       const name = roomName.get(plot.key) ?? plot.key;
       const lit = look?.windows.filter(Boolean).length ?? 0;
       const desks = look?.windows.length ?? 0;
+      const number = roomOf.get(plot.key)?.order;
       islands.push({
         key: `house:${plot.key}`,
         kind: "house",
         island: island.key,
-        name: `${name}: ${plural(desks, "desk")}, ${lit} lit${look?.grey ? ", offline" : ""}`,
+        name: `${name}${number === undefined ? "" : `, room ${number}`}: ${plural(desks, "desk")}, ${lit} lit${look?.grey ? ", offline" : ""}`,
         text: name,
+        ...(number === undefined ? {} : { number }),
         // Just over its roof's ridge, as the prototype's plates stand.
         x: island.x + plot.x,
         y:
