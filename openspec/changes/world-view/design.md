@@ -565,6 +565,13 @@ The *Places that open in place* rules apply, drawn in 3D:
   ring is not drawn, so its yard keeps its trees. Tested: one graph per
   island, every door, place and stop on it, every bridge reached, no road
   through a building.
+- **As built (owner try 4: bridges).** A bridge stands as World publishes
+  its host: broken, its middle gone between two splintered ends and its
+  state in red over the gap (read from anywhere, as an island's name),
+  while its building's reach (`shared/hostGrouping.ts`) is unavailable or
+  offline or its machine is unavailable or disconnected; being built,
+  planks across its middle third, while World is still reading the reach;
+  else whole (`islesModel.ts` `spanOf`, `islesBridges.ts` `standing`).
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and

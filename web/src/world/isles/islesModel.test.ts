@@ -101,6 +101,41 @@ describe("bridges and gates", () => {
   });
 });
 
+describe("bridge spans (owner try 4)", () => {
+  test("a bridge is broken while its host's reach is unavailable or offline or its machine is down, built while World reads it, else whole", () => {
+    const { scene } = sceneOf([
+      { name: "home", rooms: [["working"]] },
+      { name: "gone", rooms: [["working"]], reach: "offline" },
+      { name: "shut", rooms: [["working"]], reach: "unavailable" },
+      { name: "cut", rooms: [["working"]], host: "disconnected" },
+      { name: "slow", rooms: [["working"]], reach: "reading" },
+      { name: "fine", rooms: [["working"]], reach: "live" },
+      { name: "plain", rooms: [["working"]] },
+    ]);
+    const span = (name: string) => {
+      const bridge = scene.bridges.find(({ island }) => island.includes(name))!;
+      return [bridge.span, bridge.spanText];
+    };
+    expect(span("gone")).toEqual(["broken", "offline"]);
+    expect(span("shut")).toEqual(["broken", "unavailable"]);
+    expect(span("cut")).toEqual(["broken", "disconnected"]);
+    expect(span("slow")).toEqual(["building", "reading"]);
+    expect(span("fine")).toEqual(["whole", "live"]);
+    expect(span("plain")).toEqual(["whole", "ready"]);
+  });
+
+  test("on a per-runtime island the span follows its own building's reach", () => {
+    const { scene } = sceneOf(
+      [
+        { name: "home", rooms: [["working"]] },
+        { name: "gone", rooms: [["working"]], reach: "offline" },
+      ],
+      { perRuntime: true },
+    );
+    expect(scene.bridges[0]!.span).toBe("broken");
+  });
+});
+
 describe("houses and windows", () => {
   test("a window shows its desk's most urgent mark, a working screen, or none", () => {
     const { scene, office } = sceneOf([

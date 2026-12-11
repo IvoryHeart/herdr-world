@@ -1072,3 +1072,27 @@ test("no label is placed under the view's furniture; an island's name stands bes
   // Without it, all read in place.
   expect(visible(items).size).toBe(3);
 });
+
+test("a broken bridge carries its state on its gap, between its ends; a whole one has none (owner try 4)", () => {
+  const targets = targetsOf([
+    { name: "home", rooms: [["working"]] },
+    { name: "gone", rooms: [["working"]], reach: "offline" },
+    { name: "fine", rooms: [["working"]], reach: "live" },
+  ]);
+  const gaps = targets.filter((target) => target.key.startsWith("gap:"));
+  expect(gaps).toHaveLength(1);
+  const [gap] = gaps;
+  expect(gap!.island).toContain("gone");
+  expect(gap!.text).toBe("offline");
+  expect(gap!.name).toContain("broken: offline");
+  // Halfway between the home island and its own: over the water.
+  const { layout } = sceneOf([
+    { name: "home", rooms: [["working"]] },
+    { name: "gone", rooms: [["working"]], reach: "offline" },
+    { name: "fine", rooms: [["working"]], reach: "live" },
+  ]);
+  const own = layout.islands.find((island) => island.key === gap!.island)!;
+  expect(Math.hypot(gap!.x - own.x, gap!.z - own.z)).toBeGreaterThan(
+    own.radius,
+  );
+});

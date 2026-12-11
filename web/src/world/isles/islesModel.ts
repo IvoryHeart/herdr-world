@@ -1,6 +1,9 @@
 import type { WorldNeedsYou } from "../worldNeedsYou";
 import type { IslesScreenFace } from "./islesScreens";
-import type { HostGrouping } from "../../../../shared/hostGrouping";
+import type {
+  HostGrouping,
+  PublishedHostReach,
+} from "../../../../shared/hostGrouping";
 import type {
   HerdrOfficeProjection,
   OfficeAgent,
@@ -71,7 +74,18 @@ export type IslesBridge = {
   gateText: string;
   /** What an empty machine can install, for its gate's card. */
   installable: { kind: string; label: string }[];
+  /**
+   * How the bridge stands (owner try 4), from the snapshot: broken, with a
+   * gap and its state on it, while the host's reach is unavailable or
+   * offline or the machine is unavailable or disconnected; being built
+   * while World is still reading its reach; else whole.
+   */
+  span: IslesSpan;
+  /** The state a broken bridge's gap shows: the reach's, else the machine's. */
+  spanText: string;
 };
+
+type IslesSpan = "whole" | "building" | "broken";
 
 /** A window: its desk's most urgent mark, a working screen, or dark. */
 export type IslesWindow =
@@ -271,12 +285,43 @@ function islandConnections(office: HerdrOfficeProjection) {
   return byIsland;
 }
 
+/**
+ * A bridge's span from the published facts: its building's reach (World's
+ * host grouping, `shared/hostGrouping.ts`) and its machine's state.
+ */
+function spanOf(
+  reach: PublishedHostReach["state"] | undefined,
+  machine: PublishedHost["state"] | undefined,
+): Pick<IslesBridge, "span" | "spanText"> {
+  if (reach === "unavailable" || reach === "offline")
+    return { span: "broken", spanText: reach };
+  if (machine === "unavailable" || machine === "disconnected")
+    return { span: "broken", spanText: machine };
+  if (reach === "reading") return { span: "building", spanText: reach };
+  return { span: "whole", spanText: reach ?? machine ?? "unknown" };
+}
+
+/** The reach World publishes for an island's building, if any. */
+function reachOf(
+  grouping: HostGrouping | undefined,
+  island: string,
+  connections: ReadonlySet<string>,
+) {
+  const building =
+    grouping?.groups.find((group) => group.key === island) ??
+    grouping?.groups.find((group) =>
+      group.members.some((member) => connections.has(member.connection_id)),
+    );
+  return building?.reach?.state;
+}
+
 function bridgeOf(
   island: string,
   from: string,
   connections: ReadonlySet<string>,
   hosts: readonly PublishedHost[],
   perRuntime: boolean,
+  reach: PublishedHostReach["state"] | undefined,
 ): IslesBridge {
   const ownHost = hosts.find(
     (host) => publishedHostIslandKey(host.host_id) === island,
@@ -289,7 +334,12 @@ function bridgeOf(
           connections.has(runtime.connection_id),
         ) || candidate.connection_ids.some((id) => connections.has(id)),
     );
-  const base = { island, from, installable: host?.installable ?? [] };
+  const base = {
+    island,
+    from,
+    installable: host?.installable ?? [],
+    ...spanOf(reach, host?.state),
+  };
   if (!host)
     return {
       ...base,
@@ -422,6 +472,7 @@ export function islesScene(input: IslesSceneInput): IslesScene {
       connections.get(island) ?? new Set(),
       input.hosts,
       perRuntime,
+      reachOf(input.grouping, island, connections.get(island) ?? new Set()),
     ),
   );
   const roomByKey = new Map<string, OfficeRoom>(

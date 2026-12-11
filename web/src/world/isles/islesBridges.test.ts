@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Color, MeshBasicMaterial } from "three";
+import { Color, MeshBasicMaterial, Raycaster, Vector3 } from "three";
 import { createIslesHalos } from "./islesHalos";
 import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslesBridge, IslesLamp } from "./islesModel";
@@ -25,6 +25,8 @@ const bridge = (lamps: IslesLamp[]): IslesBridge => ({
   gate: "open",
   gateText: "open",
   installable: [],
+  span: "whole",
+  spanText: "live",
 });
 
 /** The lamps' heads: count of each colour, by hex. */
@@ -105,4 +107,47 @@ test("a lit lane's lamps cast the prototype's teal pools of light; a dim lane's 
   expect(halos(["lit"])).toBe(18);
   expect(halos(["lit", "dim"])).toBe(9);
   expect(halos(["dim"])).toBe(0);
+});
+
+/** What a ray straight down at `x` along a 12 m bridge hits: deck heights. */
+function deckAt(span: IslesBridge["span"], x: number, causeway = false) {
+  const meshes = new IslesBridgeMeshes(
+    new MeshBasicMaterial(),
+    new MeshBasicMaterial(),
+    createIslesHalos(),
+  );
+  meshes.set([
+    {
+      bridge: { ...bridge(["lit"]), span },
+      start: { x: 0, z: 0 },
+      end: { x: 12, z: 0 },
+      causeway,
+    },
+  ]);
+  const hits: number[] = [];
+  for (const z of [-0.3, 0, 0.3]) {
+    const ray = new Raycaster(new Vector3(x, 5, z), new Vector3(0, -1, 0));
+    const hit = ray.intersectObject(meshes.structure)[0];
+    hits.push(hit ? Math.round(hit.point.y * 100) / 100 : -1);
+  }
+  return hits;
+}
+
+test("a broken bridge has a gap in its middle; its two ends still stand (owner try 4)", () => {
+  expect(deckAt("whole", 6).every((y) => y > 0.5)).toBe(true);
+  expect(deckAt("broken", 6)).toEqual([-1, -1, -1]);
+  expect(deckAt("broken", 2).every((y) => y > 0.5)).toBe(true);
+  expect(deckAt("broken", 10).every((y) => y > 0.5)).toBe(true);
+  // A causeway breaks too.
+  expect(deckAt("whole", 6, true).some((y) => y > -1)).toBe(true);
+  expect(deckAt("broken", 6, true)).toEqual([-1, -1, -1]);
+});
+
+test("a bridge World is still reading is being built: planks across its middle, gaps between them", () => {
+  const planks = [5.0, 5.2, 5.4, 5.6, 5.8, 6.0].map(
+    (x) => deckAt("building", x)[1]! > 0.5,
+  );
+  expect(planks).toContain(true);
+  expect(planks).toContain(false);
+  expect(deckAt("building", 2).every((y) => y > 0.5)).toBe(true);
 });

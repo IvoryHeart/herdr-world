@@ -38,6 +38,7 @@ import type {
 import {
   deskSpot,
   gateSpot,
+  islesRoads,
   HOUSE_HEIGHT,
   houseSize,
   ISLES_FLOOR,
@@ -115,8 +116,11 @@ export type IslesTarget = {
    * in your review (pass), or failing (fail).
    */
   tone?: "pass" | "fail";
-  /** The Post office's red POST board, while something waits on you. */
-  look?: "post";
+  /**
+   * The Post office's red POST board, while something waits on you; a
+   * broken bridge's state over its gap.
+   */
+  look?: "post" | "broken";
   /** Where its label stands, in world metres. */
   x: number;
   y: number;
@@ -341,6 +345,13 @@ export function islesTargets(input: {
   const roomOf = new Map(office.rooms.map((room) => [room.key, room]));
   const agentOf = new Map(office.roster.map(({ agent }) => [agent.key, agent]));
   const bridgeOf = new Map(scene.bridges.map((b) => [b.island, b]));
+  // Each bridge's deck, for the state on a broken one's gap.
+  const deckOf = new Map(
+    islesRoads(layout, scene.bridges, () => true).map((road) => [
+      road.bridge.island,
+      road,
+    ]),
+  );
   const figuresOf = new Map<string, PlacedFigure[]>();
   for (const figure of input.figures) {
     const list = figuresOf.get(figure.agent.island) ?? [];
@@ -461,6 +472,23 @@ export function islesTargets(input: {
         priority: PRIORITY.gate,
       });
     }
+    // A broken bridge carries its state on its gap (owner try 4); pressed,
+    // it goes to the gap as the gate does.
+    const deck = deckOf.get(island.key);
+    if (bridge?.span === "broken" && deck)
+      islands.push({
+        key: `gap:${island.key}`,
+        kind: "gate",
+        island: island.key,
+        name: `Bridge to ${island.label} broken: ${bridge.spanText}`,
+        text: bridge.spanText,
+        look: "broken",
+        x: (deck.start.x + deck.end.x) / 2,
+        y: 1.4,
+        z: (deck.start.z + deck.end.z) / 2,
+        radius: 5,
+        priority: PRIORITY.gate,
+      });
     if (beach && (island.group !== null || island.home)) {
       const at = receptionSpot(beach);
       islands.push({

@@ -899,6 +899,12 @@
   background: rgb(123 224 143 / 0.92);
 }
 
+/* A broken bridge's state over its gap (owner try 4). */
+.isles-label[data-look="broken"] {
+  color: #ffffff;
+  background: rgb(201 72 58 / 0.94);
+}
+
 .isles-label-truck[data-tone="fail"] {
   color: #ffffff;
   background: rgb(201 72 58 / 0.94);

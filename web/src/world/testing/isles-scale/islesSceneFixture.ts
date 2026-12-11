@@ -38,14 +38,18 @@ export type Machine = {
   /** The published runtime's state; the machine's follows unless given. */
   runtime?: string;
   host?: string;
+  /** The reach World publishes for its building (`shared/hostGrouping.ts`). */
+  reach?: "live" | "reading" | "unavailable" | "offline";
 };
 
 function groupingOf(
   connections: readonly WorldRuntimeConnection[],
   perRuntime = false,
+  machines: readonly Machine[] = [],
 ): HostGrouping {
   const groups = connections.map((connection, index) => {
     const machine = index === 0 ? "local" : `ssh:${connection.label}`;
+    const reach = machines[index]?.reach;
     return {
       key: perRuntime ? `runtime:${connection.connectionId}` : machine,
       host: machine,
@@ -57,6 +61,16 @@ function groupingOf(
           label: connection.label,
         },
       ],
+      ...(reach
+        ? {
+            reach: {
+              connection_id: connection.connectionId,
+              generation: 1,
+              route: "command" as const,
+              state: reach,
+            },
+          }
+        : {}),
     };
   });
   return {
@@ -127,7 +141,7 @@ export function sceneOf(
   );
   return sceneFrom(
     connections,
-    groupingOf(connections, options.perRuntime),
+    groupingOf(connections, options.perRuntime, machines),
     published(connections, machines, options.extraHosts),
     NO_NEEDS_YOU,
     options,

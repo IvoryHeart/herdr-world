@@ -462,7 +462,7 @@ export function IslesOverlay({
             treeItem(
               target,
               // The gate holds the bus stop: those in the bin waiting there.
-              target.kind === "gate" && waiting.length
+              target.key === `gate:${island.island}` && waiting.length
                 ? waiting.map((rider) => treeItem(rider))
                 : undefined,
             ),

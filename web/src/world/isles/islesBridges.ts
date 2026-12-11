@@ -162,11 +162,56 @@ const GATE_SLATE = 0x4b5563;
 /** The gatehouse towers' height over the deck, as the prototype's arch. */
 const GATE_H = 2.3;
 
+/**
+ * The stretches of a bridge's deck that stand (owner try 4): all of it;
+ * broken, both ends with a gap in the middle; being built, its ends with
+ * planks laid across its middle third.
+ */
+function standing(span: IslesBridge["span"], length: number) {
+  if (span === "whole") return { runs: [[0, length]] as const, gap: null };
+  if (span === "broken") {
+    const gap = Math.min(2.4, Math.max(1.2, length * 0.3));
+    const a = length / 2 - gap / 2;
+    const b = length / 2 + gap / 2;
+    return {
+      runs: [
+        [0, a],
+        [b, length],
+      ] as const,
+      gap: [a, b] as const,
+    };
+  }
+  return {
+    runs: [
+      [0, length / 3],
+      [(2 * length) / 3, length],
+    ] as const,
+    gap: [length / 3, (2 * length) / 3] as const,
+  };
+}
+
 function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
   const length = Math.hypot(end.x - start.x, end.z - start.z);
-  if (causeway) return placed(causewayPieces(length), start, end);
+  const { runs, gap } = standing(bridge.span, length);
+  if (causeway) {
+    if (bridge.span !== "broken")
+      return placed(causewayPieces(length), start, end);
+    // A broken causeway: its two ends, with the gap between.
+    const at = (t: number) => ({
+      x: start.x + ((end.x - start.x) * t) / length,
+      z: start.z + ((end.z - start.z) * t) / length,
+    });
+    const halves = runs.map(([from, to]) =>
+      placed(causewayPieces(to - from), at(from), at(to)),
+    );
+    return {
+      structure: halves.flatMap((half) => half.structure),
+      lamps: halves.flatMap((half) => half.lamps),
+    };
+  }
   const structure: Piece[] = [];
   const lamps: Piece[] = [];
+  const inGap = (at: number) => gap !== null && at > gap[0] && at < gap[1];
   const lanes = drawnLanes(bridge, split);
   const plain = lanes.length === 1;
   const width = plain
@@ -177,21 +222,22 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
     const w = plain ? PLAIN : LANE;
     const z = plain ? 0 : -width / 2 + w / 2 + index * (LANE + LANE_GAP);
     const down = lane.lamp === "dark" && bridge.lanes.length > 0;
-    structure.push(
-      piece(
-        length,
-        0.12,
-        w,
-        lane.folded
-          ? ISLES_PALETTE.bridgeRail
-          : down
-            ? ISLES_PALETTE.bridgeDown
-            : ISLES_PALETTE.bridgeDeck,
-        length / 2,
-        DECK_Y,
-        z,
-      ),
-    );
+    for (const [from, to] of runs)
+      structure.push(
+        piece(
+          to - from,
+          0.12,
+          w,
+          lane.folded
+            ? ISLES_PALETTE.bridgeRail
+            : down
+              ? ISLES_PALETTE.bridgeDown
+              : ISLES_PALETTE.bridgeDeck,
+          (from + to) / 2,
+          DECK_Y,
+          z,
+        ),
+      );
     // A down runtime's lane carries a mark at the gate.
     if (down)
       lamps.push(
@@ -207,17 +253,43 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
       );
   });
   for (const side of [-1, 1])
-    structure.push(
-      piece(
-        length,
-        0.22,
-        0.06,
-        ISLES_PALETTE.bridgeRail,
-        length / 2,
-        DECK_Y + 0.17,
-        side * (width / 2 + 0.03),
-      ),
-    );
+    for (const [from, to] of runs)
+      structure.push(
+        piece(
+          to - from,
+          0.22,
+          0.06,
+          ISLES_PALETTE.bridgeRail,
+          (from + to) / 2,
+          DECK_Y + 0.17,
+          side * (width / 2 + 0.03),
+        ),
+      );
+  if (gap && bridge.span === "building")
+    // Planks laid across its middle, the rails not yet up.
+    for (let at = gap[0] + 0.25; at < gap[1] - 0.1; at += 0.4)
+      structure.push(
+        piece(0.2, 0.06, width, ISLES_PALETTE.bridgeRail, at, DECK_Y, 0),
+      );
+  if (gap && bridge.span === "broken")
+    // Splintered ends hanging into the gap.
+    for (const [edge, out] of [
+      [gap[0], 1],
+      [gap[1], -1],
+    ] as const)
+      for (const z of [-width / 3, width / 4])
+        structure.push(
+          piece(
+            0.5,
+            0.06,
+            0.18,
+            ISLES_PALETTE.bridgeRail,
+            edge + out * 0.18,
+            DECK_Y - 0.12,
+            z,
+            out * 0.5,
+          ),
+        );
   // The prototype's lamp posts along both rails, its outer lanes' lamps
   // (one every LAMP_EVERY, short of the gate), lit as their runtime is.
   const posts = Math.max(2, Math.round((length - 3) / LAMP_EVERY));
@@ -227,6 +299,7 @@ function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
   ] as const)
     for (let i = 0; i <= posts; i++) {
       const at = 0.8 + ((length - 3) * i) / posts;
+      if (inGap(at)) continue;
       const z = side * (width / 2 + 0.05);
       structure.push(piece(0.05, 0.62, 0.05, POST, at, DECK_Y + 0.37, z));
       // A lit runtime's lamps cast their pool of light, as the prototype's.
@@ -418,8 +491,15 @@ function bridgesSignature(bridges: readonly DrawnBridge[]) {
   return JSON.stringify(
     bridges.map(({ bridge, start, end, split, causeway }) =>
       causeway
-        ? [bridge.island, start, end]
-        : [bridge.island, start, end, bridge.gate, drawnLanes(bridge, split)],
+        ? [bridge.island, start, end, bridge.span]
+        : [
+            bridge.island,
+            start,
+            end,
+            bridge.gate,
+            bridge.span,
+            drawnLanes(bridge, split),
+          ],
     ),
   );
 }

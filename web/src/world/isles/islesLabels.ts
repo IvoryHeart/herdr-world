@@ -60,7 +60,10 @@ const readsFrom = (target: IslesTarget) =>
     ? DESK_NAMES_READ_FROM
     : // The POST board and a tagged truck's road tag read from anywhere, as
       // the prototype's do over the whole world, as the agents' pins do.
-      target.look === "post" || (target.kind === "truck" && target.tone)
+      // A broken bridge's state too (owner try 4).
+      target.look === "post" ||
+        target.look === "broken" ||
+        (target.kind === "truck" && target.tone)
       ? READS_FROM.agent
       : READS_FROM[target.kind];
 
