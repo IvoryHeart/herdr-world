@@ -49,7 +49,6 @@ export function WorldBin({
     townBusDemoShown.get,
   );
   const timetable = town && demo ? demo : bin;
-  const yet = (bin.yet ?? "").split("\n");
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const held = timetable.entries.length + timetable.closing.length;
@@ -155,11 +154,9 @@ export function WorldBin({
                     <b>{entry.label}</b>
                     <small>
                       {town
-                        ? entry.riding && !yet.includes(entry.id)
+                        ? entry.riding && !bin.yet?.includes(entry.id)
                           ? "On the bus; closes at Apartments"
-                          : entry.riding
-                            ? "Waiting at the stop"
-                            : "Waiting for the bus"
+                          : "Waiting for the bus"
                         : entry.riding
                           ? "Closing soon"
                           : "Waiting to close"}

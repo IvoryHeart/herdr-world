@@ -1004,7 +1004,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       await act(async () => tag!.click());
       expect(bin.calls).toContain("world.bin.pause");
       // The bin's tray hears it still waits at its stop (port-63).
-      expect(worldBinStore().get().yet).toBe("ride-1");
+      expect(worldBinStore().get().yet).toEqual(["ride-1"]);
     } finally {
       window.removeEventListener(WORLD_BIN_OPEN_EVENT, count);
       bin.state = null;

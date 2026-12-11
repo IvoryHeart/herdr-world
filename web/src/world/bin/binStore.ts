@@ -18,10 +18,10 @@ export type WorldBin = BinState & {
   verified: boolean;
   /**
    * Those riding whom the bus a view draws (Town's or the World view's) has
-   * yet to take from their stops, one a line: the tray says they wait
+   * yet to take from their stops: the tray says they wait for it
    * there till then (port-63).
    */
-  yet?: string;
+  yet?: readonly string[];
 };
 
 type Client = {
@@ -338,8 +338,8 @@ export class WorldBinStore {
 
   /** Who the drawn bus has yet to take (WorldBin `yet`); none: []. */
   setYet(ids: readonly string[]) {
-    const yet = [...ids].sort().join("\n");
-    if (yet !== (this.state.yet ?? "")) this.set({ ...this.state, yet });
+    if (`${ids}` !== `${this.state.yet ?? ""}`)
+      this.set({ ...this.state, yet: ids });
   }
 
   private set(state: WorldBin) {
