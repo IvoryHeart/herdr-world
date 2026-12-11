@@ -15,6 +15,7 @@ import {
 import { islesHousePose } from "./islesCamera";
 import { ISLES_PALETTE } from "./islesPalette";
 import { box, part } from "./islesParts";
+import { type IslesRoad, islesIslandRoads } from "./islesStreets";
 import {
   ISLES_BEACH,
   ISLES_GROUND,
@@ -27,7 +28,8 @@ import {
 
 /**
  * An island's dressing (world-view design D8, the prototype's island
- * ground): paving under its plots with paths to the gate and every landing,
+ * ground): its roads (islesStreets.ts), one connected graph from every door
+ * to the ring road and out to the gate and every landing,
  * street lamps along them, bushes and flowers on the grass and rocks at the
  * waterline. Placed from the island's key, so an island always dresses the
  * same, and kept clear of plots, paths, the beach's spots and every deck.
@@ -38,9 +40,6 @@ export type IslesDressing = { lit: BufferGeometry[]; glow: BufferGeometry[] };
 /** An island's dressing with its lamps' pools of light (islesHalos.ts). */
 type IslesIslandDressing = IslesDressing & { halos: IslesHalo[] };
 
-/** A street's width: on the edges of the plot cells, between their pads. */
-const STREET = 0.6;
-const PATH = 0.8;
 /** The prototype's cobbles (`cobbleTex`): pale stone, light by day and by lamplight. */
 const STREET_COLOUR = "#e2d9c9";
 /** Half a deck's width plus clearance, for rocks at the waterline. */
@@ -78,104 +77,18 @@ function paving(plots: readonly IslandPlot[]): Rect | null {
   };
 }
 
-/** `[from, to]` spans joined where they touch or overlap. */
-function joined(spans: [number, number][]) {
-  const out: [number, number][] = [];
-  for (const [from, to] of [...spans].sort((a, b) => a[0] - b[0])) {
-    const last = out.at(-1);
-    if (last && from <= last[1] + 1e-6) last[1] = Math.max(last[1], to);
-    else out.push([from, to]);
-  }
-  return out;
-}
-
-/**
- * The streets: the edges of every plot's cells, joined into runs, so the
- * town reads as blocks with grass round each pad, as the prototype's grid
- * does. A plot that covers two cells has no street through it.
- */
-function streets(plots: readonly IslandPlot[], grey: boolean) {
-  const across = new Map<number, [number, number][]>();
-  const along = new Map<number, [number, number][]>();
-  const add = (
-    lines: Map<number, [number, number][]>,
-    at: number,
-    span: [number, number],
-  ) => {
-    const key = Math.round(at * 100) / 100;
-    lines.set(key, [...(lines.get(key) ?? []), span]);
-  };
-  for (const plot of plots) {
-    const { x0, x1, z0, z1 } = plotRect(plot);
-    for (const z of [z0, z1]) add(across, z, [x0, x1]);
-    for (const x of [x0, x1]) add(along, x, [z0, z1]);
-  }
-  const out: BufferGeometry[] = [];
-  for (const [z, spans] of across)
-    for (const [from, to] of joined(spans))
-      out.push(
-        part(
-          box(to - from + STREET, 0.05, STREET),
-          STREET_COLOUR,
-          (from + to) / 2,
-          ISLES_GROUND + 0.025,
-          z,
-          grey,
-        ),
-      );
-  for (const [x, spans] of along)
-    for (const [from, to] of joined(spans))
-      out.push(
-        part(
-          box(STREET, 0.05, to - from),
-          STREET_COLOUR,
-          x,
-          ISLES_GROUND + 0.025,
-          (from + to) / 2,
-          grey,
-        ),
-      );
-  return out;
-}
-
-/** A street from (ax, az) to (bx, bz), `width` wide. */
-function street(
-  [ax, az, bx, bz, width]: readonly [number, number, number, number, number],
-  grey: boolean,
-) {
-  const length = Math.hypot(bx - ax, bz - az);
+/** A road drawn as cobbles: a box along it, its ends rounded under by its width. */
+function road(r: IslesRoad, grey: boolean) {
+  const length = Math.hypot(r.bx - r.ax, r.bz - r.az);
   return part(
-    box(width, 0.05, length + width),
+    box(r.width, 0.05, length + r.width),
     STREET_COLOUR,
-    (ax + bx) / 2,
-    ISLES_GROUND + 0.025,
-    (az + bz) / 2,
+    (r.ax + r.bx) / 2,
+    ISLES_GROUND + (r.kind === "ring" ? 0.02 : 0.025),
+    (r.az + r.bz) / 2,
     grey,
-    Math.atan2(bx - ax, bz - az),
+    Math.atan2(r.bx - r.ax, r.bz - r.az),
   );
-}
-
-/**
- * The home town's streets (ISLES_HOME_STREETS, the prototype's avenue and
- * lane), and a footpath from each room's door to the street in front of it.
- */
-function homeStreets(plots: readonly IslandPlot[], grey: boolean) {
-  const out = ISLES_HOME_STREETS.map((line) => street(line, grey));
-  for (const plot of plots) {
-    if (plot.kind === "civic") continue;
-    const front = plot.z + 1.4;
-    const to = ISLES_HOME_STREETS.filter(
-      ([ax, az, bx, bz]) =>
-        az === bz &&
-        az > front &&
-        Math.min(ax, bx) <= plot.x &&
-        Math.max(ax, bx) >= plot.x,
-    ).sort((a, b) => a[1] - b[1])[0];
-    out.push(
-      street([plot.x, front, plot.x, to?.[1] ?? plot.z + 2.6, 0.5], grey),
-    );
-  }
-  return out;
 }
 
 const clamp = (v: number, lo: number, hi: number) =>
@@ -188,12 +101,6 @@ function fromSegment(x: number, z: number, s: Segment) {
   const length = dx * dx + dz * dz || 1;
   const t = clamp(((x - s.ax) * dx + (z - s.az) * dz) / length, 0, 1);
   return Math.hypot(x - (s.ax + t * dx), z - (s.az + t * dz));
-}
-
-/** Where the grass meets the beach at `angle`, `inset` metres in. */
-function grassEdge(island: IslandLayout, angle: number, inset: number) {
-  const r = island.radius - 1.2 + shoreWobble(island)(angle) - inset;
-  return { x: Math.cos(angle) * r, z: Math.sin(angle) * r };
 }
 
 /** The angular gap between two angles, 0–π. */
@@ -235,36 +142,20 @@ export function islesDressing(
 ): IslesIslandDressing {
   const dressing: IslesIslandDressing = { lit: [], glow: [], halos: [] };
   const rect = paving(plots);
-  const paths: Segment[] = [];
-  dressing.lit.push(
-    ...(island.home ? homeStreets(plots, grey) : streets(plots, grey)),
-  );
-  // A path from the paving (or the middle) to the gate and each landing.
-  for (const angle of [beach.gate, ...beach.landings]) {
-    const end = grassEdge(island, angle, -0.6);
-    const ax = rect ? clamp(end.x, rect.x0, rect.x1) : 0;
-    const az = rect ? clamp(end.z, rect.z0, rect.z1) : 0;
-    const length = Math.hypot(end.x - ax, end.z - az);
-    if (length < 0.3) continue;
-    paths.push({ ax, az, bx: end.x, bz: end.z });
-    dressing.lit.push(
-      part(
-        box(PATH, 0.05, length),
-        STREET_COLOUR,
-        (ax + end.x) / 2,
-        ISLES_GROUND + 0.025,
-        (az + end.z) / 2,
-        grey,
-        Math.atan2(end.x - ax, end.z - az),
-      ),
-    );
-    // A lamp beside the path, halfway along.
-    const side = PATH / 2 + 0.25;
-    const nx = (end.z - az) / length;
-    const nz = -(end.x - ax) / length;
+  // One connected road graph (islesStreets.ts): the ring, the town's
+  // streets, a walk from every door, and the gate's and landings' paths.
+  const roads = islesIslandRoads(island, plots, beach);
+  for (const one of roads) dressing.lit.push(road(one, grey));
+  // A lamp beside each path to the beach, halfway along.
+  for (const path of roads) {
+    if (path.kind !== "path") continue;
+    const length = Math.hypot(path.bx - path.ax, path.bz - path.az);
+    const side = path.width / 2 + 0.25;
+    const nx = (path.bz - path.az) / length;
+    const nz = -(path.bx - path.ax) / length;
     lamp(
-      (ax + end.x) / 2 + nx * side,
-      (az + end.z) / 2 + nz * side,
+      (path.ax + path.bx) / 2 + nx * side,
+      (path.az + path.bz) / 2 + nz * side,
       grey,
       dressing,
     );
@@ -310,7 +201,7 @@ export function islesDressing(
       x > rect.x1 + margin ||
       z < rect.z0 - margin ||
       z > rect.z1 + margin) &&
-    paths.every((path) => fromSegment(x, z, path) > PATH / 2 + margin) &&
+    roads.every((one) => fromSegment(x, z, one) > one.width / 2 + margin) &&
     views.every(
       (view) =>
         x < view.x0 - margin ||

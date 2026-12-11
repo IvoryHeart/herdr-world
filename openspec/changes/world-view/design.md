@@ -552,6 +552,19 @@ The *Places that open in place* rules apply, drawn in 3D:
   desks side by side, each with its own screen; each agent sits at its own
   pane's desk, and a tab is named once, at its first desk. A tower adds a
   floor for every three desks; nothing shows "+N".
+- **As built (owner try 4: roads).** Each island's roads are one
+  connected graph (`islesStreets.ts`). On the home island the bus's ring
+  road is drawn, and every east-west street runs on until it meets it: the
+  avenue, the lane, a street in front of the civic row before the avenue,
+  and a street ahead of each further row of rooms. A walk runs from every
+  room's and place's door straight to the street ahead of it, and a path
+  from the ring out onto the beach at the gate and at every landing.
+  Another island keeps its plots' cell streets, with a walk from each
+  door, and its gate's and landings' paths run from the nearest street
+  through the bus's ring there (its stop, at the gate) onto the beach; its
+  ring is not drawn, so its yard keeps its trees. Tested: one graph per
+  island, every door, place and stop on it, every bridge reached, no road
+  through a building.
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and

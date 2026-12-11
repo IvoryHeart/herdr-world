@@ -67,7 +67,8 @@ export type IslesBusRoute = {
 const ringRadius = (island: IslandLayout, angle: number) =>
   island.radius + shoreWobble(island)(angle) - RING_INSET;
 
-const ringPoint = (island: IslandLayout, angle: number): Point => ({
+/** A point on an island's ring road, in world metres (islesStreets.ts draws the ring). */
+export const islesRingPoint = (island: IslandLayout, angle: number): Point => ({
   x: island.x + Math.cos(angle) * ringRadius(island, angle),
   z: island.z + Math.sin(angle) * ringRadius(island, angle),
 });
@@ -158,7 +159,7 @@ export function islesBusRoute(
       unique.pop();
     const ring = new Map<number, number>();
     const ids = unique.map((angle) => {
-      const n = node(ringPoint(island, angle));
+      const n = node(islesRingPoint(island, angle));
       ring.set(angle, n);
       return n;
     });
