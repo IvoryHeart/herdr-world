@@ -253,6 +253,18 @@ function redraw() {
   shownStage?.movePlace(0, 0);
 }
 
+/**
+ * Asks for each of `count` frames and waits for it: past its awake window
+ * the stage draws one frame a request and no more (islesStage.ts draw), so
+ * a wait for a second frame unasked holds only on a fast machine.
+ */
+async function asked(count: number, ask: () => void) {
+  for (let n = 0; n < count; n++) {
+    ask();
+    await drawn(1);
+  }
+}
+
 /** Waits for the stage to draw `count` more frames. */
 async function drawn(count = 1, limit = 600) {
   const from = stats()?.frames ?? 0;
@@ -316,8 +328,7 @@ const scale = {
   })(),
   /** Counts at rest, after a few frames. */
   async rest() {
-    redraw();
-    await drawn(2);
+    await asked(2, redraw);
     return counts();
   },
   /**
@@ -364,20 +375,17 @@ const scale = {
     const stage = shownStage;
     if (!stage) throw new Error("No stage to open places on");
     const drawings = placeDrawings();
-    redraw();
-    await drawn(1);
+    await asked(1, redraw);
     const rest = counts();
     const open: ReturnType<typeof counts>[] = [];
     const closed: ReturnType<typeof counts>[] = [];
     for (let n = 0; n < times; n++)
       for (const drawing of drawings) {
         stage.setPlace(drawing);
-        stage.movePlace(1, 1);
-        await drawn(2);
+        await asked(2, () => stage.movePlace(1, 1));
         open.push(counts());
-        stage.movePlace(0, 0);
         stage.setPlace(null);
-        await drawn(2);
+        await asked(2, () => stage.movePlace(0, 0));
         closed.push(counts());
       }
     return { rest, open, closed };
@@ -397,7 +405,7 @@ const scale = {
       await drawn(1);
       if (n === 0) first = counts();
     }
-    await drawn(1);
+    await asked(1, redraw);
     return { first: first!, last: counts() };
   },
 };
