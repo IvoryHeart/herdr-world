@@ -332,7 +332,9 @@
   `hostGroupRows`, `groupByRuntime` in published order; `buildingGroupOf`
   gives Board's zones Town's buildings)
 - `web/src/world/spatial/hostGroups.ts` (Town's rendering adapter over the published
-  grouping and endpoint decisions)
+  grouping and endpoint decisions; a merged building orders each runtime's rooms
+  as one stretch, a herdr-core room, which carries no number, by its runtime's
+  offset alone)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
   view and the CLI; facts so far: grouping, agents, names, renames, status,

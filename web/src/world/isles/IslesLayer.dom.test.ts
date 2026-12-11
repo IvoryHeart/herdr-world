@@ -140,8 +140,11 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       /** The camera's pose, for what stands in front (null: none yet). */
       view: null as null | Record<string, number>,
       ghosts: [] as readonly string[],
-      setGhosts(keys: readonly string[]) {
+      /** Of those, the ones not drawn at all. */
+      gone: [] as readonly string[],
+      setGhosts(keys: readonly string[], gone?: ReadonlySet<string>) {
         this.ghosts = keys;
+        this.gone = keys.filter((key) => gone?.has(key));
       },
       /** The outlined figure or desk's box, null for none. */
       mark: null as unknown,
@@ -390,7 +393,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
-  test("hovering a building's label, or reaching it by keyboard while the mouse rests elsewhere, draws the building in front of it see-through", async () => {
+  test("hovering a building's label draws the building in front of it see-through; reaching it by keyboard while the mouse rests elsewhere drops that building out, its label hidden (port-58)", async () => {
     // Port review 45: the fade followed a hover on the building but not on
     // its label (the canvas's leave came after the label's enter), nor a
     // keyboard focus while the mouse rested on something else.
@@ -433,6 +436,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await act(async () => view.stage.hover(null));
     await settle();
     expect(ghosts()).toEqual([one!.key]);
+    // Only hovered: see-through, still drawn, its label kept.
+    expect(view.stage.raw.gone).toEqual([]);
     await act(async () => {
       label.dispatchEvent(
         new window.PointerEvent("pointerout", {
@@ -456,6 +461,14 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     );
     await settle();
     expect(ghosts()).toContain(one!.key);
+    // The room in focus: the house before it is not drawn, nor its label.
+    expect(view.stage.raw.gone).toEqual([one!.key]);
+    await act(async () => view.stage.drawn());
+    await settle();
+    const before = view
+      .all(".isles-label-house")
+      .find((element) => element.textContent?.includes(one!.displayLabel));
+    expect(before?.hidden).toBe(true);
     await view.unmount();
   });
 

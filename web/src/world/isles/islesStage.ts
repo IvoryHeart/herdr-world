@@ -70,7 +70,7 @@ import {
   movedIslesPose,
   pointerAt as at,
 } from "./islesGesture";
-import { islesGhostId } from "./islesOpen";
+import { islesGhostIds } from "./islesOpen";
 import { IslesHoverMark } from "./islesHoverMark";
 import type { IslesShape } from "./islesTargets";
 import { islesRayAt } from "./islesSight";
@@ -190,8 +190,7 @@ export class IslesStage {
   /**
    * The pose framing a layout with no rooms yet (startup, a reconnect),
    * while the camera has not moved from it: the first layout with rooms
-   * frames again, since machines' islands take their group's slot once
-   * their runtimes are observed.
+   * frames again, as machines' islands take their slots once observed.
    */
   private emptyFrame: string | null = null;
   private band: IslesFrameBand | null = null;
@@ -538,9 +537,10 @@ export class IslesStage {
     return this.distance < this.lift;
   }
 
-  /** Draws the buildings `keys` see-through (islesSight.ts). */
-  setGhosts(keys: readonly string[]) {
-    if (this.islandMeshes.ghost(keys.map(islesGhostId))) this.request("state");
+  /** Draws the buildings `keys` see-through, `gone` ones not (islesSight). */
+  setGhosts(keys: readonly string[], gone?: ReadonlySet<string>) {
+    const ids = islesGhostIds(keys, gone);
+    if (this.islandMeshes.ghost(ids)) this.request("state");
   }
 
   /** Outlines the hovered figure or desk (islesHoverMark.ts), or nothing. */

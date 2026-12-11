@@ -4,6 +4,7 @@ import {
   createIslesOpenMaterials,
   ISLES_GHOSTS,
   islesGhostId,
+  islesGhostIds,
   islesGhostTag,
   islesOpens,
   withOpenings,
@@ -96,9 +97,17 @@ test("a building's parts carry its id, and one uniform draws the ghosted ones se
     expect(shader.vertexShader).toContain(
       `uniform float uIslesGhost[${ISLES_GHOSTS}];`,
     );
-    // A quarter of a ghost's pixels stay: a fine screen door.
+    // A quarter of a ghost's pixels stay: a fine screen door; none of a
+    // gone one's, its id negated (port-58).
     expect(shader.fragmentShader).toContain("discard;");
+    expect(shader.vertexShader).toContain("abs(uIslesGhost[i])");
+    expect(shader.vertexShader).toContain("uIslesGhost[i] < 0.0 ? 2.0 : 1.0");
+    expect(shader.fragmentShader).toContain("vIslesGhost > 1.5 ||");
   }
+  expect(islesGhostIds(["a", "b"], new Set(["b"]))).toEqual([
+    islesGhostId("a"),
+    -islesGhostId("b"),
+  ]);
   expect(compile(opening.depth).uniforms.uIslesGhost).toBeUndefined();
   opening.dispose();
 });

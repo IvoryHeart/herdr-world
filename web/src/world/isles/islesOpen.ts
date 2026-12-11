@@ -22,7 +22,9 @@ export type IslesOpening = "stays" | "lowers" | "hides";
  * parts carry its id (`islesGhostId`) in an `isleGhost` attribute, and the
  * ids in the ghost uniform (islesSight.ts judges which) draw as a fine
  * screen door, a quarter of their pixels, in the fragment stage: no draw
- * call, no rebuild. Up to ISLES_GHOSTS buildings at once.
+ * call, no rebuild. An id negated there is not drawn at all: a building
+ * before the room in focus drops out (port-58). Up to ISLES_GHOSTS
+ * buildings at once.
  */
 export const ISLES_GHOSTS = 8;
 const GHOST = "isleGhost";
@@ -40,6 +42,14 @@ export function islesGhostId(key: string) {
     hash = Math.imul(hash, 0x01000193);
   }
   return ((hash >>> 0) % 0xfffff) + 1;
+}
+
+/** The ghost uniform's ids for `keys`, a `gone` one's negated: not drawn. */
+export function islesGhostIds(
+  keys: readonly string[],
+  gone?: ReadonlySet<string>,
+): number[] {
+  return keys.map((key) => islesGhostId(key) * (gone?.has(key) ? -1 : 1));
 }
 
 /** Marks `geometry` (non-indexed, in place) as part of building `id`. */
@@ -115,12 +125,13 @@ function ghosting<T extends Material>(material: T, ghost: IslesGhostUniform) {
       `#include <begin_vertex>
       vIslesGhost = 0.0;
       for (int i = 0; i < ${ISLES_GHOSTS}; i++)
-        if (${GHOST} > 0.5 && abs(${GHOST} - uIslesGhost[i]) < 0.5) vIslesGhost = 1.0;`,
+        if (${GHOST} > 0.5 && abs(${GHOST} - abs(uIslesGhost[i])) < 0.5)
+          vIslesGhost = uIslesGhost[i] < 0.0 ? 2.0 : 1.0;`,
     )}`;
     shader.fragmentShader = `varying float vIslesGhost;\n${shader.fragmentShader.replace(
       "#include <clipping_planes_fragment>",
       `#include <clipping_planes_fragment>
-      if (vIslesGhost > 0.5 && mod(floor(gl_FragCoord.x), 2.0) + mod(floor(gl_FragCoord.y), 2.0) > 0.5) discard;`,
+      if (vIslesGhost > 1.5 || (vIslesGhost > 0.5 && mod(floor(gl_FragCoord.x), 2.0) + mod(floor(gl_FragCoord.y), 2.0) > 0.5)) discard;`,
     )}`;
   };
   material.customProgramCacheKey = () => `${key()}|isles-ghost`;

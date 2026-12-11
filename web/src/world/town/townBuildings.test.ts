@@ -11,6 +11,7 @@ import { projectWorldOffice } from "../herdrOfficeProjection";
 import { officeSpaceForRoom } from "../officeRoomActions";
 import { officeReadModel } from "../officeReadModel";
 import { createTownBuildings, townBuildingOf } from "../spatial/hostGroups";
+import { islandInputs } from "../spatial/islands";
 import { deskPinsOf } from "../deskPins";
 import { publishedPins } from "../../../../shared/worldPins";
 import { hostColorKey } from "../terminalColor";
@@ -479,4 +480,62 @@ test("a takeover of a socket keeps its pinned desks at their seats", () => {
       publishedPins([view("tui-profile")], { [pin]: { rank: 0 } }).tabs,
     ),
   ).toEqual([pin]);
+});
+
+test("a machine's core rooms, which core does not number, stand after its TUI's rooms in one stretch, never among them (port-58)", () => {
+  const mixed = fixtureWorld([
+    fixtureHost(
+      "tui-profile",
+      ["Web", "Docs", "Ops"].map((label) => ({
+        label,
+        tabs: [{ label: "Run", panes: [["working"]] }],
+      })),
+    ),
+    fixtureHost(
+      "core",
+      ["Alpha", "Beta", "Gamma", "Delta"].map((label) => ({
+        label,
+        tabs: [{ label: "Run", panes: [["idle"]] }],
+      })),
+    ),
+  ]);
+  // Herdr numbers its TUI's workspaces; core's rows carry no number.
+  mixed.spaces
+    .filter((space) => space.parentId === "host:tui-profile")
+    .forEach((space, index) => {
+      space.workspace = {
+        ...space.workspace,
+        number: index + 1,
+      } as typeof space.workspace;
+    });
+  const town = createTownBuildings()(
+    projectWorldOffice(mixed, 0),
+    published(
+      "machine",
+      [],
+      [
+        runtime("tui-profile", "herdr", "local"),
+        runtime("core", "herdr-core", "local"),
+      ],
+    ),
+  );
+  for (const room of town.rooms)
+    expect(Number.isFinite(room.buildingOrder)).toBe(true);
+  const [island] = islandInputs(town, undefined);
+  const source = (key: string) =>
+    town.rooms.find((room) => room.key === key)!.workspaceRef.connectionId;
+  expect(island!.rooms.map((room) => source(room.key))).toEqual([
+    "tui-profile",
+    "tui-profile",
+    "tui-profile",
+    "core",
+    "core",
+    "core",
+    "core",
+  ]);
+  expect(
+    island!.rooms
+      .slice(0, 3)
+      .map((room) => town.rooms.find((each) => each.key === room.key)!.order),
+  ).toEqual([1, 2, 3]);
 });

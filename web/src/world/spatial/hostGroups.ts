@@ -303,7 +303,13 @@ function apply(
           ...(tagOf.has(item.hostKey) && {
             runtimeTag: tagOf.get(item.hostKey)!.tag,
             runtimeKind: tagOf.get(item.hostKey)!.kind,
-            buildingOrder: item.order + (orderOffset.get(item.hostKey) ?? 0),
+            // herdr-core numbers no room: its rooms take their runtime's
+            // offset alone and keep the projection's order among them, so
+            // each runtime's rooms stay one stretch, never NaN among the
+            // others' (port-58).
+            buildingOrder:
+              (Number.isFinite(item.order) ? item.order : 0) +
+              (orderOffset.get(item.hostKey) ?? 0),
           }),
           ...(placeOf.has(item.hostKey) && {
             placeConnectionId: placeOf.get(item.hostKey)!.connectionId,

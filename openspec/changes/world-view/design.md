@@ -624,6 +624,15 @@ The *Places that open in place* rules apply, drawn in 3D:
   by tab (`islesDeskGrid`): two lone desks to a row, but a tab of two or
   three terminals gets a row of its own, so an agent's shells stand beside
   its desk as one desk under one plate, never as a separate bench.
+  A building before the room in focus (the keyboard's, a search's or the
+  selected room) is not drawn, and its labels hide, so a close-up of the
+  room is clear; one before something only hovered stays see-through. A
+  machine's core rooms stand after its TUI's in one stretch of the path:
+  herdr-core numbers no room, so a core room's order in a merged building
+  is its runtime's offset, never NaN among the TUI's numbers. Core rooms'
+  plates carry no number for the same reason: core publishes none, and a
+  number World made up would repeat the TUI's on one island and match no
+  Herdr screen.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

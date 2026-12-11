@@ -8,6 +8,7 @@ import {
   islesGhosts,
   islesShapePick,
 } from "./islesSight";
+import { ISLES_GHOSTS } from "./islesOpen";
 import type { IslesStageHandle } from "./islesStage";
 import { type IslesShape, type IslesTarget, islesPick } from "./islesTargets";
 
@@ -49,6 +50,8 @@ export function useIslesAim({
   const [labelHover, setHovered] = useState<string | null>(null);
   const hovered = labelHover ?? stageHover;
   const ghosts = useRef<ReadonlySet<string>>(new Set());
+  // Of those, the ones before the room in focus: not drawn (port-58).
+  const gone = useRef<ReadonlySet<string>>(new Set());
   const latest = useRef({ targets, buildings });
   latest.current = { targets, buildings };
 
@@ -107,26 +110,50 @@ export function useIslesAim({
       (target): target is IslesTarget => !!target && AIMED.has(target.kind),
     );
 
-  // What stands in front of them, judged again as the camera moves.
+  // What stands in front of them, judged again as the camera moves: see-
+  // through before a hovered one, gone before the room in focus (the
+  // keyboard's, a search's or the selected one), so a close-up of it is
+  // clear, its floors never seen through a haze (port-58).
   const aimedRef = useRef(aimed);
   aimedRef.current = aimed;
-  const aimedKey = aimed.map((target) => target.key).join("\n") || null;
+  const chosen = aimed.filter(
+    (target) =>
+      target.key === focused ||
+      (selectedRoom !== null && target.key === `house:${selectedRoom}`),
+  );
+  const chosenRef = useRef(chosen);
+  chosenRef.current = chosen;
+  const aimedKey =
+    aimed
+      .map((target) => `${chosen.includes(target) ? "!" : ""}${target.key}`)
+      .join("\n") || null;
   useEffect(() => {
     if (!stage) return;
     const judge = () => {
       const pose = stage.view;
+      const out =
+        placeOpen || !pose || !aimedKey
+          ? []
+          : islesGhosts(buildings, pose, chosenRef.current);
       const keys =
         placeOpen || !pose || !aimedKey
           ? []
-          : islesGhosts(buildings, pose, aimedRef.current);
+          : [
+              ...new Set([
+                ...out,
+                ...islesGhosts(buildings, pose, aimedRef.current),
+              ]),
+            ].slice(0, ISLES_GHOSTS);
       ghosts.current = new Set(keys);
-      stage.setGhosts(keys);
+      gone.current = new Set(out);
+      stage.setGhosts(keys, gone.current);
     };
     judge();
     const off = stage.onView(judge);
     return () => {
       off();
       ghosts.current = new Set();
+      gone.current = new Set();
       stage.setGhosts([]);
     };
   }, [stage, buildings, aimedKey, placeOpen]);
@@ -151,6 +178,9 @@ export function useIslesAim({
    */
   const behindOpen = (target: IslesTarget) => {
     if (!stage || placeOpen) return false;
+    // A building gone before the room in focus takes its labels with it.
+    const own = islesBuildingOf(target) ?? target.plot;
+    if (own && gone.current.has(own)) return true;
     const pose = stage.view;
     if (!pose) return false;
     const focusedTarget = focused ? byKey.get(focused) : undefined;
