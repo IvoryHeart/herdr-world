@@ -187,6 +187,10 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       hover: (at: { x: number; y: number } | null) => {
         for (const listener of hovers) listener(at);
       },
+      /** A frame drawn from a new pose: the labels project again. */
+      drawn: () => {
+        for (const listener of views) listener();
+      },
       flights,
       turns,
       placed: () => frame,
@@ -444,6 +448,77 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     );
     await settle();
     expect(ghosts()).toContain(one!.key);
+    await view.unmount();
+  });
+
+  test("a room the keyboard or a search reached hides the labels behind it, its houses open or not", async () => {
+    // Port review 48: a search framed a tower from further than the houses
+    // open, and the plates of the rooms behind it stood on its facade.
+    const { islesBuildings, islesBehind } = await import("./islesSight");
+    const { ISLES_FLOOR, HOUSE_HEIGHT } = await import("./islesPlaces");
+    const towered = sceneOf([
+      {
+        name: "local",
+        rooms: [
+          new Array<string>(16).fill("idle"),
+          ["working", "working"],
+          ["idle"],
+          ["idle"],
+        ],
+      },
+    ]);
+    const view = await mount(towered);
+    const island = view.layout.islands[0]!;
+    const tower = island.plots.find((plot) => plot.kind === "tower")!;
+    const buildings = islesBuildings(view.layout);
+    // A low look at the tower with a room's house straight behind it.
+    let behindKey = "";
+    let pose = null as null | Record<string, number>;
+    for (const plot of island.plots)
+      for (let turn = 0; turn < 126 && !pose; turn++) {
+        if (plot.kind !== "house" || plot.key === tower.key) break;
+        const at = {
+          x: island.x + tower.x,
+          z: island.z + tower.z,
+          distance: 40,
+          azimuth: turn / 20,
+          elevation: 0.25,
+        };
+        const plate = {
+          x: island.x + plot.x,
+          y: ISLES_FLOOR + HOUSE_HEIGHT + 1.3,
+          z: island.z + plot.z,
+        };
+        if (islesBehind(buildings, at, tower.key, plate)) {
+          pose = at;
+          behindKey = plot.key;
+        }
+      }
+    expect(pose).not.toBeNull();
+    const back = towered.office.rooms.find((room) => room.key === behindKey)!;
+    // Close enough that the rooms' plates read, the houses still shut;
+    // each label projected apart, so none hides under another.
+    view.stage.raw.open = false;
+    view.stage.raw.distance = 60;
+    view.stage.raw.project = ((x: number, _y: number, z: number) => ({
+      x: W / 2 + (x - island.x) * 30,
+      y: H / 2 + (z - island.z) * 30,
+      front: true,
+    })) as never;
+    view.stage.raw.view = pose;
+    const plate = () =>
+      view
+        .all(".isles-label-house")
+        .find((element) => element.textContent?.startsWith(back.displayLabel))!;
+    await act(async () => view.stage.drawn());
+    await settle();
+    expect(plate().hidden).toBe(false);
+    await act(async () =>
+      view.entry(`house:${tower.key}`)!.focus({ preventScroll: true }),
+    );
+    await act(async () => view.stage.drawn());
+    await settle();
+    expect(plate().hidden).toBe(true);
     await view.unmount();
   });
 

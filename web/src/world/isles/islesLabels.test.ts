@@ -124,16 +124,37 @@ test("an island's name at the screen's edge steps back in and reads whole", () =
   }
 });
 
-test("on a phone, this machine's rooms are named from the first view, its biggest first, and more once its island is pressed", () => {
+test("on a phone, this machine's focused and biggest rooms are named from the first view before any pin, and more once its island is pressed", () => {
   // The real shape: this machine's island with six rooms of one runtime,
   // the fourth (the focused one) of 14 tabs, beside eleven of a second
-  // runtime, one a tower of 16; and an unavailable second island.
+  // runtime, one a tower of 16; and an unavailable second island. Agents
+  // that finished or wait on you raise pins round the focused room, as
+  // there; the rest are idle.
   const tabs = [3, 2, 2, 14, 1, 1, 1, 1, 16, 1, 7, 1, 2, 1, 1, 1, 4];
-  const rooms = tabs.map((count) => new Array<string>(count).fill("idle"));
+  const rooms = tabs.map((count, r) =>
+    Array.from({ length: count }, (_, d) =>
+      r === 3 && d % 2 === 0
+        ? "done"
+        : r === 3 && d % 5 === 1
+          ? "blocked"
+          : d === 0 && r % 4 === 1
+            ? "done"
+            : "idle",
+    ),
+  );
   const { scene, office, layout } = sceneOf([
     { name: "local", rooms },
     { name: "laptop", rooms: [["idle"]], runtime: "error" },
   ]);
+  // Herdr reports one pane focused, the first of the fourth room's (the
+  // fixture marks the first pane of every tab).
+  const focusedRoom = office.rooms.find(
+    (room) => room.displayLabel === "room 4",
+  )!;
+  for (const room of office.rooms)
+    for (const [d, desk] of room.desks.entries())
+      for (const pane of desk.paneDevices)
+        if (room !== focusedRoom || d > 0) delete pane.focused;
   const home = layout.islands.find((island) => island.home)!;
   const beaches = islesBeaches(layout, scene.bridges);
   const byKey = new Map(layout.islands.map((island) => [island.key, island]));
@@ -204,12 +225,14 @@ test("on a phone, this machine's rooms are named from the first view, its bigges
     }
     return houses.filter((house) => shown.has(house.key));
   };
-  // The first view, every island framed: the biggest room is named.
-  const first = look(
+  // The first view, every island framed: the focused room and the
+  // biggest are named, whatever pins stand round them.
+  const opening = look(
     islesFitInBand(islesLayoutBox(layout.islands), W, H, band),
     null,
   );
-  expect(first).toContain(biggest);
+  expect(opening.map((house) => house.text)).toContain(biggest.text);
+  expect(opening.map((house) => house.text)).toContain(tower.text);
   for (let turn = 0; turn < 8; turn++) {
     // Its island pressed and framed: both towers first, then as many more
     // as fit; the rest read one zoom in, as on a desktop.

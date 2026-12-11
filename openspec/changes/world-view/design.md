@@ -1020,7 +1020,13 @@ The *Places that open in place* rules apply, drawn in 3D:
   view too, the biggest first, after the pins that need you, and an island
   pressed names its rooms from any distance before every pin, the biggest
   first, as many as fit, the rest one zoom in or through the search; the
-  label the keyboard is on steps out from under the view's furniture),
+  label the keyboard is on steps out from under the view's furniture;
+  decided on 2026-12-11 after the real data still left the focused,
+  biggest room unnamed on a phone: on each named island the room Herdr's
+  focused pane is in and its biggest room are placed before every other
+  label, pins included, so no smaller room or pin takes their place; and
+  the room the keyboard or a search reached hides the labels behind it,
+  as an open house does, its houses open or not),
   civic places
   with their icons, pins compact from afar and named close up, and every
   other agent named at its desk once the houses open. Close up a house

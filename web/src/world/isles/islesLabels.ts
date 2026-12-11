@@ -245,6 +245,23 @@ export function islesVisibleLabels(
     chosen.has(target.island) &&
     pixels < (READS_UNTIL.house ?? Number.POSITIVE_INFINITY);
   const first = pressed !== undefined;
+  // On each named island its focused room (where Herdr's one focused pane
+  // is) and its biggest lead: their plates go before every other label,
+  // so no pin, name or smaller room's plate ever takes their place.
+  const lead = new Set<string>();
+  for (const island of chosen) {
+    const plates = targets.filter(
+      (target) => target.kind === "house" && target.island === island,
+    );
+    const focus = plates.filter((plate) => plate.focus);
+    if (focus.length === 1) lead.add(focus[0]!.key);
+    const biggest = plates.reduce<IslesTarget | undefined>(
+      (best, plate) =>
+        (plate.dots?.length ?? 0) > (best?.dots?.length ?? 0) ? plate : best,
+      undefined,
+    );
+    if (biggest) lead.add(biggest.key);
+  }
   const candidates = targets
     .filter(
       (target) =>
@@ -255,7 +272,10 @@ export function islesVisibleLabels(
     .map((target, order) => ({
       target,
       order,
-      rank: rankOf(target, near, named(target), first),
+      rank:
+        named(target) && !near && lead.has(target.key)
+          ? -3 - (target.focus ? 1 : 0)
+          : rankOf(target, near, named(target), first),
     }))
     .sort(
       (a, b) =>
@@ -325,7 +345,7 @@ export function islesVisibleLabels(
     // side nearer, so the island is still named, as the prototype's
     // always are; so does the focused label, which always shows.
     const focus = target.key === focused;
-    if (target.kind !== "island" && !focus) continue;
+    if (target.kind !== "island" && !focus && !lead.has(target.key)) continue;
     const box = boxOf({ dx: 0, dy: 0, signed: false });
     const aside = taken
       .filter((other) => overlaps(box, other))

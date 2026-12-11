@@ -498,6 +498,12 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       "home, 1 room",
       "island:far name",
     ]);
+    // An island's number key follows its name, as a shortcut does, so
+    // every row's label starts at one edge (port review 48).
+    for (const item of items.slice(4)) {
+      expect(item.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+      expect(item.lastElementChild?.tagName).toBe("KBD");
+    }
     calls.length = 0;
     act(() =>
       (items[5] as HTMLElement).dispatchEvent(

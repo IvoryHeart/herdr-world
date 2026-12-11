@@ -508,8 +508,8 @@ function IslesMenu({
                   onPick(item.key);
                 }}
               >
-                {item.kbd ? <kbd>{item.kbd}</kbd> : null}
                 {item.label}
+                {item.kbd ? <kbd>{item.kbd}</kbd> : null}
               </button>
             </li>
           ))}

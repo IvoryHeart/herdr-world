@@ -145,17 +145,18 @@ export function useIslesAim({
 
   /**
    * Whether a target's label stands behind the building you opened close
-   * up (the selected room's, or the keyboard's), so it is not drawn over
-   * its floors: only while the houses stand open.
+   * up (the selected room's, while the houses stand open) or the one the
+   * keyboard or a search reached (open or not), so it is not drawn over
+   * its floors or facade.
    */
   const behindOpen = (target: IslesTarget) => {
-    if (!stage?.open || placeOpen) return false;
+    if (!stage || placeOpen) return false;
     const pose = stage.view;
     if (!pose) return false;
     const focusedTarget = focused ? byKey.get(focused) : undefined;
     const open = new Set(
       [
-        selectedRoom,
+        stage.open ? selectedRoom : null,
         focusedTarget?.kind === "house" || focusedTarget?.kind === "place"
           ? islesBuildingOf(focusedTarget)
           : null,

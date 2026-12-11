@@ -175,8 +175,13 @@
   text-align: left;
 }
 
+/* An island's number key stands at the row's end, as a shortcut does, so
+   every label starts at one edge. */
 .isles-chooser kbd {
+  margin-left: auto;
+  padding-left: 12px;
   min-width: 14px;
+  text-align: right;
   color: #7b8492;
   font: inherit;
 }
@@ -211,4 +216,32 @@ body .app[data-mobile-more] .mobile-controls-stack .isles-more-rows {
   order: 4;
   margin-top: 4px;
   border-top: 1px solid var(--border);
+}
+
+/* The sky panel's options keep the grid's columns, not the rail's 48px
+   squares, so "Your clock" reads whole; and its glass is near opaque, so
+   no label of the scene shows through it. */
+.isles-controls[data-phone="true"] .isles-sky .town-sky button {
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  padding: 5px 2px;
+}
+
+.isles-controls[data-phone="true"]
+  .isles-sky
+  .town-sky
+  .town-sky-option[data-value="real"],
+.isles-controls[data-phone="true"] .isles-sky .town-sky .town-sky-settings {
+  padding: 6px 10px;
+}
+
+.isles-controls[data-phone="true"] .isles-sky .town-sky .town-sky-settings {
+  min-height: 36px;
+}
+
+.isles-sky .town-sky {
+  background: rgb(14 17 28 / 0.97);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }

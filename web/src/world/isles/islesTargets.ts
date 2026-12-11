@@ -165,6 +165,8 @@ export type IslesTarget = {
   };
   /** An island's runtimes, as its bridge's lanes publish them. */
   runtimes?: { kind: string; lamp: IslesLamp }[];
+  /** A room's house: Herdr's focused pane is in it. */
+  focus?: true;
   /** A room's desks: each one's window, in the prototype's dots. */
   dots?: IslesWindow[];
   /** A room's apartment block's height: the camera sees it from the front. */
@@ -470,6 +472,11 @@ export function islesTargets(input: {
         plot: plot.key,
         ...(look?.windows.length ? { dots: look.windows } : {}),
         ...(plot.kind === "tower" ? { tower: towerHeight(plot) } : {}),
+        ...(roomOf
+          .get(plot.key)
+          ?.desks.some((desk) => desk.paneDevices.some((pane) => pane.focused))
+          ? { focus: true as const }
+          : {}),
       });
       const room = roomOf.get(plot.key);
       if (!room || look?.grey) continue;
