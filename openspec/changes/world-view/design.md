@@ -587,6 +587,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   fuel), and no lantern over its head where the pin carries that mark. A
   seated agent with a quest flies Town's pennant on its plate in the
   quest's status colour (`agentQuests.ts` `questMark`), working or not.
+- **As built (port 54: screens).** A desk's monitor stands higher and
+  larger (0.6 by 0.31 m, its middle 0.69 m over the floor), so its status
+  band reads over a seated agent's head; the status word is drawn larger,
+  the task under it on one line. Every desk of a room's close-up shows its
+  screen (they read within 36 m, a phone's set-back close-up too, at most
+  64), and an offline room's desks show the shared offline mark.
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and

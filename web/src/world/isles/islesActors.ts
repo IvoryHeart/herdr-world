@@ -18,6 +18,7 @@ import {
   Vector3,
 } from "three";
 import {
+  ISLES_OFFLINE_FACE,
   ISLES_TERMINAL_FACE,
   type IslesScreenFace,
   IslesScreens,
@@ -80,14 +81,14 @@ const LANTERN_Y = 1.32 * S;
 const CLOSEUP_SCALE = 0.78 * S;
 const CLOSEUP_TO_DESK = 0.12 * S;
 /**
- * A desk's screen on its monitor's face (islesHouses.ts: the monitor 0.43
- * by 0.24 m, its middle 0.46 m over the floor and 0.465 m in front of the
+ * A desk's screen on its monitor's face (islesHouses.ts: the monitor 0.6
+ * by 0.31 m, its middle 0.69 m over the floor and 0.465 m in front of the
  * seat), in metres: how far in front of the seat, how high, and its size
  * inside the monitor's rim.
  */
 const SCREEN_AHEAD = 0.43;
-const SCREEN_UP = 0.46;
-const SCREEN_SIZE = { w: 0.4, h: 0.21 };
+const SCREEN_UP = 0.69;
+const SCREEN_SIZE = { w: 0.57, h: 0.28 };
 
 export type PlacedFigure = {
   agent: IslesAgent;
@@ -456,10 +457,9 @@ export class IslesActors {
    */
   setLights(lights: readonly IslesDeskLight[]) {
     this.lastLights = lights;
+    // An offline desk's screen says so (port-54).
     this.screens.set(
-      lights.flatMap(({ seat, face, grey }) =>
-        face && !grey ? [{ seat, face }] : [],
-      ),
+      lights.flatMap(({ seat, face }) => (face ? [{ seat, face }] : [])),
     );
     this.lights = this.sized(this.lights, lights.length * 2);
     this.lights.count = lights.length * 2;
@@ -626,12 +626,15 @@ export function islesDeskLights(
           },
           light: unit.light,
           grey: look.grey || unit.grey,
-          // A desk no agent sits at shows its terminal's prompt.
+          // A desk no agent sits at shows its terminal's prompt, or that it
+          // is offline.
           ...(screens
             ? {
                 face:
                   screens.get(islesScreenKey(plot.key, desk)) ??
-                  ISLES_TERMINAL_FACE,
+                  (look.grey || unit.grey
+                    ? ISLES_OFFLINE_FACE
+                    : ISLES_TERMINAL_FACE),
               }
             : {}),
         });

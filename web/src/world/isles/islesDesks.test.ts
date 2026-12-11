@@ -78,9 +78,9 @@ describe("a room's desks face the street", () => {
         kind === "tower"
           ? islesTower(plot, lookOf(plot), false)
           : islesHouse(plot, lookOf(plot), false);
-      // The monitor (0.86 × 0.48 × 0.06) and the chair's back (0.44 ×
+      // The monitor (1.2 × 0.62 × 0.06) and the chair's back (0.44 ×
       // 0.5 × 0.08), in the prototype's units at half scale.
-      const monitors = partsSized(parts.lit, [0.43, 0.24, 0.03]);
+      const monitors = partsSized(parts.lit, [0.6, 0.31, 0.03]);
       const backs = partsSized(parts.lit, [0.22, 0.25, 0.04]);
       expect(monitors).toHaveLength(desks);
       expect(backs).toHaveLength(desks);
@@ -160,8 +160,8 @@ describe("an agent at its turned desk", () => {
       })
       .find(
         (box) =>
-          Math.abs(box.max.x - box.min.x - 0.43) < 0.002 &&
-          Math.abs(box.max.y - box.min.y - 0.24) < 0.002 &&
+          Math.abs(box.max.x - box.min.x - 0.6) < 0.002 &&
+          Math.abs(box.max.y - box.min.y - 0.31) < 0.002 &&
           box.containsPoint(
             new Vector3(
               seat.x,
@@ -183,6 +183,21 @@ describe("an agent at its turned desk", () => {
     expect(screen.z).toBeGreaterThan(monitor.max.z);
     expect(screen.z).toBeLessThan(seat.z);
     expect(screen.z - monitor.max.z).toBeLessThan(0.03);
+    // Its status (the face's top 42 of 64 rows, islesScreens.ts) stands over
+    // the seated agent's head: the head's middle 0.56 m over its seat, its
+    // radius 0.08 (islesActors.test.ts), so the agent never hides it (port-54).
+    actors.setFigures([
+      { agent: agent({}), spot: seat, seated: true, enclosed: false },
+    ]);
+    const head = new Vector3();
+    const heads = actors.group.getObjectByName(
+      "isles-figure-head",
+    ) as InstancedMesh;
+    heads.getMatrixAt(0, m);
+    head.setFromMatrixPosition(m);
+    expect(head.y).toBeGreaterThan(seat.y + 0.4);
+    const band = screen.y + scale.y / 2 - (42 / 64) * scale.y;
+    expect(band).toBeGreaterThan(head.y + 0.08);
     for (const part of [...tower.lit, ...tower.glow, ...tower.roof])
       part.dispose();
     actors.dispose();

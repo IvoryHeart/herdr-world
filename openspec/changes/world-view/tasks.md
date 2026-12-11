@@ -106,6 +106,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.26 Port 54, items 1 and 2: desk plates clipped to their desk with Town's ellipsis and kept on it, the + before the door; the room in close-up names its desks and opens on a phone, its first press there opening the close-up only (design: as built, port 54).
 - [x] 7b.27 Port 54, item 3: the Town master sits at its desk, as Town shows it (ruling); the Town centre goes to it there (design: as built, port, Town hall).
 - [x] 7b.28 Port 54 and 55, badges: no lantern over a figure whose pin carries its mark; a seated agent's quest pennant on its plate, as Town's (design: as built, port 54 and 55).
+- [x] 7b.29 Port 54, item 4: the screen over the seated head, its word larger, every close-up desk's screen shown, offline on an offline room's screens (design: as built, port 54: screens).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

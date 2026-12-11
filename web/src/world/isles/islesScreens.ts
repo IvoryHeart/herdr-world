@@ -35,6 +35,14 @@ export type IslesScreenFace = {
 /** A drawn desk's key among the scene's screens: its room's plot and its unit (a terminal's desk). */
 export const islesScreenKey = (plot: string, desk: number) => `${plot}#${desk}`;
 
+/** A desk no agent sits at in an offline room: the shared offline mark. */
+export const ISLES_OFFLINE_FACE: IslesScreenFace = {
+  glyph: AGENT_MARKS.offline.glyph,
+  word: AGENT_MARKS.offline.word,
+  colour: TOWN_STATE_COLORS.idle,
+  task: null,
+};
+
 /** A desk no agent sits at: its terminal's prompt, as Town's shell monitors show. */
 export const ISLES_TERMINAL_FACE: IslesScreenFace = {
   glyph: ">_",
@@ -112,10 +120,13 @@ const ISLES_SCREENS = COLUMNS * COLUMNS;
 const SLOT = { w: 128, h: 64 };
 /** On the monitor's face, just before its lit plate (islesActors.ts), in metres. */
 const AHEAD = 0.415;
-const UP = 0.46;
-const SIZE = { w: 0.4, h: 0.2 };
-/** A screen reads only this close, in metres. */
-const NEAR = 16;
+const UP = 0.69;
+const SIZE = { w: 0.56, h: 0.28 };
+/**
+ * A screen reads only this close, in metres: every desk of a room's
+ * close-up, a phone's set back for its band too (port-54).
+ */
+const NEAR = 36;
 
 /**
  * The close-up screens: one instanced plane per near desk, each drawing
@@ -241,21 +252,23 @@ export class IslesScreens {
     context.fillStyle = "#11161f";
     context.fillRect(0, 0, SLOT.w, SLOT.h);
     context.fillStyle = face.colour;
-    context.fillRect(0, 0, SLOT.w, face.task ? 34 : SLOT.h);
+    // The status fills the screen's top, over a seated agent's head, its
+    // word as large as reads from a desktop close-up (port-54).
+    context.fillRect(0, 0, SLOT.w, face.task ? 42 : SLOT.h);
     context.fillStyle = "#11161f";
     context.textBaseline = "middle";
-    const middle = face.task ? 18 : SLOT.h / 2;
-    context.font = "bold 22px system-ui, sans-serif";
+    const middle = face.task ? 21 : SLOT.h / 2;
+    context.font = "bold 26px system-ui, sans-serif";
     context.textAlign = "center";
-    context.fillText(face.glyph, 16, middle + 1);
+    context.fillText(face.glyph, 17, middle + 1);
     context.textAlign = "left";
-    context.font = "bold 19px system-ui, sans-serif";
-    context.fillText(face.word, 32, middle + 1, SLOT.w - 36);
+    context.font = "bold 24px system-ui, sans-serif";
+    context.fillText(face.word, 34, middle + 1, SLOT.w - 37);
     if (face.task) {
       context.fillStyle = "#e8ecf4";
-      context.font = "bold 12px system-ui, sans-serif";
-      lines(context, face.task, SLOT.w - 10, 2).forEach((line, row) =>
-        context.fillText(line, 5, 43 + row * 14),
+      context.font = "bold 13px system-ui, sans-serif";
+      lines(context, face.task, SLOT.w - 10, 1).forEach((line) =>
+        context.fillText(line, 5, 53),
       );
     }
     context.restore();

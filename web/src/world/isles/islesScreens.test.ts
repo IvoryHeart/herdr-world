@@ -9,10 +9,17 @@ import { AGENT_MARKS } from "../agentMarks";
 import { AGENT_MARK_COLORS, TOWN_STATE_COLORS } from "../spatial/stateColors";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
 import { IslesActors, islesDeskLights } from "./islesActors";
+import {
+  applyIslesPose,
+  ISLES_FOV,
+  islesHousePose,
+  islesPoseInBand,
+} from "./islesCamera";
 import type { IslesAgent } from "./islesModel";
 import { islesSceneKey } from "./islesModel";
-import { deskSpot } from "./islesPlaces";
+import { deskSpot, towerHeight } from "./islesPlaces";
 import {
+  ISLES_OFFLINE_FACE,
   ISLES_TERMINAL_FACE,
   islesScreenFace,
   islesScreenFaces,
@@ -125,6 +132,28 @@ describe("a desk's screen", () => {
     // A change of a screen is a change of the scene the stage draws.
     expect(islesSceneKey({ ...scene, screens })).not.toBe(islesSceneKey(scene));
   });
+  test("an offline room's desks say so on their screens, its agents' too (port-54)", () => {
+    const { scene, layout } = sceneOf([
+      { name: "home", rooms: [["working"]] },
+      { name: "gone", rooms: [["working", "shell"]], stale: true },
+    ]);
+    const screens = islesScreenFaces(scene.agents, () => undefined);
+    const gone = layout.islands.find((island) => island.key.includes("gone"))!;
+    const lights = islesDeskLights(
+      layout,
+      { ...scene, screens },
+      (island) => island.key === gone.key,
+    );
+    expect(lights.length).toBe(2);
+    expect(lights.every((light) => light.grey)).toBe(true);
+    expect(lights.map((light) => light.face?.word)).toEqual([
+      "Offline",
+      "Offline",
+    ]);
+    expect(lights.map((light) => light.face)).toContainEqual(
+      ISLES_OFFLINE_FACE,
+    );
+  });
 });
 
 describe("the screens close up", () => {
@@ -175,6 +204,46 @@ describe("the screens close up", () => {
     );
     expect(at.size).toBe(3);
     actors.dispose();
+  });
+
+  test("a room's close-up shows every desk's screen, on a desktop and on a phone set back for its band (port-54)", () => {
+    const tower = { ...plot, floors: 5, desks: 14 };
+    for (const [width, height, band] of [
+      [1440, 900, null],
+      [390, 844, { top: 150, bottom: 640, right: 320 }],
+    ] as const) {
+      const actors = new IslesActors(new MeshStandardMaterial());
+      actors.setLights(
+        Array.from({ length: 14 }, (_, desk) => {
+          const { seat, window } = deskSpot(tower, desk, 14);
+          return {
+            seat,
+            window,
+            light: "working" as const,
+            grey: false,
+            face: ISLES_TERMINAL_FACE,
+          };
+        }),
+      );
+      const c = new PerspectiveCamera(ISLES_FOV, width / height, 0.5, 4000);
+      applyIslesPose(
+        c,
+        islesPoseInBand(
+          islesHousePose(0, 0, towerHeight(tower), 0, width / height),
+          width,
+          height,
+          band,
+        ),
+      );
+      c.updateMatrixWorld();
+      actors.openHouses(true);
+      actors.frame(c, height, ISLES_FOV);
+      const screens = actors.group.getObjectByName(
+        "isles-screens",
+      ) as InstancedMesh;
+      expect({ width, drawn: screens.count }).toEqual({ width, drawn: 14 });
+      actors.dispose();
+    }
   });
 
   test("a desk's screen plate is lit in its agent's mark's colour, not only while working", () => {
