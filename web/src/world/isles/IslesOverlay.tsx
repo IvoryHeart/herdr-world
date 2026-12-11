@@ -186,10 +186,14 @@ export function IslesOverlay({
     const next = new Map<string, IslesLabelSpot>();
     for (const target of labelled) {
       const spot = stage.project(target.x, target.y, target.z);
+      const middle = target.middle
+        ? stage.project(target.middle.x, 0, target.middle.z)
+        : null;
       next.set(target.key, {
         key: target.key,
         ...spot,
         front: spot.front && !hidesRef.current?.(target),
+        ...(middle ? { middle: { x: middle.x, y: middle.y } } : {}),
       });
     }
     spots.current = next;

@@ -39,6 +39,7 @@ import {
   turnIslesPose,
   zoomIslesPose,
 } from "./islesCamera";
+import { islesNameSpans } from "./islesLabels";
 import { IslesBloom } from "./islesBloom";
 import { createIslesGlow } from "./islesGlow";
 import { createIslesGrass } from "./islesGround";
@@ -421,7 +422,8 @@ export class IslesStage {
     // The prototype's start: the archipelago's box at its pitch and turn.
     const { clientWidth: w, clientHeight: h } = this.canvas;
     const box = islesLayoutBox(this.layout.islands);
-    const pose = islesFitInBand(box, w || 1, h || 1, this.band);
+    const names = islesNameSpans(this.layout.islands);
+    const pose = islesFitInBand(box, w || 1, h || 1, this.band, names);
     this.framed = JSON.stringify(pose);
     if (fly) this.fly(pose);
     else this.frame(pose);

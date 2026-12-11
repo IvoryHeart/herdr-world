@@ -6,8 +6,9 @@
  * change, never every frame.
  */
 
+import type { IslandLayout } from "../spatial/islands";
+import { ISLES_FOV, type IslesNameSpan } from "./islesCamera";
 import type { IslesTarget, IslesTargetKind } from "./islesTargets";
-import { ISLES_FOV } from "./islesCamera";
 
 /**
  * The most labels on screen at once (the scale lane checks it).
@@ -79,6 +80,22 @@ export function islesTargetReads(
 const unitPixels = (height: number, distance: number) =>
   (0.5 * height) / (2 * distance * Math.tan((ISLES_FOV * Math.PI) / 360));
 
+/** An island's name alone on screen, compact as a room's (isles.css), in CSS pixels. */
+function islesIslandNameWidth(text: string) {
+  return Math.max(8 + text.length * 6.5, 40);
+}
+
+/** Each island's name, for a framing that leaves it room (islesFitInBand). */
+export function islesNameSpans(
+  islands: readonly IslandLayout[],
+): IslesNameSpan[] {
+  return islands.map((island) => ({
+    x: island.x,
+    z: island.z,
+    half: islesIslandNameWidth(island.label) / 2,
+  }));
+}
+
 /**
  * A label's size on screen, in CSS pixels (isles.css): an island's name in
  * spaced capitals over its runtimes and status line; a room's plate with a
@@ -98,6 +115,9 @@ function islesLabelSize(
       : named
         ? { width: Math.min(150, 36 + text.length * 7), height: 26 }
         : { width: 26, height: 26 };
+  // Plain: an island's name alone, where its status line has no room.
+  if (target.kind === "island" && plain)
+    return { width: islesIslandNameWidth(text), height: 22 };
   if (target.kind === "island") {
     const line = target.line
       ? 40 + (String(target.line.busy).length + 24) * 6.2
@@ -189,6 +209,13 @@ function fitsOf(target: IslesTarget, near: boolean): IslesLabelFit[] {
   if (target.kind === "house" && target.dots?.length)
     for (const [dx, dy] of [[0, 0], ...PLACE_NUDGES.slice(0, 2)] as const)
       fits.push({ dx, dy, signed: false, plain: true });
+  // An island's name with no room for its status line beside its island
+  // stands alone over it, as narrow as it can be.
+  if (target.kind === "island" && target.line) {
+    const half = islesIslandNameWidth(target.text) / 2 + 4;
+    for (const [dx, dy] of [[0, 0], ...PLACE_NUDGES] as const)
+      fits.push({ dx: dx * half, dy, signed: false, plain: true });
+  }
   return fits;
 }
 
@@ -199,6 +226,8 @@ export type IslesLabelSpot = {
   y: number;
   /** In front of the camera. */
   front: boolean;
+  /** An island's: its middle on screen, where its land is drawn round. */
+  middle?: { x: number; y: number };
 };
 
 /** A box on the screen, in the overlay's pixels. */
@@ -283,6 +312,43 @@ export function islesVisibleLabels(
         a.rank - b.rank ||
         a.order - b.order,
     );
+  // What marks each island on screen: its buildings, places and name. An
+  // island's name never stands over another's, wherever it is placed.
+  const marks = targets.flatMap((target) => {
+    const spot = spots.get(target.key);
+    return spot?.front &&
+      (target.kind === "house" ||
+        target.kind === "place" ||
+        target.kind === "island")
+      ? [{ island: target.island, x: spot.x, y: spot.y }]
+      : [];
+  });
+  // Each island's land on screen: round its middle, its radius at the
+  // view's scale (a world unit is two of the prototype's), a little
+  // flatter top to bottom for the pitch.
+  const lands = targets.flatMap((target) => {
+    const middle = spots.get(target.key)?.middle;
+    if (target.kind !== "island" || !middle || !target.radius) return [];
+    const r = target.radius * 2 * pixels;
+    return [{ island: target.island, ...middle, rx: r, ry: r * 0.88 }];
+  });
+  // A mark is the building under its anchor, which stands over its roof.
+  const coversAnother = (target: IslesTarget, box: IslesScreenBox) =>
+    marks.some(
+      (mark) =>
+        mark.island !== target.island &&
+        mark.x + MARK.half > box.x0 &&
+        mark.x - MARK.half < box.x1 &&
+        mark.y + MARK.below > box.y0 &&
+        mark.y < box.y1,
+    ) ||
+    lands.some((land) => {
+      if (land.island === target.island) return false;
+      // The box's point nearest the land's middle, inside its ellipse.
+      const dx = Math.max(box.x0, Math.min(land.x, box.x1)) - land.x;
+      const dy = Math.max(box.y0, Math.min(land.y, box.y1)) - land.y;
+      return (dx / land.rx) ** 2 + (dy / land.ry) ** 2 < 1;
+    });
   const overlaps = (box: IslesScreenBox, other: IslesScreenBox) =>
     box.x0 < other.x1 &&
     other.x0 < box.x1 &&
@@ -334,6 +400,7 @@ export function islesVisibleLabels(
       )
         return false;
       if (!forced && taken.some((other) => overlaps(box, other))) return false;
+      if (target.kind === "island" && coversAnother(target, box)) return false;
       taken.push(box);
       shown.add(target.key);
       fits?.set(target.key, fit);
@@ -395,6 +462,8 @@ const HOUSE_PLATES = 5;
 /** This machine's plates in the first view: after the places (2), before the calm pins (2.5). */
 const FIRST_VIEW_PLATES = 2.4;
 
+/** A building under its label's anchor, as far as an island's name must clear it, in pixels. */
+const MARK = { half: 10, below: 24 };
 /** The gap between furniture and an island's name moved beside it, in pixels. */
 const ASIDE = 8;
 /** The least gap between an island's name and the screen's edge, in pixels. */

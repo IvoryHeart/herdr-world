@@ -1026,7 +1026,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   focused pane is in and its biggest room are placed before every other
   label, pins included, so no smaller room or pin takes their place; and
   the room the keyboard or a search reached hides the labels behind it,
-  as an open house does, its houses open or not),
+  as an open house does, its houses open or not; and after port review
+  49, an island's name never stands over another island's land or
+  buildings: where its full name has no room it stands alone and compact
+  beside its own island, and a phone's overview leaves that room between
+  the islands and the rail),
   civic places
   with their icons, pins compact from afar and named close up, and every
   other agent named at its desk once the houses open. Close up a house

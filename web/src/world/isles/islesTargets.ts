@@ -163,6 +163,8 @@ export type IslesTarget = {
     state?: string;
     down?: boolean;
   };
+  /** An island's middle, its land drawn round it `radius` out. */
+  middle?: { x: number; z: number };
   /** An island's runtimes, as its bridge's lanes publish them. */
   runtimes?: { kind: string; lamp: IslesLamp }[];
   /** A room's house: Herdr's focused pane is in it. */
@@ -408,6 +410,7 @@ export function islesTargets(input: {
       x: island.x,
       y: ISLAND_LABEL_HEIGHT,
       z: island.z + island.radius * ISLAND_LABEL_OUT,
+      middle: { x: island.x, z: island.z },
       radius: island.radius,
       priority: PRIORITY.island,
     });

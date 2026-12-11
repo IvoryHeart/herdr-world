@@ -322,6 +322,8 @@ export function islesFitInBand(
   height: number,
   /** The free band's top and bottom, and its right edge (a phone's camera rail) when it has one, in CSS pixels. */
   band: IslesFrameBand | null,
+  /** Each island's name: where it stands, and half its width on screen. */
+  names: readonly IslesNameSpan[] = [],
 ): IslesCameraPose {
   if (!band) return islesFitBox(box, width / height);
   const free = Math.max(1, band.bottom - band.top);
@@ -329,15 +331,44 @@ export function islesFitInBand(
   // Every island whole in the band, none cropped under the rail: a
   // cropped island's name would stand over its neighbour's houses. The
   // margin holds the near corners, which perspective widens.
-  const pose = islesFitBox(box, right / free, { squeeze: 1, pad: 1.12 });
-  const fitted = { ...pose, distance: (pose.distance * height) / free };
-  return panIslesPose(
-    fitted,
-    (right - width) / 2,
-    (band.top + band.bottom - height) / 2,
-    height,
-  );
+  const fit = (edge: number) => {
+    const pose = islesFitBox(box, edge / free, { squeeze: 1, pad: 1.12 });
+    const fitted = { ...pose, distance: (pose.distance * height) / free };
+    return panIslesPose(
+      fitted,
+      (edge - width) / 2,
+      (band.top + band.bottom - height) / 2,
+      height,
+    );
+  };
+  // ...and every island's name whole beside it: where one would reach
+  // under the rail, the band is narrowed by as much, so no name has to
+  // step onto a neighbour's island.
+  let edge = right;
+  let pose = fit(edge);
+  const camera = new PerspectiveCamera(ISLES_FOV, width / height, 0.5, 4000);
+  for (let pass = 0; pass < 3 && names.length; pass++) {
+    applyIslesPose(camera, pose);
+    camera.updateMatrixWorld();
+    const over = Math.max(
+      ...names.map((name) => {
+        const at = new Vector3(name.x, 0, name.z).project(camera);
+        // Beside it, from its middle out (islesLabels.ts `fitsOf`): where
+        // a small island's name stands clear of its neighbour's houses.
+        return ((at.x + 1) / 2) * width + 2 * name.half + 4 + NAME_GAP - right;
+      }),
+    );
+    if (over < 1) break;
+    edge = Math.max(right * 0.6, edge - over);
+    pose = fit(edge);
+  }
+  return pose;
 }
+
+/** An island's name: its island's middle, and half its width in CSS pixels. */
+export type IslesNameSpan = { x: number; z: number; half: number };
+/** The least gap between an island's name and the rail, in CSS pixels. */
+const NAME_GAP = 8;
 
 /**
  * A close-up (a room's house, an island, a target the keyboard reached)

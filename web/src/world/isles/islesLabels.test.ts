@@ -15,6 +15,7 @@ import {
 import {
   type IslesLabelFit,
   type IslesLabelSpot,
+  islesNameSpans,
   islesVisibleLabels,
 } from "./islesLabels";
 import { islesBeaches } from "./islesPlaces";
@@ -144,7 +145,7 @@ test("on a phone, this machine's focused and biggest rooms are named from the fi
   );
   const { scene, office, layout } = sceneOf([
     { name: "local", rooms },
-    { name: "laptop", rooms: [["idle"]], runtime: "error" },
+    { name: "spare laptop", rooms: [["idle"]], runtime: "error" },
   ]);
   // Herdr reports one pane focused, the first of the fourth room's (the
   // fixture marks the first pane of every tab).
@@ -185,17 +186,27 @@ test("on a phone, this machine's focused and biggest rooms are named from the fi
   ];
   const band = { top: 128, bottom: 656, right: 326 };
   const camera = new PerspectiveCamera(ISLES_FOV, W / H, 0.5, 4000);
+  let lastShown = new Set<string>();
   const look = (pose: IslesCameraPose, focused: string | null) => {
     applyIslesPose(camera, pose);
     camera.updateMatrixWorld();
     const spots = new Map<string, IslesLabelSpot>();
-    for (const target of targets) {
-      const at = new Vector3(target.x, target.y, target.z).project(camera);
-      spots.set(target.key, {
-        key: target.key,
+    const screen = (x: number, y: number, z: number) => {
+      const at = new Vector3(x, y, z).project(camera);
+      return {
         x: ((at.x + 1) / 2) * W,
         y: ((1 - at.y) / 2) * H,
         front: at.z > -1 && at.z < 1,
+      };
+    };
+    for (const target of targets) {
+      const middle = target.middle
+        ? screen(target.middle.x, 0, target.middle.z)
+        : null;
+      spots.set(target.key, {
+        key: target.key,
+        ...screen(target.x, target.y, target.z),
+        ...(middle ? { middle: { x: middle.x, y: middle.y } } : {}),
       });
     }
     const fits = new Map<string, IslesLabelFit>();
@@ -223,16 +234,85 @@ test("on a phone, this machine's focused and biggest rooms are named from the fi
         under: false,
       });
     }
+    lastShown = shown;
+    // An island's name never covers another island: no building, place
+    // or name of another island stands under it, wherever it moved.
+    for (const island of targets.filter(
+      (one) => one.kind === "island" && shown.has(one.key),
+    )) {
+      const spot = spots.get(island.key)!;
+      const fit = fits.get(island.key)!;
+      const x = spot.x + fit.dx;
+      const y = spot.y + fit.dy;
+      // As the label is drawn (islesLabels.ts): alone, its name; else its
+      // name over its status line and runtimes. Each mark of another
+      // island is its building, under its anchor.
+      const half = fit.plain
+        ? Math.max(8 + island.text.length * 6.5, 40) / 2
+        : Math.max(island.text.length * 13.5, 195) / 2;
+      const height = fit.plain ? 22 : 56;
+      const covered = targets
+        .filter(
+          (other) =>
+            other.island !== island.island &&
+            (other.kind === "house" ||
+              other.kind === "place" ||
+              other.kind === "island"),
+        )
+        .map((other) => ({ other, at: spots.get(other.key)! }))
+        .filter(
+          ({ at }) =>
+            at.front &&
+            at.x + 10 > x - half &&
+            at.x - 10 < x + half &&
+            at.y + 24 > y - height &&
+            at.y < y,
+        )
+        .map(({ other }) => other.text);
+      // ...nor its land, as the camera draws it.
+      for (const other of layout.islands) {
+        if (other.key === island.island) continue;
+        const middle = screen(other.x, 0, other.z);
+        const rx = Math.abs(
+          screen(other.x + other.radius, 0, other.z).x - middle.x,
+        );
+        const ry = Math.abs(
+          screen(other.x, 0, other.z + other.radius).y - middle.y,
+        );
+        const nx = Math.max(x - half, Math.min(middle.x, x + half)) - middle.x;
+        const ny = Math.max(y - height, Math.min(middle.y, y)) - middle.y;
+        if ((nx / rx) ** 2 + (ny / ry) ** 2 < 0.9) covered.push(other.label);
+      }
+      expect({ island: island.text, covered }).toEqual({
+        island: island.text,
+        covered: [],
+      });
+    }
     return houses.filter((house) => shown.has(house.key));
   };
+  // Framed with no room left for the names, the second island's name has
+  // nowhere beside its island; it never steps onto this one's (look's
+  // check), as it did on port review 49.
+  look(islesFitInBand(islesLayoutBox(layout.islands), W, H, band), null);
   // The first view, every island framed: the focused room and the
   // biggest are named, whatever pins stand round them.
   const opening = look(
-    islesFitInBand(islesLayoutBox(layout.islands), W, H, band),
+    islesFitInBand(
+      islesLayoutBox(layout.islands),
+      W,
+      H,
+      band,
+      islesNameSpans(layout.islands),
+    ),
     null,
   );
   expect(opening.map((house) => house.text)).toContain(biggest.text);
   expect(opening.map((house) => house.text)).toContain(tower.text);
+  // ...and the second island is named too, on its own island.
+  const spare = targets.find(
+    (target) => target.kind === "island" && target.text === "spare laptop",
+  )!;
+  expect(lastShown.has(spare.key)).toBe(true);
   for (let turn = 0; turn < 8; turn++) {
     // Its island pressed and framed: both towers first, then as many more
     // as fit; the rest read one zoom in, as on a desktop.

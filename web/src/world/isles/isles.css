@@ -114,6 +114,20 @@
   display: none;
 }
 
+/* An island's name alone, where its status line has no room beside its
+   island (islesLabels.ts): it never steps onto a neighbour's. */
+.isles-label-island[data-plain="true"] .isles-label-runtimes,
+.isles-label-island[data-plain="true"] .isles-label-line {
+  display: none;
+}
+
+.isles-label-island[data-plain="true"] .isles-label-name {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
 .isles-label-dots {
   display: inline-flex;
   gap: 3px;
