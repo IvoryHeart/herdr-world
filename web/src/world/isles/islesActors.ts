@@ -23,11 +23,7 @@ import {
   IslesScreens,
   islesScreenKey,
 } from "./islesScreens";
-import {
-  type ArchipelagoLayout,
-  type IslandLayout,
-  ISLES_TOWN_HALL,
-} from "../spatial/islands";
+import { type ArchipelagoLayout, type IslandLayout } from "../spatial/islands";
 import type { TownLook } from "../spatial/look";
 import { AGENT_MARK_COLORS, TOWN_STATE_COLORS } from "../spatial/stateColors";
 import { createTownFrameCache } from "../town/townCloseup";
@@ -44,7 +40,6 @@ import { ISLES_PALETTE } from "./islesPalette";
 import { merge } from "./islesParts";
 import {
   deskSpot,
-  ISLES_GROUND,
   type IslesBeach,
   ISLES_DESK_HALF,
   type IslesSpot,
@@ -120,19 +115,6 @@ const MARK_COLOURS: Record<Exclude<IslesMark, null>, string> = {
   quiet: TOWN_STATE_COLORS.working,
 };
 
-/**
- * The head of the Town hall's steps, on its portico's floor (islesCivicArt.ts
- * `townHall`, half scale), where the Town master stands, from the home
- * island's middle.
- */
-const ISLES_HALL_STEP: IslesSpot = {
-  x: ISLES_TOWN_HALL.x,
-  y: ISLES_GROUND + 0.35,
-  // In front of its columns (1.75 m out), at the porch's edge (2 m).
-  z: ISLES_TOWN_HALL.z - 0.15 + 1.95,
-  face: Math.PI / 2,
-};
-
 /** Where each agent is, in world metres, from its place (pure). */
 export function placeFigures(
   agents: readonly IslesAgent[],
@@ -157,22 +139,6 @@ export function placeFigures(
     let spot: IslesSpot;
     let seated = true;
     let enclosed = false;
-    if (agent.place.kind === "hall") {
-      // The Town master on the Town hall's top step, facing the plaza.
-      const home = [...islands.values()].find((one) => one.home);
-      if (!home) continue;
-      placed.push({
-        agent,
-        spot: {
-          ...ISLES_HALL_STEP,
-          x: home.x + ISLES_HALL_STEP.x,
-          z: home.z + ISLES_HALL_STEP.z,
-        },
-        seated: false,
-        enclosed: false,
-      });
-      continue;
-    }
     if (agent.place.kind === "queue") {
       if (!beach) continue;
       spot = queueSpot(beach, agent.place.slot);
@@ -223,6 +189,10 @@ export function placeFigures(
 
 /** The mark over a figure: its own, or its desk cue. */
 function figureMark(agent: IslesAgent): string | null {
+  // A mark its pin carries (needs you, asks, fuel, done) has no lantern too:
+  // one badge, at its desk (port-55).
+  if (agent.mark && agent.mark !== "unknown" && agent.mark !== "quiet")
+    return null;
   if (agent.mark) return MARK_COLOURS[agent.mark];
   if (agent.place.kind === "desk" && agent.place.cue === "idle")
     return TOWN_STATE_COLORS.idle;
@@ -270,7 +240,6 @@ const NECK = 0.86;
 export function islesHeadPose(agent: IslesAgent) {
   if (agent.grey) return 0.3;
   if (agent.mark === "fuel") return 0.55;
-  if (agent.place.kind === "hall") return -0.05;
   if (agent.mark === "blocked" || agent.mark === "ask") return -0.12;
   if (agent.mark === "done") return -0.1;
   if (agent.status === "working") return 0.12;

@@ -92,6 +92,29 @@ describe("the World view's agents", () => {
     actors.dispose();
   });
 
+  test("a figure whose pin carries its mark (needs you, asks, fuel, done) has no lantern over it: one badge (port-55)", () => {
+    const actors = new IslesActors(new MeshStandardMaterial());
+    const marks = [
+      "done",
+      "blocked",
+      "ask",
+      "fuel",
+      "quiet",
+      "unknown",
+    ] as const;
+    actors.setFigures(
+      marks.map((mark, index) => figure({ key: `a${index}`, mark })),
+    );
+    const lantern = instanced(actors)[4]!;
+    const lit = marks.map((_, index) => {
+      const m = new Matrix4();
+      lantern.getMatrixAt(index, m);
+      return new Vector3().setFromMatrixScale(m).length() > 0;
+    });
+    expect(lit).toEqual([false, false, false, false, true, true]);
+    actors.dispose();
+  });
+
   test("close up, a figure becomes the prototype's close-up in its pose, baked into one mesh, and its peg hides", () => {
     const actors = new IslesActors(new MeshStandardMaterial());
     actors.setFigures([
@@ -131,7 +154,6 @@ describe("a peg figure's state", () => {
     expect(islesHeadPose(agent({ mark: "blocked" }))).toBe(-0.12);
     expect(islesHeadPose(agent({ mark: "ask" }))).toBe(-0.12);
     expect(islesHeadPose(agent({ mark: "done" }))).toBe(-0.1);
-    expect(islesHeadPose(agent({ place: { kind: "hall" } }))).toBe(-0.05);
     expect(islesHeadPose(agent({}))).toBe(0.12);
     expect(islesHeadPose(agent({ status: "idle" }))).toBe(0);
   });

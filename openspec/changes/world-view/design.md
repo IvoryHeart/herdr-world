@@ -582,6 +582,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   band sets the camera back (`islesStageTuning.ts` `islesOpensWithin`). On
   a phone a room's first press opens its close-up only; a second opens its
   Inspector, which would cover it.
+- **As built (port 54 and 55: badges at desks).** An agent's badge is the
+  one on its plate at its desk: its pin's mark (check, needs you, asks,
+  fuel), and no lantern over its head where the pin carries that mark. A
+  seated agent with a quest flies Town's pennant on its plate in the
+  quest's status colour (`agentQuests.ts` `questMark`), working or not.
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and
@@ -613,17 +618,17 @@ The *Places that open in place* rules apply, drawn in 3D:
   desk reads give it (the same read Town's step bubbles use), or else the
   task its runtime publishes. Not shown: the prototype's activity verb and
   minutes ("reading 1m"), which World does not publish per agent yet.
-- **As built (port, Town hall).** The agent World publishes as the Town
-  master stands on the Town hall's steps, under its portico, as the
-  prototype posts its master at the hall; its list entry says so, and a
-  stale master stays grey at its desk. Pressing the Town centre flies to
-  the steps, square on to the hall's front, and opens the master's peek
-  beside the hall (its conversation, Open chat and the terminal), as the
-  prototype's open Town hall opens its master's panel
-  (`openAgent(MASTER)`): no ring covers the hall. With no Town master held
-  the ring opens at the steps (D7), its Town master offering Choose one;
-  the ring's other actions stay in the top bar, the finder and the places.
-  The preview scene publishes a Town master (its Studio checkout agent).
+- **As built (port, Town hall; superseded by port 54's ruling).** The
+  agent World publishes as the Town master sits at its desk, where World
+  places it and Town shows it: where an agent stands is a World fact, so
+  the World view puts it nowhere else. Pressing the Town centre with a
+  master held flies to its room's close-up and opens its peek there (its
+  conversation, Open chat and the terminal): no ring covers the view. With
+  no Town master held the camera flies to the hall's steps, square on to
+  its front, and the ring opens there (D7), its Town master offering
+  Choose one; the ring's other actions stay in the top bar, the finder and
+  the places. The preview scene publishes a Town master (its Studio
+  checkout agent).
 - **As built (port, gatehouse size).** The gatehouse at each bridge's
   island end is as large as the prototype's arch (towers 2.3 m over the
   deck, was 1.7), so it reads as the island's front door beside its

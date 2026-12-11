@@ -148,11 +148,13 @@ export function islesLabelSize(
   // (isles.css).
   if (target.kind === "desk")
     return { width: Math.min(DESK_WIDE, 18 + text.length * 7), height: 20 };
+  // A quest's pennant adds its flag (isles.css).
+  const pennant = target.quest ? 15 : 0;
   if (target.kind === "agent")
     return !target.mark
-      ? { width: Math.min(150, 18 + text.length * 6.5), height: 20 }
+      ? { width: Math.min(150, 18 + text.length * 6.5) + pennant, height: 20 }
       : named
-        ? { width: Math.min(150, 36 + text.length * 7), height: 26 }
+        ? { width: Math.min(150, 36 + text.length * 7) + pennant, height: 26 }
         : { width: 26, height: 26 };
   // Plain: an island's name compact over its status words alone (needs
   // you, its state), without its runtimes' dots, where the full label has

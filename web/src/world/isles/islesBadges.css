@@ -1,0 +1,30 @@
+/* The World view's badges on its labels (IslesOverlay.tsx). */
+
+/* An agent's quest pennant on its plate: a swallowtail flag in the quest's
+   status colour, as Town's (town/townQuest.css). */
+.isles-quest {
+  flex: none;
+  width: 11px;
+  height: 9px;
+  margin-right: 4px;
+  background: #5cc8ff;
+  clip-path: polygon(0 0, 100% 0, 70% 50%, 100% 100%, 0 100%);
+}
+
+.isles-quest[data-status="done"] {
+  background: #7be08f;
+}
+
+.isles-quest[data-status="blocked"] {
+  background: #ffb547;
+}
+
+.isles-quest[data-status="paused"] {
+  background: #a9b2a4;
+}
+
+/* A broken bridge's state over its gap (owner try 4). */
+.isles-label[data-look="broken"] {
+  color: #ffffff;
+  background: rgb(201 72 58 / 0.94);
+}

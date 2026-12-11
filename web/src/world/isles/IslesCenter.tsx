@@ -173,15 +173,15 @@ export function useIslesCenter({
       />
     </div>
   ) : null;
-  // As the prototype's open Town hall: the camera flies down to the hall's
-  // steps, square on to its front, where the Town master stands. With one
-  // held, its peek opens beside it (its conversation, Chat and Terminal) and
-  // nothing covers the hall; with none, the ring opens there and offers
-  // "Choose one".
+  // With a Town master held, the camera goes to it at its desk, where
+  // World places it as Town does (port-54's ruling), and its peek opens
+  // there (its conversation, Chat and Terminal). With none, the camera flies
+  // down to the hall's steps, square on to its front, and the ring opens
+  // there and offers "Choose one".
   const openAtHall = () => {
-    const doors = centreDoors(layoutRef.current);
-    if (stage && doors) stage.focus(doors.x, doors.z - 1.2, 4.6, 0);
     if (!holder) {
+      const doors = centreDoors(layoutRef.current);
+      if (stage && doors) stage.focus(doors.x, doors.z - 1.2, 4.6, 0);
       setOpen(true);
       return;
     }

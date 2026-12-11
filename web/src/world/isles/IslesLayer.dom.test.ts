@@ -743,7 +743,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await again.unmount();
   });
 
-  test("with a Town master held, the town centre flies square on to the hall's steps and opens its peek there, with no ring over the hall", async () => {
+  test("with a Town master held, the town centre goes to it at its desk, its room open, and opens its peek there, with no ring (port-54's ruling)", async () => {
     const { agent } = fixture.office.roster[0]!;
     const leaf = fixture.world.leaves.find((one) => one.id === agent.key)!;
     publishProfilesForFixture({
@@ -761,8 +761,17 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     view.stage.flights.length = 0;
     await view.press(view.entry("place:town-centre"));
     expect(document.querySelector(".town-center-ring")).toBeNull();
-    expect(view.stage.flights).toHaveLength(1);
-    expect(view.stage.turns.at(-1)).toBe(0);
+    // One flight, to its room's close-up, where it sits.
+    const room = view.layout.islands
+      .flatMap((island) =>
+        island.plots.map((plot) => ({
+          x: Math.round(island.x + plot.x),
+          z: Math.round(island.z + plot.z),
+          key: plot.key,
+        })),
+      )
+      .find((plot) => plot.key === agent.roomKey)!;
+    expect(view.stage.flights).toEqual([`house ${room.x},${room.z}`]);
     // Its peek, not a window over the hall: its chat opens from there.
     const peek = document.querySelector<HTMLElement>(".town-peek");
     expect(peek?.dataset.agentKey).toBe(agent.key);

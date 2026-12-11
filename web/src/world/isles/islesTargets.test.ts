@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PerspectiveCamera, Ray, Vector3 } from "three";
 import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
-import { ISLES_TOWN_HALL } from "../spatial/islands";
 import { placeFigures } from "./islesActors";
 import { applyIslesPose, ISLES_FOV } from "./islesCamera";
 import {
@@ -22,6 +21,7 @@ import {
   CALM_PINS,
   islesPinMark,
   islesWork,
+  islesWorkOf,
   type IslesTarget,
   islesDeliveryTargets,
   islesPick,
@@ -56,53 +56,6 @@ function targetsOf(
     seat,
   });
 }
-
-describe("the Town master", () => {
-  test("stands on the Town hall's steps, named there, facing the plaza; stale, it keeps its desk", () => {
-    const machines = [{ name: "home", rooms: [["working", "working"]] }];
-    const first = sceneOf(machines);
-    const [master, other] = first.scene.agents;
-    const { scene, office, layout } = sceneOf(machines, {
-      master: master!.key,
-    });
-    expect(scene.agents.map((agent) => [agent.key, agent.place.kind])).toEqual([
-      [master!.key, "hall"],
-      [other!.key, other!.place.kind],
-    ]);
-    const beaches = islesBeaches(layout, scene.bridges);
-    const byKey = new Map(layout.islands.map((island) => [island.key, island]));
-    const figures = placeFigures(scene.agents, byKey, beaches, scene.plots);
-    const home = layout.islands.find((island) => island.home)!;
-    const at = figures.find((figure) => figure.agent.key === master!.key)!;
-    // The head of the steps, under the portico: in front of the hall's
-    // middle, on the home island, standing and facing the plaza (+z).
-    expect(at.seated).toBe(false);
-    expect(at.spot.x).toBeCloseTo(home.x + ISLES_TOWN_HALL.x, 6);
-    expect(at.spot.z).toBeGreaterThan(home.z + ISLES_TOWN_HALL.z);
-    expect(at.spot.z).toBeLessThan(
-      home.z + ISLES_TOWN_HALL.z + ISLES_TOWN_HALL.d,
-    );
-    expect(at.spot.face).toBeCloseTo(Math.PI / 2, 6);
-    const targets = islesTargets({
-      layout,
-      scene,
-      office,
-      beaches,
-      figures,
-      shown: () => true,
-    });
-    const target = targets.find((one) => one.key === `agent:${master!.key}`)!;
-    expect(target.name).toContain("Town master, at the Town hall");
-    expect([target.x, target.z]).toEqual([at.spot.x, at.spot.z]);
-    // A stale master greys at its desk, as every stale agent does.
-    const stale = sceneOf([{ ...machines[0]!, stale: true }], {
-      master: master!.key,
-    });
-    expect(stale.scene.agents.map((agent) => agent.place.kind)).not.toContain(
-      "hall",
-    );
-  });
-});
 
 describe("targets", () => {
   test("an island's line reads World's published figures: its hosts' working counts and its Needs you entries, never the reception queue (O-1)", () => {
@@ -947,12 +900,9 @@ describe("an agent's pin", () => {
       ...over,
     }) as unknown as IslesAgent;
 
-  test("attention first, then the prototype's calm chips: the Town master's star, no signal or offline, idle", () => {
-    expect(
-      islesPinMark(agent({ mark: "blocked", place: { kind: "hall" } })),
-    ).toBe("blocked");
+  test("attention first, then the prototype's calm chips: no signal or offline, idle", () => {
+    expect(islesPinMark(agent({ mark: "blocked" }))).toBe("blocked");
     expect(islesPinMark(agent({ mark: "done", grey: true }))).toBe("done");
-    expect(islesPinMark(agent({ place: { kind: "hall" } }))).toBe("master");
     expect(islesPinMark(agent({ grey: true, status: "idle" }))).toBe("stale");
     expect(islesPinMark(agent({ mark: "unknown", status: "unknown" }))).toBe(
       "stale",
@@ -961,7 +911,7 @@ describe("an agent's pin", () => {
     // Working, or working without progress, raises no pin.
     expect(islesPinMark(agent({}))).toBeNull();
     expect(islesPinMark(agent({ mark: "quiet" }))).toBeNull();
-    for (const calm of ["master", "stale", "idle"] as const)
+    for (const calm of ["stale", "idle"] as const)
       expect(CALM_PINS.has(calm)).toBe(true);
     expect(CALM_PINS.has("blocked")).toBe(false);
   });
@@ -1045,6 +995,27 @@ describe("a working agent's bubble", () => {
     expect(
       islesWork(agent({ semanticStatus: "idle", taskSummary: "x" }), quest({})),
     ).toEqual({});
+  });
+
+  test("every agent with a quest flies Town's pennant in its status, working or not; one without has none (port-54)", () => {
+    const { office, world } = sceneOf([
+      { name: "home", rooms: [["working", "idle", "idle"]] },
+    ]);
+    const [busy, done, bare] = office.roster.map(({ agent }) => agent);
+    const workOf = islesWorkOf(
+      office,
+      world,
+      new Map([
+        [busy!.key, quest({})],
+        [done!.key, quest({ status: "done" })],
+      ]),
+    );
+    expect(workOf(busy!.key)).toMatchObject({
+      work: "Run the proration tests",
+      quest: "active",
+    });
+    expect(workOf(done!.key)).toEqual({ quest: "done" });
+    expect(workOf(bare!.key)).toEqual({});
   });
 });
 

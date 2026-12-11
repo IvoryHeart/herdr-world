@@ -195,6 +195,23 @@ export function IslesLayer(props: Props) {
     () => islesWorkOf(office, props.source, props.deskReads.quests),
     [office, props.source, props.deskReads.quests],
   );
+  // An agent's bubble while it works unpinned, and its quest's pennant
+  // while it sits at its desk, as Town flies it beside the seat.
+  const withWork = useMemo(() => {
+    const seated = new Set(
+      scene.agents
+        .filter((agent) => agent.place.kind === "desk")
+        .map((agent) => agent.key),
+    );
+    return (target: IslesTarget, key: string): IslesTarget => {
+      const { quest, ...work } = workOf(key);
+      return {
+        ...target,
+        ...(target.mark ? {} : work),
+        ...(quest && seated.has(key) ? { quest } : {}),
+      };
+    };
+  }, [scene, workOf]);
   // Each room's + as Town shows it, by value: Town's actions are new each
   // render, and the targets are rebuilt only when one changes.
   const seatText = JSON.stringify(
@@ -275,8 +292,8 @@ export function IslesLayer(props: Props) {
                     name: `${target.name}: ${binned} in the bin`,
                     sign: `${binned} in the bin`,
                   }
-                : target.kind === "agent" && target.agent && !target.mark
-                  ? { ...target, ...workOf(target.agent) }
+                : target.kind === "agent" && target.agent
+                  ? withWork(target, target.agent)
                   : target,
       ),
       ...islesDeliveryTargets(
@@ -300,7 +317,7 @@ export function IslesLayer(props: Props) {
     visible,
     delivery,
     bus.riders,
-    workOf,
+    withWork,
     seats,
     post,
     used,
@@ -411,9 +428,17 @@ export function IslesLayer(props: Props) {
     office,
     places,
     openChat,
-    // The camera lands on the hall's steps at the stage's centre: the peek
-    // stands beside the hall, to its right, clear of its portico.
+    // The camera goes to the Town master at its desk, its house open, and
+    // the peek stands beside it, right of the stage's centre.
     openPeek: (key) => {
+      const figure = labelled.find((target) => target.key === `agent:${key}`);
+      const house = labelled.find(
+        (target) => target.kind === "house" && target.plot === figure?.plot,
+      );
+      if (house) {
+        setFocused(house.key);
+        stage?.focusHouse(house.x, house.z, house.tower ?? 0);
+      } else if (figure) stage?.focus(figure.x, figure.z, figure.radius * 4);
       const box = overlay()?.getBoundingClientRect();
       if (!box) return;
       setCard(null);

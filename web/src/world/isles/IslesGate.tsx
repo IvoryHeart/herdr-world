@@ -16,6 +16,7 @@ import { islesHardwareGl, retryIslesHardwareGl } from "./probe";
 import { inDefaultOpening } from "../defaultOpening";
 import type { SpatialViewProps } from "../spatial/spatialView";
 import "./isles.css";
+import "./islesBadges.css";
 
 /** What the view uses of a view feature's props (features/FeatureHosts.tsx). */
 export type IslesViewProps = Partial<SpatialViewProps> & {

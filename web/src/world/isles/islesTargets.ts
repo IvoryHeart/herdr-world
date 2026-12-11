@@ -13,6 +13,7 @@ import {
   type Quest,
   QUEST_SOURCE_LABELS,
   questCurrentStep,
+  questMark,
   questProgressText,
 } from "../agentQuests";
 import type { OfficeAgent } from "../officeProjectionTypes";
@@ -153,6 +154,11 @@ export type IslesTarget = {
   workLine?: string;
   workKind?: "todo" | "plan" | "goal" | "loop" | "task";
   /**
+   * A seated agent's quest pennant, as Town's beside its seat
+   * (town/townQuestPennant.tsx): a flag in its quest's status colour.
+   */
+  quest?: Quest["status"];
+  /**
    * Which way a desk's bubble leans, as the prototype's: away from the
    * room's middle, so two working neighbours' bubbles stand apart.
    */
@@ -188,24 +194,19 @@ export type IslesTarget = {
 
 /**
  * The marks that raise a pin: an agent needs you, asks, is out of fuel or
- * finished; and, as the prototype's chips, the Town master's star, an agent
- * with no signal or on an offline machine, and an idle one.
+ * finished; and, as the prototype's chips, an agent with no signal or on an
+ * offline machine, and an idle one.
  */
 export type IslesPinMark =
   | "blocked"
   | "ask"
   | "fuel"
   | "done"
-  | "master"
   | "stale"
   | "idle";
 
 /** The pins that only show who is where; an attention pin outranks them. */
-export const CALM_PINS: ReadonlySet<IslesPinMark> = new Set([
-  "master",
-  "stale",
-  "idle",
-]);
+export const CALM_PINS: ReadonlySet<IslesPinMark> = new Set(["stale", "idle"]);
 
 /**
  * An agent's pin: its attention mark, else the Town master's star, else no
@@ -215,7 +216,6 @@ export const CALM_PINS: ReadonlySet<IslesPinMark> = new Set([
 export function islesPinMark(agent: IslesAgent): IslesPinMark | null {
   const mark = agent.mark;
   if (mark && mark !== "unknown" && mark !== "quiet") return mark;
-  if (agent.place.kind === "hall") return "master";
   if (agent.grey || mark === "unknown") return "stale";
   if (agent.status === "idle") return "idle";
   return null;
@@ -280,11 +280,17 @@ export function islesWorkOf(
   quests: ReadonlyMap<string, Quest>,
 ) {
   const agents = new Map(office.roster.map(({ agent }) => [agent.key, agent]));
-  return (key: string): Pick<IslesTarget, "work" | "workLine" | "workKind"> => {
+  return (
+    key: string,
+  ): Pick<IslesTarget, "work" | "workLine" | "workKind" | "quest"> => {
     const agent = agents.get(key);
-    if (agent?.semanticStatus !== "working") return {};
+    if (!agent) return {};
     const leaf = townLeaf(source, agent.nodeId);
-    return islesWork(agent, leaf ? quests.get(leaf.id) : undefined);
+    const quest = leaf ? quests.get(leaf.id) : undefined;
+    // Its quest's pennant whatever it does, as Town flies it (questMark).
+    const pennant = quest ? { quest: questMark(quest).status } : {};
+    if (agent.semanticStatus !== "working") return pennant;
+    return { ...islesWork(agent, quest), ...pennant };
   };
 }
 
@@ -605,9 +611,7 @@ export function islesTargets(input: {
           ? "at reception"
           : figure.agent.place.kind === "lounge"
             ? "in the lounge"
-            : figure.agent.place.kind === "hall"
-              ? "Town master, at the Town hall"
-              : `in ${roomName.get(figure.agent.plot) ?? "its room"}`;
+            : `in ${roomName.get(figure.agent.plot) ?? "its room"}`;
       const home = island.plots.find((one) => one.key === figure.agent.plot);
       const lean =
         figure.agent.place.kind === "desk" && home

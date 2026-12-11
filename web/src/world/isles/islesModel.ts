@@ -135,8 +135,11 @@ export type IslesAgent = {
   unit: number;
   /** Its seat at that drawn desk: 0 for the first agent there, and so on. */
   seat: number;
-  /** Its place by the shared rules, or the Town hall's steps for the Town master. */
-  place: AgentPlace | { kind: "hall" };
+  /**
+   * Its place by the shared rules, as Town shows it: the Town master too
+   * sits at its desk (a World fact, port-54's ruling).
+   */
+  place: AgentPlace;
   status: OfficeAgent["semanticStatus"];
   mark: IslesMark;
   /** Stale: grey and read-only. */
@@ -203,11 +206,6 @@ export type IslesSceneInput = {
   held: ReadonlySet<string>;
   /** Pinned desks, by desk key (spatial/pinOrder.ts). */
   pinnedDesks: { has(deskKey: string): boolean };
-  /**
-   * The agent World published as the Town master (its key), which stands on
-   * the Town hall's steps as the prototype's does; null when none is held.
-   */
-  master?: string | null;
   /** Quiet working agents (spatial/quietWork.ts). */
   quiet: ReadonlySet<string>;
   /** World's published per-connection figures (`islesPublishedCounts`). */
@@ -490,11 +488,6 @@ export function islesScene(input: IslesSceneInput): IslesScene {
     loungeSpots.set(island.key, rooms * LOUNGE_SPOTS_PER_ROOM);
   }
   const shown = input.shown ?? (() => true);
-  // The Town hall stands on the home island with the town centre.
-  const hasHall = layout.islands.some(
-    (island) =>
-      island.home && island.plots.some(({ key }) => key === "town-centre"),
-  );
   const deskAgents = new Map<string, OfficeAgent[]>();
   for (const { agent } of office.roster)
     if (agent.deskKey && shown(agent.nodeId)) {
@@ -582,12 +575,7 @@ export function islesScene(input: IslesSceneInput): IslesScene {
   const agents = drawn.map(
     ({ agent, island, desk, unit, seat }): IslesAgent => {
       const shared = placed.byAgent.get(agent.key)!;
-      // The Town master keeps the hall, as the prototype posts it, unless it
-      // is stale (grey at its desk, as every stale agent).
-      const place: IslesAgent["place"] =
-        agent.key === input.master && !agent.stale && hasHall
-          ? { kind: "hall" }
-          : shared;
+      const place = shared;
       if (place.kind === "queue") {
         const reception = receptions.get(island) ?? { queued: 0, overflow: 0 };
         reception.queued++;
