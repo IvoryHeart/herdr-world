@@ -24,6 +24,7 @@ import { ContextMenu } from "../components/ContextMenu";
 import { WorktreeOpenDialog } from "../components/WorktreeOpenDialog";
 import {
   initializeLayoutPreferences,
+  isMobileLayout,
   updateLayoutPreferences,
 } from "../layoutPreferences";
 import {
@@ -3584,7 +3585,7 @@ async function run() {
         (method) => method === "focus:beta",
       ).length;
       // Choosing goes to it in the view; it never opens its terminal.
-      const phone = !!document.querySelector(".world-mobile-title");
+      const phone = isMobileLayout();
       result.click();
       // Town flies there and Board pans to its card, each keeping the list,
       // except on a phone, where the list covers the map and closes;
