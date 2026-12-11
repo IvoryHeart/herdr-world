@@ -189,7 +189,16 @@ describe("targets", () => {
     const far = targets.filter(
       (target) => target.island === islands[1]!.island,
     );
-    const rank = { island: 0, gate: 1, reception: 2, house: 3, agent: 4 };
+    // A desk whose agent is away (needing you at reception, resting in
+    // the lounge) follows its house, named as Town names it.
+    const rank = {
+      island: 0,
+      gate: 1,
+      reception: 2,
+      house: 3,
+      desk: 3,
+      agent: 4,
+    };
     const ranks = far.map((target) => rank[target.kind as keyof typeof rank]);
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
     expect(far.map((target) => target.kind)).toEqual([
@@ -197,6 +206,8 @@ describe("targets", () => {
       "gate",
       "reception",
       "house",
+      "desk",
+      "desk",
       "house",
       "agent",
       "agent",

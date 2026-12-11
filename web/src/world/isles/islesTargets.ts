@@ -524,11 +524,14 @@ export function islesTargets(input: {
           plot: plot.key,
         });
       }
-      // The desks no agent sits at (a plain shell, an empty tab): each
-      // opens what Town's desk opens (spatial/press.ts).
+      // The desks no agent sits at (a plain shell, an empty tab, an agent
+      // away at reception or in the lounge): each named as Town names it
+      // and opening what Town's desk opens (spatial/press.ts).
       const seated = new Set(
         scene.agents
-          .filter((agent) => agent.plot === plot.key)
+          .filter(
+            (agent) => agent.plot === plot.key && agent.place.kind === "desk",
+          )
           .map((agent) => agent.desk),
       );
       room.desks.forEach((desk, index) => {

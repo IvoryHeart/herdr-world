@@ -537,6 +537,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   with the scene (`IslesScene.screens`, from `islesWorkOf`), drawn into
   one canvas atlas and one instanced draw, so the agent in front still
   hides part of its screen. A live terminal preview is not built.
+- **As built (owner try 4: every desk named).** Close up, every desk
+  carries a name plate with the name Town shows: its agent's while the
+  agent sits there, else the desk's own (a plain shell, or an agent away
+  needing you at reception or resting in the lounge). A plate that would
+  cover a neighbour's stands one row down or up; where even that is
+  crowded, it is compact, its name clipped to 72 pixels; never unnamed.
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and

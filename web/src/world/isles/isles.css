@@ -297,6 +297,18 @@
     monospace;
 }
 
+/* A desk's name plate where its neighbours' crowd: compact, its name
+   clipped (islesLabels.ts DESK_COMPACT). */
+.isles-label-desk[data-plain="true"],
+.isles-label-agent[data-quiet="true"][data-plain="true"] {
+  max-width: 72px;
+  font-size: 10px;
+}
+
+.isles-label-agent[data-quiet="true"][data-plain="true"] .isles-pin-name {
+  max-width: 58px;
+}
+
 /* A room's + by its door, as Town's seat +: a new agent or terminal. */
 .isles-label-seat {
   min-height: 20px;

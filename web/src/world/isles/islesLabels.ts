@@ -133,6 +133,14 @@ export function islesLabelSize(
   named = false,
   plain = false,
 ) {
+  if ((target.kind === "desk" || target.kind === "agent") && plain)
+    return {
+      width: Math.min(DESK_COMPACT, 14 + text.length * 6),
+      height: 20,
+    };
+  // A desk's plate: one 11-pixel monospace line, 18 pixels tall (isles.css).
+  if (target.kind === "desk")
+    return { width: Math.min(220, 18 + text.length * 7), height: 20 };
   if (target.kind === "agent")
     return !target.mark
       ? { width: Math.min(150, 18 + text.length * 6.5), height: 20 }
@@ -189,6 +197,12 @@ export type IslesLabelFit = {
  * pixels: one label up or down, or aside (`dx` in half label widths).
  * Never further: a label that would stand away from its anchor hides.
  */
+/** A desk's name plate moved down or up a row, to clear its neighbours', in CSS pixels. */
+const DESK_ROW = 22;
+
+/** A desk's compact name plate at most, in CSS pixels (isles.css). */
+const DESK_COMPACT = 72;
+
 const PLACE_NUDGES: readonly [number, number][] = [
   [0, -26],
   [0, 26],
@@ -204,6 +218,19 @@ const PLACE_NUDGES: readonly [number, number][] = [
  * dots, then its name alone, as it stands or one label up or down.
  */
 function fitsOf(target: IslesTarget, near: boolean): IslesLabelFit[] {
+  // A desk's name plate (its own, or its agent's sitting there): where its
+  // neighbours' plates stand, one row down or up, then compact (its name
+  // clipped, isles.css) as it stands or a row down or up: never unnamed.
+  if (target.kind === "desk" || (target.kind === "agent" && !target.mark))
+    return [false, true].flatMap((plain) =>
+      [0, DESK_ROW, -DESK_ROW].map((dy) => ({
+        dx: 0,
+        dy,
+        signed: false,
+        ...(target.kind === "agent" ? { named: true } : {}),
+        ...(plain ? { plain } : {}),
+      })),
+    );
   // A pin names its agent once the houses read (`near`), compact (its mark
   // alone) from afar and where names crowd, as the prototype's pins.
   if (target.kind === "agent")

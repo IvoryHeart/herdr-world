@@ -10,6 +10,7 @@ import {
   ISLES_FOV,
   type IslesCameraPose,
   islesFitInBand,
+  islesHousePose,
   islesIslandPose,
   islesLayoutBox,
   islesPoseInBand,
@@ -22,7 +23,7 @@ import {
   islesNameSpans,
   islesVisibleLabels,
 } from "./islesLabels";
-import { islesBeaches } from "./islesPlaces";
+import { islesBeaches, towerHeight } from "./islesPlaces";
 import { type IslesTarget, islesTargets } from "./islesTargets";
 
 const WIDTH = 1440;
@@ -580,5 +581,106 @@ test("the preview's phone overview names every island, full where it fits and co
       island: island.text,
       covered: [],
     });
+  }
+});
+
+test("a tower's close-up names every desk with Town's name, an agent away from it too: full where it fits, compact otherwise", () => {
+  // A tower of 14 tabs as Town's room shows them: agents at work, needing
+  // you, done (waiting at reception), idle (resting in the lounge), plain
+  // shells and a tab of two panes, each with a long name.
+  const desks = [
+    "working",
+    "idle",
+    "blocked",
+    "done",
+    "idle",
+    "shell",
+    "working+shell",
+    "idle",
+    "working",
+    "idle",
+    "shell",
+    "done",
+    "working",
+    "idle",
+  ];
+  const { scene, office, layout } = sceneOf([
+    { name: "local", rooms: [["working"], desks] },
+  ]);
+  const home = layout.islands.find((island) => island.home)!;
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const room = office.rooms.find((one) => one.desks.length === 14)!;
+  const plot = home.plots.find((one) => one.key === room.key)!;
+  expect(plot.kind).toBe("tower");
+  const targets = islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+    shown: () => true,
+  }).map((target) =>
+    // Long names, as a real room's tabs and agents carry.
+    target.kind === "desk" || target.kind === "agent"
+      ? { ...target, text: `${target.text}-world-3d-builder` }
+      : target,
+  );
+  // Each desk's name plate: its own, or its agent's while it sits there.
+  const plateOf = (index: number) => {
+    const desk = room.desks[index]!;
+    const sitting = scene.agents.find(
+      (agent) =>
+        agent.plot === room.key &&
+        agent.desk === index &&
+        agent.place.kind === "desk",
+    );
+    return sitting ? `agent:${sitting.key}` : `desk:${desk.key}`;
+  };
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
+    const camera = new PerspectiveCamera(ISLES_FOV, width / height, 0.5, 4000);
+    const pose = islesHousePose(
+      home.x + plot.x,
+      home.z + plot.z,
+      towerHeight(plot),
+      0,
+      width / height,
+    );
+    applyIslesPose(camera, pose);
+    camera.updateMatrixWorld();
+    const spots = new Map<string, IslesLabelSpot>();
+    for (const target of targets) {
+      const at = new Vector3(target.x, target.y, target.z).project(camera);
+      spots.set(target.key, {
+        key: target.key,
+        x: ((at.x + 1) / 2) * width,
+        y: ((1 - at.y) / 2) * height,
+        front: at.z > -1 && at.z < 1,
+      });
+    }
+    const fits = new Map<string, IslesLabelFit>();
+    const shown = islesVisibleLabels(
+      targets,
+      spots,
+      { width, height, distance: pose.distance },
+      null,
+      undefined,
+      fits,
+    );
+    const unnamed = room.desks
+      .map((desk, index) => ({ desk: desk.displayLabel, key: plateOf(index) }))
+      .filter((one) => !shown.has(one.key))
+      .map((one) => one.desk);
+    expect({ width, unnamed }).toEqual({ width, unnamed: [] });
+    // On the wide screen every name reads whole.
+    if (width === 1440)
+      expect(
+        room.desks
+          .map((_, index) => plateOf(index))
+          .filter((key) => fits.get(key)?.plain),
+      ).toEqual([]);
   }
 });
