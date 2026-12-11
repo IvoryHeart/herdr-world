@@ -592,8 +592,8 @@ export function IslesLayer(props: Props) {
   });
   const pickRef = useRef(aim.pickAt);
   pickRef.current = aim.pickAt;
-  const busAtRef = useRef(bus.busAt);
-  busAtRef.current = bus.busAt;
+  const busOutRef = useRef(bus.busOut);
+  busOutRef.current = bus.busOut;
   // An agent's plate dragged onto a stop or the bin goes in the bin, as an
   // agent window's Put in bin does (WorldControlPlane.tsx).
   const [overlayRoot, setOverlayRoot] = useState<HTMLElement | null>(null);
@@ -611,8 +611,9 @@ export function IslesLayer(props: Props) {
     return stage.onTap((x, y) => {
       // While a place is open the world around it is inert.
       if (places.controller.state.open) return;
-      // The bus, wherever it is: pressed, it stops on a trip (Town's bus).
-      const at = busAtRef.current();
+      // The bus out on a trip: pressed, it stops (Town's bus). Parked, the
+      // Bus depot beside it opens the bin; its places take their presses.
+      const at = busOutRef.current();
       const spot = at && stage.project(at.x, BUS_MIDDLE, at.z);
       // Within its length on screen (1.15 m), at least a finger's width.
       const end = at && stage.project(at.x + 0.6, BUS_MIDDLE, at.z);

@@ -131,12 +131,7 @@ export function useIslesBus(
     },
     [],
   );
-  // Where the bus stands now, out or parked; null with no bus.
-  const busAt = useMemo(
-    () => () => busOut() ?? out.current.route.terminus,
-    [busOut],
-  );
-  return { route, riders, busOut, busAt };
+  return { route, riders, busOut };
 }
 
 /**
