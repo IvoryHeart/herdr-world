@@ -260,6 +260,14 @@ export type IslesLabelSpot = {
 
 /** A box on the screen, in the overlay's pixels. */
 export type IslesScreenBox = { x0: number; y0: number; x1: number; y1: number };
+/** An island's land on screen: an ellipse about its middle. */
+type IslesLand = {
+  island: IslesTarget["island"];
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+};
 
 /**
  * The labels to show, by key. `focused` (the target the keyboard is on)
@@ -353,12 +361,42 @@ export function islesVisibleLabels(
   // of its radius at the view's scale (a world unit is two of the
   // prototype's), so its beach, the sea and the bridges between close
   // islands stay free; a little flatter top to bottom for the pitch.
-  const lands = targets.flatMap((target) => {
+  // An island's land on screen, as much of its radius as `share`.
+  const landOf = (target: IslesTarget, share: number) => {
     const middle = spots.get(target.key)?.middle;
-    if (target.kind !== "island" || !middle || !target.radius) return [];
-    const r = target.radius * LAND_CORE * 2 * pixels;
-    return [{ island: target.island, ...middle, rx: r, ry: r * 0.88 }];
+    if (target.kind !== "island" || !middle || !target.radius) return null;
+    const r = target.radius * share * 2 * pixels;
+    return { island: target.island, ...middle, rx: r, ry: r * 0.88 };
+  };
+  const lands = targets.flatMap((target) => {
+    const land = landOf(target, LAND_CORE);
+    return land ? [land] : [];
   });
+  const touches = (land: IslesLand, box: IslesScreenBox) => {
+    // The box's point nearest the land's middle, inside its ellipse.
+    const dx = Math.max(box.x0, Math.min(land.x, box.x1)) - land.x;
+    const dy = Math.max(box.y0, Math.min(land.y, box.y1)) - land.y;
+    return (dx / land.rx) ** 2 + (dy / land.ry) ** 2 < 1;
+  };
+  // Its anchored box's steps down and up, nearest first, down first, as
+  // long as the box still stands within its own height of its own land.
+  const walkOf = (land: IslesLand, box: IslesScreenBox, plain: boolean) => {
+    const fits: IslesLabelFit[] = [];
+    for (let step = WALK; step <= view.height / 2; step += WALK) {
+      // Within its own height of the land: on the sea just off its beach.
+      const reach = box.y1 - box.y0;
+      const near = [step, -step].filter((dy) =>
+        touches(land, {
+          ...box,
+          y0: box.y0 + dy - reach,
+          y1: box.y1 + dy + reach,
+        }),
+      );
+      if (!near.length) break;
+      for (const dy of near) fits.push({ dx: 0, dy, signed: false, plain });
+    }
+    return fits;
+  };
   // A mark is the building under its anchor, which stands over its roof.
   const coversAnother = (target: IslesTarget, box: IslesScreenBox) =>
     marks.some(
@@ -369,13 +407,7 @@ export function islesVisibleLabels(
         mark.y + MARK.below > box.y0 &&
         mark.y < box.y1,
     ) ||
-    lands.some((land) => {
-      if (land.island === target.island) return false;
-      // The box's point nearest the land's middle, inside its ellipse.
-      const dx = Math.max(box.x0, Math.min(land.x, box.x1)) - land.x;
-      const dy = Math.max(box.y0, Math.min(land.y, box.y1)) - land.y;
-      return (dx / land.rx) ** 2 + (dy / land.ry) ** 2 < 1;
-    });
+    lands.some((land) => land.island !== target.island && touches(land, box));
   const overlaps = (box: IslesScreenBox, other: IslesScreenBox) =>
     box.x0 < other.x1 &&
     other.x0 < box.x1 &&
@@ -463,6 +495,10 @@ export function islesVisibleLabels(
           Math.abs(a.dx) + Math.abs(a.dy) - (Math.abs(b.dx) + Math.abs(b.dy)),
       );
     if (aside.some((fit) => place(fit))) return true;
+    // Else an island's name walks up or down from its anchor, onto the sea
+    // below its beach or its far side, while it still touches its own land.
+    const own = target.kind === "island" ? landOf(target, 1) : null;
+    if (own && walkOf(own, box, plain).some((fit) => place(fit))) return true;
     return focus && place({ dx: 0, dy: 0, signed: false }, true);
   };
   // Every island's full name first, its dots and status line; only those
@@ -513,6 +549,8 @@ const FIRST_VIEW_PLATES = 2.4;
 const LAND_CORE = 0.5;
 /** A building under its label's anchor, as far as an island's name must clear it, in pixels. */
 const MARK = { half: 10, below: 24 };
+/** An island's name's step up or down from its anchor, in pixels. */
+const WALK = 6;
 /** The gap between furniture and an island's name moved beside it, in pixels. */
 const ASIDE = 8;
 /** The least gap between an island's name and the screen's edge, in pixels. */

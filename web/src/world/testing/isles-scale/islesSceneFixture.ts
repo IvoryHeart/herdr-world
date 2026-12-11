@@ -20,7 +20,14 @@ import {
   islesPublishedCounts,
   islesScene,
 } from "../../isles/islesModel";
-import { NO_NEEDS_YOU } from "../../worldNeedsYou";
+import {
+  worldPreviewAsks,
+  worldPreviewConnections,
+  worldPreviewGrouping,
+  worldPreviewHostRecords,
+  worldPreviewNeedsYou,
+} from "../../scale/previewFixture";
+import { NO_NEEDS_YOU, type WorldNeedsYou } from "../../worldNeedsYou";
 import { islesSceneConnection } from "./islesScaleFixture";
 
 export type Machine = {
@@ -117,15 +124,43 @@ export function sceneOf(
       stale: machine.stale,
     }),
   );
-  const grouping = groupingOf(connections, options.perRuntime);
+  return sceneFrom(
+    connections,
+    groupingOf(connections, options.perRuntime),
+    published(connections, machines, options.extraHosts),
+    NO_NEEDS_YOU,
+    options,
+  );
+}
+
+/**
+ * The `?scene=world-preview` scene the screens are captured from
+ * (scale/previewFixture.ts): its five hosts, their grouping, published
+ * machines and who needs you, as the app builds it.
+ */
+export function previewScene() {
+  const connections = worldPreviewConnections(0);
+  return sceneFrom(
+    connections,
+    worldPreviewGrouping(),
+    worldPreviewHostRecords(),
+    worldPreviewNeedsYou(connections, worldPreviewAsks(0)),
+  );
+}
+
+function sceneFrom(
+  connections: WorldRuntimeConnection[],
+  grouping: HostGrouping,
+  hostRecords: unknown[],
+  needsYou: WorldNeedsYou,
+  options: Partial<IslesSceneInput> = {},
+) {
   const world = readWorldObject(connections, connections[0]!.connectionId);
   const office = createTownBuildings()(
     createOfficeProjector(TOWN_PRESENTATION_BOUNDS)(world, 0, null),
     grouping,
   );
-  const hosts = readPublishedHosts(
-    published(connections, machines, options.extraHosts),
-  );
+  const hosts = readPublishedHosts(hostRecords);
   const layout = layoutIslands(islandInputs(office, grouping, hosts));
   const look = createTownLookResolver(() => ({}));
   const scene = islesScene({
@@ -139,7 +174,7 @@ export function sceneOf(
     pinnedDesks: new Set(),
     quiet: new Set(),
     look: (agent) => look(agent, agent.key),
-    published: islesPublishedCounts(world.hosts, NO_NEEDS_YOU),
+    published: islesPublishedCounts(world.hosts, needsYou),
     ...options,
   });
   return { scene, office, layout, connections, world, grouping };

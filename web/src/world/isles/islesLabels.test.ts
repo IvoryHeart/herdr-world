@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { PerspectiveCamera, Vector3 } from "three";
-import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
+import {
+  previewScene,
+  sceneOf,
+} from "../testing/isles-scale/islesSceneFixture";
 import { placeFigures } from "./islesActors";
 import {
   applyIslesPose,
@@ -439,6 +442,32 @@ test("on a phone, close islands keep their full names and status lines where the
     { name: "atlas", rooms: [desks(2, "idle"), ["done"]] },
     { name: "nas", rooms: [desks(1, "idle")] },
   ]);
+  const { targets, shown, fits } = phoneOverview({ scene, office, layout });
+  const islands = targets.filter((target) => target.kind === "island");
+  expect(islands).toHaveLength(5);
+  // Every island named; the full name, dots and status line wherever it
+  // fits, compact only where nothing does (here the home island, crowded
+  // by its own pins), and a compact one keeps its status words.
+  for (const island of islands)
+    expect({ island: island.text, shown: shown.has(island.key) }).toEqual({
+      island: island.text,
+      shown: true,
+    });
+  const compact = islands.filter((island) => fits.get(island.key)?.plain);
+  expect(compact.length).toBeLessThanOrEqual(1);
+  for (const island of compact)
+    if (island.line?.needs || island.line?.state)
+      expect(
+        islesLabelSize(island, island.text, false, false, true).height,
+      ).toBe(36);
+});
+
+/** The phone's first view of a scene, as the app frames and labels it. */
+function phoneOverview({
+  scene,
+  office,
+  layout,
+}: Pick<ReturnType<typeof sceneOf>, "scene" | "office" | "layout">) {
   const beaches = islesBeaches(layout, scene.bridges);
   const byKey = new Map(layout.islands.map((island) => [island.key, island]));
   const targets = islesTargets({
@@ -451,6 +480,7 @@ test("on a phone, close islands keep their full names and status lines where the
   });
   const W = 390;
   const H = 844;
+  // The phone's summary card, its tray and bar, and its camera rail.
   const blocked = [
     { x0: 12, y0: 12, x1: 378, y1: 120 },
     { x0: 0, y0: 664, x1: W, y1: H },
@@ -496,21 +526,23 @@ test("on a phone, close islands keep their full names and status lines where the
     fits,
     blocked,
   );
+  return { targets, shown, fits };
+}
+
+test("the preview's phone overview names its islands in full, dots and status, wherever they cover no other island's buildings", () => {
+  // Port review 51: on the captured scene four of five went compact
+  // though free sea stood below them.
+  const { targets, shown, fits } = phoneOverview(previewScene());
   const islands = targets.filter((target) => target.kind === "island");
   expect(islands).toHaveLength(5);
-  // Every island named; the full name, dots and status line wherever it
-  // fits, compact only where nothing does (here the home island, crowded
-  // by its own pins), and a compact one keeps its status words.
   for (const island of islands)
     expect({ island: island.text, shown: shown.has(island.key) }).toEqual({
       island: island.text,
       shown: true,
     });
-  const compact = islands.filter((island) => fits.get(island.key)?.plain);
-  expect(compact.length).toBeLessThanOrEqual(1);
-  for (const island of compact)
-    if (island.line?.needs || island.line?.state)
-      expect(
-        islesLabelSize(island, island.text, false, false, true).height,
-      ).toBe(36);
+  expect(
+    islands
+      .filter((island) => fits.get(island.key)?.plain)
+      .map((one) => one.text),
+  ).toEqual([]);
 });

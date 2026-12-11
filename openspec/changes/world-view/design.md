@@ -1027,10 +1027,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   label, pins included, so no smaller room or pin takes their place; and
   the room the keyboard or a search reached hides the labels behind it,
   as an open house does, its houses open or not; and after port review
-  49 and 50, an island's name never stands over another island's
+  49 to 51, an island's name never stands over another island's
   buildings or built middle (its beach, the sea and bridges between close
   islands stay free): every island's full label is placed first, and only
-  one with no room anywhere goes compact, beside its own island, keeping
+  one with no room at its anchor or beside it first walks up or down, onto
+  the sea just off its own beach or its far side; only one with no room
+  anywhere goes compact, beside its own island, keeping
   its status words (needs you, degraded, offline) without its dots or busy
   count; a phone's overview leaves that room between the islands and the
   rail),
