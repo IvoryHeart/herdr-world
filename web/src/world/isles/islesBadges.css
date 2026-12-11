@@ -76,6 +76,14 @@
 .isles-label[data-bare="true"] .isles-room-number {
   display: none;
 }
+/* A numbered room's plate crowded past its name (islesLabels.ts numeral):
+   its number alone. */
+.isles-label[data-numeral="true"] :is(.isles-label-text, .isles-label-dots) {
+  display: none;
+}
+.isles-label[data-numeral="true"] {
+  padding: 3px;
+}
 
 /* A pin named compact in a crowded close-up (islesLabels.ts PIN_COMPACT):
    its mark and its name clipped, as a compact plate's. */

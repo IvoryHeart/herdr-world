@@ -639,6 +639,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   gate never take its place. While a plate is carried the bin's chip,
   otherwise held by the dock in this view, stands above the dock as a drop
   target in reach from any close-up, the island's stop in view or not.
+- **As built (port 60: the run of rooms reads through).** On a desktop a
+  numbered room's plate crowded past even its name alone (a tower's pins
+  on one side, a bigger room's plate on the other) shows its number alone,
+  where it stands or one label up or down, so Herdr's run 1, 2, 3 … reads
+  through at the overview and the street zoom; its name returns where
+  there is room. A phone keeps names alone until near.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

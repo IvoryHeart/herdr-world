@@ -142,7 +142,11 @@ export function islesLabelSize(
   named = false,
   plain = false,
   bare = false,
+  numeral = false,
 ) {
+  // A room's number alone (islesBadges.css): its chip, padded.
+  if (numeral && target.number !== undefined)
+    return { width: 24 + String(target.number).length * 7, height: 24 };
   // A pin named compact in a crowded close-up: its mark and its name
   // clipped as a compact plate's (isles.css, port-57).
   if (target.kind === "agent" && target.mark && named && plain)
@@ -222,6 +226,12 @@ export type IslesLabelFit = {
   plain?: boolean;
   /** A room's plate crowded past that: its name alone, no number. */
   bare?: boolean;
+  /**
+   * A numbered room's plate where even its name alone crowds, on a
+   * desktop's overview: its number alone, so Herdr's run of rooms reads
+   * through (port-60).
+   */
+  numeral?: boolean;
 };
 
 /**
@@ -322,15 +332,27 @@ function fitsOf(
   // Its number first; its name alone where even that crowds, and on a
   // phone, where the names crowd from afar, until it is near.
   if (target.kind === "house" && !near)
-    return (narrow ? [true] : [false, true]).flatMap((bare) =>
-      [[0, 0], ...PLACE_NUDGES.slice(0, 2)].map(([dx, dy]) => ({
-        dx: dx!,
-        dy: dy!,
-        signed: false,
-        plain: true,
-        ...(bare && target.number !== undefined ? { bare } : {}),
-      })),
-    );
+    return [
+      ...(narrow ? [true] : [false, true]).flatMap((bare) =>
+        [[0, 0], ...PLACE_NUDGES.slice(0, 2)].map(([dx, dy]) => ({
+          dx: dx!,
+          dy: dy!,
+          signed: false,
+          plain: true,
+          ...(bare && target.number !== undefined ? { bare } : {}),
+        })),
+      ),
+      // Its number alone, last, where even its name crowds (port-60).
+      ...(narrow || target.number === undefined
+        ? []
+        : [[0, 0], ...PLACE_NUDGES.slice(0, 2)].map(([dx, dy]) => ({
+            dx: dx!,
+            dy: dy!,
+            signed: false,
+            plain: true,
+            numeral: true,
+          }))),
+    ];
   // On a phone a bridge's state is compact, so it crowds no island's name
   // (port-58), where it stands or nudged as a place's name.
   if (narrow && (target.look === "broken" || target.look === "building")) {
@@ -371,6 +393,11 @@ function fitsOf(
           plain: true,
           ...(bare && target.number !== undefined ? { bare } : {}),
         });
+  // On a desktop, last, a numbered room's number alone, where even its
+  // name crowds, so Herdr's run of rooms reads through (port-60).
+  if (target.kind === "house" && !narrow && target.number !== undefined)
+    for (const [dx, dy] of [[0, 0], ...PLACE_NUDGES.slice(0, 2)] as const)
+      fits.push({ dx, dy, signed: false, plain: true, numeral: true });
   // An island's name with no room for its status line beside its island
   // stands alone over it, as narrow as it can be.
   if (target.kind === "island" && target.line) {
@@ -619,6 +646,7 @@ export function islesVisibleLabels(
         fit.named,
         fit.plain,
         fit.bare,
+        fit.numeral,
       );
       // Labels stand above their anchor, centred on it.
       const x = spot.x + fit.dx;

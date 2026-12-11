@@ -19,6 +19,7 @@ import {
 import {
   type IslesLabelFit,
   type IslesLabelSpot,
+  type IslesScreenBox,
   islesLabelSize,
   islesNameSpans,
   islesVisibleLabels,
@@ -1154,5 +1155,75 @@ test("a one-island World's bin stop with an agent waiting is named at the overvi
       distance: framed.distance,
     });
     expect([width, shown.has(stop.key)]).toEqual([width, true]);
+  }
+});
+
+test("a desktop overview's numbered room crowded past its name still shows its number, so Herdr's run reads through (port-60)", () => {
+  const rooms = Array.from({ length: 17 }, () => ["idle"]);
+  const { scene, office, layout } = sceneOf([{ name: "local", rooms }]);
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const targets = islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+    shown: () => true,
+  });
+  const [width, height] = [1440, 900];
+  const framed = islesFitInBand(
+    islesLayoutBox(layout.islands),
+    width,
+    height,
+    null,
+  );
+  // The overview, then from twice as far, where the plates read their
+  // names alone (rankOf's far plates).
+  for (const back of [1, 2]) {
+    const pose = { ...framed, distance: framed.distance * back };
+    const camera = new PerspectiveCamera(ISLES_FOV, width / height, 0.5, 4000);
+    applyIslesPose(camera, pose);
+    camera.updateMatrixWorld();
+    const spots = new Map<string, IslesLabelSpot>();
+    for (const target of targets) {
+      const at = new Vector3(target.x, target.y, target.z).project(camera);
+      spots.set(target.key, {
+        key: target.key,
+        x: ((at.x + 1) / 2) * width,
+        y: ((1 - at.y) / 2) * height,
+        front: at.z > -1 && at.z < 1,
+      });
+    }
+    const view = { width, height, distance: pose.distance };
+    const five = targets.find(
+      (target) => target.kind === "house" && target.number === 5,
+    )!;
+    const fitsOf = (blocked: IslesScreenBox[]) => {
+      const fits = new Map<string, IslesLabelFit>();
+      const shown = islesVisibleLabels(
+        targets,
+        spots,
+        view,
+        null,
+        undefined,
+        fits,
+        blocked,
+      );
+      return { shown, fit: fits.get(five.key) };
+    };
+    // With room: its number and name.
+    const open = fitsOf([]);
+    expect(open.shown.has(five.key)).toBe(true);
+    expect(open.fit?.numeral).toBeUndefined();
+    // Hemmed in left and right (as by a tower's pins and a bigger room's
+    // plate), up and down its rows: its number alone, where it stands.
+    const spot = spots.get(five.key)!;
+    const hemmed = fitsOf([
+      { x0: spot.x - 200, x1: spot.x - 20, y0: spot.y - 80, y1: spot.y + 40 },
+      { x0: spot.x + 20, x1: spot.x + 200, y0: spot.y - 80, y1: spot.y + 40 },
+    ]);
+    expect(hemmed.shown.has(five.key)).toBe(true);
+    expect(hemmed.fit).toMatchObject({ numeral: true, dx: 0, dy: 0 });
   }
 });
