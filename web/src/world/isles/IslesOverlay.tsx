@@ -684,10 +684,10 @@ function IslandLabelBody({ target }: { target: IslesTarget }) {
           data-state={line.down ? "down" : undefined}
         >
           {line.down ? (
-            <span>{line.state}</span>
+            <span className="isles-label-state">{line.state}</span>
           ) : (
             <>
-              <span>{line.busy} busy</span>
+              <span className="isles-label-busy">{line.busy} busy</span>
               {line.needs ? (
                 <span className="isles-label-needs">
                   {line.needs} {line.needs === 1 ? "needs" : "need"} you
@@ -698,7 +698,9 @@ function IslandLabelBody({ target }: { target: IslesTarget }) {
               ) : null}
             </>
           )}
-          {line.local ? <span>this machine</span> : null}
+          {line.local ? (
+            <span className="isles-label-local">this machine</span>
+          ) : null}
         </span>
       ) : null}
     </>

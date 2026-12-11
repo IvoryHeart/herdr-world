@@ -85,6 +85,29 @@ function islesIslandNameWidth(text: string) {
   return Math.max(8 + text.length * 6.5, 40);
 }
 
+/**
+ * An island's status line on screen, as IslesOverlay.tsx draws it: its
+ * words at about 6.2 px a letter (11 px, isles.css) in a padded pill; 0
+ * for none. `compact`: its status words alone, as a compact name shows.
+ */
+function islesIslandLineWidth(
+  line: NonNullable<IslesTarget["line"]>,
+  compact = false,
+) {
+  const words = line.down
+    ? [line.state ?? ""]
+    : [
+        ...(compact ? [] : [`${line.busy} busy`]),
+        ...(line.needs
+          ? [`${line.needs} ${line.needs === 1 ? "needs" : "need"} you`]
+          : []),
+        ...(line.state ? [line.state] : []),
+      ];
+  if (line.local && !compact) words.push("this machine");
+  const text = words.filter(Boolean).join(compact ? "  " : " · ");
+  return text ? 16 + text.length * 6.2 : 0;
+}
+
 /** Each island's name, for a framing that leaves it room (islesFitInBand). */
 export function islesNameSpans(
   islands: readonly IslandLayout[],
@@ -102,7 +125,8 @@ export function islesNameSpans(
  * dot a desk; a place's with its icon; a pin, named close up. One with its
  * sign may be wider.
  */
-function islesLabelSize(
+/** @internal exported for its test */
+export function islesLabelSize(
   target: IslesTarget,
   text: string,
   signed = false,
@@ -115,18 +139,22 @@ function islesLabelSize(
       : named
         ? { width: Math.min(150, 36 + text.length * 7), height: 26 }
         : { width: 26, height: 26 };
-  // Plain: an island's name alone, where its status line has no room.
-  if (target.kind === "island" && plain)
-    return { width: islesIslandNameWidth(text), height: 22 };
-  if (target.kind === "island") {
-    const line = target.line
-      ? 40 + (String(target.line.busy).length + 24) * 6.2
-      : 0;
+  // Plain: an island's name compact over its status words alone (needs
+  // you, its state), without its runtimes' dots, where the full label has
+  // no room (isles.css).
+  const line = target.line ? islesIslandLineWidth(target.line) : 0;
+  if (target.kind === "island" && plain) {
+    const words = target.line ? islesIslandLineWidth(target.line, true) : 0;
+    return {
+      width: Math.max(islesIslandNameWidth(text), words),
+      height: words ? 36 : 18,
+    };
+  }
+  if (target.kind === "island")
     return {
       width: Math.max(text.length * 13.5, line, 60),
       height: target.line ? (target.runtimes ? 56 : 42) : 22,
     };
-  }
   // The POST board: its title over its counts, two lines.
   if (target.look === "post")
     return {
@@ -312,24 +340,23 @@ export function islesVisibleLabels(
         a.rank - b.rank ||
         a.order - b.order,
     );
-  // What marks each island on screen: its buildings, places and name. An
-  // island's name never stands over another's, wherever it is placed.
+  // What marks each island on screen: its buildings (its rooms' houses
+  // and its places). An island's name never stands over another's,
+  // wherever it is placed; its own name is kept clear as every label is.
   const marks = targets.flatMap((target) => {
     const spot = spots.get(target.key);
-    return spot?.front &&
-      (target.kind === "house" ||
-        target.kind === "place" ||
-        target.kind === "island")
+    return spot?.front && (target.kind === "house" || target.kind === "place")
       ? [{ island: target.island, x: spot.x, y: spot.y }]
       : [];
   });
-  // Each island's land on screen: round its middle, its radius at the
-  // view's scale (a world unit is two of the prototype's), a little
-  // flatter top to bottom for the pitch.
+  // Each island's built land on screen: round its middle, the inner part
+  // of its radius at the view's scale (a world unit is two of the
+  // prototype's), so its beach, the sea and the bridges between close
+  // islands stay free; a little flatter top to bottom for the pitch.
   const lands = targets.flatMap((target) => {
     const middle = spots.get(target.key)?.middle;
     if (target.kind !== "island" || !middle || !target.radius) return [];
-    const r = target.radius * 2 * pixels;
+    const r = target.radius * LAND_CORE * 2 * pixels;
     return [{ island: target.island, ...middle, rx: r, ry: r * 0.88 }];
   });
   // A mark is the building under its anchor, which stands over its roof.
@@ -354,10 +381,11 @@ export function islesVisibleLabels(
     other.x0 < box.x1 &&
     box.y0 < other.y1 &&
     other.y0 < box.y1;
-  for (const { target } of candidates) {
-    if (shown.size >= cap) break;
+  // Tries to place a target's label; `compact`, for an island's name: its
+  // full label (false) or its compact one (true), else any.
+  const attempt = (target: IslesTarget, compact?: boolean) => {
     const spot = spots.get(target.key);
-    if (!spot?.front) continue;
+    if (!spot?.front) return false;
     const boxOf = (fit: IslesLabelFit) => {
       const text = fit.signed ? `${target.text} · ${target.sign}` : target.text;
       const { width, height } = islesLabelSize(
@@ -406,30 +434,49 @@ export function islesVisibleLabels(
       fits?.set(target.key, fit);
       return true;
     };
-    if (fitsOf(target, near).some((fit) => place(fit))) continue;
+    if (
+      fitsOf(target, near)
+        .filter((fit) => compact === undefined || !!fit.plain === compact)
+        .some((fit) => place(fit))
+    )
+      return true;
     // An island's name under the view's furniture (the stats card, the
     // minimap) or a room's plate stands just beside it instead, on the
     // side nearer, so the island is still named, as the prototype's
     // always are; so does the focused label, which always shows.
     const focus = target.key === focused;
-    if (target.kind !== "island" && !focus && !lead.has(target.key)) continue;
-    const box = boxOf({ dx: 0, dy: 0, signed: false });
+    if (target.kind !== "island" && !focus && !lead.has(target.key))
+      return false;
+    const plain = compact === true;
+    const box = boxOf({ dx: 0, dy: 0, signed: false, plain });
     const aside = taken
       .filter((other) => overlaps(box, other))
       .flatMap((under) => [
-        { dx: under.x1 + ASIDE - box.x0, dy: 0, signed: false },
-        { dx: under.x0 - ASIDE - box.x1, dy: 0, signed: false },
-        { dx: 0, dy: under.y1 + ASIDE - box.y0, signed: false },
-        { dx: 0, dy: under.y0 - ASIDE - box.y1, signed: false },
+        { dx: under.x1 + ASIDE - box.x0, dy: 0, signed: false, plain },
+        { dx: under.x0 - ASIDE - box.x1, dy: 0, signed: false, plain },
+        { dx: 0, dy: under.y1 + ASIDE - box.y0, signed: false, plain },
+        { dx: 0, dy: under.y0 - ASIDE - box.y1, signed: false, plain },
       ])
       .filter((fit) => Math.abs(fit.dx) + Math.abs(fit.dy) <= view.width / 3)
       .sort(
         (a, b) =>
           Math.abs(a.dx) + Math.abs(a.dy) - (Math.abs(b.dx) + Math.abs(b.dy)),
       );
-    if (!aside.some((fit) => place(fit)) && focus)
-      place({ dx: 0, dy: 0, signed: false }, true);
-  }
+    if (aside.some((fit) => place(fit))) return true;
+    return focus && place({ dx: 0, dy: 0, signed: false }, true);
+  };
+  // Every island's full name first, its dots and status line; only those
+  // with no room anywhere then go compact, so one island's compact name
+  // never takes the room another's full one needed.
+  const waiting: IslesTarget[] = [];
+  candidates.forEach(({ target }, index) => {
+    if (shown.size >= cap) return;
+    if (target.kind !== "island" || !target.line) attempt(target);
+    else if (!attempt(target, false)) waiting.push(target);
+    if (candidates[index + 1]?.target.kind === "island") return;
+    for (const one of waiting.splice(0))
+      if (shown.size < cap) attempt(one, true);
+  });
   return shown;
 }
 
@@ -462,6 +509,8 @@ const HOUSE_PLATES = 5;
 /** This machine's plates in the first view: after the places (2), before the calm pins (2.5). */
 const FIRST_VIEW_PLATES = 2.4;
 
+/** How much of an island's radius its buildings stand in: its built land. */
+const LAND_CORE = 0.5;
 /** A building under its label's anchor, as far as an island's name must clear it, in pixels. */
 const MARK = { half: 10, below: 24 };
 /** The gap between furniture and an island's name moved beside it, in pixels. */

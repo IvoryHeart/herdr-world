@@ -1027,10 +1027,13 @@ The *Places that open in place* rules apply, drawn in 3D:
   label, pins included, so no smaller room or pin takes their place; and
   the room the keyboard or a search reached hides the labels behind it,
   as an open house does, its houses open or not; and after port review
-  49, an island's name never stands over another island's land or
-  buildings: where its full name has no room it stands alone and compact
-  beside its own island, and a phone's overview leaves that room between
-  the islands and the rail),
+  49 and 50, an island's name never stands over another island's
+  buildings or built middle (its beach, the sea and bridges between close
+  islands stay free): every island's full label is placed first, and only
+  one with no room anywhere goes compact, beside its own island, keeping
+  its status words (needs you, degraded, offline) without its dots or busy
+  count; a phone's overview leaves that room between the islands and the
+  rail),
   civic places
   with their icons, pins compact from afar and named close up, and every
   other agent named at its desk once the houses open. Close up a house

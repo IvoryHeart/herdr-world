@@ -15,6 +15,7 @@ import {
 import {
   type IslesLabelFit,
   type IslesLabelSpot,
+  islesLabelSize,
   islesNameSpans,
   islesVisibleLabels,
 } from "./islesLabels";
@@ -247,17 +248,14 @@ test("on a phone, this machine's focused and biggest rooms are named from the fi
       // As the label is drawn (islesLabels.ts): alone, its name; else its
       // name over its status line and runtimes. Each mark of another
       // island is its building, under its anchor.
-      const half = fit.plain
-        ? Math.max(8 + island.text.length * 6.5, 40) / 2
-        : Math.max(island.text.length * 13.5, 195) / 2;
-      const height = fit.plain ? 22 : 56;
+      const size = islesLabelSize(island, island.text, false, false, fit.plain);
+      const half = size.width / 2;
+      const height = size.height;
       const covered = targets
         .filter(
           (other) =>
             other.island !== island.island &&
-            (other.kind === "house" ||
-              other.kind === "place" ||
-              other.kind === "island"),
+            (other.kind === "house" || other.kind === "place"),
         )
         .map((other) => ({ other, at: spots.get(other.key)! }))
         .filter(
@@ -269,15 +267,16 @@ test("on a phone, this machine's focused and biggest rooms are named from the fi
             at.y < y,
         )
         .map(({ other }) => other.text);
-      // ...nor its land, as the camera draws it.
+      // ...nor its built land (the inner part of its radius, the sea and
+      // its bridges left free), as the camera draws it.
       for (const other of layout.islands) {
         if (other.key === island.island) continue;
         const middle = screen(other.x, 0, other.z);
         const rx = Math.abs(
-          screen(other.x + other.radius, 0, other.z).x - middle.x,
+          screen(other.x + other.radius * 0.5, 0, other.z).x - middle.x,
         );
         const ry = Math.abs(
-          screen(other.x, 0, other.z + other.radius).y - middle.y,
+          screen(other.x, 0, other.z + other.radius * 0.5).y - middle.y,
         );
         const nx = Math.max(x - half, Math.min(middle.x, x + half)) - middle.x;
         const ny = Math.max(y - height, Math.min(middle.y, y)) - middle.y;
@@ -409,4 +408,109 @@ test("the focused label moves out from under the view's furniture, and still sho
   );
   expect(kept.has(house.key)).toBe(true);
   expect(fits.get(house.key)!.dy).toBe(0);
+});
+
+test("on a phone, close islands keep their full names and status lines where they cover no other island's buildings", () => {
+  // Port review 50: five close islands, each one's land reaching toward
+  // its neighbours' over sea and bridges; their names went compact and
+  // lost the state the overview is for.
+  const desks = (count: number, status = "working") =>
+    Array.from({ length: count }, (_, d) => (d % 4 === 3 ? "idle" : status));
+  const { scene, office, layout } = sceneOf([
+    {
+      name: "studio",
+      rooms: [
+        desks(3),
+        desks(2),
+        ["blocked", "working"],
+        desks(2),
+        desks(1),
+        desks(2),
+        ["done", "idle"],
+        desks(1),
+      ],
+    },
+    {
+      name: "buildbox",
+      rooms: [desks(3), ["blocked", "blocked"], desks(2), desks(2)],
+      runtime: "error",
+    },
+    { name: "pi-lab", rooms: [desks(1, "idle")], stale: true },
+    { name: "atlas", rooms: [desks(2, "idle"), ["done"]] },
+    { name: "nas", rooms: [desks(1, "idle")] },
+  ]);
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const targets = islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+    shown: () => true,
+  });
+  const W = 390;
+  const H = 844;
+  const blocked = [
+    { x0: 12, y0: 12, x1: 378, y1: 120 },
+    { x0: 0, y0: 664, x1: W, y1: H },
+    { x0: 334, y0: 210, x1: 384, y1: 590 },
+  ];
+  const band = { top: 128, bottom: 656, right: 326 };
+  const pose = islesFitInBand(
+    islesLayoutBox(layout.islands),
+    W,
+    H,
+    band,
+    islesNameSpans(layout.islands),
+  );
+  const camera = new PerspectiveCamera(ISLES_FOV, W / H, 0.5, 4000);
+  applyIslesPose(camera, pose);
+  camera.updateMatrixWorld();
+  const spots = new Map<string, IslesLabelSpot>();
+  const screen = (x: number, y: number, z: number) => {
+    const at = new Vector3(x, y, z).project(camera);
+    return {
+      x: ((at.x + 1) / 2) * W,
+      y: ((1 - at.y) / 2) * H,
+      front: at.z > -1 && at.z < 1,
+    };
+  };
+  for (const target of targets) {
+    const middle = target.middle
+      ? screen(target.middle.x, 0, target.middle.z)
+      : null;
+    spots.set(target.key, {
+      key: target.key,
+      ...screen(target.x, target.y, target.z),
+      ...(middle ? { middle: { x: middle.x, y: middle.y } } : {}),
+    });
+  }
+  const fits = new Map<string, IslesLabelFit>();
+  const shown = islesVisibleLabels(
+    targets,
+    spots,
+    { width: W, height: H, distance: pose.distance },
+    null,
+    undefined,
+    fits,
+    blocked,
+  );
+  const islands = targets.filter((target) => target.kind === "island");
+  expect(islands).toHaveLength(5);
+  // Every island named; the full name, dots and status line wherever it
+  // fits, compact only where nothing does (here the home island, crowded
+  // by its own pins), and a compact one keeps its status words.
+  for (const island of islands)
+    expect({ island: island.text, shown: shown.has(island.key) }).toEqual({
+      island: island.text,
+      shown: true,
+    });
+  const compact = islands.filter((island) => fits.get(island.key)?.plain);
+  expect(compact.length).toBeLessThanOrEqual(1);
+  for (const island of compact)
+    if (island.line?.needs || island.line?.state)
+      expect(
+        islesLabelSize(island, island.text, false, false, true).height,
+      ).toBe(36);
 });
