@@ -237,8 +237,12 @@ function joinDesks(
 }
 
 /** Where a desk's chair stands, in the prototype's units about the plot, and which way along z its desk is. */
-function seatOf(plot: IslandPlot, desk: number, desks: number) {
-  const { seat } = deskSpot(plot, desk, desks);
+function seatOf(
+  plot: IslandPlot,
+  desk: number,
+  room: readonly number[] | number,
+) {
+  const { seat } = deskSpot(plot, desk, room);
   return {
     x: (seat.x - plot.x) / S,
     z: (seat.z - plot.z) / S,
@@ -270,10 +274,10 @@ export function islesHouse(
   box(out.lit, w - 1.1, 0.02, d - 1.1, rug, 0, F + 0.03, 0);
   const tabs = look?.units.map((unit) => unit.desk) ?? [];
   for (let i = 0; i < desks; i++) {
-    const seat = seatOf(plot, i, desks);
+    const seat = seatOf(plot, i, tabs);
     deskParts(build, seat.x, F, seat.z, rug, seat.ahead);
     if (islesJoinsLast(plot, tabs, i))
-      joinDesks(build, seatOf(plot, i - 1, desks), seat, F);
+      joinDesks(build, seatOf(plot, i - 1, tabs), seat, F);
   }
   at(
     out.lit,
@@ -350,7 +354,7 @@ export function islesHouse(
   // A side window by each row of desks, where its light shows (deskSpot).
   const rows = new Set<number>();
   for (let i = 0; i < Math.max(desks, 1); i++)
-    rows.add(Math.round(seatOf(plot, i, Math.max(desks, 1)).z * 100) / 100);
+    rows.add(Math.round(seatOf(plot, i, desks ? tabs : 1).z * 100) / 100);
   for (const z of rows) {
     window(-w / 2 - 0.01, z + 0.78, -Math.PI / 2, false);
     window(w / 2 + 0.01, z + 0.78, Math.PI / 2, false);
@@ -511,11 +515,11 @@ export function islesTower(
   build.opening("stays");
   const tabs = look?.units.map((unit) => unit.desk) ?? [];
   for (let i = 0; i < desks; i++) {
-    const seat = seatOf(plot, i, desks);
+    const seat = seatOf(plot, i, tabs);
     const floor = Math.floor(i / 3);
     deskParts(build, seat.x, F + floor * FH, seat.z, rug, seat.ahead);
     if (islesJoinsLast(plot, tabs, i))
-      joinDesks(build, seatOf(plot, i - 1, desks), seat, F + floor * FH);
+      joinDesks(build, seatOf(plot, i - 1, tabs), seat, F + floor * FH);
   }
   // The entrance canopy and its lamp, off with the front close up.
   build.opening("hides");

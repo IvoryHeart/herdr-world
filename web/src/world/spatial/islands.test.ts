@@ -14,6 +14,7 @@ import {
   islandBridges,
   islandInputs,
   islandsShown,
+  islesDeskGrid,
   layoutIslands,
   publishedHostIslandKey,
   spiralCell,
@@ -382,23 +383,23 @@ describe("island inputs", () => {
     ],
   } as unknown as Parameters<typeof islandInputs>[1];
 
-  test("one island per building, in published group order, rooms in published order", () => {
+  test("one island per building, in published group order, rooms in published order, each with its rows of desks", () => {
     expect(islandInputs(office, grouping)).toEqual([
       {
         key: "h-local",
         label: "h-local",
         local: true,
         rooms: [
-          { key: "r1", desks: 9 },
-          { key: "r2", desks: 4 },
-          { key: "core-1", desks: 1 },
+          { key: "r1", desks: 9, rows: 5 },
+          { key: "r2", desks: 4, rows: 2 },
+          { key: "core-1", desks: 1, rows: 1 },
         ],
       },
       {
         key: "h-remote",
         label: "h-remote",
         local: false,
-        rooms: [{ key: "x1", desks: 2 }],
+        rooms: [{ key: "x1", desks: 2, rows: 1 }],
       },
     ]);
   });
@@ -607,4 +608,25 @@ describe("published machines with no runtime observed", () => {
         .map(({ key }, n) => ({ key, x: at[n]!.x, z: at[n]!.z })),
     );
   });
+});
+
+test("a house's desks: two to a row in tab order, a tab of two or three a row of its own, a bigger tab in rows of up to three (port-58)", () => {
+  const rows = (tabs: number[]) =>
+    islesDeskGrid(tabs).map(({ row, column, across }) => [row, column, across]);
+  // Lone desks pair up.
+  expect(rows([0, 1, 2])).toEqual([
+    [0, 0, 2],
+    [0, 1, 2],
+    [1, 0, 1],
+  ]);
+  // Billing's agent and its two shells: one row of three, after auth alone.
+  expect(rows([0, 1, 1, 1, 2])).toEqual([
+    [0, 0, 1],
+    [1, 0, 3],
+    [1, 1, 3],
+    [1, 2, 3],
+    [2, 0, 1],
+  ]);
+  // A tab of four: two rows of two.
+  expect(rows([0, 0, 0, 0]).map(([row]) => row)).toEqual([0, 0, 1, 1]);
 });

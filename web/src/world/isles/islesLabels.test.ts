@@ -585,13 +585,36 @@ test("the preview's phone overview names every island, full where it fits and co
   }
 });
 
-test("the preview's phone overview reads each bridge's state: Pi lab's broken, Buildbox's being built (port-56)", () => {
-  const { targets, shown, fits, spots } = phoneOverview(previewScene());
+test("the preview's phone overview reads each bridge's state: Pi lab's broken, Buildbox's being built, compact, each island in the form it has without them (port-56, port-58)", () => {
+  const preview = previewScene();
+  const { targets, shown, fits, spots } = phoneOverview(preview);
+  // Without the bridges' states, each island's name in its own form.
+  const without = phoneOverview({
+    ...preview,
+    scene: {
+      ...preview.scene,
+      bridges: preview.scene.bridges.map((bridge) => ({
+        ...bridge,
+        span: "whole" as const,
+      })),
+    },
+  });
+  const forms = (result: ReturnType<typeof phoneOverview>) =>
+    result.targets
+      .filter((target) => target.kind === "island")
+      .map((island) => [
+        island.text,
+        result.shown.has(island.key),
+        Boolean(result.fits.get(island.key)?.plain),
+      ]);
+  expect(forms({ targets, shown, fits, spots })).toEqual(forms(without));
   const gaps = targets.filter((target) => target.key.startsWith("gap:"));
   expect(gaps.map((gap) => [gap.text, shown.has(gap.key)]).sort()).toEqual([
     ["reading", true],
     ["unavailable", true],
   ]);
+  // Compact on a phone (islesBadges.css).
+  for (const gap of gaps) expect(fits.get(gap.key)?.plain).toBe(true);
   // Each stands by its own bridge, nearer it than any other's.
   for (const gap of gaps) {
     const spot = spots.get(gap.key)!;
@@ -1013,4 +1036,61 @@ test("a desktop's overview numbers each room it names as Herdr numbers it; a pho
   const phone = look(390, 844);
   expect(phone.length).toBeGreaterThan(0);
   expect(phone.some(Boolean)).toBe(false);
+});
+
+test("this machine's rooms stay named from afar while the bin's tray or a place is open, not only with nothing pressed (port-58)", () => {
+  const rooms = Array.from({ length: 17 }, () => ["shell"]);
+  const { scene, office, layout } = sceneOf([{ name: "local", rooms }]);
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const targets = islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+    shown: () => true,
+  });
+  const [width, height] = [1440, 900];
+  const framed = islesFitInBand(
+    islesLayoutBox(layout.islands),
+    width,
+    height,
+    null,
+  );
+  const pose = { ...framed, distance: framed.distance * 2 };
+  const camera = new PerspectiveCamera(ISLES_FOV, width / height, 0.5, 4000);
+  applyIslesPose(camera, pose);
+  camera.updateMatrixWorld();
+  const spots = new Map<string, IslesLabelSpot>();
+  for (const target of targets) {
+    const at = new Vector3(target.x, target.y, target.z).project(camera);
+    spots.set(target.key, {
+      key: target.key,
+      x: ((at.x + 1) / 2) * width,
+      y: ((1 - at.y) / 2) * height,
+      front: at.z > -1 && at.z < 1,
+    });
+  }
+  const houses = (focused: string | null) => {
+    const shown = islesVisibleLabels(
+      targets,
+      spots,
+      { width, height, distance: pose.distance },
+      focused,
+    );
+    return targets
+      .filter((target) => target.kind === "house" && shown.has(target.key))
+      .map((target) => target.key);
+  };
+  const first = houses(null);
+  expect(first.length).toBeGreaterThan(0);
+  // The Bus depot pressed (the bin's tray open): the same rooms named, but
+  // for one its own label, placed first, may stand over.
+  const depot = targets.find(
+    (target) => target.kind === "place" && /depot/i.test(target.name),
+  )!;
+  const open = houses(depot.key);
+  expect(open.every((key) => first.includes(key))).toBe(true);
+  expect(open.length).toBeGreaterThanOrEqual(first.length - 1);
 });

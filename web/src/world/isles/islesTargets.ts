@@ -125,6 +125,12 @@ export type IslesTarget = {
    * planks.
    */
   look?: "post" | "broken" | "building";
+  /**
+   * A bin bus stop's label read from any distance: someone waits there, or
+   * an agent's plate is carried to the bin (useIslesBinDrag.ts), so it is
+   * seen and can be dropped on wherever its island stands (port-58).
+   */
+  beacon?: boolean;
   /** Where its label stands, in world metres. */
   x: number;
   y: number;
@@ -603,8 +609,8 @@ export function islesTargets(input: {
         if (seated.has(index) || desk.stale || first < 0) return;
         let last = first;
         while (islesJoinsLast(plot, tabs, last + 1)) last++;
-        const one = deskSpot(plot, first, units.length).seat;
-        const end = deskSpot(plot, last, units.length).seat;
+        const one = deskSpot(plot, first, tabs).seat;
+        const end = deskSpot(plot, last, tabs).seat;
         const spot = { ...one, x: (one.x + end.x) / 2 };
         islands.push({
           key: `desk:${desk.key}`,
@@ -814,10 +820,12 @@ export function islesRiderTargets(
 export function islesStopTargets(
   stops: readonly { key: string; at: { x: number; z: number } }[],
   waiting: ReadonlyMap<string, number>,
+  carrying = false,
 ): IslesTarget[] {
   return stops.map(({ key, at }) => {
     const count = waiting.get(key) ?? 0;
     return {
+      ...(count || carrying ? { beacon: true } : {}),
       key: `stop:${key}`,
       kind: "stop",
       island: key,

@@ -83,3 +83,12 @@
   max-width: 58px;
   font-size: 10px;
 }
+
+/* A bridge's state compact on a phone (islesLabels.ts): slim, small words. */
+.isles-label[data-look="broken"][data-plain="true"],
+.isles-label[data-look="building"][data-plain="true"] {
+  min-height: 16px;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 14px;
+}

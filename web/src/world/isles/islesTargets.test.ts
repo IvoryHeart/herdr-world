@@ -1105,6 +1105,18 @@ test("a bin bus stop's label says what it is and who waits; its name says a pres
     name: "Bin bus stop, 2 waiting: open the bin, or drop an agent here",
   });
   expect(Number.isFinite(busy!.priority)).toBe(true);
+  // From afar (a one-island World's overview), a stop reads only while
+  // someone waits there or a plate is carried to the bin (port-58), so a
+  // waiting agent is seen and a drag has somewhere to drop it.
+  const far = { height: 900, distance: 400 };
+  expect(islesTargetReads(empty!, far)).toBe(false);
+  expect(islesTargetReads(busy!, far)).toBe(true);
+  const carried = islesStopTargets(
+    [{ key: "a", at: { x: 1, z: 2 } }],
+    new Map(),
+    true,
+  );
+  expect(islesTargetReads(carried[0]!, far)).toBe(true);
 });
 
 test("a tab of two panes is one desk with one plate, under both its screens (port-55)", () => {

@@ -1,6 +1,11 @@
 import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
 import { islandCoast, islesHash } from "../spatial/islandCoast";
-import { houseSize, ISLES_HARBOUR_ANGLE, plotRect } from "../spatial/islands";
+import {
+  houseSize,
+  ISLES_HARBOUR_ANGLE,
+  islesDeskGrid,
+  plotRect,
+} from "../spatial/islands";
 
 export { houseSize };
 import type {
@@ -102,10 +107,11 @@ export const ISLES_SEAT_FACE = -Math.PI / 2;
 const SEAT_TO_DESK = 0.39;
 
 /**
- * Whether drawn desk `unit` of a room of `units` continues the one before
- * it: its tab's next pane on the same row (a house's two columns) or floor
- * (a tower's three), so the two stand side by side as one desk, one plate
- * under both (port-55). `tabs` is each drawn desk's tab.
+ * Whether drawn desk `unit` continues the one before it: its tab's next
+ * pane on the same row (islesDeskGrid gives a house's tab of two or three
+ * a row of its own, port-58) or floor (a tower's three), so they stand
+ * side by side as one desk, one plate under all (port-55). `tabs` is each
+ * drawn desk's tab.
  */
 export function islesJoinsLast(
   plot: Pick<IslandPlot, "kind">,
@@ -116,19 +122,24 @@ export function islesJoinsLast(
   return plot.kind === "tower"
     ? Math.floor(unit / DESKS_PER_FLOOR) ===
         Math.floor((unit - 1) / DESKS_PER_FLOOR)
-    : tabs.length > 1 && unit % 2 === 1;
+    : islesDeskGrid(tabs)[unit]?.row === islesDeskGrid(tabs)[unit - 1]?.row;
 }
 
 /**
- * A desk's place in its plot: where its agent sits (its back to the
+ * A desk's place in its plot, among the room's desks (each one's tab, so
+ * a tab's desks stand together, islesDeskGrid): where its agent sits (its back to the
  * street, ISLES_SEAT_FACE), and where its window is lit on the wall
  * nearest it.
  */
 export function deskSpot(
   plot: IslandPlot,
   desk: number,
-  desks: number,
+  room: readonly number[] | number,
 ): { seat: IslesSpot; window: IslesSpot } {
+  // Each desk's tab, or a count of desks each its own tab.
+  const tabs =
+    typeof room === "number" ? Array.from({ length: room }, (_, n) => n) : room;
+  const desks = tabs.length;
   if (plot.kind === "tower") {
     const floor = Math.floor(desk / DESKS_PER_FLOOR);
     const unit = desk % DESKS_PER_FLOOR;
@@ -149,11 +160,20 @@ export function deskSpot(
   // The prototype's two columns facing the street, a row of two behind the
   // other; the chair 0.39 m on the street side of its desk; the light in
   // the side window.
+  // A tab's row of three closer, so they stand as one desk (islesDeskGrid).
   const { w, d } = houseSize(plot);
-  const rows = Math.max(1, Math.ceil(desks / 2));
-  const column = desks === 1 ? 0.5 : desk % 2;
-  const row = Math.floor(desk / 2);
-  const x = plot.x + (column - 0.5) * (w >= 3 ? 1.4 : 1.2);
+  const grid = islesDeskGrid(tabs);
+  const rows = Math.max(1, (grid.at(-1)?.row ?? 0) + 1);
+  const cell = grid[desk] ?? { row: 0, column: 0, across: 2 };
+  const row = cell.row;
+  const along =
+    desks <= 1
+      ? 0
+      : cell.across === 3
+        ? (cell.column - 1) * 0.8
+        : (cell.column - 0.5) * (w >= 3 ? 1.4 : 1.2);
+  const column = along > 0 ? 1 : 0;
+  const x = plot.x + along;
   const front = rows === 1 ? 0.175 : d / 2 - 0.8;
   const z = plot.z + front - row * (rows >= 3 ? 0.9 : 1.15);
   const wall = w / 2 + 0.03;

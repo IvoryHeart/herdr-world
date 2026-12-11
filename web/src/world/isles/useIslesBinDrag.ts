@@ -16,10 +16,16 @@ const DRAG_FROM = 8;
 export function useIslesBinDrag(
   host: HTMLElement | null,
   agentOf: (label: string) => WorldLeafObject | null,
+  onCarry: (carrying: boolean) => void,
 ) {
   const latest = useRef(agentOf);
   latest.current = agentOf;
+  const carried = useRef(onCarry);
+  carried.current = onCarry;
   useEffect(() => {
+    // A plate carried (true) or set down: every stop reads meanwhile, so
+    // there is somewhere to drop it.
+    const setCarrying = (carrying: boolean) => carried.current(carrying);
     if (!host) return;
     let carry: {
       leaf: WorldLeafObject;
@@ -30,6 +36,7 @@ export function useIslesBinDrag(
     const end = () => {
       carry?.ghost?.remove();
       carry = null;
+      setCarrying(false);
       aimAtBinTarget(null);
       document.documentElement.removeAttribute("data-bin-carry");
     };
@@ -59,6 +66,7 @@ export function useIslesBinDrag(
         ghost.textContent = carry.leaf.label;
         document.body.append(ghost);
         carry.ghost = ghost;
+        setCarrying(true);
       }
       carry.ghost.style.left = `${at.x}px`;
       carry.ghost.style.top = `${at.y}px`;

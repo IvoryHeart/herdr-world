@@ -87,6 +87,7 @@ import {
 import { townPostShort, townPostSpoken } from "../places/post/model";
 import { usePostCounts } from "../places/post/usePostCounts";
 import { openWorldBin } from "../bin/worldBinEvents";
+import { IslesPeekBin } from "./IslesPeekBin";
 import {
   townObservatory,
   townObservatoryShort,
@@ -252,6 +253,8 @@ export function IslesLayer(props: Props) {
   );
   const bin = useWorldBin();
   const binned = bin.entries.length + bin.closing.length;
+  // An agent's plate carried to the bin (useIslesBinDrag.ts).
+  const [carrying, setCarrying] = useState(false);
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
     const shown = scene.agents.filter((agent) => visible.has(agent.island));
@@ -323,9 +326,11 @@ export function IslesLayer(props: Props) {
             count.set(rider.stop.key, (count.get(rider.stop.key) ?? 0) + 1),
           new Map<string, number>(),
         ),
+        carrying,
       ),
     ];
   }, [
+    carrying,
     layout,
     scene,
     office,
@@ -597,15 +602,19 @@ export function IslesLayer(props: Props) {
   // An agent's plate dragged onto a stop or the bin goes in the bin, as an
   // agent window's Put in bin does (WorldControlPlane.tsx).
   const [overlayRoot, setOverlayRoot] = useState<HTMLElement | null>(null);
-  useIslesBinDrag(overlayRoot, (label) => {
-    const agent = office.roster.find(
-      ({ agent }) => agent.key === byKey.get(label)?.agent,
-    )?.agent;
-    const node = agent && props.source.nodeById.get(agent.nodeId);
-    return node?.kind === "agent" && !node.stale && node.actionable
-      ? (node as WorldLeafObject)
-      : null;
-  });
+  useIslesBinDrag(
+    overlayRoot,
+    (label) => {
+      const agent = office.roster.find(
+        ({ agent }) => agent.key === byKey.get(label)?.agent,
+      )?.agent;
+      const node = agent && props.source.nodeById.get(agent.nodeId);
+      return node?.kind === "agent" && !node.stale && node.actionable
+        ? (node as WorldLeafObject)
+        : null;
+    },
+    setCarrying,
+  );
   useEffect(() => {
     if (!stage) return;
     return stage.onTap((x, y) => {
@@ -845,6 +854,13 @@ export function IslesLayer(props: Props) {
                 )
               }
               onMove={moves.moveDesk}
+              actions={
+                <IslesPeekBin
+                  leaf={leaf}
+                  label={peekAgent.displayLabel}
+                  onDone={() => setPeek(null)}
+                />
+              }
               onChat={() => openChat(peekAgent.key)}
               onTerminal={() => {
                 setPeek(null);

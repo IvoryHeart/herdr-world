@@ -1022,6 +1022,29 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     }
   });
 
+  test("an agent's peek puts it in the bin, as its window's More does (port-58)", async () => {
+    const view = await mount();
+    const plate = document.querySelector<HTMLElement>(
+      '.isles-label[data-label^="agent:"]',
+    )!;
+    try {
+      bin.calls.length = 0;
+      await view.press(plate);
+      const put = document.querySelector<HTMLButtonElement>(
+        ".town-peek .town-peek-bin",
+      );
+      expect(put?.getAttribute("aria-label")).toMatch(/^Put .+ in the bin$/);
+      await view.press(put!);
+      await settle();
+      expect(bin.calls.filter((call) => call === "world.bin.add")).toHaveLength(
+        1,
+      );
+      expect(document.querySelector(".town-peek")).toBeNull();
+    } finally {
+      await view.unmount();
+    }
+  });
+
   test("with GitHub off the quay stands empty, says to connect GitHub, and pressing it opens Integrations", async () => {
     const now = Date.now();
     await act(async () => {

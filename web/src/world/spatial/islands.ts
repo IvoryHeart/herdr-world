@@ -73,8 +73,58 @@ export function islesDeskUnits(
   );
 }
 
-/** A room as the layout reads it: its key and its desks, one per terminal (pane). */
-type IslandRoomInput = { key: string; desks: number };
+/** Where a house's desk stands: its row, its place in that row and how many the row holds. */
+export type IslesDeskCell = { row: number; column: number; across: number };
+
+/**
+ * A house's desks in rows, in tab order (port-58): two to a row, but a tab
+ * of two or three terminals takes a row of its own, its desks side by side
+ * as one desk; a tab of more in rows of up to three. `tabs` is each desk's
+ * tab.
+ */
+export function islesDeskGrid(tabs: readonly number[]): IslesDeskCell[] {
+  const rows: number[][] = [];
+  let open = false;
+  for (let start = 0; start < tabs.length; ) {
+    let end = start + 1;
+    while (end < tabs.length && tabs[end] === tabs[start]) end++;
+    const count = end - start;
+    if (count === 1) {
+      if (open) rows.at(-1)!.push(start);
+      else rows.push([start]);
+      open = !open;
+    } else {
+      const lines = Math.ceil(count / 3);
+      for (let line = 0, at = start; line < lines; line++) {
+        const take = Math.ceil((end - at) / (lines - line));
+        rows.push(Array.from({ length: take }, (_, n) => at + n));
+        at += take;
+      }
+      open = false;
+    }
+    start = end;
+  }
+  const cells: IslesDeskCell[] = [];
+  rows.forEach((row, r) =>
+    row.forEach((unit, column) => {
+      cells[unit] = { row: r, column, across: row.length };
+    }),
+  );
+  return cells;
+}
+
+/** A room as the layout reads it: its key, its desks (one per terminal, pane) and their rows in a house (islesDeskGrid). */
+type IslandRoomInput = { key: string; desks: number; rows?: number };
+
+function roomInput(room: Pick<OfficeRoom, "key" | "desks">): IslandRoomInput {
+  const units = islesDeskUnits(room);
+  const grid = islesDeskGrid(units.map((unit) => unit.desk));
+  return {
+    key: room.key,
+    desks: units.length,
+    rows: (grid.at(-1)?.row ?? 0) + 1,
+  };
+}
 
 /** One published group: an island. */
 export type IslandInput = {
@@ -201,6 +251,8 @@ export type IslandPlot = {
   floors: number;
   /** Desks drawn, one per terminal, never folded; absent for a civic place. */
   desks?: number;
+  /** A house's rows of desks (islesDeskGrid); two desks to a row when absent. */
+  rows?: number;
   /** Centre, relative to the island's centre. */
   x: number;
   z: number;
@@ -214,9 +266,9 @@ export type IslandPlot = {
  * scale), in metres: wider for three desks or more, deeper for each row of
  * two. Tab counts of one size draw the same house.
  */
-export function houseSize(plot: Pick<IslandPlot, "desks">) {
+export function houseSize(plot: Pick<IslandPlot, "desks" | "rows">) {
   const desks = plot.desks ?? 2;
-  const rows = Math.max(1, Math.ceil(desks / 2));
+  const rows = Math.max(1, plot.rows ?? Math.ceil(desks / 2));
   return {
     w: desks >= 3 ? 3 : 2.6,
     d: rows >= 3 ? 3.3 : rows === 2 ? 2.9 : 2.3,
@@ -351,6 +403,7 @@ function roomPlot(
     kind: tower ? "tower" : "house",
     floors: tower ? Math.ceil(room.desks / DESKS_PER_FLOOR) : 1,
     desks: room.desks,
+    ...(!tower && room.rows !== undefined ? { rows: room.rows } : {}),
     x: at.x,
     z: at.z,
   };
@@ -594,7 +647,7 @@ export function islandInputs(
       islands.get(townBuildingOf(room))?.input.rooms as
         | IslandRoomInput[]
         | undefined
-    )?.push({ key: room.key, desks: islesDeskUnits(room).length });
+    )?.push(roomInput(room));
   const groups = [...islands.values()]
     .sort((a, b) => a.rank - b.rank || a.seen - b.seen)
     .map(({ input }) => input);

@@ -150,9 +150,13 @@ export function placeFigures(
     } else {
       const plot = island.plots.find(({ key }) => key === agent.plot);
       if (!plot) continue;
-      const desks = plots.get(plot.key)?.units.length ?? 1;
+      const units = plots.get(plot.key)?.units;
       enclosed = plot.kind === "tower";
-      spot = deskSpot(plot, agent.unit, desks).seat;
+      spot = deskSpot(
+        plot,
+        agent.unit,
+        units ? units.map((unit) => unit.desk) : 1,
+      ).seat;
       const count = sharing.get(deskOf(agent)) ?? 1;
       const seat = sat.get(deskOf(agent)) ?? 0;
       sat.set(deskOf(agent), seat + 1);
@@ -610,8 +614,9 @@ export function islesDeskLights(
       const look = plots.get(plot.key);
       if (!look) continue;
       const desks = look.units.length;
+      const tabs = look.units.map((unit) => unit.desk);
       for (let desk = 0; desk < desks; desk++) {
-        const spot = deskSpot(plot, desk, desks);
+        const spot = deskSpot(plot, desk, tabs);
         const unit = look.units[desk]!;
         lights.push({
           window: {

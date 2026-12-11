@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import type { AgentArtefact } from "../../../../../shared/agentArtefacts";
 import { MadeSummary } from "../../MadeSummary";
 import {
@@ -64,6 +64,7 @@ export function TownPeek({
   artefacts = [],
   onFiles,
   onMove = null,
+  actions = null,
   onNext,
   onClose,
   onHold,
@@ -130,6 +131,8 @@ export function TownPeek({
   onFiles?: (() => void) | null;
   /** Move the agent's desk to another place or room, either runtime. */
   onMove?: ((deskKey: string) => void) | null;
+  /** A view's own actions, after Move to… (the World view's Put in bin). */
+  actions?: ReactNode;
   onNext: (() => void) | null;
   onClose(): void;
   onHold(hold: boolean): void;
@@ -283,6 +286,7 @@ export function TownPeek({
             <span>Move to…</span>
           </button>
         ) : null}
+        {actions}
         <button
           type="button"
           className="town-peek-close"

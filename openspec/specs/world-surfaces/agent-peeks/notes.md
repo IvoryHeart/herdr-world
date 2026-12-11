@@ -7,6 +7,7 @@
 - Town agent/reception hover previews; tap and keyboard activation open the agent's Inspector.
 - The World view opens the same peek as Town on a press or Enter on an agent.
 - Town and Board peeks offer Open chat, Open terminal, Files and qualified answer choices.
+- The World view's peek also offers Put in bin for a live, actionable agent (`isles/IslesPeekBin.tsx` in TownPeek's `actions`, `bin/putInBin.ts`), as its window's More menu and a drag onto a bus stop do; Town puts one in the bin by dragging it.
 - Agents open preference selects Chat/Terminal; phone Chat has one composer and no terminal key bar.
 - TUI/core share presentation; readable harness conversations and input capabilities determine availability.
 
@@ -40,7 +41,7 @@
 - Opening an agent returns its character to its desk without marking work reviewed.
 - There is no peek CLI; task-summary and ask have separate contracts.
 - The peek's header wraps: when the actions (desk colour, pin, Open terminal,
-  Shell, Move to…) leave the name under 96 px, they move to a second line, and
+  Shell, Move to…, a view's own actions) leave the name under 96 px, they move to a second line, and
   close stays at the top right. Content that arrives after the card opens (a
   report, a question, the usage line) re-places it through a ResizeObserver,
   so it stays inside the window and its own layer (the stage), top edge

@@ -611,6 +611,19 @@ The *Places that open in place* rules apply, drawn in 3D:
   agent window, Put back from a rider's card or the tray, and the bus over
   the bridges were already shared. All of it goes through World's bin
   commands (`shared/bin.ts`).
+- **As built (port 58: the bin on one island, phone chips).** A bin bus
+  stop's label reads from any distance while someone waits there or an
+  agent's plate is carried to the bin, so on a World of one island (whose
+  stop stands on the far beach, off a close view) the waiting agent is
+  seen and a drag has somewhere to drop it. This machine's rooms stay named
+  from afar while the bin's tray or another place is open, not only with
+  nothing pressed. The agent's peek offers Put in bin (its own action on
+  the card shared with Town, kept out of Town's startup load).
+  On a phone a bridge's state is a slim compact chip, so every island
+  keeps the form its name has without it. A house lays its desks in rows
+  by tab (`islesDeskGrid`): two lone desks to a row, but a tab of two or
+  three terminals gets a row of its own, so an agent's shells stand beside
+  its desk as one desk under one plate, never as a separate bench.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

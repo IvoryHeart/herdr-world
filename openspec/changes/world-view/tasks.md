@@ -114,6 +114,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.34 Port 55: a tab's panes read as one desk, its desk tops joined and one plate under its screens (design: as built, port 55: a tab's panes are one desk).
 - [x] 7b.35 Port 56: an island with no street walks its paths to its stop; a bridge being built reads "reading" and both bridge states read on a phone's overview (design: as built, port 56: paths and bridge states).
 - [x] 7b.36 Port 57: a phone's crowded close-up names every desk; the room's pins go after its plates, leaning or clipped (design: as built, port 57: a crowded close-up names every desk).
+- [x] 7b.37 Port 58: a stop reads from afar while someone waits or a plate is carried; room names stay while the bin's tray is open; Put in bin on the World view's agent peek; compact bridge chips on a phone; a house's tab of two or three terminals in one row as one desk (design: as built, port 58: the bin on one island, phone chips).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

@@ -12,7 +12,12 @@ import { townLookFor } from "../spatial/look";
 import { IslesActors } from "./islesActors";
 import { islesHouse, islesTower } from "./islesHouses";
 import type { IslesAgent, IslesPlotLook } from "./islesModel";
-import { deskSpot, ISLES_SEAT_FACE, islesJoinsLast } from "./islesPlaces";
+import {
+  deskSpot,
+  houseSize,
+  ISLES_SEAT_FACE,
+  islesJoinsLast,
+} from "./islesPlaces";
 
 /*
  * Owner try 4: the desks turn round, so each agent sits with its back to
@@ -234,17 +239,48 @@ describe("a tab's panes read as one desk (port-55)", () => {
     expect(
       [0, 1, 2, 3].map((i) => islesJoinsLast(house, [0, 0, 1, 1], i)),
     ).toEqual([false, true, false, true]);
-    // A house's rows are two wide: a tab's third pane starts the next row.
+    // A house gives a tab of two or three a row of its own (port-58): its
+    // third pane joins too, and a tab after a lone desk starts a new row,
+    // so billing's agent and its two shells are one desk.
     expect([0, 1, 2].map((i) => islesJoinsLast(house, [0, 0, 0], i))).toEqual([
       false,
       true,
+      true,
+    ]);
+    expect(
+      [0, 1, 2, 3, 4].map((i) => islesJoinsLast(house, [0, 1, 1, 1, 2], i)),
+    ).toEqual([false, false, true, true, false]);
+    expect([0, 1, 2].map((i) => islesJoinsLast(house, [0, 1, 1], i))).toEqual([
       false,
+      false,
+      true,
     ]);
     // A tower's floors are three wide.
     expect(
       [0, 1, 2, 3].map((i) => islesJoinsLast(tower, [0, 0, 0, 0], i)),
     ).toEqual([false, true, true, false]);
     expect(islesJoinsLast(house, [0], 0)).toBe(false);
+  });
+
+  test("a house's tab of three sits in one row of its own, side by side inside its walls (port-58)", () => {
+    const tabs = [0, 1, 1, 1, 2];
+    const plot = { ...plotOf("house", tabs.length), rows: 3 };
+    const seats = tabs.map((_, desk) => deskSpot(plot, desk, tabs).seat);
+    const [auth, a, b, c, rate] = seats as [
+      (typeof seats)[0],
+      (typeof seats)[0],
+      (typeof seats)[0],
+      (typeof seats)[0],
+      (typeof seats)[0],
+    ];
+    // Billing's three: one row, evenly along it, between auth's and rate-limit's.
+    expect(new Set([a.z, b.z, c.z]).size).toBe(1);
+    expect(b.x - a.x).toBeCloseTo(c.x - b.x, 5);
+    expect(auth.z).toBeGreaterThan(a.z);
+    expect(rate.z).toBeLessThan(a.z);
+    const { w } = houseSize(plot);
+    for (const seat of seats)
+      expect(Math.abs(seat.x - plot.x) + 0.34).toBeLessThan(w / 2);
   });
 
   for (const kind of ["house", "tower"] as const)

@@ -68,6 +68,7 @@ const readsFrom = (target: IslesTarget) =>
       target.look === "post" ||
         target.look === "broken" ||
         target.look === "building" ||
+        target.beacon ||
         (target.kind === "truck" && target.tone)
       ? READS_FROM.agent
       : READS_FROM[target.kind];
@@ -183,6 +184,10 @@ export function islesLabelSize(
       width: Math.max(text.length * 13.5, line, 60),
       height: target.line ? (target.runtimes ? 56 : 42) : 22,
     };
+  // A bridge's state compact on a phone (islesBadges.css): small words in
+  // a slim chip.
+  if ((target.look === "broken" || target.look === "building") && plain)
+    return { width: 12 + text.length * 5.6, height: 16 };
   // The POST board: its title over its counts, two lines.
   if (target.look === "post")
     return {
@@ -326,6 +331,18 @@ function fitsOf(
         ...(bare && target.number !== undefined ? { bare } : {}),
       })),
     );
+  // On a phone a bridge's state is compact, so it crowds no island's name
+  // (port-58), where it stands or nudged as a place's name.
+  if (narrow && (target.look === "broken" || target.look === "building")) {
+    const half =
+      islesLabelSize(target, target.text, false, false, true).width / 2 + 4;
+    return [[0, 0] as const, ...PLACE_NUDGES].map(([dx, dy]) => ({
+      dx: dx * half,
+      dy,
+      signed: false,
+      plain: true,
+    }));
+  }
   const fits: IslesLabelFit[] = [];
   if (target.sign) fits.push({ dx: 0, dy: 0, signed: true });
   fits.push({ dx: 0, dy: 0, signed: false });
@@ -416,19 +433,18 @@ export function islesVisibleLabels(
   const narrow = view.width < NARROW;
   // An island pressed (or reached by the keyboard) names its rooms from
   // any distance, so a phone's framing of it reads which house is which;
-  // with nothing pressed, this machine's island does, so the first view
-  // names its rooms too, as many as fit.
+  // with no island pressed, this machine's island does, so the first view
+  // names its rooms too, as many as fit, and keeps them while the bin's
+  // tray or another place is open (port-58).
   const pressed = targets.find(
     (target) => target.key === focused && target.kind === "island",
   );
   const chosen = new Set(
     pressed
       ? [pressed.island]
-      : focused === null
-        ? targets
-            .filter((target) => target.kind === "island" && target.line?.local)
-            .map((target) => target.island)
-        : [],
+      : targets
+          .filter((target) => target.kind === "island" && target.line?.local)
+          .map((target) => target.island),
   );
   const named = (target: IslesTarget) =>
     target.kind === "house" &&
