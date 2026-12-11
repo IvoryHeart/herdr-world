@@ -415,7 +415,16 @@ export function islesVisibleLabels(
     other.y0 < box.y1;
   // Tries to place a target's label; `compact`, for an island's name: its
   // full label (false) or its compact one (true), else any.
-  const attempt = (target: IslesTarget, compact?: boolean) => {
+  // Where each label stands, so an island's compact name can give its
+  // place back while its full label is tried.
+  const placed = new Map<string, { box: IslesScreenBox; fit: IslesLabelFit }>();
+  // Tries to place a target's label; `walk`: an island's name may also
+  // step off its beach onto the sea (walkOf).
+  const attempt = (
+    target: IslesTarget,
+    compact?: boolean,
+    walk: boolean | "insist" = true,
+  ) => {
     const spot = spots.get(target.key);
     if (!spot?.front) return false;
     const boxOf = (fit: IslesLabelFit) => {
@@ -464,8 +473,15 @@ export function islesVisibleLabels(
       taken.push(box);
       shown.add(target.key);
       fits?.set(target.key, fit);
+      placed.set(target.key, { box, fit });
       return true;
     };
+    // Last, an island still unnamed: its compact name on its own island,
+    // over whatever label stands there, never over another's buildings.
+    if (walk === "insist")
+      return fitsOf(target, near)
+        .filter((fit) => fit.plain)
+        .some((fit) => place(fit, true));
     if (
       fitsOf(target, near)
         .filter((fit) => compact === undefined || !!fit.plain === compact)
@@ -498,20 +514,41 @@ export function islesVisibleLabels(
     // Else an island's name walks up or down from its anchor, onto the sea
     // below its beach or its far side, while it still touches its own land.
     const own = target.kind === "island" ? landOf(target, 1) : null;
-    if (own && walkOf(own, box, plain).some((fit) => place(fit))) return true;
+    if (walk && own && walkOf(own, box, plain).some((fit) => place(fit)))
+      return true;
     return focus && place({ dx: 0, dy: 0, signed: false }, true);
   };
-  // Every island's full name first, its dots and status line; only those
-  // with no room anywhere then go compact, so one island's compact name
-  // never takes the room another's full one needed.
+  // Every island is named, full where it fits and compact otherwise, never
+  // over another island's buildings; one island's fuller label never costs
+  // another its name or its place: each tries its full label in place
+  // first, then those left their compact name in place, then walked; only
+  // once all are named does a compact one try its walked full label in
+  // the room no other island's name needs; and last, an island still
+  // unnamed insists on its compact name on its own island.
+  const hasName = (one: IslesTarget) => shown.has(one.key);
+  const settle = (run: IslesTarget[]) => {
+    for (const one of run) if (!hasName(one)) attempt(one, true, false);
+    for (const one of run) if (!hasName(one)) attempt(one, true);
+    for (const one of run) {
+      const was = placed.get(one.key);
+      if (!was?.fit.plain) continue;
+      taken.splice(taken.indexOf(was.box), 1);
+      shown.delete(one.key);
+      if (attempt(one, false)) continue;
+      taken.push(was.box);
+      shown.add(one.key);
+      fits?.set(one.key, was.fit);
+      placed.set(one.key, was);
+    }
+    for (const one of run) if (!hasName(one)) attempt(one, true, "insist");
+  };
   const waiting: IslesTarget[] = [];
   candidates.forEach(({ target }, index) => {
     if (shown.size >= cap) return;
     if (target.kind !== "island" || !target.line) attempt(target);
-    else if (!attempt(target, false)) waiting.push(target);
+    else if (!attempt(target, false, false)) waiting.push(target);
     if (candidates[index + 1]?.target.kind === "island") return;
-    for (const one of waiting.splice(0))
-      if (shown.size < cap) attempt(one, true);
+    settle(waiting.splice(0));
   });
   return shown;
 }

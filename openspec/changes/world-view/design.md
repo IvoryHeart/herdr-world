@@ -1026,16 +1026,18 @@ The *Places that open in place* rules apply, drawn in 3D:
   focused pane is in and its biggest room are placed before every other
   label, pins included, so no smaller room or pin takes their place; and
   the room the keyboard or a search reached hides the labels behind it,
-  as an open house does, its houses open or not; and after port review
-  49 to 51, an island's name never stands over another island's
-  buildings or built middle (its beach, the sea and bridges between close
-  islands stay free): every island's full label is placed first, and only
-  one with no room at its anchor or beside it first walks up or down, onto
-  the sea just off its own beach or its far side; only one with no room
-  anywhere goes compact, beside its own island, keeping
-  its status words (needs you, degraded, offline) without its dots or busy
-  count; a phone's overview leaves that room between the islands and the
-  rail),
+  as an open house does, its houses open or not; and after port reviews
+  49 to 52, every island is named, full where it fits and compact
+  otherwise, never over another island's buildings or built middle (its
+  beach, the sea and bridges between close islands stay free): each first
+  tries its full label in place; those left take their compact name,
+  keeping its status words (needs you, degraded, offline) without its dots
+  or busy count, in place or walked onto the sea just off their own beach;
+  only once every island is named does a compact one take its walked full
+  label, in room no other island's name needs, so one island's fuller
+  label never costs another its name or its place; and an island still
+  unnamed insists on its compact name on its own island; a phone's
+  overview leaves room between the islands and the rail),
   civic places
   with their icons, pins compact from afar and named close up, and every
   other agent named at its desk once the houses open. Close up a house

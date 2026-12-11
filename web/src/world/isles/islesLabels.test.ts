@@ -480,13 +480,15 @@ function phoneOverview({
   });
   const W = 390;
   const H = 844;
-  // The phone's summary card, its tray and bar, and its camera rail.
+  // The phone's summary card, its tray and bar, and its camera rail, as
+  // they stand in Zen at 390 by 844 (measured on the preview scene), and
+  // the band IslesPhoneSummary.tsx frames in, 8 pixels clear of them.
   const blocked = [
-    { x0: 12, y0: 12, x1: 378, y1: 120 },
+    { x0: 12, y0: 12, x1: 378, y1: 122 },
     { x0: 0, y0: 664, x1: W, y1: H },
-    { x0: 334, y0: 210, x1: 384, y1: 590 },
+    { x0: 325, y0: 238, x1: 381, y1: 546 },
   ];
-  const band = { top: 128, bottom: 656, right: 326 };
+  const band = { top: 130, bottom: 656, right: 317 };
   const pose = islesFitInBand(
     islesLayoutBox(layout.islands),
     W,
@@ -526,13 +528,15 @@ function phoneOverview({
     fits,
     blocked,
   );
-  return { targets, shown, fits };
+  return { targets, shown, fits, spots };
 }
 
-test("the preview's phone overview names its islands in full, dots and status, wherever they cover no other island's buildings", () => {
-  // Port review 51: on the captured scene four of five went compact
-  // though free sea stood below them.
-  const { targets, shown, fits } = phoneOverview(previewScene());
+test("the preview's phone overview names every island, full where it fits and compact otherwise, never over another island's buildings", () => {
+  // Port reviews 51 and 52, in Zen at 390 by 844: four of five went
+  // compact though free sea stood below them; then atlas, crowded by its
+  // agents' pins and the rail, went unnamed, and Buildbox's walked label
+  // took pi-lab's place below its island.
+  const { targets, shown, fits, spots } = phoneOverview(previewScene());
   const islands = targets.filter((target) => target.kind === "island");
   expect(islands).toHaveLength(5);
   for (const island of islands)
@@ -540,9 +544,41 @@ test("the preview's phone overview names its islands in full, dots and status, w
       island: island.text,
       shown: true,
     });
-  expect(
-    islands
-      .filter((island) => fits.get(island.key)?.plain)
-      .map((one) => one.text),
-  ).toEqual([]);
+  const byText = new Map(islands.map((island) => [island.text, island]));
+  // Pi-lab's full label fits in place, so no walked label takes it.
+  expect(fits.get(byText.get("pi-lab")!.key)?.plain).toBeFalsy();
+  for (const island of islands) {
+    const fit = fits.get(island.key)!;
+    // A compact name keeps its status words.
+    if (fit.plain && (island.line?.needs || island.line?.state))
+      expect(
+        islesLabelSize(island, island.text, false, false, true).height,
+      ).toBe(36);
+    // No building of another island stands under it (islesLabels.ts).
+    const spot = spots.get(island.key)!;
+    const size = islesLabelSize(island, island.text, false, false, fit.plain);
+    const x = spot.x + fit.dx;
+    const y = spot.y + fit.dy;
+    const covered = targets
+      .filter(
+        (other) =>
+          other.island !== island.island &&
+          (other.kind === "house" || other.kind === "place"),
+      )
+      .filter((other) => {
+        const at = spots.get(other.key)!;
+        return (
+          at.front &&
+          at.x + 10 > x - size.width / 2 &&
+          at.x - 10 < x + size.width / 2 &&
+          at.y + 24 > y - size.height &&
+          at.y < y
+        );
+      })
+      .map((other) => other.text);
+    expect({ island: island.text, covered }).toEqual({
+      island: island.text,
+      covered: [],
+    });
+  }
 });
