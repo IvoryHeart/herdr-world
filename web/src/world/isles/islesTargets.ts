@@ -62,7 +62,8 @@ export type IslesTargetKind =
   | "place"
   | "truck"
   | "pier"
-  | "rider";
+  | "rider"
+  | "stop";
 
 /** A box in world metres: what a press on the stage lands on (islesSight.ts). */
 export type IslesShape = {
@@ -236,6 +237,8 @@ const PRIORITY: Record<IslesTargetKind, number> = {
   pier: 5,
   truck: 6,
   rider: 6,
+  // A stop is named as its island's gate is.
+  stop: 3,
 };
 
 /**
@@ -779,6 +782,36 @@ export function islesRiderTargets(
   });
 }
 
+/**
+ * Each shown island's bin bus stop, by its gate (islesBus.ts): its label
+ * says what it is and how many wait there, and a press opens the bin, as a
+ * Town stop does; the bin's tray and chip carry its live clock.
+ */
+export function islesStopTargets(
+  stops: readonly { key: string; at: { x: number; z: number } }[],
+  waiting: ReadonlyMap<string, number>,
+): IslesTarget[] {
+  return stops.map(({ key, at }) => {
+    const count = waiting.get(key) ?? 0;
+    return {
+      key: `stop:${key}`,
+      kind: "stop",
+      island: key,
+      name: count
+        ? `Bin bus stop, ${count} waiting: open the bin, or drop an agent here`
+        : "Bin bus stop: open the bin, or drop an agent here",
+      text: count ? `Bin bus stop · ${count} waiting` : "Bin bus stop",
+      x: at.x,
+      // Over its sign (1.25 m).
+      y: 1.8,
+      z: at.z,
+      // The sign and its line of those waiting.
+      radius: 2.5,
+      priority: PRIORITY.stop,
+    };
+  });
+}
+
 /** Which target a press means when several are within reach. */
 const PICK_ORDER: Record<IslesTargetKind, number> = {
   agent: 0,
@@ -791,6 +824,7 @@ const PICK_ORDER: Record<IslesTargetKind, number> = {
   pier: 2,
   truck: 0,
   rider: 0,
+  stop: 1,
   island: 3,
 };
 
@@ -806,6 +840,7 @@ const REACH: Record<IslesTargetKind, number> = {
   pier: 34,
   truck: 18,
   rider: 22,
+  stop: 26,
   island: 56,
 };
 

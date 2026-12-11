@@ -1,6 +1,6 @@
 import type { BinStop } from "../../../../shared/bin";
 import { aimAtBinTarget } from "../bin/binDrop";
-import { putInBin } from "../bin/WorldBin";
+import { putInBin } from "../bin/putInBin";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { WorldObject } from "../worldObject";
 import type { TownInteractionPorts } from "./scene/townInteraction";

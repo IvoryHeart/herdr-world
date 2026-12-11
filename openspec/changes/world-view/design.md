@@ -599,6 +599,18 @@ The *Places that open in place* rules apply, drawn in 3D:
   within 6 m of where the camera looks. Another room's plates never stand
   over its facade or over a place's sign; pinned agents still read
   everywhere.
+- **As built (owner try 4, step 8: bus and bin as in Town).** Each shown
+  island's stop has a sign by its gate (a pole and a plate in the bus's
+  yellow) and a label, "Bin bus stop", with how many wait there; a press
+  brings the camera to it and opens the bin, as a Town stop does, and those
+  waiting are listed under it. The bus pressed on a trip stops where it is
+  (`world.bin.pause`; nothing closes until it goes on, from the tray or as
+  the tray closes); parked, it opens the bin. An agent's plate dragged onto
+  a stop or the bin chip goes in the bin (`putInBin`, from the World view),
+  as Town's carry does, and waits at its island's stop. Put in bin from an
+  agent window, Put back from a rider's card or the tray, and the bus over
+  the bridges were already shared. All of it goes through World's bin
+  commands (`shared/bin.ts`).
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and

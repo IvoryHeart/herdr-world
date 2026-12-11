@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { MeshBasicMaterial } from "three";
 import { townBusTimeline } from "../spatial/busDrive";
 import { islandBridges, layoutIslands } from "../spatial/islands";
-import { islesBusRoute, islesStopSpot, toBus } from "./islesBus";
+import { islesBusRoute, islesStopSign, islesStopSpot, toBus } from "./islesBus";
 import { IslesBusMeshes } from "./islesBusMeshes";
 import { islesBeaches } from "./islesPlaces";
 
@@ -42,6 +42,7 @@ function drawn(elapsed: number | null) {
     timeline,
     elapsed: () => elapsed,
     running: elapsed !== null,
+    stops: [],
     riders: [
       {
         key: "riding",
@@ -95,6 +96,7 @@ test("with no home island there is no bus", () => {
     timeline: null,
     elapsed: () => null,
     running: false,
+    stops: [],
     riders: [],
   });
   expect(meshes.frame()).toBe(false);
@@ -121,6 +123,7 @@ test("with no one waiting, the riders' mesh is hidden, so no shader is built for
     timeline: null,
     elapsed: () => null,
     running: false,
+    stops: [],
     riders: [],
   });
   meshes.frame();
@@ -133,5 +136,43 @@ test("with no one waiting, the riders' mesh is hidden, so no shader is built for
       (c) => c.name === "isles-bus-riders",
     )!.visible,
   ).toBe(true);
+  meshes.dispose();
+});
+
+test("every shown island's stop has a sign at the head of its line, rebuilt only when the stops change (owner try 4, step 8)", () => {
+  const meshes = new IslesBusMeshes(new MeshBasicMaterial());
+  const signs = [...route.stops.values()].map(islesStopSign);
+  const set = (stops: typeof signs) =>
+    meshes.set({
+      layout,
+      terminus: route.terminus,
+      timeline: null,
+      elapsed: () => null,
+      running: false,
+      stops,
+      riders: [],
+    });
+  set(signs);
+  expect(meshes.signsShown).toBe(route.stops.size);
+  const mesh = () =>
+    meshes.group.children.find((child) => child.name === "isles-bus-stops");
+  const first = mesh();
+  expect(first).toBeDefined();
+  // The sign stands beside the gate, before the first of those waiting.
+  for (const stop of route.stops.values()) {
+    const sign = islesStopSign(stop);
+    const halt = Math.hypot(sign.x - stop.halt.x, sign.z - stop.halt.z);
+    const first = islesStopSpot(stop, 0);
+    expect(halt).toBeLessThan(
+      Math.hypot(first.x - stop.halt.x, first.z - stop.halt.z),
+    );
+  }
+  set(signs.map((sign) => ({ ...sign })));
+  expect(mesh()).toBe(first);
+  set(signs.slice(0, 1));
+  expect(meshes.signsShown).toBe(1);
+  expect(mesh()).not.toBe(first);
+  set([]);
+  expect(mesh()).toBeUndefined();
   meshes.dispose();
 });

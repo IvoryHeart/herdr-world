@@ -26,6 +26,7 @@ import {
   islesDeliveryTargets,
   islesPick,
   islesSeatsAt,
+  islesStopTargets,
   islesTargets,
 } from "./islesTargets";
 import { islesPreviewPose } from "./islesPreviewView";
@@ -1066,4 +1067,28 @@ test("a broken bridge carries its state on its gap, between its ends; a whole on
   expect(Math.hypot(gap!.x - own.x, gap!.z - own.z)).toBeGreaterThan(
     own.radius,
   );
+});
+
+test("a bin bus stop's label says what it is and who waits; its name says a press opens the bin (owner try 4, step 8)", () => {
+  const [empty, busy] = islesStopTargets(
+    [
+      { key: "a", at: { x: 1, z: 2 } },
+      { key: "b", at: { x: 3, z: 4 } },
+    ],
+    new Map([["b", 2]]),
+  );
+  expect(empty).toMatchObject({
+    key: "stop:a",
+    kind: "stop",
+    island: "a",
+    text: "Bin bus stop",
+    name: "Bin bus stop: open the bin, or drop an agent here",
+    x: 1,
+    z: 2,
+  });
+  expect(busy).toMatchObject({
+    text: "Bin bus stop · 2 waiting",
+    name: "Bin bus stop, 2 waiting: open the bin, or drop an agent here",
+  });
+  expect(Number.isFinite(busy!.priority)).toBe(true);
 });

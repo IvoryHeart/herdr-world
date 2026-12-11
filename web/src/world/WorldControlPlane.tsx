@@ -27,7 +27,8 @@ import {
 import { terminalColorKey } from "./terminalColor";
 import { leafPinnedBy } from "./deskPins";
 import { setDeskPinned, useDeskPins } from "./useDeskPins";
-import { putInBin, WorldBin } from "./bin/WorldBin";
+import { putInBin } from "./bin/putInBin";
+import { WorldBin } from "./bin/WorldBin";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
 import { CoreWorktreesHost } from "./CoreWorktrees";
 import { useLegacyTownMaster } from "./town/legacyTownMaster";

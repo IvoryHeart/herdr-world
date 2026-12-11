@@ -46,7 +46,7 @@ import type { TerminalColors } from "../terminalColor";
 import type { useReviewedWork } from "../useReviewedWork";
 import type { WorldAsk } from "../worldAsks";
 import { useWorldFinderSearch, worldFinder } from "../worldFinder";
-import type { WorldObject } from "../worldObject";
+import type { WorldLeafObject, WorldObject } from "../worldObject";
 import { worldSearchResults, type WorldSearchResult } from "../worldSearch";
 import { WorldViewToolbar } from "../WorldViewToolbar";
 import { placeFigures } from "./islesActors";
@@ -61,17 +61,19 @@ import {
   islesWorkOf,
   islesDeliveryTargets,
   islesRiderTargets,
+  islesStopTargets,
   islesSeatsAt,
   islesTargets,
 } from "./islesTargets";
 import { useIslesAim } from "./useIslesAim";
 import { useIslesLens } from "./useIslesLens";
 import { useIslesDelivery } from "./useIslesDelivery";
-import { useIslesBus } from "./useIslesBus";
+import { useIslesBinDrag } from "./useIslesBinDrag";
+import { islesPressBus, useIslesBus } from "./useIslesBus";
 import { useIslesMoves } from "./useIslesMoves";
 import { useIslesCenter } from "./IslesCenter";
 import type { DeskPins } from "../deskPins";
-import { islesStopSpot } from "./islesBus";
+import { islesStopSign, islesStopSpot } from "./islesBus";
 import { useWorldBin, worldBinStore } from "../bin/useWorldBin";
 import type { OfficeAgent } from "../officeProjectionTypes";
 import type { TownLook } from "../spatial/look";
@@ -144,6 +146,10 @@ function useNotice() {
  * same peek as Town, with its Chat, terminal and answers; N steps through
  * Needs you; One search's chosen result flies the camera to it.
  */
+/** The bus's middle over the road, in metres, and how near a press lands on it at least, in pixels. */
+const BUS_MIDDLE = 0.3;
+const BUS_REACH = 12;
+
 /** No lights: the label reads only the windows. */
 const NO_LIGHTS: ReadonlyMap<string, number> = new Map();
 
@@ -308,6 +314,16 @@ export function IslesLayer(props: Props) {
           at: islesStopSpot(rider.stop, rider.slot),
         })),
       ),
+      ...islesStopTargets(
+        [...bus.route.stops.values()]
+          .filter((stop) => visible.has(stop.key))
+          .map((stop) => ({ key: stop.key, at: islesStopSign(stop) })),
+        bus.riders.reduce(
+          (count, rider) =>
+            count.set(rider.stop.key, (count.get(rider.stop.key) ?? 0) + 1),
+          new Map<string, number>(),
+        ),
+      ),
     ];
   }, [
     layout,
@@ -317,6 +333,7 @@ export function IslesLayer(props: Props) {
     visible,
     delivery,
     bus.riders,
+    bus.route,
     withWork,
     seats,
     post,
@@ -535,8 +552,11 @@ export function IslesLayer(props: Props) {
       setConnecting(true);
       return;
     }
-    // The Bus depot opens the bin, as the bus pill does.
-    if (target.key === ISLES_BUS_DEPOT_KEY) {
+    // The Bus depot and a bus stop open the bin, as Town's stops do; the
+    // camera goes to the stop, where those in the bin wait.
+    if (target.kind === "stop")
+      stage?.focus(target.x, target.z, target.radius * 4);
+    if (target.key === ISLES_BUS_DEPOT_KEY || target.kind === "stop") {
       openWorldBin();
       return;
     }
@@ -572,11 +592,36 @@ export function IslesLayer(props: Props) {
   });
   const pickRef = useRef(aim.pickAt);
   pickRef.current = aim.pickAt;
+  const busAtRef = useRef(bus.busAt);
+  busAtRef.current = bus.busAt;
+  // An agent's plate dragged onto a stop or the bin goes in the bin, as an
+  // agent window's Put in bin does (WorldControlPlane.tsx).
+  const [overlayRoot, setOverlayRoot] = useState<HTMLElement | null>(null);
+  useIslesBinDrag(overlayRoot, (label) => {
+    const agent = office.roster.find(
+      ({ agent }) => agent.key === byKey.get(label)?.agent,
+    )?.agent;
+    const node = agent && props.source.nodeById.get(agent.nodeId);
+    return node?.kind === "agent" && !node.stale && node.actionable
+      ? (node as WorldLeafObject)
+      : null;
+  });
   useEffect(() => {
     if (!stage) return;
     return stage.onTap((x, y) => {
       // While a place is open the world around it is inert.
       if (places.controller.state.open) return;
+      // The bus, wherever it is: pressed, it stops on a trip (Town's bus).
+      const at = busAtRef.current();
+      const spot = at && stage.project(at.x, BUS_MIDDLE, at.z);
+      // Within its length on screen (1.15 m), at least a finger's width.
+      const end = at && stage.project(at.x + 0.6, BUS_MIDDLE, at.z);
+      const reach = Math.max(
+        BUS_REACH,
+        spot && end ? Math.hypot(end.x - spot.x, end.y - spot.y) : 0,
+      );
+      if (spot?.front && Math.hypot(spot.x - x, spot.y - y) < reach)
+        return islesPressBus();
       const hit = pickRef.current(x, y);
       if (!hit) {
         setCard(null);
@@ -693,6 +738,7 @@ export function IslesLayer(props: Props) {
     <>
       {props.toolbarPortal ? createPortal(toolbar, props.toolbarPortal) : null}
       <IslesOverlay
+        onRoot={setOverlayRoot}
         stage={stage}
         targets={labelled}
         focused={focused}

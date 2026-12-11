@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { clock } from "../../clock";
 import { binBusClock } from "../bin/binStore";
 import { useBinSecondClock } from "../bin/binSecondClock";
-import { useWorldBin } from "../bin/useWorldBin";
+import { useWorldBin, worldBinStore } from "../bin/useWorldBin";
+import { openWorldBin } from "../bin/worldBinEvents";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { OfficeAgent } from "../officeProjectionTypes";
 import { townBusPose, townBusTimeline } from "../spatial/busDrive";
@@ -12,6 +13,7 @@ import {
   ISLES_STOP_SHOWN,
   islesBinRiders,
   islesBusRoute,
+  islesStopSign,
   islesStopSpot,
   fromBus,
   toBus,
@@ -100,6 +102,9 @@ export function useIslesBus(
       timeline,
       elapsed: () => binBusClock(bin, clock.monotonic()).elapsed,
       running: bin.bus.elapsed_ms !== null && !bin.bus.stopped,
+      stops: [...route.stops.values()]
+        .filter((stop) => visible.has(stop.key))
+        .map(islesStopSign),
       riders: riders
         .filter((rider) => rider.slot < ISLES_STOP_SHOWN)
         .map((rider) => ({
@@ -111,7 +116,7 @@ export function useIslesBus(
             : null,
         })),
     });
-  }, [stage, layout, route, timeline, bin, riders, look, second]);
+  }, [stage, layout, route, timeline, bin, riders, look, second, visible]);
   // Where the bus is now while it is out, as the stage draws it; null at home.
   const out = useRef({ bin, route, timeline });
   out.current = { bin, route, timeline };
@@ -126,5 +131,22 @@ export function useIslesBus(
     },
     [],
   );
-  return { route, riders, busOut };
+  // Where the bus stands now, out or parked; null with no bus.
+  const busAt = useMemo(
+    () => () => busOut() ?? out.current.route.terminus,
+    [busOut],
+  );
+  return { route, riders, busOut, busAt };
+}
+
+/**
+ * The bus pressed, as Town's: on a trip it stops where it is (nothing
+ * closes until it goes on, from the tray or as the tray closes); either
+ * way the bin's tray opens.
+ */
+export function islesPressBus() {
+  const store = worldBinStore();
+  const { bus } = store.get();
+  if (bus.elapsed_ms !== null && !bus.stopped) void store.stopBus();
+  openWorldBin();
 }

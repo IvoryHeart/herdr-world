@@ -221,6 +221,9 @@ export function islesStopSpot(stop: IslesBusStop, slot: number) {
   };
 }
 
+/** Where a stop's sign stands: at the head of its line, by the gate. */
+export const islesStopSign = (stop: IslesBusStop) => islesStopSpot(stop, -1);
+
 /** An agent in the bin, at its island's stop or riding. */
 export type IslesBinRider<A extends PanedAgent> = {
   entry: BinEntry;

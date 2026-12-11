@@ -80,6 +80,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const { openPlace } = await import("../spatial/openPlace");
   const { ISLES_TOWN_HALL } = await import("../spatial/islands");
   const { WORLD_BIN_OPEN_EVENT } = await import("../bin/worldBinEvents");
+  const { worldBinStore } = await import("../bin/useWorldBin");
   const { publishProfilesForFixture } = await import("../useWorldProfiles");
   const { fixtureApartmentsClient, fixtureBlockResidents } = await import(
     "../testing/apartmentsFixture"
@@ -213,10 +214,16 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     connections,
   } as unknown as WorldRuntimeState);
   const commands: Record<string, unknown>[] = [];
+  /** The bin the service holds (none: unanswered), and the bin calls sent. */
+  const bin: { state: unknown; calls: string[] } = { state: null, calls: [] };
   spyOn(bridge, "call").mockImplementation((async (
     method: string,
     params: Record<string, unknown>,
   ) => {
+    if (method.startsWith("world.bin.")) {
+      bin.calls.push(method);
+      return method === "world.bin.list" ? bin.state : null;
+    }
     if (method !== "world.command") return null;
     commands.push(params);
     return { ...params, state: "observed", observed: params.value };
@@ -883,6 +890,113 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       window.removeEventListener(WORLD_BIN_OPEN_EVENT, count);
     }
     expect(opened).toBe(1);
+  });
+
+  test("each island's bin bus stop is named and opens the bin; the bus pressed on a trip stops, as Town's (owner try 4, step 8)", async () => {
+    const view = await mount();
+    const stops = fixture.layout.islands.map((island) =>
+      view.entry(`stop:${island.key}`),
+    );
+    for (const stop of stops) expect(stop?.textContent).toBe("Bin bus stop");
+    let opened = 0;
+    const count = () => {
+      opened += 1;
+    };
+    window.addEventListener(WORLD_BIN_OPEN_EVENT, count);
+    try {
+      view.stage.flights.length = 0;
+      await view.press(stops[0]!);
+      expect(opened).toBe(1);
+      expect(view.stage.flights).toHaveLength(1);
+      // The bus is out on a trip: a press on it stops it and opens the bin.
+      bin.calls.length = 0;
+      bin.state = {
+        epoch: "e",
+        revision: 2,
+        entries: [],
+        closing: [],
+        outcomes: [],
+        bus: {
+          speed_kmh: 36,
+          route_m: 500,
+          trip_ms: 60_000,
+          elapsed_ms: 1_000,
+          stopped: false,
+          trip: 1,
+          next_ms: null,
+          next_route_m: 0,
+          next_trip_ms: 0,
+          next_measured: false,
+        },
+      };
+      await act(async () => {
+        await worldBinStore().refresh();
+      });
+      // Every point projects to the stage's middle: the bus is there.
+      await act(async () => view.stage.tap(W / 2, H / 2));
+      expect(bin.calls).toContain("world.bin.pause");
+      expect(opened).toBe(2);
+      // Far from it, a press is not the bus's.
+      bin.calls.length = 0;
+      await act(async () => view.stage.tap(4, 4));
+      expect(bin.calls).not.toContain("world.bin.pause");
+    } finally {
+      window.removeEventListener(WORLD_BIN_OPEN_EVENT, count);
+      bin.state = null;
+      await view.unmount();
+    }
+  });
+
+  test("an agent's plate dragged onto a bin bus stop goes in the bin, from the World view; a plate let go elsewhere, or only pressed, does not (owner try 4, step 8)", async () => {
+    const view = await mount();
+    const plate = document.querySelector<HTMLElement>(
+      '.isles-label[data-label^="agent:"]',
+    )!;
+    const stop = document.querySelector<HTMLElement>(
+      '.isles-label[data-bin-drop][class~="isles-label-stop"]',
+    )!;
+    expect(plate).not.toBeNull();
+    expect(stop).not.toBeNull();
+    const under = document.elementsFromPoint;
+    const pointer = (type: string, at: number, on: EventTarget = window) =>
+      act(() => {
+        on.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            clientX: at,
+            clientY: at,
+            button: 0,
+          }),
+        );
+      });
+    const drag = async (over: Element | null) => {
+      document.elementsFromPoint = () => (over ? [over] : []);
+      pointer("pointerdown", 100, plate);
+      pointer("pointermove", 140);
+      pointer("pointerup", 140);
+      plate.click();
+      await settle();
+    };
+    try {
+      bin.calls.length = 0;
+      await drag(null);
+      expect(bin.calls).not.toContain("world.bin.add");
+      await drag(stop);
+      expect(bin.calls.filter((call) => call === "world.bin.add")).toHaveLength(
+        1,
+      );
+      // The press that ends the drag opened nothing; a press alone is the plate's.
+      expect(document.querySelector(".town-peek")).toBeNull();
+      bin.calls.length = 0;
+      pointer("pointerdown", 100, plate);
+      pointer("pointerup", 100);
+      await settle();
+      expect(bin.calls).not.toContain("world.bin.add");
+      expect(document.querySelector(".isles-bin-carry")).toBeNull();
+    } finally {
+      document.elementsFromPoint = under;
+      await view.unmount();
+    }
   });
 
   test("with GitHub off the quay stands empty, says to connect GitHub, and pressing it opens Integrations", async () => {

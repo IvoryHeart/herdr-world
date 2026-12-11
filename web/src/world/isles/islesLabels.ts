@@ -44,6 +44,7 @@ const READS_FROM: Record<IslesTargetKind, number> = {
   pier: 10,
   truck: 15,
   rider: 15,
+  stop: 10,
 };
 
 /**

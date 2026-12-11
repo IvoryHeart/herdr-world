@@ -6,8 +6,8 @@
  * someone rides and back. Those waiting stand at their island's stop until
  * the bus halts there for them.
  *
- * Three draw calls at most: the bus's body, its roof and windows, and the
- * riders (instanced).
+ * Four draw calls at most: the bus's body, its roof and windows, the
+ * stops' signs (one merged mesh) and the riders (instanced).
  */
 
 import {
@@ -56,6 +56,8 @@ export type IslesBusDrawing = {
   elapsed(): number | null;
   /** The trip is out and not stopped: the bus is driving. */
   running: boolean;
+  /** Each shown island's stop sign, as Town's stops stand at its crossings. */
+  stops: readonly Point[];
   riders: readonly IslesRider[];
 };
 
@@ -63,6 +65,32 @@ const BUS = { length: 1.15, width: 0.52, height: 0.42 } as const;
 const BUS_YELLOW = 0xe8b730;
 const ROOF = 0xf3efe6;
 const GLASS = 0x2b3544;
+/** A stop's sign: a pole and a plate in the bus's yellow, as Town's. */
+const SIGN = { pole: 1.25, plate: 0.34 } as const;
+const POLE = 0x5b6470;
+
+function signGeometry(stops: readonly Point[]) {
+  const pieces = stops.flatMap((at) => [
+    part(
+      new CylinderGeometry(0.035, 0.035, SIGN.pole, 6),
+      POLE,
+      at.x,
+      ISLES_GROUND + SIGN.pole / 2,
+      at.z,
+    ),
+    part(
+      new BoxGeometry(SIGN.plate, SIGN.plate, 0.04),
+      BUS_YELLOW,
+      at.x,
+      ISLES_GROUND + SIGN.pole - SIGN.plate / 2,
+      at.z,
+    ),
+  ]);
+  const geometry = mergeGeometries(pieces);
+  for (const piece of pieces) piece.dispose();
+  return geometry;
+}
+
 /** A bridge's deck, where the bus drives off the islands. */
 const DECK_TOP = 0.68;
 
@@ -98,6 +126,9 @@ export class IslesBusMeshes {
   readonly group = new Group();
   private readonly bus: Mesh;
   private riders: InstancedMesh;
+  private signs: Mesh | null = null;
+  private signsKey = "";
+  private readonly material: Material;
   private drawing: IslesBusDrawing | null = null;
   private heading = 0;
   private last: Point | null = null;
@@ -116,6 +147,7 @@ export class IslesBusMeshes {
 
   constructor(material: Material) {
     this.group.name = "isles-bus";
+    this.material = material;
     this.bus = new Mesh(busGeometry(), material);
     this.bus.name = "isles-bus";
     this.bus.castShadow = true;
@@ -149,8 +181,29 @@ export class IslesBusMeshes {
     return this.riders.count;
   }
 
+  /** How many stop signs stand. */
+  get signsShown() {
+    return this.signsKey ? this.signsKey.split(";").length : 0;
+  }
+
   set(drawing: IslesBusDrawing) {
     this.drawing = drawing;
+    const key = drawing.stops
+      .map((at) => `${at.x.toFixed(2)},${at.z.toFixed(2)}`)
+      .join(";");
+    if (key !== this.signsKey) {
+      this.signsKey = key;
+      this.dropSigns();
+      const geometry = drawing.stops.length
+        ? signGeometry(drawing.stops)
+        : null;
+      if (geometry) {
+        this.signs = new Mesh(geometry, this.material);
+        this.signs.name = "isles-bus-stops";
+        this.signs.castShadow = true;
+        this.group.add(this.signs);
+      }
+    }
     if (drawing.riders.length > this.riders.instanceMatrix.count) {
       this.group.remove(this.riders);
       this.riders.geometry.dispose();
@@ -222,7 +275,15 @@ export class IslesBusMeshes {
     return drawing.running && elapsed !== null;
   }
 
+  private dropSigns() {
+    if (!this.signs) return;
+    this.group.remove(this.signs);
+    this.signs.geometry.dispose();
+    this.signs = null;
+  }
+
   dispose() {
+    this.dropSigns();
     this.bus.geometry.dispose();
     this.riders.geometry.dispose();
     this.riders.dispose();

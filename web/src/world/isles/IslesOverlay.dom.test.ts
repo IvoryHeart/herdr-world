@@ -256,10 +256,13 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     done();
   });
 
-  test("those in the bin are listed at their island's gate, its bus stop", () => {
+  test("those in the bin are listed at their island's bus stop, by its gate", () => {
     const { host, done } = mount([
       ...targets,
       target("gate:far", "gate", "far", 410),
+      target("stop:far", "stop", "far", 412, {
+        name: "Bin bus stop, 1 waiting, no bus due: open the bin",
+      }),
       target("rider:e1", "rider", "far", 415, {
         name: "a3, in the bin, waiting at the stop",
         item: "e1",
@@ -267,14 +270,14 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       }),
     ]);
     const tree = host.querySelector(".isles-tree")!;
-    const gate = tree.querySelector('[data-target="gate:far"]')!.parentElement!;
+    const stop = tree.querySelector('[data-target="stop:far"]')!.parentElement!;
     expect(
-      gate
+      stop
         .querySelector('[data-target="rider:e1"]')
         ?.getAttribute("aria-label"),
     ).toBe("a3, in the bin, waiting at the stop");
     done();
-    // The home island has no gate: its riders are listed on the island.
+    // An island with no stop shown: its riders are listed on the island.
     const home = mount([
       ...targets,
       target("rider:e2", "rider", "home", 105, {

@@ -108,6 +108,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.28 Port 54 and 55, badges: no lantern over a figure whose pin carries its mark; a seated agent's quest pennant on its plate, as Town's (design: as built, port 54 and 55).
 - [x] 7b.29 Port 54, item 4: the screen over the seated head, its word larger, every close-up desk's screen shown, offline on an offline room's screens (design: as built, port 54: screens).
 - [x] 7b.30 Port 54, item 5 (P1): desk plates only for the room looked at (design: as built, port 54: only the room looked at).
+- [x] 7b.31 Owner try 4, step 8: bus stops signed and labelled, opening the bin; the bus stops when pressed on a trip; an agent's plate dropped on a stop or the bin goes in the bin (design: as built, owner try 4, step 8).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

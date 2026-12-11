@@ -84,6 +84,8 @@ type Props = {
   onLeavePlace?: () => void;
   /** M on an agent in the list moves it, as in Town (useIslesMoves.tsx). */
   onMove?: (target: IslesTarget) => void;
+  /** The overlay's element, for what listens on its labels (useIslesBinDrag.ts). */
+  onRoot?: (element: HTMLDivElement | null) => void;
   children?: ReactNode;
 };
 
@@ -154,10 +156,18 @@ export function IslesOverlay({
   placeOpen = false,
   onLeavePlace,
   onMove,
+  onRoot,
   children,
 }: Props) {
   useShortcutPreferences();
   const root = useRef<HTMLDivElement>(null);
+  const rootRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      root.current = element;
+      onRoot?.(element);
+    },
+    [onRoot],
+  );
   const hidesRef = useRef(hides);
   hidesRef.current = hides;
   const labels = useRef(new Map<string, HTMLButtonElement>());
@@ -446,11 +456,10 @@ export function IslesOverlay({
           target.plot === plot,
       );
     const houses = own.filter((target) => target.kind === "house");
-    // Those in the bin wait at the island's bus stop, by its gate; the
-    // home island has no gate (no road home), so there they follow the
-    // reception.
+    // Those in the bin wait at the island's bus stop, by its gate: the
+    // stop holds them; an island without one lists them after its gate.
     const waiting = riders(own);
-    const gated = own.some((target) => target.kind === "gate");
+    const stop = own.find((target) => target.kind === "stop");
     const housed = new Set(houses.map((house) => house.plot));
     return treeItem(
       island,
@@ -459,16 +468,15 @@ export function IslesOverlay({
           .filter(
             (target) => target.kind === "gate" || target.kind === "reception",
           )
-          .map((target) =>
-            treeItem(
-              target,
-              // The gate holds the bus stop: those in the bin waiting there.
-              target.key === `gate:${island.island}` && waiting.length
+          .map((target) => treeItem(target))}
+        {stop
+          ? treeItem(
+              stop,
+              waiting.length
                 ? waiting.map((rider) => treeItem(rider))
                 : undefined,
-            ),
-          )}
-        {gated ? null : waiting.map((rider) => treeItem(rider))}
+            )
+          : waiting.map((rider) => treeItem(rider))}
         {houses.map((house) =>
           treeItem(
             house,
@@ -491,7 +499,7 @@ export function IslesOverlay({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the stage's keys
     <div
-      ref={root}
+      ref={rootRef}
       className="isles-overlay"
       // The stage shows a hand where a press would open something.
       data-pointing={hovered ? "true" : undefined}
@@ -531,6 +539,10 @@ export function IslesOverlay({
             // A desk's plate is clipped to its desk; its whole name on hover, as Town's.
             title={target.kind === "desk" ? target.text : undefined}
             data-look={target.look}
+            // An agent's plate is carried onto a stop or the bin
+            // (useIslesBinDrag.ts); a stop takes it.
+            data-label={target.kind === "agent" ? target.key : undefined}
+            data-bin-drop={target.kind === "stop" ? "" : undefined}
             data-quiet={
               target.kind === "agent" && !target.mark ? "true" : undefined
             }

@@ -193,7 +193,7 @@ import {
   type TerminalRef,
 } from "../../../shared/relations";
 import { aimAtBin } from "./bin/binDrop";
-import { putInBin } from "./bin/WorldBin";
+import { putInBin } from "./bin/putInBin";
 import { BoardRoomName } from "./board/BoardRoomName";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
 import {
