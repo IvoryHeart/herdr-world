@@ -946,10 +946,27 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       expect(view.stage.flights).toHaveLength(1);
       // The bus is out on a trip: a press on it stops it and opens the bin.
       bin.calls.length = 0;
+      // One of the fixture's agents rides this trip, its stop not reached.
+      const { agent: rider } = fixture.office.roster[0]!;
+      const pane = rider.currentPaneRef;
       bin.state = {
         epoch: "e",
         revision: 2,
-        entries: [],
+        entries: [
+          {
+            id: "ride-1",
+            connection_id: pane.connectionId,
+            connection_generation: pane.generation,
+            workspace_id: "w",
+            tab_id: "t",
+            pane_id: pane.nativeId,
+            terminal_id: "term",
+            label: "rider",
+            view: "world",
+            riding: true,
+            preserve_tab: false,
+          },
+        ],
         closing: [],
         outcomes: [],
         bus: {
@@ -986,6 +1003,8 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       );
       await act(async () => tag!.click());
       expect(bin.calls).toContain("world.bin.pause");
+      // The bin's tray hears it still waits at its stop (port-63).
+      expect(worldBinStore().get().yet).toBe("ride-1");
     } finally {
       window.removeEventListener(WORLD_BIN_OPEN_EVENT, count);
       bin.state = null;

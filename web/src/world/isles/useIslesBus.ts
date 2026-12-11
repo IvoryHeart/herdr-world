@@ -150,6 +150,15 @@ export function useIslesBus(
     },
     [],
   );
+  // Those riding it has yet to take, for the bin's tray (port-63).
+  const yetKey = shown
+    .filter((rider) => rider.entry.riding && !rider.aboard)
+    .map((rider) => rider.entry.id)
+    .join("\n");
+  useEffect(() => {
+    worldBinStore().setYet(yetKey ? yetKey.split("\n") : []);
+  }, [yetKey]);
+  useEffect(() => () => worldBinStore().setYet([]), []);
   return { route, riders: shown, busOut };
 }
 

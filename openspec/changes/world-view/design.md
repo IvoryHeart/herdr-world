@@ -664,6 +664,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   count. While out, the bus carries a tag that follows it every frame,
   "Bus · 36 km/h" or "Bus · stopped", as Town's bus reads; pressed, it
   does as the bus does: stops it on its trip and opens the bin.
+- **As built (port 63: the tray in step).** The bin's tray says "Waiting at
+  the stop" for one riding until the bus the view draws (Town's or the
+  World view's) has taken it there, then "On the bus; closes at
+  Apartments". The view drawing the bus tells the bin's store who it has
+  yet to take (`setYet`); with no bus drawn, the tray reads as before.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

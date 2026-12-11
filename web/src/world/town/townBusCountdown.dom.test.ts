@@ -354,6 +354,24 @@ if (process.env.TOWN_BUS_COUNTDOWN_DOM !== "1") {
     });
     await changed();
     expect(agree()).toBe("0:45");
+    // The bin's tray: its rider waits at its stop until the bus takes it
+    // there, then is on the bus (port-63).
+    const { openWorldBin } = await import("../bin/worldBinEvents");
+    await act(async () => openWorldBin());
+    const words = () =>
+      [...host.querySelectorAll(".world-bin-tray [data-bin-entry] small")].map(
+        (small) => small.textContent,
+      );
+    expect(words()).toEqual(["Waiting at the stop"]);
+    clock = 130_000 + TRIP - 2_000;
+    serve([entry("c", true)], {
+      route_m: 300,
+      trip_ms: TRIP,
+      elapsed_ms: TRIP - 2_000,
+      trip: 2,
+    });
+    await changed();
+    expect(words()).toEqual(["On the bus; closes at Apartments"]);
     await act(async () => root.unmount());
   });
 

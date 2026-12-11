@@ -384,6 +384,8 @@ export const TownBusLayer = memo(function TownBusLayer({
   const busClock = binBusClock(bin, now);
   const onTrip = busClock.elapsed !== null;
 
+  // Its bus gone with the view, none waits on it (the tray's words).
+  useEffect(() => () => worldBinStore().setYet([]), []);
   useEffect(() => {
     let frame = 0;
     const still = reducedMotion();
@@ -486,6 +488,8 @@ export const TownBusLayer = memo(function TownBusLayer({
       const closeupAt = (at: { x: number; y: number } | null, reach: number) =>
         !!at && !!handle?.closeupAt(at.x, at.y, reach);
       const gone = new Set<string>();
+      // Those riding the bus has yet to take: the tray's "waiting" (port-63).
+      const yet: string[] = [];
       for (const rider of riders) {
         const id = rider.entry.id;
         const node = riderRefs.current.get(id);
@@ -588,6 +592,8 @@ export const TownBusLayer = memo(function TownBusLayer({
         if (ride === "queue" && out)
           drawn.current.set(id, { x: pose.x, y: pose.y });
         if (pose.walking) busy = true;
+        if (rider.entry.riding && (ride === "queue" || ride === "boarding"))
+          yet.push(id);
         // One counted in the "+N" waits unseen once it reaches the queue.
         const counted = rider.counted && !pose.walking && ride === "queue";
         if (node.hasAttribute("data-queued") !== counted)
@@ -620,6 +626,7 @@ export const TownBusLayer = memo(function TownBusLayer({
           paintTownRider(ahead, look, endDir, 0, seated && !sideOn);
         }
       }
+      worldBinStore().setYet(yet);
       // A "+N" board counts only those still in the queue, and comes down
       // with the last of them, so the stop empties as the bus takes it.
       const left = townQueueMoreLeft(riders, gone);
