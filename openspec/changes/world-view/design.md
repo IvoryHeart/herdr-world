@@ -645,6 +645,17 @@ The *Places that open in place* rules apply, drawn in 3D:
   where it stands or one label up or down, so Herdr's run 1, 2, 3 … reads
   through at the overview and the street zoom; its name returns where
   there is room. A phone keeps names alone until near.
+- **As built (port 61: the bus drives; the stop names itself where it
+  fits).** The home island's ring road is one way, so the World bin's
+  trip (shared `busDrive.ts` timeline, the service's trip time) drives it
+  once round from the terminus, by every stop it halts at and over the
+  bridges to other islands' stops, and home. A stop beside the terminus is
+  no longer a hop: the bus pulls away as the trip starts and is seen all
+  the way round. On a phone's overview a stop where some wait is a small
+  badge (the bus's mark and the count) at its gate, as reception's is; a
+  room or place open close up names no stop among its chips (the bin's chip
+  is the drop target there), while one chosen but seen from afar still
+  does.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

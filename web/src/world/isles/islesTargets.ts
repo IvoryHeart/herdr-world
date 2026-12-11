@@ -131,6 +131,8 @@ export type IslesTarget = {
    * seen and can be dropped on wherever its island stands (port-58).
    */
   beacon?: boolean;
+  /** A bin bus stop's: how many wait there, its badge on a phone's overview. */
+  count?: number;
   /** Where its label stands, in world metres. */
   x: number;
   y: number;
@@ -826,6 +828,7 @@ export function islesStopTargets(
     const count = waiting.get(key) ?? 0;
     return {
       ...(count || carrying ? { beacon: true } : {}),
+      ...(count ? { count } : {}),
       key: `stop:${key}`,
       kind: "stop",
       island: key,

@@ -134,10 +134,13 @@ export function islesBusRoute(
     }
     return n;
   };
+  /** A road from `a` to `b`, one way. */
+  const to = (a: number, b: number) => {
+    if (a !== b && !next[a]!.includes(b)) next[a]!.push(b);
+  };
   const join = (a: number, b: number) => {
-    if (a === b) return;
-    if (!next[a]!.includes(b)) next[a]!.push(b);
-    if (!next[b]!.includes(a)) next[b]!.push(a);
+    to(a, b);
+    to(b, a);
   };
   /** Each ring's node at each angle it was given. */
   const ringNode = new Map<string, Map<number, number>>();
@@ -164,7 +167,11 @@ export function islesBusRoute(
       return n;
     });
     ringNode.set(island.key, ring);
-    ids.forEach((n, k) => join(n, ids[(k + 1) % ids.length]!));
+    // The home island's ring is one way, so a trip drives it once round
+    // from the terminus, by every stop it halts at, and home: Town's bus
+    // drives its streets, and a stop by the terminus is no hop (port-61).
+    const link = island === home ? to : join;
+    ids.forEach((n, k) => link(n, ids[(k + 1) % ids.length]!));
   }
   // Each bridge: from its landing on one ring, across, to the other ring.
   for (const road of roads) {

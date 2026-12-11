@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { BinEntry } from "../../../../shared/bin";
-import { townBusWay } from "../spatial/busDrive";
+import { townBusPose, townBusTimeline, townBusWay } from "../spatial/busDrive";
 import {
   type IslandInput,
   islandBridges,
@@ -63,8 +63,9 @@ function world(count: number) {
   // Every road, in metres, sampled.
   const road: { x: number; z: number }[] = [];
   route.graph.next.forEach((list, a) => {
+    // Each road once, a one-way road too.
     for (const b of list)
-      if (b > a)
+      if (b > a || !route.graph.next[b]!.includes(a))
         road.push(
           ...along(
             fromBus(route.graph.nodes[a]!),
@@ -289,4 +290,58 @@ describe("those in the bin", () => {
     expect(islesStopSpot(stop, ISLES_STOP_SHOWN + 3)).toEqual(last);
     expect(islesStopSpot(stop, 0)).not.toEqual(last);
   });
+});
+
+test("on one island the bus drives its ring road once round to the stop by its terminus and back, not a hop (port-61)", () => {
+  const layout = layoutIslands([
+    {
+      key: "local",
+      label: "local",
+      local: true,
+      rooms: Array.from({ length: 17 }, (_, r) => ({
+        key: `room-${r}`,
+        desks: 1 + (r % 4),
+      })),
+    },
+  ]);
+  const bridges = islandBridges(layout);
+  const route = islesBusRoute(layout, bridges, islesBeaches(layout, bridges));
+  const island = layout.islands[0]!;
+  const terminus = toBus(route.terminus!);
+  const stop = route.stops.get(island.key)!;
+  // The case reported: the stop stands by the terminus.
+  expect(
+    Math.hypot(
+      stop.halt.x - route.terminus!.x,
+      stop.halt.z - route.terminus!.z,
+    ),
+  ).toBeLessThan(island.radius / 4);
+  const timeline = townBusTimeline(
+    route.graph,
+    terminus,
+    [{ key: stop.key, at: toBus(stop.halt) }],
+    1,
+    1,
+    60_000,
+  );
+  const halt = timeline.halts.get(stop.key)!;
+  // It sets off at once, and is across its island before it halts.
+  const at = (ms: number) => fromBus(townBusPose(timeline, terminus, ms));
+  const far = Math.max(
+    ...Array.from({ length: 40 }, (_, n) => {
+      const p = at((halt.at * 1000 * n) / 40);
+      return Math.hypot(p.x - route.terminus!.x, p.z - route.terminus!.z);
+    }),
+  );
+  expect(far).toBeGreaterThan(island.radius);
+  expect(timeline.start).toBeLessThan(5);
+  // It halts at its stop and is home when the trip ends.
+  const there = at(halt.open * 1000);
+  expect(Math.hypot(there.x - stop.halt.x, there.z - stop.halt.z)).toBeLessThan(
+    0.01,
+  );
+  const home = at(59_999);
+  expect(
+    Math.hypot(home.x - route.terminus!.x, home.z - route.terminus!.z),
+  ).toBeLessThan(0.01);
 });

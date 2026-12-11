@@ -1149,12 +1149,45 @@ test("a one-island World's bin stop with an agent waiting is named at the overvi
         front: at.z > -1 && at.z < 1,
       });
     }
-    const shown = islesVisibleLabels(targets, spots, {
-      width,
-      height,
-      distance: framed.distance,
-    });
+    const view = { width, height, distance: framed.distance };
+    const fits = new Map<string, IslesLabelFit>();
+    const shown = islesVisibleLabels(
+      targets,
+      spots,
+      view,
+      null,
+      undefined,
+      fits,
+    );
     expect([width, shown.has(stop.key)]).toEqual([width, true]);
+    // On a phone, its count badge, as small as reception's (port-61); on a
+    // desktop, its name and count.
+    const fit = fits.get(stop.key)!;
+    const { width: wide } = islesLabelSize(
+      stop,
+      stop.text,
+      fit.signed,
+      fit.named,
+      fit.plain,
+    );
+    expect([width, !!fit.plain, wide < 50]).toEqual(
+      width < 600 ? [width, true, true] : [width, false, false],
+    );
+    // With a room open close up, the stop outside it names itself nowhere
+    // among its chips (port-61); the room chosen but seen from afar, it
+    // still does.
+    const house = targets.find((target) => target.kind === "house")!;
+    expect(
+      islesVisibleLabels(targets, spots, view, house.key).has(stop.key),
+    ).toBe(true);
+    expect(
+      islesVisibleLabels(
+        targets,
+        spots,
+        { ...view, distance: 4 },
+        house.key,
+      ).has(stop.key),
+    ).toBe(false);
   }
 });
 

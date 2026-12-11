@@ -118,6 +118,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.38 Port 58 (8807): a building before the room in focus drops out with its labels; a machine's core rooms one stretch after its TUI's, unnumbered as core publishes no number (design: as built, port 58).
 - [x] 7b.39 Port 59: a waiting or carried-to stop's label placed first; the bin's chip above the dock while a plate is carried (design: as built, port 59).
 - [x] 7b.40 Port 60: a crowded numbered room's plate shows its number alone on a desktop, so the run reads 1–6 (design: as built, port 60).
+- [x] 7b.41 Port 61: the bus drives the home ring once round to its stops and back; a waiting stop is a count badge on a phone's overview and unnamed in a close-up (design: as built, port 61).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

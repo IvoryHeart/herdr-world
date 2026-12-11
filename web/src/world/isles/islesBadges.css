@@ -92,6 +92,29 @@
   font-size: 10px;
 }
 
+/* A stop where some wait, on a phone's overview (islesLabels.ts): the
+   bus's mark and the count alone, as small as reception's badge. */
+.isles-stop-badge {
+  display: none;
+}
+.isles-label-stop[data-plain="true"] .isles-stop-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.isles-label-stop[data-plain="true"] .isles-stop-badge .isles-label-icon {
+  width: 12px;
+  height: 12px;
+}
+.isles-label-stop[data-plain="true"] .isles-label-text {
+  display: none;
+}
+.isles-label-stop[data-plain="true"] {
+  padding: 2px 6px;
+}
+
 /* A bridge's state compact on a phone (islesLabels.ts): slim, small words. */
 .isles-label[data-look="broken"][data-plain="true"],
 .isles-label[data-look="building"][data-plain="true"] {

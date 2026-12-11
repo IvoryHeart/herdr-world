@@ -188,6 +188,10 @@ export function islesLabelSize(
       width: Math.max(text.length * 13.5, line, 60),
       height: target.line ? (target.runtimes ? 56 : 42) : 22,
     };
+  // A stop where some wait, on a phone's overview (islesBadges.css): the
+  // bus's mark and their count, as small as reception's badge (port-61).
+  if (target.kind === "stop" && target.count && plain)
+    return { width: 26 + String(target.count).length * 7, height: 18 };
   // A bridge's state compact on a phone (islesBadges.css): small words in
   // a slim chip.
   if ((target.look === "broken" || target.look === "building") && plain)
@@ -355,6 +359,18 @@ function fitsOf(
     ];
   // On a phone a bridge's state is compact, so it crowds no island's name
   // (port-58), where it stands or nudged as a place's name.
+  // A stop where some wait, on a phone's overview: its count badge alone,
+  // where it stands or nudged (port-61).
+  if (narrow && !near && target.kind === "stop" && target.count) {
+    const half =
+      islesLabelSize(target, target.text, false, false, true).width / 2 + 4;
+    return [[0, 0] as const, ...PLACE_NUDGES].map(([dx, dy]) => ({
+      dx: dx * half,
+      dy,
+      signed: false,
+      plain: true,
+    }));
+  }
   if (narrow && (target.look === "broken" || target.look === "building")) {
     const half =
       islesLabelSize(target, target.text, false, false, true).width / 2 + 4;
@@ -527,11 +543,22 @@ export function islesVisibleLabels(
     );
     if (biggest) lead.add(biggest.key);
   }
+  // A room or place open close up: no stop outside it names itself among
+  // its chips (port-61); the bin's chip is the drop target there. One
+  // chosen but seen from afar leaves them named.
+  const open =
+    pixels >= CLOSE_UP_READS_FROM &&
+    targets.some(
+      (target) =>
+        target.key === focused &&
+        (target.kind === "house" || target.kind === "place"),
+    );
   const candidates = targets
     .filter(
       (target) =>
         target.key === focused ||
         (Number.isFinite(target.priority) &&
+          !(open && target.kind === "stop") &&
           (!plate(target) || target.plot === lookedAt) &&
           (islesTargetReads(target, view) || named(target) || closeUp(target))),
     )

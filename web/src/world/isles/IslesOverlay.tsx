@@ -780,6 +780,14 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
   return (
     <>
       {Icon ? <Icon className="isles-label-icon" aria-hidden="true" /> : null}
+      {target.kind === "stop" && target.count ? (
+        // Its badge on a phone's overview (islesBadges.css): the bus and
+        // how many wait.
+        <span className="isles-stop-badge" aria-hidden="true">
+          <Bus className="isles-label-icon" />
+          {target.count}
+        </span>
+      ) : null}
       {target.number === undefined ? null : (
         // Herdr's number for the room, as its workspace list shows it.
         <span className="isles-room-number">{target.number}</span>
