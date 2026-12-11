@@ -86,6 +86,18 @@ import {
   islesQuality,
   subscribeIslesQuality,
 } from "./visualQuality";
+import {
+  AMBIENT_AWAKE_MS,
+  AMBIENT_FRAME_MS,
+  FLIGHT_MS,
+  islesOpensWithin,
+  LENS_DIM,
+  RESTORE_MS,
+  ROOF_LIFT,
+  SKY_RADIUS,
+  TURN_STEP,
+  ZOOM_STEP,
+} from "./islesStageTuning";
 
 /**
  * The World view's stage (world-view design D1, D2): one WebGL renderer,
@@ -106,29 +118,11 @@ import {
  * shared island material, the sea, the sky and the weather.
  */
 
-/** How long a lost context may take to come back before the stage gives up. */
-const RESTORE_MS = 5000;
-/** Ambient frames' spacing: 30 a second at most. */
-const AMBIENT_FRAME_MS = 1000 / 30;
-/** Ambient motion sleeps this long after the last interaction or change. */
-const AMBIENT_AWAKE_MS = 30_000;
-const SKY_RADIUS = 1500;
-/** Closer than this roofs lift and houses open (D7; prototype `updateHouses`). */
-const ROOF_LIFT = 25;
-
 type AttachOptions = {
   phone: boolean;
   /** The context was lost and did not come back: the stage is gone. */
   onLost(): void;
 };
-
-/** How long the camera takes to fly to a target. */
-const FLIGHT_MS = 420;
-/** One press of zoom in or out, and one turn of Q or E. */
-const ZOOM_STEP = 0.72;
-const TURN_STEP = Math.PI / 8;
-/** How dark the land turns while a lens is on. */
-const LENS_DIM = 0.38;
 
 export type { IslesStageHandle } from "./islesStageHandle";
 
@@ -189,6 +183,8 @@ export class IslesStage {
   private shownScene: IslesScene | null = null;
   /** The pose the last close-ups, roofs and bridges were judged for. */
   private judgedPose: IslesCameraPose | null = null;
+  /** Closer than this the houses open: ROOF_LIFT, or a house close-up's. */
+  private lift = ROOF_LIFT;
   private layout: ArchipelagoLayout | null = null;
   private pose: IslesCameraPose | null = null;
   /**
@@ -407,8 +403,8 @@ export class IslesStage {
     this.judgedPose = pose;
     const to = this.flight?.to ?? pose;
     if (this.cutaway.judge(this.layout, this.place.open, to)) this.refresh();
-    this.islandMeshes.showRoofs(pose.distance >= ROOF_LIFT);
-    this.actors.openHouses(pose.distance < ROOF_LIFT);
+    this.islandMeshes.showRoofs(pose.distance >= this.lift);
+    this.actors.openHouses(pose.distance < this.lift);
     const height = this.canvas.clientHeight || 1;
     const width = this.canvas.clientWidth || 1;
     this.bridges.judge(this.camera, width, height);
@@ -464,13 +460,18 @@ export class IslesStage {
   /** Closes in on one room's house, as the prototype's `focusOnHouse`. */
   focusHouse(x: number, z: number, tower: number) {
     const { aspect } = this.camera;
-    this.flyClose(islesHousePose(x, z, tower, this.pose?.azimuth ?? 0, aspect));
+    this.flyClose(
+      islesHousePose(x, z, tower, this.pose?.azimuth ?? 0, aspect),
+      true,
+    );
   }
 
   /** Flies to a close-up, in a phone's free band (islesCamera.ts). */
-  private flyClose(pose: IslesCameraPose) {
+  private flyClose(close: IslesCameraPose, house = false) {
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    this.fly(islesPoseInBand(pose, w || 1, h || 1, this.band));
+    const pose = islesPoseInBand(close, w || 1, h || 1, this.band);
+    this.lift = islesOpensWithin(pose, house);
+    this.fly(pose);
   }
 
   /** Frames one island, by key; false when there is no such island. */
@@ -534,7 +535,7 @@ export class IslesStage {
 
   /** The houses stand open: the roofs lifted close up. */
   get open() {
-    return this.distance < ROOF_LIFT;
+    return this.distance < this.lift;
   }
 
   /** Draws the buildings `keys` see-through (islesSight.ts). */

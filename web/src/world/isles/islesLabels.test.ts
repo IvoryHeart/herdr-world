@@ -24,6 +24,7 @@ import {
   islesVisibleLabels,
 } from "./islesLabels";
 import { islesBeaches, towerHeight } from "./islesPlaces";
+import { islesBehind, islesBuildings } from "./islesSight";
 import { type IslesTarget, islesTargets } from "./islesTargets";
 
 const WIDTH = 1440;
@@ -614,6 +615,7 @@ test("a tower's close-up names every desk with Town's name, an agent away from i
   );
   expect(held.size).toBe(2);
   const { scene, office, layout } = sceneOf(machines, { held });
+  const seat = () => ({ enabled: true, reason: null });
   expect(
     scene.agents.filter(
       (agent) => held.has(agent.key) && agent.place.kind === "desk",
@@ -632,6 +634,7 @@ test("a tower's close-up names every desk with Town's name, an agent away from i
     beaches,
     figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
     shown: () => true,
+    seat,
   }).map((target) =>
     // Long names, as a real room's tabs and agents carry.
     target.kind === "desk" || target.kind === "agent"
@@ -687,12 +690,107 @@ test("a tower's close-up names every desk with Town's name, an agent away from i
       .filter((one) => !shown.has(one.key))
       .map((one) => one.desk);
     expect({ width, unnamed }).toEqual({ width, unnamed: [] });
-    // On the wide screen every name reads whole.
-    if (width === 1440)
+    // On the wide screen the room's + stands before its door, moving no
+    // desk's plate, and a plate is no wider than a desk, a long name
+    // clipped (port-54).
+    if (width === 1440) {
+      // Every name reads in full plates (clipped to its desk at most).
       expect(
         room.desks
           .map((_, index) => plateOf(index))
           .filter((key) => fits.get(key)?.plain),
       ).toEqual([]);
+      expect(shown.has(`seat:${room.key}`)).toBe(true);
+      // The same close-up without the room's +: no plate moves for it.
+      const bare = new Map<string, IslesLabelFit>();
+      islesVisibleLabels(
+        targets.filter((target) => target.kind !== "seat"),
+        spots,
+        { width, height, distance: pose.distance },
+        null,
+        undefined,
+        bare,
+      );
+      const plates = room.desks.map((_, index) => plateOf(index));
+      expect(plates.map((key) => fits.get(key))).toEqual(
+        plates.map((key) => bare.get(key)),
+      );
+      for (const target of targets)
+        if (target.kind === "desk")
+          expect(islesLabelSize(target, target.text).width).toBeLessThanOrEqual(
+            96,
+          );
+    }
   }
+});
+
+test("a phone's close-up of a tower, set back for its free band, names every desk of the room it shows, and only then (port-54)", () => {
+  const desks = new Array<string>(14).fill("shell");
+  const { scene, office, layout } = sceneOf([
+    { name: "local", rooms: [["working"], desks] },
+  ]);
+  const home = layout.islands.find((island) => island.home)!;
+  const room = office.rooms.find((one) => one.desks.length === 14)!;
+  const plot = home.plots.find((one) => one.key === room.key)!;
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const targets = islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+    shown: () => true,
+  });
+  const [width, height] = [390, 844];
+  const pose = islesPoseInBand(
+    islesHousePose(
+      home.x + plot.x,
+      home.z + plot.z,
+      towerHeight(plot),
+      0,
+      width / height,
+    ),
+    width,
+    height,
+    { top: 150, bottom: 640, right: 320 },
+  );
+  const camera = new PerspectiveCamera(ISLES_FOV, width / height, 0.5, 4000);
+  applyIslesPose(camera, pose);
+  camera.updateMatrixWorld();
+  const spots = new Map<string, IslesLabelSpot>();
+  for (const target of targets) {
+    const at = new Vector3(target.x, target.y, target.z).project(camera);
+    spots.set(target.key, {
+      key: target.key,
+      x: ((at.x + 1) / 2) * width,
+      y: ((1 - at.y) / 2) * height,
+      front: at.z > -1 && at.z < 1,
+    });
+  }
+  // What stands behind the room found is out of sight, as the layer hides
+  // it (useIslesAim.ts `behindOpen`).
+  const buildings = islesBuildings(layout);
+  for (const target of targets)
+    if (
+      target.plot !== room.key &&
+      islesBehind(buildings, pose, room.key, target)
+    )
+      spots.set(target.key, { ...spots.get(target.key)!, front: false });
+  const plates = targets
+    .filter((target) => target.kind === "desk" && target.plot === room.key)
+    .map((target) => target.key);
+  expect(plates).toHaveLength(14);
+  const named = (focused: string | null) => {
+    const shown = islesVisibleLabels(
+      targets,
+      spots,
+      { width, height, distance: pose.distance },
+      focused,
+    );
+    return plates.filter((key) => shown.has(key)).length;
+  };
+  expect(named(`house:${room.key}`)).toBe(14);
+  // Not pressed or found: at this distance no desk is named.
+  expect(named(null)).toBe(0);
 });

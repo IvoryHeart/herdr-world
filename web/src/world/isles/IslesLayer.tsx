@@ -91,6 +91,7 @@ import {
 } from "../places/observatory/model";
 import { useUsageAnalytics } from "../usage/usageStore";
 import type { TownLensView } from "../spatial/lens";
+import { useLayoutPreferences } from "../../layoutPreferences";
 
 type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
   stage: IslesStageHandle | null;
@@ -321,6 +322,7 @@ export function IslesLayer(props: Props) {
     [layout, scene.bridges, visible, targets, delivery.yard.trucks],
   );
   const [focused, setFocused] = useState<string | null>(null);
+  const { mobile } = useLayoutPreferences();
   // The rooms the camera was brought to: selected, or the keyboard's.
   const selectedRoom = officeRoomKeyForSelection(
     props.world,
@@ -450,6 +452,9 @@ export function IslesLayer(props: Props) {
 
   /* ---------- Pressing a target ---------- */
   const activate = (target: IslesTarget, anchor: IslesAnchor) => {
+    // A room pressed again while its close-up stands (a phone's first
+    // press only opens it, port-54).
+    const again = focused === target.key;
     setFocused(target.key);
     setCard(null);
     if (target.kind === "agent" && target.agent) {
@@ -522,8 +527,10 @@ export function IslesLayer(props: Props) {
     else if (target.kind === "house")
       stage?.focusHouse(target.x, target.z, target.tower ?? 0);
     else stage?.focus(target.x, target.z, target.radius * 4);
-    // A room is selected as Town selects it; World shows its Inspector.
-    if (target.kind === "house" && target.plot)
+    // A room is selected as Town selects it; World shows its Inspector. On
+    // a phone, where the Inspector covers the close-up, the first press
+    // shows the open house, its desks named; a second opens the Inspector.
+    if (target.kind === "house" && target.plot && (!mobile || again))
       void props.onSelect?.(target.plot);
   };
   const activateRef = useRef(activate);

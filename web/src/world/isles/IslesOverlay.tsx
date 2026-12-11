@@ -527,6 +527,8 @@ export function IslesOverlay({
             // target too: what hides it fades, as for its list entry.
             onFocus={() => onFocus(target.key)}
             data-tone={target.kind === "truck" ? target.tone : undefined}
+            // A desk's plate is clipped to its desk; its whole name on hover, as Town's.
+            title={target.kind === "desk" ? target.text : undefined}
             data-look={target.look}
             data-quiet={
               target.kind === "agent" && !target.mark ? "true" : undefined
@@ -755,7 +757,7 @@ function IslesLabelBody({ target }: { target: IslesTarget }) {
   return (
     <>
       {Icon ? <Icon className="isles-label-icon" aria-hidden="true" /> : null}
-      <span>{target.text}</span>
+      <span className="isles-label-text">{target.text}</span>
       {target.dots ? (
         <span className="isles-label-dots" aria-hidden="true">
           {target.dots.map((dot, index) => (

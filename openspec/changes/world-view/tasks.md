@@ -103,6 +103,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.23 Owner try 4, every tab and every terminal: a desk and screen per pane, floors added as needed, never folded into "+N" (spec: World view rooms and desks; design: as built, owner try 4).
 - [x] 7b.24 Owner try 4, roads: one connected road graph per island; the home island's ring road drawn and met by every street; every door, place and stop on it, and its bridges reached (design: as built, owner try 4).
 - [x] 7b.25 Owner try 4, bridges: broken with its state on the gap while the host is unavailable or offline, being built while World reads it, else whole, from the published host grouping (design: as built, owner try 4).
+- [x] 7b.26 Port 54, items 1 and 2: desk plates clipped to their desk with Town's ellipsis and kept on it, the + before the door; the room in close-up names its desks and opens on a phone, its first press there opening the close-up only (design: as built, port 54).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

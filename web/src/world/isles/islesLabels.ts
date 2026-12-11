@@ -21,6 +21,8 @@ export const ISLES_LABEL_CAP = 120;
  * and their desks show (the stage's roof lift, at a 900-pixel screen).
  */
 const DESK_NAMES_READ_FROM = 33;
+/** The room in close-up names its desks from here (islesVisibleLabels). */
+const CLOSE_UP_READS_FROM = 20;
 
 /**
  * How many screen pixels a prototype unit (half a metre) must cover before
@@ -141,9 +143,11 @@ export function islesLabelSize(
       width: Math.min(DESK_COMPACT, 14 + text.length * 6),
       height: 20,
     };
-  // A desk's plate: one 11-pixel monospace line, 18 pixels tall (isles.css).
+  // A desk's plate: one 11-pixel monospace line, 18 pixels tall, no wider
+  // than a desk at a close-up, its name clipped with Town's ellipsis
+  // (isles.css).
   if (target.kind === "desk")
-    return { width: Math.min(220, 18 + text.length * 7), height: 20 };
+    return { width: Math.min(DESK_WIDE, 18 + text.length * 7), height: 20 };
   if (target.kind === "agent")
     return !target.mark
       ? { width: Math.min(150, 18 + text.length * 6.5), height: 20 }
@@ -205,6 +209,8 @@ const DESK_ROW = 22;
 
 /** A desk's compact name plate at most, in CSS pixels (isles.css). */
 const DESK_COMPACT = 72;
+/** A desk plate's widest, about a desk's width at a close-up (isles.css). */
+const DESK_WIDE = 96;
 
 const PLACE_NUDGES: readonly [number, number][] = [
   [0, -26],
@@ -340,6 +346,19 @@ export function islesVisibleLabels(
     chosen.has(target.island) &&
     pixels < (READS_UNTIL.house ?? Number.POSITIVE_INFINITY);
   const first = pressed !== undefined;
+  // The room in close-up (pressed or found) names its desks, its + and the
+  // agents at them a little further off, as far as a phone's close-up
+  // stands back for its free band (port-54).
+  const room = targets.find(
+    (target) => target.key === focused && target.kind === "house",
+  )?.plot;
+  const closeUp = (target: IslesTarget) =>
+    room !== undefined &&
+    target.plot === room &&
+    (target.kind === "desk" ||
+      target.kind === "seat" ||
+      (target.kind === "agent" && !target.mark)) &&
+    pixels >= CLOSE_UP_READS_FROM;
   // On each named island its focused room (where Herdr's one focused pane
   // is) and its biggest lead: their plates go before every other label,
   // so no pin, name or smaller room's plate ever takes their place.
@@ -362,7 +381,7 @@ export function islesVisibleLabels(
       (target) =>
         target.key === focused ||
         (Number.isFinite(target.priority) &&
-          (islesTargetReads(target, view) || named(target))),
+          (islesTargetReads(target, view) || named(target) || closeUp(target))),
     )
     .map((target, order) => ({
       target,
@@ -370,7 +389,11 @@ export function islesVisibleLabels(
       rank:
         named(target) && !near && lead.has(target.key)
           ? -3 - (target.focus ? 1 : 0)
-          : rankOf(target, near, named(target), first),
+          : // The room in close-up names its desks before any other
+            // building's label stands over its facade (port-54).
+            closeUp(target)
+            ? CLOSE_UP_PLATES + target.priority / 100
+            : rankOf(target, near, named(target), first),
     }))
     .sort(
       (a, b) =>
@@ -607,6 +630,8 @@ function rankOf(
   if (!near || target.kind !== "island") return target.priority;
   return HOUSE_PLATES + 0.25;
 }
+/** The plates of the room in close-up: after the agents' pins (0), before the places' names (2). */
+const CLOSE_UP_PLATES = 1.5;
 /** The rooms' plates' priority (islesTargets.ts). */
 const HOUSE_PLATES = 5;
 /** This machine's plates in the first view: after the places (2), before the calm pins (2.5). */

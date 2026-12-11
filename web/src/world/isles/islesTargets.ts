@@ -225,7 +225,8 @@ const PRIORITY: Record<IslesTargetKind, number> = {
   agent: 0,
   // Named close up, with the agents at their desks.
   desk: 5.5,
-  seat: 5.5,
+  // After the desks: a desk's plate stays on its desk (owner try 4).
+  seat: 5.6,
   island: 1,
   // Places are always named at island distance, before a house's label.
   place: 2,
@@ -547,9 +548,10 @@ export function islesTargets(input: {
           island: island.key,
           name: `New agent or terminal in ${name}${seat.enabled || !seat.reason ? "" : `: ${seat.reason}`}`,
           text: "+ New",
+          // On the ground before the door, under the ground floor's desks.
           x: island.x + plot.x,
-          y: ISLES_FLOOR + 0.5,
-          z: island.z + plot.z + front + 0.5,
+          y: ISLES_FLOOR + 0.05,
+          z: island.z + plot.z + front + 1.2,
           radius: 3,
           priority: PRIORITY.seat,
           plot: plot.key,

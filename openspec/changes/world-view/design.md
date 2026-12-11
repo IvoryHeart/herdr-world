@@ -572,6 +572,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   offline or its machine is unavailable or disconnected; being built,
   planks across its middle third, while World is still reading the reach;
   else whole (`islesModel.ts` `spanOf`, `islesBridges.ts` `standing`).
+- **As built (port 54: desk plates and the phone's close-up).** A desk's
+  plate is no wider than its desk (96 pixels) and clips a long name with
+  Town's ellipsis, its whole name on hover; the room's + stands on the
+  ground before its door, after the desks, so no plate leaves its desk for
+  it. The room in close-up (pressed or found) names its desks, its + and
+  the agents at them from 20 pixels a unit, before any other building's
+  label, and a house close-up opens its house however far a phone's free
+  band sets the camera back (`islesStageTuning.ts` `islesOpensWithin`). On
+  a phone a room's first press opens its close-up only; a second opens its
+  Inspector, which would cover it.
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and

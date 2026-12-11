@@ -522,6 +522,25 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
+  test("on a phone a room's first press opens its close-up only, a second its Inspector; on a desktop the first does both (port-54)", async () => {
+    const { updateLayoutPreferences } = await import("../../layoutPreferences");
+    const room = office.rooms[0]!;
+    for (const mode of ["mobile", "desktop"] as const) {
+      updateLayoutPreferences({ mode });
+      const selected: string[] = [];
+      const view = await mount(fixture, {
+        onSelect: (id: string) => void selected.push(id),
+      } as Partial<Props>);
+      await view.press(view.entry(`house:${room.key}`));
+      expect(view.stage.flights.at(-1)).toStartWith("house ");
+      expect(selected).toEqual(mode === "mobile" ? [] : [room.key]);
+      await view.press(view.entry(`house:${room.key}`));
+      expect(selected.at(-1)).toBe(room.key);
+      await view.unmount();
+    }
+    updateLayoutPreferences({ mode: "auto" });
+  });
+
   test("the peek's Move opens Town's chooser for the agent's desk, and a room moves it through World", async () => {
     const view = await mount();
     await view.press(view.entry(`agent:${first.key}`));

@@ -288,7 +288,18 @@
 }
 
 /* A desk no agent sits at, named as an agent at its desk: a terminal's. */
+/* A label's text ends in an ellipsis where the label has no more room
+   (the label is a flex box, so the clip is the text's own). */
+.isles-label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A desk's plate stays inside its desk's width, as Town's (islesLabels.ts
+   DESK_WIDE). */
 .isles-label-desk {
+  max-width: 96px;
   min-height: 18px;
   padding: 1px 7px;
   box-shadow: 0 4px 12px -6px rgba(18, 30, 42, 0.4);
