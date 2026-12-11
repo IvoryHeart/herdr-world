@@ -326,7 +326,10 @@ export function islesFitInBand(
   if (!band) return islesFitBox(box, width / height);
   const free = Math.max(1, band.bottom - band.top);
   const right = Math.min(width, Math.max(1, band.right ?? width));
-  const pose = islesFitBox(box, right / free);
+  // Every island whole in the band, none cropped under the rail: a
+  // cropped island's name would stand over its neighbour's houses. The
+  // margin holds the near corners, which perspective widens.
+  const pose = islesFitBox(box, right / free, { squeeze: 1, pad: 1.12 });
   const fitted = { ...pose, distance: (pose.distance * height) / free };
   return panIslesPose(
     fitted,
@@ -337,20 +340,29 @@ export function islesFitInBand(
 }
 
 /**
- * A close-up (a room's house, a target the keyboard reached) framed in the
- * width a phone's rail leaves: as far back as that width needs to hold what
- * the whole width held, its middle moved to the free width's.
+ * A close-up (a room's house, an island, a target the keyboard reached)
+ * framed in the band a phone leaves free: as far back as that band needs to
+ * hold what the whole screen held, its middle moved to the band's, so the
+ * card, the tray and the rail cover none of it.
  */
-export function islesPoseBesideRail(
+export function islesPoseInBand(
   pose: IslesCameraPose,
   width: number,
   height: number,
   band: IslesFrameBand | null,
 ): IslesCameraPose {
-  const right = band?.right;
-  if (right === undefined || right >= width || right <= 0) return pose;
-  const fitted = { ...pose, distance: (pose.distance * width) / right };
-  return panIslesPose(fitted, (right - width) / 2, 0, height);
+  if (!band) return pose;
+  const right = Math.min(width, Math.max(1, band.right ?? width));
+  const free = Math.min(height, Math.max(1, band.bottom - band.top));
+  const back = Math.max(width / right, height / free);
+  if (back <= 1) return pose;
+  const fitted = { ...pose, distance: pose.distance * back };
+  return panIslesPose(
+    fitted,
+    (right - width) / 2,
+    (band.top + band.bottom - height) / 2,
+    height,
+  );
 }
 
 /** The screen left free to frame in: a phone's card, tray and camera rail kept out. */

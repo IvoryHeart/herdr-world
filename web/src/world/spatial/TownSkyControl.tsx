@@ -99,14 +99,32 @@ export function townRealWeatherLine(
  * `named`: the time of day's name beside the icon, as the World view's dock
  * shows it (the prototype's time button).
  */
-export function TownSkyControl({ named = false }: { named?: boolean } = {}) {
+export function TownSkyControl({
+  named = false,
+  trigger: withTrigger = true,
+  open: given,
+  onOpenChange,
+}: {
+  named?: boolean;
+  /** False where a menu opens the panel instead (the World view's More on a phone). */
+  trigger?: boolean;
+  /** Open from outside, with `onOpenChange`; its own state otherwise. */
+  open?: boolean;
+  onOpenChange?(open: boolean): void;
+} = {}) {
   const daylight = useSyncExternalStore(
     subscribeTownDaylight,
     townDaylightMode,
   );
   const weather = useSyncExternalStore(subscribeTownWeather, townWeatherMode);
   const real = useSyncExternalStore(subscribeTownWeather, townRealWeather);
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = given ?? own;
+  const setOpen = (next: boolean | ((was: boolean) => boolean)) => {
+    const value = typeof next === "function" ? next(open) : next;
+    if (given === undefined) setOwn(value);
+    onOpenChange?.(value);
+  };
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   useLayer(open, () => setOpen(false), {
@@ -162,22 +180,24 @@ export function TownSkyControl({ named = false }: { named?: boolean } = {}) {
 
   return (
     <>
-      <button
-        ref={trigger}
-        type="button"
-        className="town-zoom-daylight"
-        data-help="town.daylight"
-        data-mode={daylight}
-        data-weather={weather}
-        aria-label={label}
-        title={label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <Icon size={17} aria-hidden="true" />
-        {named ? <span>{TIME_LABEL[daylight]}</span> : null}
-      </button>
+      {withTrigger ? (
+        <button
+          ref={trigger}
+          type="button"
+          className="town-zoom-daylight"
+          data-help="town.daylight"
+          data-mode={daylight}
+          data-weather={weather}
+          aria-label={label}
+          title={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <Icon size={17} aria-hidden="true" />
+          {named ? <span>{TIME_LABEL[daylight]}</span> : null}
+        </button>
+      ) : null}
       {open ? (
         <div ref={panel} className="town-sky" role="dialog" aria-label="Sky">
           <div className="town-sky-heading" id="town-sky-time">

@@ -1,5 +1,6 @@
 import {
   ChartColumn,
+  CloudSun,
   FileText,
   GitPullRequest,
   House,
@@ -22,6 +23,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   CHIME_DEVICE_CHANGED_EVENT,
   chimeDevice,
@@ -106,6 +108,7 @@ export function IslesDock({
 }) {
   const shell = useStageShellControls();
   const rail = useIslesRail(!!shell);
+  const [sky, setSky] = useState(false);
   const bin = useWorldBin();
   const held = bin.entries.length + bin.closing.length;
   // The prototype keeps its whole dock while a place is open: All, Next and
@@ -175,10 +178,11 @@ export function IslesDock({
       if (island) leave(() => onIsland(island))();
     }
   };
-  // A phone keeps World's usual frame (design D14): its bottom bar, and
-  // Town's camera rail on the right edge with the turns added. What only
-  // the desktop dock holds (the lens, Next, the islands, the bin, the Town
-  // Master) waits in the rail's More.
+  // A phone keeps World's usual frame (design D14): its bottom bar, and a
+  // camera rail on the right edge of five: All, the turns, the lenses and
+  // More. What only the desktop dock holds (the lens, Next, the islands,
+  // the bin, the Town Master) waits in the rail's lenses and islands;
+  // zoom (pinch zooms too) and the sky in World's More.
   if (shell)
     return (
       <div
@@ -189,12 +193,6 @@ export function IslesDock({
         aria-orientation="vertical"
         data-phone="true"
       >
-        {button("Zoom in", <Plus size={18} aria-hidden="true" />, () =>
-          stage?.zoomStep(1),
-        )}
-        {button("Zoom out", <Minus size={18} aria-hidden="true" />, () =>
-          stage?.zoomStep(-1),
-        )}
         {/* In an open place its path's World leaves it, so the rail keeps
             one column in the band its path and search leave. */}
         {placeOpen
@@ -205,9 +203,18 @@ export function IslesDock({
               leave(() => stage?.frameAll(true)),
             )}
         {turns}
-        <div className="isles-sky">
-          <TownSkyControl named={false} />
+        {/* Pinch zooms; the zoom steps and the sky wait in More, which
+            opens the sky's panel here, beside the rail. */}
+        <div className="isles-sky" data-bare="">
+          <TownSkyControl trigger={false} open={sky} onOpenChange={setSky} />
         </div>
+        {shell.moreOpen ? (
+          <IslesMoreRows
+            onZoom={(direction) => stage?.zoomStep(direction)}
+            onSky={() => setSky(true)}
+            onDone={shell.toggleMore}
+          />
+        ) : null}
         {/* Not "More": World's own More options (⋮) stands under it. */}
         <IslesMenu
           label="Lenses and islands"
@@ -296,6 +303,49 @@ export function IslesDock({
         onPick={pick}
       />
     </div>
+  );
+}
+
+/**
+ * The World view's rows in World's More sheet on a phone: zoom in and out,
+ * and the sky, whose panel opens beside the rail. They stand in the sheet
+ * as its own rows do, so they share its icon column (MobileControls.css).
+ */
+function IslesMoreRows({
+  onZoom,
+  onSky,
+  onDone,
+}: {
+  onZoom(direction: 1 | -1): void;
+  onSky(): void;
+  /** Closes the sheet, as its own rows do: a portal's press never reaches the sheet's handler. */
+  onDone(): void;
+}) {
+  const sheet = document.querySelector(".mobile-controls-stack");
+  if (!sheet) return null;
+  const row = (label: string, icon: ReactNode, act: () => void) => (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        act();
+        onDone();
+      }}
+    >
+      {icon}
+      <span className="mobile-nav-label">{label}</span>
+    </button>
+  );
+  return createPortal(
+    <nav className="mobile-nav isles-more-rows" aria-label="World view">
+      {row("Zoom in", <Plus size={16} aria-hidden="true" />, () => onZoom(1))}
+      {row("Zoom out", <Minus size={16} aria-hidden="true" />, () =>
+        onZoom(-1),
+      )}
+      {row("Sky", <CloudSun size={16} aria-hidden="true" />, onSky)}
+    </nav>,
+    sheet,
   );
 }
 

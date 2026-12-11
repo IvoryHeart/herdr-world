@@ -99,7 +99,7 @@ import {
   worldLeafColorTarget,
 } from "./worldCommandBox";
 import { useTerminalColors } from "./useTerminalColors";
-import { worldFinder } from "./worldFinder";
+import { finderKeepsList, worldFinder } from "./worldFinder";
 import type { WorldSearchResult } from "./worldSearch";
 import {
   spatialFinderExtra,
@@ -467,8 +467,10 @@ export default function WorldFoundationApp() {
                 shows: (node) => shows(node.id),
                 // On a map (Town, Board) the first choice keeps the list
                 // open; choosing the same find again closes it and opens its
-                // Inspector. Desk has no map and opens at once.
-                stays: lights
+                // Inspector. Desk has no map and opens at once. A phone's
+                // list covers its map, so there the first choice closes it
+                // (worldFinder.ts).
+                stays: finderKeepsList(lights, mobile)
                   ? (result) =>
                       !townSectionResult(result) &&
                       !(chosenAgain(result) && shows(result.nodeId))

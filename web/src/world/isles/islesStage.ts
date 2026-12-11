@@ -29,7 +29,7 @@ import {
   islesFitInBand,
   islesFrame,
   islesHousePose,
-  islesPoseBesideRail,
+  islesPoseInBand,
   islesIslandPose,
   islesFramedStill,
   islesLayoutBox,
@@ -465,10 +465,10 @@ export class IslesStage {
     this.flyClose(islesHousePose(x, z, tower, this.pose?.azimuth ?? 0, aspect));
   }
 
-  /** Flies to a close-up, kept clear of a phone's rail (islesCamera.ts). */
+  /** Flies to a close-up, in a phone's free band (islesCamera.ts). */
   private flyClose(pose: IslesCameraPose) {
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    this.fly(islesPoseBesideRail(pose, w || 1, h || 1, this.band));
+    this.fly(islesPoseInBand(pose, w || 1, h || 1, this.band));
   }
 
   /** Frames one island, by key; false when there is no such island. */
@@ -477,7 +477,7 @@ export class IslesStage {
     if (!island) return false;
     const { aspect } = this.camera;
     const h = this.canvas.clientHeight;
-    this.fly(islesIslandPose(island, aspect, this.pose?.azimuth, h));
+    this.flyClose(islesIslandPose(island, aspect, this.pose?.azimuth, h));
     return true;
   }
 

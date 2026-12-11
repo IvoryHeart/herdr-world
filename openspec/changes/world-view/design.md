@@ -1015,7 +1015,13 @@ The *Places that open in place* rules apply, drawn in 3D:
   houses read every room's plate is placed before its island's name, which
   steps beside whatever plate or furniture stands where it would, so no
   room, the tall tower of a big room least of all, loses its name to the
-  island's from any turn), civic places
+  island's from any turn; decided on 2026-12-10 after a phone try where no
+  room had a name: this machine's island names its rooms from the first
+  view too, the biggest first, after the pins that need you, and an island
+  pressed names its rooms from any distance before every pin, the biggest
+  first, as many as fit, the rest one zoom in or through the search; the
+  label the keyboard is on steps out from under the view's furniture),
+  civic places
   with their icons, pins compact from afar and named close up, and every
   other agent named at its desk once the houses open. Close up a house
   opens as the prototype's: its roof lifts, its walls drop to a fifth and
@@ -1257,11 +1263,20 @@ the prototype's phone bar crowded, with Needs you, the bar and the summary
 covering the scene):
 - World's usual bars stay: the bottom navigation, or Zen's floating
   controls
-- the World view has no bar of its own; its controls are Town's camera
-  rail on the right edge (zoom in and out, Frame all islands, sky, the
-  shell's More) with turn left and right added, and its More holds what
-  only the desktop dock offers: the lenses, Next, the Town Master, the
-  bin and the islands
+- the World view has no bar of its own; its controls are a camera rail
+  on the right edge of five (decided on 2026-12-10 after a phone try that
+  found eight too many): Frame all islands, turn left and right, the
+  lenses and islands menu, and World's More. Pinch zooms, so the zoom
+  steps and the sky wait in World's More, as rows after its own, all on
+  one icon column and one label edge; the sky's panel opens beside the
+  rail. The lenses and islands menu holds what only the desktop dock
+  offers: the lenses, Next, the Town Master, the bin and the islands
+- the overview holds every island whole beside the rail, none cropped
+  under it, so no island's name stands over its neighbour's houses; a
+  room's or an island's close-up stands in the band the card, the tray
+  and the rail leave
+- choosing a search result closes the list, which covers the whole map,
+  and the view goes to it
 - the rail stands in the band between the summary card and the Needs you
   tray, at their measured heights, so neither covers it; where that band
   is too short for one column it takes two

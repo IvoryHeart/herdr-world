@@ -10,9 +10,9 @@ import {
   islesFramedStill,
   islesHousePose,
   islesPlacePose,
-  islesPoseBesideRail,
+  islesPoseInBand,
 } from "./islesCamera";
-import { TOWER_WIDTH } from "./islesPlaces";
+import { TOWER_STOREY, TOWER_WIDTH } from "./islesPlaces";
 
 type P = { x: number; z: number };
 
@@ -203,14 +203,67 @@ test("a room's close-up on a phone stands in the width its rail leaves, all of i
   // Without the rail's room, its right walls stand under the rail.
   const band = { top: 130, bottom: 590, right: 326 };
   expect(across(close).right).toBeGreaterThan(326);
-  const railed = across(islesPoseBesideRail(close, W, H, band));
+  const railed = across(islesPoseInBand(close, W, H, band));
   // Clear of the rail, and its middle the free width's.
   expect(railed.right).toBeLessThan(326);
   expect(railed.left).toBeGreaterThan(0);
   expect(Math.abs((railed.left + railed.right) / 2 - 326 / 2)).toBeLessThan(4);
   // No rail, or one past the screen's edge: the close-up as it was.
-  expect(islesPoseBesideRail(close, W, H, null)).toEqual(close);
-  expect(
-    islesPoseBesideRail(close, W, H, { top: 0, bottom: H, right: W }),
-  ).toEqual(close);
+  expect(islesPoseInBand(close, W, H, null)).toEqual(close);
+  expect(islesPoseInBand(close, W, H, { top: 0, bottom: H, right: W })).toEqual(
+    close,
+  );
+});
+
+test("a tower's close-up on a phone stands between its card and tray, clear of the rail", () => {
+  const W = 390;
+  const H = 700;
+  // A room of 14 tabs: a tower of five storeys, walls to its roof.
+  const tall = 5 * TOWER_STOREY;
+  const close = islesHousePose(20, 10, tall, 0, W / H);
+  const corners = [-TOWER_WIDTH / 2, TOWER_WIDTH / 2].flatMap((dx) =>
+    [-TOWER_WIDTH / 2, TOWER_WIDTH / 2].flatMap((dz) =>
+      [0, tall].map((y) => new Vector3(20 + dx, y, 10 + dz)),
+    ),
+  );
+  const on = (pose: IslesCameraPose) => {
+    const camera = new PerspectiveCamera(ISLES_FOV, W / H, 0.5, 4000);
+    applyIslesPose(camera, pose);
+    camera.updateMatrixWorld();
+    const at = corners.map((corner) => corner.clone().project(camera));
+    const xs = at.map((p) => ((p.x + 1) / 2) * W);
+    const ys = at.map((p) => ((1 - p.y) / 2) * H);
+    return {
+      left: Math.min(...xs),
+      right: Math.max(...xs),
+      top: Math.min(...ys),
+      bottom: Math.max(...ys),
+    };
+  };
+  const band = { top: 130, bottom: 590, right: 326 };
+  // Framed for the whole screen, its roof stands under the card.
+  expect(on(close).top).toBeLessThan(band.top);
+  const fitted = on(islesPoseInBand(close, W, H, band));
+  expect(fitted.top).toBeGreaterThan(band.top);
+  expect(fitted.bottom).toBeLessThan(band.bottom);
+  expect(fitted.left).toBeGreaterThan(0);
+  expect(fitted.right).toBeLessThan(band.right);
+});
+
+test("a phone's overview holds every island whole beside its rail, none cropped under it", () => {
+  const W = 390;
+  const H = 844;
+  // Two islands: a big one on the left, a small one on the right.
+  const box = { x0: -40, x1: 32, z0: -24, z1: 24 };
+  const band = { top: 130, bottom: 650, right: 326 };
+  const camera = new PerspectiveCamera(ISLES_FOV, W / H, 0.5, 4000);
+  applyIslesPose(camera, islesFitInBand(box, W, H, band));
+  camera.updateMatrixWorld();
+  const xs = [box.x0, box.x1].flatMap((x) =>
+    [box.z0, box.z1].map(
+      (z) => ((new Vector3(x, 0, z).project(camera).x + 1) / 2) * W,
+    ),
+  );
+  expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+  expect(Math.max(...xs)).toBeLessThanOrEqual(band.right);
 });

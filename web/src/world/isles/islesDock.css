@@ -195,3 +195,20 @@
 .isles-view .town-in-place-chrome > .place-close {
   display: none;
 }
+
+/* A phone's sky panel opens from World's More (IslesDock.tsx), beside the
+   rail's middle: no button of its own on the rail. */
+.isles-controls[data-phone="true"] .isles-sky[data-bare] {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+/* The World view's rows in World's More sheet, after the sheet's own. */
+body .app[data-mobile-more] .mobile-controls-stack .isles-more-rows {
+  order: 4;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}

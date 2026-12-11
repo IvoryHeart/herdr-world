@@ -5,7 +5,11 @@ import { placeFigures } from "./islesActors";
 import {
   applyIslesPose,
   ISLES_FOV,
+  type IslesCameraPose,
+  islesFitInBand,
   islesIslandPose,
+  islesLayoutBox,
+  islesPoseInBand,
   zoomIslesPose,
 } from "./islesCamera";
 import {
@@ -118,4 +122,188 @@ test("an island's name at the screen's edge steps back in and reads whole", () =
     const left = x + fits.get(island.key)!.dx - width / 2;
     expect(inside({ x0: left, x1: left + width } as never)).toBe(true);
   }
+});
+
+test("on a phone, this machine's rooms are named from the first view, its biggest first, and more once its island is pressed", () => {
+  // The real shape: this machine's island with six rooms of one runtime,
+  // the fourth (the focused one) of 14 tabs, beside eleven of a second
+  // runtime, one a tower of 16; and an unavailable second island.
+  const tabs = [3, 2, 2, 14, 1, 1, 1, 1, 16, 1, 7, 1, 2, 1, 1, 1, 4];
+  const rooms = tabs.map((count) => new Array<string>(count).fill("idle"));
+  const { scene, office, layout } = sceneOf([
+    { name: "local", rooms },
+    { name: "laptop", rooms: [["idle"]], runtime: "error" },
+  ]);
+  const home = layout.islands.find((island) => island.home)!;
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const targets = islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+    shown: () => true,
+  });
+  const houses = targets.filter(
+    (target) => target.kind === "house" && target.island === home.key,
+  );
+  expect(houses).toHaveLength(17);
+  const biggest = houses.find((house) => house.dots?.length === 14)!;
+  const tower = houses.find((house) => house.dots?.length === 16)!;
+  const island = targets.find(
+    (target) => target.kind === "island" && target.island === home.key,
+  )!;
+  const W = 390;
+  const H = 844;
+  // The phone's summary card, its tray and bar, and its camera rail.
+  const blocked = [
+    { x0: 12, y0: 12, x1: 378, y1: 120 },
+    { x0: 0, y0: 664, x1: W, y1: H },
+    { x0: 334, y0: 210, x1: 384, y1: 590 },
+  ];
+  const band = { top: 128, bottom: 656, right: 326 };
+  const camera = new PerspectiveCamera(ISLES_FOV, W / H, 0.5, 4000);
+  const look = (pose: IslesCameraPose, focused: string | null) => {
+    applyIslesPose(camera, pose);
+    camera.updateMatrixWorld();
+    const spots = new Map<string, IslesLabelSpot>();
+    for (const target of targets) {
+      const at = new Vector3(target.x, target.y, target.z).project(camera);
+      spots.set(target.key, {
+        key: target.key,
+        x: ((at.x + 1) / 2) * W,
+        y: ((1 - at.y) / 2) * H,
+        front: at.z > -1 && at.z < 1,
+      });
+    }
+    const fits = new Map<string, IslesLabelFit>();
+    const view = { width: W, height: H, distance: pose.distance };
+    const shown = islesVisibleLabels(
+      targets,
+      spots,
+      view,
+      focused,
+      undefined,
+      fits,
+      blocked,
+    );
+    // No plate stands under the card, the tray or the rail.
+    for (const house of houses.filter((one) => shown.has(one.key))) {
+      const spot = spots.get(house.key)!;
+      const fit = fits.get(house.key)!;
+      const x = spot.x + fit.dx;
+      const y = spot.y + fit.dy;
+      const under = blocked.some(
+        (box) => x > box.x0 && x < box.x1 && y > box.y0 && y - 24 < box.y1,
+      );
+      expect({ house: house.text, under }).toEqual({
+        house: house.text,
+        under: false,
+      });
+    }
+    return houses.filter((house) => shown.has(house.key));
+  };
+  // The first view, every island framed: the biggest room is named.
+  const first = look(
+    islesFitInBand(islesLayoutBox(layout.islands), W, H, band),
+    null,
+  );
+  expect(first).toContain(biggest);
+  for (let turn = 0; turn < 8; turn++) {
+    // Its island pressed and framed: both towers first, then as many more
+    // as fit; the rest read one zoom in, as on a desktop.
+    const pose = islesPoseInBand(
+      islesIslandPose(home, W / H, (turn * Math.PI) / 4, H),
+      W,
+      H,
+      band,
+    );
+    const named = look(pose, island.key);
+    expect({
+      turn,
+      biggest: named.includes(biggest),
+      tower: named.includes(tower),
+    }).toEqual({
+      turn,
+      biggest: true,
+      tower: true,
+    });
+    expect(named.length).toBeGreaterThanOrEqual(7);
+  }
+  // On a desktop the first view names this machine's rooms too.
+  const wide = new PerspectiveCamera(ISLES_FOV, WIDTH / HEIGHT, 0.5, 4000);
+  const pose = islesFitInBand(
+    islesLayoutBox(layout.islands),
+    WIDTH,
+    HEIGHT,
+    null,
+  );
+  applyIslesPose(wide, pose);
+  wide.updateMatrixWorld();
+  const spots = new Map<string, IslesLabelSpot>();
+  for (const target of targets) {
+    const at = new Vector3(target.x, target.y, target.z).project(wide);
+    spots.set(target.key, {
+      key: target.key,
+      x: ((at.x + 1) / 2) * WIDTH,
+      y: ((1 - at.y) / 2) * HEIGHT,
+      front: at.z > -1 && at.z < 1,
+    });
+  }
+  const shown = islesVisibleLabels(targets, spots, {
+    width: WIDTH,
+    height: HEIGHT,
+    distance: pose.distance,
+  });
+  const named = houses.filter((house) => shown.has(house.key));
+  expect(named).toContain(biggest);
+  expect(named).toContain(tower);
+  expect(named.length).toBeGreaterThanOrEqual(16);
+});
+
+test("the focused label moves out from under the view's furniture, and still shows where nothing clears it", () => {
+  const house: IslesTarget = {
+    key: "house:r1",
+    kind: "house",
+    island: "local",
+    name: "Room one",
+    text: "Room one",
+    x: 0,
+    y: 0,
+    z: 0,
+    radius: 2,
+    priority: 5,
+  };
+  const card = { x0: 0, y0: 0, x1: WIDTH, y1: 120 };
+  const spots = new Map<string, IslesLabelSpot>([
+    [house.key, { key: house.key, x: 300, y: 72, front: true }],
+  ]);
+  const view = { width: WIDTH, height: HEIGHT, distance: 20 };
+  const fits = new Map<string, IslesLabelFit>();
+  const shown = islesVisibleLabels(
+    [house],
+    spots,
+    view,
+    house.key,
+    undefined,
+    fits,
+    [card],
+  );
+  expect(shown.has(house.key)).toBe(true);
+  // Its plate (24 px tall) stands wholly below the card.
+  expect(72 + fits.get(house.key)!.dy - 24).toBeGreaterThanOrEqual(card.y1);
+  // Under furniture that covers the whole screen it still shows, in place.
+  const whole = { x0: 0, y0: 0, x1: WIDTH, y1: HEIGHT };
+  const kept = islesVisibleLabels(
+    [house],
+    spots,
+    view,
+    house.key,
+    undefined,
+    fits,
+    [whole],
+  );
+  expect(kept.has(house.key)).toBe(true);
+  expect(fits.get(house.key)!.dy).toBe(0);
 });

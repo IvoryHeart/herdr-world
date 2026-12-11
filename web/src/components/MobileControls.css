@@ -439,4 +439,35 @@
     padding: 0;
     border-radius: 0;
   }
+
+  /* One icon column and one label edge for every row: the tools' nav sits
+     inside its own padded group, so it adds none of its own; Workspaces
+     stands in the stack, so it takes the groups' inset; every icon,
+     whatever size its button draws, takes the same 16px box. */
+  body
+    .app[data-mobile-more]
+    .mobile-controls-stack
+    .mobile-terminal-controls
+    .mobile-nav {
+    padding: 0;
+  }
+
+  body
+    .app[data-mobile-more]
+    .mobile-controls-stack
+    .mobile-workspace-shortcut {
+    width: calc(100% - 8px);
+    margin: 0 4px;
+  }
+
+  body .app[data-mobile-more] .mobile-controls-stack .mobile-nav button > svg,
+  body
+    .app[data-mobile-more]
+    .mobile-controls-stack
+    .mobile-workspace-shortcut
+    > svg {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+  }
 }

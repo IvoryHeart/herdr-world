@@ -167,6 +167,14 @@ function fitsOf(target: IslesTarget, near: boolean): IslesLabelFit[] {
             { dx: 0, dy: 0, signed: false },
           ]
         : [{ dx: 0, dy: 0, signed: false, named: true }];
+  // A pressed island's plates from afar (rankOf): names alone, crowded.
+  if (target.kind === "house" && !near)
+    return [[0, 0], ...PLACE_NUDGES.slice(0, 2)].map(([dx, dy]) => ({
+      dx: dx!,
+      dy: dy!,
+      signed: false,
+      plain: true,
+    }));
   const fits: IslesLabelFit[] = [];
   if (target.sign) fits.push({ dx: 0, dy: 0, signed: true });
   fits.push({ dx: 0, dy: 0, signed: false });
@@ -214,14 +222,41 @@ export function islesVisibleLabels(
 ): Set<string> {
   const shown = new Set<string>();
   const taken: IslesScreenBox[] = [...blocked];
-  const near = unitPixels(view.height, view.distance) >= READS_FROM.house;
+  const pixels = unitPixels(view.height, view.distance);
+  const near = pixels >= READS_FROM.house;
+  // An island pressed (or reached by the keyboard) names its rooms from
+  // any distance, so a phone's framing of it reads which house is which;
+  // with nothing pressed, this machine's island does, so the first view
+  // names its rooms too, as many as fit.
+  const pressed = targets.find(
+    (target) => target.key === focused && target.kind === "island",
+  );
+  const chosen = new Set(
+    pressed
+      ? [pressed.island]
+      : focused === null
+        ? targets
+            .filter((target) => target.kind === "island" && target.line?.local)
+            .map((target) => target.island)
+        : [],
+  );
+  const named = (target: IslesTarget) =>
+    target.kind === "house" &&
+    chosen.has(target.island) &&
+    pixels < (READS_UNTIL.house ?? Number.POSITIVE_INFINITY);
+  const first = pressed !== undefined;
   const candidates = targets
     .filter(
       (target) =>
         target.key === focused ||
-        (Number.isFinite(target.priority) && islesTargetReads(target, view)),
+        (Number.isFinite(target.priority) &&
+          (islesTargetReads(target, view) || named(target))),
     )
-    .map((target, order) => ({ target, order, rank: rankOf(target, near) }))
+    .map((target, order) => ({
+      target,
+      order,
+      rank: rankOf(target, near, named(target), first),
+    }))
     .sort(
       (a, b) =>
         Number(b.target.key === focused) - Number(a.target.key === focused) ||
@@ -255,7 +290,7 @@ export function islesVisibleLabels(
         y1: spot.y + fit.dy,
       };
     };
-    const place = (given: IslesLabelFit) => {
+    const place = (given: IslesLabelFit, forced = false) => {
       let fit = given;
       // An island's name hanging over the screen's edge steps back in, so
       // it reads whole; one whose island stands off screen stays hidden.
@@ -278,19 +313,19 @@ export function islesVisibleLabels(
         box.y0 > view.height
       )
         return false;
-      if (target.key !== focused && taken.some((other) => overlaps(box, other)))
-        return false;
+      if (!forced && taken.some((other) => overlaps(box, other))) return false;
       taken.push(box);
       shown.add(target.key);
       fits?.set(target.key, fit);
       return true;
     };
-    if (fitsOf(target, near).some(place)) continue;
+    if (fitsOf(target, near).some((fit) => place(fit))) continue;
     // An island's name under the view's furniture (the stats card, the
     // minimap) or a room's plate stands just beside it instead, on the
     // side nearer, so the island is still named, as the prototype's
-    // always are.
-    if (target.kind !== "island") continue;
+    // always are; so does the focused label, which always shows.
+    const focus = target.key === focused;
+    if (target.kind !== "island" && !focus) continue;
     const box = boxOf({ dx: 0, dy: 0, signed: false });
     const aside = taken
       .filter((other) => overlaps(box, other))
@@ -305,7 +340,8 @@ export function islesVisibleLabels(
         (a, b) =>
           Math.abs(a.dx) + Math.abs(a.dy) - (Math.abs(b.dx) + Math.abs(b.dy)),
       );
-    aside.some(place);
+    if (!aside.some((fit) => place(fit)) && focus)
+      place({ dx: 0, dy: 0, signed: false }, true);
   }
   return shown;
 }
@@ -316,12 +352,28 @@ export function islesVisibleLabels(
  * room loses its name to the island's (a tall tower's plate stands where
  * the name does from some turns); the agents' pins still go first.
  */
-function rankOf(target: IslesTarget, near: boolean) {
+function rankOf(
+  target: IslesTarget,
+  near: boolean,
+  named = false,
+  pressed = false,
+) {
+  // Plates named from afar: the biggest rooms first, so the plates that
+  // fit name the rooms with the most desks; a pressed island's before every
+  // pin, as that is what was asked for, the first view's after the pins
+  // that need you and the places' names but before the calm pins (idle,
+  // offline), which only show who is where (islesTargets.ts).
+  if (named && !near) {
+    const size = Math.min(target.dots?.length ?? 0, 999) / 1000;
+    return pressed ? -1 - size : FIRST_VIEW_PLATES - size;
+  }
   if (!near || target.kind !== "island") return target.priority;
   return HOUSE_PLATES + 0.25;
 }
 /** The rooms' plates' priority (islesTargets.ts). */
 const HOUSE_PLATES = 5;
+/** This machine's plates in the first view: after the places (2), before the calm pins (2.5). */
+const FIRST_VIEW_PLATES = 2.4;
 
 /** The gap between furniture and an island's name moved beside it, in pixels. */
 const ASIDE = 8;

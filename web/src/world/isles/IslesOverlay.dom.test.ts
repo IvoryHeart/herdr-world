@@ -45,7 +45,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       configurable: true,
       writable: true,
     });
-  const { act, createElement } = await import("react");
+  const { act, createElement, useState } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { IslesOverlay } = await import("./IslesOverlay");
   const { islesRailRows, useIslesRail } = await import("./useIslesRail");
@@ -101,14 +101,18 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
   /** The shell on the phone layout: it publishes its floating controls. */
   let more = 0;
   function PhoneShell() {
+    const [moreOpen, setMoreOpen] = useState(false);
     usePublishMobileControls({
       tabCount: 1,
       attention: false,
       tabsDisabled: false,
       tabsOpen: false,
       showTabs: () => {},
-      moreOpen: false,
-      toggleMore: () => void more++,
+      moreOpen,
+      toggleMore: () => {
+        more++;
+        setMoreOpen((open) => !open);
+      },
       workspacesOpen: false,
       toggleWorkspaces: () => {},
     });
@@ -286,6 +290,44 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     home.done();
   });
 
+  test("a phone's More holds the zoom steps and the sky, whose panel opens beside the rail", () => {
+    const sheet = document.createElement("div");
+    sheet.className = "mobile-controls-stack";
+    document.body.append(sheet);
+    const phone = mount(targets, true, false);
+    expect(sheet.querySelector(".isles-more-rows")).toBeNull();
+    phone.click('.isles-controls [aria-label="More options"]');
+    const rows = [...sheet.querySelectorAll(".isles-more-rows button")];
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "Zoom in",
+      "Zoom out",
+      "Sky",
+    ]);
+    // Each row acts and closes More, as the sheet's own rows do.
+    const row = (label: string) => {
+      if (!sheet.querySelector(".isles-more-rows"))
+        phone.click('.isles-controls [aria-label="More options"]');
+      const button = sheet.querySelector<HTMLElement>(
+        `.isles-more-rows button[aria-label="${label}"]`,
+      )!;
+      act(() =>
+        button.dispatchEvent(new MouseEvent("click", { bubbles: true })),
+      );
+      expect(sheet.querySelector(".isles-more-rows")).toBeNull();
+    };
+    row("Zoom in");
+    row("Zoom out");
+    expect(phone.calls).toEqual(["zoom 1", "zoom -1"]);
+    expect(
+      phone.host.querySelector('[role="dialog"][aria-label="Sky"]'),
+    ).toBeNull();
+    row("Sky");
+    const panel = phone.host.querySelector('[role="dialog"][aria-label="Sky"]');
+    expect(panel?.closest(".isles-controls")).not.toBeNull();
+    phone.done();
+    sheet.remove();
+  });
+
   test("a place open keeps the whole dock, and the phone's rail all but All, which its path's World does; a desktop's zoom waits in More", () => {
     const labels = (host: HTMLElement) =>
       [...host.querySelectorAll(".isles-controls button")].map((b) =>
@@ -299,14 +341,12 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     expect(phoneOpen).toEqual(
       labels(phoneClosed.host).filter((label) => label !== "Frame all islands"),
     );
-    // World's usual camera rail, as Town's, with the turns.
+    // A camera rail of five: All, the turns, the lenses and More; pinch
+    // zooms, and the zoom steps and the sky wait in More.
     expect(labels(phoneClosed.host)).toEqual([
-      "Zoom in",
-      "Zoom out",
       "Frame all islands",
       "Turn left",
       "Turn right",
-      expect.stringMatching(/^Sky: /),
       "Lenses and islands",
       "More options",
     ]);
@@ -644,11 +684,14 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       if (phone) {
         // A rail, as Town's: no bar of its own along the bottom.
         expect(controls.getAttribute("aria-orientation")).toBe("vertical");
-        click('.isles-controls [aria-label="Zoom in"]');
+        // Its zoom steps wait in More (the test above), as pinch zooms.
+        expect(
+          host.querySelector('.isles-controls [aria-label="Zoom in"]'),
+        ).toBeNull();
         click('.isles-controls [aria-label="Turn left"]');
         click('.isles-controls [aria-label="Turn right"]');
         click('.isles-controls [aria-label="Frame all islands"]');
-        expect(calls).toEqual(["zoom 1", "turn 1", "turn -1", "frame all"]);
+        expect(calls).toEqual(["turn 1", "turn -1", "frame all"]);
         calls.length = 0;
         // Its More: one radio item per lens, the shown one checked, then
         // Next, the Town Master, the bin and the islands.
