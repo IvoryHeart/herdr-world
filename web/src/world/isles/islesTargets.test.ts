@@ -10,7 +10,7 @@ import {
   islesTargetReads,
   islesVisibleLabels,
 } from "./islesLabels";
-import { islesBeaches } from "./islesPlaces";
+import { deskSpot, islesBeaches } from "./islesPlaces";
 import { islesShapePick } from "./islesSight";
 import { type IslesAgent, islesPublishedCounts } from "./islesModel";
 import { islesHarbour } from "./islesHarbour";
@@ -1091,4 +1091,38 @@ test("a bin bus stop's label says what it is and who waits; its name says a pres
     name: "Bin bus stop, 2 waiting: open the bin, or drop an agent here",
   });
   expect(Number.isFinite(busy!.priority)).toBe(true);
+});
+
+test("a tab of two panes is one desk with one plate, under both its screens (port-55)", () => {
+  const { scene, office, layout } = sceneOf([
+    { name: "local", rooms: [["shell+shell", "shell"]] },
+  ]);
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const targets = islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+    shown: () => true,
+  });
+  const room = office.rooms[0]!;
+  const island = layout.islands.find((one) =>
+    one.plots.some((plot) => plot.key === room.key),
+  )!;
+  const plot = island.plots.find((one) => one.key === room.key)!;
+  const plates = targets.filter(
+    (target) => target.kind === "desk" && target.plot === room.key,
+  );
+  // One plate a tab: the two-pane tab and the single one.
+  expect(plates.map((plate) => plate.item)).toEqual(
+    room.desks.map((desk) => desk.key),
+  );
+  const [first, second] = [0, 1].map(
+    (unit) => deskSpot(plot, unit, 3).seat.x + island.x,
+  );
+  expect(plates[0]!.x).toBeCloseTo((first! + second!) / 2, 5);
+  // The single tab's plate stays at its own desk.
+  expect(plates[1]!.x).toBeCloseTo(deskSpot(plot, 2, 3).seat.x + island.x, 5);
 });

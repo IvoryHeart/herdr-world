@@ -102,6 +102,24 @@ export const ISLES_SEAT_FACE = -Math.PI / 2;
 const SEAT_TO_DESK = 0.39;
 
 /**
+ * Whether drawn desk `unit` of a room of `units` continues the one before
+ * it: its tab's next pane on the same row (a house's two columns) or floor
+ * (a tower's three), so the two stand side by side as one desk, one plate
+ * under both (port-55). `tabs` is each drawn desk's tab.
+ */
+export function islesJoinsLast(
+  plot: Pick<IslandPlot, "kind">,
+  tabs: readonly number[],
+  unit: number,
+): boolean {
+  if (unit < 1 || tabs[unit] !== tabs[unit - 1]) return false;
+  return plot.kind === "tower"
+    ? Math.floor(unit / DESKS_PER_FLOOR) ===
+        Math.floor((unit - 1) / DESKS_PER_FLOOR)
+    : tabs.length > 1 && unit % 2 === 1;
+}
+
+/**
  * A desk's place in its plot: where its agent sits (its back to the
  * street, ISLES_SEAT_FACE), and where its window is lit on the wall
  * nearest it.

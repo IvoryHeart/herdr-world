@@ -23,6 +23,7 @@ import {
   houseSize,
   HOUSE_HEIGHT,
   ISLES_FLOOR,
+  islesJoinsLast,
   ISLES_GROUND,
   TOWER_DEPTH,
   TOWER_STOREY,
@@ -185,6 +186,9 @@ function gable(w: number, d: number, rh: number) {
  * the desk `ahead` of the chair along z (-1: away from the street), its
  * screen facing the chair.
  */
+/** A desk top's width, in the prototype's units. */
+const DESK_TOP = 1.34;
+
 function deskParts(
   build: ReturnType<typeof builder>,
   x: number,
@@ -196,7 +200,7 @@ function deskParts(
   const { out, box } = build;
   const z = seatZ + 0.78 * ahead;
   const at = (dz: number) => z + dz * ahead;
-  box(out.lit, 1.34, 0.08, 0.66, DESK_WOOD, x, y + 0.58, z);
+  box(out.lit, DESK_TOP, 0.08, 0.66, DESK_WOOD, x, y + 0.58, z);
   box(out.lit, 1.22, 0.54, 0.5, rug, x, y + 0.27, at(0.02));
   // A monitor wide enough to read its screen from the street (owner try 4),
   // high on its stand so its status reads over a seated agent's head
@@ -206,6 +210,30 @@ function deskParts(
   box(out.lit, 0.42, 0.04, 0.18, KEYBOARD, x, y + 0.64, at(-0.14));
   box(out.lit, 0.44, 0.3, 0.44, CHAIR, x, y + 0.15, at(-0.78));
   box(out.lit, 0.44, 0.5, 0.08, CHAIR, x, y + 0.5, at(-1.0));
+}
+
+/**
+ * One tab's two panes side by side as one desk: their desk tops joined
+ * across the gap between them (port-55), each keeping its screen.
+ */
+function joinDesks(
+  build: ReturnType<typeof builder>,
+  last: { x: number; z: number; ahead: number },
+  seat: { x: number; z: number; ahead: number },
+  y: number,
+) {
+  const gap = Math.abs(seat.x - last.x) - DESK_TOP + 0.04;
+  if (gap <= 0) return;
+  build.box(
+    build.out.lit,
+    gap,
+    0.08,
+    0.66,
+    DESK_WOOD,
+    (seat.x + last.x) / 2,
+    y + 0.58,
+    seat.z + 0.78 * seat.ahead,
+  );
 }
 
 /** Where a desk's chair stands, in the prototype's units about the plot, and which way along z its desk is. */
@@ -240,9 +268,12 @@ export function islesHouse(
   box(out.lit, w + 0.5, F, d + 0.5, PLINTH, 0, F / 2, 0);
   box(out.lit, w - 0.1, 0.04, d - 0.1, WOOD_FLOOR, 0, F, 0);
   box(out.lit, w - 1.1, 0.02, d - 1.1, rug, 0, F + 0.03, 0);
+  const tabs = look?.units.map((unit) => unit.desk) ?? [];
   for (let i = 0; i < desks; i++) {
     const seat = seatOf(plot, i, desks);
     deskParts(build, seat.x, F, seat.z, rug, seat.ahead);
+    if (islesJoinsLast(plot, tabs, i))
+      joinDesks(build, seatOf(plot, i - 1, desks), seat, F);
   }
   at(
     out.lit,
@@ -478,10 +509,13 @@ export function islesTower(
     }
   }
   build.opening("stays");
+  const tabs = look?.units.map((unit) => unit.desk) ?? [];
   for (let i = 0; i < desks; i++) {
     const seat = seatOf(plot, i, desks);
     const floor = Math.floor(i / 3);
     deskParts(build, seat.x, F + floor * FH, seat.z, rug, seat.ahead);
+    if (islesJoinsLast(plot, tabs, i))
+      joinDesks(build, seatOf(plot, i - 1, desks), seat, F + floor * FH);
   }
   // The entrance canopy and its lamp, off with the front close up.
   build.opening("hides");

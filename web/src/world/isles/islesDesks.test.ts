@@ -12,7 +12,7 @@ import { townLookFor } from "../spatial/look";
 import { IslesActors } from "./islesActors";
 import { islesHouse, islesTower } from "./islesHouses";
 import type { IslesAgent, IslesPlotLook } from "./islesModel";
-import { deskSpot, ISLES_SEAT_FACE } from "./islesPlaces";
+import { deskSpot, ISLES_SEAT_FACE, islesJoinsLast } from "./islesPlaces";
 
 /*
  * Owner try 4: the desks turn round, so each agent sits with its back to
@@ -225,4 +225,63 @@ describe("an agent at its turned desk", () => {
     expect(actors.closeupCount).toBe(1);
     actors.dispose();
   });
+});
+
+describe("a tab's panes read as one desk (port-55)", () => {
+  test("its next pane on the same row or floor joins the one before it; a new tab, row or floor does not", () => {
+    const house = { kind: "house" as const };
+    const tower = { kind: "tower" as const };
+    expect(
+      [0, 1, 2, 3].map((i) => islesJoinsLast(house, [0, 0, 1, 1], i)),
+    ).toEqual([false, true, false, true]);
+    // A house's rows are two wide: a tab's third pane starts the next row.
+    expect([0, 1, 2].map((i) => islesJoinsLast(house, [0, 0, 0], i))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    // A tower's floors are three wide.
+    expect(
+      [0, 1, 2, 3].map((i) => islesJoinsLast(tower, [0, 0, 0, 0], i)),
+    ).toEqual([false, true, true, false]);
+    expect(islesJoinsLast(house, [0], 0)).toBe(false);
+  });
+
+  for (const kind of ["house", "tower"] as const)
+    test(`in a ${kind}, the desk tops of one tab's two panes are joined across the gap; two tabs' are not`, () => {
+      const plot = plotOf(kind, 3);
+      const look = (tabs: number[]) => ({
+        ...lookOf(plot),
+        units: tabs.map((desk) => ({
+          desk,
+          light: "working" as const,
+          grey: false,
+        })),
+      });
+      const seats = [0, 1].map((desk) => deskSpot(plot, desk, 3).seat);
+      const middle = (seats[0]!.x + seats[1]!.x) / 2;
+      const joins = (tabs: number[]) => {
+        const parts =
+          kind === "tower"
+            ? islesTower(plot, look(tabs), false)
+            : islesHouse(plot, look(tabs), false);
+        // A desk top is 0.04 m thick and 0.33 m deep; the join stands
+        // between the two desks, the desks' tops at its ends.
+        return parts.lit.some((part) => {
+          part.computeBoundingBox();
+          const box = part.boundingBox!;
+          const size = box.getSize(new Vector3());
+          const at = box.getCenter(new Vector3());
+          return (
+            Math.abs(size.y - 0.04) < 0.002 &&
+            Math.abs(size.z - 0.33) < 0.002 &&
+            Math.abs(at.x - middle) < 0.01 &&
+            box.min.x > Math.min(seats[0]!.x, seats[1]!.x) &&
+            box.max.x < Math.max(seats[0]!.x, seats[1]!.x)
+          );
+        });
+      };
+      expect(joins([0, 0, 1])).toBe(true);
+      expect(joins([0, 1, 2])).toBe(false);
+    });
 });

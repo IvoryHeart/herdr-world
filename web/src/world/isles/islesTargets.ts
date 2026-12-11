@@ -38,6 +38,7 @@ import type {
 } from "./islesModel";
 import {
   deskSpot,
+  islesJoinsLast,
   gateSpot,
   islesRoads,
   HOUSE_HEIGHT,
@@ -583,12 +584,18 @@ export function islesTargets(input: {
           )
           .map((agent) => agent.desk),
       );
-      // A tab of several terminals is named once, at its first one's desk.
+      // A tab of several terminals is one desk, named once: under its
+      // panes' joined desk tops (port-55), else at its first one's desk.
       const units = look?.units ?? [];
+      const tabs = units.map((unit) => unit.desk);
       room.desks.forEach((desk, index) => {
         const first = units.findIndex((unit) => unit.desk === index);
         if (seated.has(index) || desk.stale || first < 0) return;
-        const spot = deskSpot(plot, first, units.length).seat;
+        let last = first;
+        while (islesJoinsLast(plot, tabs, last + 1)) last++;
+        const one = deskSpot(plot, first, units.length).seat;
+        const end = deskSpot(plot, last, units.length).seat;
+        const spot = { ...one, x: (one.x + end.x) / 2 };
         islands.push({
           key: `desk:${desk.key}`,
           kind: "desk",

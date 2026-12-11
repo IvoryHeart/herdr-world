@@ -611,6 +611,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   agent window, Put back from a rider's card or the tray, and the bus over
   the bridges were already shared. All of it goes through World's bin
   commands (`shared/bin.ts`).
+- **As built (port 55: a tab's panes are one desk).** A tab's next pane
+  on the same row (a house's two columns) or floor (a tower's three)
+  stands beside the one before it as one desk: their desk tops are joined
+  across the gap, each pane keeping its screen, and the tab's plate stands
+  centred under them. A pane that starts a new row or floor stands alone.
 - **As built (owner try 4, step 10: Herdr's room order).** Each island's
   houses stand along one path in the order World publishes its rooms
   (Herdr's workspace order, as Town and the finder read it): on the home
