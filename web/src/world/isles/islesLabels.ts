@@ -317,7 +317,13 @@ type IslesLand = {
 export function islesVisibleLabels(
   targets: readonly IslesTarget[],
   spots: ReadonlyMap<string, IslesLabelSpot>,
-  view: { width: number; height: number; distance: number },
+  view: {
+    width: number;
+    height: number;
+    distance: number;
+    /** Where the camera looks, on the sea, in world metres. */
+    at?: { x: number; z: number };
+  },
   focused: string | null = null,
   cap = ISLES_LABEL_CAP,
   fits?: Map<string, IslesLabelFit>,
@@ -354,6 +360,17 @@ export function islesVisibleLabels(
   const room = targets.find(
     (target) => target.key === focused && target.kind === "house",
   )?.plot;
+  // The room looked at (port-54, P1): the one pressed or found, or one of
+  // its desks or agents, else the house the camera looks at. Only its desks
+  // are named, so no other room's plates stand over its facade or over
+  // another place's sign.
+  const lookedAt =
+    targets.find((target) => target.key === focused && target.plot)?.plot ??
+    (view.at ? houseAt(targets, view.at) : undefined);
+  const plate = (target: IslesTarget) =>
+    target.kind === "desk" ||
+    target.kind === "seat" ||
+    (target.kind === "agent" && !target.mark);
   const closeUp = (target: IslesTarget) =>
     room !== undefined &&
     target.plot === room &&
@@ -383,6 +400,7 @@ export function islesVisibleLabels(
       (target) =>
         target.key === focused ||
         (Number.isFinite(target.priority) &&
+          (!plate(target) || target.plot === lookedAt) &&
           (islesTargetReads(target, view) || named(target) || closeUp(target))),
     )
     .map((target, order) => ({
@@ -632,6 +650,24 @@ function rankOf(
   if (!near || target.kind !== "island") return target.priority;
   return HOUSE_PLATES + 0.25;
 }
+/** How near the camera's aim a house must stand to be the room looked at, in metres. */
+const LOOKED_AT = 6;
+
+/** The room whose house stands nearest where the camera looks, if near enough. */
+function houseAt(
+  targets: readonly IslesTarget[],
+  at: { x: number; z: number },
+) {
+  let best: { plot: string; distance: number } | undefined;
+  for (const target of targets) {
+    if (target.kind !== "house" || !target.plot) continue;
+    const distance = Math.hypot(target.x - at.x, target.z - at.z);
+    if (distance < LOOKED_AT && (!best || distance < best.distance))
+      best = { plot: target.plot, distance };
+  }
+  return best?.plot;
+}
+
 /** The plates of the room in close-up: after the agents' pins (0), before the places' names (2). */
 const CLOSE_UP_PLATES = 1.5;
 /** The rooms' plates' priority (islesTargets.ts). */

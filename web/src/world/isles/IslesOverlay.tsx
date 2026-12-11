@@ -198,7 +198,11 @@ export function IslesOverlay({
     const shown = islesVisibleLabels(
       labelled,
       next,
-      { ...stage.size, distance: stage.distance },
+      {
+        ...stage.size,
+        distance: stage.distance,
+        ...(stage.view ? { at: { x: stage.view.x, z: stage.view.z } } : {}),
+      },
       focusedRef.current,
       undefined,
       fits,

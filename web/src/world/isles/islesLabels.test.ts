@@ -680,7 +680,7 @@ test("a tower's close-up names every desk with Town's name, an agent away from i
     const shown = islesVisibleLabels(
       targets,
       spots,
-      { width, height, distance: pose.distance },
+      { width, height, distance: pose.distance, at: { x: pose.x, z: pose.z } },
       null,
       undefined,
       fits,
@@ -706,7 +706,12 @@ test("a tower's close-up names every desk with Town's name, an agent away from i
       islesVisibleLabels(
         targets.filter((target) => target.kind !== "seat"),
         spots,
-        { width, height, distance: pose.distance },
+        {
+          width,
+          height,
+          distance: pose.distance,
+          at: { x: pose.x, z: pose.z },
+        },
         null,
         undefined,
         bare,
@@ -793,4 +798,49 @@ test("a phone's close-up of a tower, set back for its free band, names every des
   expect(named(`house:${room.key}`)).toBe(14);
   // Not pressed or found: at this distance no desk is named.
   expect(named(null)).toBe(0);
+});
+
+test("close up, only the room looked at names its desks: no other room's plates stand over its facade or a place's sign (port-54, P1)", () => {
+  const rooms = Array.from({ length: 8 }, () => ["shell", "shell", "shell"]);
+  const { scene, office, layout } = sceneOf([{ name: "local", rooms }]);
+  const home = layout.islands.find((island) => island.home)!;
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const targets = islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+    shown: () => true,
+  });
+  for (const plot of home.plots.filter((one) => one.kind === "house")) {
+    const pose = islesHousePose(home.x + plot.x, home.z + plot.z, 0, 0, 1.6);
+    const camera = new PerspectiveCamera(ISLES_FOV, WIDTH / HEIGHT, 0.5, 4000);
+    applyIslesPose(camera, pose);
+    camera.updateMatrixWorld();
+    const spots = new Map<string, IslesLabelSpot>();
+    for (const target of targets) {
+      const at = new Vector3(target.x, target.y, target.z).project(camera);
+      spots.set(target.key, {
+        key: target.key,
+        x: ((at.x + 1) / 2) * WIDTH,
+        y: ((1 - at.y) / 2) * HEIGHT,
+        front: at.z > -1 && at.z < 1,
+      });
+    }
+    const shown = islesVisibleLabels(targets, spots, {
+      width: WIDTH,
+      height: HEIGHT,
+      distance: pose.distance,
+      at: { x: pose.x, z: pose.z },
+    });
+    const plates = targets.filter(
+      (target) => target.kind === "desk" && shown.has(target.key),
+    );
+    expect(plates.length).toBeGreaterThan(0);
+    expect(new Set(plates.map((target) => target.plot))).toEqual(
+      new Set([plot.key]),
+    );
+  }
 });

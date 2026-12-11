@@ -593,6 +593,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   the task under it on one line. Every desk of a room's close-up shows its
   screen (they read within 36 m, a phone's set-back close-up too, at most
   64), and an offline room's desks show the shared offline mark.
+- **As built (port 54: only the room looked at, P1).** Desk plates, a
+  room's + and unpinned agents' plates show only for the room looked at:
+  the one pressed or found (or one of its desks or agents), else the house
+  within 6 m of where the camera looks. Another room's plates never stand
+  over its facade or over a place's sign; pinned agents still read
+  everywhere.
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and
