@@ -29,9 +29,9 @@ import type { IslesScaleFixture } from "./islesScaleFixture";
  * which is measured on a real GPU. Without the override the hardware probe
  * fails on software GL, and the view shows its fallback with Town and
  * Retry. Each case runs from a fresh fixture in a file of its own
- * (web/src/world/isles/Isles*.browser.test.ts): the counts at rest and
- * after the switches, the places opened and closed, and the fallback, so
- * each file stays within the browser file budget on CI.
+ * (web/src/world/isles/Isles*.browser.test.ts): the counts at rest, the
+ * view switches, the places opened and closed, and the fallback, so each
+ * file stays within the browser file budget on CI.
  */
 
 const chrome =
@@ -42,6 +42,17 @@ const chrome =
   existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
     ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     : undefined);
+
+/** The window the counts at rest are measured in (D2). */
+const WINDOW = [1280, 800] as const;
+/**
+ * The switches' window: the same aspect, so the camera frames the same
+ * islands and draws the same calls, at a quarter of the pixels. What the
+ * switches check (contexts, geometries, textures, shaders, draw calls
+ * against their own rest) does not depend on its size; software GL's time
+ * per frame does.
+ */
+const SWITCH_WINDOW = [640, 400] as const;
 
 /** The design's thresholds (D2), per fixture. */
 const DRAW_CALLS_AT_REST = { town: 350, thirty: 900 } as const;
@@ -66,6 +77,7 @@ type Counts = {
 async function scaleCase(
   query: string,
   run: (evaluate: (expression: string) => Promise<any>) => Promise<void>,
+  window: readonly [number, number] = WINDOW,
 ) {
   const phases = casePhases(`IslesScale ${query}`);
   const dir = await mkdtemp(join(tmpdir(), "isles-scale-"));
@@ -110,7 +122,7 @@ async function scaleCase(
         "--enable-webgl",
         "--enable-precise-memory-info",
         ...SWIFTSHADER_FLAGS,
-        "--window-size=1280,800",
+        `--window-size=${window[0]},${window[1]}`,
         "--force-device-scale-factor=1",
         "--no-first-run",
         "--no-default-browser-check",
@@ -161,10 +173,10 @@ const PLACE_CYCLES = 3;
 /** An open place's draw calls: shell, front, inside, second level (D7). */
 const PLACE_DRAW_CALLS = 4;
 
-/** One scale case: `fixture` at rest and after the switches. */
+/** One scale case: `fixture` at rest. */
 export function islesScaleTest(fixture: IslesScaleFixture) {
   test.skipIf(!chrome)(
-    `World view scale (${fixture}): draw calls and labels at rest, one context and steady memory after ${SWITCHES} switches`,
+    `World view scale (${fixture}): draw calls and labels at rest, one context`,
     () =>
       scaleCase(`fixture=${fixture}`, async (evaluate) => {
         const ready = await evaluate("window.islesScale.ready");
@@ -184,19 +196,45 @@ export function islesScaleTest(fixture: IslesScaleFixture) {
         expect(rest.labels).toBeGreaterThan(0);
         expect(rest.labels).toBeLessThanOrEqual(VISIBLE_LABELS);
         expect(rest.contexts).toBe(1);
-        const { first, last } = (await evaluate(
-          `window.islesScale.switches(${SWITCHES})`,
-        )) as { first: Counts; last: Counts };
-        expect(last.contexts).toBe(1);
-        expect(last.geometries).toBe(first.geometries);
-        expect(last.textures).toBe(first.textures);
-        expect(last.programs).toBe(first.programs);
-        expect(last.calls).toBe(rest.calls);
         // Recorded for the checkpoint report: the counts and the heap.
         console.log(
-          `World view scale (${fixture}) ${JSON.stringify({ rest, first, last })}`,
+          `World view scale (${fixture}) ${JSON.stringify({ rest })}`,
         );
       }),
+    180000 + BROWSER_STARTUP_TIMEOUT_MS,
+  );
+}
+
+/**
+ * One switches case, from a fresh fixture of its own: the view switched
+ * away and back `SWITCHES` times keeps one context and steady memory, and
+ * draws what it drew at rest.
+ */
+export function islesSwitchesTest(fixture: IslesScaleFixture) {
+  test.skipIf(!chrome)(
+    `World view switches (${fixture}): one context and steady memory after ${SWITCHES} switches`,
+    () =>
+      scaleCase(
+        `fixture=${fixture}`,
+        async (evaluate) => {
+          await evaluate("window.islesScale.ready");
+          const rest = (await evaluate("window.islesScale.rest()")) as Counts;
+          expect(rest.contexts).toBe(1);
+          const { first, last } = (await evaluate(
+            `window.islesScale.switches(${SWITCHES})`,
+          )) as { first: Counts; last: Counts };
+          expect(last.contexts).toBe(1);
+          expect(last.geometries).toBe(first.geometries);
+          expect(last.textures).toBe(first.textures);
+          expect(last.programs).toBe(first.programs);
+          expect(last.calls).toBe(rest.calls);
+          // Recorded for the checkpoint report: the counts and the heap.
+          console.log(
+            `World view switches (${fixture}) ${JSON.stringify({ rest, first, last })}`,
+          );
+        },
+        SWITCH_WINDOW,
+      ),
     180000 + BROWSER_STARTUP_TIMEOUT_MS,
   );
 }

@@ -614,6 +614,8 @@ test("the exclusive list names the cases whose fixtures ask for an exclusive con
   for (const file of [
     "IslesScaleTown",
     "IslesScaleThirty",
+    "IslesSwitchesTown",
+    "IslesSwitchesThirty",
     "IslesPlacesTown",
     "IslesPlacesThirty",
     "IslesFallback",
