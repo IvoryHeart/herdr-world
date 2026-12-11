@@ -293,7 +293,7 @@ export class IslesInPlaceMeshes {
       // The building as the island draws it, centred on its plot.
       const art = (part: IslesCivicPart) => {
         const out = islesCivicArt(
-          { key: drawing.key, kind: "civic", floors: 1, folded: 0, x: 0, z: 0 },
+          { key: drawing.key, kind: "civic", floors: 1, x: 0, z: 0 },
           { lit: [], glow: [] },
           { harnesses: this.harnesses, parts: [part], origin },
         );

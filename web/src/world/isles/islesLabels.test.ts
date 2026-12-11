@@ -584,10 +584,10 @@ test("the preview's phone overview names every island, full where it fits and co
   }
 });
 
-test("a tower's close-up names every desk with Town's name, an agent away from it too: full where it fits, compact otherwise", () => {
+test("a tower's close-up names every desk with Town's name, an agent away from it too, one with a check over it too: full where it fits, compact otherwise", () => {
   // A tower of 14 tabs as Town's room shows them: agents at work, needing
-  // you, done (waiting at reception), idle (resting in the lounge), plain
-  // shells and a tab of two panes, each with a long name.
+  // you (at reception), done (held at their desks), idle (resting in the
+  // lounge), plain shells and a tab of two panes, each with a long name.
   const desks = [
     "working",
     "idle",
@@ -604,9 +604,21 @@ test("a tower's close-up names every desk with Town's name, an agent away from i
     "working",
     "idle",
   ];
-  const { scene, office, layout } = sceneOf([
-    { name: "local", rooms: [["working"], desks] },
-  ]);
+  const machines = [{ name: "local", rooms: [["working"], desks] }];
+  // The done agents held at their desks by the reception filter, each with
+  // its check over it, as Town keeps them.
+  const held = new Set(
+    sceneOf(machines)
+      .office.roster.filter(({ agent }) => agent.semanticStatus === "done")
+      .map(({ agent }) => agent.key),
+  );
+  expect(held.size).toBe(2);
+  const { scene, office, layout } = sceneOf(machines, { held });
+  expect(
+    scene.agents.filter(
+      (agent) => held.has(agent.key) && agent.place.kind === "desk",
+    ),
+  ).toHaveLength(2);
   const home = layout.islands.find((island) => island.home)!;
   const beaches = islesBeaches(layout, scene.bridges);
   const byKey = new Map(layout.islands.map((island) => [island.key, island]));

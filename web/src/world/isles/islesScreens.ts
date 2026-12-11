@@ -32,7 +32,7 @@ export type IslesScreenFace = {
   task: string | null;
 };
 
-/** A desk's key among the scene's screens: its room's plot and its index. */
+/** A drawn desk's key among the scene's screens: its room's plot and its unit (a terminal's desk). */
 export const islesScreenKey = (plot: string, desk: number) => `${plot}#${desk}`;
 
 /** A desk no agent sits at: its terminal's prompt, as Town's shell monitors show. */
@@ -96,7 +96,7 @@ export function islesScreenFaces(
 ): ReadonlyMap<string, IslesScreenFace> {
   const faces = new Map<string, IslesScreenFace>();
   for (const agent of [...agents].sort((a, b) => a.seat - b.seat)) {
-    const key = islesScreenKey(agent.plot, agent.desk);
+    const key = islesScreenKey(agent.plot, agent.unit);
     if (!faces.has(key))
       faces.set(key, islesScreenFace(agent, taskOf(agent.key)));
   }

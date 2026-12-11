@@ -14,6 +14,7 @@ import {
 import {
   type ArchipelagoLayout,
   islandBridges,
+  islesDeskUnits,
   publishedHostIslandKey,
 } from "../spatial/islands";
 import type { TownLook } from "../spatial/look";
@@ -88,6 +89,18 @@ export type IslesPlotLook = {
   windows: IslesWindow[];
   /** Presented desks that are stale. */
   greyDesks: boolean[];
+  /**
+   * The desks as drawn: one per terminal (pane) of each tab, in order
+   * (spatial/islands.ts `islesDeskUnits`), each lit for its own pane.
+   */
+  units: IslesUnitLook[];
+};
+
+/** One drawn desk: its tab's index, its window's light and whether it is stale. */
+type IslesUnitLook = {
+  desk: number;
+  light: IslesWindow;
+  grey: boolean;
 };
 
 /** The mark over an agent (Town's): its urgency, unknown, quiet or none. */
@@ -104,7 +117,9 @@ export type IslesAgent = {
   plot: string;
   /** Its desk's index among the room's presented desks. */
   desk: number;
-  /** Its seat at that desk: 0 for the first agent there, and so on. */
+  /** The drawn desk of its terminal (pane) among the room's units. */
+  unit: number;
+  /** Its seat at that drawn desk: 0 for the first agent there, and so on. */
   seat: number;
   /** Its place by the shared rules, or the Town hall's steps for the Town master. */
   place: AgentPlace | { kind: "hall" };
@@ -437,9 +452,24 @@ export function islesScene(input: IslesSceneInput): IslesScene {
       deskAgents.set(agent.deskKey, list);
     }
   const plots = new Map<string, IslesPlotLook>();
+  // Each agent's drawn desk: its own pane's, else its tab's first.
+  const unitOf = new Map<string, number>();
   for (const [key] of islandOfPlot) {
     const room = roomByKey.get(key);
     if (!room) continue;
+    const units = islesDeskUnits(room);
+    const firsts = new Map<number, number>();
+    units.forEach((unit, index) => {
+      if (!firsts.has(unit.desk)) firsts.set(unit.desk, index);
+      if (unit.pane?.agentKey) unitOf.set(unit.pane.agentKey, index);
+    });
+    const unitAgents = units.map(() => [] as OfficeAgent[]);
+    room.desks.forEach((desk, index) => {
+      for (const agent of deskAgents.get(desk.key) ?? []) {
+        if (!unitOf.has(agent.key)) unitOf.set(agent.key, firsts.get(index)!);
+        unitAgents[unitOf.get(agent.key)!]!.push(agent);
+      }
+    });
     const colour = placeColor(input.colors, townRoomColorKey(room));
     plots.set(key, {
       key,
@@ -449,6 +479,11 @@ export function islesScene(input: IslesSceneInput): IslesScene {
         windowOf(deskAgents.get(desk.key) ?? [], asking),
       ),
       greyDesks: room.desks.map((desk) => desk.stale),
+      units: units.map((unit, index) => ({
+        desk: unit.desk,
+        light: windowOf(unitAgents[index]!, asking),
+        grey: room.desks[unit.desk]!.stale,
+      })),
     });
   }
   // Agents on a presented desk of a drawn room, in roster order.
@@ -456,6 +491,7 @@ export function islesScene(input: IslesSceneInput): IslesScene {
     agent: OfficeAgent;
     island: string;
     desk: number;
+    unit: number;
     seat: number;
   };
   const drawn: Drawn[] = [];
@@ -465,10 +501,12 @@ export function islesScene(input: IslesSceneInput): IslesScene {
     const island = islandOfPlot.get(agent.roomKey);
     if (!room || !island || !agent.deskKey || !shown(agent.nodeId)) continue;
     const desk = room.desks.findIndex(({ key }) => key === agent.deskKey);
-    if (desk < 0) continue;
-    const seat = seats.get(agent.deskKey) ?? 0;
-    seats.set(agent.deskKey, seat + 1);
-    drawn.push({ agent, island, desk, seat });
+    const unit = unitOf.get(agent.key);
+    if (desk < 0 || unit === undefined) continue;
+    const at = `${agent.roomKey}\n${unit}`;
+    const seat = seats.get(at) ?? 0;
+    seats.set(at, seat + 1);
+    drawn.push({ agent, island, desk, unit, seat });
   }
   const placed = placeIslandAgents(
     drawn.map(({ agent, island }) => ({
@@ -490,41 +528,44 @@ export function islesScene(input: IslesSceneInput): IslesScene {
     },
   );
   const receptions = new Map<string, IslesReception>();
-  const agents = drawn.map(({ agent, island, desk, seat }): IslesAgent => {
-    const shared = placed.byAgent.get(agent.key)!;
-    // The Town master keeps the hall, as the prototype posts it, unless it
-    // is stale (grey at its desk, as every stale agent).
-    const place: IslesAgent["place"] =
-      agent.key === input.master && !agent.stale && hasHall
-        ? { kind: "hall" }
-        : shared;
-    if (place.kind === "queue") {
-      const reception = receptions.get(island) ?? { queued: 0, overflow: 0 };
-      reception.queued++;
-      receptions.set(island, reception);
-    }
-    const urgency = urgencyOf(agent, asking);
-    return {
-      key: agent.key,
-      island,
-      plot: agent.roomKey,
-      desk,
-      seat,
-      place,
-      status: agent.semanticStatus,
-      mark:
-        urgency ??
-        (agent.semanticStatus === "unknown"
-          ? "unknown"
-          : input.quiet.has(agent.key)
-            ? "quiet"
-            : null),
-      grey: agent.stale,
-      actionable: townTargetActionable(office, agent.key),
-      viewOnly: agent.viewOnly?.message ?? null,
-      look: input.look(agent),
-    };
-  });
+  const agents = drawn.map(
+    ({ agent, island, desk, unit, seat }): IslesAgent => {
+      const shared = placed.byAgent.get(agent.key)!;
+      // The Town master keeps the hall, as the prototype posts it, unless it
+      // is stale (grey at its desk, as every stale agent).
+      const place: IslesAgent["place"] =
+        agent.key === input.master && !agent.stale && hasHall
+          ? { kind: "hall" }
+          : shared;
+      if (place.kind === "queue") {
+        const reception = receptions.get(island) ?? { queued: 0, overflow: 0 };
+        reception.queued++;
+        receptions.set(island, reception);
+      }
+      const urgency = urgencyOf(agent, asking);
+      return {
+        key: agent.key,
+        island,
+        plot: agent.roomKey,
+        desk,
+        unit,
+        seat,
+        place,
+        status: agent.semanticStatus,
+        mark:
+          urgency ??
+          (agent.semanticStatus === "unknown"
+            ? "unknown"
+            : input.quiet.has(agent.key)
+              ? "quiet"
+              : null),
+        grey: agent.stale,
+        actionable: townTargetActionable(office, agent.key),
+        viewOnly: agent.viewOnly?.message ?? null,
+        look: input.look(agent),
+      };
+    },
+  );
   for (const [island, overflow] of placed.overflow) {
     const reception = receptions.get(island) ?? { queued: 0, overflow: 0 };
     reception.overflow = overflow;
@@ -571,6 +612,7 @@ export function islesSceneKey(scene: IslesScene) {
       agent.island,
       agent.plot,
       agent.desk,
+      agent.unit,
       agent.seat,
       agent.place,
       agent.status,

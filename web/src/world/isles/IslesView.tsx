@@ -15,10 +15,7 @@ import { worldLocalStorage } from "../../browserStorage";
 import { clock } from "../../clock";
 import { useLayoutPreferences } from "../../layoutPreferences";
 import { useAgentDeskReads } from "../agentQuests";
-import {
-  createOfficeProjector,
-  TOWN_PRESENTATION_BOUNDS,
-} from "../herdrOfficeProjection";
+import { createOfficeProjector } from "../herdrOfficeProjection";
 import {
   readOfficePreferences,
   WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
@@ -28,6 +25,7 @@ import { createTownBuildings } from "../spatial/hostGroups";
 import {
   type ArchipelagoLayout,
   archipelagoKey,
+  ISLES_PRESENTATION_BOUNDS,
   islandInputs,
   islandsShown,
   layoutIslands,
@@ -174,7 +172,8 @@ export default function IslesView({
   const grouping = useHostGrouping();
   const { mobile } = useLayoutPreferences();
   const project = useMemo(
-    () => createOfficeProjector(TOWN_PRESENTATION_BOUNDS),
+    // Every tab and every terminal drawn, never folded (owner try 4).
+    () => createOfficeProjector(ISLES_PRESENTATION_BOUNDS),
     [],
   );
   const buildings = useMemo(() => createTownBuildings(), []);

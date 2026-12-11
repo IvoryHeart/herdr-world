@@ -226,7 +226,7 @@ export function islesHouse(
   const grey = greyAll || Boolean(look?.grey);
   const build = builder(plot, grey);
   const { out, at, box } = build;
-  const desks = look?.windows.length ?? 0;
+  const desks = look?.units.length ?? 0;
   const size = houseSize(plot);
   const w = size.w / S;
   const d = size.d / S;
@@ -397,7 +397,7 @@ export function islesTower(
   const grey = greyAll || Boolean(look?.grey);
   const build = builder(plot, grey);
   const { out, at, box } = build;
-  const desks = look?.windows.length ?? 0;
+  const desks = look?.units.length ?? 0;
   const w = TOWER_WIDTH / S;
   const d = TOWER_DEPTH / S;
   const FH = TOWER_STOREY / S;

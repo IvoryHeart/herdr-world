@@ -292,7 +292,7 @@ describe("targets", () => {
     expect(targets.indexOf(desk!)).toBeGreaterThan(targets.indexOf(house));
   });
 
-  test("several agents at one desk (a tab with several panes) each sit there as a figure of their own, and a press on each reaches that one", () => {
+  test("several agents in one tab sit each at its own terminal's desk, the shell's desk beside them, and a press on each reaches that one", () => {
     const machines = [
       { name: "home", rooms: [["working+working+working+shell", "working"]] },
     ];
@@ -307,18 +307,31 @@ describe("targets", () => {
         office.roster.find((x) => x.agent.key === target.agent)?.agent
           .deskKey === desk.key,
     );
-    // Every agent working at the desk, the shell aside: three figures.
+    // Every agent working in the tab, the shell aside: three figures.
     expect(at).toHaveLength(3);
-    const xs = at.map((target) => target.x).sort((a, b) => a - b);
-    // Side by side about the desk's chair, apart.
-    expect(xs[1]! - xs[0]!).toBeGreaterThan(0.2);
-    expect(xs[2]! - xs[1]!).toBeGreaterThan(0.2);
-    // Each has its own stretch of the desk: none overlaps another's.
-    const shapes = at
-      .map((target) => target.shape!)
-      .sort((a, b) => a.x0 - b.x0);
-    for (let n = 1; n < shapes.length; n++)
-      expect(shapes[n]!.x0).toBeGreaterThanOrEqual(shapes[n - 1]!.x1);
+    // A desk for each of the tab's four terminals, then the other tab's.
+    const { scene } = sceneOf(machines);
+    expect(scene.plots.get(room.key)!.units.map((unit) => unit.desk)).toEqual([
+      0, 0, 0, 0, 1,
+    ]);
+    expect(
+      scene.agents
+        .filter((agent) => agent.desk === 0)
+        .map((agent) => agent.unit)
+        .sort(),
+    ).toEqual([0, 1, 2]);
+    // Each at its own desk: apart, and none's desk overlaps another's.
+    const shapes = at.map((target) => target.shape!);
+    for (let a = 0; a < at.length; a++)
+      for (let b = a + 1; b < at.length; b++) {
+        expect(
+          Math.hypot(at[a]!.x - at[b]!.x, at[a]!.z - at[b]!.z),
+        ).toBeGreaterThan(0.5);
+        const [p, q] = [shapes[a]!, shapes[b]!];
+        expect(
+          p.x1 <= q.x0 || q.x1 <= p.x0 || p.z1 <= q.z0 || q.z1 <= p.z0,
+        ).toBe(true);
+      }
     // A press straight down on each figure, the houses open, reaches it.
     for (const target of at) {
       const ray = new Ray(

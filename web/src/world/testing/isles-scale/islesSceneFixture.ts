@@ -5,13 +5,14 @@
  */
 
 import type { HostGrouping } from "../../../../../shared/hostGrouping";
-import {
-  createOfficeProjector,
-  TOWN_PRESENTATION_BOUNDS,
-} from "../../herdrOfficeProjection";
+import { createOfficeProjector } from "../../herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "../../runtimeStore";
 import { createTownBuildings } from "../../spatial/hostGroups";
-import { islandInputs, layoutIslands } from "../../spatial/islands";
+import {
+  ISLES_PRESENTATION_BOUNDS,
+  islandInputs,
+  layoutIslands,
+} from "../../spatial/islands";
 import { createTownLookResolver } from "../../spatial/look";
 import { readPublishedHosts } from "../../spatial/publishedHosts";
 import { readWorldObject } from "../../worldObject";
@@ -157,7 +158,7 @@ function sceneFrom(
 ) {
   const world = readWorldObject(connections, connections[0]!.connectionId);
   const office = createTownBuildings()(
-    createOfficeProjector(TOWN_PRESENTATION_BOUNDS)(world, 0, null),
+    createOfficeProjector(ISLES_PRESENTATION_BOUNDS)(world, 0, null),
     grouping,
   );
   const hosts = readPublishedHosts(hostRecords);

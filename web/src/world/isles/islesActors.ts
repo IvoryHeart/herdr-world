@@ -141,10 +141,10 @@ export function placeFigures(
   plots: ReadonlyMap<string, IslesPlotLook>,
 ): PlacedFigure[] {
   const placed: PlacedFigure[] = [];
-  // The agents at each desk, in roster order: they sit side by side about
-  // its chair, each with its own stretch of the desk to press, as 2D Town
-  // seats a tab's panes at one table.
-  const deskOf = (agent: IslesAgent) => `${agent.plot}\n${agent.desk}`;
+  // The agents at each drawn desk (its terminal's), in roster order: more
+  // than one sit side by side about its chair, each with its own stretch
+  // of the desk to press.
+  const deskOf = (agent: IslesAgent) => `${agent.plot}\n${agent.unit}`;
   const sharing = new Map<string, number>();
   for (const agent of agents)
     if (agent.place.kind === "desk")
@@ -183,9 +183,9 @@ export function placeFigures(
     } else {
       const plot = island.plots.find(({ key }) => key === agent.plot);
       if (!plot) continue;
-      const desks = plots.get(plot.key)?.windows.length ?? 1;
+      const desks = plots.get(plot.key)?.units.length ?? 1;
       enclosed = plot.kind === "tower";
-      spot = deskSpot(plot, agent.desk, desks).seat;
+      spot = deskSpot(plot, agent.unit, desks).seat;
       const count = sharing.get(deskOf(agent)) ?? 1;
       const seat = sat.get(deskOf(agent)) ?? 0;
       sat.set(deskOf(agent), seat + 1);
@@ -628,7 +628,7 @@ type IslesDeskLight = {
   face?: IslesScreenFace;
 };
 
-/** Every shown room's desks: its screen and its window, in world metres. */
+/** Every shown room's drawn desks (one a terminal): its screen and its window, in world metres. */
 export function islesDeskLights(
   layout: ArchipelagoLayout,
   { plots, screens }: Pick<IslesScene, "plots" | "screens">,
@@ -640,9 +640,10 @@ export function islesDeskLights(
     for (const plot of island.plots) {
       const look = plots.get(plot.key);
       if (!look) continue;
-      const desks = look.windows.length;
+      const desks = look.units.length;
       for (let desk = 0; desk < desks; desk++) {
         const spot = deskSpot(plot, desk, desks);
+        const unit = look.units[desk]!;
         lights.push({
           window: {
             ...spot.window,
@@ -654,8 +655,8 @@ export function islesDeskLights(
             x: spot.seat.x + island.x,
             z: spot.seat.z + island.z,
           },
-          light: look.windows[desk]!,
-          grey: look.grey || Boolean(look.greyDesks[desk]),
+          light: unit.light,
+          grey: look.grey || unit.grey,
           // A desk no agent sits at shows its terminal's prompt.
           ...(screens
             ? {

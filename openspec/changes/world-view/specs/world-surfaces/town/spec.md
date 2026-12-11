@@ -145,15 +145,22 @@ camera SHALL still visit grey islands.
 
 ### Requirement: World view rooms and desks follow published order and pins
 
-Each room SHALL be a house in its room colour with a desk per tab. Pinned
-desks SHALL come first by rank. A room with more than six tabs SHALL be a
-tower block, folding and expanding by Town's presentation bounds. Windows
-SHALL glow in the room's most urgent published state.
+Each room SHALL be a house in its room colour with a desk and screen per
+terminal (pane) of each tab, in tab order and each tab's pane order. Pinned
+desks SHALL come first by rank. A room with more than six desks SHALL be a
+tower block of three desks a floor, adding floors as needed; the World view
+SHALL never fold desks or terminals into "+N". Windows SHALL glow in the
+room's most urgent published state.
 
 #### Scenario: A pinned desk
 
 - **WHEN** a room has a pinned desk
 - **THEN** it takes the room's first seat in both Town and the World view
+
+#### Scenario: Every tab and every terminal
+
+- **WHEN** a room has 40 tabs and one of them has three panes
+- **THEN** the World view draws a desk with its own screen for each of the 42 panes, on 14 floors, and shows no "+N"
 
 #### Scenario: Frame an island
 

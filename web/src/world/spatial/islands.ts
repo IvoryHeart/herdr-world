@@ -1,6 +1,10 @@
 import type { HostGrouping } from "../../../../shared/hostGrouping";
-import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
+import type {
+  HerdrOfficeProjection,
+  OfficePresentationBounds,
+} from "../herdrOfficeProjection";
 import { TOWN_PRESENTATION_BOUNDS } from "../herdrOfficeProjection";
+import type { OfficePaneDevice, OfficeRoom } from "../officeProjectionTypes";
 import { townBuildingOf } from "./hostGroups";
 import { ISLES_CIVIC_PLACES } from "./civicPlaces";
 import { islandCoast } from "./islandCoast";
@@ -23,8 +27,9 @@ import type { PublishedHost } from "./publishedHosts";
  *   removing or reordering groups moves later islands, the same way in
  *   every browser, as Town's buildings follow its order.
  * - Within any other island, rooms take plots on a square spiral from its middle,
- *   so a new room is added at the edge; a room with more than six tabs is a
- *   tower on the same plot, three desks a floor, folded at Town's 24.
+ *   so a new room is added at the edge; a room with more than six desks is
+ *   a tower on the same plot, three desks a floor, never folded: a desk
+ *   for each of its terminals (`islesDeskUnits`), floors added as needed.
  * - An island that outgrows its slot moves outward along its slot's ray,
  *   away from the home island, until it overlaps no island placed before
  *   it; later rings start beyond it.
@@ -32,7 +37,43 @@ import type { PublishedHost } from "./publishedHosts";
  * Units are world metres; y is up and the islands sit on the sea at y = 0.
  */
 
-/** A room as the layout reads it: its key and its tab (desk) count. */
+/**
+ * The World view's projection bounds: Town's, but a room's desks and a
+ * desk's terminals never fold, so every tab and every pane is drawn.
+ */
+export const ISLES_PRESENTATION_BOUNDS: OfficePresentationBounds =
+  Object.freeze({
+    ...TOWN_PRESENTATION_BOUNDS,
+    desksPerRoom: Number.MAX_SAFE_INTEGER,
+    foldedDesksPerRoom: Number.MAX_SAFE_INTEGER,
+    paneDevicesPerDesk: Number.MAX_SAFE_INTEGER,
+    roomAgentsPerRoom: Number.MAX_SAFE_INTEGER,
+  });
+
+/** One desk drawn in a room: a terminal (pane) of a tab, or a tab with none. */
+export type IslesDeskUnit = {
+  /** Its tab's index among the room's desks. */
+  desk: number;
+  /** Its terminal, or null for a tab whose panes are not seen yet. */
+  pane: OfficePaneDevice | null;
+};
+
+/**
+ * A room's desks as drawn: a desk for each terminal (pane) of each tab, in
+ * tab order and each tab's pane order, so a tab of three panes is three
+ * desks side by side; a tab with no pane seen yet is one.
+ */
+export function islesDeskUnits(
+  room: Pick<OfficeRoom, "desks">,
+): IslesDeskUnit[] {
+  return room.desks.flatMap((desk, index): IslesDeskUnit[] =>
+    desk.paneDevices.length
+      ? desk.paneDevices.map((pane) => ({ desk: index, pane }))
+      : [{ desk: index, pane: null }],
+  );
+}
+
+/** A room as the layout reads it: its key and its desks, one per terminal (pane). */
 type IslandRoomInput = { key: string; desks: number };
 
 /** One published group: an island. */
@@ -137,9 +178,7 @@ export type IslandPlot = {
   kind: "house" | "tower" | "civic";
   /** Floors of a tower (three desks each); 1 for a house or a civic place. */
   floors: number;
-  /** Desks beyond Town's fold, shown as "+N". */
-  folded: number;
-  /** Desks drawn (Town's fold applied); absent for a civic place. */
+  /** Desks drawn, one per terminal, never folded; absent for a civic place. */
   desks?: number;
   /** Centre, relative to the island's centre. */
   x: number;
@@ -229,10 +268,9 @@ const HARBOUR_RADIUS = 3.6;
 
 /** @internal A slot's radius: an island of up to nine plots fits it. */
 export const ISLES_SLOT_RADIUS = islandRadius(9);
-/** A room with more than this many tabs is a tower (D3). */
+/** A room with more than this many desks is a tower (D3). */
 const HOUSE_TABS = 6;
 const DESKS_PER_FLOOR = 3;
-const FOLDED_DESKS = TOWN_PRESENTATION_BOUNDS.foldedDesksPerRoom;
 /** The first ring's slot count; ring k holds k times as many. */
 const RING_SLOTS = 8;
 /** How far an outgrowing island moves per try. */
@@ -286,14 +324,12 @@ function roomPlot(
   room: IslandRoomInput,
   at: { x: number; z: number },
 ): IslandPlot {
-  const shown = Math.min(room.desks, FOLDED_DESKS);
   const tower = room.desks > HOUSE_TABS;
   return {
     key: room.key,
     kind: tower ? "tower" : "house",
-    floors: tower ? Math.ceil(shown / DESKS_PER_FLOOR) : 1,
-    folded: Math.max(0, room.desks - FOLDED_DESKS),
-    desks: shown,
+    floors: tower ? Math.ceil(room.desks / DESKS_PER_FLOOR) : 1,
+    desks: room.desks,
     x: at.x,
     z: at.z,
   };
@@ -310,7 +346,6 @@ function homePlots(rooms: readonly IslandRoomInput[]) {
     key,
     kind: "civic",
     floors: 1,
-    folded: 0,
     ...ISLES_HOME_TOWN[key],
   }));
   rooms.forEach((room, n) => plots.push(roomPlot(room, homeSlot(n))));
@@ -538,7 +573,7 @@ export function islandInputs(
       islands.get(townBuildingOf(room))?.input.rooms as
         | IslandRoomInput[]
         | undefined
-    )?.push({ key: room.key, desks: room.observedDeskCount });
+    )?.push({ key: room.key, desks: islesDeskUnits(room).length });
   const groups = [...islands.values()]
     .sort((a, b) => a.rank - b.rank || a.seen - b.seen)
     .map(({ input }) => input);

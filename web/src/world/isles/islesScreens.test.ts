@@ -31,6 +31,7 @@ const agent = (over: Partial<IslesAgent>) =>
     key: "a",
     plot: "p",
     desk: 0,
+    unit: 0,
     seat: 0,
     status: "working",
     mark: null,
@@ -88,10 +89,11 @@ describe("a desk's screen", () => {
   test("a shared desk's screen is its first agent's; every agent's desk has one", () => {
     const faces = islesScreenFaces(
       [
-        agent({ key: "b", desk: 1, seat: 1, status: "idle" }),
+        agent({ key: "b", desk: 1, unit: 1, seat: 1, status: "idle" }),
         agent({
           key: "a",
           desk: 1,
+          unit: 1,
           seat: 0,
           status: "blocked",
           mark: "blocked",
@@ -137,7 +139,6 @@ describe("the screens close up", () => {
     key: "room",
     kind: "tower" as const,
     floors: 1,
-    folded: 0,
     desks: 3,
     x: 0,
     z: 0,

@@ -99,6 +99,8 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.19 Owner try 4, desks face the street: every agent sits with its back to the street and its monitor faces the viewer, the lit screen on the monitor's face; a tower's agents become close-up figures once its front comes off (design: as built, owner try 4).
 - [x] 7b.20 Owner try 4, screens show the status: each desk's monitor shows its agent's World status (the shared mark's glyph and word in Town's colours) and its task close up, and its mark's colour far off; a desk with no agent shows its terminal's prompt (design: as built, owner try 4).
 - [x] 7b.21 Owner try 4, every desk named: close up, each desk's plate shows Town's name, its agent's while it sits there and the desk's own otherwise (an agent away included); crowded plates stand a row down or up, then compact, never unnamed (design: as built, owner try 4).
+- [x] 7b.22 Owner try 4, figures: each agent at a tower desk keeps its status pin at its desk, so held agents read named with their check, as Town shows them (design: as built, owner try 4).
+- [x] 7b.23 Owner try 4, every tab and every terminal: a desk and screen per pane, floors added as needed, never folded into "+N" (spec: World view rooms and desks; design: as built, owner try 4).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

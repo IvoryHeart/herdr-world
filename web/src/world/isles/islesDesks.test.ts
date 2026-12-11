@@ -24,7 +24,6 @@ const plotOf = (kind: "house" | "tower", desks: number): IslandPlot => ({
   key: `room-${kind}-${desks}`,
   kind,
   floors: kind === "tower" ? Math.ceil(desks / 3) : 1,
-  folded: 0,
   desks,
   x: 2,
   z: -3,
@@ -35,6 +34,11 @@ const lookOf = (plot: IslandPlot): IslesPlotLook => ({
   grey: false,
   windows: Array.from({ length: plot.desks ?? 0 }, () => "working" as const),
   greyDesks: [],
+  units: Array.from({ length: plot.desks ?? 0 }, (_, desk) => ({
+    desk,
+    light: "working" as const,
+    grey: false,
+  })),
 });
 
 /** The parts of a size, in metres (islesHouses.ts at half scale), by their centres. */

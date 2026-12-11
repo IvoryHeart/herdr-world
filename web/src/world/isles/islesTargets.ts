@@ -74,7 +74,8 @@ export type IslesShape = {
 
 /**
  * A figure's box, and its desk's when it sits at one: the desk stands
- * before its chair, toward the street (islesPlaces.ts `deskSpot`).
+ * before its chair, away from the street, as the agent faces its screen
+ * (islesPlaces.ts `deskSpot`, ISLES_SEAT_FACE).
  */
 function bodyShape(
   at: { x: number; y: number; z: number },
@@ -86,10 +87,12 @@ function bodyShape(
   return {
     x0: span?.x0 ?? at.x - half,
     y0: at.y,
-    z0: at.z - 0.3,
+    // Seated: its desk's back edge 0.56 m behind the chair, its chair's
+    // back 0.13 m in front (islesHouses.ts), clear of the row behind.
+    z0: at.z - (desk ? 0.6 : 0.3),
     x1: span?.x1 ?? at.x + half,
     y1: at.y + 1.1,
-    z1: at.z + (desk ? 0.75 : 0.3),
+    z1: at.z + (desk ? 0.25 : 0.3),
   };
 }
 
@@ -534,9 +537,12 @@ export function islesTargets(input: {
           )
           .map((agent) => agent.desk),
       );
+      // A tab of several terminals is named once, at its first one's desk.
+      const units = look?.units ?? [];
       room.desks.forEach((desk, index) => {
-        if (seated.has(index) || desk.stale) return;
-        const spot = deskSpot(plot, index, room.desks.length).seat;
+        const first = units.findIndex((unit) => unit.desk === index);
+        if (seated.has(index) || desk.stale || first < 0) return;
+        const spot = deskSpot(plot, first, units.length).seat;
         islands.push({
           key: `desk:${desk.key}`,
           kind: "desk",
@@ -587,8 +593,9 @@ export function islesTargets(input: {
         text: agent.displayLabel,
         x: figure.spot.x,
         // A pin over its head; a name plate at its feet, as the prototype's
-        // desk names.
-        y: figure.spot.y + (pin ? 2.1 : 0.15),
+        // desk names. In a tower the floor above stands over its head, so
+        // its pin stands at its desk, as its floor's name plates do.
+        y: figure.spot.y + (pin && !figure.enclosed ? 2.1 : 0.15),
         z: figure.spot.z,
         radius: 3,
         // An agent that needs you raises a pin over its head; the rest are

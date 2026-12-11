@@ -307,7 +307,7 @@ export function islandSignature(island: IslandLayout, dress: IslandDress) {
     island.home ? (dress.harnesses ?? []) : [],
     island.plots.map((plot) => {
       const look = dress.looks.get(plot.key);
-      return look ? [look.colour, look.grey, look.windows.length] : null;
+      return look ? [look.colour, look.grey, look.units.length] : null;
     }),
   ]);
 }

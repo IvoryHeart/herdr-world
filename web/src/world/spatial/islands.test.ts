@@ -272,7 +272,7 @@ describe("archipelago layout", () => {
     expect(after.islands[1]!.radius).toBe(before.islands[1]!.radius);
   });
 
-  test("a tower folds at 24 desks with the rest as +N", () => {
+  test("a tower never folds: 40 desks stand on 14 floors, three a floor", () => {
     const layout = layoutIslands([
       {
         key: "local",
@@ -284,8 +284,8 @@ describe("archipelago layout", () => {
     expect(layout.islands[0]!.plots.at(-1)).toMatchObject({
       key: "big",
       kind: "tower",
-      floors: 8,
-      folded: 16,
+      floors: 14,
+      desks: 40,
     });
   });
 
@@ -333,7 +333,15 @@ describe("island inputs", () => {
     order: number,
     desks: number,
     extra: object = {},
-  ) => ({ key, hostKey, order, observedDeskCount: desks, ...extra });
+  ) => ({
+    key,
+    hostKey,
+    order,
+    observedDeskCount: desks,
+    // Tabs whose panes are not seen yet: a desk each.
+    desks: Array.from({ length: desks }, () => ({ paneDevices: [] })),
+    ...extra,
+  });
   const office = {
     hosts: [
       host("h-remote", "remote"),

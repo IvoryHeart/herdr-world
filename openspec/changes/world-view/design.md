@@ -162,7 +162,7 @@ are in D16, not here.
 | Hosts filter (shell, per browser) | Filtered-out islands hide. Filtering never moves the others, because the layout comes from the aggregate (D5). |
 | `WorldHost.state` (the machine: ready, degraded, unavailable, empty, disconnected) and each runtime's `HostRuntime.state` (disconnected, connecting, ready, reconnecting, stopping, error, absent), in `shared/hosts.ts` | Bridge lanes and gates (D4). A machine whose state is empty shows an island with no rooms and the gate's "No runtime installed" with the registered runtime choices. |
 | Each node's `stale`, `actionable` and `viewOnly` (`web/src/world/worldObject.ts`), applied through the extracted press rules (`townOpen.ts`) | Grey and read-only follow each node, not the host. A stale room or agent greys and offers no action, even on a live machine: on a degraded machine, the down runtime's rooms grey while the others stay live. A `viewOnly` agent shows its controls as view-only. A whole island greys only when every node on it is stale. The camera can still visit. |
-| Rooms, their colour, order and tab counts; room spots and desk pins (`board_room_pins`, `board_desk_pins`) | Houses in published order with roof and rug in the room colour. Pinned desks come first and keep their rank. Free-form room spots do not apply (islands are not Town's ground plan). Rooms fold and expand by `TOWN_PRESENTATION_BOUNDS`: a room with more than six tabs is a tower block of three desks a floor, folded at 24 desks with Town's "+N". Each window is lit by its desk's agent mark, using Town's urgency order (blocked, question, out of fuel, finished), extracted with the shared rules (D6). |
+| Rooms, their colour, order and tab counts; room spots and desk pins (`board_room_pins`, `board_desk_pins`) | Houses in published order with roof and rug in the room colour. Pinned desks come first and keep their rank. Free-form room spots do not apply (islands are not Town's ground plan). Rooms never fold (`ISLES_PRESENTATION_BOUNDS`, owner try 4): a desk for every terminal (pane) of every tab (`islesDeskUnits`), and a room with more than six desks is a tower block of three desks a floor, adding floors as needed. Each window is lit by its desk's agent mark, using Town's urgency order (blocked, question, out of fuel, finished), extracted with the shared rules (D6). |
 | Agent destination and placement (Office projection: room, reception or bar; seated, standing, waiting or bar) | Agent table below. |
 | Groups (Teams and Pods, `shared/groups.ts`) | Threads between members' figures when a member or the group is opened, as Town draws team connectors. |
 | Town master (Settings) | The Town master figure lives in the view-neutral stage slot both views host (D13). The World view draws no second figure. |
@@ -543,6 +543,15 @@ The *Places that open in place* rules apply, drawn in 3D:
   needing you at reception or resting in the lounge). A plate that would
   cover a neighbour's stands one row down or up; where even that is
   crowded, it is compact, its name clipped to 72 pixels; never unnamed.
+  In a tower an agent's pin stands at its desk, as its floor's plates do,
+  since the floor above stands where a house's pin would.
+- **As built (owner try 4: every tab and every terminal).** The World view
+  projects the office with bounds that never fold
+  (`ISLES_PRESENTATION_BOUNDS`): a room's desks are its terminals
+  (`islesDeskUnits`, `IslesPlotLook.units`), a tab of three panes three
+  desks side by side, each with its own screen; each agent sits at its own
+  pane's desk, and a tab is named once, at its first desk. A tower adds a
+  floor for every three desks; nothing shows "+N".
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
   Town hall and bus depot (scenery, not places), the University and
