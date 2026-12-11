@@ -29,6 +29,12 @@
   background: rgb(201 72 58 / 0.94);
 }
 
+/* A bridge being built's state over its planks (port-56). */
+.isles-label[data-look="building"] {
+  color: #1d232b;
+  background: rgb(242 196 90 / 0.96);
+}
+
 /* An agent's plate carried onto a bin bus stop or the bin (useIslesBinDrag.ts). */
 .isles-bin-carry {
   position: fixed;

@@ -112,6 +112,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.32 Port 57, T2: the Town centre opens at the hall with its ring, held master or not; its desk row, chosen, goes to the master's desk (design: as built, port, Town hall).
 - [x] 7b.33 Owner try 4, step 10: rooms in Herdr's order along one path, each plate numbered as Herdr numbers it; cross-view order test (design: as built, owner try 4, step 10).
 - [x] 7b.34 Port 55: a tab's panes read as one desk, its desk tops joined and one plate under its screens (design: as built, port 55: a tab's panes are one desk).
+- [x] 7b.35 Port 56: an island with no street walks its paths to its stop; a bridge being built reads "reading" and both bridge states read on a phone's overview (design: as built, port 56: paths and bridge states).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

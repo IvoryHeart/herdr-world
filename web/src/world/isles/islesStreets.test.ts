@@ -91,7 +91,7 @@ function world(sizes: readonly number[]) {
   return { layout, bridges, beaches };
 }
 
-// The second island of [6, 0, 4] has no rooms: its paths meet in its middle.
+// The second island of [6, 0, 4] has no rooms: its paths meet at its stop.
 const CASES = [
   [3, 2],
   [6, 0, 4],
@@ -140,6 +140,23 @@ describe("an island's roads", () => {
           ),
         ).toBeLessThan(0.01);
       });
+
+      if (!island.plots.length)
+        test(`with no room, its paths end at its stop, not in its middle (${name})`, () => {
+          // An unreachable machine's island (port-56): its bridge's path
+          // walks to the bus's stop, and no road reaches further in.
+          const stop = route.stops.get(island.key)!;
+          const inner = Math.hypot(
+            stop.halt.x - island.x,
+            stop.halt.z - island.z,
+          );
+          const ends = roads.flatMap((road) => [
+            Math.hypot(road.ax, road.az),
+            Math.hypot(road.bx, road.bz),
+          ]);
+          expect(roads.length).toBeGreaterThan(0);
+          expect(Math.min(...ends)).toBeGreaterThan(inner - 0.5);
+        });
 
       test(`reach its bridges (${name})`, () => {
         const ends = landings.flatMap((road) => [

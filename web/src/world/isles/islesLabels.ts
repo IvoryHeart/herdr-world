@@ -63,9 +63,11 @@ const readsFrom = (target: IslesTarget) =>
     ? DESK_NAMES_READ_FROM
     : // The POST board and a tagged truck's road tag read from anywhere, as
       // the prototype's do over the whole world, as the agents' pins do.
-      // A broken bridge's state too (owner try 4).
+      // A broken bridge's state too (owner try 4), and one being built's
+      // (port-56).
       target.look === "post" ||
         target.look === "broken" ||
+        target.look === "building" ||
         (target.kind === "truck" && target.tone)
       ? READS_FROM.agent
       : READS_FROM[target.kind];
@@ -236,8 +238,8 @@ const PLACE_NUDGES: readonly [number, number][] = [
 /**
  * The ways a label may stand, tried in order: a pin named, then compact;
  * another with its sign, then without,
- * then (a place, always named at island distance, or an island, named from
- * anywhere) nudged one label up, down or aside; a room's plate with its
+ * then (a place, always named at island distance, an island, named from
+ * anywhere, or a bridge's state) nudged one label up, down or aside; a room's plate with its
  * dots, then its name alone, as it stands or one label up or down.
  */
 function fitsOf(
@@ -285,7 +287,14 @@ function fitsOf(
   const fits: IslesLabelFit[] = [];
   if (target.sign) fits.push({ dx: 0, dy: 0, signed: true });
   fits.push({ dx: 0, dy: 0, signed: false });
-  if (target.kind === "place" || target.kind === "island") {
+  // A bridge's state, as a place's name: beside a pin on its bridge
+  // rather than unread (port-56).
+  if (
+    target.kind === "place" ||
+    target.kind === "island" ||
+    target.look === "broken" ||
+    target.look === "building"
+  ) {
     const half = islesLabelSize(target, target.text).width / 2 + 4;
     for (const [dx, dy] of PLACE_NUDGES)
       fits.push({ dx: dx * half, dy, signed: false });

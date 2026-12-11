@@ -698,10 +698,10 @@ export function worldPreviewNeedsYou(
  * How the preview groups its hosts, as the service publishes it
  * (`host_grouping`, shared/hostGrouping.ts): Studio is this machine, so its
  * rooms stand on the home island with the civic places; every other host is
- * a machine of its own.
+ * a machine of its own. World is still reading Buildbox's reach.
  */
 export function worldPreviewGrouping(): HostGrouping {
-  return deriveHostGrouping(
+  const grouping = deriveHostGrouping(
     HOSTS.map((host, index) => ({
       id: connectionId(host),
       label: host.name,
@@ -714,6 +714,24 @@ export function worldPreviewGrouping(): HostGrouping {
     undefined,
     (id) => HOSTS.some((host) => connectionId(host) === id && host.stale),
   );
+  // World is still reading Buildbox's reach while its herdr-core connects,
+  // so the World view shows its bridge being built (port-56).
+  return {
+    ...grouping,
+    groups: grouping.groups.map((group) =>
+      group.members[0]?.connection_id === "scene-buildbox"
+        ? {
+            ...group,
+            reach: {
+              connection_id: "scene-buildbox",
+              generation: 1,
+              route: "command" as const,
+              state: "reading" as const,
+            },
+          }
+        : group,
+    ),
+  };
 }
 
 /**

@@ -121,9 +121,10 @@ export type IslesTarget = {
   tone?: "pass" | "fail";
   /**
    * The Post office's red POST board, while something waits on you; a
-   * broken bridge's state over its gap.
+   * broken bridge's state over its gap; a bridge being built's over its
+   * planks.
    */
-  look?: "post" | "broken";
+  look?: "post" | "broken" | "building";
   /** Where its label stands, in world metres. */
   x: number;
   y: number;
@@ -227,6 +228,9 @@ export function islesPinMark(agent: IslesAgent): IslesPinMark | null {
   if (agent.status === "idle") return "idle";
   return null;
 }
+
+/** A bridge's state over its gap or planks: after the agents' pins, before every name. */
+const BRIDGE_STATE = 0.5;
 
 const PRIORITY: Record<IslesTargetKind, number> = {
   agent: 0,
@@ -488,22 +492,28 @@ export function islesTargets(input: {
         priority: PRIORITY.gate,
       });
     }
-    // A broken bridge carries its state on its gap (owner try 4); pressed,
-    // it goes to the gap as the gate does.
+    // A broken bridge carries its state on its gap (owner try 4), and one
+    // being built (World still reading its reach) on its planks (port-56);
+    // pressed, it goes there as the gate does.
     const deck = deckOf.get(island.key);
-    if (bridge?.span === "broken" && deck)
+    if (bridge && bridge.span !== "whole" && deck)
       islands.push({
         key: `gap:${island.key}`,
         kind: "gate",
         island: island.key,
-        name: `Bridge to ${island.label} broken: ${bridge.spanText}`,
+        name:
+          bridge.span === "broken"
+            ? `Bridge to ${island.label} broken: ${bridge.spanText}`
+            : `Bridge to ${island.label} being built: ${bridge.spanText}`,
         text: bridge.spanText,
-        look: "broken",
+        look: bridge.span,
         x: (deck.start.x + deck.end.x) / 2,
         y: 1.4,
         z: (deck.start.z + deck.end.z) / 2,
         radius: 5,
-        priority: PRIORITY.gate,
+        // Before the islands' names: a phone's overview still reads which
+        // bridge is down (port-56).
+        priority: BRIDGE_STATE,
       });
     if (beach && (island.group !== null || island.home)) {
       const at = receptionSpot(beach);

@@ -585,6 +585,31 @@ test("the preview's phone overview names every island, full where it fits and co
   }
 });
 
+test("the preview's phone overview reads each bridge's state: Pi lab's broken, Buildbox's being built (port-56)", () => {
+  const { targets, shown, fits, spots } = phoneOverview(previewScene());
+  const gaps = targets.filter((target) => target.key.startsWith("gap:"));
+  expect(gaps.map((gap) => [gap.text, shown.has(gap.key)]).sort()).toEqual([
+    ["reading", true],
+    ["unavailable", true],
+  ]);
+  // Each stands by its own bridge, nearer it than any other's.
+  for (const gap of gaps) {
+    const spot = spots.get(gap.key)!;
+    const fit = fits.get(gap.key)!;
+    const at = { x: spot.x + fit.dx, y: spot.y + fit.dy };
+    const nearest = gaps
+      .map((other) => {
+        const there = spots.get(other.key)!;
+        return {
+          key: other.key,
+          d: Math.hypot(there.x - at.x, there.y - at.y),
+        };
+      })
+      .sort((a, b) => a.d - b.d)[0]!;
+    expect(nearest.key).toBe(gap.key);
+  }
+});
+
 test("a tower's close-up names every desk with Town's name, an agent away from it too, one with a check over it too: full where it fits, compact otherwise", () => {
   // A tower of 14 tabs as Town's room shows them: agents at work, needing
   // you (at reception), done (held at their desks), idle (resting in the

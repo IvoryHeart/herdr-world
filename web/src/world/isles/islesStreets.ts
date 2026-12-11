@@ -284,7 +284,11 @@ export function islesIslandRoads(
   const streets = town.filter((road) => road.kind === "street");
   // The gate's path and each landing's: from the ring on the home island,
   // whose streets all meet it; elsewhere from the nearest street, across
-  // the ring; out onto the beach.
+  // the ring; out onto the beach. An island with no street (no room seen,
+  // as an unreachable machine's) walks its landings to its gate's bus stop
+  // instead, so no path ends in the grass (port-56).
+  const gateAt = islesRingPoint(island, beach.gate);
+  const stop = { x: gateAt.x - island.x, z: gateAt.z - island.z };
   for (const angle of ends) {
     const end = islesGrassEdge(island, angle, -0.6);
     const at = islesRingPoint(island, angle);
@@ -292,7 +296,9 @@ export function islesIslandRoads(
     const from = island.home
       ? onRing
       : !streets.length
-        ? { x: 0, z: 0 }
+        ? angle === beach.gate
+          ? onRing
+          : stop
         : streets
             .map((road) => islesNearestOnRoad(road, onRing.x, onRing.z))
             .sort((a, b) => a.distance - b.distance)[0]!;

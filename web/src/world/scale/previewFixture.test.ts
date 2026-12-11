@@ -176,6 +176,12 @@ test("Studio is this machine: its rooms stand on the home island, and the scene 
       .filter((group) => group.host !== "local")
       .map((group) => group.members[0]!.connection_id),
   ).toEqual(["scene-atlas", "scene-buildbox", "scene-pi-lab"]);
+  // World is still reading Buildbox's reach; the others publish none.
+  expect(
+    grouping.groups.flatMap((group) =>
+      group.reach ? [[group.members[0]!.connection_id, group.reach.state]] : [],
+    ),
+  ).toEqual([["scene-buildbox", "reading"]]);
   const runtime = new TownScaleRuntime(() => 1_000_000, 0, "world-preview");
   expect(runtime.hostGrouping).toBe(runtime.hostGrouping);
   expect(runtime.hostGrouping?.groups[0]!.host).toBe("local");

@@ -1069,6 +1069,20 @@ test("a broken bridge carries its state on its gap, between its ends; a whole on
   );
 });
 
+test('a bridge being built (World still reading its reach) carries "reading" on its planks (port-56)', () => {
+  const targets = targetsOf([
+    { name: "home", rooms: [["working"]] },
+    { name: "new", rooms: [["working"]], reach: "reading" },
+    { name: "fine", rooms: [["working"]], reach: "live" },
+  ]);
+  const gaps = targets.filter((target) => target.key.startsWith("gap:"));
+  expect(gaps.map((gap) => [gap.text, gap.look])).toEqual([
+    ["reading", "building"],
+  ]);
+  expect(gaps[0]!.island).toContain("new");
+  expect(gaps[0]!.name).toContain("being built: reading");
+});
+
 test("a bin bus stop's label says what it is and who waits; its name says a press opens the bin (owner try 4, step 8)", () => {
   const [empty, busy] = islesStopTargets(
     [

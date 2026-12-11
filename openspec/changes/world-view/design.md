@@ -611,6 +611,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   agent window, Put back from a rider's card or the tray, and the bus over
   the bridges were already shared. All of it goes through World's bin
   commands (`shared/bin.ts`).
+- **As built (port 56: paths and bridge states).** An island with no
+  street (no room seen, as an unreachable machine's or an empty one's)
+  walks its bridges' paths to its gate's bus stop, so no path ends in the
+  middle of its grass. A bridge being built (World still reading its
+  host's reach) carries "reading" on its planks in yellow, as a broken one
+  carries its state on its gap in red. Both read from any distance, rank
+  after the agents' pins and before every name, and step one label aside
+  where a pin stands on their bridge, so a phone's overview still reads
+  which bridge is down. The preview publishes Buildbox's reach as reading
+  while its herdr-core connects.
 - **As built (port 55: a tab's panes are one desk).** A tab's next pane
   on the same row (a house's two columns) or floor (a tower's three)
   stands beside the one before it as one desk: their desk tops are joined
