@@ -61,11 +61,16 @@ export type IslesBusDrawing = {
   riders: readonly IslesRider[];
 };
 
-const BUS = { length: 1.15, width: 0.52, height: 0.42 } as const;
-const BUS_YELLOW = 0xe8b730;
-const ROOF = 0xf3efe6;
-const GLASS = 0x2b3544;
-/** A stop's sign: a pole and a plate in the bus's yellow, as Town's. */
+/** The prototype's bus (4.4 by 1.5 metres) at half scale, its top 1.28 m up. */
+const BUS = { length: 2.2, width: 0.75 } as const;
+/** The bus's red, Town's bus and stop flag's (townBus.css). */
+const BUS_RED = 0xd4252b;
+const ROOF = 0xf4efe6;
+const GLASS = 0x2e3d4a;
+const BOARD = 0x1d1f22;
+const LAMP = 0xfff8e6;
+const TYRE = 0x24282d;
+/** A stop's sign: a pole and a plate in the bus's red, as Town's flag. */
 const SIGN = { pole: 1.25, plate: 0.34 } as const;
 const POLE = 0x5b6470;
 
@@ -80,7 +85,7 @@ function signGeometry(stops: readonly Point[]) {
     ),
     part(
       new BoxGeometry(SIGN.plate, SIGN.plate, 0.04),
-      BUS_YELLOW,
+      BUS_RED,
       at.x,
       ISLES_GROUND + SIGN.pole - SIGN.plate / 2,
       at.z,
@@ -94,31 +99,47 @@ function signGeometry(stops: readonly Point[]) {
 /** A bridge's deck, where the bus drives off the islands. */
 const DECK_TOP = 0.68;
 
+/**
+ * The bus: the prototype's double-decker at half scale (owner try 5, item
+ * 10), our own art, its front along +x: two red decks under a cream band,
+ * a row of windows each side on both decks, the windscreen and the upper
+ * front window, a destination board, headlamps and four wheels.
+ */
 function busGeometry() {
-  const body = part(
-    new BoxGeometry(BUS.length, BUS.height, BUS.width),
-    BUS_YELLOW,
-    0,
-    BUS.height / 2,
-    0,
-  );
-  const roof = part(
-    new BoxGeometry(BUS.length * 0.96, 0.06, BUS.width * 0.92),
-    ROOF,
-    0,
-    BUS.height + 0.03,
-    0,
-  );
-  const glass = part(
-    new BoxGeometry(BUS.length * 0.86, 0.14, BUS.width * 1.02),
-    GLASS,
-    0.02,
-    BUS.height * 0.7,
-    0,
-  );
-  const geometry = mergeGeometries([body, roof, glass]) ?? body;
-  for (const piece of [body, roof, glass])
-    if (piece !== geometry) piece.dispose();
+  const { length: L, width: W } = BUS;
+  const side = W / 2 + 0.01;
+  const front = L / 2 + 0.01;
+  const pieces = [
+    // The lower deck, then the upper, a little shorter at the back.
+    part(new BoxGeometry(L, 0.575, W), BUS_RED, 0, 0.45, 0),
+    part(new BoxGeometry(L - 0.05, 0.5, W), BUS_RED, -0.025, 1.025, 0),
+    // The cream band between the decks.
+    part(new BoxGeometry(L + 0.01, 0.04, W + 0.01), ROOF, 0, 0.75, 0),
+    // Each deck's windows down both sides.
+    ...[-1, 1].flatMap((s) =>
+      [0.525, 1.06].map((y) =>
+        part(new BoxGeometry(1.8, 0.225, 0.02), GLASS, -0.05, y, s * side),
+      ),
+    ),
+    // The windscreen, the upper front window and the destination board.
+    part(new BoxGeometry(0.02, 0.25, 0.6), GLASS, front, 0.575, 0),
+    part(new BoxGeometry(0.02, 0.225, 0.6), GLASS, front - 0.025, 1.075, 0),
+    part(new BoxGeometry(0.02, 0.1, 0.65), BOARD, front - 0.02, 1.24, 0),
+    // Headlamps.
+    ...[-1, 1].map((s) =>
+      part(new BoxGeometry(0.02, 0.07, 0.1), LAMP, front, 0.275, s * 0.25),
+    ),
+    // Four wheels.
+    ...[-1, 1].flatMap((x) =>
+      [-1, 1].map((z) => {
+        const wheel = new CylinderGeometry(0.12, 0.12, 0.09, 12);
+        wheel.rotateX(Math.PI / 2);
+        return part(wheel, TYRE, x * 0.7, 0.12, z * (W / 2 - 0.02));
+      }),
+    ),
+  ];
+  const geometry = mergeGeometries(pieces) ?? pieces[0]!;
+  for (const piece of pieces) if (piece !== geometry) piece.dispose();
   return geometry;
 }
 

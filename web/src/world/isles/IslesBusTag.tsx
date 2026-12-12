@@ -6,7 +6,8 @@ import type { IslesStageHandle } from "./islesStage";
 import { islesPressBus } from "./useIslesBus";
 
 /** Over the bus's roof, in metres: its tag stands just above it. */
-const TAG_Y = 0.75;
+/** Over the double-decker's roof (islesBusMeshes.ts). */
+const TAG_Y = 1.6;
 
 /**
  * The bin bus's tag while it is out (port-62), as Town's bus reads: its

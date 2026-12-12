@@ -760,6 +760,12 @@ The *Places that open in place* rules apply, drawn in 3D:
   press. On the shared peek **Open chat** is the first button, its main way on,
   tinted as a primary action, and **Open terminal** the next; the Chat row
   at its foot moved up (a done agent's **Mark reviewed** stays there).
+- **As built (owner try 5, item 10: the bus).** The bin bus is the
+  prototype's double-decker at half scale, our own art, in Town's bus red
+  (`islesBusMeshes.ts`): two decks under a cream band, a row of windows down
+  each side on both decks, the windscreen, the upper front window and a
+  destination board, headlamps and four wheels, 2.2 m long. Its tag
+  stands over its roof, and a stop's plate is the same red.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

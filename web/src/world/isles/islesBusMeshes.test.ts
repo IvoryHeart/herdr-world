@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { MeshBasicMaterial } from "three";
+import { Color, type Mesh, MeshBasicMaterial } from "three";
 import { townBusTimeline } from "../spatial/busDrive";
 import { islandBridges, layoutIslands } from "../spatial/islands";
 import { islesBusRoute, islesStopSign, islesStopSpot, toBus } from "./islesBus";
@@ -175,4 +175,41 @@ test("every shown island's stop has a sign at the head of its line, rebuilt only
   set([]);
   expect(mesh()).toBeUndefined();
   meshes.dispose();
+});
+
+test("the bus is the prototype's red double-decker at half scale, its front ahead: two decks of windows down each side (owner try 5, item 10)", () => {
+  const { bus } = drawn(null);
+  const geometry = (bus as Mesh).geometry;
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox!;
+  // 4.4 by 1.5 metres at half scale, its roof as high as two decks.
+  expect(box.max.x - box.min.x).toBeCloseTo(2.21, 1);
+  expect(box.max.z - box.min.z).toBeCloseTo(0.77, 1);
+  expect(box.max.y).toBeGreaterThan(1.2);
+  // Town's bus red, and windows down each side on both decks.
+  const colours = geometry.getAttribute("color")!;
+  const positions = geometry.getAttribute("position")!;
+  const red = new Color(0xd4252b);
+  const glass = new Color(0x2e3d4a);
+  const near = (index: number, colour: Color) =>
+    Math.abs(colours.getX(index) - colour.r) < 0.02 &&
+    Math.abs(colours.getY(index) - colour.g) < 0.02 &&
+    Math.abs(colours.getZ(index) - colour.b) < 0.02;
+  let reds = 0;
+  const panes = new Set<string>();
+  for (let index = 0; index < colours.count; index++) {
+    if (near(index, red)) reds++;
+    if (near(index, glass) && Math.abs(positions.getZ(index)) > 0.3)
+      panes.add(
+        `${Math.sign(positions.getZ(index))}:${positions.getY(index) > 0.75 ? "upper" : "lower"}`,
+      );
+  }
+  expect(reds).toBeGreaterThan(0);
+  expect([...panes].sort()).toEqual([
+    "-1:lower",
+    "-1:upper",
+    "1:lower",
+    "1:upper",
+  ]);
+  bus.parent?.removeFromParent();
 });
