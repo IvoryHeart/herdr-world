@@ -747,7 +747,19 @@ The *Places that open in place* rules apply, drawn in 3D:
   level remembers the target it went to: a building pressed again is known
   by the top level, not by the focus a mouse press gives its label, so a
   building pressed on the map is a level Escape leaves, after its
-  Inspector.
+  Inspector. While a spatial view is shown, a pinch anywhere on the page
+  (over a card portaled outside the view, as the Town master's greeting
+  is) never zooms the page.
+- **As built (owner try 5, item 9: the desk popover).** Hovering an agent,
+  its figure or a desk it sits at, shows its peek after a moment, and a
+  press opens the agent as Town's tap does (`spatial/agentOpens.ts`: its
+  Chat by default, by **Opening an agent shows**).
+  The hover timing is Town's, now shared (`spatial/peek/usePeekHover.ts`:
+  280 ms to show, sooner for the next agent, 320 ms to close unless the
+  mouse is on the peek). A phone, without hover, shows the peek on a
+  press. On the shared peek **Open chat** is the first button, its main way on,
+  tinted as a primary action, and **Open terminal** the next; the Chat row
+  at its foot moved up (a done agent's **Mark reviewed** stays there).
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

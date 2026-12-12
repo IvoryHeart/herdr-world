@@ -27,8 +27,6 @@ import {
 } from "../spatial/peek/useAgentPeek";
 import {
   inspectTownTerminal,
-  openPeekTerminal,
-  openTownDeskMate,
   townDeskMates,
   townDeskPress,
   townTargetActionable,
@@ -72,6 +70,7 @@ import { useIslesCarry } from "./useIslesCarry";
 import { islesPressBus, useIslesBus } from "./useIslesBus";
 import { IslesBusTag } from "./IslesBusTag";
 import { useIslesMoves } from "./useIslesMoves";
+import { useIslesPeek } from "./useIslesPeek";
 import { useIslesCenter } from "./IslesCenter";
 import type { DeskPins } from "../deskPins";
 import { islesStopSign, islesStopSpot, islesStopWaiting } from "./islesBus";
@@ -510,10 +509,8 @@ export function IslesLayer(props: Props) {
     const again = levels.standsAt(target.key);
     setFocused(target.key);
     setCard(null);
-    if (target.kind === "agent" && target.agent) {
-      setPeek({ key: target.agent, anchor });
-      return;
-    }
+    if (target.kind === "agent" && target.agent)
+      return peeks.press(target.agent, anchor);
     setPeek(null);
     // A desk no agent sits at opens what Town's opens (spatial/press.ts);
     // a crowded one, with no chooser here, its seated or first pane.
@@ -522,7 +519,7 @@ export function IslesLayer(props: Props) {
       if (press.kind === "none")
         return void (press.reason && toast("error", press.reason));
       if (press.kind === "open" && agentByKey.has(press.key))
-        return setPeek({ key: press.key, anchor });
+        return peeks.press(press.key, anchor);
       const open = props.onOpenTerminal;
       const key = press.kind === "open" ? press.key : target.item;
       if (open)
@@ -606,6 +603,24 @@ export function IslesLayer(props: Props) {
   });
   const pickRef = useRef(aim.pickAt);
   pickRef.current = aim.pickAt;
+  // Hovering an agent shows its peek; pressing opens it as Town does.
+  const peeks = useIslesPeek({
+    world: props.source,
+    office,
+    agentByKey,
+    peek,
+    setPeek,
+    mobile,
+    hovered: aim.hovered ? byKey.get(aim.hovered) : undefined,
+    stage,
+    openChat,
+    onOpenTerminal: props.onOpenTerminal,
+    // Town's rule (SC4): a finished agent's work opened is marked reviewed.
+    reviewed: (agent) => {
+      const leaf = townLeaf(props.source, agent.nodeId);
+      if (leaf) void props.work.mark(leaf);
+    },
+  });
   const busOutRef = useRef(bus.busOut);
   busOutRef.current = bus.busOut;
   // A plate carried as Town carries a desk or agent; an agent's onto a
@@ -874,27 +889,9 @@ export function IslesLayer(props: Props) {
                 />
               }
               onChat={() => openChat(peekAgent.key)}
-              onTerminal={() => {
-                setPeek(null);
-                const open = props.onOpenTerminal;
-                // Town's rule (SC4): a stale agent never opens, and a
-                // finished one's work is marked reviewed.
-                if (open)
-                  void openPeekTerminal(office, peekAgent, open, (agent) => {
-                    const leaf = townLeaf(props.source, agent.nodeId);
-                    if (leaf) void props.work.mark(leaf);
-                  }).catch(() => undefined);
-              }}
+              onTerminal={() => peeks.terminal(peekAgent)}
               deskMates={townDeskMates(office, peekAgent)}
-              onMateTerminal={(key) => {
-                setPeek(null);
-                const open = props.onOpenTerminal;
-                if (open)
-                  void openTownDeskMate(office, key, open, (agent) => {
-                    const leaf = townLeaf(props.source, agent.nodeId);
-                    if (leaf) void props.work.mark(leaf);
-                  }).catch(() => undefined);
-              }}
+              onMateTerminal={peeks.mateTerminal}
               leaf={leaf}
               artefacts={leaf && props.deskReads.artefacts.get(leaf.id)}
               onFiles={
@@ -918,7 +915,7 @@ export function IslesLayer(props: Props) {
               }
               onNext={() => next(1)}
               onClose={() => setPeek(null)}
-              onHold={() => undefined}
+              onHold={peeks.hover.hold}
             />
           </div>
         ) : null}

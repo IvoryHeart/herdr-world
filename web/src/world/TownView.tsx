@@ -63,7 +63,6 @@ import {
   WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
   type OfficePreferences,
 } from "./officePreferences";
-import { worldNodeOpenView } from "./worldInspectorSelection";
 import { useTownCenter } from "./spatial/center/centerActions";
 import { FeatureHosts } from "../features/FeatureHosts";
 import { TownWorldObjectContext } from "./town/townWorldObject";
@@ -92,6 +91,8 @@ import {
   sendPeekReply,
   useAgentPeek,
 } from "./spatial/peek/useAgentPeek";
+import { usePeekHover } from "./spatial/peek/usePeekHover";
+import { townAgentOpens } from "./spatial/agentOpens";
 import { needsYouLeafKey, offerNeedsYouOutbox, openNeedsYou } from "./needsYou";
 import { preferredOfficeConnectorAnchor } from "./worldConnectorGeometry";
 import { officeCreationInputsEqual } from "./officeCreationInputs";
@@ -429,18 +430,11 @@ export default function TownView({
     key: string;
     anchor: { x: number; y: number };
   } | null>(null);
-  const holdPeek = useRef(false);
-  const peekTimer = useRef<number | undefined>(undefined);
-  const schedulePeek = (next: typeof peek, delay: number) => {
-    window.clearTimeout(peekTimer.current);
-    peekTimer.current = window.setTimeout(() => setPeek(next), delay);
-  };
-  useEffect(() => () => window.clearTimeout(peekTimer.current), []);
+  // When it opens and closes, shared with the World view (usePeekHover.ts).
+  const peekHover = usePeekHover(peek !== null, setPeek);
   /** Find's card: held open on one agent until closed or stepped on. */
   const showFound = (key: string, anchor: { x: number; y: number }) => {
-    window.clearTimeout(peekTimer.current);
-    holdPeek.current = true;
-    setPeek({ key, anchor });
+    peekHover.show({ key, anchor });
   };
   // Reception's filter keeps some agents at their desks; find shows them (#501).
   const reception = useTownReception(office, askingKeys, showFound);
@@ -450,9 +444,9 @@ export default function TownView({
     key: string | null,
     anchor?: { x: number; y: number },
   ) => {
-    if (key && agentByKey.has(key) && anchor)
-      schedulePeek({ key, anchor }, peek ? 60 : 280);
-    else if (!holdPeek.current) schedulePeek(null, 320);
+    peekHover.hover(
+      key && agentByKey.has(key) && anchor ? { key, anchor } : null,
+    );
   };
 
   /**
@@ -503,8 +497,7 @@ export default function TownView({
     const isDesk = office.deskRoster.some(({ desk }) => desk.key === tapped);
     const press = isDesk ? townDeskPress(office, tapped) : null;
     if (press?.kind === "choose") {
-      window.clearTimeout(peekTimer.current);
-      setPeek(null);
+      peekHover.close();
       setChooser(tapped);
       return;
     }
@@ -529,8 +522,7 @@ export default function TownView({
     const nodeId =
       deviceByKey.get(key)?.device.nodeId ?? agentByKey.get(key)?.agent.nodeId;
     const leaf = townLeaf(world, nodeId);
-    window.clearTimeout(peekTimer.current);
-    setPeek(null);
+    peekHover.close();
     // Desktop World has no visible composer; an open one would take the
     // terminal's keystrokes, so it is requested only on the phone layout.
     if (leaf && mobile)
@@ -542,14 +534,7 @@ export default function TownView({
     openOfficeTerminal(key);
   };
   // Phone Back closes the composer, then the peek or chooser, then Town.
-  useSystemBack(
-    peek !== null,
-    () => {
-      holdPeek.current = false;
-      setPeek(null);
-    },
-    "panel",
-  );
+  useSystemBack(peek !== null, () => peekHover.close(), "panel");
   useSystemBack(chooser !== null, () => setChooser(null), "popup");
   useSystemBack(moveFlow !== null, () => setMoveFlow(null), "popup");
   const peekEntry = peek ? agentByKey.get(peek.key) : undefined;
@@ -583,22 +568,14 @@ export default function TownView({
   const openAgent = (agentKey: string) => {
     const agent = agentByKey.get(agentKey)?.agent;
     if (!agent) return;
-    // World only watches it: its peek says why (a live core agent opens).
-    if (agent.viewOnly && !agent.coreChat) {
-      window.clearTimeout(peekTimer.current);
-      holdPeek.current = true;
-      setPeek({ key: agentKey, anchor: lastPointer.current ?? { x: 0, y: 0 } });
-      return;
-    }
-    const node = world.nodeById.get(agent.nodeId);
-    const opens = node
-      ? worldNodeOpenView(node, preferences.townOpens)
-      : preferences.townOpens === "chat"
-        ? "history"
-        : "terminal";
-    if (opens === "history") return openChat(agentKey);
-    window.clearTimeout(peekTimer.current);
-    setPeek(null);
+    const opens = townAgentOpens(world, agent, preferences.townOpens);
+    if (opens === "peek")
+      return peekHover.show({
+        key: agentKey,
+        anchor: lastPointer.current ?? { x: 0, y: 0 },
+      });
+    if (opens === "chat") return openChat(agentKey);
+    peekHover.close();
     summon(agentKey);
     openOfficeTerminal(agentKey, false);
   };
@@ -607,9 +584,7 @@ export default function TownView({
     const agent = agentByKey.get(agentKey)?.agent;
     if (!agent || !townTargetActionable(office, agentKey)) return;
     if (DEVTOOLS) trace.record("peek", { key: agentKey });
-    window.clearTimeout(peekTimer.current);
-    holdPeek.current = false;
-    setPeek(null);
+    peekHover.close();
     summon(agentKey);
     if (onOpenInspectorView)
       onOpenInspectorView(agent.nodeId, "history", focus);
@@ -755,8 +730,7 @@ export default function TownView({
               onOpenInspectorView &&
               world.nodeById.get(peekAgent.nodeId)?.capabilities.files
                 ? () => {
-                    holdPeek.current = false;
-                    setPeek(null);
+                    peekHover.close();
                     onOpenInspectorView(peekAgent.nodeId, "files", true);
                   }
                 : null
@@ -771,16 +745,11 @@ export default function TownView({
                 : null)
             }
             onClose={() => {
-              holdPeek.current = false;
               reception.clear();
               quiet.clear();
-              setPeek(null);
+              peekHover.close();
             }}
-            onHold={(hold) => {
-              holdPeek.current = hold;
-              if (hold) window.clearTimeout(peekTimer.current);
-              else schedulePeek(null, 320);
-            }}
+            onHold={peekHover.hold}
           />
         ) : null}
         {toastsView}

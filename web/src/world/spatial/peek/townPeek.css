@@ -70,7 +70,8 @@
   text-overflow: ellipsis;
 }
 
-/* Open terminal: the peek's way to the agent's terminal. */
+/* Chat and Open terminal: the peek's ways on to the agent. */
+.town-peek .town-peek-chat,
 .town-peek .town-peek-terminal {
   display: inline-flex;
   align-items: center;
@@ -83,6 +84,7 @@
 }
 
 @media (max-width: 380px) {
+  .town-peek .town-peek-chat span,
   .town-peek .town-peek-terminal span {
     display: none;
   }
@@ -156,4 +158,15 @@
   .town-peek {
     animation: none;
   }
+}
+
+/* Chat: the card's main way on, first in its head (owner try 5, item 9). */
+.town-peek .town-peek-chat {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
+  background: var(--accent-soft);
+  color: var(--text-strong);
+}
+
+.town-peek .town-peek-chat:hover:not(:disabled) {
+  background: var(--accent-hover);
 }

@@ -126,6 +126,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.46 Owner try 5, item 7: a new agent walks from the University's door to its office along the drawn roads, by Town's arrivals (`useIslesArrivals.ts`, `islesWalk.ts`) (design: as built, owner try 5, item 7).
 - [x] 7b.47 Owner try 5, item 8: carry agents' and desks' plates through Town's shared drop rules, commands and confirmations (`useIslesCarry.ts`, `spatial/move/townDropRules.ts`) (design: as built, owner try 5, item 8).
 - [x] 7b.48 Port 64: towers four desks a floor (one Town row), the room's close-up plates in reading order, and a building pressed on the map is a camera level Escape leaves (`islands.ts` `ISLES_FLOOR_DESKS`, `islesLabels.ts`, `useIslesLevels.tsx` `standsAt`) (design: as built, port 64).
+- [x] 7b.49 Owner try 5, item 9: a hovered agent shows its peek and a press opens its Chat, as Town's (`useIslesPeek.ts`, `spatial/peek/usePeekHover.ts`, `spatial/agentOpens.ts`); Open chat first on the shared peek (design: as built, owner try 5, item 9).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

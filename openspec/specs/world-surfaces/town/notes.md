@@ -871,8 +871,14 @@
     tables open alike: a live core shell opens its terminal and a core agent
     its Chat or terminal, never a refusal; "World can't mark core work
     reviewed yet" shows only on review controls. **Settings → Opening an agent shows** chooses whether that tap opens
-    the chat (the default) or the terminal, in Town, Board and Desk alike; either way the tap does not mark
+    the chat (the default) or the terminal, in Town, Board, Desk and the World view alike; either way the tap does not mark
     finished work reviewed. **Open terminal** in the peek does, as before.
+    Hovering an agent shows its peek after a moment (the next one sooner);
+    it closes shortly after the mouse leaves, unless the mouse is on the
+    peek. The peek's first button is **Open chat** (**Follow up** when the
+    agent is done), its main way on; **Open terminal** comes next. Code:
+    `spatial/peek/usePeekHover.ts` (both views' hover timing),
+    `spatial/agentOpens.ts` (what a tap opens).
   - A seated agent with a quest (its own todo list, plan, Codex goal or loop)
     shows a blue pennant (green when done, amber when blocked) beside it in
     a room or at a desk, with a progress bar when the quest has steps; the
@@ -914,8 +920,9 @@
     reports their conversation changed, at most 32 per read and one read at a
     time per connection; nothing is polled.
     Bubbles do not move, and hovering the agent still opens its peek.
-  - **Open terminal** in the card's header opens the live pane; **Open chat**
-    opens the agent's window, whose Files and Changes views hold the rest.
+  - **Open chat**, first in the card's header, opens the agent's window,
+    whose Files and Changes views hold the rest; **Open terminal**, next to
+    it, opens the live pane.
     **Next** opens the next waiting agent's window,
     then finished agents' if none wait.
     **Mark reviewed** in the peek marks the report it shows: it waits while a

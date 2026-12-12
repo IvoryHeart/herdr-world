@@ -5,6 +5,7 @@ import {
   ArrowRightLeft,
   FolderOpen,
   Hourglass,
+  MessageSquare,
   SquareTerminal,
   Terminal as ShellIcon,
 } from "lucide-react";
@@ -167,6 +168,7 @@ export function TownPeek({
     phoneSheet,
   );
   const at = peekPlaced(placed);
+  const chatLabel = agent.semanticStatus === "done" ? "Follow up" : "Open chat";
 
   return (
     <div
@@ -218,6 +220,29 @@ export function TownPeek({
             target={agent.coreShared}
             disabled={agent.stale}
           />
+        ) : null}
+        {/* Chat first, the card's main way on (owner try 5, item 9); its
+            terminal next. */}
+        {agent.viewOnly && !agent.coreChat ? (
+          <button
+            type="button"
+            className="town-peek-chat"
+            disabled
+            title={agent.viewOnly.reason}
+          >
+            <MessageSquare size={15} aria-hidden="true" />
+            <span>{chatLabel}</span>
+          </button>
+        ) : canReply || agent.coreChat ? (
+          <button
+            type="button"
+            className="town-peek-chat"
+            aria-label={`${chatLabel}: ${agent.displayLabel}`}
+            onClick={onChat}
+          >
+            <MessageSquare size={15} aria-hidden="true" />
+            <span>{chatLabel}</span>
+          </button>
         ) : null}
         <button
           type="button"
@@ -384,8 +409,8 @@ export function TownPeek({
           ))}
         </div>
       ) : null}
-      <div className="town-answers" role="group" aria-label="Chat">
-        {agent.semanticStatus === "done" ? (
+      {agent.semanticStatus === "done" ? (
+        <div className="town-answers" role="group" aria-label="Report">
           <button
             type="button"
             disabled={!review.ready || Boolean(agent.viewOnly)}
@@ -402,26 +427,13 @@ export function TownPeek({
           >
             <span>Mark reviewed</span>
           </button>
-        ) : null}
-        {agent.semanticStatus === "done" && review.failed && !agent.viewOnly ? (
-          <button type="button" onClick={review.onRetry}>
-            <span>Retry</span>
-          </button>
-        ) : null}
-        {agent.viewOnly && !agent.coreChat ? (
-          <button type="button" disabled title={agent.viewOnly.reason}>
-            <span>
-              {agent.semanticStatus === "done" ? "Follow up" : "Open chat"}
-            </span>
-          </button>
-        ) : canReply || agent.coreChat ? (
-          <button type="button" onClick={onChat}>
-            <span>
-              {agent.semanticStatus === "done" ? "Follow up" : "Open chat"}
-            </span>
-          </button>
-        ) : null}
-      </div>
+          {review.failed && !agent.viewOnly ? (
+            <button type="button" onClick={review.onRetry}>
+              <span>Retry</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <div className="town-peek-foot">
         {onNext ? (
           <button type="button" onClick={onNext}>

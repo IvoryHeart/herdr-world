@@ -3144,19 +3144,16 @@ async function run() {
         "the peek should box the agent's question",
       );
       // The card is a preview: no reply line and no attachments of its own.
-      // Open chat opens the agent's one window on Chat, where replies go.
+      // Open chat, first on the card, opens the agent's one window on Chat,
+      // where replies go.
       check(
         host.querySelector(".town-peek input, .town-peek textarea") === null &&
           host.querySelector('.town-peek input[type="file"]') === null,
         "the hover card should have no reply line or attachments",
       );
       inspected.length = 0;
-      [
-        ...host.querySelectorAll<HTMLButtonElement>(
-          '.town-peek [aria-label="Chat"] button',
-        ),
-      ]
-        .find((button) => button.textContent === "Open chat")!
+      host
+        .querySelector<HTMLButtonElement>(".town-peek-head .town-peek-chat")!
         .click();
       await waitFor(
         () =>

@@ -346,6 +346,48 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         await act(async () => element.click());
         await settle();
       },
+      /** Runs `run`, then the timers it set at once (a hover's moment). */
+      async held(run: () => unknown) {
+        const timers = new Map<number, () => void>();
+        let id = 1e9;
+        const restore = injectClock({
+          setTimeout: (callback) => (timers.set(++id, callback), id),
+          clearTimeout: (timer) => {
+            if (timer !== undefined && timer > 1e9) timers.delete(timer);
+            else globalThis.clearTimeout(timer);
+          },
+        });
+        try {
+          await act(async () => void (await run()));
+        } finally {
+          restore();
+        }
+        await act(async () => {
+          for (const callback of timers.values()) callback();
+        });
+        await settle();
+      },
+      /**
+       * The pointer comes onto a target's plate, as a mouse does: its peek
+       * stands once the hover's moment has passed.
+       */
+      async hoverPeek(key: string) {
+        const label = [
+          ...document.querySelectorAll<HTMLElement>(".isles-label"),
+        ].find((one) => one.dataset.label === key);
+        if (!label) throw new Error(`no plate for ${key}`);
+        const stage = document.querySelector(".isles-stage");
+        const pointer = (type: string) =>
+          label.dispatchEvent(
+            new window.PointerEvent(type, {
+              bubbles: true,
+              relatedTarget: stage,
+            }) as unknown as Event,
+          );
+        // Off it first, as a pointer coming back to it is.
+        await act(async () => void pointer("pointerout"));
+        await this.held(() => pointer("pointerover"));
+      },
       async key(element: HTMLElement | null, key: string, init = {}) {
         if (!element) throw new Error("nothing to press");
         await act(async () => {
@@ -366,11 +408,15 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
   const agents = office.roster.map(({ agent }) => agent);
   const first = agents.find((agent) => agent.deskKey === desks[0]!.key)!;
 
-  test("a press on an agent's figure opens its peek, as its label does, once the houses stand open; before that its house's walls take it; a hover shows the same", async () => {
+  test("a hover on an agent's figure shows its peek and a press opens its chat, as Town's do, once the houses stand open; before that its house's walls take it (owner try 5, item 9)", async () => {
     // The owner's try 2: the inspector opened only from labels. Every label
     // anchor projects to the stage's middle, so a press in its corner
     // reaches none of them: only what the press lands on counts.
-    const view = await mount();
+    const opened: string[] = [];
+    const view = await mount(fixture, {
+      onOpenInspectorView: (nodeId, tab) =>
+        void opened.push(`${nodeId} ${tab}`),
+    } as Partial<Props>);
     const { deskSpot } = await import("./islesPlaces");
     const island = view.layout.islands.find((one) =>
       one.plots.some((plot) => plot.key === first.roomKey),
@@ -393,8 +439,9 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       `house ${Math.round(island.x + plot.x)},${Math.round(island.z + plot.z)}`,
     );
     view.stage.raw.open = true;
-    await act(async () => view.stage.hover({ x: 4, y: 4 }));
-    await settle();
+    await view.held(() => view.stage.hover({ x: 4, y: 4 }));
+    // Its peek, after the hover's moment, as Town's.
+    expect(peek()?.dataset.agentKey).toBe(first.key);
     // The hand, the figure outlined on the stage, and the agent's label
     // ringed as a hovered label is.
     expect(
@@ -415,9 +462,11 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     expect(
       document.querySelector<HTMLElement>('.isles-label[data-hover="true"]'),
     ).not.toBeNull();
+    // A press opens its chat, as Town's does.
     await act(async () => view.stage.tap(4, 4));
     await settle();
-    expect(peek()?.dataset.agentKey).toBe(first.key);
+    expect(opened).toEqual([`${first.nodeId} history`]);
+    expect(peek()).toBeNull();
     await act(async () => view.stage.hover(null));
     await settle();
     expect(
@@ -608,8 +657,19 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.press(view.entry(`house:${first.roomKey}`));
     const house = view.stage.flights.at(-1)!;
     expect(house).toStartWith("house ");
-    await view.press(view.entry(`agent:${first.key}`));
+    await view.hoverPeek(`agent:${first.key}`);
     expect(peek()?.dataset.agentKey).toBe(first.key);
+    // Open chat first, the card's main way on, then its terminal (owner
+    // try 5, item 9).
+    expect(
+      [
+        ...peek()!.querySelectorAll<HTMLElement>(
+          ".town-peek-head .town-peek-chat, .town-peek-head .town-peek-terminal",
+        ),
+      ]
+        .slice(0, 2)
+        .map((button) => button.textContent?.trim()),
+    ).toEqual(["Open chat", "Open terminal"]);
     // One Escape a level: the panel first, the camera stays.
     await view.key(document.body, "Escape");
     expect(peek()).toBeNull();
@@ -755,7 +815,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
 
   test("the peek's Move opens Town's chooser for the agent's desk, and a room moves it through World", async () => {
     const view = await mount();
-    await view.press(view.entry(`agent:${first.key}`));
+    await view.hoverPeek(`agent:${first.key}`);
     const move = view
       .all<HTMLButtonElement>(".town-peek button")
       .find((button) =>
@@ -804,7 +864,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       const agent = lone.office.roster
         .map((entry) => entry.agent)
         .find((one) => one.deskKey === desk.key)!;
-      await view.press(view.entry(`agent:${agent.key}`));
+      await view.hoverPeek(`agent:${agent.key}`);
       await view.press(
         view
           .all<HTMLButtonElement>(".town-peek button")
@@ -838,7 +898,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       expect(confirm()).toBeUndefined();
       expect(commands).toHaveLength(0);
       // Asked again and confirmed, the move goes to World once.
-      await view.press(view.entry(`agent:${agent.key}`));
+      await view.hoverPeek(`agent:${agent.key}`);
       await view.press(
         view
           .all<HTMLButtonElement>(".town-peek button")
@@ -1069,7 +1129,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     // Each agent at the desk is its own target.
     expect(view.entry(`agent:${one!.key}`)).not.toBeNull();
     expect(view.entry(`agent:${two!.key}`)).not.toBeNull();
-    await view.press(view.entry(`agent:${one!.key}`));
+    await view.hoverPeek(`agent:${one!.key}`);
     const rows = view.all(".town-peek-mates li");
     expect(rows.map((row) => row.querySelector("b")?.textContent)).toEqual([
       two!.displayLabel,
@@ -1090,7 +1150,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.press(open[1]!);
     expect(opened).toEqual([shell.nodeId]);
     expect(document.querySelector(".town-peek")).toBeNull();
-    await view.press(view.entry(`agent:${one!.key}`));
+    await view.hoverPeek(`agent:${one!.key}`);
     await view.press(
       view.all<HTMLButtonElement>(".town-peek-mates button")[0]!,
     );
@@ -1258,7 +1318,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     )!;
     try {
       bin.calls.length = 0;
-      await view.press(plate);
+      await view.hoverPeek(plate.dataset.label!);
       const put = document.querySelector<HTMLButtonElement>(
         ".town-peek .town-peek-bin",
       );
