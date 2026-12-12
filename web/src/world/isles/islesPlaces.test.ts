@@ -196,7 +196,7 @@ describe("desks and windows", () => {
     }
   });
 
-  test("a tower's windows are on its front, three to a storey", () => {
+  test("a tower's windows are on its front, four to a storey (a Town row, port-64 X16)", () => {
     const { island: shape } = island(1, 12);
     const plot = shape.plots[0]!;
     expect(plot.kind).toBe("tower");
@@ -206,12 +206,12 @@ describe("desks and windows", () => {
       expect(window.z - plot.z).toBeGreaterThan(TOWER_DEPTH / 2);
       floors.add(Math.round(window.y * 100));
     }
-    expect(floors.size).toBe(4);
+    expect(floors.size).toBe(3);
   });
 
   test("a tower's first tabs are on its top floor, left to right, each floor holding Town's row, and two panes of a tab on one floor join", () => {
     // Town's rows of a room of seven tabs, the third with two panes: the
-    // first row's four desks on two floors, then a floor each.
+    // first row's four desks on one floor, then a floor each.
     const tabs = [0, 1, 2, 2, 3, 4, 5, 6];
     const inputs: IslandInput[] = [
       {

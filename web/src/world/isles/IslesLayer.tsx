@@ -507,7 +507,7 @@ export function IslesLayer(props: Props) {
   const activate = (target: IslesTarget, anchor: IslesAnchor) => {
     // A room pressed again while its close-up stands (a phone's first
     // press only opens it, port-54).
-    const again = focused === target.key;
+    const again = levels.standsAt(target.key);
     setFocused(target.key);
     setCard(null);
     if (target.kind === "agent" && target.agent) {
@@ -582,7 +582,7 @@ export function IslesLayer(props: Props) {
     // An adopted place opens in place; the rest open what Town opens.
     if (target.kind === "place" && target.plot && places.open(target.plot))
       return;
-    if (!again) levels.enter();
+    if (!again) levels.enter(target.key);
     if (stage) islesFlyTo(stage, target);
     // A room is selected as Town selects it; World shows its Inspector. On
     // a phone, where the Inspector covers the close-up, the first press
@@ -727,7 +727,7 @@ export function IslesLayer(props: Props) {
     const target = targetOf(chosen.result);
     // Nothing to fly to: open it as selecting does, as Town does.
     if (!target) return void props.onSelect?.(chosen.result.nodeId);
-    levels.enter();
+    levels.enter(target.key);
     setFocused(target.key);
     leavePlace();
     if (stage) islesFlyTo(stage, target);

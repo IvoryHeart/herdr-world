@@ -1,3 +1,4 @@
+import { ISLES_FLOOR_DESKS } from "../spatial/islands";
 import {
   BoxGeometry,
   type BufferGeometry,
@@ -29,6 +30,7 @@ import {
   TOWER_STOREY,
   TOWER_UNIT,
   TOWER_WIDTH,
+  towerSlotX,
 } from "./islesPlaces";
 import { ISLES_WINDOW } from "./islesCivicArt";
 import { type IslesOpening, islesOpens } from "./islesOpen";
@@ -40,7 +42,7 @@ import { type IslesOpening, islesOpens } from "./islesOpen";
  * flower boxes at the front, a door with its lamp, a tiled gable roof in
  * the room's colour with a chimney, and inside the rug, a shelf, a plant and
  * its desks, two columns facing the street; a tower is the prototype's
- * apartment block, floors of brick and plaster in turn, three flats a floor
+ * apartment block, floors of brick and plaster in turn, four flats a floor
  * with balconies above the ground floor, and a flat roof with its parapet,
  * water tank and antenna. `lit` parts merge into the island's geometry,
  * `glow` parts (window glass and the door lamp) into its glow, and `roof`
@@ -446,8 +448,16 @@ export function islesTower(
   const colour = look?.colour ?? ROOF;
   const rug = rugOf(colour);
   const fz = d / 2 - t / 2;
-  box(out.lit, w + 0.7, F, d + 0.7, PLINTH, 0, F / 2, 0);
-  box(out.lit, 1.8, 0.14, 0.7, PLINTH, 0, 0.07, d / 2 + 0.6);
+  // Its plinth no wider than its plot: towers side by side meet, never overlap.
+  box(out.lit, w + 0.2, F, d + 0.7, PLINTH, 0, F / 2, 0);
+  // Its flats' windows, one a desk (islesPlaces.ts towerSlotX); the door
+  // below the second, its step, canopy and lamp before it.
+  const flats = Array.from(
+    { length: ISLES_FLOOR_DESKS },
+    (_, u) => towerSlotX(u) / S,
+  );
+  const door = flats[1]!;
+  box(out.lit, 1.8, 0.14, 0.7, PLINTH, door, 0.07, d / 2 + 0.6);
   for (let k = 0; k < plot.floors; k++) {
     const y = F + k * FH;
     const wall = k % 2 ? ISLES_PALETTE.wall : BRICK;
@@ -457,14 +467,13 @@ export function islesTower(
     box(out.lit, w, FH, t, wall, 0, y + FH / 2, -d / 2 + t / 2);
     box(out.lit, t, FH, d, wall, -(w / 2 - t / 2), y + FH / 2, 0);
     box(out.lit, t, FH, d, wall, w / 2 - t / 2, y + FH / 2, 0);
-    // The front wall in pieces round three windows (a door below the
-    // middle); close up it comes off, as the prototype's dollhouse front.
+    // The front wall in pieces round its windows (a door below one); close
+    // up it comes off, as the prototype's dollhouse front.
     build.opening("hides");
     box(out.lit, w, 0.55, t, wall, 0, y + 0.275, fz);
     box(out.lit, w, 0.45, t, wall, 0, y + FH - 0.225, fz);
     const edges = [-w / 2];
-    for (let u = 0; u < 3; u++)
-      edges.push((u - 1) * unit - pane / 2, (u - 1) * unit + pane / 2);
+    for (const x of flats) edges.push(x - pane / 2, x + pane / 2);
     edges.push(w / 2);
     for (let i = 0; i < edges.length; i += 2) {
       const width = edges[i + 1]! - edges[i]!;
@@ -480,8 +489,7 @@ export function islesTower(
           fz,
         );
     }
-    for (let u = 0; u < 3; u++) {
-      const x = (u - 1) * unit;
+    for (const [u, x] of flats.entries()) {
       const midY = y + 0.55 + (FH - 1) / 2;
       if (k === 0 && u === 1) {
         box(out.lit, pane, FH - 1, t, APARTMENT_DOOR, x, midY, fz);
@@ -524,12 +532,12 @@ export function islesTower(
   }
   // The entrance canopy and its lamp, off with the front close up.
   build.opening("hides");
-  box(out.lit, 2.2, 0.1, 1, IRON, 0, F + 2.0, d / 2 + 0.45);
+  box(out.lit, 2.2, 0.1, 1, IRON, door, F + 2.0, d / 2 + 0.45);
   at(
     out.glow,
     new SphereGeometry(0.1, 10, 8),
     ISLES_PALETTE.lampLit,
-    0,
+    door,
     F + 1.9,
     d / 2 + 0.8,
   );
@@ -538,7 +546,7 @@ export function islesTower(
   const top = F + plot.floors * FH;
   plainRoof(
     build,
-    new BoxGeometry(w + 0.3, 0.2, d + 0.3),
+    new BoxGeometry(w + 0.2, 0.2, d + 0.3),
     new Color(colour).getHex(),
     0,
     top + 0.1,

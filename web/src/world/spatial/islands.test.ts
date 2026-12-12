@@ -267,7 +267,7 @@ describe("archipelago layout", () => {
     const plotOf = (layout: typeof before) =>
       layout.islands[1]!.plots.find((plot) => plot.key === "b")!;
     expect(plotOf(before)).toMatchObject({ kind: "house", floors: 1 });
-    expect(plotOf(after)).toMatchObject({ kind: "tower", floors: 3 });
+    expect(plotOf(after)).toMatchObject({ kind: "tower", floors: 2 });
     expect([plotOf(after).x, plotOf(after).z]).toEqual([
       plotOf(before).x,
       plotOf(before).z,
@@ -275,7 +275,7 @@ describe("archipelago layout", () => {
     expect(after.islands[1]!.radius).toBe(before.islands[1]!.radius);
   });
 
-  test("a tower never folds: 40 desks stand on 14 floors, three a floor", () => {
+  test("a tower never folds: 40 desks stand on 10 floors, four a floor", () => {
     const layout = layoutIslands([
       {
         key: "local",
@@ -287,7 +287,7 @@ describe("archipelago layout", () => {
     expect(layout.islands[0]!.plots.at(-1)).toMatchObject({
       key: "big",
       kind: "tower",
-      floors: 14,
+      floors: 10,
       desks: 40,
     });
   });
@@ -420,32 +420,36 @@ describe("island inputs", () => {
   });
 
   test("a tower stands Town's rows of its room as floors from the top, a long row over as few floors as hold it, evenly; a house takes none", () => {
-    // Town's rows of r1: four, four and one (a room four desks wide).
+    // Town's rows of r1: four (one floor), then five, wider than a floor:
+    // as few floors as hold it, evenly (three, then two).
     const asked: string[] = [];
     const inputs = islandInputs(office, grouping, [], (room) => {
       asked.push(room.key);
-      return [[0, 1, 2, 3], [4, 5, 6, 7], [8]];
+      return [
+        [0, 1, 2, 3],
+        [4, 5, 6, 7, 8],
+      ];
     });
     const r1 = inputs[0]!.rooms.find((room) => room.key === "r1")!;
     expect(asked).toEqual(["r1"]);
-    expect(r1.tower!.floors).toBe(5);
+    expect(r1.tower!.floors).toBe(3);
     expect(
       r1.tower!.cells.map(({ floor, slot, across }) => [floor, slot, across]),
     ).toEqual([
-      [0, 0, 2],
-      [0, 1, 2],
-      [1, 0, 2],
-      [1, 1, 2],
+      [0, 0, 4],
+      [0, 1, 4],
+      [0, 2, 4],
+      [0, 3, 4],
+      [1, 0, 3],
+      [1, 1, 3],
+      [1, 2, 3],
       [2, 0, 2],
       [2, 1, 2],
-      [3, 0, 2],
-      [3, 1, 2],
-      [4, 0, 1],
     ]);
     const plot = layoutIslands(inputs).islands[0]!.plots.find(
       (one) => one.key === "r1",
     )!;
-    expect(plot.floors).toBe(5);
+    expect(plot.floors).toBe(3);
     expect(plot.cells).toBe(r1.tower!.cells);
   });
 
@@ -462,17 +466,17 @@ describe("island inputs", () => {
       return `${cell.floor}:${cell.slot}/${cell.across}`;
     };
     // Row one is three desks: one floor. Row two is four (tab 2's two
-    // panes): two floors of two. Tab 6 last, alone.
-    expect(floors).toBe(4);
+    // panes): one floor, a Town row. Tab 6 last, alone.
+    expect(floors).toBe(3);
     expect(tabs.map((_, unit) => where(unit))).toEqual([
       "0:1/3",
       "0:2/3",
-      "1:0/2",
-      "1:1/2",
-      "2:0/2",
+      "1:0/4",
+      "1:1/4",
+      "1:2/4",
       "0:0/3",
-      "2:1/2",
-      "3:0/1",
+      "1:3/4",
+      "2:0/1",
     ]);
   });
 

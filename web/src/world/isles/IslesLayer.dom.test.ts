@@ -675,6 +675,35 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
+  test("a building pressed by its label on the map (a mouse press focuses the label before its click) is a level too: Escape closes its Inspector, then goes back out of the building (port-64, X14)", async () => {
+    const room = office.rooms.find((one) => one.key === first.roomKey)!;
+    const closed: string[] = [];
+    const view = await mount(fixture, {
+      onSelect: () => undefined,
+      floatingTerminals: [],
+      onCloseInspector: (id: string) => {
+        closed.push(id);
+        void view.update({ floatingTerminals: [] });
+      },
+    } as Partial<Props>);
+    view.stage.flights.length = 0;
+    const label = view
+      .all<HTMLElement>(".isles-label-house")
+      .find((element) => element.textContent?.includes(room.displayLabel))!;
+    await act(async () => label.focus());
+    await view.press(label);
+    const house = view.stage.flights.at(-1)!;
+    expect(house).toStartWith("house ");
+    await view.update({ floatingTerminals: [{ nodeId: room.key }] });
+    await view.key(document.body, "Escape");
+    await settle();
+    expect(closed).toEqual([room.key]);
+    expect(view.stage.flights.at(-1)).toBe(house);
+    await view.key(document.body, "Escape");
+    expect(view.stage.flights.at(-1)).toBe("back to start");
+    await view.unmount();
+  });
+
   test("after a close the camera keeps to its building: a tower that shrank is framed again, a room closed gives way to its island; a camera the user moved stays (owner try 5)", async () => {
     const rooms = (tower: number, last: boolean) =>
       sceneOf([

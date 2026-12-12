@@ -148,9 +148,17 @@ camera SHALL still visit grey islands.
 Each room SHALL be a house in its room colour with a desk and screen per
 terminal (pane) of each tab, in tab order and each tab's pane order. Pinned
 desks SHALL come first by rank. A room with more than six desks SHALL be a
-tower block of three desks a floor, adding floors as needed; the World view
+tower block, a Town row a floor from the top down; the World view
 SHALL never fold desks or terminals into "+N". Windows SHALL glow in the
 room's most urgent published state.
+
+#### Scenario: A tower's floors are Town's rows
+
+- **GIVEN** a room of more than six desks whose Town rows are four desks,
+  then five
+- **WHEN** the World view draws it
+- **THEN** its top floor holds the first row's four desks left to right
+- **AND** the five-desk row stands over the next two floors, three then two
 
 #### Scenario: A pinned desk
 

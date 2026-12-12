@@ -110,7 +110,9 @@ export function islesHousePose(
   const distance = Math.max(
     8,
     tower / TOWER_FILL / k,
-    (TOWER_WIDTH * 1.3) / (k * aspect),
+    // Its walls across a narrow screen with a little sea either side: a
+    // Town row of desks a floor stays near enough for its screens (port-64).
+    (TOWER_WIDTH * 1.15) / (k * aspect),
   );
   return {
     x,

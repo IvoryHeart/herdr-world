@@ -5,6 +5,7 @@ import {
   ISLES_HARBOUR_ANGLE,
   islesDeskGrid,
   plotRect,
+  ISLES_FLOOR_DESKS,
 } from "../spatial/islands";
 
 export { houseSize };
@@ -37,17 +38,20 @@ export const ISLES_FLOOR = ISLES_GROUND + 0.14;
 export const HOUSE_HEIGHT = 1.125;
 /**
  * A tower: the prototype's apartment block (`buildApartment`, at half
- * scale), three flats a floor this far apart.
+ * scale), a Town row of up to four flats a floor (ISLES_FLOOR_DESKS) this
+ * far apart, as wide as its plot allows.
  */
-export const TOWER_WIDTH = 3.4;
+export const TOWER_WIDTH = 3.8;
 export const TOWER_DEPTH = 2.9;
 export const TOWER_STOREY = 1.175;
-export const TOWER_UNIT = 1.05;
+export const TOWER_UNIT = 0.93;
+/** A floor's flat `slot` across from the tower's middle, in units: the first on the left. */
+export const towerSlotX = (slot: number) =>
+  (slot - (ISLES_FLOOR_DESKS - 1) / 2) * TOWER_UNIT;
 
 /** A tower's height to its roof, 0 for a house (the camera aims halfway up). */
 export const towerHeight = (plot: Pick<IslandPlot, "kind" | "floors">) =>
   plot.kind === "tower" ? ISLES_FLOOR + plot.floors * TOWER_STOREY : 0;
-const DESKS_PER_FLOOR = 3;
 
 export { islesHash };
 
@@ -124,13 +128,13 @@ export function islesJoinsLast(
     : islesDeskGrid(tabs)[unit]?.row === islesDeskGrid(tabs)[unit - 1]?.row;
 }
 
-/** A tower desk's floor (from the top) and place: Town's rows (islesTowerCells), else three a floor in tab order. */
+/** A tower desk's floor (from the top) and place: Town's rows (islesTowerCells), else a floor's worth at a time in tab order. */
 function towerCell(plot: Pick<IslandPlot, "cells">, desk: number) {
   return (
     plot.cells?.[desk] ?? {
-      floor: Math.floor(desk / DESKS_PER_FLOOR),
-      slot: desk % DESKS_PER_FLOOR,
-      across: DESKS_PER_FLOOR,
+      floor: Math.floor(desk / ISLES_FLOOR_DESKS),
+      slot: desk % ISLES_FLOOR_DESKS,
+      across: ISLES_FLOOR_DESKS,
     }
   );
 }
@@ -152,9 +156,9 @@ export function deskSpot(
   const desks = tabs.length;
   if (plot.kind === "tower") {
     // Town's first row on the top floor (owner try 5), each floor's desks
-    // left to right at its three windows.
+    // left to right at its windows.
     const { floor, slot } = towerCell(plot, desk);
-    const x = plot.x + (slot - 1) * TOWER_UNIT;
+    const x = plot.x + towerSlotX(slot);
     const y = ISLES_FLOOR + (plot.floors - 1 - floor) * TOWER_STOREY;
     return {
       // The prototype's desk a flat, set back from the window; its chair

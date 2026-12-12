@@ -568,6 +568,25 @@ export function islesVisibleLabels(
           target.plot !== undefined &&
           target.plot === lookedAt,
     );
+  // The room's plates close up in reading order (port-64): floor by floor
+  // as they stand on screen (a plate and an agent at one desk a few pixels
+  // apart), each floor left to right, so a crowded floor's plates take
+  // turns between their row and the next and every one is named.
+  const reading = new Map<string, number>();
+  {
+    const plates = targets
+      .filter((target) => closeUp(target) && spots.get(target.key)?.front)
+      .map((target) => spots.get(target.key)!)
+      .sort((a, b) => a.y - b.y);
+    let floor = 0;
+    plates.forEach((one, n) => {
+      if (n > 0 && one.y - plates[n - 1]!.y > PLATE_HEIGHT / 2) floor++;
+      reading.set(one.key, floor);
+    });
+    plates
+      .sort((a, b) => reading.get(a.key)! - reading.get(b.key)! || a.x - b.x)
+      .forEach((one, n) => reading.set(one.key, n));
+  }
   const candidates = targets
     .filter(
       (target) =>
@@ -589,7 +608,7 @@ export function islesVisibleLabels(
           : // The room in close-up names its desks before any other
             // building's label stands over its facade (port-54).
             closeUp(target)
-            ? CLOSE_UP_PLATES + target.priority / 100
+            ? CLOSE_UP_PLATES + (reading.get(target.key) ?? 0) / 10_000
             : roomPin(target)
               ? // After its plates, before another place's name (2).
                 CLOSE_UP_PLATES + 0.25

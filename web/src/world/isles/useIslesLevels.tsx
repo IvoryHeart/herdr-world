@@ -14,7 +14,13 @@ import type { IslesCameraLevel, IslesStageHandle } from "./islesStageHandle";
  * World's one layer stack (layerStack.ts).
  */
 
-type Level = { id: number; camera: IslesCameraLevel; focused: string | null };
+type Level = {
+  id: number;
+  camera: IslesCameraLevel;
+  focused: string | null;
+  /** The target the camera went to in it, when one did. */
+  key?: string;
+};
 
 /** One level on the layer stack: Escape or Back pops it. */
 function IslesLevelLayer({ onBack }: { onBack(): void }) {
@@ -84,17 +90,26 @@ export function useIslesLevels({
   const ids = useRef(0);
   const focusedNow = useRef(focused);
   focusedNow.current = focused;
-  /** Before the camera goes in a level: remember where it stands. */
-  const enter = useCallback(() => {
-    const camera = stage?.level();
-    if (!camera) return;
-    ids.current += 1;
-    levels.current = [
-      ...levels.current,
-      { id: ids.current, camera, focused: focusedNow.current },
-    ];
-    setShown(levels.current);
-  }, [stage]);
+  /** Before the camera goes in a level (to `key`): remember where it stands. */
+  const enter = useCallback(
+    (key?: string) => {
+      const camera = stage?.level();
+      if (!camera) return;
+      ids.current += 1;
+      levels.current = [
+        ...levels.current,
+        { id: ids.current, camera, focused: focusedNow.current, key },
+      ];
+      setShown(levels.current);
+    },
+    [stage],
+  );
+  /**
+   * Whether the camera stands at `key` in the top level, gone there by a
+   * press or a search: pressed again, it stays. A label's focus (a mouse
+   * press focuses it before its click) is no sign of that.
+   */
+  const standsAt = (key: string) => levels.current.at(-1)?.key === key;
   const back = (id: number) => {
     const top = levels.current.at(-1);
     if (top?.id !== id) return;
@@ -122,5 +137,5 @@ export function useIslesLevels({
       />
     ) : null,
   ];
-  return { enter, inspect, layers };
+  return { enter, standsAt, inspect, layers };
 }

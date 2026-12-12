@@ -864,7 +864,7 @@ test("a phone's close-up of a tower, set back for its free band, names every des
 
 test("a phone's close-up of a crowded tower names every desk and every agent, its done pins after the plates, leaning or compact (port-57)", () => {
   // TownControls' shape on 8807, its names synthetic: plates, agents at
-  // work and done pins (wide, named) in the right column.
+  // work and done pins (wide, named), four desks a floor (port-64).
   const floors = [
     ["working:Ivory", "working:Designer", "done:Lead agent"],
     ["working:Oracle", "working:Reviewer", "working:Designer"],

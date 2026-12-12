@@ -256,10 +256,11 @@ describe("a tab's panes read as one desk (port-55)", () => {
       false,
       true,
     ]);
-    // A tower's floors are three wide.
+    // A tower's floors are four wide, a Town row (port-64): the fifth pane
+    // starts the next floor.
     expect(
-      [0, 1, 2, 3].map((i) => islesJoinsLast(tower, [0, 0, 0, 0], i)),
-    ).toEqual([false, true, true, false]);
+      [0, 1, 2, 3, 4].map((i) => islesJoinsLast(tower, [0, 0, 0, 0, 0], i)),
+    ).toEqual([false, true, true, true, false]);
     expect(islesJoinsLast(house, [0], 0)).toBe(false);
   });
 

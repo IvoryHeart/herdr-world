@@ -125,6 +125,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.45 Owner try 5, item 6: a tower's floors are Town's rows of its room from the top floor, left to right, by Town's own placement (`spatial/roomDesks.ts`); Escape closes an Inspector window a building press opened, as the top level (design: as built, owner try 5, item 6).
 - [x] 7b.46 Owner try 5, item 7: a new agent walks from the University's door to its office along the drawn roads, by Town's arrivals (`useIslesArrivals.ts`, `islesWalk.ts`) (design: as built, owner try 5, item 7).
 - [x] 7b.47 Owner try 5, item 8: carry agents' and desks' plates through Town's shared drop rules, commands and confirmations (`useIslesCarry.ts`, `spatial/move/townDropRules.ts`) (design: as built, owner try 5, item 8).
+- [x] 7b.48 Port 64: towers four desks a floor (one Town row), the room's close-up plates in reading order, and a building pressed on the map is a camera level Escape leaves (`islands.ts` `ISLES_FLOOR_DESKS`, `islesLabels.ts`, `useIslesLevels.tsx` `standsAt`) (design: as built, port 64).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

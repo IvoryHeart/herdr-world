@@ -28,7 +28,7 @@ import type { PublishedHost } from "./publishedHosts";
  *   every browser, as Town's buildings follow its order.
  * - Within any other island, rooms take plots on a square spiral from its middle,
  *   so a new room is added at the edge; a room with more than six desks is
- *   a tower on the same plot, three desks a floor, never folded: a desk
+ *   a tower on the same plot, a Town row a floor, never folded: a desk
  *   for each of its terminals (`islesDeskUnits`), floors added as needed.
  * - An island that outgrows its slot moves outward along its slot's ray,
  *   away from the home island, until it overlaps no island placed before
@@ -138,7 +138,7 @@ export function islesTowerCells(
   let floor = 0;
   for (const row of [...rows, left]) {
     const units = row.flatMap((tab) => unitsOf.get(tab) ?? []);
-    const floors = Math.ceil(units.length / DESKS_PER_FLOOR);
+    const floors = Math.ceil(units.length / ISLES_FLOOR_DESKS);
     for (let f = 0, at = 0; f < floors; f++, floor++) {
       const across = Math.ceil((units.length - at) / (floors - f));
       for (let slot = 0; slot < across; slot++)
@@ -304,7 +304,7 @@ export type IslandPlot = {
   /** A room's key, or a civic place's id. */
   key: string;
   kind: "house" | "tower" | "civic";
-  /** Floors of a tower (up to three desks each); 1 for a house or a civic place. */
+  /** Floors of a tower (up to four desks each); 1 for a house or a civic place. */
   floors: number;
   /** A tower's desks on its floors, in Town's rows from the top (islesTowerCells). */
   cells?: readonly IslesTowerCell[];
@@ -402,7 +402,11 @@ const HARBOUR_RADIUS = 3.6;
 export const ISLES_SLOT_RADIUS = islandRadius(9);
 /** A room with more than this many desks is a tower (D3). */
 const HOUSE_TABS = 6;
-const DESKS_PER_FLOOR = 3;
+/**
+ * A tower floor's desks: a Town row of up to four (owner try 5, X16), so
+ * a floor reads as Town's row; a longer row takes as few floors as hold it.
+ */
+export const ISLES_FLOOR_DESKS = 4;
 /** The first ring's slot count; ring k holds k times as many. */
 const RING_SLOTS = 8;
 /** How far an outgrowing island moves per try. */
@@ -461,7 +465,7 @@ function roomPlot(
     key: room.key,
     kind: tower ? "tower" : "house",
     floors: tower
-      ? (room.tower?.floors ?? Math.ceil(room.desks / DESKS_PER_FLOOR))
+      ? (room.tower?.floors ?? Math.ceil(room.desks / ISLES_FLOOR_DESKS))
       : 1,
     ...(tower && room.tower ? { cells: room.tower.cells } : {}),
     desks: room.desks,
