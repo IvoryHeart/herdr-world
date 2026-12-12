@@ -29,7 +29,8 @@ if (process.env.TOWN_BUS_COUNTDOWN_DOM !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { bridge } = await import("../../api");
   const { WorldBin } = await import("../bin/WorldBin");
-  const { TownBusLayer, useTownBin } = await import("./TownBusLayer");
+  const { TownBusLayer } = await import("./TownBusLayer");
+  const { useTownBin } = await import("./townBinRiders");
   const { resetTownBusDemo, townBusDemoShown } = await import("./townBusDemo");
   const { layoutTown, TOWN_SHAPES } = await import("./townLayout");
   type BinState = import("../../../../shared/bin").BinState;

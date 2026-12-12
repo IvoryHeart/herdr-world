@@ -1498,8 +1498,7 @@
     },
     "web/src/world/town/TownBusLayer.tsx": {
       "counts": {
-        "performance.now": 8,
-        "setTimeout": 2,
+        "performance.now": 2,
         "requestAnimationFrame": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."

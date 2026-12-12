@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useAgentStarts } from "../agentStarts";
-import { paintTownRider } from "./TownBusLayer";
+import { paintTownRider } from "./townBinRiders";
 import {
   TOWN_ARRIVAL_SIT_WAIT_MS,
   TownArrivals,

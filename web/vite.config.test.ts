@@ -98,7 +98,20 @@ test("Town's modules that the World view shares land in one startup chunk", () =
       "/src/startup.ts": { importers: [app, town], importedIds: [] },
       [town]: {
         importers: [],
-        importedIds: ["/src/townOnly.ts", "/src/place.ts", "/src/startup.ts"],
+        importedIds: [
+          "/src/townOnly.ts",
+          "/src/place.ts",
+          "/src/startup.ts",
+          "/src/townPart.ts",
+        ],
+      },
+      "/src/townPart.ts": {
+        importers: [town, "/src/TownLater.tsx"],
+        importedIds: [],
+      },
+      "/src/TownLater.tsx": {
+        importers: [],
+        importedIds: ["/src/townPart.ts"],
       },
       "/src/townOnly.ts": { importers: [town], importedIds: [] },
       "/src/place.ts": {
@@ -111,13 +124,15 @@ test("Town's modules that the World view shares land in one startup chunk", () =
         importedIds: [],
       },
     };
-  const name = townSharedChunk(town, app);
+  const name = townSharedChunk(town, app, ["/src/TownLater.tsx"]);
   const ctx = { getModuleInfo: (id: string) => graph[id] ?? null };
   // Town's, shared with the World view: kept with Town's shared helpers.
   expect(name("/src/place.ts", ctx)).toBe("spatial-shared");
   // Town's alone, the app's startup (world-startup's), the World view's
   // alone, or a vendor's: left to the other rules.
   expect(name("/src/townOnly.ts", ctx)).toBeNull();
+  // Town's, shared only with a part Town loads after it: stays with Town.
+  expect(name("/src/townPart.ts", ctx)).toBeNull();
   expect(name("/src/startup.ts", ctx)).toBeNull();
   expect(name("/src/Isles.tsx", ctx)).toBeNull();
   expect(name("/nm/node_modules/y.js", ctx)).toBeNull();

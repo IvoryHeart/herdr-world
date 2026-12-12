@@ -104,11 +104,24 @@ export function worldStartupSharedChunk(app = WORLD_FOUNDATION_APP) {
 const TOWN_VIEW = fileURLToPath(
   new URL("./src/world/TownView.tsx", import.meta.url),
 );
+/**
+ * Parts Town loads itself after its first frame: what they share with Town
+ * stays in Town's chunk, which is loaded before them, rather than moving to
+ * spatial-shared, where it would import Town's chunk back.
+ */
+const TOWN_LAZY_PARTS = [
+  fileURLToPath(new URL("./src/world/town/TownBusLayer.tsx", import.meta.url)),
+];
 
-export function townSharedChunk(town = TOWN_VIEW, app = WORLD_FOUNDATION_APP) {
+export function townSharedChunk(
+  town = TOWN_VIEW,
+  app = WORLD_FOUNDATION_APP,
+  townParts = TOWN_LAZY_PARTS,
+) {
   let reach: ((from: string) => Set<string>) | undefined;
   let townGraph: Set<string> | undefined;
   let appGraph: Set<string> | undefined;
+  let known: Set<string> | undefined;
   return (
     id: string,
     ctx: {
@@ -131,10 +144,12 @@ export function townSharedChunk(town = TOWN_VIEW, app = WORLD_FOUNDATION_APP) {
     appGraph ??= reach(app);
     if (!townGraph.has(id) || appGraph.has(id) || /node_modules/.test(id))
       return null;
-    const known = townGraph;
+    const ours = (known ??= new Set(
+      [townGraph, ...townParts.map(reach)].flatMap((g) => [...g]),
+    ));
     return ctx
       .getModuleInfo(id)
-      ?.importers.some((importer) => !known.has(importer))
+      ?.importers.some((importer) => !ours.has(importer))
       ? "spatial-shared"
       : null;
   };

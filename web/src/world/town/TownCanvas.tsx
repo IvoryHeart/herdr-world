@@ -82,7 +82,7 @@ import {
 import { townPlaqueCard } from "./townPlaqueCard";
 import "./town.css";
 import { markAway, type TownQuestMark } from "./townQuestPennant";
-import { TownBusLayer, useTownBin } from "./TownBusLayer";
+import { TownBus, useTownBin } from "./townBinRiders";
 import { TownArrivalLayer, useTownArrivals } from "./TownArrivalLayer";
 import * as InPlace from "./TownInPlaceLayer";
 import { townBinDropPorts } from "./townBinDrop";
@@ -898,7 +898,7 @@ export function TownCanvas({
           onFocus={ring.focus}
         />
         <TownTeamsLayer teams={teams} />
-        <TownBusLayer
+        <TownBus
           bin={townBin.bin}
           route={townBin.route}
           riders={townBin.riders}
