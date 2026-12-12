@@ -39,6 +39,8 @@ import type {
   IslesWindow,
 } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
+import { type IslesWalk, islesWalkLength, islesWalkPose } from "./islesWalk";
+import { clock } from "../../clock";
 import { merge } from "./islesParts";
 import {
   deskSpot,
@@ -106,6 +108,8 @@ export type PlacedFigure = {
    * along x, in world metres, that is this agent's to press.
    */
   span?: { x0: number; x1: number };
+  /** On its walk from the University (setWalks): never a close-up. */
+  walking?: boolean;
 };
 
 /** How far apart agents sharing a desk sit, in metres. */
@@ -270,6 +274,10 @@ export class IslesActors {
   /** The houses are open close up: their window panes are down. */
   private housesOpen = false;
   private figures: PlacedFigure[] = [];
+  /** The figures as placed, before any walk moves one (setFigures). */
+  private placed: PlacedFigure[] = [];
+  /** New agents on their way to their offices, by agent key (setWalks). */
+  private walks = new Map<string, IslesWalk>();
   private readonly closeups = new Map<string, Mesh>();
   private readonly near = new Set<string>();
   private readonly shapes = createTownFrameCache<BufferGeometry>({
@@ -384,9 +392,53 @@ export class IslesActors {
     return next;
   }
 
+  /** The new agents walking from the University (owner try 5, item 7). */
+  setWalks(walks: readonly IslesWalk[]) {
+    this.walks = new Map(walks.map((walk) => [walk.key, walk]));
+  }
+
+  /**
+   * Moves each walking figure along its way at `now`: before it sets off
+   * it waits at the University's door, then walks, then sits at its desk
+   * as placed. Returns whether one is still on its way (draw again);
+   * `stats` gets how many walk now.
+   */
+  walk(now: number, stats?: { walkers: number }) {
+    if (!this.walks.size) {
+      if (stats) stats.walkers = 0;
+      return false;
+    }
+    this.figures = this.walked(now);
+    this.writeFigures();
+    const going = [...this.walks.values()].some((walk) => now < walk.end);
+    if (!going) this.walks.clear();
+    if (stats) stats.walkers = this.walkers;
+    return going;
+  }
+
+  /** The figures at `now`, a walking one where its walk has it. */
+  private walked(now: number) {
+    if (!this.walks.size) return this.placed;
+    return this.placed.map((figure) => {
+      const walk = this.walks.get(figure.agent.key);
+      if (!walk || now >= walk.end) return figure;
+      const length = islesWalkLength(walk.path);
+      const share = Math.max(0, now - walk.begin) / (walk.end - walk.begin);
+      const at = islesWalkPose(walk.path, length * Math.min(1, share));
+      return {
+        ...figure,
+        spot: { ...figure.spot, x: at.x, y: at.y, z: at.z, face: at.face },
+        seated: false,
+        enclosed: false,
+        walking: true,
+      };
+    });
+  }
+
   /** Puts every figure in place; close-ups follow at the next frame. */
   setFigures(figures: PlacedFigure[]) {
-    this.figures = figures;
+    this.placed = figures;
+    this.figures = this.walked(clock.monotonic());
     this.parts = this.parts.map((part) => ({
       ...part,
       mesh: this.sized(part.mesh, figures.length * part.at.length),
@@ -512,6 +564,7 @@ export class IslesActors {
     for (const figure of this.figures) {
       const { spot } = figure;
       if (figure.enclosed && !this.housesOpen) continue;
+      if (figure.walking) continue;
       const distance = camPos.distanceTo(
         this.position.set(spot.x, spot.y, spot.z),
       );
@@ -572,6 +625,11 @@ export class IslesActors {
   }
 
   /** Close-up characters on screen now. */
+  /** Figures on their walk from the University now. */
+  get walkers() {
+    return this.figures.filter((figure) => figure.walking).length;
+  }
+
   get closeupCount() {
     return this.closeups.size;
   }

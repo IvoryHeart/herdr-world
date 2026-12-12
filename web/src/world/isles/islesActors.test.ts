@@ -52,6 +52,57 @@ const camera = (distance: number) => {
 };
 
 describe("the World view's agents", () => {
+  test("a new agent on its walk waits at the University's door, walks its way facing where it goes, is never a close-up, and sits at its desk once there (owner try 5, item 7)", () => {
+    const actors = new IslesActors(new MeshStandardMaterial());
+    const desk = { x: 20, y: 1.04, z: 5, face: -Math.PI / 2 };
+    actors.setFigures([{ ...figure({ key: "new" }), spot: desk }]);
+    const body = () => {
+      const m = new Matrix4();
+      instanced(actors)[0]!.getMatrixAt(0, m);
+      return new Vector3().setFromMatrixPosition(m);
+    };
+    actors.setWalks([
+      {
+        key: "new",
+        path: [
+          { x: 0, y: 0.9, z: 0 },
+          { x: 10, y: 0.9, z: 0 },
+          { x: 10, y: 0.9, z: 5 },
+        ],
+        begin: 1000,
+        end: 2500,
+      },
+    ]);
+    // Waiting its turn: at the door, still on its way.
+    expect(actors.walk(500)).toBe(true);
+    expect(body().x).toBeCloseTo(0);
+    expect(body().z).toBeCloseTo(0);
+    // A third of the way (5 of 15 m): along the first street.
+    const stats = { walkers: 0 };
+    expect(actors.walk(1500, stats)).toBe(true);
+    expect(stats.walkers).toBe(1);
+    expect(body().x).toBeCloseTo(5);
+    // On the ground, standing: its body as high over it as a standing
+    // figure's over its spot.
+    const standing = new IslesActors(new MeshStandardMaterial());
+    standing.setFigures([figure({ key: "s" }, false)]);
+    const m = new Matrix4();
+    instanced(standing)[0]!.getMatrixAt(0, m);
+    const over = new Vector3().setFromMatrixPosition(m).y;
+    standing.dispose();
+    expect(body().y).toBeCloseTo(0.9 + over);
+    // Close up it stays a peg on its way.
+    actors.frame(camera(1), 900, 40);
+    expect(actors.closeupCount).toBe(0);
+    // There: at its desk as placed, nothing left to draw for.
+    expect(actors.walk(2600, stats)).toBe(false);
+    expect(stats.walkers).toBe(0);
+    expect(body().x).toBeCloseTo(20);
+    expect(body().z).toBeCloseTo(5);
+    expect(actors.walk(2700)).toBe(false);
+    actors.dispose();
+  });
+
   test("each agent is the prototype's peg figure in its look's colours: body, head, hair and two eyes, with its lantern", () => {
     const actors = new IslesActors(new MeshStandardMaterial());
     const one = figure({ mark: "blocked" });

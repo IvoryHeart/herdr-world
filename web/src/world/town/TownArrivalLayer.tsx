@@ -13,11 +13,13 @@ import {
   TOWN_ARRIVAL_SIT_WAIT_MS,
   TownArrivals,
   townAgentsByTerminal,
+  type TownArrival,
+} from "../spatial/arrivals";
+import {
   townArrivalPath,
   townArrivalWalkMs,
   townPathLength,
   townPathPose,
-  type TownArrival,
 } from "./townArrivals";
 import type { TownBusRoute } from "./townBus";
 import type { TownLayout, TownPoint } from "./townLayout";

@@ -1,3 +1,4 @@
+import type { IslesWalk } from "./islesWalk";
 import type { WorldNeedsYou } from "../worldNeedsYou";
 import type { IslesScreenFace } from "./islesScreens";
 import type {
@@ -189,6 +190,8 @@ export type IslesScene = {
    * its World status and its task.
    */
   screens?: ReadonlyMap<string, IslesScreenFace>;
+  /** New agents on their walk from the University to their offices (useIslesArrivals.ts). */
+  walks?: readonly IslesWalk[];
 };
 
 type IslesIslandCounts = { busy: number; needs: number };

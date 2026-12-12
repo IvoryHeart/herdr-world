@@ -15,6 +15,8 @@ export type IslesStats = {
   bridges: number;
   figures: number;
   closeups: number;
+  /** New agents on their walk from the University. */
+  walkers: number;
   trucks: number;
   riders: number;
   quality: "high" | "low";
@@ -44,6 +46,7 @@ export function islesStatsAtStart(): IslesStats {
     bridges: 0,
     figures: 0,
     closeups: 0,
+    walkers: 0,
     trucks: 0,
     riders: 0,
     quality: "high",

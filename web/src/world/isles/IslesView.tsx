@@ -34,6 +34,7 @@ import {
 import { createTownLookResolver, usePublishedLooks } from "../spatial/look";
 import { useCurrentUsageStops } from "../spatial/outOfFuel";
 import { townDeskPins } from "../spatial/pinOrder";
+import { useIslesArrivals } from "./useIslesArrivals";
 import {
   TOWN_DESK_COLUMNS,
   townRoomRows,
@@ -332,12 +333,15 @@ export default function IslesView({
     () => islesWorkOf(office, source, deskReads.quests),
     [office, source, deskReads.quests],
   );
+  // A new agent walks from the University to its office (owner try 5).
+  const walks = useIslesArrivals(office, layout, scene.bridges);
   const screened = useMemo(
     () => ({
       ...scene,
       screens: islesScreenFaces(scene.agents, (key) => workOf(key).work),
+      walks,
     }),
-    [scene, workOf],
+    [scene, workOf, walks],
   );
   const [stage, setStage] = useState<IslesStageHandle | null>(null);
   const previewRoom = usePreviewFraming(stage, layout, office);

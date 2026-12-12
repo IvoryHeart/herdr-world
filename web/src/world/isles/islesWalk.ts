@@ -1,0 +1,279 @@
+import type { ArchipelagoLayout, IslandBridge } from "../spatial/islands";
+import { islesBeaches, islesRoads } from "./islesPlaces";
+import { islesDoor, islesIslandRoads } from "./islesStreets";
+
+/*
+ * Walking the World view's roads (owner try 5, item 7): a new agent walks
+ * from the University's door to its office's, along the streets, the
+ * walks from the doors, the ring, the gate's and landings' paths and the
+ * bridges the view draws (islesStreets.ts, islesPlaces.ts `islesRoads`),
+ * the shortest way. Pure.
+ */
+
+export type IslesWalkPoint = { x: number; z: number };
+
+/** A figure on its way: its path in world metres (with each point's height) and when it sets off and arrives (clock.monotonic()). */
+export type IslesWalk = {
+  key: string;
+  path: readonly (IslesWalkPoint & { y: number })[];
+  begin: number;
+  end: number;
+};
+
+/** A road's end lying on another road within this joins it, in metres. */
+const ON_ROAD = 0.05;
+/** A loose end (a landing's path, a bridge's end) joins the nearest road within this. */
+const LOOSE_REACH = 3;
+/** Points closer than this are one node. */
+const SAME = 0.01;
+/** The grid that finds the road ends near a road, in metres. */
+const CELL = 4;
+
+type Segment = readonly [IslesWalkPoint, IslesWalkPoint];
+
+/** Every road one walks, in world metres. */
+function walkRoads(
+  layout: ArchipelagoLayout,
+  bridges: readonly IslandBridge[],
+): Segment[] {
+  const beaches = islesBeaches(layout, bridges);
+  const roads: Segment[] = [];
+  for (const island of layout.islands) {
+    const beach = beaches.get(island.key);
+    if (!beach) continue;
+    for (const road of islesIslandRoads(island, island.plots, beach))
+      roads.push([
+        { x: island.x + road.ax, z: island.z + road.az },
+        { x: island.x + road.bx, z: island.z + road.bz },
+      ]);
+  }
+  for (const road of islesRoads(layout, bridges, () => true))
+    roads.push([road.start, road.end]);
+  return roads;
+}
+
+/** Where `p` falls on `a`–`b`: its share along it and its distance off it. */
+function onto(p: IslesWalkPoint, a: IslesWalkPoint, b: IslesWalkPoint) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const length = dx * dx + dz * dz || 1;
+  const t = Math.max(
+    0,
+    Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / length),
+  );
+  const x = a.x + dx * t;
+  const z = a.z + dz * t;
+  return { t, x, z, off: Math.hypot(p.x - x, p.z - z) };
+}
+
+/** The roads as a graph: their ends, where they cross another's line, and loose ends joined to the nearest road. */
+export type IslesWalkGraph = {
+  nodes: IslesWalkPoint[];
+  next: Map<number, number>[];
+};
+
+/** The graph of the roads of `layout` (memoize it per layout). */
+export function islesWalkGraph(
+  layout: ArchipelagoLayout,
+  bridges: readonly IslandBridge[],
+): IslesWalkGraph {
+  const roads = walkRoads(layout, bridges);
+  const keyOf = (p: IslesWalkPoint) =>
+    `${Math.round(p.x / SAME)},${Math.round(p.z / SAME)}`;
+  // Grid cells a box covers (a road's, or a point's reach), so each look
+  // is at what is near only.
+  const cellOf = (v: number) => Math.floor(v / CELL);
+  const cells = (a: IslesWalkPoint, b: IslesWalkPoint, reach: number) => {
+    const out: string[] = [];
+    const x1 = cellOf(Math.max(a.x, b.x) + reach);
+    const z1 = cellOf(Math.max(a.z, b.z) + reach);
+    for (let cx = cellOf(Math.min(a.x, b.x) - reach); cx <= x1; cx++)
+      for (let cz = cellOf(Math.min(a.z, b.z) - reach); cz <= z1; cz++)
+        out.push(`${cx},${cz}`);
+    return out;
+  };
+  const filed = <T>(grid: Map<string, T[]>, cell: string, item: T) => {
+    const list = grid.get(cell);
+    if (list) list.push(item);
+    else grid.set(cell, [item]);
+  };
+  const keys = roads.map(([a, b]) => [keyOf(a), keyOf(b)] as const);
+  const count = new Map<string, number>();
+  for (const key of keys.flat()) count.set(key, (count.get(key) ?? 0) + 1);
+  const roadGrid = new Map<string, number[]>();
+  roads.forEach(([a, b], n) => {
+    for (const cell of cells(a, b, 0)) filed(roadGrid, cell, n);
+  });
+  // A loose end joins the nearest point of another road near it.
+  const joins: Segment[] = [];
+  roads.forEach((road, n) =>
+    road.forEach((p, end) => {
+      const key = keys[n]![end]!;
+      if (count.get(key) !== 1) return;
+      let best: { x: number; z: number; off: number } | null = null;
+      const seen = new Set<number>();
+      for (const cell of cells(p, p, LOOSE_REACH))
+        for (const other of roadGrid.get(cell) ?? []) {
+          if (seen.has(other)) continue;
+          seen.add(other);
+          if (keys[other]!.includes(key)) continue;
+          const near = onto(p, roads[other]![0], roads[other]![1]);
+          if (near.off < LOOSE_REACH && (!best || near.off < best.off))
+            best = near;
+        }
+      if (best && best.off > ON_ROAD) joins.push([p, { x: best.x, z: best.z }]);
+    }),
+  );
+  const all = [...roads, ...joins];
+  const nodes: IslesWalkPoint[] = [];
+  const index = new Map<string, number>();
+  const node = (p: IslesWalkPoint) => {
+    const key = keyOf(p);
+    let n = index.get(key);
+    if (n === undefined) {
+      n = nodes.length;
+      nodes.push({ x: p.x, z: p.z });
+      index.set(key, n);
+    }
+    return n;
+  };
+  const next: Map<number, number>[] = [];
+  const link = (a: number, b: number) => {
+    if (a === b) return;
+    const length = Math.hypot(
+      nodes[a]!.x - nodes[b]!.x,
+      nodes[a]!.z - nodes[b]!.z,
+    );
+    (next[a] ??= new Map()).set(b, length);
+    (next[b] ??= new Map()).set(a, length);
+  };
+  // Each road, cut where another's end lies on it.
+  const ends = new Map<string, IslesWalkPoint[]>();
+  for (const p of all.flat()) filed(ends, cells(p, p, 0)[0]!, p);
+  for (const [a, b] of all) {
+    const cuts = cells(a, b, ON_ROAD)
+      .flatMap((cell) => ends.get(cell) ?? [])
+      .map((p) => ({ p, ...onto(p, a, b) }))
+      .filter((cut) => cut.off < ON_ROAD && cut.t > 0 && cut.t < 1)
+      .sort((x, y) => x.t - y.t)
+      .map((cut) => cut.p);
+    const run = [a, ...cuts, b].map(node);
+    for (let k = 1; k < run.length; k++) link(run[k - 1]!, run[k]!);
+  }
+  for (let n = 0; n < nodes.length; n++) next[n] ??= new Map();
+  return { nodes, next };
+}
+
+/** The node nearest `p`. */
+function nearest(graph: IslesWalkGraph, p: IslesWalkPoint) {
+  let best = -1;
+  let distance = Infinity;
+  graph.nodes.forEach((node, n) => {
+    const d = Math.hypot(node.x - p.x, node.z - p.z);
+    if (d < distance) {
+      distance = d;
+      best = n;
+    }
+  });
+  return best;
+}
+
+/** The shortest way along the roads from `from` to `to`, both included; null when no road joins them. */
+export function islesWalkPath(
+  graph: IslesWalkGraph,
+  from: IslesWalkPoint,
+  to: IslesWalkPoint,
+): IslesWalkPoint[] | null {
+  const start = nearest(graph, from);
+  const goal = nearest(graph, to);
+  if (start < 0 || goal < 0) return null;
+  const distance = new Map<number, number>([[start, 0]]);
+  const back = new Map<number, number>();
+  const done = new Set<number>();
+  for (;;) {
+    let at = -1;
+    let least = Infinity;
+    for (const [n, d] of distance)
+      if (!done.has(n) && d < least) {
+        least = d;
+        at = n;
+      }
+    if (at < 0) return null;
+    if (at === goal) break;
+    done.add(at);
+    for (const [to, length] of graph.next[at]!) {
+      const d = least + length;
+      if (d < (distance.get(to) ?? Infinity)) {
+        distance.set(to, d);
+        back.set(to, at);
+      }
+    }
+  }
+  const run = [goal];
+  while (run[0] !== start) run.unshift(back.get(run[0]!)!);
+  return [from, ...run.map((n) => graph.nodes[n]!), to];
+}
+
+/** The University's door on the home island and a room's own, in world metres. */
+export function islesArrivalDoors(layout: ArchipelagoLayout, room: string) {
+  const home = layout.islands.find((island) => island.home);
+  const university = home?.plots.find((plot) => plot.key === "university");
+  const island = layout.islands.find((one) =>
+    one.plots.some((plot) => plot.key === room),
+  );
+  const plot = island?.plots.find((one) => one.key === room);
+  if (!home || !university || !island || !plot) return null;
+  const at = (x: number, z: number, door: IslesWalkPoint) => ({
+    x: x + door.x,
+    z: z + door.z,
+  });
+  return {
+    from: at(home.x, home.z, islesDoor(university)),
+    to: at(island.x, island.z, islesDoor(plot)),
+  };
+}
+
+/** A path's length, in metres. */
+export function islesWalkLength(path: readonly IslesWalkPoint[]) {
+  let length = 0;
+  for (let k = 1; k < path.length; k++)
+    length += Math.hypot(
+      path[k]!.x - path[k - 1]!.x,
+      path[k]!.z - path[k - 1]!.z,
+    );
+  return length;
+}
+
+/** Where one is `walked` metres along `path`, facing the way it goes (a spot's `face`), at the height its points give, if any. */
+export function islesWalkPose(
+  path: readonly (IslesWalkPoint & { y?: number })[],
+  walked: number,
+): { x: number; y: number; z: number; face: number } {
+  let left = Math.max(0, walked);
+  for (let k = 1; k < path.length; k++) {
+    const a = path[k - 1]!;
+    const b = path[k]!;
+    const step = Math.hypot(b.x - a.x, b.z - a.z);
+    if (step === 0) continue;
+    const face = Math.atan2(b.z - a.z, b.x - a.x);
+    if (left <= step) {
+      const t = left / step;
+      const ay = a.y ?? 0;
+      return {
+        x: a.x + (b.x - a.x) * t,
+        y: ay + ((b.y ?? 0) - ay) * t,
+        z: a.z + (b.z - a.z) * t,
+        face,
+      };
+    }
+    left -= step;
+  }
+  const end = path.at(-1) ?? { x: 0, z: 0 };
+  const before = path.at(-2) ?? end;
+  return {
+    x: end.x,
+    y: end.y ?? 0,
+    z: end.z,
+    face: Math.atan2(end.z - before.z, end.x - before.x),
+  };
+}

@@ -711,6 +711,17 @@ The *Places that open in place* rules apply, drawn in 3D:
   one moves only the desks after it. The tower's furniture stands at the
   same spots as its agents (`deskSpot`), and its own pins in the close-up
   go before other places' names.
+- **As built (owner try 5, item 7: a new agent walks from the
+  University).** A start this page asked for, once World confirms it,
+  plays Town's own arrival (`town/townArrivals.ts` `TownArrivals`: once
+  per start in any view, one after another, never after a reload): the
+  agent steps out of the University's door and walks to its office's
+  door along the roads the view draws, the shortest way (`islesWalk.ts`:
+  the streets, the walks from the doors, the ring, the gate's and
+  landings' paths and the bridges), then sits at its desk. It walks at
+  3 m/s, hurried to arrive within 9 s; on its way it is never a close-up.
+  With calm or reduced motion it is at its desk at once
+  (`useIslesArrivals.ts`, the stage's actors `setWalks`/`walk`).
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

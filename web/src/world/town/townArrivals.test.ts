@@ -3,10 +3,12 @@ import { AGENT_START_KEEP_MS, type AgentStart } from "../agentStarts";
 import { TOWN_WALK_SPEED } from "./townActors";
 import {
   TOWN_ARRIVAL_STAGGER_MS,
-  TOWN_ARRIVAL_WALK_MS,
   TownArrivals,
   townAgentsByTerminal,
   townArrivalDone,
+} from "../spatial/arrivals";
+import {
+  TOWN_ARRIVAL_WALK_MS,
   townArrivalPath,
   townArrivalWalkMs,
   townPathLength,

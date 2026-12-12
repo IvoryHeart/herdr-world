@@ -384,6 +384,7 @@ export class IslesStage {
       const island = byKey.get(agent.island);
       return island ? roomsShown(island) : false;
     });
+    this.actors.setWalks(scene.walks ?? []);
     this.actors.setFigures(placeFigures(figures, byKey, beaches, scene.plots));
     this.judgedPose = null;
     this.stats.figures = figures.length;
@@ -819,8 +820,10 @@ export class IslesStage {
     this.weather.update(sky, this.pose, animated ? dt : 0);
     const bus = this.bus.frame();
     this.stats.riders = this.bus.waiting;
+    const walking = this.actors.walk(clock.monotonic(), this.stats);
     const driving =
       this.delivery.frame(clock.monotonic(), this.ambientTime, animated) ||
+      walking ||
       (bus && !this.calm && this.frames?.motionAllowed !== false);
     if (this.pose)
       applyIslesPose(this.camera, this.pose, this.shift, this.size.height);
