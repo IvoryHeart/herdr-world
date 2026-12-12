@@ -12,6 +12,7 @@
     "2026-12-04: World 3D port commit 1 with main merged measures 17,587,152 B and 327 files: main's own files since the branch's raise and the branch's chunks. Owner-approved raise for the World 3D branch: files 324 -> 327; bytes unchanged.",
     "2026-12-05: #1744 (Apartments views read bounded pages by revision: Town sign, cards and in-place blocks, the dialog and Resume agents page through world.apartments.list instead of holding every resident) measured +4,871 B, +0 files over its base 478a561c1 (16,805,212 B -> 16,810,083 B, 316 files), so raise to 16 MiB + 36 KiB. File limit unchanged.",
     "2026-12-05: Merge of main into the World 3D branch: main's 16 MiB + 32 KiB (16,809,984 B, 320 files) with the branch's owner-approved +1,100,000 B, so 17,909,984 B; files stay 327.",
-    "2026-12-05: Merge of main into the World 3D branch: main's 16 MiB + 36 KiB (16,814,080 B, 320 files, after #1744) with the branch's owner-approved +1,100,000 B, so 17,914,080 B; files stay 327."
+    "2026-12-05: Merge of main into the World 3D branch: main's 16 MiB + 36 KiB (16,814,080 B, 320 files, after #1744) with the branch's owner-approved +1,100,000 B, so 17,914,080 B; files stay 327.",
+    "2026-12-12: Owner-approved raise (2026-12-12) of the startup JS gzip limit in scripts/check-web-assets.mjs for the World 3D branch (#1638) only: 920 KiB -> 921 KiB. The bin tray's waiting wording in Town and the World view measured 942,102 B against 942,080 B; with Town's bus layer loaded after Town's first frame the branch measures 939,250 B. Total bytes and files unchanged."
   ]
 }
