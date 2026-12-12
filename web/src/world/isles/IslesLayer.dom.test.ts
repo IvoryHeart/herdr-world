@@ -388,6 +388,23 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         await act(async () => void pointer("pointerout"));
         await this.held(() => pointer("pointerover"));
       },
+      /**
+       * The pointer comes over a building, as a mouse does (the stage's
+       * hover or its plate's, one hover): on the island view its name
+       * shows only then (owner try 5, item 12).
+       */
+      async hoverOver(element: HTMLElement) {
+        const stage = document.querySelector(".isles-stage");
+        await act(async () => {
+          element.dispatchEvent(
+            new window.PointerEvent("pointerover", {
+              bubbles: true,
+              relatedTarget: stage,
+            }) as unknown as Event,
+          );
+        });
+        await settle();
+      },
       async key(element: HTMLElement | null, key: string, init = {}) {
         if (!element) throw new Error("nothing to press");
         await act(async () => {
@@ -620,6 +637,9 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
         )!;
     await act(async () => view.stage.drawn());
     await settle();
+    // On the island view a room is named only while it is hovered (item 12).
+    expect(plate().hidden).toBe(true);
+    await view.hoverOver(plate());
     expect(plate().hidden).toBe(false);
     await act(async () =>
       view.entry(`house:${tower.key}`)!.focus({ preventScroll: true }),
@@ -750,6 +770,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     const label = view
       .all<HTMLElement>(".isles-label-house")
       .find((element) => element.textContent?.includes(room.displayLabel))!;
+    await view.hoverOver(label);
     await act(async () => label.focus());
     await view.press(label);
     const house = view.stage.flights.at(-1)!;

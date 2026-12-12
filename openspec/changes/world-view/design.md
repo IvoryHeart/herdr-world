@@ -776,6 +776,19 @@ The *Places that open in place* rules apply, drawn in 3D:
   the bin, as on the gate's stop, and a press opens the bin. Those in the
   bin still wait at the gate's stop, where the bus halts. Its plate shows
   only while something is carried, so the map is not strewn with them.
+- **As built (owner try 5, item 12: names on hover).** On the island view
+  (its buildings read, no room or place open) only a building is named,
+  and only while the pointer is over it or over someone in it
+  (`islesLabels.ts` `islesVisibleLabels`, given the stage's or a label's
+  hover by `IslesOverlay.tsx`), so no name stands over the town's
+  animations. Still shown: the islands' names, the pins of agents that
+  need you, a stop to drop on while carrying, the POST board, a bridge's
+  state, a tagged truck, and what the keyboard, a search or World's
+  selected room chose. Inside a room or an open place every plate stays
+  on, and the overview of several islands is unchanged. A touch-only
+  screen (`(hover: none) and (pointer: coarse)`), which cannot hover,
+  names its buildings as before. The keyboard and screen-reader list
+  still names every building.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

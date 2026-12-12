@@ -1279,3 +1279,76 @@ test("a desktop overview's numbered room crowded past its name still shows its n
     expect(hemmed.fit).toMatchObject({ numeral: true, dx: 0, dy: 0 });
   }
 });
+
+test("on the island view only a hovered building is named, or the one someone hovered stands in; attention pins, a stop to drop on and the island's name still speak; inside a room, or on a touch screen, names are as before (owner try 5, item 12)", () => {
+  const width = 1280;
+  const height = 800;
+  // Twelve screen pixels to a prototype unit: the houses read, no room
+  // close up yet.
+  const distance =
+    (0.5 * height) / (2 * 12 * Math.tan((ISLES_FOV * Math.PI) / 360));
+  const base = { island: "home", radius: 2, y: 0, z: 0 };
+  const one = (
+    key: string,
+    kind: IslesTarget["kind"],
+    x: number,
+    extra: Partial<IslesTarget> = {},
+  ): IslesTarget => ({
+    ...base,
+    key,
+    kind,
+    name: key,
+    text: key,
+    x,
+    priority: 2,
+    ...extra,
+  });
+  const targets = [
+    one("island:home", "island", 0, { priority: 0 }),
+    one("house:a", "house", 10, { plot: "a" }),
+    one("house:b", "house", 20, { plot: "b" }),
+    one("place:hall", "place", 30),
+    one("agent:asks", "agent", 40, { plot: "b", mark: "ask" }),
+    one("agent:works", "agent", 50, { plot: "a" }),
+    one("stop:home#1", "stop", 60, { beacon: true }),
+    one("stop:home#2", "stop", 70),
+    one("pier:p", "pier", 80),
+  ];
+  const spots = new Map(
+    targets.map((target, n) => [
+      target.key,
+      { key: target.key, x: 60 + n * 130, y: 300 + (n % 2) * 60, front: true },
+    ]),
+  );
+  const view = { width, height, distance };
+  const shown = (hovered: string | null, focused: string | null = null) =>
+    [
+      ...islesVisibleLabels(
+        targets,
+        spots,
+        view,
+        focused,
+        undefined,
+        undefined,
+        [],
+        { hovered },
+      ),
+    ].sort();
+  const speaking = ["agent:asks", "island:home", "stop:home#1"];
+  expect(shown(null)).toEqual(speaking);
+  // A building hovered, or a place: it alone is named too.
+  expect(shown("house:a")).toEqual([...speaking, "house:a"].sort());
+  expect(shown("place:hall")).toEqual([...speaking, "place:hall"].sort());
+  // Someone at a desk hovered names the room they are in.
+  expect(shown("agent:asks")).toEqual([...speaking, "house:b"].sort());
+  // What the keyboard or a search chose is named.
+  expect(shown(null, "pier:p")).toContain("pier:p");
+  // A room pressed is no longer the island view: names are as before.
+  expect(shown(null, "house:a")).toEqual(
+    expect.arrayContaining(["house:a", "house:b", "place:hall", "pier:p"]),
+  );
+  // A touch screen, which has no hover, names the rooms as before.
+  const touch = islesVisibleLabels(targets, spots, view);
+  expect(touch.has("house:a")).toBe(true);
+  expect(touch.has("house:b")).toBe(true);
+});
