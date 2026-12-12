@@ -30,6 +30,7 @@ import {
   TOWER_STOREY,
   TOWER_UNIT,
   TOWER_WIDTH,
+  ISLES_TOWER_DESK,
   towerSlotX,
 } from "./islesPlaces";
 import { ISLES_WINDOW } from "./islesCivicArt";
@@ -198,17 +199,33 @@ function deskParts(
   seatZ: number,
   rug: number,
   ahead: number,
+  // A tower tab's panes share one desk (port-66): the desk where it stands
+  // and how wide (none for a pane after the first), and this pane's
+  // monitor's share of a whole one's width.
+  shared?: { top: { x: number; w: number } | null; monitor: number },
 ) {
   const { out, box } = build;
   const z = seatZ + 0.78 * ahead;
   const at = (dz: number) => z + dz * ahead;
-  box(out.lit, DESK_TOP, 0.08, 0.66, DESK_WOOD, x, y + 0.58, z);
-  box(out.lit, 1.22, 0.54, 0.5, rug, x, y + 0.27, at(0.02));
+  const top = shared ? shared.top : { x, w: DESK_TOP };
+  if (top) {
+    box(out.lit, top.w, 0.08, 0.66, DESK_WOOD, top.x, y + 0.58, z);
+    box(out.lit, top.w - 0.12, 0.54, 0.5, rug, top.x, y + 0.27, at(0.02));
+  }
   // A monitor wide enough to read its screen from the street (owner try 4),
   // high on its stand so its status reads over a seated agent's head
   // (port-54).
   box(out.lit, 0.1, 0.45, 0.1, STAND, x, y + 0.845, at(0.17));
-  box(out.lit, 1.2, 0.62, 0.06, MONITOR, x, y + 1.38, at(0.15));
+  box(
+    out.lit,
+    1.2 * (shared?.monitor ?? 1),
+    0.62,
+    0.06,
+    MONITOR,
+    x,
+    y + 1.38,
+    at(0.15),
+  );
   box(out.lit, 0.42, 0.04, 0.18, KEYBOARD, x, y + 0.64, at(-0.14));
   box(out.lit, 0.44, 0.3, 0.44, CHAIR, x, y + 0.15, at(-0.78));
   box(out.lit, 0.44, 0.5, 0.08, CHAIR, x, y + 0.5, at(-1.0));
@@ -244,8 +261,18 @@ function seatOf(
   desk: number,
   room: readonly number[] | number,
 ) {
-  const { seat } = deskSpot(plot, desk, room);
+  const { seat, desk: shared, monitor } = deskSpot(plot, desk, room);
   return {
+    ...(shared && monitor
+      ? {
+          shared: {
+            top: shared.first
+              ? { x: (shared.x - plot.x) / S, w: ISLES_TOWER_DESK / S }
+              : null,
+            monitor,
+          },
+        }
+      : {}),
     x: (seat.x - plot.x) / S,
     /** Its floor's height, as deskSpot stands it (a tower's Town rows). */
     y: (seat.y - ISLES_GROUND) / S,
@@ -526,9 +553,7 @@ export function islesTower(
   const tabs = look?.units.map((unit) => unit.desk) ?? [];
   for (let i = 0; i < desks; i++) {
     const seat = seatOf(plot, i, tabs);
-    deskParts(build, seat.x, seat.y, seat.z, rug, seat.ahead);
-    if (islesJoinsLast(plot, tabs, i))
-      joinDesks(build, seatOf(plot, i - 1, tabs), seat, seat.y);
+    deskParts(build, seat.x, seat.y, seat.z, rug, seat.ahead, seat.shared);
   }
   // The entrance canopy and its lamp, off with the front close up.
   build.opening("hides");

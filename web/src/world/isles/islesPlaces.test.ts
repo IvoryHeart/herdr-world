@@ -14,6 +14,7 @@ import {
   houseSize,
   islesBeaches,
   islesJoinsLast,
+  ISLES_TOWER_DESK,
   islesRoads,
   loungeSpot,
   queueSpot,
@@ -209,7 +210,7 @@ describe("desks and windows", () => {
     expect(floors.size).toBe(3);
   });
 
-  test("a tower's first tabs are on its top floor, left to right, each floor holding Town's row, and two panes of a tab on one floor join", () => {
+  test("a tower's first tabs are on its top floor, left to right, each floor holding Town's row; a tab's two panes are one desk with two monitors side by side, never two desks (port-66, X16)", () => {
     // Town's rows of a room of seven tabs, the third with two panes: the
     // first row's four desks on one floor, then a floor each.
     const tabs = [0, 1, 2, 2, 3, 4, 5, 6];
@@ -243,17 +244,25 @@ describe("desks and windows", () => {
     for (let unit = 1; unit < tabs.length; unit++)
       if (storey(unit) === storey(unit - 1))
         expect(spots[unit]!.x).toBeGreaterThan(spots[unit - 1]!.x);
-    // Tab 2's two panes share a floor and join; tab 1 and tab 2 do not.
-    expect(tabs.map((_, unit) => islesJoinsLast(plot, tabs, unit))).toEqual([
-      false,
-      false,
-      false,
-      true,
-      false,
-      false,
-      false,
-      false,
-    ]);
+    // Tab 2's two panes stand on one desk: the first draws it, both
+    // monitors narrower than a whole one, side by side within its flat.
+    const two = [2, 3].map((unit) => deskSpot(plot, unit, tabs));
+    expect(two.map((spot) => spot.desk?.first)).toEqual([true, false]);
+    expect(two[0]!.desk!.x).toBe(two[1]!.desk!.x);
+    expect(two[0]!.window.x).toBe(two[1]!.window.x);
+    for (const spot of two) {
+      expect(spot.monitor).toBeLessThan(1);
+      expect(Math.abs(spot.seat.x - spot.desk!.x)).toBeLessThan(
+        ISLES_TOWER_DESK / 2,
+      );
+    }
+    // A tab of one pane has its own desk, whole.
+    expect(deskSpot(plot, 1, tabs).desk).toBeUndefined();
+    expect(deskSpot(plot, 1, tabs).monitor).toBeUndefined();
+    // Nothing joins in a tower: one desk a tab already.
+    expect(
+      tabs.map((_, unit) => islesJoinsLast(plot, tabs, unit)).some(Boolean),
+    ).toBe(false);
   });
 });
 

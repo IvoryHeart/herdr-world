@@ -629,9 +629,11 @@ export function islesTargets(input: {
         if (seated.has(index) || desk.stale || first < 0) return;
         let last = first;
         while (islesJoinsLast(plot, tabs, last + 1)) last++;
-        const one = deskSpot(plot, first, tabs).seat;
+        const head = deskSpot(plot, first, tabs);
+        const one = head.seat;
         const end = deskSpot(plot, last, tabs).seat;
-        const spot = { ...one, x: (one.x + end.x) / 2 };
+        // A tower tab's desk its panes share (port-66): at its middle.
+        const spot = { ...one, x: head.desk?.x ?? (one.x + end.x) / 2 };
         islands.push({
           key: `desk:${desk.key}`,
           kind: "desk",

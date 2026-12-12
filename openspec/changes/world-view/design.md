@@ -817,7 +817,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   (`islesSceneKey`), so a start confirmed while nothing else changed
   still walks; before, the stage kept the scene without it. A chat or
   terminal window a desk or agent press opened is an Escape level, as a
-  building's window is (`IslesLayer.tsx`, `useIslesLevels.tsx`).
+  building's window is (`IslesLayer.tsx`, `useIslesLevels.tsx`). In a
+  tower a desk is a tab, as Town's is: its panes share its place as
+  monitors side by side, each with its own screen, so a floor is always
+  one Town row (`islesTowerCells`, `deskSpot`'s `monitor` and `desk`,
+  X16, option b).
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

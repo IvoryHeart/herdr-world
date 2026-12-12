@@ -113,15 +113,28 @@ export function islesDeskGrid(tabs: readonly number[]): IslesDeskCell[] {
   return cells;
 }
 
-/** Where a tower's desk stands: its floor counted from the top, its place on that floor and how many the floor holds. */
-type IslesTowerCell = { floor: number; slot: number; across: number };
+/**
+ * Where a tower's drawn desk (a terminal) stands: its floor counted from
+ * the top, its tab's place on that floor and how many the floor holds,
+ * and which of its tab's monitors it is (`share` of `of`): a tab is one
+ * desk, as in Town, its panes monitors side by side on it.
+ */
+type IslesTowerCell = {
+  floor: number;
+  slot: number;
+  across: number;
+  share: number;
+  of: number;
+};
 
 /**
  * @internal Exported for its tests.
  * A tower's desks on its floors (owner try 5): Town's rows from the top
  * floor down, each row's desks left to right on one floor, a row longer
- * than a floor over as few floors as hold it, evenly. `tabs` is each drawn
- * desk's tab (islesDeskUnits); `rows`, Town's rows of tabs (a tab Town
+ * than a floor over as few floors as hold it, evenly. A desk is a tab, as
+ * Town's is: its panes share its place as monitors (port-66, X16), so a
+ * floor is a Town row whatever its tabs hold. `tabs` is each drawn
+ * terminal's tab (islesDeskUnits); `rows`, Town's rows of tabs (a tab Town
  * leaves out comes last).
  */
 export function islesTowerCells(
@@ -137,12 +150,16 @@ export function islesTowerCells(
   const cells: IslesTowerCell[] = [];
   let floor = 0;
   for (const row of [...rows, left]) {
-    const units = row.flatMap((tab) => unitsOf.get(tab) ?? []);
-    const floors = Math.ceil(units.length / ISLES_FLOOR_DESKS);
+    const desks = row.filter((tab) => unitsOf.has(tab));
+    const floors = Math.ceil(desks.length / ISLES_FLOOR_DESKS);
     for (let f = 0, at = 0; f < floors; f++, floor++) {
-      const across = Math.ceil((units.length - at) / (floors - f));
-      for (let slot = 0; slot < across; slot++)
-        cells[units[at + slot]!] = { floor, slot, across };
+      const across = Math.ceil((desks.length - at) / (floors - f));
+      for (let slot = 0; slot < across; slot++) {
+        const units = unitsOf.get(desks[at + slot]!)!;
+        units.forEach((unit, share) => {
+          cells[unit] = { floor, slot, across, share, of: units.length };
+        });
+      }
       at += across;
     }
   }
@@ -403,8 +420,9 @@ export const ISLES_SLOT_RADIUS = islandRadius(9);
 /** A room with more than this many desks is a tower (D3). */
 const HOUSE_TABS = 6;
 /**
- * A tower floor's desks: a Town row of up to four (owner try 5, X16), so
- * a floor reads as Town's row; a longer row takes as few floors as hold it.
+ * A tower floor's desks (tabs): a Town row of up to four (owner try 5,
+ * X16), so a floor reads as Town's row; a longer row takes as few floors
+ * as hold it. A tab's panes share its desk (port-66).
  */
 export const ISLES_FLOOR_DESKS = 4;
 /** The first ring's slot count; ring k holds k times as many. */

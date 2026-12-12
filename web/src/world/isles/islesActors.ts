@@ -145,6 +145,7 @@ export function placeFigures(
     let spot: IslesSpot;
     let seated = true;
     let enclosed = false;
+    let mine: number | null = null;
     if (agent.place.kind === "queue") {
       if (!beach) continue;
       spot = queueSpot(beach, agent.place.slot);
@@ -157,11 +158,15 @@ export function placeFigures(
       if (!plot) continue;
       const units = plots.get(plot.key)?.units;
       enclosed = plot.kind === "tower";
-      spot = deskSpot(
+      const at = deskSpot(
         plot,
         agent.unit,
         units ? units.map((unit) => unit.desk) : 1,
-      ).seat;
+      );
+      spot = at.seat;
+      // A tower tab's pane: its own stretch of the desk it shares, its
+      // monitor's (port-66).
+      if (at.desk) mine = at.desk.share / 2;
       const count = sharing.get(deskOf(agent)) ?? 1;
       const seat = sat.get(deskOf(agent)) ?? 0;
       sat.set(deskOf(agent), seat + 1);
@@ -187,11 +192,13 @@ export function placeFigures(
         continue;
       }
     }
+    const x = spot.x + island.x;
     placed.push({
       agent,
-      spot: { ...spot, x: spot.x + island.x, z: spot.z + island.z },
+      spot: { ...spot, x, z: spot.z + island.z },
       seated,
       enclosed,
+      ...(mine !== null ? { span: { x0: x - mine, x1: x + mine } } : {}),
     });
   }
   return placed;
@@ -516,12 +523,14 @@ export class IslesActors {
     this.lastLights = lights;
     // An offline desk's screen says so (port-54).
     this.screens.set(
-      lights.flatMap(({ seat, face }) => (face ? [{ seat, face }] : [])),
+      lights.flatMap(({ seat, face, monitor }) =>
+        face ? [{ seat, face, ...(monitor ? { monitor } : {}) }] : [],
+      ),
     );
     this.lights = this.sized(this.lights, lights.length * 2);
     this.lights.count = lights.length * 2;
     this.rotation.identity();
-    lights.forEach(({ window, seat, light, grey }, index) => {
+    lights.forEach(({ window, seat, light, grey, monitor = 1 }, index) => {
       const lit = light && !grey ? WINDOW_COLOURS[light] : null;
       // The window pane, flat against its wall.
       this.euler.set(0, Math.PI / 2 - window.face, 0);
@@ -542,7 +551,7 @@ export class IslesActors {
         seat.y + SCREEN_UP,
         seat.z + Math.sin(seat.face) * SCREEN_AHEAD,
       );
-      this.scale.set(SCREEN_SIZE.w, SCREEN_SIZE.h, 0.02);
+      this.scale.set(SCREEN_SIZE.w * monitor, SCREEN_SIZE.h, 0.02);
       this.matrix.compose(this.position, this.rotation, this.scale);
       this.lights.setMatrixAt(index * 2 + 1, this.matrix);
       // Lit in its agent's mark's colour (working, or what it needs).
@@ -655,6 +664,8 @@ export class IslesActors {
 type IslesDeskLight = {
   window: IslesSpot;
   seat: IslesSpot;
+  /** Its monitor's share of a whole one's width: a tower tab's panes share its desk (port-66). */
+  monitor?: number;
   light: IslesWindow;
   grey: boolean;
   face?: IslesScreenFace;
@@ -688,6 +699,7 @@ export function islesDeskLights(
             x: spot.seat.x + island.x,
             z: spot.seat.z + island.z,
           },
+          ...(spot.monitor ? { monitor: spot.monitor } : {}),
           light: unit.light,
           grey: look.grey || unit.grey,
           // A desk no agent sits at shows its terminal's prompt, that it is

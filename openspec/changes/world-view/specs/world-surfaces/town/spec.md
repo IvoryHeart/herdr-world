@@ -148,8 +148,9 @@ camera SHALL still visit grey islands.
 Each room SHALL be a house in its room colour with a desk and screen per
 terminal (pane) of each tab, in tab order and each tab's pane order. Pinned
 desks SHALL come first by rank. A room with more than six desks SHALL be a
-tower block, a Town row a floor from the top down; the World view
-SHALL never fold desks or terminals into "+N". Windows SHALL glow in the
+tower block, a Town row a floor from the top down, each tab one desk with
+its panes as monitors side by side. The World view SHALL never fold desks
+or terminals into "+N". Windows SHALL glow in the
 room's most urgent published state.
 
 #### Scenario: A tower's floors are Town's rows
@@ -160,6 +161,15 @@ room's most urgent published state.
 - **THEN** its top floor holds the first row's four desks left to right
 - **AND** the five-desk row stands over the next two floors, three then two
 
+#### Scenario: A tab of several panes in a tower
+
+- **GIVEN** a tower whose first Town row is four tabs, one of them with
+  three panes
+- **WHEN** the World view draws it
+- **THEN** its top floor holds the four tabs' desks
+- **AND** the three-pane tab's desk carries three monitors side by side,
+  each showing its own terminal's status
+
 #### Scenario: A pinned desk
 
 - **WHEN** a room has a pinned desk
@@ -168,7 +178,7 @@ room's most urgent published state.
 #### Scenario: Every tab and every terminal
 
 - **WHEN** a room has 40 tabs and one of them has three panes
-- **THEN** the World view draws a desk with its own screen for each of the 42 panes, on 14 floors, and shows no "+N"
+- **THEN** the World view draws a desk for each of the 40 tabs on 10 floors, with its own screen for each of the 42 panes, and shows no "+N"
 
 #### Scenario: Frame an island
 

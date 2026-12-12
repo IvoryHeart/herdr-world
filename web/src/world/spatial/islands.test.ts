@@ -403,6 +403,8 @@ describe("island inputs", () => {
                 floor: Math.floor(unit / 3),
                 slot: unit % 3,
                 across: 3,
+                share: 0,
+                of: 1,
               })),
             },
           },
@@ -453,7 +455,7 @@ describe("island inputs", () => {
     expect(plot.cells).toBe(r1.tower!.cells);
   });
 
-  test("a tower's floors follow Town's order of tabs, not tab order, a tab of two panes on one floor and a tab Town leaves out on the last", () => {
+  test("a tower's floors follow Town's order of tabs, not tab order, a tab of two panes one desk with two monitors, and a tab Town leaves out on the last (port-66, X16)", () => {
     // Tabs 0..6, tab 2 with two panes: eight desks.
     const tabs = [0, 1, 2, 2, 3, 4, 5, 6];
     // Town's rows: tab 4 pinned first, then 0..3, 5; tab 6 not placed.
@@ -463,20 +465,27 @@ describe("island inputs", () => {
     ]);
     const where = (unit: number) => {
       const cell = cells[unit]!;
-      return `${cell.floor}:${cell.slot}/${cell.across}`;
+      return `${cell.floor}:${cell.slot}/${cell.across} ${cell.share}/${cell.of}`;
     };
-    // Row one is three desks: one floor. Row two is four (tab 2's two
-    // panes): one floor, a Town row. Tab 6 last, alone.
+    // Row one is three desks: one floor. Row two is three desks too, tab
+    // 2's two panes two monitors on its one desk: one floor, Town's row.
+    // Tab 6 last, alone.
     expect(floors).toBe(3);
     expect(tabs.map((_, unit) => where(unit))).toEqual([
-      "0:1/3",
-      "0:2/3",
-      "1:0/4",
-      "1:1/4",
-      "1:2/4",
-      "0:0/3",
-      "1:3/4",
-      "2:0/1",
+      "0:1/3 0/1",
+      "0:2/3 0/1",
+      "1:0/3 0/2",
+      "1:0/3 1/2",
+      "1:1/3 0/1",
+      "0:0/3 0/1",
+      "1:2/3 0/1",
+      "2:0/1 0/1",
+    ]);
+    // A Town row of four tabs, each of two panes, is still one floor.
+    const wide = islesTowerCells([0, 0, 1, 1, 2, 2, 3, 3], [[0, 1, 2, 3]]);
+    expect(wide.floors).toBe(1);
+    expect(wide.cells.map((cell) => cell.slot)).toEqual([
+      0, 0, 1, 1, 2, 2, 3, 3,
     ]);
   });
 

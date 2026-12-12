@@ -111,21 +111,36 @@ export const ISLES_SEAT_FACE = -Math.PI / 2;
 const SEAT_TO_DESK = 0.39;
 
 /**
+ * A tower desk's top, as wide as its flat lets it be, in metres: a tab's
+ * panes stand on it side by side as its monitors (port-66, X16).
+ */
+export const ISLES_TOWER_DESK = 0.86;
+/** A desk's monitor's width, in metres (islesHouses.ts, islesActors.ts). */
+const MONITOR = 0.6;
+
+/**
+ * How wide a monitor stands, a share of a full one: one of `of` on a
+ * tower desk, side by side across its top with a little gap.
+ */
+function islesMonitorShare(of: number) {
+  return of > 1 ? Math.min(1, (ISLES_TOWER_DESK / of - 0.04) / MONITOR) : 1;
+}
+
+/**
  * Whether drawn desk `unit` continues the one before it: its tab's next
  * pane on the same row (islesDeskGrid gives a house's tab of two or three
- * a row of its own, port-58) or floor (a tower's three), so they stand
- * side by side as one desk, one plate under all (port-55). `tabs` is each
- * drawn desk's tab.
+ * a row of its own, port-58), so they stand side by side as one desk, one
+ * plate under all (port-55). A tower's tab is one desk already, its panes
+ * its monitors (port-66). `tabs` is each drawn desk's tab.
  */
 export function islesJoinsLast(
   plot: Pick<IslandPlot, "kind" | "cells">,
   tabs: readonly number[],
   unit: number,
 ): boolean {
-  if (unit < 1 || tabs[unit] !== tabs[unit - 1]) return false;
-  return plot.kind === "tower"
-    ? towerCell(plot, unit).floor === towerCell(plot, unit - 1).floor
-    : islesDeskGrid(tabs)[unit]?.row === islesDeskGrid(tabs)[unit - 1]?.row;
+  if (unit < 1 || tabs[unit] !== tabs[unit - 1] || plot.kind === "tower")
+    return false;
+  return islesDeskGrid(tabs)[unit]?.row === islesDeskGrid(tabs)[unit - 1]?.row;
 }
 
 /** A tower desk's floor (from the top) and place: Town's rows (islesTowerCells), else a floor's worth at a time in tab order. */
@@ -135,6 +150,8 @@ function towerCell(plot: Pick<IslandPlot, "cells">, desk: number) {
       floor: Math.floor(desk / ISLES_FLOOR_DESKS),
       slot: desk % ISLES_FLOOR_DESKS,
       across: ISLES_FLOOR_DESKS,
+      share: 0,
+      of: 1,
     }
   );
 }
@@ -143,13 +160,21 @@ function towerCell(plot: Pick<IslandPlot, "cells">, desk: number) {
  * A desk's place in its plot, among the room's desks (each one's tab, so
  * a tab's desks stand together, islesDeskGrid): where its agent sits (its back to the
  * street, ISLES_SEAT_FACE), and where its window is lit on the wall
- * nearest it.
+ * nearest it. In a tower a tab's panes share its desk: `monitor` is the
+ * share of a full monitor's width each stands in, `desk` where the desk
+ * they share stands (the first pane draws it) and each pane's stretch of
+ * it, in metres.
  */
 export function deskSpot(
   plot: IslandPlot,
   desk: number,
   room: readonly number[] | number,
-): { seat: IslesSpot; window: IslesSpot } {
+): {
+  seat: IslesSpot;
+  window: IslesSpot;
+  monitor?: number;
+  desk?: { x: number; first: boolean; share: number };
+} {
   // Each desk's tab, or a count of desks each its own tab.
   const tabs =
     typeof room === "number" ? Array.from({ length: room }, (_, n) => n) : room;
@@ -157,15 +182,23 @@ export function deskSpot(
   if (plot.kind === "tower") {
     // Town's first row on the top floor (owner try 5), each floor's desks
     // left to right at its windows.
-    const { floor, slot } = towerCell(plot, desk);
-    const x = plot.x + towerSlotX(slot);
+    const { floor, slot, share, of } = towerCell(plot, desk);
+    const middle = plot.x + towerSlotX(slot);
+    const x = middle + (share - (of - 1) / 2) * (ISLES_TOWER_DESK / of);
     const y = ISLES_FLOOR + (plot.floors - 1 - floor) * TOWER_STOREY;
     return {
+      ...(of > 1
+        ? {
+            monitor: islesMonitorShare(of),
+            desk: { x: middle, first: !share, share: ISLES_TOWER_DESK / of },
+          }
+        : {}),
       // The prototype's desk a flat, set back from the window; its chair
       // between it and the window.
       seat: { x, y, z: plot.z + 0.125 + SEAT_TO_DESK, face: ISLES_SEAT_FACE },
+      // Its flat's window, one a tab.
       window: {
-        x,
+        x: middle,
         y: y + TOWER_STOREY * 0.5,
         z: plot.z + TOWER_DEPTH / 2 + 0.03,
         face: Math.PI / 2,

@@ -123,7 +123,12 @@ export function islesScreenFaces(
 }
 
 /** A shown desk's screen: where its seat is, and what its screen shows. */
-export type IslesScreenDesk = { seat: IslesSpot; face: IslesScreenFace };
+export type IslesScreenDesk = {
+  seat: IslesSpot;
+  face: IslesScreenFace;
+  /** Its monitor's share of a whole one's width (a tower tab's panes, port-66). */
+  monitor?: number;
+};
 
 /** Screens drawn at once, nearest first: an 8 × 8 atlas of faces. */
 const COLUMNS = 8;
@@ -222,8 +227,9 @@ export class IslesScreens {
           .slice(0, ISLES_SCREENS)
       : [];
     near.forEach(({ desk }, index) => {
-      const { seat, face } = desk;
+      const { seat, face, monitor = 1 } = desk;
       this.draw(index, face);
+      this.scale.set(SIZE.w * monitor, SIZE.h, 1);
       const ahead = { x: Math.cos(seat.face), z: Math.sin(seat.face) };
       this.position.set(
         seat.x + ahead.x * AHEAD,
