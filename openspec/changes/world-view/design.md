@@ -683,7 +683,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   reads it the same way. Escape goes back one level: an open peek or card
   closes first, then each level a press took the camera to (an island, a
   building, a desk), flying back to where it stood; with none left it does
-  nothing. Escape typed in a text field or a terminal stays there.
+  nothing. Escape typed in a text field or a terminal stays there. A bus
+  stopped from the map stays stopped only while a tray is open: a page
+  whose first read of the bin finds it stopped, with its tray shut (a
+  reload), lets it go on, in every view (`bin/WorldBin.tsx`). After a
+  close the camera keeps to what it was brought to (`useIslesFollow.ts`):
+  while it still stands close up where it was flown, a building whose
+  floors or place changed is framed again where it stands, a desk gone
+  gives way to its building, and a room closed to its island; the
+  buildings in front of the focus stay cut away. A camera the user moved
+  is left alone.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

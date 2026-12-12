@@ -27,7 +27,7 @@ const OUTCOME: Record<string, string> = {
  * Board, where agents are dragged onto it), and its tray (from the chip, or
  * Town's stops and bus) listing who waits with the time the bus is back at Apartments,
  * with Put back and Close now. A stopped bus is let go from the tray, or
- * goes on as the tray closes. Only Town (`bus`) has a bus to speak of;
+ * goes on as the tray closes, or as a page loads with its tray shut. Only Town (`bus`) has a bus to speak of;
  * elsewhere the bin says when it closes what it holds. `dock` (Board's hub)
  * stands beside the chip.
  */
@@ -72,6 +72,15 @@ export function WorldBin({
       void worldBinStore().goBus();
     wasOpen.current = open;
   }, [open]);
+  // A stop lasts while a tray is open, and a reload closes the tray: a page
+  // whose first read finds the bus stopped, its tray shut, lets it go on
+  // (owner try 5).
+  const read = useRef(false);
+  useEffect(() => {
+    if (read.current || !bin.verified) return;
+    read.current = true;
+    if (bin.bus.stopped && !open) void worldBinStore().goBus();
+  }, [bin, open]);
   const act = (run: () => Promise<string | null>) =>
     void run().then((failed) => setError(failed));
   const bus = town ? binBusLabel(timetable, now) : binCloseLabel(bin, now);

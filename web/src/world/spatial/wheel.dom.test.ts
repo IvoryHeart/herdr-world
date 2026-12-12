@@ -28,6 +28,20 @@ test("a pinch or a mouse notch zooms, a two-finger scroll pans (owner try 5)", (
     kind: "zoom",
   });
   expect(wheel({ deltaY: 3, deltaMode: 1 })).toMatchObject({ kind: "zoom" });
+  // A wheel a page makes (Chrome sets wheelDeltaY to minus its delta), as
+  // Town's browser tests send, zooms as a mouse's does.
+  expect(wheel({ deltaY: 100, wheelDeltaY: -100 })).toMatchObject({
+    kind: "zoom",
+  });
+  // Straight down on a trackpad pans: its wheelDeltaY is three times its
+  // delta, rounded.
+  expect(wheel({ deltaY: 4, wheelDeltaY: -12 })).toMatchObject({
+    kind: "pan",
+    dy: -4,
+  });
+  expect(wheel({ deltaY: 1.5, wheelDeltaY: -4 })).toMatchObject({
+    kind: "pan",
+  });
   // Two fingers on a trackpad move the map with them.
   expect(wheel({ deltaX: 6, deltaY: -3, wheelDeltaY: 9 })).toEqual({
     kind: "pan",

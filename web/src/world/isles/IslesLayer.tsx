@@ -89,6 +89,7 @@ import { townPostShort, townPostSpoken } from "../places/post/model";
 import { usePostCounts } from "../places/post/usePostCounts";
 import { openWorldBin } from "../bin/worldBinEvents";
 import { IslesPeekBin } from "./IslesPeekBin";
+import { islesFlyTo, useIslesFollow } from "./useIslesFollow";
 import { useIslesLevels } from "./useIslesLevels";
 import { binnableAgent } from "../bin/putInBin";
 import {
@@ -495,6 +496,8 @@ export function IslesLayer(props: Props) {
   // Escape goes back one level: the panel, then the camera's (owner try 5).
   const panel = peek || card ? () => (setPeek(null), setCard(null)) : null;
   const levels = useIslesLevels({ stage, focused, setFocused, panel });
+  // After a close the camera keeps to its building (owner try 5).
+  useIslesFollow({ stage, focused, setFocused, byKey });
   const putBack = (id: string) =>
     void worldBinStore()
       .restore(id)
@@ -580,10 +583,7 @@ export function IslesLayer(props: Props) {
     if (target.kind === "place" && target.plot && places.open(target.plot))
       return;
     if (!again) levels.enter();
-    if (target.kind === "island") stage?.frameIsland(target.island);
-    else if (target.kind === "house")
-      stage?.focusHouse(target.x, target.z, target.tower ?? 0);
-    else stage?.focus(target.x, target.z, target.radius * 4);
+    if (stage) islesFlyTo(stage, target);
     // A room is selected as Town selects it; World shows its Inspector. On
     // a phone, where the Inspector covers the close-up, the first press
     // shows the open house, its desks named; a second opens the Inspector.
@@ -729,10 +729,7 @@ export function IslesLayer(props: Props) {
     levels.enter();
     setFocused(target.key);
     leavePlace();
-    if (target.kind === "island") stage?.frameIsland(target.island);
-    else if (target.kind === "house")
-      stage?.focusHouse(target.x, target.z, target.tower ?? 0);
-    else stage?.focus(target.x, target.z, target.radius * 4);
+    if (stage) islesFlyTo(stage, target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen]);
   const toolbar = (

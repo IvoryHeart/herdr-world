@@ -154,12 +154,14 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       focusHouse(x: number, z: number) {
         flights.push(`house ${Math.round(x)},${Math.round(z)}`);
       },
-      /** Where the camera stands: the flight it last took, as a level. */
+      /** Where the camera stands: after its first `x` flights, as a level. */
       level() {
-        return { pose: { flight: flights.at(-1) ?? "start" }, lift: 25 };
+        const pose = { x: flights.length, z: 0, distance: 10 };
+        return { pose: { ...pose, azimuth: 0, elevation: 1 }, lift: 25 };
       },
-      back(level: { pose: { flight: string } }) {
-        flights.push(`back to ${level.pose.flight}`);
+      back(level: { pose: { x: number } }) {
+        const flight = flights[level.pose.x - 1];
+        flights.push(`back to ${flight ?? "start"}`);
       },
       focus(x: number, z: number, _radius?: number, azimuth?: number) {
         flights.push(`focus ${Math.round(x)},${Math.round(z)}`);
@@ -296,6 +298,21 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     };
     await act(async () => root.render(createElement(IslesLayer, props)));
     await settle();
+    /** The town as it is now: the same view given a changed scene. */
+    const show = async (next: typeof fixture) => {
+      Object.assign(props, {
+        world: next.world,
+        source: next.world,
+        office: next.office,
+        layout: next.layout,
+        scene: next.scene,
+        visible: new Set(next.layout.islands.map((island) => island.key)),
+      });
+      await act(async () =>
+        root.render(createElement(IslesLayer, { ...props })),
+      );
+      await settle();
+    };
     const all = <T extends HTMLElement = HTMLElement>(selector: string) => [
       ...document.querySelectorAll<T>(selector),
     ];
@@ -307,6 +324,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       host,
       stage,
       layout,
+      show,
       entry,
       all,
       chooser: () => document.querySelector<HTMLElement>(".town-chooser"),
@@ -601,6 +619,55 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     const flown = view.stage.flights.length;
     await view.key(document.body, "Escape");
     expect(view.stage.flights.length).toBe(flown);
+    await view.unmount();
+  });
+
+  test("after a close the camera keeps to its building: a tower that shrank is framed again, a room closed gives way to its island; a camera the user moved stays (owner try 5)", async () => {
+    const rooms = (tower: number, last: boolean) =>
+      sceneOf([
+        {
+          name: "local",
+          rooms: [
+            new Array<string>(tower).fill("idle"),
+            ["working", "working"],
+            ...(last ? [["idle"]] : []),
+          ],
+        },
+      ]);
+    const view = await mount(rooms(16, true));
+    const island = view.layout.islands[0]!;
+    const plot = (key: string) => key.replace(/^house:/, "");
+    const houses = view
+      .all<HTMLButtonElement>("button[data-target^='house:']")
+      .map((button) => button.dataset.target!);
+    const tower = houses.find((key) =>
+      island.plots.some((one) => one.key === plot(key) && one.kind === "tower"),
+    )!;
+    view.stage.flights.length = 0;
+    // Close up on the tower, its roofs lifted.
+    await view.press(view.entry(tower));
+    view.stage.raw.open = true;
+    expect(view.stage.flights).toHaveLength(1);
+    // Half its tabs close: it is framed again where it stands now.
+    await view.show(rooms(8, true));
+    expect(view.stage.flights).toHaveLength(2);
+    expect(view.stage.flights[1]).toStartWith("house ");
+    // Nothing changed: the camera stays.
+    await view.show(rooms(8, true));
+    expect(view.stage.flights).toHaveLength(2);
+    // The user moves the camera; a change then leaves it alone.
+    view.stage.flights.push("moved by the user");
+    await view.show(rooms(4, true));
+    expect(view.stage.flights).toHaveLength(3);
+
+    // Close up on the last room, then the room closes: its island.
+    const last = houses.find((key) => key.includes("local-room-3"))!;
+    await view.press(view.entry(last));
+    const flown = view.stage.flights.length;
+    await view.show(rooms(4, false));
+    expect(view.entry(last)).toBeNull();
+    expect(view.stage.flights.slice(flown)).toEqual([`island ${island.key}`]);
+    view.stage.raw.open = false;
     await view.unmount();
   });
 

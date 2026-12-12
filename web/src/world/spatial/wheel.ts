@@ -30,9 +30,12 @@ type WheelLike = Pick<
 function notched(event: WheelLike, dx: number, dy: number) {
   if (event.deltaMode !== 0) return true;
   if (dx !== 0 || dy === 0) return false;
-  // Chrome and Safari report a notch as a multiple of 120.
-  if (typeof event.wheelDeltaY === "number" && event.wheelDeltaY !== 0)
-    return event.wheelDeltaY % 120 === 0;
+  // Chrome and Safari give a trackpad's scroll three times its delta in the
+  // legacy wheelDeltaY; a mouse notch gives 120, an event a page makes
+  // its delta.
+  const legacy = event.wheelDeltaY;
+  if (typeof legacy === "number" && legacy !== 0)
+    return Math.abs(legacy + 3 * event.deltaY) >= 1;
   return Math.abs(dy) >= 50 && Number.isInteger(dy);
 }
 
