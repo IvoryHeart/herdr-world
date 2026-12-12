@@ -125,13 +125,26 @@ export function useSpatialWheel(
       onWheel(what, { x: event.clientX, y: event.clientY });
     };
     const gesture = (event: Event) => event.preventDefault();
+    // While the view is shown, a pinch anywhere on the page (over a card
+    // portaled outside it, as the Town master's greeting is) never zooms
+    // the page either (port-64, X13).
+    const pinch = (event: WheelEvent) => {
+      if (event.ctrlKey && !root.contains(event.target as Node | null))
+        event.preventDefault();
+    };
     root.addEventListener("wheel", wheel, { passive: false });
     root.addEventListener("gesturestart", gesture);
     root.addEventListener("gesturechange", gesture);
+    window.addEventListener("wheel", pinch, { passive: false });
+    window.addEventListener("gesturestart", gesture);
+    window.addEventListener("gesturechange", gesture);
     return () => {
       root.removeEventListener("wheel", wheel);
       root.removeEventListener("gesturestart", gesture);
       root.removeEventListener("gesturechange", gesture);
+      window.removeEventListener("wheel", pinch);
+      window.removeEventListener("gesturestart", gesture);
+      window.removeEventListener("gesturechange", gesture);
     };
   }, [root, onWheel]);
 }

@@ -147,6 +147,27 @@ if (process.env.SPATIAL_WHEEL_DOM !== "1") {
     expect(send(".list li", { deltaY: 6 })).toBe(false);
     expect(seen.at(-1)).toBe("pan");
     expect(seen.length).toBe(5);
+    // A card portaled outside the view (the Town master's greeting): a
+    // pinch over it never zooms the page and leaves the camera be; its
+    // scroll stays its own (port-64, X13).
+    const card = document.createElement("section");
+    document.body.append(card);
+    const over = (target: Element, init: WheelEventInit) => {
+      const event = new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      Object.defineProperty(event, "ctrlKey", { value: !!init.ctrlKey });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(over(card, { deltaY: -4, ctrlKey: true })).toBe(true);
+    expect(over(card, { deltaY: 6 })).toBe(false);
+    expect(seen.length).toBe(5);
+    // With the view gone, the page is the page's again.
     await act(async () => root.unmount());
+    expect(over(card, { deltaY: -4, ctrlKey: true })).toBe(false);
+    card.remove();
   });
 }
