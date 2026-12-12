@@ -1,6 +1,6 @@
 import type { BinStop } from "../../../../shared/bin";
 import { aimAtBinTarget } from "../bin/binDrop";
-import { putInBin } from "../bin/putInBin";
+import { binnableAgent, putInBin } from "../bin/putInBin";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { WorldObject } from "../worldObject";
 import type { TownInteractionPorts } from "./scene/townInteraction";
@@ -74,11 +74,6 @@ export function putTownDropInBin(
       (entry) => entry.agent.key === agentKey,
     )?.agent;
     const node = agent && world.nodeById.get(agent.nodeId);
-    if (
-      node?.kind === "agent" &&
-      !node.stale &&
-      (node.actionable || node.coreControl)
-    )
-      void putInBin(node, "town", stop);
+    if (binnableAgent(node)) void putInBin(node, "town", stop);
   }
 }

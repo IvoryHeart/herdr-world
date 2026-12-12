@@ -1,3 +1,4 @@
+import type { IslesCameraPose } from "./islesCamera";
 import type { IslesStage } from "./islesStage";
 
 /** What the World view's DOM drives on the stage. */
@@ -11,6 +12,8 @@ export type IslesStageHandle = Pick<
   | "fly"
   | "focus"
   | "focusHouse"
+  | "level"
+  | "back"
   | "frameIsland"
   | "frameAll"
   | "setFrameBand"
@@ -33,3 +36,6 @@ export type IslesStageHandle = Pick<
   | "movePlace"
   | "settlePlace"
 >;
+
+/** A camera level to go back to: its pose and its roofs' lift. */
+export type IslesCameraLevel = { pose: IslesCameraPose; lift: number };

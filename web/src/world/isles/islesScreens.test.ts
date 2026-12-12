@@ -19,6 +19,7 @@ import type { IslesAgent } from "./islesModel";
 import { islesSceneKey } from "./islesModel";
 import { deskSpot, towerHeight } from "./islesPlaces";
 import {
+  ISLES_ENDED_FACE,
   ISLES_OFFLINE_FACE,
   ISLES_TERMINAL_FACE,
   islesScreenFace,
@@ -131,6 +132,23 @@ describe("a desk's screen", () => {
     expect(faces.every(Boolean)).toBe(true);
     // A change of a screen is a change of the scene the stage draws.
     expect(islesSceneKey({ ...scene, screens })).not.toBe(islesSceneKey(scene));
+  });
+  test("a desk whose tab holds no terminal says so on its screen, by the rule its press reads (owner try 5)", () => {
+    const { scene, layout } = sceneOf([
+      { name: "studio", rooms: [["working", "empty", "shell"]] },
+    ]);
+    const screens = islesScreenFaces(scene.agents, () => undefined);
+    const faces = islesDeskLights(
+      layout,
+      { ...scene, screens },
+      () => true,
+    ).map((light) => light.face);
+    // Its tab is empty: never the live terminal's prompt.
+    expect(faces).toEqual([
+      expect.objectContaining({ word: "Working" }),
+      ISLES_ENDED_FACE,
+      ISLES_TERMINAL_FACE,
+    ]);
   });
   test("an offline room's desks say so on their screens, its agents' too (port-54)", () => {
     const { scene, layout } = sceneOf([

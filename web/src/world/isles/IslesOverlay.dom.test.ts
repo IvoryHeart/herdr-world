@@ -134,6 +134,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       distance: 50,
       focus: (x: number) => calls.push(`focus ${x}`),
       focusHouse: (x: number) => calls.push(`house ${x}`),
+      level: () => null,
+      back: () => {},
       frameIsland: (key: string) => {
         calls.push(`island ${key}`);
         return true;

@@ -34,7 +34,8 @@ function host(index: number): WorldRuntimeConnection {
 /**
  * One synthetic Herdr runtime named `name`: a room per entry of `rooms`, a
  * tab (desk) per status, one agent pane per desk in that status ("shell": a
- * plain shell, no agent; "working+shell": one tab with a pane each). Used by
+ * plain shell, no agent; "working+shell": one tab with a pane each;
+ * "empty": a tab whose terminal ended, with none). Used by
  * the scale fixtures and the World view's model tests.
  */
 export function islesSceneConnection(
@@ -50,8 +51,9 @@ export function islesSceneConnection(
     let paneCount = 0;
     statuses.forEach((desk, d) => {
       const tabId = `${workspaceId}-t${d}`;
-      // "working+idle+shell": one tab, a pane each.
-      const seats = desk.split("+");
+      // "working+idle+shell": one tab, a pane each; "empty": a tab with no
+      // terminal (one whose terminal ended).
+      const seats = desk === "empty" ? [] : desk.split("+");
       paneCount += seats.length;
       seats.forEach((status, p) =>
         panes.push({

@@ -43,6 +43,7 @@ const lookOf = (plot: IslandPlot): IslesPlotLook => ({
     desk,
     light: "working" as const,
     grey: false,
+    ended: false,
   })),
 });
 
@@ -292,6 +293,7 @@ describe("a tab's panes read as one desk (port-55)", () => {
           desk,
           light: "working" as const,
           grey: false,
+          ended: false,
         })),
       });
       const seats = [0, 1].map((desk) => deskSpot(plot, desk, 3).seat);

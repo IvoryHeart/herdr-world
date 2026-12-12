@@ -81,6 +81,21 @@ export function townDeskOpenKey(
   return calling ?? (panes[0] ? keyOf(panes[0]) : null);
 }
 
+const NO_TERMINAL =
+  "Nothing to open: this desk has no terminal. Its tab is empty, or its terminal has ended.";
+
+/**
+ * This desk's tab holds no terminal: an empty tab, or one whose terminal
+ * ended. Every view shows it so (Town's empty desk, the World view's
+ * screen) and a press on it says so (`townDeskEmptyReason`).
+ */
+export function townDeskEnded(
+  office: Pick<HerdrOfficeProjection, "deskRoster" | "paneRoster">,
+  deskKey: string,
+): boolean {
+  return townDeskEmptyReason(office, deskKey) === NO_TERMINAL;
+}
+
 /**
  * Why a tap on this desk opens nothing, or null when it has something to
  * open or list. A desk whose tab holds no terminal (an empty tab, or one
@@ -101,7 +116,7 @@ export function townDeskEmptyReason(
   if (panes.length > 0)
     return "This desk's terminal can't be reached right now. It opens again once its host is back.";
   if (desk.observedPaneCount > 0) return null;
-  return "Nothing to open: this desk has no terminal. Its tab is empty, or its terminal has ended.";
+  return NO_TERMINAL;
 }
 
 /**

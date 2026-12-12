@@ -27,7 +27,7 @@ import {
 import { terminalColorKey } from "./terminalColor";
 import { leafPinnedBy } from "./deskPins";
 import { setDeskPinned, useDeskPins } from "./useDeskPins";
-import { putInBin } from "./bin/putInBin";
+import { binnableAgent, putInBin } from "./bin/putInBin";
 import { WorldBin } from "./bin/WorldBin";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
 import { CoreWorktreesHost } from "./CoreWorktrees";
@@ -333,7 +333,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
   // An agent window puts its agent in the bin; World keeps a pinned tab's pane.
   const inspectorBin = (conversation: WorldInspectorConversation) => {
     const node = presentedWorld.nodeById.get(conversation.nodeId);
-    if (node?.kind !== "agent" || node.stale || !node.actionable) return null;
+    if (!binnableAgent(node)) return null;
     return {
       onBin: () =>
         void putInBin(

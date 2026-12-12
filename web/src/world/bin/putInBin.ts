@@ -6,9 +6,24 @@ import {
   type CoreKillPlan,
 } from "../coreControl";
 import { confirmCoreKill } from "../CoreKillConfirm";
-import type { WorldLeafObject } from "../worldObject";
+import type { WorldLeafObject, WorldObjectNode } from "../worldObject";
 import { binAddRequest } from "./binStore";
 import { worldBinStore } from "./useWorldBin";
+
+/**
+ * The one rule for what may go in the bin, in every view and menu: a live
+ * agent World controls, a Herdr one (actionable) or a herdr-core one
+ * (coreControl, closed after its children are confirmed).
+ */
+export function binnableAgent(
+  node: WorldObjectNode | null | undefined,
+): node is WorldLeafObject {
+  return (
+    node?.kind === "agent" &&
+    !node.stale &&
+    (node.actionable || node.coreControl === true)
+  );
+}
 
 /**
  * Put an agent in the bin: it is held, and Town's next bus takes it. World

@@ -83,6 +83,7 @@ import { townPlaqueCard } from "./townPlaqueCard";
 import "./town.css";
 import { markAway, type TownQuestMark } from "./townQuestPennant";
 import { TownBus, useTownBin } from "./townBinRiders";
+import { useSpatialWheelRoot } from "../spatial/wheel";
 import { TownArrivalLayer, useTownArrivals } from "./TownArrivalLayer";
 import * as InPlace from "./TownInPlaceLayer";
 import { townBinDropPorts } from "./townBinDrop";
@@ -229,6 +230,8 @@ export function TownCanvas({
   roomPins?: RoomPins;
 }) {
   const shellRef = useRef<HTMLDivElement | null>(null);
+  // Every wheel over Town, its cards and controls too (spatial/wheel.ts).
+  const wheel = useSpatialWheelRoot();
   const traceRef = useRef(trace);
   traceRef.current = trace;
   if (DEVTOOLS && window.__HERDR_TOWN_RENDERER__)
@@ -780,10 +783,9 @@ export function TownCanvas({
         cancel: event.type === "pointercancel",
       });
     const leave = () => interaction.leave();
-    const wheel = (event: WheelEvent) => {
-      if (interaction.wheel(local(event), event.deltaY, event.ctrlKey))
-        event.preventDefault();
-    };
+    wheel.setRoot(host.parentElement);
+    wheel.handler.current = (what, client) =>
+      interaction.wheel(local({ clientX: client.x, clientY: client.y }), what);
     // A room card's presses join the town's gesture with its room as the tap
     // target; the host captures the pointer so the gesture stays on the canvas.
     roomCardPress.current = (event, roomKey, press) => {
@@ -822,7 +824,6 @@ export function TownCanvas({
     host.addEventListener("pointerup", up);
     host.addEventListener("pointercancel", up);
     host.addEventListener("pointerleave", leave);
-    host.addEventListener("wheel", wheel, { passive: false });
     return () => {
       reaimCarry.current = null;
       roomCardPress.current = null;
@@ -833,7 +834,7 @@ export function TownCanvas({
       host.removeEventListener("pointerup", up);
       host.removeEventListener("pointercancel", up);
       host.removeEventListener("pointerleave", leave);
-      host.removeEventListener("wheel", wheel);
+      wheel.handler.current = null;
     };
   }, [view, scene, hud, ring.openRing]);
 

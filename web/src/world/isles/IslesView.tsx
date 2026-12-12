@@ -34,6 +34,7 @@ import { createTownLookResolver, usePublishedLooks } from "../spatial/look";
 import { useCurrentUsageStops } from "../spatial/outOfFuel";
 import { townDeskPins } from "../spatial/pinOrder";
 import { usePresentedOffice } from "../spatial/presentedOffice";
+import { type SpatialWheel, useSpatialWheel } from "../spatial/wheel";
 import {
   readPublishedHosts,
   usePublishedHostRecords,
@@ -381,6 +382,10 @@ export function IslesStageView({
   children?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Every wheel over the view, its labels, cards and bars too, moves the
+  // camera and never zooms the page (spatial/wheel.ts, owner try 5).
+  const [view, setView] = useState<HTMLElement | null>(null);
+  useSpatialWheel(view, wheelToStage);
   const lost = useRef(onLost);
   lost.current = onLost;
   const staged = useRef(onStage);
@@ -396,6 +401,7 @@ export function IslesStageView({
       onLost: () => lost.current(stage.stats.frames === 0),
     });
     staged.current?.(stage);
+    setView(element.closest<HTMLElement>(".isles-view") ?? element);
     return () => {
       staged.current?.(null);
       stage.detach();
@@ -425,6 +431,9 @@ export function IslesStageView({
     </>
   );
 }
+
+const wheelToStage = (wheel: SpatialWheel, client: { x: number; y: number }) =>
+  islesStage()?.wheel(wheel, client);
 
 /**
  * Each room's + (spatial/roomSeats.ts, as Town's): whether it shows, can

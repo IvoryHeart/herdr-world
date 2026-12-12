@@ -1,11 +1,12 @@
 import { Trash2 } from "lucide-react";
-import { putInBin } from "../bin/putInBin";
+import { binnableAgent, putInBin } from "../bin/putInBin";
 import type { WorldLeafObject } from "../worldObject";
 
 /**
- * The World view's Put in bin on an agent's peek (port-58): a live,
- * actionable agent goes in World's bin (bin/putInBin.ts), as its window's
- * More menu and a drag onto a bus stop put it; nothing for any other.
+ * The World view's Put in bin on an agent's peek (port-58): an agent the
+ * shared rule admits (bin/putInBin.ts `binnableAgent`, a herdr-core one
+ * too) goes in World's bin, as its window's More menu and a drag onto a
+ * bus stop put it; nothing for any other.
  */
 export function IslesPeekBin({
   leaf,
@@ -16,7 +17,7 @@ export function IslesPeekBin({
   label: string;
   onDone(): void;
 }) {
-  if (leaf?.kind !== "agent" || leaf.stale || !leaf.actionable) return null;
+  if (!binnableAgent(leaf)) return null;
   return (
     <button
       type="button"

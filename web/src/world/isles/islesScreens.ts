@@ -43,6 +43,17 @@ export const ISLES_OFFLINE_FACE: IslesScreenFace = {
   task: null,
 };
 
+/**
+ * A desk whose tab holds no terminal (an empty tab, or one whose terminal
+ * ended): it says so, and a press on it says why (owner try 5).
+ */
+export const ISLES_ENDED_FACE: IslesScreenFace = {
+  glyph: "∅",
+  word: "No terminal",
+  colour: TOWN_STATE_COLORS.unknown,
+  task: null,
+};
+
 /** A desk no agent sits at: its terminal's prompt, as Town's shell monitors show. */
 export const ISLES_TERMINAL_FACE: IslesScreenFace = {
   glyph: ">_",

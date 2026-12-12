@@ -76,7 +76,11 @@ import type { IslesShape } from "./islesTargets";
 import { islesRayAt } from "./islesSight";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
-import { type IslesStats, islesStatsAtStart } from "./islesStats";
+import {
+  countIslesFrame,
+  type IslesStats,
+  islesStatsAtStart,
+} from "./islesStats";
 import { createIslesWeather } from "./islesWeather";
 import {
   IslesFrameWatch,
@@ -98,6 +102,9 @@ import {
   TURN_STEP,
   ZOOM_STEP,
 } from "./islesStageTuning";
+import type { SpatialWheel } from "../spatial/wheel";
+import type { IslesCameraLevel } from "./islesStageHandle";
+import { type IslesPoseBounds, IslesWheelZoom } from "./islesWheelZoom";
 
 /**
  * The World view's stage (world-view design D1, D2): one WebGL renderer,
@@ -222,6 +229,8 @@ export class IslesStage {
     to: IslesCameraPose;
     start: number;
   } | null = null;
+  private readonly wheelZoom = new IslesWheelZoom();
+  private readonly listening = new AbortController(); // gone with the stage
   /** The pose and size the labels last projected from. */
   private viewKey = "";
   private readonly viewListeners = new Set<() => void>();
@@ -261,20 +270,19 @@ export class IslesStage {
       this.lens.group,
       this.hoverMark.group,
     );
-    this.canvas.addEventListener("webglcontextlost", this.onLost);
-    this.canvas.addEventListener("webglcontextrestored", this.onRestored);
-    this.canvas.addEventListener("pointerdown", this.onPointerDown);
-    this.canvas.addEventListener("pointermove", this.onPointerMove);
-    this.canvas.addEventListener("pointerup", this.onPointerUp);
-    this.canvas.addEventListener("pointercancel", this.onPointerUp);
-    this.canvas.addEventListener("pointerleave", this.onPointerLeave);
-    this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
-    this.canvas.addEventListener("contextmenu", preventDefault);
-    window.addEventListener("pagehide", this.onPageHide);
-    window.addEventListener(
-      WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
-      this.onPreferences,
-    );
+    const on = { signal: this.listening.signal };
+    const canvas = this.canvas;
+    canvas.addEventListener("webglcontextlost", this.onLost, on);
+    canvas.addEventListener("webglcontextrestored", this.onRestored, on);
+    canvas.addEventListener("pointerdown", this.onPointerDown, on);
+    canvas.addEventListener("pointermove", this.onPointerMove, on);
+    canvas.addEventListener("pointerup", this.onPointerUp, on);
+    canvas.addEventListener("pointercancel", this.onPointerUp, on);
+    canvas.addEventListener("pointerleave", this.onPointerLeave, on);
+    canvas.addEventListener("contextmenu", preventDefault, on);
+    window.addEventListener("pagehide", this.onPageHide, on);
+    const preferences = WORLD_OFFICE_PREFERENCES_CHANGED_EVENT;
+    window.addEventListener(preferences, this.onPreferences, on);
     this.stopQuality = subscribeIslesQuality(() => this.applyQuality());
     if (worldRendererCountersEnabled())
       window.__HERDR_WORLD_ISLES__ = this.stats;
@@ -652,6 +660,18 @@ export class IslesStage {
     return this.delivery.truckAt(key, clock.monotonic());
   }
 
+  /** Where the camera stands or flies to, and its roofs' lift (Escape). */
+  level(): IslesCameraLevel | null {
+    const pose = this.flight?.to ?? this.pose;
+    return pose ? { pose, lift: this.lift } : null;
+  }
+
+  /** Flies back to a level `level()` gave, its roofs as they were. */
+  back(level: IslesCameraLevel) {
+    this.lift = level.lift;
+    this.fly(level.pose);
+  }
+
   /** Eases the camera to `to`; at once under calm or reduced motion. */
   fly(to: IslesCameraPose) {
     if (!this.pose || this.calm || this.frames?.motionAllowed === false) {
@@ -670,11 +690,6 @@ export class IslesStage {
     if (this.restoreTimer !== null) clock.clearTimeout(this.restoreTimer);
     this.stopQuality();
     this.skyClock.dispose();
-    window.removeEventListener("pagehide", this.onPageHide);
-    window.removeEventListener(
-      WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
-      this.onPreferences,
-    );
     this.islandMeshes.dispose();
     this.lens.dispose();
     this.hoverMark.dispose();
@@ -695,15 +710,7 @@ export class IslesStage {
     this.bloom?.dispose();
     this.bloom = null;
     // Gone: its own forced context loss below must not reach onLost.
-    this.canvas.removeEventListener("webglcontextlost", this.onLost);
-    this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
-    this.canvas.removeEventListener("pointerdown", this.onPointerDown);
-    this.canvas.removeEventListener("pointermove", this.onPointerMove);
-    this.canvas.removeEventListener("pointerup", this.onPointerUp);
-    this.canvas.removeEventListener("pointercancel", this.onPointerUp);
-    this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
-    this.canvas.removeEventListener("wheel", this.onWheel);
-    this.canvas.removeEventListener("contextmenu", preventDefault);
+    this.listening.abort();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.stats.contexts = 0;
@@ -801,6 +808,8 @@ export class IslesStage {
     const { open, rise } = this.placeMotion;
     this.place.frame(open, rise, look.night, this.pose?.azimuth ?? 0);
     this.sea.time = this.ambientTime;
+    const zoomed = this.wheelZoom.frame(this.pose, dt || 1 / 60, this.bounds());
+    if (zoomed) this.pose = zoomed;
     const flight = this.flight;
     if (flight) {
       const t = Math.min(1, (clock.monotonic() - flight.start) / FLIGHT_MS);
@@ -821,7 +830,7 @@ export class IslesStage {
     this.renderer.info.reset();
     if (this.bloom?.shown) this.bloom.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
-    this.count();
+    countIslesFrame(this.stats, this.renderer.info);
     // The labels follow the camera, never the sea's motion.
     const pose = this.pose;
     const view = pose
@@ -835,7 +844,7 @@ export class IslesStage {
     // weather draws back to back; ambient motion every 33 ms while awake;
     // a sky that follows the clock looks again later.
     this.stopAmbient();
-    if (this.flight || driving) {
+    if (this.flight || this.wheelZoom.active || zoomed || driving) {
       this.asked();
       this.request("state");
     } else if (moving || hourMoving) {
@@ -852,18 +861,6 @@ export class IslesStage {
         this.request("state");
       }, recheck * 1000);
     }
-  }
-
-  private count() {
-    const info = this.renderer.info;
-    const stats = this.stats;
-    stats.frames++;
-    stats.calls = info.render.calls;
-    stats.triangles = info.render.triangles;
-    stats.geometries = info.memory.geometries;
-    stats.textures = info.memory.textures;
-    stats.programs = info.programs?.length ?? 0;
-    stats.ready = true;
   }
 
   private readonly onLost = (event: Event) => {
@@ -952,29 +949,29 @@ export class IslesStage {
         continue;
       }
       if (!this.pose || !this.layout) continue;
-      this.pose = movedIslesPose(this.pose, move, {
-        extent: this.layout.extent,
-        nearest: this.place.key ? ISLES_PLACE_MIN : undefined,
-        height: this.canvas.clientHeight,
-      });
+      this.pose = movedIslesPose(this.pose, move, this.bounds());
       this.asked();
       this.wake();
     }
   }
 
-  private readonly onWheel = (event: WheelEvent) => {
+  /** A wheel or trackpad over the view and its overlays (islesWheelZoom.ts). */
+  wheel(wheel: SpatialWheel, client: { x: number; y: number }) {
     if (!this.pose || !this.layout) return;
-    event.preventDefault();
     this.flight = null;
-    this.pose = zoomIslesPose(
-      this.pose,
-      Math.exp(event.deltaY * 0.0015),
-      this.layout.extent,
-      this.place.key ? ISLES_PLACE_MIN : undefined,
-    );
+    this.pose = this.wheelZoom.wheel(this.pose, wheel, client, this.canvas);
     this.asked();
     this.wake();
-  };
+  }
+
+  /** What a camera move may reach now. */
+  private bounds(): IslesPoseBounds {
+    return {
+      extent: this.layout?.extent ?? 0,
+      nearest: this.place.key ? ISLES_PLACE_MIN : undefined,
+      height: this.canvas.clientHeight,
+    };
+  }
 }
 
 function preventDefault(event: Event) {

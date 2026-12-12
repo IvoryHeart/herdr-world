@@ -33,6 +33,11 @@ type Layer = {
   close: (reason: LayerCloseReason) => void;
   /** A press outside does not close it, nor the layers below it. */
   stays: boolean;
+  /**
+   * Escape typed in a text field or a terminal closes it too. A view's
+   * camera level says no: that Escape is the field's (owner try 5).
+   */
+  fromFields: boolean;
   restore: HTMLElement | null;
   /** Where focus goes if `restore` is gone, e.g. a menu item that closed. */
   fallback: HTMLElement | null;
@@ -191,7 +196,8 @@ function listen() {
         top &&
         event.key === "Escape" &&
         !event.isComposing &&
-        !belowUnstackedModal(top, event.target)
+        !belowUnstackedModal(top, event.target) &&
+        (top.fromFields || !inField(event.target))
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -199,6 +205,15 @@ function listen() {
       }
     },
     true,
+  );
+}
+
+/** A text field or a terminal, where Escape belongs to what is typed in. */
+function inField(target: EventTarget | null) {
+  return (
+    isElement(target) &&
+    target.closest("input, textarea, select, [contenteditable], .xterm") !==
+      null
   );
 }
 
@@ -243,10 +258,12 @@ export function useLayer(
     element,
     anchors = () => [],
     stays = false,
+    fromFields = true,
   }: {
     element: () => Element | null;
     anchors?: () => Iterable<Element | null>;
     stays?: boolean;
+    fromFields?: boolean;
   },
 ) {
   listen();
@@ -290,6 +307,7 @@ export function useLayer(
       anchors: () => latest.current.anchors(),
       close: (reason) => latest.current.close(reason),
       stays,
+      fromFields,
       restore: opener.current.restore,
       fallback: opener.current.fallback,
     };

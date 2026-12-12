@@ -51,3 +51,21 @@ export function islesStatsAtStart(): IslesStats {
     lost: false,
   };
 }
+
+/** A frame drawn: the renderer's counts from it. */
+export function countIslesFrame(
+  stats: IslesStats,
+  info: {
+    render: { calls: number; triangles: number };
+    memory: { geometries: number; textures: number };
+    programs: readonly unknown[] | null;
+  },
+) {
+  stats.frames++;
+  stats.calls = info.render.calls;
+  stats.triangles = info.render.triangles;
+  stats.geometries = info.memory.geometries;
+  stats.textures = info.memory.textures;
+  stats.programs = info.programs?.length ?? 0;
+  stats.ready = true;
+}

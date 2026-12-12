@@ -154,6 +154,13 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       focusHouse(x: number, z: number) {
         flights.push(`house ${Math.round(x)},${Math.round(z)}`);
       },
+      /** Where the camera stands: the flight it last took, as a level. */
+      level() {
+        return { pose: { flight: flights.at(-1) ?? "start" }, lift: 25 };
+      },
+      back(level: { pose: { flight: string } }) {
+        flights.push(`back to ${level.pose.flight}`);
+      },
       focus(x: number, z: number, _radius?: number, azimuth?: number) {
         flights.push(`focus ${Math.round(x)},${Math.round(z)}`);
         turns.push(azimuth);
@@ -564,6 +571,37 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       await view.unmount();
     }
     updateLayoutPreferences({ mode: "auto" });
+  });
+
+  test("Escape goes back one level each time: the peek, then the building, then where the camera stood; Escape typed in a field stays there (owner try 5)", async () => {
+    const view = await mount();
+    const peek = () => document.querySelector<HTMLElement>(".town-peek");
+    view.stage.flights.length = 0;
+    // In: the agent's building, then the agent's peek on it.
+    await view.press(view.entry(`house:${first.roomKey}`));
+    const house = view.stage.flights.at(-1)!;
+    expect(house).toStartWith("house ");
+    await view.press(view.entry(`agent:${first.key}`));
+    expect(peek()?.dataset.agentKey).toBe(first.key);
+    // One Escape a level: the panel first, the camera stays.
+    await view.key(document.body, "Escape");
+    expect(peek()).toBeNull();
+    expect(view.stage.flights.at(-1)).toBe(house);
+    // Escape typed in a text field (or a terminal) is the field's: the
+    // camera's level stays.
+    const field = document.createElement("input");
+    document.body.append(field);
+    await view.key(field, "Escape");
+    field.remove();
+    expect(view.stage.flights.at(-1)).toBe(house);
+    // Then out of the building, back where the camera stood before it.
+    await view.key(document.body, "Escape");
+    expect(view.stage.flights.at(-1)).toBe("back to start");
+    // Nothing left to go back to: Escape moves nothing.
+    const flown = view.stage.flights.length;
+    await view.key(document.body, "Escape");
+    expect(view.stage.flights.length).toBe(flown);
+    await view.unmount();
   });
 
   test("the peek's Move opens Town's chooser for the agent's desk, and a room moves it through World", async () => {

@@ -121,6 +121,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.41 Port 61: the bus drives the home ring once round to its stops and back; a waiting stop is a count badge on a phone's overview and unnamed in a close-up (design: as built, port 61).
 - [x] 7b.42 Port 62: no stop named in a room brought to close up; boarding as the bus halts; the bus's tag, pressed to stop it (design: as built, port 62).
 - [x] 7b.43 Port 63: the bin's tray says "Waiting for the bus" until the drawn bus takes a rider at its stop, in Town and the World view (design: as built, port 63); Town's bus layer loads after Town's first frame, to keep the startup budget.
+- [x] 7b.44 Owner try 5, P0 1–4: an ended desk's screen says "No terminal" by Town's rule; Put in bin by one rule in every view (core agents included); a pinch or notch zooms (eased, about the pointer) and two fingers pan over the whole World view and Town, never the page; Escape goes back one level (design: as built, owner try 5).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

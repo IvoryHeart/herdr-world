@@ -18,6 +18,7 @@ import {
   Vector3,
 } from "three";
 import {
+  ISLES_ENDED_FACE,
   ISLES_OFFLINE_FACE,
   ISLES_TERMINAL_FACE,
   type IslesScreenFace,
@@ -631,15 +632,17 @@ export function islesDeskLights(
           },
           light: unit.light,
           grey: look.grey || unit.grey,
-          // A desk no agent sits at shows its terminal's prompt, or that it
-          // is offline.
+          // A desk no agent sits at shows its terminal's prompt, that it is
+          // offline, or that its tab holds no terminal.
           ...(screens
             ? {
                 face:
                   screens.get(islesScreenKey(plot.key, desk)) ??
                   (look.grey || unit.grey
                     ? ISLES_OFFLINE_FACE
-                    : ISLES_TERMINAL_FACE),
+                    : unit.ended
+                      ? ISLES_ENDED_FACE
+                      : ISLES_TERMINAL_FACE),
               }
             : {}),
         });

@@ -16,6 +16,7 @@ import {
   type GestureEvent,
 } from "../../interaction/gesture";
 import type { TownCamera, TownLevel } from "../townCamera";
+import type { SpatialWheel } from "../../spatial/wheel";
 import {
   TOWN_MAGNET_MS,
   townDragFor,
@@ -373,11 +374,16 @@ export class TownInteraction {
     }
   }
 
-  /** A wheel turn at a canvas point; ctrl is a trackpad pinch. True when used. */
-  wheel(at: Point, deltaY: number, ctrl: boolean) {
+  /**
+   * A wheel or trackpad at a canvas point, as every spatial view reads it
+   * (spatial/wheel.ts): a pinch or notch zooms about it, two fingers pan.
+   * True when used.
+   */
+  wheel(at: Point, wheel: SpatialWheel) {
     const stage = this.ports.stage();
     if (!stage) return false;
-    stage.camera.zoomAt(Math.exp(-deltaY * (ctrl ? 0.01 : 0.0018)), at.x, at.y);
+    if (wheel.kind === "zoom") stage.camera.zoomAt(wheel.scale, at.x, at.y);
+    else stage.camera.panBy(wheel.dx, wheel.dy);
     stage.invalidate("wheel");
     return true;
   }

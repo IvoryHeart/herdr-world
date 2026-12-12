@@ -46,7 +46,7 @@ import type { TerminalColors } from "../terminalColor";
 import type { useReviewedWork } from "../useReviewedWork";
 import type { WorldAsk } from "../worldAsks";
 import { useWorldFinderSearch, worldFinder } from "../worldFinder";
-import type { WorldLeafObject, WorldObject } from "../worldObject";
+import type { WorldObject } from "../worldObject";
 import { worldSearchResults, type WorldSearchResult } from "../worldSearch";
 import { WorldViewToolbar } from "../WorldViewToolbar";
 import { placeFigures } from "./islesActors";
@@ -89,6 +89,8 @@ import { townPostShort, townPostSpoken } from "../places/post/model";
 import { usePostCounts } from "../places/post/usePostCounts";
 import { openWorldBin } from "../bin/worldBinEvents";
 import { IslesPeekBin } from "./IslesPeekBin";
+import { useIslesLevels } from "./useIslesLevels";
+import { binnableAgent } from "../bin/putInBin";
 import {
   townObservatory,
   townObservatoryShort,
@@ -454,6 +456,7 @@ export function IslesLayer(props: Props) {
       const house = labelled.find(
         (target) => target.kind === "house" && target.plot === figure?.plot,
       );
+      levels.enter();
       if (house) {
         setFocused(house.key);
         stage?.focusHouse(house.x, house.z, house.tower ?? 0);
@@ -489,6 +492,9 @@ export function IslesLayer(props: Props) {
   useEffect(() => {
     if (card && !cardItem && !cardRider) setCard(null);
   }, [card, cardItem, cardRider]);
+  // Escape goes back one level: the panel, then the camera's (owner try 5).
+  const panel = peek || card ? () => (setPeek(null), setCard(null)) : null;
+  const levels = useIslesLevels({ stage, focused, setFocused, panel });
   const putBack = (id: string) =>
     void worldBinStore()
       .restore(id)
@@ -535,6 +541,7 @@ export function IslesLayer(props: Props) {
     if (target.kind === "truck" || target.kind === "rider") {
       // The camera flies to it and the card stands beside where it lands:
       // the stage's centre.
+      levels.enter();
       stage?.focus(target.x, target.z, target.radius * 4);
       const box = overlay()?.getBoundingClientRect();
       setCard({
@@ -556,8 +563,10 @@ export function IslesLayer(props: Props) {
     }
     // The Bus depot and a bus stop open the bin, as Town's stops do; the
     // camera goes to the stop, where those in the bin wait.
-    if (target.kind === "stop")
+    if (target.kind === "stop") {
+      levels.enter();
       stage?.focus(target.x, target.z, target.radius * 4);
+    }
     if (target.key === ISLES_BUS_DEPOT_KEY || target.kind === "stop") {
       openWorldBin();
       return;
@@ -570,6 +579,7 @@ export function IslesLayer(props: Props) {
     // An adopted place opens in place; the rest open what Town opens.
     if (target.kind === "place" && target.plot && places.open(target.plot))
       return;
+    if (!again) levels.enter();
     if (target.kind === "island") stage?.frameIsland(target.island);
     else if (target.kind === "house")
       stage?.focusHouse(target.x, target.z, target.tower ?? 0);
@@ -606,9 +616,7 @@ export function IslesLayer(props: Props) {
         ({ agent }) => agent.key === byKey.get(label)?.agent,
       )?.agent;
       const node = agent && props.source.nodeById.get(agent.nodeId);
-      return node?.kind === "agent" && !node.stale && node.actionable
-        ? (node as WorldLeafObject)
-        : null;
+      return binnableAgent(node) ? node : null;
     },
     setCarrying,
   );
@@ -673,6 +681,7 @@ export function IslesLayer(props: Props) {
     const item = order[step.index]!;
     const target = item.leaf ? byKey.get(`agent:${item.leaf.id}`) : undefined;
     if (target) {
+      levels.enter();
       setFocused(target.key);
       leavePlace();
       stage?.focus(target.x, target.z, target.radius * 4);
@@ -717,6 +726,7 @@ export function IslesLayer(props: Props) {
     const target = targetOf(chosen.result);
     // Nothing to fly to: open it as selecting does, as Town does.
     if (!target) return void props.onSelect?.(chosen.result.nodeId);
+    levels.enter();
     setFocused(target.key);
     leavePlace();
     if (target.kind === "island") stage?.frameIsland(target.island);
@@ -800,6 +810,7 @@ export function IslesLayer(props: Props) {
             </div>
           ) : null}
         </IslesMinimap>
+        {levels.layers}
         {card && (cardItem || cardRider) ? (
           <div className="town-view-shell isles-peek-layer">
             <IslesCard

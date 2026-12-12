@@ -193,7 +193,7 @@ import {
   type TerminalRef,
 } from "../../../shared/relations";
 import { aimAtBin } from "./bin/binDrop";
-import { putInBin } from "./bin/putInBin";
+import { binnableAgent, putInBin } from "./bin/putInBin";
 import { BoardRoomName } from "./board/BoardRoomName";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
 import {
@@ -736,11 +736,7 @@ export default function BoardView({
   /** Put the panes' agents in the bin; a pane that is not an agent stays. */
   const binPanes = (panes: readonly BoardPane[]) => {
     const agents = panes.filter(
-      (pane) =>
-        pane.isAgent &&
-        pane.leaf.kind === "agent" &&
-        !pane.leaf.stale &&
-        (pane.leaf.actionable || pane.leaf.coreControl),
+      (pane) => pane.isAgent && binnableAgent(pane.leaf),
     );
     if (!agents.length) {
       const viewOnly = panes.find((pane) => pane.leaf.viewOnly)?.leaf.viewOnly;

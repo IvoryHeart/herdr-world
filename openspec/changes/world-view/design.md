@@ -669,6 +669,21 @@ The *Places that open in place* rules apply, drawn in 3D:
   World view's) has taken it at its stop, then "On the bus; closes at
   Apartments". The view drawing the bus tells the bin's store who it has
   yet to take (`setYet`); with no bus drawn, the tray reads as before.
+- **As built (owner try 5, P0 1–4).** A desk whose tab no longer holds a
+  terminal (its agent exited and the pane went) says "No terminal" on its
+  screen, by Town's own rule (`spatial/press.ts` `townDeskEnded`), instead
+  of offering a terminal it can't open. Put in bin is offered by one rule
+  everywhere (`bin/putInBin.ts` `binnableAgent`: a live agent Herdr can
+  act on, or a core agent, which asks first): the peek, the window menu,
+  Board and the drop targets. A wheel or trackpad is read once for every
+  spatial view (`spatial/wheel.ts`) over the view's whole area, overlays
+  included: a pinch or a mouse notch zooms, eased in about the pointer
+  within the camera's limits; two fingers pan; the page itself never
+  zooms; a plain wheel over a panel that scrolls stays the panel's. Town
+  reads it the same way. Escape goes back one level: an open peek or card
+  closes first, then each level a press took the camera to (an island, a
+  building, a desk), flying back to where it stood; with none left it does
+  nothing. Escape typed in a text field or a terminal stays there.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

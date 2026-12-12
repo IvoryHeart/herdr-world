@@ -15,6 +15,8 @@ export const SKY_RADIUS = 1500;
 export const ROOF_LIFT = 25;
 /** How long the camera takes to fly to a target. */
 export const FLIGHT_MS = 420;
+/** A pinch's or notch's zoom eases in with this time constant, in seconds. */
+export const ZOOM_EASE_S = 0.06;
 /** One press of zoom in or out, and one turn of Q or E. */
 export const ZOOM_STEP = 0.72;
 export const TURN_STEP = Math.PI / 8;

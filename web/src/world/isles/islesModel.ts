@@ -26,7 +26,7 @@ import type {
   PublishedHost,
   PublishedRuntime,
 } from "../spatial/publishedHosts";
-import { townTargetActionable } from "../spatial/press";
+import { townDeskEnded, townTargetActionable } from "../spatial/press";
 import { AGENT_URGENCY_ORDER, agentUrgency } from "../spatial/urgency";
 import {
   placeColor,
@@ -115,6 +115,12 @@ type IslesUnitLook = {
   desk: number;
   light: IslesWindow;
   grey: boolean;
+  /**
+   * Its tab holds no terminal (an empty tab, or one whose terminal ended),
+   * by the rule a press on it reads (spatial/press.ts
+   * `townDeskEmptyReason`): its screen says so (owner try 5).
+   */
+  ended: boolean;
 };
 
 /** The mark over an agent (Town's): its urgency, unknown, quiet or none. */
@@ -527,6 +533,9 @@ export function islesScene(input: IslesSceneInput): IslesScene {
         desk: unit.desk,
         light: windowOf(unitAgents[index]!, asking),
         grey: room.desks[unit.desk]!.stale,
+        ended:
+          unit.pane === null &&
+          townDeskEnded(office, room.desks[unit.desk]!.key),
       })),
     });
   }
