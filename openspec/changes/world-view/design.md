@@ -683,7 +683,9 @@ The *Places that open in place* rules apply, drawn in 3D:
   reads it the same way. Escape goes back one level: an open peek or card
   closes first, then each level a press took the camera to (an island, a
   building, a desk), flying back to where it stood; with none left it does
-  nothing. Escape typed in a text field or a terminal stays there. A bus
+  nothing. Escape typed in a text field or a terminal stays there, unless
+  the field is in a layer of its own: Escape in the search the camera flew
+  from closes the search first (`layerStack.ts` `escapeLayer`). A bus
   stopped from the map stays stopped only while a tray is open: a page
   whose first read of the bin finds it stopped, with its tray shut (a
   reload), lets it go on, in every view (`bin/WorldBin.tsx`). After a

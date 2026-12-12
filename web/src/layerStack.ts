@@ -192,20 +192,38 @@ function listen() {
       inputFocus = null;
       lastInput = "key";
       const top = openTop();
+      const layer = top && escapeLayer(top, event.target);
       if (
-        top &&
+        layer &&
         event.key === "Escape" &&
         !event.isComposing &&
-        !belowUnstackedModal(top, event.target) &&
-        (top.fromFields || !inField(event.target))
+        !belowUnstackedModal(layer, event.target)
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        closeTop("escape");
+        layer.closedBy = "escape";
+        layer.close("escape");
       }
     },
     true,
   );
+}
+
+/**
+ * The layer an Escape closes: the top one; but Escape typed in a field
+ * that the top layer leaves to the field (a view's camera level) belongs
+ * to the layer holding that field, as a search the camera flew from, if it
+ * takes it (owner try 5, X14); else to none.
+ */
+function escapeLayer(top: Layer, target: EventTarget | null) {
+  if (top.fromFields || !inField(target)) return top;
+  if (!isNode(target)) return undefined;
+  for (let index = stack.length - 1; index >= 0; index--) {
+    const layer = stack[index]!;
+    if (!layer.closedBy && contains(layer, target))
+      return layer.fromFields ? layer : undefined;
+  }
+  return undefined;
 }
 
 /** A text field or a terminal, where Escape belongs to what is typed in. */
