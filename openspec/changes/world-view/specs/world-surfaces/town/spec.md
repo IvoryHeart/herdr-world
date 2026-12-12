@@ -159,7 +159,8 @@ room's most urgent published state.
   then five
 - **WHEN** the World view draws it
 - **THEN** its top floor holds the first row's four desks left to right
-- **AND** the five-desk row stands over the next two floors, three then two
+- **AND** the next floor holds the five-desk row, its desks sharing the
+  floor evenly
 
 #### Scenario: A tab of several panes in a tower
 

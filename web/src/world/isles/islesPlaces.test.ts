@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
+import { TOWN_DESK_COLUMNS, townRoomRows } from "../spatial/roomDesks";
 import {
   type IslandInput,
   islandBridges,
@@ -21,6 +22,7 @@ import {
   receptionSpot,
   shoreWobble,
   TOWER_DEPTH,
+  TOWER_WIDTH,
 } from "./islesPlaces";
 
 /*
@@ -183,6 +185,51 @@ describe("the beach: reception, queue and lounge", () => {
 });
 
 describe("desks and windows", () => {
+  test("a room of sixteen tabs, some of two panes, stands Town's desktop rows of five as floors, each floor one row, its desks inside the walls and apart (port-67, the real shape)", () => {
+    // Sixteen tabs; tabs 3, 8 and 13 hold a second pane with its agent.
+    const tabs = Array.from({ length: 16 }, (_, tab) =>
+      [3, 8, 13].includes(tab) ? [tab, tab] : [tab],
+    ).flat();
+    const keys = Array.from({ length: 16 }, (_, tab) => `t${tab}`);
+    const rows = townRoomRows(keys, TOWN_DESK_COLUMNS.wide, new Map());
+    // Town's rows on a desktop: five, five, five, one.
+    expect(rows.map((row) => row.length)).toEqual([5, 5, 5, 1]);
+    const inputs: IslandInput[] = [
+      {
+        key: "home",
+        label: "home",
+        local: true,
+        rooms: [
+          { key: "r", desks: tabs.length, tower: islesTowerCells(tabs, rows) },
+        ],
+      },
+    ];
+    const plot = layoutIslands(inputs).islands[0]!.plots.find(
+      (one) => one.key === "r",
+    )!;
+    expect(plot.floors).toBe(4);
+    const spots = tabs.map((_, unit) => deskSpot(plot, unit, tabs));
+    // Each Town row on one floor of its own, in order from the top.
+    const floorOf = (tab: number) =>
+      Math.round(spots[tabs.indexOf(tab)]!.seat.y * 100);
+    for (const row of rows) expect(new Set(row.map(floorOf)).size).toBe(1);
+    expect(new Set(rows.map((row) => floorOf(row[0]!))).size).toBe(4);
+    // A floor of five: each desk inside the walls, none touching the next.
+    const firstFloor = rows[0]!.map((tab) => spots[tabs.indexOf(tab)]!);
+    for (const spot of firstFloor) {
+      const desk = spot.desk!;
+      expect(Math.abs(desk.x - plot.x) + desk.width / 2).toBeLessThan(
+        TOWER_WIDTH / 2 - 0.15,
+      );
+    }
+    for (let k = 1; k < firstFloor.length; k++)
+      expect(
+        firstFloor[k]!.desk!.x -
+          firstFloor[k - 1]!.desk!.x -
+          firstFloor[k]!.desk!.width,
+      ).toBeGreaterThan(0.03);
+  });
+
   test("a house's desks sit inside its walls and light the nearest wall", () => {
     const { island: shape } = island(1, 6);
     const plot = shape.plots[0]!;

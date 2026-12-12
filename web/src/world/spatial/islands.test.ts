@@ -421,9 +421,9 @@ describe("island inputs", () => {
     ]);
   });
 
-  test("a tower stands Town's rows of its room as floors from the top, a long row over as few floors as hold it, evenly; a house takes none", () => {
-    // Town's rows of r1: four (one floor), then five, wider than a floor:
-    // as few floors as hold it, evenly (three, then two).
+  test("a tower stands Town's rows of its room as floors from the top, a row of five on one floor as Town's desktop rows are (port-67); a house takes none", () => {
+    // Town's rows of r1: four, then five (Town's rows on a desktop): a
+    // floor each, the five sharing their floor evenly.
     const asked: string[] = [];
     const inputs = islandInputs(office, grouping, [], (room) => {
       asked.push(room.key);
@@ -434,7 +434,7 @@ describe("island inputs", () => {
     });
     const r1 = inputs[0]!.rooms.find((room) => room.key === "r1")!;
     expect(asked).toEqual(["r1"]);
-    expect(r1.tower!.floors).toBe(3);
+    expect(r1.tower!.floors).toBe(2);
     expect(
       r1.tower!.cells.map(({ floor, slot, across }) => [floor, slot, across]),
     ).toEqual([
@@ -442,16 +442,16 @@ describe("island inputs", () => {
       [0, 1, 4],
       [0, 2, 4],
       [0, 3, 4],
-      [1, 0, 3],
-      [1, 1, 3],
-      [1, 2, 3],
-      [2, 0, 2],
-      [2, 1, 2],
+      [1, 0, 5],
+      [1, 1, 5],
+      [1, 2, 5],
+      [1, 3, 5],
+      [1, 4, 5],
     ]);
     const plot = layoutIslands(inputs).islands[0]!.plots.find(
       (one) => one.key === "r1",
     )!;
-    expect(plot.floors).toBe(3);
+    expect(plot.floors).toBe(2);
     expect(plot.cells).toBe(r1.tower!.cells);
   });
 

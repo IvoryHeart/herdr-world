@@ -822,6 +822,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   monitors side by side, each with its own screen, so a floor is always
   one Town row (`islesTowerCells`, `deskSpot`'s `monitor` and `desk`,
   X16, option b).
+- **As built (port 67, the real shape).** Town lays a room of sixteen tabs
+  out in rows of five on a desktop, so a floor holds a whole Town row of
+  up to eight (Town's widest): up to four stand at the four flats' places,
+  more share the floor evenly, their desks, windows and monitors narrower
+  (`towerSlotX`, `towerFlat`). Tabs Town leaves out stand four a floor.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

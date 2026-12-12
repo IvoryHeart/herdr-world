@@ -28,9 +28,8 @@ import {
   ISLES_GROUND,
   TOWER_DEPTH,
   TOWER_STOREY,
-  TOWER_UNIT,
+  towerFlat,
   TOWER_WIDTH,
-  ISLES_TOWER_DESK,
   towerSlotX,
 } from "./islesPlaces";
 import { ISLES_WINDOW } from "./islesCivicArt";
@@ -267,7 +266,7 @@ function seatOf(
       ? {
           shared: {
             top: shared.first
-              ? { x: (shared.x - plot.x) / S, w: ISLES_TOWER_DESK / S }
+              ? { x: (shared.x - plot.x) / S, w: shared.width / S }
               : null,
             monitor,
           },
@@ -469,24 +468,31 @@ export function islesTower(
   const w = TOWER_WIDTH / S;
   const d = TOWER_DEPTH / S;
   const FH = TOWER_STOREY / S;
-  const unit = TOWER_UNIT / S;
-  const pane = Math.min(1.45, unit - 0.5);
   const t = 0.18;
   const colour = look?.colour ?? ROOF;
   const rug = rugOf(colour);
   const fz = d / 2 - t / 2;
   // Its plinth no wider than its plot: towers side by side meet, never overlap.
   box(out.lit, w + 0.2, F, d + 0.7, PLINTH, 0, F / 2, 0);
-  // Its flats' windows, one a desk (islesPlaces.ts towerSlotX); the door
-  // below the second, its step, canopy and lamp before it.
-  const flats = Array.from(
-    { length: ISLES_FLOOR_DESKS },
-    (_, u) => towerSlotX(u) / S,
-  );
-  const door = flats[1]!;
+  // Each floor's flats' windows, one a desk (islesPlaces.ts towerSlotX):
+  // four, or a Town row of more sharing the floor (port-67); the door
+  // below the ground floor's second, its step, canopy and lamp before it.
+  const flatsOf = (k: number) => {
+    const floor = plot.floors - 1 - k;
+    const across = Math.max(
+      ISLES_FLOOR_DESKS,
+      plot.cells?.find((cell) => cell.floor === floor)?.across ?? 0,
+    );
+    return {
+      xs: Array.from({ length: across }, (_, u) => towerSlotX(u, across) / S),
+      pane: Math.min(1.45, towerFlat(across) / S - 0.5),
+    };
+  };
+  const door = flatsOf(0).xs[1]!;
   box(out.lit, 1.8, 0.14, 0.7, PLINTH, door, 0.07, d / 2 + 0.6);
   for (let k = 0; k < plot.floors; k++) {
     const y = F + k * FH;
+    const { xs: flats, pane } = flatsOf(k);
     const wall = k % 2 ? ISLES_PALETTE.wall : BRICK;
     build.opening("stays");
     box(out.lit, w - 0.1, 0.14, d - 0.1, WOOD_FLOOR, 0, y - 0.05, 0);
@@ -542,7 +548,7 @@ export function islesTower(
             out.lit,
             new IcosahedronGeometry(0.1, 0),
             FLOWERS[(i + k + u) % FLOWERS.length]!,
-            x - 0.5 + i * 0.5,
+            x + (i - 1) * Math.min(0.5, pane * 0.37),
             y + 0.14,
             d / 2 + 0.45,
           );

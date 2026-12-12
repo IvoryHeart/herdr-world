@@ -130,8 +130,9 @@ type IslesTowerCell = {
 /**
  * @internal Exported for its tests.
  * A tower's desks on its floors (owner try 5): Town's rows from the top
- * floor down, each row's desks left to right on one floor, a row longer
- * than a floor over as few floors as hold it, evenly. A desk is a tab, as
+ * floor down, each row's desks left to right on one floor (a row longer
+ * than Town's widest, as the tabs it leaves out, over as few floors as
+ * hold it, evenly). A desk is a tab, as
  * Town's is: its panes share its place as monitors (port-66, X16), so a
  * floor is a Town row whatever its tabs hold. `tabs` is each drawn
  * terminal's tab (islesDeskUnits); `rows`, Town's rows of tabs (a tab Town
@@ -151,7 +152,9 @@ export function islesTowerCells(
   let floor = 0;
   for (const row of [...rows, left]) {
     const desks = row.filter((tab) => unitsOf.has(tab));
-    const floors = Math.ceil(desks.length / ISLES_FLOOR_DESKS);
+    // A Town row on one floor; tabs Town leaves out four a floor.
+    const most = row === left ? ISLES_FLOOR_DESKS : ISLES_ROW_DESKS;
+    const floors = Math.ceil(desks.length / most);
     for (let f = 0, at = 0; f < floors; f++, floor++) {
       const across = Math.ceil((desks.length - at) / (floors - f));
       for (let slot = 0; slot < across; slot++) {
@@ -420,11 +423,17 @@ export const ISLES_SLOT_RADIUS = islandRadius(9);
 /** A room with more than this many desks is a tower (D3). */
 const HOUSE_TABS = 6;
 /**
- * A tower floor's desks (tabs): a Town row of up to four (owner try 5,
- * X16), so a floor reads as Town's row; a longer row takes as few floors
- * as hold it. A tab's panes share its desk (port-66).
+ * A tower floor's desks (tabs) at their four flats' places: a Town row of
+ * up to four (owner try 5, X16); a longer row shares its floor evenly
+ * (ISLES_ROW_DESKS). A tab's panes share its desk (port-66).
  */
 export const ISLES_FLOOR_DESKS = 4;
+/**
+ * A floor's most desks: Town's widest row (TOWN_DESK_COLUMNS.wide), so a
+ * floor is always one Town row, a row of more than four on a floor shared
+ * evenly (port-67: Town's rows of five on a desktop).
+ */
+const ISLES_ROW_DESKS = 8;
 /** The first ring's slot count; ring k holds k times as many. */
 const RING_SLOTS = 8;
 /** How far an outgrowing island moves per try. */
