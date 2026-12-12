@@ -73,7 +73,7 @@ import { useIslesMoves } from "./useIslesMoves";
 import { useIslesPeek } from "./useIslesPeek";
 import { useIslesCenter } from "./IslesCenter";
 import type { DeskPins } from "../deskPins";
-import { islesStopSign, islesStopSpot, islesStopWaiting } from "./islesBus";
+import { islesStopSpot, islesStopWaiting } from "./islesBus";
 import { useWorldBin, worldBinStore } from "../bin/useWorldBin";
 import type { OfficeAgent } from "../officeProjectionTypes";
 import type { TownLook } from "../spatial/look";
@@ -319,13 +319,7 @@ export function IslesLayer(props: Props) {
           at: islesStopSpot(rider.stop, rider.slot),
         })),
       ),
-      ...islesStopTargets(
-        [...bus.route.stops.values()]
-          .filter((stop) => visible.has(stop.key))
-          .map((stop) => ({ key: stop.key, at: islesStopSign(stop) })),
-        islesStopWaiting(bus.riders),
-        carrying,
-      ),
+      ...islesStopTargets(bus.stops, islesStopWaiting(bus.riders), carrying),
     ];
   }, [
     carrying,
@@ -336,7 +330,7 @@ export function IslesLayer(props: Props) {
     visible,
     delivery,
     bus.riders,
-    bus.route,
+    bus.stops,
     withWork,
     seats,
     post,

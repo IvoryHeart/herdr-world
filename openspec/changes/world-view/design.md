@@ -766,6 +766,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   each side on both decks, the windscreen, the upper front window and a
   destination board, headlamps and four wheels, 2.2 m long. Its tag
   stands over its roof, and a stop's plate is the same red.
+- **As built (owner try 5, item 11: a stop at every corner).** Every street
+  corner has a bin bus stop (`islesCornerStops.ts`): where a street meets
+  or crosses another street or the ring road at an angle (the ring's own
+  bends, a street running straight on and a door's walk are none), its
+  sign on the corner's first verge clear of roads and buildings, none
+  within 3 m of another or of the island's stop by the gate. A corner's
+  stop is a sign and a drop target: an agent dropped on its plate goes in
+  the bin, as on the gate's stop, and a press opens the bin. Those in the
+  bin still wait at the gate's stop, where the bus halts. Its plate shows
+  only while something is carried, so the map is not strewn with them.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

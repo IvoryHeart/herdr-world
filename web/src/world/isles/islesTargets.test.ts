@@ -1119,6 +1119,22 @@ test("a bin bus stop's label says what it is and who waits; its name says a pres
   expect(islesTargetReads(carried[0]!, far)).toBe(true);
 });
 
+test("a street corner's stop is its island's, never counts those waiting, and shows its plate only while an agent is carried to the bin (owner try 5, item 11)", () => {
+  const corner = { key: "a#2", at: { x: 5, z: 6 }, corner: { island: "a" } };
+  const [idle] = islesStopTargets([corner], new Map([["a", 3]]));
+  expect(idle).toMatchObject({
+    key: "stop:a#2",
+    kind: "stop",
+    island: "a",
+    text: "Bin bus stop",
+  });
+  expect(idle!.count).toBeUndefined();
+  expect(Number.isFinite(idle!.priority)).toBe(false);
+  const [carried] = islesStopTargets([corner], new Map(), true);
+  expect(carried!.beacon).toBe(true);
+  expect(Number.isFinite(carried!.priority)).toBe(true);
+});
+
 test("a tab of two panes is one desk with one plate, under both its screens (port-55)", () => {
   const { scene, office, layout } = sceneOf([
     { name: "local", rooms: [["shell+shell", "shell"]] },

@@ -19,6 +19,7 @@ import {
   fromBus,
   toBus,
 } from "./islesBus";
+import { islesCornerStops } from "./islesCornerStops";
 import type { IslesBeach } from "./islesPlaces";
 import type { IslesStageHandle } from "./islesStage";
 
@@ -44,6 +45,23 @@ export function useIslesBus(
   const route = useMemo(
     () => islesBusRoute(layout, bridges, beaches),
     [layout, bridges, beaches],
+  );
+  // A stop at every street corner too, a sign and a drop target each
+  // (islesCornerStops.ts, owner try 5, item 11).
+  const corners = useMemo(
+    () =>
+      islesCornerStops(
+        layout,
+        beaches,
+        (island) => visible.has(island),
+        new Map(
+          [...route.stops.values()].map((stop) => [
+            stop.key,
+            islesStopSign(stop),
+          ]),
+        ),
+      ),
+    [layout, beaches, visible, route],
   );
   const riders = useMemo(
     () =>
@@ -121,9 +139,12 @@ export function useIslesBus(
       timeline,
       elapsed: () => binBusClock(bin, clock.monotonic()).elapsed,
       running: bin.bus.elapsed_ms !== null && !bin.bus.stopped,
-      stops: [...route.stops.values()]
-        .filter((stop) => visible.has(stop.key))
-        .map(islesStopSign),
+      stops: [
+        ...[...route.stops.values()]
+          .filter((stop) => visible.has(stop.key))
+          .map(islesStopSign),
+        ...corners.map((corner) => corner.at),
+      ],
       riders: riders
         .filter((rider) => rider.slot < ISLES_STOP_SHOWN)
         .map((rider) => ({
@@ -135,7 +156,18 @@ export function useIslesBus(
             : null,
         })),
     });
-  }, [stage, layout, route, timeline, bin, riders, look, second, visible]);
+  }, [
+    stage,
+    layout,
+    route,
+    corners,
+    timeline,
+    bin,
+    riders,
+    look,
+    second,
+    visible,
+  ]);
   // Where the bus is now while it is out, as the stage draws it; null at home.
   const out = useRef({ bin, route, timeline });
   out.current = { bin, route, timeline };
@@ -159,7 +191,22 @@ export function useIslesBus(
     worldBinStore().setYet(yetKey ? yetKey.split("\n") : []);
   }, [yetKey]);
   useEffect(() => () => worldBinStore().setYet([]), []);
-  return { route, riders: shown, busOut };
+  // Every shown stop for its target: each island's by its gate, then its
+  // corners'.
+  const stops = useMemo(
+    () => [
+      ...[...route.stops.values()]
+        .filter((stop) => visible.has(stop.key))
+        .map((stop) => ({ key: stop.key, at: islesStopSign(stop) })),
+      ...corners.map(({ key, island, at }) => ({
+        key,
+        at,
+        corner: { island },
+      })),
+    ],
+    [route, corners, visible],
+  );
+  return { route, stops, riders: shown, busOut };
 }
 
 /**

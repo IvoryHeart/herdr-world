@@ -822,18 +822,23 @@ export function islesRiderTargets(
  * Town stop does; the bin's tray and chip carry its live clock.
  */
 export function islesStopTargets(
-  stops: readonly { key: string; at: { x: number; z: number } }[],
+  stops: readonly {
+    key: string;
+    at: { x: number; z: number };
+    /** A street corner's stop (islesCornerStops.ts): its island, its plate shown only while an agent is carried. */
+    corner?: { island: string };
+  }[],
   waiting: ReadonlyMap<string, number>,
   carrying = false,
 ): IslesTarget[] {
-  return stops.map(({ key, at }) => {
-    const count = waiting.get(key) ?? 0;
+  return stops.map(({ key, at, corner }) => {
+    const count = corner ? 0 : (waiting.get(key) ?? 0);
     return {
       ...(count || carrying ? { beacon: true } : {}),
       ...(count ? { count } : {}),
       key: `stop:${key}`,
       kind: "stop",
-      island: key,
+      island: corner?.island ?? key,
       name: count
         ? `Bin bus stop, ${count} waiting: open the bin, or drop an agent here`
         : "Bin bus stop: open the bin, or drop an agent here",
@@ -843,8 +848,10 @@ export function islesStopTargets(
       y: 1.8,
       z: at.z,
       // The sign and its line of those waiting.
-      radius: 2.5,
-      priority: PRIORITY.stop,
+      radius: corner ? 1 : 2.5,
+      // A corner's plate only while it is a place to drop an agent, so the
+      // map is not strewn with them.
+      priority: corner && !carrying ? Number.POSITIVE_INFINITY : PRIORITY.stop,
     };
   });
 }
