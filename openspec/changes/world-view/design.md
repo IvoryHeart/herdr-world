@@ -722,6 +722,20 @@ The *Places that open in place* rules apply, drawn in 3D:
   3 m/s, hurried to arrive within 9 s; on its way it is never a close-up.
   With calm or reduced motion it is at its desk at once
   (`useIslesArrivals.ts`, the stage's actors `setWalks`/`walk`).
+- **As built (owner try 5, item 8: drag agents and desks).** An agent's or
+  a free desk's plate is carried as Town carries them, with Town's own
+  rules, labels and commands, now shared (`spatial/move/townDropRules.ts`:
+  what a carry picks up, where it lands, the 450 ms rest that groups, the
+  command a drop asks for; `spatial/officeIndex.ts` and
+  `spatial/move/deskTeams.ts` index the office and teams for both views).
+  An agent's plate onto another desk of its host moves the agent there; a
+  desk's onto another room's house moves it, onto a desk of its own room
+  reorders it, and rested on a desk groups it. The ghost says what the drop
+  will do or why it can't; the drop runs through `townMoveActions.tsx`
+  `runCarry`, with Town's confirmations. A drop over a house or desk is
+  found as a press is (the plate under the pointer, else the stage's pick).
+  An agent's plate onto the bin still puts it in the bin. A seated agent's
+  desk has no plate of its own: its agent's Move moves it.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

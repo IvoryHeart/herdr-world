@@ -35,7 +35,7 @@
   background: rgb(242 196 90 / 0.96);
 }
 
-/* An agent's plate carried onto a bin bus stop or the bin (useIslesBinDrag.ts). */
+/* An agent's plate carried onto a bin bus stop or the bin (useIslesCarry.ts). */
 .isles-bin-carry {
   position: fixed;
   z-index: 60;

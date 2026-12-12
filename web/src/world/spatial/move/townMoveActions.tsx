@@ -36,6 +36,7 @@ import {
   type TownMoveResult,
 } from "./townMoves";
 import { townTeamActions, type TownJoinRequest } from "./townTeamActions";
+import type { TownCarryCommand } from "./townDropRules";
 import { needsAgentHandoff } from "./townMoveEligibility";
 import { deskAgentAddress, requestAgentHandoff } from "./townRuntimeMove";
 
@@ -339,11 +340,27 @@ export function townMoveActions({
       />
     </>
   );
+  /** A carried desk or agent's drop (townDropRules.ts), as Town's drops run. */
+  const runCarry = (command: TownCarryCommand): Promise<TownMoveResult> => {
+    switch (command.kind) {
+      case "agent":
+        return runAgentMove(command.agentKey, command.deskKey);
+      case "group":
+        return teams.runGroupDesk(command.deskKey, command.targetDeskKey);
+      case "ungroup":
+        return teams.runUngroupDesk(command.deskKey);
+      case "reorder":
+        return runDeskReorder(command.deskKey, command.ontoDeskKey);
+      case "desk":
+        return runDeskMove(command.deskKey, command.roomKey);
+    }
+  };
   return {
     deskForKey,
     runDeskMove,
     runDeskReorder,
     runAgentMove,
+    runCarry,
     teams,
     dialogs,
   };

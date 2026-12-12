@@ -17,14 +17,13 @@ import type { DeskPins } from "../deskPins";
 import type { TownInput } from "./townLayout";
 import { NO_ROOM_SPOTS, type TownRoomSpots } from "./townRoomPlace";
 import { townBuildingOf } from "../spatial/hostGroups";
+import { officeIndex, type OfficeSeatRef } from "../spatial/officeIndex";
 import {
   deskTarget,
   townHostColorKey,
   townRoomColorKey,
   workspaceIdsOf,
 } from "../spatial/placeKeys";
-
-export type TownSeatRef = { deskKey: string; seat: number };
 
 /** Indexed view of one Office projection for the town scene. */
 export type TownModel = {
@@ -36,7 +35,7 @@ export type TownModel = {
   devices: ReadonlyMap<string, OfficePaneDevice>;
   /** Agents of presented rooms; the complete roster stays on the projection. */
   agents: ReadonlyMap<string, OfficeAgent>;
-  agentSeats: ReadonlyMap<string, TownSeatRef>;
+  agentSeats: ReadonlyMap<string, OfficeSeatRef>;
   roomCounts: ReadonlyMap<string, TownRoomCounts>;
   /** Each desk's terminal colour (its Herdr tab's, see terminalColor.ts). */
   deskColors: ReadonlyMap<string, TerminalColor>;
@@ -161,23 +160,7 @@ export function townModelFromProjection(
   pins: DeskPins = {},
 ): TownModel {
   const hosts = new Map(projection.hosts.map((host) => [host.key, host]));
-  const rooms = new Map<string, OfficeRoom>();
-  const desks = new Map<string, OfficeDesk>();
-  const devices = new Map<string, OfficePaneDevice>();
-  const agentSeats = new Map<string, TownSeatRef>();
-  for (const room of projection.rooms) {
-    rooms.set(room.key, room);
-    for (const desk of room.desks) {
-      desks.set(desk.key, desk);
-      desk.paneDevices.forEach((device, seat) => {
-        devices.set(device.key, device);
-        if (device.agentKey && !agentSeats.has(device.agentKey))
-          agentSeats.set(device.agentKey, { deskKey: desk.key, seat });
-      });
-    }
-  }
-  // One pass over the complete roster, keeping only agents of presented rooms.
-  const agents = new Map<string, OfficeAgent>();
+  const { rooms, desks, devices, agents, agentSeats } = officeIndex(projection);
   const roomCounts = new Map<string, TownRoomCounts>();
   for (const room of projection.rooms)
     roomCounts.set(room.key, {
@@ -190,23 +173,12 @@ export function townModelFromProjection(
       unknown: 0,
       outOfFuel: 0,
     });
-  const admit = (agent: OfficeAgent) => {
-    const counts = roomCounts.get(agent.roomKey);
-    if (!counts || agents.has(agent.key)) return;
-    const shown = agent.stale
-      ? { ...agent, semanticStatus: "unknown" as const }
-      : agent;
-    agents.set(agent.key, shown);
+  for (const agent of agents.values()) {
+    const counts = roomCounts.get(agent.roomKey)!;
     counts.agents += 1;
-    if (shown.usageStop) counts.outOfFuel += 1;
-    else counts[shown.semanticStatus] += 1;
-  };
-  for (const entry of projection.roster) admit(entry.agent);
-  for (const room of projection.rooms)
-    for (const agent of room.roomAgents) admit(agent);
-  for (const reception of projection.receptions)
-    for (const agent of reception.waitingAgents) admit(agent);
-  for (const agent of projection.barAgents) admit(agent);
+    if (agent.usageStop) counts.outOfFuel += 1;
+    else counts[agent.semanticStatus] += 1;
+  }
   return {
     projection,
     input: {

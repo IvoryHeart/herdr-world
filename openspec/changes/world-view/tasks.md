@@ -124,6 +124,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.44 Owner try 5, P0 1–4: an ended desk's screen says "No terminal" by Town's rule; Put in bin by one rule in every view (core agents included); a pinch or notch zooms (eased, about the pointer) and two fingers pan over the whole World view and Town, never the page; Escape goes back one level; a bus stopped before a reload drives on; after a close the camera keeps to its building (design: as built, owner try 5).
 - [x] 7b.45 Owner try 5, item 6: a tower's floors are Town's rows of its room from the top floor, left to right, by Town's own placement (`spatial/roomDesks.ts`); Escape closes an Inspector window a building press opened, as the top level (design: as built, owner try 5, item 6).
 - [x] 7b.46 Owner try 5, item 7: a new agent walks from the University's door to its office along the drawn roads, by Town's arrivals (`useIslesArrivals.ts`, `islesWalk.ts`) (design: as built, owner try 5, item 7).
+- [x] 7b.47 Owner try 5, item 8: carry agents' and desks' plates through Town's shared drop rules, commands and confirmations (`useIslesCarry.ts`, `spatial/move/townDropRules.ts`) (design: as built, owner try 5, item 8).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

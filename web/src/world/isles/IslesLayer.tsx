@@ -68,7 +68,7 @@ import {
 import { useIslesAim } from "./useIslesAim";
 import { useIslesLens } from "./useIslesLens";
 import { useIslesDelivery } from "./useIslesDelivery";
-import { useIslesBinDrag } from "./useIslesBinDrag";
+import { useIslesCarry } from "./useIslesCarry";
 import { islesPressBus, useIslesBus } from "./useIslesBus";
 import { IslesBusTag } from "./IslesBusTag";
 import { useIslesMoves } from "./useIslesMoves";
@@ -91,7 +91,6 @@ import { openWorldBin } from "../bin/worldBinEvents";
 import { IslesPeekBin } from "./IslesPeekBin";
 import { islesFlyTo, useIslesFollow } from "./useIslesFollow";
 import { useIslesLevels } from "./useIslesLevels";
-import { binnableAgent } from "../bin/putInBin";
 import {
   townObservatory,
   townObservatoryShort,
@@ -257,7 +256,7 @@ export function IslesLayer(props: Props) {
   );
   const bin = useWorldBin();
   const binned = bin.entries.length + bin.closing.length;
-  // An agent's plate carried to the bin (useIslesBinDrag.ts).
+  // A plate carried (useIslesCarry.ts).
   const [carrying, setCarrying] = useState(false);
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
@@ -609,19 +608,18 @@ export function IslesLayer(props: Props) {
   pickRef.current = aim.pickAt;
   const busOutRef = useRef(bus.busOut);
   busOutRef.current = bus.busOut;
-  // An agent's plate dragged onto a stop or the bin goes in the bin, as an
-  // agent window's Put in bin does (WorldControlPlane.tsx).
+  // A plate carried as Town carries a desk or agent; an agent's onto a
+  // stop or the bin goes in the bin, as its window's Put in bin does.
   const [overlayRoot, setOverlayRoot] = useState<HTMLElement | null>(null);
-  useIslesBinDrag(
+  useIslesCarry(
     overlayRoot,
-    (label) => {
-      const agent = office.roster.find(
-        ({ agent }) => agent.key === byKey.get(label)?.agent,
-      )?.agent;
-      const node = agent && props.source.nodeById.get(agent.nodeId);
-      return binnableAgent(node) ? node : null;
-    },
-    setCarrying,
+    moves.carry({
+      targets: byKey,
+      pickAt: (x, y) => pickRef.current(x, y),
+      nodeById: props.source.nodeById,
+      agents: scene.agents,
+      onCarry: setCarrying,
+    }),
   );
   useEffect(() => {
     if (!stage) return;

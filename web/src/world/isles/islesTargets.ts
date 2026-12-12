@@ -127,7 +127,7 @@ export type IslesTarget = {
   look?: "post" | "broken" | "building";
   /**
    * A bin bus stop's label read from any distance: someone waits there, or
-   * an agent's plate is carried to the bin (useIslesBinDrag.ts), so it is
+   * an agent's plate is carried to the bin (useIslesCarry.ts), so it is
    * seen and can be dropped on wherever its island stands (port-58).
    */
   beacon?: boolean;

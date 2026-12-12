@@ -84,7 +84,7 @@ type Props = {
   onLeavePlace?: () => void;
   /** M on an agent in the list moves it, as in Town (useIslesMoves.tsx). */
   onMove?: (target: IslesTarget) => void;
-  /** The overlay's element, for what listens on its labels (useIslesBinDrag.ts). */
+  /** The overlay's element, for what listens on its labels (useIslesCarry.ts). */
   onRoot?: (element: HTMLDivElement | null) => void;
   children?: ReactNode;
 };
@@ -541,9 +541,13 @@ export function IslesOverlay({
             // A desk's plate is clipped to its desk; its whole name on hover, as Town's.
             title={target.kind === "desk" ? target.text : undefined}
             data-look={target.look}
-            // An agent's plate is carried onto a stop or the bin
-            // (useIslesBinDrag.ts); a stop takes it.
-            data-label={target.kind === "agent" ? target.key : undefined}
+            // An agent's or desk's plate is carried, as Town carries
+            // them, and an agent's onto a stop or the bin (useIslesCarry.ts).
+            data-label={
+              target.kind === "agent" || target.kind === "desk"
+                ? target.key
+                : undefined
+            }
             data-bin-drop={target.kind === "stop" ? "" : undefined}
             data-quiet={
               target.kind === "agent" && !target.mark ? "true" : undefined

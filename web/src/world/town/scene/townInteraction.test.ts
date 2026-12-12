@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { TownCamera, type TownLevel } from "../townCamera";
-import { TOWN_MAGNET_MS } from "../townDrag";
+import { TOWN_MAGNET_MS } from "../../spatial/move/townDropRules";
 import { TOWN_HOLD_MS } from "../townGesture";
 import {
   layoutTown,

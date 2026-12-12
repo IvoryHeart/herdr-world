@@ -7,7 +7,8 @@ import {
 } from "../herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
-import { townDragFor, townDropTarget } from "./townDrag";
+import { townDragFor } from "./townDrag";
+import { townDropTarget } from "../spatial/move/townDropRules";
 import { canHandoffDesk } from "../spatial/move/townMoveEligibility";
 import { townModelFromProjection } from "./townModel";
 import { townMoveActions } from "../spatial/move/townMoveActions";

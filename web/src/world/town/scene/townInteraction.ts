@@ -17,16 +17,16 @@ import {
 } from "../../interaction/gesture";
 import type { TownCamera, TownLevel } from "../townCamera";
 import type { SpatialWheel } from "../../spatial/wheel";
+import { townDragFor, townRoomDrag, townRoomDropTarget } from "../townDrag";
 import {
   TOWN_MAGNET_MS,
-  townDragFor,
   townDropTarget,
   townMagnetDesk,
-  townRoomDrag,
-  townRoomDropTarget,
   type TownBinAim,
   type TownDrag,
-} from "../townDrag";
+  townCarryCommand,
+  type TownCarryCommand,
+} from "../../spatial/move/townDropRules";
 import { TOWN_TILE } from "../townLayout";
 import type { TownRoomPlacement } from "../townRoomPlace";
 import {
@@ -68,12 +68,7 @@ export type TownStage = {
 
 /** A drop World carries out; it resolves how the move ended. */
 export type TownMoveCommand =
-  | { kind: "agent"; agentKey: string; deskKey: string }
-  | { kind: "desk"; deskKey: string; roomKey: string }
-  | { kind: "group"; deskKey: string; targetDeskKey: string }
-  | { kind: "ungroup"; deskKey: string }
-  /** Into `ontoDeskKey`'s slot, or last in its room when null. */
-  | { kind: "reorder"; deskKey: string; ontoDeskKey: string | null }
+  | TownCarryCommand
   /** A room to a new spot in its building; the others make way. */
   | { kind: "room"; roomKey: string; placement: TownRoomPlacement };
 
@@ -663,22 +658,10 @@ export class TownInteraction {
   }
 
   private drop(drag: TownDrag, targetKey: string): TownMoveCommand {
-    const action = drag.target?.action;
-    if (drag.kind === "agent")
-      return { kind: "agent", agentKey: drag.key, deskKey: targetKey };
     // A room has a target only with the placement it was aimed with.
     if (drag.kind === "room")
       return { kind: "room", roomKey: drag.key, placement: this.room!.at! };
-    if (action === "group")
-      return { kind: "group", deskKey: drag.key, targetDeskKey: targetKey };
-    if (action === "ungroup") return { kind: "ungroup", deskKey: drag.key };
-    if (action === "reorder")
-      return {
-        kind: "reorder",
-        deskKey: drag.key,
-        ontoDeskKey: targetKey === drag.from ? null : targetKey,
-      };
-    return { kind: "desk", deskKey: drag.key, roomKey: targetKey };
+    return townCarryCommand(drag, targetKey);
   }
 
   private apply(effect: GestureEffect<TownGestureTarget>) {
