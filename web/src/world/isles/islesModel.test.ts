@@ -305,3 +305,24 @@ describe("agents on islands", () => {
     }
   });
 });
+
+test("a new agent's walk keys the scene, so the stage sees it and the agent walks (port-66: a start confirmed in core played no walk)", () => {
+  const { scene } = sceneOf([{ name: "home", rooms: [["working", "idle"]] }]);
+  const walk = {
+    key: scene.agents[0]!.key,
+    path: [
+      { x: 0, y: 0, z: 0 },
+      { x: 4, y: 0, z: 0 },
+    ],
+    begin: 100,
+    end: 1500,
+  };
+  const key = islesSceneKey(scene);
+  expect(islesSceneKey({ ...scene, walks: [] })).toBe(key);
+  const walking = islesSceneKey({ ...scene, walks: [walk] });
+  expect(walking).not.toBe(key);
+  // A later walk of the same agent is a new scene too.
+  expect(
+    islesSceneKey({ ...scene, walks: [{ ...walk, begin: 900, end: 2300 }] }),
+  ).not.toBe(walking);
+});

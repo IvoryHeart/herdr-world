@@ -437,7 +437,15 @@ export function IslesLayer(props: Props) {
     if (props.onOpenInspectorView)
       props.onOpenInspectorView(agent.nodeId, "history", true);
     else void props.onSelect?.(agent.nodeId);
+    levels.inspect(agent.nodeId);
   };
+  // A window a press opens is a level, as a building's is (port-66).
+  const openTerminal = props.onOpenTerminal
+    ? (nodeId: string) => {
+        levels.inspect(nodeId);
+        return props.onOpenTerminal!(nodeId);
+      }
+    : undefined;
 
   /* ---------- The town centre's ring ---------- */
   const centre = useIslesCenter({
@@ -519,7 +527,7 @@ export function IslesLayer(props: Props) {
         return void (press.reason && toast("error", press.reason));
       if (press.kind === "open" && agentByKey.has(press.key))
         return peeks.press(press.key, anchor);
-      const open = props.onOpenTerminal;
+      const open = openTerminal;
       const key = press.kind === "open" ? press.key : target.item;
       if (open)
         void inspectTownTerminal(office, key, open).catch(() => undefined);
@@ -613,7 +621,7 @@ export function IslesLayer(props: Props) {
     hovered: aim.hovered ? byKey.get(aim.hovered) : undefined,
     stage,
     openChat,
-    onOpenTerminal: props.onOpenTerminal,
+    onOpenTerminal: openTerminal,
     // Town's rule (SC4): a finished agent's work opened is marked reviewed.
     reviewed: (agent) => {
       const leaf = townLeaf(props.source, agent.nodeId);

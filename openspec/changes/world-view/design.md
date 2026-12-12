@@ -813,6 +813,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   agent's bubble stands under its plate, on the floor's slab, not over its
   monitor (`islesTargets.ts` `under`); no corner stop's sign stands within
   2.5 m in front of a building, before its desks (`islesCornerStops.ts`).
+- **As built (port 66).** A new agent's walk keys the stage's scene
+  (`islesSceneKey`), so a start confirmed while nothing else changed
+  still walks; before, the stage kept the scene without it. A chat or
+  terminal window a desk or agent press opened is an Escape level, as a
+  building's window is (`IslesLayer.tsx`, `useIslesLevels.tsx`).
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

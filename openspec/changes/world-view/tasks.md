@@ -133,6 +133,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.53 Owner try 5, item 13: the desktop dock zooms; the lenses and the sky move into its More (`IslesDock.tsx`) (design: as built, owner try 5, item 13).
 - [x] 7b.54 Owner try 5, item 14: Room labels show setting, default only red and green marks (`spatial/roomMarks.ts`, `officePreferences.ts`, `town.settings.tsx`) (design: as built, owner try 5, item 14).
 - [x] 7b.55 Port 65: names on hover from the first view; no terminal keyboard while Chat opens; tower bubbles under plates; corner signs clear of building fronts (design: as built, port 65).
+- [x] 7b.56 Port 66: a new agent's walk reaches the stage; Escape closes a window a desk or agent press opened (design: as built, port 66).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

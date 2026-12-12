@@ -755,6 +755,30 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
+  test("a chat window a desk's agent pressed opened is a level too: Escape with the page focused closes it, and the next goes back as before (port-66, X14)", async () => {
+    const closed: string[] = [];
+    const opened: string[] = [];
+    const view = await mount(fixture, {
+      onOpenInspectorView: (nodeId, tab) =>
+        void opened.push(`${nodeId} ${tab}`),
+      floatingTerminals: [],
+      onCloseInspector: (id: string) => {
+        closed.push(id);
+        void view.update({ floatingTerminals: [] });
+      },
+    } as Partial<Props>);
+    await view.press(view.entry(`agent:${first.key}`));
+    expect(opened).toEqual([`${first.nodeId} history`]);
+    await view.update({ floatingTerminals: [{ nodeId: first.nodeId }] });
+    await view.key(document.body, "Escape");
+    await settle();
+    expect(closed).toEqual([first.nodeId]);
+    // Closed, it is no level: the next Escape closes nothing.
+    await view.key(document.body, "Escape");
+    expect(closed).toEqual([first.nodeId]);
+    await view.unmount();
+  });
+
   test("a building pressed by its label on the map (a mouse press focuses the label before its click) is a level too: Escape closes its Inspector, then goes back out of the building (port-64, X14)", async () => {
     const room = office.rooms.find((one) => one.key === first.roomKey)!;
     const closed: string[] = [];

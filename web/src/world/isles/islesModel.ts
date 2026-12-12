@@ -678,5 +678,13 @@ export function islesSceneKey(scene: IslesScene) {
     [...scene.counts],
     scene.harnesses,
     [...(scene.screens ?? [])],
+    // A new agent's walk (useIslesArrivals.ts): a scene that differs only
+    // in it is a new scene, or the stage never sees the walk (port-66).
+    (scene.walks ?? []).map((walk) => [
+      walk.key,
+      walk.begin,
+      walk.end,
+      walk.path,
+    ]),
   ]);
 }
