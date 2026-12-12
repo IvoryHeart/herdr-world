@@ -572,9 +572,10 @@ export function islesVisibleLabels(
           target.plot !== undefined &&
           target.plot === lookedAt,
     );
-  // On the island view (its buildings read, no room or place open) only a
-  // building is named, and only while it or someone in it is hovered, so
-  // no name stands over the town's animations (owner try 5, item 12).
+  // On the island view, from the first view in, with no room or place
+  // open, only a building is named, and only while it or someone in it is
+  // hovered, so no name stands over the town's animations (owner try 5,
+  // item 12; the first view too, port-65).
   // What still speaks: the islands' names, the pins of agents that need
   // you, a stop to drop on, the POST board and a bridge's state, and what
   // the keyboard or a search chose. A touch screen, which cannot hover,
@@ -582,12 +583,21 @@ export function islesVisibleLabels(
   const over = pointer?.hovered
     ? targets.find((target) => target.key === pointer.hovered)
     : undefined;
-  const islandView =
-    pointer !== undefined && near && room === undefined && !open;
+  const islandView = pointer !== undefined && room === undefined && !open;
   const building = (target: IslesTarget) =>
     target.kind === "house" ||
     target.kind === "place" ||
     target.kind === "reception";
+  // The building hovered, or the one someone hovered stands in: named
+  // from any distance.
+  const hovering = (target: IslesTarget) =>
+    islandView &&
+    building(target) &&
+    over !== undefined &&
+    (over.key === target.key ||
+      (target.kind === "house" &&
+        over.plot !== undefined &&
+        over.plot === target.plot));
   const hushed = (target: IslesTarget) =>
     islandView &&
     target.key !== focused &&
@@ -596,14 +606,7 @@ export function islesVisibleLabels(
     !target.look &&
     !(target.kind === "agent" && target.mark) &&
     !(target.kind === "truck" && target.tone) &&
-    !(
-      building(target) &&
-      over !== undefined &&
-      (over.key === target.key ||
-        (target.kind === "house" &&
-          over.plot !== undefined &&
-          over.plot === target.plot))
-    );
+    !hovering(target);
   // The room's plates close up in reading order (port-64): floor by floor
   // as they stand on screen (a plate and an agent at one desk a few pixels
   // apart), each floor left to right, so a crowded floor's plates take
@@ -631,7 +634,10 @@ export function islesVisibleLabels(
           !(open && target.kind === "stop") &&
           !hushed(target) &&
           (!plate(target) || target.plot === lookedAt) &&
-          (islesTargetReads(target, view) || named(target) || closeUp(target))),
+          (islesTargetReads(target, view) ||
+            named(target) ||
+            closeUp(target) ||
+            hovering(target))),
     )
     .map((target, order) => ({
       target,

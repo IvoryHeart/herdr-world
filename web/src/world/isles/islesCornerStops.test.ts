@@ -5,7 +5,11 @@ import {
   layoutIslands,
 } from "../spatial/islands";
 import { islesBusRoute, islesStopSign } from "./islesBus";
-import { islesCorners, islesCornerStops } from "./islesCornerStops";
+import {
+  ISLES_SIGN_FRONT_CLEAR,
+  islesCorners,
+  islesCornerStops,
+} from "./islesCornerStops";
 import { islesBeaches } from "./islesPlaces";
 import {
   type IslesRoad,
@@ -94,10 +98,15 @@ test("every shown island's corners have a stop on their verge, clear of roads an
         Math.hypot(one.ax + dx * t - local.x, one.az + dz * t - local.z),
       ).toBeGreaterThan(one.width / 2);
     }
+    // Out of every building, and not in front of one, where it would
+    // stand before its desks (port-65, O3).
     for (const plot of island.plots) {
       const w = islesFootprint(plot);
       expect(
-        local.x < w.x0 || local.x > w.x1 || local.z < w.z0 || local.z > w.z1,
+        local.x < w.x0 ||
+          local.x > w.x1 ||
+          local.z < w.z0 ||
+          local.z > w.z1 + ISLES_SIGN_FRONT_CLEAR,
       ).toBe(true);
     }
     // None crowds its island's stop by the gate.

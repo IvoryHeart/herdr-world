@@ -175,6 +175,12 @@ export type IslesTarget = {
    * room's middle, so two working neighbours' bubbles stand apart.
    */
   lean?: "left" | "right";
+  /**
+   * A desk's bubble stands under its plate, not over it: in a tower the
+   * floor above stands over the agent's head, and a bubble over the plate
+   * would cover the desk's monitor (port-65, O3).
+   */
+  under?: boolean;
   /** An agent's pin: Town's mark over its head, when it has one. */
   mark?: IslesPinMark;
   /**
@@ -692,6 +698,7 @@ export function islesTargets(input: {
         detail: where,
         ...(pin ? { mark: pin } : {}),
         ...(lean ? { lean } : {}),
+        ...(lean && figure.enclosed ? { under: true } : {}),
         shape: bodyShape(
           figure.spot,
           figure.agent.place.kind === "desk",

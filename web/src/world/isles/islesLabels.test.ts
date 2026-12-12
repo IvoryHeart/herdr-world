@@ -1347,6 +1347,17 @@ test("on the island view only a hovered building is named, or the one someone ho
   expect(shown(null, "house:a")).toEqual(
     expect.arrayContaining(["house:a", "house:b", "place:hall", "pier:p"]),
   );
+  // From afar too, as the first view stands (port-65): no room's plate
+  // until it is hovered, though its island is chosen.
+  const far = { width, height, distance: distance * 4 };
+  const afar = (hovered: string | null) =>
+    islesVisibleLabels(targets, spots, far, null, undefined, undefined, [], {
+      hovered,
+    });
+  expect(afar(null).has("house:a")).toBe(false);
+  expect(afar(null).has("house:b")).toBe(false);
+  expect(afar(null).has("island:home")).toBe(true);
+  expect(afar("house:a").has("house:a")).toBe(true);
   // A touch screen, which has no hover, names the rooms as before.
   const touch = islesVisibleLabels(targets, spots, view);
   expect(touch.has("house:a")).toBe(true);

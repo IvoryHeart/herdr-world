@@ -102,7 +102,10 @@ until refreshed. When the agent's binding changes while it works, Files, Changes
 and Commits keep their last view, marked **Worktree changed · Showing last
 observation**, and stay non-actionable until the worktree is read again
 (opening one of them reads it). Chat and Terminal are never held by the
-worktree: Chat's message box and controls keep working. For testing only,
+worktree: Chat's message box and controls keep working. A window opened for
+Chat shows Terminal until its conversation reads; meanwhile the terminal does
+not take the keyboard, so Escape closes the window rather than reaching the
+agent (`worldTerminalTakesFocus` in `worldTerminalPresentation.ts`). For testing only,
 `?worktreeChanged` makes the first agent window opened see its worktree
 evidence as stale; opening Files reads it again. Files never silently
 falls back to the workspace checkout. Only an agent whose worktree evidence has

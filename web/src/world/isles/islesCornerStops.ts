@@ -37,6 +37,11 @@ const APART = 3;
 const TURN = 0.5;
 /** A sign stands this far onto the verge past the road's edge. */
 const VERGE = 0.4;
+/**
+ * @internal Exported for its test. No sign stands this far in front of a building (toward +z, where its
+ * front and door face the camera), so none hides its desks (port-65, O3).
+ */
+export const ISLES_SIGN_FRONT_CLEAR = 2.5;
 
 const along = (road: IslesRoad) => {
   const dx = road.bx - road.ax;
@@ -118,7 +123,7 @@ function verge(
           at.x < w.x0 - 0.3 ||
           at.x > w.x1 + 0.3 ||
           at.z < w.z0 - 0.3 ||
-          at.z > w.z1 + 0.3,
+          at.z > w.z1 + ISLES_SIGN_FRONT_CLEAR,
       );
     if (clear) return at;
   }

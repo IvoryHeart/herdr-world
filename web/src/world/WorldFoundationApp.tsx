@@ -60,6 +60,7 @@ import {
 import {
   retainWorldInspectorConversations,
   worldInspectorWindowId,
+  worldTerminalTakesFocus,
   type WorldInspectorConversation,
 } from "./worldTerminalPresentation";
 import { takeTownSectionLink } from "./town/townSectionLink";
@@ -937,10 +938,10 @@ export default function WorldFoundationApp() {
                           tabId: conversation.tabId,
                           paneId: conversation.paneId,
                           terminalId: conversation.terminalId,
-                          autoFocus:
-                            activeInspectorWindowId ===
-                              worldInspectorWindowId(conversation) &&
-                            !conversation.focusPending,
+                          autoFocus: worldTerminalTakesFocus(
+                            conversation,
+                            activeInspectorWindowId,
+                          ),
                           portal:
                             inspectorTerminalPortals[
                               worldInspectorWindowId(conversation)

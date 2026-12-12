@@ -1192,7 +1192,6 @@
       "web/src/world/town/townLighting.ts#TownLightPoint",
       "web/src/world/town/townLighting.ts#TownLighting",
       "web/src/world/town/townModel.ts#TownAgentStatus",
-      "web/src/world/town/townModel.ts#TownSeatRef",
       "web/src/world/town/townPaint.ts#TownRegion",
       "web/src/world/town/townRenderer.ts#TownRendererDiagnostics",
       "web/src/world/town/townRendererScene.ts#SeatView",

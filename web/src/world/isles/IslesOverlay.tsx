@@ -116,6 +116,8 @@ const PIN_INK: Record<IslesPinMark, string> = {
 const BUBBLE_WIDTH = 214;
 /** Its height before layout: three lines, 44 px. */
 const BUBBLE_HEIGHT = 44;
+/** A bubble under its label (a tower desk's) stands this far below it, as isles.css. */
+const BUBBLE_UNDER = 6;
 
 /** A work bubble's icon: its quest's source, or the runtime's task. */
 const WORK_ICONS: Record<NonNullable<IslesTarget["workKind"]>, LucideIcon> = {
@@ -295,7 +297,11 @@ export function IslesOverlay({
         return {
           key: bubble.key,
           left: laid.get(bubble.key)!.left,
-          top: bubble.y - bubble.element.offsetHeight - 34 - h,
+          // Over its label, or under it in a tower (isles.css).
+          top:
+            bubble.element.dataset.under === "true"
+              ? bubble.y + BUBBLE_UNDER
+              : bubble.y - bubble.element.offsetHeight - 34 - h,
           w: bubble.w,
           h,
         };
@@ -553,6 +559,7 @@ export function IslesOverlay({
             // A desk's plate is clipped to its desk; its whole name on hover, as Town's.
             title={target.kind === "desk" ? target.text : undefined}
             data-look={target.look}
+            data-under={target.under ? "true" : undefined}
             // An agent's or desk's plate is carried, as Town carries
             // them, and an agent's onto a stop or the bin (useIslesCarry.ts).
             data-label={

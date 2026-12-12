@@ -1202,3 +1202,36 @@ test("a room's label shows the marks the Room labels setting chooses, from World
   }).find((target) => target.kind === "house")!;
   expect(calmHouse.dots).toBeUndefined();
 });
+
+test("in a tower a working agent's bubble stands under its plate, never over its desk's monitor; in a house it stands over the agent's head (port-65, O3)", () => {
+  const { scene, office, layout } = sceneOf([
+    {
+      name: "local",
+      rooms: [
+        Array.from({ length: 14 }, () => "working"),
+        ["working", "working"],
+      ],
+    },
+  ]);
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const plots = new Map(
+    layout.islands.flatMap((island) =>
+      island.plots.map((plot) => [plot.key, plot.kind] as const),
+    ),
+  );
+  const agents = islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+    shown: () => true,
+  }).filter((target) => target.kind === "agent" && target.lean);
+  const inTower = agents.filter((agent) => plots.get(agent.plot!) === "tower");
+  const inHouse = agents.filter((agent) => plots.get(agent.plot!) !== "tower");
+  expect(inTower.length).toBeGreaterThan(0);
+  expect(inHouse.length).toBeGreaterThan(0);
+  expect(inTower.every((agent) => agent.under === true)).toBe(true);
+  expect(inHouse.some((agent) => agent.under)).toBe(false);
+});

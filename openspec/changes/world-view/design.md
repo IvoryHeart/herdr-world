@@ -804,6 +804,15 @@ The *Places that open in place* rules apply, drawn in 3D:
   stored in this browser's `officePreferences` (`roomMarks`). The World
   view's room labels follow it; a room's size for which plates read first
   stays its desk count. Town's plaque keeps its active count and its !N.
+- **As built (port 65, from the judge's real-shape kit).** Names wait for a
+  hover from the first view in, not only once buildings read big, and a
+  hovered building is named from any distance (`islesLabels.ts`). A window
+  opened for Chat that shows Terminal while the conversation opens does not
+  give the terminal the keyboard, in every view (`worldTerminalTakesFocus`):
+  Escape closes it instead of typing into the agent. In a tower a working
+  agent's bubble stands under its plate, on the floor's slab, not over its
+  monitor (`islesTargets.ts` `under`); no corner stop's sign stands within
+  2.5 m in front of a building, before its desks (`islesCornerStops.ts`).
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands
