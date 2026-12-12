@@ -8,7 +8,7 @@
 - Reception, board sign/Summary, room/table popovers and the town center ring are entry points.
 - Settings exposes lenses, calm motion and reception preferences; phones retain semantic targets.
 - TUI and core share Town; core pins derive from herdr.pinned, TUI pins from World settings.
-- Quiet working agents: Settings → Town & views → Quiet working agents; this browser's `townQuietMinutes` is stored by `officePreferences.ts`.
+- Quiet working agents and Room labels show: Settings → Town & views; this browser's `townQuietMinutes` and `roomMarks` are stored by `officePreferences.ts`. Room labels show (search "dots") keeps red and green marks only by default, or Every desk; its rule is `spatial/roomMarks.ts` over World's agent urgencies, read by the World view's room labels (`useRoomMarks.ts` → `islesTargets.ts`).
 - `browserStorage.ts` prefixes `officePreferences:v1` as localStorage key `herdr-world:foundation-v2:officePreferences:v1`.
 
 **Code:**

@@ -1168,3 +1168,37 @@ test("a tab of two panes is one desk with one plate, under both its screens (por
   // The single tab's plate stays at its own desk.
   expect(plates[1]!.x).toBeCloseTo(deskSpot(plot, 2, 3).seat.x + island.x, 5);
 });
+
+test("a room's label shows the marks the Room labels setting chooses, from World's agents: by default only who needs you and what is done; its desks counted either way (owner try 5, item 14)", () => {
+  const { scene, office, layout } = sceneOf([
+    { name: "local", rooms: [["working", "blocked", "idle"]] },
+  ]);
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const house = (roomMarks?: "attention" | "all") =>
+    islesTargets({
+      layout,
+      scene,
+      office,
+      beaches,
+      figures: placeFigures(scene.agents, byKey, beaches, scene.plots),
+      shown: () => true,
+      ...(roomMarks ? { roomMarks } : {}),
+    }).find((target) => target.kind === "house")!;
+  expect(house("attention").dots).toEqual(["blocked"]);
+  expect(house("attention").desks).toBe(3);
+  expect(house("all").dots).toHaveLength(3);
+  expect(house("all").desks).toBe(3);
+  // A room with nothing to point at carries no marks at all.
+  const calm = sceneOf([{ name: "local", rooms: [["working", "idle"]] }]);
+  const calmHouse = islesTargets({
+    layout: calm.layout,
+    scene: calm.scene,
+    office: calm.office,
+    beaches: islesBeaches(calm.layout, calm.scene.bridges),
+    figures: [],
+    shown: () => true,
+    roomMarks: "attention",
+  }).find((target) => target.kind === "house")!;
+  expect(calmHouse.dots).toBeUndefined();
+});

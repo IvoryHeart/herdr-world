@@ -29,6 +29,7 @@ import {
 import type { PlacedFigure } from "./islesActors";
 import type { IslesHarbour } from "./islesHarbour";
 import { type IslesYard, ISLES_YARD_TOP, islesTruckWords } from "./islesYard";
+import { type RoomMarks, roomMarksShown } from "../spatial/roomMarks";
 import type {
   IslesAgent,
   IslesBridge,
@@ -195,8 +196,13 @@ export type IslesTarget = {
   runtimes?: { kind: string; lamp: IslesLamp }[];
   /** A room's house: Herdr's focused pane is in it. */
   focus?: true;
-  /** A room's desks: each one's window, in the prototype's dots. */
+  /**
+   * A room's desks' windows its label shows, in the prototype's dots: as
+   * the Room labels setting chooses (spatial/roomMarks.ts).
+   */
   dots?: IslesWindow[];
+  /** A room's desks, however many its label shows. */
+  desks?: number;
   /**
    * A room's number as Herdr numbers its workspace (the World snapshot's),
    * on its plate: the order its houses stand in (owner try 4, step 10).
@@ -365,6 +371,8 @@ export function islesTargets(input: {
    * none, else whether it can start a seat now and why not.
    */
   seat?(roomKey: string): { enabled: boolean; reason: string | null } | null;
+  /** What a room's label shows of its desks (the Room labels setting); every desk if not given. */
+  roomMarks?: RoomMarks;
 }): IslesTarget[] {
   const { layout, scene, office } = input;
   const roomName = new Map(
@@ -562,7 +570,11 @@ export function islesTargets(input: {
         radius: 4,
         priority: PRIORITY.house,
         plot: plot.key,
-        ...(look?.windows.length ? { dots: look.windows } : {}),
+        ...(desks ? { desks } : {}),
+        ...(look?.windows.length &&
+        roomMarksShown(look.windows, input.roomMarks ?? "all").length
+          ? { dots: roomMarksShown(look.windows, input.roomMarks ?? "all") }
+          : {}),
         ...(plot.kind === "tower" ? { tower: towerHeight(plot) } : {}),
         ...(roomOf
           .get(plot.key)

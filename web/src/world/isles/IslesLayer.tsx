@@ -67,6 +67,7 @@ import { useIslesAim } from "./useIslesAim";
 import { useIslesLens } from "./useIslesLens";
 import { useIslesDelivery } from "./useIslesDelivery";
 import { useIslesCarry } from "./useIslesCarry";
+import { useRoomMarks } from "../spatial/useRoomMarks";
 import { islesPressBus, useIslesBus } from "./useIslesBus";
 import { IslesBusTag } from "./IslesBusTag";
 import { useIslesMoves } from "./useIslesMoves";
@@ -257,6 +258,8 @@ export function IslesLayer(props: Props) {
   const binned = bin.entries.length + bin.closing.length;
   // A plate carried (useIslesCarry.ts).
   const [carrying, setCarrying] = useState(false);
+  // What a room's label shows of its desks (the Room labels setting).
+  const roomMarks = useRoomMarks();
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
     const shown = scene.agents.filter((agent) => visible.has(agent.island));
@@ -272,6 +275,7 @@ export function IslesLayer(props: Props) {
         figures: placeFigures(shown, byKey, beaches, scene.plots),
         shown: (island) => visible.has(island.key),
         seat: (room) => seats.get(room) ?? null,
+        roomMarks,
       }).map((target) =>
         // The Warehouse's label carries its short sign (ready, failing and
         // waiting; closed, "connect GitHub") when there is room; its name always shows
@@ -323,6 +327,7 @@ export function IslesLayer(props: Props) {
     ];
   }, [
     carrying,
+    roomMarks,
     layout,
     scene,
     office,

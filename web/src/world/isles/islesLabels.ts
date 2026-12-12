@@ -552,8 +552,7 @@ export function islesVisibleLabels(
     const focus = plates.filter((plate) => plate.focus);
     if (focus.length === 1) lead.add(focus[0]!.key);
     const biggest = plates.reduce<IslesTarget | undefined>(
-      (best, plate) =>
-        (plate.dots?.length ?? 0) > (best?.dots?.length ?? 0) ? plate : best,
+      (best, plate) => ((plate.desks ?? 0) > (best?.desks ?? 0) ? plate : best),
       undefined,
     );
     if (biggest) lead.add(biggest.key);
@@ -883,7 +882,7 @@ function rankOf(
   // that need you and the places' names but before the calm pins (idle,
   // offline), which only show who is where (islesTargets.ts).
   if (named && !near) {
-    const size = Math.min(target.dots?.length ?? 0, 999) / 1000;
+    const size = Math.min(target.desks ?? 0, 999) / 1000;
     return pressed ? -1 - size : FIRST_VIEW_PLATES - size;
   }
   if (!near || target.kind !== "island") return target.priority;

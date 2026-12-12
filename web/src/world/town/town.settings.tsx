@@ -8,6 +8,7 @@
 
 import {
   Bug,
+  CircleDot,
   Columns3,
   Focus,
   Hand,
@@ -35,6 +36,7 @@ import {
   townDaylightMode,
 } from "../spatial/daylight";
 import { TOWN_QUIET_MINUTES } from "../spatial/quietWork";
+import { roomMarks } from "../spatial/roomMarks";
 
 import {
   setTownLens,
@@ -188,6 +190,45 @@ defineSettings("town", [
             value === "auto" ? value : Number(value),
           ),
         }),
+    },
+  },
+  {
+    kind: "setting",
+    id: "town.room-marks",
+    category: "town",
+    title: "Room labels show",
+    description:
+      "Who needs you (red) and what is done (green), or a mark for every desk",
+    words: [
+      "room labels",
+      "dots",
+      "markers",
+      "desk marks",
+      "attention",
+      "needs you",
+      "done",
+      "idle",
+      "truncated",
+    ],
+    icon: <CircleDot size={15} />,
+    scope: "browser",
+    subscribe: subscribePreferences,
+    control: {
+      type: "choice",
+      options: [
+        {
+          value: "attention",
+          label: "Needs you and done",
+          words: ["red", "green", "attention"],
+        },
+        {
+          value: "all",
+          label: "Every desk",
+          words: ["all", "working", "idle", "white"],
+        },
+      ],
+      get: () => preferences().roomMarks,
+      set: (_host, value) => updatePreferences({ roomMarks: roomMarks(value) }),
     },
   },
   {

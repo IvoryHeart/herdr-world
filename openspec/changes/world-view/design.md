@@ -794,6 +794,16 @@ The *Places that open in place* rules apply, drawn in 3D:
   holds the lenses (Attention, Spend, Pull requests, the shown one
   checked), the sky (Your clock, its panel over the dock's end), the Town
   Master, the bin and the islands. A phone's rail is unchanged (try 3).
+- **As built (owner try 5, item 14: room label marks).** What a room's
+  label shows of its desks is a setting, Room labels show (Settings →
+  Town & views): Needs you and done, the default, keeps only each desk's
+  attention mark, red (blocked, a question, out of fuel) or green (done),
+  so a label stays short and a calm room carries none; Every desk shows a
+  mark for each desk, working and dark too. The marks are World's agent
+  urgencies (`spatial/urgency.ts`); the rule is `spatial/roomMarks.ts`,
+  stored in this browser's `officePreferences` (`roomMarks`). The World
+  view's room labels follow it; a room's size for which plates read first
+  stays its desk count. Town's plaque keeps its active count and its !N.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands
