@@ -6,7 +6,7 @@
 
 import type { OfficeAgent } from "../herdrOfficeProjection";
 import type { TownOpens } from "../officePreferences";
-import { worldNodeOpenView } from "../worldInspectorSelection";
+import { worldNodeOpenView } from "../worldOpenView";
 import type { WorldObject } from "../worldObject";
 
 /**

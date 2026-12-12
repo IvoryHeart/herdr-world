@@ -44,11 +44,11 @@ import {
   type WorldInspectorConversation,
 } from "./worldTerminalPresentation";
 import {
-  worldIntentViews,
   worldInspectorContext,
   worldSnapshotPriorityForNode,
   snapshotPriorityForConversation,
 } from "./worldInspectorSelection";
+import { worldIntentViews } from "./worldOpenView";
 import { type WorldControlPlaneProps } from "./worldControlPlaneContract";
 import { Dispatch, SetStateAction, MutableRefObject } from "react";
 import { type WorldObservation } from "./useWorldObservation";

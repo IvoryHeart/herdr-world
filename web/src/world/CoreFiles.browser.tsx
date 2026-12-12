@@ -18,8 +18,8 @@ import { snapGeometry } from "./windows/windowManager";
 import {
   defaultOpenView,
   worldInspectorContext,
-  worldIntentViews,
 } from "./worldInspectorSelection";
+import { worldIntentViews } from "./worldOpenView";
 import {
   readWorldObject,
   inspectorAdmits,

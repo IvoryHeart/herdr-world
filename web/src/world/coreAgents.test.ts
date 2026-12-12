@@ -26,11 +26,8 @@ import { projectAgent } from "./officeAgent";
 import { projectBoard } from "./board/boardModel";
 import { projectWorldOffice } from "./herdrOfficeProjection";
 import { inspectTownTerminal, townTargetActionable } from "./spatial/press";
-import {
-  worldInspectorContext,
-  worldIntentViews,
-  worldNodeOpenView,
-} from "./worldInspectorSelection";
+import { worldInspectorContext } from "./worldInspectorSelection";
+import { worldIntentViews, worldNodeOpenView } from "./worldOpenView";
 import { worldSwitchTargets } from "./worldSwitchTargets";
 import {
   chatOpeningPane,

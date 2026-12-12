@@ -5,7 +5,7 @@ import {
 } from "../../../shared/worldOpen";
 import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
 import { townScaleConnections } from "./scale/scaleScene";
-import { worldIntentViews } from "./worldInspectorSelection";
+import { worldIntentViews } from "./worldOpenView";
 import {
   openWorldTarget,
   worldOpenReady,

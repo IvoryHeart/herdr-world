@@ -32,7 +32,6 @@ import { requestChatInputFocus } from "../chatFocus";
 import {
   conversationForWorldNode,
   bindWorldIntentAbort,
-  worldIntentViews,
   worldSelectionIsCurrent,
   worldNodeForWorkspaceSurfaceSelection,
   worldNodeForInspectorPaneFocus,
@@ -43,6 +42,7 @@ import {
   snapshotPriorityForSurface,
   reconcileObservedInspectors,
 } from "./worldInspectorSelection";
+import { worldIntentViews } from "./worldOpenView";
 import { type WorldControlPlaneProps } from "./worldControlPlaneContract";
 import { useWorldObservation } from "./useWorldObservation";
 import { useWorldInspectorWindows } from "./useWorldInspectorWindows";

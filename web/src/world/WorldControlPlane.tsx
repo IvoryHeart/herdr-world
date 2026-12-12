@@ -47,7 +47,7 @@ import { usePresenceWatch } from "./presence";
 import { useGreetingWatch } from "./townMasterGreeting";
 import { TownMasterGreetingHost } from "./TownMasterGreetingHost";
 import { launchedWorldLeaf } from "./worldTerminalPresentation";
-import { worldNodeOpenView } from "./worldInspectorSelection";
+import { worldNodeOpenView } from "./worldOpenView";
 import WorldIntentProfile from "./WorldIntentProfile";
 import { WorldConnectionRequired } from "../features/setup/WorldStatus";
 import { WindowFrame } from "./windows/WindowFrame";
