@@ -789,6 +789,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   screen (`(hover: none) and (pointer: coarse)`), which cannot hover,
   names its buildings as before. The keyboard and screen-reader list
   still names every building.
+- **As built (owner try 5, item 13: the dock).** A desktop's dock is
+  zoom out and in, the turns, All, Next and More (`IslesDock.tsx`); More
+  holds the lenses (Attention, Spend, Pull requests, the shown one
+  checked), the sky (Your clock, its panel over the dock's end), the Town
+  Master, the bin and the islands. A phone's rail is unchanged (try 3).
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

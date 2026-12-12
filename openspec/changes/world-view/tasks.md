@@ -130,6 +130,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.50 Owner try 5, item 10: the bin bus is the prototype's red double-decker (`islesBusMeshes.ts`) (design: as built, owner try 5, item 10).
 - [x] 7b.51 Owner try 5, item 11: a bin bus stop at every street corner, a drop target shown while carrying (`islesCornerStops.ts`) (design: as built, owner try 5, item 11).
 - [x] 7b.52 Owner try 5, item 12: on the island view only a hovered building is named; inside offices plates stay on; touch-only screens unchanged (`islesLabels.ts`, `IslesOverlay.tsx`) (design: as built, owner try 5, item 12).
+- [x] 7b.53 Owner try 5, item 13: the desktop dock zooms; the lenses and the sky move into its More (`IslesDock.tsx`) (design: as built, owner try 5, item 13).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

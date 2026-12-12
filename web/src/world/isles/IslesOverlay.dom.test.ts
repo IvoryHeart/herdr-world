@@ -333,7 +333,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     sheet.remove();
   });
 
-  test("a place open keeps the whole dock, and the phone's rail all but All, which its path's World does; a desktop's zoom waits in More", () => {
+  test("a place open keeps the whole dock, and the phone's rail all but All, which its path's World does; a desktop's dock zooms, its More holds the lenses and the sky", () => {
     const labels = (host: HTMLElement) =>
       [...host.querySelectorAll(".isles-controls button")].map((b) =>
         b.getAttribute("aria-label"),
@@ -356,18 +356,20 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       "More options",
     ]);
     phoneClosed.done();
-    // A desktop's zoom is in the dock's More, as the prototype's dock has
-    // none, with World's further lens and what World adds.
+    // A desktop's zoom is in the dock (owner try 5, item 13); its More
+    // holds the lenses, the sky and what World adds.
     const desk = mount(targets, false, true);
+    expect(labels(desk.host).slice(0, 2)).toEqual(["Zoom out", "Zoom in"]);
     desk.click('.isles-controls [aria-label="More"]');
     expect(
       [...desk.host.querySelectorAll('[role^="menuitem"]')]
         .map((item) => item.getAttribute("aria-label"))
-        .slice(0, 5),
+        .slice(0, 6),
     ).toEqual([
+      "Attention",
+      "Spend",
       "Pull requests",
-      "Zoom in",
-      "Zoom out",
+      "Sky",
       "Town Master",
       expect.stringMatching(/^Bin/),
     ]);
@@ -392,11 +394,11 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         (b) => b.getAttribute("aria-label") ?? b.textContent,
       );
     const open = mount(targets, false, true);
-    // The prototype's whole dock: Town, Spend, the sky, the turns, All, Next.
+    // The dock (owner try 5, item 13): zoom, the turns, All, Next and More,
+    // which holds the lenses and the sky.
     expect(labels(open.host)).toEqual([
-      "Attention",
-      "Spend",
-      expect.stringMatching(/^Sky: /),
+      "Zoom out",
+      "Zoom in",
       "Turn left",
       "Turn right",
       "Frame all islands",
@@ -404,7 +406,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       "More",
     ]);
     open.click('.isles-controls [aria-label="Turn left"]');
-    open.click(".isles-lenses button:nth-child(2)");
+    open.click('.isles-controls [aria-label="More"]');
+    open.click('[role="menuitemradio"][aria-label="Spend"]');
     expect(open.calls).toEqual(["turn 1", "lens spend"]);
     open.calls.length = 0;
     open.click('.isles-controls [aria-label="Frame all islands"]');
@@ -416,9 +419,14 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     open.done();
     // The control: with no place open they are all there.
     const closed = mount(targets, false, false);
-    for (const there of ["Frame all islands", "Next that needs you", "More"])
+    for (const there of [
+      "Zoom out",
+      "Zoom in",
+      "Frame all islands",
+      "Next that needs you",
+      "More",
+    ])
       expect(labels(closed.host)).toContain(there);
-    expect(closed.host.querySelector(".isles-lenses")).not.toBeNull();
     expect(closed.host.querySelector<HTMLElement>(".isles-tree")!.hidden).toBe(
       false,
     );
@@ -456,20 +464,25 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     key("KeyL", "l", field);
     expect(calls).toEqual([]);
     field.remove();
-    expect(host.querySelector('[aria-pressed="true"]')?.textContent).toBe(
-      "Attention",
+    // More's lens shown checked.
+    act(() =>
+      host
+        .querySelector<HTMLElement>('.isles-controls [aria-label="More"]')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true })),
     );
+    expect(
+      host
+        .querySelector('[role="menuitemradio"][aria-checked="true"]')
+        ?.getAttribute("aria-label"),
+    ).toBe("Attention");
     done();
   });
 
   test("the controls do what the gestures do, and the lens chooser shows the lens", () => {
     const { host, calls, click, done } = mount();
-    const more = (label: string) => {
-      click('[aria-label="More"]');
-      click(`[role="menuitem"][aria-label="${label}"]`);
-    };
-    more("Zoom in");
-    more("Zoom out");
+    // The dock's own zoom buttons (owner try 5, item 13).
+    click('.isles-controls [aria-label="Zoom in"]');
+    click('.isles-controls [aria-label="Zoom out"]');
     click('[aria-label="Turn left"]');
     click('[aria-label="Turn right"]');
     click('[aria-label="Frame all islands"]');
@@ -483,21 +496,35 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       "next 1",
     ]);
     calls.length = 0;
-    const spend = [...host.querySelectorAll(".isles-lenses button")].find(
-      (b) => b.textContent === "Spend",
-    ) as HTMLElement;
-    act(() => spend.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    // More holds the lenses, one radio item each, the shown one checked.
+    const lenses = () => {
+      click('[aria-label="More"]');
+      return [...host.querySelectorAll('[role="menuitemradio"]')];
+    };
+    expect(
+      lenses().map((item) => [
+        item.getAttribute("aria-label"),
+        item.getAttribute("aria-checked"),
+      ]),
+    ).toEqual([
+      ["Attention", "true"],
+      ["Spend", "false"],
+      ["Pull requests", "false"],
+    ]);
+    click('[role="menuitemradio"][aria-label="Spend"]');
     expect(calls).toEqual(["lens spend"]);
-    expect(host.querySelector('[aria-pressed="true"]')?.textContent).toBe(
-      "Spend",
-    );
-    // More holds what the prototype's dock has no room for: zoom, the
-    // Town Master, the bin and every island; choosing an island frames it.
+    expect(
+      lenses()
+        .find((item) => item.getAttribute("aria-checked") === "true")
+        ?.getAttribute("aria-label"),
+    ).toBe("Spend");
+    click('[aria-label="More"]');
+    // Then the sky, the Town Master, the bin and every island; choosing
+    // an island frames it, the sky opens its panel.
     click('[aria-label="More"]');
     const items = [...host.querySelectorAll('[role="menuitem"]')];
     expect(items.map((item) => item.getAttribute("aria-label"))).toEqual([
-      "Zoom in",
-      "Zoom out",
+      "Sky",
       "Town Master",
       "Bin, empty",
       "home, 1 room",
@@ -505,17 +532,24 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     ]);
     // An island's number key follows its name, as a shortcut does, so
     // every row's label starts at one edge (port review 48).
-    for (const item of items.slice(4)) {
+    for (const item of items.slice(3)) {
       expect(item.firstChild?.nodeType).toBe(Node.TEXT_NODE);
       expect(item.lastElementChild?.tagName).toBe("KBD");
     }
     calls.length = 0;
     act(() =>
-      (items[5] as HTMLElement).dispatchEvent(
+      (items[4] as HTMLElement).dispatchEvent(
         new MouseEvent("click", { bubbles: true }),
       ),
     );
     expect(calls).toEqual(["focused island:far", "island far"]);
+    // The sky, chosen from More, opens its panel.
+    expect(host.querySelector('[role="dialog"][aria-label="Sky"]')).toBeNull();
+    click('[aria-label="More"]');
+    click('[role="menuitem"][aria-label="Sky"]');
+    expect(
+      host.querySelector('[role="dialog"][aria-label="Sky"]'),
+    ).not.toBeNull();
     done();
   });
 
@@ -681,12 +715,14 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
   });
 
   for (const phone of [false, true])
-    test(`${phone ? "on the phone the controls are World's camera rail with the turns, the lens, Next and the islands in its More, the shell's More button with them" : "off the phone the lenses are a row and the shell keeps its own controls"}`, () => {
+    test(`${phone ? "on the phone the controls are World's camera rail with the turns, the lens, Next and the islands in its More, the shell's More button with them" : "off the phone the dock zooms, its lenses wait in More, and the shell keeps its own controls"}`, () => {
       more = 0;
       const { host, calls, click, done } = mount(targets, phone);
       const controls = host.querySelector<HTMLElement>(".isles-controls")!;
       expect(controls.dataset.phone).toBe(phone ? "true" : undefined);
-      expect(host.querySelector(".isles-lenses") === null).toBe(phone);
+      expect(
+        host.querySelector('.isles-controls [aria-label="Zoom in"]') === null,
+      ).toBe(phone);
       expect("stageControls" in document.documentElement.dataset).toBe(phone);
       const moreButton = host.querySelector<HTMLElement>(
         '.isles-controls [aria-label="More options"]',

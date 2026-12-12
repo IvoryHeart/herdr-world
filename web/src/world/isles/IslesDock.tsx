@@ -1,9 +1,6 @@
 import {
-  ChartColumn,
   CloudSun,
   FileText,
-  GitPullRequest,
-  House,
   Layers,
   MapPin,
   Maximize,
@@ -40,7 +37,7 @@ import { openWorldBin } from "../bin/worldBinEvents";
 import { needsYouState, subscribeNeedsYou, toggleNeedsYou } from "../needsYou";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import { useIslesRail } from "./useIslesRail";
-import { TOWN_LENS_HINTS, TOWN_LENS_NAMES } from "../spatial/lens";
+import { TOWN_LENS_NAMES } from "../spatial/lens";
 import {
   StageMoreButton,
   useStageShellControls,
@@ -54,34 +51,18 @@ import "./islesDock.css";
 
 /**
  * The World view's frame, as the prototype's (world-view design D14): a
- * glass dock at the bottom centre (the lens, the time of day, the turns,
- * All and Next) and, on a desktop, Find or act, chimes, Spec and Needs you
- * at the top right, under World's own bar. What World offers beyond the
- * prototype's frame folds into the dock's More: zoom, the islands, the
- * Town Master and the bin. A phone keeps World's bottom bar and has
+ * glass dock at the bottom centre (zoom, the turns, All and Next) and, on a
+ * desktop, Find or act, chimes, Spec and Needs you at the top right, under
+ * World's own bar. The rest folds into the dock's More (owner try 5, item
+ * 13): the lenses, the sky, the islands, the Town Master and the bin. A phone keeps World's bottom bar and has
  * Town's camera rail instead, with the turns, and the rest in its More.
  */
 
-const LENS_ICON: Record<IslesLensId, typeof House> = {
-  attention: House,
-  spend: ChartColumn,
-  pulls: GitPullRequest,
-};
-
-/**
- * The prototype's dock holds its two lenses, Town and Spend; World's further
- * lenses (Pull requests) wait in the dock's More on a desktop.
- */
-const DOCK_LENSES: readonly IslesLensId[] = ISLES_LENSES.filter(
-  (id) => id !== "pulls",
-);
-const MORE_LENSES = ISLES_LENSES.filter((id) => !DOCK_LENSES.includes(id));
 const isLens = (key: string): key is IslesLensId =>
   (ISLES_LENSES as readonly string[]).includes(key);
 
 /** Menu keys that are actions, not islands. */
-const ZOOM_IN = "zoom-in";
-const ZOOM_OUT = "zoom-out";
+const SKY = "sky";
 const MASTER = "town-master";
 const BIN = "bin";
 const NEXT = "next";
@@ -168,8 +149,7 @@ export function IslesDock({
   );
   const pick = (key: string) => {
     if (key === NEXT) leave(onNext)();
-    else if (key === ZOOM_IN) stage?.zoomStep(1);
-    else if (key === ZOOM_OUT) stage?.zoomStep(-1);
+    else if (key === SKY) setSky(true);
     else if (key === MASTER) sharedGreeting().toggle();
     else if (key === BIN) openWorldBin();
     else if (isLens(key)) onLens(key);
@@ -236,39 +216,29 @@ export function IslesDock({
         <StageMoreButton controls={shell} className="isles-dock-button" />
       </div>
     );
+  // A desktop's dock (owner try 5, item 13): zoom out and in, the turns,
+  // All and Next; the lenses and the sky (Your clock) wait in More, with
+  // the Town Master, the bin and the islands, so the dock stays short.
   return (
     <div
       className="isles-controls isles-dock"
       role="toolbar"
       aria-label="World view controls"
     >
-      <div
-        className="isles-lenses"
-        role="group"
-        aria-label="Lens"
-        title={shortcutTitle("Lens", "stage.lens")}
-      >
-        {DOCK_LENSES.map((id) => {
-          const Icon = LENS_ICON[id];
-          return (
-            <button
-              key={id}
-              type="button"
-              className="isles-dock-button"
-              aria-pressed={lens === id}
-              title={TOWN_LENS_HINTS[id]}
-              onClick={() => onLens(id)}
-            >
-              <Icon size={18} aria-hidden="true" />
-              <span>{TOWN_LENS_NAMES[id]}</span>
-            </button>
-          );
-        })}
-      </div>
-      <span className="isles-dock-sep" />
-      <div className="isles-sky">
-        <TownSkyControl named />
-      </div>
+      {button(
+        "Zoom out",
+        <Minus size={18} aria-hidden="true" />,
+        () => stage?.zoomStep(-1),
+        undefined,
+        shortcutTitle("Zoom out", "stage.zoomOut"),
+      )}
+      {button(
+        "Zoom in",
+        <Plus size={18} aria-hidden="true" />,
+        () => stage?.zoomStep(1),
+        undefined,
+        shortcutTitle("Zoom in", "stage.zoomIn"),
+      )}
       <span className="isles-dock-sep" />
       {turns}
       {button(
@@ -284,18 +254,21 @@ export function IslesDock({
         "Next",
         shortcutTitle("Next that needs you", "town.next"),
       )}
+      {/* The sky's panel, opened from More, stands over the dock's end. */}
+      <div className="isles-sky" data-bare="">
+        <TownSkyControl trigger={false} open={sky} onOpenChange={setSky} />
+      </div>
       <IslesMenu
         label="More"
         menu="More"
         icon={<MoreHorizontal size={18} aria-hidden="true" />}
         items={[
-          ...MORE_LENSES.map((id) => ({
+          ...ISLES_LENSES.map((id) => ({
             key: id,
             label: TOWN_LENS_NAMES[id],
             checked: lens === id,
           })),
-          { key: ZOOM_IN, label: "Zoom in" },
-          { key: ZOOM_OUT, label: "Zoom out" },
+          { key: SKY, label: "Sky" },
           { key: MASTER, label: "Town Master" },
           binItem,
           ...islandItems,

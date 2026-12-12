@@ -436,11 +436,6 @@
   pointer-events: auto;
 }
 
-.isles-lenses {
-  display: flex;
-  gap: 4px;
-}
-
 /* A lens's legend: its scale and what it measures (spatial/lens.ts). */
 .isles-legend {
   position: absolute;

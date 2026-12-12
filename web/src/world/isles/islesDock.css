@@ -258,3 +258,12 @@ body .app[data-mobile-more] .mobile-controls-stack .isles-more-rows {
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
+
+/* A desktop's sky panel opens from the dock's More (IslesDock.tsx), over
+   the dock's end: no button of its own in the dock (owner try 5, item 13). */
+.isles-controls:not([data-phone="true"]) .isles-sky[data-bare] {
+  flex: none;
+  width: 0;
+  height: 0;
+  align-self: flex-start;
+}
