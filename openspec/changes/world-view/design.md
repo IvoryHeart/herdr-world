@@ -162,7 +162,7 @@ are in D16, not here.
 | Hosts filter (shell, per browser) | Filtered-out islands hide. Filtering never moves the others, because the layout comes from the aggregate (D5). |
 | `WorldHost.state` (the machine: ready, degraded, unavailable, empty, disconnected) and each runtime's `HostRuntime.state` (disconnected, connecting, ready, reconnecting, stopping, error, absent), in `shared/hosts.ts` | Bridge lanes and gates (D4). A machine whose state is empty shows an island with no rooms and the gate's "No runtime installed" with the registered runtime choices. |
 | Each node's `stale`, `actionable` and `viewOnly` (`web/src/world/worldObject.ts`), applied through the extracted press rules (`townOpen.ts`) | Grey and read-only follow each node, not the host. A stale room or agent greys and offers no action, even on a live machine: on a degraded machine, the down runtime's rooms grey while the others stay live. A `viewOnly` agent shows its controls as view-only. A whole island greys only when every node on it is stale. The camera can still visit. |
-| Rooms, their colour, order and tab counts; room spots and desk pins (`board_room_pins`, `board_desk_pins`) | Houses in published order with roof and rug in the room colour. Pinned desks come first and keep their rank. Free-form room spots do not apply (islands are not Town's ground plan). Rooms never fold (`ISLES_PRESENTATION_BOUNDS`, owner try 4): a desk for every terminal (pane) of every tab (`islesDeskUnits`), and a room with more than six desks is a tower block of three desks a floor, adding floors as needed. Each window is lit by its desk's agent mark, using Town's urgency order (blocked, question, out of fuel, finished), extracted with the shared rules (D6). |
+| Rooms, their colour, order and tab counts; room spots and desk pins (`board_room_pins`, `board_desk_pins`) | Houses in published order with roof and rug in the room colour. Pinned desks come first and keep their rank. Free-form room spots do not apply (islands are not Town's ground plan). Rooms never fold (`ISLES_PRESENTATION_BOUNDS`, owner try 4): a desk for every terminal (pane) of every tab (`islesDeskUnits`), and a room with more than six desks is a tower block of up to three desks a floor, Town's rows from the top floor down (owner try 5), adding floors as needed. Each window is lit by its desk's agent mark, using Town's urgency order (blocked, question, out of fuel, finished), extracted with the shared rules (D6). |
 | Agent destination and placement (Office projection: room, reception or bar; seated, standing, waiting or bar) | Agent table below. |
 | Groups (Teams and Pods, `shared/groups.ts`) | Threads between members' figures when a member or the group is opened, as Town draws team connectors. |
 | Town master (Settings) | The Town master figure lives in the view-neutral stage slot both views host (D13). The World view draws no second figure. |
@@ -692,7 +692,23 @@ The *Places that open in place* rules apply, drawn in 3D:
   floors or place changed is framed again where it stands, a desk gone
   gives way to its building, and a room closed to its island; the
   buildings in front of the focus stay cut away. A camera the user moved
-  is left alone.
+  is left alone. An Inspector window a building press opened is a level
+  too, above the camera's: Escape closes it as its Close does, then goes
+  back out of the building (`useIslesLevels.tsx`, the shell's
+  `onCloseInspector`); a window closed by its own Close is no longer a
+  level. Inspector windows opened any other way, in this view or another,
+  keep their own Close.
+- **As built (owner try 5, item 6: floors in Town's order).** A tower's
+  floors are Town's rows of its room, from the top: Town's first row on
+  the top floor, left to right, then down. A row is the desks Town puts
+  side by side in that room on a screen of this size, pins first
+  (`spatial/roomDesks.ts`, one placement for both views: Town's
+  `layoutTown` and the World view's `townRoomRows`). A floor holds three
+  desks, so a longer row goes over as few floors as hold it, split
+  evenly (four as two and two). Adding a tab puts it at the end; closing
+  one moves only the desks after it. The tower's furniture stands at the
+  same spots as its agents (`deskSpot`), and its own pins in the close-up
+  go before other places' names.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

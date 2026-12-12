@@ -245,6 +245,8 @@ function seatOf(
   const { seat } = deskSpot(plot, desk, room);
   return {
     x: (seat.x - plot.x) / S,
+    /** Its floor's height, as deskSpot stands it (a tower's Town rows). */
+    y: (seat.y - ISLES_GROUND) / S,
     z: (seat.z - plot.z) / S,
     ahead: Math.sign(Math.sin(seat.face)),
   };
@@ -516,10 +518,9 @@ export function islesTower(
   const tabs = look?.units.map((unit) => unit.desk) ?? [];
   for (let i = 0; i < desks; i++) {
     const seat = seatOf(plot, i, tabs);
-    const floor = Math.floor(i / 3);
-    deskParts(build, seat.x, F + floor * FH, seat.z, rug, seat.ahead);
+    deskParts(build, seat.x, seat.y, seat.z, rug, seat.ahead);
     if (islesJoinsLast(plot, tabs, i))
-      joinDesks(build, seatOf(plot, i - 1, tabs), seat, F + floor * FH);
+      joinDesks(build, seatOf(plot, i - 1, tabs), seat, seat.y);
   }
   // The entrance canopy and its lamp, off with the front close up.
   build.opening("hides");

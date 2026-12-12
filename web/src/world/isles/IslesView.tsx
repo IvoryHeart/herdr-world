@@ -28,11 +28,17 @@ import {
   ISLES_PRESENTATION_BOUNDS,
   islandInputs,
   islandsShown,
+  type IslesTownRows,
   layoutIslands,
 } from "../spatial/islands";
 import { createTownLookResolver, usePublishedLooks } from "../spatial/look";
 import { useCurrentUsageStops } from "../spatial/outOfFuel";
 import { townDeskPins } from "../spatial/pinOrder";
+import {
+  TOWN_DESK_COLUMNS,
+  townRoomRows,
+  townScreenOf,
+} from "../spatial/roomDesks";
 import { usePresentedOffice } from "../spatial/presentedOffice";
 import { type SpatialWheel, useSpatialWheel } from "../spatial/wheel";
 import {
@@ -195,10 +201,22 @@ export default function IslesView({
   const office = usePresentedOffice(source, observed, stops);
   const hostRecords = usePublishedHostRecords();
   const hosts = useMemo(() => readPublishedHosts(hostRecords), [hostRecords]);
-  const layout = useMemo(
-    () => layoutIslands(islandInputs(office, grouping, hosts)),
-    [office, grouping, hosts],
-  );
+  // A tower's floors are Town's rows of its room (owner try 5), as Town
+  // lays them out on a screen this size.
+  const layout = useMemo(() => {
+    const deskColumns =
+      TOWN_DESK_COLUMNS[townScreenOf(window.innerWidth, window.innerHeight)];
+    const pinned = new Map(
+      [...townDeskPins(office, deskPins)].map(([key, pin]) => [key, pin.rank]),
+    );
+    const rows: IslesTownRows = (room) =>
+      townRoomRows(
+        room.desks.map((desk) => desk.key),
+        deskColumns,
+        pinned,
+      );
+    return layoutIslands(islandInputs(office, grouping, hosts, rows));
+  }, [office, grouping, hosts, deskPins]);
   const shownConnections = useMemo(
     () => new Set(world.hosts.map((host) => host.connection.connectionId)),
     [world.hosts],

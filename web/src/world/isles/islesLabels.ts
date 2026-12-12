@@ -157,13 +157,16 @@ export function islesLabelSize(
   if ((target.kind === "desk" || target.kind === "agent") && plain)
     return {
       width: Math.min(DESK_COMPACT, 14 + text.length * 6),
-      height: 20,
+      height: PLATE_HEIGHT,
     };
   // A desk's plate: one 11-pixel monospace line, 18 pixels tall, no wider
   // than a desk at a close-up, its name clipped with Town's ellipsis
   // (isles.css).
   if (target.kind === "desk")
-    return { width: Math.min(DESK_WIDE, 18 + text.length * 7), height: 20 };
+    return {
+      width: Math.min(DESK_WIDE, 18 + text.length * 7),
+      height: PLATE_HEIGHT,
+    };
   // A quest's pennant adds its flag (isles.css).
   const pennant = target.quest ? 15 : 0;
   if (target.kind === "agent")
@@ -245,6 +248,8 @@ export type IslesLabelFit = {
  */
 /** A desk's name plate moved down or up a row, to clear its neighbours', in CSS pixels. */
 const DESK_ROW = 22;
+/** A desk's name plate's height (isles.css), in CSS pixels. */
+const PLATE_HEIGHT = 20;
 
 /** A desk's compact name plate at most, in CSS pixels (isles.css). */
 const DESK_COMPACT = 72;
@@ -300,7 +305,7 @@ function fitsOf(
   if (target.kind === "agent" && target.mark && room)
     return [
       ...[false, true].flatMap((plain) => {
-        const { width } = islesLabelSize(
+        const { width, height } = islesLabelSize(
           target,
           target.text,
           false,
@@ -308,11 +313,14 @@ function fitsOf(
           plain,
         );
         const lean = width / 2 - PIN_MARK / 2;
+        // A row down or up by its own height: a pin stands taller than a
+        // plate, so a plate's row would leave it over its neighbours'.
+        const row = Math.max(DESK_ROW, height + DESK_ROW - PLATE_HEIGHT);
         return [
           [0, 0],
           [lean, 0],
-          [0, DESK_ROW],
-          [0, -DESK_ROW],
+          [0, row],
+          [0, -row],
         ].map(([dx, dy]) => ({
           dx: dx!,
           dy: dy!,
@@ -497,9 +505,6 @@ export function islesVisibleLabels(
   // The room in close-up (pressed or found) names its desks, its + and the
   // agents at them a little further off, as far as a phone's close-up
   // stands back for its free band (port-54).
-  const room = targets.find(
-    (target) => target.key === focused && target.kind === "house",
-  )?.plot;
   // The room looked at (port-54, P1): the one pressed or found, or one of
   // its desks or agents, else the house the camera looks at. Only its desks
   // are named, so no other room's plates stand over its facade or over
@@ -507,6 +512,11 @@ export function islesVisibleLabels(
   const lookedAt =
     targets.find((target) => target.key === focused && target.plot)?.plot ??
     (view.at ? houseAt(targets, view.at) : undefined);
+  // ...and a room the camera stands close up to, flown there or kept there
+  // after a close (owner try 5), is in close-up as one pressed is.
+  const room =
+    targets.find((target) => target.key === focused && target.kind === "house")
+      ?.plot ?? (pixels >= CLOSE_UP_READS_FROM ? lookedAt : undefined);
   const plate = (target: IslesTarget) =>
     target.kind === "desk" ||
     target.kind === "seat" ||
@@ -581,7 +591,8 @@ export function islesVisibleLabels(
             closeUp(target)
             ? CLOSE_UP_PLATES + target.priority / 100
             : roomPin(target)
-              ? CLOSE_UP_PLATES + 0.5
+              ? // After its plates, before another place's name (2).
+                CLOSE_UP_PLATES + 0.25
               : rankOf(target, near, named(target), first),
     }))
     .sort(

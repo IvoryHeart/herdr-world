@@ -495,9 +495,10 @@ export function IslesLayer(props: Props) {
   }, [card, cardItem, cardRider]);
   // Escape goes back one level: the panel, then the camera's (owner try 5).
   const panel = peek || card ? () => (setPeek(null), setCard(null)) : null;
-  const levels = useIslesLevels({ stage, focused, setFocused, panel });
+  const camera = { stage, focused, setFocused };
+  const levels = useIslesLevels({ ...props, ...camera, panel });
   // After a close the camera keeps to its building (owner try 5).
-  useIslesFollow({ stage, focused, setFocused, byKey });
+  useIslesFollow({ ...camera, byKey });
   const putBack = (id: string) =>
     void worldBinStore()
       .restore(id)
@@ -587,8 +588,10 @@ export function IslesLayer(props: Props) {
     // A room is selected as Town selects it; World shows its Inspector. On
     // a phone, where the Inspector covers the close-up, the first press
     // shows the open house, its desks named; a second opens the Inspector.
-    if (target.kind === "house" && target.plot && (!mobile || again))
+    if (target.kind === "house" && target.plot && (!mobile || again)) {
       void props.onSelect?.(target.plot);
+      levels.inspect(target.plot);
+    }
   };
   const activateRef = useRef(activate);
   activateRef.current = activate;

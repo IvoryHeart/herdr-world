@@ -405,6 +405,12 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       else openInBackground(id, view);
     },
   );
+  const stableCloseInspector = useStableCallback((id: string) => {
+    const conversation = inspectorConversations.find(
+      (candidate) => candidate.nodeId === id,
+    );
+    if (conversation) closeInspector(conversation);
+  });
   const stableOpenFiles = useStableCallback((id: string) =>
     stableOpenInspectorView(id, "files"),
   );
@@ -570,6 +576,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
           onOpenInspectorView={stableOpenInspectorView}
           onOpenFiles={stableOpenFiles}
           onOpenTerminal={stableOpenTerminalById}
+          onCloseInspector={stableCloseInspector}
           onNodeAnchorsChange={setVisualConversationAnchors}
         />
         {connectionRequired ? null : (

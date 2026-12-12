@@ -3,6 +3,7 @@ import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
 import {
   type IslandInput,
   islandBridges,
+  islesTowerCells,
   layoutIslands,
 } from "../spatial/islands";
 import {
@@ -12,6 +13,7 @@ import {
   gateAngle,
   houseSize,
   islesBeaches,
+  islesJoinsLast,
   islesRoads,
   loungeSpot,
   queueSpot,
@@ -205,6 +207,53 @@ describe("desks and windows", () => {
       floors.add(Math.round(window.y * 100));
     }
     expect(floors.size).toBe(4);
+  });
+
+  test("a tower's first tabs are on its top floor, left to right, each floor holding Town's row, and two panes of a tab on one floor join", () => {
+    // Town's rows of a room of seven tabs, the third with two panes: the
+    // first row's four desks on two floors, then a floor each.
+    const tabs = [0, 1, 2, 2, 3, 4, 5, 6];
+    const inputs: IslandInput[] = [
+      {
+        key: "home",
+        label: "home",
+        local: true,
+        rooms: [
+          {
+            key: "r",
+            desks: 8,
+            tower: islesTowerCells(tabs, [[0, 1, 2], [3, 4, 5], [6]]),
+          },
+        ],
+      },
+    ];
+    const plot = layoutIslands(inputs).islands[0]!.plots.find(
+      (one) => one.key === "r",
+    )!;
+    expect(plot.kind).toBe("tower");
+    const spots = tabs.map((_, unit) => deskSpot(plot, unit, tabs).seat);
+    const storey = (unit: number) => Math.round(spots[unit]!.y * 100);
+    // Tab 0's desk highest, tab 6's lowest: Town's order from the top.
+    const heights = [...new Set(tabs.map((_, unit) => storey(unit)))];
+    expect(heights).toEqual([...heights].sort((a, b) => b - a));
+    expect(heights).toHaveLength(plot.floors);
+    expect(storey(0)).toBe(heights[0]!);
+    expect(storey(7)).toBe(heights.at(-1)!);
+    // Each floor's desks left to right in Town's order.
+    for (let unit = 1; unit < tabs.length; unit++)
+      if (storey(unit) === storey(unit - 1))
+        expect(spots[unit]!.x).toBeGreaterThan(spots[unit - 1]!.x);
+    // Tab 2's two panes share a floor and join; tab 1 and tab 2 do not.
+    expect(tabs.map((_, unit) => islesJoinsLast(plot, tabs, unit))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 });
 

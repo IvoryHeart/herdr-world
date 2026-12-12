@@ -23,6 +23,11 @@ export type SpatialViewProps = {
     focus?: boolean,
   ): void;
   onOpenTerminal(id: string, signal?: AbortSignal): Promise<void>;
+  /**
+   * Close a node's Inspector window, as its own Close does: the World view's
+   * Escape closes the one its building press opened (owner try 5).
+   */
+  onCloseInspector?(id: string): void;
   /** The open Inspector windows, whose nodes the view anchors. */
   floatingTerminals: readonly { nodeId: string }[];
   onConversationNodeAnchorsChange(

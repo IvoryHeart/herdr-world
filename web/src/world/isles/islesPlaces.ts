@@ -114,15 +114,25 @@ const SEAT_TO_DESK = 0.39;
  * drawn desk's tab.
  */
 export function islesJoinsLast(
-  plot: Pick<IslandPlot, "kind">,
+  plot: Pick<IslandPlot, "kind" | "cells">,
   tabs: readonly number[],
   unit: number,
 ): boolean {
   if (unit < 1 || tabs[unit] !== tabs[unit - 1]) return false;
   return plot.kind === "tower"
-    ? Math.floor(unit / DESKS_PER_FLOOR) ===
-        Math.floor((unit - 1) / DESKS_PER_FLOOR)
+    ? towerCell(plot, unit).floor === towerCell(plot, unit - 1).floor
     : islesDeskGrid(tabs)[unit]?.row === islesDeskGrid(tabs)[unit - 1]?.row;
+}
+
+/** A tower desk's floor (from the top) and place: Town's rows (islesTowerCells), else three a floor in tab order. */
+function towerCell(plot: Pick<IslandPlot, "cells">, desk: number) {
+  return (
+    plot.cells?.[desk] ?? {
+      floor: Math.floor(desk / DESKS_PER_FLOOR),
+      slot: desk % DESKS_PER_FLOOR,
+      across: DESKS_PER_FLOOR,
+    }
+  );
 }
 
 /**
@@ -141,10 +151,11 @@ export function deskSpot(
     typeof room === "number" ? Array.from({ length: room }, (_, n) => n) : room;
   const desks = tabs.length;
   if (plot.kind === "tower") {
-    const floor = Math.floor(desk / DESKS_PER_FLOOR);
-    const unit = desk % DESKS_PER_FLOOR;
-    const x = plot.x + (unit - 1) * TOWER_UNIT;
-    const y = ISLES_FLOOR + floor * TOWER_STOREY;
+    // Town's first row on the top floor (owner try 5), each floor's desks
+    // left to right at its three windows.
+    const { floor, slot } = towerCell(plot, desk);
+    const x = plot.x + (slot - 1) * TOWER_UNIT;
+    const y = ISLES_FLOOR + (plot.floors - 1 - floor) * TOWER_STOREY;
     return {
       // The prototype's desk a flat, set back from the window; its chair
       // between it and the window.

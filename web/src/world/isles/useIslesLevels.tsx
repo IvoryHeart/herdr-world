@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLayer } from "../../layerStack";
 import type { IslesCameraLevel, IslesStageHandle } from "./islesStageHandle";
 
@@ -9,7 +9,9 @@ import type { IslesCameraLevel, IslesStageHandle } from "./islesStageHandle";
  * phone Back) pops one, flying back to it as it was. A panel (the peek, a
  * card) is the top level and closes first; an open search or text field
  * closes before any, and Escape typed in a field or a terminal stays
- * there. All of it rides World's one layer stack (layerStack.ts).
+ * there. An Inspector window a building press opened is a level too,
+ * above the camera's: Escape closes it as its Close does. All of it rides
+ * World's one layer stack (layerStack.ts).
  */
 
 type Level = { id: number; camera: IslesCameraLevel; focused: string | null };
@@ -24,18 +26,59 @@ function IslesLevelLayer({ onBack }: { onBack(): void }) {
   return null;
 }
 
+/** The Inspector window a press opened, a level while it is open. */
+function IslesInspectorLayer({
+  open,
+  onClose,
+  onGone,
+}: {
+  open: boolean;
+  onClose(): void;
+  onGone(): void;
+}) {
+  useLayer(open, onClose, {
+    element: () => null,
+    stays: true,
+    fromFields: false,
+  });
+  // Closed any way (Escape, its Close, a view switch): no longer a level.
+  const seen = useRef(false);
+  useEffect(() => {
+    if (open) seen.current = true;
+    else if (seen.current) onGone();
+  }, [open, onGone]);
+  return null;
+}
+
 export function useIslesLevels({
   stage,
   focused,
   setFocused,
   panel,
+  floatingTerminals: windows = [],
+  onCloseInspector: closeWindow,
 }: {
   stage: IslesStageHandle | null;
   focused: string | null;
   setFocused(key: string | null): void;
   /** A panel (the peek, a card) is open: the top level, closed so. */
   panel: (() => void) | null;
+  /** The open Inspector windows (SpatialViewProps). */
+  floatingTerminals?: readonly { nodeId: string }[];
+  /** Closes a node's Inspector window (SpatialViewProps). */
+  onCloseInspector?: (id: string) => void;
 }) {
+  // The node whose Inspector window a press opened, by press.
+  const [inspected, setInspected] = useState<{ id: string; at: number } | null>(
+    null,
+  );
+  const presses = useRef(0);
+  /** A press opened (or raised) a node's Inspector window. */
+  const inspect = useCallback((id: string) => {
+    presses.current += 1;
+    setInspected({ id, at: presses.current });
+  }, []);
+  const gone = useCallback(() => setInspected(null), []);
   const levels = useRef<Level[]>([]);
   const [shown, setShown] = useState<readonly Level[]>([]);
   const ids = useRef(0);
@@ -66,8 +109,18 @@ export function useIslesLevels({
   useLayer(panel !== null, () => latestPanel.current?.(), {
     element: () => document.querySelector(".isles-peek-layer"),
   });
-  const layers = shown.map((level) => (
-    <IslesLevelLayer key={level.id} onBack={() => back(level.id)} />
-  ));
-  return { enter, layers };
+  const layers = [
+    ...shown.map((level) => (
+      <IslesLevelLayer key={level.id} onBack={() => back(level.id)} />
+    )),
+    inspected && closeWindow ? (
+      <IslesInspectorLayer
+        key={`inspector-${inspected.at}`}
+        open={windows.some((one) => one.nodeId === inspected.id)}
+        onClose={() => closeWindow(inspected.id)}
+        onGone={gone}
+      />
+    ) : null,
+  ];
+  return { enter, inspect, layers };
 }

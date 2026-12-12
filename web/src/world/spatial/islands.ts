@@ -113,16 +113,73 @@ export function islesDeskGrid(tabs: readonly number[]): IslesDeskCell[] {
   return cells;
 }
 
-/** A room as the layout reads it: its key, its desks (one per terminal, pane) and their rows in a house (islesDeskGrid). */
-type IslandRoomInput = { key: string; desks: number; rows?: number };
+/** Where a tower's desk stands: its floor counted from the top, its place on that floor and how many the floor holds. */
+type IslesTowerCell = { floor: number; slot: number; across: number };
 
-function roomInput(room: Pick<OfficeRoom, "key" | "desks">): IslandRoomInput {
+/**
+ * @internal Exported for its tests.
+ * A tower's desks on its floors (owner try 5): Town's rows from the top
+ * floor down, each row's desks left to right on one floor, a row longer
+ * than a floor over as few floors as hold it, evenly. `tabs` is each drawn
+ * desk's tab (islesDeskUnits); `rows`, Town's rows of tabs (a tab Town
+ * leaves out comes last).
+ */
+export function islesTowerCells(
+  tabs: readonly number[],
+  rows: readonly (readonly number[])[],
+): { floors: number; cells: IslesTowerCell[] } {
+  const unitsOf = new Map<number, number[]>();
+  tabs.forEach((tab, unit) => {
+    unitsOf.set(tab, [...(unitsOf.get(tab) ?? []), unit]);
+  });
+  const placed = new Set(rows.flat());
+  const left = [...unitsOf.keys()].filter((tab) => !placed.has(tab));
+  const cells: IslesTowerCell[] = [];
+  let floor = 0;
+  for (const row of [...rows, left]) {
+    const units = row.flatMap((tab) => unitsOf.get(tab) ?? []);
+    const floors = Math.ceil(units.length / DESKS_PER_FLOOR);
+    for (let f = 0, at = 0; f < floors; f++, floor++) {
+      const across = Math.ceil((units.length - at) / (floors - f));
+      for (let slot = 0; slot < across; slot++)
+        cells[units[at + slot]!] = { floor, slot, across };
+      at += across;
+    }
+  }
+  return { floors: Math.max(1, floor), cells };
+}
+
+/**
+ * A room's desks in Town's rows, as indices of its desks (tabs), top row
+ * first, each left to right: the World view passes Town's own placement
+ * (townLayout.ts `townRoomRows`), so a tower's floors read as Town's room.
+ */
+export type IslesTownRows = (
+  room: Pick<OfficeRoom, "key" | "desks">,
+) => readonly (readonly number[])[];
+
+/** A room as the layout reads it: its key, its desks (one per terminal, pane), their rows in a house (islesDeskGrid) and a tower's floors. */
+type IslandRoomInput = {
+  key: string;
+  desks: number;
+  rows?: number;
+  tower?: { floors: number; cells: readonly IslesTowerCell[] };
+};
+
+function roomInput(
+  room: Pick<OfficeRoom, "key" | "desks">,
+  townRows: IslesTownRows | undefined,
+): IslandRoomInput {
   const units = islesDeskUnits(room);
-  const grid = islesDeskGrid(units.map((unit) => unit.desk));
+  const tabs = units.map((unit) => unit.desk);
+  const grid = islesDeskGrid(tabs);
   return {
     key: room.key,
     desks: units.length,
     rows: (grid.at(-1)?.row ?? 0) + 1,
+    ...(units.length > HOUSE_TABS
+      ? { tower: islesTowerCells(tabs, townRows?.(room) ?? []) }
+      : {}),
   };
 }
 
@@ -247,8 +304,10 @@ export type IslandPlot = {
   /** A room's key, or a civic place's id. */
   key: string;
   kind: "house" | "tower" | "civic";
-  /** Floors of a tower (three desks each); 1 for a house or a civic place. */
+  /** Floors of a tower (up to three desks each); 1 for a house or a civic place. */
   floors: number;
+  /** A tower's desks on its floors, in Town's rows from the top (islesTowerCells). */
+  cells?: readonly IslesTowerCell[];
   /** Desks drawn, one per terminal, never folded; absent for a civic place. */
   desks?: number;
   /** A house's rows of desks (islesDeskGrid); two desks to a row when absent. */
@@ -401,7 +460,10 @@ function roomPlot(
   return {
     key: room.key,
     kind: tower ? "tower" : "house",
-    floors: tower ? Math.ceil(room.desks / DESKS_PER_FLOOR) : 1,
+    floors: tower
+      ? (room.tower?.floors ?? Math.ceil(room.desks / DESKS_PER_FLOOR))
+      : 1,
+    ...(tower && room.tower ? { cells: room.tower.cells } : {}),
     desks: room.desks,
     ...(!tower && room.rows !== undefined ? { rows: room.rows } : {}),
     x: at.x,
@@ -607,6 +669,8 @@ export function islandInputs(
   office: HerdrOfficeProjection,
   grouping: HostGrouping | undefined,
   hosts: readonly PublishedHost[] = [],
+  /** Town's rows of each room's desks, for a tower's floors; else in tab order. */
+  townRows?: IslesTownRows,
 ): IslandInput[] {
   const rank = new Map<string, number>();
   const localOf = new Map<string, boolean>();
@@ -647,7 +711,7 @@ export function islandInputs(
       islands.get(townBuildingOf(room))?.input.rooms as
         | IslandRoomInput[]
         | undefined
-    )?.push(roomInput(room));
+    )?.push(roomInput(room, townRows));
   const groups = [...islands.values()]
     .sort((a, b) => a.rank - b.rank || a.seen - b.seen)
     .map(({ input }) => input);

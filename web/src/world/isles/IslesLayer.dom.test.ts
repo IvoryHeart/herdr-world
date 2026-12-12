@@ -313,6 +313,14 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       );
       await settle();
     };
+    /** The same view given other shell props (an Inspector window opened). */
+    const update = async (next: Partial<Props>) => {
+      Object.assign(props, next);
+      await act(async () =>
+        root.render(createElement(IslesLayer, { ...props })),
+      );
+      await settle();
+    };
     const all = <T extends HTMLElement = HTMLElement>(selector: string) => [
       ...document.querySelectorAll<T>(selector),
     ];
@@ -325,6 +333,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       stage,
       layout,
       show,
+      update,
       entry,
       all,
       chooser: () => document.querySelector<HTMLElement>(".town-chooser"),
@@ -619,6 +628,50 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     const flown = view.stage.flights.length;
     await view.key(document.body, "Escape");
     expect(view.stage.flights.length).toBe(flown);
+    await view.unmount();
+  });
+
+  test("an Inspector window a building press opened is the top level: Escape closes it as its Close does, then goes back out of the building; closed by its own Close it is no level (owner try 5, X14)", async () => {
+    const room = first.roomKey;
+    const closed: string[] = [];
+    const view = await mount(fixture, {
+      onSelect: () => undefined,
+      floatingTerminals: [],
+      onCloseInspector: (id: string) => {
+        closed.push(id);
+        void view.update({ floatingTerminals: [] });
+      },
+    } as Partial<Props>);
+    view.stage.flights.length = 0;
+    await view.press(view.entry(`house:${room}`));
+    const house = view.stage.flights.at(-1)!;
+    expect(house).toStartWith("house ");
+    // The shell opens the room's Inspector window.
+    await view.update({ floatingTerminals: [{ nodeId: room }] });
+    // Escape in a field in it stays there.
+    const field = document.createElement("input");
+    document.body.append(field);
+    await view.key(field, "Escape");
+    field.remove();
+    expect(closed).toEqual([]);
+    // First Escape: the window closes; the camera stays.
+    await view.key(document.body, "Escape");
+    await settle();
+    expect(closed).toEqual([room]);
+    expect(view.stage.flights.at(-1)).toBe(house);
+    // Next: out of the building.
+    await view.key(document.body, "Escape");
+    expect(view.stage.flights.at(-1)).toBe("back to start");
+    expect(closed).toEqual([room]);
+    // Pressed again, the window opens, and its own Close shuts it: the
+    // next Escape goes back out of the building, closing nothing.
+    const stood = view.stage.flights.at(-1);
+    await view.press(view.entry(`house:${room}`));
+    await view.update({ floatingTerminals: [{ nodeId: room }] });
+    await view.update({ floatingTerminals: [] });
+    await view.key(document.body, "Escape");
+    expect(closed).toEqual([room]);
+    expect(view.stage.flights.at(-1)).toBe(`back to ${stood}`);
     await view.unmount();
   });
 

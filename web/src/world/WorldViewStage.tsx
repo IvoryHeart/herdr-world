@@ -55,6 +55,7 @@ export type WorldViewStageProps = {
   onOpenInspectorView: Town["onOpenInspectorView"] & Code["onOpenAgent"];
   onOpenFiles: Board["onOpenFiles"];
   onOpenTerminal: Town["onOpenTerminal"] & Code["onOpenTerminal"];
+  onCloseInspector: NonNullable<Desk["onCloseInspector"]>;
   onNodeAnchorsChange: Town["onConversationNodeAnchorsChange"] &
     Board["onNodeAnchorsChange"];
 };
@@ -132,6 +133,7 @@ export const WorldViewStage = memo(function WorldViewStage({
   onOpenInspectorView,
   onOpenFiles,
   onOpenTerminal,
+  onCloseInspector,
   onNodeAnchorsChange,
 }: WorldViewStageProps) {
   return (
@@ -153,6 +155,7 @@ export const WorldViewStage = memo(function WorldViewStage({
             onSelect={onSelect}
             onOpenInspectorView={onOpenInspectorView}
             onOpenTerminal={onOpenTerminal}
+            onCloseInspector={onCloseInspector}
             floatingTerminals={townConversations}
             onConversationNodeAnchorsChange={onNodeAnchorsChange}
             onGoToTown={onGoToTown}
