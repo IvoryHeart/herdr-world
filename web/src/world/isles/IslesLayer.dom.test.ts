@@ -650,6 +650,51 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
+  test("a touch screen, which cannot hover, names no room on the island view at load, and names the room tapped (port-67, X20)", async () => {
+    const real = globalThis.matchMedia;
+    globalThis.matchMedia = ((query: string) => ({
+      ...real.call(globalThis, query),
+      matches: query.includes("hover: none") || query.includes("coarse"),
+      addEventListener() {},
+      removeEventListener() {},
+    })) as typeof globalThis.matchMedia;
+    const view = await mount();
+    try {
+      const island = view.layout.islands[0]!;
+      const room = fixture.office.rooms[0]!;
+      // Close enough that the rooms' plates read, the houses still shut,
+      // each label projected apart.
+      view.stage.raw.open = false;
+      view.stage.raw.distance = 60;
+      view.stage.raw.project = ((x: number, _y: number, z: number) => ({
+        x: W / 2 + (x - island.x) * 30,
+        y: H / 2 + (z - island.z) * 30,
+        front: true,
+      })) as never;
+      const plate = () =>
+        view
+          .all(".isles-label-house")
+          .find((element) =>
+            element
+              .querySelector(".isles-label-text")
+              ?.textContent?.startsWith(room.displayLabel),
+          )!;
+      await act(async () => view.stage.drawn());
+      await settle();
+      expect(plate().hidden).toBe(true);
+      // Tapped (the press focuses its entry): named.
+      await act(async () =>
+        view.entry(`house:${room.key}`)!.focus({ preventScroll: true }),
+      );
+      await act(async () => view.stage.drawn());
+      await settle();
+      expect(plate().hidden).toBe(false);
+    } finally {
+      await view.unmount();
+      globalThis.matchMedia = real;
+    }
+  });
+
   test("on a phone a room's first press opens its close-up only, a second its Inspector; on a desktop the first does both (port-54)", async () => {
     const { updateLayoutPreferences } = await import("../../layoutPreferences");
     const room = office.rooms[0]!;

@@ -136,6 +136,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.56 Port 66: a new agent's walk reaches the stage; Escape closes a window a desk or agent press opened (design: as built, port 66).
 - [x] 7b.57 Port 66, X16: in a tower a tab is one desk, its panes monitors side by side; a floor is one Town row (design: as built, port 66).
 - [x] 7b.58 Port 67, X16 on real data: a floor holds a whole Town row of up to eight, a row of five on one floor (design: as built, port 67).
+- [x] 7b.59 Port 67, X20: street zoom near a room and a touch screen's island view name no building until it is hovered or tapped (design: as built, item 12).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

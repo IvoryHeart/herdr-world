@@ -1280,7 +1280,7 @@ test("a desktop overview's numbered room crowded past its name still shows its n
   }
 });
 
-test("on the island view only a hovered building is named, or the one someone hovered stands in; attention pins, a stop to drop on and the island's name still speak; inside a room, or on a touch screen, names are as before (owner try 5, item 12)", () => {
+test("on the island view only a hovered building is named, or the one someone hovered stands in; attention pins, a stop to drop on and the island's name still speak; inside a room names are as before, and a touch screen names a room once tapped (owner try 5, item 12; port-67, X20)", () => {
   const width = 1280;
   const height = 800;
   // Twelve screen pixels to a prototype unit: the houses read, no room
@@ -1358,8 +1358,22 @@ test("on the island view only a hovered building is named, or the one someone ho
   expect(afar(null).has("house:b")).toBe(false);
   expect(afar(null).has("island:home")).toBe(true);
   expect(afar("house:a").has("house:a")).toBe(true);
-  // A touch screen, which has no hover, names the rooms as before.
-  const touch = islesVisibleLabels(targets, spots, view);
-  expect(touch.has("house:a")).toBe(true);
-  expect(touch.has("house:b")).toBe(true);
+  // Zoomed in to street level by room a, nothing pressed: still the
+  // island view, so neither room nor the hall is named until hovered
+  // (port-67, X20).
+  const street = { width, height, distance: distance / 2, at: { x: 10, z: 0 } };
+  const atStreet = (hovered: string | null) =>
+    islesVisibleLabels(targets, spots, street, null, undefined, undefined, [], {
+      hovered,
+    });
+  for (const key of ["house:a", "house:b", "place:hall", "agent:works"])
+    expect({ key, shown: atStreet(null).has(key) }).toEqual({
+      key,
+      shown: false,
+    });
+  expect(atStreet("house:b").has("house:b")).toBe(true);
+  // A touch screen, which never hovers, names no room on the island view
+  // (port-67, X20), but names the one tapped, as a press does.
+  expect(shown(null)).toEqual(speaking);
+  expect(shown(null, "house:b")).toEqual(expect.arrayContaining(["house:b"]));
 });

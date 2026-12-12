@@ -786,9 +786,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   state, a tagged truck, and what the keyboard, a search or World's
   selected room chose. Inside a room or an open place every plate stays
   on, and the overview of several islands is unchanged. A touch-only
-  screen (`(hover: none) and (pointer: coarse)`), which cannot hover,
-  names its buildings as before. The keyboard and screen-reader list
-  still names every building.
+  screen, which cannot hover, names a building once it is tapped
+  (port-67, X20: it named them all before). Zoomed in to street level
+  near a room with nothing pressed is still the island view (port-67,
+  X20); only a room pressed, brought to or opened is inside it. The
+  keyboard and screen-reader list still names every building.
 - **As built (owner try 5, item 13: the dock).** A desktop's dock is
   zoom out and in, the turns, All, Next and More (`IslesDock.tsx`); More
   holds the lenses (Attention, Spend, Pull requests, the shown one
@@ -827,6 +829,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   up to eight (Town's widest): up to four stand at the four flats' places,
   more share the floor evenly, their desks, windows and monitors narrower
   (`towerSlotX`, `towerFlat`). Tabs Town leaves out stand four a floor.
+  Names (X20): street zoom near a room and a touch screen's island view
+  wait for a hover or a tap, as item 12 asks (see item 12 above).
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands

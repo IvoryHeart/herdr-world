@@ -178,14 +178,6 @@ export function IslesOverlay({
   focusedRef.current = focused;
   const hoveredRef = useRef(hovered);
   hoveredRef.current = hovered;
-  // A touch-only screen (a phone, a tablet) cannot hover: it names its
-  // buildings as before; everything else waits for a hover (item 12).
-  const pointerHovers = useMemo(
-    () =>
-      globalThis.matchMedia?.("(hover: none) and (pointer: coarse)")
-        ?.matches !== true,
-    [],
-  );
   // Labels for every target that may show: names, pins and the focused one.
   const labelled = useMemo(
     () =>
@@ -229,8 +221,9 @@ export function IslesOverlay({
       undefined,
       fits,
       furniture(root.current),
-      // Names wait for a hover only where a pointer can hover (item 12).
-      pointerHovers ? { hovered: hoveredRef.current } : undefined,
+      // Names wait for a hover (item 12); a touch screen, which cannot
+      // hover, names a building once it is tapped (port-67, X20).
+      { hovered: hoveredRef.current },
     );
     const leans = new Map(
       labelled.flatMap((target) =>
@@ -319,7 +312,7 @@ export function IslesOverlay({
       );
     }
     root.current?.setAttribute("data-labels", String(shown.size));
-  }, [stage, labelled, pointerHovers]);
+  }, [stage, labelled]);
   const placeRef = useRef(place);
   placeRef.current = place;
   useLayoutEffect(() => place(), [place, focused, hovered]);

@@ -476,8 +476,9 @@ export function islesVisibleLabels(
   fits?: Map<string, IslesLabelFit>,
   blocked: readonly IslesScreenBox[] = [],
   /**
-   * A pointer that hovers (a mouse or trackpad) and what it is over, the
-   * stage's or a label's hover; none on a touch screen.
+   * What the pointer is over, the stage's or a label's hover (never
+   * anything on a touch screen, which names a building once tapped); absent,
+   * nothing waits for a hover.
    */
   pointer?: { hovered: string | null },
 ): Set<string> {
@@ -579,11 +580,19 @@ export function islesVisibleLabels(
   // What still speaks: the islands' names, the pins of agents that need
   // you, a stop to drop on, the POST board and a bridge's state, and what
   // the keyboard or a search chose. A touch screen, which cannot hover,
-  // names them as before; inside an office every plate stays on.
+  // names the building tapped (port-67, X20); inside an office every
+  // plate stays on.
   const over = pointer?.hovered
     ? targets.find((target) => target.key === pointer.hovered)
     : undefined;
-  const islandView = pointer !== undefined && room === undefined && !open;
+  // Zoomed in to street level near a room is still the island view: only
+  // a room pressed, brought to or opened is inside its office (port-67).
+  const islandView =
+    pointer !== undefined &&
+    !open &&
+    !targets.some(
+      (target) => target.key === focused && target.kind === "house",
+    );
   const building = (target: IslesTarget) =>
     target.kind === "house" ||
     target.kind === "place" ||
