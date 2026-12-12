@@ -63,7 +63,7 @@ export function binRiderKey(ids: readonly string[]): string {
 }
 
 /** The view an agent was put in the bin from (reported back with its outcome). */
-export type BinView = "board" | "town" | "desk" | "other";
+export type BinView = "board" | "town" | "desk" | "world" | "other";
 
 /** The pane to close, qualified by connection and runtime generation. */
 export type BinTarget = {

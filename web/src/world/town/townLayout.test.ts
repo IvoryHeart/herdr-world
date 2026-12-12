@@ -6,7 +6,6 @@ import { MARGIN, ROAD_GAP, townPhoneShape } from "./townLots";
 import { TOWN_POST_ROOM } from "./townPostLot";
 import {
   layoutTown,
-  townPinnedOrder,
   TOWN_DEFAULT_RENDERED_DESKS,
   TOWN_ROOM_TIERS,
   townDeskSlots,
@@ -21,6 +20,7 @@ import {
   type TownLayout,
   type TownShape,
 } from "./townLayout";
+import { townPinnedOrder } from "../spatial/pinOrder";
 import {
   townRoomTidy,
   townRoomNeighbor,

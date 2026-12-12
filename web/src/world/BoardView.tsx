@@ -1,3 +1,4 @@
+import { lazyWithReload } from "../lazyWithReload";
 import { worldAct } from "../../../shared/worldActions";
 import { useDrawReadiness } from "./useDrawReadiness";
 import { worldRuntimeStore } from "./runtimeStore";
@@ -23,7 +24,6 @@ import {
 } from "lucide-react";
 import {
   type CSSProperties,
-  lazy,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   Suspense,
@@ -61,7 +61,7 @@ import {
 import { publishBoardCardPins } from "./board/boardCardPins";
 import { useWorldPins, worldPins } from "./worldPins";
 import { colourThroughWorld, pinThroughWorld } from "./worldCommands";
-import { requestPlacement } from "./town/townMoves";
+import { requestPlacement } from "./spatial/move/townMoves";
 import { createBoardCardRefs } from "./board/boardCardRefs";
 import { useBoardSketch } from "./board/BoardSketch";
 import type { BoardShape } from "../../../shared/boardShapes";
@@ -133,7 +133,7 @@ import { paintShelfBands, shelfBand } from "./board/boardPinFirst";
 import { createFrameLoop, type FrameLoop } from "./board/boardScheduler";
 import { BoardZoneColor } from "./board/BoardZoneColor";
 import { WorkLens } from "./board/WorkLens";
-import { TOWN_LENS_NAMES } from "./town/townLens";
+import { TOWN_LENS_NAMES } from "./spatial/lens";
 import {
   BoardLensDock,
   BoardLensReading,
@@ -165,7 +165,7 @@ import {
 import { useBoardFacts } from "./board/useBoardFacts";
 import { TownStepStore } from "./town/townStepStore";
 import { useTownStepReads } from "./town/useTownStepReads";
-import { townScaleSceneRequested } from "./town/townScaleScene";
+import { townScaleSceneRequested } from "./scale/scaleScene";
 import { useBoardPaneMoves } from "./board/useBoardPaneMoves";
 import { useBoardHerdrActions } from "./board/useBoardHerdrActions";
 import type { BoardPaneMove } from "./board/boardPaneMove";
@@ -193,7 +193,7 @@ import {
   type TerminalRef,
 } from "../../../shared/relations";
 import { aimAtBin } from "./bin/binDrop";
-import { putInBin } from "./bin/WorldBin";
+import { putInBin } from "./bin/putInBin";
 import { BoardRoomName } from "./board/BoardRoomName";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
 import {
@@ -304,7 +304,7 @@ export type StartOutcome = {
   terminal_id?: string;
 };
 /** World's shared New workspace dialog, loaded when first opened. */
-const CreateWorkspaceDialog = lazy(() =>
+const CreateWorkspaceDialog = lazyWithReload("world-create-workspace", () =>
   import("../components/CreateWorkspaceDialog").then((m) => ({
     default: m.CreateWorkspaceDialog,
   })),

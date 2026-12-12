@@ -98,7 +98,7 @@
   color: #5d6574;
 }
 
-/* A quiet working agent (townQuietWork.ts): the canvas's run-down hourglass
+/* A quiet working agent (spatial/quietWork.ts): the canvas's run-down hourglass
    and how long the session has gone quiet, in slate, not the step's amber
    (amber is the long step, and needs-you on Town's overlays). */
 .town-step-quiet-glyph {

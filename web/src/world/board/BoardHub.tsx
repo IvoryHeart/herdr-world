@@ -19,13 +19,13 @@ import {
   type ReactNode,
 } from "react";
 import { useLayoutPreferences } from "../../layoutPreferences";
-import { useTownMaster } from "../town/useTownMaster";
+import { useTownMaster } from "../spatial/center/useTownMaster";
 import { useLayer } from "../../layerStack";
 import { store } from "../../store";
 import { requestAgentLaunch } from "../agentProfiles";
 import { useWorldProfiles } from "../useWorldProfiles";
-import { useApartmentCounts } from "../apartments/useApartmentBlocks";
-import type { TownCenterAction } from "../town/TownCenterMenu";
+import { useApartmentCounts } from "../places/apartments/useApartmentBlocks";
+import type { TownCenterAction } from "../spatial/center/CenterRing";
 import {
   apartmentsAction,
   launchAction,
@@ -34,7 +34,7 @@ import {
   profilesAction,
   summaryAction,
   townMasterAction,
-} from "../town/useTownCenter";
+} from "../spatial/center/centerActions";
 import { useGreetingAnchor } from "../townMasterGreeting";
 import type { WorldObject, WorldSpaceObject } from "../worldObject";
 import "./boardHub.css";
@@ -165,7 +165,7 @@ export function boardHubActions({
     launchAction(
       space
         ? {
-            label: space.label,
+            name: space.label,
             // The town center's action: the agent arrives there in Town.
             run: () =>
               requestAgentLaunch(

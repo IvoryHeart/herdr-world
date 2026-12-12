@@ -1,0 +1,137 @@
+/* The World view's badges on its labels (IslesOverlay.tsx). */
+
+/* An agent's quest pennant on its plate: a swallowtail flag in the quest's
+   status colour, as Town's (town/townQuest.css). */
+.isles-quest {
+  flex: none;
+  width: 11px;
+  height: 9px;
+  margin-right: 4px;
+  background: #5cc8ff;
+  clip-path: polygon(0 0, 100% 0, 70% 50%, 100% 100%, 0 100%);
+}
+
+.isles-quest[data-status="done"] {
+  background: #7be08f;
+}
+
+.isles-quest[data-status="blocked"] {
+  background: #ffb547;
+}
+
+.isles-quest[data-status="paused"] {
+  background: #a9b2a4;
+}
+
+/* A broken bridge's state over its gap (owner try 4). */
+.isles-label[data-look="broken"] {
+  color: #ffffff;
+  background: rgb(201 72 58 / 0.94);
+}
+
+/* A bridge being built's state over its planks (port-56). */
+.isles-label[data-look="building"] {
+  color: #1d232b;
+  background: rgb(242 196 90 / 0.96);
+}
+
+/* An agent's plate carried onto a bin bus stop or the bin (useIslesBinDrag.ts). */
+.isles-bin-carry {
+  position: fixed;
+  z-index: 60;
+  transform: translate(-50%, -130%);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.94);
+  color: #1d232b;
+  font:
+    600 12px / 1.3 system-ui,
+    sans-serif;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+.isles-bin-carry[data-over] {
+  background: #e8b730;
+}
+.isles-label-stop[data-bin-over] {
+  outline: 2px solid #e8b730;
+  outline-offset: 2px;
+}
+
+/* Herdr's number for a room, before its name on its plate. */
+.isles-room-number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #2f3a46;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.isles-label[data-bare="true"] .isles-room-number {
+  display: none;
+}
+/* A numbered room's plate crowded past its name (islesLabels.ts numeral):
+   its number alone. */
+.isles-label[data-numeral="true"] :is(.isles-label-text, .isles-label-dots) {
+  display: none;
+}
+.isles-label[data-numeral="true"] {
+  padding: 3px;
+}
+
+/* A pin named compact in a crowded close-up (islesLabels.ts PIN_COMPACT):
+   its mark and its name clipped, as a compact plate's. */
+.isles-label-agent[data-named="true"][data-plain="true"] .isles-pin-name {
+  max-width: 58px;
+  font-size: 10px;
+}
+
+/* A stop where some wait, on a phone's overview (islesLabels.ts): the
+   bus's mark and the count alone, as small as reception's badge. */
+.isles-stop-badge {
+  display: none;
+}
+.isles-label-stop[data-plain="true"] .isles-stop-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.isles-label-stop[data-plain="true"] .isles-stop-badge .isles-label-icon {
+  width: 12px;
+  height: 12px;
+}
+.isles-label-stop[data-plain="true"] .isles-label-text {
+  display: none;
+}
+.isles-label-stop[data-plain="true"] {
+  padding: 2px 6px;
+}
+
+/* A bridge's state compact on a phone (islesLabels.ts): slim, small words. */
+.isles-label[data-look="broken"][data-plain="true"],
+.isles-label[data-look="building"][data-plain="true"] {
+  min-height: 16px;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+/* The bin bus's tag while it is out (IslesBusTag.tsx), as Town's bus
+   reads: it follows the bus and takes a press. */
+.isles-bus-tag {
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 2;
+}
+.isles-bus-tag[data-stopped] {
+  color: #ffffff;
+  background: rgb(201 72 58 / 0.94);
+}

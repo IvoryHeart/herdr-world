@@ -21,7 +21,7 @@ import {
   parseApartmentPageQuery,
 } from "../../../../shared/apartmentPages";
 import { residentShownLook } from "../../../../shared/worldAppearance";
-import type { ApartmentsClient } from "../apartments/apartmentsStore";
+import type { ApartmentsClient } from "../places/apartments/apartmentsStore";
 
 /** Synthetic Apartments residents and an in-memory client, for tests. */
 const HOUR = 60 * 60 * 1000;

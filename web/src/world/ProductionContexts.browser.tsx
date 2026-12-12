@@ -1,6 +1,6 @@
 import { observeCondition } from "./testing/browserEvents";
 import { Profiler } from "react";
-import { setTownDaylightMode } from "./town/townDaylight";
+import { setTownDaylightMode } from "./spatial/daylight";
 // Transport/readiness work must have the same lighting on every runner.
 setTownDaylightMode("day");
 import { Application } from "pixi.js";

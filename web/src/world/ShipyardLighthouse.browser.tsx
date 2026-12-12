@@ -144,7 +144,7 @@ async function run() {
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;inset:0;overflow:hidden";
   const world = document.createElement("div");
-  world.className = "town-world";
+  world.className = "town-world place-world";
   host.append(world);
   document.body.append(host);
   // Hit-test by what is painted on top: the harbour's art lets presses

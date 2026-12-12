@@ -39,7 +39,7 @@ import {
   SiteTown,
   siteTownScene,
 } from "../../world/testing/site-shots/siteStage";
-import { setApartmentsClient } from "../../world/apartments/useApartments";
+import { setApartmentsClient } from "../../world/places/apartments/useApartments";
 import { fixtureApartmentsClient } from "../../world/testing/apartmentsFixture";
 import { setMemoryFixtureForTests } from "../../world/memory/memoryFixture";
 import {

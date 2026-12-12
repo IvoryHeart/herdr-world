@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  PROJECT_COLORS as TOWN_PROJECT_COLORS,
+  projectColor as townProjectColor,
+} from "../shipyard/shipyardLanes";
+import {
   TOWN_HARBOUR_BERTHS,
   TOWN_HARBOUR_SEA,
   TOWN_SHIP,
@@ -12,8 +16,6 @@ import {
   townLaneSignAt,
   townLanesShown,
   townLighthouseAt,
-  townProjectColor,
-  TOWN_PROJECT_COLORS,
 } from "./townHarbour";
 import { townWarehouseReserve } from "./townHarbourLot";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";

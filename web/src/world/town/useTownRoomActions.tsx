@@ -5,19 +5,13 @@
  * when its dialog opened.
  */
 
-import { useMemo } from "react";
 import { CreateWorkspaceDialog } from "../../components/CreateWorkspaceDialog";
-import {
-  creationPendingReason,
-  type useCreationProgress,
-} from "../../creationRequests";
+import type { useCreationProgress } from "../../creationRequests";
 import { connectionSnapshot, endpointCreationReason } from "../../store";
-import { requestAgentLaunch } from "../agentProfiles";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import {
   officeCreationActionState,
   officeRoomActionCapabilities,
-  type OfficeCreationActionState,
 } from "../officeRoomActions";
 import {
   closeCoreRoomConfirmed,
@@ -26,6 +20,7 @@ import {
   RoomRenameCloseDialogs,
 } from "../roomRenameClose";
 import { openCoreWorktrees } from "../CoreWorktrees";
+import { launchInRoom, useRoomSeats } from "../spatial/roomSeats";
 import type { WorldObject } from "../worldObject";
 import type { TownRoomActions } from "./TownCanvas";
 
@@ -77,50 +72,12 @@ export function useTownRoomActions({
                   roomDialog.owner.runtimeGeneration)),
         ) ?? null)
       : null;
-  const seatCreationStates = useMemo(
-    () =>
-      Object.fromEntries(
-        office.rooms.map((room) => {
-          const capabilities = officeRoomActionCapabilities(world, room);
-          const admitted = capabilities.createSeat;
-          return [
-            room.key,
-            officeCreationActionState(
-              admitted,
-              // A core room starts a shell through world.create, not a TUI tab.
-              admitted && !capabilities.core
-                ? (creationPendingReason(
-                    {
-                      connectionId: room.workspaceRef.connectionId,
-                      runtimeGeneration: room.workspaceRef.generation,
-                    },
-                    "tab",
-                    room.workspaceRef.nativeId,
-                    creationProgress,
-                  ) ??
-                    endpointCreationReason(
-                      connectionSnapshot(
-                        creationSnapshot,
-                        room.workspaceRef.connectionId,
-                      ),
-                      "tab.create",
-                      room.workspaceRef.nativeId,
-                    ))
-                : null,
-              capabilities.viewOnly,
-            ),
-          ];
-        }),
-      ) as Record<string, OfficeCreationActionState>,
-    [creationSnapshot, creationProgress, office.rooms, world],
-  );
-  const seatCreationState = (roomKey: string) =>
-    seatCreationStates[roomKey] ?? officeCreationActionState(false, null);
-  const showCreateSeat = (roomKey: string) =>
-    seatCreationState(roomKey).visible;
-  const canCreateSeat = (roomKey: string) => seatCreationState(roomKey).enabled;
-  const createSeatReason = (roomKey: string) =>
-    seatCreationState(roomKey).reason;
+  const { showCreateSeat, canCreateSeat, createSeatReason } = useRoomSeats({
+    world,
+    office,
+    creationSnapshot,
+    creationProgress,
+  });
   const roomCreationState = (roomKey: string | null) => {
     const room = roomForKey(roomKey);
     // With no room selected the dialog asks for the host, and any live
@@ -240,15 +197,7 @@ export function useTownRoomActions({
       const room = roomForKey(roomKey);
       if (!room || !canCreateSeat(roomKey)) return;
       beforeLaunch();
-      requestAgentLaunch(
-        {
-          connectionId: room.workspaceRef.connectionId,
-          generation: room.observedGeneration,
-          workspaceId: room.workspaceRef.nativeId,
-          workspaceLabel: room.displayLabel,
-        },
-        from,
-      );
+      launchInRoom(room, from);
     },
     canCreateRoom,
     createRoomReason,

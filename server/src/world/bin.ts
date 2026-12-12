@@ -581,8 +581,8 @@ function normalize(
     pane_id: input.pane_id,
     terminal_id: input.terminal_id,
     label: label || "Agent",
-    view: (["town", "board", "desk"] as const).includes(
-      input.view as "town" | "board" | "desk",
+    view: (["town", "board", "desk", "world"] as const).includes(
+      input.view as "town" | "board" | "desk" | "world",
     )
       ? input.view
       : "other",

@@ -18,7 +18,7 @@ import { getShortcutSnapshot } from "../../shortcutPreferences";
 import { TERMINAL_COLOR_HEX } from "../terminalColor";
 import { keyTakenByViewSearch } from "../viewSearchShortcut";
 import { TOWN_IN_PLACE_PHONE } from "./TownInPlaceLayer";
-import { townKeyIgnored } from "./townNext";
+import { townKeyIgnored } from "../spatial/next";
 import {
   type TownSectionModel,
   townSectionStatus,

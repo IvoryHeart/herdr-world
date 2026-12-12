@@ -5,7 +5,7 @@ import { townModelFromProjection } from "./townModel";
 import {
   townWarehouseLot,
   TOWN_WAREHOUSE_YARD_ROWS,
-} from "./townWarehouseModel";
+} from "./townWarehouseYard";
 import {
   TOWN_WAREHOUSE_SEARCH_KEY,
   townLandmarkResults,

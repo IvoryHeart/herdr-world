@@ -1,5 +1,5 @@
 import type { WorldAsk } from "../worldAsks";
-import type { TownOutgoing } from "./townPostModel";
+import type { TownOutgoing } from "../places/post/model";
 
 /**
  * A testing-only switch for the post office (#1105): open World with

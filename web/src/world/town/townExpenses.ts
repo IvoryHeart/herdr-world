@@ -17,7 +17,7 @@ import {
   type TownUsagePrice,
   type TownUsageStore,
   type TownUsageWindow,
-} from "./townPlaceUsage";
+} from "../places/usage";
 
 /**
  * Town's expenses boards (#213): the city billboard by the town center and a

@@ -25,7 +25,7 @@ import { viewOnlyMessage } from "./viewOnly";
 import { projectAgent } from "./officeAgent";
 import { projectBoard } from "./board/boardModel";
 import { projectWorldOffice } from "./herdrOfficeProjection";
-import { inspectTownTerminal, townTargetActionable } from "./town/townOpen";
+import { inspectTownTerminal, townTargetActionable } from "./spatial/press";
 import {
   worldInspectorContext,
   worldIntentViews,

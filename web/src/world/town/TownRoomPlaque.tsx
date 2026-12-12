@@ -25,8 +25,8 @@ import {
   townUsageStore,
   useTownCurrentUsage,
   type TownUsagePlace,
-} from "./townPlaceUsage";
-import { TownRuntimeIcon } from "./TownRuntimeIcon";
+} from "../places/usage";
+import { TownRuntimeIcon } from "../spatial/TownRuntimeIcon";
 import { townPlaqueCard, useTownPlaqueCardOpen } from "./townPlaqueCard";
 import { useCardInView } from "./townCardInView";
 import "./townRoomPlaque.css";
@@ -199,7 +199,7 @@ export function TownRoomPlaque({
     counts.outOfFuel ? `, ${counts.outOfFuel} out of fuel` : ""
   }`;
   // In a building of more than one runtime, the room's runtime tells two
-  // rooms of the same name apart (townBuildings.ts): an icon beside the
+  // rooms of the same name apart (spatial/hostGroups.ts): an icon beside the
   // name, so the name reads first, and words in its tooltip and label.
   const tag = room.runtimeTag;
   return (

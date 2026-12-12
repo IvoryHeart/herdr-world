@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useAgentStarts } from "../agentStarts";
-import { paintTownRider } from "./TownBusLayer";
+import { paintTownRider } from "./townBinRiders";
 import {
   TOWN_ARRIVAL_SIT_WAIT_MS,
   TownArrivals,
@@ -23,7 +23,7 @@ import type { TownBusRoute } from "./townBus";
 import type { TownLayout, TownPoint } from "./townLayout";
 import type { TownModel } from "./townModel";
 import type { TownRendererHandle } from "./townRenderer";
-import type { TownLook } from "./townSprites";
+import type { TownLook } from "../spatial/look";
 import "./townArrivals.css";
 
 /** How far off screen, in Town pixels, an arriving agent still turns up close. */

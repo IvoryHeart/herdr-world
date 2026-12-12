@@ -1,3 +1,4 @@
+import { type TownDeskPin, townDeskPins } from "../spatial/pinOrder";
 import type {
   HerdrOfficeProjection,
   OfficeAgent,
@@ -7,19 +8,21 @@ import type {
   OfficeRoom,
 } from "../herdrOfficeProjection";
 import {
-  hostColorKey,
   placeColor,
   terminalColor,
-  terminalColorKey,
-  workspaceColorKey,
   type TerminalColor,
-  type TerminalColorTarget,
   type TerminalColors,
 } from "../terminalColor";
 import type { DeskPins } from "../deskPins";
 import type { TownInput } from "./townLayout";
 import { NO_ROOM_SPOTS, type TownRoomSpots } from "./townRoomPlace";
-import { townBuildingOf } from "./townBuildings";
+import { townBuildingOf } from "../spatial/hostGroups";
+import {
+  deskTarget,
+  townHostColorKey,
+  townRoomColorKey,
+  workspaceIdsOf,
+} from "../spatial/placeKeys";
 
 export type TownSeatRef = { deskKey: string; seat: number };
 
@@ -50,7 +53,6 @@ export type TownModel = {
  * A pinned desk: the key its pin is saved under, and its saved place among
  * its room's pinned seats (null: none, it follows the saved ones in tab order).
  */
-export type TownDeskPin = { key: string; rank: number | null };
 
 export type TownPlaceColors = {
   rooms: ReadonlyMap<string, TerminalColor>;
@@ -60,28 +62,6 @@ export const NO_PLACE_COLORS: TownPlaceColors = {
   rooms: new Map(),
   hosts: new Map(),
 };
-
-/**
- * What a room's colour and saved spot are kept under: its workspace's card
- * key, on the connection Town places it by (`placeConnectionId`, the anchor
- * view of its Herdr endpoint, townBuildings.ts), else its own.
- */
-export const townRoomColorKey = (room: OfficeRoom) =>
-  workspaceColorKey(townPlaceConnectionOf(room), room.workspaceRef.nativeId);
-
-/** The connection a room's or building's place settings are kept under. */
-export const townPlaceConnectionOf = (
-  item:
-    | Pick<OfficeRoom, "placeConnectionId" | "workspaceRef">
-    | Pick<OfficeHost, "placeConnectionId" | "connectionId">,
-) =>
-  item.placeConnectionId ??
-  ("workspaceRef" in item ? item.workspaceRef.connectionId : item.connectionId);
-
-/** What a building's colour is kept under: its place connection's key. */
-const townHostColorKey = (
-  host: Pick<OfficeHost, "placeConnectionId" | "connectionId">,
-) => hostColorKey(townPlaceConnectionOf(host));
 
 /** Saved room spots (Board's `room_pins`) by workspace card key. */
 export type RoomPins = Readonly<Record<string, { x: number; y: number }>>;
@@ -150,85 +130,11 @@ export type TownRoomCounts = {
   done: number;
   idle: number;
   unknown: number;
-  /** Stopped on a usage limit (townOutOfFuel.ts), counted apart from idle. */
+  /** Stopped on a usage limit (spatial/outOfFuel.ts), counted apart from idle. */
   outOfFuel: number;
 };
 
 export type TownAgentStatus = OfficeAgent["semanticStatus"];
-
-/** Each connection's workspace IDs, which qualify a colliding tab key. */
-function workspaceIdsOf(projection: HerdrOfficeProjection) {
-  const ids = new Map<string, Set<string>>();
-  for (const room of projection.rooms) {
-    const { connectionId, nativeId } = room.workspaceRef;
-    if (!ids.has(connectionId)) ids.set(connectionId, new Set());
-    ids.get(connectionId)!.add(nativeId);
-  }
-  return ids;
-}
-
-const deskTarget = (
-  room: OfficeRoom,
-  desk: OfficeDesk,
-  ids: ReadonlyMap<string, ReadonlySet<string>>,
-): TerminalColorTarget => ({
-  connectionId: desk.tabRef.connectionId,
-  workspaceId: room.workspaceRef.nativeId,
-  tabId: desk.tabRef.nativeId,
-  workspaceIds: ids.get(desk.tabRef.connectionId) ?? new Set(),
-});
-
-/**
- * Each place connection's workspace IDs (`townPlaceConnectionOf`), which
- * qualify a colliding tab key in a desk's pin key.
- */
-function placeWorkspaceIdsOf(projection: HerdrOfficeProjection) {
-  const ids = new Map<string, Set<string>>();
-  for (const room of projection.rooms) {
-    const connectionId = townPlaceConnectionOf(room);
-    if (!ids.has(connectionId)) ids.set(connectionId, new Set());
-    ids.get(connectionId)!.add(room.workspaceRef.nativeId);
-  }
-  return ids;
-}
-
-/**
- * What a desk's pin is kept under: its tab's card key on the connection Town
- * places its room by, so a takeover of its endpoint (townBuildings.ts) keeps
- * the pin. Presentation and World's own pin order only: actions read the
- * desk's `tabRef`.
- */
-function deskPinKey(
-  room: OfficeRoom,
-  desk: OfficeDesk,
-  ids: ReadonlyMap<string, ReadonlySet<string>>,
-) {
-  const connectionId = townPlaceConnectionOf(room);
-  return terminalColorKey({
-    connectionId,
-    workspaceId: room.workspaceRef.nativeId,
-    tabId: desk.tabRef.nativeId,
-    workspaceIds: ids.get(connectionId) ?? new Set(),
-  });
-}
-
-/** The key a Town desk's pin is saved under (`deskPinKey`), if it has a room. */
-export function townDeskPinKey(
-  projection: HerdrOfficeProjection,
-  desk: OfficeDesk,
-): string | null {
-  const room = projection.rooms.find((entry) => entry.key === desk.roomKey);
-  return room ? deskPinKey(room, desk, placeWorkspaceIdsOf(projection)) : null;
-}
-
-/** What a desk's colour is saved under: its Herdr tab on its connection. */
-export function townDeskColorTarget(
-  projection: HerdrOfficeProjection,
-  desk: OfficeDesk,
-): TerminalColorTarget | null {
-  const room = projection.rooms.find((entry) => entry.key === desk.roomKey);
-  return room ? deskTarget(room, desk, workspaceIdsOf(projection)) : null;
-}
 
 /**
  * Each desk's terminal colour. Kept apart from the model's layout input, so a
@@ -247,26 +153,6 @@ export function townDeskColors(
         terminalColor(colors, deskTarget(room, desk, ids)),
       );
   return deskColors;
-}
-
-/**
- * Each pinned desk, by desk key. Like colours, kept apart from the model's
- * layout input; layoutTown takes the keys.
- */
-export function townDeskPins(
-  projection: HerdrOfficeProjection,
-  pins: DeskPins,
-): ReadonlyMap<string, TownDeskPin> {
-  const deskPins = new Map<string, TownDeskPin>();
-  if (!Object.keys(pins).length) return deskPins;
-  const ids = placeWorkspaceIdsOf(projection);
-  for (const room of projection.rooms)
-    for (const desk of room.desks) {
-      const key = deskPinKey(room, desk, ids);
-      const pin = pins[key];
-      if (pin) deskPins.set(desk.key, { key, rank: pin.rank ?? null });
-    }
-  return deskPins;
 }
 
 export function townModelFromProjection(
@@ -325,7 +211,7 @@ export function townModelFromProjection(
     projection,
     input: {
       // A machine's later runtimes have no building of their own: their
-      // rooms stand in its first runtime's (townBuildings.ts).
+      // rooms stand in its first runtime's (spatial/hostGroups.ts).
       hosts: projection.hosts
         .filter((host) => !host.buildingKey)
         .map(({ key, displayOrder }) => ({ key, displayOrder })),
@@ -374,7 +260,7 @@ export function townRoomCounts(
 
 /**
  * Agents that need the user, in World's reception order
- * (town/townWaiting.ts): blocked oldest first, then asking, then done.
+ * (spatial/waiting.ts): blocked oldest first, then asking, then done.
  */
 export function townAttention(
   model: TownModel,

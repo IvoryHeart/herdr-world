@@ -1,0 +1,159 @@
+/* The agent peek (spatial/peek/TownPeek.tsx), shown by Town and the World
+   view: the card, its head and its header actions. Town's own peek parts (the
+   quiet line, the screen, the markdown) stay in town/town.css. */
+
+/* Peek: hover card beside the agent, or a bottom sheet on touch. */
+.town-peek {
+  position: absolute;
+  z-index: 8;
+  width: min(340px, calc(100% - 24px));
+  box-sizing: border-box;
+  animation: town-peek-in 0.16s ease-out;
+}
+
+@keyframes town-peek-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+.town-peek-sheet {
+  left: 10px;
+  right: 10px;
+  bottom: 74px;
+  width: auto;
+  max-height: 70%;
+  overflow: auto;
+}
+
+/* The head: portrait and name first, then the actions. When the actions
+   leave the name too little room they wrap to a second line, so a name is
+   never squeezed under them; the close button stays at the top right. */
+.town-peek-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding-right: 40px;
+}
+
+.town-peek-head img {
+  width: 32px;
+  height: 44px;
+  image-rendering: pixelated;
+  background: #1b2230;
+  border-radius: 6px;
+  object-fit: contain;
+  flex: none;
+}
+
+.town-peek-head > div {
+  flex: 1 1 0;
+  min-width: 96px;
+}
+
+.town-peek-head b {
+  display: block;
+  font:
+    700 16px / 1.1 "Pixelify Sans",
+    ui-monospace,
+    monospace;
+}
+
+.town-peek-head small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Open terminal: the peek's way to the agent's terminal. */
+.town-peek .town-peek-terminal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-height: 30px;
+  padding: 0 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@media (max-width: 380px) {
+  .town-peek .town-peek-terminal span {
+    display: none;
+  }
+}
+
+/* The other panes at the agent's desk, each with its state and terminal. */
+.town-peek-mates {
+  margin: 8px 0 0;
+}
+
+/* In the peek's own ink, a little lighter: Town's dark card and the World
+   view's light one alike. */
+.town-peek-mates h3 {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: inherit;
+  opacity: 0.78;
+}
+
+/* A shell has no agent state: light text on the pill's dark ground. */
+.town-peek-mates .town-pill-shell {
+  color: #c9d3de;
+}
+
+.town-peek-mates ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-peek-mates li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.town-peek-mates b {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.town-peek .town-peek-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
+}
+
+@media (min-width: 641px) {
+  .town-peek-sheet {
+    left: calc(50% - 230px);
+    right: auto;
+    bottom: 24px;
+    width: 460px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-peek {
+    animation: none;
+  }
+}

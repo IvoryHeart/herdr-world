@@ -1,0 +1,175 @@
+import { Box3, Ray, Vector3 } from "three";
+import {
+  type ArchipelagoLayout,
+  type IslandLayout,
+  type IslandPlot,
+  ISLES_BUS_DEPOT,
+  ISLES_TOWN_HALL,
+  type IslesFootprint,
+} from "../spatial/islands";
+import type { IslesCameraPose } from "./islesCamera";
+import { civicBuilding } from "./islesGeometry";
+import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
+import {
+  HOUSE_HEIGHT,
+  houseSize,
+  TOWER_DEPTH,
+  ISLES_FLOOR,
+  TOWER_STOREY,
+  TOWER_WIDTH,
+} from "./islesPlaces";
+
+/**
+ * The cutaway (world-view design D7): while a place is open, any plot that
+ * stands between the camera and the open place's floor is cut down to its
+ * floor, so turning the camera never lets another building cover it. Only
+ * the home island holds places, so only its plots are judged.
+ */
+
+/** Where the camera stands for `pose` (as `applyIslesPose` places it), without moving the stage's camera. */
+export const islesEye = (pose: IslesCameraPose) => {
+  const flat = Math.cos(pose.elevation) * pose.distance;
+  return new Vector3(
+    pose.x + Math.sin(pose.azimuth) * flat,
+    (pose.y ?? 0) + Math.sin(pose.elevation) * pose.distance,
+    pose.z + Math.cos(pose.azimuth) * flat,
+  );
+};
+
+/** A plot's building as a box in world metres, roof included. */
+export function islesPlotBox(island: IslandLayout, plot: IslandPlot) {
+  const x = island.x + plot.x;
+  const z = island.z + plot.z;
+  let { w, d } = houseSize(plot);
+  let dz = 0;
+  let top = ISLES_FLOOR + HOUSE_HEIGHT + 1.1;
+  if (plot.kind === "tower") {
+    w = TOWER_WIDTH;
+    d = TOWER_DEPTH;
+    top = ISLES_FLOOR + plot.floors * TOWER_STOREY + 0.3;
+  } else if (plot.kind === "civic") {
+    const building = civicBuilding(plot.key);
+    w = building.w;
+    d = building.d;
+    dz = building.dz;
+    // Domes, spires and the clock tower stand above the massing.
+    top = building.y + building.top;
+  }
+  // A hair inside the walls, so a ray grazing a corner keeps the building.
+  const half = (size: number) => size / 2 - 0.05;
+  return new Box3(
+    new Vector3(x - half(w), ISLES_FLOOR + 0.25, z + dz - half(d)),
+    new Vector3(x + half(w), top, z + dz + half(d)),
+  );
+}
+
+/** The home town's scenery buildings, as the cutaway cuts them, with their roofs' tops. */
+export const ISLES_SCENERY = [
+  ["town-hall", ISLES_TOWN_HALL, 4.3],
+  ["bus-depot", ISLES_BUS_DEPOT, 2.8],
+] as const;
+
+/** A scenery building's box in world metres. */
+export function islesFootprintBox(
+  home: IslandLayout,
+  footprint: IslesFootprint,
+  top: number,
+) {
+  const x = home.x + footprint.x;
+  const z = home.z + footprint.z;
+  return new Box3(
+    new Vector3(
+      x - footprint.w / 2 + 0.3,
+      ISLES_FLOOR + 0.25,
+      z - footprint.d / 2 + 0.3,
+    ),
+    new Vector3(
+      x + footprint.w / 2 - 0.3,
+      ISLES_FLOOR + top,
+      z + footprint.d / 2 - 0.3,
+    ),
+  );
+}
+
+/** Points on the open place's floor (and its middle), in world metres. */
+function floorPoints(open: IslesInPlaceDrawing) {
+  const { at, size } = open;
+  const turn = open.turn ?? 0;
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  const points: Vector3[] = [];
+  for (const fx of [-0.4, 0, 0.4])
+    for (const fz of [-0.4, 0, 0.4]) {
+      const lx = fx * size.w;
+      const lz = fz * size.d;
+      points.push(
+        new Vector3(
+          at.x + lx * cos + lz * sin,
+          at.y + 0.3,
+          at.z - lx * sin + lz * cos,
+        ),
+      );
+    }
+  points.push(new Vector3(at.x, at.y + size.h / 2, at.z));
+  return points;
+}
+
+/**
+ * The keys of the plots on `home` that cover the open place from `pose`:
+ * any whose box a sight line from the camera to the place's floor crosses.
+ * Empty when no place is open.
+ *
+ * @internal exported for islesCutaway.test.ts.
+ */
+export function islesCutaway(
+  home: IslandLayout | undefined,
+  open: IslesInPlaceDrawing | null,
+  pose: IslesCameraPose,
+): string[] {
+  if (!home || !open) return [];
+  const from = islesEye(pose);
+  const sights = floorPoints(open).map((to) => {
+    const direction = to.clone().sub(from);
+    const length = direction.length();
+    return { ray: new Ray(from, direction.normalize()), length };
+  });
+  const hit = new Vector3();
+  const cut: string[] = [];
+  const covers = (box: Box3) =>
+    sights.some(
+      ({ ray, length }) =>
+        ray.intersectBox(box, hit) !== null &&
+        hit.distanceTo(from) < length - 0.3,
+    );
+  for (const plot of home.plots) {
+    // The Town centre is a plaza, ground that never covers anything.
+    if (plot.key === open.key || plot.key === "town-centre") continue;
+    if (covers(islesPlotBox(home, plot))) cut.push(plot.key);
+  }
+  // The town's scenery: the Town hall and the bus depot.
+  for (const [key, footprint, top] of ISLES_SCENERY)
+    if (covers(islesFootprintBox(home, footprint, top))) cut.push(key);
+  return cut.sort();
+}
+
+/**
+ * The stage's cutaway: judged once per pose from where the camera is
+ * going (a turn's destination), so a turn cuts once, not every frame.
+ */
+export class IslesCutaway {
+  /** The plots cut now, sorted; empty while no place is open. */
+  keys: readonly string[] = [];
+
+  /** Judges `pose`; true when the cut plots changed and the island must be rebuilt. */
+  judge(
+    layout: ArchipelagoLayout | null,
+    open: IslesInPlaceDrawing | null,
+    pose: IslesCameraPose,
+  ) {
+    const home = layout?.islands.find((island) => island.home);
+    const next = islesCutaway(home, open, pose);
+    if (next.join("\n") === this.keys.join("\n")) return false;
+    this.keys = next;
+    return true;
+  }
+}

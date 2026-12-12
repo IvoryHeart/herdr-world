@@ -6,7 +6,7 @@
 import {
   TOWN_QUIET_DEFAULT_MINUTES,
   townQuietMinutes,
-} from "./town/townQuietWork";
+} from "./spatial/quietWork";
 
 export type OfficeInspectorPresentation = "docked" | "floating";
 
@@ -38,7 +38,7 @@ export type OfficePreferences = {
   tabBadge: boolean;
   /**
    * Minutes a working agent's session may stay still before Town marks it
-   * quiet (townQuietWork.ts); 0 turns the mark off.
+   * quiet (spatial/quietWork.ts); 0 turns the mark off.
    */
   townQuietMinutes: number;
 };

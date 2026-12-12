@@ -3,8 +3,8 @@ import type { DeskPins } from "../../deskPins";
 import { terminalColorKey } from "../../terminalColor";
 import { townActorWorld, TownActors, type TownActorWorld } from "../townActors";
 import { townShapeFor } from "../townLayout";
-import { townDeskColorTarget } from "../townModel";
-import { townRandom } from "../townSprites";
+import { townDeskColorTarget } from "../../spatial/placeKeys";
+import { townRandom } from "../../spatial/look";
 import { manualClock, town } from "./townScene.fixture";
 import { TownScene, type TownSemantics } from "./townScene";
 import {

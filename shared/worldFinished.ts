@@ -164,7 +164,7 @@ type ReceptionEntry = {
 /**
  * Reception's queue as World published it: the blocked agents in Needs you's
  * order, then the finished, unreviewed ones in finished order, each pane
- * once. Town's reception and call rail (web/src/world/town/townWaiting.ts)
+ * once. Town's reception and call rail (web/src/world/spatial/waiting.ts)
  * and `herdr-world ls --json` (`reception`) read this one order.
  */
 export function worldReception(

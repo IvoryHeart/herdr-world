@@ -14,7 +14,10 @@ export function publishNeedsYouForFixture(value: WorldNeedsYou | null) {
   for (const listener of standInListeners) listener();
 }
 
-/** The replica's published set now, for a handler that reads it once. */
+/**
+ * The replica's published set now, for a handler that reads it once; while
+ * the preview scene shows, the replica publishes the scene's set.
+ */
 export const publishedNeedsYou = (): WorldNeedsYou =>
   standIn ?? worldRuntimeStore.get().needsYou ?? NO_NEEDS_YOU;
 const published = publishedNeedsYou;

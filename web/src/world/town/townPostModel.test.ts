@@ -6,20 +6,23 @@ import { TownCamera } from "./townCamera";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import {
   TOWN_LETTER_SIZE,
-  TOWN_POST_EMPTY,
   TOWN_POST_SLOTS,
   TOWN_POST_TROLLEY,
+  townPostSignAt,
+  townPostSlot,
+  townPostYardCount,
+} from "./townPostYard";
+import {
+  TOWN_POST_EMPTY,
   townLetterAge,
   townLetterLabel,
   townPostCounts,
   townPostOffice,
   townPostParts,
-  townPostSignAt,
-  townPostSlot,
+  townPostShort,
   townPostSpoken,
   townPostWaiting,
-  townPostYardCount,
-} from "./townPostModel";
+} from "../places/post/model";
 import {
   TOWN_POST_WIDTH,
   TOWN_POST_YARD_ROWS,
@@ -55,6 +58,14 @@ test("its sign reads at a glance: urgent first, empty kinds left out", () => {
   );
   expect(townPostParts(TOWN_POST_EMPTY)).toEqual([]);
   expect(townPostSpoken(TOWN_POST_EMPTY)).toBe("nothing for you");
+});
+
+test("the World view's POST board reads the sign's counts in glyphs, most urgent first, as the prototype's", () => {
+  expect(townPostShort({ asks: 2, needs: 2, done: 4, outbox: 2 })).toBe(
+    "?2 · !2 · ✓4 · ✉2",
+  );
+  expect(townPostShort({ asks: 0, needs: 1, done: 0, outbox: 0 })).toBe("!1");
+  expect(townPostShort(TOWN_POST_EMPTY)).toBe("");
 });
 
 const town = (rooms: number[]) => ({

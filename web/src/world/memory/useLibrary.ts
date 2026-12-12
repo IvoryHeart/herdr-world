@@ -27,7 +27,7 @@ import {
   type MemoryFilter,
 } from "./memoryClient";
 import type { MemoryLibraryRequest } from "./memoryEvents";
-import { memoryFixtureOn } from "./memoryFixture";
+import { memoryFixtureOn } from "./memoryFixtureSwitch";
 import {
   agentDisplayName,
   ALL_READERS,
@@ -91,7 +91,10 @@ export function useLibrary(request: MemoryLibraryRequest, active = true) {
   const host =
     memoryHosts().find((candidate) => candidate.connection_id === hostId) ??
     null;
-  const hosts = host && !offered.includes(host) ? [host, ...offered] : offered;
+  const hosts = useMemo(
+    () => (host && !offered.includes(host) ? [host, ...offered] : offered),
+    [host, offered],
+  );
   const hasMemory = host ? hostHasMemory(host) : false;
   const hostLabel = useRef<string | null>(null);
   if (host) hostLabel.current = host.label;

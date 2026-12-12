@@ -52,9 +52,11 @@ const maxHelpPictureFiles = 240;
 const maxHelpPictureBytes = 5 * 1024 * 1024;
 // A first load: the entry, the World app main.tsx always mounts and the
 // default Town view (STARTUP_SOURCES); fonts load on first use of a glyph.
-// About 5 % above the 2026-11-22 measurement (#1230).
+// About 5 % above the 2026-11-22 measurement (#1230); gzip raised 1 KiB on
+// 2026-12-12 for the World 3D branch (owner-approved; history in
+// web-asset-budget.json).
 const maxStartupJsBytes = 2870 * 1024;
-const maxStartupJsGzipBytes = 920 * 1024;
+const maxStartupJsGzipBytes = 921 * 1024;
 const maxStartupCssBytes = 476 * 1024;
 
 /** @internal Follow eager imports only, from app entries or explicitly selected features. */

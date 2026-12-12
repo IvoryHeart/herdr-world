@@ -610,6 +610,19 @@ test("the exclusive list names the cases whose fixtures ask for an exclusive con
   expect(
     exclusive.some((entry) => entry.startsWith("ComposerTypingStyle")),
   ).toBe(true);
+  // The World view's scale lane (islesScaleCase.ts) and its fallback.
+  for (const file of [
+    "IslesScaleTown",
+    "IslesScaleThirty",
+    "IslesSwitchesTown",
+    "IslesSwitchesThirty",
+    "IslesPlacesTown",
+    "IslesPlacesThirty",
+    "IslesFallback",
+  ])
+    expect(
+      exclusive.some((entry) => entry.startsWith(`isles/${file}.browser`)),
+    ).toBe(true);
 });
 
 test("World case concurrency honors both Bun argument forms and the worker cap", () => {

@@ -40,7 +40,7 @@ import {
   townBusPose,
   townBusTimeline,
   townBusWay,
-} from "./townBusDrive";
+} from "../spatial/busDrive";
 import { townApartmentsDoor, townApartmentsLot } from "./townApartmentsLot";
 import { TownGround, type TownLayout, type TownShape } from "./townLayout";
 import { TOWN_WALK_SPEED } from "./townActors";

@@ -15,6 +15,7 @@
  * row says so. worldFinder.ts holds the search the box shares with a view.
  */
 
+import { isMobileLayout } from "../layoutPreferences";
 import {
   Armchair,
   Building,
@@ -477,11 +478,15 @@ export function worldFindGroup(
 export function worldViewGroup(
   view: WorldView,
   onSelect: (view: WorldView) => void,
+  phone = isMobileLayout(),
 ): ActionGroupDefinition {
   return {
     heading: "Views",
+    // A view left out of the phone's navigation (a feature's `phone: false`)
+    // is not offered by its command box either.
     actions: WORLD_VIEW_DESTINATIONS.filter(
-      (destination) => destination.view !== view,
+      (destination) =>
+        destination.view !== view && (destination.phone || !phone),
     ).map(({ view: destination, label, Icon }) => ({
       key: `world-view-${destination}`,
       icon: <Icon size={15} />,

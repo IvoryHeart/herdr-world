@@ -11,9 +11,7 @@ import {
   type RefObject,
 } from "react";
 import { clock } from "../../clock";
-import { closeTopLayer, useLayer } from "../../layerStack";
 import { useMediaQuery } from "../deskMediaQuery";
-import { PlaceClose } from "../PlaceClose";
 import { townBrowserFrames } from "./townBrowserClock";
 import type { TownCamera } from "./townCamera";
 import { townArtSharp } from "./townCloseup";
@@ -22,29 +20,42 @@ import {
   townDimPath,
   townDimRects,
   townInPlaceBuilding,
-  townInPlaceCardLift,
   townInPlaceDimsUpper,
   townInPlaceFrame,
-  townInPlacePath,
   townInPlaceUpper,
+  type TownBox,
+  type TownInPlaceShape,
+} from "./townInPlaceBox";
+import {
+  type InPlaceControl,
+  type InPlaceDriver,
+  townInPlaceCardLift,
   TownInPlaceMotion,
   TownInPlaceState,
-  type TownBox,
   type TownInPlaceEntry,
   type TownInPlaceLevel,
-  type TownInPlaceShape,
   type TownInPlaceStep,
-} from "./townInPlace";
+} from "../spatial/inPlace";
+import {
+  IN_PLACE_PHONE,
+  InPlaceCardBody,
+  InPlaceChrome,
+} from "../spatial/InPlaceChrome";
+import { openPlace } from "../spatial/openPlace";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownPlaceKey, TownPlaceOpener } from "./townPlaces";
-import { takeTownPlaceRequest, townPlaceRequests } from "./townPlaceRequest";
+import {
+  dropTownPlaceRequest,
+  takeTownPlaceRequest,
+  townPlaceRequestPending,
+  townPlaceRequests,
+} from "../spatial/placeRequest";
 import type { TownRendererHandle } from "./townRendererHandle";
-import { TownInPlaceScroll } from "./TownInPlaceScroll";
 import { useTownPlaceInPlace } from "./useTownPlace";
 import "./townInPlace.css";
 
 /**
- * Places that open in place, shown (townInPlace.ts holds the state, motion
+ * Places that open in place, shown (spatial/inPlace.ts holds the state, motion
  * and geometry). A place describes itself once (TownInPlacePlace) and calls
  * `useTownInPlace`; this file does the rest for every place: the camera's
  * crisp settle, the fading wall, the growing second level, the dimmed rest of
@@ -74,11 +85,11 @@ export type TownInPlaceLayer = {
   vector?: ReactNode;
 };
 
-/** A focusable control pinned over its object, for the open level only. */
-export type TownInPlaceControl = {
-  id: string;
-  /** Its accessible name. */
-  label: string;
+/**
+ * A control pinned over its object, for the open level only: the shared
+ * control (spatial/inPlace.ts) over a box in world pixels.
+ */
+export type TownInPlaceControl = InPlaceControl & {
   /** Its object, in world pixels. */
   box: TownBox;
   /**
@@ -88,42 +99,11 @@ export type TownInPlaceControl = {
    * content stay over `box`.
    */
   hit?: TownBox;
-  /** A visible tag, if the object has one. */
-  text?: ReactNode;
-  /** What the control shows over its object, filling its box (a list row). */
-  content?: ReactNode;
-  /** A place's own look for it (`data-look`), for its stylesheet. */
-  look?: string;
-  /** Pressing it opens this card beside its object (a sheet on a phone). */
-  card?: { title: string; body: ReactNode };
   /**
    * Where its card opens beside, when not its own box: a board near the
    * place's right edge opens its card over itself, on the screen.
    */
   cardAt?: TownBox;
-  /** Pressing it goes up to the second level, opened on `target`. */
-  up?: { target: string | null };
-  /** Pressing it goes back down to the first level. */
-  down?: true;
-  /** Pressing it does this. */
-  run?: () => void;
-  /** A toggle's state, for its accessible name's pressed state. */
-  pressed?: boolean;
-  /**
-   * False: pressed by pointer only, out of the tab order, for objects too
-   * many to tab through whose facts a card lists in full (a chart's points).
-   */
-  tab?: false;
-  /**
-   * A second way to the same thing for the pointer (a crate whose list row
-   * is the control): out of the tab order and hidden from assistive tech.
-   */
-  pointerOnly?: boolean;
-  /**
-   * No button of its own: only its card, pinned to `box`, opened by the
-   * place (showCard), such as a found item with no object on screen.
-   */
-  pinned?: true;
 };
 
 /**
@@ -185,7 +165,7 @@ const reducedMotion = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** One Town's places that open in place, and the one that is open. */
-export class TownInPlaceController {
+export class TownInPlaceController implements InPlaceDriver {
   readonly state = new TownInPlaceState<TownInPlacePlace>(
     (place) => place.shape.rise > 0,
   );
@@ -219,12 +199,18 @@ export class TownInPlaceController {
     /** @internal */ readonly renderer: RefObject<TownRendererHandle | null>,
   ) {}
 
-  /** Take requests from other views while Town shows; returns the undo. */
+  /**
+   * Take requests from other views and share the open place while Town
+   * shows; returns the undo.
+   */
   attach() {
+    this.state.share(true);
     const stop = townPlaceRequests(this.take);
     this.take();
     return () => {
+      this.state.share(false);
       stop();
+      dropTownPlaceRequest();
       this.frame?.();
       this.frame = null;
       this.card(null);
@@ -255,10 +241,21 @@ export class TownInPlaceController {
 
   private readonly take = () => {
     const taken = takeTownPlaceRequest((key) => this.places.has(key));
-    if (!taken) return;
-    const { key, entry } = taken;
-    this.enter(key, entry);
+    if (taken) {
+      this.enter(taken.key, taken.entry);
+      return;
+    }
+    // The place the view shown before left open, while Town is showing; a
+    // request from another view waits for its own place instead.
+    if (townPlaceRequestPending()) return;
+    const place = this.places.get(openPlace.get()?.key as TownPlaceKey);
+    if (place && this.state.resume(place)) this.moved();
   };
+
+  /** Town has shown with its places: a kept place not there has gone. */
+  settled() {
+    this.state.settle();
+  }
 
   enter(key: TownPlaceKey, entry: TownInPlaceEntry) {
     const place = this.places.get(key);
@@ -514,7 +511,13 @@ export function useTownInPlaceController(
   renderer: RefObject<TownRendererHandle | null>,
 ) {
   const [controller] = useState(() => new TownInPlaceController(renderer));
-  useEffect(() => controller.attach(), [controller]);
+  // A layout effect: when Town closes, React runs it before the places' own
+  // cleanups (useTownInPlace's forget), so they fold without clearing the
+  // open place the next view opens.
+  useLayoutEffect(() => controller.attach(), [controller]);
+  // A passive effect runs after every place's layout effect in the same
+  // commit, so the places Town shows with have all had their chance.
+  useEffect(() => controller.settled(), [controller]);
   const { state } = controller;
   useSyncExternalStore(state.subscribe, state.snapshot, state.snapshot);
   return controller;
@@ -552,7 +555,7 @@ export function useTownInPlace(place: TownInPlacePlace | null) {
 }
 
 /** A phone's screen: cards open as a bottom sheet. */
-export const TOWN_IN_PLACE_PHONE = "(max-width: 640px)";
+export const TOWN_IN_PLACE_PHONE = IN_PLACE_PHONE;
 const PHONE = TOWN_IN_PLACE_PHONE;
 const box = (b: TownBox) => ({
   left: b.x0,
@@ -769,7 +772,7 @@ export function TownInPlaceStage({
             }}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            <TownInPlaceCard
+            <InPlaceCardBody
               key={card.id}
               card={card.card}
               onClose={() => controller.showCard(null)}
@@ -778,42 +781,6 @@ export function TownInPlaceStage({
         ) : null}
       </div>
     </TownInPlaceContext.Provider>
-  );
-}
-
-function TownInPlaceCard({
-  card,
-  onClose,
-}: {
-  card: NonNullable<TownInPlaceControl["card"]>;
-  onClose(): void;
-}) {
-  // A card opened from another card (a run from the Table) replaces the
-  // button that opened it: focus comes to this card instead of the page.
-  const close = useRef<HTMLButtonElement | null>(null);
-  useLayoutEffect(() => {
-    const active = document.activeElement;
-    if (!active || active === document.body)
-      close.current?.focus({ preventScroll: true });
-  }, []);
-  return (
-    <>
-      <div className="town-in-place-card-head">
-        <h3>{card.title}</h3>
-        <button
-          ref={close}
-          type="button"
-          className="town-in-place-card-close"
-          aria-label={`Close ${card.title}`}
-          onClick={onClose}
-        >
-          ×
-        </button>
-      </div>
-      <TownInPlaceScroll label={card.title} className="town-in-place-card-body">
-        {card.body}
-      </TownInPlaceScroll>
-    </>
   );
 }
 
@@ -854,147 +821,15 @@ function TownInPlaceCanvas({
   );
 }
 
-/**
- * The open place's screen part: the location path (Back, Town › place ›
- * steps and the place's slot), Close (PlaceClose) on the building's top
- * right (the controller keeps it there, `placeClose`) and, on
- * a phone, the card as a bottom sheet with the place framed above it. Back, Escape and the path step out
- * one level at a time (layerStack.ts): the card, then the second level, then
- * the place; Close leaves the place at once. A press outside closes only the
- * card: the place's levels stay open while the user pans and zooms Town.
- */
+/** The open place's screen part in Town (spatial/InPlaceChrome.tsx). */
 export function TownInPlaceChrome({
   controller,
 }: {
   controller: TownInPlaceController;
 }) {
-  const { state } = controller;
-  useSyncExternalStore(state.subscribe, state.snapshot, state.snapshot);
-  const phone = useMediaQuery(PHONE);
-  const open = state.open;
-  const place = open ? controller.place(open.place.key) : null;
-  const ref = useRef<HTMLDivElement | null>(null);
-  const sheet = useRef<HTMLDivElement | null>(null);
-  const element = () => controller.stage;
-  const anchors = () => [ref.current];
-  const hall = open ? controller.place(open.place.key)?.hall : undefined;
-  const stays = true;
-  useLayer(!!open, () => controller.stepTo(0), { element, anchors, stays });
-  useLayer(open?.level === 2, () => controller.stepTo(1), {
-    element,
-    anchors,
-    stays,
-  });
-  useLayer(!!open?.card, () => controller.showCard(null), { element, anchors });
-  useLayoutEffect(() => {
-    controller.chrome = ref.current;
-    // The screen the sheet takes from the bottom, the band below it too.
-    controller.cover(
-      sheet.current && ref.current
-        ? ref.current.clientHeight - sheet.current.offsetTop
-        : 0,
-    );
-    controller.placeClose();
-  });
-  // Each level starts at its first control, so Tab and Enter work at once.
-  const level = open ? `${open.place.key}:${open.level}` : "";
-  // A hall focuses its own first field.
-  useEffect(() => {
-    if (!level || hall) return;
-    controller.stage
-      ?.querySelector<HTMLElement>(
-        '.town-in-place-control:not([tabindex="-1"])',
-      )
-      ?.focus({ preventScroll: true });
-    // `hall` is read when the level changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [controller, level]);
-  if (!open || !place) return null;
-  // Every building's one Close, at the top right of its expanded view: the
-  // building's own, or a hall's.
-  const close = (
-    <PlaceClose name={place.name} onClose={() => controller.stepTo(0)} />
-  );
-  if (place.hall)
-    return (
-      <TownInPlaceContext.Provider value={controller}>
-        <div ref={ref} className="town-in-place-chrome" data-hall="">
-          <section
-            className="town-in-place-hall"
-            role="dialog"
-            aria-label={place.name}
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            {place.hall}
-            {close}
-          </section>
-        </div>
-      </TownInPlaceContext.Provider>
-    );
-  const path = townInPlacePath(
-    place.name,
-    place.steps(open.level, open.target),
-  );
-  const card =
-    phone && open.card
-      ? place
-          .controls(open.level, open.target)
-          .find((control) => control.id === open.card)?.card
-      : undefined;
-  // A phone's sheet renders its card here, outside the buildings' provider.
   return (
     <TownInPlaceContext.Provider value={controller}>
-      <div ref={ref} className="town-in-place-chrome">
-        <nav className="town-in-place-path" aria-label="Location">
-          <button
-            type="button"
-            className="town-in-place-back"
-            data-layer-back
-            aria-label="Back"
-            onClick={() => closeTopLayer()}
-          >
-            ‹
-          </button>
-          <ol>
-            {path.map((step, index) =>
-              index === path.length - 1 ? (
-                <li key={index}>
-                  <span aria-current="location">{step.label}</span>
-                </li>
-              ) : (
-                <li key={index}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      controller.stepTo(step.level, step.target);
-                    }}
-                  >
-                    {step.label}
-                  </button>
-                </li>
-              ),
-            )}
-          </ol>
-          {place.slot ? (
-            <div className="town-in-place-slot">{place.slot}</div>
-          ) : null}
-        </nav>
-        {close}
-        {card ? (
-          <div
-            ref={sheet}
-            className="town-in-place-sheet"
-            role="dialog"
-            aria-label={card.title}
-          >
-            <TownInPlaceCard
-              key={open.card}
-              card={card}
-              onClose={() => controller.showCard(null)}
-            />
-          </div>
-        ) : null}
-      </div>
+      <InPlaceChrome driver={controller} root="Town" />
     </TownInPlaceContext.Provider>
   );
 }

@@ -7,12 +7,12 @@ import {
   prepareWorldOffice,
   projectWorldOffice,
 } from "./herdrOfficeProjection";
-import { townWaiting, withTownWaiting } from "./town/townWaiting";
+import { townWaiting, withTownWaiting } from "./spatial/waiting";
 import {
   publishedFinished,
   publishedNeedsYou,
 } from "./testing/needsYouFixture";
-import { createTownLookResolver } from "./town/townAppearance";
+import { createTownLookResolver } from "./spatial/look";
 import { terminalKey } from "../../../shared/relations";
 import type { AppearanceDocument } from "../../../shared/appearance";
 import { expect, test } from "bun:test";

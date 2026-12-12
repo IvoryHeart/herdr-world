@@ -20,12 +20,16 @@ export const COMMAND_BOX_OPEN_EVENT = "herdr:command-box-open";
 
 /**
  * Open the command box. `resume` opens it with the search the current view
- * still shows (a view's search chip); otherwise it opens empty.
+ * still shows (a view's search chip); `query` with that text (a place's
+ * search handing over to all of World); otherwise it opens empty.
  */
-export function openCommandBox(options?: { resume?: boolean }) {
+export function openCommandBox(options?: { resume?: boolean; query?: string }) {
   window.dispatchEvent(
     new CustomEvent(COMMAND_BOX_OPEN_EVENT, {
-      detail: { resume: options?.resume === true },
+      detail: {
+        resume: options?.resume === true,
+        ...(options?.query ? { query: options.query } : {}),
+      },
     }),
   );
 }

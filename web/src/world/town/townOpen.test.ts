@@ -8,19 +8,23 @@ import { projectWorldOffice } from "../herdrOfficeProjection";
 import { townModelFromProjection, townAttention } from "./townModel";
 import {
   inspectTownTerminal,
+  openPeekTerminal,
+  openTownDeskMate,
   townDeskCardOpens,
+  townDeskMates,
   townDeskEmptyReason,
   townDeskOpenKey,
   townDeskOpensAtOnce,
+  townDeskPress,
   townTargetActionable,
-} from "./townOpen";
+} from "../spatial/press";
 
-function office(stale: boolean) {
+function office(stale: boolean, status: "working" | "done" = "working") {
   return projectWorldOffice(
     fixtureWorld([
       fixtureHost(
         "synthetic-a",
-        [{ label: "Room", tabs: [{ label: "Desk", panes: [["working"]] }] }],
+        [{ label: "Room", tabs: [{ label: "Desk", panes: [[status]] }] }],
         { stale },
       ),
     ]),
@@ -207,4 +211,117 @@ test("a tap on an empty desk explains itself instead of doing nothing", () => {
   const live = desk([["working"]]);
   expect(townDeskEmptyReason(live, live.deskRoster[0]!.desk.key)).toBeNull();
   expect(townDeskEmptyReason(live, "no-such-desk")).toBeNull();
+});
+
+test("a desk press, the same in Town and the World view: open its pane, list a crowded desk, or say why nothing opens", () => {
+  const live = office(false);
+  const liveDesk = live.deskRoster[0]!.desk.key;
+  expect(townDeskPress(live, liveDesk)).toEqual({
+    kind: "open",
+    key: townDeskOpenKey(live, liveDesk)!,
+  });
+  // A cached desk never opens: its agent is history only.
+  const cached = office(true);
+  expect(townDeskPress(cached, cached.deskRoster[0]!.desk.key)).toEqual({
+    kind: "none",
+    reason: null,
+  });
+  // An empty tab's desk says why it opens nothing.
+  const empty = projectWorldOffice(
+    fixtureWorld([
+      fixtureHost("synthetic-a", [
+        { label: "Room", tabs: [{ label: "Desk", panes: [] }] },
+      ]),
+    ]),
+    0,
+  );
+  const emptyDesk = empty.deskRoster[0]!.desk.key;
+  expect(townDeskPress(empty, emptyDesk)).toEqual({
+    kind: "none",
+    reason: townDeskEmptyReason(empty, emptyDesk),
+  });
+  const crowded = deskOffice([
+    ["unknown", false],
+    ["unknown", false],
+  ]);
+  const desk = crowded.deskRoster[0]!;
+  crowded.deskRoster[0] = {
+    ...desk,
+    desk: { ...desk.desk, observedPaneCount: 5 },
+  };
+  expect(townDeskPress(crowded, desk.desk.key)).toEqual({ kind: "choose" });
+  expect(townDeskPress(live, "no-such-desk")).toEqual({
+    kind: "none",
+    reason: null,
+  });
+});
+
+test("the peek's Terminal, in Town and the World view: a finish is marked reviewed, a stale agent never opens, a watched one opens as it is", async () => {
+  for (const stale of [false, true]) {
+    const projection = office(stale, "done");
+    const agent = projection.roster[0]!.agent;
+    const opened: string[] = [];
+    const reviewed: string[] = [];
+    await openPeekTerminal(
+      projection,
+      agent,
+      (id) => void opened.push(id),
+      (done) => void reviewed.push(done.key),
+    );
+    expect(opened).toEqual(stale ? [] : [agent.nodeId]);
+    expect(reviewed).toEqual(stale ? [] : [agent.key]);
+  }
+  // Town only watches it: it opens as it is, and nothing is reviewed.
+  const projection = office(false, "done");
+  const agent = {
+    ...projection.roster[0]!.agent,
+    viewOnly: { watch: true } as never,
+  };
+  const opened: string[] = [];
+  const reviewed: string[] = [];
+  await openPeekTerminal(
+    projection,
+    agent,
+    (id) => void opened.push(id),
+    (done) => void reviewed.push(done.key),
+  );
+  expect(opened).toEqual([agent.nodeId]);
+  expect(reviewed).toEqual([]);
+});
+
+test("an agent's peek lists every other pane at its desk, in tab order, each with its state and its own terminal, in Town and the World view", async () => {
+  const projection = deskOffice([["working"], ["done"], ["unknown", false]]);
+  const [working, done] = projection.paneRoster.map(({ device }) => device);
+  const shell = projection.paneRoster[2]!.device;
+  expect(shell.agentKey).toBeUndefined();
+  const agentOf = (key: string | undefined) =>
+    projection.roster.find((x) => x.agent.key === key)!.agent;
+  const mates = townDeskMates(projection, agentOf(working!.agentKey));
+  expect(
+    mates.map((mate) => [
+      mate.key,
+      mate.agent?.semanticStatus ?? null,
+      mate.open,
+    ]),
+  ).toEqual([
+    [done!.agentKey!, "done", true],
+    [shell.key, null, true],
+  ]);
+  expect(mates[1]!.label).toBe(shell.displayLabel);
+  // The finished one opens as its own peek's Terminal does, marked reviewed;
+  // the shell opens its pane.
+  const opened: string[] = [];
+  const reviewed: string[] = [];
+  for (const mate of mates)
+    await openTownDeskMate(
+      projection,
+      mate.key,
+      (id) => void opened.push(id),
+      (agent) => void reviewed.push(agent.key),
+    );
+  expect(opened).toEqual([agentOf(done!.agentKey).nodeId, shell.nodeId]);
+  expect(reviewed).toEqual([done!.agentKey!]);
+  // An agent alone at its desk lists nothing.
+  const alone = deskOffice([["working"]]);
+  expect(townDeskMates(alone, alone.roster[0]!.agent)).toEqual([]);
 });

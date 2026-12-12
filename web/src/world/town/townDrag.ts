@@ -1,14 +1,18 @@
 import type { TownLevel } from "./townCamera";
 import type { TownHit } from "./townHitTest";
 import type { TownModel } from "./townModel";
-import { canMoveDeskToRoom, needsAgentHandoff } from "./townMoveEligibility";
+import {
+  canMoveDeskToRoom,
+  needsAgentHandoff,
+} from "../spatial/move/townMoveEligibility";
 import { TOWN_TILE, type TownLayout } from "./townLayout";
 import {
   townRoomPlacement,
   townRoomSpotAt,
   type TownRoomPlacement,
 } from "./townRoomPlace";
-import { townBuildingOf } from "./townBuildings";
+import { townBuildingOf } from "../spatial/hostGroups";
+import { TOWN_PINNED_HINT } from "../spatial/pinOrder";
 
 /** A desk, agent or room being dragged, and where it would land. */
 export type TownDrag = {
@@ -64,7 +68,7 @@ export function townRoomDrag(
   )
     return null;
   // A room moves in its building, which may hold another runtime's rooms
-  // (townBuildings.ts); desks and agents keep to their own runtime's.
+  // (spatial/hostGroups.ts); desks and agents keep to their own runtime's.
   return {
     kind: "room",
     key: room.key,
@@ -130,13 +134,6 @@ export function townDragFor(
     label: `Move ${desk.displayLabel}`,
   };
 }
-
-/**
- * What a carried pinned desk says anywhere but another pinned seat of its
- * room: it goes back to its seat. It is never unpinned by a drag, as its pin
- * is shared with Herdr's apps.
- */
-export const TOWN_PINNED_HINT = "Unpin to move it out of the front row";
 
 /** The desk whose slot the pointer marks: a desk, its pane or seated agent. */
 function slotDesk(hit: TownHit | null, model: TownModel) {

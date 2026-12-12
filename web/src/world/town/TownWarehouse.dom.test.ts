@@ -433,6 +433,10 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       "Loading floor",
       "Merged this week",
     ]);
+    // The docked pull request's card stays open beside the merged days.
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#1 Synthetic ready change",
+    );
     expect(office.label("title:merged")).toBe(
       "Merged this week · nothing merged yet",
     );
@@ -476,7 +480,8 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       [...office.card()!.querySelectorAll("button")].find(
         (entry) => entry.textContent === text,
       ) ?? null;
-    await office.press(button("Details"));
+    // A docked pull request opens with its details shown.
+    expect(button("Details")!.getAttribute("aria-expanded")).toBe("true");
     await office.press(button("Close…"));
     expect(office.card()!.querySelector('[data-verb="close"]')).not.toBeNull();
     // Another pull request on the same head: its card starts with no confirm.

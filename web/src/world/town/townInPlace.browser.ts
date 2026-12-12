@@ -1,11 +1,11 @@
 import { clock } from "../testing/installTestClock";
 import { openLayerCount } from "../../layerStack";
 import { agentStarts } from "../agentStarts";
-import { requestTownPlace } from "./townPlaceRequest";
+import { requestTownPlace } from "../spatial/placeRequest";
 import {
   TOWN_IN_PLACE_FADE_MS as FADE,
   TOWN_IN_PLACE_GROW_MS as GROW,
-} from "./townInPlace";
+} from "../spatial/inPlace";
 
 type Check = (condition: boolean, message: string) => void;
 type WaitFor = (condition: () => boolean, message: string) => Promise<void>;
@@ -210,6 +210,9 @@ export async function checkTownInPlace(
       "a phone's card is not a bottom sheet",
     );
     if (sheet) {
+      // At the foot of the screen, clear of the phone's dock, whose
+      // buttons stand 64 px tall.
+      const foot = window.innerHeight - sheet.bottom;
       // It ends at the bottom, above the phone's floating controls' band
       // (WorldViewPicker.css), so they never cover its buttons.
       const band =
@@ -218,9 +221,10 @@ export async function checkTownInPlace(
           .querySelector(".world-view-picker-phone")
           ?.getBoundingClientRect().top ?? window.innerHeight);
       check(
-        sheet.bottom <= window.innerHeight + 1 &&
+        foot >= 64 &&
+          foot <= 96 &&
           sheet.bottom <= window.innerHeight - band + 1,
-        `the sheet is under the phone's controls: ${sheet.bottom} (band ${band})`,
+        `the sheet does not stand just above the phone's controls: ${foot} px up (band ${band})`,
       );
       // A press at each of its buttons reaches that button.
       for (const button of host.querySelectorAll<HTMLElement>(

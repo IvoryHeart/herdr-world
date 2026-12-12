@@ -14,7 +14,7 @@ import {
   hallBooksNamed,
   librarySourceName,
   type HallReader,
-} from "./townLibraryHallModel";
+} from "../places/library/model";
 import { LIBRARY_KIND_COLOURS } from "./townLibraryHallPaint";
 
 /**

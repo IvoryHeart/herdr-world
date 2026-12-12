@@ -1,0 +1,324 @@
+/* World at a glance (IslesPhoneSummary.tsx), as the prototype: a card with
+   World's four counts, across a phone's top or at a desktop's top left, and
+   on a phone a tray at the bottom with what needs you; the phone's camera
+   rail stands between them. */
+.isles-phone-card,
+.isles-phone-tray {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  z-index: 3;
+  color: #1f2a33;
+  background: rgb(226 236 243 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgb(9 30 48 / 0.25);
+  pointer-events: auto;
+}
+
+.isles-phone-card {
+  top: 12px;
+  padding: 10px 12px 12px;
+}
+
+.isles-phone-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.isles-phone-card:has(> header:only-child) header {
+  margin-bottom: 0;
+}
+
+.isles-phone-card header img {
+  flex: none;
+  border-radius: 8px;
+}
+
+/* The chevron folds the counts (the prototype's ⌄), for this page only. */
+.isles-phone-card-fold {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  margin-left: auto;
+  padding: 0;
+  color: #5a6772;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.isles-phone-card-fold::before {
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  content: "";
+}
+
+.isles-phone-card-fold[aria-expanded="false"]::before {
+  margin-top: 4px;
+  transform: rotate(-135deg);
+}
+
+.isles-phone-card-fold:is(:hover, :focus-visible) {
+  background: rgb(255 255 255 / 0.55);
+}
+
+/* A desktop's card stands in Town's board slot (left 16px, 236px wide),
+   with the Town Master's figure beside it as in Town. */
+.isles-phone-card[data-form="desktop"] {
+  top: 16px;
+  left: 16px;
+  right: auto;
+  width: 236px;
+  padding: 9px 10px 10px;
+  border-radius: 16px;
+}
+
+.isles-phone-card[data-form="desktop"] header {
+  flex-wrap: wrap;
+  row-gap: 0;
+  column-gap: 8px;
+}
+
+.isles-phone-card[data-form="desktop"] header strong {
+  font-size: 15px;
+}
+
+.isles-phone-card[data-form="desktop"] header span {
+  order: 3;
+  width: 100%;
+  margin: -4px 0 0 36px;
+  font-size: 11px;
+}
+
+.isles-phone-card[data-form="desktop"] ul {
+  gap: 4px;
+}
+
+.isles-phone-card[data-form="desktop"] li {
+  padding: 5px 6px;
+}
+
+.isles-phone-card[data-form="desktop"] li span {
+  align-items: baseline;
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+
+.isles-phone-card header strong {
+  font-size: 17px;
+}
+
+.isles-phone-card header span {
+  color: #5a6772;
+  font-size: 12px;
+}
+
+.isles-phone-card ul {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.isles-phone-card li {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  background: rgb(255 255 255 / 0.55);
+  border-radius: 10px;
+}
+
+.isles-phone-card li b {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.isles-phone-card li span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #5a6772;
+  font-size: 11px;
+}
+
+.isles-phone-card li span::before {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: var(--dot, #8f99a3);
+  border-radius: 50%;
+  content: "";
+}
+
+.isles-phone-card li[data-tile="busy"] {
+  --dot: #3a7bd5;
+}
+
+.isles-phone-card li[data-tile="needs"] {
+  --dot: #e0911f;
+  background: rgb(255 226 176 / 0.7);
+}
+
+.isles-phone-card li[data-tile="needs"] b {
+  color: #c97a10;
+}
+
+.isles-phone-card li[data-tile="review"] {
+  --dot: #2e9b5b;
+}
+
+.isles-phone-tray {
+  bottom: var(--isles-tray-gap);
+  padding: 4px 6px 6px;
+}
+
+.isles-phone-tray-head {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2px 8px;
+  color: inherit;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+
+/* The title beside the prototype's All · Asks · Done filter. */
+.isles-phone-tray-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.isles-phone-tray-top .isles-phone-tray-head {
+  min-width: 0;
+  flex: 1;
+}
+
+.isles-phone-tray-filter {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  background: rgb(23 32 42 / 0.06);
+  border-radius: 11px;
+}
+
+.isles-phone-tray-filter button {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 9px;
+  color: #4a5462;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.isles-phone-tray-filter button[aria-pressed="true"] {
+  color: #17202a;
+  background: rgb(252 251 249 / 0.96);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.1);
+}
+
+.isles-phone-tray-empty {
+  margin: 0;
+  padding: 10px;
+  color: #7a8491;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.isles-phone-tray li b[data-kind="done"] {
+  color: #0f5132;
+  background: #bfe6c9;
+}
+
+.isles-phone-tray-head strong {
+  font-size: 16px;
+}
+
+.isles-phone-tray-head span {
+  color: #5a6772;
+  font-size: 12px;
+}
+
+.isles-phone-tray ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.isles-phone-tray li button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  color: inherit;
+  background: rgb(255 255 255 / 0.7);
+  border: 0;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.isles-phone-tray li b {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  color: #5b3b00;
+  background: #ffd27a;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.isles-phone-tray li span {
+  overflow: hidden;
+  flex: 1;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.isles-phone-tray li small {
+  flex: none;
+  color: #5a6772;
+  font-size: 12px;
+}
+
+/* A lens's legend stands below the card. */
+.isles-view:has(.isles-phone-card[data-form="phone"]) .isles-legend {
+  top: 124px;
+}
+
+/* Before IslesPhoneSummary.tsx measures the tray (its height, set on the
+   view): its head and one row, or its head and the empty line. */
+.isles-view:has(.isles-phone-tray li) {
+  --isles-tray: 104px;
+}
+
+.isles-view:has(.isles-phone-tray-empty) {
+  --isles-tray: 96px;
+}

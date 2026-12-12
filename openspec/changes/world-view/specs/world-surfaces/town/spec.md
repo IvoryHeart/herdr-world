@@ -145,15 +145,22 @@ camera SHALL still visit grey islands.
 
 ### Requirement: World view rooms and desks follow published order and pins
 
-Each room SHALL be a house in its room colour with a desk per tab. Pinned
-desks SHALL come first by rank. A room with more than six tabs SHALL be a
-tower block, folding and expanding by Town's presentation bounds. Windows
-SHALL glow in the room's most urgent published state.
+Each room SHALL be a house in its room colour with a desk and screen per
+terminal (pane) of each tab, in tab order and each tab's pane order. Pinned
+desks SHALL come first by rank. A room with more than six desks SHALL be a
+tower block of three desks a floor, adding floors as needed; the World view
+SHALL never fold desks or terminals into "+N". Windows SHALL glow in the
+room's most urgent published state.
 
 #### Scenario: A pinned desk
 
 - **WHEN** a room has a pinned desk
 - **THEN** it takes the room's first seat in both Town and the World view
+
+#### Scenario: Every tab and every terminal
+
+- **WHEN** a room has 40 tabs and one of them has three panes
+- **THEN** the World view draws a desk with its own screen for each of the 42 panes, on 14 floors, and shows no "+N"
 
 #### Scenario: Frame an island
 
@@ -255,7 +262,12 @@ world.
 #### Scenario: Zoom out from level 2
 
 - **WHEN** the user is on a place's level 2 and zooms out continuously
-- **THEN** level 2 folds away without the camera moving closer, and continuing to zoom out returns to the world with nothing dimmed
+- **THEN** the place stays open at level 2 and the camera stays where the zoom put it; only Close, Escape, Back or the path step out
+
+#### Scenario: Close an open place
+
+- **WHEN** the user presses the place's Close button at either level
+- **THEN** the place closes at once and the world shows with nothing dimmed
 
 #### Scenario: The Shipyard's second level
 
@@ -336,8 +348,8 @@ SHALL sleep after a quiet period.
 
 Settings SHALL offer Visual quality (Auto, High, Low) as a registry entry.
 Auto SHALL choose High on the desktop layout and Low on phones, and SHALL drop
-to Low for the session when the p95 frame time over five seconds exceeds 1.5
-times the display's refresh interval, showing "Auto (Low)". The choice SHALL
+to Low for the session when the p95 frame time over five seconds exceeds 25 ms
+(1.5 times a 60 Hz frame) on every display, showing "Auto (Low)". The choice SHALL
 be per-browser presentation and SHALL NOT change what is shown.
 
 #### Scenario: A slow laptop

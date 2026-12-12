@@ -53,7 +53,7 @@ import { checkTownInPlace } from "./townInPlace.browser";
 import { FeatureHosts } from "../../features/FeatureHosts";
 import { NeedsYouHost } from "../NeedsYouTab";
 import { WorldViewPicker } from "../WorldViewPicker";
-import { setApartmentsClient } from "../apartments/useApartments";
+import { setApartmentsClient } from "../places/apartments/useApartments";
 import { setMemoryFixtureForTests } from "../memory/memoryFixture";
 import { fixtureApartmentsClient } from "../testing/apartmentsFixture";
 import { checkTownBusTrip } from "./townBusTrip.browser";
@@ -65,7 +65,7 @@ import {
   type WorldPanelEntry,
 } from "../windows/WorldPanel";
 import { TOWN_SHAPES, townShapeFor } from "./townLayout";
-import { setTownDaylightMode, townDaylightMode } from "./townDaylight";
+import { setTownDaylightMode, townDaylightMode } from "../spatial/daylight";
 import "../../components/TerminalView.css";
 import "../../components/MobileControls.css";
 import { requestTrace } from "../devtools/trace";
@@ -3253,6 +3253,28 @@ async function run() {
           host.querySelector(".town-peek-head .town-peek-terminal") !== null,
         "the card's header has no Open terminal",
       );
+      // The name keeps its room: the actions wrap below it rather than
+      // squeezing it, and nothing in the header overlaps.
+      const items = [
+        ...host.querySelectorAll<HTMLElement>(".town-peek-head > *"),
+      ].map((item) => ({
+        name: item.className || item.tagName,
+        box: item.getBoundingClientRect(),
+      }));
+      const name = host.querySelector<HTMLElement>(".town-peek-head > div")!;
+      check(
+        name.getBoundingClientRect().width >= 96,
+        `the card's name is squeezed to ${name.getBoundingClientRect().width}px`,
+      );
+      for (const [n, a] of items.entries())
+        for (const b of items.slice(n + 1))
+          check(
+            a.box.right <= b.box.left ||
+              b.box.right <= a.box.left ||
+              a.box.bottom <= b.box.top ||
+              b.box.bottom <= a.box.top,
+            `the card's header overlaps: ${a.name} and ${b.name}`,
+          );
       opened.length = 0;
       host
         .querySelector<HTMLButtonElement>(

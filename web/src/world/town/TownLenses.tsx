@@ -1,5 +1,5 @@
 /**
- * Town lenses (townLens.ts) in the page: which lens is on, the tints drawn
+ * Town lenses (spatial/lens.ts) in the page: which lens is on, the tints drawn
  * over the town, and the legend that takes over the Town board while a lens
  * is on. Town always opens in Attention; the last lens chosen is remembered
  * per browser, for `L` and the ring's Lenses action.
@@ -21,7 +21,7 @@ import type {
 } from "../../../../shared/worldSources";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { OfficeAgent } from "../officeProjectionTypes";
-import type { TownCenterAction } from "./TownCenterMenu";
+import type { TownCenterAction } from "../spatial/center/CenterRing";
 import { townDeskWork } from "./townBadges";
 import {
   TOWN_LENSES,
@@ -36,7 +36,7 @@ import {
   type TownLensId,
   type TownLensMark,
   type TownLensView,
-} from "./townLens";
+} from "../spatial/lens";
 import { TOWN_TILE as T, townSeat, type TownLayout } from "./townLayout";
 import type { TownModel } from "./townModel";
 import {
@@ -44,11 +44,11 @@ import {
   townUsageCurrent,
   townUsageStore,
   useTownUsage,
-} from "./townPlaceUsage";
+} from "../places/usage";
 import type { TownQuestMark } from "./townQuestPennant";
 import { TownLensSearch, type TownLensSearchSource } from "./TownLensSearch";
 import { townScaleLensFacts } from "./townScaleLens";
-import { townScaleSceneRequested } from "./townScaleScene";
+import { townScaleSceneRequested } from "../scale/scaleScene";
 import type { TownTarget } from "./townTargets";
 import { keyTakenByViewSearch } from "../viewSearchShortcut";
 import { useViewControlRequest } from "../../settings/viewControls";

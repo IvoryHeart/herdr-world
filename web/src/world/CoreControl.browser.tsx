@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { bridge } from "../api";
 import { AgentLauncherDialog } from "./AgentLauncherDialog";
-import { putInBin } from "./bin/WorldBin";
+import { putInBin } from "./bin/putInBin";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
 import { WorldRuntimeStore } from "./runtimeStore";
 import { readWorldObject, type WorldLeafObject } from "./worldObject";

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
+import { TOWN_PINNED_HINT } from "../spatial/pinOrder";
 import {
-  TOWN_PINNED_HINT,
   townDragFor,
   townDropTarget,
   townMagnetDesk,

@@ -2,7 +2,7 @@
  * Town's and the views' settings in the one registry (#1035). Town owns this
  * file; the Settings screen, its search and the command box find these
  * without knowing Town. Values stay where they are kept today: the
- * time-of-day button's choice (townDaylight.ts) and the view preferences
+ * time-of-day button's choice (spatial/daylight.ts) and the view preferences
  * (officePreferences.ts), so the button and this list never disagree.
  */
 
@@ -33,15 +33,15 @@ import {
   subscribeTownDaylight,
   type TownDaylightMode,
   townDaylightMode,
-} from "./townDaylight";
-import { TOWN_QUIET_MINUTES } from "./townQuietWork";
+} from "../spatial/daylight";
+import { TOWN_QUIET_MINUTES } from "../spatial/quietWork";
 
 import {
   setTownLens,
   subscribeTownLens,
   townLensSnapshot,
 } from "./townLensStore";
-import { TOWN_LENSES, TOWN_LENS_NAMES, type TownLensId } from "./townLens";
+import { TOWN_LENSES, TOWN_LENS_NAMES, type TownLensId } from "../spatial/lens";
 
 const preferences = () => readOfficePreferences(worldLocalStorage);
 

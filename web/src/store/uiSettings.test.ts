@@ -4,7 +4,7 @@ import {
   saveTownReceptionFilter,
   TOWN_RECEPTION_SETTING_KEY,
   townReceptionFilter,
-} from "../world/town/townReceptionSetting";
+} from "../world/spatial/receptionSetting";
 import { followPublishedUiSettings, installUiSettings } from "./uiSettings";
 
 type Published = { ui: Record<string, unknown>; revision: number };

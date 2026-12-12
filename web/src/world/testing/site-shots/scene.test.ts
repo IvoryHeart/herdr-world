@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { codeProjects } from "../../code/codeProjects";
 import { siteBoardWorld, siteCodeWorld, siteTownScene } from "./siteStage";
-import { townStepLong, townStepOf } from "../../town/townSteps";
+import { townStepLong, townStepOf } from "../../spatial/steps";
 import {
   SITE_HOSTS,
   siteConnections,

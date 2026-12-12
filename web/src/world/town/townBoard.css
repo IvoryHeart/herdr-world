@@ -300,7 +300,7 @@
   }
 }
 
-/* An out-of-fuel agent's reset, on its table's card (townOutOfFuel.ts). */
+/* An out-of-fuel agent's reset, on its table's card (spatial/outOfFuel.ts). */
 .town-place-fuel {
   margin: 0;
   font-size: 11px;

@@ -151,7 +151,7 @@
   published stop, called first by `markReviewed`; a shown report's stop
   that is not the published one marks nothing), `web/src/world/shownReport.ts`
   (`currentReviewStop`: the published stop is the agent's current stop) and
-  `web/src/world/town/townWaiting.ts` (Town's and Board's reception order and
+  `web/src/world/spatial/waiting.ts` (Town's and Board's reception order and
   finished agents over the office projection); `ls --json` marks
   `finished: true` and lists `reception` (`worldReception`, the same queue);
   fixtures state it with `publishedFinished` in
@@ -331,8 +331,10 @@
 - `web/src/worldHosts.ts` (reads the published grouping: `hostGroupOf`,
   `hostGroupRows`, `groupByRuntime` in published order; `buildingGroupOf`
   gives Board's zones Town's buildings)
-- `web/src/world/town/townBuildings.ts` (Town's rendering adapter over the published
-  grouping and endpoint decisions)
+- `web/src/world/spatial/hostGroups.ts` (Town's rendering adapter over the published
+  grouping and endpoint decisions; a merged building orders each runtime's rooms
+  as one stretch, a herdr-core room, which carries no number, by its runtime's
+  offset alone)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
   view and the CLI; facts so far: grouping, agents, names, renames, status,

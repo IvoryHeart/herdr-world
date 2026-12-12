@@ -119,7 +119,7 @@ test("one synthetic feature adds an API, CLI and Town panel through generated in
       join(source, "web/src/features/compile-probe/mount.tsx"),
       `
       import { createElement } from "react";
-      export const id = "compile-probe", slot = "town", order = 0;
+      export const id = "compile-probe", slot = "stage", order = 0;
       export const Host = ({ world }) => createElement("aside", { "data-feature": id }, world.label);
     `,
     );
@@ -179,7 +179,7 @@ test("one synthetic feature adds an API, CLI and Town panel through generated in
       import { renderToStaticMarkup } from "react-dom/server";
       import { FeatureHosts } from "./src/features/FeatureHosts";
       const world = { label: "town-feature", hosts: [] };
-      const panel = renderToStaticMarkup(createElement(FeatureHosts, { slot: "town", world, aggregate: world }));
+      const panel = renderToStaticMarkup(createElement(FeatureHosts, { slot: "stage", world, aggregate: world }));
       if (!panel.includes('<aside data-feature="compile-probe">town-feature</aside>')) throw new Error("Town discovery failed");
       console.log("town-feature");
     `,

@@ -5,7 +5,7 @@ import { installTownMasterFixture } from "./testing/townMasterFixture";
 // First: the page runs on test time (see testing/testClock.ts).
 import { clock } from "./testing/installHostsFilterClock";
 import { withTestClock } from "./testing/testClock";
-import { setTownDaylightMode } from "./town/townDaylight";
+import { setTownDaylightMode } from "./spatial/daylight";
 import { runDeskRevealCancellationAcceptance } from "./testing/deskRevealCancellationAcceptance";
 import { runDeskRevealAcceptance } from "./testing/deskRevealAcceptance";
 import { checkTownIdleDraws } from "./town/townIdleDraws.browser";
@@ -24,6 +24,7 @@ import { ContextMenu } from "../components/ContextMenu";
 import { WorktreeOpenDialog } from "../components/WorktreeOpenDialog";
 import {
   initializeLayoutPreferences,
+  isMobileLayout,
   updateLayoutPreferences,
 } from "../layoutPreferences";
 import {
@@ -3584,17 +3585,25 @@ async function run() {
         (method) => method === "focus:beta",
       ).length;
       // Choosing goes to it in the view; it never opens its terminal.
+      const phone = isMobileLayout();
       result.click();
-      // Town flies there and Board pans to its card, each keeping the list;
+      // Town flies there and Board pans to its card, each keeping the list,
+      // except on a phone, where the list covers the map and closes;
       // choosing it again opens it (one choose path, #1356).
       check(
         worldFinder.get()?.chosen?.result.nodeId === needle,
         `${title} did not go to the chosen result`,
       );
-      check(
-        !!document.querySelector(".command-popover"),
-        `${title} closed the list on the first choice`,
-      );
+      if (phone)
+        await waitFor(
+          () => !document.querySelector(".command-popover"),
+          `${title} kept the list over a phone's map on the first choice`,
+        );
+      else
+        check(
+          !!document.querySelector(".command-popover"),
+          `${title} closed the list on the first choice`,
+        );
       check(
         calls.filter((method) => method === "focus:beta").length ===
           focusedBefore,
@@ -3625,6 +3634,16 @@ async function run() {
         check(
           !selectedAnchor(needle),
           `${title} selected the card on the first choice`,
+        );
+      }
+      if (phone) {
+        // The view's search chip opens the box again on its search.
+        document
+          .querySelector<HTMLButtonElement>(".world-view-search-query")!
+          .click();
+        await waitFor(
+          () => !!findRow(needle),
+          `${title} search chip did not reopen the box on its find`,
         );
       }
       findRow(needle)!.click();
@@ -3709,8 +3728,10 @@ async function run() {
           `${title} paging lost the later qualified match with colliding labels`,
         );
       laterResult.click();
-      // A map keeps the list after a first choice; closing keeps the choice.
-      document.querySelector<HTMLButtonElement>(".command-trigger")?.click();
+      // A map keeps the list after a first choice, a phone's closes it;
+      // closing keeps the choice.
+      if (!phone)
+        document.querySelector<HTMLButtonElement>(".command-trigger")?.click();
       await waitFor(
         () => !document.querySelector(".command-popover"),
         `${title} kept the box open after choosing the paged match`,

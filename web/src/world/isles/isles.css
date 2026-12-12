@@ -1,0 +1,991 @@
+/* The World view (world-view design): its stage and its gate's states. */
+.isles-view {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.isles-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.isles-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+.isles-gate-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* The DOM over the stage (design D2, D11): labels, controls, Next. */
+.isles-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  outline: none;
+}
+
+.isles-overlay:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--world-focus, #f1efe6);
+}
+
+.isles-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/*
+ * Placed by a transform from the stage's projection, never per frame. The
+ * prototype's label styles (docs/design/world-view/prototype.html, "projected
+ * labels"): rooms, places, gates and the reception on light glass plates.
+ */
+.isles-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 24px;
+  min-height: 24px;
+  max-width: 220px;
+  padding: 3px 9px 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 999px;
+  color: #17202a;
+  background: rgba(251, 250, 247, 0.84);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.6) inset,
+    0 10px 30px -12px rgba(18, 30, 42, 0.32),
+    0 2px 8px rgba(18, 30, 42, 0.08);
+  backdrop-filter: blur(12px) saturate(1.3);
+  font:
+    600 12px / 16px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* A label with its sign may be wider, so a short sign shows whole. */
+.isles-label[data-signed="true"] {
+  max-width: 280px;
+}
+
+/* A label without room for its sign shows its name alone (islesLabels.ts). */
+.isles-label[data-signed="false"] .isles-label-sign {
+  display: none;
+}
+
+.isles-label[hidden] {
+  display: none;
+}
+
+.isles-label-sign {
+  color: #7a8491;
+  font-weight: 500;
+  font-size: 11px;
+}
+
+.isles-label-icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: #4a5462;
+}
+
+/* A room's desks, one dot each: working, asking, finished, out of fuel, quiet. */
+/* A crowded room's plate: its name alone (islesLabels.ts `fitsOf`). */
+.isles-label[data-plain="true"] .isles-label-dots {
+  display: none;
+}
+
+/* An island's name compact over its status words (needs you, degraded,
+   offline), without its runtimes' dots, its busy count or "this machine",
+   where the full label has no room beside its island (islesLabels.ts): it
+   never steps onto a neighbour's buildings. */
+.isles-label-island[data-plain="true"] .isles-label-runtimes,
+.isles-label-island[data-plain="true"] .isles-label-busy,
+.isles-label-island[data-plain="true"] .isles-label-local,
+.isles-label-island[data-plain="true"]
+  .isles-label-line:not(:has(.isles-label-needs, .isles-label-state)) {
+  display: none;
+}
+
+/* Its status words alone (needs you, degraded, offline), spaced, not dotted. */
+.isles-label-island[data-plain="true"] .isles-label-line {
+  gap: 6px;
+}
+
+.isles-label-island[data-plain="true"] .isles-label-line > span::before {
+  content: none;
+}
+
+.isles-label-island[data-plain="true"] .isles-label-name {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.isles-label-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.isles-label-dots i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8e98a4;
+}
+
+.isles-label-dots i[data-state="w"] {
+  background: #3f7fd9;
+}
+
+.isles-label-dots i[data-state="a"] {
+  background: #d98314;
+}
+
+.isles-label-dots i[data-state="d"] {
+  background: #2a9460;
+}
+
+.isles-label-dots i[data-state="t"] {
+  background: #8a6fd1;
+}
+
+/* An island: its name in spaced capitals over the sea, as the prototype's districts. */
+.isles-label-island {
+  flex-direction: column;
+  gap: 2px;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  color: #fff;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  text-align: center;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 0 14px rgba(0, 0, 0, 0.35);
+  overflow: visible;
+}
+
+.isles-label-name {
+  font:
+    600 15px / 18px "Bricolage Grotesque",
+    "Avenir Next",
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.isles-label-runtimes {
+  display: inline-flex;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.92;
+}
+
+.isles-label-runtimes span::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: #5fd3c4;
+  vertical-align: 0;
+}
+
+.isles-label-runtimes span[data-lamp="dim"]::before {
+  background: #e8a33a;
+}
+
+.isles-label-runtimes span[data-lamp="dark"]::before {
+  background: #8e98a4;
+}
+
+/* The status line: a light pill under the name. */
+.isles-label-line {
+  display: inline-flex;
+  gap: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #4a5462;
+  background: rgba(251, 250, 247, 0.84);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-shadow: none;
+}
+
+.isles-label-line > span + span::before {
+  content: " · ";
+  white-space: pre;
+  color: #7a8491;
+}
+
+.isles-label-needs {
+  color: #d98314;
+}
+
+.isles-label-state {
+  color: #c0392b;
+}
+
+.isles-label-line[data-state="down"] {
+  color: #c0392b;
+}
+
+/* An agent that needs you raises a pin over its head; close up it names the agent. */
+.isles-label-agent {
+  gap: 6px;
+  padding: 2px;
+  border: 0;
+  color: #1d1408;
+  background: #ffc46b;
+  box-shadow:
+    0 6px 18px -6px rgba(120, 70, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.55) inset;
+  backdrop-filter: none;
+  font-weight: 700;
+}
+
+/* An agent without a pin, named at its desk close up: a small light plate. */
+.isles-label-agent[data-quiet="true"] {
+  /* Its bubble stands over it; the name keeps its own ellipsis. */
+  overflow: visible;
+  min-height: 18px;
+  padding: 1px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  color: #17202a;
+  background: rgba(251, 250, 247, 0.84);
+  box-shadow: 0 4px 12px -6px rgba(18, 30, 42, 0.4);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* A desk no agent sits at, named as an agent at its desk: a terminal's. */
+/* A label's text ends in an ellipsis where the label has no more room
+   (the label is a flex box, so the clip is the text's own). */
+.isles-label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A desk's plate stays inside its desk's width, as Town's (islesLabels.ts
+   DESK_WIDE). */
+.isles-label-desk {
+  max-width: 96px;
+  min-height: 18px;
+  padding: 1px 7px;
+  box-shadow: 0 4px 12px -6px rgba(18, 30, 42, 0.4);
+  font:
+    500 11px / 14px ui-monospace,
+    monospace;
+}
+
+/* A desk's name plate where its neighbours' crowd: compact, its name
+   clipped (islesLabels.ts DESK_COMPACT). */
+.isles-label-desk[data-plain="true"],
+.isles-label-agent[data-quiet="true"][data-plain="true"] {
+  max-width: 72px;
+  font-size: 10px;
+}
+
+.isles-label-agent[data-quiet="true"][data-plain="true"] .isles-pin-name {
+  max-width: 58px;
+}
+
+/* A room's + by its door, as Town's seat +: a new agent or terminal. */
+.isles-label-seat {
+  min-height: 20px;
+  padding: 1px 8px;
+  border-style: dashed;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.isles-label-agent[data-quiet="true"] .isles-pin-name {
+  padding-right: 0;
+}
+
+.isles-pin-glyph {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.isles-pin-name {
+  display: none;
+  max-width: 110px;
+  padding-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.isles-label-agent[data-named="true"] .isles-pin-name {
+  display: inline;
+}
+
+/* A working agent's bubble over its head, close up, as the prototype's
+   desks show what each agent is doing. */
+.isles-pin-work {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 34px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 170px;
+  padding: 4px 8px;
+  border: 1px solid rgba(23, 32, 42, 0.12);
+  border-radius: 8px;
+  color: #17202a;
+  background: #fffdf8;
+  box-shadow: 0 6px 16px -8px rgba(18, 30, 42, 0.5);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* A desk's bubble stands where IslesOverlay.tsx lays it (islesBubbles.ts):
+   leaning away from its room's middle, clear of the edge and its
+   neighbours. */
+
+.isles-label-agent[data-named="true"] .isles-pin-work {
+  display: -webkit-box;
+}
+
+/* What a press would open, its label hovered or its figure, desk or
+   building under the mouse (useIslesAim.ts): the same light ring on both,
+   and the stage shows a hand. */
+.isles-label:hover,
+.isles-label[data-hover="true"] {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.9),
+    0 10px 30px -12px rgba(18, 30, 42, 0.32);
+  z-index: 1;
+}
+
+.isles-view:has(.isles-overlay[data-pointing="true"]) .isles-canvas {
+  cursor: pointer;
+}
+
+.isles-label[data-focused="true"] {
+  outline: 2px solid #f1efe6;
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+.isles-next {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: #f1efe6;
+  background: rgba(14, 17, 28, 0.88);
+  font:
+    600 12px / 18px system-ui,
+    sans-serif;
+}
+
+/* The shared peek card (spatial/peek/TownPeek.tsx), as Town shows it. */
+.isles-peek-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.isles-peek-layer > * {
+  pointer-events: auto;
+}
+
+.isles-lenses {
+  display: flex;
+  gap: 4px;
+}
+
+/* A lens's legend: its scale and what it measures (spatial/lens.ts). */
+.isles-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: grid;
+  gap: 4px;
+  max-width: min(320px, calc(100% - 24px));
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  color: #f1efe6;
+  background: rgba(14, 17, 28, 0.88);
+  font:
+    500 12px / 18px system-ui,
+    sans-serif;
+  pointer-events: auto;
+}
+
+.isles-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.isles-legend li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.isles-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.isles-swatch-no-data {
+  background: var(--town-lens-no-data);
+}
+
+/* A truck's pull request or a pier's Shipyard stations, in the peek's frame:
+   never taller than the stage; its body scrolls. */
+.isles-card {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 24px);
+}
+
+.isles-card-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* The sky menu (spatial/TownSkyControl.tsx): Town's time of day and
+   weather, which the World view follows. Its panel opens upward from the
+   controls, on Town's glass. */
+.isles-sky {
+  position: relative;
+  --town-glass: rgba(14, 17, 28, 0.88);
+  --town-glass-line: rgba(255, 255, 255, 0.14);
+  --town-glass-fill: rgba(255, 255, 255, 0.06);
+  --town-glass-fill-hover: rgba(255, 255, 255, 0.12);
+  --town-glass-text: #f1efe6;
+  --town-glass-muted: #b6bec9;
+  --town-glass-radius: 12px;
+  --town-glass-shadow: 0 10px 30px rgba(4, 6, 14, 0.42);
+  --town-glass-label:
+    700 10px "Silkscreen", "Pixelify Sans", ui-monospace, monospace;
+}
+
+.isles-sky .town-sky {
+  top: auto;
+  right: -4px;
+  bottom: calc(100% + 12px);
+  transform: none;
+  max-height: calc(100dvh - 120px);
+}
+
+/* A place opened in place (IslesInPlace.tsx): a soft vignette over the rest
+   of the world as the front fades (`--open`, written by islesPlaceController.ts),
+   and the open level's controls pinned over their objects. */
+.isles-in-place {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.isles-in-place-dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 38%,
+    rgb(8 12 24 / 0.55) 100%
+  );
+  opacity: var(--open, 0);
+}
+
+.isles-in-place-control {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.isles-in-place-control:hover,
+.isles-in-place-control[aria-expanded="true"] {
+  background: rgb(255 209 102 / 0.16);
+}
+
+.isles-in-place-control:focus-visible {
+  outline: 2px solid #ffd166;
+  outline-offset: 1px;
+}
+
+.isles-in-place-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  padding: 1px 5px;
+  color: #f3ecd8;
+  background: #1d2440;
+  border: 1px solid #8a6420;
+  border-radius: 3px;
+  transform: translate(-50%, -2px);
+  font:
+    500 11px ui-sans-serif,
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* A flat's name shows while it is pointed at or focused; a plate carries
+   its tag on itself. */
+.isles-in-place-control[data-control^="flat:"] .isles-in-place-tag {
+  display: none;
+}
+
+.isles-in-place-control[data-control^="flat:"]:is(:hover, :focus-visible)
+  .isles-in-place-tag {
+  display: block;
+}
+
+.isles-in-place-control:is(
+    [data-control^="plate:"],
+    [data-control^="day:"],
+    [data-control="directory"],
+    [data-control="empty"],
+    [data-control="reading"]
+  )
+  .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+.isles-in-place-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: var(--isles-card-width, 320px);
+  max-height: 60%;
+  pointer-events: auto;
+}
+
+/* While a place is open, the world's labels give way to its own. */
+.isles-overlay:has(.isles-in-place) .isles-labels {
+  visibility: hidden;
+}
+
+/* Text and boards over an open place (IslesInPlaceLabel): only their own
+   controls take the pointer. A place's text reads --iz, Town's zoom, as 1. */
+.isles-in-place {
+  --iz: 1;
+}
+
+.isles-in-place-label {
+  position: absolute;
+  pointer-events: none;
+}
+
+.isles-in-place-label :is(button, select, input, a, label) {
+  pointer-events: auto;
+}
+
+/* Docked under the location path (IslesInPlaceLabel dock). */
+.isles-in-place-label[data-dock="top-left"] {
+  top: 64px;
+  left: 16px;
+  width: min(720px, calc(100% - 32px));
+}
+
+/* A docked label's content flows at its own height, not a projected box's. */
+.isles-in-place-label[data-dock] > * {
+  position: static;
+  height: auto;
+  overflow: visible;
+}
+
+/* The phone layout (design D14): the stage fills the screen above World's
+   bottom bar, and the controls are Town's camera rail on the right edge,
+   in the band the card (or an open place's path and search) and the tray
+   leave free (`--isles-card` and `--isles-tray`, measured by
+   IslesPhoneSummary.tsx; `--isles-place-top`, by IslesInPlace.tsx), so
+   none covers them. Its menus open to its left. A lens's legend takes the top. */
+:root[data-layout="mobile"] .world-view-stage:has(> .isles-view) {
+  overflow: hidden;
+  padding: 0;
+}
+
+.isles-controls[data-phone="true"] {
+  --isles-rail-top: calc(
+    max(var(--isles-card, 0px), var(--isles-place-top, 0px), 64px) +
+    8px
+  );
+  --isles-rail-bottom: calc(
+    var(--isles-tray-gap) +
+    var(--isles-tray, 0px) +
+    8px
+  );
+  --isles-rail-target: 40px;
+  left: auto;
+  right: 8px;
+  top: var(--isles-rail-top);
+  bottom: var(--isles-rail-bottom);
+  height: fit-content;
+  max-height: calc(100% - var(--isles-rail-top) - var(--isles-rail-bottom));
+  margin-block: auto;
+  transform: none;
+  /* One column, or two where the band is too short for one: its rows are
+     measured from the band (useIslesRail.ts), never found by the grid. */
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(
+      var(--isles-rail-rows, 1),
+      var(--isles-rail-target)
+    );
+  grid-auto-columns: var(--isles-rail-target);
+  align-content: start;
+  gap: 2px;
+  padding: 4px;
+}
+
+.isles-view {
+  /* The tray's gap from World's bottom bar, or in Zen from its floating
+     controls (WorldViewPicker.css). */
+  --isles-tray-gap: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.zen .isles-view {
+  --isles-tray-gap: calc(var(--world-phone-controls-band, 76px) + 4px);
+}
+
+.isles-controls[data-phone="true"] button {
+  width: var(--isles-rail-target);
+  min-width: 0;
+  height: var(--isles-rail-target);
+  min-height: 0;
+  padding: 0;
+}
+
+@media (pointer: coarse) {
+  .isles-controls[data-phone="true"] {
+    --isles-rail-target: 48px;
+  }
+}
+
+.isles-controls[data-phone="true"] .isles-chooser ul {
+  right: calc(100% + 10px);
+  top: auto;
+  bottom: 0;
+  max-height: min(360px, 60dvh);
+}
+
+.isles-controls[data-phone="true"] .isles-chooser ul button {
+  width: 100%;
+  height: auto;
+  min-height: 40px;
+  padding: 4px 10px;
+}
+
+/* Its sky panel opens beside it, as Town's. */
+.isles-controls[data-phone="true"] .isles-sky .town-sky {
+  top: 50%;
+  right: calc(100% + 10px);
+  bottom: auto;
+  transform: translateY(-50%);
+  max-height: calc(100dvh - 32px);
+}
+
+.isles-controls[data-phone="true"] ~ .isles-legend,
+.isles-view:has(.isles-controls[data-phone="true"]) .isles-legend {
+  top: 12px;
+  bottom: auto;
+  max-width: calc(100% - 24px - 72px);
+}
+
+/* Calm and reduced motion (design D10): nothing in the World view loops or
+   eases, the shared places' CSS included. Every animation and transition
+   jumps to its end, so one that holds its end state still does. The newest
+   ship stays marked instead of launching. */
+.isles-view[data-calm="true"] *,
+.isles-view[data-calm="true"] *::before,
+.isles-view[data-calm="true"] *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
+.isles-view[data-calm="true"] .town-pier-ship[data-new] {
+  outline: 2px solid #ffd166;
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .isles-view *,
+  .isles-view *::before,
+  .isles-view *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}
+
+/* A place that is not built yet says so in its card (the University). */
+.isles-card-note {
+  margin: 0;
+  color: var(--town-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* The desktop's bottom left (IslesMinimap.tsx): a lens's legend above the
+   prototype's minimap, a glass card of the archipelago from above. */
+.isles-corner {
+  position: absolute;
+  z-index: 3;
+  left: 16px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.isles-corner > .isles-legend {
+  position: static;
+}
+
+/* The prototype's glass: translucent, so it takes the scene's tint. */
+.isles-minimap {
+  width: 232px;
+  padding: 6px;
+  color: #4a5462;
+  background: rgb(251 250 247 / 0.8);
+  backdrop-filter: blur(22px) saturate(1.5);
+  border: 1px solid rgb(255 255 255 / 0.75);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgb(9 30 48 / 0.25);
+  pointer-events: auto;
+}
+
+.isles-minimap[hidden] {
+  display: none;
+}
+
+.isles-minimap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+
+.isles-minimap .isl {
+  fill: #cee4d7;
+  stroke: rgb(23 32 42 / 0.25);
+}
+
+.isles-minimap .isl.down {
+  fill: rgb(23 32 42 / 0.1);
+}
+
+.isles-minimap .br {
+  fill: none;
+  stroke: rgb(23 32 42 / 0.4);
+  stroke-linecap: round;
+}
+
+.isles-minimap .br.down {
+  opacity: 0.5;
+}
+
+.isles-minimap text {
+  font-family: system-ui, sans-serif;
+  font-weight: 600;
+  fill: currentcolor;
+  pointer-events: none;
+}
+
+.isles-minimap .vp {
+  fill: rgb(44 107 112 / 0.12);
+  stroke: #2c6b70;
+}
+
+.isles-minimap .truck {
+  fill: #7a8491;
+}
+
+.isles-minimap .bus {
+  fill: #c8322a;
+}
+
+.isles-minimap .dot {
+  stroke: rgb(252 251 249 / 0.96);
+}
+
+/* The summary card's own colours for what needs you and finished work. */
+.isles-minimap .dot.ask {
+  fill: #e0911f;
+}
+
+.isles-minimap .dot.done {
+  fill: #2e9b5b;
+}
+
+.isles-minimap .dot.fail {
+  fill: #c9483a;
+}
+
+@media (max-width: 1100px) {
+  .isles-minimap {
+    width: 180px;
+  }
+}
+
+@media (max-width: 760px) {
+  .isles-minimap {
+    display: none;
+  }
+}
+
+/* A truck that wants you, tagged on the road as the prototype's: green for
+   ready or your review, red with ✕ for failing (islesTargets.ts `tone`). */
+.isles-label-truck[data-tone] {
+  gap: 5px;
+  font-weight: 700;
+}
+
+.isles-label-truck[data-tone="pass"] {
+  color: #0d2a14;
+  background: rgb(123 224 143 / 0.92);
+}
+
+.isles-label-truck[data-tone="fail"] {
+  color: #ffffff;
+  background: rgb(201 72 58 / 0.94);
+}
+
+.isles-truck-tag {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The Post office's red POST board while something waits on you, as the
+   prototype's: the title in spaced capitals over its counts by kind. */
+.isles-label-place[data-look="post"] {
+  flex-direction: column;
+  gap: 0;
+  padding: 3px 10px 4px;
+  color: #ffffff;
+  background: #c9302c;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: 4px;
+  line-height: 1.15;
+}
+
+.isles-label-place[data-look="post"] > span:first-of-type {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+
+.isles-label-place[data-look="post"] .isles-label-icon {
+  display: none;
+}
+
+.isles-label-place[data-look="post"] .isles-label-sign {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+/* The bubble as the prototype's: an icon tile, the step in bold over its
+   status line (IslesOverlay.tsx `WORK_ICONS`). */
+.isles-label-agent[data-named="true"]
+  .isles-pin-work:has(.isles-pin-work-icon) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 210px;
+  padding: 5px 9px 5px 5px;
+  border-radius: 10px;
+}
+
+.isles-pin-work-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: #2c6b70;
+  background: rgb(44 107 112 / 0.12);
+  border-radius: 6px;
+}
+
+.isles-pin-work-text {
+  display: grid;
+  min-width: 0;
+}
+
+.isles-pin-work-text b {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 600;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.isles-pin-work-text small {
+  color: #5d6773;
+  font-size: 10px;
+  font-weight: 500;
+}

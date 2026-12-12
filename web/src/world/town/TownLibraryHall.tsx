@@ -13,7 +13,7 @@ import { useMediaQuery } from "../deskMediaQuery";
 import { ArtefactReader, type ArtefactRoute } from "../memory/LibraryArtefacts";
 import { memoryHosts } from "../memory/memoryClient";
 import type { MemoryLibraryRequest } from "../memory/memoryEvents";
-import { memoryFixtureOn } from "../memory/memoryFixture";
+import { memoryFixtureOn } from "../memory/memoryFixtureSwitch";
 import {
   onLibraryRequest,
   takeLibraryRequest,
@@ -31,14 +31,14 @@ import {
   townDaylightHour,
   townDaylightMode,
   townSky,
-} from "./townDaylight";
+} from "../spatial/daylight";
 import {
   TownInPlaceContext,
   useTownInPlace,
   type TownInPlaceController,
   type TownInPlacePlace,
 } from "./TownInPlaceLayer";
-import { TownInPlaceScroll } from "./TownInPlaceScroll";
+import { TownInPlaceScroll } from "../spatial/InPlaceScroll";
 import {
   bookReaders,
   hallBooksNamed,
@@ -48,14 +48,18 @@ import {
   hallReaders,
   hallShutAtFirst,
   libraryActivity,
-  libraryShape,
   type HallAnyReader,
   type HallReader,
   type LibraryKind,
-} from "./townLibraryHallModel";
+} from "../places/library/model";
+import {
+  TOWN_IN_PLACE_DENSITY as D,
+  type TownBox,
+  type TownInPlaceShape,
+} from "./townInPlace";
 import type { TownLayout } from "./townLayout";
 import { townPlaceBoxes } from "./townPlaces";
-import { requestTownPlace } from "./townPlaceRequest";
+import { requestTownPlace } from "../spatial/placeRequest";
 import { townSectionHostOf, useTownSection } from "./townSections";
 import "./townLibraryHall.css";
 import "./townLibraryHallStacks.css";
@@ -79,7 +83,7 @@ import "./townLibraryHallBook.css";
  * (useLibrary.ts): its sources and files, each agent's reading list and
  * counts, and the past readers. Names, rooms, looks and activity are World's
  * (memoryTargets.ts). Nothing here counts files: the hall model
- * (townLibraryHallModel.ts) arranges what the service gave. The view's own
+ * (places/library/model.ts) arranges what the service gave. The view's own
  * choices (the lit reader, chip, shut cases) last for one visit.
  */
 
@@ -872,4 +876,20 @@ function HallBody({
       </div>
     </div>
   );
+}
+
+/**
+ * The Library's shape over its building's box: the house keeps its size and
+ * its exterior; its hall opens on screen over the dimmed Town
+ * (TownInPlacePlace.hall), so no wall fades.
+ */
+function libraryShape(box: TownBox): TownInPlaceShape {
+  return {
+    box,
+    wall: null,
+    keep: null,
+    rise: 0,
+    artPixel: 1 / D,
+    door: { x: (box.x0 + box.x1) / 2, y: box.y1 },
+  };
 }

@@ -7,7 +7,7 @@
  */
 
 import { TOWN_TILE as T } from "./townLayout";
-import type { TownStep } from "./townSteps";
+import type { TownStep } from "../spatial/steps";
 
 /** The same agents, in any order: panning reorders them, nothing more. */
 const sameKeys = (a: readonly string[], b: readonly string[]) => {

@@ -18,7 +18,7 @@ export function useTownPlace(key: TownPlaceKey, open: (() => void) | null) {
 }
 
 /**
- * Registers `open` as how the place opens in place (townInPlace.ts): from
+ * Registers `open` as how the place opens in place (spatial/inPlace.ts): from
  * Town's entries it wins over the place window. Pass a stable callback.
  */
 export function useTownPlaceInPlace(

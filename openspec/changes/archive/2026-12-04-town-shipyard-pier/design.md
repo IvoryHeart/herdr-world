@@ -145,8 +145,8 @@ All current states keep their rules and gain a place on the pier:
   out of date, and last-read ships and planks stay as old.
 - **GitHub off or signed out:** the harbour has no lanes; the hut shows the
   model's sign line (`Closed · GitHub source is off` or `Closed · connect
-  GitHub in Integrations`) and opens Integrations in Town's window
-  (`TownIntegrationsWindow`).
+  GitHub in Integrations`) and opens Integrations in the place window
+  (`places/IntegrationsWindow.tsx`, shared with the World view).
 - **World stopped answering:** every running World reads stopped reporting
   without Open, and main's health is unknown.
 - **No release yet:** still no lane or pier; the project stays in Board's

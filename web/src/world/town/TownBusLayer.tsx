@@ -1,5 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { binRiderKey } from "../../../../shared/bin";
+import { memo, useEffect, useMemo, useRef } from "react";
 import {
   binBusClock,
   binBusCountdown,
@@ -8,21 +7,17 @@ import {
 } from "../bin/binStore";
 import { useBinSecondClock } from "../bin/binSecondClock";
 import { openWorldBin } from "../bin/worldBinEvents";
-import { useWorldBin, worldBinStore } from "../bin/useWorldBin";
+import { worldBinStore } from "../bin/useWorldBin";
 import {
   TOWN_QUEUE_GAP,
-  townBinRiders,
-  townBusRoute,
   townQueueLeft,
   townQueueMoreLeft,
   townQueueShape,
   townRiderFirstOuting,
   townRiderOuting,
-  townRiderReturns,
   townRiderWalk,
   townRiderWalkBack,
   townBusSign,
-  townTourRouteM,
   townWalkAlong,
   townWalkLength,
   type TownBinRider,
@@ -36,30 +31,20 @@ import {
   townBusParked,
   townBusPose,
   townBusTimeline,
-} from "./townBusDrive";
-import {
-  townBusDemoBin,
-  townBusDemoNext,
-  townBusDemoShown,
-  townBusDemoStart,
-} from "./townBusDemo";
+} from "../spatial/busDrive";
 import { townApartmentsArrive } from "./townApartmentsArrivals";
 import { TOWN_WALK_SPEED } from "./townActors";
-import { createTownLookResolver, usePublishedLooks } from "./townAppearance";
-import { TOWN_CLOSEUP_ART, townCloseupFrame } from "./townCloseup";
-import {
-  TOWN_AGENT_SCALE,
-  type TownLayout,
-  type TownPoint,
-} from "./townLayout";
-import type { TownModel } from "./townModel";
+import { TOWN_AGENT_SCALE } from "./townSprites";
+import type { TownPoint } from "./townLayout";
 import type { TownRendererHandle } from "./townRenderer";
+import type { TownDirection } from "./townSprites";
+import { type TownLook } from "../spatial/look";
 import {
-  townCharacter,
-  townLookKey,
-  type TownDirection,
-  type TownLook,
-} from "./townSprites";
+  paintTownRider,
+  reducedMotion,
+  shownOutside,
+  SPRITE,
+} from "./townBinRiders";
 import "./townBus.css";
 
 /** Riders at one stop step aboard at most this far apart, in seconds. */
@@ -67,187 +52,8 @@ const BOARD_STEP_S = 0.6;
 /** The queue's drop area reaches this far past its last agent. */
 const QUEUE_DROP_PAD = 14;
 
-/**
- * Bin entries this page has shown outside, across Town's mounts: one binned
- * on Board walks from its door the first time Town shows it, not again.
- */
-const shownOutside = new Set<string>();
 /** Riders this page has counted in at Apartments' door, across mounts. */
 const arrived = new Set<string>();
-/**
- * The waiting agents (binRiderKey) whose next trip this page last measured
- * for World (world.bin.route), so it says so once.
- */
-let reported: string | null = null;
-
-const reducedMotion = () =>
-  matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/**
- * The bin as Town shows it: the agents it takes out of their rooms (`away`,
- * for the actors), those it draws at stops and those put back walking home
- * from them (`returning`, still away until they reach their door). The set
- * keeps its identity while its members are unchanged, so the actors resync
- * only on a change.
- */
-export function useTownBin(model: TownModel, layout: TownLayout) {
-  const served = useWorldBin();
-  // ?townBusDemo: a local trip in place of the service's bin (townBusDemo.ts).
-  const [demo] = useState(townBusDemoStart);
-  const [demoNow, setDemoNow] = useState(() => performance.now());
-  useEffect(() => {
-    if (demo === null) return;
-    const next = townBusDemoNext(demo, demoNow);
-    if (next === null) return;
-    const timer = setTimeout(
-      () => setDemoNow(performance.now()),
-      Math.max(0, next - performance.now()) + 20,
-    );
-    return () => clearTimeout(timer);
-  }, [demo, demoNow]);
-  const demoBin = useMemo(
-    () => (demo === null ? null : townBusDemoBin(model, demo, demoNow)),
-    [demo, model, demoNow],
-  );
-  useEffect(() => {
-    if (!demoBin) return;
-    townBusDemoShown.set(demoBin);
-    return () => townBusDemoShown.set(null);
-  }, [demoBin]);
-  const bin = demoBin ?? served;
-  const route = useMemo(() => townBusRoute(layout), [layout]);
-  const placed = useMemo(
-    () => townBinRiders(bin.entries, bin.closing, model, layout, route),
-    [bin.entries, bin.closing, model, layout, route],
-  );
-  // World times the bus by its route (binBusTripMs): until some Town has,
-  // measure the next trip on this town's roads, its one way past every
-  // waiting agent's stop and back. World keeps the first measure of exactly
-  // those waiting, and every page draws the bus to it.
-  useEffect(() => {
-    if (demoBin || !served.verified || served.bus.next_measured) return;
-    const ids = served.entries
-      .filter((entry) => !entry.riding)
-      .map((entry) => entry.id);
-    const key = binRiderKey(ids);
-    if (!ids.length || reported === key) return;
-    const stops = new Map(
-      placed.riders
-        .filter(({ entry }) => !entry.riding)
-        .map(({ entry, stop }) => [entry.id, stop]),
-    );
-    // One this town cannot place would make the tour too short.
-    if (ids.some((id) => !stops.has(id))) return;
-    const tour = townTourRouteM(route, [...stops.values()]);
-    if (!tour) return;
-    reported = key;
-    void worldBinStore()
-      .route({ ids, ...tour })
-      .then((error) => {
-        if (error && reported === key) reported = null;
-      });
-  }, [demoBin, served, placed.riders, route]);
-  // Riders put back walk home from the queue; kept from the riders before.
-  const [walks, setWalks] = useState<{
-    riders: readonly TownBinRider[];
-    returning: readonly TownRiderReturn[];
-  }>(() => ({ riders: placed.riders, returning: [] }));
-  if (walks.riders !== placed.riders)
-    setWalks({
-      riders: placed.riders,
-      returning: townRiderReturns(
-        walks.returning,
-        walks.riders,
-        placed.riders,
-        bin,
-        (id) => shownOutside.has(id) && !reducedMotion(),
-        performance.now(),
-      ),
-    });
-  const { returning } = walks;
-  useEffect(() => {
-    if (!returning.length) return;
-    const end = Math.min(...returning.map((walk) => walk.end));
-    const timer = setTimeout(
-      () =>
-        setWalks((current) => ({
-          ...current,
-          returning: current.returning.filter(
-            (walk) => walk.end > performance.now(),
-          ),
-        })),
-      Math.max(0, end - performance.now()) + 20,
-    );
-    return () => clearTimeout(timer);
-  }, [returning]);
-  const members = [
-    ...new Set([
-      ...placed.away,
-      ...returning.map((walk) => walk.rider.agentKey),
-    ]),
-  ]
-    .sort()
-    .join("\n");
-  const away: ReadonlySet<string> = useMemo(
-    () => new Set(members ? members.split("\n") : []),
-    [members],
-  );
-  // The look Town gives each agent indoors, so it is the same agent outside.
-  const resolveLook = useMemo(() => createTownLookResolver(), []);
-  const looks = usePublishedLooks();
-  const lookOf = useCallback(
-    (key: string) => resolveLook(model.agents.get(key), key),
-    // A new publication's looks draw the riders again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [resolveLook, model, looks],
-  );
-  return {
-    bin,
-    route,
-    riders: placed.riders,
-    returning,
-    away,
-    lookOf,
-    demo: demo !== null,
-  };
-}
-
-/**
- * Paint an agent's character frame onto a rider's, passenger's or arriving
- * agent's canvas (TownArrivalLayer): its close-up when the renderer draws
- * agents up close (townRendererCloseup.ts), in the same CSS box.
- */
-export function paintTownRider(
-  canvas: HTMLCanvasElement,
-  look: TownLook,
-  dir: TownDirection,
-  frame: number,
-  closeup = false,
-) {
-  const key = `${townLookKey(look)}|${dir}|${frame}|${closeup ? "near" : "far"}`;
-  if (canvas.dataset.frame === key) return;
-  canvas.dataset.frame = key;
-  const scale = closeup ? TOWN_CLOSEUP_ART : 1;
-  // A canvas of the frame's size: resizing clears it.
-  if (canvas.width !== SPRITE.width * scale) {
-    canvas.width = SPRITE.width * scale;
-    canvas.height = SPRITE.height * scale;
-  }
-  canvas.toggleAttribute("data-closeup", closeup);
-  const context = canvas.getContext("2d");
-  if (!context) return;
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(
-    closeup
-      ? townCloseupFrame(look, dir, frame, "stand", false)
-      : townCharacter(look, dir, frame, "stand", false),
-    0,
-    0,
-  );
-}
-
-/** A character frame's size in pixels (townCharacter). */
-const SPRITE = { width: 14, height: 20 };
 /** How far off screen, in Town pixels, a walking rider still turns up close. */
 const RIDER_REACH = 32;
 /** The same for the bus's passengers: the bus is 62 by 46. */
@@ -286,7 +92,7 @@ function haltsOf(route: TownBusRoute, keys: string) {
  * indoors, to the stop nearest its room, where a clock shows the bin's own
  * countdown to the next bus (binBusCountdown, on the shared second clock).
  * The bus lives at Apartments' stop. While the service says a trip is out, it drives the town's roads on the trip's clock, the nearest
- * way past each stop where someone waits (townBusDrive.ts): it pulls away,
+ * way past each stop where someone waits (spatial/busDrive.ts): it pulls away,
  * turns its corners, slows and stops, opens its doors while they step aboard
  * (and ride in its windows), and drives back to Apartments, where they step
  * off one by one and walk in at the door, the sign counting each, the last
@@ -391,6 +197,8 @@ export const TownBusLayer = memo(function TownBusLayer({
   const busClock = binBusClock(bin, now);
   const onTrip = busClock.elapsed !== null;
 
+  // Its bus gone with the view, none waits on it (the tray's words).
+  useEffect(() => () => worldBinStore().setYet([]), []);
   useEffect(() => {
     let frame = 0;
     const still = reducedMotion();
@@ -493,6 +301,8 @@ export const TownBusLayer = memo(function TownBusLayer({
       const closeupAt = (at: { x: number; y: number } | null, reach: number) =>
         !!at && !!handle?.closeupAt(at.x, at.y, reach);
       const gone = new Set<string>();
+      // Those riding the bus has yet to take: the tray's "waiting" (port-63).
+      const yet: string[] = [];
       for (const rider of riders) {
         const id = rider.entry.id;
         const node = riderRefs.current.get(id);
@@ -595,6 +405,8 @@ export const TownBusLayer = memo(function TownBusLayer({
         if (ride === "queue" && out)
           drawn.current.set(id, { x: pose.x, y: pose.y });
         if (pose.walking) busy = true;
+        if (rider.entry.riding && (ride === "queue" || ride === "boarding"))
+          yet.push(id);
         // One counted in the "+N" waits unseen once it reaches the queue.
         const counted = rider.counted && !pose.walking && ride === "queue";
         if (node.hasAttribute("data-queued") !== counted)
@@ -627,6 +439,7 @@ export const TownBusLayer = memo(function TownBusLayer({
           paintTownRider(ahead, look, endDir, 0, seated && !sideOn);
         }
       }
+      worldBinStore().setYet(yet);
       // A "+N" board counts only those still in the queue, and comes down
       // with the last of them, so the stop empties as the bus takes it.
       const left = townQueueMoreLeft(riders, gone);

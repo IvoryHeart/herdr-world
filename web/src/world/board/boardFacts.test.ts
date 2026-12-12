@@ -8,9 +8,9 @@ import {
 import { EMPTY_OFFICE_OBSERVABILITY } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
-import { townWaiting, withTownWaiting } from "../town/townWaiting";
+import { townWaiting, withTownWaiting } from "../spatial/waiting";
 import { townHostExpenses, townCityExpenses } from "../town/townExpenses";
-import { townPlaceEconomy } from "../town/townPlaceUsage";
+import { townPlaceEconomy } from "../places/usage";
 import { townCalls, townSummary } from "../town/townSummary";
 import {
   publishedFinished,

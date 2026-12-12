@@ -1,7 +1,7 @@
 /**
  * A new agent's arrival in Town. When World confirms a start this page asked
  * for (agentStarts.ts), the agent steps out at the town center, at the door
- * of the place it was started in (a place open in Town, townInPlace.ts), or
+ * of the place it was started in (a place open in Town, spatial/inPlace.ts), or
  * at the bus stop nearest its room when it was launched anywhere else, walks the streets
  * and side roads to its building's front door, goes in and sits at its desk
  * whatever its status (as a summoned agent does, townActors.ts) and a short
@@ -23,7 +23,7 @@ import type { TownModel } from "./townModel";
 import { townNearestStop, type TownBusRoute } from "./townBus";
 import { TOWN_WALK_SPEED } from "./townActors";
 import type { TownDirection } from "./townSprites";
-import { townBuildingOf } from "./townBuildings";
+import { townBuildingOf } from "../spatial/hostGroups";
 
 /** Arrivals that start together set off this far apart. */
 export const TOWN_ARRIVAL_STAGGER_MS = 700;

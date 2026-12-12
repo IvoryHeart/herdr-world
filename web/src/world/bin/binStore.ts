@@ -16,6 +16,12 @@ export type WorldBin = BinState & {
   /** `performance.now()` when it was read: the bus's clock runs from here. */
   readAt: number;
   verified: boolean;
+  /**
+   * Those riding whom the bus a view draws (Town's or the World view's) has
+   * yet to take from their stops: the tray says they wait for it
+   * there till then (port-63).
+   */
+  yet?: readonly string[];
 };
 
 type Client = {
@@ -53,7 +59,7 @@ function entryOf(value: unknown): BinEntry | null {
     pane_id: value.pane_id,
     terminal_id: value.terminal_id,
     label: typeof value.label === "string" ? value.label : "Agent",
-    view: (["town", "board", "desk"].includes(value.view as string)
+    view: (["town", "board", "desk", "world"].includes(value.view as string)
       ? value.view
       : "other") as BinView,
     riding: value.riding === true,
@@ -322,7 +328,18 @@ export class WorldBinStore {
       next.revision < this.state.revision
     )
       return;
-    this.set({ ...next, readAt: this.now(), verified: true });
+    this.set({
+      ...next,
+      readAt: this.now(),
+      verified: true,
+      yet: this.state.yet,
+    });
+  }
+
+  /** Who the drawn bus has yet to take (WorldBin `yet`); none: []. */
+  setYet(ids: readonly string[]) {
+    if (`${ids}` !== `${this.state.yet ?? ""}`)
+      this.set({ ...this.state, yet: ids });
   }
 
   private set(state: WorldBin) {

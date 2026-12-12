@@ -6,6 +6,7 @@ import type { GroupOp } from "../../../../shared/groupOps";
 
 import type { AppearanceRecords } from "../../../../shared/appearance";
 import { useSyncExternalStore } from "react";
+import { townScaleRuntime } from "../scale/sceneRuntime";
 import {
   bridge,
   type BridgeControlMsg,
@@ -292,8 +293,12 @@ export function useBoardDocument(store: BoardDocumentStore) {
 }
 
 let shared: BoardDocumentStore | null = null;
-/** The board store for World's own bridge, created on first use. */
+/**
+ * The board store for World's own bridge, created on first use; under a
+ * synthetic scene it reads World's document and refuses every write
+ * (scale/sceneRuntime.ts `boardClient`).
+ */
 export function sharedBoardStore() {
-  shared ??= new BoardDocumentStore(bridge);
+  shared ??= new BoardDocumentStore(townScaleRuntime()?.boardClient ?? bridge);
   return shared;
 }
