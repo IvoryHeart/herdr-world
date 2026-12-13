@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 /*
  * Carrying a plate in the World view (owner try 5, item 8): Town's drop
  * rules aim it and Town's commands run its drop; an agent's plate onto
- * the bin goes in the bin.
+ * the bin, rested there till it arms, goes in the bin.
  */
 if (process.env.ISLES_CARRY_DOM !== "1") {
   test("carrying a plate in an isolated React DOM", async () => {
@@ -242,16 +242,28 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     expect(carried.slice(-2)).toEqual(["held", null]);
   });
 
-  test("an agent's plate onto the bin goes in the bin, not to a desk", async () => {
+  test("an agent's plate rested on the bin goes in the bin, not to a desk; let go sooner, nowhere", async () => {
     const bin = document.createElement("div");
     bin.setAttribute("data-bin-drop", "");
     document.body.append(bin);
     document.elementsFromPoint = ((x: number) =>
       x >= 100 ? [bin] : []) as never;
+    // Let go before the hold (owner try 6, item 15): nothing happens.
     await carry("agent:ag", { kind: "desk", key: "d2" });
     await pointer("pointermove", 120, 40);
+    expect(ghost()?.hasAttribute("data-over")).toBe(false);
+    expect(ghost()?.textContent).toBe("Hold to put in the bin");
+    await pointer("pointerup", 120, 40);
+    await act(async () => {});
+    expect(binned).toEqual([]);
+    expect(dropped).toEqual([]);
+    timers.clear();
+    // Rested there till it arms, the drop puts it in.
+    await carry("agent:ag", { kind: "desk", key: "d2" });
+    await pointer("pointermove", 120, 40);
+    await runTimers();
     expect(ghost()?.hasAttribute("data-over")).toBe(true);
-    expect(ghost()?.textContent).toBe("claude");
+    expect(ghost()?.textContent).toBe("Put in the bin");
     await pointer("pointerup", 120, 40);
     await act(async () => {});
     expect(binned).toEqual(["node-ag"]);

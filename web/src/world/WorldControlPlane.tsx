@@ -330,7 +330,9 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       : null;
   };
 
-  // An agent window puts its agent in the bin; World keeps a pinned tab's pane.
+  // An agent window puts its agent in the bin; World keeps a pinned tab's
+  // pane. The window stays open, saying when it leaves, with Take out of
+  // the bin (owner try 6, item 15).
   const inspectorBin = (conversation: WorldInspectorConversation) => {
     const node = presentedWorld.nodeById.get(conversation.nodeId);
     if (!binnableAgent(node)) return null;
@@ -340,9 +342,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
           node,
           featureView?.binOrigin ??
             (view === "town" || view === "board" ? view : "other"),
-        ).then((held) => {
-          if (held) closeInspector(conversation);
-        }),
+        ),
     };
   };
 

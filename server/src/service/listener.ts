@@ -1,4 +1,5 @@
 import { WEATHER_CLI_PATH, handleWeatherCliEndpoint } from "../weather/cli";
+import { browserDevice } from "./browser-device";
 import { handleCoreFileHttpRequest } from "./core-files-http";
 import {
   CONNECTIONS_CLI_PATH,
@@ -121,7 +122,14 @@ export type ListenerDeps = {
   stopping(): boolean;
 };
 
-type BrowserSocketData = { sessionToken: string | null; ide?: undefined };
+type BrowserSocketData = {
+  sessionToken: string | null;
+  /** What the page's browser says it is (browser-device.ts). */
+  device: string;
+  /** The page's number in this service run ("c7"), once its socket opens. */
+  client?: string;
+  ide?: undefined;
+};
 type ListenerSocketData = BrowserSocketData | IdeSocketData;
 
 /** Bind the service's one origin: login, HTTP routes and the browser socket. */
@@ -482,8 +490,11 @@ export function listen(deps: ListenerDeps) {
     }
 
     if (url.pathname === "/ws") {
-      if (server.upgrade(req, { data: { sessionToken: sessionToken(req) } }))
-        return undefined;
+      const data: BrowserSocketData = {
+        sessionToken: sessionToken(req),
+        device: browserDevice(req.headers.get("user-agent")),
+      };
+      if (server.upgrade(req, { data })) return undefined;
       return new Response("websocket upgrade failed", { status: 400 });
     }
     if (url.pathname === "/api/instance-settings")
@@ -587,7 +598,7 @@ export function listen(deps: ListenerDeps) {
         }
         clients.add(ws);
         clientSessions.set(ws, ws.data.sessionToken);
-        logOpened(ws);
+        (ws.data as BrowserSocketData).client = logOpened(ws);
         notifyBrowserClientCount();
         safeSend(
           ws,

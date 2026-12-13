@@ -99,6 +99,7 @@ import {
 } from "../officePreferences";
 import { waitForElement } from "../testing/waitForElement";
 import { publishFixtureNeedsYou } from "../testing/needsYouFixture";
+import { BIN_DROP_HOLD_MS } from "../bin/binDrop";
 import { WorldBin } from "../bin/WorldBin";
 
 /*
@@ -4141,11 +4142,22 @@ async function run() {
         () => chip.hasAttribute("data-bin-over"),
         "a desk carried over the floating bin did not mark it",
       );
+      // It must rest there before a drop counts (owner try 6, item 15).
       check(
         host.querySelector(".town-drag-ghost")?.textContent ===
-          "Put in the bin" &&
+          "Hold to put in the bin" &&
           document.documentElement.hasAttribute("data-bin-carry"),
-        "a carry over the floating bin offers to put it in the bin",
+        "a carry just over the floating bin asks to be held there",
+      );
+      await clock.advance(BIN_DROP_HOLD_MS);
+      await waitFor(
+        () => chip.hasAttribute("data-bin-armed"),
+        "a carry rested on the floating bin did not arm it",
+      );
+      check(
+        host.querySelector(".town-drag-ghost")?.textContent ===
+          "Put in the bin",
+        "a carry rested on the floating bin offers to put it in the bin",
       );
       press("pointerup", onChip);
       await waitFor(

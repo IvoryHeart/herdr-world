@@ -54,8 +54,13 @@
   background: #e8b730;
 }
 .isles-label-stop[data-bin-over] {
-  outline: 2px solid #e8b730;
+  outline: 2px dashed #e8b730;
   outline-offset: 2px;
+}
+.isles-label-stop[data-bin-armed] {
+  outline-style: solid;
+  background: #e8b730;
+  color: #1d232b;
 }
 
 /* Herdr's number for a room, before its name on its plate. */

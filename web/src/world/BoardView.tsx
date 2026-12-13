@@ -192,7 +192,7 @@ import {
   terminalKey,
   type TerminalRef,
 } from "../../../shared/relations";
-import { aimAtBin } from "./bin/binDrop";
+import { aimAtBin, binDropArmed } from "./bin/binDrop";
 import { binnableAgent, putInBin } from "./bin/putInBin";
 import { BoardRoomName } from "./board/BoardRoomName";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
@@ -2411,6 +2411,8 @@ export default function BoardView({
     const card = cards.current.get(h.key);
     cardEls.current.get(h.key)?.classList.remove("board-lifted");
     const binned = overBin.current;
+    // Only a card rested on the bin until it armed puts its agents in.
+    const armed = binned && binDropArmed();
     overBin.current = false;
     aimAtBin(null);
     if (!card) return;
@@ -2418,7 +2420,7 @@ export default function BoardView({
       // The card goes back to its place; its agents wait for the bus.
       travelToLayout(m);
       const tab = m.tabByKey.get(h.key);
-      if (tab) binPanes(tab.panes);
+      if (tab && armed) binPanes(tab.panes);
       return;
     }
     if (isNoteKey(h.key)) {

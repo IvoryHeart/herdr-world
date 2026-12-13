@@ -8,12 +8,15 @@ import {
   type OutboxEffect,
   type StoragePorts,
 } from "../storage/world-protocol";
+import { newWorldId } from "../storage/world-identifiers";
 import { BinCloseNotRecorded, NOT_RECORDED } from "./bin";
 import type { LedgerStore } from "./world-ledger";
 import type { ReadyRuntimeLease } from "../connections/manager";
 import type { CoreConnectionRuntime } from "../herdr-core/runtime";
 import {
   BIN_CORE_CLOSE_VERB,
+  binCloseActor,
+  binCloseChange,
   binCoreCloseEffect,
   CORE_GONE_REASONS,
   coreBinCloseDriver,
@@ -150,7 +153,7 @@ export function binCloseEffect(
         ...(entry.preserve_tab ? { preserve_tab: true } : {}),
       },
       targets: [target],
-      actor: { kind: "browser", subject: "owner", evidence: {} },
+      actor: binCloseActor(entry),
       authorization: { policy: "owner-bin" },
       idempotency_key: entry.id,
       preconditions: {
@@ -187,6 +190,8 @@ export function createBinCloser(deps: {
   retryDelay?(attempt: number): number;
   /** Any close's durable state moved (tests wait on it instead of sleeping). */
   changed?(): void;
+  /** History gained the closes' entries: World's History panels read it again. */
+  historyChanged?(revision: number): void;
   /** herdr-core connections: their closes are native kills (M7). */
   hasCoreConnection?(id: string): boolean;
   coreLease?(id: string): ReadyRuntimeLease<CoreConnectionRuntime> | null;
@@ -628,15 +633,32 @@ export function createBinCloser(deps: {
       if (stopped) throw new BinCloseNotRecorded("World is stopping");
       const work = (async () => {
         let acknowledged = true;
+        // Each close is a History entry, recorded in the same write as its
+        // intent, under a World ID made here: no other request comes first.
+        const ids: string[] = [];
+        while (ids.length < entries.length)
+          ids.push(
+            newWorldId(
+              "c",
+              (id) =>
+                ids.includes(id) || deps.ledger().change(id) !== undefined,
+            ),
+          );
+        const at = deps.clock.now();
         try {
-          await deps.ledger().update(
-            () => {},
+          const revision = await deps.ledger().update(
+            (document) => {
+              entries.forEach((entry, index) =>
+                document.changes.push(binCloseChange(entry, ids[index]!, at)),
+              );
+            },
             entries.map((entry) =>
               entry.runtime === "herdr-core"
                 ? binCoreCloseEffect(entry, deps.incarnation)
                 : binCloseEffect(entry, deps.incarnation),
             ),
           );
+          deps.historyChanged?.(revision);
         } catch (error) {
           // Refused before it was sent: known not to be recorded.
           if (error instanceof StorageWriteRejected)

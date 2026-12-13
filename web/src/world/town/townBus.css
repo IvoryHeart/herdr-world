@@ -33,6 +33,10 @@
 .town-bus-stop[data-bin-over] {
   background: rgb(255 213 74 / 0.18);
 }
+.town-bus-stop[data-bin-armed] {
+  outline-style: solid;
+  background: rgb(255 213 74 / 0.45);
+}
 
 /*
  * The queue's last place when more wait than its two rows hold: a little

@@ -1474,7 +1474,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     }
   });
 
-  test("an agent's plate dragged onto a bin bus stop goes in the bin, from the World view; a plate let go elsewhere, or only pressed, does not (owner try 4, step 8)", async () => {
+  test("an agent's plate rested on a bin bus stop goes in the bin, from the World view; a plate let go elsewhere, too soon, or only pressed, does not (owner try 4, step 8)", async () => {
     const view = await mount();
     const plate = document.querySelector<HTMLElement>(
       '.isles-label[data-label^="agent:"]',
@@ -1496,10 +1496,28 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
           }),
         );
       });
-    const drag = async (over: Element | null) => {
+    /** Carried over `over`; rested there till it arms (binDrop.ts) unless `rest` is false. */
+    const drag = async (over: Element | null, rest = true) => {
       document.elementsFromPoint = () => (over ? [over] : []);
-      pointer("pointerdown", 100, plate);
-      pointer("pointermove", 140);
+      const timers = new Map<number, () => void>();
+      let id = 1e9;
+      const restore = injectClock({
+        setTimeout: (callback) => (timers.set(++id, callback), id),
+        clearTimeout: (timer) => {
+          if (timer !== undefined && timer > 1e9) timers.delete(timer);
+          else globalThis.clearTimeout(timer);
+        },
+      });
+      try {
+        pointer("pointerdown", 100, plate);
+        pointer("pointermove", 140);
+      } finally {
+        restore();
+      }
+      if (rest)
+        act(() => {
+          for (const callback of timers.values()) callback();
+        });
       pointer("pointerup", 140);
       plate.click();
       await settle();
@@ -1507,6 +1525,9 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     try {
       bin.calls.length = 0;
       await drag(null);
+      expect(bin.calls).not.toContain("world.bin.add");
+      // Let go on the stop before it armed: nothing goes in (owner try 6, item 15).
+      await drag(stop, false);
       expect(bin.calls).not.toContain("world.bin.add");
       await drag(stop);
       expect(bin.calls.filter((call) => call === "world.bin.add")).toHaveLength(

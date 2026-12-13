@@ -911,6 +911,23 @@ The *Places that open in place* rules apply, drawn in 3D:
   - Port-69, X32: a street meeting the ring at a flat coast or bending
     gently was no corner (30° was needed); a street now meets the ring
     at a corner at any real angle (6°) and bends at one from 15°.
+  - Item 15 (owner approved): at 04:19 an agent the owner was talking to
+    was binned on 8807, most likely by a drag that ended on a stop. A
+    drop on a stop or the bin now counts only once the carry has rested
+    there for `BIN_DROP_HOLD_MS` (600 ms): the target fills, then shows
+    armed and the label turns from "Hold to put in the bin" to "Put in
+    the bin"; let go sooner and nothing happens, in Town, Board and the
+    World view alike (`bin/binDrop.ts` `binDropArmed`). The agent's
+    window stays open on Put in bin and, in every view, says "In the
+    bin", when it leaves and who put it in, with Take out of the bin
+    (`bin/AgentBinNotice.tsx` in the shared window, `InspectorNotices.tsx`).
+    Who put it in is what the service saw of the page's socket (its
+    number and the kind of device and browser from its User-Agent,
+    `server/src/service/browser-device.ts`), never what the page says; the
+    tray, its results, the close's durable record (the effect's actor
+    evidence) and a History entry per close name them
+    (`bin-close-core.ts` `binCloseChange`, written in the intent's own
+    write under a locally made World ID).
   - Item 9 (answer: "Top layers show the latest, as they are easily
     accessible"): the service gives each block's lobby its two newest
     move-in days with residents, newest first, each plate naming its real

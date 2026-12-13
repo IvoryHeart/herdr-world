@@ -2,7 +2,7 @@ import { inspectorFileEntry } from "../components/inspectorCheckout";
 import { useInspectorFileIntent } from "./useInspectorFileIntent";
 import { watchConversation } from "../conversationWatch";
 import { harnessLabel } from "./agentProfiles";
-import { WorldLoader } from "./WorldLoader";
+import { InspectorNotices } from "./InspectorNotices";
 import { useCoreRuntimeConnection } from "./runtimeHooks";
 import { worldRuntimeStore } from "./runtimeStore";
 import { useCoreSeen } from "./coreSeen";
@@ -786,24 +786,13 @@ function InspectorResources({
                 terminal={terminal}
                 historySessionFingerprint={conversation.agentSessionFingerprint}
                 notice={
-                  focusNotice ??
-                  (awaitingChat && awaitSince ? (
-                    <WorldLoader
-                      className="world-inspector-chat-wait"
-                      since={awaitSince}
-                      label="Chat is not available yet: showing Terminal"
-                      longerLabel="Still showing Terminal: Chat is not available yet"
-                      detail={`Chat opens here when ${waitingName}'s conversation can be read.`}
-                      actions={
-                        <button
-                          type="button"
-                          onClick={() => onChange({ view: "terminal" })}
-                        >
-                          Stay on Terminal
-                        </button>
-                      }
-                    />
-                  ) : undefined)
+                  <InspectorNotices
+                    agent={conversation}
+                    focusNotice={focusNotice}
+                    waitSince={awaitingChat ? awaitSince : 0}
+                    waitingName={waitingName}
+                    onStayOnTerminal={() => onChange({ view: "terminal" })}
+                  />
                 }
                 chatFocusIntent={conversation.chatFocusIntent}
                 fileSelection={fileSelection}

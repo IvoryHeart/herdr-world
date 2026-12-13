@@ -48,6 +48,14 @@ function fixture() {
       id: "request",
       method,
       params,
+      // The page's socket, as the listener opened it (browser-device.ts).
+      ws: {
+        data: {
+          sessionToken: null,
+          device: "Android phone, Chrome",
+          client: "c7",
+        },
+      },
       sendReply: (reply: Record<string, unknown>) => {
         replies.push(reply.result);
         return true;
@@ -130,6 +138,36 @@ test("each agent's drop stop reaches the browser's bin through add and list repl
   await store.refresh();
   expect(f.errors).toEqual([]);
   expect(store.get().entries.map((entry) => entry.stop)).toEqual([east, west]);
+});
+
+test("who put an agent in is the browser World saw ask, never what the page says", async () => {
+  const f = fixture();
+  const wire = (value: unknown) => JSON.parse(JSON.stringify(value ?? {}));
+  const store = new WorldBinStore({
+    call: async (method, params) => {
+      await f.rpc(method, wire(params));
+      return wire(f.replies[f.replies.length - 1]);
+    },
+    onControl: () => () => {},
+    onStatus: () => () => {},
+  });
+  expect(
+    await store.add({
+      connection_id: "studio",
+      connection_generation: 3,
+      workspace_id: "w1",
+      tab_id: "t1",
+      pane_id: "p1",
+      terminal_id: "term-1",
+      label: "Example agent",
+      view: "town",
+      by: { client: "c1", device: "Someone else" },
+    } as Parameters<typeof store.add>[0]),
+  ).toBeNull();
+  expect(f.errors).toEqual([]);
+  expect(store.get().entries.map((entry) => entry.by)).toEqual([
+    { client: "c7", device: "Android phone, Chrome" },
+  ]);
 });
 
 test("an old runtime, an absent host or a new occupant is refused", async () => {

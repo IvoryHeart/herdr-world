@@ -287,6 +287,50 @@ return the agent before dispatch.
 - **WHEN** the user presses Put back for a waiting agent before the bus leaves
 - **THEN** the agent walks back to its desk and nothing closes
 
+### Requirement: Binning an agent by a drop is deliberate
+
+In every view, a carried agent or desk SHALL go in the bin only when it is
+let go on a bin drop target (the bin or a bus stop) after resting there for
+a short hold that the target shows filling; let go sooner, nothing SHALL be
+binned and the carry SHALL end where it started.
+
+#### Scenario: A drag that ends on a stop
+
+- **WHEN** the user carries an agent across a bus stop and lets go on it at once
+- **THEN** nothing goes in the bin
+
+#### Scenario: A drop held on a stop
+
+- **WHEN** the user rests a carried agent on a stop until the stop shows armed, then lets go
+- **THEN** the agent goes in the bin and waits at that stop
+
+### Requirement: An agent's window shows it is in the bin
+
+An agent's window, in every view, SHALL stay open when the agent is put in
+the bin and SHALL show, while the agent is in the bin, when it leaves
+(counting down live), who put it in, and a one-press Take out of the bin;
+once its close is under way the window SHALL say so with nothing to take
+back.
+
+#### Scenario: Talking to an agent in the bin
+
+- **WHEN** an agent whose window is open is put in the bin, from any view or browser
+- **THEN** its window shows "In the bin", when it leaves and who put it in,
+  and Take out of the bin puts it back with nothing closed
+
+### Requirement: World records who put an agent in the bin
+
+World SHALL record who put each agent in the bin as the browser it saw ask
+(the page's number in the service run and the kind of device and browser),
+never as the page reports itself. The bin's tray, its recent results, the
+close's durable record and its History entry SHALL name them.
+
+#### Scenario: Who closed it
+
+- **WHEN** the bus leaves with an agent that was put in from a phone
+- **THEN** History has an entry closing that agent, by that phone's device
+  and browser and its page number, naming the view it was put in from
+
 ### Requirement: World view bin bus drives the streets to every stop
 
 Every street corner (where streets meet, cross or bend, or a street meets

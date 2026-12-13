@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { binActorLabel } from "../../../../shared/bin";
 import { useLayer } from "../../layerStack";
 import { setBinDock } from "./binDock";
 import { binBusLabel, binCloseLabel } from "./binStore";
@@ -169,6 +170,7 @@ export function WorldBin({
                         : entry.riding
                           ? "Closing soon"
                           : "Waiting to close"}
+                      {entry.by ? ` · from ${binActorLabel(entry.by)}` : ""}
                     </small>
                   </span>
                   <button
@@ -192,7 +194,10 @@ export function WorldBin({
                 <li key={entry.id} data-bin-entry={entry.id}>
                   <span>
                     <b>{entry.label}</b>
-                    <small>Closing…</small>
+                    <small>
+                      Closing…
+                      {entry.by ? ` · from ${binActorLabel(entry.by)}` : ""}
+                    </small>
                   </span>
                 </li>
               ))}
@@ -218,6 +223,9 @@ export function WorldBin({
                   <li key={outcome.id} data-result={outcome.result}>
                     <b>{outcome.label}</b> {OUTCOME[outcome.result]}
                     {outcome.detail ? `: ${outcome.detail}` : ""}
+                    {outcome.by
+                      ? ` (put in from ${binActorLabel(outcome.by)})`
+                      : ""}
                   </li>
                 ))}
             </ol>

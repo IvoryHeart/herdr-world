@@ -346,6 +346,27 @@ test("the Town stop an agent was dropped on is kept with it; a malformed one is 
   for (const entry of [two, three, four]) expect(entry!.stop).toBeUndefined();
 });
 
+test("who put an agent in is kept with it, journaled and carried to its result; a malformed one is dropped", async () => {
+  const { registry, advance, journal } = fixture("run1", {
+    failCommit: "not-recorded",
+  });
+  const by = { client: "c7", device: "Android phone, Chrome" };
+  registry.add(agent("p1", { by }));
+  registry.add(
+    agent("p2", { by: { client: "", device: "x" } as BinAdd["by"] }),
+  );
+  const [one, two] = registry.list().entries;
+  expect(one!.by).toEqual(by);
+  expect(two!.by).toBeUndefined();
+  expect(journal[0]).toEndWith("for Android phone, Chrome (c7)");
+  await advance(70_000);
+  await Promise.resolve();
+  expect(registry.list().outcomes.map((outcome) => outcome.by)).toEqual([
+    by,
+    undefined,
+  ]);
+});
+
 test("invalid targets are refused before anything is staged", () => {
   const { registry } = fixture();
   expect(() => registry.add(agent("", {}))).toThrow("invalid bin target");

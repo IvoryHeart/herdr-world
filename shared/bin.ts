@@ -136,6 +136,41 @@ export function binStopField(value: unknown): { stop?: BinStop } {
   return { stop: { building, corner: corner as BinStop["corner"] } };
 }
 
+/**
+ * Who put an agent in the bin: the browser World saw ask, as the service
+ * names it from its own socket (never from what the page says). `client`
+ * is the page's number in this service run ("c7"), `device` what its
+ * browser reports itself as ("Android phone, Chrome").
+ */
+export type BinActor = { client: string; device: string };
+
+const ACTOR_TEXT = 100;
+
+/**
+ * An entry's actor field, when it is well formed; otherwise none (an older
+ * service, or a page's own state). The service and the browser read it with
+ * this one rule.
+ */
+export function binActorField(value: unknown): { by?: BinActor } {
+  if (!value || typeof value !== "object") return {};
+  const { client, device } = value as Record<string, unknown>;
+  if (
+    typeof client !== "string" ||
+    typeof device !== "string" ||
+    !client ||
+    !device ||
+    client.length > ACTOR_TEXT ||
+    device.length > ACTOR_TEXT
+  )
+    return {};
+  return { by: { client, device } };
+}
+
+/** "Android phone, Chrome (c7)": how the bin, its windows and History name who did it. */
+export function binActorLabel(by: BinActor) {
+  return `${by.device} (${by.client})`;
+}
+
 export type BinEntry = BinTarget & {
   id: string;
   /** The agent's name, for the bin, the bus and the receipt. */
@@ -150,6 +185,8 @@ export type BinEntry = BinTarget & {
   preserve_tab: boolean;
   /** The bus stop it was dropped on in Town; absent: the stop nearest its room. */
   stop?: BinStop;
+  /** Who put it in the bin. */
+  by?: BinActor;
 };
 
 export type BinOutcome = {
@@ -165,6 +202,8 @@ export type BinOutcome = {
   /** Its tab or workspace closed with it (it was the last pane). */
   closed_tab: boolean;
   detail?: string;
+  /** Who put it in the bin. */
+  by?: BinActor;
 };
 
 /** The bus, as it stood when the state was read. */

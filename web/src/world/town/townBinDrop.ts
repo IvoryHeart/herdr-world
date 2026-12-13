@@ -1,5 +1,5 @@
 import type { BinStop } from "../../../../shared/bin";
-import { aimAtBinTarget } from "../bin/binDrop";
+import { aimAtBinTarget, binDropArmed } from "../bin/binDrop";
 import { binnableAgent, putInBin } from "../bin/putInBin";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { WorldObject } from "../worldObject";
@@ -23,17 +23,19 @@ export function townBinDropPorts(
   },
 ): Pick<TownInteractionPorts, "binAt" | "bin"> {
   return {
-    binAt: (at) => {
+    binAt: (at, onArmed) => {
       if (!at || !current().roomActions.onBinDrop) {
         aimAtBinTarget(null);
         return null;
       }
       const rect = host.getBoundingClientRect();
-      const target = aimAtBinTarget({
-        x: rect.left + at.x,
-        y: rect.top + at.y,
-      });
-      return target ? { stop: target.getAttribute("data-stop") } : null;
+      const target = aimAtBinTarget(
+        { x: rect.left + at.x, y: rect.top + at.y },
+        onArmed,
+      );
+      return target
+        ? { stop: target.getAttribute("data-stop"), armed: binDropArmed() }
+        : null;
     },
     bin: (drag, stop) => {
       const { layout, busRoute, roomActions } = current();

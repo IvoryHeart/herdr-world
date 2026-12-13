@@ -64,8 +64,11 @@ export type TownDropTarget = {
   stop?: string | null;
 };
 
-/** A carry over the bin, or over the bus stop `stop` (its key). */
-export type TownBinAim = { stop: string | null };
+/**
+ * A carry over the bin, or over the bus stop `stop` (its key); `armed` once
+ * it has rested there long enough for a drop to count (binDrop.ts).
+ */
+export type TownBinAim = { stop: string | null; armed: boolean };
 
 /** Another runtime's item in the same building (one per machine). */
 function sameBuilding(

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { TownCamera, type TownLevel } from "../townCamera";
 import { TOWN_MAGNET_MS } from "../../spatial/move/townDropRules";
 import { TOWN_HOLD_MS } from "../townGesture";
+import { BIN_DROP_HOLD_MS } from "../../bin/binDrop";
 import {
   layoutTown,
   TOWN_TILE as T,
@@ -125,6 +126,9 @@ function setup(
   /** The bus stop the bin lies under, when a test puts it on one. */
   let binStop: string | null = null;
   const binned: unknown[] = [];
+  /** The fake bin's hold: over it since, armed once held (binDrop.ts). */
+  let rest: { armed: boolean; cancel(): void } | null = null;
+  let onArmed: (() => void) | undefined;
   const interaction = new TownInteraction({
     clock: time.clock,
     frames: frames.frames,
@@ -166,7 +170,25 @@ function setup(
       remove: () => ghost.push(["remove"]),
     },
     held: () => log.push(["held"]),
-    binAt: (at) => (at && binAt?.(at) ? { stop: binStop } : null),
+    binAt: (at, armed) => {
+      onArmed = armed;
+      if (!at || !binAt?.(at)) {
+        rest?.cancel();
+        rest = null;
+        return null;
+      }
+      if (!rest) {
+        const held = {
+          armed: false,
+          cancel: time.clock.after(BIN_DROP_HOLD_MS, () => {
+            held.armed = true;
+            onArmed?.();
+          }),
+        };
+        rest = held;
+      }
+      return { stop: binStop, armed: rest.armed };
+    },
     bin: (drag, stop) => binned.push(stop ? { ...drag, stop } : drag),
   });
   /** Draw a frame, as the renderer does, so presses hit what is drawn. */
@@ -466,7 +488,7 @@ test("a drop outside every building springs back and asks nothing", () => {
   expect(t.log).toContainEqual(["end", "cancel"]);
 });
 
-test("a desk dropped on the bin is put in it and moves nowhere", () => {
+test("a desk rested on the bin until it arms is put in it and moves nowhere", () => {
   const t = setup();
   t.setBin((at) => at.x < 10 && at.y < 10);
   const cell = t.deskCell(0);
@@ -474,10 +496,40 @@ test("a desk dropped on the bin is put in it and moves nowhere", () => {
   const pointer = t.press(at);
   t.moveTo(pointer, offset(at, 20));
   t.moveTo(pointer, { x: 4, y: 4 });
+  expect(last(t.ghost)).toEqual([
+    "aim",
+    "Hold to put in the bin",
+    false,
+    "bin",
+  ]);
+  t.time.advance(BIN_DROP_HOLD_MS);
   expect(last(t.ghost)).toEqual(["aim", "Put in the bin", true, "bin"]);
   t.lift(pointer, { x: 4, y: 4 });
   expect(t.moves).toEqual([]);
   expect(t.binned).toEqual([{ kind: "desk", key: cell.deskKey }]);
+  expect(t.log).toContainEqual(["end", "cancel"]);
+});
+
+test("a desk let go on the bin before it arms is not put in it", () => {
+  // Owner try 6, item 15: a drag that merely ended on a stop binned an
+  // agent the owner was talking to.
+  const t = setup();
+  t.setBin((at) => at.x < 10 && at.y < 10, "7:12");
+  const cell = t.deskCell(0);
+  const at = t.deskCentre(cell);
+  const pointer = t.press(at);
+  t.moveTo(pointer, offset(at, 20));
+  t.moveTo(pointer, { x: 4, y: 4 });
+  t.time.advance(BIN_DROP_HOLD_MS - 1);
+  expect(last(t.ghost)).toEqual([
+    "aim",
+    "Hold to put in the bin",
+    false,
+    "bin",
+  ]);
+  t.lift(pointer, { x: 4, y: 4 });
+  expect(t.binned).toEqual([]);
+  expect(t.moves).toEqual([]);
   expect(t.log).toContainEqual(["end", "cancel"]);
 });
 
@@ -557,6 +609,7 @@ test("an agent dropped on a bus stop is put in the bin at that stop", () => {
   const pointer = t.press(at);
   t.moveTo(pointer, offset(at, 20));
   t.moveTo(pointer, { x: 4, y: 4 });
+  t.time.advance(BIN_DROP_HOLD_MS);
   expect(last(t.ghost)).toEqual(["aim", "Put in the bin", true, "bin"]);
   t.lift(pointer, { x: 4, y: 4 });
   expect(t.moves).toEqual([]);
@@ -571,7 +624,12 @@ test("a carry resting on the bin in the edge band holds the town still", () => {
   const pointer = t.press(at);
   t.moveTo(pointer, offset(at, 20));
   t.moveTo(pointer, { x: 720, y: 890 });
-  expect(last(t.ghost)).toEqual(["aim", "Put in the bin", true, "bin"]);
+  expect(last(t.ghost)).toEqual([
+    "aim",
+    "Hold to put in the bin",
+    false,
+    "bin",
+  ]);
   const { x, y } = t.camera;
   t.reasons.length = 0;
   t.frames.step();

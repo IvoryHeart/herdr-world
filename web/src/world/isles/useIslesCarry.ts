@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { clock } from "../../clock";
-import { aimAtBinTarget } from "../bin/binDrop";
+import { aimAtBinTarget, binDropArmed } from "../bin/binDrop";
 import { putInBin } from "../bin/putInBin";
 import {
   TOWN_MAGNET_MS,
@@ -50,8 +50,8 @@ export type IslesCarryState = "held" | "carried" | null;
  * desk, groups it, by Town's own rules, labels and commands
  * (spatial/move/townDropRules.ts, townMoveActions.tsx, with its
  * confirmations). An agent's plate onto a bin bus stop's label or the bin
- * chip (`data-bin-drop`, binDrop.ts) puts it in the bin, as Town's carry
- * does. The press that ends a drag opens nothing.
+ * chip (`data-bin-drop`, binDrop.ts), rested there until it is armed,
+ * puts it in the bin, as Town's carry does. The press that ends a drag opens nothing.
  */
 export function useIslesCarry(
   host: HTMLElement | null,
@@ -84,15 +84,21 @@ export function useIslesCarry(
     const aim = () => {
       if (!carry?.ghost) return;
       const { source, at, ghost } = carry;
-      carry.bin = source.leaf ? aimAtBinTarget(at) !== null : false;
+      // Rested on a stop or the bin until it is armed, a drop bins it.
+      carry.bin = source.leaf ? aimAtBinTarget(at, aim) !== null : false;
+      const ready = carry.bin && binDropArmed();
       ghost.style.left = `${at.x}px`;
       ghost.style.top = `${at.y}px`;
-      ghost.toggleAttribute("data-over", carry.bin);
+      ghost.toggleAttribute("data-over", ready);
       const drag = source.drag;
       if (carry.bin || !drag) {
-        ghost.textContent = source.leaf?.label ?? drag?.label ?? "";
+        ghost.textContent = carry.bin
+          ? ready
+            ? "Put in the bin"
+            : "Hold to put in the bin"
+          : (source.leaf?.label ?? drag?.label ?? "");
         if (drag) drag.target = undefined;
-        ghost.toggleAttribute("data-valid", carry.bin);
+        ghost.toggleAttribute("data-valid", ready);
         return;
       }
       const hit = port().hitAt(at);
@@ -170,10 +176,15 @@ export function useIslesCarry(
         aim();
       }
       const { source, bin } = carry;
+      const ready = bin && binDropArmed();
       end();
       if (!dragged) return;
       swallow = true;
-      if (bin && source.leaf) return void putInBin(source.leaf, "world");
+      // Let go on a stop or the bin before it armed: nothing happens.
+      if (bin) {
+        if (ready && source.leaf) void putInBin(source.leaf, "world");
+        return;
+      }
       const drag = source.drag;
       const key = drag?.target?.key;
       if (drag && key) port().drop(townCarryCommand(drag, key));

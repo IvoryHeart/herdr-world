@@ -607,6 +607,8 @@ export function createWorldCliService(deps: {
     },
     /** Sibling questions changed: pages fetch the open questions again. */
     peersChanged: () => publishLedger(ledger().get().revision, true, false),
+    /** History changed outside the CLI (the bin's closes): panels read it again. */
+    historyChanged: (revision: number) => publishLedger(revision, false, false),
     /** `/api/world/ask-peers`: a sibling World reads or closes questions held here. */
     peerHttp(req: Request, ip: string | undefined) {
       const peers = deps.peers?.();

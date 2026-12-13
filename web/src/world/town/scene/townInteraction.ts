@@ -135,7 +135,7 @@ export type TownInteractionPorts = {
    * null when it is over neither or the carry ended (`at` null). Without it
    * nothing is dropped in the bin.
    */
-  binAt?(at: Point | null): TownBinAim | null;
+  binAt?(at: Point | null, onArmed?: () => void): TownBinAim | null;
   /**
    * The carried agent or desk was dropped on the bin, or on the bus stop
    * `stop` (its key), where it waits.
@@ -576,15 +576,24 @@ export class TownInteraction {
     if (!this.carrying || !stage) return;
     // Rooms stay in their building: only desks and agents go in the bin.
     if (this.carrying.kind === "room") return this.aimRoom(this.carrying, at);
-    const aim = this.ports.binAt?.(at);
+    // Rested on a stop or the bin until it arms, a drop bins it; let go
+    // sooner, nothing happens (owner try 6, item 15).
+    const aim = this.ports.binAt?.(at, () => {
+      if (this.carrying && this.carryAt)
+        this.aim(
+          this.hitAt(this.carryAt.x, this.carryAt.y, false),
+          this.carryAt,
+        );
+    });
     if (aim) {
+      const label = aim.armed ? "Put in the bin" : "Hold to put in the bin";
       this.carrying.target = {
-        key: "bin",
-        label: "Put in the bin",
+        key: aim.armed ? "bin" : null,
+        label,
         action: "bin",
         stop: aim.stop,
       };
-      this.ports.ghost.aim("Put in the bin", true, "bin", at);
+      this.ports.ghost.aim(label, aim.armed, "bin", at);
       const world = stage.camera.toWorld(at.x, at.y);
       stage.moveDrag(world.x, world.y, null);
       return;

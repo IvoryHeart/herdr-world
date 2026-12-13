@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "../../components/ModalDialogs";
 import { measuredFixedPositionScale } from "../../fixedPositionScale";
-import { aimAtBin } from "../bin/binDrop";
+import { aimAtBin, binDropArmed } from "../bin/binDrop";
 import { townMoveNotice } from "../spatial/move/townMoves";
 import type { GestureTarget, Point } from "./boardGesture";
 import type { BoardModel, BoardPane, BoardTab } from "./boardModel";
@@ -177,9 +177,12 @@ export function useBoardPaneMoves(props: {
     if (!move(at)) return false;
     const drag = held.current!;
     const target = drag.over && latest.current.model.tabByKey.get(drag.over);
+    // Let go on the bin before it armed: the pane stays where it was.
+    const armed = drag.bin && binDropArmed();
     cancel();
-    if (drag.bin) latest.current.bin?.([drag.pane]);
-    else if (target)
+    if (drag.bin) {
+      if (armed) latest.current.bin?.([drag.pane]);
+    } else if (target)
       void run({ pane: drag.pane, source: drag.source, target }, false);
     return true;
   };
