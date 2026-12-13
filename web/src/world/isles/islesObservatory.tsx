@@ -902,16 +902,6 @@ export function islesObservatoryPlace(
     at: (x, y, w, h) => rect(x, y, DZ + 0.1, w, h),
   });
   secondLabels.push(...board.labels);
-  secondLabels.push({
-    id: "hollow",
-    look: "obs-sky",
-    rect: rect(0, UP + R + (phone ? 6.0 : 0.6), DZ + 0.05, 8, 0.3),
-    content: (
-      <span>
-        One star per run this week: higher read more tokens; ◦ tokens not read
-      </span>
-    ),
-  });
   const horizonParts = islesSkylineBoard({
     atOnce: facts.atOnce,
     harness: skyline.harness,
@@ -932,8 +922,10 @@ export function islesObservatoryPlace(
       look: "library-bar",
       text: "▼ Back to the dome",
       down: true,
+      // A phone's stands a row under its switches, clear of the dials
+      // and the hours (X28).
       rect: phone
-        ? rect(3.4, UP - 1.8, DZ + 0.1, 10.4, 0.5)
+        ? rect(0, horizonParts.bottom - 2.9, DZ + 0.1, 10.4, 0.5)
         : rect(R * 0.55, UP - 0.9, DZ + 0.1, 3.0, 0.5),
     },
   ];

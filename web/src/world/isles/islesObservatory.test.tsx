@@ -190,7 +190,7 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
     b.rect.y + b.rect.h / 2 <= a.rect.y - a.rect.h / 2 + 1e-9;
 
   for (const phone of [false, true])
-    test(`each harness's name is centred on its own dial, the dials centred, for one to five harnesses (${phone ? "phone" : "desktop"})`, () => {
+    test(`each harness's name stands at its own dial, the dials centred, for one to five harnesses (${phone ? "phone" : "desktop"})`, () => {
       for (let n = 1; n <= names.length; n += 1) {
         const place = many(n, phone);
         const plates = (place.labels?.(1, null) ?? []).filter((l) =>
@@ -205,13 +205,28 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
           .controls(2, null)
           .filter((c) => c.id.startsWith("at-once:"));
         expect(switches.length).toBe(n);
-        for (const plate of plates) {
-          const harness = plate.id.slice("plate:".length);
-          const chip = switches.find((c) => c.id === `at-once:${harness}`)!;
-          expect({ harness, x: chip.rect.x }).toEqual({
-            harness,
-            x: expect.closeTo(plate.rect.x, 9),
-          });
+        const chips = plates.map(
+          (plate) =>
+            switches.find((c) => c.id === `at-once:${plate.id.slice(6)}`)!,
+        );
+        if (!phone || n === 1)
+          // Centred on its dial where the others leave room.
+          chips.forEach((chip, i) =>
+            expect({ chip: chip.id, x: chip.rect.x }).toEqual({
+              chip: chip.id,
+              x: expect.closeTo(plates[i]!.rect.x, 9),
+            }),
+          );
+        else {
+          // A phone's names are wider than its dials stand apart: one row,
+          // in the dials' order, centred on them, never stacked (X28).
+          expect(new Set(chips.map((c) => c.rect.y)).size).toBe(1);
+          const xs = chips.map((c) => c.rect.x);
+          const dialXs = plates.map((l) => l.rect.x);
+          expect(xs).toEqual([...xs].sort((a, b) => a - b));
+          expect(dialXs).toEqual([...dialXs].sort((a, b) => a - b));
+          const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+          expect(mean(xs)).toBeCloseTo(mean(dialXs), 9);
         }
         // Those with no dial stand below those on one.
         const onDial = switches.filter((c) =>
@@ -230,6 +245,49 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
             });
       }
     });
+
+  test("a phone's chart crowds nothing: names in one row, its key on the screen, Back under the switches, its cards apart (X28)", () => {
+    const place = islesObservatoryPlace(
+      {
+        ...facts({ ...atOnce, harnesses: ["claude", "codex"] }),
+        gauges: ["claude", "codex"].map(gauge),
+      },
+      { x: 0, y: 0, z: 0 },
+      { w: 4, h: 3, d: 4 },
+      0,
+      true,
+    );
+    const controls = place.controls(2, null);
+    const one = (id: string) => controls.find((c) => c.id === id)!;
+    const [claude, codex] = [one("at-once:claude"), one("at-once:codex")];
+    expect(claude.rect.y).toBe(codex.rect.y);
+    expect(claude.rect.x + claude.rect.w / 2).toBeLessThan(
+      codex.rect.x - codex.rect.w / 2,
+    );
+    const back = one("dome");
+    for (const chip of [claude, codex])
+      expect(back.rect.y + back.rect.h / 2).toBeLessThan(
+        chip.rect.y - chip.rect.h / 2,
+      );
+    const labels = place.labels?.(2, null) ?? [];
+    const hours = labels.filter((l) => l.id.startsWith("hour:"));
+    expect(hours.length).toBe(3);
+    for (const hour of hours)
+      expect(back.rect.y + back.rect.h / 2).toBeLessThan(
+        hour.rect.y - hour.rect.h / 2,
+      );
+    const board = labels.find((l) => l.id === "stars-board")!;
+    const key = labels.find((l) => l.id === "hollow")!;
+    expect(key.rect.w).toBeLessThanOrEqual(board.rect.w);
+    const cards = ["runs", "role", "read"].map(one);
+    for (const [a, b] of [
+      [cards[0]!, cards[1]!],
+      [cards[1]!, cards[2]!],
+    ])
+      expect(
+        b!.rect.x - b!.rect.w / 2 - (a!.rect.x + a!.rect.w / 2),
+      ).toBeGreaterThanOrEqual(0.5); // metres: a clear prototype unit
+  });
 
   test("the time ticks stand on the scale they name: −24 h at its first hour's start, now at its last hour's end, −12 h halfway", () => {
     const at = (x: number, y: number, w: number, h: number) =>

@@ -5,6 +5,7 @@ import type {
   IslesInPlaceControl,
   IslesInPlaceLabel,
 } from "./islesPlaceController";
+import { ISLES_SKY_PHONE_WIDTH } from "./islesSkyline";
 
 /*
  * The sky chart's board, as the prototype's "Stars by" board: its stars
@@ -296,6 +297,20 @@ export function islesSkyBoard(options: {
       content: <span data-rows="2">Stars by</span>,
     },
   ];
+  // The chart's key over the board: two lines on a phone (X28).
+  labels.push({
+    id: "hollow",
+    look: "obs-sky",
+    rect: phone
+      ? at(0, top + 1.1, ISLES_SKY_PHONE_WIDTH, 1.1)
+      : at(0, top + 0.85, 8, 0.3),
+    content: (
+      <span>
+        One star per run this week:{phone ? <br /> : " "}higher read more
+        tokens; ◦ tokens not read
+      </span>
+    ),
+  });
   // Gathered, each constellation carries its name and tokens over it.
   options.gathered.groups.forEach((group, n) => {
     const centre = options.gathered.centres[n]!;
@@ -320,8 +335,9 @@ export function islesSkyBoard(options: {
     run: () => options.choose(key),
     rect: at(layoutX[n]!, one, phone ? 4.4 : 1.25, phone ? 1.6 : 0.45),
   }));
-  const cardX = phone ? [-7, -0.5, 6.5] : [-2.2, -0.55, 1.95];
-  const cardW = phone ? [4.6, 5.4, 8.2] : [1.2, 1.5, 3.1];
+  // A phone's three a clear 1.2 apart, filling the board (X28).
+  const cardX = phone ? [-8.6, -2.6, 6] : [-2.2, -0.55, 1.95];
+  const cardW = phone ? [4.4, 5.2, 9.6] : [1.2, 1.5, 3.1];
   const cards: [string, string, IslesInPlaceControl["card"]][] = [
     ["runs", "Table", options.table],
     [

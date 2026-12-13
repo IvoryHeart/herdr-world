@@ -899,6 +899,15 @@ The *Places that open in place* rules apply, drawn in 3D:
     `islesSkylineSwitches`), for any number of harnesses, on a desktop and
     a phone. The hours' scale is drawn under its bars across ±XS, marked
     at its ends and middle, where −24 h, −12 h and now stand.
+  - X28: a phone's names are wider than its dials stand apart, so there
+    they stand in one row in the dials' order, each run that would touch
+    placed where its names stand nearest their dials (a name with room
+    stays centred on its dial, as on a desktop), and a row wider than the
+    board breaks into rows (`islesSkyline.tsx`). A phone's chart key
+    wraps onto two lines over the board (`islesSkyBoard.tsx`), its Table,
+    By role and What World can read stand a clear unit apart, and Back to
+    the dome stands a row under the switches, clear of the dials and the
+    hours.
   - Item 11: the lounge's benches face its middle (the fountain, a
     garden's tree), and each café table's stools stand side by side on its
     far side from the fountain, facing it across the table
