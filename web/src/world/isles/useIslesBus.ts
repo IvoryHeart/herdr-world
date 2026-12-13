@@ -31,6 +31,7 @@ import {
   islesGroundedWalk,
   islesWalkGraph,
   islesWalkLength,
+  islesBinWalkMs,
   islesWalkMs,
 } from "./islesWalk";
 
@@ -196,9 +197,12 @@ export function useIslesBus(
               to,
             )
           : null;
-      const walk = path
-        ? { path, begin: now, end: now + islesWalkMs(islesWalkLength(path)) }
-        : null;
+      const ms = islesBinWalkMs(
+        islesWalkLength(path ?? []),
+        timeline?.halts.get(rider.stop.key)?.at ?? null,
+        binBusClock(bin, now).elapsed,
+      );
+      const walk = path ? { path, begin: now, end: now + ms } : null;
       walks.current.set(id, walk);
       return walk;
     };

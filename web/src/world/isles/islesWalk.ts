@@ -294,9 +294,30 @@ export function islesGroundedWalk(
   return path.map((p) => ({ ...p, y: onLand(p) ? ISLES_GROUND : DECK_TOP }));
 }
 
-/** How long a walk of `metres` takes, in ms: at walking pace, a far one hurried. */
-export const islesWalkMs = (metres: number) =>
-  Math.min(ISLES_WALK_MAX_MS, (metres / ISLES_WALK_SPEED) * 1000);
+/**
+ * How long a walk of `metres` takes, in ms: at walking pace, a far one
+ * hurried to take at most `most`.
+ */
+export const islesWalkMs = (metres: number, most = ISLES_WALK_MAX_MS) =>
+  Math.min(most, (metres / ISLES_WALK_SPEED) * 1000);
+
+/**
+ * How long one put in the bin takes to walk `metres` to its stop, in ms
+ * (owner try 6, X25): at walking pace, so it is seen on the way; while a
+ * trip is under way (`elapsed` ms in) and halts at its stop at `halt`
+ * seconds, it arrives half a second before, taking at least one.
+ */
+export function islesBinWalkMs(
+  metres: number,
+  halt: number | null,
+  elapsed: number | null,
+) {
+  const most =
+    halt !== null && elapsed !== null
+      ? Math.max(1000, halt * 1000 - elapsed - 500)
+      : Number.POSITIVE_INFINITY;
+  return islesWalkMs(metres, most);
+}
 
 /** The University's door on the home island and a room's own, in world metres. */
 export function islesArrivalDoors(layout: ArchipelagoLayout, room: string) {

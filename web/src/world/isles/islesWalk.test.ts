@@ -8,6 +8,7 @@ import { islesBeaches, islesRoads } from "./islesPlaces";
 import { islesIslandRoads, islesNearestOnRoad } from "./islesStreets";
 import {
   islesArrivalDoors,
+  islesBinWalkMs,
   islesWalkGraph,
   islesWalkLength,
   islesWalkPath,
@@ -124,4 +125,16 @@ test("a walker stands on its path, faces the way it goes, and stops at the door 
     { x: 2, y: 0.7, z: 0 },
   ];
   expect(islesWalkPose(down, 1).y).toBeCloseTo(0.8);
+});
+
+test("one put in the bin walks to its stop at walking pace, however far, so it is seen on its way; a trip under way has it there just before the bus halts (owner try 6, X25)", () => {
+  // Parked: 60 m at 3 m/s, not hurried into nine seconds.
+  expect(islesBinWalkMs(60, null, null)).toBe(20_000);
+  expect(islesBinWalkMs(6, null, null)).toBe(2_000);
+  // Under way, the bus halting at its stop 12 s in, 2 s gone: there by 9.5 s.
+  expect(islesBinWalkMs(60, 12, 2_000)).toBe(9_500);
+  // A short walk keeps its pace.
+  expect(islesBinWalkMs(6, 12, 2_000)).toBe(2_000);
+  // The bus almost there: still a second's walk.
+  expect(islesBinWalkMs(60, 12, 11_900)).toBe(1_000);
 });
