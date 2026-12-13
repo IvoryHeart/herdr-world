@@ -4,7 +4,7 @@ import {
   houseSize,
   ISLES_HARBOUR_ANGLE,
   islesDeskGrid,
-  plotRect,
+  islandGroundRects,
   ISLES_FLOOR_DESKS,
 } from "../spatial/islands";
 
@@ -80,7 +80,7 @@ export function shoreWobble(island: IslandLayout) {
   if (known) return known;
   const coast = islandCoast(
     island.key,
-    (island.plots ?? []).map(plotRect),
+    islandGroundRects(island),
     island.radius,
   );
   const shore = (angle: number) => coast(angle) - island.radius;
@@ -274,9 +274,10 @@ export function gateAngle(island: IslandLayout, from: IslandLayout | null) {
 /**
  * An island's beach as laid out (world-view design D3, D4): the gate faces
  * the island its bridge comes from; the reception pavilion and its queue
- * stand on one side of it; the lounge's benches take the rest of the beach.
- * Every bridge that lands here from an island farther out keeps its stretch
- * of beach clear, so no deck runs through a bench, a queue or the pavilion.
+ * stand on one side of it (the lounge is in the island's centre,
+ * islesLounge.ts). Every bridge that lands here from an island farther out
+ * keeps its stretch of beach clear, so no deck runs through a queue or the
+ * pavilion.
  */
 export type IslesBeach = {
   island: IslandLayout;
@@ -293,8 +294,6 @@ export type IslesBeach = {
   deck: IslesSpot[];
   /** The rest of the queue's slots as angles on the beach, nearest the pavilion first. */
   queue: number[];
-  /** Each bench's angle, in the order the lounge fills them. */
-  benches: number[];
   /** Where bridges and the harbour land, besides the gate. */
   landings: readonly number[];
 };
@@ -321,17 +320,6 @@ const DECK_QUEUE_FROM = 1.6;
 const DECK_QUEUE_CLEAR = 1.2;
 const DECK_QUEUE_SIDE = 0.56;
 const DECK_TOP = 0.68;
-/**
- * The lounge: tables with a bench of three seats on each side, this far
- * apart along the beach, this long, the table this far inside the shore
- * and each bench this far from it.
- */
-const BENCH_SEATS = 3;
-const TABLE_SEATS = 2 * BENCH_SEATS;
-const BENCH_GAP = 2.2;
-const BENCH_HALF = 0.8;
-const TABLE_INSET = 0.6;
-const BENCH_FROM_TABLE = 0.4;
 /** How far along the beach a search moves at a time, in metres. */
 const SEARCH_STEP = 0.1;
 
@@ -405,30 +393,6 @@ function islesBeach(
     queue.push(at(side, m));
     m += QUEUE_STEP;
   }
-  const taken = [
-    { at: beach(island, at(side, pavilion)), half: PAVILION_HALF },
-    ...queue.map((angle) => ({ at: beach(island, angle), half: FIGURE_HALF })),
-  ];
-  const benches: { angle: number; x: number; z: number }[] = [];
-  // Opposite the gate first, then alternating either side: clear of every
-  // deck, the pavilion, the queue and the benches already placed.
-  for (let step = 0; step * BENCH_GAP <= half; step++)
-    for (const way of step ? [1, -1] : [1]) {
-      const angle = gate + Math.PI + (way * step * BENCH_GAP) / r;
-      const { x, z } = beach(island, angle, TABLE_INSET);
-      if (
-        clear(angle, BENCH_HALF) &&
-        taken.every(
-          (spot) =>
-            Math.hypot(spot.at.x - x, spot.at.z - z) >=
-            spot.half + BENCH_HALF + LANDING_CLEAR,
-        ) &&
-        benches.every(
-          (other) => Math.hypot(other.x - x, other.z - z) >= BENCH_GAP,
-        )
-      )
-        benches.push({ angle, x, z });
-    }
   return {
     island,
     gate,
@@ -436,7 +400,6 @@ function islesBeach(
     pavilion: at(side, pavilion),
     deck,
     queue,
-    benches: benches.map(({ angle }) => angle),
     landings,
   };
 }
@@ -510,57 +473,6 @@ export function queueSpot(beachOf: IslesBeach, slot: number): IslesSpot {
   const spot = beach(beachOf.island, angle);
   // Queuing agents face along the line, toward the pavilion.
   return { ...spot, face: spot.face - (beachOf.side * Math.PI) / 2 };
-}
-
-/** How many tables the lounge's spots need, of those the beach holds. */
-export function benchCount(beachOf: IslesBeach, spots: number) {
-  return Math.min(Math.ceil(spots / TABLE_SEATS), beachOf.benches.length);
-}
-
-/** Table `n`'s centre, facing out to sea. */
-export function benchSpot(beachOf: IslesBeach, n: number) {
-  return beach(
-    beachOf.island,
-    beachOf.benches[n % Math.max(1, beachOf.benches.length)] ??
-      beachOf.gate + Math.PI,
-    TABLE_INSET,
-  );
-}
-
-/** Where table `n`'s two benches stand: inland, then seaward. */
-export function tableBenches(table: IslesSpot): [IslesSpot, IslesSpot] {
-  const out = { x: Math.cos(table.face), z: Math.sin(table.face) };
-  return [
-    {
-      ...table,
-      x: table.x - out.x * BENCH_FROM_TABLE,
-      z: table.z - out.z * BENCH_FROM_TABLE,
-    },
-    {
-      ...table,
-      x: table.x + out.x * BENCH_FROM_TABLE,
-      z: table.z + out.z * BENCH_FROM_TABLE,
-      face: table.face + Math.PI,
-    },
-  ];
-}
-
-/**
- * Lounge spot `k`'s seat: at table k ÷ 6, the inland bench's three seats
- * (facing out to sea) first, then the seaward bench's (facing inland).
- */
-export function loungeSpot(beachOf: IslesBeach, spot: number): IslesSpot {
-  const table = benchSpot(beachOf, Math.floor(spot / TABLE_SEATS));
-  const seat = spot % TABLE_SEATS;
-  const bench = tableBenches(table)[seat < BENCH_SEATS ? 0 : 1];
-  const along = ((seat % BENCH_SEATS) - 1) * 0.5;
-  const tangent = table.face + Math.PI / 2;
-  return {
-    x: bench.x + Math.cos(tangent) * along,
-    y: bench.y,
-    z: bench.z + Math.sin(tangent) * along,
-    face: bench.face,
-  };
 }
 
 /**

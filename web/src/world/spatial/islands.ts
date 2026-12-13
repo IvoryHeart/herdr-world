@@ -26,8 +26,9 @@ import type { PublishedHost } from "./publishedHosts";
  *   the first ring holds 8, each further ring 8 more than the last. Adding,
  *   removing or reordering groups moves later islands, the same way in
  *   every browser, as Town's buildings follow its order.
- * - Within any other island, rooms take plots on a square spiral from its middle,
- *   so a new room is added at the edge; a room with more than six desks is
+ * - Within any other island, rooms take plots on a square spiral round its
+ *   middle, which is its garden (the lounge), so a new room is added at the
+ *   edge; a room with more than six desks is
  *   a tower on the same plot, a Town row a floor, never folded: a desk
  *   for each of its terminals (`islesDeskUnits`), floors added as needed.
  * - An island that outgrows its slot moves outward along its slot's ray,
@@ -366,6 +367,18 @@ export function plotRect(plot: Pick<IslandPlot, "x" | "z" | "w" | "d">) {
   };
 }
 
+/**
+ * The ground an island's coast goes round: its plots, and on any island
+ * but home its middle cell, its garden (the lounge, owner try 6, item 1).
+ */
+export function islandGroundRects(
+  island: Pick<IslandLayout, "home"> & { plots?: readonly IslandPlot[] },
+) {
+  const rects = (island.plots ?? []).map(plotRect);
+  if (!island.home) rects.push(plotRect({ x: 0, z: 0 }));
+  return rects;
+}
+
 export type IslandLayout = {
   key: string;
   label: string;
@@ -519,10 +532,14 @@ function homePlots(rooms: readonly IslandRoomInput[]) {
   return plots;
 }
 
-/** Another island's plots: its rooms on a square spiral from its middle. */
+/**
+ * Another island's plots: its rooms on a square spiral round its middle,
+ * whose cell is the island's garden, its lounge (owner try 6, item 1;
+ * isles/islesLounge.ts).
+ */
 function plotsOf(rooms: readonly IslandRoomInput[]) {
-  const plots = rooms.map((room, n) => roomPlot(room, spiralAt(n)));
-  return { plots, cells: rooms.length };
+  const plots = rooms.map((room, n) => roomPlot(room, spiralAt(n + 1)));
+  return { plots, cells: rooms.length + 1 };
 }
 
 /** The angle of slot `j` on ring `k`; even rings turn half a slot. */
@@ -581,7 +598,11 @@ export function layoutIslands(
       const radius = islandRadius(cells);
       const angle = slotAngle(k, j);
       const ray = { x: Math.cos(angle), z: Math.sin(angle) };
-      const coast = islandCoast(group.key, plots.map(plotRect), radius);
+      const coast = islandCoast(
+        group.key,
+        islandGroundRects({ home: false, plots }),
+        radius,
+      );
       // As close to home as its slot's angle allows: the prototype's tight
       // cluster, the coasts drawn one gap apart, each island pushed out only
       // as far as it must go.
@@ -640,7 +661,7 @@ type Coasted = { x: number; z: number; coast: Coast };
 type Coast = (angle: number) => number;
 
 const coastOf = (island: IslandLayout) =>
-  islandCoast(island.key, island.plots.map(plotRect), island.radius);
+  islandCoast(island.key, islandGroundRects(island), island.radius);
 
 const farthest = new WeakMap<Coast, number>();
 /** A coast's farthest point from its island's centre. */

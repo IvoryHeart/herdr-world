@@ -8,8 +8,6 @@ import {
   layoutIslands,
 } from "../spatial/islands";
 import {
-  benchCount,
-  benchSpot,
   deskSpot,
   gateAngle,
   houseSize,
@@ -17,7 +15,6 @@ import {
   islesJoinsLast,
   ISLES_TOWER_DESK,
   islesRoads,
-  loungeSpot,
   queueSpot,
   receptionSpot,
   shoreWobble,
@@ -27,7 +24,7 @@ import {
 
 /*
  * Where things stand on an island (world-view design D3, D8): the
- * reception, its queue and the lounge on the beach band, clear of every
+ * reception and its queue on the beach band, clear of every
  * plot and of each other; desks inside their house's walls; a tower's
  * windows on its front.
  */
@@ -91,7 +88,7 @@ function toSegment(
   return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz));
 }
 
-describe("the beach: reception, queue and lounge", () => {
+describe("the beach: reception and queue", () => {
   for (const count of [1, 9, 30, 31])
     test(`${count} groups: everything stands on the beach, clear of plots, each other and every bridge`, () => {
       const layout = layoutIslands(groups(count));
@@ -101,12 +98,6 @@ describe("the beach: reception, queue and lounge", () => {
       const roads = islesRoads(layout, bridges, shown);
       for (const shape of layout.islands) {
         const beach = beaches.get(shape.key)!;
-        const rooms = shape.plots.filter(
-          (plot) => plot.kind !== "civic",
-        ).length;
-        const benches = benchCount(beach, rooms * 3);
-        // Every lounge spot the rooms give has a seat: six to a table.
-        expect(benches * 6).toBeGreaterThanOrEqual(rooms * 3);
         // The queue's first slots stand on the bridge into the gate (T4),
         // the rest on the beach.
         const queued = Array.from(
@@ -137,14 +128,6 @@ describe("the beach: reception, queue and lounge", () => {
         const spots = [
           { at: receptionSpot(beach), half: 0.85 },
           ...queued.slice(onDeck.length).map((at) => ({ at, half: 0.2 })),
-          ...Array.from({ length: benches }, (_, n) => ({
-            at: benchSpot(beach, n),
-            half: 0.8,
-          })),
-          ...Array.from({ length: rooms * 3 }, (_, spot) => ({
-            at: loungeSpot(beach, spot),
-            half: 0.2,
-          })),
         ];
         for (const { at } of spots) onBeach(at, shape);
         // No two spots share a place, on the beach or the deck.

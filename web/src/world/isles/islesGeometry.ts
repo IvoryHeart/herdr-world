@@ -13,14 +13,12 @@ import { islesHouse, islesTower } from "./islesHouses";
 import { islesGhostId, islesGhostTag, withOpenings } from "./islesOpen";
 import { box, merge, part } from "./islesParts";
 import { islandLand } from "./islesGround";
+import { islesGardenParts } from "./islesLounge";
 import {
-  benchCount,
-  benchSpot,
   ISLES_BEACH,
   ISLES_GROUND,
   type IslesBeach,
   receptionSpot,
-  tableBenches,
 } from "./islesPlaces";
 
 /**
@@ -28,8 +26,8 @@ import {
  * one call with the shared island material (design D2: merged per island
  * per material). Low-poly and flat-shaded. Houses and towers are the
  * prototype's (islesHouses.ts); civic places stand as their silhouettes
- * (islesCivicArt.ts). The reception pavilion stands on the beach by the gate
- * and the lounge's benches around the rest of the beach. Roofs are a second
+ * (islesCivicArt.ts). The reception pavilion stands on the beach by the
+ * gate; the lounge is in the island's centre (islesLounge.ts). Roofs are a second
  * geometry in the tiled roof material, so the stage can lift them when the
  * camera comes close (D7).
  */
@@ -199,39 +197,6 @@ function pavilion(dress: IslandDress) {
   return parts;
 }
 
-function benches(dress: IslandDress) {
-  const parts: BufferGeometry[] = [];
-  const count = benchCount(dress.beach, dress.lounge);
-  for (let n = 0; n < count; n++) {
-    const table = benchSpot(dress.beach, n);
-    const turn = Math.PI / 2 - table.face;
-    parts.push(
-      part(
-        box(1.1, 0.05, 0.4),
-        ISLES_PALETTE.table,
-        table.x,
-        ISLES_BEACH + 0.38,
-        table.z,
-        dress.grey,
-        turn,
-      ),
-    );
-    for (const bench of tableBenches(table))
-      parts.push(
-        part(
-          box(1.5, 0.08, 0.28),
-          ISLES_PALETTE.bench,
-          bench.x,
-          ISLES_BEACH + 0.24,
-          bench.z,
-          dress.grey,
-          turn,
-        ),
-      );
-  }
-  return parts;
-}
-
 /**
  * The island's merged geometry, centred on its own origin: what the scene
  * lights, and its glow (lamps and windows, islesGlow.ts) when it has any.
@@ -249,7 +214,7 @@ export function islandGeometry(
   const parts = [
     ...islandLand(island, dress.grey),
     ...(island.group !== null || island.home ? pavilion(dress) : []),
-    ...benches(dress),
+    ...islesGardenParts(island, dress.grey),
   ];
   const shown = island.plots.filter(
     (plot) => dress.rooms || plot.kind === "civic",
@@ -298,7 +263,6 @@ export function islandSignature(island: IslandLayout, dress: IslandDress) {
     dress.beach.gate,
     dress.beach.side,
     dress.beach.landings,
-    dress.beach.benches.slice(0, benchCount(dress.beach, dress.lounge)),
     dress.lounge,
     dress.grey,
     dress.rooms,

@@ -757,12 +757,12 @@ function townCentre(k: IslesKit, part: IslesCivicPart) {
   k.sphere(0.16, lit("#d5f1f5"), 0, 1.62, 0);
   // The benches at the front and the back; the café and its tables take
   // the other places.
-  for (const degrees of [90, 270]) {
+  for (const degrees of ISLES_SQUARE.benches) {
     const angle = (degrees * Math.PI) / 180;
     const bench = k.grp(
-      Math.cos(angle) * 4.3,
+      Math.cos(angle) * ISLES_SQUARE.benchRing,
       0,
-      Math.sin(angle) * 4.3,
+      Math.sin(angle) * ISLES_SQUARE.benchRing,
       undefined,
       Math.PI / 2 - angle,
     );
@@ -781,7 +781,13 @@ function townCentre(k: IslesKit, part: IslesCivicPart) {
  * counter and a lit window.
  */
 function cafe(k: IslesKit) {
-  const g = k.grp(-3.5, 0, -3.1, undefined, Math.PI / 4);
+  const g = k.grp(
+    ISLES_SQUARE.cafe.x,
+    0,
+    ISLES_SQUARE.cafe.z,
+    undefined,
+    Math.PI / 4,
+  );
   k.box(2.6, 2.1, 1.8, lit("#f3ede3"), 0, 1.05, 0, g);
   k.box(2.9, 0.18, 2.1, lit("#2f5d61"), 0, 2.2, 0, g);
   for (let i = 0; i < 7; i++)
@@ -799,13 +805,27 @@ function cafe(k: IslesKit) {
   k.box(1.8, 0.7, 0.05, WIN, 0, 1.3, 0.92, g);
 }
 
-/** The prototype's café tables on the square (`tables('studio', …)`), from its centre. */
-const CAFE_TABLES = [
-  [-2.9, 3],
-  [2.9, 3],
-  [3.5, -1.8],
-  [-3.9, 0.8],
-] as const;
+/**
+ * The square's furniture, in the prototype's units from its centre: its
+ * café tables (`tables('studio', …)`, a stool either side, this far out),
+ * its benches' angles and ring, the fountain's basin and the café. The
+ * lounge seats World's quiet agents on them (islesLounge.ts).
+ */
+export const ISLES_SQUARE = {
+  radius: 5.4,
+  tables: [
+    [-2.9, 3],
+    [2.9, 3],
+    [3.5, -1.8],
+    [-3.9, 0.8],
+  ],
+  stool: 0.72,
+  benches: [90, 270],
+  benchRing: 4.3,
+  basin: 1.55,
+  cafe: { x: -3.5, z: -3.1 },
+} as const;
+const CAFE_TABLES = ISLES_SQUARE.tables;
 const PARASOLS = ["#2c6b70", "#e6d7b2", "#b9654c", "#55698a"];
 
 /** A round table under a parasol, a stool either side. */
@@ -827,7 +847,7 @@ function cafeTables(k: IslesKit) {
       t,
     );
     for (const side of [-1, 1])
-      k.box(0.3, 0.3, 0.3, stool, side * 0.72, 0.15, 0, t);
+      k.box(0.3, 0.3, 0.3, stool, side * ISLES_SQUARE.stool, 0.15, 0, t);
   });
 }
 

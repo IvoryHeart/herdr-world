@@ -10,6 +10,7 @@ import { islesDressing } from "./islesDressing";
 import {
   ISLES_GROUND,
   islesBeaches,
+  shoreWobble,
   TOWER_WIDTH,
   towerHeight,
 } from "./islesPlaces";
@@ -190,7 +191,11 @@ test("the dressing is the prototype's: globe lamps, flower-dotted lawns, boulder
       const centre = new Vector3();
       part.computeBoundingBox();
       part.boundingBox!.getCenter(centre);
-      return Math.hypot(centre.x, centre.z) > island.radius + 3;
+      // Past the shore at its angle: an island round its garden and rooms
+      // is not round (owner try 6, item 1).
+      const shore =
+        island.radius + shoreWobble(island)(Math.atan2(centre.z, centre.x));
+      return Math.hypot(centre.x, centre.z) > shore + 3;
     }).length;
     expect(sails).toBe(island.home ? 2 : 1);
     // The home town's avenue is lit along its length, lamps either side.

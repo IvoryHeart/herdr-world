@@ -192,13 +192,19 @@ Each agent SHALL stand at its published destination with Town's mark:
 working, quiet working, unknown and out-of-fuel agents at their desk; blocked,
 asking and unchecked finished agents in their island's reception queue,
 oldest first within Town's bound; checked finished and idle agents in their
-island's lounge. The reception filter SHALL apply as in Town. A state SHALL
+island's lounge, in its centre. The reception filter SHALL apply as in
+Town. A state SHALL
 never be shown by colour, place or pose alone.
 
 #### Scenario: Reception overflow
 
 - **WHEN** more agents are blocked on one island than its reception's queue positions
 - **THEN** the oldest stand in the queue, the rest stay seated with the waiting cue, and the reception shows the exact overflow count
+
+#### Scenario: The lounge in the island's centre
+
+- **WHEN** an agent on the home island goes idle
+- **THEN** it rests at a café table, bench or the fountain's rim on the Town centre square, not on the beach
 
 #### Scenario: A checked finish
 

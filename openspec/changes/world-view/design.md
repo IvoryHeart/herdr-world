@@ -842,6 +842,13 @@ The *Places that open in place* rules apply, drawn in 3D:
     (`useIslesCarry.ts` `IslesCarryState`); while either lasts no peek
     shows on hover and an open one closes (`useIslesPeek.ts` `held`), so
     nothing stands between the pointer and the drop.
+  - Item 1: the lounge moves from the beach to each island's centre
+    (`islesLounge.ts`): on the home island the Town centre square, its
+    café stools, benches and fountain rim seated first, then standing
+    round its edge; every other island keeps its middle spiral cell for a
+    garden (a tree in a paved round, four benches), its rooms round it
+    (`spatial/islands.ts` `plotsOf`, its coast round the garden too,
+    `islandGroundRects`). A crowd past every spot starts round again.
   - Item 6: a desktop's lenses (Attention, Spend, Pull requests) stand on
     the summary card as one radio row (`IslesPhoneSummary.tsx`), out of
     the dock's More; the sky stays in More. L still steps them. A phone
@@ -1458,10 +1465,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   shows what is published. Until a Town browser measures a route, World
   already uses `BIN_BUS_ROUTE_M` (500 m), so the countdown is always defined.
 - **As built (checkpoint 5: the bus).**
-  - **Roads.** Each island has a ring road inside its beach, between its
-    plots and its lounge; each bridge joins the rings of the islands it
-    links. The bus never crosses a plot, the reception, its queue or the
-    lounge (tested for 1 to 31 hosts).
+  - **Roads.** Each island has a ring road inside its beach, round its
+    plots and its lounge (in the island's centre since owner try 6); each
+    bridge joins the rings of the islands it links. The bus never crosses
+    a plot, the reception, its queue or the lounge (tested for 1 to 31
+    hosts).
   - **Stops.** Each island's stop is on its ring at its gate, beside the
     reception; those waiting stand just outside the ring on the gate's far
     side, at most four, the rest listed. The terminus is on the home

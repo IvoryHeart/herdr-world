@@ -26,7 +26,7 @@ import { ISLES_BEACH, ISLES_GROUND, shoreWobble } from "./islesPlaces";
 const SEGMENTS = 120;
 /**
  * How far the sand reaches past the grass, in metres: the beach band the
- * reception, its queue and the lounge stand on (islesPlaces.ts).
+ * reception and its queue stand on (islesPlaces.ts).
  */
 const SAND = 1.2;
 

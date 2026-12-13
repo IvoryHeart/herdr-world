@@ -16,6 +16,7 @@ import { islesHousePose } from "./islesCamera";
 import { ISLES_PALETTE } from "./islesPalette";
 import { box, part } from "./islesParts";
 import { type IslesRoad, islesIslandRoads } from "./islesStreets";
+import { ISLES_GARDEN } from "./islesLounge";
 import {
   ISLES_BEACH,
   ISLES_GROUND,
@@ -195,7 +196,10 @@ export function islesDressing(
         z1: pose.z + out,
       };
     });
+  // Another island's garden, its lounge in its middle (islesLounge.ts).
+  const garden = island.home ? 0 : ISLES_GARDEN.radius + 0.5;
   const clear = (x: number, z: number, margin: number) =>
+    Math.hypot(x, z) > garden + margin &&
     (!rect ||
       x < rect.x0 - margin ||
       x > rect.x1 + margin ||

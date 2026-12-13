@@ -1,3 +1,4 @@
+import { islesLoungeSeat } from "./islesLounge";
 import { describe, expect, test } from "bun:test";
 import type { BinEntry } from "../../../../shared/bin";
 import { townBusPose, townBusTimeline, townBusWay } from "../spatial/busDrive";
@@ -16,13 +17,7 @@ import {
   islesStopSpot,
   toBus,
 } from "./islesBus";
-import {
-  benchCount,
-  benchSpot,
-  islesBeaches,
-  queueSpot,
-  receptionSpot,
-} from "./islesPlaces";
+import { islesBeaches, queueSpot, receptionSpot } from "./islesPlaces";
 import { islesRiderTargets } from "./islesTargets";
 
 /*
@@ -75,7 +70,7 @@ function world(count: number) {
           ),
         );
   });
-  // Every beach spot, in world metres, with its half size.
+  // Every beach spot and the lounge's, in world metres, with its half size.
   const spots = layout.islands.flatMap((island) => {
     const beach = beaches.get(island.key)!;
     const at = (spot: { x: number; z: number }, half: number) => ({
@@ -86,8 +81,9 @@ function world(count: number) {
     return [
       at(receptionSpot(beach), 0.85),
       ...beach.queue.map((_, n) => at(queueSpot(beach, n), FIGURE)),
-      ...Array.from({ length: benchCount(beach, 60) }, (_, n) =>
-        at(benchSpot(beach, n), FIGURE),
+      // The lounge, in the island's centre (owner try 6, item 1).
+      ...Array.from({ length: 60 }, (_, n) =>
+        at(islesLoungeSeat(island, n).spot, FIGURE),
       ),
     ];
   });

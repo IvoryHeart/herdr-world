@@ -10,7 +10,7 @@ import {
   islesTargetReads,
   islesVisibleLabels,
 } from "./islesLabels";
-import { deskSpot, islesBeaches } from "./islesPlaces";
+import { deskSpot, islesBeaches, shoreWobble } from "./islesPlaces";
 import { islesShapePick } from "./islesSight";
 import { type IslesAgent, islesPublishedCounts } from "./islesModel";
 import { islesHarbour } from "./islesHarbour";
@@ -1064,8 +1064,11 @@ test("a broken bridge carries its state on its gap, between its ends; a whole on
     { name: "fine", rooms: [["working"]], reach: "live" },
   ]);
   const own = layout.islands.find((island) => island.key === gap!.island)!;
+  // Past its shore at that angle (an island round its garden and rooms is
+  // not round, owner try 6, item 1).
+  const angle = Math.atan2(gap!.z - own.z, gap!.x - own.x);
   expect(Math.hypot(gap!.x - own.x, gap!.z - own.z)).toBeGreaterThan(
-    own.radius,
+    own.radius + shoreWobble(own)(angle),
   );
 });
 

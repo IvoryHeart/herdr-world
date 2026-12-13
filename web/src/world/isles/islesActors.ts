@@ -41,13 +41,13 @@ import type {
 import { ISLES_PALETTE } from "./islesPalette";
 import { type IslesWalk, islesWalkLength, islesWalkPose } from "./islesWalk";
 import { clock } from "../../clock";
+import { islesLoungeSeat } from "./islesLounge";
 import { merge } from "./islesParts";
 import {
   deskSpot,
   type IslesBeach,
   ISLES_DESK_HALF,
   type IslesSpot,
-  loungeSpot,
   queueSpot,
 } from "./islesPlaces";
 
@@ -151,8 +151,10 @@ export function placeFigures(
       spot = queueSpot(beach, agent.place.slot);
       seated = false;
     } else if (agent.place.kind === "lounge") {
-      if (!beach) continue;
-      spot = loungeSpot(beach, agent.place.spot);
+      // In the island's centre (owner try 6, item 1).
+      const lounge = islesLoungeSeat(island, agent.place.spot);
+      spot = lounge.spot;
+      seated = lounge.seated;
     } else {
       const plot = island.plots.find(({ key }) => key === agent.plot);
       if (!plot) continue;

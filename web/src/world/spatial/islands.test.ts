@@ -16,6 +16,7 @@ import {
   islandsShown,
   islesDeskGrid,
   islesTowerCells,
+  islandGroundRects,
   layoutIslands,
   publishedHostIslandKey,
   spiralCell,
@@ -42,7 +43,7 @@ const byKey = (islands: readonly IslandLayout[]) =>
 /** The coasts drawn (islandCoast.ts) stand at least a gap apart, sampled finely. */
 function expectApart(islands: readonly IslandLayout[]) {
   const coasts = islands.map((island) =>
-    islandCoast(island.key, island.plots.map(plotRect), island.radius),
+    islandCoast(island.key, islandGroundRects(island), island.radius),
   );
   const nearest = (from: number, to: number) => {
     let least = Infinity;

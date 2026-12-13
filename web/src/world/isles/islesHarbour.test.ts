@@ -1,3 +1,4 @@
+import { islesLoungeSeat } from "./islesLounge";
 import { describe, expect, test } from "bun:test";
 import {
   type IslandInput,
@@ -12,8 +13,6 @@ import {
 } from "./islesHarbour";
 import { shipyardLane as lane } from "./islesHarbour.fixture";
 import {
-  benchCount,
-  benchSpot,
   islesBeaches,
   islesRoads,
   queueSpot,
@@ -128,9 +127,8 @@ describe("the harbour", () => {
       const spots = [
         receptionSpot(beach),
         queueSpot(beach, 0),
-        ...Array.from({ length: benchCount(beach, 60) }, (_, n) =>
-          benchSpot(beach, n),
-        ),
+        // The lounge, in the island's centre (owner try 6, item 1).
+        ...Array.from({ length: 60 }, (_, n) => islesLoungeSeat(home, n).spot),
       ];
       for (const spot of spots)
         expect(

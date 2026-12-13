@@ -5,8 +5,8 @@
  * draw the same route. The drive itself is the shared timeline
  * (spatial/busDrive.ts) fitted into World's published trip, as Town's is.
  *
- * - **Roads.** Each island has a ring road inside its beach, between the
- *   plots and the lounge, and each bridge joins the rings of the two
+ * - **Roads.** Each island has a ring road inside its beach, round its
+ *   plots and its lounge, and each bridge joins the rings of the two
  *   islands it links, from beach to beach. The bus never crosses a plot.
  * - **Stops.** Every island's stop is on its ring at its gate: the bus
  *   halts where the island's road home leaves it. Those waiting stand just
