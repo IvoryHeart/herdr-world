@@ -9,9 +9,12 @@
 - Settings, Actions, launcher, Board and Town's University reach profile editing and harness readiness/login guidance; the University's hall and colleges hire saved agents (see the [Town notes](../town/notes.md)).
 - Every view starts an agent with `world.launch`; TUI uses bounded native starts and first-prompt delivery, core its own launch admission.
 
+The factory Codex Reviewer includes review instructions and requires no skills. Skills added in the profile editor still need to be available on the destination harness.
+
 **Code:**
 
 - `shared/agentProfile.ts`
+- `server/src/storage/reviewer-profile-upgrade.ts`, `server/src/storage/world-schema.ts`, `server/src/storage/profile-import.ts` (one-time refresh of the former factory Reviewer in SQLite and legacy imports)
 - `server/src/usage/claude-launch-settings.ts`
 - `server/src/usage/claude-launch-settings.test.ts`
 - `web/src/creationRequests.ts`

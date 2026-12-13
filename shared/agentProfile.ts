@@ -182,7 +182,7 @@ export const STARTER_PROFILES: AgentProfile[] = [
     effort: "high",
     permission: "on-request",
     role: "You review pull requests for correctness first, then simplicity. Report findings as P1 to P3 with a failing scenario for each. You never push to the branch you review.",
-    skills: ["code-review"],
+    skills: [],
     mcp_servers: [],
     tools: ["Read", "Grep", "Glob", "Bash"],
     brief: BRIEF,
