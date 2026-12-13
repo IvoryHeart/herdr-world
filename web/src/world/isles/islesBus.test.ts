@@ -4,6 +4,7 @@ import type { BinEntry } from "../../../../shared/bin";
 import { townBusPose, townBusTimeline, townBusWay } from "../spatial/busDrive";
 import {
   type IslandInput,
+  ISLES_BUS_DEPOT,
   islandBridges,
   layoutIslands,
 } from "../spatial/islands";
@@ -19,6 +20,8 @@ import {
 } from "./islesBus";
 import { islesBeaches, queueSpot, receptionSpot } from "./islesPlaces";
 import { islesRiderTargets } from "./islesTargets";
+import { islesDoor } from "./islesStreets";
+import { islesWalkGraph, islesWalkLength, islesWalkPath } from "./islesWalk";
 
 /*
  * The bin bus's roads in the World view (world-view design D9): every
@@ -291,7 +294,50 @@ describe("those in the bin", () => {
   });
 });
 
-test("on one island the bus drives its ring road once round to the stop by its terminus and back, not a hop (port-61)", () => {
+for (const count of [1, 9, 31])
+  test(`${count} groups: one put in the bin walks the roads from its room's door to its island's stop, past every other house; riders walk from the depot into Apartments (owner try 6, items 5 and 7)`, () => {
+    const { layout, route } = world(count);
+    const graph = islesWalkGraph(layout, islandBridges(layout));
+    const houses = layout.islands.flatMap((island) =>
+      island.plots
+        .filter((plot) => plot.kind !== "civic")
+        .map((plot) => ({
+          key: plot.key,
+          x: island.x + plot.x,
+          z: island.z + plot.z,
+        })),
+    );
+    const clear = (path: { x: number; z: number }[], own: string) => {
+      for (let k = 1; k < path.length; k++)
+        for (const point of along(path[k - 1]!, path[k]!))
+          for (const house of houses)
+            if (house.key !== own)
+              expect(outsidePad(point, house)).toBeGreaterThan(FIGURE);
+    };
+    for (const island of layout.islands)
+      for (const plot of island.plots) {
+        if (plot.kind === "civic") continue;
+        const door = islesDoor(plot);
+        const from = { x: island.x + door.x, z: island.z + door.z };
+        const to = islesStopSpot(route.stops.get(island.key)!, 0);
+        const path = islesWalkPath(graph, from, to)!;
+        expect(path[0]).toEqual(from);
+        expect(path.at(-1)).toEqual(to);
+        clear(path, plot.key);
+      }
+    const home = layout.islands.find((island) => island.home)!;
+    const door = islesDoor(
+      home.plots.find((plot) => plot.key === "apartments")!,
+    );
+    const into = { x: home.x + door.x, z: home.z + door.z };
+    const path = islesWalkPath(graph, route.terminus!, into)!;
+    expect(path.at(-1)).toEqual(into);
+    clear(path, "");
+    // Through the town, not half round the island.
+    expect(islesWalkLength(path)).toBeLessThan(Math.PI * home.radius);
+  });
+
+test("on one island the bus leaves the depot by the lane, drives its ring road once round to the stop and back into the depot, not a hop (port-61, owner try 6 item 7)", () => {
   const layout = layoutIslands([
     {
       key: "local",
@@ -308,13 +354,11 @@ test("on one island the bus drives its ring road once round to the stop by its t
   const island = layout.islands[0]!;
   const terminus = toBus(route.terminus!);
   const stop = route.stops.get(island.key)!;
-  // The case reported: the stop stands by the terminus.
-  expect(
-    Math.hypot(
-      stop.halt.x - route.terminus!.x,
-      stop.halt.z - route.terminus!.z,
-    ),
-  ).toBeLessThan(island.radius / 4);
+  // It parks in the Bus depot's bay, in front of the depot, on no plot.
+  expect(route.terminus!.x - island.x).toBeCloseTo(ISLES_BUS_DEPOT.x, 6);
+  const bay = route.terminus!.z - island.z;
+  expect(bay).toBeGreaterThan(ISLES_BUS_DEPOT.z + ISLES_BUS_DEPOT.d / 2 - 1.2);
+  expect(bay).toBeLessThan(ISLES_BUS_DEPOT.z + ISLES_BUS_DEPOT.d / 2 + 0.6);
   const timeline = townBusTimeline(
     route.graph,
     terminus,

@@ -7,6 +7,7 @@ import { openWorldBin } from "../bin/worldBinEvents";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { OfficeAgent } from "../officeProjectionTypes";
 import { townBusPose, townBusTimeline } from "../spatial/busDrive";
+import { townRiderFirstOuting } from "../town/townBus";
 import type { ArchipelagoLayout, IslandBridge } from "../spatial/islands";
 import type { TownLook } from "../spatial/look";
 import {
@@ -19,12 +20,29 @@ import {
   fromBus,
   toBus,
 } from "./islesBus";
+import { islesStill } from "./islesCalm";
 import { islesCornerStops } from "./islesCornerStops";
 import type { IslesBeach } from "./islesPlaces";
 import type { IslesStageHandle } from "./islesStage";
+import { islesDoor } from "./islesStreets";
+import {
+  type IslesWalk,
+  type IslesWalkPoint,
+  islesGroundedWalk,
+  islesWalkGraph,
+  islesWalkLength,
+  islesWalkMs,
+} from "./islesWalk";
 
-/** Seconds a rider takes from the door to its seat (the timeline's walk). */
+/** Seconds a rider takes off the bus and in, with no way to Apartments' door. */
 const BOARD_WALK_S = 1;
+
+/**
+ * Riders this page has shown at their stop, across mounts: one first seen
+ * now walks there from its room's door, as Town's rider walks from its
+ * front door (townRiderFirstOuting); one shown before stands at its stop.
+ */
+const shownAtStop = new Set<string>();
 
 /**
  * The bin bus in the World view (task 5.3): World's bin, its riders at
@@ -46,6 +64,26 @@ export function useIslesBus(
     () => islesBusRoute(layout, bridges, beaches),
     [layout, bridges, beaches],
   );
+  // The roads' graph, made the first time someone walks them.
+  const roads = useMemo(() => {
+    let made: ReturnType<typeof islesWalkGraph> | null = null;
+    return () => (made ??= islesWalkGraph(layout, bridges));
+  }, [layout, bridges]);
+  // Back at the depot, the riders' way off the bus and in at Apartments'
+  // door (owner try 6, item 7), and how long it takes.
+  const alight = useMemo(() => {
+    const home = layout.islands.find((island) => island.home);
+    const apartments = home?.plots.find((plot) => plot.key === "apartments");
+    if (!home || !apartments || !route.terminus) return null;
+    const door = islesDoor(apartments);
+    const path = islesGroundedWalk(layout, roads(), route.terminus, {
+      x: home.x + door.x,
+      z: home.z + door.z,
+    });
+    return path
+      ? { path, seconds: islesWalkMs(islesWalkLength(path)) / 1000 }
+      : null;
+  }, [layout, route, roads]);
   // A stop at every street corner too, a sign and a drop target each
   // (islesCornerStops.ts, owner try 5, item 11).
   const corners = useMemo(
@@ -107,10 +145,10 @@ export function useIslesBus(
       toBus(route.terminus),
       halts,
       seated,
-      BOARD_WALK_S,
+      alight?.seconds ?? BOARD_WALK_S,
       tripMs,
     );
-  }, [route, haltKey, seated, tripMs]);
+  }, [route, haltKey, seated, tripMs, alight]);
   // Under calm the bus moves on once a second (the bin's own clock).
   const second = useBinSecondClock(bin.bus.elapsed_ms !== null);
   // Who is aboard: one riding still waits at its stop until the bus halts
@@ -131,8 +169,49 @@ export function useIslesBus(
       aboard: aboard.has(rider.entry.id),
     }));
   }, [riders, aboardKey]);
+  // Each rider's walk to its stop, from when this page first showed it.
+  const walks = useRef(new Map<string, Omit<IslesWalk, "key"> | null>());
   useEffect(() => {
     if (!stage) return;
+    const now = clock.monotonic();
+    const still = islesStill();
+    const ids = new Set(riders.map((rider) => rider.entry.id));
+    for (const id of walks.current.keys())
+      if (!ids.has(id)) walks.current.delete(id);
+    for (const id of shownAtStop) if (!ids.has(id)) shownAtStop.delete(id);
+    const walkOf = (rider: (typeof riders)[number], to: IslesWalkPoint) => {
+      const id = rider.entry.id;
+      if (walks.current.has(id)) return walks.current.get(id)!;
+      const first = townRiderFirstOuting(shownAtStop.has(id));
+      shownAtStop.add(id);
+      const island = rider.stop.island;
+      const plot = island.plots.find((one) => one.key === rider.agent.roomKey);
+      const door = plot && islesDoor(plot);
+      const path =
+        first.indoors && !still && door
+          ? islesGroundedWalk(
+              layout,
+              roads(),
+              { x: island.x + door.x, z: island.z + door.z },
+              to,
+            )
+          : null;
+      const walk = path
+        ? { path, begin: now, end: now + islesWalkMs(islesWalkLength(path)) }
+        : null;
+      walks.current.set(id, walk);
+      return walk;
+    };
+    // Off the bus at the depot in the order they got on.
+    const order = riders
+      .filter((rider) => rider.entry.riding)
+      .map((rider) => ({
+        id: rider.entry.id,
+        on: timeline?.halts.get(rider.stop.key)?.at ?? 0,
+        slot: rider.slot,
+      }))
+      .sort((a, b) => a.on - b.on || a.slot - b.slot)
+      .map(({ id }) => id);
     stage.setBus({
       layout,
       terminus: route.terminus,
@@ -147,14 +226,27 @@ export function useIslesBus(
       ],
       riders: riders
         .filter((rider) => rider.slot < ISLES_STOP_SHOWN)
-        .map((rider) => ({
-          key: rider.entry.id,
-          at: islesStopSpot(rider.stop, rider.slot),
-          color: look(rider.agent).shirt,
-          boards: rider.entry.riding
-            ? (timeline?.halts.get(rider.stop.key)?.at ?? null)
-            : null,
-        })),
+        .map((rider) => {
+          const at = islesStopSpot(rider.stop, rider.slot);
+          const k = order.indexOf(rider.entry.id);
+          return {
+            key: rider.entry.id,
+            at,
+            color: look(rider.agent).shirt,
+            boards: rider.entry.riding
+              ? (timeline?.halts.get(rider.stop.key)?.at ?? null)
+              : null,
+            walk: walkOf(rider, at),
+            alight:
+              alight && timeline && k >= 0
+                ? {
+                    path: alight.path,
+                    off: timeline.arrive.open + k * timeline.arrive.step,
+                    seconds: alight.seconds,
+                  }
+                : null,
+          };
+        }),
     });
   }, [
     stage,
@@ -167,6 +259,8 @@ export function useIslesBus(
     look,
     second,
     visible,
+    roads,
+    alight,
   ]);
   // Where the bus is now while it is out, as the stage draws it; null at home.
   const out = useRef({ bin, route, timeline });

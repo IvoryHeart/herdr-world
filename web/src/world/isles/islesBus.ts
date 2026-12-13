@@ -12,7 +12,11 @@
  *   halts where the island's road home leaves it. Those waiting stand just
  *   outside the ring, on the far side of the gate from the reception, in a
  *   short line; the rest are in its "+N".
- * - **The terminus** is on the home island's ring by Apartments.
+ * - **The terminus** is the Bus depot's bay on the home island, its nose
+ *   at the depot's door (owner try 6, item 7): the bus drives the lane
+ *   from the ring and up the depot's apron. Its riders step off there and
+ *   walk into Apartments (useIslesBus.ts). There is one bus, so another
+ *   island's riders ride it home to the same depot.
  *
  * The timeline counts in Town's world pixels (its corner radius and speeds
  * are in them), so the route is handed to it scaled by ISLES_BUS_SCALE.
@@ -21,10 +25,12 @@
 import type { BinEntry } from "../../../../shared/bin";
 import { binAgentKeys } from "../bin/binAgents";
 import type { TownRoadGraph } from "../spatial/busDrive";
-import type {
-  ArchipelagoLayout,
-  IslandBridge,
-  IslandLayout,
+import {
+  type ArchipelagoLayout,
+  type IslandBridge,
+  type IslandLayout,
+  ISLES_BUS_DEPOT,
+  ISLES_HOME_STREETS,
 } from "../spatial/islands";
 import { type IslesBeach, islesRoads, shoreWobble } from "./islesPlaces";
 
@@ -44,6 +50,17 @@ const WAIT_STEP = 0.45;
 export const ISLES_STOP_SHOWN = 4;
 /** Angles closer than this are one node. */
 const SAME = 1e-6;
+/**
+ * The bus parks this far in front of the Bus depot's footprint centre, its
+ * nose at the depot's door and its tail on the apron (islesCivicArt.ts
+ * busDepot), island-relative.
+ */
+const DEPOT_BAY = { x: ISLES_BUS_DEPOT.x, z: ISLES_BUS_DEPOT.z + 2.22 };
+/** The depot's apron, and the lane it leaves (spatial/islands.ts). */
+const APRON = ISLES_HOME_STREETS.find(
+  ([x0, , x1]) => x0 === ISLES_BUS_DEPOT.x && x1 === ISLES_BUS_DEPOT.x,
+)!;
+const LANE_Z = Math.max(APRON[1], APRON[3]);
 
 export type IslesBusStop = {
   /** Its island's key. */
@@ -94,12 +111,11 @@ export function islesBusRoute(
 ): IslesBusRoute {
   const byKey = new Map(layout.islands.map((island) => [island.key, island]));
   const home = layout.islands.find((island) => island.home) ?? null;
-  const apartments = home?.plots.find((plot) => plot.key === "apartments");
-  const terminusAngle = apartments
-    ? Math.atan2(apartments.z, apartments.x)
-    : null;
+  // Where the lane meets the home ring on the depot's side: the bus's way
+  // in to the depot.
+  const laneAngle = home ? ringMeets(home, LANE_Z, ISLES_BUS_DEPOT.x) : null;
   // Every angle each ring needs a node at: its gate, each bridge's landing
-  // and the terminus.
+  // and the lane.
   const angles = new Map<string, number[]>();
   const need = (key: string, angle: number) => {
     const list = angles.get(key) ?? [];
@@ -107,7 +123,7 @@ export function islesBusRoute(
     angles.set(key, list);
   };
   for (const [key, beach] of beaches) need(key, beach.gate);
-  if (home && terminusAngle !== null) need(home.key, terminusAngle);
+  if (home && laneAngle !== null) need(home.key, laneAngle);
   const roads = islesRoads(layout, bridges, () => true).flatMap((road) => {
     const inner = byKey.get(road.bridge.from);
     const outer = byKey.get(road.bridge.island);
@@ -181,6 +197,19 @@ export function islesBusRoute(
     join(start, end);
     join(end, onRing(road.outer, road.b));
   }
+  // Off the ring along the lane, up the apron and into the depot's bay.
+  let terminus: Point | null = null;
+  if (home && laneAngle !== null) {
+    const at = (p: { x: number; z: number }) => ({
+      x: home.x + p.x,
+      z: home.z + p.z,
+    });
+    const corner = node(at({ x: DEPOT_BAY.x, z: LANE_Z }));
+    const bay = node(at(DEPOT_BAY));
+    join(onRing(home, laneAngle), corner);
+    join(corner, bay);
+    terminus = fromBus(nodes[bay]!);
+  }
   const stops = new Map<string, IslesBusStop>();
   for (const island of layout.islands) {
     const beach = beaches.get(island.key);
@@ -197,12 +226,26 @@ export function islesBusRoute(
   }
   return {
     graph: { nodes, next },
-    terminus:
-      home && terminusAngle !== null
-        ? fromBus(nodes[onRing(home, terminusAngle)]!)
-        : null,
+    terminus,
     stops,
   };
+}
+
+/**
+ * The angle at which `island`'s ring crosses the line z = `z`
+ * (island-relative) on the west when `side` is negative, else on the east.
+ */
+function ringMeets(island: IslandLayout, z: number, side: number) {
+  const zAt = (angle: number) => Math.sin(angle) * ringRadius(island, angle);
+  // From the ring's top (+z) round that side to its bottom, z falls.
+  let low = Math.PI / 2;
+  let high = side < 0 ? (3 * Math.PI) / 2 : -Math.PI / 2;
+  for (let k = 0; k < 50; k++) {
+    const mid = (low + high) / 2;
+    if (zAt(mid) > z) low = mid;
+    else high = mid;
+  }
+  return norm((low + high) / 2);
 }
 
 /** Where the `slot`th of those waiting at `stop` stands, in world metres. */

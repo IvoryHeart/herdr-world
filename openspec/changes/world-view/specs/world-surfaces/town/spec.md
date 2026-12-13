@@ -254,9 +254,9 @@ requests waiting to ship. Each station SHALL open the Shipyard's shared cards.
 
 ### Requirement: World view bin bus shows the published deadline
 
-An agent in the bin SHALL wait at its island's stop. The bus SHALL be timed
-to the published close deadline, fitting its drive into the published trip
-whatever its own path's length, and go to the Apartments. The World view SHALL
+An agent in the bin SHALL walk the roads to its island's stop and wait
+there. The bus SHALL be timed to the published close deadline, fitting its
+drive into the published trip, and park at the Bus depot. The World view SHALL
 NOT measure or publish a route. Every street corner SHALL have a stop, and an
 agent dropped on any stop SHALL go in the bin. Binning from the World view
 SHALL record the view as `world`. Put back SHALL return the agent before
@@ -267,10 +267,20 @@ dispatch.
 - **WHEN** an agent waits for the bus while Town is open in another browser
 - **THEN** both views show the same countdown to the same deadline
 
+#### Scenario: Put in bin
+
+- **WHEN** the user puts an agent in the bin
+- **THEN** it walks along the drawn roads from its room's door to its island's stop by the gate, waits there, and the bus picks it up there
+
+#### Scenario: Home at the depot
+
+- **WHEN** the bus comes back from a trip, from any island
+- **THEN** it parks at the Bus depot on the home island, and its riders step off in turn and walk into the Apartments
+
 #### Scenario: Binned at a corner
 
 - **WHEN** the user drops an agent on a street corner's stop
-- **THEN** the agent goes in the bin and waits at its island's stop by the gate
+- **THEN** the agent goes in the bin and walks to its island's stop by the gate
 
 #### Scenario: Put back
 

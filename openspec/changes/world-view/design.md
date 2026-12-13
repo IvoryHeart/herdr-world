@@ -849,6 +849,25 @@ The *Places that open in place* rules apply, drawn in 3D:
     garden (a tree in a paved round, four benches), its rooms round it
     (`spatial/islands.ts` `plotsOf`, its coast round the garden too,
     `islandGroundRects`). A crowd past every spot starts round again.
+  - Item 5: one put in the bin walks from its room's door along the drawn
+    roads to its island's stop by the gate and waits there; the bus picks
+    it up there (`useIslesBus.ts`, `islesBusMeshes.ts`). It walks once,
+    when this page first shows it at the stop, by Town's rule
+    (`townRiderFirstOuting`); with calm or reduced motion it stands there.
+    A walk now joins the roads at the nearest point of the nearest road,
+    not the nearest crossing, so no walk (a new agent's arrival too) cuts
+    across another house (`islesWalk.ts` `islesWalkPath`). The stop by the
+    gate is the one the bus halts at: a corner's sign is still a drop
+    target only, as the streets are narrower than the bus and keep 0.4 m
+    from the houses, under the half metre the bus keeps.
+  - Item 7: the bus parks in the Bus depot's bay, its nose at the depot's
+    door, and drives in and out by the lane and the depot's apron off the
+    home ring (`islesBus.ts` `DEPOT_BAY`); the depot's art no longer draws
+    a bus of its own. Back from a trip, its riders step off in the order
+    they got on and walk the roads into the Apartments' door, the
+    timeline keeping that walk's time at its end. There is one bus, so an
+    island without Apartments sends its riders to the same depot: the bus
+    crosses the bridges to its stop and brings them home.
   - Item 6: a desktop's lenses (Attention, Spend, Pull requests) stand on
     the summary card as one radio row (`IslesPhoneSummary.tsx`), out of
     the dock's More; the sky stays in More. L still steps them. A phone
@@ -1472,8 +1491,9 @@ The *Places that open in place* rules apply, drawn in 3D:
     hosts).
   - **Stops.** Each island's stop is on its ring at its gate, beside the
     reception; those waiting stand just outside the ring on the gate's far
-    side, at most four, the rest listed. The terminus is on the home
-    island's ring by Apartments.
+    side, at most four, the rest listed. The terminus was on the home
+    island's ring by Apartments; since owner try 6 it is the Bus depot's
+    bay.
   - **Drive.** The shared timeline (`spatial/busDrive.ts`), now straight
     lengths and turns of any angle, with Town's results unchanged, is
     fitted into the published trip as Town fits it: on the World view's

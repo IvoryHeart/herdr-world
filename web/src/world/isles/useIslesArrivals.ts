@@ -5,14 +5,13 @@ import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { ArchipelagoLayout, IslandBridge } from "../spatial/islands";
 import { TownArrivals, townAgentsByTerminal } from "../spatial/arrivals";
 import { islesStill } from "./islesCalm";
-import { ISLES_GROUND } from "./islesPlaces";
 import {
   islesArrivalDoors,
+  islesGroundedWalk,
   islesWalkGraph,
   islesWalkLength,
-  islesWalkPath,
+  islesWalkMs,
   type IslesWalk,
-  type IslesWalkPoint,
 } from "./islesWalk";
 
 /*
@@ -24,12 +23,6 @@ import {
  * in Town.
  */
 
-/** Walking pace, in metres a second, and the longest walk: a far office is hurried to. */
-const WALK_SPEED = 3;
-const WALK_MAX_MS = 9000;
-/** A bridge's deck top, below the island's ground (islesPlaces.ts DECK_TOP). */
-const DECK_TOP = 0.68;
-
 /** The walk from the University to `room`, each point on its island's ground or a bridge's deck; null with no way. */
 function walkTo(
   layout: ArchipelagoLayout,
@@ -37,13 +30,7 @@ function walkTo(
   room: string,
 ) {
   const doors = islesArrivalDoors(layout, room);
-  const path = doors && islesWalkPath(graph(), doors.from, doors.to);
-  if (!path) return null;
-  const onLand = (p: IslesWalkPoint) =>
-    layout.islands.some(
-      (island) => Math.hypot(p.x - island.x, p.z - island.z) < island.radius,
-    );
-  return path.map((p) => ({ ...p, y: onLand(p) ? ISLES_GROUND : DECK_TOP }));
+  return doors && islesGroundedWalk(layout, graph(), doors.from, doors.to);
 }
 
 /** The walks the World view plays now; the same array while they are unchanged. */
@@ -73,10 +60,7 @@ export function useIslesArrivals(
         const room = agents.get(key)?.roomKey;
         const path = room ? walkTo(layout, graph, room) : null;
         if (!path) return null;
-        return Math.min(
-          WALK_MAX_MS,
-          (islesWalkLength(path) / WALK_SPEED) * 1000,
-        );
+        return islesWalkMs(islesWalkLength(path));
       },
       now,
       islesStill(),

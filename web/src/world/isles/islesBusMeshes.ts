@@ -2,9 +2,11 @@
  * The bin bus and those waiting for it, drawn (world-view design D9, task
  * 5.3; the route is islesBus.ts). The bus drives the shared timeline
  * (spatial/busDrive.ts) fitted into World's published trip: parked at the
- * terminus by Apartments until its trip, then out past every stop where
- * someone rides and back. Those waiting stand at their island's stop until
- * the bus halts there for them.
+ * terminus in the Bus depot's bay until its trip, then out past every stop
+ * where someone rides and back. One put in the bin walks from its room's
+ * door to its island's stop (owner try 6, item 5) and waits there until
+ * the bus halts for it; back at the depot the riders step off and walk
+ * into Apartments (item 7).
  *
  * Four draw calls at most: the bus's body, its roof and windows, the
  * stops' signs (one merged mesh) and the riders (instanced).
@@ -33,7 +35,14 @@ import {
 import type { ArchipelagoLayout } from "../spatial/islands";
 import { fromBus, toBus } from "./islesBus";
 import { part } from "./islesParts";
+import { clock } from "../../clock";
 import { ISLES_GROUND } from "./islesPlaces";
+import {
+  type IslesWalk,
+  type IslesWalkPoint,
+  islesWalkLength,
+  islesWalkPose,
+} from "./islesWalk";
 
 type Point = { x: number; z: number };
 
@@ -45,6 +54,18 @@ type IslesRider = {
   color: string;
   /** Seconds into the trip it boards (its stop's halt), or null: not on this trip. */
   boards: number | null;
+  /** Its walk from its room's door to `at` (clock.monotonic()), or null: it stands there. */
+  walk: Omit<IslesWalk, "key"> | null;
+  /**
+   * Back at the depot: its way from the bus to Apartments' door, the
+   * seconds into the trip it steps off and how long its walk takes; null
+   * while not riding this trip.
+   */
+  alight: {
+    path: readonly (IslesWalkPoint & { y: number })[];
+    off: number;
+    seconds: number;
+  } | null;
 };
 
 export type IslesBusDrawing = {
@@ -151,7 +172,8 @@ export class IslesBusMeshes {
   private signsKey = "";
   private readonly material: Material;
   private drawing: IslesBusDrawing | null = null;
-  private heading = 0;
+  /** Parked nose in at the depot's door, the way it drives in. */
+  private heading = Math.PI;
   private last: Point | null = null;
   private readonly matrix = new Matrix4();
   private readonly rotation = new Quaternion();
@@ -246,7 +268,7 @@ export class IslesBusMeshes {
 
   /**
    * Places the bus and those waiting for now; returns whether the bus is
-   * driving (so the stage draws the next frame).
+   * driving or one walks (so the stage draws the next frame).
    */
   frame() {
     const drawing = this.drawing;
@@ -274,14 +296,37 @@ export class IslesBusMeshes {
     this.bus.position.set(at.x, this.groundAt(at), at.z);
     this.bus.quaternion.copy(this.rotation);
     this.bus.visible = true;
-    // Those waiting, until the bus halts at their stop for them.
+    // Those waiting, until the bus halts at their stop for them; on their
+    // way to it; and back at the depot, stepping off and walking in.
     const seconds = elapsed === null ? null : elapsed / 1000;
+    const now = clock.monotonic();
+    let walking = false;
     let n = 0;
     for (const rider of drawing.riders) {
-      if (rider.boards !== null && seconds !== null && seconds >= rider.boards)
+      let at: Point & { y: number; face: number } = {
+        ...rider.at,
+        y: ISLES_GROUND,
+      };
+      const alight = rider.alight;
+      if (alight && seconds !== null && seconds >= alight.off) {
+        const share = (seconds - alight.off) / alight.seconds;
+        if (!(share < 1)) continue;
+        at = islesWalkPose(alight.path, islesWalkLength(alight.path) * share);
+        walking = true;
+      } else if (
+        rider.boards !== null &&
+        seconds !== null &&
+        seconds >= rider.boards
+      )
         continue;
-      this.rotation.setFromAxisAngle(this.up, Math.PI / 2 - rider.at.face);
-      this.position.set(rider.at.x, ISLES_GROUND, rider.at.z);
+      else if (rider.walk && now < rider.walk.end) {
+        const { path, begin, end } = rider.walk;
+        const share = Math.max(0, now - begin) / (end - begin);
+        at = islesWalkPose(path, islesWalkLength(path) * share);
+        walking = true;
+      }
+      this.rotation.setFromAxisAngle(this.up, Math.PI / 2 - at.face);
+      this.position.set(at.x, at.y, at.z);
       this.matrix.compose(this.position, this.rotation, this.one);
       this.riders.setMatrixAt(n, this.matrix);
       this.riders.setColorAt(n, this.colour.set(rider.color));
@@ -293,7 +338,7 @@ export class IslesBusMeshes {
     this.riders.visible = n > 0;
     this.riders.instanceMatrix.needsUpdate = true;
     if (this.riders.instanceColor) this.riders.instanceColor.needsUpdate = true;
-    return drawing.running && elapsed !== null;
+    return (drawing.running && elapsed !== null) || walking;
   }
 
   private dropSigns() {

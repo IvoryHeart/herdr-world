@@ -1,13 +1,22 @@
 import { expect, test } from "bun:test";
-import { Color, type Mesh, MeshBasicMaterial } from "three";
+import {
+  Color,
+  type InstancedMesh,
+  Matrix4,
+  type Mesh,
+  MeshBasicMaterial,
+  Vector3,
+} from "three";
 import { townBusTimeline } from "../spatial/busDrive";
 import { islandBridges, layoutIslands } from "../spatial/islands";
 import { islesBusRoute, islesStopSign, islesStopSpot, toBus } from "./islesBus";
 import { IslesBusMeshes } from "./islesBusMeshes";
-import { islesBeaches } from "./islesPlaces";
+import { ISLES_GROUND, islesBeaches } from "./islesPlaces";
+import { clock as worldClock } from "../../clock";
+import { installAdvanceableClock } from "../../testing/advanceableClock";
 
 /*
- * The bin bus as drawn (task 5.3): parked by Apartments while home, out on
+ * The bin bus as drawn (task 5.3): parked at the Bus depot while home, out on
  * the published trip's timeline while it runs, and those riding leave their
  * stop when the bus halts there for them; those only waiting stay.
  */
@@ -49,12 +58,16 @@ function drawn(elapsed: number | null) {
         at: { ...islesStopSpot(far, 0), face: 0 },
         color: "#c33",
         boards: halt,
+        walk: null,
+        alight: null,
       },
       {
         key: "waiting",
         at: { ...islesStopSpot(far, 1), face: 0 },
         color: "#33c",
         boards: null,
+        walk: null,
+        alight: null,
       },
     ],
   });
@@ -65,7 +78,7 @@ function drawn(elapsed: number | null) {
   return { meshes, driving, bus };
 }
 
-test("home, the bus is parked by Apartments and everyone waits", () => {
+test("home, the bus is parked at the Bus depot and everyone waits", () => {
   const { meshes, driving, bus } = drawn(null);
   expect(driving).toBe(false);
   expect(bus.visible).toBe(true);
@@ -212,4 +225,108 @@ test("the bus is the prototype's red double-decker at half scale, its front ahea
     "1:upper",
   ]);
   bus.parent?.removeFromParent();
+});
+
+/** Where the riders' mesh draws each one now, in world metres. */
+function ridersAt(meshes: IslesBusMeshes) {
+  const mesh = meshes.group.children.find(
+    (child) => child.name === "isles-bus-riders",
+  ) as InstancedMesh;
+  return Array.from({ length: mesh.count }, (_, n) => {
+    const matrix = new Matrix4();
+    mesh.getMatrixAt(n, matrix);
+    return new Vector3().setFromMatrixPosition(matrix);
+  });
+}
+
+test("one put in the bin walks from its room's door to its stop, then waits there (owner try 6, item 5)", () => {
+  const clock = installAdvanceableClock();
+  try {
+    const at = { ...islesStopSpot(far, 0), face: 0 };
+    const door = { x: at.x - 4, y: ISLES_GROUND, z: at.z };
+    const meshes = new IslesBusMeshes(new MeshBasicMaterial());
+    const draw = (walkFrom: number) =>
+      meshes.set({
+        layout,
+        terminus: route.terminus,
+        timeline,
+        elapsed: () => null,
+        running: false,
+        stops: [],
+        riders: [
+          {
+            key: "new",
+            at,
+            color: "#c33",
+            boards: null,
+            walk: {
+              path: [door, { ...at, y: ISLES_GROUND }],
+              begin: walkFrom,
+              end: walkFrom + 2000,
+            },
+            alight: null,
+          },
+        ],
+      });
+    const start = worldClock.monotonic();
+    draw(start);
+    // At its door as it sets off; the stage keeps drawing while it walks.
+    expect(meshes.frame()).toBe(true);
+    expect(ridersAt(meshes)[0]!.x).toBeCloseTo(door.x, 5);
+    clock.advance(1000);
+    expect(meshes.frame()).toBe(true);
+    expect(ridersAt(meshes)[0]!.x).toBeCloseTo(door.x + 2, 5);
+    clock.advance(1500);
+    // There, it waits at its stop, and the bus at home draws no more.
+    expect(meshes.frame()).toBe(false);
+    expect(ridersAt(meshes)[0]!.x).toBeCloseTo(at.x, 5);
+    expect(ridersAt(meshes)[0]!.z).toBeCloseTo(at.z, 5);
+    meshes.dispose();
+  } finally {
+    clock.restore();
+  }
+});
+
+test("back at the depot those riding step off in turn and walk into Apartments (owner try 6, item 7)", () => {
+  const door = { x: route.terminus!.x + 3, z: route.terminus!.z + 4 };
+  const path = [
+    { ...route.terminus!, y: ISLES_GROUND },
+    { ...door, y: ISLES_GROUND },
+  ];
+  const off = timeline.arrive.open;
+  const meshes = new IslesBusMeshes(new MeshBasicMaterial());
+  let elapsed = 0;
+  meshes.set({
+    layout,
+    terminus: route.terminus,
+    timeline,
+    elapsed: () => elapsed,
+    running: true,
+    stops: [],
+    riders: [
+      {
+        key: "riding",
+        at: { ...islesStopSpot(far, 0), face: 0 },
+        color: "#c33",
+        boards: halt,
+        walk: null,
+        alight: { path, off, seconds: 2 },
+      },
+    ],
+  });
+  // Aboard on the way home.
+  elapsed = (off - 0.1) * 1000;
+  meshes.frame();
+  expect(meshes.waiting).toBe(0);
+  // Off the bus and halfway to the door.
+  elapsed = (off + 1) * 1000;
+  expect(meshes.frame()).toBe(true);
+  const [at] = ridersAt(meshes);
+  expect(at!.x).toBeCloseTo((route.terminus!.x + door.x) / 2, 5);
+  expect(at!.z).toBeCloseTo((route.terminus!.z + door.z) / 2, 5);
+  // In at the door.
+  elapsed = (off + 2.5) * 1000;
+  meshes.frame();
+  expect(meshes.waiting).toBe(0);
+  meshes.dispose();
 });

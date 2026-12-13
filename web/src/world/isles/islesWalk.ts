@@ -1,5 +1,5 @@
 import type { ArchipelagoLayout, IslandBridge } from "../spatial/islands";
-import { islesBeaches, islesRoads } from "./islesPlaces";
+import { ISLES_GROUND, islesBeaches, islesRoads } from "./islesPlaces";
 import { islesDoor, islesIslandRoads } from "./islesStreets";
 
 /*
@@ -19,6 +19,12 @@ export type IslesWalk = {
   begin: number;
   end: number;
 };
+
+/** Walking pace, in metres a second, and the longest walk: a far place is hurried to. */
+const ISLES_WALK_SPEED = 3;
+const ISLES_WALK_MAX_MS = 9000;
+/** A bridge's deck top, below the island's ground (islesPlaces.ts DECK_TOP). */
+const DECK_TOP = 0.68;
 
 /** A road's end lying on another road within this joins it, in metres. */
 const ON_ROAD = 0.05;
@@ -164,32 +170,68 @@ export function islesWalkGraph(
   return { nodes, next };
 }
 
-/** The node nearest `p`. */
-function nearest(graph: IslesWalkGraph, p: IslesWalkPoint) {
-  let best = -1;
-  let distance = Infinity;
-  graph.nodes.forEach((node, n) => {
-    const d = Math.hypot(node.x - p.x, node.z - p.z);
-    if (d < distance) {
-      distance = d;
-      best = n;
+/**
+ * Where one at `p` steps onto the roads: the nearest point on any road,
+ * and the road's two ends with how far each is from it.
+ */
+function entry(graph: IslesWalkGraph, p: IslesWalkPoint) {
+  let best: {
+    at: IslesWalkPoint;
+    off: number;
+    ends: [number, number][];
+  } | null = null;
+  graph.next.forEach((next, a) => {
+    for (const b of next.keys()) {
+      if (b < a) continue;
+      const near = onto(p, graph.nodes[a]!, graph.nodes[b]!);
+      if (best && near.off >= best.off) continue;
+      const at = { x: near.x, z: near.z };
+      const from = (n: number) =>
+        Math.hypot(graph.nodes[n]!.x - at.x, graph.nodes[n]!.z - at.z);
+      best = {
+        at,
+        off: near.off,
+        ends: [
+          [a, from(a)],
+          [b, from(b)],
+        ],
+      };
     }
   });
-  return best;
+  // A graph of lone points has no road: step onto the nearest point.
+  if (!best)
+    graph.nodes.forEach((node, n) => {
+      const off = Math.hypot(node.x - p.x, node.z - p.z);
+      if (!best || off < best.off)
+        best = { at: { x: node.x, z: node.z }, off, ends: [[n, 0]] };
+    });
+  return best as {
+    at: IslesWalkPoint;
+    off: number;
+    ends: [number, number][];
+  } | null;
 }
 
-/** The shortest way along the roads from `from` to `to`, both included; null when no road joins them. */
+/**
+ * @internal Exported for its tests; islesGroundedWalk walks it.
+ * The shortest way along the roads from `from` to `to`, both included:
+ * onto the nearest point of the road nearest each, so no one cuts across
+ * to a far corner; null when no road joins them.
+ */
 export function islesWalkPath(
   graph: IslesWalkGraph,
   from: IslesWalkPoint,
   to: IslesWalkPoint,
 ): IslesWalkPoint[] | null {
-  const start = nearest(graph, from);
-  const goal = nearest(graph, to);
-  if (start < 0 || goal < 0) return null;
-  const distance = new Map<number, number>([[start, 0]]);
+  const on = entry(graph, from);
+  const off = entry(graph, to);
+  if (!on || !off) return null;
+  const distance = new Map<number, number>(on.ends);
   const back = new Map<number, number>();
   const done = new Set<number>();
+  const goal = new Map<number, number>(off.ends);
+  let best = Infinity;
+  let last = -1;
   for (;;) {
     let at = -1;
     let least = Infinity;
@@ -198,9 +240,13 @@ export function islesWalkPath(
         least = d;
         at = n;
       }
-    if (at < 0) return null;
-    if (at === goal) break;
+    if (at < 0 || least >= best) break;
     done.add(at);
+    const out = goal.get(at);
+    if (out !== undefined && least + out < best) {
+      best = least + out;
+      last = at;
+    }
     for (const [to, length] of graph.next[at]!) {
       const d = least + length;
       if (d < (distance.get(to) ?? Infinity)) {
@@ -209,10 +255,48 @@ export function islesWalkPath(
       }
     }
   }
-  const run = [goal];
-  while (run[0] !== start) run.unshift(back.get(run[0]!)!);
-  return [from, ...run.map((n) => graph.nodes[n]!), to];
+  if (last < 0) return null;
+  const run = [last];
+  while (back.has(run[0]!)) run.unshift(back.get(run[0]!)!);
+  // Both on one road: straight along it, round no corner.
+  const shared =
+    on.ends.length === 2 &&
+    off.ends.length === 2 &&
+    on.ends.every(([n]) => off.ends.some(([m]) => m === n));
+  const points = shared
+    ? [from, on.at, off.at, to]
+    : [from, on.at, ...run.map((n) => graph.nodes[n]!), off.at, to];
+  // Without the repeats, where one stands on a road or at its end.
+  return points.filter(
+    (p, k) =>
+      k === 0 ||
+      k === points.length - 1 ||
+      Math.hypot(p.x - points[k - 1]!.x, p.z - points[k - 1]!.z) > SAME,
+  );
 }
+
+/**
+ * The way along the roads from `from` to `to` (islesWalkPath), each point
+ * at its height: an island's ground or a bridge's deck; null with no way.
+ */
+export function islesGroundedWalk(
+  layout: ArchipelagoLayout,
+  graph: IslesWalkGraph,
+  from: IslesWalkPoint,
+  to: IslesWalkPoint,
+) {
+  const path = islesWalkPath(graph, from, to);
+  if (!path) return null;
+  const onLand = (p: IslesWalkPoint) =>
+    layout.islands.some(
+      (island) => Math.hypot(p.x - island.x, p.z - island.z) < island.radius,
+    );
+  return path.map((p) => ({ ...p, y: onLand(p) ? ISLES_GROUND : DECK_TOP }));
+}
+
+/** How long a walk of `metres` takes, in ms: at walking pace, a far one hurried. */
+export const islesWalkMs = (metres: number) =>
+  Math.min(ISLES_WALK_MAX_MS, (metres / ISLES_WALK_SPEED) * 1000);
 
 /** The University's door on the home island and a room's own, in world metres. */
 export function islesArrivalDoors(layout: ArchipelagoLayout, room: string) {

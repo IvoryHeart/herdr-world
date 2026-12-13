@@ -923,15 +923,8 @@ function busDepot(k: IslesKit) {
     roundel,
   );
   k.box(0.9, 0.18, 0.05, lit("#1f3d8a"), 0, 0, 0.04, roundel);
-  // The red bus parked on the apron.
-  const bus = k.grp(0, 0, 4.4);
-  k.box(4.6, 1.5, 1.7, lit("#c8322a"), 0, 1.05, 0, bus);
-  k.box(4.62, 0.5, 1.72, glass("#cfe3ec"), 0, 1.45, 0, bus);
-  k.box(4.66, 0.1, 1.76, lit("#f4efe6"), 0, 1.78, 0, bus);
-  for (const x of [-1.5, 1.5])
-    for (const z of [-0.86, 0.86])
-      k.cyl(0.32, 0.32, 0.2, 10, lit("#22262b"), x, 0.32, z, bus).rotation.x =
-        Math.PI / 2;
+  // The bin bus itself parks on the apron, in the bay at the door
+  // (islesBus.ts DEPOT_BAY), so the art draws none.
 }
 
 /** Each place's art and where its prototype origin stands from its footprint's centre, in metres. */
