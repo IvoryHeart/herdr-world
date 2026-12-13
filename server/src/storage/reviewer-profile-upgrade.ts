@@ -1,13 +1,17 @@
 import type { Database } from "bun:sqlite";
 import { isDeepStrictEqual } from "node:util";
-import { type AgentProfile, storedProfile } from "../../../shared/agentProfile";
+import {
+  type AgentProfile,
+  ORIGINAL_REVIEWER_HARNESS,
+  storedProfile,
+} from "../../../shared/agentProfile";
 
 // The shipped profile before schema 20. Keep this baseline fixed when starters change.
 const previousReviewer: AgentProfile = {
   id: "reviewer",
   name: "Reviewer",
   starter: true,
-  harness: "codex",
+  harness: ORIGINAL_REVIEWER_HARNESS,
   model: "",
   effort: "high",
   permission: "on-request",
