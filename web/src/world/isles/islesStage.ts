@@ -506,10 +506,7 @@ export class IslesStage {
     );
   }
 
-  /**
-   * One turn: 1 takes the camera round to its right, so the scene turns
-   * clockwise on screen (Turn right); -1 the other way (Turn left).
-   */
+  /** One turn: 1 turns the scene clockwise on screen (Turn right), -1 back. */
   turnStep(direction: 1 | -1) {
     const pose = this.flight?.to ?? this.pose;
     if (!pose) return;
