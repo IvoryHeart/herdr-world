@@ -151,6 +151,13 @@ const ACTOR_TEXT = 100;
  * service, or a page's own state). The service and the browser read it with
  * this one rule.
  */
+/** The room an agent was in, as World named it when it went in the bin. */
+export function binRoomField(value: unknown): { room?: string } {
+  return typeof value === "string" && value && value.length <= 120
+    ? { room: value }
+    : {};
+}
+
 export function binActorField(value: unknown): { by?: BinActor } {
   if (!value || typeof value !== "object") return {};
   const { client, device } = value as Record<string, unknown>;
@@ -168,7 +175,9 @@ export function binActorField(value: unknown): { by?: BinActor } {
 
 /** "Android phone, Chrome (c7)": how the bin, its windows and History name who did it. */
 export function binActorLabel(by: BinActor) {
-  return `${by.device} (${by.client})`;
+  // Its kind of device and browser; the page's number in the service run
+  // stays in the record but tells a reader nothing (port-71, X34).
+  return by.device;
 }
 
 export type BinEntry = BinTarget & {
@@ -187,6 +196,8 @@ export type BinEntry = BinTarget & {
   stop?: BinStop;
   /** Who put it in the bin. */
   by?: BinActor;
+  /** The room it was in, as World named it then (owner try 6, item 16). */
+  room?: string;
 };
 
 export type BinOutcome = {
@@ -204,6 +215,9 @@ export type BinOutcome = {
   detail?: string;
   /** Who put it in the bin. */
   by?: BinActor;
+  /** The room it was in, and when it left the bin (wall clock, ms). */
+  room?: string;
+  at?: number;
 };
 
 /** The bus, as it stood when the state was read. */

@@ -193,7 +193,7 @@ import {
   type TerminalRef,
 } from "../../../shared/relations";
 import { aimAtBin, binDropArmed } from "./bin/binDrop";
-import { binnableAgent, putInBin } from "./bin/putInBin";
+import { binnableAgent, putAllInBin } from "./bin/putInBin";
 import { BoardRoomName } from "./board/BoardRoomName";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
 import {
@@ -743,7 +743,10 @@ export default function BoardView({
       setToast({ text: viewOnly ?? "Only an agent can go in the bin" });
       return;
     }
-    for (const pane of agents) void putInBin(pane.leaf, "board");
+    void putAllInBin(
+      agents.map((pane) => pane.leaf),
+      "board",
+    );
   };
   const paneMoves = useBoardPaneMoves({
     model,

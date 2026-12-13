@@ -1,7 +1,7 @@
 import {
   type BinActor,
   binActorField,
-  binActorLabel,
+  binRoomField,
   type BinCoreConfirmation,
   binStopField,
   type BinStop,
@@ -37,6 +37,8 @@ export type BinAdd = BinTarget & {
   stop?: BinStop;
   /** Who put it in the bin, as the service saw them (rpc/bin.ts). */
   by?: BinActor;
+  /** Its room's name in World's publication (rpc/bin.ts). */
+  room?: string;
 };
 
 /**
@@ -173,7 +175,7 @@ export class WorldBinRegistry {
     this.heldAt.set(id, this.deps.clock.now());
     this.waitingSince.set(id, this.deps.clock.monotonic());
     this.deps.info?.(
-      `Bin holds ${id}: ${target.runtime ?? "herdr"} ${target.connection_id} generation ${target.connection_generation} pane ${target.pane_id} terminal ${target.terminal_id}${target.by ? ` for ${binActorLabel(target.by)}` : ""}`,
+      `Bin holds ${id}: ${target.runtime ?? "herdr"} ${target.connection_id} generation ${target.connection_generation} pane ${target.pane_id} terminal ${target.terminal_id}${target.by ? ` for ${target.by.device} (${target.by.client})` : ""}`,
     );
     this.changed();
     return this.list();
@@ -516,6 +518,7 @@ export class WorldBinRegistry {
   }
 
   private record(outcome: BinOutcome) {
+    outcome = { ...outcome, at: this.deps.clock.now() };
     this.outcomes = [...this.outcomes, outcome].slice(-MAX_OUTCOMES);
   }
 }
@@ -597,9 +600,12 @@ function normalize(
     preserve_tab: input.preserve_tab === true,
     ...binStopField(input.stop),
     ...binActorField(input.by),
+    ...binRoomField(input.room),
   };
 }
 
-/** Who put an entry in the bin, carried to its outcome. */
-const actorOf = (entry: BinEntry | undefined) =>
-  entry?.by ? { by: entry.by } : {};
+/** Who put an entry in the bin and the room it was in, carried to its outcome. */
+const actorOf = (entry: BinEntry | undefined) => ({
+  ...(entry?.by ? { by: entry.by } : {}),
+  ...(entry?.room ? { room: entry.room } : {}),
+});

@@ -229,3 +229,19 @@
     bottom: calc(132px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Needs you's bin rows (NeedsYouBin.tsx): Needs you's look, Take out at
+   their end. */
+.needs-you-bin {
+  display: grid;
+  gap: 6px;
+}
+
+.needs-you-bin-item p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.needs-you-bin-item > button {
+  justify-self: start;
+}

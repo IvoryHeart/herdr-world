@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { store } from "../store";
 import type { Notice, UpdateInfo } from "../store/types";
+import { BinToastWhen } from "../world/bin/BinToastWhen";
 import { CloseButton } from "./CloseButton";
 import { NoticeDetail, ToastMark } from "./NoticeContent";
 import { StaleBuildToast, useStaleBuild } from "./StaleBuildToast";
@@ -54,9 +55,13 @@ export function AppToasts({
           <div className="toast-content">
             <strong>{notice.message}</strong>
             <NoticeDetail notice={notice} />
+            {notice.actionBinEntryId ? (
+              <BinToastWhen entryId={notice.actionBinEntryId} />
+            ) : null}
             {notice.actionLabel &&
             (notice.actionPaneId ||
               notice.actionWorkspaceId ||
+              notice.actionBinEntryId ||
               notice.actionClipboardText !== undefined) ? (
               <div className="toast-actions">
                 <button

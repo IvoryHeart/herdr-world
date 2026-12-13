@@ -318,18 +318,49 @@ back.
 - **THEN** its window shows "In the bin", when it leaves and who put it in,
   and Take out of the bin puts it back with nothing closed
 
+### Requirement: Putting an agent in the bin by a press is deliberate
+
+In every view, Put in bin on the Town master or on an agent whose chat is
+open in that page SHALL ask first and put nothing in the bin unless
+confirmed; any other agent SHALL go in at once, with a toast that names it,
+counts down to when it leaves and offers Take out.
+
+#### Scenario: Put in bin on the Town master
+
+- **WHEN** the user presses Put in bin on the Town master or on an agent whose chat is open
+- **THEN** a confirm asks first, and Cancel leaves it where it is
+
+#### Scenario: Put in bin on another agent
+
+- **WHEN** the user presses Put in bin on any other agent
+- **THEN** it goes in the bin and a toast says so, when it leaves and Take out
+
+### Requirement: Needs you shows who is in the bin and where closed agents were
+
+Needs you SHALL list, in every browser, each agent in the bin with when it
+leaves, who put it in and Take out, without counting it as needing you;
+and for an hour after the bus closes one, where it was, when it closed and
+who put it there. History SHALL keep that record.
+
+#### Scenario: Where did the agent go
+
+- **WHEN** the bus has closed an agent the user did not see go
+- **THEN** Needs you and History say it was closed by the bin, in which room,
+  at what time and who put it there
+
 ### Requirement: World records who put an agent in the bin
 
 World SHALL record who put each agent in the bin as the browser it saw ask
 (the page's number in the service run and the kind of device and browser),
 never as the page reports itself. The bin's tray, its recent results, the
-close's durable record and its History entry SHALL name them.
+close's durable record and its History entry SHALL name the device and
+browser, and the finder SHALL show an agent in the bin as in the bin.
 
 #### Scenario: Who closed it
 
 - **WHEN** the bus leaves with an agent that was put in from a phone
 - **THEN** History has an entry closing that agent, by that phone's device
-  and browser and its page number, naming the view it was put in from
+  and browser, naming the view it was put in from
 
 ### Requirement: World view bin bus drives the streets to every stop
 

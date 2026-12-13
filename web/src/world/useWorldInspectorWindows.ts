@@ -23,7 +23,15 @@ import {
 } from "./windows/useWindowManager";
 import { type SnapDock, visibleWindowIds } from "./windows/windowManager";
 import { useWorldPanels } from "./windows/WorldPanel";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { noteOpenChats } from "./bin/binConfirm";
 import { worldLocalStorage } from "../browserStorage";
 import {
   type WindowArrangementCommand,
@@ -208,6 +216,8 @@ export function useWorldInspectorWindows({
       : next;
   }, [inspectorConversations]);
   conversationNodeIdsRef.current = conversationNodeIds;
+  // The bin asks before taking an agent whose chat is open here (item 16).
+  useEffect(() => noteOpenChats(conversationNodeIds), [conversationNodeIds]);
   const snapshotPriorities = useMemo(
     () => [
       ...(pendingSurfacePriority ? [pendingSurfacePriority] : []),

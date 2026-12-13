@@ -311,7 +311,7 @@ async function compose(
     historyChanged: (revision) => worldCli.historyChanged(revision),
     retiring: (entries) => apartments().apartments.retire(entries),
     // World's one pin; until World first publishes no tab is known.
-    tabPinned: (c, t) => late.world?.tabPinned(c, t),
+    tabPlace: (c, t) => late.world?.tabPlace(c, t),
   });
   binCore.generation = (connectionId, generation) =>
     bin.registry.retireConnectionGeneration(connectionId, generation);

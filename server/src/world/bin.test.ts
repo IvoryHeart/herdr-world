@@ -84,7 +84,7 @@ const ids = (batches: BinEntry[][]) =>
   batches.map((batch) => batch.map((entry) => entry.pane_id));
 
 test("holding closes nothing until the bus that takes it is back", async () => {
-  const { registry, committed, advance } = fixture();
+  const { registry, committed, advance, wall } = fixture();
   await advance(20_000);
   // Nobody waits: no bus is due.
   expect(registry.list().bus.next_ms).toBeNull();
@@ -128,6 +128,7 @@ test("holding closes nothing until the bus that takes it is back", async () => {
   expect(left.bus.elapsed_ms).toBeNull();
   registry.settle(id, { result: "closed", closed_tab: true });
   expect(registry.list().closing).toEqual([]);
+  // When it left the bin, on World's wall clock (owner try 6, item 16).
   expect(registry.list().outcomes).toEqual([
     {
       id,
@@ -135,6 +136,7 @@ test("holding closes nothing until the bus that takes it is back", async () => {
       view: "board",
       result: "closed",
       closed_tab: true,
+      at: wall(),
     },
   ]);
 });
@@ -398,6 +400,7 @@ test("an agent that ends while held leaves the bin, and no bus comes for it", as
       result: "gone",
       closed_tab: false,
       detail: ENDED_BEFORE_BUS,
+      at: wall(),
     },
   ]);
   expect(timers.size).toBe(0);

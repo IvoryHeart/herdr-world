@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { binActorLabel } from "../../../../shared/bin";
 import { useBinSecondClock } from "./binSecondClock";
-import { binClockLabel, binEntryCloses, binEntryOf } from "./binStore";
+import { binEntryOf } from "./binStore";
+import { binLeaves, binPutInBy } from "./binWords";
 import { useWorldBin, worldBinStore } from "./useWorldBin";
 import "./bin.css";
 
@@ -29,7 +29,7 @@ export function AgentBinNotice({
   const [error, setError] = useState<string | null>(null);
   if (!held) return null;
   const { entry, closing } = held;
-  const by = entry.by ? `Put in from ${binActorLabel(entry.by)}.` : null;
+  const by = binPutInBy(entry);
   if (closing)
     return (
       <div className="agent-bin-notice" role="status" data-closing="">
@@ -37,13 +37,8 @@ export function AgentBinNotice({
         {by ? <small>{by}</small> : null}
       </div>
     );
-  const closes = binEntryCloses(bin, entry, now);
-  const when =
-    closes === "stopped"
-      ? "The bus is stopped."
-      : closes === null
-        ? "Waiting for the bus."
-        : `Leaves in ${binClockLabel(closes)}.`;
+  const leaves = binLeaves(bin, entry, now);
+  const when = `${leaves[0]!.toUpperCase()}${leaves.slice(1)}.`;
   const takeOut = () => {
     setBusy(true);
     void worldBinStore()

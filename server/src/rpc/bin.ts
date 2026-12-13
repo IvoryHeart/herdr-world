@@ -50,13 +50,15 @@ export async function handleBinRpc(rpc: BridgeRpcContext): Promise<void> {
     // the view's (openspec world-one-object, task 6.1); read once the host
     // and pane are admitted.
     const keep = () => {
-      const pinned = bin.tabPinned(
+      const place = bin.tabPlace(
         String(target.connection_id),
         String(target.tab_id),
       );
-      if (pinned === undefined)
+      if (place === undefined)
         throw new Error("World has not seen that agent's tab; look again");
-      target.preserve_tab = pinned;
+      target.preserve_tab = place.pinned;
+      // The room it was in, as World names it, for its close's record.
+      target.room = place.room;
     };
     if (target.runtime === "herdr-core") {
       // A core terminal: its close is a native kill, admitted only when the

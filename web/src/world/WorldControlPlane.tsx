@@ -30,6 +30,7 @@ import { setDeskPinned, useDeskPins } from "./useDeskPins";
 import { binnableAgent, putInBin } from "./bin/putInBin";
 import { WorldBin } from "./bin/WorldBin";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
+import { BinConfirmHost } from "./bin/binConfirm";
 import { CoreWorktreesHost } from "./CoreWorktrees";
 import { useLegacyTownMaster } from "./town/legacyTownMaster";
 import { BoardHub } from "./board/BoardHub";
@@ -460,6 +461,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
         />
       ) : null}
       <CoreKillConfirmHost />
+      <BinConfirmHost />
       <CoreWorktreesHost />
       <WorldBin
         always={spatial || view === "board"}

@@ -46,9 +46,12 @@ export function createBinService(deps: {
   core?: () => ConnectionManager<CoreConnectionRuntime> | null;
   /**
    * Whether World publishes the tab pinned (a pinned tab keeps its last
-   * pane); undefined while World has not published it.
+   * pane) and its room's name; undefined while World has not published it.
    */
-  tabPinned(connectionId: string, tabId: string): boolean | undefined;
+  tabPlace(
+    connectionId: string,
+    tabId: string,
+  ): { pinned: boolean; room: string } | undefined;
   /** History gained bin closes: World's History panels read it again. */
   historyChanged?(revision: number): void;
   /** The bus has left with these riders: they are being retired. */
@@ -109,7 +112,7 @@ export function createBinService(deps: {
   return {
     registry,
     lease,
-    tabPinned: deps.tabPinned,
+    tabPlace: deps.tabPlace,
     coreLease: (id: string) => {
       const manager = deps.core?.();
       return manager?.has(id) ? manager.readyRuntimeLease(id) : null;

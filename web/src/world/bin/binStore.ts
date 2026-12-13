@@ -1,6 +1,7 @@
 import type { BridgeControlMsg, ConnectionStatus } from "../../api";
 import {
   binActorField,
+  binRoomField,
   binStopField,
   EMPTY_BIN,
   type BinEntry,
@@ -67,6 +68,7 @@ function entryOf(value: unknown): BinEntry | null {
     preserve_tab: value.preserve_tab === true,
     ...binStopField(value.stop),
     ...binActorField(value.by),
+    ...binRoomField(value.room),
   };
 }
 
@@ -105,7 +107,12 @@ export function parseBinState(value: unknown): BinState | null {
           typeof outcome.label === "string" &&
           RESULTS.has(outcome.result as string),
       )
-      .map(({ by, ...outcome }) => ({ ...outcome, ...binActorField(by) })),
+      .map(({ by, room, at, ...outcome }) => ({
+        ...outcome,
+        ...binActorField(by),
+        ...binRoomField(room),
+        ...(typeof at === "number" && Number.isFinite(at) ? { at } : {}),
+      })),
     bus: {
       speed_kmh: bus.speed_kmh,
       route_m: bus.route_m,

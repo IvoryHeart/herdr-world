@@ -122,7 +122,7 @@ if (process.env.AGENT_BIN_NOTICE_DOM !== "1") {
     // The next bus sets off in 30 s and is back 45 s later.
     expect(view.text()).toContain("In the bin.");
     expect(view.text()).toContain("Leaves in 1:15.");
-    expect(view.text()).toContain("Put in from Android phone, Chrome (c7).");
+    expect(view.text()).toContain("Put in from Android phone, Chrome.");
     expect(view.button()?.textContent).toBe("Take out of the bin");
     await act(async () => view.button()!.click());
     await settle();

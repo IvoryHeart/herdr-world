@@ -911,6 +911,25 @@ The *Places that open in place* rules apply, drawn in 3D:
   - Port-69, X32: a street meeting the ring at a flat coast or bending
     gently was no corner (30° was needed); a street now meets the ring
     at a corner at any real angle (6°) and bends at one from 15°.
+  - Item 16 (owner approved; the owner binned FirstMate by accident and
+    wondered where it went): a press on Put in bin, in every view, asks
+    first for the Town master and any agent whose chat is open in that page
+    ("Put FirstMate in the bin? It is the Town master. It closes when the
+    bus comes back…", `bin/binConfirm.tsx`); any other goes in at once and
+    a toast names it with its live countdown and Take out, the undo
+    (`bin/putInBin.ts`, `bin/BinToastWhen.tsx`). A selection (Board's, a
+    Town desk's agents) asks once. Needs you lists, in every browser and
+    uncounted, each agent in the bin with its countdown, who put it in and
+    Take out, then for an hour each one the bus closed: "FirstMate in Crew
+    was closed by the bin at 04:21, put there by Mac, Safari"
+    (`bin/NeedsYouBin.tsx`; the room is World's name for it when it went
+    in, read by the service, `rpc/bin.ts`). History keeps the same record
+    for good (`bin-close-core.ts`). Every place words it once
+    (`bin/binWords.ts`). Port-71, X34: the finder shows an agent in the
+    bin as "In the bin" (or "Leaving the bin"), not its runtime status
+    (`worldCommandBox.tsx`), and a reader sees who put it in as the kind
+    of device and browser alone (`shared/bin.ts` `binActorLabel`); the
+    page's number stays in the record and the service journal.
   - Port-70, X28: a room the cutaway cut kept its desks' screens, so a
     neighbour's "Terminal" drew over the sky chart's Sunday; a cut room
     now shows no screen or window light (`islesActors.ts`

@@ -9,6 +9,7 @@ import {
   observatorySectionCounts,
 } from "../world/observatory-sections";
 import type { UsageLimit } from "../../../shared/usage";
+import { roomName } from "../../../shared/worldFacts";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../terminal/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
@@ -535,21 +536,29 @@ export function composeWorldPublication(
     );
   /**
    * Whether World's newest publication shows the tab pinned (the Bin's keep
-   * rule); undefined while World has not published that tab.
+   * rule), and its room's name as World names it; undefined while World has
+   * not published that tab.
    */
-  const tabPinned = (connectionId: string, tabId: string) => {
+  const tabPlace = (connectionId: string, tabId: string) => {
     const snapshot = newest?.connections.find(
       (each) => each.connection_id === connectionId,
     )?.snapshot;
-    if (!snapshot?.tabs.some((tab) => tab.tab_id === tabId)) return undefined;
+    const tab = snapshot?.tabs.find((each) => each.tab_id === tabId);
+    if (!snapshot || !tab) return undefined;
     const workspaceIds = new Set(
       snapshot.workspaces.flatMap((room) =>
         typeof room.workspace_id === "string" ? [room.workspace_id] : [],
       ),
     );
-    return Boolean(
-      newest!.pins.tabs[tabCardKey(connectionId, tabId, workspaceIds)],
+    const room = snapshot.workspaces.find(
+      (each) => each.workspace_id === tab.workspace_id,
     );
+    return {
+      pinned: Boolean(
+        newest!.pins.tabs[tabCardKey(connectionId, tabId, workspaceIds)],
+      ),
+      room: room ? roomName(room) : "Room",
+    };
   };
   return {
     uiSettings,
@@ -590,7 +599,7 @@ export function composeWorldPublication(
     settingCommands,
     undoSetting,
     runtimeRenamed,
-    tabPinned,
+    tabPlace,
   };
 }
 

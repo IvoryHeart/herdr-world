@@ -38,6 +38,7 @@ import {
   writeInspectorPreferences,
 } from "./workspaceResource";
 import type { useAppInspectorActions } from "./appInspectorActions";
+import { takeOutOfBin } from "./world/bin/putInBin";
 
 export type AppPanelActionsScope = ReturnType<typeof useAppInspectorActions>;
 
@@ -696,6 +697,11 @@ export function useAppPanelActions(ctx: AppPanelActionsScope) {
   );
   const handleNoticeAction = useCallback(
     (notice: Notice) => {
+      if (notice.actionBinEntryId) {
+        store.clearNotice();
+        void takeOutOfBin(notice.actionBinEntryId);
+        return;
+      }
       if (notice.actionClipboardText !== undefined) {
         const text = notice.actionClipboardText;
         store.clearNotice();

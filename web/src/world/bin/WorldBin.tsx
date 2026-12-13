@@ -13,15 +13,9 @@ import { binBusLabel, binCloseLabel } from "./binStore";
 import { useBinSecondClock } from "./binSecondClock";
 import { townBusDemoShown } from "../town/townBusDemo";
 import { useWorldBin, worldBinStore } from "./useWorldBin";
+import { binOutcomeLine } from "./binWords";
 import { WORLD_BIN_OPEN_EVENT } from "./worldBinEvents";
 import "./bin.css";
-
-const OUTCOME: Record<string, string> = {
-  closed: "Closed",
-  gone: "Not closed",
-  refused: "Not closed",
-  uncertain: "May have closed",
-};
 
 /**
  * The bin in every view: a chip while it holds agents (always in Town and on
@@ -221,11 +215,7 @@ export function WorldBin({
                 .reverse()
                 .map((outcome) => (
                   <li key={outcome.id} data-result={outcome.result}>
-                    <b>{outcome.label}</b> {OUTCOME[outcome.result]}
-                    {outcome.detail ? `: ${outcome.detail}` : ""}
-                    {outcome.by
-                      ? ` (put in from ${binActorLabel(outcome.by)})`
-                      : ""}
+                    {binOutcomeLine(outcome)}
                   </li>
                 ))}
             </ol>

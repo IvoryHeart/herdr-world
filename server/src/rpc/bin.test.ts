@@ -67,8 +67,12 @@ function fixture() {
         bin: {
           registry,
           lease,
-          tabPinned: (id: string, tab: string) =>
-            id === "studio" ? host.pinned.get(tab) : undefined,
+          tabPlace: (id: string, tab: string) => {
+            const pinned = id === "studio" ? host.pinned.get(tab) : undefined;
+            return pinned === undefined
+              ? undefined
+              : { pinned, room: "Studio room" };
+          },
         },
       },
     } as unknown as BridgeRpcContext);
@@ -167,6 +171,10 @@ test("who put an agent in is the browser World saw ask, never what the page says
   expect(f.errors).toEqual([]);
   expect(store.get().entries.map((entry) => entry.by)).toEqual([
     { client: "c7", device: "Android phone, Chrome" },
+  ]);
+  // And its room as World names it, for its close's record (item 16).
+  expect(store.get().entries.map((entry) => entry.room)).toEqual([
+    "Studio room",
   ]);
 });
 

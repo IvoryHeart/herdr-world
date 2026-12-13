@@ -15,6 +15,8 @@
  * row says so. worldFinder.ts holds the search the box shares with a view.
  */
 
+import { binEntryOf } from "./bin/binStore";
+import { worldBinStore } from "./bin/useWorldBin";
 import { isMobileLayout } from "../layoutPreferences";
 import {
   Armchair,
@@ -373,6 +375,22 @@ function findAction(
   const mark = result.status
     ? agentMarkKind(result.status, { offline: result.stale })
     : null;
+  // An agent in World's bin reads so, not as its runtime status (port-71, X34).
+  const held =
+    leaf?.kind === "agent"
+      ? binEntryOf(worldBinStore().get(), {
+          connectionId: leaf.connectionId,
+          generation: leaf.generation,
+          terminalId: leaf.terminalId,
+        })
+      : null;
+  const state = held
+    ? held.closing
+      ? "Leaving the bin"
+      : "In the bin"
+    : mark
+      ? AGENT_MARKS[mark].word
+      : null;
   const excerpt = result.excerpt?.map((part) => part.text).join("");
   const core = node ? isCore(node.connectionId) : false;
   const runtime = core ? "herdr-core" : "Herdr TUI";
@@ -402,7 +420,7 @@ function findAction(
     title: result.label,
     detail: [
       KIND_WORDS[result.kind],
-      mark ? AGENT_MARKS[mark].word : null,
+      state,
       result.stale && !mark ? "stale" : null,
       result.place.join(" › ") || null,
       excerpt ?? null,

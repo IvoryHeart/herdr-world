@@ -59,7 +59,9 @@ export function binCloseChange(
       connection_id: entry.connection_id,
     },
     command: "bin close",
-    summary: `Closing ${entry.label} from the bin (put in from ${VIEW_NAME[entry.view]})`,
+    // Where it was and who put it there, so nobody wonders where an agent
+    // went (owner try 6, item 16); History shows the time.
+    summary: `${entry.label}${entry.room ? ` in ${entry.room}` : ""} was closed by the bin, put there ${entry.by ? `by ${binActorLabel(entry.by)} ` : ""}from ${VIEW_NAME[entry.view]}`,
     undo: null,
   };
 }

@@ -244,13 +244,14 @@ test("closes a pane that shares its workspace with pane.close", async () => {
   expect(studio.host.calls).toEqual(['pane.close {"pane_id":"p1"}']);
 });
 
-test("each recorded close is a History entry naming who put it in the bin", async () => {
+test("each recorded close is a History entry naming where it was and who put it in the bin (owner try 6, item 16)", async () => {
   const studio = fakeHerdr("studio", [pane("p1"), pane("p2", "t2")]);
   const { closer, settled, storage, histories } = await fixture({ studio });
   const one = {
     ...entry("studio", pane("p1")),
     view: "town" as const,
     by: { client: "c7", device: "Android phone, Chrome" },
+    room: "Crew",
   };
   const two = entry("studio", pane("p2", "t2"));
   await closer.commit([one, two]);
@@ -265,15 +266,16 @@ test("each recorded close is a History entry naming who put it in the bin", asyn
     })),
   ).toEqual([
     {
-      by: "Android phone, Chrome (c7)",
+      by: "Android phone, Chrome",
       command: "bin close",
-      summary: "Closing p1 from the bin (put in from Town)",
+      summary:
+        "p1 in Crew was closed by the bin, put there by Android phone, Chrome from Town",
       undo: null,
     },
     {
       by: "World",
       command: "bin close",
-      summary: "Closing p2 from the bin (put in from Board)",
+      summary: "p2 was closed by the bin, put there from Board",
       undo: null,
     },
   ]);
@@ -825,7 +827,7 @@ test.each([false, true])(
     const retired: string[] = [];
     const service = createBinService({
       incarnation: storage.incarnation,
-      tabPinned: () => false,
+      tabPlace: () => ({ pinned: false, room: "Room" }),
       ...realTime,
       ledger: () => storage.ledger,
       outbox: () => storage.outbox,
