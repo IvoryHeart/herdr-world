@@ -66,7 +66,7 @@ import {
 import { useIslesAim } from "./useIslesAim";
 import { useIslesLens } from "./useIslesLens";
 import { useIslesDelivery } from "./useIslesDelivery";
-import { useIslesCarry } from "./useIslesCarry";
+import { type IslesCarryState, useIslesCarry } from "./useIslesCarry";
 import { useRoomMarks } from "../spatial/useRoomMarks";
 import { islesPressBus, useIslesBus } from "./useIslesBus";
 import { IslesBusTag } from "./IslesBusTag";
@@ -256,8 +256,9 @@ export function IslesLayer(props: Props) {
   );
   const bin = useWorldBin();
   const binned = bin.entries.length + bin.closing.length;
-  // A plate carried (useIslesCarry.ts).
-  const [carrying, setCarrying] = useState(false);
+  // A plate pressed or carried (useIslesCarry.ts).
+  const [carry, setCarry] = useState<IslesCarryState>(null);
+  const carrying = carry === "carried";
   // What a room's label shows of its desks (the Room labels setting).
   const roomMarks = useRoomMarks();
   const targets = useMemo(() => {
@@ -586,15 +587,10 @@ export function IslesLayer(props: Props) {
     // An adopted place opens in place; the rest open what Town opens.
     if (target.kind === "place" && target.plot && places.open(target.plot))
       return;
+    // A building pressed is zoomed into, one level, and opens no Inspector
+    // (owner try 6, item 2).
     if (!again) levels.enter(target.key);
     if (stage) islesFlyTo(stage, target);
-    // A room is selected as Town selects it; World shows its Inspector. On
-    // a phone, where the Inspector covers the close-up, the first press
-    // shows the open house, its desks named; a second opens the Inspector.
-    if (target.kind === "house" && target.plot && (!mobile || again)) {
-      void props.onSelect?.(target.plot);
-      levels.inspect(target.plot);
-    }
   };
   const activateRef = useRef(activate);
   activateRef.current = activate;
@@ -619,6 +615,7 @@ export function IslesLayer(props: Props) {
     setPeek,
     mobile,
     hovered: aim.hovered ? byKey.get(aim.hovered) : undefined,
+    held: carry !== null,
     stage,
     openChat,
     onOpenTerminal: openTerminal,
@@ -640,7 +637,7 @@ export function IslesLayer(props: Props) {
       pickAt: (x, y) => pickRef.current(x, y),
       nodeById: props.source.nodeById,
       agents: scene.agents,
-      onCarry: setCarrying,
+      onCarry: setCarry,
     }),
   );
   useEffect(() => {
@@ -804,6 +801,8 @@ export function IslesLayer(props: Props) {
           placeOpen={places.controller.state.open !== null}
           now={props.now}
           stage={stage}
+          lens={lens}
+          onLens={setLens}
         />
         <IslesBusTag
           stage={stage}

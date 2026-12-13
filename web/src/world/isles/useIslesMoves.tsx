@@ -115,7 +115,7 @@ export function useIslesMoves({
       pickAt(x: number, y: number): IslesTarget | null;
       nodeById: ReadonlyMap<string, WorldObjectNode>;
       agents: readonly IslesAgent[];
-      onCarry(carrying: boolean): void;
+      onCarry: IslesCarryPorts["onCarry"];
     }): IslesCarryPorts => {
       const standing = (key: string) =>
         ports.agents.find((agent) => agent.key === key)?.place.kind !== "desk";

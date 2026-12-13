@@ -35,6 +35,7 @@ export function useIslesPeek({
   setPeek,
   mobile,
   hovered,
+  held,
   stage,
   openChat,
   onOpenTerminal,
@@ -48,6 +49,12 @@ export function useIslesPeek({
   mobile: boolean;
   /** The target the pointer is on, if any. */
   hovered: IslesTarget | undefined;
+  /**
+   * A plate pressed or carried: no card shows on hover and an open one
+   * closes, so none stands between the pointer and the drop (owner try 6,
+   * item 4).
+   */
+  held: boolean;
   stage: { project(x: number, y: number, z: number): IslesAnchor } | null;
   openChat(key: string): void;
   onOpenTerminal?: (nodeId: string) => unknown;
@@ -83,7 +90,11 @@ export function useIslesPeek({
       ? press.key
       : null;
   };
-  const hoveredKey = mobile ? null : agentOf(hovered);
+  const hoveredKey = mobile || held ? null : agentOf(hovered);
+  useEffect(() => {
+    if (held) hover.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held]);
   // On what is hovered only.
   useEffect(() => {
     const anchor = hoveredKey && hovered ? anchorOf(hovered) : null;

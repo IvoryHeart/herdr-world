@@ -143,7 +143,7 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
   };
   let over: Hit = null;
   const dropped: Command[] = [];
-  const carried: boolean[] = [];
+  const carried: (string | null)[] = [];
   const ports: Ports = {
     pick: (label) => sources[label] ?? null,
     hitAt: () => over,
@@ -191,11 +191,12 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     await carry("agent:ag", { kind: "desk", key: "d2" });
     expect(ghost()?.textContent).toBe("Move claude to d2");
     expect(ghost()?.hasAttribute("data-valid")).toBe(true);
-    expect(carried).toEqual([true]);
+    // Held at the press, carried once it moves (owner try 6, item 4).
+    expect(carried).toEqual(["held", "carried"]);
     await pointer("pointerup", 40, 40);
     expect(dropped).toEqual([{ kind: "agent", agentKey: "ag", deskKey: "d2" }]);
     expect(ghost()).toBeNull();
-    expect(carried).toEqual([true, false]);
+    expect(carried).toEqual(["held", "carried", null]);
     dropped.length = 0;
     await carry("agent:ag", { kind: "desk", key: "d4" });
     expect(ghost()?.textContent).toBe("Agents move only within one host");
@@ -237,6 +238,8 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     expect(ghost()).toBeNull();
     expect(dropped).toEqual([]);
     expect(clicked).toBe(1);
+    // Held while pressed, then let go: never carried.
+    expect(carried.slice(-2)).toEqual(["held", null]);
   });
 
   test("an agent's plate onto the bin goes in the bin, not to a desk", async () => {

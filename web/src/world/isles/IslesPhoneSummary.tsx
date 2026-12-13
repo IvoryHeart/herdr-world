@@ -6,6 +6,8 @@ import type { useReviewedWork } from "../useReviewedWork";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import type { WorldAsk } from "../worldAsks";
 import type { WorldObject } from "../worldObject";
+import { TOWN_LENS_NAMES } from "../spatial/lens";
+import { ISLES_LENSES, type IslesLensId } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
 import "./islesSummary.css";
 
@@ -34,7 +36,9 @@ const WAITS: Record<"asks" | "needs" | "done", string> = {
  * quiet from its published status counts, Needs you from its one Needs you
  * set and the finished work to review from the same list Needs you shows
  * (needsYou.ts `needsYouItems`). The tray opens Needs you; the card's
- * chevron folds its counts for this page. While a place is open the card
+ * chevron folds its counts for this page. A desktop's card holds the
+ * lenses too, Attention and Spend first (owner try 6, item 6); a phone
+ * keeps them on its rail. While a place is open the card
  * gives the top to its path; a phone keeps its tray, as the prototype its sheet.
  */
 export function IslesPhoneSummary({
@@ -45,6 +49,8 @@ export function IslesPhoneSummary({
   placeOpen,
   now,
   stage,
+  lens,
+  onLens,
 }: {
   world: WorldObject;
   asks: readonly WorldAsk[];
@@ -55,6 +61,9 @@ export function IslesPhoneSummary({
   now: number;
   /** The stage, which frames the islands between the card and the tray. */
   stage: IslesStageHandle | null;
+  /** The lens shown, and choosing one (L steps through them too). */
+  lens?: IslesLensId;
+  onLens?(lens: IslesLensId): void;
 }) {
   const phone = useStageShellControls() !== null;
   // Presentation for this page only, as the camera is.
@@ -197,6 +206,25 @@ export function IslesPhoneSummary({
               ))}
             </ul>
           )}
+          {!phone && lens && onLens ? (
+            <div
+              className="isles-phone-card-lenses"
+              role="radiogroup"
+              aria-label="Lens"
+            >
+              {ISLES_LENSES.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={lens === id}
+                  onClick={() => onLens(id)}
+                >
+                  {TOWN_LENS_NAMES[id]}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </section>
       ) : null}
       {phone ? (

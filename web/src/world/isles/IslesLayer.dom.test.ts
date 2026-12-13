@@ -695,7 +695,7 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     }
   });
 
-  test("on a phone a room's first press opens its close-up only, a second its Inspector; on a desktop the first does both (port-54)", async () => {
+  test("a room pressed, on a phone or a desktop, is zoomed into and opens no Inspector, pressed again neither (owner try 6, item 2)", async () => {
     const { updateLayoutPreferences } = await import("../../layoutPreferences");
     const room = office.rooms[0]!;
     for (const mode of ["mobile", "desktop"] as const) {
@@ -704,14 +704,61 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       const view = await mount(fixture, {
         onSelect: (id: string) => void selected.push(id),
       } as Partial<Props>);
-      await view.press(view.entry(`house:${room.key}`));
-      expect(view.stage.flights.at(-1)).toStartWith("house ");
-      expect(selected).toEqual(mode === "mobile" ? [] : [room.key]);
-      await view.press(view.entry(`house:${room.key}`));
-      expect(selected.at(-1)).toBe(room.key);
-      await view.unmount();
+      try {
+        await view.press(view.entry(`house:${room.key}`));
+        expect(view.stage.flights.at(-1)).toStartWith("house ");
+        await view.press(view.entry(`house:${room.key}`));
+        expect({ mode, selected }).toEqual({ mode, selected: [] });
+      } finally {
+        await view.unmount();
+      }
     }
     updateLayoutPreferences({ mode: "auto" });
+  });
+
+  test("an agent's plate pressed closes its hover peek, and none shows on hover while it is held or carried, so the drop is in reach (owner try 6, item 4)", async () => {
+    const view = await mount();
+    const peek = () => document.querySelector<HTMLElement>(".town-peek");
+    const plate = () =>
+      [...document.querySelectorAll<HTMLElement>(".isles-label")].find(
+        (one) => one.dataset.label === `agent:${first.key}`,
+      )!;
+    const pointer = (type: string, x: number, y: number) =>
+      act(
+        async () =>
+          void (type === "pointerdown" ? plate() : window).dispatchEvent(
+            new window.PointerEvent(type, {
+              bubbles: true,
+              button: 0,
+              clientX: x,
+              clientY: y,
+            }) as unknown as Event,
+          ),
+      );
+    // Nothing under the carried plate (the drop rules ask the page).
+    const under = document.elementsFromPoint;
+    document.elementsFromPoint = () => [];
+    try {
+      await view.hoverPeek(`agent:${first.key}`);
+      expect(peek()?.dataset.agentKey).toBe(first.key);
+      // Pressed: the card goes at once.
+      await pointer("pointerdown", 10, 10);
+      await settle();
+      expect(peek()).toBeNull();
+      // Hovered while held, and while carried: still none.
+      await view.hoverPeek(`agent:${first.key}`);
+      expect(peek()).toBeNull();
+      await pointer("pointermove", 60, 60);
+      await view.hoverPeek(`agent:${first.key}`);
+      expect(peek()).toBeNull();
+      // Let go: hovering shows it again.
+      await pointer("pointerup", 60, 60);
+      await view.hoverPeek(`agent:${first.key}`);
+      expect(peek()?.dataset.agentKey).toBe(first.key);
+    } finally {
+      document.elementsFromPoint = under;
+      await view.unmount();
+    }
   });
 
   test("Escape goes back one level each time: the peek, then the building, then where the camera stood; Escape typed in a field stays there (owner try 5)", async () => {
@@ -756,48 +803,32 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
-  test("an Inspector window a building press opened is the top level: Escape closes it as its Close does, then goes back out of the building; closed by its own Close it is no level (owner try 5, X14)", async () => {
+  test("a building press opens no window, so one Escape goes back out of the building, closing nothing (owner try 6, item 2; owner try 5, X14)", async () => {
     const room = first.roomKey;
     const closed: string[] = [];
     const view = await mount(fixture, {
       onSelect: () => undefined,
       floatingTerminals: [],
-      onCloseInspector: (id: string) => {
-        closed.push(id);
-        void view.update({ floatingTerminals: [] });
-      },
+      onCloseInspector: (id: string) => void closed.push(id),
     } as Partial<Props>);
-    view.stage.flights.length = 0;
-    await view.press(view.entry(`house:${room}`));
-    const house = view.stage.flights.at(-1)!;
-    expect(house).toStartWith("house ");
-    // The shell opens the room's Inspector window.
-    await view.update({ floatingTerminals: [{ nodeId: room }] });
-    // Escape in a field in it stays there.
-    const field = document.createElement("input");
-    document.body.append(field);
-    await view.key(field, "Escape");
-    field.remove();
-    expect(closed).toEqual([]);
-    // First Escape: the window closes; the camera stays.
-    await view.key(document.body, "Escape");
-    await settle();
-    expect(closed).toEqual([room]);
-    expect(view.stage.flights.at(-1)).toBe(house);
-    // Next: out of the building.
-    await view.key(document.body, "Escape");
-    expect(view.stage.flights.at(-1)).toBe("back to start");
-    expect(closed).toEqual([room]);
-    // Pressed again, the window opens, and its own Close shuts it: the
-    // next Escape goes back out of the building, closing nothing.
-    const stood = view.stage.flights.at(-1);
-    await view.press(view.entry(`house:${room}`));
-    await view.update({ floatingTerminals: [{ nodeId: room }] });
-    await view.update({ floatingTerminals: [] });
-    await view.key(document.body, "Escape");
-    expect(closed).toEqual([room]);
-    expect(view.stage.flights.at(-1)).toBe(`back to ${stood}`);
-    await view.unmount();
+    try {
+      view.stage.flights.length = 0;
+      await view.press(view.entry(`house:${room}`));
+      const house = view.stage.flights.at(-1)!;
+      expect(house).toStartWith("house ");
+      // Escape in a field stays there.
+      const field = document.createElement("input");
+      document.body.append(field);
+      await view.key(field, "Escape");
+      field.remove();
+      expect(view.stage.flights.at(-1)).toBe(house);
+      // The first Escape: out of the building.
+      await view.key(document.body, "Escape");
+      expect(view.stage.flights.at(-1)).toBe("back to start");
+      expect(closed).toEqual([]);
+    } finally {
+      await view.unmount();
+    }
   });
 
   test("a chat window a desk's agent pressed opened is a level too: Escape with the page focused closes it, and the next goes back as before (port-66, X14)", async () => {
@@ -824,34 +855,26 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
-  test("a building pressed by its label on the map (a mouse press focuses the label before its click) is a level too: Escape closes its Inspector, then goes back out of the building (port-64, X14)", async () => {
+  test("a building pressed by its label on the map (a mouse press focuses the label before its click) is zoomed into, one level: Escape goes back out of it (port-64, X14; owner try 6, item 2)", async () => {
     const room = office.rooms.find((one) => one.key === first.roomKey)!;
-    const closed: string[] = [];
     const view = await mount(fixture, {
       onSelect: () => undefined,
       floatingTerminals: [],
-      onCloseInspector: (id: string) => {
-        closed.push(id);
-        void view.update({ floatingTerminals: [] });
-      },
     } as Partial<Props>);
-    view.stage.flights.length = 0;
-    const label = view
-      .all<HTMLElement>(".isles-label-house")
-      .find((element) => element.textContent?.includes(room.displayLabel))!;
-    await view.hoverOver(label);
-    await act(async () => label.focus());
-    await view.press(label);
-    const house = view.stage.flights.at(-1)!;
-    expect(house).toStartWith("house ");
-    await view.update({ floatingTerminals: [{ nodeId: room.key }] });
-    await view.key(document.body, "Escape");
-    await settle();
-    expect(closed).toEqual([room.key]);
-    expect(view.stage.flights.at(-1)).toBe(house);
-    await view.key(document.body, "Escape");
-    expect(view.stage.flights.at(-1)).toBe("back to start");
-    await view.unmount();
+    try {
+      view.stage.flights.length = 0;
+      const label = view
+        .all<HTMLElement>(".isles-label-house")
+        .find((element) => element.textContent?.includes(room.displayLabel))!;
+      await view.hoverOver(label);
+      await act(async () => label.focus());
+      await view.press(label);
+      expect(view.stage.flights.at(-1)).toStartWith("house ");
+      await view.key(document.body, "Escape");
+      expect(view.stage.flights.at(-1)).toBe("back to start");
+    } finally {
+      await view.unmount();
+    }
   });
 
   test("after a close the camera keeps to its building: a tower that shrank is framed again, a room closed gives way to its island; a camera the user moved stays (owner try 5)", async () => {

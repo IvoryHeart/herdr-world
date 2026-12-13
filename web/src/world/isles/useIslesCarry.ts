@@ -36,9 +36,12 @@ export type IslesCarryPorts = {
   };
   /** Runs a drop as Town's does (townMoveActions.tsx `runCarry`). */
   drop(command: TownCarryCommand): void;
-  /** A plate carried (true) or set down. */
-  onCarry(carrying: boolean): void;
+  /** A plate pressed ("held"), carried, or let go (null). */
+  onCarry(state: IslesCarryState): void;
 };
+
+/** A plate pressed but not yet moved, carried, or neither. */
+export type IslesCarryState = "held" | "carried" | null;
 
 /**
  * Carrying a plate in the World view (owner try 5, item 8), as Town carries
@@ -73,7 +76,7 @@ export function useIslesCarry(
     const end = () => {
       if (carry?.timer != null) clock.clearTimeout(carry.timer);
       carry?.ghost?.remove();
-      if (carry?.ghost) port().onCarry(false);
+      if (carry) port().onCarry(null);
       carry = null;
       aimAtBinTarget(null);
     };
@@ -137,6 +140,9 @@ export function useIslesCarry(
         timer: null,
         bin: false,
       };
+      // Held: no hover card stands between the pointer and where it goes
+      // (owner try 6, item 4).
+      port().onCarry("held");
     };
     const move = (event: PointerEvent) => {
       if (!carry) return;
@@ -152,7 +158,7 @@ export function useIslesCarry(
         ghost.className = "isles-bin-carry";
         document.body.append(ghost);
         carry.ghost = ghost;
-        port().onCarry(true);
+        port().onCarry("carried");
       }
       aim();
     };

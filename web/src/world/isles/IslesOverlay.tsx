@@ -348,8 +348,10 @@ export function IslesOverlay({
     const is = (id: Parameters<typeof matchesShortcut>[1]) =>
       matchesShortcut(event.nativeEvent, id, bindings);
     let handled = true;
-    if (is("stage.turnLeft")) stage.turnStep(1);
-    else if (is("stage.turnRight")) stage.turnStep(-1);
+    // Left as its button's icon shows: the scene counter-clockwise (owner
+    // try 6, item 3).
+    if (is("stage.turnLeft")) stage.turnStep(-1);
+    else if (is("stage.turnRight")) stage.turnStep(1);
     else if (is("stage.zoomIn")) stage.zoomStep(1);
     else if (is("stage.zoomOut")) stage.zoomStep(-1);
     // While a place is open the camera keys stay (its controls follow the

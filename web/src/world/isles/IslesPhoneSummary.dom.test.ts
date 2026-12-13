@@ -110,7 +110,12 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     owner_only: false,
   };
 
-  function mount({ phone = true, placeOpen = false, rail = false } = {}) {
+  function mount({
+    phone = true,
+    placeOpen = false,
+    rail = false,
+    lenses = [] as string[],
+  } = {}) {
     publishNeedsYouForFixture({
       entries: [{ kind: "ask", askId: ask.id, at: ask.at }],
       count: 1,
@@ -145,6 +150,8 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
           placeOpen,
           now: 20,
           stage,
+          lens: "attention",
+          onLens: (lens: string) => lenses.push(lens),
         }),
       ]),
     );
@@ -314,6 +321,29 @@ if (process.env.ISLES_PHONE_SUMMARY_DOM !== "1") {
     click(fold);
     expect(host.querySelectorAll(".isles-phone-card li")).toHaveLength(4);
     done();
+  });
+
+  test("a desktop's card holds the lenses, Attention and Spend first, the shown one checked; a phone's keeps them on its rail (owner try 6, item 6)", () => {
+    const lenses: string[] = [];
+    const desk = mount({ phone: false, lenses });
+    const radios = [
+      ...desk.host.querySelectorAll(
+        '.isles-phone-card [role="radiogroup"][aria-label="Lens"] [role="radio"]',
+      ),
+    ];
+    expect(
+      radios.map((one) => [one.textContent, one.getAttribute("aria-checked")]),
+    ).toEqual([
+      ["Attention", "true"],
+      ["Spend", "false"],
+      ["Pull requests", "false"],
+    ]);
+    click(radios[1]!);
+    expect(lenses).toEqual(["spend"]);
+    desk.done();
+    const phone = mount({ phone: true });
+    expect(phone.host.querySelector('[aria-label="Lens"]')).toBeNull();
+    phone.done();
   });
 
   test("a desktop shows the card with the same counts, without the tray or a framing band", () => {

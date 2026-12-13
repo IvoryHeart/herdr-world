@@ -11,6 +11,7 @@ import {
   islesHousePose,
   islesPlacePose,
   islesPoseInBand,
+  turnIslesPose,
 } from "./islesCamera";
 import { TOWER_STOREY, TOWER_WIDTH } from "./islesPlaces";
 
@@ -25,6 +26,43 @@ const pose = (over: Partial<IslesCameraPose> = {}): IslesCameraPose => ({
   azimuth: 0,
   elevation: 0.8,
   ...over,
+});
+
+test("a negative turn (Turn left, Q) turns the scene counter-clockwise on screen, as its icon shows; a positive one clockwise (owner try 6, item 3)", () => {
+  const pose: IslesCameraPose = {
+    x: 0,
+    z: 0,
+    distance: 40,
+    azimuth: 0.3,
+    elevation: 0.9,
+  };
+  const screen = (at: IslesCameraPose, x: number, z: number) => {
+    const camera = new PerspectiveCamera(ISLES_FOV, 16 / 10, 0.5, 4000);
+    applyIslesPose(camera, at);
+    camera.updateMatrixWorld();
+    const p = new Vector3(x, 0, z).project(camera);
+    return { x: p.x, y: p.y };
+  };
+  // The signed angle the scene turns on screen, about its middle: a point
+  // ahead of the target, seen before and after the turn.
+  const turned = (radians: number) => {
+    const after = turnIslesPose(pose, radians);
+    const ahead = {
+      x: -Math.sin(pose.azimuth) * 8,
+      z: -Math.cos(pose.azimuth) * 8,
+    };
+    const centre0 = screen(pose, 0, 0);
+    const centre1 = screen(after, 0, 0);
+    const a = screen(pose, ahead.x, ahead.z);
+    const b = screen(after, ahead.x, ahead.z);
+    return (
+      Math.atan2(b.y - centre1.y, b.x - centre1.x) -
+      Math.atan2(a.y - centre0.y, a.x - centre0.x)
+    );
+  };
+  // Screen y up: a positive angle is counter-clockwise.
+  expect(turned(-0.3)).toBeGreaterThan(0);
+  expect(turned(0.3)).toBeLessThan(0);
 });
 
 describe("the camera's flight", () => {

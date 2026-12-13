@@ -89,6 +89,40 @@
   column-gap: 8px;
 }
 
+/* A desktop card's lenses (owner try 6, item 6), a row under its counts. */
+.isles-phone-card-lenses {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+  padding: 2px;
+  background: rgb(255 255 255 / 0.45);
+  border-radius: 10px;
+}
+
+.isles-phone-card-lenses button {
+  flex: 1 1 auto;
+  padding: 4px 4px;
+  color: #3b4752;
+  font: inherit;
+  font-size: 10.5px;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.isles-phone-card-lenses button:is(:hover, :focus-visible) {
+  background: rgb(255 255 255 / 0.6);
+}
+
+.isles-phone-card-lenses button[aria-checked="true"] {
+  color: #10324a;
+  font-weight: 600;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(9 30 48 / 0.18);
+}
+
 .isles-phone-card[data-form="desktop"] header strong {
   font-size: 15px;
 }

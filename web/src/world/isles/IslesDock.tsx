@@ -134,14 +134,14 @@ export function IslesDock({
       {button(
         "Turn left",
         <RotateCcw size={18} aria-hidden="true" />,
-        () => stage?.turnStep(1),
+        () => stage?.turnStep(-1),
         undefined,
         shortcutTitle("Turn left", "stage.turnLeft"),
       )}
       {button(
         "Turn right",
         <RotateCw size={18} aria-hidden="true" />,
-        () => stage?.turnStep(-1),
+        () => stage?.turnStep(1),
         undefined,
         shortcutTitle("Turn right", "stage.turnRight"),
       )}
@@ -217,8 +217,9 @@ export function IslesDock({
       </div>
     );
   // A desktop's dock (owner try 5, item 13): zoom out and in, the turns,
-  // All and Next; the lenses and the sky (Your clock) wait in More, with
-  // the Town Master, the bin and the islands, so the dock stays short.
+  // All and Next; the sky (Your clock) waits in More, with the Town
+  // Master, the bin and the islands, so the dock stays short. The lenses
+  // stand on the summary card (owner try 6, item 6).
   return (
     <div
       className="isles-controls isles-dock"
@@ -263,11 +264,6 @@ export function IslesDock({
         menu="More"
         icon={<MoreHorizontal size={18} aria-hidden="true" />}
         items={[
-          ...ISLES_LENSES.map((id) => ({
-            key: id,
-            label: TOWN_LENS_NAMES[id],
-            checked: lens === id,
-          })),
           { key: SKY, label: "Sky" },
           { key: MASTER, label: "Town Master" },
           binItem,

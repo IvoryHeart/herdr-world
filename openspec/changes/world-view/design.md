@@ -831,6 +831,21 @@ The *Places that open in place* rules apply, drawn in 3D:
   (`towerSlotX`, `towerFlat`). Tabs Town leaves out stand four a floor.
   Names (X20): street zoom near a room and a touch screen's island view
   wait for a hover or a tap, as item 12 asks (see item 12 above).
+- **As built (owner try 6).**
+  - Item 2: a building pressed is zoomed into, one Escape level, and
+    opens no Inspector, on a phone or a desktop (`IslesLayer.tsx`
+    `activate`).
+  - Item 3: Turn left (its counter-clockwise icon, Q) turns the scene
+    counter-clockwise on screen and Turn right clockwise, on the dock and
+    the phone's rail (`IslesDock.tsx`, `IslesOverlay.tsx`).
+  - Item 4: a plate pressed is held and, once it moves, carried
+    (`useIslesCarry.ts` `IslesCarryState`); while either lasts no peek
+    shows on hover and an open one closes (`useIslesPeek.ts` `held`), so
+    nothing stands between the pointer and the drop.
+  - Item 6: a desktop's lenses (Attention, Spend, Pull requests) stand on
+    the summary card as one radio row (`IslesPhoneSummary.tsx`), out of
+    the dock's More; the sky stays in More. L still steps them. A phone
+    keeps them in its rail's Lenses and islands.
 - **As built (port 57: a crowded close-up names every desk).** In the
   room close up, its agents' pins are placed after its desks' plates, so
   a wide named pin never takes a neighbour's plate. A pin then stands
