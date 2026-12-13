@@ -5,7 +5,7 @@ import {
   IcosahedronGeometry,
 } from "three";
 import { ISLES_HOME_TOWN, type IslandLayout } from "../spatial/islands";
-import { ISLES_SQUARE } from "./islesCivicArt";
+import { ISLES_SQUARE, islesCafeStools } from "./islesCivicArt";
 import { ISLES_PALETTE } from "./islesPalette";
 import { box, part } from "./islesParts";
 import { ISLES_GROUND, type IslesSpot } from "./islesPlaces";
@@ -80,7 +80,7 @@ const seat = (
   seated: true,
 });
 
-/** Two seats on a bench at `angle` (degrees) `ring` metres out, facing out. */
+/** Two seats on a bench at `angle` (degrees) `ring` metres out, facing in (owner try 6, item 11). */
 function benchSeats(ring: number, degrees: number, top: number) {
   const angle = (degrees * Math.PI) / 180;
   const along = { x: -Math.sin(angle), z: Math.cos(angle) };
@@ -88,7 +88,7 @@ function benchSeats(ring: number, degrees: number, top: number) {
     seat(
       Math.cos(angle) * ring + along.x * t,
       Math.sin(angle) * ring + along.z * t,
-      angle,
+      angle + Math.PI,
       top,
     ),
   );
@@ -118,14 +118,8 @@ function standing(
 /** The home square's spots, from its middle, in the order they fill. */
 function squareSeats(): IslesLoungeSeat[] {
   const stools = ISLES_SQUARE.tables.flatMap(([tx, tz]) =>
-    [-1, 1].map((side) =>
-      // Facing the table across it.
-      seat(
-        (tx + side * ISLES_SQUARE.stool) * S,
-        tz * S,
-        side < 0 ? 0 : Math.PI,
-        STOOL_TOP,
-      ),
+    islesCafeStools(tx, tz).map((one) =>
+      seat(one.x * S, one.z * S, one.face, STOOL_TOP),
     ),
   );
   const benches = ISLES_SQUARE.benches.flatMap((degrees) =>
@@ -210,7 +204,7 @@ export function islesGardenParts(
     const angle = (degrees * Math.PI) / 180;
     const x = Math.cos(angle) * ISLES_GARDEN.benchRing;
     const z = Math.sin(angle) * ISLES_GARDEN.benchRing;
-    // Along the round, its back to the tree.
+    // Along the round, facing the tree (owner try 6, item 11).
     const turn = Math.PI / 2 - angle;
     parts.push(
       part(
@@ -225,9 +219,9 @@ export function islesGardenParts(
       part(
         box(ISLES_GARDEN.benchLength, 0.2, 0.05),
         ISLES_PALETTE.bench,
-        x - Math.cos(angle) * 0.13,
+        x + Math.cos(angle) * 0.13,
         y + SQUARE_BENCH_TOP + 0.08,
-        z - Math.sin(angle) * 0.13,
+        z + Math.sin(angle) * 0.13,
         grey,
         turn,
       ),

@@ -878,6 +878,14 @@ The *Places that open in place* rules apply, drawn in 3D:
     `islesSkylineSwitches`), for any number of harnesses, on a desktop and
     a phone. The hours' scale is drawn under its bars across ±XS, marked
     at its ends and middle, where −24 h, −12 h and now stand.
+  - Item 11: the lounge's benches face its middle (the fountain, a
+    garden's tree), and each café table's stools stand side by side on its
+    far side from the fountain, facing it across the table
+    (`islesCivicArt.ts` `islesCafeStools`, shared by the art and the
+    seats); the fountain's rim seats face out, their feet off the water.
+    A resting agent's calm pin (the lounge's "z") is hushed on the island
+    view until it or its building is hovered, as the buildings' names
+    (`islesLabels.ts`); a pin that needs you always shows.
   - X25: one put in the bin walks from its room's door to its island's
     stop at walking pace, however far (`islesWalk.ts` `islesBinWalkMs`),
     not hurried into nine seconds, so it is seen on its way; while a trip

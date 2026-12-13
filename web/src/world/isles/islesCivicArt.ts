@@ -764,7 +764,8 @@ function townCentre(k: IslesKit, part: IslesCivicPart) {
       0,
       Math.sin(angle) * ISLES_SQUARE.benchRing,
       undefined,
-      Math.PI / 2 - angle,
+      // Facing the fountain, its back to the square's edge (item 11).
+      -Math.PI / 2 - angle,
     );
     k.box(1.4, 0.08, 0.42, lit("#9a7451"), 0, 0.46, 0, bench);
     k.box(1.4, 0.36, 0.08, lit("#9a7451"), 0, 0.68, -0.2, bench);
@@ -826,9 +827,25 @@ export const ISLES_SQUARE = {
   cafe: { x: -3.5, z: -3.1 },
 } as const;
 const CAFE_TABLES = ISLES_SQUARE.tables;
+
+/**
+ * A café table's two stools, in the prototype's units from the square's
+ * centre: side by side on its far side from the fountain, facing it across
+ * the table (owner try 6, item 11), `face` the way they face.
+ */
+export function islesCafeStools(x: number, z: number) {
+  const out = Math.hypot(x, z) || 1;
+  const u = { x: x / out, z: z / out };
+  const face = Math.atan2(-u.z, -u.x);
+  return [-0.36, 0.36].map((t) => ({
+    x: x + u.x * ISLES_SQUARE.stool - u.z * t,
+    z: z + u.z * ISLES_SQUARE.stool + u.x * t,
+    face,
+  }));
+}
 const PARASOLS = ["#2c6b70", "#e6d7b2", "#b9654c", "#55698a"];
 
-/** A round table under a parasol, a stool either side. */
+/** A round table under a parasol, its stools on its far side from the fountain. */
 function cafeTables(k: IslesKit) {
   const top = lit("#f4efe6");
   const pole = lit("#3d4650");
@@ -846,8 +863,8 @@ function cafeTables(k: IslesKit) {
       0,
       t,
     );
-    for (const side of [-1, 1])
-      k.box(0.3, 0.3, 0.3, stool, side * ISLES_SQUARE.stool, 0.15, 0, t);
+    for (const one of islesCafeStools(x, z))
+      k.box(0.3, 0.3, 0.3, stool, one.x - x, 0.15, one.z - z, t);
   });
 }
 

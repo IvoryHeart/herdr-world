@@ -8,7 +8,11 @@
 
 import type { IslandLayout } from "../spatial/islands";
 import { ISLES_FOV, type IslesNameSpan } from "./islesCamera";
-import type { IslesTarget, IslesTargetKind } from "./islesTargets";
+import {
+  CALM_PINS,
+  type IslesTarget,
+  type IslesTargetKind,
+} from "./islesTargets";
 
 /**
  * The most labels on screen at once (the scale lane checks it).
@@ -598,10 +602,14 @@ export function islesVisibleLabels(
     target.kind === "place" ||
     target.kind === "reception";
   // The building hovered, or the one someone hovered stands in: named
-  // from any distance.
+  // from any distance; and a resting agent's calm pin while it is hovered.
+  const calm = (target: IslesTarget) =>
+    target.kind === "agent" &&
+    target.mark !== undefined &&
+    CALM_PINS.has(target.mark);
   const hovering = (target: IslesTarget) =>
     islandView &&
-    building(target) &&
+    (building(target) || calm(target)) &&
     over !== undefined &&
     (over.key === target.key ||
       (target.kind === "house" &&
@@ -613,7 +621,9 @@ export function islesVisibleLabels(
     target.kind !== "island" &&
     !target.beacon &&
     !target.look &&
-    !(target.kind === "agent" && target.mark) &&
+    // A pin that needs you speaks; a resting one (the lounge's "z") only
+    // on hover, as the buildings' names (owner try 6, item 11).
+    !(target.kind === "agent" && target.mark && !calm(target)) &&
     !(target.kind === "truck" && target.tone) &&
     !hovering(target);
   // The room's plates close up in reading order (port-64): floor by floor

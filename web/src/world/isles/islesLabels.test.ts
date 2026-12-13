@@ -1280,6 +1280,59 @@ test("a desktop overview's numbered room crowded past its name still shows its n
   }
 });
 
+test("on the island view a resting agent's calm pin (the lounge's \"z\") speaks only while it is hovered, as a building's name; one that needs you always speaks (owner try 6, item 11)", () => {
+  const width = 1280;
+  const height = 800;
+  const distance =
+    (0.5 * height) / (2 * 12 * Math.tan((ISLES_FOV * Math.PI) / 360));
+  const one = (
+    key: string,
+    x: number,
+    extra: Partial<IslesTarget> = {},
+  ): IslesTarget => ({
+    island: "home",
+    radius: 2,
+    y: 0,
+    z: 0,
+    key,
+    kind: "agent",
+    name: key,
+    text: key,
+    x,
+    priority: 2,
+    ...extra,
+  });
+  const targets = [
+    one("agent:resting", 10, { mark: "idle" }),
+    one("agent:stale", 20, { mark: "stale" }),
+    one("agent:asks", 30, { mark: "ask" }),
+  ];
+  const spots = new Map(
+    targets.map((target, n) => [
+      target.key,
+      { key: target.key, x: 200 + n * 200, y: 300, front: true },
+    ]),
+  );
+  const shown = (hovered: string | null, focused: string | null = null) =>
+    [
+      ...islesVisibleLabels(
+        targets,
+        spots,
+        { width, height, distance },
+        focused,
+        undefined,
+        undefined,
+        [],
+        { hovered },
+      ),
+    ].sort();
+  expect(shown(null)).toEqual(["agent:asks"]);
+  expect(shown("agent:resting")).toEqual(["agent:asks", "agent:resting"]);
+  expect(shown("agent:stale")).toEqual(["agent:asks", "agent:stale"]);
+  // Chosen by the keyboard or a search, it is named.
+  expect(shown(null, "agent:resting")).toContain("agent:resting");
+});
+
 test("on the island view only a hovered building is named, or the one someone hovered stands in; attention pins, a stop to drop on and the island's name still speak; inside a room names are as before, and a touch screen names a room once tapped (owner try 5, item 12; port-67, X20)", () => {
   const width = 1280;
   const height = 800;

@@ -89,3 +89,26 @@ test("another island's rooms stand round its garden: its middle cell holds no pl
     expect(rect.x0 > 0 || rect.x1 < 0 || rect.z0 > 0 || rect.z1 < 0).toBe(true);
   }
 });
+
+test("the lounge's benches and café stools face its middle, the fountain or the garden's tree, and so do those sitting there; the fountain's rim seats face out over the square (owner try 6, item 11)", () => {
+  const layout = layoutIslands(groups(3));
+  for (const island of layout.islands) {
+    const centre = islesLoungeCentre(island);
+    let seated = 0;
+    for (let n = 0; n < 40; n++) {
+      const { spot, seated: sits } = islesLoungeSeat(island, n);
+      if (!sits) continue;
+      const to = { x: centre.x - spot.x, z: centre.z - spot.z };
+      const far = Math.hypot(to.x, to.z);
+      const facing = { x: Math.cos(spot.face), z: Math.sin(spot.face) };
+      const inward = (facing.x * to.x + facing.z * to.z) / far;
+      // On the fountain's rim: out over the square, its feet off the water.
+      if (island.home && far < 1.2) expect(inward).toBeLessThan(-0.9);
+      else {
+        expect({ n, inward: inward > 0.5 }).toEqual({ n, inward: true });
+        seated++;
+      }
+    }
+    expect(seated).toBeGreaterThanOrEqual(island.home ? 12 : 8);
+  }
+});
