@@ -868,6 +868,13 @@ The *Places that open in place* rules apply, drawn in 3D:
     timeline keeping that walk's time at its end. There is one bus, so an
     island without Apartments sends its riders to the same depot: the bus
     crosses the bridges to its stop and brings them home.
+  - Item 8: the Observatory's dials stand centred however many show (at
+    most three), and in the sky chart each harness's switch is centred on
+    its own dial, in the first row it fits beside the others; those with
+    no dial stand centred in rows below (`islesSkyline.tsx`
+    `islesSkylineSwitches`), for any number of harnesses, on a desktop and
+    a phone. The hours' scale is drawn under its bars across ±XS, marked
+    at its ends and middle, where −24 h, −12 h and now stand.
   - Item 10 (P0): while a place is open, everything else visible stays
     live (`useIslesAim.ts` `islesPlaceTap`). A desk, an agent or a room's
     + peeks on hover and opens its window on a press, the place still

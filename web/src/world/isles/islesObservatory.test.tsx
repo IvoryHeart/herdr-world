@@ -5,7 +5,11 @@ import {
   type IslesObservatoryFacts,
   islesObservatoryPlace,
 } from "./islesObservatory";
-import { islesSkyline } from "./islesSkyline";
+import type { TownDomeGauge } from "../places/observatory/model";
+import type { IslesInPlaceControl } from "./islesPlaceController";
+import { islesSkyline, islesSkylineBoard } from "./islesSkyline";
+
+type Rect = IslesInPlaceControl["rect"];
 
 const HOUR = 3_600_000;
 const until = Date.UTC(2026, 0, 8, 12);
@@ -144,6 +148,105 @@ describe("the sky chart's skyline", () => {
           });
         }
     });
+});
+
+describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
+  const ring = (label: "5 h" | "week") => ({
+    label,
+    cell: { kind: "none" } as never,
+    pace: null,
+    even: null,
+    tone: "none" as const,
+  });
+  const gauge = (harness: string): TownDomeGauge => ({
+    harness,
+    name: harness,
+    covered: true,
+    why: null,
+    signIn: false,
+    stale: false,
+    rings: [ring("5 h"), ring("week")],
+    atWork: 0,
+    hosts: [],
+  });
+  const names = ["alpha", "beta", "gamma", "delta", "epsilon"];
+  const many = (n: number, phone: boolean) => {
+    const harnesses = names.slice(0, n);
+    return islesObservatoryPlace(
+      {
+        ...facts({ ...atOnce, harnesses }),
+        gauges: harnesses.map(gauge),
+      },
+      { x: 0, y: 0, z: 0 },
+      { w: 4, h: 3, d: 4 },
+      0,
+      phone,
+    );
+  };
+  const apart = (a: { rect: Rect }, b: { rect: Rect }) =>
+    a.rect.x + a.rect.w / 2 <= b.rect.x - b.rect.w / 2 + 1e-9 ||
+    b.rect.x + b.rect.w / 2 <= a.rect.x - a.rect.w / 2 + 1e-9 ||
+    a.rect.y + a.rect.h / 2 <= b.rect.y - b.rect.h / 2 + 1e-9 ||
+    b.rect.y + b.rect.h / 2 <= a.rect.y - a.rect.h / 2 + 1e-9;
+
+  for (const phone of [false, true])
+    test(`each harness's name is centred on its own dial, the dials centred, for one to five harnesses (${phone ? "phone" : "desktop"})`, () => {
+      for (let n = 1; n <= names.length; n += 1) {
+        const place = many(n, phone);
+        const plates = (place.labels?.(1, null) ?? []).filter((l) =>
+          l.id.startsWith("plate:"),
+        );
+        // At most three dials, centred on the building whatever their number.
+        expect(plates.length).toBe(Math.min(n, 3));
+        const middle =
+          plates.reduce((sum, l) => sum + l.rect.x, 0) / plates.length;
+        expect(Math.abs(middle)).toBeLessThan(1e-9);
+        const switches = place
+          .controls(2, null)
+          .filter((c) => c.id.startsWith("at-once:"));
+        expect(switches.length).toBe(n);
+        for (const plate of plates) {
+          const harness = plate.id.slice("plate:".length);
+          const chip = switches.find((c) => c.id === `at-once:${harness}`)!;
+          expect({ harness, x: chip.rect.x }).toEqual({
+            harness,
+            x: expect.closeTo(plate.rect.x, 9),
+          });
+        }
+        // Those with no dial stand below those on one.
+        const onDial = switches.filter((c) =>
+          plates.some((l) => l.id === `plate:${c.id.slice(8)}`),
+        );
+        const lowest = Math.min(...onDial.map((c) => c.rect.y));
+        for (const chip of switches.filter((c) => !onDial.includes(c)))
+          expect(chip.rect.y).toBeLessThan(lowest);
+        // And none overlaps another control.
+        const controls = place.controls(2, null);
+        for (const [i, a] of controls.entries())
+          for (const b of controls.slice(i + 1))
+            expect({ pair: [a.id, b.id], apart: apart(a, b) }).toEqual({
+              pair: [a.id, b.id],
+              apart: true,
+            });
+      }
+    });
+
+  test("the time ticks stand on the scale they name: −24 h at its first hour's start, now at its last hour's end, −12 h halfway", () => {
+    const at = (x: number, y: number, w: number, h: number) =>
+      ({ x, y, z: 0, w, h }) as Rect;
+    const { labels } = islesSkylineBoard({
+      atOnce,
+      harness: "alpha",
+      choose: () => undefined,
+      phone: false,
+      up: 0,
+      xs: 8,
+      dials: new Map(),
+      at,
+    });
+    const x = (id: string) => labels.find((l) => l.id === id)?.rect.x;
+    expect([x("hour:day"), x("hour:half"), x("hour:now")]).toEqual([-8, 0, 8]);
+  });
 });
 
 describe("the sky chart's layouts", () => {

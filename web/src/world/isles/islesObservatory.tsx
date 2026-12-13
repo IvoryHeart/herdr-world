@@ -66,8 +66,8 @@ const FL = 0.27;
 const CEIL = 3.35;
 const TB = CEIL + 0.12;
 const TT = 6.75;
-/** The gauges' row on the back wall, at most three. */
-const GX = [-3.05, 0, 3.05] as const;
+/** The gauges' row on the back wall: at most three, centred however many. */
+const gaugeX = (i: number, n: number) => (i - (n - 1) / 2) * 3.05;
 const GY = 2.2;
 const GZ = -1.74;
 const AX = [-0.8, 0, 0.8] as const;
@@ -171,7 +171,7 @@ function shownGauges(facts: IslesObservatoryFacts) {
         b.atWork - a.atWork ||
         a.harness.localeCompare(b.harness),
     )
-    .slice(0, GX.length);
+    .slice(0, 3);
 }
 
 /** An arc from twelve o'clock clockwise to `pct`. */
@@ -343,8 +343,9 @@ function hall(k: IslesKit, facts: IslesObservatoryFacts) {
   k.cyl(0.15, 0.15, 0.14, 12, lit("#8a6424"), 0, 2.2, 0, tube);
 
   // A gauge per harness and its agents at work in front.
-  shownGauges(facts).forEach((g, i) => {
-    gauge(k, g, GX[i]!);
+  shownGauges(facts).forEach((g, i, all) => {
+    const x = gaugeX(i, all.length);
+    gauge(k, g, x);
     (facts.agents.get(g.harness) ?? [])
       .slice(0, AX.length)
       .forEach((agent, n) =>
@@ -352,7 +353,7 @@ function hall(k: IslesKit, facts: IslesObservatoryFacts) {
           k,
           agent.look,
           "stand",
-          { x: GX[i]! + AX[n]!, y: FL, z: -0.95 + (n === 1 ? 0.45 : 0) },
+          { x: x + AX[n]!, y: FL, z: -0.95 + (n === 1 ? 0.45 : 0) },
           { scale: 0.72 },
         ),
       );
@@ -389,11 +390,8 @@ function starAt(
   };
 }
 
-/**
- * The chart's height scale: the week's fewest and most tokens a run read,
- * on a log scale, so a week of small runs and a week of large ones both
- * fill the sky.
- */
+/** The chart's height scale: the week's fewest and most tokens a run read,
+ * on a log scale, so weeks of small runs and of large ones both fill it. */
 function tokenScale(facts: IslesObservatoryFacts) {
   const logs = starsOf(facts).flatMap((run) =>
     run.tokens === null ? [] : [Math.log10(Math.max(1, run.tokens))],
@@ -703,7 +701,7 @@ export function islesObservatoryPlace(
   const firstLabels: IslesInPlaceLabel[] = [];
   const firstControls: IslesInPlaceControl[] = [];
   gauges.forEach((g, i) => {
-    const x = GX[i]!;
+    const x = gaugeX(i, gauges.length);
     const agents = facts.agents.get(g.harness) ?? [];
     const card = {
       title: g.name,
@@ -921,6 +919,7 @@ export function islesObservatoryPlace(
     phone,
     up: UP,
     xs: XS,
+    dials: new Map(gauges.map((g, i) => [g.harness, gaugeX(i, gauges.length)])),
     at: (x, y, w, h) => rect(x, y, DZ + 0.1, w, h),
   });
   secondLabels.push(...horizonParts.labels);
