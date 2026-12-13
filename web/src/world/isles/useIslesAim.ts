@@ -218,9 +218,16 @@ export function useIslesAim({
   };
 }
 
-/** Whether `target` is the place open in place (`open`, its plot's key), or part of it. */
+/**
+ * Whether `target` is the place open in place (`open`, its plot's key), or
+ * part of it: the Shipyard's piers are its own.
+ */
 function islesInPlace(target: IslesTarget, open: string) {
-  return target.plot === open || target.key === `place:${open}`;
+  return (
+    target.plot === open ||
+    target.key === `place:${open}` ||
+    (target.kind === "pier" && open === "shipyard")
+  );
 }
 
 /** Pressed while a place is open, these open their window over it. */
