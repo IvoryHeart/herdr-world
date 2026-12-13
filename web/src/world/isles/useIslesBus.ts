@@ -15,13 +15,14 @@ import {
   islesAboard,
   islesBinRiders,
   islesBusRoute,
+  type IslesBusStop,
+  islesNearestStop,
   islesStopSign,
   islesStopSpot,
   fromBus,
   toBus,
 } from "./islesBus";
 import { islesStill } from "./islesCalm";
-import { islesCornerStops } from "./islesCornerStops";
 import type { IslesBeach } from "./islesPlaces";
 import type { IslesStageHandle } from "./islesStage";
 import { islesDoor } from "./islesStreets";
@@ -85,33 +86,33 @@ export function useIslesBus(
       ? { path, seconds: islesWalkMs(islesWalkLength(path)) / 1000 }
       : null;
   }, [layout, route, roads]);
-  // A stop at every street corner too, a sign and a drop target each
-  // (islesCornerStops.ts, owner try 5, item 11).
-  const corners = useMemo(
-    () =>
-      islesCornerStops(
-        layout,
-        beaches,
-        (island) => visible.has(island),
-        new Map(
-          [...route.stops.values()].map((stop) => [
-            stop.key,
-            islesStopSign(stop),
-          ]),
-        ),
-      ),
-    [layout, beaches, visible, route],
-  );
+  // Each room's stop: the nearest by the roads (owner try 6, item 13),
+  // found the first time someone from it is put in the bin.
+  const stopOf = useMemo(() => {
+    const found = new Map<string, IslesBusStop | null>();
+    return (agent: { roomKey: string }) => {
+      if (!found.has(agent.roomKey))
+        found.set(
+          agent.roomKey,
+          islesNearestStop(
+            layout,
+            roads(),
+            route.stops.values(),
+            agent.roomKey,
+          ),
+        );
+      return found.get(agent.roomKey) ?? null;
+    };
+  }, [layout, route, roads]);
   const riders = useMemo(
     () =>
       islesBinRiders(
         bin.entries,
         office.roster.map(({ agent }) => agent),
-        layout,
-        route.stops,
+        stopOf,
         visible,
       ),
-    [bin.entries, office, layout, route, visible],
+    [bin.entries, office, stopOf, visible],
   );
   // The stops this trip halts at, and its seats: kept for the whole trip,
   // so a rider put back moves no one (as Town's TownBusLayer keeps them).
@@ -222,12 +223,9 @@ export function useIslesBus(
       timeline,
       elapsed: () => binBusClock(bin, clock.monotonic()).elapsed,
       running: bin.bus.elapsed_ms !== null && !bin.bus.stopped,
-      stops: [
-        ...[...route.stops.values()]
-          .filter((stop) => visible.has(stop.key))
-          .map(islesStopSign),
-        ...corners.map((corner) => corner.at),
-      ],
+      stops: [...route.stops.values()]
+        .filter((stop) => visible.has(stop.island.key))
+        .map(islesStopSign),
       riders: riders
         .filter((rider) => rider.slot < ISLES_STOP_SHOWN)
         .map((rider) => {
@@ -256,7 +254,6 @@ export function useIslesBus(
     stage,
     layout,
     route,
-    corners,
     timeline,
     bin,
     riders,
@@ -290,19 +287,17 @@ export function useIslesBus(
   }, [yetKey]);
   useEffect(() => () => worldBinStore().setYet([]), []);
   // Every shown stop for its target: each island's by its gate, then its
-  // corners'.
+  // streets'.
   const stops = useMemo(
-    () => [
-      ...[...route.stops.values()]
-        .filter((stop) => visible.has(stop.key))
-        .map((stop) => ({ key: stop.key, at: islesStopSign(stop) })),
-      ...corners.map(({ key, island, at }) => ({
-        key,
-        at,
-        corner: { island },
-      })),
-    ],
-    [route, corners, visible],
+    () =>
+      [...route.stops.values()]
+        .filter((stop) => visible.has(stop.island.key))
+        .map((stop) => ({
+          key: stop.key,
+          at: islesStopSign(stop),
+          ...(stop.gate ? {} : { corner: { island: stop.island.key } }),
+        })),
+    [route, visible],
   );
   return { route, stops, riders: shown, busOut };
 }

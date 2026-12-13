@@ -144,6 +144,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.64 Owner try 6, item 8: each harness name centred on its own Observatory dial, the dials centred, the time ticks on the scale they name (design: as built, owner try 6).
 - [x] 7b.65 Owner try 6, judge X25, X27 and X30: the walk to the stop at walking pace, the Bus depot beside Apartments, a building replacing another on the Escape stack (design: as built, owner try 6).
 - [x] 7b.66 Owner try 6, item 11: the lounge's seats and those sitting there face its middle; its calm pins named on hover only (design: as built, owner try 6).
+- [x] 7b.67 Owner try 6, items 7, 13 and 14: a stop at every corner and street end, the nearest by walking distance, the bus driving the streets to Apartments' door beside the depot; the bus faster than walkers, its card on hover only, easing onto a new schedule (design: as built, owner try 6).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

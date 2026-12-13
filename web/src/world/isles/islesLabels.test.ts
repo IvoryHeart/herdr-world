@@ -1107,9 +1107,10 @@ test("a one-island World's bin stop with an agent waiting is named at the overvi
   const { scene, office, layout } = sceneOf([{ name: "local", rooms }]);
   const beaches = islesBeaches(layout, scene.bridges);
   const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  // Its stop by the gate (its streets' stops are owner try 6, item 13).
   const stops = [
     ...islesBusRoute(layout, scene.bridges, beaches).stops.values(),
-  ];
+  ].filter((stop) => stop.gate);
   expect(stops).toHaveLength(1);
   const targets = [
     ...islesTargets({

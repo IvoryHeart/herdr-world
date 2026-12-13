@@ -124,8 +124,8 @@
   line-height: 14px;
 }
 
-/* The bin bus's tag while it is out (IslesBusTag.tsx), as Town's bus
-   reads: it follows the bus and takes a press. */
+/* The bin bus's card while it is out and the pointer is on it
+   (IslesBusTag.tsx): it follows the bus and takes a press. */
 .isles-bus-tag {
   pointer-events: auto;
   cursor: pointer;

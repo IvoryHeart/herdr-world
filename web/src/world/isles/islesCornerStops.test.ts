@@ -1,25 +1,36 @@
 import { expect, test } from "bun:test";
 import {
   type IslandInput,
+  type IslandLayout,
   islandBridges,
   layoutIslands,
 } from "../spatial/islands";
-import { islesBusRoute, islesStopSign } from "./islesBus";
+import {
+  islesBusRoute,
+  islesNearestStop,
+  islesStopSign,
+  toBus,
+} from "./islesBus";
 import {
   ISLES_SIGN_FRONT_CLEAR,
   islesCorners,
-  islesCornerStops,
+  islesStreetEnds,
+  islesStreetStops,
 } from "./islesCornerStops";
 import { islesBeaches } from "./islesPlaces";
 import {
   type IslesRoad,
+  islesDoor,
   islesFootprint,
   islesIslandRoads,
 } from "./islesStreets";
+import { islesWalkGraph, islesWalkLength, islesWalkPath } from "./islesWalk";
 
 /*
  * Owner try 5, item 11: a bin bus stop at every street corner, so an agent
- * is put in the bin from anywhere.
+ * is put in the bin from anywhere; owner try 6, item 13: at every street
+ * end too, the bus halting at each, and one put in the bin walking to the
+ * nearest.
  */
 
 const road = (
@@ -60,24 +71,19 @@ const groups = (sizes: readonly number[]): IslandInput[] =>
     })),
   }));
 
-test("every shown island's corners have a stop on their verge, clear of roads and buildings and of the gate's stop, keyed by its island", () => {
+test("every island's stops off its gate stand on their verge, clear of roads and buildings and apart from its gate's stop, keyed by its island; the home island's streets have several (owner try 5, item 11)", () => {
   const layout = layoutIslands(groups([13, 9, 4]));
   const bridges = islandBridges(layout);
   const beaches = islesBeaches(layout, bridges);
   const route = islesBusRoute(layout, bridges, beaches);
-  const gates = new Map(
-    [...route.stops.values()].map((stop) => [stop.key, islesStopSign(stop)]),
-  );
-  const all = islesCornerStops(layout, beaches, () => true, gates);
-  // The home island has streets that meet: it has corner stops.
+  const all = [...route.stops.values()].filter((stop) => !stop.gate);
   const home = layout.islands.find((island) => island.home)!;
-  expect(all.filter((stop) => stop.island === home.key).length).toBeGreaterThan(
-    2,
-  );
+  expect(all.filter((stop) => stop.island === home).length).toBeGreaterThan(2);
   for (const stop of all) {
-    const island = layout.islands.find((one) => one.key === stop.island)!;
+    const island = stop.island;
     expect(stop.key.startsWith(`${island.key}#`)).toBe(true);
-    const local = { x: stop.at.x - island.x, z: stop.at.z - island.z };
+    const sign = islesStopSign(stop);
+    const local = { x: sign.x - island.x, z: sign.z - island.z };
     // Off every road and out of every building.
     for (const one of islesIslandRoads(
       island,
@@ -99,27 +105,112 @@ test("every shown island's corners have a stop on their verge, clear of roads an
       ).toBeGreaterThan(one.width / 2);
     }
     // Out of every building, and not in front of one, where it would
-    // stand before its desks (port-65, O3).
+    // stand before its desks (port-65, O3); Apartments' own stop stands
+    // across the street from its door.
     for (const plot of island.plots) {
       const w = islesFootprint(plot);
       expect(
         local.x < w.x0 ||
           local.x > w.x1 ||
           local.z < w.z0 ||
-          local.z > w.z1 + ISLES_SIGN_FRONT_CLEAR,
+          local.z >
+            w.z1 + (plot.key === "apartments" ? 0 : ISLES_SIGN_FRONT_CLEAR),
       ).toBe(true);
     }
     // None crowds its island's stop by the gate.
-    const gate = gates.get(island.key);
-    if (gate)
-      expect(
-        Math.hypot(stop.at.x - gate.x, stop.at.z - gate.z),
-      ).toBeGreaterThanOrEqual(3);
+    const gate = route.stops.get(island.key)!;
+    expect(
+      Math.hypot(stop.halt.x - gate.halt.x, stop.halt.z - gate.halt.z),
+    ).toBeGreaterThanOrEqual(3);
   }
-  // A hidden island has none.
-  expect(
-    islesCornerStops(layout, beaches, (key) => key !== home.key, gates).some(
-      (stop) => stop.island === home.key,
-    ),
-  ).toBe(false);
+});
+
+test("a stop stands at every corner and every street end the bus reaches, its halt on the road there; one at Apartments' door (owner try 6, item 13)", () => {
+  for (const sizes of [[13, 9, 4], [6], [24, 2, 0, 9]]) {
+    const layout = layoutIslands(groups(sizes));
+    const bridges = islandBridges(layout);
+    const beaches = islesBeaches(layout, bridges);
+    const route = islesBusRoute(layout, bridges, beaches);
+    const home = layout.islands.find((island) => island.home)!;
+    expect(route.stops.has(`${home.key}#apartments`)).toBe(true);
+    const roads = islesIslandRoads(home, home.plots, beaches.get(home.key)!);
+    const halts = [...route.stops.values()]
+      .filter((stop) => stop.island === home)
+      .map((stop) => ({ x: stop.halt.x - home.x, z: stop.halt.z - home.z }));
+    // On the home island every corner and street end has a stop within a
+    // few metres (none crowds another closer than that).
+    for (const p of [...islesCorners(roads), ...islesStreetEnds(roads)])
+      expect(
+        Math.min(...halts.map((h) => Math.hypot(h.x - p.x, h.z - p.z))),
+      ).toBeLessThan(3);
+    // Each halt is a node of the bus's roads.
+    const nodes = new Set(
+      route.graph.nodes.map((node) => `${node.x},${node.y}`),
+    );
+    for (const stop of route.stops.values())
+      expect(nodes.has(`${toBus(stop.halt).x},${toBus(stop.halt).y}`)).toBe(
+        true,
+      );
+  }
+});
+
+test("one put in the bin waits at the stop on its island nearest its room's door by the roads, not the gate's when another is nearer (owner try 6, item 13)", () => {
+  const layout = layoutIslands(groups([13, 9, 4]));
+  const bridges = islandBridges(layout);
+  const beaches = islesBeaches(layout, bridges);
+  const route = islesBusRoute(layout, bridges, beaches);
+  const walks = islesWalkGraph(layout, bridges);
+  let notGate = 0;
+  for (const island of layout.islands)
+    for (const plot of island.plots) {
+      if (plot.kind === "civic") continue;
+      const stop = islesNearestStop(
+        layout,
+        walks,
+        route.stops.values(),
+        plot.key,
+      )!;
+      expect(stop.island).toBe(island);
+      const door = islesDoor(plot);
+      const from = { x: island.x + door.x, z: island.z + door.z };
+      const far = (one: { halt: { x: number; z: number } }) =>
+        islesWalkLength(islesWalkPath(walks, from, one.halt)!);
+      const mine = far(stop);
+      for (const other of route.stops.values())
+        if (other.island === island)
+          expect(mine).toBeLessThanOrEqual(far(other) + 1e-6);
+      if (!stop.gate) notGate++;
+    }
+  expect(notGate).toBeGreaterThan(5);
+});
+
+test("a street's dead end far from any corner has its own stop; a street running on into another has none there (owner try 6, item 13)", () => {
+  const island = {
+    key: "a",
+    home: false,
+    plots: [],
+  } as unknown as IslandLayout;
+  // A street from the ring's side out to a dead end 8 m on, and a cross
+  // street 4 m along it.
+  const roads = [
+    road(10, -6, 10, 6, "ring"),
+    road(10, 0, 18, 0),
+    road(14, -3, 14, 3),
+  ];
+  expect(islesStreetEnds(roads)).toEqual(
+    expect.arrayContaining([
+      { x: 18, z: 0 },
+      { x: 14, z: -3 },
+      { x: 14, z: 3 },
+    ]),
+  );
+  expect(islesStreetEnds(roads)).not.toContainEqual({ x: 10, z: 0 });
+  const stops = islesStreetStops(island, roads, null, null);
+  const at = (x: number, z: number) =>
+    stops.some((stop) => Math.hypot(stop.halt.x - x, stop.halt.z - z) < 1e-6);
+  // The corners, where the street meets the ring and the cross street.
+  expect(at(10, 0)).toBe(true);
+  expect(at(14, 0)).toBe(true);
+  // The dead end, 4 m past the last corner.
+  expect(at(18, 0)).toBe(true);
 });

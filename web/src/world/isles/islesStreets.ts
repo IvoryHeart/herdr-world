@@ -2,7 +2,7 @@
  * An island's roads as one connected graph (owner try 4).
  *
  * - **The ring.** On the home island the bus's ring road inside the beach
- *   (islesBus.ts `islesRingPoint`) is drawn as a street and joins the
+ *   (`islesRingPoint`) is drawn as a street and joins the
  *   town's streets, so the bus drives the town on a road. Another island's
  *   ring is not drawn: its streets reach the bus's stop and its bridges by
  *   their paths, and its yard keeps its trees.
@@ -29,13 +29,30 @@ import {
   type IslandPlot,
   plotRect,
 } from "../spatial/islands";
-import { islesRingPoint } from "./islesBus";
 import {
   type IslesBeach,
   shoreWobble,
   TOWER_DEPTH,
   TOWER_WIDTH,
 } from "./islesPlaces";
+
+/** The ring road: this far inside the island's shore, following its coast. */
+const RING_INSET = 2.2;
+
+const ringRadius = (island: IslandLayout, angle: number) =>
+  island.radius + shoreWobble(island)(angle) - RING_INSET;
+
+/** A point on an island's ring road, in world metres. */
+export const islesRingPoint = (
+  island: IslandLayout,
+  angle: number,
+): { x: number; z: number } => ({
+  x: island.x + Math.cos(angle) * ringRadius(island, angle),
+  z: island.z + Math.sin(angle) * ringRadius(island, angle),
+});
+
+/** The ring road's radius at `angle`, in metres. */
+export const islesRingRadius = ringRadius;
 
 export type IslesRoad = {
   ax: number;

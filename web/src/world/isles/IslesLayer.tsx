@@ -69,7 +69,7 @@ import { useIslesDelivery } from "./useIslesDelivery";
 import { type IslesCarryState, useIslesCarry } from "./useIslesCarry";
 import { useRoomMarks } from "../spatial/useRoomMarks";
 import { islesPressBus, useIslesBus } from "./useIslesBus";
-import { IslesBusTag } from "./IslesBusTag";
+import { IslesBusTag, islesOverBus } from "./IslesBusTag";
 import { useIslesMoves } from "./useIslesMoves";
 import { useIslesPeek } from "./useIslesPeek";
 import { useIslesCenter } from "./IslesCenter";
@@ -150,10 +150,6 @@ function useNotice() {
  * same peek as Town, with its Chat, terminal and answers; N steps through
  * Needs you; One search's chosen result flies the camera to it.
  */
-/** The bus's middle over the road, in metres, and how near a press lands on it at least, in pixels. */
-const BUS_MIDDLE = 0.3;
-const BUS_REACH = 12;
-
 /** No lights: the label reads only the windows. */
 const NO_LIGHTS: ReadonlyMap<string, number> = new Map();
 
@@ -645,15 +641,7 @@ export function IslesLayer(props: Props) {
     return stage.onTap((x, y) => {
       // The bus out on a trip: pressed, it stops (Town's bus). Parked, the
       // Bus depot beside it opens the bin; its places take their presses.
-      const at = busOutRef.current();
-      const spot = at && stage.project(at.x, BUS_MIDDLE, at.z);
-      // Within its length on screen (1.15 m), at least a finger's width.
-      const end = at && stage.project(at.x + 0.6, BUS_MIDDLE, at.z);
-      const reach = Math.max(
-        BUS_REACH,
-        spot && end ? Math.hypot(end.x - spot.x, end.y - spot.y) : 0,
-      );
-      if (spot?.front && Math.hypot(spot.x - x, spot.y - y) < reach)
+      if (islesOverBus(stage, busOutRef.current(), x, y))
         return islesPressBus();
       const hit = pickRef.current(x, y);
       const tap = islesPlaceTap(hit, places.controller.state.open);

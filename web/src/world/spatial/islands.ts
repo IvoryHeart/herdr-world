@@ -244,8 +244,9 @@ export const ISLES_HOME_TOWN: Readonly<Record<CivicKey, IslesFootprint>> = {
 
 /**
  * The Town hall behind the plaza, and the bus depot beside Apartments in
- * the front row, the bin bus's terminus as Town's stands by its Apartments
- * (owner try 6, X27); scenery, not places.
+ * the front row, its front on the same street as Apartments' and the bin
+ * bus's terminus at Apartments' door on it (owner try 6, X27 and item 13);
+ * scenery, not places.
  */
 export const ISLES_TOWN_HALL: IslesFootprint = {
   x: 0,
@@ -254,19 +255,10 @@ export const ISLES_TOWN_HALL: IslesFootprint = {
   d: 4.3,
 };
 export const ISLES_BUS_DEPOT: IslesFootprint = {
-  x: -9.5,
-  z: 8.6,
+  x: -9.2,
+  z: 8.3,
   w: 4.2,
-  d: 4.1,
-};
-
-/**
- * The bus depot's yard: the street down its far side from the avenue and
- * its bay along its front, where the bin bus parks (isles/islesBus.ts).
- */
-export const ISLES_BUS_DEPOT_YARD = {
-  x: ISLES_BUS_DEPOT.x - ISLES_BUS_DEPOT.w / 2 - 0.9,
-  z: ISLES_BUS_DEPOT.z + ISLES_BUS_DEPOT.d / 2 + 0.45,
+  d: 3.6,
 };
 
 /** The home town's streets: [x0, z0, x1, z1, width], in metres. */
@@ -284,21 +276,6 @@ export const ISLES_HOME_STREETS: readonly (readonly [
   [16.4, -2.75, 16.4, 5.25, 0.9],
   // The Town hall's walk to the plaza, across the lane.
   [0, -3.6, 0, -1.4, 1.1],
-  // The bus depot's yard, off the avenue.
-  [
-    ISLES_BUS_DEPOT_YARD.x,
-    5.25,
-    ISLES_BUS_DEPOT_YARD.x,
-    ISLES_BUS_DEPOT_YARD.z,
-    1,
-  ],
-  [
-    ISLES_BUS_DEPOT_YARD.x,
-    ISLES_BUS_DEPOT_YARD.z,
-    ISLES_BUS_DEPOT.x + ISLES_BUS_DEPOT.w / 2,
-    ISLES_BUS_DEPOT_YARD.z,
-    1,
-  ],
 ];
 
 /**

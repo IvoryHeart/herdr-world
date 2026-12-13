@@ -1445,13 +1445,23 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
       bin.calls.length = 0;
       await act(async () => view.stage.tap(4, 4));
       expect(bin.calls).not.toContain("world.bin.pause");
-      // Its tag stands over it and reads as Town's bus does; pressed, it
-      // stops the bus as the bus does (port-62).
-      const tag = document.querySelector<HTMLButtonElement>(".isles-bus-tag");
-      expect(tag?.hidden).toBe(false);
-      expect(tag?.textContent).toBe("Bus · 36 km/h");
+      // No label or speed stands over it (owner try 6, item 14): its card
+      // shows only with the pointer on it, and pressed it stops the bus as
+      // the bus does (port-62).
+      const shown = () =>
+        [
+          ...document.querySelectorAll<HTMLButtonElement>(".isles-bus-tag"),
+        ].filter((card) => !card.hidden);
+      expect(shown()).toHaveLength(0);
+      await act(async () => view.stage.hover({ x: 4, y: 4 }));
+      expect(shown()).toHaveLength(0);
+      await act(async () => view.stage.hover({ x: W / 2, y: H / 2 }));
+      expect(shown()).toHaveLength(1);
+      const tag = shown()[0];
+      expect(tag?.textContent).toBe("Bus · 0 aboard · Stop");
+      expect(tag?.textContent).not.toContain("km/h");
       expect(tag?.getAttribute("aria-label")).toBe(
-        "The bus, 36 km/h, 0 aboard: stop it",
+        "The bus, 0 aboard: stop it",
       );
       await act(async () => tag!.click());
       expect(bin.calls).toContain("world.bin.pause");

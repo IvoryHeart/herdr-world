@@ -809,7 +809,7 @@ export function islesRiderTargets(
     entry: { id: string; label: string };
     aboard: boolean;
     agent: { key: string; displayLabel: string };
-    stop: { key: string };
+    stop: { island: { key: string } };
     at: { x: number; z: number };
   }[],
 ): IslesTarget[] {
@@ -821,7 +821,7 @@ export function islesRiderTargets(
     return {
       key: `rider:${entry.id}`,
       kind: "rider",
-      island: stop.key,
+      island: stop.island.key,
       name: `${label}, ${detail}`,
       text: label,
       x: at.x,
@@ -838,7 +838,7 @@ export function islesRiderTargets(
 }
 
 /**
- * Each shown island's bin bus stop, by its gate (islesBus.ts): its label
+ * Each shown island's bin bus stops (islesBus.ts): its label
  * says what it is and how many wait there, and a press opens the bin, as a
  * Town stop does; the bin's tray and chip carry its live clock.
  */
@@ -846,14 +846,14 @@ export function islesStopTargets(
   stops: readonly {
     key: string;
     at: { x: number; z: number };
-    /** A street corner's stop (islesCornerStops.ts): its island, its plate shown only while an agent is carried. */
+    /** A street's stop (islesCornerStops.ts): its island; its plate shown only while someone waits there or an agent is carried. */
     corner?: { island: string };
   }[],
   waiting: ReadonlyMap<string, number>,
   carrying = false,
 ): IslesTarget[] {
   return stops.map(({ key, at, corner }) => {
-    const count = corner ? 0 : (waiting.get(key) ?? 0);
+    const count = waiting.get(key) ?? 0;
     return {
       ...(count || carrying ? { beacon: true } : {}),
       ...(count ? { count } : {}),
@@ -870,9 +870,12 @@ export function islesStopTargets(
       z: at.z,
       // The sign and its line of those waiting.
       radius: corner ? 1 : 2.5,
-      // A corner's plate only while it is a place to drop an agent, so the
-      // map is not strewn with them.
-      priority: corner && !carrying ? Number.POSITIVE_INFINITY : PRIORITY.stop,
+      // A street's plate only while someone waits there or it is a place
+      // to drop an agent, so the map is not strewn with them.
+      priority:
+        corner && !carrying && !count
+          ? Number.POSITIVE_INFINITY
+          : PRIORITY.stop,
     };
   });
 }

@@ -254,13 +254,13 @@ requests waiting to ship. Each station SHALL open the Shipyard's shared cards.
 
 ### Requirement: World view bin bus shows the published deadline
 
-An agent in the bin SHALL walk the roads to its island's stop and wait
-there. The bus SHALL be timed to the published close deadline, fitting its
-drive into the published trip, and park at the Bus depot. The World view SHALL
-NOT measure or publish a route. Every street corner SHALL have a stop, and an
-agent dropped on any stop SHALL go in the bin. Binning from the World view
-SHALL record the view as `world`. Put back SHALL return the agent before
-dispatch.
+An agent in the bin SHALL walk the roads to the stop on its island nearest
+its room's door by walking distance, and wait there. The bus SHALL be timed
+to the published close deadline, fitting its drive into the published trip,
+and park at Apartments' door beside the Bus depot. The World view SHALL NOT
+measure or publish a route. An agent dropped on any stop SHALL go in the bin.
+Binning from the World view SHALL record the view as `world`. Put back SHALL
+return the agent before dispatch.
 
 #### Scenario: Two views, one countdown
 
@@ -270,22 +270,40 @@ dispatch.
 #### Scenario: Put in bin
 
 - **WHEN** the user puts an agent in the bin
-- **THEN** it walks along the drawn roads from its room's door to its island's stop by the gate, waits there, and the bus picks it up there
+- **THEN** it walks along the drawn roads from its room's door to the stop on its island nearest by walking distance, waits there, and the bus picks it up there
 
-#### Scenario: Home at the depot
+#### Scenario: Home at Apartments
 
 - **WHEN** the bus comes back from a trip, from any island
-- **THEN** it parks at the Bus depot on the home island, and its riders step off in turn and walk into the Apartments
+- **THEN** it parks at Apartments' door on the home island, beside the Bus depot on the same street, and its riders step off in turn and walk into the Apartments
 
 #### Scenario: Binned at a corner
 
 - **WHEN** the user drops an agent on a street corner's stop
-- **THEN** the agent goes in the bin and walks to its island's stop by the gate
+- **THEN** the agent goes in the bin and walks to the stop on its island nearest its room's door
 
 #### Scenario: Put back
 
 - **WHEN** the user presses Put back for a waiting agent before the bus leaves
 - **THEN** the agent walks back to its desk and nothing closes
+
+### Requirement: World view bin bus drives the streets to every stop
+
+Every street corner and street end the bus reaches SHALL have a stop,
+besides each island's stop by its gate. The bus SHALL drive the drawn roads
+to halt at each stop where someone waits. It SHALL be clearly faster than a
+walking agent, carry no label or speed over it, and ease onto a new schedule
+rather than jump.
+
+#### Scenario: Nearest stop
+
+- **WHEN** an agent's room is nearer a street corner's stop than its island's gate
+- **THEN** it waits at that corner's stop and the bus drives the streets to halt there
+
+#### Scenario: The bus's card
+
+- **WHEN** the pointer rests on the bus while it is out
+- **THEN** its card shows over it with how many are aboard, and pressing the card stops the bus and opens the bin; with the pointer elsewhere nothing stands over the bus
 
 ### Requirement: Places open in place in the World view
 

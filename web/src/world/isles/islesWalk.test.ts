@@ -9,6 +9,7 @@ import { islesIslandRoads, islesNearestOnRoad } from "./islesStreets";
 import {
   islesArrivalDoors,
   islesBinWalkMs,
+  islesWalkMs,
   islesWalkGraph,
   islesWalkLength,
   islesWalkPath,
@@ -127,14 +128,19 @@ test("a walker stands on its path, faces the way it goes, and stops at the door 
   expect(islesWalkPose(down, 1).y).toBeCloseTo(0.8);
 });
 
-test("one put in the bin walks to its stop at walking pace, however far, so it is seen on its way; a trip under way has it there just before the bus halts (owner try 6, X25)", () => {
-  // Parked: 60 m at 3 m/s, not hurried into nine seconds.
-  expect(islesBinWalkMs(60, null, null)).toBe(20_000);
-  expect(islesBinWalkMs(6, null, null)).toBe(2_000);
-  // Under way, the bus halting at its stop 12 s in, 2 s gone: there by 9.5 s.
-  expect(islesBinWalkMs(60, 12, 2_000)).toBe(9_500);
+test("one put in the bin walks to its stop at walking pace, however far, so it is seen on its way; a trip under way has it there just before the bus halts, though never faster than the fastest walk, slower than the bus (owner try 6, X25 and item 14)", () => {
+  // Parked: 60 m at 1.2 m/s, not hurried into nine seconds.
+  expect(islesBinWalkMs(60, null, null)).toBe(50_000);
+  expect(islesBinWalkMs(6, null, null)).toBe(5_000);
+  // Under way, the bus halting at its stop 12 s in, 2 s gone: there by
+  // 9.5 s.
+  expect(islesBinWalkMs(12, 12, 2_000)).toBe(9_500);
   // A short walk keeps its pace.
-  expect(islesBinWalkMs(6, 12, 2_000)).toBe(2_000);
-  // The bus almost there: still a second's walk.
-  expect(islesBinWalkMs(60, 12, 11_900)).toBe(1_000);
+  expect(islesBinWalkMs(3, 12, 2_000)).toBe(2_500);
+  // Never faster than 2 m/s, the bus's least being 2.5 m/s.
+  expect(islesBinWalkMs(60, 12, 2_000)).toBe(30_000);
+  expect(islesBinWalkMs(6, 12, 11_900)).toBe(3_000);
+  // At most nine seconds' walk elsewhere, but no faster than that either.
+  expect(islesWalkMs(9)).toBe(7_500);
+  expect(islesWalkMs(30)).toBe(15_000);
 });

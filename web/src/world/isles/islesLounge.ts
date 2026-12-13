@@ -5,7 +5,6 @@ import {
   IcosahedronGeometry,
 } from "three";
 import { ISLES_HOME_TOWN, type IslandLayout } from "../spatial/islands";
-import { ISLES_SQUARE, islesCafeStools } from "./islesCivicArt";
 import { ISLES_PALETTE } from "./islesPalette";
 import { box, part } from "./islesParts";
 import { ISLES_GROUND, type IslesSpot } from "./islesPlaces";
@@ -20,6 +19,42 @@ import { ISLES_GROUND, type IslesSpot } from "./islesPlaces";
  * four benches about it, then standing round its edge. Pure.
  */
 
+/**
+ * The square's furniture, in the prototype's units from its centre: its
+ * café tables (`tables('studio', …)`, their stools this far out, islesCafeStools),
+ * its benches' angles and ring, the fountain's basin and the café, drawn
+ * by islesCivicArt.ts. The lounge seats World's quiet agents on them.
+ */
+export const ISLES_SQUARE = {
+  radius: 5.4,
+  tables: [
+    [-2.9, 3],
+    [2.9, 3],
+    [3.5, -1.8],
+    [-3.9, 0.8],
+  ],
+  stool: 0.72,
+  benches: [90, 270],
+  benchRing: 4.3,
+  basin: 1.55,
+  cafe: { x: -3.5, z: -3.1 },
+} as const;
+
+/**
+ * A café table's two stools, in the prototype's units from the square's
+ * centre: side by side on its far side from the fountain, facing it across
+ * the table (owner try 6, item 11), `face` the way they face.
+ */
+export function islesCafeStools(x: number, z: number) {
+  const out = Math.hypot(x, z) || 1;
+  const u = { x: x / out, z: z / out };
+  const face = Math.atan2(-u.z, -u.x);
+  return [-0.36, 0.36].map((t) => ({
+    x: x + u.x * ISLES_SQUARE.stool - u.z * t,
+    z: z + u.z * ISLES_SQUARE.stool + u.x * t,
+    face,
+  }));
+}
 /** A lounge spot: where its figure is, and whether it sits there. */
 export type IslesLoungeSeat = { spot: IslesSpot; seated: boolean };
 
@@ -47,6 +82,8 @@ const STAND_GAP = 0.55;
 /** Clear of any seat, the café and a bench by this, in metres. */
 const STAND_CLEAR = 0.45;
 const CAFE_CLEAR = 1;
+/** In the garden, standing clear of a bench's seat by this, in metres. */
+const GARDEN_CLEAR = 0.3;
 
 /**
  * Another island's garden, in metres from its middle: a paved round this
@@ -148,7 +185,16 @@ function gardenSeats(): IslesLoungeSeat[] {
   const seats = ISLES_GARDEN.benches.flatMap((degrees) =>
     benchSeats(ISLES_GARDEN.benchRing, degrees, SQUARE_BENCH_TOP),
   );
-  return [...seats, ...standing(ISLES_GARDEN.radius + 0.4, [])];
+  // Standing between the benches on the paving's edge, clear of the
+  // streets round the garden's cell, where the bus drives (owner try 6,
+  // item 13).
+  return [
+    ...seats,
+    ...standing(
+      ISLES_GARDEN.radius + 0.1,
+      seats.map(({ spot }) => ({ x: spot.x, z: spot.z, r: GARDEN_CLEAR })),
+    ),
+  ];
 }
 
 let square: IslesLoungeSeat[] | null = null;

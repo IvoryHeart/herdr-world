@@ -330,3 +330,83 @@ test("back at the depot those riding step off in turn and walk into Apartments (
   expect(meshes.waiting).toBe(0);
   meshes.dispose();
 });
+
+test("a new schedule mid-trip eases the bus onto its new way, with no jump (owner try 6, item 14)", () => {
+  const clock = installAdvanceableClock();
+  try {
+    const home = route.stops.get("local")!;
+    const other = townBusTimeline(
+      route.graph,
+      toBus(route.terminus!),
+      [
+        { key: "local", at: toBus(home.halt) },
+        { key: "far", at: toBus(far.halt) },
+      ],
+      1,
+      1,
+      60_000,
+    );
+    const meshes = new IslesBusMeshes(new MeshBasicMaterial());
+    const elapsed = (halt - 3) * 1000;
+    const draw = (shown: typeof timeline) => {
+      meshes.set({
+        layout,
+        terminus: route.terminus,
+        timeline: shown,
+        elapsed: () => elapsed,
+        running: true,
+        stops: [],
+        riders: [],
+      });
+      meshes.frame();
+      const bus = meshes.group.children.find(
+        (child) => child.name === "isles-bus",
+      )!;
+      return { x: bus.position.x, z: bus.position.z };
+    };
+    const before = draw(timeline);
+    clock.advance(16);
+    // The same moment on the new schedule is elsewhere on the road.
+    const target = draw(other);
+    expect(Math.hypot(target.x - before.x, target.z - before.z)).toBeLessThan(
+      0.01,
+    );
+    // It gets there over a fraction of a second, not at once.
+    const steps: number[] = [];
+    let last = target;
+    for (let k = 0; k < 400; k++) {
+      clock.advance(16);
+      const now = draw(other);
+      steps.push(Math.hypot(now.x - last.x, now.z - last.z));
+      last = now;
+    }
+    const fresh = new IslesBusMeshes(new MeshBasicMaterial());
+    fresh.set({
+      layout,
+      terminus: route.terminus,
+      timeline: other,
+      elapsed: () => elapsed,
+      running: true,
+      stops: [],
+      riders: [],
+    });
+    fresh.frame();
+    const truth = fresh.group.children.find(
+      (child) => child.name === "isles-bus",
+    )!.position;
+    expect(Math.hypot(truth.x - before.x, truth.z - before.z)).toBeGreaterThan(
+      0.5,
+    );
+    expect(Math.hypot(last.x - truth.x, last.z - truth.z)).toBeLessThan(0.01);
+    // No frame takes more than a twentieth of the way, and each takes less
+    // than the one before: it eases in.
+    const way = Math.hypot(truth.x - before.x, truth.z - before.z);
+    expect(Math.max(...steps)).toBeLessThan(way / 20);
+    for (let k = 1; k < 30; k++)
+      expect(steps[k]!).toBeLessThanOrEqual(steps[k - 1]! + 1e-9);
+    meshes.dispose();
+    fresh.dispose();
+  } finally {
+    clock.restore();
+  }
+});

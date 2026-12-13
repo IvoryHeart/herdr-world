@@ -17,12 +17,13 @@ import {
   islesStopWaiting,
   islesBinRiders,
   islesBusRoute,
+  islesNearestStop,
   islesStopSpot,
   toBus,
 } from "./islesBus";
 import { islesBeaches, queueSpot, receptionSpot } from "./islesPlaces";
 import { islesRiderTargets } from "./islesTargets";
-import { islesDoor } from "./islesStreets";
+import { islesDoor, islesFootprint } from "./islesStreets";
 import { islesWalkGraph, islesWalkLength, islesWalkPath } from "./islesWalk";
 
 /*
@@ -98,7 +99,21 @@ function world(count: number) {
       z: island.z + plot.z,
     })),
   );
-  return { layout, route, road, spots, pads };
+  // Every building's walls, in world metres (the square is open paving).
+  const walls = layout.islands.flatMap((island) =>
+    island.plots
+      .filter((plot) => plot.key !== "town-centre")
+      .map((plot) => {
+        const w = islesFootprint(plot);
+        return {
+          x0: island.x + w.x0,
+          x1: island.x + w.x1,
+          z0: island.z + w.z0,
+          z1: island.z + w.z1,
+        };
+      }),
+  );
+  return { layout, route, road, spots, pads, walls };
 }
 
 const outsidePad = (
@@ -108,9 +123,12 @@ const outsidePad = (
 
 describe("the bin bus's roads", () => {
   for (const count of [1, 2, 3, 9, 30, 31])
-    test(`${count} groups: every stop is reached, and the road keeps clear of plots and the beach`, () => {
-      const { route, road, spots, pads, layout } = world(count);
-      expect(route.stops.size).toBe(layout.islands.length);
+    test(`${count} groups: every stop is reached, and the road keeps clear of the buildings and the beach (owner try 6, item 13: it drives the streets between the plots)`, () => {
+      const { route, road, spots, walls, layout } = world(count);
+      // Each island's stop by its gate, and its streets' (owner try 6,
+      // item 13).
+      for (const island of layout.islands)
+        expect(route.stops.get(island.key)?.gate).toBeDefined();
       const way = townBusWay(
         route.graph,
         toBus(route.terminus!),
@@ -120,14 +138,30 @@ describe("the bin bus's roads", () => {
         })),
       );
       expect(new Set(way.order)).toEqual(new Set(route.stops.keys()));
+      // The road's nearest approach to any wall, and to any spot past its
+      // half size, over every sampled point (one expect each: there are
+      // thousands of points).
+      let wall = Number.POSITIVE_INFINITY;
+      let spot = Number.POSITIVE_INFINITY;
       for (const point of road) {
-        for (const pad of pads)
-          expect(outsidePad(point, pad)).toBeGreaterThan(BUS + 0.2);
-        for (const spot of spots)
-          expect(
-            Math.hypot(point.x - spot.x, point.z - spot.z),
-          ).toBeGreaterThan(spot.half + BUS);
+        for (const w of walls)
+          wall = Math.min(
+            wall,
+            Math.max(
+              w.x0 - point.x,
+              point.x - w.x1,
+              w.z0 - point.z,
+              point.z - w.z1,
+            ),
+          );
+        for (const one of spots)
+          spot = Math.min(
+            spot,
+            Math.hypot(point.x - one.x, point.z - one.z) - one.half,
+          );
       }
+      expect(wall).toBeGreaterThan(BUS);
+      expect(spot).toBeGreaterThan(BUS);
     });
 
   for (const count of [1, 9, 31])
@@ -167,6 +201,9 @@ describe("those in the bin", () => {
   ]);
   const bridges = islandBridges(layout);
   const route = islesBusRoute(layout, bridges, islesBeaches(layout, bridges));
+  const walks = islesWalkGraph(layout, bridges);
+  const stopOf = (agent: { roomKey: string }) =>
+    islesNearestStop(layout, walks, route.stops.values(), agent.roomKey);
   const agent = (
     key: string,
     roomKey: string,
@@ -199,7 +236,7 @@ describe("those in the bin", () => {
 
   const everyIsland = new Set(layout.islands.map((island) => island.key));
 
-  test("each waits at the stop of its room's island, in the bin's order", () => {
+  test("each waits at a stop on its room's island, in the bin's order", () => {
     const riders = islesBinRiders(
       [
         entry("e3", "p3"),
@@ -208,8 +245,7 @@ describe("those in the bin", () => {
         entry("e4", "p4", 2),
       ],
       agents,
-      layout,
-      route.stops,
+      stopOf,
       everyIsland,
     );
     // p4's runtime generation changed: not that agent.
@@ -217,7 +253,7 @@ describe("those in the bin", () => {
       riders.map(({ entry, agent, stop, slot }) => [
         entry.id,
         agent.key,
-        stop.key,
+        stop.island.key,
         slot,
       ]),
     ).toEqual([
@@ -229,20 +265,14 @@ describe("those in the bin", () => {
 
   test("none waits for a host the Hosts filter hides, so the bus never goes there", () => {
     const entries = [entry("e1", "p1"), entry("e2", "p2"), entry("e3", "p3")];
-    const riders = islesBinRiders(
-      entries,
-      agents,
-      layout,
-      route.stops,
-      new Set(["local"]),
-    );
-    expect(riders.map(({ entry, stop }) => [entry.id, stop.key])).toEqual([
-      ["e1", "local"],
-    ]);
+    const riders = islesBinRiders(entries, agents, stopOf, new Set(["local"]));
+    expect(
+      riders.map(({ entry, stop }) => [entry.id, stop.island.key]),
+    ).toEqual([["e1", "local"]]);
     // Control: with "far" shown, its two wait there too.
     expect(
-      islesBinRiders(entries, agents, layout, route.stops, everyIsland).map(
-        ({ stop }) => stop.key,
+      islesBinRiders(entries, agents, stopOf, everyIsland).map(
+        ({ stop }) => stop.island.key,
       ),
     ).toEqual(["local", "far", "far"]);
   });
@@ -251,8 +281,7 @@ describe("those in the bin", () => {
     const riders = islesBinRiders(
       [entry("e2", "p2"), { ...entry("e3", "p3"), riding: true }],
       agents.map((a) => ({ ...a, displayLabel: `agent ${a.key}` })),
-      layout,
-      route.stops,
+      stopOf,
       everyIsland,
     );
     const targets = islesRiderTargets(
@@ -289,15 +318,16 @@ describe("those in the bin", () => {
   });
 
   test("past the line's length they stand where the last shown one does", () => {
-    const stop = route.stops.get("far")!;
-    const last = islesStopSpot(stop, ISLES_STOP_SHOWN - 1);
-    expect(islesStopSpot(stop, ISLES_STOP_SHOWN + 3)).toEqual(last);
-    expect(islesStopSpot(stop, 0)).not.toEqual(last);
+    for (const stop of [route.stops.get("far")!, stopOf(agents[1]!)!]) {
+      const last = islesStopSpot(stop, ISLES_STOP_SHOWN - 1);
+      expect(islesStopSpot(stop, ISLES_STOP_SHOWN + 3)).toEqual(last);
+      expect(islesStopSpot(stop, 0)).not.toEqual(last);
+    }
   });
 });
 
 for (const count of [1, 9, 31])
-  test(`${count} groups: one put in the bin walks the roads from its room's door to its island's stop, past every other house; riders walk from the depot into Apartments (owner try 6, items 5 and 7)`, () => {
+  test(`${count} groups: one put in the bin walks the roads from its room's door to its nearest stop, past every other house; riders walk from the bus into Apartments (owner try 6, items 5, 7 and 13)`, () => {
     const { layout, route } = world(count);
     const graph = islesWalkGraph(layout, islandBridges(layout));
     const houses = layout.islands.flatMap((island) =>
@@ -321,7 +351,10 @@ for (const count of [1, 9, 31])
         if (plot.kind === "civic") continue;
         const door = islesDoor(plot);
         const from = { x: island.x + door.x, z: island.z + door.z };
-        const to = islesStopSpot(route.stops.get(island.key)!, 0);
+        const to = islesStopSpot(
+          islesNearestStop(layout, graph, route.stops.values(), plot.key)!,
+          0,
+        );
         const path = islesWalkPath(graph, from, to)!;
         expect(path[0]).toEqual(from);
         expect(path.at(-1)).toEqual(to);
@@ -339,7 +372,7 @@ for (const count of [1, 9, 31])
     expect(islesWalkLength(path)).toBeLessThan(Math.PI * home.radius);
   });
 
-test("on one island the bus leaves the depot by the avenue, drives its ring road once round to the stop and back into the depot, not a hop (port-61, owner try 6 item 7)", () => {
+test("on one island the bus parks at Apartments' door, sets off at once for the gate's stop across the island, halts at each stop and is home when the trip ends (port-61, owner try 6 items 7 and 13)", () => {
   const layout = layoutIslands([
     {
       key: "local",
@@ -355,57 +388,67 @@ test("on one island the bus leaves the depot by the avenue, drives its ring road
   const route = islesBusRoute(layout, bridges, islesBeaches(layout, bridges));
   const island = layout.islands[0]!;
   const terminus = toBus(route.terminus!);
-  const stop = route.stops.get(island.key)!;
-  // It parks in the Bus depot's bay, in front of the depot, on no plot.
-  expect(route.terminus!.x - island.x).toBeCloseTo(ISLES_BUS_DEPOT.x, 6);
-  const bay = route.terminus!.z - island.z;
-  expect(bay).toBeGreaterThan(ISLES_BUS_DEPOT.z + ISLES_BUS_DEPOT.d / 2 - 1.2);
-  expect(bay).toBeLessThan(ISLES_BUS_DEPOT.z + ISLES_BUS_DEPOT.d / 2 + 0.6);
-  const timeline = townBusTimeline(
-    route.graph,
-    terminus,
-    [{ key: stop.key, at: toBus(stop.halt) }],
-    1,
-    1,
-    60_000,
+  const door = islesDoor(
+    island.plots.find((plot) => plot.key === "apartments")!,
   );
-  const halt = timeline.halts.get(stop.key)!;
-  // It sets off at once, and is across its island before it halts.
-  const at = (ms: number) => fromBus(townBusPose(timeline, terminus, ms));
-  const far = Math.max(
-    ...Array.from({ length: 40 }, (_, n) => {
-      const p = at((halt.at * 1000 * n) / 40);
-      return Math.hypot(p.x - route.terminus!.x, p.z - route.terminus!.z);
-    }),
-  );
-  expect(far).toBeGreaterThan(island.radius);
-  expect(timeline.start).toBeLessThan(5);
-  // It halts at its stop and is home when the trip ends.
-  const there = at(halt.open * 1000);
-  expect(Math.hypot(there.x - stop.halt.x, there.z - stop.halt.z)).toBeLessThan(
-    0.01,
-  );
-  const home = at(59_999);
-  expect(
-    Math.hypot(home.x - route.terminus!.x, home.z - route.terminus!.z),
-  ).toBeLessThan(0.01);
+  // On the street before Apartments' door.
+  expect(route.terminus!.x - island.x).toBeCloseTo(door.x, 6);
+  const out = route.terminus!.z - island.z - door.z;
+  expect(out).toBeGreaterThan(0);
+  expect(out).toBeLessThan(1.2);
+  for (const stop of [
+    route.stops.get(island.key)!,
+    // Every street's stop but the terminus's own, where it parks.
+    ...[...route.stops.values()].filter(
+      (one) => !one.gate && one.key !== `${island.key}#apartments`,
+    ),
+  ]) {
+    const timeline = townBusTimeline(
+      route.graph,
+      terminus,
+      [{ key: stop.key, at: toBus(stop.halt) }],
+      1,
+      1,
+      60_000,
+    );
+    const halt = timeline.halts.get(stop.key)!;
+    const at = (ms: number) => fromBus(townBusPose(timeline, terminus, ms));
+    // To the gate's stop, across the island, it sets off at once; to a
+    // near one Town's timeline waits at the door, so it is home on time.
+    if (stop.gate) expect(timeline.start).toBeLessThan(5);
+    const there = at(halt.open * 1000);
+    expect(
+      Math.hypot(there.x - stop.halt.x, there.z - stop.halt.z),
+    ).toBeLessThan(0.01);
+    const home = at(59_999);
+    expect(
+      Math.hypot(home.x - route.terminus!.x, home.z - route.terminus!.z),
+    ).toBeLessThan(0.01);
+  }
 });
 
-test("the Bus depot stands beside Apartments, as Town's does, and the bus parks along its front, its roads clear of the depot's and the Town hall's walls (owner try 6, X27)", () => {
+test("the Bus depot stands beside Apartments, its front on the same street, and the bus's terminus is at Apartments' door, its roads clear of the depot's and the Town hall's walls (owner try 6, X27 and item 13)", () => {
   const flats = ISLES_HOME_TOWN.apartments;
-  // In Apartments' row, the next building along it.
+  // In Apartments' row, the next building along it, its front in line.
   expect(Math.abs(ISLES_BUS_DEPOT.z - flats.z)).toBeLessThan(1);
   const gap =
     Math.abs(ISLES_BUS_DEPOT.x - flats.x) - (ISLES_BUS_DEPOT.w + flats.w) / 2;
   expect(gap).toBeGreaterThan(0);
   expect(gap).toBeLessThan(2);
+  expect(ISLES_BUS_DEPOT.z + ISLES_BUS_DEPOT.d / 2).toBeCloseTo(
+    flats.z + flats.d / 2,
+    6,
+  );
   for (const count of [1, 9, 31]) {
     const { layout, route, road } = world(count);
     const home = layout.islands.find((island) => island.home)!;
-    // Parked in front of the depot's door.
-    expect(route.terminus!.z - home.z).toBeGreaterThan(
-      ISLES_BUS_DEPOT.z + ISLES_BUS_DEPOT.d / 2,
+    // Its terminus is a stop, at Apartments' door.
+    const door = islesDoor(
+      home.plots.find((plot) => plot.key === "apartments")!,
     );
+    const stop = route.stops.get(`${home.key}#apartments`)!;
+    expect(stop.halt).toEqual(route.terminus!);
+    expect(route.terminus!.x - home.x).toBeCloseTo(door.x, 6);
     for (const wall of [ISLES_BUS_DEPOT, ISLES_TOWN_HALL])
       for (const point of road) {
         const out = Math.max(

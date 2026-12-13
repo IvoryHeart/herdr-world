@@ -856,21 +856,42 @@ The *Places that open in place* rules apply, drawn in 3D:
     (`townRiderFirstOuting`); with calm or reduced motion it stands there.
     A walk now joins the roads at the nearest point of the nearest road,
     not the nearest crossing, so no walk (a new agent's arrival too) cuts
-    across another house (`islesWalk.ts` `islesWalkPath`). The stop by the
-    gate is the one the bus halts at: a corner's sign is still a drop
-    target only, as the streets are narrower than the bus and keep 0.4 m
-    from the houses, under the half metre the bus keeps.
-  - Item 7: the bus parks in the Bus depot's bay, along its front at its
-    door, and drives in and out by the avenue and the depot's yard off the
-    home ring (`islesBus.ts` `DEPOT_BAY`); the depot's art no longer draws
-    a bus of its own. The depot stands beside Apartments in the front
-    row, as Town's terminus stands by its Apartments, and the Post office
-    takes its old place beside the Town hall (X27;
-    `spatial/islands.ts` `ISLES_BUS_DEPOT`, `ISLES_BUS_DEPOT_YARD`). Back from a trip, its riders step off in the order
-    they got on and walk the roads into the Apartments' door, the
-    timeline keeping that walk's time at its end. There is one bus, so an
-    island without Apartments sends its riders to the same depot: the bus
-    crosses the bridges to its stop and brings them home.
+    across another house (`islesWalk.ts` `islesWalkPath`). Since item 13
+    the stop is the nearest by the roads, not the gate's (below).
+  - Items 7 and 13: the bus parks at Apartments' door, its terminus, on
+    the street before it (`islesBus.ts` `apartmentsHalt`); the Bus depot
+    stands beside Apartments in the front row, its front in line with
+    Apartments' on the same street, and the Post office takes its old
+    place beside the Town hall (X27; `spatial/islands.ts`
+    `ISLES_BUS_DEPOT`); the depot's art draws no bus of its own. Back
+    from a trip, its riders step off in the order they got on and walk
+    into the Apartments' door, the timeline keeping that walk's time at
+    its end. There is one bus, so an island without Apartments sends its
+    riders to the same door: the bus crosses the bridges and brings them
+    home.
+  - Item 13: a stop stands at every street corner and street end the bus
+    reaches, besides the gate's, and one at Apartments' door
+    (`islesCornerStops.ts` `islesStreetStops`), each with its halt on the
+    road, its sign on the verge and a line along the verge, clear of the
+    roads, the buildings and another island's garden; a corner with no
+    room for its line has none. The bus drives the drawn roads (the home
+    ring and streets, every island's streets and paths, the bridges; not
+    the doors' walks), cut at every crossing and stop (`islesWalk.ts`
+    `islesRoadGraph`); a stretch along a tower's wall, which the bus does
+    not fit, is left out, and another island's undrawn ring joins its
+    gate and landings round them; it brushes a house's wall by at most
+    4 cm on another island's narrow streets. One put in the bin waits at
+    the stop on its island nearest its room's door by walking distance
+    (`islesBus.ts` `islesNearestStop`, `islesWalk.ts`
+    `islesWalkDistances`); the bus halts at each stop where someone waits.
+    Another island's garden lounge stands its crowd between the benches,
+    clear of the streets round it.
+  - Item 14: walkers go 1.2 m/s, never hurried past 2 m/s; the bus cruises
+    at least 2.5 m/s (`islesWalk.ts`). No label or speed stands over the
+    bus: with the pointer on it its card shows how many are aboard and a
+    press on the card or the bus stops it and opens the bin
+    (`IslesBusTag.tsx`). A new schedule eases the bus onto its new way
+    from where it is shown, and it turns smoothly (`islesBusMeshes.ts`).
   - Item 8: the Observatory's dials stand centred however many show (at
     most three), and in the sky chart each harness's switch is centred on
     its own dial, in the first row it fits beside the others; those with
@@ -886,11 +907,12 @@ The *Places that open in place* rules apply, drawn in 3D:
     A resting agent's calm pin (the lounge's "z") is hushed on the island
     view until it or its building is hovered, as the buildings' names
     (`islesLabels.ts`); a pin that needs you always shows.
-  - X25: one put in the bin walks from its room's door to its island's
-    stop at walking pace, however far (`islesWalk.ts` `islesBinWalkMs`),
-    not hurried into nine seconds, so it is seen on its way; while a trip
-    is under way it arrives just before the bus halts there. Under Calm or
-    reduced motion it stands at the stop at once.
+  - X25: one put in the bin walks from its room's door to its stop at
+    walking pace, however far (`islesWalk.ts` `islesBinWalkMs`), not
+    hurried into nine seconds, so it is seen on its way; while a trip is
+    under way it arrives just before the bus halts there where it can
+    without outpacing the bus (item 14). Under Calm or reduced motion it
+    stands at the stop at once.
   - X30: a building pressed while another stands open replaces it on the
     Escape stack (`useIslesLevels.tsx`), so one Escape goes back to where
     the camera stood before the first.

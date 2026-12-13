@@ -1,33 +1,50 @@
 /**
- * A bin bus stop at every street corner (owner try 5, item 11), so an agent
- * is put in the bin from anywhere: dropped on any stop's plate it goes in
- * the bin as on its island's stop. Those in the bin still wait at their
- * island's stop by the gate, where the bus halts (islesBus.ts); a corner's
- * stop is a sign and a drop target only.
+ * A bin bus stop at every street corner and street end (owner try 5, item
+ * 11; owner try 6, item 13), besides the island's stop by its gate, and on
+ * the home island one at Apartments' door, the bus's terminus. The bus
+ * halts at each where someone waits (islesBus.ts), and one put in the bin
+ * walks to the nearest by the roads.
  *
  * A corner is where a street meets or crosses another street or the ring
  * road at an angle: the ring's own bends and a street running straight on
- * are none. Its sign stands on the corner's verge clear of roads and
- * buildings.
+ * are none. A street's end is where it meets no other road. Each stop's
+ * halt is on the road there; its sign stands on the verge clear of roads
+ * and buildings, and those waiting stand in a line along the verge from it.
  */
 
-import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
-import type { IslesBeach } from "./islesPlaces";
-import {
-  type IslesRoad,
-  islesFootprint,
-  islesIslandRoads,
-} from "./islesStreets";
+import type { IslandLayout } from "../spatial/islands";
+import { ISLES_GARDEN, islesLoungeCentre } from "./islesLounge";
+import { type IslesRoad, islesFootprint } from "./islesStreets";
 
 type Point = { x: number; z: number };
 
-export type IslesCornerStop = {
-  /** Its island's key and its place among the island's corners. */
+/** A stop off the gate, relative to its island. */
+export type IslesStreetStop = {
+  /** Its island's key and its place among the island's stops. */
   key: string;
-  island: string;
-  /** Its sign, in world metres. */
-  at: Point;
+  /** Where the bus halts, on the road. */
+  halt: Point;
+  /** Its sign, on the verge. */
+  sign: Point;
+  /** The way the line of those waiting runs from its sign. */
+  line: Point;
 };
+
+/** Those waiting stand this far apart, the first this far from the sign. */
+const LINE_FIRST = 0.5;
+const LINE_STEP = 0.45;
+/** A figure's half width, and the room it keeps from a road's edge. */
+const FIGURE = 0.25;
+
+/** Clear of another island's garden, its lounge, where those resting stand. */
+function offGarden(island: IslandLayout, at: Point) {
+  if (island.home) return true;
+  const centre = islesLoungeCentre(island);
+  return (
+    Math.hypot(at.x - centre.x, at.z - centre.z) >
+    ISLES_GARDEN.radius + FIGURE + 0.1
+  );
+}
 
 /** Road ends this close meet. */
 const MEET = 0.2;
@@ -117,6 +134,7 @@ function verge(
   ] as const) {
     const at = { x: corner.x + sx * step, z: corner.z + sz * step };
     const clear =
+      offGarden(island, at) &&
       roads.every((road) => off(road, at) > road.width / 2 + 0.1) &&
       walls.every(
         (w) =>
@@ -130,30 +148,101 @@ function verge(
   return null;
 }
 
-/** Every shown island's corner stops, none by its gate's stop (`gates`, by island). */
-export function islesCornerStops(
-  layout: ArchipelagoLayout,
-  beaches: ReadonlyMap<string, IslesBeach>,
-  shown: (island: string) => boolean,
-  gates: ReadonlyMap<string, Point>,
-): IslesCornerStop[] {
-  return layout.islands.flatMap((island) => {
-    const beach = beaches.get(island.key);
-    if (!beach || !shown(island.key)) return [];
-    const roads = islesIslandRoads(island, island.plots, beach);
-    const gate = gates.get(island.key);
-    const stops: IslesCornerStop[] = [];
-    for (const corner of islesCorners(roads)) {
-      const sign = verge(island, roads, corner);
-      if (!sign) continue;
-      const at = { x: island.x + sign.x, z: island.z + sign.z };
-      if (gate && Math.hypot(at.x - gate.x, at.z - gate.z) < APART) continue;
-      stops.push({
-        key: `${island.key}#${stops.length + 1}`,
-        island: island.key,
-        at,
-      });
-    }
-    return stops;
-  });
+/** @internal Exported for its test. Where a street ends without meeting another road, relative to its island. */
+export function islesStreetEnds(roads: readonly IslesRoad[]): Point[] {
+  const drives = roads.filter((road) => road.kind !== "walk");
+  return roads
+    .filter((road) => road.kind === "street")
+    .flatMap((road) => [
+      { x: road.ax, z: road.az },
+      { x: road.bx, z: road.bz },
+    ])
+    .filter(
+      (end) => drives.filter((road) => off(road, end) < MEET).length === 1,
+    );
+}
+
+/** The way a stop's line runs from its sign: along a verge, clear of roads and buildings; null where none is. */
+function lineOf(
+  island: IslandLayout,
+  roads: readonly IslesRoad[],
+  halt: Point,
+  sign: Point,
+): Point | null {
+  const sx = Math.sign(sign.x - halt.x) || 1;
+  const sz = Math.sign(sign.z - halt.z) || 1;
+  const walls = island.plots.map(islesFootprint);
+  const ways = [
+    { x: sx, z: 0 },
+    { x: 0, z: sz },
+    { x: -sx, z: 0 },
+    { x: 0, z: -sz },
+  ];
+  const clear = (way: Point) =>
+    Array.from({ length: 4 }, (_, slot) => ({
+      x: sign.x + way.x * (LINE_FIRST + slot * LINE_STEP),
+      z: sign.z + way.z * (LINE_FIRST + slot * LINE_STEP),
+    })).every(
+      (at) =>
+        offGarden(island, at) &&
+        roads.every(
+          (road) =>
+            road.kind === "walk" || off(road, at) > road.width / 2 + FIGURE,
+        ) &&
+        walls.every(
+          (w) =>
+            at.x < w.x0 - FIGURE ||
+            at.x > w.x1 + FIGURE ||
+            at.z < w.z0 - FIGURE ||
+            at.z > w.z1 + FIGURE,
+        ),
+    );
+  return ways.find(clear) ?? null;
+}
+
+/**
+ * An island's stops off its gate, relative to it: its `terminus` first (on
+ * the home island, at Apartments' door), then its corners, then its
+ * streets' ends; none within a few metres of another or of its gate's
+ * stop's halt (`gate`).
+ */
+export function islesStreetStops(
+  island: IslandLayout,
+  roads: readonly IslesRoad[],
+  gate: Point | null,
+  terminus: Point | null,
+): IslesStreetStop[] {
+  const stops: IslesStreetStop[] = [];
+  const taken = gate ? [gate] : [];
+  const add = (key: string, halt: Point, sign: Point | null) => {
+    const line = sign && lineOf(island, roads, halt, sign);
+    if (!sign || !line) return;
+    taken.push(halt);
+    stops.push({ key, halt, sign, line });
+  };
+  if (terminus) {
+    // Across the street from Apartments' door, beside its walk, so it
+    // stands before no desk and clear of the door.
+    const street = roads
+      .filter((road) => road.kind === "street" && off(road, terminus) < MEET)
+      .sort((a, b) => b.width - a.width)[0];
+    const out = (street?.width ?? 0.9) / 2 + VERGE;
+    add(`${island.key}#apartments`, terminus, {
+      x: terminus.x + 0.6,
+      z: terminus.z + out,
+    });
+  }
+  const free = (p: Point) =>
+    taken.every((one) => Math.hypot(one.x - p.x, one.z - p.z) >= APART);
+  for (const corner of islesCorners(roads))
+    if (free(corner))
+      add(
+        `${island.key}#${stops.length + 1}`,
+        corner,
+        verge(island, roads, corner),
+      );
+  for (const end of islesStreetEnds(roads))
+    if (free(end))
+      add(`${island.key}#${stops.length + 1}`, end, verge(island, roads, end));
+  return stops;
 }

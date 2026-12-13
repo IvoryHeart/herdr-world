@@ -82,6 +82,9 @@ export type IslesBusDrawing = {
   riders: readonly IslesRider[];
 };
 
+/** How quickly the bus eases onto a new schedule's way, and turns to face its way, in ms. */
+const EASE_MS = 600;
+const TURN_MS = 120;
 /** The prototype's bus (4.4 by 1.5 metres) at half scale, its top 1.28 m up. */
 const BUS = { length: 2.2, width: 0.75 } as const;
 /** The bus's red, Town's bus and stop flag's (townBus.css). */
@@ -174,6 +177,11 @@ export class IslesBusMeshes {
   private drawing: IslesBusDrawing | null = null;
   /** Parked along the depot's front, the way it drives in. */
   private heading = ISLES_BUS_PARKED_HEADING;
+  /** The timeline last drawn, and the offset still easing off from it. */
+  private lastTimeline: TownBusTimeline | null = null;
+  private ease = { x: 0, z: 0 };
+  /** When the last frame was drawn (clock.monotonic()). */
+  private lastAt: number | null = null;
   private last: Point | null = null;
   private readonly matrix = new Matrix4();
   private readonly rotation = new Quaternion();
@@ -284,12 +292,31 @@ export class IslesBusMeshes {
       elapsed === null || !drawing.timeline
         ? townBusParked(terminus)
         : townBusPose(drawing.timeline, terminus, elapsed);
-    const at = fromBus(pose);
-    // It faces the way it last moved; parked, the way it came in.
+    const raw = fromBus(pose);
+    const now = clock.monotonic();
+    const dt = this.lastAt === null ? 0 : Math.max(0, now - this.lastAt);
+    this.lastAt = now;
+    // A new schedule (owner try 6, item 14): from where it is shown, the
+    // bus eases onto its new way instead of jumping to it.
+    const fade = Math.exp(-dt / EASE_MS);
+    this.ease = { x: this.ease.x * fade, z: this.ease.z * fade };
+    if (drawing.timeline !== this.lastTimeline && this.last)
+      this.ease = { x: this.last.x - raw.x, z: this.last.z - raw.z };
+    this.lastTimeline = drawing.timeline;
+    const at = { x: raw.x + this.ease.x, z: raw.z + this.ease.z };
+    // It faces the way it last moved, turning smoothly; parked, the way it
+    // came in.
     if (this.last) {
       const dx = at.x - this.last.x;
       const dz = at.z - this.last.z;
-      if (Math.hypot(dx, dz) > 1e-4) this.heading = Math.atan2(dx, dz);
+      if (Math.hypot(dx, dz) > 1e-4) {
+        const want = Math.atan2(dx, dz);
+        const turn = Math.atan2(
+          Math.sin(want - this.heading),
+          Math.cos(want - this.heading),
+        );
+        this.heading += turn * (dt === 0 ? 1 : 1 - Math.exp(-dt / TURN_MS));
+      }
     }
     this.last = at;
     this.rotation.setFromAxisAngle(this.up, this.heading - Math.PI / 2);
@@ -299,7 +326,6 @@ export class IslesBusMeshes {
     // Those waiting, until the bus halts at their stop for them; on their
     // way to it; and back at the depot, stepping off and walking in.
     const seconds = elapsed === null ? null : elapsed / 1000;
-    const now = clock.monotonic();
     let walking = false;
     let n = 0;
     for (const rider of drawing.riders) {

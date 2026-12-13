@@ -23,6 +23,7 @@ import {
   IslesKit as Kit,
   lit,
 } from "./islesKit";
+import { ISLES_SQUARE, islesCafeStools } from "./islesLounge";
 import { ISLES_GROUND } from "./islesPlaces";
 import {
   ISLES_SIGN_ROWS,
@@ -806,43 +807,7 @@ function cafe(k: IslesKit) {
   k.box(1.8, 0.7, 0.05, WIN, 0, 1.3, 0.92, g);
 }
 
-/**
- * The square's furniture, in the prototype's units from its centre: its
- * café tables (`tables('studio', …)`, a stool either side, this far out),
- * its benches' angles and ring, the fountain's basin and the café. The
- * lounge seats World's quiet agents on them (islesLounge.ts).
- */
-export const ISLES_SQUARE = {
-  radius: 5.4,
-  tables: [
-    [-2.9, 3],
-    [2.9, 3],
-    [3.5, -1.8],
-    [-3.9, 0.8],
-  ],
-  stool: 0.72,
-  benches: [90, 270],
-  benchRing: 4.3,
-  basin: 1.55,
-  cafe: { x: -3.5, z: -3.1 },
-} as const;
 const CAFE_TABLES = ISLES_SQUARE.tables;
-
-/**
- * A café table's two stools, in the prototype's units from the square's
- * centre: side by side on its far side from the fountain, facing it across
- * the table (owner try 6, item 11), `face` the way they face.
- */
-export function islesCafeStools(x: number, z: number) {
-  const out = Math.hypot(x, z) || 1;
-  const u = { x: x / out, z: z / out };
-  const face = Math.atan2(-u.z, -u.x);
-  return [-0.36, 0.36].map((t) => ({
-    x: x + u.x * ISLES_SQUARE.stool - u.z * t,
-    z: z + u.z * ISLES_SQUARE.stool + u.x * t,
-    face,
-  }));
-}
 const PARASOLS = ["#2c6b70", "#e6d7b2", "#b9654c", "#55698a"];
 
 /** A round table under a parasol, its stools on its far side from the fountain. */
