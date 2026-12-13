@@ -108,8 +108,10 @@ resident: an ending World sees replaces the found record of that session.
 - **In Town**, the building opens in place: its front wall fades to the
   lobby along the ground floor and one block per harness with residents
   above it (Claude Code, Codex, Pi, Oh My Pi, others by name, then Other).
-  Each block's plate names it and its count; its bottom floor is today and
-  the one above yesterday (move-in days in the service's local time). Each
+  Each block's plate names it and its count; its two floors are its two
+  newest move-in days with residents (in the service's local time), the
+  newest on top, each plate naming its real day (Today, Yesterday or
+  "Fri 27 Nov"); a block with one such day shows one. Each
   flat shows one of that day's newest residents asleep in its close-up look
   under a blanket in its kept colour; its name tag ("name · 14:05", or
   "· away") opens its card beside it (a bottom sheet on a phone). A floor's
@@ -123,17 +125,17 @@ resident: an ending World sees replaces the found record of that session.
   its older floors instead.
   - The concierge (**Search**) searches every resident, as the dialog does;
     choosing one opens its card, going up to its block's floor when it is
-    older. A resident with no flat on screen (beyond a day's newest, or on a
-    day past the directory's pages) opens its own card, pinned to its
+    older. A resident with no flat on screen (beyond a day's newest) opens
+    its own card, pinned to its
     floor's plate or the block's directory; so does choosing it from a
     day's list. Each card is its own resident's: an **Evict…** started on
     one never carries to the next. The **Board** lists every block with its count and today's and
     yesterday's.
   - A block's plate goes up to its older floors: the block grows above the
-    roof with one floor per day, newest nearest the ground, six days at a
-    time, while the other blocks dim. Its **Directory** pages through older
-    days ("Fri 20 Nov – Thu 26 Nov · 9 residents · floors 1–6") and says how
-    many earlier residents only search reaches. Zoom out, Escape or the
+    roof with one floor per day, the newest on top and older below, six
+    days at a time, while the other blocks dim. Its **Directory** pages
+    through every day with residents back to the oldest ("Fri 20 Nov – Thu
+    26 Nov · 9 residents · floors 1–6"). Zoom out, Escape or the
     path steps back down.
   - **Resume in room** in a card: when the start is confirmed the resident
     wakes and walks out of the door toward its room, whose desk lights; its

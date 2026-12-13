@@ -60,6 +60,8 @@ export function useIslesBus(
   office: HerdrOfficeProjection,
   look: (agent: OfficeAgent) => TownLook,
   visible: ReadonlySet<string>,
+  /** Apartments stands open in place: the bus parked at its door steps aside. */
+  apartmentsOpen = false,
 ) {
   const bin = useWorldBin();
   const route = useMemo(
@@ -223,6 +225,7 @@ export function useIslesBus(
       timeline,
       elapsed: () => binBusClock(bin, clock.monotonic()).elapsed,
       running: bin.bus.elapsed_ms !== null && !bin.bus.stopped,
+      parkedHidden: apartmentsOpen,
       stops: [...route.stops.values()]
         .filter((stop) => visible.has(stop.island.key))
         .map(islesStopSign),
@@ -262,6 +265,7 @@ export function useIslesBus(
     visible,
     roads,
     alight,
+    apartmentsOpen,
   ]);
   // Where the bus is now while it is out, as the stage draws it; null at home.
   const out = useRef({ bin, route, timeline });

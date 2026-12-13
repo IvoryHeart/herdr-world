@@ -54,6 +54,11 @@ const LX = -9.05;
 const TOP = GH + 2 * FH;
 /** The block's own flat-floors, under the ones the second level grows. */
 const LOWER = 2;
+/**
+ * A lobby floor's top: its newest day on the upper floor, the one before
+ * below (owner try 6, item 9: the top floor shows the latest).
+ */
+const lobbyY = (f: number) => floorY(LOWER - 1 - f);
 /** Flats a floor, as the prototype draws them. */
 const FLATS = 3;
 /** Floors the second level draws at least. */
@@ -284,7 +289,7 @@ function lobby(k: IslesKit, shared: ApartmentsInPlace, phone: boolean) {
     k.cyl(0.1, 0.08, 0.2, 8, pot, x + 0.75, 0.3, 1.5);
     k.mesh(new IcosahedronGeometry(0.17, 0), leaf, x + 0.75, 0.52, 1.5);
     for (let f = 0; f < 2; f++)
-      floor(k, x, floorY(f), b * 2 + f, shared.lobby.floors[i]?.[f] ?? []);
+      floor(k, x, lobbyY(f), b * 2 + f, shared.lobby.floors[i]?.[f] ?? []);
   });
 }
 
@@ -299,7 +304,8 @@ function grown(
   const x = bx(b);
   for (let f = 0; f < floors; f++) {
     const y = TOP - base + f * FH;
-    const residents = shared.older.floors[f + LOWER] ?? [];
+    // The page's newest day on top, its older ones below.
+    const residents = shared.older.floors[floors - 1 - f] ?? [];
     k.box(BW, FH, ZB + 2.2, sand, x, y + FH / 2, (ZB - 2.2) / 2);
     for (const s of [-1, 1])
       k.box(0.16, FH, 4.4, sand, x + s * (BW / 2 - 0.08), y + FH / 2, 0);
@@ -350,19 +356,20 @@ function spotOf(
     case "floor":
       if (spot.level === 1)
         return spot.at === "day"
-          ? [block(spot.block) + 0.55, floorY(spot.floor) + 0.2, 3.0, 0.34]
-          : [block(spot.block), floorY(spot.floor) + FH / 2, BW, FH];
+          ? [block(spot.block) + 0.55, lobbyY(spot.floor) + 0.2, 3.0, 0.34]
+          : [block(spot.block), lobbyY(spot.floor) + FH / 2, BW, FH];
       return spot.at === "day"
         ? phone
-          ? [ox + 0.55, olderY(spot.floor) + 0.2, 3.0, 0.34]
-          : [ox - BW / 2 - 1.85, olderY(spot.floor) + FH / 2, 3.3, 0.7]
-        : [ox, olderY(spot.floor) + FH / 2 - 0.06, BW, FH];
+          ? [ox + 0.55, olderY(shared, spot.floor) + 0.2, 3.0, 0.34]
+          : [ox - BW / 2 - 1.85, olderY(shared, spot.floor) + FH / 2, 3.3, 0.7]
+        : [ox, olderY(shared, spot.floor) + FH / 2 - 0.06, BW, FH];
     case "flat":
       // As tall as the prototype's tags, two fifths of the floor, under
       // its ceiling and over the bed.
       return [
         (spot.level === 1 ? block(spot.block) : ox) + (spot.flat - 1) * FW,
-        (spot.level === 1 ? floorY(spot.floor) : olderY(spot.floor)) + 1.36,
+        (spot.level === 1 ? lobbyY(spot.floor) : olderY(shared, spot.floor)) +
+          1.36,
         1.34,
         TAG_H,
       ];
@@ -395,16 +402,17 @@ export function lobbyBoard(
 /** A resident's tag's height, in metres. */
 const TAG_H = 0.72;
 
-/** Floors grown above the roof: the block's older days past its own two. */
+/** Floors grown above the roof: the directory page's days, as Town's. */
 const upperFloors = (shared: ApartmentsInPlace) =>
-  Math.max(UPPER_FLOORS, (shared.older.block?.floors.length ?? 0) - LOWER);
+  Math.max(UPPER_FLOORS, shared.older.block?.floors.length ?? 0);
 
 /**
- * The top of the older block's floor `f` (the prototype's `apFillAll`): its
- * first two days on the block's own floors, the rest grown above its roof.
+ * The top of the older block's floor `f`, grown above its roof as Town
+ * grows its block: the page's newest day on top, older below (owner try 6,
+ * item 9), while the block's own floors keep the lobby's two.
  */
-const olderY = (f: number) =>
-  f < LOWER ? floorY(f) : TOP + (f - LOWER) * FH + 0.06;
+const olderY = (shared: ApartmentsInPlace, f: number) =>
+  TOP + (upperFloors(shared) - 1 - f) * FH + 0.06;
 
 /** A resident's tag, in the prototype's two lines: its name, then when. */
 function tagged(
@@ -593,10 +601,10 @@ export function islesApartmentsPlace(
   const firstLabels: IslesInPlaceLabel[] = [
     ...(phone
       ? []
-      : ["Today", "Yesterday"].map((day, f) => ({
+      : ["Latest", "Before"].map((day, f) => ({
           id: `side:${f}`,
           look: "apt-side",
-          rect: rect(LX - LW / 2 - 1.2, floorY(f) + 0.8, ZF, 2.0, 0.6),
+          rect: rect(LX - LW / 2 - 1.2, lobbyY(f) + 0.8, ZF, 2.0, 0.6),
           content: (
             <span>
               {day}

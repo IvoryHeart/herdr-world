@@ -188,7 +188,6 @@ export function parseApartmentBlocks(
             pages: (Array.isArray(directory.pages) ? directory.pages : [])
               .map(pageOf)
               .filter((item): item is ApartmentDirectoryPage => item !== null),
-            earlier: count(directory.earlier),
           },
         }
       : {}),

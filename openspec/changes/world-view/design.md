@@ -899,6 +899,19 @@ The *Places that open in place* rules apply, drawn in 3D:
     `islesSkylineSwitches`), for any number of harnesses, on a desktop and
     a phone. The hours' scale is drawn under its bars across ±XS, marked
     at its ends and middle, where −24 h, −12 h and now stand.
+  - Item 9 (answer: "Top layers show the latest, as they are easily
+    accessible"): the service gives each block's lobby its two newest
+    move-in days with residents, newest first, each plate naming its real
+    day (Today, Yesterday or "Wed 9 Dec"), so a floor is never an empty
+    calendar day while thousands sleep; a block with one such day shows one
+    (`shared/apartmentBlocks.ts`). Its Directory pages back to the oldest
+    day, with no 20-page cap. Town and the World view stack the newest on
+    top, older below, in the lobby and on the second level
+    (`town/townApartmentsInside.ts`, `isles/islesApartments.tsx`); the
+    World view grows the whole page above the roof, as Town does, its
+    lobby keeping its two. While Apartments stands open the bus parked at
+    its door is not drawn, so it never stands before the lobby
+    (`islesBusMeshes.ts` `parkedHidden`).
   - X28: a phone's names are wider than its dials stand apart, so there
     they stand in one row in the dials' order, each run that would touch
     placed where its names stand nearest their dials (a name with room

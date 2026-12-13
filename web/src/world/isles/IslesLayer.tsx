@@ -193,6 +193,7 @@ export function IslesLayer(props: Props) {
     office,
     props.look,
     visible,
+    places.controller.state.open?.place.key === "apartments",
   );
   // A working agent's bubble, as the prototype's desks show it and Town's
   // step bubbles do: its quest's current step from World's desk reads, or

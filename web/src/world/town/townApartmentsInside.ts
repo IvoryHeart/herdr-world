@@ -129,7 +129,10 @@ function floorBox(
   };
 }
 
-/** `count` blocks side by side above the lobby, each with two floors. */
+/**
+ * `count` blocks side by side above the lobby, each with two floors: its
+ * newest day on top (owner try 6, item 9: the top floor shows the latest).
+ */
 export function townApartmentsBlocks(
   wall: TownBox,
   count: number,
@@ -145,14 +148,14 @@ export function townApartmentsBlocks(
       box: { x0, y0: wall.y0, x1, y1: bottom },
       plate: { x0, y0: wall.y0, x1, y1: wall.y0 + PLATE },
       floors: [0, 1].map((at) =>
-        floorBox(x0, x1, bottom - at * TOWN_APARTMENTS_FLOOR, flats),
+        floorBox(x0, x1, bottom - (1 - at) * TOWN_APARTMENTS_FLOOR, flats),
       ),
     };
   });
   return { blocks, flats };
 }
 
-/** The second level: one block's days, newest nearest the ground. */
+/** The second level: one block's days, newest on top, older below. */
 export function townApartmentsUpper(
   upper: TownBox,
   days: number,
@@ -175,7 +178,7 @@ export function townApartmentsUpper(
       floorBox(
         upper.x0,
         upper.x1,
-        upper.y1 - at * TOWN_APARTMENTS_FLOOR,
+        upper.y1 - (days - 1 - at) * TOWN_APARTMENTS_FLOOR,
         flats,
       ),
     ),

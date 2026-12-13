@@ -213,7 +213,7 @@ describe("Apartments in the browser", () => {
         },
         { harness: null, count: 0, floors: [] },
       ],
-      directory: { page: 0, pages: [], earlier: 0 },
+      directory: { page: 0, pages: [] },
     });
   });
 

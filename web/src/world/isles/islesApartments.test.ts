@@ -152,16 +152,23 @@ for (const count of [1, 2, 4]) {
         const top = rect.y + rect.h / 2;
         expect(bottom).toBeGreaterThanOrEqual(at.y - EPS);
         if (id.startsWith("plate:")) continue;
-        // An older block's first two days stay on its own floors, as the
-        // prototype's; the rest stand above the building.
-        const own = /^(day|flat):2:[01](:|$)/.test(id);
-        if (level === 1 || own)
+        // The second level's days all stand above the building, grown as
+        // Town grows its block (owner try 6, item 9).
+        if (level === 1)
           expect(top).toBeLessThanOrEqual(at.y + building.h + EPS);
         else {
           expect(bottom).toBeGreaterThanOrEqual(at.y + building.h - EPS);
           expect(top).toBeLessThanOrEqual(at.y + building.h + rise + EPS);
         }
       }
+      // The newest day is the top floor, each older day below it (owner
+      // try 6, item 9: the top floor shows the latest).
+      const days = controls.filter((c) =>
+        c.id.startsWith(level === 1 ? "day:0:" : "day:2:"),
+      );
+      expect(days.length).toBe(level === 1 ? 2 : 5);
+      for (const [n, day] of days.entries())
+        if (n > 0) expect(day.rect.y).toBeLessThan(days[n - 1]!.rect.y);
       // Flats on one floor sit side by side, never overlapping.
       const floors = new Map<string, { x: number; w: number }[]>();
       for (const { id, rect } of controls)

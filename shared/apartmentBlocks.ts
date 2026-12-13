@@ -60,11 +60,8 @@ const jsonBytes = (resident: ApartmentResident) =>
 const APARTMENT_FLATS_MAX = 3;
 /** Days on one directory page: one block's older floors at a time. */
 export const APARTMENT_DAYS_PER_PAGE = 6;
-/**
- * Directory pages a block offers; older residents are reached by search.
- * @internal
- */
-export const APARTMENT_DIRECTORY_PAGES = 20;
+/** The lobby's floors a block: its newest days with residents. */
+const LOBBY_FLOORS = 2;
 
 /** Harnesses' block order (D2): these first, then the others by name. */
 const FIRST = ["claude", "codex", "pi", "omp"];
@@ -262,8 +259,10 @@ function hostCountsOf(value: unknown): {
 
 /**
  * A query on `world.apartments.list` (D8). Without `harness` it asks for the
- * lobby: every block's today and yesterday. With `harness` (null: Other) it
- * asks for that block's directory page of days, or for one `day`'s full list.
+ * lobby: every block's two newest days with residents (owner try 6, item
+ * 9: the top floor shows the latest). With `harness` (null: Other) it asks
+ * for that block's directory page of days, back to its oldest, or for one
+ * `day`'s full list.
  */
 export type ApartmentBlocksQuery = {
   harness?: string | null;
@@ -312,7 +311,10 @@ export type ApartmentFloor = {
 export type ApartmentBlock = {
   harness: string | null;
   count: number;
-  /** The lobby's today and yesterday, or a directory page's days. */
+  /**
+   * Newest first: the lobby's two newest days with residents, or a
+   * directory page's days. Views stack them with the newest on top.
+   */
   floors: ApartmentFloor[];
 };
 
@@ -329,12 +331,10 @@ export type ApartmentBlocksResult = {
   today: string;
   yesterday: string;
   blocks: ApartmentBlock[];
-  /** A block query's directory. */
+  /** A block query's directory: every day with residents, in pages. */
   directory?: {
     page: number;
     pages: ApartmentDirectoryPage[];
-    /** Residents older than the last page: search reaches them. */
-    earlier: number;
   };
   /**
    * A day query's list, newest first, at most APARTMENT_ROWS_SHOWN; with
@@ -366,8 +366,7 @@ export function parseApartmentBlocksQuery(
     query.harness = item.harness;
   if (query.harness !== undefined) {
     const page = Number(item.page);
-    if (Number.isSafeInteger(page) && page > 0)
-      query.page = Math.min(page, APARTMENT_DIRECTORY_PAGES - 1);
+    if (Number.isSafeInteger(page) && page > 0) query.page = page;
     if (typeof item.day === "string" && DAY.test(item.day))
       query.day = item.day;
     if (
@@ -454,7 +453,9 @@ export function apartmentBlocks(
       .map(([harness, days]) => ({
         harness,
         count: total(days),
-        floors: [floor(days, today), floor(days, yesterday)],
+        floors: [...days.keys()]
+          .slice(0, LOBBY_FLOORS)
+          .map((day) => floor(days, day)),
       }));
     return result;
   }
@@ -462,11 +463,7 @@ export function apartmentBlocks(
   // Days with residents, newest first (insertion order follows `sorted`).
   const order = [...days.keys()];
   const pages: ApartmentDirectoryPage[] = [];
-  for (
-    let at = 0;
-    at < order.length && pages.length < APARTMENT_DIRECTORY_PAGES;
-    at += APARTMENT_DAYS_PER_PAGE
-  ) {
+  for (let at = 0; at < order.length; at += APARTMENT_DAYS_PER_PAGE) {
     const chunk = order.slice(at, at + APARTMENT_DAYS_PER_PAGE);
     pages.push({
       from: chunk[chunk.length - 1]!,
@@ -478,7 +475,6 @@ export function apartmentBlocks(
       ),
     });
   }
-  const shown = pages.reduce((sum, page) => sum + page.residents, 0);
   // A resident's or a day's page, when no page is asked for.
   const found = query.resident
     ? sorted.find(
@@ -505,7 +501,7 @@ export function apartmentBlocks(
         .map((day) => floor(days, day)),
     },
   ];
-  result.directory = { page, pages, earlier: total(days) - shown };
+  result.directory = { page, pages };
   if (wanted) {
     const list = days.get(wanted) ?? [];
     result.day = {

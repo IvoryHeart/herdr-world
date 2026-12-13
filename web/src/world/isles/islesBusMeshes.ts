@@ -77,6 +77,11 @@ export type IslesBusDrawing = {
   elapsed(): number | null;
   /** The trip is out and not stopped: the bus is driving. */
   running: boolean;
+  /**
+   * The bus parked at Apartments' door is not drawn while Apartments stands
+   * open in place, so it never stands before the lobby; out on a trip it is.
+   */
+  parkedHidden?: boolean;
   /** Each shown island's stop sign, as Town's stops stand at its crossings. */
   stops: readonly Point[];
   riders: readonly IslesRider[];
@@ -322,7 +327,7 @@ export class IslesBusMeshes {
     this.rotation.setFromAxisAngle(this.up, this.heading - Math.PI / 2);
     this.bus.position.set(at.x, this.groundAt(at), at.z);
     this.bus.quaternion.copy(this.rotation);
-    this.bus.visible = true;
+    this.bus.visible = !(drawing.parkedHidden && elapsed === null);
     // Those waiting, until the bus halts at their stop for them; on their
     // way to it; and back at the depot, stepping off and walking in.
     const seconds = elapsed === null ? null : elapsed / 1000;

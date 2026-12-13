@@ -43,9 +43,10 @@ const timeline = townBusTimeline(
 );
 const halt = timeline.halts.get("far")!.at;
 
-function drawn(elapsed: number | null) {
+function drawn(elapsed: number | null, parkedHidden = false) {
   const meshes = new IslesBusMeshes(new MeshBasicMaterial());
   meshes.set({
+    parkedHidden,
     layout,
     terminus: route.terminus,
     timeline,
@@ -86,6 +87,17 @@ test("home, the bus is parked at the Bus depot and everyone waits", () => {
   expect(bus.position.z).toBeCloseTo(route.terminus!.z);
   expect(meshes.waiting).toBe(2);
   meshes.dispose();
+});
+
+test("while Apartments stands open the bus parked at its door is not drawn before the lobby; out on a trip it is", () => {
+  const parked = drawn(null, true);
+  expect(parked.bus.visible).toBe(false);
+  // Those waiting still wait at their stops.
+  expect(parked.meshes.waiting).toBe(2);
+  const out = drawn((halt - 1) * 1000, true);
+  expect(out.bus.visible).toBe(true);
+  parked.meshes.dispose();
+  out.meshes.dispose();
 });
 
 test("out on its trip it drives, and halts at the stop for those riding", () => {

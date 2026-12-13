@@ -144,12 +144,6 @@ export function ApartmentsDirectory({
           </li>
         ))}
       </ol>
-      {directory.earlier ? (
-        <p className="town-apartments-note">
-          {directory.earlier.toLocaleString("en-US")} earlier resident
-          {directory.earlier === 1 ? "" : "s"}: search reaches them.
-        </p>
-      ) : null}
     </>
   );
 }
