@@ -929,7 +929,9 @@ The *Places that open in place* rules apply, drawn in 3D:
     bin as "In the bin" (or "Leaving the bin"), not its runtime status
     (`worldCommandBox.tsx`), and a reader sees who put it in as the kind
     of device and browser alone (`shared/bin.ts` `binActorLabel`); the
-    page's number stays in the record and the service journal.
+    page's number stays in the record and the service journal. Port-72,
+    X35: no toast when the agent's window is open in that page, as its
+    own banner says the same and the toast covered it.
   - Port-70, X28: a room the cutaway cut kept its desks' screens, so a
     neighbour's "Terminal" drew over the sky chart's Sunday; a cut room
     now shows no screen or window light (`islesActors.ts`

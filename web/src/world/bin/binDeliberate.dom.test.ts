@@ -185,9 +185,12 @@ if (process.env.BIN_DELIBERATE_DOM !== "1") {
     });
     await settle();
     expect(dialog()?.textContent).toContain("Its chat is open.");
+    store.clearNotice();
     await press("Put in bin");
     expect(await open).toBe(true);
     expect(calls).toContain("world.bin.add o");
+    // Its window's own banner says so: no toast over it (port-72, X35).
+    expect(store.get().notice).toBeNull();
     noteOpenChats([]);
     await host.unmount();
   });

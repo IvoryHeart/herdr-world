@@ -7,7 +7,7 @@ import {
 } from "../coreControl";
 import { confirmCoreKill } from "../CoreKillConfirm";
 import type { WorldLeafObject, WorldObjectNode } from "../worldObject";
-import { confirmBin } from "./binConfirm";
+import { chatOpenHere, confirmBin } from "./binConfirm";
 import { binAddRequest, binEntryOf } from "./binStore";
 import { worldBinStore } from "./useWorldBin";
 
@@ -83,8 +83,13 @@ async function held(
   return !error;
 }
 
-/** The toast that says where it went, with one press to take it out. */
+/**
+ * The toast that says where it went, with one press to take it out; none
+ * when its window is open here, whose own banner says so, so the notice
+ * never shows twice, one half hidden (port-72, X35).
+ */
 function announce(leaf: WorldLeafObject) {
+  if (chatOpenHere(leaf)) return;
   const entry = binEntryOf(worldBinStore().get(), {
     connectionId: leaf.connectionId,
     generation: leaf.generation,

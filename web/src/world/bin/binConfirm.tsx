@@ -17,6 +17,9 @@ export function noteOpenChats(ids: readonly string[]) {
   openChats = new Set(ids);
 }
 
+/** Whether `leaf`'s chat window is open in this page. */
+export const chatOpenHere = (leaf: WorldLeafObject) => openChats.has(leaf.id);
+
 /** Why `leaf` needs a confirm before the bin, or null when it goes in at once. */
 function binConfirmReason(leaf: WorldLeafObject): string | null {
   const master = publishedProfiles().town_master;
@@ -26,7 +29,7 @@ function binConfirmReason(leaf: WorldLeafObject): string | null {
     master.terminal_id === leaf.terminalId
   )
     return "It is the Town master.";
-  if (openChats.has(leaf.id)) return "Its chat is open.";
+  if (chatOpenHere(leaf)) return "Its chat is open.";
   return null;
 }
 
