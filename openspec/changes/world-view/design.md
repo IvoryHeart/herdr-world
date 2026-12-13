@@ -860,10 +860,13 @@ The *Places that open in place* rules apply, drawn in 3D:
     gate is the one the bus halts at: a corner's sign is still a drop
     target only, as the streets are narrower than the bus and keep 0.4 m
     from the houses, under the half metre the bus keeps.
-  - Item 7: the bus parks in the Bus depot's bay, its nose at the depot's
-    door, and drives in and out by the lane and the depot's apron off the
+  - Item 7: the bus parks in the Bus depot's bay, along its front at its
+    door, and drives in and out by the avenue and the depot's yard off the
     home ring (`islesBus.ts` `DEPOT_BAY`); the depot's art no longer draws
-    a bus of its own. Back from a trip, its riders step off in the order
+    a bus of its own. The depot stands beside Apartments in the front
+    row, as Town's terminus stands by its Apartments, and the Post office
+    takes its old place beside the Town hall (X27;
+    `spatial/islands.ts` `ISLES_BUS_DEPOT`, `ISLES_BUS_DEPOT_YARD`). Back from a trip, its riders step off in the order
     they got on and walk the roads into the Apartments' door, the
     timeline keeping that walk's time at its end. There is one bus, so an
     island without Apartments sends its riders to the same depot: the bus
@@ -875,6 +878,14 @@ The *Places that open in place* rules apply, drawn in 3D:
     `islesSkylineSwitches`), for any number of harnesses, on a desktop and
     a phone. The hours' scale is drawn under its bars across ±XS, marked
     at its ends and middle, where −24 h, −12 h and now stand.
+  - X25: one put in the bin walks from its room's door to its island's
+    stop at walking pace, however far (`islesWalk.ts` `islesBinWalkMs`),
+    not hurried into nine seconds, so it is seen on its way; while a trip
+    is under way it arrives just before the bus halts there. Under Calm or
+    reduced motion it stands at the stop at once.
+  - X30: a building pressed while another stands open replaces it on the
+    Escape stack (`useIslesLevels.tsx`), so one Escape goes back to where
+    the camera stood before the first.
   - Item 10 (P0): while a place is open, everything else visible stays
     live (`useIslesAim.ts` `islesPlaceTap`). A desk, an agent or a room's
     + peeks on hover and opens its window on a press, the place still
@@ -924,10 +935,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   a reorder through World and its undo.
 - **As built (port, the home town).** The home island is laid out as the
   prototype's town at half scale rather than on the room spiral: the
-  Town hall and bus depot (scenery, not places), the University and
+  Town hall (scenery, not a place), the University, Post office and
   Library in the civic row behind the lane, the rooms' houses and the
-  Warehouse either side of the plaza, and the Post office, Apartments and
-  Observatory in front of the avenue. The Library and University, which
+  Warehouse either side of the plaza, and the bus depot (scenery),
+  Apartments and Observatory in front of the avenue. The Library and University, which
   the prototype puts on other islands, join the civic row. Each civic
   building is the prototype's exterior on its footprint, so the places
   have room for their insides at the figures' scale. Other islands keep

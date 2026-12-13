@@ -33,7 +33,7 @@ import {
   townBusPose,
 } from "../spatial/busDrive";
 import type { ArchipelagoLayout } from "../spatial/islands";
-import { fromBus, toBus } from "./islesBus";
+import { fromBus, ISLES_BUS_PARKED_HEADING, toBus } from "./islesBus";
 import { part } from "./islesParts";
 import { clock } from "../../clock";
 import { ISLES_GROUND } from "./islesPlaces";
@@ -172,8 +172,8 @@ export class IslesBusMeshes {
   private signsKey = "";
   private readonly material: Material;
   private drawing: IslesBusDrawing | null = null;
-  /** Parked nose in at the depot's door, the way it drives in. */
-  private heading = Math.PI;
+  /** Parked along the depot's front, the way it drives in. */
+  private heading = ISLES_BUS_PARKED_HEADING;
   private last: Point | null = null;
   private readonly matrix = new Matrix4();
   private readonly rotation = new Quaternion();

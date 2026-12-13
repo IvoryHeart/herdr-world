@@ -923,7 +923,7 @@ function busDepot(k: IslesKit) {
     roundel,
   );
   k.box(0.9, 0.18, 0.05, lit("#1f3d8a"), 0, 0, 0.04, roundel);
-  // The bin bus itself parks on the apron, in the bay at the door
+  // The bin bus itself parks along its front, in the bay at the door
   // (islesBus.ts DEPOT_BAY), so the art draws none.
 }
 
@@ -969,7 +969,7 @@ export function islesCivicArt(
   return out;
 }
 
-/** The home town's scenery: the Town hall behind the plaza and the bus depot beside it. */
+/** The home town's scenery: the Town hall behind the plaza and the bus depot beside Apartments. */
 export function islesTownScenery(
   out: IslesDressing,
   grey: boolean,

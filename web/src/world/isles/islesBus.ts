@@ -12,10 +12,11 @@
  *   halts where the island's road home leaves it. Those waiting stand just
  *   outside the ring, on the far side of the gate from the reception, in a
  *   short line; the rest are in its "+N".
- * - **The terminus** is the Bus depot's bay on the home island, its nose
- *   at the depot's door (owner try 6, item 7): the bus drives the lane
- *   from the ring and up the depot's apron. Its riders step off there and
- *   walk into Apartments (useIslesBus.ts). There is one bus, so another
+ * - **The terminus** is the Bus depot's bay beside Apartments on the home
+ *   island (owner try 6, item 7, X27): the bus drives the avenue from the
+ *   ring, down the street on the depot's far side and along its front to
+ *   its door. Its riders step off there and walk into Apartments
+ *   (useIslesBus.ts). There is one bus, so another
  *   island's riders ride it home to the same depot.
  *
  * The timeline counts in Town's world pixels (its corner radius and speeds
@@ -30,6 +31,7 @@ import {
   type IslandBridge,
   type IslandLayout,
   ISLES_BUS_DEPOT,
+  ISLES_BUS_DEPOT_YARD,
   ISLES_HOME_STREETS,
 } from "../spatial/islands";
 import { type IslesBeach, islesRoads, shoreWobble } from "./islesPlaces";
@@ -51,16 +53,17 @@ export const ISLES_STOP_SHOWN = 4;
 /** Angles closer than this are one node. */
 const SAME = 1e-6;
 /**
- * The bus parks this far in front of the Bus depot's footprint centre, its
- * nose at the depot's door and its tail on the apron (islesCivicArt.ts
- * busDepot), island-relative.
+ * The bus parks along the Bus depot's front, at its door (islesCivicArt.ts
+ * busDepot), island-relative; it comes off the avenue (the widest street,
+ * spatial/islands.ts) down the depot's yard, clear of its walls.
  */
-const DEPOT_BAY = { x: ISLES_BUS_DEPOT.x, z: ISLES_BUS_DEPOT.z + 2.22 };
-/** The depot's apron, and the lane it leaves (spatial/islands.ts). */
-const APRON = ISLES_HOME_STREETS.find(
-  ([x0, , x1]) => x0 === ISLES_BUS_DEPOT.x && x1 === ISLES_BUS_DEPOT.x,
-)!;
-const LANE_Z = Math.max(APRON[1], APRON[3]);
+const DEPOT_BAY = { x: ISLES_BUS_DEPOT.x, z: ISLES_BUS_DEPOT_YARD.z };
+const DEPOT_SIDE_X = ISLES_BUS_DEPOT_YARD.x;
+const AVENUE_Z = ISLES_HOME_STREETS.reduce((wide, street) =>
+  street[4] > wide[4] ? street : wide,
+)[1];
+/** Parked, the bus faces the way it came in along the depot's front. */
+export const ISLES_BUS_PARKED_HEADING = Math.atan2(1, 0);
 
 export type IslesBusStop = {
   /** Its island's key. */
@@ -111,9 +114,9 @@ export function islesBusRoute(
 ): IslesBusRoute {
   const byKey = new Map(layout.islands.map((island) => [island.key, island]));
   const home = layout.islands.find((island) => island.home) ?? null;
-  // Where the lane meets the home ring on the depot's side: the bus's way
-  // in to the depot.
-  const laneAngle = home ? ringMeets(home, LANE_Z, ISLES_BUS_DEPOT.x) : null;
+  // Where the avenue meets the home ring on the depot's side: the bus's
+  // way in to the depot.
+  const laneAngle = home ? ringMeets(home, AVENUE_Z, ISLES_BUS_DEPOT.x) : null;
   // Every angle each ring needs a node at: its gate, each bridge's landing
   // and the lane.
   const angles = new Map<string, number[]>();
@@ -197,17 +200,19 @@ export function islesBusRoute(
     join(start, end);
     join(end, onRing(road.outer, road.b));
   }
-  // Off the ring along the lane, up the apron and into the depot's bay.
+  // Off the ring along the avenue, down the depot's side and into its bay.
   let terminus: Point | null = null;
   if (home && laneAngle !== null) {
     const at = (p: { x: number; z: number }) => ({
       x: home.x + p.x,
       z: home.z + p.z,
     });
-    const corner = node(at({ x: DEPOT_BAY.x, z: LANE_Z }));
+    const corner = node(at({ x: DEPOT_SIDE_X, z: AVENUE_Z }));
+    const side = node(at({ x: DEPOT_SIDE_X, z: DEPOT_BAY.z }));
     const bay = node(at(DEPOT_BAY));
     join(onRing(home, laneAngle), corner);
-    join(corner, bay);
+    join(corner, side);
+    join(side, bay);
     terminus = fromBus(nodes[bay]!);
   }
   const stops = new Map<string, IslesBusStop>();

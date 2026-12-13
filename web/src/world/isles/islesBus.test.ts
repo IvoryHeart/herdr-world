@@ -5,6 +5,8 @@ import { townBusPose, townBusTimeline, townBusWay } from "../spatial/busDrive";
 import {
   type IslandInput,
   ISLES_BUS_DEPOT,
+  ISLES_HOME_TOWN,
+  ISLES_TOWN_HALL,
   islandBridges,
   layoutIslands,
 } from "../spatial/islands";
@@ -337,7 +339,7 @@ for (const count of [1, 9, 31])
     expect(islesWalkLength(path)).toBeLessThan(Math.PI * home.radius);
   });
 
-test("on one island the bus leaves the depot by the lane, drives its ring road once round to the stop and back into the depot, not a hop (port-61, owner try 6 item 7)", () => {
+test("on one island the bus leaves the depot by the avenue, drives its ring road once round to the stop and back into the depot, not a hop (port-61, owner try 6 item 7)", () => {
   const layout = layoutIslands([
     {
       key: "local",
@@ -387,6 +389,32 @@ test("on one island the bus leaves the depot by the lane, drives its ring road o
   expect(
     Math.hypot(home.x - route.terminus!.x, home.z - route.terminus!.z),
   ).toBeLessThan(0.01);
+});
+
+test("the Bus depot stands beside Apartments, as Town's does, and the bus parks along its front, its roads clear of the depot's and the Town hall's walls (owner try 6, X27)", () => {
+  const flats = ISLES_HOME_TOWN.apartments;
+  // In Apartments' row, the next building along it.
+  expect(Math.abs(ISLES_BUS_DEPOT.z - flats.z)).toBeLessThan(1);
+  const gap =
+    Math.abs(ISLES_BUS_DEPOT.x - flats.x) - (ISLES_BUS_DEPOT.w + flats.w) / 2;
+  expect(gap).toBeGreaterThan(0);
+  expect(gap).toBeLessThan(2);
+  for (const count of [1, 9, 31]) {
+    const { layout, route, road } = world(count);
+    const home = layout.islands.find((island) => island.home)!;
+    // Parked in front of the depot's door.
+    expect(route.terminus!.z - home.z).toBeGreaterThan(
+      ISLES_BUS_DEPOT.z + ISLES_BUS_DEPOT.d / 2,
+    );
+    for (const wall of [ISLES_BUS_DEPOT, ISLES_TOWN_HALL])
+      for (const point of road) {
+        const out = Math.max(
+          Math.abs(point.x - home.x - wall.x) - wall.w / 2,
+          Math.abs(point.z - home.z - wall.z) - wall.d / 2,
+        );
+        expect(out).toBeGreaterThan(BUS);
+      }
+  }
 });
 
 test("one riding is aboard only once the bus halts at its stop, and waits there till then (port-62)", () => {
