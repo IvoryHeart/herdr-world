@@ -6,8 +6,9 @@
  * walks to the nearest by the roads.
  *
  * A corner is where a street meets or crosses another street or bends,
- * or meets the ring road at any angle: the ring's own bends and a street
- * running straight on are none. A street's end is where it meets no other road. Each stop's
+ * or meets the ring road at any angle, or a landing's path leaves the ring
+ * or a street: the ring's own bends, a path's and a street running
+ * straight on are none. A street's end is where it meets no other road. Each stop's
  * halt is on the road there; its sign stands on the verge clear of roads
  * and buildings, and those waiting stand in a line along the verge from it.
  */
@@ -99,14 +100,20 @@ function cross(a: IslesRoad, b: IslesRoad): Point | null {
 
 /** @internal Exported for its test. An island's street corners, relative to it. */
 export function islesCorners(roads: readonly IslesRoad[]): Point[] {
-  const drives = roads.filter(
-    (road) => road.kind === "street" || road.kind === "ring",
-  );
+  const drives = roads.filter((road) => road.kind !== "walk");
   const found: Point[] = [];
   drives.forEach((a, i) => {
     for (const b of drives.slice(i + 1)) {
-      // The ring's own bends are no corner: a street must be one of them.
-      if (a.kind !== "street" && b.kind !== "street") continue;
+      // The ring's own bends are no corner, nor a path's: a street must be
+      // one of them, or a path to a landing where it leaves the ring or a
+      // street, the road down to the shore (port-70, X32).
+      const kinds = `${a.kind} ${b.kind}`;
+      if (
+        !kinds.includes("street") &&
+        kinds !== "ring path" &&
+        kinds !== "path ring"
+      )
+        continue;
       const da = along(a);
       const db = along(b);
       const turn = a.kind === "ring" || b.kind === "ring" ? RING_TURN : TURN;

@@ -133,6 +133,22 @@ describe("a desk's screen", () => {
     // A change of a screen is a change of the scene the stage draws.
     expect(islesSceneKey({ ...scene, screens })).not.toBe(islesSceneKey(scene));
   });
+  test("a room the cutaway cut shows no screen, so none draws over the open place (port-70, X28)", () => {
+    const { scene, layout } = sceneOf([
+      { name: "studio", rooms: [["working", "shell"], ["working"]] },
+    ]);
+    const screens = islesScreenFaces(scene.agents, () => undefined);
+    const home = layout.islands.find((island) => island.home)!;
+    const rooms = home.plots.filter((plot) => scene.plots.has(plot.key));
+    const all = islesDeskLights(layout, { ...scene, screens }, () => true);
+    const cut = islesDeskLights(layout, { ...scene, screens }, () => true, [
+      rooms[0]!.key,
+    ]);
+    expect(all.length).toBe(3);
+    expect(cut.length).toBe(
+      all.length - scene.plots.get(rooms[0]!.key)!.units.length,
+    );
+  });
   test("a desk whose tab holds no terminal says so on its screen, by the rule its press reads (owner try 5)", () => {
     const { scene, layout } = sceneOf([
       { name: "studio", rooms: [["working", "empty", "shell"]] },

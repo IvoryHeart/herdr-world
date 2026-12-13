@@ -673,18 +673,24 @@ type IslesDeskLight = {
   face?: IslesScreenFace;
 };
 
-/** Every shown room's drawn desks (one a terminal): its screen and its window, in world metres. */
+/**
+ * Every shown room's drawn desks (one a terminal): its screen and its
+ * window, in world metres. A room the cutaway cut (`cut`, islesCutaway.ts)
+ * shows none: it stands before the open place, and its screens would
+ * draw over it (port-70, X28).
+ */
 export function islesDeskLights(
   layout: ArchipelagoLayout,
   { plots, screens }: Pick<IslesScene, "plots" | "screens">,
   roomsShown: (island: IslandLayout) => boolean,
+  cut: readonly string[] = [],
 ) {
   const lights = [];
   for (const island of layout.islands) {
     if (!roomsShown(island)) continue;
     for (const plot of island.plots) {
       const look = plots.get(plot.key);
-      if (!look) continue;
+      if (!look || (island.home && cut.includes(plot.key))) continue;
       const desks = look.units.length;
       const tabs = look.units.map((unit) => unit.desk);
       for (let desk = 0; desk < desks; desk++) {

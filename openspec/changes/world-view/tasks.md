@@ -149,6 +149,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.69 Owner try 6, item 9: Apartments' floors are each block's newest days with residents, newest on top, back to the oldest in the Directory, in the service for Town and the World view; the parked bus steps aside while Apartments is open (design: as built, owner try 6).
 - [x] 7b.70 Port-69 X28 and X32: the cutaway keeps the sky chart's dome in sight past a tall neighbouring room; a phone's harness names each on its own dial, its days by one letter; a stop where a street meets the ring at a shallow angle or bends (design: as built, owner try 6).
 - [x] 7b.71 Item 15: a drop on a stop or the bin needs a short hold; an agent's window stays open in the bin with its countdown, who put it in and Take out of the bin; World records who put each agent in (tray, results, close record, History) (design: as built, owner try 6).
+- [x] 7b.72 Port-70 X28, X29 and X32: a cut room shows no screens over the open place; Apartments' plates fit their words, older days wrap whole, the lobby frames its side plates; a stop where a landing's path leaves the ring or a street (design: as built, owner try 6).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

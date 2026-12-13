@@ -132,6 +132,20 @@ test("every island's stops off its gate stand on their verge, clear of roads and
   }
 });
 
+test("a landing's path leaving the ring or a street is a corner; a path's own bend is none (port-70, X32)", () => {
+  expect(
+    islesCorners([
+      // The ring along a coast, and a path from it down to the shore.
+      road(0, 10, 10, 10, "ring"),
+      road(4, 10, 4, 14, "path"),
+      road(4, 14, 6, 16, "path"),
+    ]),
+  ).toEqual([{ x: 4, z: 10 }]);
+  expect(islesCorners([road(0, 0, 10, 0), road(5, 0, 5, 4, "path")])).toEqual([
+    { x: 5, z: 0 },
+  ]);
+});
+
 test("a stop stands at every corner and every street end the bus reaches, its halt on the road there; one at Apartments' door (owner try 6, item 13)", () => {
   for (const sizes of [[13, 9, 4], [6], [24, 2, 0, 9]]) {
     const layout = layoutIslands(groups(sizes));

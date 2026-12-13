@@ -349,8 +349,7 @@ export class IslesStage {
       hasRooms(layout);
     this.layout = layout;
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
-    // Beaches come from the unfiltered bridge tree: the filter never turns a
-    // gate or moves a reception, queue or bench.
+    // Beaches use the unfiltered bridges: the Hosts filter moves no gate.
     const beaches = islesBeaches(layout, scene.bridges);
     // The home island always shows, with its civic places; an island's
     // rooms, agents and lights show while the Hosts filter keeps its group.
@@ -359,6 +358,7 @@ export class IslesStage {
     const islandShown = (island: IslandLayout) =>
       island.home || roomsShown(island);
     const keys = new Set<string>();
+    const cut = this.cutaway.keys;
     for (const island of layout.islands) {
       keys.add(island.key);
       const dress: IslandDress = {
@@ -371,7 +371,7 @@ export class IslesStage {
         rooms: roomsShown(island),
         open: island.home ? this.place.key : null,
         harnesses: island.home ? scene.harnesses : undefined,
-        cut: island.home ? this.cutaway.keys : undefined,
+        cut: island.home ? cut : undefined,
       };
       this.islandMeshes.set(island, dress, islandShown(island));
     }
@@ -379,7 +379,7 @@ export class IslesStage {
     this.stats.bridges = this.bridges.set(
       islesRoads(layout, scene.bridges, islandShown),
     );
-    this.actors.setLights(islesDeskLights(layout, scene, roomsShown));
+    this.actors.setLights(islesDeskLights(layout, scene, roomsShown, cut));
     const figures = scene.agents.filter((agent) => {
       const island = byKey.get(agent.island);
       return island ? roomsShown(island) : false;

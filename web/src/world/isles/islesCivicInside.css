@@ -629,11 +629,23 @@
   border-style: dashed;
 }
 
+/* A block's plate: its name over its count, the words in proportion to
+   the plate (port-70, X29). */
 .isles-apt-plate {
-  flex-direction: row;
-  gap: 4px;
+  gap: 0.1em;
   color: var(--c, #8a6420);
-  border-radius: 999px;
+  border-radius: 10px;
+  font-size: clamp(10px, min(30cqh, 8.5cqw), 15px);
+  font-weight: 700;
+}
+
+.isles-apt-plate small {
+  font-size: 0.85em;
+  font-weight: 500;
+}
+
+.isles-in-place-control[data-look="apt-plate"] {
+  container-type: size;
 }
 
 .isles-apt-plate b {
@@ -798,11 +810,13 @@
   font-weight: 700;
 }
 
+/* An older floor's day reads whole: past its plate's width it wraps onto
+   a second line, never cut (port-70, X29). */
 .isles-in-place-control[data-look="apt-older-day"] .isles-in-place-tag {
   top: 50%;
   bottom: auto;
+  width: max-content;
   max-width: 100%;
-  overflow: hidden;
   transform: translate(-50%, -50%);
   padding: 3px 9px;
   color: #3a2618;
@@ -810,7 +824,22 @@
   border-color: #8a6420;
   border-radius: 6px;
   font-weight: 700;
-  text-overflow: ellipsis;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+}
+
+.isles-in-place-control[data-look="apt-older-day"] {
+  container-type: size;
+}
+
+/* A phone's day is a thin strip across its floor: one line, as before. */
+@container (max-height: 24px) {
+  .isles-in-place-control[data-look="apt-older-day"] .isles-in-place-tag {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 }
 
 /* The Warehouse on a desktop (islesWarehouseFloor.tsx): a bay card's row

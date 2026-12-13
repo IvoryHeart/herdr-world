@@ -911,6 +911,15 @@ The *Places that open in place* rules apply, drawn in 3D:
   - Port-69, X32: a street meeting the ring at a flat coast or bending
     gently was no corner (30° was needed); a street now meets the ring
     at a corner at any real angle (6°) and bends at one from 15°.
+  - Port-70, X28: a room the cutaway cut kept its desks' screens, so a
+    neighbour's "Terminal" drew over the sky chart's Sunday; a cut room
+    now shows no screen or window light (`islesActors.ts`
+    `islesDeskLights`). X29: a block's "older floors" plate is as wide as
+    its words, which grow with it; an older floor's day wraps onto a
+    second line rather than being cut; a desktop's lobby frames its gold
+    side plates too (`islesApartments.tsx`). X32: a landing's path
+    leaving the ring or a street is a corner, so the road down to the
+    shore has its stop (`islesCornerStops.ts`).
   - Item 15 (owner approved): at 04:19 an agent the owner was talking to
     was binned on 8807, most likely by a drag that ended on a stop. A
     drop on a stop or the bin now counts only once the carry has rested

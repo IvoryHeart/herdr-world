@@ -341,7 +341,8 @@ function spotOf(
     case "directory":
       return [ox, roofY + 1.0, 4.4, 0.6];
     case "plate": {
-      if (level === 1) return [block(spot.block), TOP + 1.25, 4.2, 0.55];
+      // As wide as its words, not its block (port-70, X29).
+      if (level === 1) return [block(spot.block), TOP + 1.35, 2.6, 0.8];
       // On the second level the other blocks' plates stand in a column
       // beside the grown tower (above it on a phone), so it frames close.
       const grownKey = shared.older.block?.harness ?? null;
@@ -349,8 +350,8 @@ function spotOf(
         .slice(0, spot.block)
         .filter((one) => one.harness !== grownKey).length;
       return phone
-        ? [ox, roofY + 1.75 + n * 0.75, 4.2, 0.55]
-        : [ox + BW / 2 + 2.3, roofY - 0.4 - n * 0.75, 4.2, 0.55];
+        ? [ox, roofY + 1.75 + n * 0.95, 2.6, 0.8]
+        : [ox + BW / 2 + 1.5, roofY - 0.4 - n * 0.95, 2.6, 0.8];
     }
     case "day":
     case "floor":
@@ -457,7 +458,9 @@ function tagged(
           className="isles-apt-plate"
           style={{ "--c": blockColour(block.harness) } as React.CSSProperties}
         >
-          ▲ <b>{apartmentBlockName(block.harness)}</b>{" "}
+          <span>
+            ▲ <b>{apartmentBlockName(block.harness)}</b>
+          </span>
           <small>{block.count.toLocaleString("en-US")} · older floors</small>
         </span>
       ),
@@ -590,8 +593,13 @@ export function islesApartmentsPlace(
   };
   // The prototype's lobby framing, unless the shown blocks slid past its
   // four (more harnesses): then on them.
+  // A desktop's lobby frames its gold side plates too, at its left
+  // (port-70, X29: they stood clipped at the window's edge).
+  const side = LX - LW / 2 - 1.2 - 1.0;
   const one = fit(
-    first.span,
+    first.span && !phone && Number.isFinite(first.span[0])
+      ? [Math.min(first.span[0], side), first.span[1]]
+      : first.span,
     shared.lobby.start && first.span
       ? (first.span[0] + first.span[1]) / 2
       : -0.8,
