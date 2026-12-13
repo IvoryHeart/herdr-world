@@ -42,8 +42,14 @@ const road = (
 ): IslesRoad => ({ ax, az, bx, bz, width: 0.9, kind });
 
 test("a corner is where a street meets or crosses another street or the ring at an angle; the ring's bends and a street running on are none", () => {
-  // A cross, a T, a street running straight on and a bend in the ring.
+  // A cross, a T, a street running straight on and a bend in the ring;
+  // a street's 20° bend, and a street meeting a flat coast's ring at 12°
+  // (port-69, X32).
   const corners = islesCorners([
+    road(20, 0, 30, 0),
+    road(30, 0, 39.4, 3.42),
+    road(20, 20, 30, 20),
+    road(25, 18.94, 35, 21.06, "ring"),
     road(-5, 0, 5, 0),
     road(0, -5, 0, 5),
     road(5, -4, 5, 4),
@@ -55,9 +61,10 @@ test("a corner is where a street meets or crosses another street or the ring at 
   const at = corners
     .map(({ x, z }) => `${Math.round(x)},${Math.round(z)}`)
     .sort();
-  // The cross at 0,0 and the T at 5,0; not 5,4 (straight on), not the
-  // ring's bend at 12,10 and not where a door's walk meets a street.
-  expect(at).toEqual(["0,0", "5,0"]);
+  // The cross at 0,0 and the T at 5,0, the bend at 30,0 and the flat
+  // ring's meeting at 30,20; not 5,4 (straight on), not the ring's bend
+  // at 12,10 and not where a door's walk meets a street.
+  expect(at).toEqual(["0,0", "30,0", "30,20", "5,0"]);
 });
 
 const groups = (sizes: readonly number[]): IslandInput[] =>

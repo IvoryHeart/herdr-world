@@ -289,8 +289,9 @@ return the agent before dispatch.
 
 ### Requirement: World view bin bus drives the streets to every stop
 
-Every street corner and street end the bus reaches SHALL have a stop,
-besides each island's stop by its gate. The bus SHALL drive the drawn roads
+Every street corner (where streets meet, cross or bend, or a street meets
+the ring road at any angle) and street end the bus reaches SHALL have a
+stop, besides each island's stop by its gate. The bus SHALL drive the drawn roads
 to halt at each stop where someone waits. It SHALL be clearly faster than a
 walking agent, carry no label or speed over it, and ease onto a new schedule
 rather than jump.

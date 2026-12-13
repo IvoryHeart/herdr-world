@@ -209,24 +209,26 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
           (plate) =>
             switches.find((c) => c.id === `at-once:${plate.id.slice(6)}`)!,
         );
-        if (!phone || n === 1)
-          // Centred on its dial where the others leave room.
-          chips.forEach((chip, i) =>
-            expect({ chip: chip.id, x: chip.rect.x }).toEqual({
-              chip: chip.id,
-              x: expect.closeTo(plates[i]!.rect.x, 9),
-            }),
-          );
-        else {
-          // A phone's names are wider than its dials stand apart: one row,
-          // in the dials' order, centred on them, never stacked (X28).
-          expect(new Set(chips.map((c) => c.rect.y)).size).toBe(1);
-          const xs = chips.map((c) => c.rect.x);
-          const dialXs = plates.map((l) => l.rect.x);
-          expect(xs).toEqual([...xs].sort((a, b) => a - b));
-          expect(dialXs).toEqual([...dialXs].sort((a, b) => a - b));
-          const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
-          expect(mean(xs)).toBeCloseTo(mean(dialXs), 9);
+        // Each centred on its own dial, all in one row, on a phone too:
+        // its dials stand wider apart and a long name wraps (X28).
+        chips.forEach((chip, i) =>
+          expect({ chip: chip.id, x: chip.rect.x }).toEqual({
+            chip: chip.id,
+            x: expect.closeTo(plates[i]!.rect.x, 9),
+          }),
+        );
+        expect(new Set(chips.map((c) => c.rect.y)).size).toBe(1);
+        if (phone) {
+          // Under the dials' rings (0.88 round their centre, a unit under
+          // the plates), the phone's 44 px (2.9 unit) targets clear of them.
+          const ring = plates[0]!.rect.y - (1.0 + 0.88) * 0.5;
+          for (const chip of chips)
+            expect(chip.rect.y + (2.9 / 2) * 0.5).toBeLessThan(ring);
+          // The board's name under them, above those with no dial.
+          const board = place.labels!(2, null).find((l) => l.id === "at-once")!;
+          expect(board.rect.y).toBeLessThan(chips[0]!.rect.y);
+          for (const chip of switches.filter((c) => !chips.includes(c)))
+            expect(chip.rect.y).toBeLessThan(board.rect.y);
         }
         // Those with no dial stand below those on one.
         const onDial = switches.filter((c) =>
@@ -246,7 +248,7 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
       }
     });
 
-  test("a phone's chart crowds nothing: names in one row, its key on the screen, Back under the switches, its cards apart (X28)", () => {
+  test("a phone's chart crowds nothing: names in one row, each on its own dial, wrapped to fit, days by one letter, its key on the screen, Back under the switches, its cards apart (X28)", () => {
     const place = islesObservatoryPlace(
       {
         ...facts({ ...atOnce, harnesses: ["claude", "codex"] }),
@@ -261,6 +263,11 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
     const one = (id: string) => controls.find((c) => c.id === id)!;
     const [claude, codex] = [one("at-once:claude"), one("at-once:codex")];
     expect(claude.rect.y).toBe(codex.rect.y);
+    expect(claude.look).toBe("obs-switch-wrap");
+    const plates = (place.labels?.(1, null) ?? []).filter((l) =>
+      l.id.startsWith("plate:"),
+    );
+    expect([claude.rect.x, codex.rect.x]).toEqual(plates.map((l) => l.rect.x));
     expect(claude.rect.x + claude.rect.w / 2).toBeLessThan(
       codex.rect.x - codex.rect.w / 2,
     );
@@ -270,6 +277,12 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
         chip.rect.y - chip.rect.h / 2,
       );
     const labels = place.labels?.(2, null) ?? [];
+    const days = labels.filter((l) => l.id.startsWith("day:"));
+    expect(days.length).toBeGreaterThan(0);
+    for (const d of days)
+      expect(
+        renderToStaticMarkup(<>{d.content}</>).replace(/<[^>]+>/g, ""),
+      ).toHaveLength(1);
     const hours = labels.filter((l) => l.id.startsWith("hour:"));
     expect(hours.length).toBe(3);
     for (const hour of hours)
@@ -300,6 +313,7 @@ describe("the sky chart's names and ticks (owner try 6, item 8)", () => {
       up: 0,
       xs: 8,
       dials: new Map(),
+      dialY: 0,
       at,
     });
     const x = (id: string) => labels.find((l) => l.id === id)?.rect.x;

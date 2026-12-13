@@ -115,6 +115,31 @@ function floorPoints(open: IslesInPlaceDrawing) {
 }
 
 /**
+ * Points on the open place's second level, across the chart's span out to
+ * its last column and up to its top, so no neighbouring room covers a dome
+ * wider than the floor (port-69, X28); none without a second level.
+ */
+function upperPoints(open: IslesInPlaceDrawing) {
+  if (open.rise <= 0) return [];
+  const { at, size } = open;
+  const turn = open.turn ?? 0;
+  const w = open.upperWidth ?? size.w;
+  const top = at.y + size.h;
+  const points = [-0.38, -0.2, 0, 0.2, 0.38].flatMap((fx) =>
+    [0.13, 0.45].map(
+      (fy) =>
+        new Vector3(
+          at.x + fx * w * Math.cos(turn),
+          top + fy * open.rise,
+          at.z - fx * w * Math.sin(turn),
+        ),
+    ),
+  );
+  points.push(new Vector3(at.x, top + 0.85 * open.rise, at.z));
+  return points;
+}
+
+/**
  * The keys of the plots on `home` that cover the open place from `pose`:
  * any whose box a sight line from the camera to the place's floor crosses.
  * Empty when no place is open.
@@ -128,15 +153,20 @@ export function islesCutaway(
 ): string[] {
   if (!home || !open) return [];
   const from = islesEye(pose);
-  const sights = floorPoints(open).map((to) => {
+  const sight = (to: Vector3) => {
     const direction = to.clone().sub(from);
     const length = direction.length();
     return { ray: new Ray(from, direction.normalize()), length };
-  });
+  };
+  const floor = floorPoints(open).map(sight);
+  const upper = upperPoints(open).map(sight);
   const hit = new Vector3();
   const cut: string[] = [];
-  const covers = (box: Box3) =>
-    sights.some(
+  // The second level is judged against the rooms only: the civic places
+  // stand where none covers it (a civic box, its sign or dome included,
+  // is taller than its walls at the ends).
+  const covers = (box: Box3, room = false) =>
+    [...floor, ...(room ? upper : [])].some(
       ({ ray, length }) =>
         ray.intersectBox(box, hit) !== null &&
         hit.distanceTo(from) < length - 0.3,
@@ -144,7 +174,8 @@ export function islesCutaway(
   for (const plot of home.plots) {
     // The Town centre is a plaza, ground that never covers anything.
     if (plot.key === open.key || plot.key === "town-centre") continue;
-    if (covers(islesPlotBox(home, plot))) cut.push(plot.key);
+    if (covers(islesPlotBox(home, plot), plot.kind !== "civic"))
+      cut.push(plot.key);
   }
   // The town's scenery: the Town hall and the bus depot.
   for (const [key, footprint, top] of ISLES_SCENERY)

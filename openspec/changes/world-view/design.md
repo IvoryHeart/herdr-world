@@ -899,6 +899,18 @@ The *Places that open in place* rules apply, drawn in 3D:
     `islesSkylineSwitches`), for any number of harnesses, on a desktop and
     a phone. The hours' scale is drawn under its bars across ±XS, marked
     at its ends and middle, where −24 h, −12 h and now stand.
+  - Port-69, X28: on 8807 a tall room beside the Observatory covered the
+    dome's right side, today's column and "now" with it, because the
+    cutaway judged only the floor; it now also keeps the second level in
+    sight across the chart's span (`upperWidth`), judged against rooms
+    only, as the civic places stand where none covers it. On a phone the
+    dials spread as wide as the hall's wall allows and each name sits
+    centred on its own dial, wrapped to fit, the "Runs at once" board's
+    name under them, clear of the rings; the phone names days by one
+    letter, so a part day never crowds the one before.
+  - Port-69, X32: a street meeting the ring at a flat coast or bending
+    gently was no corner (30° was needed); a street now meets the ring
+    at a corner at any real angle (6°) and bends at one from 15°.
   - Item 9 (answer: "Top layers show the latest, as they are easily
     accessible"): the service gives each block's lobby its two newest
     move-in days with residents, newest first, each plate naming its real

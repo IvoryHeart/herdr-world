@@ -13,9 +13,12 @@ import {
   civicBuilding,
   type IslandDress,
   islandGeometry,
+  islesCivicSpot,
 } from "./islesGeometry";
+import { islesPrototypeRect } from "./islesKit";
+import { islesObservatoryPlace } from "./islesObservatory";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
-import { ISLES_FLOOR, islesBeaches } from "./islesPlaces";
+import { ISLES_FLOOR, ISLES_GROUND, islesBeaches } from "./islesPlaces";
 import { PerspectiveCamera } from "three";
 
 /*
@@ -30,15 +33,35 @@ import { PerspectiveCamera } from "three";
 const TURN = Math.PI / 8;
 const ASPECT = 1440 / 900;
 
-const { scene, layout } = sceneOf([
-  {
-    name: "home",
-    rooms: [["working"], ["idle", "blocked"], ["working"], ["idle"]],
-  },
-  { name: "far", rooms: [["working"]] },
+/** A town to open places in: its scene, its home island and beach. */
+function townOf(name: string, rooms: string[][]) {
+  const { scene, layout } = sceneOf([
+    { name: "home", rooms },
+    { name: "far", rooms: [["working"]] },
+  ]);
+  const home = layout.islands.find((island) => island.home)!;
+  const beach = islesBeaches(layout, scene.bridges).get(home.key)!;
+  return { name, scene, layout, home, beach };
+}
+type Town = ReturnType<typeof townOf>;
+const small = townOf("small", [
+  ["working"],
+  ["idle", "blocked"],
+  ["working"],
+  ["idle"],
 ]);
-const home = layout.islands.find((island) => island.home)!;
-const beach = islesBeaches(layout, scene.bridges).get(home.key)!;
+const { layout, home } = small;
+// Sixteen rooms, the one beside the Observatory a tower of desks, as on a
+// busy host (port-69, X28).
+const busy = townOf("busy", [
+  ["working"],
+  ["idle", "blocked"],
+  ["working"],
+  ["idle"],
+  ...Array.from({ length: 12 }, (_, i) =>
+    i === 7 ? Array.from({ length: 14 }, () => "working") : ["idle"],
+  ),
+]);
 
 /** The drawing a civic place opens with: where useIslesPlaces stands it. */
 function opened(key: string): IslesInPlaceDrawing {
@@ -70,13 +93,14 @@ function poseFor(open: IslesInPlaceDrawing): IslesCameraPose {
  * the same for the same inputs.
  */
 const built = new Map<string, Mesh[]>();
-function drawn(island: IslandLayout, open: string, cut: readonly string[]) {
-  const key = `${island.key}|${open}|${cut.join(",")}`;
+function drawn(town: Town, open: string, cut: readonly string[]) {
+  const island: IslandLayout = town.home;
+  const key = `${town.name}|${open}|${cut.join(",")}`;
   const kept = built.get(key);
   if (kept) return kept;
   const dress: IslandDress = {
-    looks: scene.plots,
-    beach,
+    looks: town.scene.plots,
+    beach: town.beach,
     lounge: 0,
     grey: false,
     rooms: true,
@@ -102,7 +126,8 @@ afterAll(() => {
 });
 
 /** Whether `point` is on another plot's building, above its floor. */
-function onBuilding(point: Vector3, open: string) {
+function onBuilding(town: Town, point: Vector3, open: string) {
+  const home = town.home;
   if (point.y < ISLES_FLOOR + 0.5) return null;
   for (const plot of home.plots) {
     if (plot.key === open) continue;
@@ -116,33 +141,43 @@ function onBuilding(point: Vector3, open: string) {
   return null;
 }
 
-/** The buildings that cover the open place's floor from `pose`. */
+/** The open place's floor, as sight lines end on it. */
+function floorOf(open: IslesInPlaceDrawing) {
+  return [-0.3, 0, 0.3].flatMap((fx) =>
+    [-0.3, 0, 0.3].map(
+      (fz) =>
+        new Vector3(
+          open.at.x + fx * open.size.w,
+          open.at.y + 0.3,
+          open.at.z + fz * open.size.d,
+        ),
+    ),
+  );
+}
+
+/** The buildings that cover `points` (the open place's floor) from `pose`. */
 function covering(
   open: IslesInPlaceDrawing,
   pose: IslesCameraPose,
   cut: readonly string[],
+  points = floorOf(open),
+  town: Town = small,
 ) {
-  const meshes = drawn(home, open.key, cut);
+  const meshes = drawn(town, open.key, cut);
   const camera = new PerspectiveCamera(50, ASPECT);
   applyIslesPose(camera, pose);
   const from = camera.position.clone();
   const found = new Set<string>();
   const ray = new Raycaster();
-  for (const fx of [-0.3, 0, 0.3])
-    for (const fz of [-0.3, 0, 0.3]) {
-      const to = new Vector3(
-        open.at.x + fx * open.size.w,
-        open.at.y + 0.3,
-        open.at.z + fz * open.size.d,
-      );
-      const length = to.distanceTo(from);
-      ray.set(from, to.clone().sub(from).normalize());
-      ray.far = length - 0.3;
-      for (const hit of ray.intersectObjects(meshes, false)) {
-        const key = onBuilding(hit.point, open.key);
-        if (key) found.add(key);
-      }
+  for (const to of points) {
+    const length = to.distanceTo(from);
+    ray.set(from, to.clone().sub(from).normalize());
+    ray.far = length - 0.3;
+    for (const hit of ray.intersectObjects(meshes, false)) {
+      const key = onBuilding(town, hit.point, open.key);
+      if (key) found.add(key);
     }
+  }
   return [...found].sort();
 }
 
@@ -177,6 +212,63 @@ test("without the cut, the same walk finds buildings in the way", () => {
     }
   }
   expect(covered).toBeGreaterThan(0);
+});
+
+test("the sky chart's dome, wider than the Observatory's floor, stays in sight across its day row from its own frame and every turn (port-69, X28)", () => {
+  const spot = islesCivicSpot(busy.layout, "observatory")!;
+  const until = 1_800_000_000_000;
+  const place = islesObservatoryPlace(
+    {
+      status: "ready",
+      gauges: [],
+      agents: new Map(),
+      runs: [],
+      window: { from: until - 7 * 86_400_000, until },
+      tokens: null,
+      atOnce: null,
+      now: until,
+    },
+    spot.at,
+    spot.building,
+    spot.dz,
+    false,
+  );
+  const open = place.drawing!;
+  const frame = place.frame(2, null);
+  // The dome's day row and its "now" tick, out to today's column at its
+  // right edge (the prototype's units: radius 11, its face 0.9 back).
+  const P = 0.5;
+  const rect = islesPrototypeRect(spot.at, ISLES_GROUND, spot.dz);
+  const up = (spot.at.y + spot.building.h - ISLES_GROUND) / P + 0.5;
+  const row = [-8.4, -6, 6, 8.4].flatMap((x) =>
+    [0.6, 1.3].map((y) => {
+      const at = rect(x, up + y, -0.9, 0, 0);
+      return new Vector3(at.x, at.y, at.z);
+    }),
+  );
+  let narrow = 0;
+  for (let step = 0; step < 16; step++) {
+    const pose = turnIslesPose(
+      islesPlacePose(frame, ASPECT, frame.turn, frame.pitch),
+      step * TURN,
+    );
+    const cut = islesCutaway(busy.home, open, pose);
+    expect({
+      step,
+      covering: covering(open, pose, cut, row, busy),
+    }).toEqual({
+      step,
+      covering: [],
+    });
+    // Judged by the floor's width alone, a neighbour covers the dome.
+    const floorOnly = islesCutaway(
+      busy.home,
+      { ...open, upperWidth: undefined },
+      pose,
+    );
+    if (covering(open, pose, floorOnly, row, busy).length) narrow++;
+  }
+  expect(narrow).toBeGreaterThan(0);
 });
 
 test("the cut is only what covers: no place open cuts nothing, and the overview cuts little", () => {

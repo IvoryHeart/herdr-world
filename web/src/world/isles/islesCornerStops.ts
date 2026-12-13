@@ -5,9 +5,9 @@
  * halts at each where someone waits (islesBus.ts), and one put in the bin
  * walks to the nearest by the roads.
  *
- * A corner is where a street meets or crosses another street or the ring
- * road at an angle: the ring's own bends and a street running straight on
- * are none. A street's end is where it meets no other road. Each stop's
+ * A corner is where a street meets or crosses another street or bends,
+ * or meets the ring road at any angle: the ring's own bends and a street
+ * running straight on are none. A street's end is where it meets no other road. Each stop's
  * halt is on the road there; its sign stands on the verge clear of roads
  * and buildings, and those waiting stand in a line along the verge from it.
  */
@@ -50,8 +50,13 @@ function offGarden(island: IslandLayout, at: Point) {
 const MEET = 0.2;
 /** Corners closer than this are one; none stands this near the gate's stop. */
 const APART = 3;
-/** Two roads meet at a corner when they turn at least this much (sin 30°). */
-const TURN = 0.5;
+/**
+ * Two streets meet at a corner when they turn at least this much (sin 15°),
+ * so a street's bend is one; a street meets the ring at a corner at any
+ * real angle (sin 6°), however flat the coast runs there (port-69, X32).
+ */
+const TURN = 0.26;
+const RING_TURN = 0.1;
 /** A sign stands this far onto the verge past the road's edge. */
 const VERGE = 0.4;
 /**
@@ -104,7 +109,8 @@ export function islesCorners(roads: readonly IslesRoad[]): Point[] {
       if (a.kind !== "street" && b.kind !== "street") continue;
       const da = along(a);
       const db = along(b);
-      if (Math.abs(da.x * db.z - da.z * db.x) < TURN) continue;
+      const turn = a.kind === "ring" || b.kind === "ring" ? RING_TURN : TURN;
+      if (Math.abs(da.x * db.z - da.z * db.x) < turn) continue;
       const at = cross(a, b);
       if (at && !found.some((p) => Math.hypot(p.x - at.x, p.z - at.z) < APART))
         found.push(at);

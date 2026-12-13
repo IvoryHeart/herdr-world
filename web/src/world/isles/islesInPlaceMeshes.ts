@@ -65,6 +65,11 @@ export type IslesInPlaceDrawing = {
   civic?: boolean;
   /** The second level's height; 0: none. */
   rise: number;
+  /**
+   * The second level's width where it is wider than the floor (the
+   * Observatory's dome), so the cutaway keeps all of it in sight.
+   */
+  upperWidth?: number;
   walls: number | string;
   /** Everything the pieces depend on: they are built again when it changes. */
   facts: string;

@@ -52,95 +52,89 @@ const DESK_ROW = 0.7;
 const DESK_WIDTH = 14;
 
 /**
+ * The Observatory's dials along the hall's back wall (at most three),
+ * centred however many: on a phone spread as wide as the wall allows, so
+ * each harness's name fits on its own dial (port-69, X28).
+ */
+export function islesGaugeX(i: number, n: number, phone = false) {
+  const pitch = phone && n > 1 ? Math.min(4.4, 7.2 / (n - 1)) : 3.05;
+  return (i - (n - 1) / 2) * pitch;
+}
+
+/**
  * Where each harness's switch stands under the horizon (owner try 6, item
- * 8): as wide as its name, centred on its harness's dial (`dials`, its x)
- * where the others leave room, else side by side in one row in the dials'
- * order, each run of touching switches centred on its dials (X28: a
- * phone's 44 px names are wider than its dials stand apart); a row wider
- * than the board breaks into rows. Below them those with no dial, centred
- * in rows; for any number of harnesses, on a desktop and on a phone, whose
- * controls are 44 px targets in rows under the board.
+ * 8; X28): centred on its harness's dial (`dials`, its x), as wide as its
+ * name, on a phone no wider than its dials stand apart, its name wrapping
+ * to fit; where two would still touch, the later goes a row down, still
+ * centred on its own dial. A phone's rows start under the dials' rings
+ * (`dialY`, their centre), its "Runs at once" board (`board`) in the row
+ * after them; then those with no dial, centred in rows. For any number of
+ * harnesses, on a desktop and on a phone, whose controls are 44 px targets.
  */
 function islesSkylineSwitches(
   harnesses: readonly string[],
   phone: boolean,
   up: number,
   dials: ReadonlyMap<string, number>,
+  dialY: number,
 ) {
   // As wide as a name's letters stand at the chart's framing, measured.
   const width = (h: string) =>
     phone
       ? 1.6 + harnessName(h).length * 0.5
       : 0.55 + harnessName(h).length * 0.16;
-  const gap = phone ? 0.5 : 0.1;
+  const gap = phone ? 0.4 : 0.1;
   const rowY = (n: number) =>
-    phone ? up - 1.8 - PHONE_ROW * (n + 2) : up - 0.9 - DESK_ROW * n;
-  const at = new Map<string, { x: number; y: number; w: number }>();
+    phone ? dialY - 2.5 - PHONE_ROW * n : up - 0.9 - DESK_ROW * n;
   const limit = phone ? PHONE_WIDTH : DESK_WIDTH;
+  const xs = [...dials.values()].sort((a, b) => a - b);
+  const pitch = xs
+    .slice(1)
+    .reduce((least, x, i) => Math.min(least, x - xs[i]!), Infinity);
+  const at = new Map<
+    string,
+    { x: number; y: number; w: number; wrap: boolean }
+  >();
+  const rows: { x0: number; x1: number }[][] = [];
   const onDials = harnesses
     .filter((h) => dials.has(h))
     .sort((a, b) => dials.get(a)! - dials.get(b)!);
-  // Rows of switches on dials, each no wider than the board.
-  const dialRows: string[][] = [];
   for (const h of onDials) {
-    const row = dialRows.at(-1);
-    const used = row ? row.reduce((sum, r) => sum + width(r) + gap, 0) : 0;
-    if (row && used + width(h) <= limit) row.push(h);
-    else dialRows.push([h]);
+    const full = width(h);
+    const w = phone ? Math.min(full, pitch - gap) : full;
+    const x = Math.min(
+      limit / 2 - w / 2,
+      Math.max(-limit / 2 + w / 2, dials.get(h)!),
+    );
+    const clear = (row: { x0: number; x1: number }[]) =>
+      row.every(
+        (s) => x - w / 2 >= s.x1 + gap - 1e-9 || x + w / 2 <= s.x0 - gap + 1e-9,
+      );
+    let n = rows.findIndex(clear);
+    if (n < 0) n = rows.push([]) - 1;
+    rows[n]!.push({ x0: x - w / 2, x1: x + w / 2 });
+    at.set(h, { x, y: rowY(n), w, wrap: w < full });
   }
-  dialRows.forEach((row, n) => {
-    // Runs of switches that would touch, each where its names stand
-    // nearest their dials, kept on the board.
-    const run = (hs: string[]) => {
-      let w = -gap;
-      let off = 0;
-      for (const h of hs) {
-        off += w + gap + width(h) / 2 - dials.get(h)!;
-        w += gap + width(h);
-      }
-      const want = w / 2 - off / hs.length;
-      const half = limit / 2 - w / 2;
-      return { hs, w, left: Math.min(half, Math.max(-half, want)) - w / 2 };
-    };
-    const runs = row.map((h) => run([h]));
-    for (let i = 0; i + 1 < runs.length; ) {
-      const a = runs[i]!;
-      const b = runs[i + 1]!;
-      if (a.left + a.w + gap <= b.left + 1e-9) {
-        i += 1;
-        continue;
-      }
-      runs.splice(i, 2, run([...a.hs, ...b.hs]));
-      i = Math.max(0, i - 1);
-    }
-    for (const r of runs) {
-      let x = r.left;
-      for (const h of r.hs) {
-        const w = width(h);
-        at.set(h, { x: x + w / 2, y: rowY(n), w });
-        x += w + gap;
-      }
-    }
-  });
-  const taken = dialRows;
-  const rows: string[][] = [];
+  const board = phone ? rowY(rows.length) : null;
+  const first = rows.length + (phone ? 1 : 0);
+  const rest: string[][] = [];
   for (const h of harnesses.filter((one) => !dials.has(one))) {
-    const row = rows.at(-1);
+    const row = rest.at(-1);
     const used = row ? row.reduce((sum, r) => sum + width(r) + gap, 0) : 0;
     if (row && used + width(h) <= limit) row.push(h);
-    else rows.push([h]);
+    else rest.push([h]);
   }
-  rows.forEach((row, n) => {
+  rest.forEach((row, n) => {
     const total =
       row.reduce((sum, h) => sum + width(h), 0) + gap * (row.length - 1);
     let x = -total / 2;
     for (const h of row) {
       const w = width(h);
-      at.set(h, { x: x + w / 2, y: rowY(taken.length + n), w });
+      at.set(h, { x: x + w / 2, y: rowY(first + n), w, wrap: false });
       x += w + gap;
     }
   });
-  return harnesses.map((h) => at.get(h)!);
+  return { chips: harnesses.map((h) => at.get(h)!), board };
 }
 
 /** The horizon's bars: one per hour of the last 24, each stacked by work. */
@@ -203,14 +197,21 @@ export function islesSkylineBoard(options: {
   phone: boolean;
   up: number;
   xs: number;
-  /** Each harness's dial on the wall below, by its x. */
+  /** Each harness's dial on the wall below, by its x, and their centre's height. */
   dials: ReadonlyMap<string, number>;
+  dialY: number;
   at(x: number, y: number, w: number, h: number): IslesInPlaceControl["rect"];
 }) {
   const { atOnce, phone, up, xs, at } = options;
   const harnesses = atOnce?.harnesses ?? [];
   const labels: IslesInPlaceLabel[] = [];
-  const chips = islesSkylineSwitches(harnesses, phone, up, options.dials);
+  const { chips, board } = islesSkylineSwitches(
+    harnesses,
+    phone,
+    up,
+    options.dials,
+    options.dialY,
+  );
   // A desktop's board stands just left of its first row of switches.
   const top = Math.max(...chips.map((chip) => chip.y));
   const first = chips.filter((chip) => chip.y === top);
@@ -230,10 +231,12 @@ export function islesSkylineBoard(options: {
     labels.push({
       id: "at-once",
       look: "obs-at-once",
-      // Right-aligned against its switches; on a phone a row above them.
-      rect: phone
-        ? at(0, up - 1.8 - PHONE_ROW, PHONE_WIDTH, 0.5)
-        : at(left - 2.7, up - 0.9, 5, 0.5),
+      // Right-aligned against its switches; on a phone a row under the
+      // names on the dials, clear of them.
+      rect:
+        board !== null
+          ? at(0, board, PHONE_WIDTH, 0.5)
+          : at(left - 2.7, up - 0.9, 5, 0.5),
       content: <span>Runs at once · last 24 h</span>,
     });
   }
@@ -242,7 +245,8 @@ export function islesSkylineBoard(options: {
     return {
       id: `at-once:${h}`,
       label: `Runs at once on ${harnessName(h)} over the last 24 hours: at most ${peak?.count ?? 0}${peak?.count ? `, from ${hour.format(peak.start)}` : ""}`,
-      look: "obs-switch",
+      // A name wrapped to fit on its dial has its own look.
+      look: chips[n]!.wrap ? "obs-switch-wrap" : "obs-switch",
       text: harnessName(h),
       pressed: h === options.harness,
       run: () => options.choose(h),
@@ -250,6 +254,6 @@ export function islesSkylineBoard(options: {
     };
   });
   // The lowest row's middle, where a phone stands what comes after.
-  const bottom = Math.min(up - 1.8 - PHONE_ROW, ...chips.map((chip) => chip.y));
+  const bottom = Math.min(board ?? up - 0.9, ...chips.map((chip) => chip.y));
   return { labels, controls, bottom };
 }

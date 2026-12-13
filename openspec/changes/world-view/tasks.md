@@ -147,6 +147,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.67 Owner try 6, items 7, 13 and 14: a stop at every corner and street end, the nearest by walking distance, the bus driving the streets to Apartments' door beside the depot; the bus faster than walkers, its card on hover only, easing onto a new schedule (design: as built, owner try 6).
 - [x] 7b.68 X28: a phone's sky chart crowds nothing: its names in one row by their dials, its key in two lines, its cards apart, Back to the dome under the switches (design: as built, owner try 6).
 - [x] 7b.69 Owner try 6, item 9: Apartments' floors are each block's newest days with residents, newest on top, back to the oldest in the Directory, in the service for Town and the World view; the parked bus steps aside while Apartments is open (design: as built, owner try 6).
+- [x] 7b.70 Port-69 X28 and X32: the cutaway keeps the sky chart's dome in sight past a tall neighbouring room; a phone's harness names each on its own dial, its days by one letter; a stop where a street meets the ring at a shallow angle or bends (design: as built, owner try 6).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

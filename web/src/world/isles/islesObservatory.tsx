@@ -31,6 +31,7 @@ import type {
 } from "./islesPlaceController";
 import { ISLES_GROUND } from "./islesPlaces";
 import "./islesCivicInside.css";
+import "./islesSkyChart.css";
 import {
   ISLES_RUN_ROLES,
   type IslesStarGroup,
@@ -42,6 +43,7 @@ import {
 } from "./islesSkyBoard";
 import {
   islesDrawSkyline,
+  islesGaugeX,
   islesSkyline,
   islesSkylineBoard,
   islesSkylineHarness,
@@ -66,8 +68,6 @@ const FL = 0.27;
 const CEIL = 3.35;
 const TB = CEIL + 0.12;
 const TT = 6.75;
-/** The gauges' row on the back wall: at most three, centred however many. */
-const gaugeX = (i: number, n: number) => (i - (n - 1) / 2) * 3.05;
 const GY = 2.2;
 const GZ = -1.74;
 const AX = [-0.8, 0, 0.8] as const;
@@ -243,7 +243,7 @@ function gauge(k: IslesKit, g: TownDomeGauge, x: number) {
 }
 
 /** The hall: plank floor, a starry wall over wainscot, stone sides, the tower. */
-function hall(k: IslesKit, facts: IslesObservatoryFacts) {
+function hall(k: IslesKit, facts: IslesObservatoryFacts, phone: boolean) {
   // The prototype's plank floor.
   k.planks(9.2, 4.3, 0, FL + 0.04, 0.25, undefined, ["#c9a77a", "#b8966a"]);
   const wallH = CEIL - 1.05;
@@ -344,7 +344,7 @@ function hall(k: IslesKit, facts: IslesObservatoryFacts) {
 
   // A gauge per harness and its agents at work in front.
   shownGauges(facts).forEach((g, i, all) => {
-    const x = gaugeX(i, all.length);
+    const x = islesGaugeX(i, all.length, phone);
     gauge(k, g, x);
     (facts.agents.get(g.harness) ?? [])
       .slice(0, AX.length)
@@ -657,6 +657,8 @@ function RunsCard({ facts }: { facts: IslesObservatoryFacts }) {
 }
 
 const day = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
+// A phone's days by one letter, so a part day's never crowds (X28).
+const dayLetter = new Intl.DateTimeFormat("en-GB", { weekday: "narrow" });
 
 /**
  * The Observatory opened in place at `at` (its floor's centre in world
@@ -701,7 +703,7 @@ export function islesObservatoryPlace(
   const firstLabels: IslesInPlaceLabel[] = [];
   const firstControls: IslesInPlaceControl[] = [];
   gauges.forEach((g, i) => {
-    const x = gaugeX(i, gauges.length);
+    const x = islesGaugeX(i, gauges.length, phone);
     const agents = facts.agents.get(g.harness) ?? [];
     const card = {
       title: g.name,
@@ -835,7 +837,7 @@ export function islesObservatoryPlace(
           2.0,
           0.3,
         ),
-        content: <span>{day.format(d.from)}</span>,
+        content: <span>{(phone ? dayLetter : day).format(d.from)}</span>,
       });
     });
   }
@@ -909,7 +911,10 @@ export function islesObservatoryPlace(
     phone,
     up: UP,
     xs: XS,
-    dials: new Map(gauges.map((g, i) => [g.harness, gaugeX(i, gauges.length)])),
+    dials: new Map(
+      gauges.map((g, i) => [g.harness, islesGaugeX(i, gauges.length, phone)]),
+    ),
+    dialY: GY,
     at: (x, y, w, h) => rect(x, y, DZ + 0.1, w, h),
   });
   secondLabels.push(...horizonParts.labels);
@@ -951,6 +956,7 @@ export function islesObservatoryPlace(
       at,
       size: building,
       rise: (R + LIFT + 0.4) * P,
+      upperWidth: 2 * R * P,
       walls: 0xefe6d2,
       civic: true,
       facts: JSON.stringify([
@@ -972,7 +978,7 @@ export function islesObservatoryPlace(
       inside: [],
       upper: [],
       art: {
-        inside: (k) => hall(k, facts),
+        inside: (k) => hall(k, facts, phone),
         upper: (k) => sky(k, facts, skyline.harness, by),
       },
     },
