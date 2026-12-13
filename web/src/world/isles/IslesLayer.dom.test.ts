@@ -899,6 +899,30 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     }
   });
 
+  test("a building pressed while another stands open replaces it: one Escape goes back to where the camera stood before the first (owner try 6, X30)", async () => {
+    const [a, b] = office.rooms.map((room) => room.key);
+    expect(b).toBeDefined();
+    const view = await mount();
+    try {
+      view.stage.flights.length = 0;
+      await view.press(view.entry(`house:${a}`));
+      await view.press(view.entry(`house:${b}`));
+      const second = view.stage.flights.at(-1)!;
+      expect(
+        view.stage.flights.filter((f) => f.startsWith("house ")),
+      ).toHaveLength(2);
+      await view.key(document.body, "Escape");
+      expect(view.stage.flights.at(-1)).toBe("back to start");
+      // Nothing left to go back to: the next Escape moves nothing.
+      const flown = view.stage.flights.length;
+      await view.key(document.body, "Escape");
+      expect(view.stage.flights.length).toBe(flown);
+      expect(second).toStartWith("house ");
+    } finally {
+      await view.unmount();
+    }
+  });
+
   test("a chat window a desk's agent pressed opened is a level too: Escape with the page focused closes it, and the next goes back as before (port-66, X14)", async () => {
     const closed: string[] = [];
     const opened: string[] = [];

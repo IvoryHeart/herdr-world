@@ -20,7 +20,12 @@ type Level = {
   focused: string | null;
   /** The target the camera went to in it, when one did. */
   key?: string;
+  /** It went into a building. */
+  building?: boolean;
 };
+
+/** A house's or a place's target key (islesTargets.ts). */
+const BUILDING = /^(house|place):/;
 
 /** One level on the layer stack: Escape or Back pops it. */
 function IslesLevelLayer({ onBack }: { onBack(): void }) {
@@ -90,15 +95,26 @@ export function useIslesLevels({
   const ids = useRef(0);
   const focusedNow = useRef(focused);
   focusedNow.current = focused;
-  /** Before the camera goes in a level (to `key`): remember where it stands. */
+  /**
+   * Before the camera goes in a level (to `key`): remember where it stands.
+   * A building gone into from another building replaces it, so Escape goes
+   * back to where the camera stood before the first (owner try 6, X30).
+   */
   const enter = useCallback(
     (key?: string) => {
+      const building = BUILDING.test(key ?? "");
+      const top = levels.current.at(-1);
+      if (building && top?.building) {
+        levels.current = [...levels.current.slice(0, -1), { ...top, key }];
+        setShown(levels.current);
+        return;
+      }
       const camera = stage?.level();
       if (!camera) return;
       ids.current += 1;
       levels.current = [
         ...levels.current,
-        { id: ids.current, camera, focused: focusedNow.current, key },
+        { id: ids.current, camera, focused: focusedNow.current, key, building },
       ];
       setShown(levels.current);
     },
