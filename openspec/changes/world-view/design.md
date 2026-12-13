@@ -868,6 +868,14 @@ The *Places that open in place* rules apply, drawn in 3D:
     timeline keeping that walk's time at its end. There is one bus, so an
     island without Apartments sends its riders to the same depot: the bus
     crosses the bridges to its stop and brings them home.
+  - Item 10 (P0): while a place is open, everything else visible stays
+    live (`useIslesAim.ts` `islesPlaceTap`). A desk, an agent or a room's
+    + peeks on hover and opens its window on a press, the place still
+    open behind it; any other building, a stop or a truck closes the
+    place first, so the camera never leaves one open behind it, and the
+    building takes the place's level on the Escape stack. A press on
+    the place itself, or on nothing, is the place's own. The stage's keys
+    are unchanged.
   - Item 6: a desktop's lenses (Attention, Spend, Pull requests) stand on
     the summary card as one radio row (`IslesPhoneSummary.tsx`), out of
     the dock's More; the sky stays in More. L still steps them. A phone

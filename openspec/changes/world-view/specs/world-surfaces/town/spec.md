@@ -295,6 +295,11 @@ draws its own art. Pressing a place SHALL settle the camera in front of it,
 fade its shell to show level 1 without growing it, and dim the rest of the
 world.
 
+#### Scenario: The world around an open place stays live
+
+- **WHEN** a place is open and the user hovers or presses a desk in another building, or presses another building
+- **THEN** the desk peeks on hover and opens on a press with the place still open, and another building closes the place and takes its level, so one Escape goes back out of it
+
 #### Scenario: Switch views inside a place
 
 - **WHEN** the user has the Warehouse open at level 2 with a pull request card open and switches to Town

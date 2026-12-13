@@ -63,7 +63,7 @@ import {
   islesSeatsAt,
   islesTargets,
 } from "./islesTargets";
-import { useIslesAim } from "./useIslesAim";
+import { islesPlaceTap, useIslesAim } from "./useIslesAim";
 import { useIslesLens } from "./useIslesLens";
 import { useIslesDelivery } from "./useIslesDelivery";
 import { type IslesCarryState, useIslesCarry } from "./useIslesCarry";
@@ -602,7 +602,7 @@ export function IslesLayer(props: Props) {
     targets: labelled,
     focused,
     selectedRoom,
-    placeOpen: places.controller.state.open !== null,
+    openPlace: places.controller.state.open?.place.key ?? null,
   });
   const pickRef = useRef(aim.pickAt);
   pickRef.current = aim.pickAt;
@@ -643,8 +643,6 @@ export function IslesLayer(props: Props) {
   useEffect(() => {
     if (!stage) return;
     return stage.onTap((x, y) => {
-      // While a place is open the world around it is inert.
-      if (places.controller.state.open) return;
       // The bus out on a trip: pressed, it stops (Town's bus). Parked, the
       // Bus depot beside it opens the bin; its places take their presses.
       const at = busOutRef.current();
@@ -658,6 +656,9 @@ export function IslesLayer(props: Props) {
       if (spot?.front && Math.hypot(spot.x - x, spot.y - y) < reach)
         return islesPressBus();
       const hit = pickRef.current(x, y);
+      const tap = islesPlaceTap(hit, places.controller.state.open);
+      if (tap === "place") return;
+      if (tap === "leave") leavePlace();
       if (!hit) {
         setCard(null);
         return setPeek(null);

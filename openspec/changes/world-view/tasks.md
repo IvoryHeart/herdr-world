@@ -140,6 +140,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 7b.60 Owner try 6, items 2, 3, 4 and 6: no Inspector on a building press, the turns as their icons, no hover peek while a plate is held or carried, the lenses on the summary card (design: as built, owner try 6).
 - [x] 7b.61 Owner try 6, item 1: the lounge in each island's centre, the home square or another island's garden (design: as built, owner try 6).
 - [x] 7b.62 Owner try 6, items 5 and 7: Put in bin walks the agent to its stop; the bus parks at the Bus depot and its riders walk into the Apartments (design: as built, owner try 6).
+- [x] 7b.63 Owner try 6, item 10 (P0): the world around an open place stays live; another building replaces it on the Escape stack (design: as built, owner try 6).
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

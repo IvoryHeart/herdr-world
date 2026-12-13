@@ -493,6 +493,74 @@ if (process.env.ISLES_LAYER_DOM !== "1") {
     await view.unmount();
   });
 
+  test("while a place is open everything else visible stays live: a desk peeks on hover and opens on a press over it, and another building replaces it on the Escape stack (owner try 6, item 10)", async () => {
+    const opened: string[] = [];
+    const view = await mount(fixture, {
+      onOpenInspectorView: (nodeId, tab) =>
+        void opened.push(`${nodeId} ${tab}`),
+    } as Partial<Props>);
+    const { deskSpot } = await import("./islesPlaces");
+    const island = view.layout.islands.find((one) =>
+      one.plots.some((plot) => plot.key === first.roomKey),
+    )!;
+    const plot = island.plots.find((one) => one.key === first.roomKey)!;
+    const room = office.rooms.find((one) => one.key === first.roomKey)!;
+    const index = room.desks.findIndex((desk) => desk.key === first.deskKey);
+    const seat = deskSpot(plot, index, room.desks.length).seat;
+    const onChair = new Ray(
+      new Vector3(island.x + seat.x, 40, island.z + seat.z),
+      new Vector3(0, -1, 0),
+    );
+    const peek = () => document.querySelector<HTMLElement>(".town-peek");
+    const apartments = () =>
+      view.press(
+        view.host.querySelector<HTMLButtonElement>(
+          'button[data-target="place:apartments"]',
+        ),
+      );
+    await apartments();
+    expect(view.stage.flights).toContain("place apartments");
+    view.stage.flights.length = 0;
+    // A desk in a house standing open beside it: its peek on hover, its
+    // chat on a press, and the place stays open behind them.
+    view.stage.raw.open = true;
+    view.stage.raw.ray = onChair;
+    await view.held(() => view.stage.hover({ x: 4, y: 4 }));
+    expect(peek()?.dataset.agentKey).toBe(first.key);
+    await act(async () => view.stage.tap(4, 4));
+    await settle();
+    expect(opened).toEqual([`${first.nodeId} history`]);
+    expect(view.stage.flights).not.toContain("place none");
+    await act(async () => view.stage.hover(null));
+    await settle();
+    // Another building pressed: the place closes and the camera goes to
+    // the building, which takes the place's level.
+    view.stage.raw.open = false;
+    await act(async () => view.stage.tap(4, 4));
+    await settle();
+    const closed = view.stage.flights.indexOf("place none");
+    const house = view.stage.flights.indexOf(
+      `house ${Math.round(island.x + plot.x)},${Math.round(island.z + plot.z)}`,
+    );
+    expect(closed).toBeGreaterThanOrEqual(0);
+    expect(house).toBeGreaterThan(closed);
+    // One Escape goes back out of the building, not into the place.
+    view.stage.flights.length = 0;
+    await view.key(document.body, "Escape");
+    expect(view.stage.flights).not.toContain("place apartments");
+    // Control: a press on nothing while the place is open leaves it open.
+    await apartments();
+    view.stage.flights.length = 0;
+    view.stage.raw.ray = new Ray(
+      new Vector3(0, 40, -9999),
+      new Vector3(0, 1, 0),
+    );
+    await act(async () => view.stage.tap(4, 4));
+    await settle();
+    expect(view.stage.flights).not.toContain("place none");
+    await view.unmount();
+  });
+
   test("hovering a building's label draws the building in front of it see-through; reaching it by keyboard while the mouse rests elsewhere drops that building out, its label hidden (port-58)", async () => {
     // Port review 45: the fade followed a hover on the building but not on
     // its label (the canvas's leave came after the label's enter), nor a

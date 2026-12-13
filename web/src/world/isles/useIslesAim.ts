@@ -23,7 +23,9 @@ const AIMED = new Set<IslesTarget["kind"]>(["house", "place", "agent", "desk"]);
  * drawn see-through and
  * let a press through. A press that lands on none goes to the nearest
  * label's anchor, as before. While a place is open nothing is see-through:
- * the cutaway clears the place (islesCutaway.ts).
+ * the cutaway clears the place (islesCutaway.ts); everything else visible
+ * stays live, hovered as ever, the open place itself left to its own
+ * controls (owner try 6, item 10).
  */
 export function useIslesAim({
   stage,
@@ -31,7 +33,7 @@ export function useIslesAim({
   targets,
   focused,
   selectedRoom,
-  placeOpen,
+  openPlace,
 }: {
   stage: IslesStageHandle | null;
   layout: ArchipelagoLayout;
@@ -40,8 +42,10 @@ export function useIslesAim({
   focused: string | null;
   /** The room World has selected. */
   selectedRoom: string | null;
-  placeOpen: boolean;
+  /** The place open in place, by its plot's key; null with none open. */
+  openPlace: string | null;
 }) {
+  const placeOpen = openPlace !== null;
   const buildings = useMemo(() => islesBuildings(layout), [layout]);
   // The stage's hover and a label's, apart: moving from the stage onto a
   // label, React enters the label before the canvas reports it left, so
@@ -158,11 +162,15 @@ export function useIslesAim({
     };
   }, [stage, buildings, aimedKey, placeOpen]);
 
+  // What a pointer over the open place itself means is the place's own.
+  const shown = hovered ? byKey.get(hovered) : undefined;
+  const live =
+    shown && openPlace !== null && islesInPlace(shown, openPlace)
+      ? undefined
+      : shown;
   // The hovered figure or desk is outlined on the stage, as its label is
   // ringed (islesHoverMark.ts).
-  const hoveredShape = placeOpen
-    ? null
-    : ((hovered ? byKey.get(hovered) : undefined)?.shape ?? null);
+  const hoveredShape = live?.shape ?? null;
   const markKey = hoveredShape ? JSON.stringify(hoveredShape) : "";
   useEffect(() => {
     if (!stage) return;
@@ -203,9 +211,38 @@ export function useIslesAim({
   };
 
   return {
-    hovered: placeOpen ? null : hovered,
+    hovered: live ? hovered : null,
     setHovered,
     pickAt,
     behindOpen,
   };
+}
+
+/** Whether `target` is the place open in place (`open`, its plot's key), or part of it. */
+function islesInPlace(target: IslesTarget, open: string) {
+  return target.plot === open || target.key === `place:${open}`;
+}
+
+/** Pressed while a place is open, these open their window over it. */
+const OVER_PLACE: ReadonlySet<IslesTarget["kind"]> = new Set([
+  "agent",
+  "desk",
+  "seat",
+]);
+
+/**
+ * What a press on `hit` means while a place stands `open` (owner try 6,
+ * item 10): "place" when it lands on the place itself or on nothing (the
+ * place answers its own controls); "leave" when it takes the camera to
+ * another building, which takes the place's level on the Escape stack, so
+ * the place closes first; else "keep", a window opening over it, as with
+ * no place open.
+ */
+export function islesPlaceTap(
+  hit: IslesTarget | null,
+  open: { place: { key: string } } | null,
+): "place" | "leave" | "keep" {
+  if (open === null) return "keep";
+  if (!hit || islesInPlace(hit, open.place.key)) return "place";
+  return OVER_PLACE.has(hit.kind) ? "keep" : "leave";
 }
