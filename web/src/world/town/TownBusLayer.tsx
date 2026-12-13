@@ -1,3 +1,7 @@
+import {
+  type TownRiderOuting,
+  townRiderFirstOuting,
+} from "../spatial/riderOuting";
 import { memo, useEffect, useMemo, useRef } from "react";
 import {
   binBusClock,
@@ -13,7 +17,6 @@ import {
   townQueueLeft,
   townQueueMoreLeft,
   townQueueShape,
-  townRiderFirstOuting,
   townRiderOuting,
   townRiderWalk,
   townRiderWalkBack,
@@ -22,7 +25,6 @@ import {
   townWalkLength,
   type TownBinRider,
   type TownBusRoute,
-  type TownRiderOuting,
   type TownRiderReturn,
 } from "./townBus";
 import {

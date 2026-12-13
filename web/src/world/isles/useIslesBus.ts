@@ -7,7 +7,7 @@ import { openWorldBin } from "../bin/worldBinEvents";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { OfficeAgent } from "../officeProjectionTypes";
 import { townBusPose, townBusTimeline } from "../spatial/busDrive";
-import { townRiderFirstOuting } from "../town/townBus";
+import { townRiderFirstOuting } from "../spatial/riderOuting";
 import type { ArchipelagoLayout, IslandBridge } from "../spatial/islands";
 import type { TownLook } from "../spatial/look";
 import {

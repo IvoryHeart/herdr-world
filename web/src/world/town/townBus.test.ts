@@ -1,3 +1,4 @@
+import { townRiderFirstOuting } from "../spatial/riderOuting";
 import { expect, test } from "bun:test";
 import {
   BIN_BUS_SPEED_KMH,
@@ -18,7 +19,6 @@ import {
   townQueueMoreLeft,
   townQueueShape,
   townQueueSpot,
-  townRiderFirstOuting,
   townRiderOuting,
   townRiderReturns,
   townRiderWalk,

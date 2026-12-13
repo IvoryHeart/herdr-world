@@ -32,6 +32,7 @@ import {
 import { townLaneY, townRoadGraph } from "./townRoads";
 import type { TownDirection } from "./townSprites";
 import { townBuildingOf } from "../spatial/hostGroups";
+import type { TownRiderOuting } from "../spatial/riderOuting";
 
 /** A street is five tiles: pavement, three lanes, pavement. */
 const STREET = 5;
@@ -475,23 +476,6 @@ export function townNearestStop(
     x,
     y: building.y * T,
   });
-}
-
-/**
- * A waiting rider's walk outside: whether this page saw its actor indoors
- * (on its way out), and when it went out of the front door (ms), or null
- * while it is not out.
- */
-export type TownRiderOuting = { indoors: boolean; out: number | null };
-
-/**
- * A rider's outing before Town first draws it. One this page has never
- * shown (binned here a moment ago, or on Board before Town was opened)
- * counts as on its way out, so it walks from its front door; one this page
- * already showed outside (Town opened again) stands at its stop.
- */
-export function townRiderFirstOuting(shownBefore: boolean): TownRiderOuting {
-  return { indoors: !shownBefore, out: null };
 }
 
 /**
