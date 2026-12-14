@@ -33,7 +33,8 @@ export const LETTER_LIMITS = {
 
 /** An id as a ledger makes it; nothing that could name something else. */
 const ASK_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-const LETTER_ID = /^share~(s-[a-z0-9]+)~([a-z0-9][a-z0-9_-]{0,63})$/;
+/** The share, the revision of its grant the question was read under, and the question. */
+const LETTER_ID = /^share~(s-[a-z0-9]+)~(\d{1,15})~([a-z0-9][a-z0-9_-]{0,63})$/;
 
 /** Characters that act instead of being read: controls and text-direction overrides. */
 const ACTING = new RegExp(
@@ -83,7 +84,7 @@ function letter(
     oneLine(actor?.label, LETTER_LIMITS.name);
   const options = Array.isArray(row.options) ? row.options : [];
   return {
-    id: `share~${share.uid}~${row.id}`,
+    id: `share~${share.uid}~${share.revision}~${row.id}`,
     at: row.at,
     // Their World may have verified the asker; this one has not.
     actor: { label: asked ?? "An agent", verified: false },
@@ -96,7 +97,8 @@ function letter(
   };
 }
 
-type Letters = { at: number; asks: PeerAsk[] };
+/** Questions as read under one revision of the share. */
+type Letters = { at: number; revision: number; asks: PeerAsk[] };
 
 export function createShareLetters(ports: {
   shares: Pick<SharesPort, "get" | "list">;
@@ -117,11 +119,17 @@ export function createShareLetters(ports: {
     share?.role === "recipient" &&
     share.state === "active" &&
     share.grant.scopes.includes("ask");
+  /** Whether the share is still the one, grant and all, that was read. */
+  const same = ({ uid, revision }: ShareRecord) =>
+    ports.shares.get(uid)?.revision === revision;
   const list = () =>
     ports.shares
       .list()
       .filter(open)
-      .flatMap(({ uid }) => held.get(uid)?.asks ?? []);
+      .flatMap(({ uid, revision }) => {
+        const letters = held.get(uid);
+        return letters?.revision === revision ? letters.asks : [];
+      });
   const publish = () => {
     const next = JSON.stringify(list());
     if (next === shown) return;
@@ -143,6 +151,8 @@ export function createShareLetters(ports: {
   async function read(share: ShareRecord) {
     const { uid } = share;
     const reply = await call(share, "asks.list", {});
+    // An answer to a question asked under an older grant is worth nothing.
+    if (!same(share)) return;
     const asks = reply.kind === "ok" ? asRecord(reply.result)?.asks : null;
     if (Array.isArray(asks)) {
       const who = share.grant.member?.name ?? share.grant.person;
@@ -152,6 +162,7 @@ export function createShareLetters(ports: {
       };
       held.set(uid, {
         at: ports.now(),
+        revision: share.revision,
         asks: asks
           .slice(0, SHARED_ASKS)
           .flatMap((value) => letter(share, value, home) ?? []),
@@ -185,10 +196,14 @@ export function createShareLetters(ports: {
     name: "asks.answer" | "asks.dismiss",
     params: object,
   ) {
-    const [, uid = "", ask = ""] = LETTER_ID.exec(id) ?? [];
+    const [, uid = "", revision = "", ask = ""] = LETTER_ID.exec(id) ?? [];
     const share = ports.shares.get(uid);
     if (!open(share))
       throw new Error("This question's share no longer lets you answer.");
+    if (String(share.revision) !== revision)
+      throw new Error(
+        "This share changed since the question was shown; look at it again.",
+      );
     const reply = await call(share, name, { id: ask, ...params });
     await read(share);
     publish();

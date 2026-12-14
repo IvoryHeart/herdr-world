@@ -10,7 +10,7 @@ import {
 const good = {
   connectionId: "box",
   person: " Dev-B@Example.com ",
-  scopes: ["ask", "view"] as const,
+  scopes: ["ask"] as const,
 };
 
 test("an invitation names a container, a login and permissions, in World's order", () => {
@@ -18,7 +18,7 @@ test("an invitation names a container, a login and permissions, in World's order
     ok: true,
     connectionId: "box",
     person: "dev-b@example.com",
-    scopes: ["view", "ask"],
+    scopes: ["ask"],
   });
 });
 
@@ -58,23 +58,19 @@ test("accepting needs the whole invitation and who it is from", () => {
 });
 
 test("toggling a permission adds or removes only that one", () => {
-  expect(toggled(["view"], "ask")).toEqual(["view", "ask"]);
-  expect(toggled(["view", "ask"], "view")).toEqual(["ask"]);
+  expect(toggled(["ask"], "join")).toEqual(["ask", "join"]);
+  expect(toggled(["ask", "join"], "join")).toEqual(["ask"]);
 });
 
 test("permissions to drive need the one that opens the container, and go with it", () => {
-  const check = checkInvite({ ...good, scopes: ["view", "drive:prompt"] });
+  const check = checkInvite({ ...good, scopes: ["drive:prompt"] });
   if (check.ok) throw new Error("expected problems");
   expect(check.problems.scopes).toContain("needs the permission to open");
-  expect(toggled(["view"], "drive:prompt")).toEqual(["view"]);
-  expect(toggled(["view", "join"], "drive:prompt")).toEqual([
-    "view",
-    "join",
-    "drive:prompt",
-  ]);
+  expect(toggled(["ask"], "drive:prompt")).toEqual(["ask"]);
+  expect(toggled(["join"], "drive:prompt")).toEqual(["join", "drive:prompt"]);
   expect(
-    toggled(["view", "join", "drive:prompt", "drive:approve"], "join"),
-  ).toEqual(["view"]);
+    toggled(["ask", "join", "drive:prompt", "drive:approve"], "join"),
+  ).toEqual(["ask"]);
 });
 
 test("a login key is one whole public line; a private key is refused in words", () => {

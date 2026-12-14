@@ -17,6 +17,7 @@ import { formatInvite } from "../peer/protocol";
 import type { PeerSessions } from "../peer/sessions";
 import type { ShareCommand } from "./command";
 import type { ShareHistory } from "./history";
+import { mayHaveStarted } from "./containment";
 import { createRevoke, type RevokePorts } from "./revoke";
 import { createReceivedShares, type ReceivedSharePorts } from "./received";
 import { boxOf, changeOf, NOT_STORED } from "./share-record";
@@ -104,6 +105,10 @@ export function createShareCommands(ports: ShareCommandPorts) {
       return refused(
         `This container is already shared with ${held.grant.person}; revoke that first.`,
       );
+    if (ports.containment.holds(container))
+      return refused(
+        "What someone you shared this container with started may still run in it; stop the container first.",
+      );
     const open = await ports.listener.ensure();
     if (!open.ok) return refused(open.why);
     const { node, port } = open.value;
@@ -168,7 +173,11 @@ export function createShareCommands(ports: ShareCommandPorts) {
     return { state: "stored", uid: share.uid, ...(detail ? { detail } : {}) };
   }
 
-  /** Ends logins made while more was allowed; what the sharer must know of it. */
+  /**
+   * Ends what was admitted while more was allowed; what the sharer must know
+   * of it. Losing `join` stops the container: what the person started there
+   * would otherwise run on beside the sharer's next run.
+   */
   async function afterScopes(
     before: ShareRecord,
     scopes: readonly ShareScope[],
@@ -179,10 +188,11 @@ export function createShareCommands(ports: ShareCommandPorts) {
         ports.logins.end(before.uid);
       return null;
     }
-    const out = await ports.logins.shutOut(before);
-    return out
-      ? "Their logins ended. Programs they started in the container run on until you stop it."
-      : "Their logins ended, but their key couldn't be taken out of the container: stop it in Integrations, Containers.";
+    await ports.logins.shutOut(before);
+    if (!mayHaveStarted(before)) return null;
+    return (await ports.containment.end(before))
+      ? "Their logins ended, and the container was stopped so nothing they started in it runs on. Start it again in Integrations, Containers."
+      : `Their logins ended. ${ports.containment.problem(before.uid)}`;
   }
 
   const revoke = createRevoke(ports, { shown, store });

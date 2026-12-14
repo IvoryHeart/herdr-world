@@ -203,7 +203,7 @@ Each task SHALL have its own worktree and branch in pair-box. Code SHALL leave p
 
 ### Requirement: Grants, scopes and the driver lock
 
-A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `drive:prompt` and `drive:approve`, each off unless granted. Only `join` SHALL open pair-box, whose shared account is full control of it; no other scope, alone or together, SHALL. Driving SHALL need the driver lock, held by one person at a time, and SHALL be allowed only into pair-box's plain shells or into an agent whose owner is present and agrees. Each driven input SHALL be recorded with the driver.
+A share grant SHALL name the person and the scopes: `ask`, `join`, `drive:prompt` and `drive:approve`, each off unless granted. Only `join` SHALL open pair-box, whose shared account is full control of it; no other scope, alone or together, SHALL. Driving SHALL need the driver lock, held by one person at a time, and SHALL be allowed only into pair-box's plain shells or into an agent whose owner is present and agrees. Each driven input SHALL be recorded with the driver.
 
 #### Scenario: Driving someone else's agent
 
@@ -212,7 +212,7 @@ A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `driv
 
 #### Scenario: Every scope but join
 
-- **WHEN** Dev B holds `view` and `ask` but not `join`
+- **WHEN** Dev B holds `ask` but not `join`
 - **THEN** Dev A's World refuses to open pair-box for Dev B
 
 #### Scenario: Driving beyond the grant
@@ -227,17 +227,40 @@ A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `driv
 
 ### Requirement: A scope is offered as what it does
 
-The words for a scope SHALL say only what it does today: `view` lists the share and shows nothing inside pair-box; `join` is full control of pair-box and, its network being open, may reach services on the sharer's computer and network. The drive scopes SHALL be granted only together with `join`, and SHALL go when it goes.
+The words for a scope SHALL say only what it does today: `join` is full control of pair-box and, its network being open, may reach services on the sharer's computer and network. The drive scopes SHALL be granted only together with `join`, SHALL go when it goes, and SHALL be described as taking turns, not as a lock. An accepted share's own status SHALL be readable whatever its scopes.
 
 #### Scenario: A share without join
 
-- **WHEN** Dev B accepts a share with `view` and `ask` only
+- **WHEN** Dev B accepts a share with `ask` only
 - **THEN** Dev B's World adds no host for pair-box and says that Dev A has not let them open it, not that pair-box is broken
 
 #### Scenario: Driving without join
 
 - **WHEN** Dev A shares with, or changes the share to, a drive scope without `join`
 - **THEN** Dev A's World refuses and the share stays as it was
+
+### Requirement: Losing join ends what was started
+
+When a person who could open pair-box loses `join` or leaves, World SHALL end their logins and stop pair-box, since nothing else ends what they started there. While a stop fails, the share SHALL say so, World SHALL try again, and pair-box SHALL NOT be shared with anyone. The sharer SHALL be told before it stops.
+
+#### Scenario: Dev A takes join away
+
+- **WHEN** Dev A removes `join` from Dev B's grant
+- **THEN** Dev B's logins end and pair-box is stopped with its workspace kept
+
+#### Scenario: The stop fails
+
+- **WHEN** the engine cannot stop pair-box after a revoke or a lost `join`
+- **THEN** the share says what Dev B started may still run, and World tries again until it is stopped
+
+### Requirement: An answer belongs to the grant it was asked under
+
+Dev B's World SHALL bind a listed question to the share's revision, drop a reply read under an older one, and refuse an answer or dismissal from a view that shows an older one.
+
+#### Scenario: The share changes while a question is open
+
+- **WHEN** Dev A changes the share after Dev B's view showed a question
+- **THEN** the old view's answer is refused, and the question is listed again if the new grant allows it
 
 ### Requirement: The driver lock coordinates Worlds
 
@@ -357,4 +380,4 @@ After a revoke is stored, World SHALL archive (stop, keeping the workspace) or d
 #### Scenario: The container engine fails during a revoke
 
 - **WHEN** Dev A revokes the share and Docker cannot stop the container
-- **THEN** Dev B's World is refused all the same, and Dev A is told that logins already open in the container may still run and where to end it
+- **THEN** Dev B's World is refused all the same, and Dev A is told the revoke is not complete, what may still run and where to end it

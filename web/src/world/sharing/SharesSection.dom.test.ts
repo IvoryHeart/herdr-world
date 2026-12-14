@@ -126,8 +126,8 @@ if (
         '[data-field="scopes"] input',
       ),
     ].map((box) => box.checked);
-    expect(ticked).toEqual([true, true, false, false, false]);
-    expect(dialogText()).toContain("shows nothing inside the container");
+    expect(ticked).toEqual([true, false, false, false]);
+    expect(dialogText()).toContain("without opening the container");
     const drive = document.body.querySelector<HTMLInputElement>(
       '[data-scope="drive:prompt"] input',
     );
@@ -142,11 +142,7 @@ if (
     expect(sent).toEqual([
       {
         verb: "invite",
-        args: [
-          "box",
-          "dev-b@example.com",
-          ["view", "ask", "join", "drive:prompt"],
-        ],
+        args: ["box", "dev-b@example.com", ["ask", "join", "drive:prompt"]],
       },
     ]);
     expect(tools.field("Invitation")?.value).toBe(INVITE);
@@ -236,16 +232,12 @@ if (
     expect(rows[0]?.textContent).toContain(
       "Waiting for dev-b@example.com to accept",
     );
-    expect(rows[0]?.textContent).toContain(
-      "They may: See the share, Answer questions",
-    );
+    expect(rows[0]?.textContent).toContain("They may: Answer questions");
     expect(rows[0]?.textContent).toContain("Revoke…");
     expect(rows[1]?.textContent).toContain(
       "Only dev-a@example.com can change this share.",
     );
-    expect(rows[1]?.textContent).toContain(
-      "You may: See the share, Answer questions",
-    );
+    expect(rows[1]?.textContent).toContain("You may: Answer questions");
     expect(rows[1]?.textContent).not.toContain("Revoke…");
     expect(rows[2]?.textContent).toContain("Revoked");
     expect(rows[2]?.textContent).not.toContain("Permissions…");
@@ -289,7 +281,7 @@ if (
     const { commands, sent } = fakeCommands({ leave: why });
     const view = await show({ commands, shares: [received] });
     await tools.click("Leave…");
-    expect(dialogText()).toContain("keep running");
+    expect(dialogText()).not.toContain("stops the container");
     expect(sent).toEqual([]);
     await tools.click("Leave");
     expect(sent).toEqual([{ verb: "leave", args: [received] }]);
@@ -297,6 +289,26 @@ if (
       why,
     );
     view.close();
+  });
+
+  test("taking away the container, or leaving one that was open, says first that it stops", async () => {
+    const { commands, sent } = fakeCommands();
+    const open = { ...accepted, scopes: ["ask" as const, "join" as const] };
+    const view = await show({ commands, shares: [open] });
+    await tools.click("Permissions…");
+    expect(dialogText()).not.toContain("This stops the container");
+    await tools.tick(document.body.querySelector('[data-scope="join"] input'));
+    expect(dialogText()).toContain("This stops the container");
+    await tools.click("Save");
+    expect(sent).toEqual([{ verb: "scopes", args: [open, ["ask"]] }]);
+    view.close();
+    const other = await show({
+      commands,
+      shares: [{ ...received, scopes: ["join" as const] }],
+    });
+    await tools.click("Leave…");
+    expect(dialogText()).toContain("stops the container");
+    other.close();
   });
 
   test("a share its sharer ended can be removed while its host is still here", async () => {
@@ -350,7 +362,6 @@ if (
     const { commands, sent } = fakeCommands({ scopes: why });
     const view = await show({ commands, shares: [accepted] });
     await tools.click("Permissions…");
-    await tools.tick(document.body.querySelector('[data-scope="view"] input'));
     await tools.tick(document.body.querySelector('[data-scope="ask"] input'));
     expect(tools.button("Save")?.hasAttribute("disabled")).toBe(true);
     expect(dialogText()).toContain("Choose at least one permission.");

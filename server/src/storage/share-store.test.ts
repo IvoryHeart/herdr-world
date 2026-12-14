@@ -48,7 +48,7 @@ const offered = (n = 1): ShareChange => ({
   port: 4100,
   grant: {
     person: "dev-b@example.test",
-    scopes: ["view", "ask"],
+    scopes: ["ask"],
     generation: 1,
     state: "offered",
     node: null,
@@ -186,7 +186,7 @@ describe("shares and grants", () => {
       { ...offered(), generation: 1.5 },
       { ...offered(), shareId: "../up" },
       { ...offered(), grant: { ...offered().grant, person: "tagged-devices" } },
-      { ...offered(), grant: { ...offered().grant, scopes: ["view", "root"] } },
+      { ...offered(), grant: { ...offered().grant, scopes: ["ask", "root"] } },
       { ...offered(), grant: { ...offered().grant, scopes: [] } },
       { ...offered(), grant: { ...offered().grant, generation: 2 } },
       { ...offered(), grant: { ...offered().grant, node: "198.51.100.4" } },
@@ -226,7 +226,7 @@ describe("shares and grants", () => {
        VALUES(?,'owner','docker','demo-1','shared-account',1,'active',4100,1,1,1)`,
     ).run(uid(1));
     db.query(
-      `INSERT INTO grants VALUES(?,'dev-b@example.test','["view","ask"]',1,'offered',NULL)`,
+      `INSERT INTO grants VALUES(?,'dev-b@example.test','["ask"]',1,'offered',NULL)`,
     ).run(uid(1));
     migrateWorldDatabase(db, path, worldMigrations, 5);
     expect(readShares(db)).toEqual([
@@ -246,7 +246,7 @@ test("the port serves committed shares, copies them out and refuses once closed"
   });
   await port.put(0, offered());
   port.get(uid(1))!.grant.scopes.push("drive:approve");
-  expect(port.list()[0]?.grant.scopes).toEqual(["view", "ask"]);
+  expect(port.list()[0]?.grant.scopes).toEqual(["ask"]);
   const race = await Promise.allSettled([
     port.put(1, accepted()),
     port.put(1, revoked()),

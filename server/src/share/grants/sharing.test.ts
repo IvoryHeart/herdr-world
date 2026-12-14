@@ -64,7 +64,7 @@ const create = (
   field: "create",
   connectionId: SHARED.id,
   person: DEV_B,
-  scopes: ["view", "ask"],
+  scopes: ["ask"],
   ...patch,
 });
 const revoke = (
@@ -117,7 +117,7 @@ test("a share is offered, accepted and published the same in both Worlds, each c
   const pair = await offered();
   const { a, b, tailnet, invite } = pair;
   expect(a.sharing.published()).toMatchObject([
-    { role: "owner", grant: "offered", person: DEV_B, scopes: ["view", "ask"] },
+    { role: "owner", grant: "offered", person: DEV_B, scopes: ["ask"] },
   ]);
   // The invitation again, while it is still an offer.
   expect(await a.sharing.invite(invite.uid)).toBe(pair.made.invite!);
@@ -148,8 +148,8 @@ test("a share is offered, accepted and published the same in both Worlds, each c
   expect(
     a.ledger.get().changes.map(({ actor, summary }) => [actor.label, summary]),
   ).toEqual([
-    ["World", `Offered container demo with ${DEV_B} (view, ask)`],
-    [DEV_B, "Accepted container demo (view, ask) as Dev B"],
+    ["World", `Offered container demo with ${DEV_B} (ask)`],
+    [DEV_B, "Accepted container demo (ask) as Dev B"],
   ]);
   // Only the sharer listens.
   expect([...tailnet.listening.keys()]).toEqual([`${DEV_A_ADDRESS}:4100`]);
@@ -216,7 +216,7 @@ test("scopes change from the value shown, at once here and within a minute there
     field: "scopes",
     uid: invite.uid,
     revision,
-    scopes: ["view"],
+    scopes: ["join"],
   });
   expect(await a.sharing.commands.submit(change(1))).toMatchObject({
     state: "refused",
@@ -232,7 +232,7 @@ test("scopes change from the value shown, at once here and within a minute there
   expect((await call(pair, "share.state")).status).toBe(200);
   await b.scheduler.fire();
   expect(b.sharing.published()[0]).toMatchObject({
-    scopes: ["view"],
+    scopes: ["join"],
     state: "active",
   });
   await b.sharing.stop();
@@ -310,7 +310,7 @@ test("removing the container needs a confirmation, and an engine that fails leav
     revoke(pair, { container: "destroy", confirmed: true }),
   );
   expect(result.state).toBe("stored");
-  expect(result.detail).toContain("Docker couldn't remove the container");
+  expect(result.detail).toContain("Docker couldn't stop the container");
   expect(result.detail).not.toContain("synthetic");
   expect(a.sharing.published()[0]!.state).toBe("revoked");
 });

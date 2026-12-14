@@ -34,10 +34,7 @@ const ask = (patch: Partial<LedgerAsk> = {}): LedgerAsk => ({
 });
 
 /** Dev A's World with these questions, shared with Dev B's, which reads them. */
-async function letters(
-  asks: LedgerAsk[],
-  scopes: ShareScope[] = ["view", "ask"],
-) {
+async function letters(asks: LedgerAsk[], scopes: ShareScope[] = ["ask"]) {
   const tailnet = fakeTailnet();
   const closed: string[] = [];
   const ledger = () =>
@@ -98,13 +95,17 @@ async function letters(
     }),
   });
   office.showOutsideAsks(b.sharing.letters);
-  return { a, b, tailnet, closed, office, uid: invite.uid };
+  const { uid } = invite;
+  /** A question's id in Dev B's World, under the share as it is there now. */
+  const idOf = (ask: string) =>
+    `share~${uid}~${b.shares.get(uid)?.revision}~${ask}`;
+  return { a, b, tailnet, closed, office, uid, idOf };
 }
 
 describe("a letter in Dev B's Post office", () => {
   test("shows Dev A's question as theirs, outside and untrusted, and one answer closes it there", async () => {
-    const { b, closed, office, uid } = await letters([ask()]);
-    const id = `share~${uid}~q-1`;
+    const { b, closed, office, idOf } = await letters([ask()]);
+    const id = idOf("q-1");
     expect(await office.rpc("world.asks.get", {})).toMatchObject({
       asks: [
         {
@@ -136,8 +137,8 @@ describe("a letter in Dev B's Post office", () => {
   });
 
   test("is dismissed one at a time, and a closed one says so", async () => {
-    const { closed, office, uid } = await letters([ask(), ask({ id: "q-2" })]);
-    const id = `share~${uid}~q-2`;
+    const { closed, office, idOf } = await letters([ask(), ask({ id: "q-2" })]);
+    const id = idOf("q-2");
     await expect(
       office.rpc("world.ask.dismiss", { id, all_from_asker: true }),
     ).rejects.toThrow("one at a time");
@@ -149,15 +150,66 @@ describe("a letter in Dev B's Post office", () => {
   });
 
   test("an answer that could act in a terminal is not sent", async () => {
-    const { closed, office, uid, tailnet } = await letters([ask()]);
+    const { closed, office, idOf, tailnet } = await letters([ask()]);
     const before = tailnet.sent.length;
     await expect(
       office.rpc("world.ask.answer", {
-        id: `share~${uid}~q-1`,
+        id: idOf("q-1"),
         answer: "yes\u001b[A",
       }),
     ).rejects.toThrow("plain text");
     expect([closed, tailnet.sent.length]).toEqual([[], before]);
+  });
+});
+
+describe("a question whose share changed since it was shown", () => {
+  const change = (
+    { a, uid }: Awaited<ReturnType<typeof letters>>,
+    scopes: ShareScope[],
+  ) =>
+    a.sharing.commands.submit({
+      id: "c-scopes",
+      field: "scopes",
+      uid,
+      revision: a.shares.get(uid)?.revision ?? 0,
+      scopes,
+    });
+
+  test("is not answered from the old view, and is listed again under the new grant", async () => {
+    const made = await letters([ask()]);
+    const { b, closed, idOf } = made;
+    const old = idOf("q-1");
+    await change(made, ["ask", "join"]);
+    await b.scheduler.fire();
+    expect(idOf("q-1")).not.toBe(old);
+    for (const stale of [
+      () => b.sharing.letters.answer(old, "main"),
+      () => b.sharing.letters.dismiss(old),
+    ])
+      await expect(stale()).rejects.toThrow("changed since the question");
+    expect(closed).toEqual([]);
+    await b.scheduler.fire();
+    expect(b.sharing.letters.list().map(({ id }) => id)).toEqual([idOf("q-1")]);
+    await b.sharing.letters.answer(idOf("q-1"), "main");
+    expect(closed).toEqual([`q-1 {"answer":"main"} by ${DEV_B}`]);
+  });
+
+  test("an answer that was on its way when the share changed is dropped", async () => {
+    const { b, uid } = await letters([ask()]);
+    const share = b.shares.get(uid);
+    if (!share) throw new Error("no share");
+    const reading = b.scheduler.fire();
+    // Stored while Dev A's World still answers under the revision before.
+    const { revision, createdAt: _made, updatedAt: _at, ...kept } = share;
+    await b.shares.put(revision, {
+      ...kept,
+      grant: { ...share.grant, scopes: ["ask", "join"] },
+    });
+    expect(b.sharing.letters.list()).toEqual([]);
+    await reading;
+    const now = b.shares.get(uid)?.revision;
+    for (const { id } of b.sharing.letters.list())
+      expect(id).toContain(`~${now}~`);
   });
 });
 
@@ -168,14 +220,14 @@ describe("what never shows", () => {
       ask({ id: "q-2", runtimes: ["0".repeat(64)] }),
     ]);
     expect(kept.b.sharing.letters.list()).toEqual([]);
-    const { b, tailnet, uid } = await letters([ask()], ["view", "join"]);
+    const { b, tailnet, idOf } = await letters([ask()], ["join"]);
     expect(b.sharing.letters.list()).toEqual([]);
     expect(tailnet.sent.map(({ path }) => path).join()).not.toContain("asks.");
+    await expect(b.sharing.letters.answer(idOf("q-1"), "Yes")).rejects.toThrow(
+      "no longer lets you answer",
+    );
     await expect(
-      b.sharing.letters.answer(`share~${uid}~q-1`, "Yes"),
-    ).rejects.toThrow("no longer lets you answer");
-    await expect(
-      b.sharing.letters.answer("share~s-1~../x", "Yes"),
+      b.sharing.letters.answer("share~s-1~1~../x", "Yes"),
     ).rejects.toThrow("no longer lets you answer");
   });
 
