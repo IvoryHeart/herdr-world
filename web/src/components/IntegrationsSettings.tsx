@@ -40,11 +40,11 @@ import {
   type IntegrationKind,
   integrationMatches,
   integrationsChanged,
-  isHarnessTokenSecret,
   matchesTerms,
   searchTerms,
   useIntegrations,
 } from "../integrations";
+import { isHarnessTokenSecret } from "../harnessTokenClient";
 import { withIntegrationsFixture } from "../integrationsFixture";
 import {
   GitHubSourceFields,
