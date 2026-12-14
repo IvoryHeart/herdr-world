@@ -16,6 +16,7 @@ import type { WorldHostAuthority } from "../../../shared/worldFacts";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
+import type { WorldShareContainers } from "../../../shared/shareContainers";
 import type { WorldShareDrivers } from "../../../shared/shareDrivers";
 import type { PublishedShare } from "../../../shared/shareGrants";
 import type { WorldShareTasks } from "../../../shared/shareTasks";
@@ -229,6 +230,8 @@ export type WorldSnapshotResult = {
   share_drivers?: WorldShareDrivers;
   /** Each share with another person (shared/shareGrants.ts). */
   shares?: PublishedShare[];
+  /** The shared containers on this computer's engines and the image build (shared/shareContainers.ts). */
+  share_containers?: WorldShareContainers;
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

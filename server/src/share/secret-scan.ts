@@ -28,7 +28,10 @@ const SECRET_RULES: readonly SecretRule[] = [
   },
 ];
 
-/** The kinds of secret a text holds, each once, in a fixed order. */
+/**
+ * The kinds of secret a text holds, each once, in a fixed order.
+ * @internal Tests read it; the scan reads content through `contentKindsIn`.
+ */
 export function secretKindsIn(text: string): string[] {
   return SECRET_RULES.filter(({ pattern }) => pattern.test(text)).map(
     ({ kind }) => kind,
@@ -77,7 +80,7 @@ const ARCHIVE_MAGIC: readonly (readonly number[])[] = [
 ];
 
 /** Whether bytes start like a compressed archive. */
-export function isOpaqueArchive(bytes: Uint8Array): boolean {
+function isOpaqueArchive(bytes: Uint8Array): boolean {
   return ARCHIVE_MAGIC.some((magic) =>
     magic.every((byte, at) => bytes[at] === byte),
   );

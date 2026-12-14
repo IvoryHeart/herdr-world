@@ -107,9 +107,9 @@ test("per-person access is refused until its broker exists", () => {
 });
 
 test("without a named engine the one chosen in World's settings is used, and none chosen is refused", async () => {
-  const seen: string[] = [];
+  const seen: string[][] = [];
   const run: EngineRun = async (argv) => {
-    seen.push(argv[0]);
+    seen.push(argv);
     return { code: 1, stdout: "", stderr: "Cannot connect" };
   };
   const unnamed = {
@@ -125,7 +125,14 @@ test("without a named engine the one chosen in World's settings is used, and non
   await expect(
     chosen.handle("world.containers.start", unnamed),
   ).rejects.toThrow("Podman");
-  expect(seen.every((program) => program === "podman")).toBe(true);
+  // The start itself went to the chosen engine only; the read-back that
+  // follows every action (the published inventory) lists both engines.
+  const starting = seen.slice(
+    0,
+    seen.findIndex((argv) => argv[0] === "docker"),
+  );
+  expect(starting.length).toBeGreaterThan(0);
+  expect(starting.every((argv) => argv[0] === "podman")).toBe(true);
   const unset = createContainers({
     run,
     homeDir: "/home/example",
@@ -217,7 +224,8 @@ test("a container an active share names can't be removed until the share is revo
   await expect(destroy()).rejects.toThrow(
     "shared with dev-b@example.test; revoke the share first",
   );
-  expect(seen).toEqual([]);
+  // Nothing was removed (the read-back after an action only lists).
+  expect(seen.some((call) => /\b(rm|stop)\b/.test(call))).toBe(false);
   shared.clear();
   await expect(destroy()).rejects.toThrow("Docker");
   expect(seen.length).toBeGreaterThan(0);

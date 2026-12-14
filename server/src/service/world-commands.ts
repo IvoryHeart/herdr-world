@@ -1,4 +1,5 @@
 import { containerKey } from "./world-ask-peers";
+import type { InventorySlot } from "../containers/inventory";
 import type { SharingSlot } from "../share/grants/compose";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { HostReachPublication } from "../host-access/reach";
@@ -262,8 +263,9 @@ export function composeWorldPublication(
         log: deps.log,
       })
     : null;
-  const sharing: SharingSlot = {
+  const sharing: SharingSlot & InventorySlot = {
     service: null,
+    containers: null,
     containerKey,
     person: async () => (await shareTasks?.person()) ?? null,
   };
@@ -458,6 +460,11 @@ export function composeWorldPublication(
         // Who drives each shared container's terminals (shared/shareDrivers.ts).
         ...(shareDrivers
           ? { share_drivers: shareDrivers.published(connections) }
+          : {}),
+        // The shared containers on this computer's engines and the image
+        // build, as World last read them (shared/shareContainers.ts).
+        ...(sharing.containers?.published()
+          ? { share_containers: sharing.containers.published() }
           : {}),
         // Each share with another person (shared/shareGrants.ts).
         ...(sharing.service ? { shares: sharing.service.published() } : {}),

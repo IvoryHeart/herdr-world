@@ -15,7 +15,11 @@ import { SharesSection } from "./SharesSection";
 import type { UpdateDirection } from "./updateReply";
 import { UpdateDialog } from "./UpdateDialog";
 import "./ShareDialog.css";
-import { failureText, useSharedContainers } from "./useSharedContainers";
+import {
+  failureText,
+  type InventorySource,
+  useSharedContainers,
+} from "./useSharedContainers";
 
 const STATE_LABELS: Record<SharedContainer["state"], string> = {
   running: "Running",
@@ -117,15 +121,20 @@ function ContainerRow({
 
 /**
  * Integrations → Containers: the shared containers on this computer, each
- * with Stop, or Start when stopped, and Remove, and Share… to start one. The list is the service's;
- * this panel keeps only what is open and what is pending.
+ * with Stop, or Start when stopped, and Remove, and Share… to start one. The
+ * list is the one World publishes in `world.snapshot` (shared/shareContainers.ts),
+ * the same in every Settings window; this panel keeps only what is open and
+ * what is pending.
  */
 export function SharedContainersPanel({
   client = bridgeContainersClient,
+  source,
 }: {
   client?: ContainersClient;
+  /** Where the published inventory is read; World's replica by default. */
+  source?: InventorySource;
 }) {
-  const { list, error, refresh } = useSharedContainers(client);
+  const { list, error, refresh } = useSharedContainers(client, source);
   const engine = useSyncExternalStore(
     containerEngineControl.subscribe,
     containerEngineControl.get,

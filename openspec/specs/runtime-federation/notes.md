@@ -61,6 +61,13 @@
   D15: the `shares` and `grants` tables, written together from the revision a
   change was made from; `server/src/connections/container-profile.ts` keeps a
   shared host's role and, for a recipient, the share's identity).
+- `server/src/containers/inventory.ts`, `shared/shareContainers.ts`,
+  `web/src/world/sharing/useSharedContainers.ts` (share-world D2 and D11: the
+  engines' shared containers and the image build, read after each action and on
+  a bounded watch, published as `share_containers`; every Settings window, the
+  CLI's `ls` and the cross-view test read only that).
+- `server/src/share/pinned-folder.ts` (share-world D3a: a pulled file is created
+  relative to the descriptor of the folder that was checked).
 - `server/src/share/` (share-world: everything a shared container adds on the
   service, the parts below; `testing/` holds its fakes)
 - `server/src/containers/` (share-world D11, D13: the container engines, the

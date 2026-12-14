@@ -38,7 +38,7 @@ import { dlopen, FFIType, type Pointer, ptr, read } from "bun:ffi";
 import { getSystemErrorName } from "node:util";
 
 /** What the pinned folder's path names now. */
-export type FolderState = "same" | "changed";
+type FolderState = "same" | "changed";
 
 type Libc = {
   openat(dirfd: number, name: string, flags: number, mode: number): number;

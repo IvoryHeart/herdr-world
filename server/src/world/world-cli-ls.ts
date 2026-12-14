@@ -199,6 +199,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
             }
           : {}),
         ...(snapshot.shares?.length ? { shares: snapshot.shares } : {}),
+        ...(snapshot.share_containers?.containers.length
+          ? { share_containers: snapshot.share_containers.containers }
+          : {}),
         hosts: (snapshot.hosts ?? []).map((host) => ({
           ...host,
           runtimes: host.runtimes.map((runtime) => ({

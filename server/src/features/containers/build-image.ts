@@ -45,6 +45,8 @@ export async function handleBuildImage(deps: {
   placement: ContainerPlacement;
   build: ImageBuild;
   history?: ImageBuildHistory;
+  /** Called once the build is running, so its state can be published. */
+  started?: () => void;
 }) {
   const { engine, build } = deps;
   const ready = await deps.placement.available();
@@ -54,6 +56,7 @@ export async function handleBuildImage(deps: {
     throw new PlacementError(
       "World is already building the shared container image.",
     );
+  deps.started?.();
   const result = await running;
   // The build ended whether or not history takes it.
   const recorded = await (

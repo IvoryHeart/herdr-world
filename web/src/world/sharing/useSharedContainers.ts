@@ -1,21 +1,50 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { WorldShareContainers } from "../../../../shared/shareContainers";
+import { worldRuntimeStore } from "../runtimeStore";
 import type { ContainersClient } from "./containersClient";
 import type { ContainersList } from "./containersReply";
+import { inventoryList } from "./publishedContainers";
 
 export const failureText = (cause: unknown, fallback: string) =>
   cause instanceof Error && cause.message ? cause.message : fallback;
 
-/** The containers on this computer as the service lists them; read again on request. */
-export function useSharedContainers(client: ContainersClient) {
-  const [list, setList] = useState<ContainersList | null>(null);
+/** The part of World's replica this hook reads; a test hands in its own. */
+export type InventorySource = {
+  subscribe(listener: () => void): () => void;
+  get(): { shareContainers?: WorldShareContainers };
+};
+
+/**
+ * The containers on this computer as World publishes them in `world.snapshot`
+ * (shared/shareContainers.ts), so every Settings window, browser and the CLI
+ * agree. `refresh` asks the service to look at the engines now (its answer
+ * also carries the static words the dialogs show); the list a window shows
+ * changes only when World publishes it. This hook keeps no list of its own.
+ */
+export function useSharedContainers(
+  client: ContainersClient,
+  source: InventorySource = worldRuntimeStore,
+) {
+  const [reply, setReply] = useState<ContainersList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const published = useSyncExternalStore(
+    source.subscribe,
+    () => source.get().shareContainers,
+  );
   const sequence = useRef(0);
   const refresh = useCallback(async () => {
     const request = ++sequence.current;
     try {
       const next = await client.list();
       if (request !== sequence.current) return;
-      setList(next);
+      setReply(next);
       setError(null);
     } catch (cause) {
       if (request !== sequence.current) return;
@@ -28,5 +57,9 @@ export function useSharedContainers(client: ContainersClient) {
       sequence.current += 1;
     };
   }, [refresh]);
+  const list = useMemo(
+    () => (reply ? inventoryList(reply, published) : null),
+    [reply, published],
+  );
   return { list, error, refresh };
 }

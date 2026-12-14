@@ -46,13 +46,27 @@ export const feature = defineFeature({
         () => kernel.storage.ledger(),
         () => kernel.clock.now(),
       ),
+      scheduler: kernel.scheduler,
+      now: () => kernel.clock.now(),
+      publish: () => kernel.sharing?.publish(),
+      // A reason to keep looking at the engines: this World shares one.
+      hasShares: () =>
+        kernel.storage.shares
+          ?.list()
+          .some(
+            (share) => share.role === "owner" && share.state === "active",
+          ) ?? false,
     });
+    // World's publication reads the inventory from the sharing slot.
+    if (kernel.sharing) kernel.sharing.slot.containers = containers.inventory;
     return {
       api: containers,
       rpc: Object.fromEntries(
         containersVerbs.map(({ name }) => [name, containers.rpc]),
       ),
-      // Every call is bounded by its own timeout; an image build is ended here.
+      // Every call is bounded by its own timeout; an image build and the
+      // inventory's watch are ended here.
+      listening: () => containers.inventory.start(),
       stop: { quiesce: () => containers.stop() },
     };
   },

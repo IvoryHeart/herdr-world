@@ -34,11 +34,14 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
   );
   type Client = ReturnType<typeof fakeClient>["client"];
 
-  async function show(client: Client) {
+  async function show(
+    client: Client,
+    source?: Parameters<typeof SharedContainersPanel>[0]["source"],
+  ) {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
     await act(async () => {
-      root.render(h(SharedContainersPanel, { client }));
+      root.render(h(SharedContainersPanel, { client, source }));
     });
     const button = (label: string) =>
       [...document.body.querySelectorAll("button")].find((b) =>
@@ -72,6 +75,62 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
     expect(rows[1]?.textContent).not.toContain("Stop ");
     expect(view.host.textContent).toContain("Podman: Podman is not installed.");
     view.close();
+  });
+
+  test("a second Settings window shows what World published at once, from one inventory and not a list of its own", async () => {
+    const published = (
+      containers: { name: string; id: string; state: "running" | "stopped" }[],
+    ) => ({
+      shareContainers: {
+        containers: containers.map((container) => ({
+          engine: "docker" as const,
+          id: container.id,
+          name: container.name,
+          share_id: "demo",
+          access: "shared-account",
+          image: "localhost/herdr-world-pair-box:dev",
+          state: container.state,
+          status: container.state === "running" ? "Up" : "Exited",
+        })),
+        unavailable: [],
+        images: [{ engine: "docker" as const, built: true }],
+        building: null,
+      },
+    });
+    let state = published([
+      { name: "herdr-world-share-demo", id: "a".repeat(12), state: "running" },
+    ]);
+    const listeners = new Set<() => void>();
+    const source = {
+      get: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    };
+    // The verb's own reply lists nothing: the windows show the published one.
+    const { client, calls } = fakeClient({
+      list: async () => listing([]),
+    });
+    const first = await show(client, source);
+    const second = await show(client, source);
+    expect(first.host.querySelectorAll("li")).toHaveLength(1);
+    expect(second.host.querySelectorAll("li")).toHaveLength(1);
+    // World publishes the stop another window did: both change, with no call.
+    state = published([
+      { name: "herdr-world-share-demo", id: "a".repeat(12), state: "stopped" },
+    ]);
+    const before = calls.length;
+    await act(async () => {
+      for (const listener of listeners) listener();
+    });
+    for (const view of [first, second]) {
+      expect(view.host.querySelector("li")?.textContent).toContain("Stopped");
+      expect(view.host.querySelector("li")?.textContent).not.toContain("Stop ");
+    }
+    expect(calls.length).toBe(before);
+    first.close();
+    second.close();
   });
 
   test("Stop sends the container's name and the list is read again", async () => {

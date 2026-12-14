@@ -2,6 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  shareContainerLine,
+  type WorldShareContainers,
+} from "../../../shared/shareContainers";
+import { createContainerInventory } from "../containers/inventory";
 import { harnessSupports } from "../../../shared/hostHarnesses";
 import {
   harnessSessionFixtures,
@@ -2251,6 +2256,82 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
     "share.revoke",
   ]);
   await b.sharing.stop();
+});
+
+/**
+ * share-world D2 and D11: the container engine is the source of record for the
+ * shared containers and the image build; World reads it after each action and
+ * publishes it as `share_containers`. Every browser (a second Settings window
+ * included) and `herdr-world ls` read only that, so they agree before and
+ * after an action, and none keeps a list of its own.
+ */
+test("share containers: every browser, a second Settings window and the CLI show one inventory that follows each action", async () => {
+  const at = service(sharedContainer);
+  const running: WorldShareContainers["containers"][number] = {
+    engine: "docker",
+    id: "a".repeat(12),
+    name: "herdr-world-share-demo",
+    share_id: "demo",
+    access: "shared-account",
+    image: "localhost/herdr-world-pair-box:dev",
+    state: "running",
+    status: "Up 1 minute",
+  };
+  let engine: WorldShareContainers = {
+    containers: [running],
+    unavailable: [{ engine: "podman", reason: "Podman is not installed." }],
+    images: [{ engine: "docker", built: true }],
+    building: null,
+  };
+  const inventory = createContainerInventory({
+    read: async () => engine,
+    publish: () => at.world.publishWorld(),
+    now: () => 0,
+  });
+  at.world.sharing.containers = inventory;
+  const windows = [browser(at.reply), browser(at.reply)];
+  const seen = async () => {
+    const [first, second] = await Promise.all(
+      windows.map(async (replica) => {
+        await replica.refresh();
+        return replica.get().shareContainers;
+      }),
+    );
+    expect(second).toEqual(first);
+    const listed = JSON.parse(await at.cli(["ls", "--json"])).result;
+    expect(listed.share_containers ?? []).toEqual(first?.containers ?? []);
+    const human = await at.cli(["ls"]);
+    for (const container of first?.containers ?? [])
+      expect(human).toContain(shareContainerLine(container));
+    return first;
+  };
+  // Nothing is published until World has looked at the engines.
+  expect(await seen()).toBeUndefined();
+  await inventory.refresh();
+  expect(await seen()).toEqual(engine);
+  // The person stops the container in one window: the engine says so, World
+  // reads it back, and the other window and the CLI show it at once.
+  engine = {
+    ...engine,
+    containers: [{ ...running, state: "stopped", status: "Exited (0)" }],
+  };
+  await inventory.refresh();
+  expect((await seen())?.containers[0]?.state).toBe("stopped");
+  // Removed and made again under the same name: another id, so an old
+  // confirmation cannot name it.
+  engine = {
+    ...engine,
+    containers: [{ ...running, id: "b".repeat(12) }],
+    building: "docker",
+  };
+  await inventory.refresh();
+  expect(await seen()).toMatchObject({
+    containers: [{ id: "b".repeat(12), state: "running" }],
+    building: "docker",
+  });
+  engine = { ...engine, containers: [], building: null };
+  await inventory.refresh();
+  expect((await seen())?.containers).toEqual([]);
 });
 
 // Fact 2. agents (world-agent-identity task 6.1): one record per agent, in

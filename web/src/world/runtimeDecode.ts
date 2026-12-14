@@ -1,4 +1,5 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
+import { parseWorldShareContainers } from "../../../shared/shareContainers";
 import { publishedShares } from "../../../shared/shareGrants";
 import { parseWorldShareTasks } from "../../../shared/shareTasks";
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
@@ -378,6 +379,7 @@ export function parseWorldSnapshotResult(
   const harnesses = parseWorldHarnesses(item.harnesses);
   const shareTasks = parseWorldShareTasks(item.share_tasks);
   const shares = publishedShares(item.shares);
+  const shareContainers = parseWorldShareContainers(item.share_containers);
   const sections = parseTownSections(item.sections);
   return {
     ...(typeof item.service_incarnation === "string"
@@ -410,6 +412,7 @@ export function parseWorldSnapshotResult(
     ...(shareTasks ? { shareTasks } : {}),
     shareDrivers: item.share_drivers,
     ...(shares ? { shares } : {}),
+    ...(shareContainers ? { shareContainers } : {}),
     ...(sections ? { sections } : {}),
     commands: parseWorldCommands(item.commands),
   };
@@ -443,6 +446,7 @@ export function keepPublished(
       | "shareTasks"
       | "shareDrivers"
       | "shares"
+      | "shareContainers"
       | "sections",
   >(
     key: K,
@@ -462,6 +466,7 @@ export function keepPublished(
     shareTasks: keep("shareTasks"),
     shareDrivers: keep("shareDrivers"),
     shares: keep("shares"),
+    shareContainers: keep("shareContainers"),
     sections: keep("sections"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
@@ -484,4 +489,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.shareTasks === before.shareTasks &&
   next.shareDrivers === before.shareDrivers &&
   next.shares === before.shares &&
+  next.shareContainers === before.shareContainers &&
   next.sections === before.sections;

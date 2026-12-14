@@ -1,5 +1,9 @@
 import { type HostShare, shareMarkText } from "../../../shared/hostShare";
 import {
+  type PublishedContainer,
+  shareContainerLine,
+} from "../../../shared/shareContainers";
+import {
   type PublishedShare,
   publishedShareLine,
 } from "../../../shared/shareGrants";
@@ -57,6 +61,8 @@ export type LsResult = {
   }[];
   /** Each share with another person, as World published it. */
   shares?: PublishedShare[];
+  /** The shared containers on this computer's engines, as World published them. */
+  share_containers?: PublishedContainer[];
   hosts: {
     label: string;
     state: string;
@@ -76,6 +82,7 @@ export function lsHuman({
   buildings,
   groups,
   shares = [],
+  share_containers = [],
   hosts,
 }: LsResult) {
   const runtimeLines = (runtime: LsRuntime) => [
@@ -141,6 +148,14 @@ export function lsHuman({
         host.runtimes.every((runtime) => !grouped.has(runtime.connection_id)),
       )
       .map(hostBlock),
+    ...(share_containers.length
+      ? [
+          "Shared containers",
+          ...share_containers.map(
+            (container) => `  ${shareContainerLine(container)}`,
+          ),
+        ]
+      : []),
     ...(shares.length
       ? ["Shares", ...shares.map((share) => `  ${publishedShareLine(share)}`)]
       : []),

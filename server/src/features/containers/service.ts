@@ -42,6 +42,12 @@ import { describeImageBuild } from "../../containers/image-recipe";
 import { handleBuildImage, type ImageBuildHistory } from "./build-image";
 import { type CopyInHistory, chosenId, handleCopyIn } from "./copy-in";
 import {
+  type ContainerInventory,
+  createContainerInventory,
+} from "../../containers/inventory";
+import { type Scheduler, systemClock } from "../../service/clock";
+import type { WorldShareContainers } from "../../../../shared/shareContainers";
+import {
   handleShareUpdate,
   SHARE_UPDATE_METHODS,
   type ShareUpdateHistory,
@@ -76,7 +82,44 @@ type Ports = {
   buildHistory?: ImageBuildHistory;
   /** World's history, where each applied push or pull is recorded. */
   updateHistory?: ShareUpdateHistory;
+  /** Runs the inventory's bounded watch; without it the watch never runs. */
+  scheduler?: Scheduler;
+  now?: () => number;
+  /** The inventory changed: World publishes a new snapshot revision. */
+  publish?: () => void;
+  /** Whether this World has an active shared container of its own, a reason to keep looking. */
+  hasShares?: () => boolean;
 };
+
+/** The verbs after which the engines are read again, whatever the outcome. */
+const ACTIONS = new Set([
+  "world.containers.start",
+  "world.containers.start_again",
+  "world.containers.stop",
+  "world.containers.destroy",
+  "world.containers.build_image",
+  "world.containers.build_cancel",
+]);
+
+type Listing = {
+  containers: ContainerStatus[];
+  unavailable: { engine: ContainerEngineId; reason: string }[];
+  images: { engine: ContainerEngineId; built: boolean | null }[];
+  building: ContainerEngineId | null;
+};
+
+/** What a read of the engines says that every view shows (shared/shareContainers.ts). */
+function publishedOf(listing: Listing): WorldShareContainers {
+  return {
+    containers: listing.containers.map(({ shareId, ...container }) => ({
+      ...container,
+      share_id: shareId,
+    })),
+    unavailable: listing.unavailable,
+    images: listing.images,
+    building: listing.building,
+  };
+}
 
 /** Verb parameters, already checked against the verb's schema at admission. */
 type Params = Readonly<Record<string, unknown>>;
@@ -183,6 +226,13 @@ export function createContainers(ports: Ports = {}) {
     localPlacement({ engine, run, context });
 
   const tempRoot = ports.tempRoot ?? tmpdir();
+  const inventory: ContainerInventory = createContainerInventory({
+    read: async () => publishedOf(await listAll()),
+    publish: () => ports.publish?.(),
+    now: ports.now ?? (() => systemClock.now()),
+    scheduler: ports.scheduler,
+    hasShares: ports.hasShares,
+  });
   const build = createImageBuild({
     process: ports.buildProcess ?? spawnBuildProcess,
     tempRoot,
@@ -313,11 +363,24 @@ export function createContainers(ports: Ports = {}) {
   }
 
   async function handle(method: string, input: unknown): Promise<unknown> {
+    try {
+      return await dispatch(method, input);
+    } finally {
+      // The engine is the source of record: what an action did, or failed to
+      // do, is read back and published for every view.
+      if (ACTIONS.has(method)) await inventory.refresh();
+    }
+  }
+
+  async function dispatch(method: string, input: unknown): Promise<unknown> {
     const params = asParams(input);
-    if (method === "world.containers.list")
-      return listAll(
-        params.engine === undefined ? undefined : await engineFor(params),
-      );
+    if (method === "world.containers.list") {
+      const all = params.engine === undefined;
+      const listing = await listAll(all ? undefined : await engineFor(params));
+      // A look at every engine is also World's own read of them.
+      if (all) inventory.seen(publishedOf(listing));
+      return listing;
+    }
     if (method === "world.containers.build_cancel") {
       if (!(await build.cancel()))
         throw new PlacementError("No image build is running.");
@@ -330,6 +393,7 @@ export function createContainers(ports: Ports = {}) {
         placement: placement(engine),
         build,
         history: ports.buildHistory,
+        started: () => void inventory.refresh(),
       });
     if (method === "world.containers.start") return start(params, engine);
     const copyPorts = {
@@ -374,8 +438,13 @@ export function createContainers(ports: Ports = {}) {
 
   return {
     handle,
-    /** Ends a running image build; no other call outlives its own timeout. */
-    stop: async () => void (await build.cancel()),
+    /** The engines' containers and the image build, as World publishes them. */
+    inventory,
+    /** Ends a running image build and the watch; no other call outlives its own timeout. */
+    stop: async () => {
+      inventory.stop();
+      await build.cancel();
+    },
     rpc: (async ({ id, method, params, sendError, sendReply }) => {
       try {
         sendReply({ id, result: await handle(method, params) }, method);
