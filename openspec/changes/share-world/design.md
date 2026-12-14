@@ -123,12 +123,18 @@ Version 1 ships Claude. Every harness plugs in through one adapter, so adding on
 5. **How a run ends.** World sees the run's terminal leave the container's core: once the core's current (not stale) listing no longer shows it, and a minute's grace has passed since the run started (a start the core has not reported yet, or a claim whose start never answered), either World clears the run with compare-and-swap. No signal from the run itself is needed. Open for task 3: the grace compares the run's recorded start (the starting World's clock) with the clearing World's own clock, so with a second World on another computer clock skew can clear a just-started run early or hold a finished one late (`server/src/share/tasks/watch.ts`, `runs.ts`). It only matters once a second World reaches the container; task 3 should measure the grace from when each World first saw the claim, or from the container's own clock.
 6. **Remove keeps the work.** Removing a task leaves its branch and worktree in the container; code leaves only through git (D4), so nothing is deleted that might hold unpushed work.
 
-## Open decisions (owner)
+## Decided (feature author, 2026-12-14)
 
-1. The hardening profile's exact settings.
-2. Identity: Tailscale `WhoIs` plus World's grant; Headscale as the fallback.
-3. The default egress allow-list.
-4. Optional coordination on Cloudflare Durable Objects (driver lock, presence, offline letters, revoke fan-out); if chosen it is a listed integration in `world-model/sources.md`.
+1. **Hardening.** The profile already built in `server/src/containers/run-spec.ts` stays.
+2. **Identity.** Tailscale `WhoIs` names the other person; World's own grant decides what they may do. Headscale is not built now.
+3. **Egress.** Outbound stays open; an allow-list is a later change.
+4. **Cloudflare Durable Objects.** Not used.
+5. **Copy-in sends the latest commit only.** The container gets the chosen branch's current commit without its older history, so a secret that was committed and later deleted never enters. Agents cannot read older commits there.
+6. **Storage.** Two tables in `world.sqlite`: shares, and grants (who, what they may do, the generation, whether revoked). Neither holds a token or key.
+
+## Open decisions (maintainer)
+
+1. The two new tables need the maintainer's approval in the pull request (AGENTS.md, storage catalog rule).
 
 ## Risks
 
