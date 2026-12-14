@@ -32,7 +32,7 @@ import {
   type UpdateResult,
 } from "../../share/share-update-items";
 import type { LedgerStore } from "../../world/world-ledger";
-import { findRunningShare, recordLedgerChange } from "./copy-in";
+import { chosenId, findRunningShare, recordLedgerChange } from "./copy-in";
 
 /** The history commands an applied update records. */
 type UpdateCommand = "share.push" | "share.pull";
@@ -120,8 +120,13 @@ const ITEM_WORDS = {
 async function targetOf(params: Params, deps: Deps, before: string) {
   const name = params.name;
   if (typeof name !== "string") throw new PlacementError("Name the container.");
-  const { shareId } = await findRunningShare(deps.placement, name, before);
-  return { name, target: { engine: deps.engine, shareId } };
+  const { shareId, id } = await findRunningShare(
+    deps.placement,
+    name,
+    before,
+    chosenId(params),
+  );
+  return { name, target: { engine: deps.engine, shareId, containerId: id } };
 }
 
 /** Record an applied outcome; the update happened whether or not history takes it. */

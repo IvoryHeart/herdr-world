@@ -222,3 +222,41 @@ test("a container an active share names can't be removed until the share is revo
   await expect(destroy()).rejects.toThrow("Docker");
   expect(seen.length).toBeGreaterThan(0);
 });
+
+test("an old Stop or Remove dialog confirmed after the container was made again under its name does nothing", async () => {
+  const seen: string[] = [];
+  const listed = JSON.stringify({
+    ID: "d".repeat(12),
+    Names: "herdr-world-share-demo",
+    Image: "localhost/herdr-world-pair-box:dev",
+    State: "exited",
+    Status: "Exited (0) 1 minute ago",
+    Labels: "herdr-world.share=demo,herdr-world.access=shared-account",
+  });
+  const containers = createContainers({
+    homeDir: "/home/example",
+    run: async (argv) => {
+      seen.push(argv.slice(0, 2).join(" "));
+      return { code: 0, stdout: argv[1] === "ps" ? listed : "", stderr: "" };
+    },
+  });
+  // (Start again is checked in placement.test.ts; it probes the engine first.)
+  for (const method of ["world.containers.stop", "world.containers.destroy"])
+    await expect(
+      containers.handle(method, {
+        engine: "docker",
+        name: "herdr-world-share-demo",
+        id: "c".repeat(12),
+      }),
+    ).rejects.toThrow("removed and made again since you looked");
+  // Only the engine's list was read; nothing was stopped, removed or started.
+  expect(
+    seen.every(
+      (call) =>
+        call.endsWith("ps") ||
+        call.endsWith("info") ||
+        call.endsWith("version"),
+    ),
+  ).toBe(true);
+  expect(seen.some((call) => /stop|rm|start/.test(call))).toBe(false);
+});

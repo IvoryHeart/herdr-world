@@ -65,6 +65,28 @@ class PlacementUncertain extends PlacementError {
   }
 }
 
+/** What a confirmation says when the container it names is no longer the one chosen. */
+export const STALE_CONTAINER =
+  "That container was removed and made again since you looked, so World did nothing. Refresh the list and choose it again.";
+
+/**
+ * Throws when `chosen` (the engine id the person saw) isn't the container
+ * the engine lists now under its name. Docker lists short ids and Podman
+ * full ones, so one may be a prefix of the other.
+ */
+export function requireSameContainer(
+  current: { id: string },
+  chosen: string | undefined,
+): void {
+  if (chosen === undefined) return;
+  const [short, long] =
+    chosen.length <= current.id.length
+      ? [chosen, current.id]
+      : [current.id, chosen];
+  if (short.length < 12 || !long.startsWith(short))
+    throw new PlacementError(STALE_CONTAINER);
+}
+
 /** A container the engine knows, by its own id and name. */
 type ContainerRef = {
   engine: ContainerEngineId;
@@ -104,11 +126,16 @@ export interface ContainerPlacement {
   startAgain(
     name: string,
     specFor: (kept: KeptChoices) => ShareRunSpec,
+    id?: string,
   ): Promise<ContainerRef>;
-  /** Stop and keep: the container and its workspace volume stay (archive). */
-  stop(name: string): Promise<void>;
-  /** Remove the container. Its named workspace volume is kept. */
-  destroy(name: string): Promise<void>;
+  /**
+   * Stop and keep: the container and its workspace volume stay (archive).
+   * `id` is the engine id the person saw; another container under that
+   * name now is refused, and the engine is always called with the id.
+   */
+  stop(name: string, id?: string): Promise<void>;
+  /** Remove the container (by `id`, as `stop`). Its named workspace volume is kept. */
+  destroy(name: string, id?: string): Promise<void>;
   /** Every container World started on this engine, running or not. */
   list(): Promise<ContainerStatus[]>;
 }
@@ -273,21 +300,29 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
   }
 
   /** The engine's own record of a World container, or a refusal. */
-  async function own(name: string): Promise<ContainerStatus> {
+  async function own(name: string, id?: string): Promise<ContainerStatus> {
     const found = (await list()).find((entry) => entry.name === name);
     if (!found)
       throw new PlacementError(
         "That container isn't one of World's shared containers.",
       );
+    requireSameContainer(found, id);
     return found;
   }
 
-  async function act(verb: "stop" | "rm", name: string, doing: string) {
-    const target = await own(name);
+  async function act(
+    verb: "stop" | "rm",
+    name: string,
+    doing: string,
+    id?: string,
+  ) {
+    const target = await own(name, id);
+    // By the engine's id: a container re-made under this name between the
+    // list and the call is not the one acted on.
     const argv =
       verb === "stop"
-        ? [engine.id, "stop", target.name]
-        : [engine.id, "rm", "--force", target.name];
+        ? [engine.id, "stop", target.id]
+        : [engine.id, "rm", "--force", target.id];
     const outcome = await callEngine(run, argv, CALL_TIMEOUT_MS);
     if (outcome.kind !== "ok") throw refusal(engine, outcome, doing);
     return target;
@@ -441,8 +476,8 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         );
       return { engine: engine.id, id, name: spec.name };
     },
-    async startAgain(name, specFor) {
-      const target = await own(name);
+    async startAgain(name, specFor, id) {
+      const target = await own(name, id);
       if (target.state !== "stopped")
         throw new PlacementError(`${name} isn't stopped.`);
       return startKept(
@@ -451,11 +486,11 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         "Remove it and share again; its workspace is kept.",
       );
     },
-    async stop(name) {
-      await act("stop", name, "stop the container");
+    async stop(name, id) {
+      await act("stop", name, "stop the container", id);
     },
-    async destroy(name) {
-      const removed = await act("rm", name, "remove the container");
+    async destroy(name, id) {
+      const removed = await act("rm", name, "remove the container", id);
       // The share's empty network goes with its container; one that is
       // already gone is fine. The workspace volume is kept.
       await callEngine(

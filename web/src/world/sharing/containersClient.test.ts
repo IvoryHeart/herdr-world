@@ -42,13 +42,19 @@ test("stop and remove address the container on its own engine; remove is confirm
   expect(calls).toEqual([
     [
       "world.containers.stop",
-      { engine: "docker", name: running.name, user_action: true },
+      {
+        engine: "docker",
+        name: running.name,
+        id: running.id,
+        user_action: true,
+      },
     ],
     [
       "world.containers.destroy",
       {
         engine: "docker",
         name: running.name,
+        id: running.id,
         user_action: true,
         confirmed: true,
       },
@@ -81,6 +87,7 @@ test("copyIn names the container on its engine, sends the items, says the person
       {
         engine: "docker",
         name: running.name,
+        id: running.id,
         items,
         user_action: true,
       },
@@ -124,7 +131,13 @@ test("a preview says the person acted and changes nothing; an apply carries the 
   expect(preview.calls).toEqual([
     [
       "world.containers.push_preview",
-      { engine: "docker", name: running.name, item, user_action: true },
+      {
+        engine: "docker",
+        name: running.name,
+        id: running.id,
+        item,
+        user_action: true,
+      },
     ],
   ]);
   expect(read.expected).toEqual(expected);
@@ -148,6 +161,7 @@ test("a preview says the person acted and changes nothing; an apply carries the 
       {
         engine: "docker",
         name: running.name,
+        id: running.id,
         item,
         expected,
         user_action: true,

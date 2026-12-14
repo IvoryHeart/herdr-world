@@ -71,6 +71,7 @@ export function shareExecArgv(
   shareId: string,
   command: readonly string[],
   stdin = false,
+  containerId?: string,
 ): string[] {
   return [
     engine,
@@ -78,7 +79,9 @@ export function shareExecArgv(
     ...(stdin ? ["-i"] : []),
     "-u",
     PAIR_BOX.account,
-    shareContainerName(shareId),
+    // The engine's id, when the person chose that very container: a name
+    // re-made since would not be reached.
+    containerId ?? shareContainerName(shareId),
     ...command,
   ];
 }

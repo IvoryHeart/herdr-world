@@ -25,6 +25,12 @@ const bounded = (kind: keyof typeof CONTAINER_LIMIT_BOUNDS) =>
     }),
   );
 const name = Type.String({ minLength: 1, maxLength: 63 });
+/**
+ * The engine's id of the container the person saw. Optional for a caller
+ * that only has the name (the CLI); the browser always sends it, and a
+ * container re-made under the name since is refused.
+ */
+const id = Type.Optional(Type.String({ pattern: "^[0-9a-f]{12,64}$" }));
 
 /** The person acted in the browser (`--user-action`); removal also needs `--yes`. */
 const USER_ACTION = { field: "user_action", flag: "--user-action" } as const;
@@ -77,34 +83,37 @@ export const containersVerbs = [
     [USER_ACTION],
   ),
   // A stopped container, unchanged: same container, same keys and limits.
-  verb("world.containers.start_again", { engine, name }, [USER_ACTION]),
+  verb("world.containers.start_again", { engine, name, id }, [USER_ACTION]),
   // The shared container's image, built on this computer's engine from the
   // recipe World carries; one build at a time, answered when it has ended.
   verb("world.containers.build_image", { engine }, [USER_ACTION]),
   verb("world.containers.build_cancel", {}, [USER_ACTION]),
-  verb("world.containers.stop", { engine, name }, [USER_ACTION]),
-  verb("world.containers.destroy", { engine, name }, [USER_ACTION, CONFIRMED]),
+  verb("world.containers.stop", { engine, name, id }, [USER_ACTION]),
+  verb("world.containers.destroy", { engine, name, id }, [
+    USER_ACTION,
+    CONFIRMED,
+  ]),
   // Copy chosen repository branches and files in, once, each scanned first.
-  verb("world.containers.copy_in", { engine, name, items: COPY_IN_ITEMS }, [
+  verb("world.containers.copy_in", { engine, name, id, items: COPY_IN_ITEMS }, [
     USER_ACTION,
   ]),
   // After the copy, update one shared item by hand from either side: a
   // preview shows the change and changes nothing; the apply carries the
   // preview's values back and also needs a yes.
-  verb("world.containers.push_preview", { engine, name, item: PUSH_ITEM }, [
+  verb("world.containers.push_preview", { engine, name, id, item: PUSH_ITEM }, [
     USER_ACTION,
   ]),
   verb(
     "world.containers.push",
-    { engine, name, item: PUSH_ITEM, expected: PUSH_EXPECTED },
+    { engine, name, id, item: PUSH_ITEM, expected: PUSH_EXPECTED },
     [USER_ACTION, CONFIRMED],
   ),
-  verb("world.containers.pull_preview", { engine, name, item: PULL_ITEM }, [
+  verb("world.containers.pull_preview", { engine, name, id, item: PULL_ITEM }, [
     USER_ACTION,
   ]),
   verb(
     "world.containers.pull",
-    { engine, name, item: PULL_ITEM, expected: PULL_EXPECTED },
+    { engine, name, id, item: PULL_ITEM, expected: PULL_EXPECTED },
     [USER_ACTION, CONFIRMED],
   ),
 ];

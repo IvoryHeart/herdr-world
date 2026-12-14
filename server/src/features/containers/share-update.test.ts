@@ -168,6 +168,39 @@ test("a stranger's container and a stopped one are refused before anything is re
   expect(copy.calls).toEqual([]);
 });
 
+test("a preview or apply confirmed for a container made again under the same name is refused and reads nothing", async () => {
+  const { containers, copy } = service(["herdr-world-share-demo:running:demo"]);
+  const stale = {
+    engine: "docker",
+    name: "herdr-world-share-demo",
+    id: "c".repeat(12),
+  };
+  const push = { kind: "file", path: join(root, "plan.md") };
+  const pull = { kind: "file", name: "plan.md", folder: root };
+  for (const [method, extra] of [
+    ["world.containers.push_preview", { item: push }],
+    [
+      "world.containers.push",
+      {
+        item: push,
+        expected: {
+          container_sha256: "0".repeat(64),
+          local_sha256: "0".repeat(64),
+        },
+      },
+    ],
+    ["world.containers.pull_preview", { item: pull }],
+    [
+      "world.containers.pull",
+      { item: pull, expected: { sha256: "0".repeat(64) } },
+    ],
+  ] as const)
+    await expect(
+      containers.handle(method, { ...stale, ...extra }),
+    ).rejects.toThrow("removed and made again since you looked");
+  expect(copy.calls).toEqual([]);
+});
+
 test("an apply whose values don't fit its item is refused as needing a preview", async () => {
   const { containers } = service(["herdr-world-share-demo:running:demo"]);
   await expect(

@@ -34,7 +34,15 @@ const CLONE_TIMEOUT_MS = 120_000;
 const STALE_MINUTES = 60;
 
 /** One share container that is World's own and running. */
-export type CopyTarget = { engine: ContainerEngineId; shareId: string };
+export type CopyTarget = {
+  engine: ContainerEngineId;
+  shareId: string;
+  /**
+   * The engine's id of the container the person chose. Every command runs
+   * on that id, so a container re-made under the same name is never reached.
+   */
+  containerId?: string;
+};
 
 /** How one command inside the container may run and end. */
 export type ExecStepOptions = {
@@ -54,7 +62,13 @@ export type ExecStepOptions = {
 export function pairBoxExec(process: CopyProcess, target: CopyTarget) {
   const tool = CONTAINER_ENGINE_LABELS[target.engine];
   const exec = (command: readonly string[], stdin = false) =>
-    shareExecArgv(target.engine, target.shareId, command, stdin);
+    shareExecArgv(
+      target.engine,
+      target.shareId,
+      command,
+      stdin,
+      target.containerId,
+    );
   const step = (
     command: readonly string[],
     doing: string,

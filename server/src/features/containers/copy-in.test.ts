@@ -159,18 +159,34 @@ test("each item's outcome is returned and recorded in World's history", async ()
       },
     ],
   });
+  // The copy runs on the engine's id for the container, not its name.
   expect(copy.calls[0]?.argv.slice(0, 5)).toEqual([
     "docker",
     "exec",
     "-u",
     "box",
-    "herdr-world-share-demo",
+    "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
   ]);
   expect(history).toEqual([
     `Copied file ${path} into herdr-world-share-demo at /workspace/shared/plan.md`,
     `Refused to copy file ${join(root, "missing.txt")} into herdr-world-share-demo: ${join(root, "missing.txt")} doesn't exist.`,
   ]);
   expect((await readdir(root)).sort()).toEqual(["plan.md"]);
+});
+
+test("a copy-in confirmed for a container since removed and made again under the same name is refused, and copies nothing", async () => {
+  const path = join(root, "plan.md");
+  await writeFile(path, "# Plan\n");
+  const { containers, copy } = service(["herdr-world-share-demo:running:demo"]);
+  await expect(
+    containers.handle("world.containers.copy_in", {
+      engine: "docker",
+      name: "herdr-world-share-demo",
+      id: "c".repeat(12),
+      items: [{ kind: "file", path }],
+    }),
+  ).rejects.toThrow("removed and made again since you looked");
+  expect(copy.calls).toEqual([]);
 });
 
 test("history lines name repositories with their branch", () => {

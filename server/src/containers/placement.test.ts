@@ -277,8 +277,8 @@ test.each(["docker", "podman"] as const)(
     expect(
       calls.map((call) => call.argv).filter((argv) => argv[1] !== "ps"),
     ).toEqual([
-      [engine, "stop", "herdr-world-share-demo"],
-      [engine, "rm", "--force", "herdr-world-share-demo"],
+      [engine, "stop", engine === "docker" ? ID.slice(0, 12) : ID],
+      [engine, "rm", "--force", engine === "docker" ? ID.slice(0, 12) : ID],
       // The share's own network goes with its container.
       [engine, "network", "rm", "herdr-world-share-demo-net"],
     ]);
@@ -290,6 +290,36 @@ test.each(["docker", "podman"] as const)(
       await expect(placement.destroy(bad)).rejects.toThrow(PlacementError);
       expect(calls.every((call) => call.argv[1] === "ps")).toBe(true);
     }
+  },
+);
+
+test.each(["docker", "podman"] as const)(
+  "%s: a confirmation for a container that was removed and made again under the same name acts on nothing",
+  async (engine) => {
+    const { run, calls } = fake((argv) =>
+      argv[1] === "ps"
+        ? { stdout: engine === "docker" ? dockerList : podmanList }
+        : { stdout: ID.slice(0, 12) },
+    );
+    const placement = localPlacement({ engine, run, context });
+    // The person saw the container with another id; the engine lists this
+    // one under that name now.
+    const old = "c".repeat(12);
+    const specFor = () => spec(engine);
+    for (const act of [
+      () => placement.stop("herdr-world-share-demo", old),
+      () => placement.destroy("herdr-world-share-demo", old),
+      () => placement.startAgain("herdr-world-share-demo", specFor, old),
+    ])
+      await expect(act()).rejects.toThrow(
+        "removed and made again since you looked",
+      );
+    expect(calls.every((call) => call.argv[1] === "ps")).toBe(true);
+    // The id the person saw (a prefix of Podman's full id, as Docker's short
+    // one is of its own) is the same container.
+    calls.length = 0;
+    await placement.stop("herdr-world-share-demo", ID.slice(0, 12));
+    expect(calls.at(-1)?.argv[1]).toBe("stop");
   },
 );
 

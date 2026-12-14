@@ -10,6 +10,7 @@ import type { ContainerEngineId } from "../../../../shared/containerEngine";
 import {
   type ContainerPlacement,
   PlacementError,
+  requireSameContainer,
 } from "../../containers/placement";
 import {
   isShareId,
@@ -62,13 +63,15 @@ export function ledgerCopyInHistory(
  * The share container named `name`, when the engine lists it with World's
  * share label, its name is the one that label's share id derives, and it is
  * running; refused otherwise. `before` finishes "Start
- * <name> before …".
+ * <name> before …". `id` is the engine id the person saw; a container
+ * re-made under the name since is refused, and the copy is made on that id.
  */
 export async function findRunningShare(
   placement: ContainerPlacement,
   name: string,
   before: string,
-): Promise<{ shareId: string }> {
+  id?: string,
+): Promise<{ shareId: string; id: string }> {
   const container = (await placement.list()).find(
     (entry) => entry.name === name,
   );
@@ -83,9 +86,10 @@ export async function findRunningShare(
     throw new PlacementError(
       "That container isn't one of World's shared containers.",
     );
+  requireSameContainer(container, id);
   if (container.state !== "running")
     throw new PlacementError(`Start ${name} before ${before}.`);
-  return { shareId: container.shareId };
+  return { shareId: container.shareId, id: container.id };
 }
 
 /** @internal One history line for one item's outcome; reasons never hold a secret. */
@@ -99,6 +103,11 @@ export function copyInSummary(result: CopyInResult, container: string): string {
     return `Copied ${what} into ${container} at ${result.destination}`;
   const verb = result.status === "refused" ? "Refused" : "Failed";
   return `${verb} to copy ${what} into ${container}: ${result.reason}`;
+}
+
+/** The engine id of the container the person chose, when the call names it. */
+export function chosenId(params: Readonly<Record<string, unknown>>) {
+  return typeof params.id === "string" ? params.id : undefined;
 }
 
 /** Handle one copy-in call on the given engine's placement. */
@@ -122,10 +131,15 @@ export async function handleCopyIn(
     deps.placement,
     name,
     "copying into it",
+    chosenId(params),
   );
   const results = await copyIn(
     items,
-    { engine: deps.engine, shareId: container.shareId },
+    {
+      engine: deps.engine,
+      shareId: container.shareId,
+      containerId: container.id,
+    },
     deps.ports,
   );
   // The copies happened whether or not history takes them; say so rather

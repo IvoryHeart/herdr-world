@@ -40,7 +40,7 @@ import {
 } from "../../containers/image-build";
 import { describeImageBuild } from "../../containers/image-recipe";
 import { handleBuildImage, type ImageBuildHistory } from "./build-image";
-import { type CopyInHistory, handleCopyIn } from "./copy-in";
+import { type CopyInHistory, chosenId, handleCopyIn } from "./copy-in";
 import {
   handleShareUpdate,
   SHARE_UPDATE_METHODS,
@@ -254,7 +254,11 @@ export function createContainers(ports: Ports = {}) {
   }
 
   /** Starts a stopped share container again with the choices it was made with. */
-  async function startAgain(name: string, engine: ContainerEngineId) {
+  async function startAgain(
+    name: string,
+    engine: ContainerEngineId,
+    id?: string,
+  ) {
     const local = placement(engine);
     const ready = await local.available();
     if (!ready.ok) throw new PlacementError(ready.reason);
@@ -270,7 +274,7 @@ export function createContainers(ports: Ports = {}) {
         },
         engine,
       );
-    const started = await local.startAgain(name, specFor);
+    const started = await local.startAgain(name, specFor, id);
     // Only the shared account can run (`usersFor`), so that is its access.
     return joined(local, started.name, engine, "shared-account");
   }
@@ -352,16 +356,17 @@ export function createContainers(ports: Ports = {}) {
     if (typeof name !== "string")
       throw new PlacementError("Name the container.");
     if (method === "world.containers.start_again")
-      return startAgain(name, engine);
+      return startAgain(name, engine, chosenId(params));
     const local = placement(engine);
-    if (method === "world.containers.stop") await local.stop(name);
+    const id = chosenId(params);
+    if (method === "world.containers.stop") await local.stop(name, id);
     else if (method === "world.containers.destroy") {
       const person = ports.sharedWith?.(engine, name) ?? null;
       if (person)
         throw new PlacementError(
           `This container is shared with ${person}; revoke the share first.`,
         );
-      await local.destroy(name);
+      await local.destroy(name, id);
       if (ports.hosts) await removeShareHost(ports.hosts, engine, name);
     } else throw new PlacementError(`World has no containers verb ${method}.`);
     return { ok: true };

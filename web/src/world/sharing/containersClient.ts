@@ -111,6 +111,7 @@ export function containersClientOver(call: Call): ContainersClient {
         await call("world.containers.start_again", {
           ...on(container.engine),
           name: container.name,
+          id: container.id,
           user_action: true,
         }),
       ),
@@ -118,6 +119,7 @@ export function containersClientOver(call: Call): ContainersClient {
       await call("world.containers.stop", {
         ...on(container.engine),
         name: container.name,
+        id: container.id,
         user_action: true,
       });
     },
@@ -125,6 +127,7 @@ export function containersClientOver(call: Call): ContainersClient {
       await call("world.containers.destroy", {
         ...on(container.engine),
         name: container.name,
+        id: container.id,
         user_action: true,
         confirmed: true,
       });
@@ -136,6 +139,7 @@ export function containersClientOver(call: Call): ContainersClient {
           {
             ...on(container.engine),
             name: container.name,
+            id: container.id,
             items,
             user_action: true,
           },
@@ -150,6 +154,7 @@ export function containersClientOver(call: Call): ContainersClient {
           {
             ...on(container.engine),
             name: container.name,
+            id: container.id,
             item,
             user_action: true,
           },
@@ -164,6 +169,7 @@ export function containersClientOver(call: Call): ContainersClient {
           {
             ...on(container.engine),
             name: container.name,
+            id: container.id,
             item,
             expected,
             user_action: true,
