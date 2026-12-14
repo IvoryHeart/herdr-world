@@ -14,9 +14,7 @@ test("a share says who shares what with whom, where it stands, and what is allow
   const [row] = shareRows([offered]);
   expect(row?.headline).toBe("You share pair-box with dev-b@example.com");
   expect(row?.status).toBe("Waiting for dev-b@example.com to accept");
-  expect(row?.permissions).toBe(
-    "They may: See the container, Answer questions",
-  );
+  expect(row?.permissions).toBe("They may: See the share, Answer questions");
   expect(row?.mayChange).toBe(true);
   expect(row?.mayShowInvitation).toBe(true);
 });
@@ -35,6 +33,17 @@ test("a revoked share and a received one change nothing", () => {
   expect(ended?.headline).toBe("You shared pair-box with dev-b@example.com");
   expect(ended?.status).toBe("Revoked");
   expect(ended?.mayChange).toBe(false);
+});
+
+test("a share that doesn't open the container says so, and not as a fault", () => {
+  const [closed, open] = shareRows([
+    { ...received, scopes: ["view", "ask"] },
+    { ...received, scopes: ["view", "join"] },
+  ]);
+  expect(closed?.status).toBe(
+    "Accepted; dev-a@example.com has not let you open the container",
+  );
+  expect(open?.status).toBe("Accepted");
 });
 
 test("a share someone else ended offers only to take its host out, while it has one", () => {

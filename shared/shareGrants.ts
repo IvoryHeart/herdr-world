@@ -10,8 +10,9 @@ import type { ShareAccess, ShareRole } from "./hostShare";
 import type { Person } from "./shareTasks";
 
 /**
- * What a grant may allow, each off unless granted, in the order shown. Only
- * `join` opens the container: its one account is full control of it, so no
+ * What a grant may allow, each off unless granted, in the order shown.
+ * `view` is the least a share can allow: it lists the share in the other
+ * person's World, as every share is, and shows nothing inside. Only `join` opens the container: its one account is full control of it, so no
  * other scope ever does (design, decision 7).
  */
 export const SHARE_SCOPES = [
@@ -84,6 +85,22 @@ export function parseScopes(value: unknown): ShareScope[] | null {
   const scopes = SHARE_SCOPES.filter((scope) => value.includes(scope));
   return scopes.length === value.length ? scopes : null;
 }
+
+/**
+ * Whether scopes allow driving without `join`. Driving happens inside the
+ * container, so without it the two drive scopes would allow nothing: the
+ * browser doesn't offer that and the service refuses it.
+ */
+export const drivesUnopened = (scopes: readonly ShareScope[]): boolean =>
+  !scopes.includes("join") && scopes.some(isDriving);
+
+/** Whether a scope is one of the two that drive. */
+export const isDriving = (scope: ShareScope): boolean =>
+  scope.startsWith("drive:");
+
+/** Why scopes that drive without `join` are refused, before and after sending. */
+export const DRIVE_NEEDS_JOIN =
+  "Driving needs the permission to open the container.";
 
 export const isShareUid = (value: unknown): value is string =>
   typeof value === "string" && SHARE_UID.test(value);

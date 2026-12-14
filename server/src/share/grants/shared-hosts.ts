@@ -1,10 +1,10 @@
 /**
  * The hosts of containers other people share with this World (openspec
- * share-world, D1 and D14): accepting a share adds its container as a
+ * share-world, D1 and D14): a share with `join` adds its container as a
  * herdr-core host through the profile service, so it is an island of its own
  * in every view with its share mark and role. The profile holds the share's
  * identity and no address, key or option; its way in is asked for at every
- * connect (`../login/routes.ts`). A revoked share keeps its host, which then
+ * connect (`../login/routes.ts`). A share that is revoked or loses `join` keeps its host, which then
  * says why it can't be opened; leaving the share removes it.
  */
 import type { ContainerCoreConnectionProfile } from "../../connections/container-profile";
@@ -86,7 +86,8 @@ export function createSharedHosts(ports: {
     }
     const host = hostOf(uid);
     if (!host) {
-      if (share.state === "active")
+      // Without `join` there is nothing to open, so no host to look broken.
+      if (share.state === "active" && share.grant.scopes.includes("join"))
         await ports.profiles.create(sharedHostProfile(share));
     } else if (!could && opens(share)) await ports.profiles.connect(host.id);
   }

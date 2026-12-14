@@ -1,5 +1,5 @@
 import type { ShareScope } from "../../../../shared/shareGrants";
-import { toggled } from "./shareGrantForm";
+import { mayTick, toggled } from "./shareGrantForm";
 import { scopeChoices } from "./shareScopeWords";
 
 /**
@@ -26,7 +26,7 @@ export function ScopeFields({
           <input
             type="checkbox"
             checked={scopes.includes(scope)}
-            disabled={disabled}
+            disabled={disabled || !mayTick(scopes, scope)}
             onChange={() => onChange(toggled(scopes, scope))}
           />
           <span>

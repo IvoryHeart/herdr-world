@@ -114,6 +114,22 @@ test("join is a permission of its own, kept in the one order shown", () => {
   });
 });
 
+test("a permission to drive is refused without the one that opens the container", () => {
+  for (const drive of ["drive:prompt", "drive:approve"]) {
+    const lacking = ["view", "ask", drive];
+    for (const asked of [
+      { ...scopes, value: lacking },
+      { ...create, value: { ...create.value, scopes: lacking } },
+    ])
+      expect(() => parseShareCommand(asked)).toThrow(
+        "needs the permission to open the container",
+      );
+    expect(
+      parseShareCommand({ ...scopes, value: ["join", drive] }),
+    ).toMatchObject({ scopes: ["join", drive] });
+  }
+});
+
 test("a command about something else is left alone; a wrong share command is refused", () => {
   for (const other of [null, [], "x", {}, { entity: { kind: "setting" } }])
     expect(parseShareCommand(other)).toBeNull();

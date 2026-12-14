@@ -127,19 +127,26 @@ if (
       ),
     ].map((box) => box.checked);
     expect(ticked).toEqual([true, true, false, false, false]);
-    expect(dialogText()).toContain("See its rooms, agents and tasks.");
+    expect(dialogText()).toContain("shows nothing inside the container");
+    const drive = document.body.querySelector<HTMLInputElement>(
+      '[data-scope="drive:prompt"] input',
+    );
+    expect(drive?.disabled).toBe(true);
     await tools.click("Invite");
     expect(dialogText()).toContain("name@example.com");
     expect(sent).toEqual([]);
     await tools.type(tools.field("Their Tailscale login"), "Dev-B@example.com");
-    await tools.tick(
-      document.body.querySelector('[data-scope="drive:prompt"] input'),
-    );
+    await tools.tick(document.body.querySelector('[data-scope="join"] input'));
+    await tools.tick(drive);
     await tools.click("Invite");
     expect(sent).toEqual([
       {
         verb: "invite",
-        args: ["box", "dev-b@example.com", ["view", "ask", "drive:prompt"]],
+        args: [
+          "box",
+          "dev-b@example.com",
+          ["view", "ask", "join", "drive:prompt"],
+        ],
       },
     ]);
     expect(tools.field("Invitation")?.value).toBe(INVITE);
@@ -230,14 +237,14 @@ if (
       "Waiting for dev-b@example.com to accept",
     );
     expect(rows[0]?.textContent).toContain(
-      "They may: See the container, Answer questions",
+      "They may: See the share, Answer questions",
     );
     expect(rows[0]?.textContent).toContain("Revoke…");
     expect(rows[1]?.textContent).toContain(
       "Only dev-a@example.com can change this share.",
     );
     expect(rows[1]?.textContent).toContain(
-      "You may: See the container, Answer questions",
+      "You may: See the share, Answer questions",
     );
     expect(rows[1]?.textContent).not.toContain("Revoke…");
     expect(rows[2]?.textContent).toContain("Revoked");

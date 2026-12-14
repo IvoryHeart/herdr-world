@@ -2183,7 +2183,7 @@ test("shares: every browser and the CLI of both Worlds agree from offer to revok
     value: {
       connection_id: shareCore.id,
       person: "dev-b@example.test",
-      scopes: ["view", "ask"],
+      scopes: ["view", "ask", "join"],
     },
   });
   expect(await a.seen()).toMatchObject([{ role: "owner", grant: "offered" }]);

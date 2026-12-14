@@ -240,6 +240,14 @@ export function coreConnectionStatus(
     const logout = observed.stops_at_logout ? " · stops at logout" : "";
     return `Connected · ${version} · ${count(observed.counts.live)}${logout}`;
   }
+  // Why is said under it: the sharer, a key or Tailscale, never a core to start.
+  if (
+    connection.type === "container" &&
+    connection.share_role === "recipient" &&
+    connection.error &&
+    connection.state !== "disconnected"
+  )
+    return "Not open to you now";
   if (observed?.state === "stale" && connection.state !== "disconnected")
     return `Stale · last saw ${count(observed.counts.live)} · retrying`;
   if (connection.state === "reconnecting" || connection.state === "connecting")

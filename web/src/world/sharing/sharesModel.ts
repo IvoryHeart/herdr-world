@@ -30,7 +30,10 @@ export type ShareRow = {
 
 function statusOf(share: PublishedShare): string {
   if (share.state === "revoked") return "Revoked";
-  if (share.grant === "accepted") return "Accepted";
+  if (share.grant === "accepted")
+    return share.role === "owner" || share.scopes.includes("join")
+      ? "Accepted"
+      : `Accepted; ${share.person} has not let you open the container`;
   if (share.grant === "revoked") return "Revoked";
   return share.role === "owner"
     ? `Waiting for ${share.person} to accept`

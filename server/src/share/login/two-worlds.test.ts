@@ -94,11 +94,7 @@ describe("a person with join opens the container from their own World", () => {
 describe("what never opens it", () => {
   test("every refusal is plain in Dev B's World, and starts nothing in Dev A's", async () => {
     const cases: [string, PairOptions, (pair: AcceptedPair) => unknown][] = [
-      [
-        "hasn't let you open",
-        { scopes: ["view", "ask", "drive:prompt", "drive:approve"] },
-        () => {},
-      ],
+      ["hasn't let you open", { scopes: ["view", "ask"] }, () => {}],
       ["Add your public SSH key", { loginKey: null }, () => {}],
       [
         "Tailscale isn't running",

@@ -11,29 +11,31 @@ const SCOPE_WORDS: Record<ShareScope, ScopeWords> = {
   join: {
     label: "Open the container",
     sentence:
-      "Log in to it, with full control of everything inside whatever else is ticked.",
+      "Log in to it with full control of everything inside, and, as its network is open, probably reach services on your computer and network too.",
   },
   view: {
-    label: "See the container",
-    sentence: "See its rooms, agents and tasks.",
+    label: "See the share",
+    sentence:
+      "Lists the share in their World, as every share is, and shows nothing inside the container.",
   },
   ask: {
     label: "Answer questions",
-    sentence: "See the questions your agents ask there and answer them.",
+    sentence:
+      "See the questions your agents ask there and answer them, without opening the container.",
   },
   "drive:prompt": {
     label: "Send prompts",
     sentence:
-      "Type into its terminals and message its agents, one person at a time.",
+      'Type into its terminals, and message an agent whose owner agrees, one person at a time; needs "Open the container".',
   },
   "drive:approve": {
     label: "Approve actions",
     sentence:
-      "Answer an agent's permission questions, such as running a command.",
+      'Answer the permission questions of an agent whose owner agrees, such as running a command; needs "Open the container".',
   },
 };
 
-/** Ticked when a person invites someone: they look and answer, nothing more. */
+/** Ticked when a person invites someone: they see the share and answer, nothing more. */
 export const DEFAULT_SCOPES: readonly ShareScope[] = ["view", "ask"];
 
 /** Every permission in its one order, with its words. */

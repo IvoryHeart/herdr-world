@@ -156,7 +156,7 @@ Each task SHALL have its own worktree and branch in pair-box. Code SHALL leave p
 
 ### Requirement: Grants, scopes and the driver lock
 
-A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `drive:prompt` and `drive:approve`, each off unless granted. Only `join` SHALL open pair-box, whose shared account is full control of it; no other scope, alone or together, SHALL. Driving SHALL need the driver lock, held by one person at a time, and SHALL be allowed only into pair-box's plain shells or into an agent whose owner is present and agrees. Each driven input SHALL be recorded with the driver.
+A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `drive:prompt` and `drive:approve`, each off unless granted. Only `join` SHALL open pair-box, whose shared account is full control of it; no other scope, alone or together, SHALL. The drive scopes SHALL be grantable only together with `join`, and SHALL go when it goes. Each scope SHALL be offered in words that say only what it does: `view` lists the share and shows nothing inside pair-box, and `join` may reach services on the sharer's computer and network. Driving SHALL need the driver lock, held by one person at a time, and SHALL be allowed only into pair-box's plain shells or into an agent whose owner is present and agrees. Each driven input SHALL be recorded with the driver.
 
 #### Scenario: Driving someone else's agent
 
@@ -165,8 +165,13 @@ A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `driv
 
 #### Scenario: Every scope but join
 
-- **WHEN** Dev B holds `view`, `ask`, `drive:prompt` and `drive:approve` but not `join`
-- **THEN** Dev A's World refuses to open pair-box for Dev B
+- **WHEN** Dev B holds `view` and `ask` but not `join`
+- **THEN** Dev A's World refuses to open pair-box for Dev B, and Dev B's World adds no host for it and says that Dev A has not let them open it
+
+#### Scenario: Driving without join
+
+- **WHEN** Dev A shares with, or changes the share to, a drive scope without `join`
+- **THEN** Dev A's World refuses and the share stays as it was
 
 #### Scenario: Driving beyond the grant
 
