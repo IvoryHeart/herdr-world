@@ -116,11 +116,11 @@ export function parseNumstat(output: string): Map<string, Counts> {
  */
 const UNSAFE =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point
-  /[\u0000-\u0008\u000a-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
+  /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
-/** @internal One line of a diff for display: unsafe characters become a visible mark, a long line is cut. */
+/** One line of a diff, or a file name, for display: unsafe characters become a visible mark, a long line is cut. */
 export function sanitizeDiffLine(line: string): string {
-  const clean = line.replace(UNSAFE, "�");
+  const clean = line.replace(UNSAFE, "\ufffd");
   return clean.length > MAX_DIFF_LINE_CHARS
     ? `${clean.slice(0, MAX_DIFF_LINE_CHARS)}…`
     : clean;
@@ -268,7 +268,8 @@ export async function reviewPull(input: {
     .map((change) => {
       const stat = stats.get(change.path);
       const entry: ReviewEntry = {
-        path: change.path,
+        // Shown, never used as a path again: the diff reads `change.path`.
+        path: sanitizeDiffLine(change.path),
         change:
           change.oldMode === null
             ? "added"

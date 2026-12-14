@@ -58,8 +58,11 @@ export function UpdateReviewView({ review }: { review: ChangeReview }) {
         <p className="share-note">{review.unavailable}</p>
       ) : null}
       <ul className="update-review-files">
-        {review.entries.map((entry) => (
-          <Entry key={entry.path} entry={entry} />
+        {review.entries.map((entry, at) => (
+          // Two file names can look the same once their unsafe characters
+          // are marked; the list never changes while it is shown.
+          // biome-ignore lint/suspicious/noArrayIndexKey: see above
+          <Entry key={at} entry={entry} />
         ))}
       </ul>
       {review.total > review.entries.length ? (

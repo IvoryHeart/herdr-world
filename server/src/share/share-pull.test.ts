@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdirSync, renameSync, symlinkSync } from "node:fs";
 import {
   mkdir,
   mkdtemp,
@@ -8,7 +9,6 @@ import {
   rm,
   symlink,
 } from "node:fs/promises";
-import { renameSync, symlinkSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CopyInPorts } from "./copy-in";
@@ -461,6 +461,30 @@ test("a pull preview shows each file's sanitized diff from quarantined objects, 
   );
   expect(ofTop.some((call) => call.argv.includes("diff"))).toBe(false);
   expect(await readdir(temp)).toEqual([]);
+});
+
+test("a file name from the container is shown with its unsafe characters marked, and read by its real name", async () => {
+  const name = "docs/\u202egnp.sh";
+  const fake = updateWorld({ ...pullState(), localShareRef: OLD }, (argv) => {
+    if (argv.includes("--raw"))
+      return {
+        stdout: `:000000 100644 ${"0".repeat(40)} ${"3".repeat(40)} A\0${name}\0`,
+      };
+    if (argv.includes("--numstat")) return { stdout: `1\t0\t${name}\0` };
+    if (argv.includes("--name-only")) return { stdout: `${name}\0` };
+    return undefined;
+  });
+  const { change } = await previewPull(
+    repository(),
+    target,
+    ports(fake.process),
+  );
+  if (change?.kind !== "repository") throw new Error("repository");
+  expect(change.files).toEqual(["docs/\uFFFDgnp.sh"]);
+  expect(change.review?.entries[0]?.path).toBe("docs/\uFFFDgnp.sh");
+  expect(
+    fake.calls.some(({ argv }) => argv.at(-1) === `:(literal)${name}`),
+  ).toBe(true);
 });
 
 test("a preview whose bundle names another commit than the one previewed is refused", async () => {

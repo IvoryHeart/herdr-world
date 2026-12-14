@@ -30,7 +30,7 @@ import {
 } from "./git-history";
 import { COPY_IN_PATHS } from "./pair-box-copy";
 import type { PairBoxUpdate } from "./pair-box-update";
-import { reviewPull } from "./repository-review";
+import { reviewPull, sanitizeDiffLine } from "./repository-review";
 import { inspectWorkTree } from "./repository-source";
 import type {
   PullItem,
@@ -174,7 +174,7 @@ export async function planRepositoryPull(
     change: {
       ...base,
       commits,
-      files: paths,
+      files: paths.map(sanitizeDiffLine),
       files_total: total,
       ...(reviewed ? { review: reviewed } : {}),
     },

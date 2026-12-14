@@ -10,6 +10,7 @@
  * shared with anyone meanwhile.
  */
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
+import { ContainerGone } from "../../containers/placement";
 import type { Scheduler } from "../../service/ports";
 import type { ShareRecord } from "../../storage/share-store";
 import type { OwnContainer } from "./commands";
@@ -45,6 +46,8 @@ export function createContainment(ports: {
       await ports.containers[how]({ engine, shareId, access });
       return true;
     } catch (error) {
+      // Removed outside World: nothing of it runs any more.
+      if (error instanceof ContainerGone) return true;
       ports.log(`A shared container was not ended: ${String(error)}`);
       return false;
     }

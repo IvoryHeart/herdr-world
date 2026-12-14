@@ -54,6 +54,14 @@ export class PlacementError extends Error {
   }
 }
 
+/** The engine answered, and has no container of World's under that name. */
+export class ContainerGone extends PlacementError {
+  constructor() {
+    super("That container isn't one of World's shared containers.");
+    this.name = "ContainerGone";
+  }
+}
+
 /**
  * A start whose result World can't know: the engine timed out after it may
  * already have created the container. The list tells which.
@@ -302,10 +310,7 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
   /** The engine's own record of a World container, or a refusal. */
   async function own(name: string, id?: string): Promise<ContainerStatus> {
     const found = (await list()).find((entry) => entry.name === name);
-    if (!found)
-      throw new PlacementError(
-        "That container isn't one of World's shared containers.",
-      );
+    if (!found) throw new ContainerGone();
     requireSameContainer(found, id);
     return found;
   }

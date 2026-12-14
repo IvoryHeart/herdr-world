@@ -5,6 +5,7 @@
  * unless a test asks for `loopback`: then the real one runs on ports the
  * system chooses, and the fake tailnet only says whose each address is.
  */
+
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,24 +14,25 @@ import {
   type ContainerCoreConnectionProfile,
   coreSessionPlace,
 } from "../../../connections/container-profile";
-import { shareHostProfile } from "../../../features/containers/share-host";
 import {
   connectionRecoveryFingerprint,
   type PublicCoreConnectionProfile,
 } from "../../../connections/profiles";
+import { ContainerGone } from "../../../containers/placement";
+import { shareHostKeyArgv } from "../../../containers/share-container";
 import {
   ADD_LOGIN_SCRIPT,
   type KeyRun,
   REMOVE_LOGIN_SCRIPT,
 } from "../../../containers/share-keys";
-import { shareHostKeyArgv } from "../../../containers/share-container";
-import { PEER_LIMITS } from "../../peer/protocol";
-import { fakeScheduler } from "../../testing/container";
+import { shareHostProfile } from "../../../features/containers/share-host";
 import type { IdentityAdapter, PeerIdentity } from "../../identity/identity";
 import { connectLogin } from "../../login/connect";
 import type { StartLogin } from "../../login/process";
 import { bunPeerServe, type PeerServe } from "../../peer/listener";
+import { PEER_LIMITS } from "../../peer/protocol";
 import { memoryShares } from "../../peer/testing/shares";
+import { fakeScheduler } from "../../testing/container";
 import { HOST_KEY } from "../../testing/keys";
 import { createSharing, type SharingPorts } from "../compose";
 
@@ -232,7 +234,7 @@ export function shareWorld(
   const logs: string[] = [];
   /** What the engine was asked, with whether the share was already revoked. */
   const engine: string[] = [];
-  const faults = { engine: false };
+  const faults = { engine: false, gone: false };
   const clock = { now: 0 };
   const letters = { changed: 0 };
   const person = { current: PEOPLE[address] ?? null };
@@ -256,6 +258,7 @@ export function shareWorld(
       engine.push(
         `${method} ${id} ${name} ${shares.list().map(({ state }) => state)}`,
       );
+      if (faults.gone) throw new ContainerGone();
       if (faults.engine) throw new Error("synthetic engine failure");
       return { ok: true };
     },

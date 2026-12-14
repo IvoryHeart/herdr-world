@@ -97,3 +97,14 @@ test("a stop that fails stays on the share, is tried again, and no one else is l
   expect(a.engine).toHaveLength(asked);
   expect((await again()).state).toBe("stored");
 });
+
+test("a container already removed outside World has nothing left to end", async () => {
+  const pair = await acceptedPair({ scopes: ["join"] });
+  const { a } = pair;
+  a.faults.engine = true;
+  await revoke(pair);
+  expect(a.sharing.published()[0]).toHaveProperty("problem");
+  a.faults.gone = true;
+  await a.scheduler.fire();
+  expect(a.sharing.published()[0]).not.toHaveProperty("problem");
+});

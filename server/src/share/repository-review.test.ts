@@ -50,5 +50,7 @@ test("a diff drops its header, is cut at the line limit and shows unsafe charact
     lines: [],
     cut: false,
   });
-  expect(sanitizeDiffLine("+a‮b\u001bc\td\u0085")).toBe("+a�b�c\td�");
+  expect(sanitizeDiffLine("+a\u202eb\u001bc\td\u0085")).toBe(
+    "+a\ufffdb\ufffdc\td\ufffd",
+  );
 });
