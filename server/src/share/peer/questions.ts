@@ -19,7 +19,6 @@ export type CloseForPerson = (
 ) => Promise<void>;
 
 // A newline or tab is text; any other control character could drive a terminal.
-// oxlint-disable-next-line no-control-regex -- these are what is refused
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
 
 export function sharedQuestions(ports: {

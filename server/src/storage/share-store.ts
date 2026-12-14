@@ -33,14 +33,14 @@ import {
 } from "../../../shared/shareGrants";
 import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 
-/** The most shares that may be active at once; revoked ones don't count. */
+/** @internal The most shares that may be active at once; revoked ones don't count. */
 export const MAX_ACTIVE_SHARES = 32;
 
 /** Tailscale's stable node id: an opaque word, never an address or name. */
 export const NODE_ID = /^[A-Za-z0-9]{1,64}$/;
 
 /** What the other person may do, and the computer it is bound to. */
-export type ShareGrant = {
+type ShareGrant = {
   /** The other person's Tailscale login, lower case. */
   person: string;
   scopes: ShareScope[];
@@ -117,7 +117,7 @@ const object = (value: unknown, why: string): object =>
 const count = (value: unknown, least: number, why: string): number =>
   isCount(value, least) ? value : invalid(why);
 
-/** Validates a whole change; the worker trusts nothing it is sent. */
+/** @internal Validates a whole change; the worker trusts nothing it is sent. */
 export function parseShareChange(value: unknown): ShareChange {
   const share = object(value, "not an object");
   const grant = object(Reflect.get(share, "grant"), "grant");

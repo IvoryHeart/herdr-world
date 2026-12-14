@@ -25,12 +25,21 @@ Remote actors (a remote World, a remote person) SHALL be new actors, denied for 
 
 ### Requirement: No public exposure
 
-The peer endpoint SHALL listen apart from the browser's origin, only on this computer's own Tailscale address as Tailscale reports it, and only while this World has an active share of its own. World SHALL NOT bind it to a wildcard, LAN or configured address, SHALL NOT change Tailscale's settings, and SHALL refuse requests that came through a proxy, Tailscale Serve or Funnel, or a browser. Existing routes, Host and Origin rules and CSP SHALL stay as they are; the browser SHALL stay on one World origin.
+The peer endpoint SHALL listen apart from the browser's origin, only on this computer's own Tailscale address as Tailscale reports it, and only while this World has an active share of its own or has revoked one in the last five minutes. World SHALL NOT bind it to a wildcard, LAN or configured address, and SHALL NOT change Tailscale's settings.
 
 #### Scenario: No active share
 
-- **WHEN** Dev A's World has no active share of its own, or revokes the last one
+- **WHEN** Dev A's World has no active share of its own
 - **THEN** nothing listens for peers
+
+#### Scenario: The last share is revoked
+
+- **WHEN** Dev A revokes the only share
+- **THEN** for five minutes the endpoint answers only that it was revoked, and only to Dev B's accepted computer, and then nothing listens
+
+### Requirement: Only direct peer calls
+
+World SHALL refuse peer requests that came through a proxy, Tailscale Serve or Funnel, or a browser, and SHALL trust only the connection's own address for who sent them. Existing routes, Host and Origin rules and CSP SHALL stay as they are; the browser SHALL stay on one World origin.
 
 #### Scenario: A request through Funnel or a proxy
 

@@ -27,12 +27,17 @@ export const boxOf = (container: { shareId: string }) =>
   `container ${container.shareId}`;
 
 /** The part of a stored share that a change carries on. */
-export const changeOf = ({
-  revision: _revision,
-  createdAt: _createdAt,
-  updatedAt: _updatedAt,
-  ...share
-}: ShareRecord): ShareChange => share;
+export const changeOf = (share: ShareRecord): ShareChange => ({
+  uid: share.uid,
+  role: share.role,
+  engine: share.engine,
+  shareId: share.shareId,
+  access: share.access,
+  generation: share.generation,
+  state: share.state,
+  port: share.port,
+  grant: share.grant,
+});
 
 /** The share ended: one generation later, so nothing of the old one counts. */
 export const revokedChange = (share: ShareRecord): ShareChange => ({

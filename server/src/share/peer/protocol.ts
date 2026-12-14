@@ -7,7 +7,7 @@
 import { isShareUid, SHARE_UID } from "../../../../shared/shareGrants";
 import { NODE_ID } from "../../storage/share-store";
 
-/** Everything the other World may ask for; anything else does not exist. */
+/** @internal Everything the other World may ask for; anything else does not exist. */
 export const PEER_CALLS = [
   "share.accept",
   "share.state",

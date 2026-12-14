@@ -4,17 +4,9 @@
  * view use. World publishes `shares` in `world.snapshot`; it names the other
  * person and their scopes, never a computer, address, port or key.
  */
-import {
-  type ContainerEngineId,
-  parseContainerEngine,
-} from "./containerEngine";
-import { SHARE_ID } from "./containerShare";
-import {
-  parseShareAccess,
-  parseShareRole,
-  type ShareAccess,
-  type ShareRole,
-} from "./hostShare";
+import type { ContainerEngineId } from "./containerEngine";
+import type { ShareAccess, ShareRole } from "./hostShare";
+import type { WorldShareTasks } from "./shareTasks";
 
 /** What a grant may allow, each off unless granted, in the order shown. */
 export const SHARE_SCOPES = [
@@ -53,11 +45,18 @@ export type PublishedShare = {
   grant: GrantState;
 };
 
+/** What World publishes of shared containers, as a replica holds it. */
+export type WorldSharing = {
+  /** Each shared container's tasks and this World's person. */
+  shareTasks?: WorldShareTasks;
+  /** Each share with another person. */
+  shares?: PublishedShare[];
+};
+
 /** What every revoke says, before and after. */
 export const REVOKE_NOTE =
   "Copies the other person already pulled can't be recalled.";
 
-// oxlint-disable-next-line no-control-regex -- a login never holds one
 const LOGIN =
   /^[^\s@\u0000-\u001f\u007f-\u009f]{1,128}@[a-z0-9][a-z0-9.-]{0,125}$/u;
 
@@ -82,55 +81,15 @@ export const isShareUid = (value: unknown): value is string =>
 export const isCount = (value: unknown, least: number): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= least;
 
-/** One published share, or null when any field is missing or unknown. */
-export function parsePublishedShare(value: unknown): PublishedShare | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const field = (name: string): unknown => Reflect.get(value, name);
-  const uid = field("uid");
-  const role = parseShareRole(field("role"));
-  const engine = parseContainerEngine(field("engine"));
-  const shareId = field("share_id");
-  const access = parseShareAccess(field("access"));
-  const state = SHARE_STATES.find((each) => each === field("state"));
-  const generation = field("generation");
-  const revision = field("revision");
-  const person = parseLogin(field("person"));
-  const scopes = parseScopes(field("scopes"));
-  const grant = GRANT_STATES.find((each) => each === field("grant"));
-  return isShareUid(uid) &&
-    role &&
-    engine &&
-    typeof shareId === "string" &&
-    SHARE_ID.test(shareId) &&
-    access &&
-    state &&
-    isCount(generation, 1) &&
-    isCount(revision, 1) &&
-    person &&
-    scopes &&
-    grant
-    ? {
-        uid,
-        role,
-        engine,
-        share_id: shareId,
-        access,
-        state,
-        generation,
-        revision,
-        person,
-        scopes,
-        grant,
-      }
-    : null;
-}
+const isPublishedShare = (value: unknown): value is PublishedShare =>
+  !!value && typeof value === "object" && isShareUid(Reflect.get(value, "uid"));
 
-/** The published shares; a row World does not recognize is dropped. */
-export function parsePublishedShares(value: unknown): PublishedShare[] | null {
-  return Array.isArray(value)
-    ? value.flatMap((row) => parsePublishedShare(row) ?? [])
-    : null;
-}
+/**
+ * The shares in a snapshot. They come from this World's own service, which
+ * checks every stored row, so a replica only drops what has no share id.
+ */
+export const publishedShares = (value: unknown): PublishedShare[] | null =>
+  Array.isArray(value) ? value.filter(isPublishedShare) : null;
 
 /** One share in a line, for `herdr-world ls`. */
 export function publishedShareLine(share: PublishedShare): string {

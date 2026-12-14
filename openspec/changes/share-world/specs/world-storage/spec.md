@@ -1,13 +1,17 @@
 ## ADDED Requirements
 
-### Requirement: Share records and harness tokens
+### Requirement: Harness tokens for shared runs
 
-World SHALL store its shares and grants (share identity, role, the other person's Tailscale login and node id, scopes, access mode, engine, generation, state, peer port) in two tables of its own store, changed together and only from the revision the change was made from, with no token, key, address or host name in them, and each person's harness tokens in the Vault under a per-harness name, each listed in the storage catalog with its owner, identity and limit. The chosen container engine SHALL be a `settings.json` key changed through `world.command`. Tokens SHALL never leave the service except into a run's environment.
+Each person's harness tokens SHALL be in the Vault under a per-harness name, listed in the storage catalog with its owner, identity and limit. Tokens SHALL never leave the service except into a run's environment. The chosen container engine SHALL be a `settings.json` key changed through `world.command`.
 
 #### Scenario: Revoked share
 
 - **WHEN** a share is revoked
 - **THEN** its record stays with state revoked and its history, and no token or copied item is kept in World's stores
+
+### Requirement: Share records
+
+World SHALL store its shares and grants (share identity, role, the other person's Tailscale login and node id, scopes, access mode, engine, generation, state, peer port) in two tables of its own store, listed in the storage catalog. Both SHALL be changed together and only from the revision the change was made from. They SHALL hold no token, key, address or host name.
 
 #### Scenario: Nothing is trimmed
 

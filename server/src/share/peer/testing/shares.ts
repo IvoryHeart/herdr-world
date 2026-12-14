@@ -1,3 +1,4 @@
+import { revokedChange } from "../../grants/share-record";
 import {
   createSharesPort,
   parseShareChange,
@@ -61,11 +62,7 @@ export function memoryShares(...initial: ShareChange[]): SharesPort {
 
 /** The stored share revoked, as the sharer's World writes it. */
 export async function revokeShare(shares: SharesPort, uid = SHARE_UID) {
-  const { revision, createdAt: _c, updatedAt: _u, ...share } = shares.get(uid)!;
-  await shares.put(revision, {
-    ...share,
-    generation: share.generation + 1,
-    state: "revoked",
-    grant: { ...share.grant, state: "revoked" },
-  });
+  const share = shares.get(uid);
+  if (!share) throw new Error("no such share");
+  await shares.put(share.revision, revokedChange(share));
 }

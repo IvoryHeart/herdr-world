@@ -49,7 +49,7 @@ export type ContainerCoreConnectionProfile = CoreProfileCommon & {
   share_uid?: string;
 };
 
-/** What World says when asked to open a container on another computer. */
+/** @internal What World says when asked to open a container on another computer. */
 export const RECIPIENT_UNREACHABLE =
   "World can't open a container another person shared yet; it runs on their computer.";
 

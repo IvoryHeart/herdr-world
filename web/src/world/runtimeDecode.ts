@@ -1,5 +1,5 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
-import { parsePublishedShares } from "../../../shared/shareGrants";
+import { publishedShares } from "../../../shared/shareGrants";
 import { parseWorldShareTasks } from "../../../shared/shareTasks";
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
@@ -377,7 +377,7 @@ export function parseWorldSnapshotResult(
   const apartments = parseWorldApartmentCounts(item.apartments);
   const harnesses = parseWorldHarnesses(item.harnesses);
   const shareTasks = parseWorldShareTasks(item.share_tasks);
-  const shares = parsePublishedShares(item.shares);
+  const shares = publishedShares(item.shares);
   const sections = parseTownSections(item.sections);
   return {
     ...(typeof item.service_incarnation === "string"

@@ -9,7 +9,7 @@ import { parseWhois, tailscaleIdentity } from "./tailscale";
 const ADDRESS = "198.51.100.7";
 const person = (patch: object = {}, node: object = {}) => ({
   Node: {
-    ID: 9007199254740993,
+    ID: 9007199254740991,
     StableID: "nDevB1",
     Name: "desk.example.test.",
     User: 1,

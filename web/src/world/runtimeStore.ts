@@ -1,5 +1,4 @@
-import type { PublishedShare } from "../../../shared/shareGrants";
-import type { WorldShareTasks } from "../../../shared/shareTasks";
+import type { WorldSharing } from "../../../shared/shareGrants";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
@@ -152,7 +151,7 @@ export type WorldRuntimeConnection = {
   snapshot: WorldRuntimeSnapshot | null;
 };
 
-export type WorldRuntimeState = {
+export type WorldRuntimeState = WorldSharing & {
   serviceIncarnation?: string;
   status: "idle" | "loading" | "ready" | "error";
   /** World's publication revision; only newer ones are adopted. */
@@ -195,10 +194,6 @@ export type WorldRuntimeState = {
   harnesses?: WorldHostHarnesses[];
   /** Each per-host building's section per host (shared/townSections.ts). */
   sections?: TownSection[];
-  /** Each shared container's tasks and this World's person (shared/shareTasks.ts). */
-  shareTasks?: WorldShareTasks;
-  /** Each share with another person (shared/shareGrants.ts). */
-  shares?: PublishedShare[];
   error: string | null;
 };
 

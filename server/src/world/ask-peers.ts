@@ -41,6 +41,7 @@ import type { LedgerAsk } from "./world-ledger";
  */
 
 export const ASK_PEER_PATH = "/api/world/ask-peers";
+/** @internal */
 export const ASK_PEER_LIMITS = {
   peers: 8,
   runtimes: 16,

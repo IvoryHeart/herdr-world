@@ -146,7 +146,19 @@ Each task SHALL have its own worktree and branch in pair-box. Code SHALL leave p
 
 A share grant SHALL name the person and the scopes: `view`, `ask`, `drive:prompt` and `drive:approve`, each off unless granted. Driving SHALL need the driver lock, held by one person at a time, and SHALL be allowed only into pair-box's plain shells or into an agent whose owner is present and agrees. Each driven input SHALL be recorded with the driver.
 
-A grant SHALL be live only while the invited person has accepted it, the share is active and both carry the same generation. An invitation SHALL hold no secret and grant nothing by itself: the sharer's World SHALL admit only the login it names, and SHALL bind the grant to the computer it was accepted from. Every create, accept, change of scopes and revoke SHALL be a World command checked against the value its view showed, recorded in history before anything changes, and published in `world.snapshot` without any computer, address or port.
+#### Scenario: Driving someone else's agent
+
+- **WHEN** Dev B tries to type into Dev A's agent while Dev A has not agreed
+- **THEN** World refuses and offers a handover to Dev B's own agent instead
+
+#### Scenario: Approve is separate
+
+- **WHEN** Dev B holds `drive:prompt` but not `drive:approve`
+- **THEN** Dev B can send prompts but a permission question waits for its owner
+
+### Requirement: A grant is accepted by one person on one computer
+
+A grant SHALL be live only while the invited person has accepted it, the share is active and both carry the same generation. An invitation SHALL hold no secret and grant nothing by itself: the sharer's World SHALL admit only the login it names, and SHALL bind the grant to the computer it was accepted from.
 
 #### Scenario: Dev B accepts
 
@@ -158,29 +170,27 @@ A grant SHALL be live only while the invited person has accepted it, the share i
 - **WHEN** a person other than Dev B, or Dev B on another computer after accepting, uses the invitation
 - **THEN** Dev A's World refuses and the share stays as it was
 
+### Requirement: Shares change only through World commands
+
+Every create, accept, change of scopes and revoke SHALL be a World command checked against the value its view showed, recorded in history before anything changes, and published in `world.snapshot` without any computer, address or port.
+
 #### Scenario: Scopes narrowed
 
 - **WHEN** Dev A removes `ask` from Dev B's grant
 - **THEN** Dev B's next question list is refused at once, and Dev B's World publishes the narrower scopes the next time it asks
 
-#### Scenario: Driving someone else's agent
-
-- **WHEN** Dev B tries to type into Dev A's agent while Dev A has not agreed
-- **THEN** World refuses and offers a handover to Dev B's own agent instead
-
-#### Scenario: Approve is separate
-
-- **WHEN** Dev B holds `drive:prompt` but not `drive:approve`
-- **THEN** Dev B can send prompts but a permission question waits for its owner
-
 ### Requirement: Revoke
 
-Revoking a share SHALL first store it as revoked with a raised generation, so every later call from the other World is refused, then end calls still open, then archive (stop, keeping the workspace) or destroy pair-box as the sharer chose, which ends logins open in it. Destroying SHALL need a separate confirmation. The shared island SHALL be grey in the other World. A container step that fails SHALL leave the share revoked and say so. The revoke dialog SHALL state that data the other person already pulled cannot be recalled.
+Revoking a share SHALL first store it as revoked with a raised generation, so every later call from the other World is refused, and end calls still open. The shared island SHALL be grey in the other World. The revoke dialog SHALL state that data the other person already pulled cannot be recalled.
 
 #### Scenario: Dev A revokes
 
 - **WHEN** Dev A revokes the share
 - **THEN** Dev B's World can no longer reach pair-box, its shared island is grey and read-only, and both histories record the revoke
+
+### Requirement: A revoke ends the container's logins
+
+After a revoke is stored, World SHALL archive (stop, keeping the workspace) or destroy pair-box as the sharer chose, which ends logins open in it. Destroying SHALL need a separate confirmation. A container step that fails SHALL leave the share revoked and say so.
 
 #### Scenario: The container engine fails during a revoke
 
