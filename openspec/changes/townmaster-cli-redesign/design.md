@@ -110,9 +110,9 @@ is unconfirmed. Remote host access stays within runtime APIs and those
 fixed executable entry points. Agents install skills locally through the
 normal harness flow on each host. World does not install on the remote host.
 
-Proposed first-release scope keeps `line` and future `sync` internal.
-Ask/result still address their launching World. General remote-originated control is outside this release. Full sync is
-the separate #1647 follow-up.
+The linked report line remains the transport for agents on remote hosts.
+World sync uses #1647's paired-World transport for cross-World records and
+intents. The line and sync transport commands remain internal.
 
 ## Verified parent reports over existing runtime reach
 
@@ -183,6 +183,51 @@ World executable is a different question. The runtime can carry a
 doorbell by itself, but today it cannot prove which agent submitted the
 report.
 
+## Directed asks across paired Worlds
+
+`herdr-world ask "QUESTION" --to TARGET` takes a canonical agent URI from
+any reachable paired World, including the local World. Use the URI's
+authority to find the agent's home and resolve its current World identity.
+Without `--to`, local asks still go to their local World and linked
+asks to the World that launched the agent. An explicit World root URI resolves at the destination to its
+current verified Town master seat, or to Reception if the seat is vacant.
+World records the resolved recipient when it admits the ask. A specific
+agent address that is unknown or unavailable yields a reason and never
+falls through to another agent or Reception.
+
+With `--owner-only`, route to the destination World's owner through
+Reception, regardless of its Town master. Keep the existing owner-only
+policy and allow a verified agent to answer another agent's ask under the
+existing non-owner-only policy. Compare canonical asker and answerer
+identities across Worlds to refuse self-answers. Use #1647's signed
+paired-node intents, home-only ask state transitions and reply deduplication.
+The ask's home arbitrates answers, and the result returns on the verified
+ask path. An unavailable or unpaired node cannot acknowledge delivery.
+Forwarding an ask confers no runtime authority. The Q3 parent-report
+operation retains its independently verified runtime route and exact parent
+binding.
+
+## Children waits and release gate
+
+First implement and use single-target waits across linked runtimes.
+After hands-on acceptance, add `herdr-world agent wait --children` for
+the verified caller's direct World-launched children. Resolve the child
+set from World's launch relations at admission. Wait on native events for
+that bounded set with one command deadline, report each child's outcome
+and release subscriptions on match, timeout or retirement. New children
+join a later invocation. A retired route yields an explicit failure for
+the affected child. Use and test the children wait across linked runtimes
+before release.
+
+Deliver the CLI, the Town master skill and `ask --to` together only after
+#1647's World sync is implemented and the team has used and tested the
+integrated candidate. Before that gate, use internal or dogfood builds
+only. Record hands-on evidence for linked single-target and children waits,
+verified parent reporting, cross-World asks, owner-only and Reception
+routing, and the installed skill's workflow against real synced Worlds
+used for dogfooding. Keep test data synthetic and record failures and
+recoveries alongside successful flows.
+
 ## Town master guide and adjacent work
 
 Teach a verified `whoami` seat check and the role's coordination routine:
@@ -210,16 +255,15 @@ the agent CLI.
 | #1389 | Runtime descriptors, typed list/screen ports, bounded screen output, lease checks and read schedules | Conflict resolution against current CLI/skill version. Replace canonical connection/address output with URI and expose partial inventory. |
 | #1507 | Typed steering ports, occupant fences, single-attempt history, scheduler-driven waits, task argv and parent projection | Use the shared launcher and #1647 route/parent, project, profile and reason. Carry relevant tests and coverage forward; omit unrelated CI repairs already superseded or outside scope. |
 | #1508 | Managed two-guide catalog, shared paths and opt-out, two-file preflight, Settings/CLI status and verified seat lookup | Rewrite guide examples against this contract and current harness registry. Preserve user-owned guides. |
-| #1647 | Agent identity, linked routes, native parent, launch provenance, report line and compatibility checks | Reconcile section 14 and the public CLI examples to this contract. Keep sync separate. |
+| #1647 | Agent identity, linked routes, native parent, launch provenance, report line and compatibility checks | Reconcile section 14 and the public CLI examples to this contract. Land World sync before the joint release. |
 
 This redesign is stacked on #1647. Hold #1647 open until the redesign is
 reviewed and the owner clears the hold. Stack follow-up PRs on #1647's branch
 while it is open. After owner approval and hold release, land the reconciled
 design contracts before implementation. The first implementation PR clubs
-#1389 and #1507 with
-the minimum #1647 identity, route and reporting work needed for end-to-end
+#1389 and #1507 with the minimum #1647 identity, route and reporting work needed for end-to-end
 local and linked use. Carry focused patches and tests from the old stack
-and reconcile them with current main when the base lands. Second PR adapts #1508 and verifies the installer,
-seat read and guide against the first PR's actual CLI. Keep the old stack
-parked until the replacements are accepted. Review any size-driven split
-with the owner rather than resurrecting the old stack.
+and reconcile them with current main when the base lands. The second PR
+adapts #1508 and verifies the installer, seat check and guide against the
+internal CLI. Both implementation candidates remain subject to the joint
+release gate. Keep the old stack parked until the replacements are accepted.

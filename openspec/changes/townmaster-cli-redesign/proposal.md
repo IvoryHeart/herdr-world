@@ -12,6 +12,10 @@ discovery, inspection and delegation across local and linked runtimes.
   for local Herdr TUI, local herdr-core and capable linked herdr-core routes.
   Use the agent URI and launch-home identity specified in #1647. Design
   verified child reports through World's existing runtime reach.
+- Add event-based waits for a verified caller's children after hands-on
+  testing of linked single-target waits. Route `ask --to` to agents across
+  paired Worlds. Release the CLI, skill and directed asks together after
+  World sync and hands-on use of the integrated candidate.
 - Ship a second managed guide, `town-master/SKILL.md`, with the existing
   World integration for each published harness. Teach the same interface,
   seat verification, event-based waiting and owner reporting.
@@ -37,5 +41,6 @@ Design only. Implementation will update the World CLI, adapter and harness
 capability notes, deployment CLI reference, harness integration and agent
 development guides alongside the relevant code. This change introduces no
 additional storage beyond the existing sources and the facts proposed by
-#1647. Full World sync, #1154's inbox and durable messages, profile CRUD,
-runtime moves and role assignment remain separate.
+#1647. World sync remains owned by #1647's sync design and is a release
+dependency. #1154's inbox and durable messages, profile CRUD, runtime moves
+and role assignment remain separate.

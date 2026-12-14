@@ -7,8 +7,9 @@ every supported published harness integration. It SHALL use the existing
 installer, Settings, discovery, removal preferences and managed-file
 ownership rules. Each guide SHALL have an independent version. The Town
 master guide SHALL be self-contained and use World's CLI and live capabilities
-for coordination, with linked reporting behavior documented as specified by
-the remote-agents contract.
+for coordination, including verified parent reporting and supported directed
+asks across paired Worlds. Public distribution SHALL follow the joint release
+gate in the agent CLI contract.
 
 #### Scenario: Upgrade a one-guide integration
 

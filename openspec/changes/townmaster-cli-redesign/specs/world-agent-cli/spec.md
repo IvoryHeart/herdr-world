@@ -92,3 +92,46 @@ require authenticated evidence from the currently bound reporting process.
 
 - **WHEN** a remote signal lacks authenticated report evidence, the route retires, or the recorded parent binding is no longer valid before dispatch
 - **THEN** World SHALL refuse with the reason and SHALL NOT deliver the report through another route or to another occupant
+
+### Requirement: Event waits for direct children
+
+World SHALL provide `agent wait --children` for a verified caller's direct
+World-launched children. It SHALL use the set observed at admission and
+native events, one bounded deadline and per-child outcomes.
+
+#### Scenario: Linked child route retires
+
+- **WHEN** a child's bound route retires during the wait
+- **THEN** World SHALL report that child's failure explicitly and release its subscription without substituting another route
+
+### Requirement: Directed asks across Worlds
+
+`ask --to` SHALL accept a canonical agent URI in the local World or any
+reachable paired World. An explicit World root URI SHALL resolve to that
+World's current verified Town master or, when the seat is vacant, its
+Reception. `--owner-only` SHALL route to the destination owner. Verified
+agents MAY answer another agent's ask when permitted and SHALL NOT answer
+their own asks.
+
+#### Scenario: Agent URI cannot be reached
+
+- **WHEN** a caller explicitly addresses an agent whose identity or pairing cannot be resolved
+- **THEN** World SHALL report the failure without routing the ask to another recipient
+
+#### Scenario: Paired World answers an ask
+
+- **WHEN** an authorized recipient answers an ask through World sync
+- **THEN** the ask's home SHALL arbitrate the answer under existing ask policy and return the result through the verified ask path
+
+### Requirement: Joint release after internal use
+
+World SHALL release the agent CLI, the Town master skill and directed asks
+together only after World sync is implemented and the team has used and
+tested the integrated features. The team SHALL use and test linked
+single-target waits before adding children waits, then use and test the
+children waits before release.
+
+#### Scenario: Release evidence is incomplete
+
+- **WHEN** World sync or hands-on evidence for the integrated candidate is missing
+- **THEN** the CLI, skill and directed asks SHALL remain internal or available only for hands-on testing
