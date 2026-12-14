@@ -168,6 +168,11 @@ A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `driv
 - **WHEN** Dev B holds `view`, `ask`, `drive:prompt` and `drive:approve` but not `join`
 - **THEN** Dev A's World refuses to open pair-box for Dev B
 
+#### Scenario: Driving beyond the grant
+
+- **WHEN** Dev A agrees to Dev B driving Dev A's agent for a scope Dev B's grant lacks, or agrees to a person the container is not shared with
+- **THEN** Dev A's World refuses and the drivers stay as they were
+
 #### Scenario: Approve is separate
 
 - **WHEN** Dev B holds `drive:prompt` but not `drive:approve`

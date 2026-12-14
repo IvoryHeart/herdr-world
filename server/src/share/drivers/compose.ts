@@ -10,7 +10,12 @@
 import type { Person } from "../../../../shared/shareTasks";
 import type { ShareChangePorts } from "../change";
 import { randomName } from "../random-name";
-import { createShareDriverCommands } from "./commands";
+import type { DriveLimits } from "../grants/drive-limits";
+import {
+  createShareDriverCommands,
+  type ShareDriverCommand,
+  type ShareDriverResult,
+} from "./commands";
 import { type SharedInputGate, shareInputCheck } from "./gate";
 import type { ShareDriverWatch } from "./watch";
 
@@ -22,17 +27,37 @@ export function composeShareDrivers(
     me(): Person;
     /** The check the runtimes ask before any input; none in test doubles. */
     gate: SharedInputGate | null;
+    /** What a grant limits the recipient of a share to; null without shares. */
+    limits?(): DriveLimits | null;
   },
 ) {
-  ports.gate?.open(shareInputCheck(ports));
+  const { watch } = ports;
+  const limits = () => ports.limits?.() ?? null;
+  const check = shareInputCheck(ports);
+  ports.gate?.open((input) => {
+    const refusal = check(input);
+    if (refusal) return refusal;
+    // The grant may have been lowered since this World took the terminal.
+    const hold = watch.holds.current(input, input.terminal, ports.now());
+    return limits()?.scopes(input.connection_id, hold?.scopes ?? []) ?? null;
+  });
+  const commands = createShareDriverCommands({
+    ...ports,
+    newLease: () => randomName(16),
+  });
   return {
-    commands: createShareDriverCommands({
-      ...ports,
-      newLease: () => randomName(16),
-    }),
+    commands: {
+      /** The command, once the share's grant allows it. */
+      async submit(command: ShareDriverCommand): Promise<ShareDriverResult> {
+        const detail = limits()?.command(command) ?? null;
+        return detail
+          ? { id: command.id, state: "refused", detail }
+          : commands.submit(command);
+      },
+    },
     /** Who drives in every shared container. */
     published: (connections: Parameters<ShareDriverWatch["published"]>[0]) =>
-      ports.watch.published(connections),
+      watch.published(connections),
   };
 }
 

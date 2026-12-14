@@ -7,6 +7,7 @@
 import type { Person } from "../../../../shared/shareTasks";
 import { WorldLedger } from "../../world/world-ledger";
 import { composeShareDrivers } from "../drivers/compose";
+import type { DriveLimits } from "../grants/drive-limits";
 import { SharedInputGate } from "../drivers/gate";
 import { shareSource } from "../source";
 import { createShareTaskCommands } from "../tasks/commands";
@@ -23,6 +24,7 @@ export function shareWorld(
   me: Person,
   clock: { now: number },
   ids: string[] = [],
+  limits: DriveLimits | null = null,
 ) {
   const scheduler = fakeScheduler();
   const ledger = new WorldLedger("/nonexistent/ledger.json", {
@@ -65,6 +67,7 @@ export function shareWorld(
     watch: drivers,
     me: () => me,
     gate,
+    limits: () => limits,
   });
   type Panes = (string | Record<string, unknown>)[];
   /** The box as World publishes it, with the terminals core shows live. */

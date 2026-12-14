@@ -79,6 +79,7 @@
   recorded in history before anything changes and published as `shares`;
   `watch.ts` is how a recipient learns of a change, each minute;
   `shared-hosts.ts` adds and removes the recipient's host;
+  `drive-limits.ts` keeps driving within the grant;
   `world.shares.invite` gives the invitation again while it is only offered;
   no browser view yet, `herdr-world ls` prints each share).
 - `server/src/share/login/` (share-world D14, task 3.1: the recipient's way

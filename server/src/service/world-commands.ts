@@ -275,6 +275,7 @@ export function composeWorldPublication(
           watch: deps.shareTasks.drivers,
           me: shareTasks.me,
           gate: deps.core?.()?.sharedInput ?? null,
+          limits: () => sharing.service?.driving ?? null,
         })
       : null;
   /** The Observatory's counts as last published; a read that changes them republishes. */

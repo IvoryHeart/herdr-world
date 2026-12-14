@@ -24,6 +24,7 @@ import { formatInvite } from "../peer/protocol";
 import { sharedQuestions } from "../peer/questions";
 import { createPeerSessions } from "../peer/sessions";
 import { createShareCommands, type OwnContainer } from "./commands";
+import { createDriveLimits } from "./drive-limits";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
 import { publishedShare } from "./share-record";
@@ -229,6 +230,11 @@ export function createSharing(ports: SharingPorts) {
     commands,
     /** The ways into containers other people share, for World's transports. */
     routes,
+    /** What each share lets its recipient drive. */
+    driving: createDriveLimits({
+      shares,
+      coreList: () => ports.profiles.coreList(),
+    }),
     /** Resolves once the hosts of accepted shares are in line with them. */
     hostsSettled: hosts.settled,
     /** The invitation of an offer again; it names no secret. */
@@ -263,7 +269,7 @@ export type Sharing = ReturnType<typeof createSharing>;
  * composed after them, and fills it in. Empty without World storage.
  */
 export type SharingSlot = {
-  service: Pick<Sharing, "published" | "commands"> | null;
+  service: Pick<Sharing, "published" | "commands" | "driving"> | null;
   containerKey: SharingPorts["questions"]["containerKey"];
   person: SharingPorts["person"];
 };
