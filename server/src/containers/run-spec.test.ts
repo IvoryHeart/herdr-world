@@ -6,7 +6,10 @@ import {
   RunSpecError,
   type ShareRunSpec,
 } from "./run-spec";
-import { OPEN_NETWORK_NOTE } from "../../../shared/containerShare";
+import {
+  NO_DISK_LIMIT_NOTE,
+  OPEN_NETWORK_NOTE,
+} from "../../../shared/containerShare";
 
 const ctx: RunSpecContext = {
   homeDir: "/home/example",
@@ -58,6 +61,15 @@ const COMMON = [
   "--ipc=private",
   "--network=herdr-world-share-0001-net",
 ];
+/** What each engine keeps of the container's log: 20 MB at most. */
+const LOGS = {
+  docker: [
+    "--log-driver=json-file",
+    "--log-opt=max-size=10m",
+    "--log-opt=max-file=2",
+  ],
+  podman: ["--log-driver=k8s-file", "--log-opt=max-size=20m"],
+};
 const TAIL = [
   "--label=herdr-world.share=share-0001",
   "--label=example.owner=pat",
@@ -89,6 +101,7 @@ describe("buildRunCommand golden argv", () => {
     expect(buildRunCommand(spec(), ctx).argv).toEqual([
       "docker",
       ...COMMON,
+      ...LOGS.docker,
       ...TAIL,
     ]);
   });
@@ -98,7 +111,13 @@ describe("buildRunCommand golden argv", () => {
       spec({ engine: "podman", podmanKeepId: true }),
       ctx,
     );
-    expect(argv).toEqual(["podman", ...COMMON, "--userns=keep-id", ...TAIL]);
+    expect(argv).toEqual([
+      "podman",
+      ...COMMON,
+      ...LOGS.podman,
+      "--userns=keep-id",
+      ...TAIL,
+    ]);
   });
 
   test("podman without keep-id has no userns flag", () => {
@@ -208,6 +227,7 @@ describe("hardening invariants", () => {
   test("describeHardening never says the network keeps the container from this computer", () => {
     const lines = describeHardening();
     expect(lines).toContain(OPEN_NETWORK_NOTE);
+    expect(lines).toContain(NO_DISK_LIMIT_NOTE);
     expect(lines.join(" ")).not.toMatch(/shares no network/);
   });
 });

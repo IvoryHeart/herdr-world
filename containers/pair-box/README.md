@@ -42,6 +42,8 @@ and a read-only mount of public keys at `HERDR_SHARE_AUTHORIZED_KEYS`
   X11 forwarding, `AllowUsers box`. Host keys persist on the volume.
 - No secret is baked in; none is expected in the environment at start. Run
   tokens arrive per run (D5).
+- The engine keeps at most 20 MB of the container's log (run spec). The
+  workspace volume has no size limit.
 - Read-only root: every writable path is on `/workspace` or tmpfs.
 
 ## Not done yet

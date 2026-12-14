@@ -3,6 +3,7 @@ import type { ContainerEngineId } from "../../../../shared/containerEngine";
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
 import {
   CONTAINER_LIMIT_BOUNDS,
+  NO_DISK_LIMIT_NOTE,
   OPEN_NETWORK_NOTE,
 } from "../../../../shared/containerShare";
 import { harnessName } from "../../../../shared/harnessLabels";
@@ -100,7 +101,8 @@ export function LimitFields({
 export function ReachNote() {
   return (
     <p className="share-warning" role="note" data-field="reach">
-      <TriangleAlert size={13} aria-hidden="true" /> {OPEN_NETWORK_NOTE}
+      <TriangleAlert size={13} aria-hidden="true" /> {OPEN_NETWORK_NOTE}{" "}
+      {NO_DISK_LIMIT_NOTE}
     </p>
   );
 }

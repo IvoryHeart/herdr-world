@@ -16,6 +16,12 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 - **THEN** the dialog says in one plain sentence, before the container starts, that programs in it can reach the internet and probably also services on this computer, its local network and its tailnet, and that World does not block them
 - **AND** no text in World claims that the container shares no network with the computer
 
+#### Scenario: What a container can fill
+
+- **WHEN** World starts a shared container with Docker or Podman
+- **THEN** the engine keeps at most 20 MB of the container's log
+- **AND** the share dialog says, beside the sentence about the network, that the workspace has no size limit and can fill this computer's disk
+
 #### Scenario: Sharing an existing island is not offered
 
 - **WHEN** Dev A opens the share action on their host atlas

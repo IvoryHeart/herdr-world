@@ -15,6 +15,7 @@ import type { ContainerEngineId } from "../../../shared/containerEngine";
 import {
   LOGIN_KEY,
   MAX_SHARE_LOGINS,
+  NO_DISK_LIMIT_NOTE,
   OPEN_NETWORK_NOTE,
 } from "../../../shared/containerShare";
 import { looksLikeSecret } from "../share/secret-scan";
@@ -143,6 +144,20 @@ const MASK_ROOT = "/workspace";
 
 const DEFAULT_RUN_AS = { uid: 10001, gid: 10001 };
 const DEFAULT_TMPFS_MB = 64;
+
+/**
+ * How much of the container's log each engine keeps: 20 MB. Neither caps it
+ * by itself, and what runs inside decides how much is printed. Docker turns
+ * over two files; Podman keeps one and has no `max-file`.
+ */
+const LOG_LIMIT: Record<ContainerEngineId, readonly string[]> = {
+  docker: [
+    "--log-driver=json-file",
+    "--log-opt=max-size=10m",
+    "--log-opt=max-file=2",
+  ],
+  podman: ["--log-driver=k8s-file", "--log-opt=max-size=20m"],
+};
 
 function refuse(message: string): never {
   throw new RunSpecError(message);
@@ -453,6 +468,7 @@ export function buildRunCommand(
     `--cpus=${spec.limits.cpus}`,
     "--ipc=private",
     network,
+    ...LOG_LIMIT[spec.engine],
   ];
   if (spec.engine === "podman" && spec.podmanKeepId)
     argv.push("--userns=keep-id");
@@ -475,7 +491,8 @@ export function describeHardening(): string[] {
     "Programs inside cannot gain new privileges.",
     "The container's own files are read-only; only the workspace volume and small temporary folders can be written.",
     "It is not privileged, and shares no process or inter-process memory with your computer.",
-    "Memory, processor time and the number of processes are capped.",
+    "Memory, processor time, the number of processes and the container's log are capped.",
+    NO_DISK_LIMIT_NOTE,
     "Only the volumes and folders you allow are visible; your home folder's keys and agent settings never are.",
     "It has its own network that no other container joins. Outbound access is open for now; limiting it to allowed destinations is a later step.",
     OPEN_NETWORK_NOTE,
