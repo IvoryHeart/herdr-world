@@ -6,8 +6,11 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
+import type { ShareAccess } from "../../../../shared/hostShare";
+import type { KeptChoices } from "../../containers/container-check";
 import type { EngineRun } from "../../containers/engines";
 import {
+  type ContainerPlacement,
   type ContainerStatus,
   localPlacement,
   PAIR_BOX_IMAGE,
@@ -220,15 +223,47 @@ export function createContainers(ports: Ports = {}) {
     if (!ready.ok) throw new PlacementError(ready.reason);
     const spec = shareSpec(params, engine);
     const started = await local.start(spec);
+    return joined(local, started.name, engine, spec.users.access);
+  }
+
+  /** Starts a stopped share container again with the choices it was made with. */
+  async function startAgain(name: string, engine: ContainerEngineId) {
+    const local = placement(engine);
+    const ready = await local.available();
+    if (!ready.ok) throw new PlacementError(ready.reason);
+    const specFor = (kept: KeptChoices) =>
+      shareSpec(
+        {
+          share_id: kept.shareId,
+          access: kept.access,
+          logins: kept.logins,
+          memory_mb: kept.memoryMb,
+          cpus: kept.cpus,
+          pids: kept.pids,
+        },
+        engine,
+      );
+    const started = await local.startAgain(name, specFor);
+    // Only the shared account can run (`usersFor`), so that is its access.
+    return joined(local, started.name, engine, "shared-account");
+  }
+
+  /** A container just started: running by the engine's own list, and a host of World. */
+  async function joined(
+    local: ContainerPlacement,
+    startedName: string,
+    engine: ContainerEngineId,
+    access: ShareAccess,
+  ) {
     // `run --detach` answers with an id even when the container exits at
     // once; only the engine's own list says it is running.
     // Docker lists short ids, so the container is found by its name.
     const status = (await local.list()).find(
-      ({ name }) => name === started.name,
+      ({ name }) => name === startedName,
     );
     if (status?.state !== "running")
       throw new PlacementError(
-        `The container stopped right after it started; ${CONTAINER_ENGINE_LABELS[engine]}'s log for ${started.name} says why.`,
+        `The container stopped right after it started; ${CONTAINER_ENGINE_LABELS[engine]}'s log for ${startedName} says why.`,
       );
     if (!ports.hosts) return { container: status };
     try {
@@ -236,12 +271,12 @@ export function createContainers(ports: Ports = {}) {
         ports.hosts,
         engine,
         status.shareId,
-        spec.users.access,
+        access,
       );
       return { container: status, connection_id: connectionId };
     } catch {
       throw new PlacementError(
-        `${started.name} is running, but World couldn't add it as a host; remove the container and start it again (its workspace is kept).`,
+        `${startedName} is running, but World couldn't add it as a host; remove the container and start it again (its workspace is kept).`,
       );
     }
   }
@@ -277,6 +312,8 @@ export function createContainers(ports: Ports = {}) {
     const name = params.name;
     if (typeof name !== "string")
       throw new PlacementError("Name the container.");
+    if (method === "world.containers.start_again")
+      return startAgain(name, engine);
     const local = placement(engine);
     if (method === "world.containers.stop") await local.stop(name);
     else if (method === "world.containers.destroy") {

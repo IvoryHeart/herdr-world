@@ -28,6 +28,7 @@ function ContainerRow({
   busy,
   onCopyIn,
   onUpdate,
+  onStart,
   onStop,
   onRemove,
 }: {
@@ -35,6 +36,7 @@ function ContainerRow({
   busy: boolean;
   onCopyIn: () => void;
   onUpdate: (direction: UpdateDirection) => void;
+  onStart: () => void;
   onStop: () => void;
   onRemove: () => void;
 }) {
@@ -90,6 +92,16 @@ function ContainerRow({
             </button>
           </>
         ) : null}
+        {container.state === "stopped" ? (
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={onStart}
+          >
+            <Play size={12} aria-hidden="true" /> Start
+          </button>
+        ) : null}
         <button
           type="button"
           className="ghost"
@@ -105,7 +117,7 @@ function ContainerRow({
 
 /**
  * Integrations → Containers: the shared containers on this computer, each
- * with Stop and Remove, and Share… to start one. The list is the service's;
+ * with Stop, or Start when stopped, and Remove, and Share… to start one. The list is the service's;
  * this panel keeps only what is open and what is pending.
  */
 export function SharedContainersPanel({
@@ -183,6 +195,11 @@ export function SharedContainersPanel({
               busy={busy}
               onCopyIn={() => setCopyingInto(container)}
               onUpdate={(direction) => setUpdating({ container, direction })}
+              onStart={() =>
+                void act(async () => {
+                  await client.startAgain(container);
+                })
+              }
               onStop={() => void act(() => client.stop(container))}
               onRemove={() => setRemoving(container)}
             />

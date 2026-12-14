@@ -98,10 +98,17 @@ test("list, start, stop and remove are understood, an unavailable engine include
   expect((await client.list()).containers).toMatchObject([
     { name: started.name, state: "stopped" },
   ]);
+  expect(await client.startAgain(started)).toMatchObject({
+    name: started.name,
+    state: "running",
+  });
   await client.remove(started);
   expect((await client.list()).containers).toEqual([]);
   // A refusal reaches the person in the service's words.
   await expect(client.stop(started)).rejects.toThrow("isn't one of World's");
+  await expect(client.startAgain(started)).rejects.toThrow(
+    "isn't one of World's",
+  );
   docker.world.image = false;
   await expect(client.start(share)).rejects.toThrow("isn't built yet");
   docker.world.up = false;

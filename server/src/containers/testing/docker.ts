@@ -5,6 +5,7 @@
  * prints them. `inspect` is worked out from the `run` argv, so a test can
  * change one thing (`change`) and see it noticed.
  */
+import { runOptions } from "../container-check";
 import type { EngineRun } from "../engines";
 
 type Inspected = {
@@ -16,12 +17,6 @@ type Inspected = {
   NetworkSettings: Record<string, unknown>;
   Mounts: Record<string, unknown>[];
 };
-
-/** Every value of one option in a `run` argv, as `--name=value`. */
-const optionsOf = (argv: readonly string[], name: string) =>
-  argv
-    .filter((arg) => arg.startsWith(`--${name}=`))
-    .map((arg) => arg.slice(name.length + 3));
 
 const pairs = (entries: readonly string[], separator = "=") =>
   Object.fromEntries(
@@ -48,7 +43,7 @@ function mountOf(option: string): Record<string, unknown> {
 
 /** What `docker container inspect` prints for a container made by `argv`. */
 export function inspectedFrom(argv: readonly string[], id: string): Inspected {
-  const one = (name: string) => optionsOf(argv, name)[0] ?? "";
+  const one = (name: string) => runOptions(argv, name)[0] ?? "";
   const network = one("network");
   return {
     Id: id,
@@ -59,21 +54,21 @@ export function inspectedFrom(argv: readonly string[], id: string): Inspected {
       User: one("user"),
       WorkingDir: one("workdir"),
       Image: argv.at(-1),
-      Env: [...optionsOf(argv, "env"), "PATH=/usr/local/bin:/usr/bin:/bin"],
-      Labels: pairs(optionsOf(argv, "label")),
+      Env: [...runOptions(argv, "env"), "PATH=/usr/local/bin:/usr/bin:/bin"],
+      Labels: pairs(runOptions(argv, "label")),
       Entrypoint: ["/usr/local/bin/pair-box-entrypoint"],
     },
     HostConfig: {
       Binds: null,
       LogConfig: {
         Type: one("log-driver"),
-        Config: pairs(optionsOf(argv, "log-opt")),
+        Config: pairs(runOptions(argv, "log-opt")),
       },
       NetworkMode: network,
       PortBindings: {},
       RestartPolicy: { Name: "no", MaximumRetryCount: 0 },
       CapAdd: null,
-      CapDrop: optionsOf(argv, "cap-drop"),
+      CapDrop: runOptions(argv, "cap-drop"),
       Devices: [],
       DeviceRequests: null,
       GroupAdd: null,
@@ -83,8 +78,8 @@ export function inspectedFrom(argv: readonly string[], id: string): Inspected {
       Privileged: false,
       PublishAllPorts: false,
       ReadonlyRootfs: argv.includes("--read-only"),
-      SecurityOpt: optionsOf(argv, "security-opt"),
-      Tmpfs: pairs(optionsOf(argv, "tmpfs"), ":"),
+      SecurityOpt: runOptions(argv, "security-opt"),
+      Tmpfs: pairs(runOptions(argv, "tmpfs"), ":"),
       UTSMode: "",
       UsernsMode: "",
       Memory: megabytes(one("memory")),
@@ -94,7 +89,7 @@ export function inspectedFrom(argv: readonly string[], id: string): Inspected {
       MaskedPaths: ["/proc/kcore"],
     },
     NetworkSettings: { Networks: { [network]: {} } },
-    Mounts: optionsOf(argv, "mount").map(mountOf),
+    Mounts: runOptions(argv, "mount").map(mountOf),
   };
 }
 

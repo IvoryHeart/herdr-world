@@ -76,6 +76,8 @@ export const containersVerbs = [
     },
     [USER_ACTION],
   ),
+  // A stopped container, unchanged: same container, same keys and limits.
+  verb("world.containers.start_again", { engine, name }, [USER_ACTION]),
   verb("world.containers.stop", { engine, name }, [USER_ACTION]),
   verb("world.containers.destroy", { engine, name }, [USER_ACTION, CONFIRMED]),
   // Copy chosen repository branches and files in, once, each scanned first.

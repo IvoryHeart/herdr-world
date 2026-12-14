@@ -16,6 +16,13 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 - **THEN** the dialog says in one plain sentence, before the container starts, that programs in it can reach the internet and probably also services on this computer, its local network and its tailnet, and that World does not block them
 - **AND** no text in World claims that the container shares no network with the computer
 
+#### Scenario: Starting a stopped container again
+
+- **WHEN** Dev A presses Start on a shared container that was stopped by World, the engine or a reboot
+- **THEN** World starts that same container, with the limits and login keys it was made with and the same host key, only after the engine's record of it agrees with every option World would start it with now
+- **AND** a container that differs in any of them is refused with what differs, and stays stopped
+- **AND** nothing starts a stopped container by itself
+
 #### Scenario: What a container can fill
 
 - **WHEN** World starts a shared container with Docker or Podman

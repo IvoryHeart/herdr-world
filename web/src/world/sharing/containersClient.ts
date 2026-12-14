@@ -28,6 +28,8 @@ export type StartShare = {
 export type ContainersClient = {
   list(): Promise<ContainersList>;
   start(share: StartShare): Promise<SharedContainer>;
+  /** Starts a stopped container again as it was made. */
+  startAgain(container: SharedContainer): Promise<SharedContainer>;
   stop(container: SharedContainer): Promise<void>;
   /** Removes the container; its workspace volume stays. */
   remove(container: SharedContainer): Promise<void>;
@@ -83,6 +85,14 @@ export function containersClientOver(call: Call): ContainersClient {
             : { memory_mb: limits.memoryMb }),
           ...(limits.cpus === undefined ? {} : { cpus: limits.cpus }),
           ...(limits.pids === undefined ? {} : { pids: limits.pids }),
+          user_action: true,
+        }),
+      ),
+    startAgain: async (container) =>
+      parseStarted(
+        await call("world.containers.start_again", {
+          ...on(container.engine),
+          name: container.name,
           user_action: true,
         }),
       ),

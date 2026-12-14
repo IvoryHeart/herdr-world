@@ -113,6 +113,10 @@ export function fakeClient(overrides: Partial<ContainersClient> = {}) {
       calls.push({ verb: "start", arg: share });
       return running;
     },
+    startAgain: async (container) => {
+      calls.push({ verb: "startAgain", arg: container.name });
+      return { ...container, state: "running" };
+    },
     stop: async (container) => {
       calls.push({ verb: "stop", arg: container.name });
     },

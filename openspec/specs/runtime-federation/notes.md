@@ -96,6 +96,11 @@
   `server/src/features/containers/share-host.test.ts` (`containers.start`
   adds the share's core profile through the profile service's own create;
   `containers.destroy` removes it; `containers.stop` keeps it offline)
+- `server/src/containers/container-check.ts`,
+  `server/src/features/containers/start-again.test.ts`
+  (`world.containers.start_again`, browser with `user_action`: Start on a
+  stopped container; its `container inspect` record must agree with the `run`
+  command World would give now, option for option; no restart policy)
 - `server/src/features/containers/copy-in.ts`,
   `server/src/features/containers/copy-in.test.ts` (share-world 2.4:
   `world.containers.copy_in`, browser with `user_action`; only a running
