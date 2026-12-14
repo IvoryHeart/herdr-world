@@ -1,4 +1,9 @@
-import { CircleGeometry, CylinderGeometry, IcosahedronGeometry } from "three";
+import {
+  CapsuleGeometry,
+  CircleGeometry,
+  CylinderGeometry,
+  IcosahedronGeometry,
+} from "three";
 import { apartmentBlockName } from "../../../../shared/apartmentBlocks";
 import type { ApartmentResident } from "../../../../shared/apartments";
 import { harnessColour } from "../../../../shared/harnessLabels";
@@ -10,7 +15,7 @@ import type {
 import { residentLook } from "../places/apartments/residentLook";
 import type { TownLook } from "../spatial/look";
 import { TERMINAL_COLOR_HEX } from "../terminalColor";
-import { islesFigure } from "./islesFigure";
+import { islesBeanHead, islesFigure } from "./islesFigure";
 import {
   glass,
   type IslesKit,
@@ -166,7 +171,10 @@ function flat(
   );
 }
 
-/** The prototype's `sleeper`: a head on the pillow and a blanket, at 0.6. */
+/**
+ * A sleeper (owner try 6, item 12): a bean's round head on the pillow, its
+ * eyes closed, under a soft rounded blanket, at 0.6.
+ */
 function sleeper(
   k: IslesKit,
   look: TownLook,
@@ -176,13 +184,18 @@ function sleeper(
 ) {
   const g = k.grp(x, y, 1.64);
   g.scale.setScalar(0.6);
-  k.sphere(0.18, lit(look.skin), -0.55, 0.2, 0, g);
-  k.sphere(0.19, lit(look.hair), -0.6, 0.24, 0, g);
+  // Its face up, the top of its head to the pillow's end (-x).
+  const pillow = k.grp(-0.55, 0.21, 0, g);
+  pillow.rotation.x = -Math.PI / 2;
+  const head = k.grp(0, 0, 0, pillow);
+  head.rotation.z = Math.PI / 2;
+  head.scale.setScalar(0.66);
+  islesBeanHead(k, look, head, { asleep: true });
   const cover = k.mesh(
-    new CylinderGeometry(0.22, 0.22, 1.2, 12),
+    new CapsuleGeometry(0.22, 0.78, 6, 16),
     lit(blanket),
-    0.12,
-    0.15,
+    0.14,
+    0.14,
     0,
     g,
   );

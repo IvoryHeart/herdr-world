@@ -191,8 +191,9 @@ describe("an agent at its turned desk", () => {
     expect(screen.z).toBeLessThan(seat.z);
     expect(screen.z - monitor.max.z).toBeLessThan(0.03);
     // Its status (the face's top 42 of 64 rows, islesScreens.ts) stands over
-    // the seated agent's head: the head's middle 0.56 m over its seat, its
-    // radius 0.08 (islesActors.test.ts), so the agent never hides it (port-54).
+    // the seated agent's head: a bean's head, its middle 0.475 m over its
+    // seat, 0.107 m to its top (islesBean.ts), so the agent never hides it
+    // (port-54).
     actors.setFigures([
       { agent: agent({}), spot: seat, seated: true, enclosed: false },
     ]);
@@ -204,7 +205,7 @@ describe("an agent at its turned desk", () => {
     head.setFromMatrixPosition(m);
     expect(head.y).toBeGreaterThan(seat.y + 0.4);
     const band = screen.y + scale.y / 2 - (42 / 64) * scale.y;
-    expect(band).toBeGreaterThan(head.y + 0.08);
+    expect(band).toBeGreaterThan(head.y + 0.107);
     for (const part of [...tower.lit, ...tower.glow, ...tower.roof])
       part.dispose();
     actors.dispose();

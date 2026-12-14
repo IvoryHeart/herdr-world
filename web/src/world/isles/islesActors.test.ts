@@ -10,6 +10,7 @@ import {
 } from "three";
 import { townLookFor } from "../spatial/look";
 import { IslesActors, islesHeadPose, type PlacedFigure } from "./islesActors";
+import { islesBeanSoft } from "./islesBean";
 import type { IslesAgent } from "./islesModel";
 
 const agent = (over: Partial<IslesAgent>): IslesAgent =>
@@ -36,7 +37,7 @@ const figure = (over: Partial<IslesAgent>, seated = true): PlacedFigure => ({
   enclosed: false,
 });
 
-const PARTS = ["body", "head", "hair", "eyes", "lantern"];
+const PARTS = ["body", "legs", "arms", "head", "hair", "eyes", "lantern"];
 const instanced = (actors: IslesActors) =>
   PARTS.map(
     (name) =>
@@ -56,10 +57,11 @@ describe("the World view's agents", () => {
     const actors = new IslesActors(new MeshStandardMaterial());
     const desk = { x: 20, y: 1.04, z: 5, face: -Math.PI / 2 };
     actors.setFigures([{ ...figure({ key: "new" }), spot: desk }]);
+    // Where it stands: its bean's feet, under its body (0.54 up).
     const body = () => {
       const m = new Matrix4();
       instanced(actors)[0]!.getMatrixAt(0, m);
-      return new Vector3().setFromMatrixPosition(m);
+      return new Vector3(0, -0.54, 0).applyMatrix4(m);
     };
     actors.setWalks([
       {
@@ -88,9 +90,18 @@ describe("the World view's agents", () => {
     standing.setFigures([figure({ key: "s" }, false)]);
     const m = new Matrix4();
     instanced(standing)[0]!.getMatrixAt(0, m);
-    const over = new Vector3().setFromMatrixPosition(m).y;
+    const over = new Vector3(0, -0.54, 0).applyMatrix4(m).y;
     standing.dispose();
     expect(body().y).toBeCloseTo(0.9 + over);
+    // It waddles on its way: walking along x, its body rolls side to side
+    // (along z) as it steps.
+    const rolls = [1200, 1250, 1300, 1350].map((at) => {
+      actors.walk(at);
+      const roll = new Matrix4();
+      instanced(actors)[0]!.getMatrixAt(0, roll);
+      return new Vector3(0, 1, 0).transformDirection(roll).z;
+    });
+    expect(Math.max(...rolls) - Math.min(...rolls)).toBeGreaterThan(0.02);
     // Close up it stays a peg on its way.
     actors.frame(camera(1), 900, 40);
     expect(actors.closeupCount).toBe(0);
@@ -103,21 +114,21 @@ describe("the World view's agents", () => {
     actors.dispose();
   });
 
-  test("each agent is the prototype's peg figure in its look's colours: body, head, hair and two eyes, with its lantern", () => {
+  test("each agent is a bean in its look's colours: body, legs, two arms, head, hair and two eyes, with its lantern (owner try 6, item 12)", () => {
     const actors = new IslesActors(new MeshStandardMaterial());
     const one = figure({ mark: "blocked" });
     actors.setFigures([one, figure({ key: "b" })]);
     const meshes = instanced(actors);
-    // Body, head, hair, two eyes each, and lanterns.
-    expect(meshes.map((mesh) => mesh.count)).toEqual([2, 2, 2, 4, 2]);
+    expect(meshes.map((mesh) => mesh.count)).toEqual([2, 2, 4, 2, 2, 4, 2]);
     // Instance colours are stored linear; read them back as the look's hex.
     const colour = (mesh: InstancedMesh, index: number) =>
       `#${new Color().fromArray(mesh.instanceColor!.array, index * 3).getHexString()}`;
-    expect(colour(meshes[0]!, 0)).toBe(one.agent.look.shirt.toLowerCase());
-    expect(colour(meshes[1]!, 0)).toBe(one.agent.look.skin.toLowerCase());
-    expect(colour(meshes[2]!, 0)).toBe(one.agent.look.hair.toLowerCase());
-    // A seated figure's head sits on its chair, the prototype's 0.26 up, at
-    // our half scale; its lantern 1.32 over its feet.
+    // Its clothes a toy's chalky paint of its look's; its skin and hair as they are.
+    expect(colour(meshes[0]!, 0)).toBe(islesBeanSoft(one.agent.look.shirt));
+    expect(colour(meshes[1]!, 0)).toBe(islesBeanSoft(one.agent.look.pants));
+    expect(colour(meshes[2]!, 1)).toBe(islesBeanSoft(one.agent.look.shirt));
+    expect(colour(meshes[3]!, 0)).toBe(one.agent.look.skin.toLowerCase());
+    expect(colour(meshes[4]!, 0)).toBe(one.agent.look.hair.toLowerCase());
     const at = (mesh: InstancedMesh, index: number) =>
       new Vector3().setFromMatrixPosition(
         (() => {
@@ -126,15 +137,19 @@ describe("the World view's agents", () => {
           return m;
         })(),
       );
-    expect(at(meshes[1]!, 0).y).toBeCloseTo((0.86 + 0.26) * 0.5, 5);
-    expect(at(meshes[4]!, 0).y).toBeCloseTo((1.32 + 0.26) * 0.5, 5);
+    // Seated, its body drops 0.24 onto its chair, lifted 0.26 onto it, at
+    // our half scale; its lantern 0.3 over its 1.16 height.
+    expect(at(meshes[3]!, 0).y).toBeCloseTo((0.93 - 0.24 + 0.26) * 0.5, 5);
+    expect(at(meshes[6]!, 0).y).toBeCloseTo((1.16 + 0.3 + 0.26) * 0.5, 5);
+    // Its lap comes forward of its body, toward its desk (+z here).
+    expect(at(meshes[1]!, 0).z).toBeGreaterThan(at(meshes[0]!, 0).z + 0.04);
     // Without a mark, no lantern.
     expect(
       new Vector3()
         .setFromMatrixScale(
           (() => {
             const m = new Matrix4();
-            meshes[4]!.getMatrixAt(1, m);
+            meshes[6]!.getMatrixAt(1, m);
             return m;
           })(),
         )
@@ -156,7 +171,7 @@ describe("the World view's agents", () => {
     actors.setFigures(
       marks.map((mark, index) => figure({ key: `a${index}`, mark })),
     );
-    const lantern = instanced(actors)[4]!;
+    const lantern = instanced(actors)[6]!;
     const lit = marks.map((_, index) => {
       const m = new Matrix4();
       lantern.getMatrixAt(index, m);
@@ -166,7 +181,7 @@ describe("the World view's agents", () => {
     actors.dispose();
   });
 
-  test("close up, a figure becomes the prototype's close-up in its pose, baked into one mesh, and its peg hides", () => {
+  test("close up, a figure becomes the close-up bean in its pose, baked into one mesh, and its peg hides", () => {
     const actors = new IslesActors(new MeshStandardMaterial());
     actors.setFigures([
       figure({ key: "typing" }),
@@ -185,7 +200,7 @@ describe("the World view's agents", () => {
     const shapes = new Set(closeups.map((mesh) => mesh.geometry));
     expect(shapes.size).toBe(3);
     // The pegs behind them are folded away.
-    const head = instanced(actors)[1]!;
+    const head = instanced(actors)[3]!;
     const m = new Matrix4();
     head.getMatrixAt(0, m);
     expect(new Vector3().setFromMatrixScale(m).length()).toBe(0);
@@ -212,7 +227,7 @@ describe("a peg figure's state", () => {
   test("its head, hair and eyes nod together about its neck; its body stays upright", () => {
     const actors = new IslesActors(new MeshStandardMaterial());
     actors.setFigures([figure({ mark: "fuel" }, false)]);
-    const [body, head, , eyes] = instanced(actors);
+    const [body, , , head, , eyes] = instanced(actors);
     const at = (mesh: InstancedMesh, index: number) => {
       const m = new Matrix4();
       mesh.getMatrixAt(index, m);
@@ -220,12 +235,12 @@ describe("a peg figure's state", () => {
     };
     const upright = at(body!, 0);
     expect(upright.x).toBeCloseTo(0, 5);
-    expect(upright.y).toBeCloseTo(0.38 * 0.5, 5);
+    expect(upright.y).toBeCloseTo(0.54 * 0.5, 5);
     expect(upright.z).toBeCloseTo(0, 5);
     // The head turns about its own centre, at the neck: it stays put...
-    expect(at(head!, 0).y).toBeCloseTo(0.86 * 0.5, 5);
+    expect(at(head!, 0).y).toBeCloseTo(0.93 * 0.5, 5);
     // ...while the eyes, in front of it, drop as it droops.
-    expect(at(eyes!, 0).y).toBeLessThan(0.865 * 0.5 - 0.02);
+    expect(at(eyes!, 0).y).toBeLessThan(0.935 * 0.5 - 0.02);
     actors.dispose();
   });
 });

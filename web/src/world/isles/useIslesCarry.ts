@@ -1,3 +1,5 @@
+import type { TownLook } from "../spatial/look";
+import { islesBeanAvatar } from "./islesBeanAvatar";
 import { useEffect, useRef } from "react";
 import { clock } from "../../clock";
 import { aimAtBinTarget, binDropArmed } from "../bin/binDrop";
@@ -14,6 +16,11 @@ import {
 } from "../spatial/move/townDropRules";
 import type { WorldLeafObject } from "../worldObject";
 
+/** A carry's label says `text`, beside its bean. */
+const say = (ghost: HTMLElement, text: string) => {
+  ghost.lastElementChild!.textContent = text;
+};
+
 /** How far a press moves before it is a drag, in CSS pixels. */
 const DRAG_FROM = 8;
 
@@ -21,6 +28,8 @@ const DRAG_FROM = 8;
 type IslesCarrySource = {
   drag: TownDrag | null;
   leaf: WorldLeafObject | null;
+  /** The carried agent's look: its bean beside the carry's label. */
+  look?: TownLook | null;
 };
 
 export type IslesCarryPorts = {
@@ -92,11 +101,14 @@ export function useIslesCarry(
       ghost.toggleAttribute("data-over", ready);
       const drag = source.drag;
       if (carry.bin || !drag) {
-        ghost.textContent = carry.bin
-          ? ready
-            ? "Put in the bin"
-            : "Hold to put in the bin"
-          : (source.leaf?.label ?? drag?.label ?? "");
+        say(
+          ghost,
+          carry.bin
+            ? ready
+              ? "Put in the bin"
+              : "Hold to put in the bin"
+            : (source.leaf?.label ?? drag?.label ?? ""),
+        );
         if (drag) drag.target = undefined;
         ghost.toggleAttribute("data-valid", ready);
         return;
@@ -127,7 +139,7 @@ export function useIslesCarry(
         groupedDesks,
       );
       drag.target = target;
-      ghost.textContent = target.label;
+      say(ghost, target.label);
       ghost.toggleAttribute("data-valid", target.key !== null);
     };
     const down = (event: PointerEvent) => {
@@ -162,6 +174,8 @@ export function useIslesCarry(
       if (!carry.ghost) {
         const ghost = document.createElement("div");
         ghost.className = "isles-bin-carry";
+        if (carry.source.look) ghost.append(islesBeanAvatar(carry.source.look));
+        ghost.append(document.createElement("span"));
         document.body.append(ghost);
         carry.ghost = ghost;
         port().onCarry("carried");

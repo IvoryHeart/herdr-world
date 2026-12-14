@@ -128,9 +128,13 @@ export function useIslesMoves({
       return {
         pick: (label) => {
           const hit = hitOf(ports.targets.get(label), standing);
+          const key = ports.targets.get(label)?.agent;
           return {
             drag: hit?.kind === "room" ? null : townCarryFor(hit, model),
             leaf: leafOf(label),
+            look: key
+              ? (ports.agents.find((agent) => agent.key === key)?.look ?? null)
+              : null,
           };
         },
         hitAt: (point) => {

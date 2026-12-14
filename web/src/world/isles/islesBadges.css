@@ -50,6 +50,12 @@
   pointer-events: none;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
 }
+.isles-bin-carry:has(.isles-carry-bean) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 4px;
+}
 .isles-bin-carry[data-over] {
   background: #e8b730;
 }

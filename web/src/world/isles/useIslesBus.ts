@@ -237,7 +237,7 @@ export function useIslesBus(
           return {
             key: rider.entry.id,
             at,
-            color: look(rider.agent).shirt,
+            look: look(rider.agent),
             boards: rider.entry.riding
               ? (timeline?.halts.get(rider.stop.key)?.at ?? null)
               : null,

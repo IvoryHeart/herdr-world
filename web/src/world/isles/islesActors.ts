@@ -2,17 +2,14 @@ import {
   BoxGeometry,
   type BufferGeometry,
   type Camera,
-  CapsuleGeometry,
   Color,
-  DynamicDrawUsage,
   Euler,
   Group,
-  InstancedMesh,
+  type InstancedMesh,
   type Material,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   Quaternion,
   SphereGeometry,
   Vector3,
@@ -26,11 +23,16 @@ import {
   islesScreenKey,
 } from "./islesScreens";
 import { type ArchipelagoLayout, type IslandLayout } from "../spatial/islands";
-import type { TownLook } from "../spatial/look";
 import { AGENT_MARK_COLORS, TOWN_STATE_COLORS } from "../spatial/stateColors";
 import { createTownFrameCache } from "../town/townCloseup";
 import { type IslesFigurePose, islesFigure } from "./islesFigure";
 import { IslesKit, type IslesKitParts } from "./islesKit";
+import {
+  ISLES_BEAN_HEIGHT,
+  IslesBeans,
+  islesBeanWaddle,
+  islesInstanced,
+} from "./islesBean";
 import type {
   IslesAgent,
   IslesMark,
@@ -52,16 +54,15 @@ import {
 } from "./islesPlaces";
 
 /**
- * The World view's agents and desk lights (world-view design D3, D8): the
- * prototype's peg figures (`makeFigure`: a body, a head, a cap of hair and
- * two eyes) in each agent's look colours, instanced so every figure on
- * every island draws in a few calls, with the prototype's lantern over the
- * head in its mark's colour, and every desk's screen and window in one
- * more. A figure whose on-screen height reaches 48 px becomes the
- * prototype's close-up figure (`makeCloseup`, islesFigure.ts, as a place's
- * figures are) in its look, typing while it works, and turns back below
- * 40 px. Close-ups are bounded: the nearest ISLES_CLOSEUPS figures only,
- * each look and pose baked once into one mesh, in a bounded cache.
+ * The World view's agents and desk lights (world-view design D3, D8): each
+ * agent a bean (islesBean.ts, owner try 6, item 12) in its look's colours,
+ * instanced so every figure on every island draws in a few calls, with a
+ * lantern over its head in its mark's colour, and every desk's screen and
+ * window in one more. A figure whose on-screen height reaches 48 px
+ * becomes the close-up bean (islesFigure.ts, as a place's figures are) in
+ * its look, typing while it works, and turns back below 40 px. Close-ups
+ * are bounded: the nearest ISLES_CLOSEUPS figures only, each look and pose
+ * baked once into one mesh, in a bounded cache.
  */
 
 /** The switch to a close-up, and back (D8). */
@@ -74,12 +75,16 @@ const CLOSEUP_SHAPES = 96;
 
 /** The prototype's units at our half scale. */
 const S = 0.5;
-/** A peg figure's height, in metres (the prototype's `makeFigure`). */
-const FIGURE_HEIGHT = 1.02 * S;
-/** A seated figure sits on its chair: the prototype's lift. */
+/** A bean's height, in metres. */
+const FIGURE_HEIGHT = ISLES_BEAN_HEIGHT * S;
+/** A seated figure sits on its chair (its top 0.3 up, islesHouses.ts). */
 const SEAT_LIFT = 0.26 * S;
-/** The prototype's lantern over a figure's head. */
-const LANTERN_Y = 1.32 * S;
+/**
+ * The lantern over a bean's head: clear of its hair, as big as reads at
+ * island zoom (port-72 judge: status readable at a glance).
+ */
+const LANTERN_Y = (ISLES_BEAN_HEIGHT + 0.3) * S;
+const LANTERN_SIZE = 0.09;
 /** The prototype's close-up at a desk: its scale, and its lean to the desk. */
 const CLOSEUP_SCALE = 0.78 * S;
 const CLOSEUP_TO_DESK = 0.12 * S;
@@ -110,6 +115,8 @@ export type PlacedFigure = {
   span?: { x0: number; x1: number };
   /** On its walk from the University (setWalks): never a close-up. */
   walking?: boolean;
+  /** How far it has walked, in metres: its waddle. */
+  stride?: number;
 };
 
 /** How far apart agents sharing a desk sit, in metres. */
@@ -226,28 +233,10 @@ function closeupPose(figure: PlacedFigure): IslesFigurePose {
     : "sit";
 }
 
-const GREY = new Color(ISLES_PALETTE.stale);
 const WINDOW_COLOURS: Record<Exclude<IslesWindow, null>, string> = {
   ...AGENT_MARK_COLORS,
   working: TOWN_STATE_COLORS.working,
 };
-
-/** One of a peg figure's parts (the prototype's `figGeo`), in its units. */
-type Part = {
-  mesh: InstancedMesh;
-  /** Its places on the figure: one, or two for the eyes. */
-  at: readonly [number, number, number][];
-  /** Its tilt about x (the hair's cap). */
-  tilt: number;
-  /** On the head: it nods with the head's pose. */
-  head: boolean;
-  colour: (look: TownLook) => string;
-};
-
-const EYE = "#22262b";
-const SHADOWLESS = new Set(["isles-figure-hair", "isles-figure-eyes"]);
-/** The prototype's head at its neck, in its units. */
-const NECK = 0.86;
 
 /**
  * The prototype's head pose for a figure's state (`stepAgent`, held still):
@@ -268,13 +257,10 @@ export function islesHeadPose(agent: IslesAgent) {
 export class IslesActors {
   readonly group = new Group();
   private readonly lantern = new SphereGeometry(0.5, 12, 8);
-  private readonly figureMaterial = new MeshStandardMaterial({
-    roughness: 0.8,
-    metalness: 0,
-  });
   private readonly glowMaterial = new MeshBasicMaterial({ toneMapped: false });
   private readonly box = new BoxGeometry(1, 1, 1);
-  private parts: Part[];
+  /** Every far figure, a bean (islesBean.ts). */
+  private readonly beans = new IslesBeans("isles-figure");
   private marks: InstancedMesh;
   private lights: InstancedMesh;
   private lastLights: readonly IslesDeskLight[] = [];
@@ -294,12 +280,9 @@ export class IslesActors {
     evict: (geometry) => geometry.dispose(),
   });
   private readonly matrix = new Matrix4();
-  private readonly local = new Matrix4();
-  private readonly head = new Matrix4();
   private readonly position = new Vector3();
   private readonly scale = new Vector3();
   private readonly rotation = new Quaternion();
-  private readonly tilt = new Quaternion();
   private readonly euler = new Euler();
   private readonly colour = new Color();
 
@@ -308,78 +291,21 @@ export class IslesActors {
    * close-up figure's baked shape draws with, as a place's figures do.
    */
   constructor(private readonly closeupMaterial: Material) {
-    const parts: Omit<Part, "mesh">[] = [
-      {
-        at: [[0, 0.38, 0]],
-        tilt: 0,
-        head: false,
-        colour: (look) => look.shirt,
-      },
-      { at: [[0, 0.86, 0]], tilt: 0, head: true, colour: (look) => look.skin },
-      {
-        at: [[0, 0.88, -0.015]],
-        tilt: -0.3,
-        head: true,
-        colour: (look) => look.hair,
-      },
-      {
-        at: [
-          [-0.055, 0.865, 0.142],
-          [0.055, 0.865, 0.142],
-        ],
-        tilt: 0,
-        head: true,
-        colour: () => EYE,
-      },
-    ];
-    // The prototype's shapes, with fewer segments: a peg is at most 48 px
-    // tall before its close-up takes over, and every figure in World draws
-    // them (a third of the prototype's triangles, the same look).
-    const shapes = [
-      new CapsuleGeometry(0.17, 0.32, 2, 8),
-      new SphereGeometry(0.155, 10, 8),
-      new SphereGeometry(0.165, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.5),
-      new SphereGeometry(0.024, 4, 3),
-    ];
-    const names = ["body", "head", "hair", "eyes"];
-    this.parts = parts.map((part, index) => ({
-      ...part,
-      mesh: this.instanced(
-        shapes[index]!,
-        this.figureMaterial,
-        1,
-        `isles-figure-${names[index]}`,
-      ),
-    }));
-    this.marks = this.instanced(
-      this.lantern,
-      this.glowMaterial,
-      1,
-      "isles-figure-lantern",
-    );
-    this.lights = this.instanced(
-      this.box,
-      this.glowMaterial,
-      1,
-      "isles-desk-lights",
-    );
+    this.group.add(this.beans.group);
+    this.marks = this.instanced(this.lantern, 1, "isles-figure-lantern");
+    this.lights = this.instanced(this.box, 1, "isles-desk-lights");
     this.group.name = "isles-actors";
     this.group.add(this.screens.mesh);
   }
 
-  private instanced(
-    geometry: BufferGeometry,
-    material: MeshStandardMaterial | MeshBasicMaterial,
-    count: number,
-    name: string,
-  ) {
-    const mesh = new InstancedMesh(geometry, material, Math.max(1, count));
-    mesh.name = name;
-    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    mesh.count = 0;
-    mesh.frustumCulled = false;
-    // The hair's cap and the eyes lie in the head's shadow: they cast none.
-    mesh.castShadow = material === this.figureMaterial && !SHADOWLESS.has(name);
+  private instanced(geometry: BufferGeometry, count: number, name: string) {
+    const mesh = islesInstanced(
+      geometry,
+      this.glowMaterial,
+      count,
+      name,
+      false,
+    );
     this.group.add(mesh);
     return mesh;
   }
@@ -389,12 +315,7 @@ export class IslesActors {
     if (count <= mesh.instanceMatrix.count) return mesh;
     let capacity = mesh.instanceMatrix.count;
     while (capacity < count) capacity *= 2;
-    const next = this.instanced(
-      mesh.geometry,
-      mesh.material as MeshStandardMaterial,
-      capacity,
-      mesh.name,
-    );
+    const next = this.instanced(mesh.geometry, capacity, mesh.name);
     this.group.remove(mesh);
     // The shape stays: the next mesh draws it.
     mesh.dispose();
@@ -440,6 +361,7 @@ export class IslesActors {
         seated: false,
         enclosed: false,
         walking: true,
+        stride: length * Math.min(1, share),
       };
     });
   }
@@ -448,64 +370,43 @@ export class IslesActors {
   setFigures(figures: PlacedFigure[]) {
     this.placed = figures;
     this.figures = this.walked(clock.monotonic());
-    this.parts = this.parts.map((part) => ({
-      ...part,
-      mesh: this.sized(part.mesh, figures.length * part.at.length),
-    }));
+    this.beans.size(figures.length);
     this.marks = this.sized(this.marks, figures.length);
     this.writeFigures();
   }
 
   private writeFigures() {
-    for (const part of this.parts)
-      part.mesh.count = this.figures.length * part.at.length;
     this.marks.count = this.figures.length;
     this.figures.forEach((figure, index) => {
       const { spot, seated, agent } = figure;
       const hidden = this.closeups.has(agent.key);
       const lift = seated ? SEAT_LIFT : 0;
-      // The figure's own frame: at its spot, turned to face, the
-      // prototype's units at our scale (or nothing, behind its close-up).
-      this.euler.set(0, Math.PI / 2 - spot.face, 0);
-      this.rotation.setFromEuler(this.euler);
-      this.position.set(spot.x, spot.y + lift, spot.z);
-      this.scale.setScalar(hidden ? 0 : S);
-      this.matrix.compose(this.position, this.rotation, this.scale);
-      // Its head, nodded about its neck for its state.
-      const nod = islesHeadPose(agent);
-      this.head
-        .makeTranslation(0, NECK, 0)
-        .multiply(this.local.makeRotationX(nod))
-        .multiply(this.local.makeTranslation(0, -NECK, 0))
-        .premultiply(this.matrix);
-      for (const part of this.parts) {
-        this.euler.set(part.tilt, 0, 0);
-        this.tilt.setFromEuler(this.euler);
-        part.at.forEach(([x, y, z], n) => {
-          this.position.set(x, y, z);
-          this.scale.setScalar(1);
-          this.local.compose(this.position, this.tilt, this.scale);
-          this.local.premultiply(part.head ? this.head : this.matrix);
-          part.mesh.setMatrixAt(index * part.at.length + n, this.local);
-          this.colour.set(part.colour(agent.look));
-          if (agent.grey) this.colour.lerp(GREY, 0.7);
-          part.mesh.setColorAt(index * part.at.length + n, this.colour);
-        });
-      }
-      // The prototype's lantern over its head, in its mark's colour.
+      // The figure's own frame: at its spot, turned to face, its units at
+      // our scale (or nothing, behind its close-up); its head nodded about
+      // its neck for its state, and waddling on its way.
+      this.beans.set(index, {
+        x: spot.x,
+        y: spot.y + lift,
+        z: spot.z,
+        turn: Math.PI / 2 - spot.face,
+        scale: hidden ? 0 : S,
+        seated,
+        nod: islesHeadPose(agent),
+        roll: figure.walking ? islesBeanWaddle(figure.stride ?? 0) : 0,
+        look: agent.look,
+        grey: agent.grey,
+      });
+      // A lantern over its head, in its mark's colour.
       const mark = figureMark(agent);
       this.position.set(spot.x, spot.y + lift + LANTERN_Y, spot.z);
-      this.scale.setScalar(mark && !agent.grey ? 0.075 / S : 0);
+      this.scale.setScalar(mark && !agent.grey ? LANTERN_SIZE * 2 : 0);
       this.rotation.identity();
       this.matrix.compose(this.position, this.rotation, this.scale);
       this.marks.setMatrixAt(index, this.matrix);
       this.colour.set(mark ?? TOWN_STATE_COLORS.idle);
       this.marks.setColorAt(index, this.colour);
     });
-    for (const part of this.parts) {
-      part.mesh.instanceMatrix.needsUpdate = true;
-      if (part.mesh.instanceColor) part.mesh.instanceColor.needsUpdate = true;
-    }
+    this.beans.show(this.figures.length);
     this.marks.instanceMatrix.needsUpdate = true;
     if (this.marks.instanceColor) this.marks.instanceColor.needsUpdate = true;
   }
@@ -646,16 +547,12 @@ export class IslesActors {
   }
 
   dispose() {
-    for (const part of this.parts) {
-      part.mesh.geometry.dispose();
-      part.mesh.dispose();
-    }
+    this.beans.dispose();
     this.marks.dispose();
     this.lights.dispose();
     this.screens.dispose();
     this.box.dispose();
     this.lantern.dispose();
-    this.figureMaterial.dispose();
     this.glowMaterial.dispose();
     this.shapes.clear();
     this.closeups.clear();

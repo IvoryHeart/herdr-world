@@ -40,6 +40,8 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { injectClock } = await import("../../clock");
   const { useIslesCarry } = await import("./useIslesCarry");
+  const { townLookFor } = await import("../spatial/look");
+  const look = townLookFor("claude");
   type Ports = Parameters<typeof useIslesCarry>[1];
   type Hit = ReturnType<Ports["hitAt"]>;
   type Command = Parameters<Ports["drop"]>[0];
@@ -129,6 +131,7 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
         label: "Move claude",
       },
       leaf: { id: "node-ag", label: "claude" } as never,
+      look,
     },
     "desk:d1": {
       drag: {
@@ -191,6 +194,11 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
     await carry("agent:ag", { kind: "desk", key: "d2" });
     expect(ghost()?.textContent).toBe("Move claude to d2");
     expect(ghost()?.hasAttribute("data-valid")).toBe(true);
+    // Carried, the agent is its bean beside the label (owner try 6, item 12),
+    // in its look: its head its skin, its shirt its shirt.
+    const bean = ghost()?.querySelector("svg.isles-carry-bean");
+    expect(bean?.querySelector("circle")?.getAttribute("fill")).toBe(look.skin);
+    expect(bean?.querySelector("rect")?.getAttribute("fill")).toBe(look.shirt);
     // Held at the press, carried once it moves (owner try 6, item 4).
     expect(carried).toEqual(["held", "carried"]);
     await pointer("pointerup", 40, 40);
@@ -208,6 +216,8 @@ if (process.env.ISLES_CARRY_DOM !== "1") {
   test("a desk's plate onto another room moves it; onto a desk of its room reorders it; rested there, it groups with it", async () => {
     await carry("desk:d1", { kind: "room", key: "r2" });
     expect(ghost()?.textContent).toBe("Move d1 to R2");
+    // A desk carries no one: no bean.
+    expect(ghost()?.querySelector("svg")).toBeNull();
     await pointer("pointerup", 40, 40);
     await carry("desk:d1", { kind: "desk", key: "d2" });
     expect(ghost()?.textContent).toBe("Put d1 in d2’s place");

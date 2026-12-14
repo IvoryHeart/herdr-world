@@ -436,6 +436,18 @@ below 40 px. The tab colour SHALL NOT recolour the body.
 - **WHEN** the user zooms toward a working agent until its figure is 48 px tall
 - **THEN** it becomes a close-up character typing at its desk, and it does not switch back until the figure is below 40 px
 
+### Requirement: World view agents are one round figure
+
+Every World view figure of an agent, far and close, at a desk, in the
+lounge, walking, riding the bin bus, asleep in Apartments and carried,
+SHALL be the same soft, round figure in the agent's look, and its state's
+lantern SHALL stay readable at island zoom.
+
+#### Scenario: One figure everywhere
+
+- **WHEN** an agent is put in the bin and walks to its stop, rides the bus and sleeps in Apartments
+- **THEN** it is the same round figure in its look at its desk, on its walk, at the stop and asleep in its bed
+
 ### Requirement: World view navigation uses the shared instruments
 
 The World view SHALL offer Next in Needs-you order, One search results that

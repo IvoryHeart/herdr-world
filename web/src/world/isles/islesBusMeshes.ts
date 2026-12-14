@@ -8,21 +8,17 @@
  * the bus halts for it; back at the depot the riders step off and walk
  * into Apartments (item 7).
  *
- * Four draw calls at most: the bus's body, its roof and windows, the
- * stops' signs (one merged mesh) and the riders (instanced).
+ * The bus's body, its roof and windows, the stops' signs (one merged mesh)
+ * and the riders: beans, as every agent far off is (islesBean.ts, owner
+ * try 6, item 12), each part instanced.
  */
 
 import {
   BoxGeometry,
-  Color,
   CylinderGeometry,
-  DynamicDrawUsage,
   Group,
-  InstancedMesh,
   type Material,
-  Matrix4,
   Mesh,
-  MeshStandardMaterial,
   Quaternion,
   Vector3,
 } from "three";
@@ -35,6 +31,8 @@ import {
 import type { ArchipelagoLayout } from "../spatial/islands";
 import { fromBus, ISLES_BUS_PARKED_HEADING, toBus } from "./islesBus";
 import { part } from "./islesParts";
+import type { TownLook } from "../spatial/look";
+import { ISLES_BEAN_SCALE, IslesBeans, islesBeanWaddle } from "./islesBean";
 import { clock } from "../../clock";
 import { ISLES_GROUND } from "./islesPlaces";
 import {
@@ -51,7 +49,8 @@ type IslesRider = {
   /** Its bin entry's ID. */
   key: string;
   at: Point & { face: number };
-  color: string;
+  /** Its agent's look, as the islands draw it. */
+  look: TownLook;
   /** Seconds into the trip it boards (its stop's halt), or null: not on this trip. */
   boards: number | null;
   /** Its walk from its room's door to `at` (clock.monotonic()), or null: it stands there. */
@@ -175,7 +174,9 @@ function busGeometry() {
 export class IslesBusMeshes {
   readonly group = new Group();
   private readonly bus: Mesh;
-  private riders: InstancedMesh;
+  /** Those waiting and walking: beans. */
+  private readonly riders = new IslesBeans("isles-bus-riders", 8);
+  private shown = 0;
   private signs: Mesh | null = null;
   private signsKey = "";
   private readonly material: Material;
@@ -188,18 +189,8 @@ export class IslesBusMeshes {
   /** When the last frame was drawn (clock.monotonic()). */
   private lastAt: number | null = null;
   private last: Point | null = null;
-  private readonly matrix = new Matrix4();
   private readonly rotation = new Quaternion();
   private readonly up = new Vector3(0, 1, 0);
-  private readonly one = new Vector3(1, 1, 1);
-  private readonly position = new Vector3();
-  private readonly colour = new Color();
-  /** Riders carry instance colours, not vertex colours. */
-  private readonly riderMaterial = new MeshStandardMaterial({
-    flatShading: true,
-    roughness: 0.8,
-    metalness: 0,
-  });
 
   constructor(material: Material) {
     this.group.name = "isles-bus";
@@ -208,33 +199,13 @@ export class IslesBusMeshes {
     this.bus.name = "isles-bus";
     this.bus.castShadow = true;
     this.bus.visible = false;
-    this.riders = this.ridersMesh(8);
-    this.group.add(this.bus, this.riders);
-  }
-
-  private ridersMesh(count: number) {
-    const body = new CylinderGeometry(0.13, 0.17, 0.5, 6);
-    body.translate(0, 0.25, 0);
-    const head = new CylinderGeometry(0.11, 0.11, 0.18, 6);
-    head.translate(0, 0.62, 0);
-    const geometry = mergeGeometries([body, head]) ?? body;
-    body.dispose();
-    head.dispose();
-    const mesh = new InstancedMesh(geometry, this.riderMaterial, count);
-    mesh.name = "isles-bus-riders";
-    mesh.count = 0;
-    mesh.visible = false;
-    // three.js keeps an instanced mesh's first bounding sphere (here, of no
-    // riders); a stale one would cull riders standing on screen.
-    mesh.frustumCulled = false;
-    mesh.castShadow = true;
-    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    return mesh;
+    this.riders.show(0);
+    this.group.add(this.bus, this.riders.group);
   }
 
   /** How many wait at the stops now. */
   get waiting() {
-    return this.riders.count;
+    return this.shown;
   }
 
   /** How many stop signs stand. */
@@ -260,15 +231,7 @@ export class IslesBusMeshes {
         this.group.add(this.signs);
       }
     }
-    if (drawing.riders.length > this.riders.instanceMatrix.count) {
-      this.group.remove(this.riders);
-      this.riders.geometry.dispose();
-      this.riders.dispose();
-      this.riders = this.ridersMesh(
-        Math.max(drawing.riders.length, this.riders.instanceMatrix.count * 2),
-      );
-      this.group.add(this.riders);
-    }
+    this.riders.size(drawing.riders.length);
   }
 
   /** The ground under `at`: an island's grass, or a bridge's deck. */
@@ -287,8 +250,8 @@ export class IslesBusMeshes {
     const drawing = this.drawing;
     if (!drawing?.terminus) {
       this.bus.visible = false;
-      this.riders.count = 0;
-      this.riders.visible = false;
+      this.shown = 0;
+      this.riders.show(0);
       return false;
     }
     const terminus = toBus(drawing.terminus);
@@ -338,11 +301,14 @@ export class IslesBusMeshes {
         ...rider.at,
         y: ISLES_GROUND,
       };
+      // How far it has walked: its waddle (none standing).
+      let stride: number | null = null;
       const alight = rider.alight;
       if (alight && seconds !== null && seconds >= alight.off) {
         const share = (seconds - alight.off) / alight.seconds;
         if (!(share < 1)) continue;
-        at = islesWalkPose(alight.path, islesWalkLength(alight.path) * share);
+        stride = islesWalkLength(alight.path) * share;
+        at = islesWalkPose(alight.path, stride);
         walking = true;
       } else if (
         rider.boards !== null &&
@@ -353,22 +319,26 @@ export class IslesBusMeshes {
       else if (rider.walk && now < rider.walk.end) {
         const { path, begin, end } = rider.walk;
         const share = Math.max(0, now - begin) / (end - begin);
-        at = islesWalkPose(path, islesWalkLength(path) * share);
+        stride = islesWalkLength(path) * share;
+        at = islesWalkPose(path, stride);
         walking = true;
       }
-      this.rotation.setFromAxisAngle(this.up, Math.PI / 2 - at.face);
-      this.position.set(at.x, at.y, at.z);
-      this.matrix.compose(this.position, this.rotation, this.one);
-      this.riders.setMatrixAt(n, this.matrix);
-      this.riders.setColorAt(n, this.colour.set(rider.color));
+      this.riders.set(n, {
+        x: at.x,
+        y: at.y,
+        z: at.z,
+        turn: Math.PI / 2 - at.face,
+        scale: ISLES_BEAN_SCALE,
+        seated: false,
+        nod: 0,
+        roll: stride === null ? 0 : islesBeanWaddle(stride),
+        look: rider.look,
+        grey: false,
+      });
       n++;
     }
-    this.riders.count = n;
-    // Hidden while empty: three.js would still compile and bind its
-    // program (and its shadow's) for an instanced mesh of no instances.
-    this.riders.visible = n > 0;
-    this.riders.instanceMatrix.needsUpdate = true;
-    if (this.riders.instanceColor) this.riders.instanceColor.needsUpdate = true;
+    this.shown = n;
+    this.riders.show(n);
     return (drawing.running && elapsed !== null) || walking;
   }
 
@@ -382,8 +352,6 @@ export class IslesBusMeshes {
   dispose() {
     this.dropSigns();
     this.bus.geometry.dispose();
-    this.riders.geometry.dispose();
     this.riders.dispose();
-    this.riderMaterial.dispose();
   }
 }

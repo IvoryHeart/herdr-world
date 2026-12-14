@@ -8,6 +8,7 @@ import {
   Vector3,
 } from "three";
 import { townBusTimeline } from "../spatial/busDrive";
+import { townLookFor } from "../spatial/look";
 import { islandBridges, layoutIslands } from "../spatial/islands";
 import { islesBusRoute, islesStopSign, islesStopSpot, toBus } from "./islesBus";
 import { IslesBusMeshes } from "./islesBusMeshes";
@@ -57,7 +58,7 @@ function drawn(elapsed: number | null, parkedHidden = false) {
       {
         key: "riding",
         at: { ...islesStopSpot(far, 0), face: 0 },
-        color: "#c33",
+        look: townLookFor("riding"),
         boards: halt,
         walk: null,
         alight: null,
@@ -65,7 +66,7 @@ function drawn(elapsed: number | null, parkedHidden = false) {
       {
         key: "waiting",
         at: { ...islesStopSpot(far, 1), face: 0 },
-        color: "#33c",
+        look: townLookFor("waiting"),
         boards: null,
         walk: null,
         alight: null,
@@ -131,12 +132,25 @@ test("with no home island there is no bus", () => {
   meshes.dispose();
 });
 
-test("riders are never culled by a stale bounding sphere", () => {
+test("riders are beans in their agents' looks, never culled by a stale bounding sphere (owner try 6, item 12)", () => {
   const { meshes } = drawn(null);
-  const riders = meshes.group.children.find(
-    (child) => child.name === "isles-bus-riders",
-  )!;
-  expect(riders.frustumCulled).toBe(false);
+  const riders = meshes.group.getObjectByName("isles-bus-riders")!;
+  const parts = riders.children as InstancedMesh[];
+  // Body, legs, arms, head, hair and eyes.
+  expect(parts.map((part) => part.name)).toEqual(
+    ["body", "legs", "arms", "head", "hair", "eyes"].map(
+      (name) => `isles-bus-riders-${name}`,
+    ),
+  );
+  for (const part of parts) expect(part.frustumCulled).toBe(false);
+  // Each wears its own look: its shirt on its body, its skin on its head.
+  const colour = (mesh: InstancedMesh, index: number) =>
+    `#${new Color().fromArray(mesh.instanceColor!.array, index * 3).getHexString()}`;
+  const head = parts[3]!;
+  expect(head.count).toBe(2);
+  expect(colour(head, 0)).toBe(townLookFor("riding").skin.toLowerCase());
+  expect(colour(head, 1)).toBe(townLookFor("waiting").skin.toLowerCase());
+  expect(colour(parts[0]!, 0)).not.toBe(colour(parts[0]!, 1));
   meshes.dispose();
 });
 
@@ -152,15 +166,12 @@ test("with no one waiting, the riders' mesh is hidden, so no shader is built for
     riders: [],
   });
   meshes.frame();
-  const riders = meshes.group.children.find(
-    (child) => child.name === "isles-bus-riders",
-  )!;
+  const riders = meshes.group.getObjectByName("isles-bus-riders")!;
   expect(riders.visible).toBe(false);
-  expect(
-    drawn(null).meshes.group.children.find(
-      (c) => c.name === "isles-bus-riders",
-    )!.visible,
-  ).toBe(true);
+  for (const part of riders.children) expect(part.visible).toBe(false);
+  const shown = drawn(null).meshes.group.getObjectByName("isles-bus-riders")!;
+  expect(shown.visible).toBe(true);
+  for (const part of shown.children) expect(part.visible).toBe(true);
   meshes.dispose();
 });
 
@@ -240,14 +251,15 @@ test("the bus is the prototype's red double-decker at half scale, its front ahea
 });
 
 /** Where the riders' mesh draws each one now, in world metres. */
+/** Where each rider stands: its bean's feet, under its body (0.54 up, islesBean.ts). */
 function ridersAt(meshes: IslesBusMeshes) {
-  const mesh = meshes.group.children.find(
-    (child) => child.name === "isles-bus-riders",
+  const mesh = meshes.group.getObjectByName(
+    "isles-bus-riders-body",
   ) as InstancedMesh;
   return Array.from({ length: mesh.count }, (_, n) => {
     const matrix = new Matrix4();
     mesh.getMatrixAt(n, matrix);
-    return new Vector3().setFromMatrixPosition(matrix);
+    return new Vector3(0, -0.54, 0).applyMatrix4(matrix);
   });
 }
 
@@ -269,7 +281,7 @@ test("one put in the bin walks from its room's door to its stop, then waits ther
           {
             key: "new",
             at,
-            color: "#c33",
+            look: townLookFor("riding"),
             boards: null,
             walk: {
               path: [door, { ...at, y: ISLES_GROUND }],
@@ -319,7 +331,7 @@ test("back at the depot those riding step off in turn and walk into Apartments (
       {
         key: "riding",
         at: { ...islesStopSpot(far, 0), face: 0 },
-        color: "#c33",
+        look: townLookFor("riding"),
         boards: halt,
         walk: null,
         alight: { path, off, seconds: 2 },

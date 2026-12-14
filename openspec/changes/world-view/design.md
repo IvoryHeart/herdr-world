@@ -487,6 +487,23 @@ The *Places that open in place* rules apply, drawn in 3D:
     it works, else sitting or standing. Each look and pose is baked once
     into one mesh (a bounded cache), so a close-up is one draw call. Town's
     pixel-art close-ups are no longer drawn in the World view.
+  - **As built (owner try 6, item 12: "Bean").** The owner picked direction
+    B of three rendered side by side: soft, round and toy-like. Every
+    figure is a bean (`islesBean.ts`): a two-tone body (shirt over
+    trousers, a little chalky) under a big round head with a cap of hair,
+    two oval eyes and nub arms, about 1.16 of the prototype's units tall.
+    Far off its six parts are instanced (two more draw calls than the
+    peg's four parts), shared by the islands' figures and the bin bus's
+    riders, which now wear their whole look. Seated, its legs fold into a
+    lap and its body drops onto the chair, so its head stays under its
+    desk's screen (port-54); walking, it waddles. Its lantern stands 0.3
+    over its head, a fifth larger, so its state reads at island zoom. The
+    close-up (`islesFigure.ts`) is the same bean about 1.45 tall with a
+    face (eyes, blush, smile), hands, pebble feet, Town's hair styles,
+    outfits and accessories, used by every place; Apartments' sleepers lay
+    its head on the pillow, eyes closed; a carried agent's label shows the
+    bean flat (`islesBeanAvatar.ts`). Town's own pixel art is unchanged:
+    the beans read the same published look it does.
 - **Daylight and weather** follow Town's settings and published weather. At
   night windows light by Town's urgency order (D3).
 - **As built (checkpoint 5: legible at every hour).** Owner review at night
