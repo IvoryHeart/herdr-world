@@ -8,6 +8,7 @@ import {
   rm,
   symlink,
 } from "node:fs/promises";
+import { renameSync, symlinkSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CopyInPorts } from "./copy-in";
@@ -352,4 +353,54 @@ test("a file pull refuses a changed shared file, a link folder, a link already a
     ports(fake.process),
   );
   expect(missing.reason).toContain("doesn't exist");
+});
+
+/**
+ * Replace `folder` while the shared file is being read from the container:
+ * the injected process runs `swap` when the read happens.
+ */
+async function pullWhileSwapped(swap: (folder: string) => void) {
+  const downloads = join(home, "downloads");
+  await mkdir(downloads);
+  const state = initialState(top);
+  const item = { kind: "file", name: "plan.md", folder: downloads } as const;
+  const sha256 = sha256Of(new TextEncoder().encode("one\ntwo\n"));
+  let swapped = false;
+  const fake = updateWorld(state, (argv) => {
+    if (argv.includes("dd") && !swapped) {
+      swapped = true;
+      swap(downloads);
+    }
+    return undefined;
+  });
+  const result = await applyPull(
+    { kind: "file", item, expected: { sha256 } },
+    target,
+    ports(fake.process),
+  );
+  return { result, swapped, downloads };
+}
+
+test("a folder swapped for a link while the shared file is read gets nothing, and neither does the folder it pointed to", async () => {
+  const elsewhere = join(root, "elsewhere");
+  await mkdir(elsewhere);
+  const { result, swapped, downloads } = await pullWhileSwapped((folder) => {
+    renameSync(folder, `${folder}-moved`);
+    symlinkSync(elsewhere, folder);
+  });
+  expect(swapped).toBe(true);
+  expect(result.status).toBe("refused");
+  expect(result.reason).toContain("changed while World was getting the file");
+  expect(await readdir(elsewhere)).toEqual([]);
+  expect(await readdir(`${downloads}-moved`)).toEqual([]);
+});
+
+test("a folder swapped for another real folder while the shared file is read gets nothing", async () => {
+  const { result, downloads } = await pullWhileSwapped((folder) => {
+    renameSync(folder, `${folder}-moved`);
+    mkdirSync(folder);
+  });
+  expect(result.status).toBe("refused");
+  expect(await readdir(downloads)).toEqual([]);
+  expect(await readdir(`${downloads}-moved`)).toEqual([]);
 });

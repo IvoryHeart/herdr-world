@@ -7,13 +7,14 @@
  * folder must be a real folder (not a link) outside the home folder's hidden
  * folders. Nothing is scanned: it arrives in the person's own World.
  */
-import { lstat, realpath, writeFile } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { join, normalize } from "node:path";
 import { exposesHomeSecrets } from "../containers/run-spec";
 import type { CopyInPorts } from "./copy-in";
 import { isFullPath, isPlainName } from "./copy-in-items";
 import { CopyInError, errorCode, refuse } from "./copy-step";
 import { sha256Of } from "./file-source";
+import { type PinnedFolder, pinFolder } from "./pinned-folder";
 import { COPY_IN_PATHS } from "./pair-box-copy";
 import type { PairBoxUpdate } from "./pair-box-update";
 import type {
@@ -28,6 +29,10 @@ type FileItem = Extract<PullItem, { kind: "file" }>;
 /** A checked file pull: the bytes read and where they would go. */
 type FilePullPlan = {
   dest: string;
+  /** The folder as pinned by its descriptor right after the check; apply only. */
+  pinned: PinnedFolder | null;
+  /** The new file's name in that folder. */
+  name: string;
   bytes: Uint8Array;
   change: FileChange;
   expected: FilePullExpected;
@@ -36,7 +41,7 @@ type FilePullPlan = {
 /** What is at `path` without following a link there, or null when nothing is. */
 async function lstatOrNull(path: string) {
   try {
-    return await lstat(path);
+    return await lstat(path, { bigint: true });
   } catch (error) {
     if (errorCode(error) === "ENOENT") return null;
     throw new CopyInError("failed", `World couldn't look at ${path}.`);
@@ -52,7 +57,8 @@ async function checkDestination(
   folder: string,
   name: string,
   homeDir: string,
-): Promise<string> {
+  pin: boolean,
+): Promise<{ dest: string; pinned: PinnedFolder | null }> {
   if (!isFullPath(folder)) refuse("Choose the folder by its full path.");
   const home = normalize(homeDir);
   // The new file's own path is checked: the home folder itself is fine,
@@ -65,29 +71,58 @@ async function checkDestination(
   if (info.isSymbolicLink())
     refuse(`${folder} is a link; choose the folder it points to.`);
   if (!info.isDirectory()) refuse(`${folder} isn't a folder.`);
-  if (exposesHomeSecrets(join(await realpath(folder), name), home))
-    refuse(hidden);
+  const real = await realpath(folder);
+  if (exposesHomeSecrets(join(real, name), home)) refuse(hidden);
   if (await lstatOrNull(dest))
     refuse(`${dest} already exists; World never replaces a file when pulling.`);
-  return dest;
+  if (!pin) return { dest, pinned: null };
+  // Pinned before anything is awaited from the container: the file is
+  // created in this very folder or not at all (`pinned-folder.ts`).
+  const pinned = pinFolder(real, info);
+  if (!pinned) refuse(CHANGED(folder));
+  return { dest, pinned };
 }
+
+const CHANGED = (folder: string) =>
+  `${folder} changed while World was getting the file; nothing was written. Preview again.`;
 
 /** Check a file pull and work out what it would bring. */
 export async function planFilePull(
   item: FileItem,
   ports: CopyInPorts,
   update: PairBoxUpdate,
+  pin = false,
 ): Promise<FilePullPlan> {
   if (!isPlainName(item.name))
     refuse(`"${item.name}" isn't a file name World can pull.`);
-  const dest = await checkDestination(item.folder, item.name, ports.homeDir);
-  const source = `${COPY_IN_PATHS.shared}/${item.name}`;
-  const current = await update.readFile(source);
-  if (!current)
-    refuse(`No file named ${item.name} is in the container's shared folder.`);
-  const { bytes } = current;
+  const { dest, pinned } = await checkDestination(
+    item.folder,
+    item.name,
+    ports.homeDir,
+    pin,
+  );
+  try {
+    const source = `${COPY_IN_PATHS.shared}/${item.name}`;
+    const current = await update.readFile(source);
+    if (!current)
+      refuse(`No file named ${item.name} is in the container's shared folder.`);
+    return planOf(dest, pinned, item.name, current.bytes);
+  } catch (error) {
+    pinned?.close();
+    throw error;
+  }
+}
+
+function planOf(
+  dest: string,
+  pinned: PinnedFolder | null,
+  name: string,
+  bytes: Uint8Array,
+): FilePullPlan {
   return {
     dest,
+    pinned,
+    name,
     bytes,
     change: {
       kind: "file",
@@ -111,20 +146,30 @@ export async function applyFilePull(
   ports: CopyInPorts,
   update: PairBoxUpdate,
 ): Promise<{ plan: FilePullPlan }> {
-  const plan = await planFilePull(item, ports, update);
-  if (plan.expected.sha256 !== expected.sha256)
-    refuse(
-      `The shared copy of ${item.name} changed since you saw it; preview again.`,
-    );
-  try {
-    // "wx" creates only: an existing name, or a link there, is refused.
-    await writeFile(plan.dest, plan.bytes, { flag: "wx" });
-  } catch (error) {
-    if (errorCode(error) === "EEXIST")
-      refuse(
-        `${plan.dest} already exists; World never replaces a file when pulling.`,
-      );
+  const plan = await planFilePull(item, ports, update, true);
+  const { pinned } = plan;
+  if (!pinned)
     throw new CopyInError("failed", `World couldn't write ${plan.dest}.`);
+  try {
+    if (plan.expected.sha256 !== expected.sha256)
+      refuse(
+        `The shared copy of ${item.name} changed since you saw it; preview again.`,
+      );
+    // Exclusive create inside the pinned folder: an existing name, or a link
+    // there, is refused; a folder replaced meanwhile gets nothing.
+    let landed: "same" | "changed";
+    try {
+      landed = pinned.createNew(plan.name, plan.bytes);
+    } catch (error) {
+      if (errorCode(error) === "EEXIST")
+        refuse(
+          `${plan.dest} already exists; World never replaces a file when pulling.`,
+        );
+      throw new CopyInError("failed", `World couldn't write ${plan.dest}.`);
+    }
+    if (landed === "changed") refuse(CHANGED(item.folder));
+  } finally {
+    pinned.close();
   }
   return { plan };
 }
