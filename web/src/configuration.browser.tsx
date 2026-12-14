@@ -694,7 +694,7 @@ function integrationsLayout(dialog: Element) {
 async function integrationsScreen(dialog: Element) {
   await waitFor(() => !!integrationRow("runtime:alpha"));
   check(
-    kindTabs() === "all,runtime,source,harness,vault",
+    kindTabs() === "all,runtime,source,harness,container,vault",
     `Integrations tabs are not All, the registry's kinds and Vault: ${kindTabs()}`,
   );
   // All opens first and lists every kind under its heading; the Agents list
@@ -714,7 +714,7 @@ async function integrationsScreen(dialog: Element) {
     `All is not open or tabs do not count their rows: ${tabCount("all")}`,
   );
   check(
-    kindGroups() === "runtime,source,harness,vault" &&
+    kindGroups() === "runtime,source,harness,container,vault" &&
       document.querySelectorAll(".agent-integrations-list li").length === 4 &&
       !integrationRow("harness:claude"),
     `All does not list every kind once: ${kindGroups()}`,
@@ -919,7 +919,7 @@ async function integrationsScreen(dialog: Element) {
   );
   searchIntegrations("sample");
   check(
-    kindTabs() === "all,runtime,source,harness,ide,vault" &&
+    kindTabs() === "all,runtime,source,harness,ide,container,vault" &&
       kindTab("all")!.getAttribute("aria-selected") === "true" &&
       tabCount("runtime") === "14" &&
       tabCount("source") === "18" &&
@@ -950,7 +950,7 @@ async function integrationsScreen(dialog: Element) {
   history.replaceState(history.state, "", location.pathname);
   searchIntegrations("");
   check(
-    kindTabs() === "all,runtime,source,harness,vault" &&
+    kindTabs() === "all,runtime,source,harness,container,vault" &&
       kindTab("all")!.getAttribute("aria-selected") === "true",
     "a kind that left kept its tab open",
   );

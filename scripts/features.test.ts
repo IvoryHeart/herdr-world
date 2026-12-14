@@ -71,6 +71,11 @@ test("one synthetic feature adds an API, CLI and Town panel through generated in
         resolve(`scripts/herdr-core-install.${extension}`),
         join(source, `scripts/herdr-core-install.${extension}`),
       );
+    await cp(
+      resolve("containers/pair-box"),
+      join(source, "containers/pair-box"),
+      { recursive: true },
+    );
     await symlink(
       resolve("node_modules"),
       join(source, "node_modules"),

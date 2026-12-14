@@ -2,7 +2,7 @@
 
 ### Requirement: The shared host in Town and the World view
 
-A shared host SHALL appear in both Worlds as its own building in Town and its own island in the World view, marked as shared, with the other person's name, the access mode, each agent's owner, each task's owner and the current driver. In the World view it SHALL be reached by a ferry rather than a bridge. Starting, offline and revoked states SHALL look different. Every mark SHALL come from the published snapshot; no view derives it.
+A shared host SHALL appear in both Worlds as its own building in Town and its own island in the World view, marked as shared, with the other person's name, the access mode, each agent's and task's owner and the current driver. A ferry, not a bridge, SHALL reach it in the World view. Starting, offline and revoked states SHALL look different. Every mark SHALL come from the published snapshot.
 
 #### Scenario: Dev B's view
 

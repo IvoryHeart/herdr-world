@@ -93,13 +93,16 @@ export function ShareDriveGuard({
   const tasks = useSyncExternalStore(
     source.subscribe,
     () => source.get().shareTasks,
+    () => source.get().shareTasks,
   );
   const drivers = useSyncExternalStore(
     source.subscribe,
     () => source.get().shareDrivers,
+    () => source.get().shareDrivers,
   );
   const shares = useSyncExternalStore(
     source.subscribe,
+    () => source.get().shares,
     () => source.get().shares,
   );
   const shared =
