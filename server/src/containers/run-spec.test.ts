@@ -6,6 +6,7 @@ import {
   RunSpecError,
   type ShareRunSpec,
 } from "./run-spec";
+import { OPEN_NETWORK_NOTE } from "../../../shared/containerShare";
 
 const ctx: RunSpecContext = {
   homeDir: "/home/example",
@@ -202,6 +203,12 @@ describe("hardening invariants", () => {
     const lines = describeHardening();
     expect(lines.length).toBeGreaterThan(5);
     for (const line of lines) expect(line).toMatch(/\.$/);
+  });
+
+  test("describeHardening never says the network keeps the container from this computer", () => {
+    const lines = describeHardening();
+    expect(lines).toContain(OPEN_NETWORK_NOTE);
+    expect(lines.join(" ")).not.toMatch(/shares no network/);
   });
 });
 

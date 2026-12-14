@@ -11,6 +11,14 @@ export const CONTAINER_LIMIT_BOUNDS = {
   pids: { min: 64, max: 2_048, default: 512 },
 } as const;
 
+/**
+ * What a shared container's open network lets its programs reach, said where
+ * a person starts one (design D11). World puts nothing in the way: each engine
+ * routes a container's traffic out through this computer.
+ */
+export const OPEN_NETWORK_NOTE =
+  "Programs in the container can reach the internet and probably also services on this computer, its local network and its tailnet; World does not block them.";
+
 /** A share id is a short lowercase slug, safe in a container and volume name. */
 export const SHARE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 

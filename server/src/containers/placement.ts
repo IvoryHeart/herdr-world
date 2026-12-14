@@ -30,7 +30,7 @@ export const PAIR_BOX_IMAGE = "localhost/herdr-world-pair-box:dev";
 const SHARE_LABEL = "herdr-world.share";
 const ACCESS_LABEL = "herdr-world.access";
 
-/** The network World makes for one share: no other container joins it. */
+/** The network World makes for one share: no other container joins it; outbound is open. */
 export function shareNetworkName(shareId: string): string {
   return `${SHARE_NETWORK_PREFIX}${shareId}-net`;
 }

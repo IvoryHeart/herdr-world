@@ -145,7 +145,8 @@ export function shareSpec(
     mounts: [{ kind: "volume", volume, target: "/workspace", writable: true }],
     maskFiles: savedLoginMasks(),
     // Its own network with open outbound, the owner's choice until the
-    // egress allow-list lands (task 7). Nothing is published inbound: World
+    // egress allow-list lands (task 7); that includes this computer and what
+    // it can reach (`OPEN_NETWORK_NOTE`). Nothing is published inbound: World
     // reaches the login through the engine (`exec … sshd -i`).
     network: { mode: "open", networkName: shareNetworkName(shareId) },
     logins: loginsOf(params.logins),

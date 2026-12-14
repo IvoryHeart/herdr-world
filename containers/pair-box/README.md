@@ -49,7 +49,10 @@ and a read-only mount of public keys at `HERDR_SHARE_AUTHORIZED_KEYS`
 - `per-person` mode: the entrypoint exits non-zero with a clear message; the
   broker and per-person users are a later task.
 - Only Claude Code is installed; other harness adapters come with D12.
-- Network egress limits are enforced outside the image (run spec).
+- Network egress limits: none yet. Outbound is open, so programs in the
+  container can reach the internet and probably also services on the computer
+  that runs it (`host.docker.internal`), its local network and its tailnet.
+  A limit has to be enforced outside the image (design D11).
 - Not built or run in CI; the image is unverified by an automated test.
 
 ## Not verified

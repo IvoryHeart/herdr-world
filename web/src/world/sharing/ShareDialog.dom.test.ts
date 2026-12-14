@@ -124,6 +124,15 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
     view.close();
   });
 
+  test("what the open network lets the container reach is said before it starts", async () => {
+    const view = await open();
+    const note = view.q('[data-field="reach"]');
+    expect(note.textContent).toContain("services on this computer");
+    expect(note.textContent).toContain("tailnet");
+    expect(note.closest("details")).toBeNull();
+    view.close();
+  });
+
   test("agents that cannot run yet are labelled planned or not supported, each with its reason", async () => {
     const view = await open();
     const rows = [

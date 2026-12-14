@@ -8,7 +8,13 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 
 - **WHEN** Dev A shares the `checkout-api` project with Dev B
 - **THEN** World starts pair-box with its own herdr-core session and copies in only the items Dev A chose
-- **AND** neither Dev A's other hosts nor any of their rooms, terminals, files or secrets are reachable from pair-box or from Dev B's World
+- **AND** neither Dev A's other hosts nor any of their rooms, terminals, files or secrets are copied or mounted into pair-box or opened to Dev B's World by World
+
+#### Scenario: What the open network reaches
+
+- **WHEN** Dev A opens the share dialog while a shared container's outbound network is open
+- **THEN** the dialog says in one plain sentence, before the container starts, that programs in it can reach the internet and probably also services on this computer, its local network and its tailnet, and that World does not block them
+- **AND** no text in World claims that the container shares no network with the computer
 
 #### Scenario: Sharing an existing island is not offered
 
