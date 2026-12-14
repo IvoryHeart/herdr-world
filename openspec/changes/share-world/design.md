@@ -108,7 +108,7 @@ Driving is allowed into pair-box's plain shells, and into an agent whose owner i
 Revoking changes the share's generation; the other World's connection is refused and its island greys. The container is archived or destroyed as the owner chose. The dialog states that data already pulled cannot be recalled.
 
 ### D13. Container engines: Docker and Podman, the user chooses
-One `ContainerEngine` adapter interface with two adapters, Docker and Podman (their command lines are close). World lists each engine it finds with its version and whether it runs rootless; the user picks the engine in Settings, and the share dialog shows it. A missing or stopped engine is unavailable with its reason. The hardening profile is the same for both.
+One `ContainerEngine` adapter interface with two adapters, Docker and Podman (their command lines are close). World lists each engine it finds with its version and whether it runs rootless; the user picks the engine in Settings or in the share dialog, which change the same World setting. A missing or stopped engine is unavailable with its reason. The hardening profile is the same for both.
 
 ### D11. Where pair-box runs: a placement interface
 Version 1 runs pair-box on the sharer's machine. Placement is an interface, not a fixed choice, so the sharer can pick another place without changing the rest:

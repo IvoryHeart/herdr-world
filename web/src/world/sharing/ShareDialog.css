@@ -29,6 +29,11 @@
   color: var(--text);
 }
 
+.share-warning svg {
+  flex: none;
+  margin-top: 3px;
+}
+
 .share-access label,
 .share-limits label {
   display: grid;
@@ -73,6 +78,27 @@
   font-size: 11px;
   opacity: 0.75;
   margin-left: 6px;
+}
+
+/* In the navigator the host's name wraps and the mark takes its own line, so
+   the share's name is never cut short. */
+.world-navigator-host:has(.world-share-mark) {
+  flex-wrap: wrap;
+}
+
+.world-navigator-host:has(.world-share-mark) > svg {
+  flex: none;
+}
+
+.world-navigator-host:has(.world-share-mark) > .ws-label {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.world-navigator-host > .world-share-mark {
+  flex-basis: 100%;
+  order: 1;
+  margin-left: 44px;
 }
 
 .copy-in-items {

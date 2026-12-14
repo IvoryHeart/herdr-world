@@ -5,7 +5,7 @@ import type { ContainersClient } from "./containersClient";
 import type { ContainersList, SharedContainer } from "./containersReply";
 import {
   AccessField,
-  EngineLine,
+  EngineField,
   HarnessSupport,
   LimitFields,
   Protections,
@@ -31,7 +31,7 @@ export function ShareDialog({
   engine: ContainerEngineId | null;
   info: Pick<ContainersList, "hardening" | "harnesses">;
   client: ContainersClient;
-  onChooseEngine: () => void;
+  onChooseEngine: (engine: ContainerEngineId) => void;
   onStarted: (container: SharedContainer) => void;
   onClose: () => void;
 }) {
@@ -85,7 +85,11 @@ export function ShareDialog({
           log in to with the keys you list. Removing it later keeps its
           workspace.
         </p>
-        <EngineLine engine={engine} onChoose={onChooseEngine} />
+        <EngineField
+          engine={engine}
+          disabled={busy}
+          onChoose={onChooseEngine}
+        />
         <label className="form-field" data-field="share-id">
           <span>Share name</span>
           <input

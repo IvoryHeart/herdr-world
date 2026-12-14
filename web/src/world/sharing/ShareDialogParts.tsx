@@ -1,6 +1,9 @@
 import { TriangleAlert } from "lucide-react";
 import type { ContainerEngineId } from "../../../../shared/containerEngine";
-import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
+import {
+  CONTAINER_ENGINE_IDS,
+  CONTAINER_ENGINE_LABELS,
+} from "../../../../shared/containerEngine";
 import {
   CONTAINER_LIMIT_BOUNDS,
   NO_DISK_LIMIT_NOTE,
@@ -10,29 +13,40 @@ import { harnessName } from "../../../../shared/harnessLabels";
 import type { HarnessListing } from "./containersReply";
 import { LIMIT_FIELDS, type ShareDraft, type ShareProblems } from "./shareForm";
 
-/** The engine World uses, read-only here; unset says where to choose one. */
-export function EngineLine({
+/**
+ * The engine World uses: its one published setting, chosen here as in
+ * Settings. The choice shows once World has published it.
+ */
+export function EngineField({
   engine,
+  disabled,
   onChoose,
 }: {
   engine: ContainerEngineId | null;
-  onChoose: () => void;
+  disabled: boolean;
+  onChoose: (engine: ContainerEngineId) => void;
 }) {
   return (
-    <div className="form-field" data-field="engine">
-      <span>Container engine</span>
-      {engine ? (
-        <p className="share-note">{CONTAINER_ENGINE_LABELS[engine]}</p>
-      ) : (
+    <fieldset className="form-field share-access" data-field="engine">
+      <legend>Container engine</legend>
+      {CONTAINER_ENGINE_IDS.map((id) => (
+        <label key={id}>
+          <input
+            type="radio"
+            name="share-engine"
+            checked={engine === id}
+            disabled={disabled}
+            onChange={() => onChoose(id)}
+          />
+          {CONTAINER_ENGINE_LABELS[id]}
+        </label>
+      ))}
+      {engine ? null : (
         <p className="share-note" role="alert">
-          No container engine is chosen yet. Choose Docker or Podman in Settings
-          first.{" "}
-          <button type="button" className="ghost" onClick={onChoose}>
-            Choose in Settings
-          </button>
+          Choose the engine installed on this computer.
         </p>
       )}
-    </div>
+    </fieldset>
   );
 }
 

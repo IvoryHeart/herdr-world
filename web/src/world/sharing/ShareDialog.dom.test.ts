@@ -38,7 +38,7 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
       engine?: "docker" | "podman" | null;
       client?: Client;
       onStarted?: (c: unknown) => void;
-      onChooseEngine?: () => void;
+      onChooseEngine?: (engine: "docker" | "podman") => void;
     } = {},
   ) {
     const host = document.body.appendChild(document.createElement("div"));
@@ -87,27 +87,35 @@ if (process.env.SHARE_DIALOG_DOM !== "1") {
     };
   }
 
-  test("an unset engine says to choose one in Settings, opens that setting and cannot start", async () => {
-    let chosen = 0;
-    const view = await open({ engine: null, onChooseEngine: () => chosen++ });
-    expect(view.host.textContent).toContain("No container engine is chosen");
+  test("an unset engine is chosen in the dialog itself, and cannot start before", async () => {
+    const chosen: string[] = [];
+    const view = await open({
+      engine: null,
+      onChooseEngine: (engine) => chosen.push(engine),
+    });
+    expect(view.q('[data-field="engine"] [role="alert"]')).not.toBeNull();
     expect(view.q<HTMLButtonElement>('button[type="submit"]').disabled).toBe(
       true,
     );
     await act(async () => {
-      [...view.host.querySelectorAll("button")]
-        .find((b) => b.textContent === "Choose in Settings")
+      view.host
+        .querySelector<HTMLInputElement>('input[name="share-engine"]')
         ?.click();
     });
-    expect(chosen).toBe(1);
+    expect(chosen).toEqual(["docker"]);
     view.close();
   });
 
   test("the engine in use is shown, per person is disabled with its reason, the shared-account warning is stated", async () => {
     const view = await open({ engine: "podman" });
-    expect(view.q('[data-field="engine"]').textContent).toContain("Podman");
+    const engines = [
+      ...view.host.querySelectorAll<HTMLInputElement>(
+        'input[name="share-engine"]',
+      ),
+    ];
+    expect(engines.map(({ checked }) => checked)).toEqual([false, true]);
     const radios = view.host.querySelectorAll<HTMLInputElement>(
-      'input[type="radio"]',
+      'input[name="share-access"]',
     );
     expect(radios[0]?.checked).toBe(true);
     expect(radios[1]?.disabled).toBe(true);

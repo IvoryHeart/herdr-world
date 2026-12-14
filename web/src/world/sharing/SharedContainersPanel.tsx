@@ -2,7 +2,6 @@ import { Container, Play, Square, Trash2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
 import { ConfirmDialog } from "../../components/ModalDialogs";
-import { openSettings } from "../../settings/host";
 import { containerEngineControl } from "../containerEngine";
 import {
   bridgeContainersClient,
@@ -256,10 +255,7 @@ export function SharedContainersPanel({
           engine={engine}
           info={list}
           client={client}
-          onChooseEngine={() => {
-            setSharing(false);
-            openSettings("world.container-engine");
-          }}
+          onChooseEngine={containerEngineControl.set}
           onStarted={(container) => {
             setSharing(false);
             setJustStarted(container);
