@@ -73,6 +73,12 @@
   `sessions.ts` is what a revoke cuts; `client.ts` is the recipient's side).
   Its verbs are `server/src/verbs/peer.ts`, the only ones a remote actor has
   beside the delivery of an answer already recorded.
+- `server/src/share/grants/`, `server/src/features/sharing/` (share-world D15:
+  `world.command` on `shares` (`create`, `accept`) and `share` (`scopes`,
+  `revoke`), recorded in history before anything changes and published as
+  `shares`; `watch.ts` is how a recipient learns of a change, each minute;
+  `world.shares.invite` gives the invitation again while it is only offered;
+  no browser view yet, `herdr-world ls` prints each share).
 - `server/src/features/containers/share-host.ts`,
   `server/src/features/containers/share-host.test.ts` (`containers.start`
   adds the share's core profile through the profile service's own create;

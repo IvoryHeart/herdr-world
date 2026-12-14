@@ -5,9 +5,8 @@
  * question kept for this World's owner is never shown. An answer is recorded
  * as that person's, so the agent reads who it came from.
  */
-import { connectionRecoveryFingerprint } from "../../connections/profiles";
 import type { ShareRecord } from "../../storage/share-store";
-import { ASK_PEER_LIMITS, sharedAsk } from "../../world/ask-peers";
+import { SHARED_ASKS, sharedAsk } from "../../world/shared-ask";
 import type { LedgerAsk } from "../../world/world-ledger";
 import { type AdmittedCall, PeerRefusal } from "./handler";
 
@@ -19,18 +18,6 @@ export type CloseForPerson = (
   recheck: () => void,
 ) => Promise<void>;
 
-/** The runtime key this World's questions from the share's container carry. */
-const containerKey = (share: ShareRecord) =>
-  connectionRecoveryFingerprint({
-    id: share.uid,
-    label: share.shareId,
-    type: "container",
-    runtime: "herdr-core",
-    container_engine: share.engine,
-    share_id: share.shareId,
-    auto_connect: false,
-  });
-
 // A newline or tab is text; any other control character could drive a terminal.
 // oxlint-disable-next-line no-control-regex -- these are what is refused
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
@@ -38,9 +25,11 @@ const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
 export function sharedQuestions(ports: {
   open(): readonly LedgerAsk[];
   close: CloseForPerson;
+  /** The runtime key a question asked in that container carries. */
+  containerKey(container: Pick<ShareRecord, "engine" | "shareId">): string;
 }) {
   const visible = (share: ShareRecord) => {
-    const key = containerKey(share);
+    const key = ports.containerKey(share);
     return ports
       .open()
       .filter((ask) => !ask.owner_only && ask.runtimes?.includes(key));
@@ -57,9 +46,7 @@ export function sharedQuestions(ports: {
   };
   return {
     list: async (call: AdmittedCall) => ({
-      asks: visible(call.current())
-        .slice(0, ASK_PEER_LIMITS.asks)
-        .map(sharedAsk),
+      asks: visible(call.current()).slice(0, SHARED_ASKS).map(sharedAsk),
     }),
     answer: async (
       call: AdmittedCall,

@@ -1,7 +1,8 @@
 /**
  * The one place another person's World can reach this one (openspec
  * share-world, D14): a listener of its own, on this computer's own Tailscale
- * address and no other, open only while a share of this World's is active.
+ * address and no other, open only while a share of this World's is active,
+ * and for a few minutes after a revoke, to say so.
  * The browser's listener, its Host and Origin rules and its CSP are not
  * involved. World checks every minute that the address is still this
  * computer's; signing out or stopping Tailscale closes the listener.
@@ -14,8 +15,7 @@ import type {
 } from "../identity/identity";
 import { PEER_LIMITS } from "./protocol";
 
-/** @internal */
-export const PEER_RECHECK_MS = 60_000;
+const PEER_RECHECK_MS = 60_000;
 
 type Handle = (
   request: Request,
@@ -57,7 +57,7 @@ export function createPeerListener(ports: {
   serve: PeerServe;
   scheduler: Scheduler;
   handle: Handle;
-  /** The port this World's active shares name, or null while it has none. */
+  /** The port this World's shares name, or null while nothing needs it. */
   wanted(): number | null;
   log(message: string): void;
 }) {
@@ -129,9 +129,10 @@ export function createPeerListener(ports: {
     });
   const schedule = () => {
     if (stopped) return;
-    timer = ports.scheduler.schedule(() => {
-      void reconcile().finally(schedule);
-    }, PEER_RECHECK_MS);
+    timer = ports.scheduler.schedule(
+      () => reconcile().finally(schedule),
+      PEER_RECHECK_MS,
+    );
   };
 
   return {
@@ -141,9 +142,8 @@ export function createPeerListener(ports: {
     ensure: () => inTurn(() => open(ports.wanted() ?? 0)),
     /** Opens or closes it to match the stored shares. */
     reconcile,
-    start() {
-      void reconcile().finally(schedule);
-    },
+    /** Settles it now and then every minute; resolves after the first time. */
+    start: () => reconcile().finally(schedule),
     async stop() {
       stopped = true;
       timer?.cancel();

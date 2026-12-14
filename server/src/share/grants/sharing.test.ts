@@ -1,0 +1,229 @@
+import { expect, test } from "bun:test";
+import { parseInvite } from "../peer/protocol";
+import type { LedgerAsk } from "../../world/world-ledger";
+import { WorldLedger } from "../../world/world-ledger";
+import { connectionRecoveryFingerprint } from "../../connections/profiles";
+import type { ShareCommand } from "./command";
+import { newShareUid } from "./compose";
+import {
+  DEV_A_ADDRESS,
+  DEV_B_ADDRESS,
+  fakeTailnet,
+  SHARED,
+  shareWorld,
+} from "./testing/worlds";
+
+const DEV_B = "dev-b@example.test";
+const ASK: LedgerAsk = {
+  id: "q-1",
+  at: 1,
+  actor: { label: "Builder", verified: true },
+  question: "Which branch?",
+  options: [],
+  owner_only: false,
+  runtimes: [connectionRecoveryFingerprint(SHARED)],
+};
+
+function twoWorlds() {
+  const tailnet = fakeTailnet();
+  const closed: string[] = [];
+  const world = (address: string) => {
+    const ledger = new WorldLedger("/synthetic/ledger.json", {
+      persist: false,
+    });
+    const count = { published: 0 };
+    return {
+      ledger,
+      count,
+      ...shareWorld(tailnet, address, {
+        ledger: () => ledger,
+        publish: () => void (count.published += 1),
+        questions: {
+          open: () => [ASK],
+          close: async (id, _close, person, recheck) => {
+            recheck();
+            closed.push(`${id} by ${person}`);
+          },
+        },
+      }),
+    };
+  };
+  return {
+    tailnet,
+    closed,
+    a: world(DEV_A_ADDRESS),
+    b: world(DEV_B_ADDRESS),
+  };
+}
+
+const create = (
+  patch: Partial<Extract<ShareCommand, { field: "create" }>> = {},
+): ShareCommand => ({
+  id: "c-create",
+  field: "create",
+  connectionId: SHARED.id,
+  person: DEV_B,
+  scopes: ["view", "ask"],
+  ...patch,
+});
+async function offered(pair = twoWorlds()) {
+  const made = await pair.a.sharing.commands.submit(create());
+  const invite = parseInvite(made.invite ?? "")!;
+  const accept = (person = "dev-a@example.test") =>
+    pair.b.sharing.commands.submit({
+      id: "c-accept",
+      field: "accept",
+      invite,
+      person,
+    });
+  return { ...pair, made, invite, accept };
+}
+async function accepted() {
+  const pair = await offered();
+  // Dev B's World is running: from here it asks every minute.
+  await pair.b.sharing.start();
+  expect(await pair.accept()).toMatchObject({ state: "stored" });
+  return pair;
+}
+/** One call made by Dev B's computer, whatever Dev B's World believes. */
+const call = (
+  pair: Awaited<ReturnType<typeof offered>>,
+  name: string,
+  body = {},
+) =>
+  pair.tailnet.at(DEV_B_ADDRESS).send({
+    address: DEV_A_ADDRESS,
+    port: pair.invite.port,
+    path: `/peer/v1/${pair.invite.uid}/${name}`,
+    body: JSON.stringify(body),
+  });
+
+test("a share is offered, accepted and published the same in both Worlds, each change recorded", async () => {
+  const pair = await offered();
+  const { a, b, tailnet, invite } = pair;
+  expect(a.sharing.published()).toMatchObject([
+    { role: "owner", grant: "offered", person: DEV_B, scopes: ["view", "ask"] },
+  ]);
+  // The invitation again, while it is still an offer.
+  expect(await a.sharing.invite(invite.uid)).toBe(pair.made.invite!);
+  // An offer alone opens nothing.
+  expect((await call(pair, "asks.list")).status).toBe(403);
+  expect(await pair.accept()).toMatchObject({
+    state: "stored",
+    uid: invite.uid,
+  });
+  await expect(a.sharing.invite(invite.uid)).rejects.toThrow("no open");
+  for (const [world, role, person] of [
+    [a, "owner", DEV_B],
+    [b, "recipient", "dev-a@example.test"],
+  ] as const) {
+    const [share] = world.sharing.published();
+    expect(share).toMatchObject({
+      uid: invite.uid,
+      role,
+      person,
+      grant: "accepted",
+      generation: 1,
+      share_id: "demo",
+    });
+    // Nothing published names a computer, address or port.
+    expect(JSON.stringify(share)).not.toMatch(/nDev|198\.51|4100/);
+    expect(world.count.published).toBeGreaterThan(0);
+  }
+  expect(
+    a.ledger.get().changes.map(({ actor, summary }) => [actor.label, summary]),
+  ).toEqual([
+    ["World", `Offered container demo with ${DEV_B} (view, ask)`],
+    [DEV_B, "Accepted container demo (view, ask)"],
+  ]);
+  // Only the sharer listens.
+  expect([...tailnet.listening.keys()]).toEqual([`${DEV_A_ADDRESS}:4100`]);
+  expect(
+    (await call(pair, "asks.answer", { id: "q-1", answer: "main" })).status,
+  ).toBe(200);
+  expect(pair.closed).toEqual([`q-1 by ${DEV_B}`]);
+});
+
+test("create is refused, and nothing stored, without a container, Tailscale or a free container", async () => {
+  const { a, tailnet } = twoWorlds();
+  const submit = a.sharing.commands.submit;
+  expect(await submit(create({ connectionId: "studio" }))).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("isn't a shared container"),
+  });
+  tailnet.down.add(DEV_A_ADDRESS);
+  expect(await submit(create())).toMatchObject({
+    state: "refused",
+    detail: "Tailscale isn't running.",
+  });
+  expect(a.shares.list()).toEqual([]);
+  expect(a.ledger.get().changes).toEqual([]);
+  tailnet.down.clear();
+  expect((await submit(create())).state).toBe("stored");
+  expect(await submit(create({ person: "dev-c@example.test" }))).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining(`already shared with ${DEV_B}`),
+  });
+});
+
+test("a command World can't record changes nothing", async () => {
+  const { a, tailnet } = twoWorlds();
+  a.ledger.close();
+  await expect(a.sharing.commands.submit(create())).rejects.toThrow();
+  expect(a.shares.list()).toEqual([]);
+  await a.sharing.stop();
+  expect(tailnet.listening.size).toBe(0);
+});
+
+test("accepting checks the person named, and only the invited person's World can", async () => {
+  const pair = await offered();
+  // Not the person Dev B was told: nothing is sent.
+  expect(await pair.accept("dev-c@example.test")).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("doesn't belong to dev-c@example.test"),
+  });
+  expect(pair.tailnet.sent).toEqual([]);
+  // Someone else who holds the invitation.
+  pair.tailnet.nodes.set(DEV_B_ADDRESS, {
+    login: "dev-c@example.test",
+    node: "nDevC1",
+  });
+  expect((await pair.accept()).state).toBe("refused");
+  expect(pair.b.shares.list()).toEqual([]);
+  expect(pair.a.shares.list()[0]!.grant.state).toBe("offered");
+});
+
+test("scopes change from the value shown, at once here and within a minute there", async () => {
+  const pair = await accepted();
+  const { a, b, invite } = pair;
+  const change = (revision: number): ShareCommand => ({
+    id: "c-scopes",
+    field: "scopes",
+    uid: invite.uid,
+    revision,
+    scopes: ["view"],
+  });
+  expect(await a.sharing.commands.submit(change(1))).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("changed since you looked"),
+  });
+  // The person it was shared with can't widen or change it.
+  expect(await b.sharing.commands.submit(change(1))).toMatchObject({
+    state: "refused",
+    detail: expect.stringContaining("Only dev-a@example.test"),
+  });
+  expect((await a.sharing.commands.submit(change(2))).state).toBe("stored");
+  expect((await call(pair, "asks.list")).status).toBe(403);
+  expect((await call(pair, "share.state")).status).toBe(200);
+  await b.scheduler.fire();
+  expect(b.sharing.published()[0]).toMatchObject({
+    scopes: ["view"],
+    state: "active",
+  });
+  await b.sharing.stop();
+});
+
+test("share ids are random and well formed", () => {
+  const ids = new Set(Array.from({ length: 200 }, newShareUid));
+  expect(ids.size).toBe(200);
+});

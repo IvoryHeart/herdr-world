@@ -219,6 +219,9 @@
   published terminal's launch profile, derived from the terminal settings and
   catalogue; `legacyTownMasterTarget` picks the one agent a retired browser name
   names)
+- `server/src/share/grants/` (share-world D15: the share commands; the feature
+  `server/src/features/sharing/` fills the slot `world-commands.ts` publishes
+  `shares` from, `shared/shareGrants.ts`)
 - `server/src/service/world-commands.ts` (one publication for settings and commands,
   with `host_grouping` derived from the catalogue, setting and staleness;
   room rename on Herdr and core; each accepted

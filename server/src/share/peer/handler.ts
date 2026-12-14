@@ -15,7 +15,7 @@ import {
   type SharesPort,
 } from "../../storage/share-store";
 import { admitVerb, checkVerbResult, VerbRefusal } from "../../verbs/admission";
-import { registeredVerb } from "../../verbs/registry";
+import { peerVerbs } from "../../verbs/peer";
 import type { Actor } from "../../verbs/types";
 import type { IdentityAdapter, PeerIdentity } from "../identity/identity";
 import { createAdmissionLimits } from "./admission-limits";
@@ -149,7 +149,8 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
     } catch {
       return answer({ ok: false, error: "That call isn't valid." }, 400);
     }
-    const verb = registeredVerb("peer", call);
+    // Its own channel's verbs only: no other verb can even be named here.
+    const verb = peerVerbs.find(({ name }) => name === call);
     const granted = current();
     admitVerb(verb, params, {
       actor: CALL_ACTORS[call],
@@ -179,28 +180,34 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
     const address = peerAddress.replace(/^::ffff:(?=\d+\.)/i, "");
     const leave = limits.enter(address);
     if (!leave) return tooMany();
+    let person: PeerIdentity | null = null;
     try {
       const owner = await ports.identity.whois(address);
       if (!owner.ok) {
         ports.log(`A call from another World was refused: ${owner.why}`);
         return refused();
       }
+      person = owner.value;
       const self = ports.self();
-      if (self === null || owner.value.node === self) return refused();
+      if (self === null || person.node === self) return refused();
       const share = ports.shares.get(at.uid);
-      if (wasRevoked(share, owner.value)) return revoked();
-      if (!allows(share, owner.value, at.call)) return refused();
+      if (wasRevoked(share, person)) return revoked();
+      if (!allows(share, person, at.call)) return refused();
       const session = ports.sessions.open(at.uid);
       try {
         return await untilEnded(
-          run(request, at, owner.value, session.signal),
+          run(request, at, person, session.signal),
           session.signal,
         );
       } finally {
         session.close();
       }
     } catch (error) {
-      if (error instanceof GrantEnded) return revoked();
+      // A session is also cut when the scopes change: only a revoke says so.
+      if (error instanceof GrantEnded)
+        return person && wasRevoked(ports.shares.get(at.uid), person)
+          ? revoked()
+          : refused();
       if (error instanceof PeerRefusal)
         return answer({ ok: false, error: error.message }, 409);
       if (error instanceof VerbRefusal)

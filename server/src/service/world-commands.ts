@@ -1,3 +1,5 @@
+import { containerKey } from "./world-ask-peers";
+import type { SharingSlot } from "../share/grants/compose";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { HostReachPublication } from "../host-access/reach";
 import type { PublishedHostReach } from "../../../shared/hostGrouping";
@@ -250,6 +252,7 @@ export function composeWorldPublication(
   const boardRelations =
     deps.boardRelations ?? (() => boardRelationsOf(deps.board().get()));
   const reach = new HostReachPublication(() => publishWorld());
+  const sharing: SharingSlot = { service: null, containerKey };
   // A share's tasks: published as `share_tasks`, changed by world.command.
   const shareTasks = deps.shareTasks
     ? composeShareTasks({
@@ -438,6 +441,8 @@ export function composeWorldPublication(
         ...(shareTasks
           ? { share_tasks: shareTasks.published(connections) }
           : {}),
+        // Each share with another person (shared/shareGrants.ts).
+        ...(sharing.service ? { shares: sharing.service.published() } : {}),
         // Each host's Apartments counts, beside the whole town's.
         ...(apartments && perHost && grouping!.hosts.length > 1
           ? { apartments: { ...apartments, hosts: perHost.counts } }
@@ -613,6 +618,8 @@ export function composeWorldPublication(
     undoSetting,
     /** A share's task commands and task-bound runs (share-world 2.6). */
     shareTasks,
+    /** Shares with another person; their feature fills it (share-world D15). */
+    sharing,
     runtimeRenamed,
     tabPinned,
   };

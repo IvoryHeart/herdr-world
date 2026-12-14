@@ -1,4 +1,5 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
+import { parsePublishedShares } from "../../../shared/shareGrants";
 import { parseWorldShareTasks } from "../../../shared/shareTasks";
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
@@ -376,6 +377,7 @@ export function parseWorldSnapshotResult(
   const apartments = parseWorldApartmentCounts(item.apartments);
   const harnesses = parseWorldHarnesses(item.harnesses);
   const shareTasks = parseWorldShareTasks(item.share_tasks);
+  const shares = parsePublishedShares(item.shares);
   const sections = parseTownSections(item.sections);
   return {
     ...(typeof item.service_incarnation === "string"
@@ -406,6 +408,7 @@ export function parseWorldSnapshotResult(
     ...(apartments ? { apartments } : {}),
     ...(harnesses ? { harnesses } : {}),
     ...(shareTasks ? { shareTasks } : {}),
+    ...(shares ? { shares } : {}),
     ...(sections ? { sections } : {}),
     commands: parseWorldCommands(item.commands),
   };
@@ -437,6 +440,7 @@ export function keepPublished(
       | "apartments"
       | "harnesses"
       | "shareTasks"
+      | "shares"
       | "sections",
   >(
     key: K,
@@ -454,6 +458,7 @@ export function keepPublished(
     apartments: keep("apartments"),
     harnesses: keep("harnesses"),
     shareTasks: keep("shareTasks"),
+    shares: keep("shares"),
     sections: keep("sections"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
@@ -474,4 +479,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.apartments === before.apartments &&
   next.harnesses === before.harnesses &&
   next.shareTasks === before.shareTasks &&
+  next.shares === before.shares &&
   next.sections === before.sections;

@@ -1,12 +1,20 @@
 /**
  * What the other person has open through a share right now (openspec
  * share-world, D15): each admitted call holds one session, and a revoke ends
- * every session of that share at once, whatever it was waiting for.
+ * every session of that share at once, whatever it was waiting for. A change
+ * of scopes ends them too, so nothing goes on under what was allowed before.
  */
 export type PeerSession = { signal: AbortSignal; close(): void };
 
 export function createPeerSessions() {
   const open = new Map<string, Set<AbortController>>();
+  /** Ends every session of one share; returns how many there were. */
+  const end = (uid: string): number => {
+    const held = [...(open.get(uid) ?? [])];
+    open.delete(uid);
+    for (const controller of held) controller.abort();
+    return held.length;
+  };
   return {
     open(uid: string): PeerSession {
       const controller = new AbortController();
@@ -21,15 +29,10 @@ export function createPeerSessions() {
         },
       };
     },
-    /** Ends every session of one share; returns how many there were. */
-    end(uid: string): number {
-      const held = [...(open.get(uid) ?? [])];
-      open.delete(uid);
-      for (const controller of held) controller.abort();
-      return held.length;
-    },
+    end,
+    /** Ends everything, when World stops. */
     endAll() {
-      for (const uid of [...open.keys()]) this.end(uid);
+      for (const uid of [...open.keys()]) end(uid);
     },
   };
 }

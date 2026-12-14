@@ -16,6 +16,7 @@ import type { WorldHostAuthority } from "../../../shared/worldFacts";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
 import type { TownSection } from "../../../shared/townSections";
+import type { PublishedShare } from "../../../shared/shareGrants";
 import type { WorldShareTasks } from "../../../shared/shareTasks";
 
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
@@ -223,6 +224,8 @@ export type WorldSnapshotResult = {
   sections?: TownSection[];
   /** Each shared container's tasks and this World's person (shared/shareTasks.ts). */
   share_tasks?: WorldShareTasks;
+  /** Each share with another person (shared/shareGrants.ts). */
+  shares?: PublishedShare[];
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

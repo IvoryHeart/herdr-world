@@ -36,6 +36,10 @@ function questions(asks: LedgerAsk[]) {
     call: { person: DEV_B, current: () => share },
     shared: sharedQuestions({
       open: () => asks,
+      containerKey: ({ engine, shareId }) =>
+        connectionRecoveryFingerprint(
+          shareHostProfile(engine, shareId, "shared-account"),
+        ),
       close: async (id, close, person, recheck) => {
         recheck();
         closed.push([id, close, person]);

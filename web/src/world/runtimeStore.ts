@@ -1,3 +1,4 @@
+import type { PublishedShare } from "../../../shared/shareGrants";
 import type { WorldShareTasks } from "../../../shared/shareTasks";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
@@ -196,6 +197,8 @@ export type WorldRuntimeState = {
   sections?: TownSection[];
   /** Each shared container's tasks and this World's person (shared/shareTasks.ts). */
   shareTasks?: WorldShareTasks;
+  /** Each share with another person (shared/shareGrants.ts). */
+  shares?: PublishedShare[];
   error: string | null;
 };
 

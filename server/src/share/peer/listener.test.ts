@@ -72,11 +72,9 @@ describe("when and where World listens for another World", () => {
   test("signing out closes it, and it returns at the same port when Tailscale does", async () => {
     const { listener, events, state, scheduler, logs } = setup();
     state.wanted = 4200;
-    listener.start();
-    await listener.reconcile();
+    await listener.start();
     state.self = { ok: false, why: "Tailscale is signed out." };
     await scheduler.fire();
-    await listener.reconcile();
     expect(events).toEqual([
       "open 198.51.100.1 4200",
       "close 198.51.100.1 4200",

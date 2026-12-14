@@ -14,6 +14,7 @@ import { assertSafeDataPath } from "../config/data-paths";
 import { isLoopbackAddress } from "../workspace/file-manager";
 import { readJsonBody } from "../http/json-body";
 import type { Scheduler } from "../service/ports";
+import { SHARED_ASKS, sharedAsk } from "./shared-ask";
 import type { LedgerAsk } from "./world-ledger";
 
 /**
@@ -43,7 +44,7 @@ export const ASK_PEER_PATH = "/api/world/ask-peers";
 export const ASK_PEER_LIMITS = {
   peers: 8,
   runtimes: 16,
-  asks: 60,
+  asks: SHARED_ASKS,
   alerts: 20,
   name: 60,
   timeoutMs: 2_000,
@@ -609,23 +610,6 @@ function peerAsk(
       : [],
     owner_only: row.owner_only === true,
     home,
-  };
-}
-
-/** What a home shares of one open ask: its words and who asked, no places. */
-export function sharedAsk(ask: LedgerAsk) {
-  return {
-    id: ask.id,
-    at: ask.at,
-    actor: {
-      label: ask.actor.label,
-      verified: ask.actor.verified,
-      ...(ask.actor.name ? { name: ask.actor.name } : {}),
-      ...(ask.actor.agent ? { agent: ask.actor.agent } : {}),
-    },
-    question: ask.question,
-    options: ask.options,
-    owner_only: ask.owner_only,
   };
 }
 

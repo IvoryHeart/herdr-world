@@ -66,6 +66,14 @@ import { shareHostProfile } from "../features/containers/share-host";
 import type { ShareTasksSource } from "../share/tasks/compose";
 import { SHARE_TASKS_WATCH_MS, ShareTaskWatch } from "../share/tasks/watch";
 import { fakeContainer, fakeScheduler } from "../share/tasks/testing/container";
+import { publishedShareLine } from "../../../shared/shareGrants";
+import { parseShareCommand } from "../share/grants/command";
+import {
+  DEV_A_ADDRESS,
+  DEV_B_ADDRESS,
+  fakeTailnet,
+  shareWorld,
+} from "../share/grants/testing/worlds";
 import { shareTaskLine } from "../../../shared/shareTaskRows";
 import { shareTaskListOf } from "../../../web/src/world/sharing/shareTaskRowsModel";
 import {
@@ -2002,6 +2010,102 @@ test("share tasks: both Worlds publish one owner, and every view and the CLI agr
     command: "share.task.accept",
     actor: { person: devB },
   });
+});
+
+/**
+ * share-world D15: a share between Dev A's and Dev B's Worlds. Each World
+ * publishes it as `shares` with its own role; every browser of a World and
+ * `herdr-world ls` read only that, so they agree through the offer, the
+ * accept and a change of scopes.
+ */
+test("shares: every browser and the CLI of both Worlds agree through offer, accept and scopes", async () => {
+  const tailnet = fakeTailnet();
+  const person = (fixture: Fixture, address: string) => {
+    const at = service(fixture);
+    const own = shareWorld(tailnet, address, {
+      ledger: () => at.ledger,
+      publish: () => at.world.publishWorld(),
+    });
+    at.world.sharing.service = own.sharing;
+    const browsers = [browser(at.reply), browser(at.reply)];
+    /** The one value every browser and the CLI show, with the CLI's line. */
+    const seen = async () => {
+      const [first, second] = await Promise.all(
+        browsers.map(async (replica) => {
+          await replica.refresh();
+          return replica.get().shares!;
+        }),
+      );
+      expect(second).toEqual(first);
+      const listed = JSON.parse(await at.cli(["ls", "--json"])).result;
+      expect(listed.shares ?? []).toEqual(first);
+      for (const share of first!)
+        expect(await at.cli(["ls"])).toContain(publishedShareLine(share));
+      return first!;
+    };
+    return { at, seen, ...own };
+  };
+  const a = person(sharedContainer, DEV_A_ADDRESS);
+  const b = person(twoMachines, DEV_B_ADDRESS);
+  const submit = (side: typeof a, command: object) =>
+    side.at.world.sharing.service!.commands.submit(parseShareCommand(command)!);
+  expect([await a.seen(), await b.seen()]).toEqual([[], []]);
+
+  const made = await submit(a, {
+    id: "s-1",
+    entity: { kind: "shares" },
+    field: "create",
+    expected: "",
+    value: {
+      connection_id: shareCore.id,
+      person: "dev-b@example.test",
+      scopes: ["view", "ask"],
+    },
+  });
+  expect(await a.seen()).toMatchObject([{ role: "owner", grant: "offered" }]);
+  expect(
+    await submit(b, {
+      id: "s-2",
+      entity: { kind: "shares" },
+      field: "accept",
+      expected: "",
+      value: { invite: made.invite, person: "dev-a@example.test" },
+    }),
+  ).toMatchObject({ state: "stored" });
+  const [atA] = await a.seen();
+  const [atB] = await b.seen();
+  for (const key of [
+    "uid",
+    "share_id",
+    "generation",
+    "scopes",
+    "grant",
+  ] as const)
+    expect(atB![key]).toEqual(atA![key]);
+  expect([atA!.person, atB!.person]).toEqual([
+    "dev-b@example.test",
+    "dev-a@example.test",
+  ]);
+
+  // Changed with the revision Dev A's view shows; Dev B's World asks.
+  await submit(a, {
+    id: "s-3",
+    entity: { kind: "share", uid: atA!.uid },
+    field: "scopes",
+    expected: String(atA!.revision),
+    value: ["view"],
+  });
+  await b.sharing.start();
+  const [narrowed] = await a.seen();
+  expect(narrowed!.scopes).toEqual(["view"]);
+  expect((await b.seen())[0]!.scopes).toEqual(["view"]);
+  // Each change is one settled history entry.
+  expect(a.at.ledger.get().changes.map(({ command }) => command)).toEqual([
+    "share.create",
+    "share.accept",
+    "share.scopes",
+  ]);
+  await b.sharing.stop();
 });
 
 // Fact 2. agents (world-agent-identity task 6.1): one record per agent, in

@@ -10,6 +10,7 @@ import { WORLD_ACTIONS } from "../../../shared/worldActions";
 import { declare, object, policies, text } from "./declaration";
 import { rpcInput, rpcOutput } from "./rpc-contracts";
 import { WORLD_COMMAND_LIMITS } from "../world/commands";
+import { shareCommandInputs } from "../share/grants/command";
 import type { Recovery } from "./types";
 
 /** An encoded order is World's longest command text. */
@@ -748,6 +749,8 @@ export const rpcVerbs = [
         field: Type.Literal("teach"),
         value: text,
       }),
+      // A share with another person: create, accept, scopes, revoke (share-world D15).
+      ...shareCommandInputs,
     ]),
   ),
   rpc("world.snapshot", "read", "world"),
