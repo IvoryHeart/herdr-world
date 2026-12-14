@@ -1,4 +1,4 @@
-import { Container, FolderInput, Play, Square, Trash2 } from "lucide-react";
+import { Container, Play, Square, Trash2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
 import { ConfirmDialog } from "../../components/ModalDialogs";
@@ -57,7 +57,7 @@ function ContainerRow({
               disabled={busy}
               onClick={onCopyIn}
             >
-              <FolderInput size={12} aria-hidden="true" /> Copy in…
+              Copy in…
             </button>
             <button
               type="button"

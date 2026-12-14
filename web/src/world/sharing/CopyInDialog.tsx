@@ -1,4 +1,4 @@
-import { FilePlus, GitBranch } from "lucide-react";
+import { GitBranch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CloseButton } from "../../components/CloseButton";
 import { focusDialogElement } from "../../components/dialogFocus";
@@ -162,7 +162,7 @@ export function CopyInDialog({
             disabled={busy || full}
             onClick={() => add("file")}
           >
-            <FilePlus size={12} aria-hidden="true" /> Add file
+            Add file
           </button>
           {full ? (
             <small className="share-note">
