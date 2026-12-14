@@ -5,6 +5,11 @@
  * service answered, and refuses a reply that is not the expected shape.
  */
 
+import type {
+  ChangeReview,
+  ReviewEntry,
+  ReviewFlag,
+} from "../../../../shared/shareReview";
 import type { CopyInItem } from "./containersReply";
 import { fields, list, ReplyError, text } from "./replyReading";
 
@@ -52,6 +57,8 @@ export type UpdateChange =
       commits: number;
       files: string[];
       filesTotal: number;
+      /** A pull preview only: each file's diff and what to look at. */
+      review?: ChangeReview;
     }
   | {
       kind: "file";
@@ -151,6 +158,50 @@ function readTextSummary(value: unknown): TextSummary | null {
   };
 }
 
+const REVIEW_KINDS = ["executable", "mode", "symlink", "submodule", "auto"];
+const REVIEW_NOTES = ["binary", "large", "cut", "skipped"];
+const modeOf = (value: unknown) => (value === null ? null : text(value));
+
+function readReviewEntry(value: unknown): ReviewEntry {
+  const row = fields(value);
+  if (
+    (row.change !== "added" &&
+      row.change !== "modified" &&
+      row.change !== "deleted") ||
+    typeof row.binary !== "boolean" ||
+    (row.note !== null && !REVIEW_NOTES.includes(text(row.note)))
+  )
+    throw new ReplyError();
+  return {
+    path: text(row.path),
+    change: row.change,
+    old_mode: modeOf(row.old_mode),
+    new_mode: modeOf(row.new_mode),
+    flags: list(row.flags, (item): ReviewFlag => {
+      const flag = fields(item);
+      if (!REVIEW_KINDS.includes(text(flag.kind))) throw new ReplyError();
+      return { kind: flag.kind as ReviewFlag["kind"], label: text(flag.label) };
+    }),
+    binary: row.binary,
+    added: row.added === null ? null : count(row.added),
+    removed: row.removed === null ? null : count(row.removed),
+    diff: row.diff === null ? null : list(row.diff, text),
+    note: row.note as ReviewEntry["note"],
+  };
+}
+
+function readReview(value: unknown): ChangeReview {
+  const row = fields(value);
+  return {
+    entries: list(row.entries, readReviewEntry),
+    total: count(row.total),
+    attention: list(row.attention, text),
+    ...(row.unavailable === undefined
+      ? {}
+      : { unavailable: text(row.unavailable) }),
+  };
+}
+
 function readChange(value: unknown): UpdateChange {
   const row = fields(value);
   if (row.kind === "repository")
@@ -163,6 +214,7 @@ function readChange(value: unknown): UpdateChange {
       commits: count(row.commits),
       files: list(row.files, text),
       filesTotal: count(row.files_total),
+      ...(row.review === undefined ? {} : { review: readReview(row.review) }),
     };
   if (row.kind === "file") {
     if (typeof row.differs !== "boolean") throw new ReplyError();

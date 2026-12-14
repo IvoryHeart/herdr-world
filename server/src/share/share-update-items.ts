@@ -13,6 +13,7 @@ import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { BRANCH_NAME, COPY_IN_ITEM, LOCAL_PATH } from "./copy-in-items";
 import { OBJECT_ID } from "./git-history";
+import type { ChangeReview } from "../../../shared/shareReview";
 import type { TextChange } from "./text-change";
 
 /** A plain folder or file name in the container (checked further before use). */
@@ -161,6 +162,8 @@ export type RepositoryChange = {
   /** The first changed paths (or every path, for a new branch), bounded. */
   files: string[];
   files_total: number;
+  /** A pull preview only: per file, a bounded sanitized diff and what deserves a look (shared/shareReview.ts). */
+  review?: ChangeReview;
 };
 
 /** What a file update would change. */

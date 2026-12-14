@@ -115,6 +115,72 @@ if (process.env.UPDATE_DOM !== "1") {
     view.close();
   });
 
+  test("a pull preview shows the diffs and puts what to look at first and plainly", async () => {
+    const { client } = fakeClient({
+      previewUpdate: async (_container, request) => {
+        const base = readyPreview(request);
+        if (base.change?.kind !== "repository") throw new Error("repository");
+        return {
+          ...base,
+          change: {
+            ...base.change,
+            review: {
+              entries: [
+                {
+                  path: ".github/workflows/ci.yml",
+                  change: "added" as const,
+                  old_mode: null,
+                  new_mode: "100755",
+                  flags: [
+                    {
+                      kind: "executable" as const,
+                      label: "an executable file",
+                    },
+                    { kind: "auto" as const, label: "a CI workflow" },
+                  ],
+                  binary: false,
+                  added: 1,
+                  removed: 0,
+                  diff: ["@@ -0,0 +1 @@", "+run: ./deploy.sh"],
+                  note: "cut" as const,
+                },
+                {
+                  path: "logo.png",
+                  change: "modified" as const,
+                  old_mode: "100644",
+                  new_mode: "100644",
+                  flags: [],
+                  binary: true,
+                  added: null,
+                  removed: null,
+                  diff: null,
+                  note: "binary" as const,
+                },
+              ],
+              total: 2,
+              attention: ["Executable (new, or made executable): 1 file."],
+            },
+          },
+        };
+      },
+    });
+    const view = await open(client, "pull");
+    await view.type(view.input("Repository folder in the container"), "app");
+    await view.type(view.input("Branch"), "main");
+    await view.type(view.input("Local repository path"), REPO);
+    await view.submit();
+    const text = view.host.textContent ?? "";
+    expect(text).toContain("Look before you pull");
+    expect(text.indexOf("Look before you pull")).toBeLessThan(
+      text.indexOf("deploy.sh"),
+    );
+    expect(text).toContain("a CI workflow");
+    expect(text).toContain("+run: ./deploy.sh");
+    expect(text).toContain("The diff is cut here");
+    expect(text).toContain("A binary file: no text diff.");
+    view.close();
+  });
+
   test("nothing is sent until the item is valid, and a preview never applies", async () => {
     const { client, calls } = fakeClient();
     const view = await open(client);

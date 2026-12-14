@@ -30,6 +30,7 @@ import {
 } from "./git-history";
 import { COPY_IN_PATHS } from "./pair-box-copy";
 import type { PairBoxUpdate } from "./pair-box-update";
+import { reviewPull } from "./repository-review";
 import { inspectWorkTree } from "./repository-source";
 import type {
   PullItem,
@@ -98,6 +99,8 @@ export async function planRepositoryPull(
   item: RepositoryItem,
   ports: CopyInPorts & { shareId: string },
   update: PairBoxUpdate,
+  /** A preview passes World's temporary folder, and the commits are reviewed in it. */
+  review?: { dir: string },
 ): Promise<RepositoryPullPlan> {
   if (!isPlainName(item.folder))
     refuse(`"${item.folder}" isn't a folder name World can pull from.`);
@@ -150,13 +153,31 @@ export async function planRepositoryPull(
   const since = from ?? start;
   const commits = await commitCount(container, since, to);
   const { paths, total } = await changedPaths(container, since, to);
+  const reviewed = review
+    ? await reviewPull({
+        process: ports.process,
+        update,
+        container,
+        local,
+        branch: item.branch,
+        since,
+        to,
+        dir: review.dir,
+      })
+    : undefined;
   return {
     top,
     local,
     container,
     start,
     branchName,
-    change: { ...base, commits, files: paths, files_total: total },
+    change: {
+      ...base,
+      commits,
+      files: paths,
+      files_total: total,
+      ...(reviewed ? { review: reviewed } : {}),
+    },
     note,
     expected,
   };

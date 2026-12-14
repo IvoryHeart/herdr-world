@@ -66,6 +66,10 @@
   engines' shared containers and the image build, read after each action and on
   a bounded watch, published as `share_containers`; every Settings window, the
   CLI's `ls` and the cross-view test read only that).
+- `server/src/share/repository-review.ts`, `shared/shareReview.ts`,
+  `web/src/world/sharing/UpdateReviewView.tsx` (share-world D3a: a pull
+  preview's per-file sanitized diffs from quarantined objects, and the flags
+  for executables, symlinks, submodules and files tools run by themselves).
 - `server/src/share/pinned-folder.ts` (share-world D3a: a pulled file is created
   relative to the descriptor of the folder that was checked).
 - `server/src/share/` (share-world: everything a shared container adds on the

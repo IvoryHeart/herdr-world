@@ -1,3 +1,4 @@
+import { UpdateReviewView } from "./UpdateReviewView";
 import type { TextSummary, UpdateChange } from "./updateReply";
 
 const short = (commit: string | null) => commit?.slice(0, 12) ?? "nothing yet";
@@ -29,14 +30,15 @@ export function UpdateChangeView({ change }: { change: UpdateChange }) {
           {change.commits === 1 ? "" : "s"}, {change.filesTotal} changed file
           {change.filesTotal === 1 ? "" : "s"}.
         </p>
-        {change.files.length ? (
+        {change.review ? <UpdateReviewView review={change.review} /> : null}
+        {!change.review && change.files.length ? (
           <ul className="update-files" aria-label="Changed files">
             {change.files.map((file) => (
               <li key={file}>{file}</li>
             ))}
           </ul>
         ) : null}
-        {change.filesTotal > change.files.length ? (
+        {!change.review && change.filesTotal > change.files.length ? (
           <p className="share-note">
             Showing the first {change.files.length} of {change.filesTotal}.
           </p>

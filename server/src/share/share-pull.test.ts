@@ -80,6 +80,13 @@ test("a repository pull previews the branch, then fetches it into a new share re
       commits: 2,
       files: [],
       files_total: 0,
+      // No single starting commit to compare with: said, not guessed.
+      review: {
+        entries: [],
+        total: 0,
+        attention: [],
+        unavailable: expect.stringContaining("no single starting commit"),
+      },
     },
     expected: { old_commit: null, new_commit: NEW },
   });
@@ -403,4 +410,66 @@ test("a folder swapped for another real folder while the shared file is read get
   expect(result.status).toBe("refused");
   expect(await readdir(downloads)).toEqual([]);
   expect(await readdir(`${downloads}-moved`)).toEqual([]);
+});
+
+test("a pull preview shows each file's sanitized diff from quarantined objects, flags what tools run by themselves, and runs no filter", async () => {
+  const fake = updateWorld({
+    ...pullState(),
+    localShareRef: OLD,
+    reviewDiff: `diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new \u001b[31mred\u202eevil\r\n${"x".repeat(400)}\n`,
+  });
+  const preview = await previewPull(repository(), target, ports(fake.process));
+  if (preview.change?.kind !== "repository") throw new Error("repository");
+  const review = preview.change.review!;
+  // Flagged first: the workflow (new, a CI file), then the file that became executable.
+  expect(review.entries.map((entry) => entry.path)).toEqual([
+    ".github/workflows/ci.yml",
+    "src/a.ts",
+  ]);
+  expect(review.entries[0]?.flags).toEqual([
+    { kind: "auto", label: "a CI workflow" },
+  ]);
+  expect(review.entries[1]?.flags).toEqual([
+    { kind: "executable", label: "becomes executable" },
+  ]);
+  expect(review.attention).toEqual([
+    "Executable (new, or made executable): 1 file.",
+    "Files tools run or read by themselves (hooks, CI, package files, scripts, editor and agent settings): 1 file.",
+  ]);
+  const diff = review.entries[0]!.diff!;
+  expect(diff[0]).toBe("@@ -1 +1 @@");
+  // Escape, bidi override and carriage return are shown as marks, long lines cut.
+  expect(diff[2]).toBe("+new \uFFFD[31mred\uFFFDevil\uFFFD");
+  expect(diff[3]).toBe(`${"x".repeat(300)}…`);
+  // Every read of the container's objects: in the quarantine, no filter.
+  const reads = localGit(fake.calls).filter((line) => line.includes("diff"));
+  expect(reads.length).toBeGreaterThan(0);
+  for (const line of reads) {
+    expect(line).toContain("--no-ext-diff");
+    expect(line).toContain("--no-textconv");
+  }
+  const calls = fake.calls.filter((call) => call.argv[0] === "git");
+  const quarantine = calls.filter(
+    (call) =>
+      call.argv.includes("-C") &&
+      call.argv[call.argv.indexOf("-C") + 1]?.endsWith("review.git"),
+  );
+  expect(quarantine.length).toBeGreaterThan(0);
+  // The person's checkout is only asked where its objects are.
+  const ofTop = calls.filter(
+    (call) => call.argv[call.argv.indexOf("-C") + 1] === top,
+  );
+  expect(ofTop.some((call) => call.argv.includes("diff"))).toBe(false);
+  expect(await readdir(temp)).toEqual([]);
+});
+
+test("a preview whose bundle names another commit than the one previewed is refused", async () => {
+  const fake = updateWorld({
+    ...pullState(),
+    localShareRef: OLD,
+    bundleHead: "c".repeat(40),
+  });
+  const preview = await previewPull(repository(), target, ports(fake.process));
+  expect(preview.status).toBe("refused");
+  expect(preview.reason).toContain("changed while World made the preview");
 });

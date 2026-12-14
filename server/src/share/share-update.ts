@@ -126,10 +126,12 @@ export function previewPull(
 ): Promise<PullPreview> {
   const { update } = toolsFor(target, ports);
   const withShare = { ...ports, shareId: target.shareId };
-  return withTempFolder(ports.tempRoot, "herdr-world-pull-", async () => {
+  return withTempFolder(ports.tempRoot, "herdr-world-pull-", async (dir) => {
     try {
       if (item.kind === "repository") {
-        const plan = await planRepositoryPull(item, withShare, update);
+        const plan = await planRepositoryPull(item, withShare, update, {
+          dir,
+        });
         return {
           item,
           ...repositoryPullVerdict(plan),

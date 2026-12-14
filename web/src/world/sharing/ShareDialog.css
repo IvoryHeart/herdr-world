@@ -164,3 +164,38 @@
   display: flex;
   gap: 12px;
 }
+
+.update-review {
+  display: grid;
+  gap: 6px;
+}
+
+.update-review-attention {
+  padding: 6px 8px;
+  border: 2px solid var(--warn, #b45309);
+  font-weight: 600;
+}
+
+.update-review-attention ul,
+.update-review-flags,
+.update-review-files {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.update-review-files {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding-left: 0;
+}
+
+.update-review-file[data-flagged] {
+  padding-left: 8px;
+  border-left: 3px solid var(--warn, #b45309);
+}
+
+.update-review-flags li {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

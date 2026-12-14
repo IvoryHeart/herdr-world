@@ -41,6 +41,8 @@ export type UpdateState = {
   sharedType: string;
   /** The commit a bundle's `main` names when checked here. */
   bundleHead: string;
+  /** What `git diff --unified=3` prints for one file in the preview's quarantine. */
+  reviewDiff: string;
 };
 
 /** A fresh state: the container one push behind, a clean blob, a shared text file. */
@@ -57,6 +59,8 @@ export function initialState(top: string): UpdateState {
     sharedFile: "one\ntwo\n",
     sharedType: "regular file",
     bundleHead: NEW,
+    reviewDiff:
+      "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new\n",
   };
 }
 
@@ -74,6 +78,9 @@ export function updateWorld(
       return { stdout: `true\n\n${state.top}\n` };
     if (argv.includes("--verify")) {
       const ref = argv.at(-1) ?? "";
+      // The preview's quarantine holds what the bundle named.
+      if (ref === "refs/heads/review^{commit}")
+        return { stdout: `${state.bundleHead}\n` };
       const commit = ref.startsWith("refs/heads/share/")
         ? state.localShareRef
         : state.localMain;
@@ -84,6 +91,17 @@ export function updateWorld(
     if (argv.includes("-e")) return { code: 0 };
     if (argv.includes("--is-ancestor")) return { code: state.ancestor ? 0 : 1 };
     if (argv.includes("--count")) return { stdout: "2\n" };
+    if (argv.includes("--git-path"))
+      return { stdout: `${state.top}/.git/objects\n` };
+    if (argv.includes("--raw"))
+      return {
+        stdout: `:100644 100755 ${"1".repeat(40)} ${"2".repeat(40)} M\0src/a.ts\0:000000 100644 ${"0".repeat(40)} ${"3".repeat(40)} A\0.github/workflows/ci.yml\0`,
+      };
+    if (argv.includes("--numstat"))
+      return {
+        stdout: "1\t1\tsrc/a.ts\0" + "3\t0\t.github/workflows/ci.yml\0",
+      };
+    if (argv.includes("--unified=3")) return { stdout: state.reviewDiff };
     if (argv.includes("diff")) return { stdout: "src/a.ts\0README.md\0" };
     if (argv.includes("--objects"))
       return { stdout: `${NEW}\n${TREE} \n${BLOB} src/a.ts\n` };

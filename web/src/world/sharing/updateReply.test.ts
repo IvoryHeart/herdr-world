@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { ChangeReview } from "../../../../shared/shareReview";
 import { repositoryChange } from "./sharing.fixture";
 import { parseUpdateApplied, parseUpdatePreview } from "./updateReply";
 
@@ -147,6 +148,85 @@ test("replies that are not the expected shape are refused in a plain sentence", 
     parseUpdateApplied(
       { result: { item: REPO_ITEM, status: "moved" }, history_recorded: true },
       "push",
+    ),
+  ).toThrow(refused);
+});
+
+test("a pull preview keeps each file's diff, flags and notes", () => {
+  const wire: ChangeReview = {
+    entries: [
+      {
+        path: ".github/workflows/ci.yml",
+        change: "added",
+        old_mode: null,
+        new_mode: "100755",
+        flags: [
+          { kind: "executable", label: "an executable file" },
+          { kind: "auto", label: "a CI workflow" },
+        ],
+        binary: false,
+        added: 2,
+        removed: 0,
+        diff: ["@@ -0,0 +1,2 @@", "+run: ./deploy.sh", "+echo hi"],
+        note: null,
+      },
+      {
+        path: "assets/logo.png",
+        change: "modified",
+        old_mode: "100644",
+        new_mode: "100644",
+        flags: [],
+        binary: true,
+        added: null,
+        removed: null,
+        diff: null,
+        note: "binary",
+      },
+    ],
+    total: 2,
+    attention: ["Executable (new, or made executable): 1 file."],
+  };
+  const preview = parseUpdatePreview(
+    {
+      preview: {
+        item: {
+          kind: "repository",
+          folder: "app",
+          branch: "main",
+          path: "/home/example/app",
+        },
+        status: "ready",
+        change: { ...WIRE_CHANGE, review: wire },
+        expected: EXPECTED,
+      },
+    },
+    "pull",
+  );
+  const change = preview.change;
+  if (change?.kind !== "repository") throw new Error("repository");
+  expect(change.review).toEqual(wire);
+  expect(() =>
+    parseUpdatePreview(
+      {
+        preview: {
+          item: {
+            kind: "repository",
+            folder: "app",
+            branch: "main",
+            path: "/home/example/app",
+          },
+          status: "ready",
+          change: {
+            ...WIRE_CHANGE,
+            review: {
+              ...wire,
+              entries: [{ ...wire.entries[0], note: "weird" }],
+            },
+          },
+          expected: EXPECTED,
+        },
+      },
+      "pull",
     ),
   ).toThrow(refused);
 });
