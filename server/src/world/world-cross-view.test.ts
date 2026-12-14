@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { harnessSupports } from "../../../shared/hostHarnesses";
@@ -157,6 +157,12 @@ import { WorldFinishes, type TurnStore } from "./world-finishes";
 import { WorldDeskRegistry } from "./desk-state";
 import { handleDeskRpc } from "../features/desk/rpc";
 import { WorldDeskStore } from "../../../web/src/world/deskStateStore";
+import type { WorldShare } from "../../../shared/worldShares";
+import { agentAt, agentShares } from "../../../web/src/world/agentShares";
+import { feature as sharesFeature } from "../features/shares/register";
+import { cli as sharesCli } from "../features/shares/cli";
+import { testFeatureKernel } from "../testing/features";
+import type { FeatureKernel } from "../features/contract";
 import { reviewPublishedFinish } from "../../../web/src/world/finishedReview";
 import type { DeskIdentity } from "../../../shared/deskState";
 import {
@@ -435,6 +441,8 @@ function service(
       >
     >;
   },
+  /** Files agents shared, as the shares feature publishes them (#1837). */
+  shares?: () => readonly WorldShare[],
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -1072,6 +1080,7 @@ function service(
       })
     : undefined;
   const world = composeWorldPublication({
+    ...(shares ? { shares } : {}),
     ...(branches ? { pullRequests } : {}),
     ...(library ? { library } : {}),
     ...(towns?.usage ? { usage: () => towns.usage! } : {}),
@@ -5160,6 +5169,96 @@ test("one agent: Town, Desk, Board and the CLI show the same record per agent ID
   }
   expect(world.writes).toEqual([]);
   store.close();
+});
+
+// Shared files (#1837): an agent's share is saved on its World agent and
+// published once as `shares`; Chat in every browser (the Inspector in Town,
+// Desk and Board) and the CLI's `share ls` read the same records.
+test("shares: one share shows alike in every browser's Chat and the CLI, under the agent that shared it", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const files = mkdtempSync(join(tmpdir(), "world-shares-"));
+  const late: { api?: ReturnType<typeof sharesFeature.create>["api"] } = {};
+  const world = service(
+    { ...twoMachines, harness: harnessSessionFixtures[0]! },
+    store.port,
+    undefined,
+    undefined,
+    undefined,
+    () => late.api?.published() ?? [],
+  );
+  await world.reply();
+  await store.settled();
+  const reply = (await world.reply()) as {
+    agents?: {
+      agent_id: string;
+      seat: { connection_id: string; terminal_id: string } | null;
+    }[];
+  };
+  // The agent on this computer's Herdr TUI shares a picture.
+  const agent = reply.agents!.find((one) => one.seat?.connection_id === "tui")!;
+  const local = {
+    has: (id: string) => id === "tui",
+    readyRuntimeLease: () => ({
+      generation: 1,
+      isCurrent: () => true,
+      runtime: { sshHost: () => undefined },
+    }),
+  };
+  const sharesApi = (late.api = sharesFeature.create(
+    testFeatureKernel({
+      storage: { agents: store.port } as unknown as FeatureKernel["storage"],
+      connections: () => local as never,
+      core: () => ({ has: () => false }) as never,
+      config: { host: "127.0.0.1", port: 8787 } as FeatureKernel["config"],
+    }),
+    (() => ({ list: async () => ({ artefacts: [] }) })) as never,
+  ).api);
+  const actor = {
+    label: "claude",
+    verified: true,
+    connection_id: "tui",
+    terminal_id: agent.seat!.terminal_id,
+  };
+  const shot = join(files, "shot.png");
+  writeFileSync(shot, "png");
+  const { shares } = await sharesApi.share(actor, [shot], "Before vs after");
+  const replicas = [browser(world.reply), browser(world.reply)];
+  for (const replica of replicas) await replica.refresh();
+  // Each browser's Chat for each agent on the TUI: only the sharer's.
+  const chats = replicas.map((replica) => {
+    const state = replica.get();
+    const panes =
+      state.connections.find((one) => one.connectionId === "tui")?.snapshot
+        ?.panes ?? [];
+    return Object.fromEntries(
+      panes
+        .filter((pane) => pane.agent_id)
+        .map((pane) => [
+          pane.agent_id,
+          agentShares(state.shares, agentAt(state, "tui", pane.pane_id)).map(
+            (share) => `${share.name} ${share.kind} ${share.caption}`,
+          ),
+        ]),
+    );
+  });
+  expect(chats[0]![agent.agent_id]).toEqual(["shot.png image Before vs after"]);
+  expect(chats[1]).toEqual(chats[0]);
+  // No published record carries a path.
+  expect(JSON.stringify(replicas[0]!.get().shares)).not.toContain(files);
+  // The CLI's share ls lists the same record for the same agent.
+  const listed = (await sharesCli[0]!.handlers["share ls"]!({
+    params: {},
+    actor,
+    get: (() => sharesApi) as never,
+    recheck: () => {},
+  })) as { shares: { id: string; agent_id: string; state: string }[] };
+  expect(listed.shares.map((one) => [one.id, one.agent_id, one.state])).toEqual(
+    [[shares[0]!.id, agent.agent_id, "shared"]],
+  );
+  expect(world.writes).toEqual([]);
+  store.close();
+  rmSync(files, { recursive: true, force: true });
 });
 
 // Conversations (world-agent-identity 2.1–2.3): neither runtime reports a

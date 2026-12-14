@@ -23,7 +23,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 - `web/src/attachmentUploads.ts`
 - `web/src/components/AgentChat.tsx`, `web/src/components/AgentChat.css`, `web/src/components/ChatSessionTools.tsx` — Chat's first load also reads the summary without the harness menu, so the message box arrives with the messages instead of waiting for Herdr's screen read (#1800); the menu-aware read replaces it, and the service still refuses a message while a menu is open
 - `web/src/components/ConversationMinimap.tsx`, `web/src/components/ConversationMinimap.css` — only the hover magnification (`--mark-magnify`) eases; a new message or scroll changes the marks at once, because easing them gave the rail its own layers and repainted the page behind it on every new message (#1746). The rail follows the in-view marks after layout, through its track's resize observer, so a new message forces no layout. It glides to them only for a move of more than 16px; a mark or two (a new message at the end) moves the track at once, because a glide redraws the page for several frames and gave the first new message in a full window 50–60 ms frames on CI's software renderer. The rail itself keeps one composited layer for good (`will-change: transform`), so a new message re-rasters the rail, not the conversation under it; unlike #1746's eased layers it is never created or dropped while a message arrives (#1795). `ConversationMinimap.test.ts` covers both; `AgentHistoryChat.styles.test.ts` covers the layers.
-- `web/src/components/InspectorChat.tsx`
+- `web/src/components/InspectorChat.tsx`; files agents share: [Shared files](#shared-files)
 - `server/src/agent/trajectory-common.ts`, `server/src/agent/session-trajectory.ts`, `server/src/agent/claude-trajectory.ts` (native message folders)
 - `server/src/agent/grok-session.ts`, `server/src/agent/antigravity-session.ts`, `server/src/agent/session-types.ts` (native session folder descriptors)
 - `server/src/agent/session-projection-cache.ts` (folder evidence refresh and transcript projection cache; an unchanged settled local transcript costs one stat, not a full read, so desk reads never delay Chat: #1603; live tails within a memory budget: #1668)
@@ -57,3 +57,19 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 - CLI ask answers use the durable ask ledger, not Chat's native prompt keys.
 
 See [Foreground admission](../../ask-answer-delivery/notes.md#foreground-admission) for send checks, temporary failures, restarts and wrapper scripts. Explicit Terminal composer submissions, draft insertion and paste keep their existing terminal authority in shells and editors. Recovery from Outbox prepares a draft for the owner to review and send.
+
+## Usage reference
+
+## Shared files
+
+- Shared files (#1837): `herdr-world share FILE… [--caption TEXT]` from an agent's terminal on World's own computer shows the files in that agent's Chat at the time they were shared: pictures inline (tap opens full size; Escape or **Close** closes), PDFs and HTML with **Open** (a viewer on the World origin) and **Download**, other files as a download card. Files shared together are one card with their caption. Copies live in the upload store and expire like answer attachments; an expired card reads "Expired: the agent can share it again" and is never fetched. `herdr-world share ls` lists them. A remote or unverified caller, a folder, a symbolic link, a missing or a too-large file is refused in one line.
+- A harness's own send-file call (Claude Code's SendUserFile) shows a Made card "Sent in Claude Code, not available here." with **Share to Chat**; World copies the file only after matching the host's Library record of that call (`world.shares.adopt`).
+
+**Code:**
+
+- `web/src/components/chat/ChatShares.tsx`, `web/src/components/chat/chatShares.css` (shared-file cards and the viewer), `web/src/world/agentShares.ts` (the pane's agent and its published shares), `shared/worldShares.ts` (record, kinds, limits, address)
+- `server/src/features/shares/` (`share`, `share ls`, `world.shares.adopt`; `serve.ts` answers `/api/world/shares/<id>` on the service side, since the storage worker loads every feature registration; `store.ts` copies into the upload store without following links), `server/src/storage/agent-shares.ts` (share items on the World agent), `server/src/http/terminal-upload.ts` (upload store root, limit and retention), `server/src/service/listener.ts` (route behind the login), `server/src/service/world-commands.ts` (`shares` in `world.snapshot`)
+
+**Tests:**
+
+- `server/src/features/shares/store.test.ts`, `server/src/features/shares/register.test.ts`, `server/src/features/shares/cli.test.ts`, `server/src/storage/agent-shares.test.ts`, `shared/worldShares.test.ts`; `server/src/world/world-cross-view.test.ts` ("shares:"); `web/src/components/chat/ChatShares.quick.browser.test.ts` (page `ChatShares.browser.tsx`: inline picture, full-size viewer, PDF viewer, download and expired cards at 1280px and 390px)

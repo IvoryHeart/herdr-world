@@ -18,6 +18,13 @@ import {
   type AgentTurnOperation,
 } from "./agent-turns";
 import {
+  agentShareField,
+  writeAgentShares,
+  type AgentShare,
+  type AgentShareOperation,
+  type AgentSharesWrite,
+} from "./agent-shares";
+import {
   observedNames,
   resolveAgentObservation,
   type AgentAppearance,
@@ -166,6 +173,8 @@ export const agentFields = {
   }),
   /** Its turn as World's reads saw it, herdr-core only (agent-turns.ts). */
   turn: agentTurnField,
+  /** Files it shared with the owner, one item per share (agent-shares.ts). */
+  share: agentShareField,
 } as const;
 type AgentField = keyof typeof agentFields;
 
@@ -200,7 +209,9 @@ export type AgentStoreOperation =
   /** The Board values of the agents they name (agent-copy-store.ts). */
   | AgentCopyOperation
   /** World's reads of herdr-core agents' turns (agent-turns.ts). */
-  | AgentTurnOperation;
+  | AgentTurnOperation
+  /** Files an agent shared with the owner (agent-shares.ts). */
+  | AgentShareOperation;
 
 export type AgentWriteResult = {
   /** Every record this write changed, ended ones included. */
@@ -213,6 +224,8 @@ export type AgentWriteResult = {
   apartments?: ApartmentChanges;
   /** The terminals a turns write found no seated agent for. */
   unseated?: string[];
+  /** A shares write: the agent's records after it. */
+  shares?: AgentSharesWrite;
 };
 
 type Stores = {
@@ -790,6 +803,8 @@ export function writeAgents(
 ): AgentWriteResult {
   if (operation.type === "turns")
     return { changed: [], ...writeAgentTurns(db, operation, at) };
+  if (operation.type === "shares")
+    return { changed: [], shares: writeAgentShares(db, operation, at) };
   if (operation.type === "places" || operation.type === "place-closed") {
     writePlaces(db, stores, operation, at);
     return { changed: [] };
@@ -866,6 +881,12 @@ export type AgentsPort = {
   savedTurns(): AgentTurn[];
   /** Saves one connection's changed turns; the terminals left unseated. */
   saveTurns(operation: Omit<AgentTurnOperation, "type">): Promise<string[]>;
+  /** Live agents' shared files, newest first (agent-shares.ts). */
+  savedShares(): ReadonlyMap<string, readonly AgentShare[]>;
+  /** Saves new shares on the agent seated in their terminal. */
+  saveShares(
+    operation: Omit<AgentShareOperation, "type">,
+  ): Promise<AgentSharesWrite>;
   close(): void;
 };
 
@@ -875,7 +896,11 @@ export function createAgentsPort(
   /** Apartments' port takes the residents an agent write changed. */
   onResidents?: (changes: ApartmentChanges) => void,
   turns: readonly AgentTurn[] = [],
+  savedShares: readonly { agent: string; shares: AgentShare[] }[] = [],
 ): AgentsPort {
+  const shares = new Map(
+    savedShares.map((one) => [one.agent, one.shares] as const),
+  );
   const agents = new Map(initial.map((agent) => [agent.id, agent]));
   let closed = false;
   let queue: Promise<unknown> = Promise.resolve();
@@ -914,6 +939,23 @@ export function createAgentsPort(
     savedTurns: () => structuredClone([...turns]),
     saveTurns: async (operation) =>
       (await write({ type: "turns", ...operation })).unseated ?? [],
+    savedShares: () => {
+      // Only live agents' records: an ended agent's stay in its facts.
+      const live = new Set(agents.keys());
+      return new Map(
+        [...shares]
+          .filter(([agent]) => live.has(agent))
+          .map(([agent, list]) => [agent, structuredClone([...list])] as const),
+      );
+    },
+    saveShares: async (operation) => {
+      const result = (await write({ type: "shares", ...operation })).shares ?? {
+        agent: null,
+        shares: [],
+      };
+      if (result.agent) shares.set(result.agent, result.shares);
+      return structuredClone(result);
+    },
     close: () => {
       closed = true;
     },

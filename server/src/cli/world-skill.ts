@@ -22,6 +22,11 @@ this recent attribution is not a complete audit and has no CLI undo.
 - Report a finished or blocked task: herdr-world result --task TASK-42
   "What changed and what was verified" --status done --pr 12. Use blocked
   or failed honestly. Results are durable reports; result ls lists them.
+- Show the owner a file (a screenshot, report or export): herdr-world share
+  shot.png --caption "Before vs after". It appears in your conversation in
+  World's Chat, pictures inline; a path in your reply is only text the owner
+  may not be able to open. Your harness's own send-file tool reaches only its
+  own client. share ls lists what you shared and whether it expired.
 - Say what you are doing now: herdr-world task-summary "Checking the login fix".
   This sets an expiring label for your exact current Herdr agent session,
   shown on your desk/card. Keep it under 80 characters and omit secrets.
@@ -168,6 +173,12 @@ Targets are on your own host; add --connection ID for another one.
          help), ignoring case and surrounding spaces, cannot be whole questions.
   result --task ID "SUMMARY" [--pr N] [--status done|blocked|failed]
   result ls [--task ID]
+  share FILE... [--caption TEXT]
+         copies up to 10 named files into World's upload store (same size
+         limit and expiry as answer attachments) and shows them in your Chat.
+         Regular files only: no folders, no symbolic links. Only an agent's
+         terminal on World's own computer can share; others are refused.
+  share ls  the files you shared, newest first, shared or expired
   task-summary "TEXT" [--pane ID] [--ttl-ms MS] [--session NAME]
          short, expiring current-task label for the exact Herdr agent session
   spawned-by PARENT_PANE   stamp your pane as spawned by PARENT_PANE

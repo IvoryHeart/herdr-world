@@ -1,5 +1,7 @@
-import { ExternalLink, Package } from "lucide-react";
-import { useEffect } from "react";
+import { ExternalLink, Package, Paperclip } from "lucide-react";
+import { useEffect, useState } from "react";
+import { harnessName } from "../../../../shared/harnessLabels";
+import { bridge } from "../../api";
 import {
   ARTEFACT_KIND_LABELS,
   type ShelvedArtefact,
@@ -76,6 +78,77 @@ export function ChatMadeSummary({
   );
 }
 
+/**
+ * A file the harness's own send-file tool named (`native_send`, #1837): it
+ * reached only that harness's own client, so the card says so and offers
+ * the owner Share to Chat, which copies it through World's share path once
+ * World checks the call in the transcript. Nothing is copied unasked.
+ */
+function NativeSendCard({ artefact }: { artefact: ShelvedArtefact }) {
+  const [state, setState] = useState<
+    { kind: "idle" | "sharing" | "shared" } | { kind: "failed"; error: string }
+  >({ kind: "idle" });
+  const harness = harnessName(artefact.made_by.agent);
+  const path = artefact.where.type === "file" ? artefact.where.path : null;
+  const share = async () => {
+    const host = memoryHosts().find(
+      (one) => one.connection_id === artefact.made_by.connection_id,
+    );
+    if (!host || !path) {
+      setState({ kind: "failed", error: "World does not show this host now." });
+      return;
+    }
+    setState({ kind: "sharing" });
+    try {
+      await bridge.call("world.shares.adopt", {
+        connection_id: host.connection_id,
+        connection_generation: host.connection_generation,
+        pane_id: artefact.made_by.pane_id,
+        path,
+      });
+      setState({ kind: "shared" });
+    } catch (error) {
+      setState({
+        kind: "failed",
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+  return (
+    <div
+      className="chat-made-card chat-made-sent"
+      data-artefact-id={artefact.id}
+      data-sent-state={state.kind}
+    >
+      <Paperclip size={13} aria-hidden="true" />
+      <span className="chat-made-sent-text">
+        <span className="chat-made-title" title={path ?? artefact.title}>
+          {artefact.title}
+        </span>
+        <span className="chat-made-sent-note">
+          {state.kind === "shared"
+            ? "Shared to Chat below."
+            : state.kind === "failed"
+              ? state.error
+              : `Sent in ${harness}, not available here.`}
+        </span>
+        {artefact.caption ? (
+          <span className="chat-made-sent-caption">{artefact.caption}</span>
+        ) : null}
+      </span>
+      {state.kind === "shared" || artefact.exists === false ? null : (
+        <button
+          type="button"
+          disabled={state.kind === "sharing"}
+          onClick={() => void share()}
+        >
+          {state.kind === "sharing" ? "Sharing…" : "Share to Chat"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Each artefact as a small card at the time it was made, in its turn. */
 export function chatMadeCards(artefacts: readonly ShelvedArtefact[]) {
   return artefacts.flatMap((artefact) =>
@@ -84,26 +157,29 @@ export function chatMadeCards(artefacts: readonly ShelvedArtefact[]) {
           {
             key: `made:${artefact.id}`,
             at: artefact.made_at,
-            node: (
-              <div
-                className={`chat-made-card${artefact.exists === false ? " is-gone" : ""}`}
-                data-artefact-id={artefact.id}
-              >
-                <span className="chat-made-kind">
-                  {ARTEFACT_KIND_LABELS[artefact.kind]}
-                </span>
-                <span className="chat-made-title" title={artefact.title}>
-                  {artefact.title}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openIn(artefact, artefact.id)}
-                  aria-label={`Open ${artefact.title} in the Library`}
+            node:
+              artefact.evidence === "native_send" ? (
+                <NativeSendCard artefact={artefact} />
+              ) : (
+                <div
+                  className={`chat-made-card${artefact.exists === false ? " is-gone" : ""}`}
+                  data-artefact-id={artefact.id}
                 >
-                  Open <ExternalLink size={12} aria-hidden="true" />
-                </button>
-              </div>
-            ),
+                  <span className="chat-made-kind">
+                    {ARTEFACT_KIND_LABELS[artefact.kind]}
+                  </span>
+                  <span className="chat-made-title" title={artefact.title}>
+                    {artefact.title}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openIn(artefact, artefact.id)}
+                    aria-label={`Open ${artefact.title} in the Library`}
+                  >
+                    Open <ExternalLink size={12} aria-hidden="true" />
+                  </button>
+                </div>
+              ),
           },
         ]
       : [],

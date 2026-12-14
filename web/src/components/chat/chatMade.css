@@ -61,3 +61,27 @@
   gap: 4px;
   padding: 2px 8px;
 }
+
+/* A file a harness's own send-file tool named (#1837). */
+.chat-made-sent {
+  align-items: flex-start;
+  border-left-color: var(--warning, var(--accent));
+}
+
+.chat-made-sent-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-made-sent-note,
+.chat-made-sent-caption {
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.chat-made-sent button {
+  min-height: 32px;
+}

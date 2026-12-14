@@ -61,6 +61,8 @@ import { herdrEventName } from "../utils/herdr-events";
 import { serverLogger } from "../utils/logger";
 import { afterHerdrClose } from "../world/board-closing";
 import { apartmentsKey } from "../features/apartments/register";
+import { sharesKey } from "../features/shares/register";
+import { logHerdrReachable } from "./herdr-reachable";
 import { republishingApartmentsService } from "../features/apartments/service";
 import { createArtefactShelf } from "../world/artefact-shelf";
 import { createBinService } from "./bin-service";
@@ -518,6 +520,7 @@ async function compose(
     agentProfiles: () => storage.profiles().get(),
     terminalProfiles: () => appearance().terminalSettings().get(),
     apartments: () => features?.get(apartmentsKey) ?? null,
+    shares: () => features?.get(sharesKey).published() ?? [],
   });
   late.world = publication;
 
@@ -812,6 +815,8 @@ async function compose(
   worldUsage = features.get(usageKey);
   rpcServices.apartments = features.get(apartmentsKey);
   rpcServices.featureRpc = features.rpc;
+  const shares = features.get(sharesKey);
+  shares.onChange(() => republishWorld()); // to every view
   const handleRpc = createRpcDispatcher(rpcServices, legacyRoutingLogger);
 
   const { track, drained } = inFlightWork(scheduler, (requests) =>
@@ -878,6 +883,7 @@ async function compose(
             herdrSetup,
             officeObservability: handleOfficeObservability,
             sources: handleWorldSources,
+            shares,
             ide,
             weatherCli: weatherCliHandler(worldSources),
             shipyard,
@@ -935,25 +941,11 @@ async function compose(
     await assistant.get();
     assistant.resumeIfLoaded();
     browsers.notifyBrowserClientCount();
-    const runtime = connectionManager.defaultReadyRuntime();
-    // Stopping the runtime fails this call, so stop can wait for it.
-    await runtime?.herdr
-      .ping()
-      .then((ping) =>
-        logger.info("Herdr reachable", {
-          connection: runtime.identity.id,
-          version: ping.version,
-          protocol: ping.protocol,
-        }),
-      )
-      .catch((error) => {
-        if (stopping) return;
-        logger.warn("Herdr not reachable yet", {
-          connection: runtime.identity.id,
-          error: sanitizeConnectionError(error),
-          action: "run `herdr-world herdr setup`; RPCs retry per request",
-        });
-      });
+    await logHerdrReachable(
+      connectionManager.defaultReadyRuntime(),
+      logger,
+      () => stopping,
+    );
   }
 
   async function stopService() {
