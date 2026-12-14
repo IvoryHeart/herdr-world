@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { CopyInError } from "./copy-step";
+import { QUIET_WRITE } from "./git-history";
 import { pairBoxCopy } from "./pair-box-copy";
 import { fakeCopyProcess } from "./testing/copy-process";
 
@@ -12,7 +13,12 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
   const copy = pairBoxCopy(fake.process, target, () => "id1");
   await copy.requireFree("/workspace/checkout-api", "A folder");
   const remote = await copy.send("/tmp/world/checkout-api.bundle");
-  await copy.clone(remote, "main", "/workspace/checkout-api");
+  const tip = "a".repeat(40);
+  await copy.cloneTip(
+    remote,
+    { branch: "main", commit: tip },
+    "/workspace/checkout-api",
+  );
   await copy.place(remote, "/workspace/shared/plan.md");
   await copy.remove(remote);
   expect(remote).toBe("/workspace/.herdr-copy-in/id1.part");
@@ -30,13 +36,10 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
     [
       ...exec,
       "git",
-      "clone",
+      "init",
       "--quiet",
-      "--branch",
-      "main",
-      "--single-branch",
+      "--template=",
       "--",
-      remote,
       "/workspace/checkout-api",
     ],
     [
@@ -44,9 +47,42 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
       "git",
       "-C",
       "/workspace/checkout-api",
-      "remote",
-      "remove",
-      "origin",
+      "symbolic-ref",
+      "HEAD",
+      "refs/heads/main",
+    ],
+    [
+      ...execIn,
+      "dd",
+      "of=/workspace/checkout-api/.git/shallow",
+      "conv=excl",
+      "status=none",
+    ],
+    [
+      ...exec,
+      "git",
+      "-C",
+      "/workspace/checkout-api",
+      ...QUIET_WRITE,
+      "fetch",
+      "--quiet",
+      "--update-head-ok",
+      "--no-tags",
+      "--no-write-fetch-head",
+      "--no-recurse-submodules",
+      "--",
+      remote,
+      "refs/heads/main:refs/heads/main",
+    ],
+    [
+      ...exec,
+      "git",
+      "-C",
+      "/workspace/checkout-api",
+      ...QUIET_WRITE,
+      "reset",
+      "--hard",
+      "--quiet",
     ],
     [...exec, "mkdir", "-p", "--", "/workspace/shared"],
     [...exec, "ln", "-T", "--", remote, "/workspace/shared/plan.md"],
@@ -55,6 +91,8 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
   expect(fake.calls[2]?.options.stdin).toEqual({
     file: "/tmp/world/checkout-api.bundle",
   });
+  // The commit is listed as a shallow boundary, so its absent parents are expected.
+  expect(fake.calls[5]?.options.stdin).toEqual({ text: `${tip}\n` });
 });
 
 test("an existing destination is refused; an engine failure fails with the engine's name only", async () => {
@@ -76,4 +114,28 @@ test("an existing destination is refused; an engine failure fails with the engin
     status: "failed",
     message: "Docker couldn't make a folder.",
   });
+});
+
+test("a failed take-in removes the half-made repository and reports the engine's name only", async () => {
+  const fake = fakeCopyProcess((argv) =>
+    argv.includes("fetch") ? { code: 128, stderr: "fatal: raw detail" } : {},
+  );
+  const failed = await pairBoxCopy(fake.process, target, () => "id1")
+    .cloneTip(
+      "/workspace/.herdr-copy-in/id1.part",
+      { branch: "main", commit: "a".repeat(40) },
+      "/workspace/checkout-api",
+    )
+    .catch((error: unknown) => error);
+  expect(failed).toMatchObject({
+    status: "failed",
+    message: "Docker couldn't clone the repository in the container.",
+  });
+  expect(fake.calls.at(-1)?.argv).toEqual([
+    ...exec,
+    "rm",
+    "-rf",
+    "--",
+    "/workspace/checkout-api",
+  ]);
 });

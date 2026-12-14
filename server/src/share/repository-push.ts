@@ -2,7 +2,9 @@
  * Pushing a newer version of a copied repository branch into the share
  * container (openspec share-world, D3, D4 and decision 2, task 2.4a). Only a
  * fast-forward is sent: the container's branch must be an ancestor of this
- * computer's. Only the new commits travel, as a `git bundle` from the
+ * computer's, and every new commit must descend from it (a merge of history
+ * the container lacks is refused, so older history never travels). Only the
+ * new commits travel, as a `git bundle` from the
  * container's commit, and every blob they carry is scanned for secrets
  * first (the whole new history, not only its tip). The branch moves only if
  * it still names the commit read for the preview; World never forces it.
@@ -18,6 +20,7 @@ import {
   type GitRunner,
   isAncestor,
   localGit,
+  onlyDescendants,
 } from "./git-history";
 import { COPY_IN_PATHS, type PairBoxCopy } from "./pair-box-copy";
 import type { PairBoxUpdate } from "./pair-box-update";
@@ -154,6 +157,10 @@ export async function planRepositoryPush(
   if (!(await isAncestor(local, from, source.commit)))
     refuse(
       `The shared copy of ${source.name} has commits on "${source.branch}" that this computer doesn't; pull first. World never overwrites them.`,
+    );
+  if (!(await onlyDescendants(local, from, source.commit)))
+    refuse(
+      `The new commits on "${source.branch}" bring in history that the shared copy of ${source.name} doesn't have (a merge of a branch that started before it); World never sends older history. Rebase them onto the shared commit, or copy the project in again.`,
     );
   const commits = await commitCount(local, from, source.commit);
   const { paths, total } = await changedPaths(local, from, source.commit);

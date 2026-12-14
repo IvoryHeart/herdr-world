@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CopyProcessOptions } from "./copy-process";
 import { CopyInError } from "./copy-step";
+import { QUIET_WRITE } from "./git-history";
 import {
   bundleBranch,
+  bundleTip,
   inspectRepository,
   MAX_SCAN_BYTES,
   MAX_SCAN_FILES,
@@ -270,15 +272,73 @@ test("the bundle packs only the branch, and a branch that moved since the scan i
       return { code: 2 };
     });
   const fake = pack(COMMIT);
-  expect(await bundleBranch(fake.process, source, dir)).toBe(file);
+  const since = "a".repeat(40);
+  expect(await bundleBranch(fake.process, source, dir, since)).toBe(file);
   expect(fake.calls.map((call) => call.argv)).toEqual([
-    ["git", "-C", TOP, "bundle", "create", "--quiet", file, "refs/heads/main"],
+    [
+      "git",
+      "-C",
+      TOP,
+      "bundle",
+      "create",
+      "--quiet",
+      file,
+      `${since}..refs/heads/main`,
+    ],
     ["git", "-C", TOP, "bundle", "list-heads", file],
   ]);
   const moved = pack("b".repeat(40));
   expect(
-    (await refusal(bundleBranch(moved.process, source, dir))).message,
+    (await refusal(bundleBranch(moved.process, source, dir, since))).message,
   ).toContain("changed while World was copying it");
+});
+
+test("the copy-in bundle is made from a depth-1 fetch into a throwaway repository and checked against the scanned commit", async () => {
+  const file = join(dir, "checkout-api.bundle");
+  const tip = join(dir, "tip.git");
+  const pack = (head: string) =>
+    fakeCopyProcess(async (argv) => {
+      if (argv.includes("create")) {
+        await writeFile(file, "bundle");
+        return {};
+      }
+      if (argv.includes("list-heads"))
+        return { stdout: `${head} refs/heads/main\n` };
+      return {};
+    });
+  const fake = pack(COMMIT);
+  expect(await bundleTip(fake.process, source, dir)).toBe(file);
+  expect(fake.calls.map((call) => call.argv)).toEqual([
+    ["git", "init", "--quiet", "--bare", "--template=", "--", tip],
+    [
+      "git",
+      "-C",
+      tip,
+      ...QUIET_WRITE,
+      "fetch",
+      "--quiet",
+      "--no-tags",
+      "--no-write-fetch-head",
+      "--no-recurse-submodules",
+      "--depth=1",
+      "--",
+      TOP,
+      "refs/heads/main:refs/heads/main",
+    ],
+    ["git", "-C", tip, "bundle", "create", "--quiet", file, "refs/heads/main"],
+    ["git", "-C", TOP, "bundle", "list-heads", file],
+  ]);
+  const moved = pack("b".repeat(40));
+  expect(
+    (await refusal(bundleTip(moved.process, source, dir))).message,
+  ).toContain("changed while World was copying it");
+  const broken = fakeCopyProcess((argv) =>
+    argv.includes("--depth=1") ? { code: 128 } : {},
+  );
+  expect(await refusal(bundleTip(broken.process, source, dir))).toMatchObject({
+    status: "failed",
+    message: "Git couldn't pack the branch's latest commit.",
+  });
 });
 
 test("git missing or too slow fails the item with a plain sentence", async () => {

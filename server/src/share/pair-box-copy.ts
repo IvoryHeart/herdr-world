@@ -6,7 +6,7 @@
  * nothing is written as root and no shell reads a person's text.
  *
  * Copy once: a destination that already exists is refused, never replaced
- * (`git clone` refuses a non-empty folder, `ln -T` an existing name).
+ * (`requireFree` before a repository, `ln -T` for a file).
  * Updating a copied item is a push by hand (`share-update.ts`, task 2.4a).
  */
 import {
@@ -16,6 +16,7 @@ import {
 import { shareExecArgv } from "../containers/share-container";
 import type { CopyProcess } from "./copy-process";
 import { refuse, runStep } from "./copy-step";
+import { QUIET_WRITE } from "./git-history";
 
 /** Where copied items go in the pair-box image's workspace volume. */
 export const COPY_IN_PATHS = {
@@ -109,28 +110,64 @@ export function pairBoxCopy(
       return remote;
     },
 
-    /** Clone `branch` from a bundle in the container, with no remote left behind. */
-    async clone(bundle: string, branch: string, dest: string): Promise<void> {
-      await step(
-        [
-          "git",
-          "clone",
-          "--quiet",
-          "--branch",
-          branch,
-          "--single-branch",
-          "--",
-          bundle,
-          dest,
-        ],
-        "clone the repository in the container",
-        { timeoutMs: CLONE_TIMEOUT_MS },
-      );
-      // The bundle is removed next; a remote pointing at it would dangle.
-      await step(
-        ["git", "-C", dest, "remote", "remove", "origin"],
-        "finish the clone in the container",
-      );
+    /**
+     * Make a repository at `dest` holding only `commit`, the tip of `branch`,
+     * from a tip-only bundle (`bundleTip`): the commit is listed as a shallow
+     * boundary first, so git knows its parents are deliberately absent, then
+     * the bundle is taken in with hooks off and the files are checked out. No
+     * remote is left behind. A failure removes the half-made folder (it did
+     * not exist before: the caller checked with `requireFree`).
+     */
+    async cloneTip(
+      bundle: string,
+      input: { branch: string; commit: string },
+      dest: string,
+    ): Promise<void> {
+      const ref = `refs/heads/${input.branch}`;
+      const doing = "clone the repository in the container";
+      try {
+        await step(
+          ["git", "init", "--quiet", "--template=", "--", dest],
+          doing,
+        );
+        await step(["git", "-C", dest, "symbolic-ref", "HEAD", ref], doing);
+        await step(
+          ["dd", `of=${dest}/.git/shallow`, "conv=excl", "status=none"],
+          doing,
+          {
+            stdin: { text: `${input.commit}\n` },
+          },
+        );
+        await step(
+          [
+            "git",
+            "-C",
+            dest,
+            ...QUIET_WRITE,
+            "fetch",
+            "--quiet",
+            "--update-head-ok",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--no-recurse-submodules",
+            "--",
+            bundle,
+            `${ref}:${ref}`,
+          ],
+          doing,
+          { timeoutMs: CLONE_TIMEOUT_MS },
+        );
+        await step(
+          ["git", "-C", dest, ...QUIET_WRITE, "reset", "--hard", "--quiet"],
+          doing,
+          { timeoutMs: CLONE_TIMEOUT_MS },
+        );
+      } catch (error) {
+        await step(["rm", "-rf", "--", dest], "tidy the container").catch(
+          () => {},
+        );
+        throw error;
+      }
     },
 
     /** Give a staged file its name in the shared folder; an existing name is refused. */

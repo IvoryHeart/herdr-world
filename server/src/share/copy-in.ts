@@ -6,8 +6,10 @@
  *
  * - A repository is packed with `git bundle` here, streamed into the
  *   container and cloned there as `/workspace/<name>`, so no network or
- *   credential is needed. The scan reads the branch's tracked files at the
- *   commit that is packed; its history is not scanned in this step.
+ *   credential is needed. Only the branch's current commit is packed (same
+ *   commit id, no parent, no older object: `bundleTip`), so the scan of that
+ *   commit's files covers everything that enters; a secret committed and
+ *   later deleted never does. The container's copy is shallow at that commit.
  * - A file is read once into World's temporary folder, scanned, streamed in
  *   and named `/workspace/shared/<name>`.
  *
@@ -27,7 +29,7 @@ import {
   pairBoxCopy,
 } from "./pair-box-copy";
 import {
-  bundleBranch,
+  bundleTip,
   findingsSentence,
   inspectRepository,
   scanBranch,
@@ -90,9 +92,13 @@ async function copyRepository(
   const dest = `${COPY_IN_PATHS.workspace}/${source.name}`;
   await copier.requireFree(dest, `A folder named ${source.name}`);
   refuseFindings(await scanBranch(ports.process, source));
-  const bundle = await bundleBranch(ports.process, source, dir);
+  const bundle = await bundleTip(ports.process, source, dir);
   await withStaged(copier, bundle, (remote) =>
-    copier.clone(remote, source.branch, dest),
+    copier.cloneTip(
+      remote,
+      { branch: source.branch, commit: source.commit },
+      dest,
+    ),
   );
   return dest;
 }

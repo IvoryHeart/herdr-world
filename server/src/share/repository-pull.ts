@@ -7,12 +7,15 @@
  * checked-out branch, working folder, index or any other ref, never checks
  * anything out, and runs no hook. The ref moves only forward from the value
  * read for the preview; one that diverged is refused, never overwritten.
- * Nothing is scanned: it arrives in the person's own World.
+ * Nothing is scanned: it arrives in the person's own World. The shared copy
+ * holds only the commit it was copied in at and what came after (no older
+ * history), so the pulled commits land on the person's real history in the
+ * same repository, where they merge and push normally.
  */
 import { join } from "node:path";
 import type { CopyInPorts } from "./copy-in";
 import { isPlainBranch, isPlainName } from "./copy-in-items";
-import { refuse } from "./copy-step";
+import { refuse, textOf } from "./copy-step";
 import {
   bundleNames,
   changedPaths,
@@ -41,11 +44,52 @@ type RepositoryPullPlan = {
   top: string;
   local: GitRunner;
   container: GitRunner;
+  /**
+   * The commit the shared copy started from (its shallow boundary), which
+   * this repository holds, when the share ref doesn't exist yet: the pull
+   * is the commits after it. Null when the ref exists or the copy has no
+   * single such commit.
+   */
+  start: string | null;
   /** The new ref's short name, `share/<share-id>/<branch>`. */
   branchName: string;
   change: RepositoryChange;
   expected: RepositoryExpected;
 };
+
+/**
+ * The commit the shared copy started from: the one root of the container's
+ * branch (the copy is shallow there). It must be in this repository, which
+ * is how a pull into some other repository is refused with a clear reason.
+ * Null when the copy has no single root.
+ */
+async function copyStart(
+  local: GitRunner,
+  container: GitRunner,
+  to: string,
+  top: string,
+): Promise<string | null> {
+  const roots = textOf(
+    await container(
+      ["rev-list", "--max-parents=0", "--end-of-options", to],
+      "read the history",
+    ),
+  )
+    .split("\n")
+    .filter(Boolean);
+  const [root] = roots;
+  if (roots.length !== 1 || !root) return null;
+  const known = await local(
+    ["cat-file", "-e", "--end-of-options", `${root}^{commit}`],
+    "read the history",
+    { allowExit: [1, 128] },
+  );
+  if (known.code !== 0)
+    refuse(
+      `${top} doesn't hold the commit ${root.slice(0, 12)} that the shared copy started from; only the latest commit was copied in, so pull into the repository it came from.`,
+    );
+  return root;
+}
 
 /** Check a repository pull and work out what it would change. */
 export async function planRepositoryPull(
@@ -77,6 +121,7 @@ export async function planRepositoryPull(
   if (!to)
     refuse(`The shared copy of ${item.folder} has no branch "${item.branch}".`);
   const expected = { old_commit: from, new_commit: to };
+  const start = from ? null : await copyStart(local, container, to, top);
   const base = {
     kind: "repository",
     branch: item.branch,
@@ -84,11 +129,12 @@ export async function planRepositoryPull(
     from,
     to,
   } as const;
-  if (from === to)
+  if (from === to || start === to)
     return {
       top,
       local,
       container,
+      start: null,
       branchName,
       change: { ...base, commits: 0, files: [], files_total: 0 },
       expected,
@@ -97,12 +143,14 @@ export async function planRepositoryPull(
     refuse(
       `${branchName} in ${top} has commits the shared copy doesn't; World never overwrites it.`,
     );
-  const commits = await commitCount(container, from, to);
-  const { paths, total } = await changedPaths(container, from, to);
+  const since = from ?? start;
+  const commits = await commitCount(container, since, to);
+  const { paths, total } = await changedPaths(container, since, to);
   return {
     top,
     local,
     container,
+    start,
     branchName,
     change: { ...base, commits, files: paths, files_total: total },
     expected,
@@ -111,7 +159,7 @@ export async function planRepositoryPull(
 
 /** A preview's status for a plan. */
 export function repositoryPullVerdict(plan: RepositoryPullPlan) {
-  return plan.change.from === plan.change.to
+  return plan.change.from === plan.change.to || plan.change.commits === 0
     ? ({ status: "unchanged" } as const)
     : ({ status: "ready" } as const);
 }
@@ -138,11 +186,12 @@ export async function applyRepositoryPull(
     refuse(
       `${branchName} changed on this computer since you saw it; preview again.`,
     );
-  if (change.from === change.to) return { plan, pulled: false };
+  if (change.from === change.to || change.commits === 0)
+    return { plan, pulled: false };
   const file = join(tools.dir, `${item.folder}.bundle`);
   await tools.update.bundleOut(plan.container, {
     branch: item.branch,
-    since: change.from,
+    since: change.from ?? plan.start,
     localFile: file,
   });
   await local(["bundle", "verify", "--quiet", file], "check the pulled branch");

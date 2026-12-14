@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyIn, type CopyInPorts } from "./copy-in";
+import { QUIET_WRITE } from "./git-history";
 import type { CopyProcessOptions } from "./copy-process";
 import { fakeCopyProcess, insideCommand } from "./testing/copy-process";
 
@@ -118,8 +119,11 @@ test("a repository goes in as a bundle cloned under /workspace, and a file under
     "test ! -e /workspace/checkout-api",
     "mkdir -p -- /workspace/.herdr-copy-in",
     "dd of=/workspace/.herdr-copy-in/n1.part bs=1M conv=excl status=none",
-    "git clone --quiet --branch main --single-branch -- /workspace/.herdr-copy-in/n1.part /workspace/checkout-api",
-    "git -C /workspace/checkout-api remote remove origin",
+    "git init --quiet --template= -- /workspace/checkout-api",
+    "git -C /workspace/checkout-api symbolic-ref HEAD refs/heads/main",
+    "dd of=/workspace/checkout-api/.git/shallow conv=excl status=none",
+    `git -C /workspace/checkout-api ${QUIET_WRITE.join(" ")} fetch --quiet --update-head-ok --no-tags --no-write-fetch-head --no-recurse-submodules -- /workspace/.herdr-copy-in/n1.part refs/heads/main:refs/heads/main`,
+    `git -C /workspace/checkout-api ${QUIET_WRITE.join(" ")} reset --hard --quiet`,
     "rm -f -- /workspace/.herdr-copy-in/n1.part",
     "test ! -e /workspace/shared/plan.md",
     "mkdir -p -- /workspace/.herdr-copy-in",
@@ -187,7 +191,7 @@ test("an existing destination is refused before anything is scanned or sent", as
 
 test("a failed clone fails the item, still removes the staged bundle there and World's folder here", async () => {
   const fake = world((argv) =>
-    insideCommand(argv)[1] === "clone" ? { code: 128 } : undefined,
+    argv[0] === "podman" && argv.includes("fetch") ? { code: 128 } : undefined,
   );
   const [result] = await copyIn(
     [
