@@ -97,6 +97,17 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 - **AND** a branch on Dev A's computer that does not contain pair-box's commit is refused rather than forced
 - **AND** new commits that merge in history older than pair-box's commit are refused, so older history never travels
 
+#### Scenario: A push to a branch an agent works on
+
+- **WHEN** Dev A pushes a branch that a task's worktree in pair-box has checked out
+- **THEN** World moves the branch in that worktree, so its files and its branch stay together
+- **AND** refuses, naming the folder and changing nothing, while that worktree has uncommitted changes or a file the push would overwrite
+
+#### Scenario: A pull while work is uncommitted
+
+- **WHEN** Dev A pulls a branch whose folder in pair-box holds uncommitted changes or new files
+- **THEN** World says how many there are and in which folder, also when there are no new commits to pull
+
 #### Scenario: A push refused because the shared copy moved
 
 - **WHEN** pair-box's branch or shared file changed after Dev A's preview

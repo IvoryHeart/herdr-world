@@ -164,6 +164,7 @@ export async function planRepositoryPush(
     );
   const commits = await commitCount(local, from, source.commit);
   const { paths, total } = await changedPaths(local, from, source.commit);
+  await update.checkout(container, source.branch);
   const findings = await scanNewCommits(ports.process, source, from);
   return {
     source,

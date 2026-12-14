@@ -133,6 +133,7 @@ export function previewPull(
         return {
           item,
           ...repositoryPullVerdict(plan),
+          note: plan.note,
           change: plan.change,
           expected: plan.expected,
         };
@@ -171,6 +172,7 @@ export function applyPull(
         return {
           item,
           status: pulled ? "done" : "unchanged",
+          note: plan.note,
           change: plan.change,
           destination: plan.branchName,
         };

@@ -185,6 +185,8 @@ type UpdatePreview<Item, Expected> = {
   status: "ready" | "unchanged" | "refused" | "failed";
   /** One plain sentence; never a secret, never an engine's raw text. */
   reason?: string;
+  /** What a pull leaves behind in the container, when there is any. */
+  note?: string;
   change?: UpdateChange;
   expected?: Expected;
 };
@@ -194,6 +196,8 @@ export type UpdateResult<Item> = {
   item: Item;
   status: "done" | "unchanged" | "refused" | "failed";
   reason?: string;
+  /** What a pull leaves behind in the container, when there is any. */
+  note?: string;
   change?: UpdateChange;
   /** Where the item now is: a container path, a local file, or a local ref. */
   destination?: string;

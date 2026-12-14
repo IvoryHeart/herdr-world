@@ -154,8 +154,10 @@
   hook, no checkout), `server/src/share/file-pull.ts` (a new local file only,
   never through a link on either side, 16 MB at most),
   `server/src/share/pair-box-update.ts` (container argv: `stat`, `dd
-  iflag=nofollow`, `mv -T`, `fetch` then `merge --ff-only` or a
+  iflag=nofollow`, `mv -T`, `fetch` then `merge --ff-only` in the folder that has the branch, or a
   compare-and-swap `update-ref`, `bundle create` and `cat` out),
+  `server/src/share/container-checkout.ts` (which folder of the container has
+  a branch checked out, and how much is uncommitted there),
   `server/src/share/git-history.ts` (one set of history questions for both
   sides, and `GIT`, the one start of every git call: `--no-replace-objects`,
   so the scan reads what a bundle carries), `server/src/share/share-tip.test.ts` (real git in temporary

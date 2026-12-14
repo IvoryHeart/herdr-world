@@ -95,6 +95,26 @@ if (process.env.UPDATE_DOM !== "1") {
     await view.submit();
   }
 
+  test("a pull with nothing new says what the container has not committed, not that both sides are the same", async () => {
+    const note = "The container has 2 uncommitted changes in /workspace/app.";
+    const { client } = fakeClient({
+      previewUpdate: async (_container, request) => ({
+        request,
+        status: "unchanged",
+        note,
+      }),
+    });
+    const view = await open(client, "pull");
+    await view.type(view.input("Repository folder in the container"), "app");
+    await view.type(view.input("Branch"), "main");
+    await view.type(view.input("Local repository path"), REPO);
+    await view.submit();
+    expect(view.host.textContent).toContain(note);
+    expect(view.host.textContent).toContain("every commit is already here");
+    expect(view.host.textContent).not.toContain("already the same");
+    view.close();
+  });
+
   test("nothing is sent until the item is valid, and a preview never applies", async () => {
     const { client, calls } = fakeClient();
     const view = await open(client);

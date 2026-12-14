@@ -188,6 +188,13 @@ test("push and pull, of a branch and of a file, are understood in every outcome"
   await same({ direction: "push", item: branch });
   await same({ direction: "push", item: file });
   await same(pullBranch);
+  // What nobody committed in the container is said, and reaches the browser.
+  await writeFile(join(box, "app.txt"), "half done\n");
+  expect(await client.previewUpdate(container, pullBranch)).toMatchObject({
+    status: "unchanged",
+    note: expect.stringContaining("1 uncommitted change in /workspace/shop"),
+  });
+  await git(box, "checkout", "--quiet", "--", "app.txt");
 
   await commit(top, "app.txt", "two\n");
   await move({ direction: "push", item: branch });

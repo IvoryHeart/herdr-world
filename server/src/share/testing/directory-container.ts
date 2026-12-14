@@ -65,6 +65,15 @@ export function directoryContainer(root: string, engine: string): CopyProcess {
         () => done(1),
       );
     }
-    return spawnCopyProcess(command, options);
+    const result = await spawnCopyProcess(command, options);
+    // Git names worktrees by where they really are; the container says /workspace.
+    return command.includes("worktree") && command.includes("list")
+      ? done(
+          result.code,
+          new TextDecoder()
+            .decode(result.stdout)
+            .replaceAll(workspaceIn(root), WORKSPACE),
+        )
+      : result;
   };
 }

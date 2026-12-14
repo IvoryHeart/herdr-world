@@ -75,6 +75,8 @@ test("a repository push previews the fast-forward, then sends only the new commi
   expect(container(fake.calls)).toEqual([
     "test -d /workspace/checkout-api/.git",
     `git --no-replace-objects -C /workspace/checkout-api rev-parse --verify --quiet --end-of-options refs/heads/main^{commit}`,
+    "git --no-replace-objects -C /workspace/checkout-api worktree list --porcelain -z",
+    "git --no-replace-objects -C /workspace/checkout-api --no-optional-locks -c core.fsmonitor=false status --porcelain=v1 -z --no-renames --untracked-files=no",
   ]);
   fake.calls.length = 0;
   const result = await applyPush(
@@ -95,11 +97,14 @@ test("a repository push previews the fast-forward, then sends only the new commi
   expect(container(fake.calls)).toEqual([
     "test -d /workspace/checkout-api/.git",
     `git --no-replace-objects -C /workspace/checkout-api rev-parse --verify --quiet --end-of-options refs/heads/main^{commit}`,
+    "git --no-replace-objects -C /workspace/checkout-api worktree list --porcelain -z",
+    "git --no-replace-objects -C /workspace/checkout-api --no-optional-locks -c core.fsmonitor=false status --porcelain=v1 -z --no-renames --untracked-files=no",
     "mkdir -p -- /workspace/.herdr-copy-in",
     "dd of=/workspace/.herdr-copy-in/n1.part bs=1M conv=excl status=none",
     `git --no-replace-objects -C /workspace/checkout-api ${quiet} fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules -- /workspace/.herdr-copy-in/n1.part refs/heads/main`,
-    "git --no-replace-objects -C /workspace/checkout-api symbolic-ref --quiet HEAD",
-    `git --no-replace-objects -C /workspace/checkout-api ${quiet} merge --ff-only --quiet ${NEW}`,
+    "git --no-replace-objects -C /workspace/checkout-api worktree list --porcelain -z",
+    "git --no-replace-objects -C /workspace/checkout-api --no-optional-locks -c core.fsmonitor=false status --porcelain=v1 -z --no-renames --untracked-files=no",
+    `git --no-replace-objects -C /workspace/checkout-api ${quiet} merge --ff-only --no-overwrite-ignore --quiet ${NEW}`,
     "rm -f -- /workspace/.herdr-copy-in/n1.part",
   ]);
   const git = localGit(fake.calls);
@@ -186,8 +191,11 @@ test("a branch that moves in the container during the fast-forward is refused, n
 
 test("a branch not checked out in the container moves only by a compare-and-swap from the previewed commit", async () => {
   const fake = updateWorld(initialState(top), (argv) =>
-    insideCommand(argv).includes("symbolic-ref")
-      ? { stdout: "refs/heads/other\n" }
+    insideCommand(argv).includes("worktree")
+      ? {
+          stdout:
+            "worktree /workspace/checkout-api\0branch refs/heads/other\0\0",
+        }
       : undefined,
   );
   await applyPush(
