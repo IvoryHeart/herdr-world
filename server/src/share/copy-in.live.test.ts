@@ -1,6 +1,6 @@
 /**
  * Copy-in against a real Docker engine and the pair-box image: start a share
- * container, copy a synthetic repository and file in, look inside, then
+ * container, copy a synthetic repository (with a deleted key in its older history, which must not arrive) and file in, look inside, then
  * remove the container and its volume. Opt in with HERDR_WORLD_LIVE_DOCKER=1
  * and `bun run test --live server/src/share/copy-in.live.test.ts`; needs the
  * image built by scripts/containers/build-pair-box.ts. The test runner gives
@@ -55,23 +55,25 @@ liveTest(
       const login = (await readFile(join(scratch, "key.pub"), "utf8")).trim();
       const repo = join(scratch, "demo-repo");
       await mkdir(repo);
-      await writeFile(join(repo, "README.md"), "# Demo\n");
+      const devA = [
+        "-c",
+        "user.name=Dev A",
+        "-c",
+        "user.email=dev-a@example.com",
+      ];
       await run(["git", "init", "--quiet", "--initial-branch=main"], repo);
+      // A synthetic key committed and then deleted: older history that must not be sent.
+      const oldKey = ["xo", "xb-", "1234567890-abcdefghij"].join("");
+      await writeFile(join(repo, "old.key"), `${oldKey}\n`);
+      await run(["git", "add", "old.key"], repo);
+      await run(["git", ...devA, "commit", "--quiet", "-m", "Add key"], repo);
+      const keyBlob = (
+        await run(["git", "rev-parse", "HEAD:old.key"], repo)
+      ).trim();
+      await run(["git", "rm", "--quiet", "old.key"], repo);
+      await writeFile(join(repo, "README.md"), "# Demo\n");
       await run(["git", "add", "README.md"], repo);
-      await run(
-        [
-          "git",
-          "-c",
-          "user.name=Dev A",
-          "-c",
-          "user.email=dev-a@example.com",
-          "commit",
-          "--quiet",
-          "-m",
-          "Start",
-        ],
-        repo,
-      );
+      await run(["git", ...devA, "commit", "--quiet", "-m", "Start"], repo);
       const note = join(scratch, "note.txt");
       await writeFile(note, "hello from Dev A\n");
       const leaky = join(scratch, ".env");
@@ -113,6 +115,24 @@ liveTest(
       expect(
         await inside(["git", "-C", "/workspace/demo-repo", "remote"]),
       ).toBe("");
+      // Only the latest commit went in: the deleted key's blob is not there.
+      const missing = await runProcessWithCodeTimeout(
+        [
+          "docker",
+          "exec",
+          "-u",
+          "box",
+          name,
+          "git",
+          "-C",
+          "/workspace/demo-repo",
+          "cat-file",
+          "-e",
+          keyBlob,
+        ],
+        60_000,
+      );
+      expect(missing.code).not.toBe(0);
       expect(await inside(["cat", "/workspace/demo-repo/README.md"])).toBe(
         "# Demo\n",
       );

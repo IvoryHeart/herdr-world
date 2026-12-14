@@ -46,8 +46,9 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 #### Scenario: Dev A copies a repository branch in
 
 - **WHEN** Dev A copies the `main` branch of the `checkout-api` repository on their computer into a running pair-box
-- **THEN** World packs that branch on Dev A's computer, clones it inside pair-box as `/workspace/checkout-api` without network access or credentials, leaves no remote pointing back, removes everything it staged on both sides, and records the copy in Dev A's World history
-- **AND** the scan read the branch's tracked files at the commit that was copied; a branch too large to scan is refused rather than copied unscanned
+- **THEN** World packs that branch's current commit on Dev A's computer, creates it inside pair-box as `/workspace/checkout-api` without network access or credentials, leaves no remote pointing back, removes everything it staged on both sides, and records the copy in Dev A's World history
+- **AND** only that commit enters pair-box, with the same commit id as on Dev A's computer: no older commit and no object reachable only from older commits (a key that was committed and later deleted is not there), and the copy is shallow at that commit
+- **AND** the scan read the branch's tracked files at the commit that was copied, which is everything that entered; a branch too large to scan is refused rather than copied unscanned
 
 #### Scenario: Copy once
 
@@ -64,6 +65,7 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 - **WHEN** Dev A previews a push of `checkout-api`'s `main` after committing on top of what pair-box has
 - **THEN** World shows the container's commit, the new commit, the number of commits and the changed paths without changing anything; on Dev A's confirmation with those values it scans every file the new commits add, sends only those commits, moves pair-box's `main` forward, and records the push in Dev A's World history
 - **AND** a branch on Dev A's computer that does not contain pair-box's commit is refused rather than forced
+- **AND** new commits that merge in history older than pair-box's commit are refused, so older history never travels
 
 #### Scenario: A push refused because the shared copy moved
 
@@ -73,7 +75,7 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 #### Scenario: Dev A pulls a branch into a new ref only
 
 - **WHEN** Dev A pulls pair-box's `main` into their own `checkout-api` work tree
-- **THEN** World shows the change first, then saves the branch only as `share/<share-id>/main`, never touching Dev A's checked-out branch, working folder, index or other branches and running no hook; a `share/<share-id>/main` that already holds commits pair-box lacks is refused, never overwritten, and a pulled file is written only as a new file
+- **THEN** World shows the change first, then saves the branch only as `share/<share-id>/main`, never touching Dev A's checked-out branch, working folder, index or other branches and running no hook; the pulled commits sit on Dev A's own history (their parent is the commit that was copied in), so they merge and push normally, and a repository that does not hold that commit is refused; a `share/<share-id>/main` that already holds commits pair-box lacks is refused, never overwritten, and a pulled file is written only as a new file
 
 #### Scenario: Dev B pushes an updated task
 

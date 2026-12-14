@@ -4,9 +4,10 @@
  * tracked files for secrets, and pack the branch into a `git bundle`, so the
  * container can clone it with no network and no credentials.
  *
- * The scan reads the branch's tip as committed (not the working folder, and
- * not its history), bounded by file count and size; binary files are
- * skipped. Every git call is a fixed argv through the injected process.
+ * The scan reads the branch's tip as committed (not the working folder), and
+ * the copy-in sends only that tip commit (`bundleTip`), never older history,
+ * so the scan covers everything that enters the container; it is bounded by
+ * file count and size, and binary files are skipped. Every git call is a fixed argv through the injected process.
  */
 import { stat } from "node:fs/promises";
 import { basename, isAbsolute, join, normalize } from "node:path";
@@ -20,6 +21,7 @@ import {
   GIT_TIMEOUT_MS,
   git,
   localGit,
+  QUIET_WRITE,
 } from "./git-history";
 import { secretFileKind, secretKindsIn } from "./secret-scan";
 
@@ -239,31 +241,15 @@ export async function scanBranch(
 }
 
 /**
- * Pack the branch into `<dir>/<name>.bundle` and check the bundle names the
- * commit that was scanned, so what is copied is what was scanned. With
- * `since`, only the commits after that one are packed (a push update).
+ * Check a freshly made bundle: it names the commit that was scanned (so what
+ * is copied is what was scanned) and is within the size limit.
  */
-export async function bundleBranch(
+async function checkBundle(
   process: CopyProcess,
   source: RepositorySource,
-  dir: string,
-  since?: string,
-): Promise<string> {
-  const file = join(dir, `${source.name}.bundle`);
+  file: string,
+): Promise<void> {
   const ref = `refs/heads/${source.branch}`;
-  await runStep(
-    process,
-    git(
-      source.top,
-      "bundle",
-      "create",
-      "--quiet",
-      file,
-      since ? `${since}..${ref}` : ref,
-    ),
-    { timeoutMs: BUNDLE_TIMEOUT_MS },
-    { tool: "Git", doing: "pack the branch" },
-  );
   const heads = await runStep(
     process,
     git(source.top, "bundle", "list-heads", file),
@@ -276,5 +262,86 @@ export async function bundleBranch(
     refuse(
       `${source.name}'s "${source.branch}" is larger than ${MAX_BUNDLE_BYTES / 1024 / 1024} MB packed; World copies at most that much at once.`,
     );
+}
+
+/**
+ * Pack only the branch's current commit into `<dir>/<name>.bundle` (a
+ * copy-in): the commit, its tree and the files in it, with the same commit
+ * id and none of its parents or any older object, so a secret committed and
+ * later deleted never enters the container. A throwaway shallow repository
+ * in `dir` fetches the commit at depth 1 from the source (read only; the
+ * source and its checkout are never changed) and bundles it, so the bundle
+ * names the commit that was scanned and has no prerequisite. The container
+ * lists the commit as a shallow boundary before taking the bundle in.
+ */
+export async function bundleTip(
+  process: CopyProcess,
+  source: RepositorySource,
+  dir: string,
+): Promise<string> {
+  const file = join(dir, `${source.name}.bundle`);
+  const ref = `refs/heads/${source.branch}`;
+  const tip = join(dir, "tip.git");
+  await runStep(
+    process,
+    ["git", "init", "--quiet", "--bare", "--template=", "--", tip],
+    { timeoutMs: GIT_TIMEOUT_MS },
+    { tool: "Git", doing: "prepare the packed branch" },
+  );
+  await runStep(
+    process,
+    git(
+      tip,
+      ...QUIET_WRITE,
+      "fetch",
+      "--quiet",
+      "--no-tags",
+      "--no-write-fetch-head",
+      "--no-recurse-submodules",
+      "--depth=1",
+      "--",
+      source.top,
+      `${ref}:${ref}`,
+    ),
+    { timeoutMs: BUNDLE_TIMEOUT_MS },
+    { tool: "Git", doing: "pack the branch's latest commit" },
+  );
+  await runStep(
+    process,
+    git(tip, "bundle", "create", "--quiet", file, ref),
+    { timeoutMs: BUNDLE_TIMEOUT_MS },
+    { tool: "Git", doing: "pack the branch" },
+  );
+  await checkBundle(process, source, file);
+  return file;
+}
+
+/**
+ * Pack the commits after `since` up to the branch into
+ * `<dir>/<name>.bundle` (a push update) and check the bundle names the
+ * commit that was scanned. `since` is the container's commit, so the bundle's
+ * only prerequisite is a commit the container has.
+ */
+export async function bundleBranch(
+  process: CopyProcess,
+  source: RepositorySource,
+  dir: string,
+  since: string,
+): Promise<string> {
+  const file = join(dir, `${source.name}.bundle`);
+  await runStep(
+    process,
+    git(
+      source.top,
+      "bundle",
+      "create",
+      "--quiet",
+      file,
+      `${since}..refs/heads/${source.branch}`,
+    ),
+    { timeoutMs: BUNDLE_TIMEOUT_MS },
+    { tool: "Git", doing: "pack the branch" },
+  );
+  await checkBundle(process, source, file);
   return file;
 }

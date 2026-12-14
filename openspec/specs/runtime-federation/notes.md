@@ -68,16 +68,19 @@
   history entry per item)
 - `server/src/share/copy-in.ts`, `server/src/share/copy-in.test.ts`,
   `server/src/share/copy-in.live.test.ts` (copy once: a repository branch as
-  a `git bundle` from a World temporary folder that is always removed,
-  streamed in on `dd`'s stdin as `box` and cloned at `/workspace/<name>`; a
+  the latest commit only (same commit id, no parent, no older object) as a
+  `git bundle` from a World temporary folder that is always removed,
+  streamed in on `dd`'s stdin as `box` and made at `/workspace/<name>` with
+  that commit listed as a shallow boundary; a
   file at `/workspace/shared/<name>`; an existing destination is refused;
   the live test runs against Docker with `HERDR_WORLD_LIVE_DOCKER=1`)
 - `server/src/share/copy-in-items.ts` (the item schema the verb and the
   service share; plain names, branch names, full paths),
   `server/src/share/repository-source.ts` (work tree and branch checks, the
-  scan of the branch's tracked files at the packed commit: 20,000 files and
-  64 MB at most, binaries skipped, history not scanned; the bundle, 512 MB at
-  most), `server/src/share/file-source.ts` (a regular file, not a link, not
+  scan of the branch's tracked files at the packed commit, which is all that
+  is sent: 20,000 files and 64 MB at most, binaries skipped; `bundleTip`
+  makes the tip-only bundle from a depth-1 fetch into a throwaway repository;
+  the bundle, 512 MB at most), `server/src/share/file-source.ts` (a regular file, not a link, not
   in the home folder's hidden folders even through a folder link, 16 MB at
   most, read once and scanned as sent), `server/src/share/pair-box-copy.ts`
   (golden container argv), `server/src/share/copy-step.ts`,
@@ -96,18 +99,22 @@
   `server/src/share/repository-push.ts` (fast-forward only; only the new
   commits bundled from the container's commit; every blob they add scanned,
   20,000 files and 64 MB at most; refused when the container's branch moved:
-  "pull first"), `server/src/share/file-push.ts` (replace
+  "pull first", or when a new commit merges in history older than the
+  container's commit, which would send history it lacks), `server/src/share/file-push.ts` (replace
   `/workspace/shared/<name>` only while its content hash matches the
   preview, checked again before the rename), `server/src/share/repository-pull.ts`
   (bundle packed inside the container, streamed out bounded, heads checked,
-  fetched only into `refs/heads/share/<share-id>/<branch>`, forward only, no
+  the first pull being the commits after the copied commit, which the
+  repository must hold; fetched only into `refs/heads/share/<share-id>/<branch>`, forward only, no
   hook, no checkout), `server/src/share/file-pull.ts` (a new local file only,
   never through a link on either side, 16 MB at most),
   `server/src/share/pair-box-update.ts` (container argv: `stat`, `dd
   iflag=nofollow`, `mv -T`, `fetch` then `merge --ff-only` or a
   compare-and-swap `update-ref`, `bundle create` and `cat` out),
   `server/src/share/git-history.ts` (one set of history questions for both
-  sides), `server/src/share/text-change.ts` (bounded line summary), with
+  sides), `server/src/share/share-tip.test.ts` (real git in temporary
+  folders against a local-folder container, `testing/directory-container.ts`:
+  a deleted key's blob never enters; push, pull and task worktrees), `server/src/share/text-change.ts` (bounded line summary), with
   `share-push.test.ts`, `share-pull.test.ts`, `pair-box-update.test.ts`,
   `text-change.test.ts`, the fake `server/src/share/testing/update-world.ts`
   and `server/src/share/share-update.live.test.ts` (Docker,

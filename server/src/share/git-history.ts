@@ -122,6 +122,29 @@ export async function commitCount(
   return Number.isSafeInteger(count) ? count : 0;
 }
 
+/**
+ * Whether every commit `newer` has beyond `older` descends from `older`.
+ * A merge that brings in a branch forked before `older` fails this: its
+ * commits' ancestors are history the other side doesn't hold.
+ */
+export async function onlyDescendants(
+  run: GitRunner,
+  older: string,
+  newer: string,
+): Promise<boolean> {
+  const range = `${older}..${newer}`;
+  const count = (extra: string[]) =>
+    run(
+      ["rev-list", "--count", ...extra, "--end-of-options", range],
+      "compare the history",
+    );
+  const [all, descending] = await Promise.all([
+    count([]),
+    count(["--ancestry-path"]),
+  ]);
+  return textOf(all).trim() === textOf(descending).trim();
+}
+
 /** Changed paths, the first `MAX_LISTED_PATHS` of them, and how many in all. */
 export type PathList = { paths: string[]; total: number };
 

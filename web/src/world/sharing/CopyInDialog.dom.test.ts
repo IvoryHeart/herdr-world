@@ -98,7 +98,7 @@ if (process.env.COPY_IN_DOM !== "1") {
     expect(text).toContain(
       "checked for secrets first; an item with one is not copied",
     );
-    expect(text).toContain("not its history");
+    expect(text).toContain("older history stays on this computer");
     expect(view.button("Copy in")?.hasAttribute("disabled")).toBe(true);
     await view.submit();
     expect(calls).toEqual([]);

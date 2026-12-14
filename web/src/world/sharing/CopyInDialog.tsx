@@ -122,14 +122,15 @@ export function CopyInDialog({
           <CloseButton onClick={onClose} />
         </div>
         <p className="share-note">
-          Each item is copied once: a repository branch (a clone with no remote)
-          or a file, by its full path on this computer. An item that already
-          exists in the container is not copied again.
+          Each item is copied once: a repository branch (its latest commit, with
+          no remote) or a file, by its full path on this computer. An item that
+          already exists in the container is not copied again.
         </p>
         <p className="share-note">
           Each item is checked for secrets first; an item with one is not
-          copied. Only the branch's current files are checked, not its history
-          yet.
+          copied. A repository branch goes in as its latest commit only: its
+          older history stays on this computer, so nothing that was committed
+          and later deleted is sent.
         </p>
         {rows.length ? (
           <ul className="copy-in-items" aria-label="Items to copy">
