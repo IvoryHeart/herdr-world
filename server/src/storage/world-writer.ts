@@ -419,9 +419,10 @@ export function openWorldWriter(
           ) ||
           !Number.isSafeInteger(effect.intent.version) ||
           effect.intent.version < 1 ||
-          !["owner", "agent"].includes(effect.intent.actor?.kind) ||
+          !["owner", "agent", "person"].includes(effect.intent.actor?.kind) ||
           ask.withdrawn ||
           ask.dismissed ||
+          (effect.intent.actor.kind === "person" && ask.owner_only) ||
           (effect.intent.actor.kind === "agent" &&
             (ask.owner_only ||
               !effect.intent.actor.actor.verified ||

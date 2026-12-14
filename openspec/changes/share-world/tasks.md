@@ -42,8 +42,8 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 ## 4. Letters across Worlds (P2)
 
-- [ ] 4.1 Non-loopback peer route in `server/src/world/ask-peers.ts`, admitted by identity and grant; the same `list`, `answer`, `dismiss` surface.
-- [ ] 4.2 New remote actors in `server/src/verbs/types.ts`, denied by default; policies per verb.
+- [x] 4.1 Non-loopback peer route, admitted by identity and grant; the same `list`, `answer`, `dismiss` surface (done: `server/src/share/peer/`, a listener of its own on this computer's Tailscale address (design D14) rather than a wider `ask-peers.ts`, whose loopback route is unchanged; only questions asked in the shared container, never one kept for the owner; calls bounded in size, rate and number at once; an answer is recorded and delivered as that person's, marked untrusted; not checked against a real Tailscale).
+- [x] 4.2 New remote actors in `server/src/verbs/types.ts`, denied by default; policies per verb (done: `remote_world` and `remote_person`; five `peer` verbs in `server/src/verbs/peer.ts`, plus the delivery of an answer already recorded; every other row of the policy baseline denies both).
 - [ ] 4.3 Letters labelled untrusted in the Post office; never delivered into a shell (`ask-answer-delivery`).
 
 ## 5. Driving (P3)

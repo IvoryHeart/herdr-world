@@ -1,0 +1,252 @@
+/**
+ * Admits one call from another person's World (openspec share-world, D14).
+ * In order, each step before the next and all before the body is read: the
+ * path, headers only a proxy or browser sends, the rate, who owns the TCP
+ * peer address, and the stored grant. The grant is read again after the body
+ * and wherever a change is about to be made, so a revoke in between wins.
+ *
+ * Every refusal reads the same to the caller, except that the person a share
+ * was made with, on the computer it is bound to, is told it was revoked.
+ */
+import { readJsonBody } from "../../http/json-body";
+import {
+  isLiveGrant,
+  type ShareRecord,
+  type SharesPort,
+} from "../../storage/share-store";
+import { admitVerb, checkVerbResult, VerbRefusal } from "../../verbs/admission";
+import { registeredVerb } from "../../verbs/registry";
+import type { Actor } from "../../verbs/types";
+import type { IdentityAdapter, PeerIdentity } from "../identity/identity";
+import { createAdmissionLimits } from "./admission-limits";
+import { type PeerCall, PEER_LIMITS, parsePeerPath } from "./protocol";
+import type { PeerSessions } from "./sessions";
+
+/** A plain sentence the admitted person may read. */
+export class PeerRefusal extends Error {}
+/** The grant ended while a call was being answered. */
+class GrantEnded extends Error {}
+
+/** An admitted call, as the code that answers it sees it. */
+export type AdmittedCall = {
+  person: PeerIdentity;
+  /** The share as stored now; throws once its grant no longer allows this call. */
+  current(): ShareRecord;
+};
+
+/** What answers each call, given a body already checked against its verb. */
+export type PeerOperations = {
+  "share.accept": (call: AdmittedCall) => Promise<unknown>;
+  "share.state": (call: AdmittedCall) => Promise<unknown>;
+  "asks.list": (call: AdmittedCall) => Promise<unknown>;
+  "asks.answer": (
+    call: AdmittedCall,
+    params: { id: string; answer: string },
+  ) => Promise<unknown>;
+  "asks.dismiss": (
+    call: AdmittedCall,
+    params: { id: string },
+  ) => Promise<unknown>;
+};
+
+export type PeerHandlerPorts = {
+  now(): number;
+  identity: Pick<IdentityAdapter, "whois">;
+  /** This computer's own node id: World never admits itself. */
+  self(): string | null;
+  shares: Pick<SharesPort, "get">;
+  sessions: PeerSessions;
+  operations: PeerOperations;
+  log(message: string): void;
+};
+
+/** Whose act each call is; the registry's policy then decides. */
+const CALL_ACTORS: Record<PeerCall, Extract<Actor, `remote_${string}`>> = {
+  "share.accept": "remote_person",
+  "share.state": "remote_world",
+  "asks.list": "remote_world",
+  "asks.answer": "remote_person",
+  "asks.dismiss": "remote_person",
+};
+
+/** Sent by a proxy, Tailscale Serve or Funnel, or a browser; never by a World. */
+const FOREIGN_HEADERS = [
+  "origin",
+  "referer",
+  "cookie",
+  "forwarded",
+  "via",
+  "x-forwarded-for",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+  "x-real-ip",
+  "tailscale-funnel-request",
+  "tailscale-user-login",
+  "sec-fetch-mode",
+  "sec-fetch-site",
+] as const;
+
+const answer = (body: unknown, status: number) =>
+  Response.json(body, {
+    status,
+    headers: { "cache-control": "no-store", connection: "close" },
+  });
+const refused = () => answer({ ok: false, error: "refused" }, 403);
+const revoked = () =>
+  answer({ ok: false, error: "This share was revoked.", revoked: true }, 410);
+const tooMany = () => answer({ ok: false, error: "too many calls" }, 429);
+
+/** Whether the share, as stored now, lets this person make this call. */
+function allows(
+  share: ShareRecord | null,
+  person: PeerIdentity,
+  call: PeerCall,
+): share is ShareRecord {
+  if (share?.role !== "owner" || share.grant.person !== person.login)
+    return false;
+  if (call !== "share.accept")
+    return isLiveGrant(share) && share.grant.node === person.node;
+  // Accepting again from the same computer answers the same, so a reply that
+  // was lost can be asked for again; another computer never takes it over.
+  return (
+    share.state === "active" &&
+    share.grant.generation === share.generation &&
+    (share.grant.node === null || share.grant.node === person.node)
+  );
+}
+
+const wasRevoked = (share: ShareRecord | null, person: PeerIdentity) =>
+  share?.role === "owner" &&
+  share.state === "revoked" &&
+  share.grant.person === person.login &&
+  share.grant.node === person.node;
+
+/** The peer endpoint's one request handler; see the module note. */
+export function createPeerHandler(ports: PeerHandlerPorts) {
+  const limits = createAdmissionLimits(ports.now);
+
+  async function run(
+    request: Request,
+    at: { uid: string; call: PeerCall },
+    person: PeerIdentity,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    const { uid, call } = at;
+    const first = ports.shares.get(uid);
+    const current = () => {
+      const share = ports.shares.get(uid);
+      if (
+        signal.aborted ||
+        !allows(share, person, call) ||
+        share.generation !== first?.generation
+      )
+        throw new GrantEnded();
+      return share;
+    };
+    let params: unknown;
+    try {
+      params = await readJsonBody(request, PEER_LIMITS.requestBytes);
+    } catch {
+      return answer({ ok: false, error: "That call isn't valid." }, 400);
+    }
+    const verb = registeredVerb("peer", call);
+    const granted = current();
+    admitVerb(verb, params, {
+      actor: CALL_ACTORS[call],
+      authorized: () => true,
+      capabilities: () => new Set(granted.grant.scopes),
+      preconditions: () => allows(ports.shares.get(uid), person, call),
+    });
+    const admitted: AdmittedCall = { person, current };
+    const result = await dispatch(ports.operations, call, admitted, params);
+    checkVerbResult(verb, result);
+    return answer({ ok: true, result }, 200);
+  }
+
+  return async (
+    request: Request,
+    peerAddress: string | null | undefined,
+  ): Promise<Response> => {
+    const at = parsePeerPath(new URL(request.url).pathname);
+    if (
+      !at ||
+      request.method !== "POST" ||
+      FOREIGN_HEADERS.some((name) => request.headers.has(name)) ||
+      !peerAddress
+    )
+      return refused();
+    // An IPv4 peer on a dual-stack socket is written as a mapped address.
+    const address = peerAddress.replace(/^::ffff:(?=\d+\.)/i, "");
+    const leave = limits.enter(address);
+    if (!leave) return tooMany();
+    try {
+      const owner = await ports.identity.whois(address);
+      if (!owner.ok) {
+        ports.log(`A call from another World was refused: ${owner.why}`);
+        return refused();
+      }
+      const self = ports.self();
+      if (self === null || owner.value.node === self) return refused();
+      const share = ports.shares.get(at.uid);
+      if (wasRevoked(share, owner.value)) return revoked();
+      if (!allows(share, owner.value, at.call)) return refused();
+      const session = ports.sessions.open(at.uid);
+      try {
+        return await untilEnded(
+          run(request, at, owner.value, session.signal),
+          session.signal,
+        );
+      } finally {
+        session.close();
+      }
+    } catch (error) {
+      if (error instanceof GrantEnded) return revoked();
+      if (error instanceof PeerRefusal)
+        return answer({ ok: false, error: error.message }, 409);
+      if (error instanceof VerbRefusal)
+        return answer({ ok: false, error: "That call isn't allowed." }, 403);
+      ports.log(`A call from another World failed: ${String(error)}`);
+      return answer({ ok: false, error: "World couldn't do that." }, 500);
+    } finally {
+      leave();
+    }
+  };
+}
+
+/** The work's outcome, or its end as soon as the session is cut. */
+function untilEnded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const end = () => reject(new GrantEnded());
+    if (signal.aborted) end();
+    signal.addEventListener("abort", end, { once: true });
+    work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", end));
+  });
+}
+
+const textField = (params: unknown, name: string): string => {
+  const value: unknown =
+    params && typeof params === "object" ? Reflect.get(params, name) : null;
+  if (typeof value !== "string") throw new VerbRefusal(`missing ${name}`);
+  return value;
+};
+
+function dispatch(
+  operations: PeerOperations,
+  call: PeerCall,
+  admitted: AdmittedCall,
+  params: unknown,
+): Promise<unknown> {
+  switch (call) {
+    case "asks.answer":
+      return operations[call](admitted, {
+        id: textField(params, "id"),
+        answer: textField(params, "answer"),
+      });
+    case "asks.dismiss":
+      return operations[call](admitted, { id: textField(params, "id") });
+    default:
+      return operations[call](admitted);
+  }
+}

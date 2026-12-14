@@ -7,6 +7,9 @@ export const ACTORS = [
   "assistant",
   "reconciler",
   "automation",
+  // Another person's World, and that person deciding something in it.
+  "remote_world",
+  "remote_person",
 ] as const;
 export type Actor = (typeof ACTORS)[number];
 export type Policy = "allow" | "acknowledge" | "confirm" | "deny";
@@ -47,7 +50,7 @@ export type Acknowledgement = {
 
 export type Verb = {
   name: string;
-  channel: "rpc" | "cli" | "source" | "effect";
+  channel: "rpc" | "cli" | "source" | "effect" | "peer";
   version: number;
   input: TSchema;
   output: TSchema;

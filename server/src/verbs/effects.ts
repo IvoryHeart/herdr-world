@@ -26,7 +26,13 @@ export const effectVerbs = [
     object({ ask_id: text, answer_occurrence: text }),
     object(),
     "opaque",
-    policies({ browser: "allow", cli_verified: "allow" }),
+    // The other person in a share, whose grant was checked when the answer
+    // was recorded; only the recorded answer is delivered.
+    policies({
+      browser: "allow",
+      cli_verified: "allow",
+      remote_person: "allow",
+    }),
     ["runtime"],
     [
       "answer occurrence and original recipient match",

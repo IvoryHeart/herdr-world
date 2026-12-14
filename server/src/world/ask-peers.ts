@@ -40,7 +40,6 @@ import type { LedgerAsk } from "./world-ledger";
  */
 
 export const ASK_PEER_PATH = "/api/world/ask-peers";
-/** @internal */
 export const ASK_PEER_LIMITS = {
   peers: 8,
   runtimes: 16,
@@ -614,7 +613,7 @@ function peerAsk(
 }
 
 /** What a home shares of one open ask: its words and who asked, no places. */
-function sharedAsk(ask: LedgerAsk) {
+export function sharedAsk(ask: LedgerAsk) {
   return {
     id: ask.id,
     at: ask.at,

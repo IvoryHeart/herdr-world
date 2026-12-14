@@ -65,6 +65,14 @@
   (share-world D14: who owns a tailnet address, from `tailscale whois --json`
   and `status --json`; anything missing, signed out or unexpected verifies
   nobody; listed by `server/src/integrations/registry.ts`).
+- `server/src/share/peer/` (share-world D14: the other person's World.
+  `listener.ts` listens apart from the browser's origin, only on this
+  computer's Tailscale address and only while a share is active; `handler.ts`
+  admits by path, headers, rate, identity and grant before it reads a body;
+  `questions.ts` shows and closes only the shared container's questions;
+  `sessions.ts` is what a revoke cuts; `client.ts` is the recipient's side).
+  Its verbs are `server/src/verbs/peer.ts`, the only ones a remote actor has
+  beside the delivery of an answer already recorded.
 - `server/src/features/containers/share-host.ts`,
   `server/src/features/containers/share-host.test.ts` (`containers.start`
   adds the share's core profile through the profile service's own create;

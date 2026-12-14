@@ -365,8 +365,10 @@ export function answerAsk(
   answer: string,
   by: string,
   at: number,
+  recheck?: () => void,
 ) {
   return ledger.update((document) => {
+    recheck?.();
     const ask = document.asks.find((entry) => entry.id === id);
     if (!ask) throw new CliError("not_found", `no question ${id}`);
     if (ask.withdrawn) throw new CliError("refused", `${id} was withdrawn`);
@@ -388,8 +390,10 @@ export function dismissAsk(
   by: string,
   at: number,
   allFromAsker = false,
+  recheck?: () => void,
 ) {
   return ledger.update((document) => {
+    recheck?.();
     const ask = document.asks.find((entry) => entry.id === id);
     if (!ask) throw new CliError("not_found", `no question ${id}`);
     if (allFromAsker) {

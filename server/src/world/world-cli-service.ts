@@ -10,6 +10,8 @@ import {
   ANSWER_DELIVERY_VERB,
   answeringAgent,
   herdrRecipient,
+  type AnswerActor,
+  answeredBy,
 } from "./ask-delivery-types";
 import { randomBytes } from "node:crypto";
 import { handleWorldCliEndpoint } from "../http/world-cli-endpoint";
@@ -404,18 +406,24 @@ export function createWorldCliService(deps: {
     signal: stopped.signal,
     incarnation,
   });
-  /** The owner answers or dismisses a question this World holds. */
-  async function closeAsOwner(
+  /**
+   * The owner, or the other person in a share, answers or dismisses a
+   * question this World holds; `recheck` runs again right before the write.
+   */
+  async function closeAs(
+    actor: Exclude<AnswerActor, { kind: "agent" }>,
     id: string,
     close: { answer: string } | { allFromAsker: boolean },
+    recheck?: () => void,
   ) {
+    const by = answeredBy(actor);
     try {
       publishLedger(
         await ("answer" in close
           ? recordAnswer
-            ? recordAnswer(id, close.answer, { kind: "owner" })
-            : answerAsk(ledger(), id, close.answer, "owner", now())
-          : dismissAsk(ledger(), id, "owner", now(), close.allFromAsker)),
+            ? recordAnswer(id, close.answer, actor, recheck)
+            : answerAsk(ledger(), id, close.answer, by, now(), recheck)
+          : dismissAsk(ledger(), id, by, now(), close.allFromAsker, recheck)),
         true,
       );
       if ("answer" in close) publishDelivery();
@@ -532,7 +540,8 @@ export function createWorldCliService(deps: {
         } else await peers.dismiss(p.id, p.all_from_asker === true);
         return openAsks();
       }
-      await closeAsOwner(
+      await closeAs(
+        { kind: "owner" },
         p.id,
         method === "world.ask.answer"
           ? { answer }
@@ -605,6 +614,22 @@ export function createWorldCliService(deps: {
       publishLedger(revision, false, false);
       return id;
     },
+    /**
+     * The other person in a share closes one question held here, under their
+     * own login; the caller has checked their grant and that they may see it.
+     */
+    closeForPerson: (
+      id: string,
+      close: { answer: string } | "dismiss",
+      person: string,
+      recheck: () => void,
+    ) =>
+      closeAs(
+        { kind: "person", person },
+        id,
+        close === "dismiss" ? { allFromAsker: false } : close,
+        recheck,
+      ),
     /** Sibling questions changed: pages fetch the open questions again. */
     peersChanged: () => publishLedger(ledger().get().revision, true, false),
     /** `/api/world/ask-peers`: a sibling World reads or closes questions held here. */
@@ -622,8 +647,9 @@ export function createWorldCliService(deps: {
               // and stays in this World only.
               runtimes: ask.runtimes ?? [],
             })),
-        answer: (id, answer) => closeAsOwner(id, { answer }),
-        dismiss: (id, allFromAsker) => closeAsOwner(id, { allFromAsker }),
+        answer: (id, answer) => closeAs({ kind: "owner" }, id, { answer }),
+        dismiss: (id, allFromAsker) =>
+          closeAs({ kind: "owner" }, id, { allFromAsker }),
       });
     },
     start: () => {

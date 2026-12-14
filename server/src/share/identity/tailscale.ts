@@ -153,9 +153,7 @@ export function tailscaleIdentity(
     );
 
   /** A running Tailscale's status, or its state and reason. */
-  async function running(
-    peers: boolean,
-  ): Promise<
+  async function running(peers: boolean): Promise<
     | { ok: true; status: Json }
     | {
         ok: false;
