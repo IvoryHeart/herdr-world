@@ -52,6 +52,8 @@ type Ports = {
    * host and a destroyed one's removed. Absent only where no catalogue runs.
    */
   hosts?: ShareHostCatalogue;
+  /** The person an active share of this container names; it can't be removed then. */
+  sharedWith?(engine: ContainerEngineId, name: string): string | null;
   /** Copy-in's process runner (git here, `<engine> exec` there). */
   copyProcess?: CopyProcess;
   /** Where copy-in makes its temporary folders; the system's by default. */
@@ -277,6 +279,11 @@ export function createContainers(ports: Ports = {}) {
     const local = placement(engine);
     if (method === "world.containers.stop") await local.stop(name);
     else if (method === "world.containers.destroy") {
+      const person = ports.sharedWith?.(engine, name) ?? null;
+      if (person)
+        throw new PlacementError(
+          `This container is shared with ${person}; revoke the share first.`,
+        );
       await local.destroy(name);
       if (ports.hosts) await removeShareHost(ports.hosts, engine, name);
     } else throw new PlacementError(`World has no containers verb ${method}.`);

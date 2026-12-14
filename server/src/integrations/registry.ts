@@ -10,6 +10,7 @@ import type { WorldSourceStatus } from "../../../shared/worldSources";
 import type { WorldIntegrationStatus } from "../cli/integration";
 import type { ConnectionState } from "../connections/types";
 import type { ContainerEngineProbe } from "../containers/engines";
+import type { IdentityStatus } from "../share/identity/identity";
 import type { OfficeObservabilityConfiguration } from "../world/observability";
 
 /**
@@ -46,6 +47,8 @@ export type IntegrationsInputs = {
   harnesses: () => HarnessInput[];
   /** Container engines on the service's computer (share-world, D13). */
   containers?: () => Promise<ContainerEngineProbe[]>;
+  /** Tailscale, which names the other person in a share (share-world, D14). */
+  identity?: () => Promise<IdentityStatus>;
   vault: () => VaultStatus;
   now: () => number;
 };
@@ -243,6 +246,40 @@ export function containerEntry(
   };
 }
 
+const IDENTITY_STATES: Record<
+  Exclude<IdentityStatus["state"], "missing">,
+  IntegrationEntry["state"]
+> = {
+  ready: "connected",
+  stopped: "available",
+  signed_out: "needs_connect",
+  failed: "error",
+};
+
+/**
+ * Tailscale, beside the containers it lets two people share: listed once it
+ * is installed, like a container engine. World only reads from it, so there
+ * is nothing to connect here.
+ */
+function identityEntry(status: IdentityStatus | null): IntegrationEntry[] {
+  if (!status || status.state === "missing") return [];
+  return [
+    {
+      id: "container:tailscale",
+      kind: "container",
+      type: "tailscale",
+      label: "Tailscale",
+      provides: ["peer_identity"],
+      state: IDENTITY_STATES[status.state],
+      detail: status.detail,
+      settings: status.version
+        ? [{ key: "version", label: "Version", value: status.version }]
+        : [],
+      control: "none",
+    },
+  ];
+}
+
 function settle<T>(read: () => T, fallback: T): T {
   try {
     return read();
@@ -254,9 +291,10 @@ function settle<T>(read: () => T, fallback: T): T {
 export async function integrationsSnapshot(
   inputs: IntegrationsInputs,
 ): Promise<IntegrationsSnapshot> {
-  const [sources, containers] = await Promise.all([
+  const [sources, containers, identity] = await Promise.all([
     inputs.sources().catch(() => []),
     (inputs.containers?.() ?? Promise.resolve([])).catch(() => []),
+    (inputs.identity?.() ?? Promise.resolve(null)).catch(() => null),
   ]);
   const metrics = settle<IntegrationEntry[]>(
     () => [metricsEntry(inputs.metrics())],
@@ -280,6 +318,7 @@ export async function integrationsSnapshot(
       ...containers
         .map(containerEntry)
         .filter((entry): entry is IntegrationEntry => entry !== null),
+      ...identityEntry(identity),
     ],
     vault: settle(inputs.vault, {
       backend: "file",

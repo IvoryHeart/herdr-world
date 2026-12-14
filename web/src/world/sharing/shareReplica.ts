@@ -1,3 +1,4 @@
+import type { PublishedShare } from "../../../../shared/shareGrants";
 import type { WorldShareTasks } from "../../../../shared/shareTasks";
 
 /** What the browser replica holds of the shared containers, when there are any. */
@@ -10,4 +11,6 @@ export type ShareReplica = {
    * startup does not load that parser.
    */
   shareDrivers?: unknown;
+  /** Each share with another person (shared/shareGrants.ts). */
+  shares?: PublishedShare[];
 };

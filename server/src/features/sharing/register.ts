@@ -1,0 +1,63 @@
+import { tailscaleIdentity } from "../../share/identity/tailscale";
+import { createSharing, type Sharing } from "../../share/grants/compose";
+import { sendToPeer } from "../../share/peer/client";
+import { bunPeerServe } from "../../share/peer/listener";
+import { containersKey } from "../containers/register";
+import { defineFeature, type FeatureRpcHandler, featureKey } from "../contract";
+import { sharingVerbs } from "./verbs";
+
+const inviteRpc =
+  (sharing: Sharing | null): FeatureRpcHandler =>
+  async ({ id, method, params, sendError, sendReply }) => {
+    try {
+      if (!sharing) throw new Error("Sharing needs World's storage.");
+      const uid: unknown = Reflect.get(Object(params), "uid");
+      sendReply(
+        { id, result: { invite: await sharing.invite(String(uid)) } },
+        method,
+      );
+    } catch (error) {
+      sendError(`${method}-error`, error);
+    }
+  };
+
+export const sharingKey = featureKey<Sharing | null>("sharing");
+export const feature = defineFeature({
+  id: sharingKey,
+  capability: "share-world",
+  requires: [containersKey],
+  verbs: sharingVerbs,
+  create(kernel, get) {
+    const { shares, ledger } = kernel.storage;
+    const containers = get(containersKey);
+    const world = kernel.sharing;
+    const sharing =
+      shares && world
+        ? createSharing({
+            shares,
+            identity: tailscaleIdentity(),
+            serve: bunPeerServe,
+            send: sendToPeer,
+            scheduler: kernel.scheduler,
+            now: () => kernel.clock.now(),
+            ledger,
+            coreList: () => kernel.profiles.coreList(),
+            containers: containers.handle,
+            questions: {
+              open: () => ledger().openAsks().asks,
+              close: world.closeQuestion,
+              containerKey: world.slot.containerKey,
+            },
+            publish: world.publish,
+            log: (message) => kernel.logger.warn(message),
+          })
+        : null;
+    if (world) world.slot.service = sharing;
+    return {
+      api: sharing,
+      rpc: { "world.shares.invite": inviteRpc(sharing) },
+      listening: () => void sharing?.start(),
+      stop: { quiesce: () => sharing?.stop() },
+    };
+  },
+});

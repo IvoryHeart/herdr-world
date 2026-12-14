@@ -55,9 +55,15 @@ function findShareHost(
   catalogue: ShareHostCatalogue,
   matches: (profile: ContainerCoreConnectionProfile) => boolean,
 ): PublicCoreConnectionProfile | undefined {
+  // A container another person shared is never this computer's to manage.
   return catalogue
     .coreList()
-    .find((profile) => profile.type === "container" && matches(profile));
+    .find(
+      (profile) =>
+        profile.type === "container" &&
+        profile.share_role !== "recipient" &&
+        matches(profile),
+    );
 }
 
 /**

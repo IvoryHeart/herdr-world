@@ -1,3 +1,5 @@
+import { containerKey } from "./world-ask-peers";
+import type { SharingSlot } from "../share/grants/compose";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { HostReachPublication } from "../host-access/reach";
 import type { PublishedHostReach } from "../../../shared/hostGrouping";
@@ -249,6 +251,7 @@ export function composeWorldPublication(
   const boardRelations =
     deps.boardRelations ?? (() => boardRelationsOf(deps.board().get()));
   const reach = new HostReachPublication(() => publishWorld());
+  const sharing: SharingSlot = { service: null, containerKey };
   // A share's tasks: published as `share_tasks`, changed by world.command.
   const shareTasks = deps.shareTasks
     ? composeShareTasks({
@@ -451,6 +454,8 @@ export function composeWorldPublication(
         ...(shareDrivers
           ? { share_drivers: shareDrivers.published(connections) }
           : {}),
+        // Each share with another person (shared/shareGrants.ts).
+        ...(sharing.service ? { shares: sharing.service.published() } : {}),
         // Each host's Apartments counts, beside the whole town's.
         ...(apartments && perHost && grouping!.hosts.length > 1
           ? { apartments: { ...apartments, hosts: perHost.counts } }
@@ -628,6 +633,8 @@ export function composeWorldPublication(
     shareTasks,
     /** Who drives a share's terminals, and its commands (share-world 5.1). */
     shareDrivers,
+    /** Shares with another person; their feature fills it (share-world D15). */
+    sharing,
     runtimeRenamed,
     tabPinned,
   };

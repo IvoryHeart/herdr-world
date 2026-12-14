@@ -22,6 +22,8 @@ export type WorldStorage = {
   runtimeStatus: import("../storage/runtime-status").RuntimeStatusPort;
   /** World's layout of each herdr-core (M1); absent in older test doubles. */
   coreTopology?: import("../storage/core-topology").CoreTopologyPort;
+  /** World's shares and grants; absent in older test doubles. */
+  shares?: import("../storage/share-store").SharesPort;
   /** Finished agents' resident records; absent in older test doubles. */
   apartments?: import("../storage/apartments-port").ApartmentsPort;
   /** World's agent records; absent in older test doubles. */
@@ -81,6 +83,7 @@ export const openStorage: OpenStorage = async (paths, { clock, scheduler }) => {
     terminalMarks: world.terminalMarks,
     runtimeStatus: world.runtimeStatus,
     coreTopology: world.coreTopology,
+    shares: world.shares,
     apartments: world.apartments,
     agents: world.agents,
     ids: world.ids,

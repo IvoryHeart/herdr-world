@@ -430,6 +430,8 @@ export function createAskRecipients(deps: {
     ask: LedgerAsk,
   ): Promise<"allowed" | "pending" | "refused"> {
     if (actor.kind === "owner") return "allowed";
+    // Verified and granted when the answer was recorded.
+    if (actor.kind === "person") return ask.owner_only ? "refused" : "allowed";
     const by = actor.actor;
     if (
       ask.owner_only ||

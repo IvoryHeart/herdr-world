@@ -109,6 +109,75 @@ describe("a shared container's core profile", () => {
     ).toThrow("auto_connect");
   });
 
+  test("a recipient's profile names the share it was invited to, and an owner's never does", () => {
+    const uid = "s-0123456789abcdefghijklmnop";
+    const recipient = { share_role: "recipient", share_uid: uid };
+    expect(validateConnectionProfile(share(recipient))).toEqual({
+      ...stored,
+      share_role: "recipient",
+      share_uid: uid,
+    });
+    expect(
+      validateConnectionProfile(share({ share_role: "owner" })),
+    ).toMatchObject({ share_role: "owner" });
+    for (const [patch, why] of [
+      [{ share_role: "guest" }, "share_role must be owner or recipient"],
+      [{ share_role: null }, "share_role must be owner or recipient"],
+      [{ share_role: "recipient" }, "share_uid belongs to a recipient"],
+      [{ share_uid: uid }, "share_uid belongs to a recipient"],
+      [{ share_role: "owner", share_uid: uid }, "share_uid belongs"],
+      [{ ...recipient, share_uid: "demo" }, "not a share's identity"],
+    ] as const)
+      expect(() => validateConnectionProfile(share(patch))).toThrow(why);
+  });
+
+  test("a recipient's host is never the owner's container of the same name", () => {
+    const uid = "s-0123456789abcdefghijklmnop";
+    const recipient: ContainerCoreConnectionProfile = {
+      ...stored,
+      id: "shared-demo",
+      share_role: "recipient",
+      share_uid: uid,
+    };
+    const hosts = migrateHosts([stored, recipient]);
+    expect(hosts.map(({ id }) => id)).toEqual([
+      "host-share-docker-demo",
+      `host-shared-${uid}`,
+    ]);
+    for (const host of hosts) expect(validateHostProfile(host)).toEqual(host);
+    expect(() => validateHostProfile({ ...hosts[0], share_uid: uid })).toThrow(
+      "host id must match its destination",
+    );
+    // Matched by the share's identity, whatever engine or name the sharer uses.
+    const other = {
+      ...recipient,
+      container_engine: "podman" as const,
+      share_id: "renamed",
+    };
+    expect(connectionRecoveryFingerprint(recipient)).toBe(
+      connectionRecoveryFingerprint(other),
+    );
+    expect(connectionRecoveryFingerprint(recipient)).not.toBe(
+      connectionRecoveryFingerprint(stored),
+    );
+  });
+
+  test("a version 3 file still loads, and an unknown version is refused", () => {
+    const file = (version: number) => ({
+      version,
+      default_connection_id: "alpha",
+      profiles: [local, share()],
+    });
+    for (const version of [3, 4])
+      expect(validateConnectionRegistry(file(version)).profiles).toEqual([
+        local,
+        stored,
+      ] as never);
+    expect(() => validateConnectionRegistry(file(5))).toThrow(
+      "unsupported connection registry version",
+    );
+  });
+
   test("is saved and loaded with nothing derived written to the file", async () => {
     const root = mkdtempSync(join(tmpdir(), "share-profile-"));
     roots.push(root);

@@ -2,6 +2,7 @@ import { Type } from "typebox";
 import { serverFeatures } from "../features/catalog";
 import { cliVerbs } from "./cli";
 import { effectVerbs } from "./effects";
+import { peerVerbs } from "./peer";
 import { declare, object, policies, result, text } from "./declaration";
 import { rpcVerbs } from "./rpc";
 import type { Verb } from "./types";
@@ -48,6 +49,7 @@ export const VERBS: readonly Verb[] = Object.freeze([
   ...sourceVerbs,
   ...harnessTokenVerbs,
   ...effectVerbs,
+  ...peerVerbs,
 ]);
 const index = new Map(
   VERBS.map((verb) => [`${verb.channel}:${verb.name}`, verb]),

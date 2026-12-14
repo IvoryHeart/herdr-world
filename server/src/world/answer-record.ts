@@ -1,6 +1,7 @@
 import type { LedgerStore } from "./world-ledger";
 import type { AnswerActor } from "./ask-delivery-types";
 import {
+  answeredBy,
   ANSWER_DELIVERY_VERB,
   ANSWER_DELIVERY_DELAY_MS,
   isQuestionAsker,
@@ -52,10 +53,9 @@ export function createAnswerRecorder(deps: {
         if (ask.answer || ask.withdrawn || ask.dismissed)
           throw new CliError("refused", `${id} is already closed`);
         if (
-          actor.kind === "agent" &&
-          (ask.owner_only ||
-            !actor.actor.verified ||
-            isQuestionAsker(ask, actor.actor))
+          (actor.kind !== "owner" && ask.owner_only) ||
+          (actor.kind === "agent" &&
+            (!actor.actor.verified || isQuestionAsker(ask, actor.actor)))
         )
           throw new CliError(
             "refused",
@@ -65,7 +65,7 @@ export function createAnswerRecorder(deps: {
         ask.answer = {
           text,
           at,
-          by: actor.kind === "owner" ? "owner" : actor.actor.label,
+          by: answeredBy(actor),
           occurrence,
         };
         const recipient = original.recipient ?? null;

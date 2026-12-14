@@ -5,6 +5,7 @@ import {
 } from "../../integrations/harness-tokens";
 import { withIntegrations } from "../../integrations/http";
 import { fileVault } from "../../integrations/vault";
+import { tailscaleIdentity } from "../../share/identity/tailscale";
 import { runProcessWithCodeTimeout } from "../../utils/process-utils";
 import type { FeatureRpcHandler } from "../contract";
 import { handleWorldIntegrationRpc } from "./rpc";
@@ -20,6 +21,7 @@ export function createIntegrations(
     http: withIntegrations(sources, {
       engineRun: (argv, timeoutMs) =>
         runProcessWithCodeTimeout(argv, timeoutMs),
+      identity: tailscaleIdentity(),
       ...owners,
       vault,
     }),

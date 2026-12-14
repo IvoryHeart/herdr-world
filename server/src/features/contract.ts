@@ -74,6 +74,12 @@ export type FeatureKernel = Readonly<
     ) => import("../herdr-core/host-runtime").CoreHostRuntime["worktreeGit"];
     sources(): Awaited<ReturnType<typeof composeSources>>;
     board: WorldStorage["board"];
+    /** What a share with another person needs of World (openspec share-world). */
+    sharing?: {
+      slot: import("../share/grants/compose").SharingSlot;
+      closeQuestion: import("../share/peer/questions").CloseForPerson;
+      publish(): void;
+    };
   }
 >;
 
@@ -119,6 +125,12 @@ export function featureKernel(
     coreApartmentRuntime: (lease) => rpc.coreControl!.hostRuntime(lease),
     coreGit: (lease) => rpc.coreControl!.hostRuntime(lease).worktreeGit,
     sources,
+    sharing: rpc.sharing && {
+      slot: rpc.sharing,
+      closeQuestion: (id, close, person, recheck) =>
+        rpc.worldCli.closeForPerson(id, close, person, recheck),
+      publish: () => rpc.publishWorld?.(),
+    },
   });
 }
 

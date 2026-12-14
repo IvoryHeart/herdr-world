@@ -1,5 +1,9 @@
 import { type HostShare, shareMarkText } from "../../../shared/hostShare";
 import {
+  type PublishedShare,
+  publishedShareLine,
+} from "../../../shared/shareGrants";
+import {
   type ShareTaskRow,
   shareTaskLine,
   shareTasksNotice,
@@ -51,6 +55,8 @@ export type LsResult = {
       workspaces?: LsRoom[];
     }[];
   }[];
+  /** Each share with another person, as World published it. */
+  shares?: PublishedShare[];
   hosts: {
     label: string;
     state: string;
@@ -65,7 +71,13 @@ export type LsResult = {
  * rooms, each room's desks and their agents by World's one name, then any
  * host World holds no runtime on.
  */
-export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
+export function lsHuman({
+  grouping,
+  buildings,
+  groups,
+  shares = [],
+  hosts,
+}: LsResult) {
   const runtimeLines = (runtime: LsRuntime) => [
     `  ${runtime.kind} ${runtime.version ?? "(version unknown)"} — ${runtime.state}`,
     ...(runtime.workspaces ?? []).flatMap((room) => [
@@ -129,6 +141,9 @@ export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
         host.runtimes.every((runtime) => !grouped.has(runtime.connection_id)),
       )
       .map(hostBlock),
+    ...(shares.length
+      ? ["Shares", ...shares.map((share) => `  ${publishedShareLine(share)}`)]
+      : []),
   ].join("\n");
 }
 

@@ -11,6 +11,8 @@ export type HostTarget = {
   remote_platform?: "windows";
   container_engine?: ContainerEngineId;
   share_id?: string;
+  /** Another person's container this World was invited into: its identity. */
+  share_uid?: string;
 };
 
 /** Runtime identities survive disappearance and rediscovery. */

@@ -66,6 +66,7 @@ export const INTEGRATION_PROVISIONS = [
   "agent_skill",
   "editor",
   "containers",
+  "peer_identity",
 ] as const;
 export type IntegrationProvision = (typeof INTEGRATION_PROVISIONS)[number];
 
@@ -83,6 +84,7 @@ export const INTEGRATION_PROVISION_LABELS: Record<
   agent_skill: "World's skill",
   editor: "editing",
   containers: "shared containers",
+  peer_identity: "who the other person in a share is",
 };
 
 /**

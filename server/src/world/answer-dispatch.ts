@@ -57,8 +57,8 @@ export function createAnswerDispatcher(deps: {
         actor &&
         (actor.kind === "owner" ||
           (!ask.owner_only &&
-            actor.actor.verified &&
-            !isQuestionAsker(ask, actor.actor))),
+            (actor.kind === "person" ||
+              (actor.actor.verified && !isQuestionAsker(ask, actor.actor))))),
     );
   };
   const driver: EffectDriver = {

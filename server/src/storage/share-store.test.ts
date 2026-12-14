@@ -1,0 +1,205 @@
+import { Database } from "bun:sqlite";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  createSharesPort,
+  isLiveGrant,
+  MAX_ACTIVE_SHARES,
+  parseShareChange,
+  readShares,
+  SHARE_CONFLICT,
+  type ShareChange,
+  writeShare,
+} from "./share-store";
+import { migrateWorldDatabase, worldMigrations } from "./world-schema";
+
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  for (const each of cleanup.splice(0).reverse()) each();
+});
+
+function database(migrations: number = worldMigrations.length) {
+  const root = mkdtempSync(join(tmpdir(), "hw-shares-"));
+  const path = join(root, "world.sqlite");
+  const db = new Database(path);
+  cleanup.push(
+    () => rmSync(root, { recursive: true, force: true }),
+    () => db.close(),
+  );
+  migrateWorldDatabase(db, path, worldMigrations.slice(0, migrations), 0);
+  return { db, path };
+}
+
+const uid = (n: number) => `s-${String(n).padStart(26, "0")}`;
+const offered = (n = 1): ShareChange => ({
+  uid: uid(n),
+  role: "owner",
+  engine: "docker",
+  shareId: `demo-${n}`,
+  access: "shared-account",
+  generation: 1,
+  state: "active",
+  port: 4100,
+  grant: {
+    person: "dev-b@example.test",
+    scopes: ["view", "ask"],
+    generation: 1,
+    state: "offered",
+    node: null,
+  },
+});
+const accepted = (n = 1): ShareChange => ({
+  ...offered(n),
+  grant: { ...offered(n).grant, state: "accepted", node: "nB1" },
+});
+const revoked = (n = 1): ShareChange => ({
+  ...accepted(n),
+  generation: 2,
+  state: "revoked",
+  grant: { ...accepted(n).grant, state: "revoked" },
+});
+
+describe("shares and grants", () => {
+  test("a share round trips through offer, accept and revoke, and stays after it", () => {
+    const { db } = database();
+    expect(readShares(db)).toEqual([]);
+    const first = writeShare(db, 0, offered(), 10);
+    expect(first).toMatchObject({ revision: 1, createdAt: 10, updatedAt: 10 });
+    expect(isLiveGrant(first)).toBe(false);
+    const second = writeShare(db, 1, accepted(), 20);
+    expect(isLiveGrant(second)).toBe(true);
+    const third = writeShare(db, 2, revoked(), 30);
+    expect(isLiveGrant(third)).toBe(false);
+    expect(readShares(db)).toEqual([
+      { ...revoked(), revision: 3, createdAt: 10, updatedAt: 30 },
+    ]);
+  });
+
+  test("a grant of an older generation is not live", () => {
+    expect(
+      isLiveGrant({
+        ...accepted(),
+        generation: 2,
+        revision: 1,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    ).toBe(false);
+  });
+
+  test("a change from an older revision is refused and changes nothing", () => {
+    const { db } = database();
+    writeShare(db, 0, offered(), 1);
+    writeShare(db, 1, accepted(), 2);
+    expect(() => writeShare(db, 1, revoked(), 3)).toThrow(SHARE_CONFLICT);
+    expect(() => writeShare(db, 0, offered(), 3)).toThrow(SHARE_CONFLICT);
+    expect(readShares(db)[0]).toMatchObject({ revision: 2, state: "active" });
+  });
+
+  test("a step that widens, rebinds or revives a share is refused", () => {
+    const { db } = database();
+    writeShare(db, 0, accepted(), 1);
+    const grant = accepted().grant;
+    const steps: [ShareChange, string][] = [
+      [{ ...accepted(), shareId: "other" }, "shareId never changes"],
+      [{ ...accepted(), role: "recipient" }, "role never changes"],
+      [{ ...accepted(), access: "per-person" }, "access never changes"],
+      [
+        { ...accepted(), grant: { ...grant, person: "dev-c@example.test" } },
+        "person never changes",
+      ],
+      [
+        { ...accepted(), grant: { ...grant, node: "nOther" } },
+        "computer never changes",
+      ],
+      [
+        { ...accepted(), grant: { ...grant, state: "offered" } },
+        "never offered again",
+      ],
+      [{ ...revoked(), generation: 1 }, "revoking raises the generation"],
+    ];
+    for (const [change, why] of steps)
+      expect(() => writeShare(db, 1, change, 2)).toThrow(why);
+    writeShare(db, 1, revoked(), 3);
+    expect(() =>
+      writeShare(db, 2, { ...accepted(), generation: 3 }, 4),
+    ).toThrow("a revoked share never changes");
+  });
+
+  test("a container has one active share, and may be shared again once revoked", () => {
+    const { db } = database();
+    writeShare(db, 0, accepted(1), 1);
+    const again = { ...offered(2), shareId: "demo-1" };
+    expect(() => writeShare(db, 0, again, 2)).toThrow();
+    expect(readShares(db)).toHaveLength(1);
+    writeShare(db, 1, revoked(1), 3);
+    expect(writeShare(db, 0, again, 4).revision).toBe(1);
+  });
+
+  test("active shares are bounded and revoked ones don't count", () => {
+    const { db } = database();
+    for (let n = 1; n <= MAX_ACTIVE_SHARES; n++)
+      writeShare(db, 0, accepted(n), n);
+    expect(() => writeShare(db, 0, offered(99), 99)).toThrow("at most");
+    writeShare(db, 1, revoked(1), 100);
+    expect(writeShare(db, 0, offered(99), 101).revision).toBe(1);
+  });
+
+  test("malformed changes are refused whole", () => {
+    const bad: unknown[] = [
+      null,
+      [],
+      { ...offered(), uid: "demo" },
+      { ...offered(), port: 0 },
+      { ...offered(), port: 70_000 },
+      { ...offered(), generation: 1.5 },
+      { ...offered(), shareId: "../up" },
+      { ...offered(), grant: { ...offered().grant, person: "tagged-devices" } },
+      { ...offered(), grant: { ...offered().grant, scopes: ["view", "root"] } },
+      { ...offered(), grant: { ...offered().grant, scopes: [] } },
+      { ...offered(), grant: { ...offered().grant, generation: 2 } },
+      { ...offered(), grant: { ...offered().grant, node: "198.51.100.4" } },
+      { ...accepted(), grant: { ...accepted().grant, node: null } },
+      { ...accepted(), state: "revoked" },
+    ];
+    for (const value of bad)
+      expect(() => parseShareChange(value)).toThrow("invalid share");
+  });
+
+  test("the schema upgrade keeps existing data and adds empty tables", () => {
+    const { db, path } = database(worldMigrations.length - 1);
+    db.query(
+      "INSERT INTO core_topology VALUES('c0ffee0000000001',1,'{}')",
+    ).run();
+    migrateWorldDatabase(db, path, worldMigrations, 5);
+    expect(readShares(db)).toEqual([]);
+    expect(db.query("SELECT COUNT(*) AS n FROM core_topology").get()).toEqual({
+      n: 1,
+    });
+  });
+});
+
+test("the port serves committed shares, copies them out and refuses once closed", async () => {
+  const { db } = database();
+  const port = createSharesPort([], async <T>(operation: unknown) => {
+    const { expected, share } = operation as {
+      expected: number;
+      share: ShareChange;
+    };
+    return writeShare(db, expected, share, 7) as T;
+  });
+  await port.put(0, offered());
+  port.get(uid(1))!.grant.scopes.push("drive:approve");
+  expect(port.list()[0]?.grant.scopes).toEqual(["view", "ask"]);
+  const race = await Promise.allSettled([
+    port.put(1, accepted()),
+    port.put(1, revoked()),
+  ]);
+  expect(race.map(({ status }) => status)).toEqual(["fulfilled", "rejected"]);
+  expect(port.get(uid(1))?.grant.state).toBe("accepted");
+  expect(port.get(uid(2))).toBeNull();
+  port.close();
+  await expect(port.put(2, revoked())).rejects.toThrow("closed");
+});

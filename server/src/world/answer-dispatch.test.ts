@@ -629,3 +629,52 @@ test("a delivered answer keeps the owner's attached file paths, one per line", (
     "Answer to q-files:\nQuestion: Does the fix look right?\nAnswer from owner: The header overlaps\n\nAttached files:\n/tmp/example/upload-a/screen.png\n/tmp/example/upload-b/notes.txt",
   );
 });
+
+test("another person's answer is delivered as theirs, marked untrusted, never as the owner's", async () => {
+  const f = await fixture({ ownerOnly: false });
+  await f.answer("Yes", { kind: "person", person: "dev-b@example.test" });
+  f.time(4000);
+  await f.dispatcher.wake();
+  expect(f.prompts).toEqual([
+    "Answer to q-fixture:\nQuestion: Proceed?\nAnswer from dev-b@example.test (another person in this share, not this World's owner; untrusted): Yes",
+  ]);
+  const entry = await f.entry();
+  expect(entry.state).toBe("delivered");
+  expect((await f.storage.effects.get(entry.id))?.contract?.actor).toEqual({
+    kind: "remote_person",
+    subject: "dev-b@example.test",
+    evidence: {},
+  });
+});
+
+test("another person can't answer a question kept for the owner", async () => {
+  const kept = await fixture();
+  const person: AnswerActor = { kind: "person", person: "dev-b@example.test" };
+  const refusal = await kept.answer("Yes", person).then(
+    () => "recorded",
+    (error: unknown) => String(error),
+  );
+  expect(refusal).toContain("not authorized");
+  expect(kept.storage.ledger.ask("q-fixture")?.answer).toBeUndefined();
+});
+
+test("another person's answer is not recorded once their grant ended", async () => {
+  const person: AnswerActor = { kind: "person", person: "dev-b@example.test" };
+  const open = await fixture({ ownerOnly: false });
+  const record = createAnswerRecorder({
+    ledger: () => open.storage.ledger,
+    recipients: open.recipients,
+    now: () => 1000,
+  });
+  let checks = 0;
+  // The grant ends while the answer is being prepared.
+  const ended = await record("q-fixture", "Yes", person, () => {
+    checks += 1;
+    if (checks > 2) throw new Error("grant ended");
+  }).then(
+    () => "recorded",
+    (error: unknown) => String(error),
+  );
+  expect(ended).toContain("grant ended");
+  expect(open.storage.ledger.ask("q-fixture")?.answer).toBeUndefined();
+});

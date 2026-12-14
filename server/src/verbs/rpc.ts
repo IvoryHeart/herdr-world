@@ -10,6 +10,8 @@ import { WORLD_ACTIONS } from "../../../shared/worldActions";
 import { declare, object, policies, text } from "./declaration";
 import { rpcInput, rpcOutput } from "./rpc-contracts";
 import { WORLD_COMMAND_LIMITS } from "../world/commands";
+import { SHARE_TASK_LIMITS } from "../../../shared/shareTasks";
+import { shareCommandInputs } from "../share/grants/command";
 import type { Recovery } from "./types";
 
 /** An encoded order is World's longest command text. */
@@ -27,6 +29,79 @@ const agentOrder = Type.Array(
   Type.String({ minLength: 1, maxLength: AGENT_ORDER_LIMITS.ref }),
   { maxItems: AGENT_ORDER_LIMITS.entries },
 );
+
+/** A person a share command names (shared/shareTasks.ts `Person`). */
+const sharePerson = object({ world: text, name: text });
+/** The revision a share view showed, as a whole number in text. */
+const shownRevision = Type.String({ pattern: "^\\d{1,16}$" });
+const driveScopes = Type.Array(
+  Type.Union([Type.Literal("drive:prompt"), Type.Literal("drive:approve")]),
+  { minItems: 1, maxItems: 2 },
+);
+const shareTask = worldEntity("share_task", "task_id");
+const shareDriver = worldEntity("share_driver", "terminal");
+/**
+ * The shapes of a shared container's task and driving commands. Each parser
+ * (share/tasks/commands.ts, share/drivers/commands.ts) checks them in full.
+ */
+const shareContainerCommands = [
+  object({
+    id: text,
+    entity: object({
+      kind: Type.Literal("share_tasks"),
+      connection_id: text,
+      generation: Type.Integer({ minimum: 0 }),
+    }),
+    field: Type.Literal("create"),
+    expected: Type.Literal(""),
+    value: object({
+      title: text,
+      body: Type.String({ maxLength: SHARE_TASK_LIMITS.body }),
+      repository: text,
+    }),
+  }),
+  object({
+    id: text,
+    entity: shareTask,
+    field: Type.Literal("offer"),
+    expected: shownRevision,
+    value: sharePerson,
+  }),
+  object({
+    id: text,
+    entity: shareTask,
+    field: Type.Union([
+      Type.Literal("accept"),
+      Type.Literal("decline"),
+      Type.Literal("withdraw"),
+      Type.Literal("help"),
+      Type.Literal("remove"),
+    ]),
+    expected: shownRevision,
+    value: Type.Literal(""),
+  }),
+  object({
+    id: text,
+    entity: shareDriver,
+    field: Type.Literal("take"),
+    expected: shownRevision,
+    value: object({ scopes: driveScopes }),
+  }),
+  object({
+    id: text,
+    entity: shareDriver,
+    field: Type.Literal("agree"),
+    expected: shownRevision,
+    value: object({ to: sharePerson, scopes: driveScopes }),
+  }),
+  object({
+    id: text,
+    entity: shareDriver,
+    field: Type.Union([Type.Literal("release"), Type.Literal("withdraw")]),
+    expected: shownRevision,
+    value: Type.Literal(""),
+  }),
+];
 
 const browser = policies({ browser: "allow" });
 const rpc = (
@@ -748,6 +823,11 @@ export const rpcVerbs = [
         field: Type.Literal("teach"),
         value: text,
       }),
+      // A shared container's tasks and who drives its terminals (share-world
+      // 2.5, 2.6 and 5.1).
+      ...shareContainerCommands,
+      // A share with another person: create, accept, scopes, revoke (share-world D15).
+      ...shareCommandInputs,
     ]),
   ),
   rpc("world.snapshot", "read", "world"),

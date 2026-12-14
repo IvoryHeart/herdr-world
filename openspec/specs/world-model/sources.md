@@ -63,6 +63,7 @@ They stay on the qualified terminal relay and are outside this design.
 | Integration registry | Row state per runtime, harness, source, metric and vault | Aggregated on request (`integrations/registry.ts`) | Each row acts through its owner, never the registry |
 | Jira | Assigned tickets | 60 s (`sources/jira.ts`) | Settings route; token in the Vault |
 | Vault (`source-secrets*.json`) | Secrets | On use (`integrations/vault.ts`) | Vault writes only; status is all a view sees |
+| Tailscale (the person's own `tailscale` command) | Which login and computer own a tailnet address, and this computer's own tailnet address | Asked for every call between two Worlds, never kept (`share/identity/tailscale.ts`); its row in Integrations is reused for 30 s | Read only; World never changes a Tailscale setting or handles its keys |
 | Weather | Weather | 15 min (`weather/provider.ts`) | Read only |
 
 ## 6. World's own stores
@@ -73,7 +74,7 @@ committed write is the observation: World's value changes when the store commits
 
 | Store | Facts |
 |---|---|
-| `world.sqlite` | Board document (notes, strings, shapes, layout, card placement), colours and appearance, pins of Herdr TUI tabs and of rooms, desk rank, interest, groups, spawn claims, profiles and assignments, Town Master, chimes, asks and results, outbox and effects, identities and bindings, terminal marks, apartments, `core_topology` import/provenance/checkout metadata, and the agent and place records of #1315 |
+| `world.sqlite` | Board document (notes, strings, shapes, layout, card placement), colours and appearance, pins of Herdr TUI tabs and of rooms, desk rank, interest, groups, spawn claims, profiles and assignments, Town Master, chimes, asks and results, outbox and effects, identities and bindings, terminal marks, apartments, `core_topology` import/provenance/checkout metadata, `shares` and `grants` (containers shared between two people's Worlds and what the other person may do), and the agent and place records of #1315 |
 | `settings.json` | Repository and worktree settings, auto-sync, terminal transport, UI settings such as `ui.runtimeGrouping` |
 | `connections.json` | Connection and host profiles |
 | Browser keys | Listed in the catalog. Some hold World facts today (agent order, PR summaries); the old pin keys are uploaded through World once and removed; the `world-one-object` change's audit lists them |

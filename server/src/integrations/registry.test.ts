@@ -425,6 +425,49 @@ test("a fresh install lists what it would add and needs nothing", async () => {
   expect(body.vault).toMatchObject({ backend: "file", secrets: [] });
 });
 
+test("Tailscale is listed once installed, with its state, and a failing probe lists nothing", async () => {
+  const rows = async (
+    identity: NonNullable<
+      Parameters<typeof integrationsSnapshot>[0]["identity"]
+    >,
+  ) =>
+    (
+      await integrationsSnapshot({
+        runtimes: () => [],
+        sources: async () => [],
+        metrics: () => metrics(),
+        harnesses: () => [],
+        identity,
+        vault: () => {
+          throw new Error("synthetic");
+        },
+        now: () => 1,
+      })
+    ).integrations.filter((entry) => entry.type === "tailscale");
+  const status = { detail: "Synthetic.", version: "1.80.0" };
+  for (const [state, shown] of [
+    ["ready", "connected"],
+    ["stopped", "available"],
+    ["signed_out", "needs_connect"],
+    ["failed", "error"],
+  ] as const)
+    expect(await rows(async () => ({ ...status, state }))).toEqual([
+      {
+        id: "container:tailscale",
+        kind: "container",
+        type: "tailscale",
+        label: "Tailscale",
+        provides: ["peer_identity"],
+        state: shown,
+        detail: "Synthetic.",
+        settings: [{ key: "version", label: "Version", value: "1.80.0" }],
+        control: "none",
+      },
+    ]);
+  expect(await rows(async () => ({ ...status, state: "missing" }))).toEqual([]);
+  expect(await rows(() => Promise.reject(new Error("synthetic")))).toEqual([]);
+});
+
 describe("container engine rows", () => {
   const probe = (
     patch: Partial<Parameters<typeof containerEntry>[0]> = {},

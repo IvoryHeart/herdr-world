@@ -57,6 +57,28 @@
   probed; its one runtime is the core its share started)
 - `shared/hosts.ts` (host types `local`, `ssh` and `container`, a share
   container named by engine and share id; host id `host-share-<engine>-<id>`)
+- `server/src/storage/share-store.ts`, `shared/shareGrants.ts` (share-world
+  D15: the `shares` and `grants` tables, written together from the revision a
+  change was made from; `server/src/connections/container-profile.ts` keeps a
+  shared host's role and, for a recipient, the share's identity).
+- `server/src/share/identity/identity.ts`, `server/src/share/identity/tailscale.ts`
+  (share-world D14: who owns a tailnet address, from `tailscale whois --json`
+  and `status --json`; anything missing, signed out or unexpected verifies
+  nobody; listed by `server/src/integrations/registry.ts`).
+- `server/src/share/peer/` (share-world D14: the other person's World.
+  `listener.ts` listens apart from the browser's origin, only on this
+  computer's Tailscale address and only while a share is active; `handler.ts`
+  admits by path, headers, rate, identity and grant before it reads a body;
+  `questions.ts` shows and closes only the shared container's questions;
+  `sessions.ts` is what a revoke cuts; `client.ts` is the recipient's side).
+  Its verbs are `server/src/verbs/peer.ts`, the only ones a remote actor has
+  beside the delivery of an answer already recorded.
+- `server/src/share/grants/`, `server/src/features/sharing/` (share-world D15:
+  `world.command` on `shares` (`create`, `accept`) and `share` (`scopes`,
+  `revoke`), recorded in history before anything changes and published as
+  `shares`; `watch.ts` is how a recipient learns of a change, each minute;
+  `world.shares.invite` gives the invitation again while it is only offered;
+  no browser view yet, `herdr-world ls` prints each share).
 - `server/src/features/containers/share-host.ts`,
   `server/src/features/containers/share-host.test.ts` (`containers.start`
   adds the share's core profile through the profile service's own create;

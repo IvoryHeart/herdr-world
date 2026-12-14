@@ -37,7 +37,11 @@ import {
   validateLabel,
 } from "./profile-fields";
 
-export const CONNECTION_PROFILE_FILE_VERSION = 3;
+/**
+ * 4 added a shared container's role and share identity; 1 to 3 are still read
+ * and are written back as 4.
+ */
+export const CONNECTION_PROFILE_FILE_VERSION = 4;
 const MAX_CONNECTION_PROFILES = 64;
 const MAX_PROFILE_FILE_BYTES = 1024 * 1024;
 const MAX_SOCKET_PATH_LENGTH = 4096;
@@ -104,12 +108,16 @@ export function connectionRecoveryFingerprint(
   if (isCoreProfile(profile) && profile.type === "container")
     return createHash("sha256")
       .update(
-        JSON.stringify([
-          profile.runtime,
-          profile.type,
-          profile.container_engine,
-          profile.share_id,
-        ]),
+        JSON.stringify(
+          profile.share_uid
+            ? [profile.runtime, profile.type, profile.share_uid]
+            : [
+                profile.runtime,
+                profile.type,
+                profile.container_engine,
+                profile.share_id,
+              ],
+        ),
       )
       .digest("hex");
   if (isCoreProfile(profile))
@@ -145,7 +153,7 @@ export function connectionRecoveryFingerprint(
 }
 
 export type PersistedConnectionRegistry = {
-  version: 1 | 2 | typeof CONNECTION_PROFILE_FILE_VERSION;
+  version: 1 | 2 | 3 | typeof CONNECTION_PROFILE_FILE_VERSION;
   default_connection_id: string;
   profiles: ConnectionProfile[];
   hosts?: HostProfile[];
@@ -515,18 +523,16 @@ export function validateConnectionRegistry(
   if (
     value.version !== 1 &&
     value.version !== 2 &&
+    value.version !== 3 &&
     value.version !== CONNECTION_PROFILE_FILE_VERSION
   ) {
     throw new Error("unsupported connection registry version");
   }
+  const catalogued = value.version >= 3;
   if (
     !Array.isArray(value.profiles) ||
     (value.profiles.length === 0 &&
-      !(
-        value.version === 3 &&
-        Array.isArray(value.hosts) &&
-        value.hosts.length
-      ))
+      !(catalogued && Array.isArray(value.hosts) && value.hosts.length))
   ) {
     throw new Error("connection registry must contain at least one profile");
   }
@@ -536,7 +542,7 @@ export function validateConnectionRegistry(
   const profiles = value.profiles.map((profile) =>
     value.version === 1
       ? validateLocalConnectionProfile(profile)
-      : value.version === 3 &&
+      : catalogued &&
           profile?.id === STARTUP_DEFAULT_CONNECTION_ID &&
           profile?.type === "local" &&
           !profile?.runtime
@@ -571,7 +577,7 @@ export function validateConnectionRegistry(
   let hosts: HostProfile[] | undefined;
   if (value.hosts !== undefined) {
     if (
-      value.version !== 3 ||
+      !catalogued ||
       !Array.isArray(value.hosts) ||
       value.hosts.length > MAX_CONNECTION_PROFILES
     )

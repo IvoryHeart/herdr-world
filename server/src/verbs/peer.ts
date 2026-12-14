@@ -1,0 +1,76 @@
+/**
+ * Every call another person's World may make (openspec share-world, task
+ * 4.2), on a channel of its own: a peer request can name only these, and no
+ * verb of any other channel is reachable from it. `remote_world` asks on its
+ * own; `remote_person` is the other person deciding something in their World.
+ * Each also needs a live grant, and the scope its handler names.
+ */
+import { Type } from "typebox";
+import { PEER_LIMITS } from "../share/peer/protocol";
+import { declare, policies, result } from "./declaration";
+
+/** Unlike the older verbs, a peer's body holds exactly what is declared. */
+const exactly = (fields: Parameters<typeof Type.Object>[0]) =>
+  Type.Object(fields, { additionalProperties: false });
+const askId = Type.String({ minLength: 1, maxLength: 200 });
+
+const LIVE_GRANT = "verified identity and a live grant at this generation";
+
+export const peerVerbs = [
+  declare(
+    "peer",
+    "share.accept",
+    exactly({}),
+    result,
+    "reconcilable",
+    policies({ remote_person: "allow" }),
+    [],
+    ["verified identity matches the person the share was offered to"],
+  ),
+  declare(
+    "peer",
+    "share.state",
+    exactly({}),
+    result,
+    "read",
+    policies({ remote_world: "allow" }),
+    [],
+    [LIVE_GRANT],
+  ),
+  declare(
+    "peer",
+    "asks.list",
+    exactly({}),
+    result,
+    "read",
+    policies({ remote_world: "allow" }),
+    ["ask"],
+    [LIVE_GRANT],
+  ),
+  declare(
+    "peer",
+    "asks.answer",
+    exactly({
+      id: askId,
+      answer: Type.String({
+        minLength: 1,
+        maxLength: PEER_LIMITS.answerCharacters,
+      }),
+    }),
+    result,
+    "reconcilable",
+    policies({ remote_person: "allow" }),
+    ["ask"],
+    [LIVE_GRANT],
+  ),
+  declare(
+    "peer",
+    "asks.dismiss",
+    exactly({ id: askId }),
+    result,
+    "reconcilable",
+    policies({ remote_person: "allow" }),
+    ["ask"],
+    [LIVE_GRANT],
+  ),
+] as const;

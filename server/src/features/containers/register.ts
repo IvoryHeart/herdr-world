@@ -2,6 +2,7 @@ import {
   CONTAINER_ENGINE_SETTING_KEY,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
+import { shareContainerName } from "../../containers/share-container";
 import { defineFeature, featureKey } from "../contract";
 import { ledgerCopyInHistory } from "./copy-in";
 import { ledgerShareUpdateHistory } from "./share-update";
@@ -22,6 +23,16 @@ export const feature = defineFeature({
           (await kernel.settings.read()).ui[CONTAINER_ENGINE_SETTING_KEY],
         ),
       hosts: kernel.profiles,
+      sharedWith: (engine, name) =>
+        kernel.storage.shares
+          ?.list()
+          .find(
+            (share) =>
+              share.role === "owner" &&
+              share.state === "active" &&
+              share.engine === engine &&
+              shareContainerName(share.shareId) === name,
+          )?.grant.person ?? null,
       copyHistory: ledgerCopyInHistory(
         () => kernel.storage.ledger(),
         () => kernel.clock.now(),

@@ -6,13 +6,14 @@ import {
   harnessSpec,
   resolveExecutable,
 } from "../agent/harness-readiness";
+import { refuseRecipientContainer } from "../connections/container-profile";
 import type { CoreConnectionProfile } from "../connections/profiles";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
 import { runProcessWithInputTimeout } from "../workspace/process";
 import { windowsCoreCommand } from "./windows";
 import { coreShellArgv } from "./shell";
 import { pairBoxPlainArgv, shareExecArgv } from "../containers/share-container";
-import { runBounded } from "../containers/bounded-run";
+import { type BoundedRunOptions, runBounded } from "../containers/bounded-run";
 import { type CopyProcess, spawnCopyProcess } from "../share/copy-process";
 import { containerSshDestination } from "./container-transport";
 
@@ -76,22 +77,26 @@ export function coreHostForProfile(
 ): CoreHost {
   if (profile.type === "container") {
     const { container_engine: engine, share_id: shareId } = profile;
+    const engineRun = async (
+      command: readonly string[],
+      options: BoundedRunOptions,
+      stdin = false,
+    ) => {
+      refuseRecipientContainer(profile);
+      return runBounded(
+        shareExecArgv(engine, shareId, command, stdin),
+        options,
+        containerProcess,
+      );
+    };
     return {
       destination: containerSshDestination(profile),
       sharedContainer: { engine, shareId },
       windows: false,
       run: (script, timeoutMs) =>
-        runBounded(
-          shareExecArgv(engine, shareId, ["sh", "-c", script]),
-          { timeoutMs },
-          containerProcess,
-        ),
+        engineRun(["sh", "-c", script], { timeoutMs }),
       runInput: (script, input, timeoutMs) =>
-        runBounded(
-          shareExecArgv(engine, shareId, ["sh", "-c", script], true),
-          { timeoutMs, input },
-          containerProcess,
-        ),
+        engineRun(["sh", "-c", script], { timeoutMs, input }, true),
     };
   }
   if (profile.type === "ssh" && profile.ssh_destination) {
