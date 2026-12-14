@@ -13,7 +13,7 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 #### Scenario: What the open network reaches
 
 - **WHEN** Dev A opens the share dialog while a shared container's outbound network is open
-- **THEN** the dialog says in one plain sentence, before the container starts, that programs in it can reach the internet and probably also services on this computer, its local network and its tailnet, and that World does not block them
+- **THEN** the dialog says in one plain sentence, before the container starts, that programs in it can reach the internet and, depending on the engine, services on this computer (those that listen only on it included), its local network and its tailnet, and that World does not block them
 - **AND** no text in World claims that the container shares no network with the computer
 
 #### Scenario: Starting a stopped container again

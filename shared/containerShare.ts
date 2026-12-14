@@ -17,7 +17,7 @@ export const CONTAINER_LIMIT_BOUNDS = {
  * routes a container's traffic out through this computer.
  */
 export const OPEN_NETWORK_NOTE =
-  "Programs in the container can reach the internet and probably also services on this computer, its local network and its tailnet; World does not block them.";
+  "Programs in the container can reach the internet and, depending on the engine, services on this computer (those that listen only on it included), its local network and its tailnet; World does not block them.";
 
 /** What no engine setting caps: the workspace volume, where copied projects live. */
 export const NO_DISK_LIMIT_NOTE =

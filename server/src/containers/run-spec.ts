@@ -50,8 +50,8 @@ type ShareNetwork =
   /**
    * The share's own World-made network: no port published, no other
    * container on it, outbound open. Outbound is not only the internet: what
-   * runs inside can probably reach this computer (Docker Desktop and Podman
-   * name it `host.docker.internal`, `host.containers.internal`), its local
+   * runs inside can reach this computer (Docker Desktop and Podman
+   * name it `host.docker.internal`, `host.containers.internal`), and probably its local
    * network and its tailnet. The owner chose it until the egress allow-list
    * lands (tasks 7.x).
    */
