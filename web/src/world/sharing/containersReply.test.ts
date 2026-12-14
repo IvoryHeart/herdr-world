@@ -5,16 +5,16 @@ import {
   parseCopyIn,
   parseStarted,
 } from "./containersReply";
-import { listing, running } from "./sharing.fixture";
+import { listing, running, wireListing } from "./sharing.fixture";
 
 test("a list reply is read into typed containers, problems, hardening and harnesses", () => {
-  const reply = listing([running]);
-  expect(parseContainersList(JSON.parse(JSON.stringify(reply)))).toEqual(reply);
+  const reply = JSON.parse(JSON.stringify(wireListing([running])));
+  expect(parseContainersList(reply)).toEqual(listing([running]));
 });
 
 test("a container with no access mode reads as null; a harness reason is kept", () => {
   const reply = parseContainersList({
-    ...listing(),
+    ...wireListing(),
     containers: [{ ...running, access: null }],
   });
   expect(reply.containers[0]?.access).toBeNull();
@@ -25,30 +25,39 @@ test("a reply that is not the expected shape is refused in a plain sentence", ()
   const refused = /not understood/;
   expect(() => parseContainersList(null)).toThrow(refused);
   expect(() => parseContainersList([])).toThrow(refused);
-  expect(() => parseContainersList({ ...listing(), containers: {} })).toThrow(
-    refused,
-  );
+  expect(() =>
+    parseContainersList({ ...wireListing(), containers: {} }),
+  ).toThrow(refused);
   expect(() =>
     parseContainersList({
-      ...listing(),
+      ...wireListing(),
       containers: [{ ...running, state: "paused" }],
     }),
   ).toThrow(refused);
   expect(() =>
     parseContainersList({
-      ...listing(),
+      ...wireListing(),
       containers: [{ ...running, engine: "lxc" }],
     }),
   ).toThrow(refused);
   expect(() =>
     parseContainersList({
-      ...listing(),
+      ...wireListing(),
       harnesses: [{ id: "claude", support: { state: "maybe" } }],
     }),
   ).toThrow(refused);
-  expect(() => parseContainersList({ ...listing(), hardening: [1] })).toThrow(
-    refused,
-  );
+  expect(() =>
+    parseContainersList({ ...wireListing(), building: "lxc" }),
+  ).toThrow(refused);
+  expect(() =>
+    parseContainersList({
+      ...wireListing(),
+      images: [{ engine: "docker", built: "yes" }],
+    }),
+  ).toThrow(refused);
+  expect(() =>
+    parseContainersList({ ...wireListing(), hardening: [1] }),
+  ).toThrow(refused);
 });
 
 test("a start reply is the container; anything else is refused", () => {

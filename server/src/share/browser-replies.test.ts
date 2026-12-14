@@ -18,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { containersClientOver } from "../../../web/src/world/sharing/containersClient";
+import type { BuildProcess } from "../containers/image-build";
 import { fakeDocker } from "../containers/testing/docker";
 import { createContainers } from "../features/containers/service";
 import { admitVerb } from "../verbs/admission";
@@ -43,6 +44,9 @@ afterEach(async () => {
 function browser() {
   const docker = fakeDocker();
   const recording = { works: true };
+  const engineBuild: { run: BuildProcess } = {
+    run: async () => ({ code: 0, timedOut: false }),
+  };
   const record = async () => {
     if (!recording.works) throw new Error("disk full");
   };
@@ -52,6 +56,8 @@ function browser() {
     tempRoot: join(root, "temp"),
     chosenEngine: async () => "docker",
     copyProcess: directoryContainer(join(root, "box"), "docker"),
+    buildProcess: (argv, options) => engineBuild.run(argv, options),
+    buildHistory: { record },
     copyHistory: { record },
     updateHistory: { record },
   });
@@ -68,7 +74,7 @@ function browser() {
     called.add(method);
     return JSON.parse(JSON.stringify(await service.handle(method, params)));
   });
-  return { docker, recording, client, called };
+  return { docker, recording, engineBuild, client, called };
 }
 
 async function git(cwd: string, ...args: string[]) {
@@ -111,8 +117,50 @@ test("list, start, stop and remove are understood, an unavailable engine include
   );
   docker.world.image = false;
   await expect(client.start(share)).rejects.toThrow("isn't built yet");
+  expect((await client.list()).image).toMatchObject({
+    engines: [{ engine: "docker", built: false }],
+    building: null,
+    note: expect.stringContaining("node:22"),
+  });
   docker.world.up = false;
   expect((await client.list()).unavailable).toHaveLength(2);
+});
+
+test("an image build is understood however it ends, and while it runs", async () => {
+  const { client, engineBuild } = browser();
+  expect(await client.buildImage("docker")).toEqual({
+    status: "built",
+    output: [],
+    historyRecorded: true,
+  });
+  engineBuild.run = async (_argv, { printed }) => {
+    printed("E: Unable to fetch\n");
+    return { code: 1, timedOut: false };
+  };
+  expect(await client.buildImage("docker")).toMatchObject({
+    status: "failed",
+    reason: expect.any(String),
+    output: ["E: Unable to fetch"],
+  });
+  const began = Promise.withResolvers<void>();
+  engineBuild.run = (_argv, { signal }) => {
+    began.resolve();
+    return new Promise((resolve) =>
+      signal.addEventListener("abort", () =>
+        resolve({ code: null, timedOut: false }),
+      ),
+    );
+  };
+  const building = client.buildImage("docker");
+  await began.promise;
+  expect((await client.list()).image.building).toBe("docker");
+  await expect(client.buildImage("docker")).rejects.toThrow("already building");
+  await client.cancelBuild();
+  expect(await building).toMatchObject({ status: "cancelled" });
+  await expect(client.cancelBuild()).rejects.toThrow("No image build");
+  await expect(client.buildImage("podman")).rejects.toThrow(
+    "Podman isn't installed",
+  );
 });
 
 test("copy-in's outcomes are understood: copied, refused, and one history could not take", async () => {

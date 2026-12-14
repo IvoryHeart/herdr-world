@@ -4,6 +4,7 @@ import {
 } from "../../../../shared/containerEngine";
 import { shareContainerName } from "../../containers/share-container";
 import { defineFeature, featureKey } from "../contract";
+import { ledgerImageBuildHistory } from "./build-image";
 import { ledgerCopyInHistory } from "./copy-in";
 import { ledgerShareUpdateHistory } from "./share-update";
 import { createContainers } from "./service";
@@ -37,6 +38,10 @@ export const feature = defineFeature({
         () => kernel.storage.ledger(),
         () => kernel.clock.now(),
       ),
+      buildHistory: ledgerImageBuildHistory(
+        () => kernel.storage.ledger(),
+        () => kernel.clock.now(),
+      ),
       updateHistory: ledgerShareUpdateHistory(
         () => kernel.storage.ledger(),
         () => kernel.clock.now(),
@@ -47,7 +52,8 @@ export const feature = defineFeature({
       rpc: Object.fromEntries(
         containersVerbs.map(({ name }) => [name, containers.rpc]),
       ),
-      // Every call is bounded by its own timeout; nothing runs in the background.
+      // Every call is bounded by its own timeout; an image build is ended here.
+      stop: { quiesce: () => containers.stop() },
     };
   },
 });

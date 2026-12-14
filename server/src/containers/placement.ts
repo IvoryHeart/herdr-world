@@ -32,6 +32,8 @@ import {
 
 /** The image the share recipe builds (containers/pair-box). */
 export const PAIR_BOX_IMAGE = "localhost/herdr-world-pair-box:dev";
+const IMAGE_MISSING =
+  "The shared container image isn't built yet; press Build image under Integrations, Containers.";
 const SHARE_LABEL = "herdr-world.share";
 const ACCESS_LABEL = "herdr-world.access";
 
@@ -87,6 +89,8 @@ export interface ContainerPlacement {
   readonly id: string;
   readonly label: string;
   available(): Promise<PlacementAvailability>;
+  /** Whether this engine has the image; null when it didn't say. */
+  hasImage(image: string): Promise<boolean | null>;
   /**
    * Starts a new container. When the share's own container is already there
    * and stopped, starts that one, if it is exactly what `spec` asks for.
@@ -133,7 +137,7 @@ function refusal(
       text,
     )
   )
-    return new PlacementError("The shared container image isn't built yet.");
+    return new PlacementError(IMAGE_MISSING);
   if (NAME_TAKEN.test(text))
     return new PlacementError("A container for this share already exists.");
   if (
@@ -387,6 +391,15 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         ? { ok: true }
         : { ok: false, reason: probe.detail };
     },
+    async hasImage(image) {
+      const found = await callEngine(
+        run,
+        [engine.id, "image", "inspect", image],
+        PROBE_TIMEOUT_MS,
+      );
+      if (found.kind === "ok") return true;
+      return found.kind === "failed" ? false : null;
+    },
     async start(spec) {
       const argv = commandFor(spec);
       const image = await callEngine(
@@ -400,7 +413,7 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         // engine or a timeout keeps its own sentence.
         throw image.kind === "failed" &&
           reason.message === `${engine.label} couldn't start the container.`
-          ? new PlacementError("The shared container image isn't built yet.")
+          ? new PlacementError(IMAGE_MISSING)
           : reason;
       }
       if (spec.network.mode !== "none")

@@ -78,6 +78,10 @@ export const containersVerbs = [
   ),
   // A stopped container, unchanged: same container, same keys and limits.
   verb("world.containers.start_again", { engine, name }, [USER_ACTION]),
+  // The shared container's image, built on this computer's engine from the
+  // recipe World carries; one build at a time, answered when it has ended.
+  verb("world.containers.build_image", { engine }, [USER_ACTION]),
+  verb("world.containers.build_cancel", {}, [USER_ACTION]),
   verb("world.containers.stop", { engine, name }, [USER_ACTION]),
   verb("world.containers.destroy", { engine, name }, [USER_ACTION, CONFIRMED]),
   // Copy chosen repository branches and files in, once, each scanned first.

@@ -101,6 +101,14 @@
   (`world.containers.start_again`, browser with `user_action`: Start on a
   stopped container; its `container inspect` record must agree with the `run`
   command World would give now, option for option; no restart policy)
+- `server/src/containers/image-recipe.ts`, `server/src/containers/image-build.ts`,
+  `server/src/containers/image-build.test.ts`,
+  `server/src/features/containers/build-image.ts`
+  (`world.containers.build_image` and `build_cancel`, browser with
+  `user_action`: the recipe in `containers/pair-box/` embedded as text and
+  built on the chosen engine, one at a time, its end one `share.image_build`
+  history entry; `world.containers.list` says whether each engine has the
+  image and what a build downloads)
 - `server/src/features/containers/copy-in.ts`,
   `server/src/features/containers/copy-in.test.ts` (share-world 2.4:
   `world.containers.copy_in`, browser with `user_action`; only a running

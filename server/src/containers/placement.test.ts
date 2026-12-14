@@ -184,7 +184,7 @@ test("start with a missing image says so plainly and never runs", async () => {
   );
   await expect(
     localPlacement({ engine: "docker", run, context }).start(spec("docker")),
-  ).rejects.toThrow("The shared container image isn't built yet.");
+  ).rejects.toThrow("The shared container image isn't built yet;");
   expect(calls).toHaveLength(1);
 });
 
@@ -196,7 +196,7 @@ test("a missing image reported by run itself gets the same sentence", async () =
   );
   await expect(
     localPlacement({ engine: "podman", run, context }).start(spec("podman")),
-  ).rejects.toThrow("The shared container image isn't built yet.");
+  ).rejects.toThrow("The shared container image isn't built yet;");
 });
 
 test("a stopped engine during the image check says so, not that the image is missing", async () => {

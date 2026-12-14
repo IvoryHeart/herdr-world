@@ -10,6 +10,7 @@ import {
 } from "./containersClient";
 import type { SharedContainer } from "./containersReply";
 import { CopyInDialog } from "./CopyInDialog";
+import { ImageBuild } from "./ImageBuild";
 import { ShareDialog } from "./ShareDialog";
 import { SharesSection } from "./SharesSection";
 import type { UpdateDirection } from "./updateReply";
@@ -177,6 +178,14 @@ export function SharedContainersPanel({
           {CONTAINER_ENGINE_LABELS[problem.engine]}: {problem.reason}
         </p>
       ))}
+      {list ? (
+        <ImageBuild
+          engine={engine}
+          image={list.image}
+          client={client}
+          onChanged={() => void refresh()}
+        />
+      ) : null}
       {list && !list.containers.length ? (
         <p className="integrations-empty">
           Nothing is shared yet. Share… starts a container your teammates log in

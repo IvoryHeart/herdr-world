@@ -8,6 +8,7 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
+import { type ImageState, readImageState } from "./imageBuildReply";
 import { fields, list, ReplyError, text } from "./replyReading";
 
 type ContainerState = "running" | "stopped" | "other";
@@ -39,6 +40,7 @@ export type ContainersList = {
   unavailable: EngineProblem[];
   hardening: string[];
   harnesses: HarnessListing[];
+  image: ImageState;
 };
 
 function engine(value: unknown): ContainerEngineId {
@@ -95,6 +97,7 @@ export function parseContainersList(reply: unknown): ContainersList {
     }),
     hardening: list(body.hardening, text),
     harnesses: list(body.harnesses, readHarness),
+    image: readImageState(body),
   };
 }
 

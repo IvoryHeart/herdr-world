@@ -23,6 +23,12 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 - **AND** a container that differs in any of them is refused with what differs, and stays stopped
 - **AND** nothing starts a stopped container by itself
 
+#### Scenario: The image is not built yet
+
+- **WHEN** the chosen engine answers and does not have the shared container's image, in an installed release as in a source checkout
+- **THEN** World says what building it downloads and offers Build image, and builds nothing until Dev A presses it
+- **AND** one build runs at a time, Dev A can cancel it, a failed one shows its last lines, and how it ended is in World's history
+
 #### Scenario: What a container can fill
 
 - **WHEN** World starts a shared container with Docker or Podman
