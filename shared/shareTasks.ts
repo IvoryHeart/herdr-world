@@ -47,7 +47,7 @@ type ShareTaskOffer = { to: Person; at: number };
  * terminal it runs in once started, and when it was claimed. A claim with
  * no terminal is a start still under way.
  */
-type ShareTaskRun = {
+export type ShareTaskRun = {
   by: Person;
   help: boolean;
   terminal?: string;

@@ -128,6 +128,16 @@ Every run in pair-box SHALL use the token of the person whose World started it, 
 - **WHEN** Dev B's World tries to start a run on task 2 while Dev A's run on it is recorded
 - **THEN** World refuses the second run, naming who is running the task
 
+#### Scenario: A run ends on computers whose clocks differ
+
+- **WHEN** Dev A's run is recorded and Dev B's computer's clock is a day ahead or behind
+- **THEN** Dev B's World clears the run only after it has itself seen it for the grace period on its own clock and the run's terminal has left pair-box's core, and never compares the recorded start with its own time
+
+#### Scenario: A live run whose terminal was not written down
+
+- **WHEN** Dev A's World started a run but every write naming its terminal met another World's change
+- **THEN** no World clears the run while its agent is live, and Dev A's World names the terminal on its next read
+
 #### Scenario: A stale handover
 
 - **WHEN** Dev B accepts from a view that showed task 2 before it changed

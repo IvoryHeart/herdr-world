@@ -42,7 +42,7 @@ import {
 } from "./file";
 import { recordShareTask } from "./history";
 import { type ShareTasksChange, updateShareTasks } from "./update";
-import type { ShareTasksTarget } from "./watch";
+import type { ShareTasksTarget, ShareTaskWatch } from "./watch";
 import {
   addShareWorktree,
   removeShareWorktree,
@@ -184,6 +184,8 @@ export type ShareTaskPorts = {
   watch: {
     current(target: ShareTasksTarget): ShareTasksVersion | null;
     remember(target: ShareTasksTarget, version: ShareTasksVersion): void;
+    /** Write a started run's terminal on the next read (`watch.ts`). */
+    bindLater: ShareTaskWatch["bindLater"];
   };
   ledger(): LedgerStore;
   /** Publish World under a new revision for this connection. */

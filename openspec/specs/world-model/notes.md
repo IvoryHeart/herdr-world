@@ -206,7 +206,8 @@
   view and `herdr-world ls` show, "you" from the published person);
   `server/src/share/tasks/` (`file.ts` compare-and-swap read and write
   scripts, `update.ts`, `worktree.ts`, `watch.ts` the bounded cached read and
-  run end, `commands.ts` the `world.command`s, `runs.ts` the
+  run end, counted from this World's own first sight of the run
+  (`server/src/share/first-seen.ts`), `commands.ts` the `world.command`s, `runs.ts` the
   `world.core.launch` claim, `person.ts`, `history.ts`, `compose.ts`, wired
   through `server/src/world/world-watches.ts` and
   `server/src/service/world-commands.ts`; fakes in `testing/`); the navigator's

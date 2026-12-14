@@ -5,8 +5,9 @@
  * help, and only if no run is recorded for the task (two accounts never run
  * one task at once). World claims the run in the tasks file with
  * compare-and-swap before anything starts, starts it in the task's worktree,
- * then names its terminal; a start that fails gives the claim back. The run
- * is cleared when its terminal ends (`watch.ts`). The token rule is
+ * then names its terminal; a start that fails gives the claim back. A
+ * terminal that could not be written is left to the watch, which writes it
+ * on its next read. The run is cleared when its terminal ends (`watch.ts`). The token rule is
  * unchanged: the run uses this World's own token (`../run-env.ts`).
  */
 
@@ -147,15 +148,19 @@ export function createShareTaskRuns(ports: RunPorts) {
         cwd: task.worktree,
         async started(terminal) {
           await history(`${me.name} ${what}`);
-          await settle(host, at, taskId, me, {
+          const why = await settle(host, at, taskId, me, {
             kind: "bind_run",
             startedAt,
             terminal,
-          }).catch((error) =>
-            ports.log(
-              `A share run's terminal was not recorded: ${plain(error)}`,
-            ),
+          }).then(
+            (update) =>
+              update.status === "conflict" ? "the file kept changing" : null,
+            plain,
           );
+          if (why === null) return;
+          // The run is live: the watch names its terminal on its next read.
+          ports.watch.bindLater(at, { taskId, by: me, startedAt, terminal });
+          ports.log(`A share run's terminal is not recorded yet: ${why}`);
         },
         async failed(reason) {
           await history(

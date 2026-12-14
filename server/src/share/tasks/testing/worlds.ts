@@ -70,13 +70,17 @@ export function shareWorld(
       generation += 1;
     },
     /** World's published list of the box, with the terminals it shows live. */
-    look: (terminals: string[] = []) =>
+    look: (terminals: (string | Record<string, unknown>)[] = []) =>
       watch.published(
         [
           {
             ...BOX,
             snapshot: {
-              panes: terminals.map((terminal_id) => ({ terminal_id })),
+              panes: terminals.map((terminal) =>
+                typeof terminal === "string"
+                  ? { terminal_id: terminal }
+                  : terminal,
+              ),
             },
           },
         ],
@@ -85,14 +89,17 @@ export function shareWorld(
   };
 }
 
-/** Dev A's and Dev B's Worlds on one container holding `checkout-api`. */
-export function twoWorlds(ids: string[] = []) {
+/**
+ * Dev A's and Dev B's Worlds on one container holding `checkout-api`, on one
+ * clock unless Dev B's computer has its own (`clockB`).
+ */
+export function twoWorlds(ids: string[] = [], clockB?: { now: number }) {
   const box = fakeContainer({ repositories: ["checkout-api"] });
   const clock = { now: 1_000 };
   return {
     box,
     clock,
     a: shareWorld(box, DEV_A, clock, ids),
-    b: shareWorld(box, DEV_B, clock),
+    b: shareWorld(box, DEV_B, clockB ?? clock),
   };
 }

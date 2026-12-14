@@ -3,7 +3,8 @@
  * tasks-file and worktree scripts as the pair-box image would (the same
  * outputs, the same compare-and-swap rule), keeping the file, its
  * repositories and its worktrees in memory. `beforeWrite` lets a test put
- * another World's write between a read and a write.
+ * another World's write between a read and a write; `conflicts` makes the next
+ * writes meet one.
  */
 
 import { createHash } from "node:crypto";
@@ -27,6 +28,8 @@ export type FakeContainer = ShareTasksHost & {
   writes: number;
   /** Runs once before the next write is compared; then cleared. */
   beforeWrite: (() => void) | null;
+  /** How many of the next writes find the file changed by another World. */
+  conflicts: number;
   /** A read or write fails with this exit code while set. */
   failWith: number | null;
   /** Only a tasks-file write fails with this exit code while set. */
@@ -44,6 +47,7 @@ export function fakeContainer(
     worktrees: new Map(),
     writes: 0,
     beforeWrite: null,
+    conflicts: 0,
     failWith: null,
     failWrite: null,
     loseWriteAnswer: false,
@@ -68,6 +72,10 @@ export function fakeContainer(
         const hook = box.beforeWrite;
         box.beforeWrite = null;
         hook?.();
+        if (box.conflicts > 0) {
+          box.conflicts -= 1;
+          return { code: 0, stdout: "conflict\n" };
+        }
         const current = box.text === null ? "absent" : digest(box.text);
         if (current !== expected) return { code: 0, stdout: "conflict\n" };
         box.text = input.slice(newline + 1);

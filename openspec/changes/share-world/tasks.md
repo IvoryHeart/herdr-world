@@ -37,7 +37,7 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 - [ ] 3.1 Container as a tailnet node with a tag; node sharing to the recipient.
 - [ ] 3.2 Tailscale identity adapter (`WhoIs`) as a listed integration; World's grant decides scopes.
-- [ ] 3.4 A run's end grace without comparing two Worlds' clocks (design, decided for tasks 2.5 and 2.6, item 5): measure it from when this World first saw the claim, or from the container's clock (`server/src/share/tasks/watch.ts`, `runs.ts`).
+- [x] 3.4 A run's end grace without comparing two Worlds' clocks (done: design, decided for tasks 2.5 and 2.6, item 5: each World counts it on its own injected clock from when it first saw the claim (`server/src/share/first-seen.ts`, `server/src/share/tasks/watch.ts`); a run terminal whose write met three conflicts or got no answer is kept by the World that started it and written on its next read (`bindLater`), and a claim that names no terminal is kept while an agent is live in the task's worktree; tested with a second World a day ahead and a day behind, and with a clock set back).
 - [ ] 3.3 View-only summaries of chosen rooms of a person's own islands, read-only, no socket.
 
 ## 4. Letters across Worlds (P2)
