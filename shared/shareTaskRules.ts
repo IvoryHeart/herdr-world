@@ -135,3 +135,39 @@ export function applyShareTaskAction(
       return next(withoutRun(task), {});
   }
 }
+
+/** The changes a person makes by hand; runs are claimed by starting one. */
+const USER_ACTIONS = [
+  "offer",
+  "accept",
+  "decline",
+  "withdraw",
+  "help",
+  "remove",
+] as const;
+export type ShareTaskUserAction = (typeof USER_ACTIONS)[number];
+
+/** Someone other than any `me`: stands in for the recipient of a handover. */
+const SOMEONE_ELSE: Person = { world: "someone-else", name: "Someone else" };
+
+/**
+ * The changes `me` may make to a task now: those the rules above do not
+ * refuse for the task as published. Views offer exactly these; the service
+ * checks them again against the task it re-reads before it writes.
+ */
+export function allowedShareTaskActions(
+  task: ShareTask,
+  me: Person,
+): ShareTaskUserAction[] {
+  const probes: Record<ShareTaskUserAction, ShareTaskAction> = {
+    offer: { kind: "offer", to: SOMEONE_ELSE, at: 0 },
+    accept: { kind: "accept" },
+    decline: { kind: "decline" },
+    withdraw: { kind: "withdraw" },
+    help: { kind: "help" },
+    remove: { kind: "remove" },
+  };
+  return USER_ACTIONS.filter(
+    (kind) => !("refused" in applyShareTaskAction(task, me, probes[kind])),
+  );
+}

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  allowedShareTaskActions,
   applyShareTaskAction,
   RUN_GOING,
   type ShareTaskAction,
@@ -162,4 +163,41 @@ test("a task takes a bounded number of helpers", () => {
   expect(refusal(apply(task, devC, { kind: "help" }))).toContain(
     "at most 8 helpers",
   );
+});
+
+test("a person is offered exactly the changes the rules would accept", () => {
+  expect(allowedShareTaskActions(base, devA)).toEqual(["offer", "remove"]);
+  expect(allowedShareTaskActions(base, devB)).toEqual(["help"]);
+  const offered = { ...base, offer: { to: devB, at: 1 } };
+  expect(allowedShareTaskActions(offered, devA)).toEqual([
+    "offer",
+    "withdraw",
+    "remove",
+  ]);
+  expect(allowedShareTaskActions(offered, devB)).toEqual([
+    "accept",
+    "decline",
+    "help",
+  ]);
+  expect(allowedShareTaskActions(offered, devC)).toEqual(["help"]);
+});
+
+test("a going run takes away remove and accept, and a helper or full task takes away help", () => {
+  const running = {
+    ...base,
+    offer: { to: devB, at: 1 },
+    run: { by: devA, help: false, startedAt: 2 },
+  };
+  expect(allowedShareTaskActions(running, devA)).toEqual(["offer", "withdraw"]);
+  expect(allowedShareTaskActions(running, devB)).toEqual(["decline", "help"]);
+  const helped = { ...base, helpers: [devB] };
+  expect(allowedShareTaskActions(helped, devB)).toEqual([]);
+  const full = {
+    ...base,
+    helpers: Array.from({ length: 8 }, (_, i) => ({
+      world: `d${i}b2c3d4e5f60718`,
+      name: `Dev ${i}`,
+    })),
+  };
+  expect(allowedShareTaskActions(full, devC)).toEqual([]);
 });

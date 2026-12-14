@@ -79,3 +79,22 @@ export function shareTasksNotice(
     return `${list.reason ?? "The share's tasks could not be read."} Shown as last read; nothing can be started from them.`;
   return null;
 }
+
+/**
+ * The people a handover can go to: those this share's published tasks already
+ * name (owners, helpers, offers and runs), other than `me`, once each.
+ */
+export function shareTaskPeople(list: ShareTasksAt, me: Person): Person[] {
+  const named = list.tasks.flatMap((task) => [
+    task.owner,
+    ...(task.offer ? [task.offer.to] : []),
+    ...task.helpers,
+    ...(task.run ? [task.run.by] : []),
+  ]);
+  const seen = new Set<string>();
+  return named.filter((person) => {
+    if (samePerson(person, me) || seen.has(person.world)) return false;
+    seen.add(person.world);
+    return true;
+  });
+}

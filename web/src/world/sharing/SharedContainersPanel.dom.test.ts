@@ -121,9 +121,7 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
     const broken = await show(
       fakeClient({
         list: async () => {
-          throw new Error(
-            "World's reply about shared containers was not understood.",
-          );
+          throw new Error("World's reply about sharing was not understood.");
         },
       }).client,
     );

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   shareTaskLine,
+  shareTaskPeople,
   shareTaskRows,
   shareTasksNotice,
 } from "./shareTaskRows";
@@ -55,4 +56,29 @@ test("a list being read or unavailable says so", () => {
   expect(shareTasksNotice({ state: "unavailable", reason: "Busy." })).toBe(
     "Busy. Shown as last read; nothing can be started from them.",
   );
+});
+
+test("a handover can go only to people the published tasks already name, once each, never to oneself", () => {
+  const devC = { world: "c1b2c3d4e5f60718", name: "Dev C" };
+  expect(shareTaskPeople(list, devA)).toEqual([devB]);
+  expect(shareTaskPeople(list, devB)).toEqual([devA]);
+  const more: ShareTasksAt = {
+    ...list,
+    tasks: [
+      ...list.tasks,
+      {
+        ...list.tasks[0]!,
+        id: "t-bbbb2222",
+        owner: devC,
+        offer: undefined,
+        run: undefined,
+        helpers: [devB, devA],
+      },
+    ],
+  };
+  expect(shareTaskPeople(more, devA).map((p) => p.name)).toEqual([
+    "Dev B",
+    "Dev C",
+  ]);
+  expect(shareTaskPeople({ ...list, tasks: [] }, devA)).toEqual([]);
 });

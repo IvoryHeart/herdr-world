@@ -4,8 +4,7 @@
  * not that shape, so a half-read reply is never shown.
  */
 
-const NOT_UNDERSTOOD =
-  "World's reply about shared containers was not understood.";
+const NOT_UNDERSTOOD = "World's reply about sharing was not understood.";
 
 export class ReplyError extends Error {
   constructor() {
