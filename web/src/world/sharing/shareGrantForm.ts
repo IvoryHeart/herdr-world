@@ -5,6 +5,9 @@
  */
 import { isLoginKey } from "../../../../shared/containerShare";
 import {
+  DRIVE_NEEDS_JOIN,
+  drivesUnopened,
+  isDriving,
   parseLogin,
   parseScopes,
   type ShareScope,
@@ -30,7 +33,8 @@ export function checkInvite(
   | { ok: false; problems: InviteProblems } {
   const person = parseLogin(draft.person);
   const scopes = parseScopes(draft.scopes);
-  if (draft.connectionId && person && scopes)
+  const unopened = scopes !== null && drivesUnopened(scopes);
+  if (draft.connectionId && person && scopes && !unopened)
     return { ok: true, connectionId: draft.connectionId, person, scopes };
   return {
     ok: false,
@@ -38,6 +42,7 @@ export function checkInvite(
       ...(draft.connectionId ? {} : { container: "Choose a container." }),
       ...(person ? {} : { person: LOGIN_PROBLEM }),
       ...(scopes ? {} : { scopes: "Choose at least one permission." }),
+      ...(unopened ? { scopes: DRIVE_NEEDS_JOIN } : {}),
     },
   };
 }
@@ -91,11 +96,20 @@ export function checkAccept(
   };
 }
 
-/** A permission ticked or unticked, kept in `SHARE_SCOPES`' order by the check. */
-export const toggled = (
+/** Whether a permission can be ticked beside these: driving needs `join`. */
+export const mayTick = (scopes: readonly ShareScope[], scope: ShareScope) =>
+  !isDriving(scope) || scopes.includes("join");
+
+/**
+ * A permission ticked or unticked, kept in `SHARE_SCOPES`' order by the
+ * check. The two that drive go when the one that opens the container does.
+ */
+export function toggled(
   scopes: readonly ShareScope[],
   scope: ShareScope,
-): ShareScope[] =>
-  scopes.includes(scope)
+): ShareScope[] {
+  const next = scopes.includes(scope)
     ? scopes.filter((each) => each !== scope)
     : [...scopes, scope];
+  return next.filter((each) => mayTick(next, each));
+}

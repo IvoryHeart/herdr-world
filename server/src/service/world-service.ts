@@ -474,14 +474,14 @@ async function compose(
     serviceIncarnation,
     deps.scheduler,
   );
-  const worldKey = launchWorldKey(paths.root);
   watch.now = watchWorld({
     scheduler: deps.scheduler,
     now: () => clock.now(),
     watching: () => !stopping && clients.size > 0,
     hosts: connectionManager,
     core: () => coreRpc,
-    world: worldKey,
+    world: launchWorldKey(paths.root),
+    shareWorld: storage.shareWorld,
     activity: agentActivity,
     snapshots: worldSnapshots,
     connections: async () => (await worldSnapshots!.snapshot()).connections,
@@ -744,7 +744,7 @@ async function compose(
     bindings: storage.bindings,
     agents: () => storage.agents,
     serviceIncarnation,
-    worldKey,
+    worldKey: launchWorldKey(paths.root),
     hostHarnesses: () => watch.now?.harnesses,
     skillTeach: createSkillTeach({
       now: () => clock.now(),

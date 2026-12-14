@@ -16,12 +16,17 @@ World MAY accept peer calls from another person's World beyond loopback only for
 
 ### Requirement: Remote actors denied by default
 
-Remote actors (a remote World, a remote person) SHALL be new actors, denied for every verb unless that verb allows them. Calls from another World SHALL be bounded in size, rate and number at once.
+Remote actors (a remote World, a remote person) SHALL be new actors, denied for every verb unless that verb allows them. Calls from another World SHALL be bounded in size, rate and number at once. Calls not yet identified SHALL have their own bounded number and time, and SHALL NOT use up the places of calls whose person and grant were verified.
 
 #### Scenario: A verb not allowed for remote actors
 
 - **WHEN** Dev B's World calls a verb whose policy denies remote actors
 - **THEN** World refuses it, whatever scopes the grant holds
+
+#### Scenario: Uninvited computers call and are never identified
+
+- **WHEN** three uninvited computers hold as many calls as one address may while Tailscale does not say who they are, and Dev B calls
+- **THEN** Dev A's World answers Dev B, and each uninvited call is refused once its short time is up
 
 ### Requirement: One peer call becomes a stream
 
@@ -59,3 +64,17 @@ World SHALL refuse peer requests that came through a proxy, Tailscale Serve or F
 
 - **WHEN** Tailscale cannot say who owns the caller's address, or answers in a form World does not recognize
 - **THEN** World refuses the call, trusts no header or address instead, and says why in its own integrations list
+
+### Requirement: A refused peer learns no more than it may
+
+Every refusal of a peer request SHALL read the same, except to the invited person on their bound computer after their login, node and grant were checked: they SHALL be told that the share was revoked, or get one of a fixed list of reason codes. Their World SHALL say a code in its own words and SHALL NOT show text the other World sent.
+
+#### Scenario: Pair-box is stopped
+
+- **WHEN** Dev B, holding `join`, logs in while pair-box isn't running
+- **THEN** Dev B's World says that it isn't running, in its own words, until a login works
+
+#### Scenario: Someone else asks
+
+- **WHEN** another person, or Dev B from another computer, makes the same request
+- **THEN** they get the one answer every refused caller gets, with no code

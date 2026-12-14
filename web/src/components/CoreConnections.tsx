@@ -420,8 +420,9 @@ export function CoreConnectionCards({
               ) : null}
               {connection.type === "container" ? (
                 <span className="connection-profile-policy">
-                  Start, stop and remove this container in Integrations,
-                  Containers. Removing the container removes this connection.
+                  {connection.share_role === "recipient"
+                    ? "Another person shares this container with you. To take it out of your World, leave the share, or remove it once they have ended it, in Integrations, Containers, under Shares with people."
+                    : "Start, stop and remove this container in Integrations, Containers. Removing the container removes this connection."}
                 </span>
               ) : connection.read_only ? null : (
                 <button

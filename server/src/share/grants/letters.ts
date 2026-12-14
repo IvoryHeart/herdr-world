@@ -193,11 +193,7 @@ export function createShareLetters(ports: {
     await read(share);
     publish();
     if (reply.kind === "revoked") throw new Error("This share was revoked.");
-    if (reply.kind === "refused")
-      throw new Error(
-        `${share.grant.person}'s World refused; the question may be closed already.`,
-      );
-    if (reply.kind === "unreachable") throw new Error(reply.why);
+    if (reply.kind !== "ok") throw new Error(reply.why);
   }
 
   const asks: OutsideAsks = {

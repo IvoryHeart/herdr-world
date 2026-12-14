@@ -4,6 +4,7 @@ import { VERBS } from "../../verbs/registry";
 import type { PeerIdentity, Verified } from "../identity/identity";
 import type { ShareChange } from "../../storage/share-store";
 import { createPeerHandler, type PeerOperations, PeerRefusal } from "./handler";
+import { fakeScheduler } from "../testing/container";
 import {
   LOGIN_CALL,
   PEER_CALLS,
@@ -11,6 +12,7 @@ import {
   type PeerCall,
   peerPath,
 } from "./protocol";
+import { REASON_HEADER } from "./reasons";
 import { createPeerSessions } from "./sessions";
 import {
   acceptedShare,
@@ -41,9 +43,12 @@ function endpoint(
     self?: string | null;
     operations?: Partial<PeerOperations>;
     upgrade?: boolean;
+    /** Addresses Tailscale never answers about. */
+    silent?: readonly string[];
   } = {},
 ) {
   const clock = { now: 0 };
+  const scheduler = fakeScheduler();
   const shares = memoryShares(
     ...(options.share === null ? [] : [options.share ?? acceptedShare()]),
   );
@@ -58,9 +63,11 @@ function endpoint(
   };
   const handle = createPeerHandler({
     now: () => clock.now,
+    scheduler,
     identity: {
       whois: async (address) => {
         asked.push(address);
+        if (options.silent?.includes(address)) return new Promise(() => {});
         return options.who ?? { ok: true, value: DEV_B };
       },
     },
@@ -91,7 +98,12 @@ function endpoint(
   const call = async (
     name: PeerCall,
     init: RequestInit & { uid?: string; address?: string | null } = {},
-  ): Promise<{ status: number; json(): unknown; text(): unknown }> => {
+  ): Promise<{
+    status: number;
+    headers?: Headers;
+    json(): unknown;
+    text(): unknown;
+  }> => {
     const { uid = SHARE_UID, address = ADDRESS, ...rest } = init;
     const reply = await handle(
       new Request(`http://peer.example.test${peerPath(uid, name)}`, {
@@ -105,7 +117,18 @@ function endpoint(
     );
     return reply ?? { status: 101, json: () => ({}), text: () => "" };
   };
-  return { call, handle, shares, sessions, asked, ran, logs, clock, logins };
+  return {
+    call,
+    handle,
+    shares,
+    sessions,
+    asked,
+    ran,
+    logs,
+    clock,
+    logins,
+    scheduler,
+  };
 }
 /** What each call answers when it went well. */
 const went = (name: PeerCall) => (name === LOGIN_CALL ? 101 : 200);
@@ -149,6 +172,9 @@ describe("who is admitted", () => {
     };
     for (const [why, options] of Object.entries(cases)) {
       const peer = endpoint(options);
+      expect((await peer.call("share.login")).headers?.get(REASON_HEADER)).toBe(
+        null,
+      );
       const reply = await peer.call("asks.list");
       expect([why, reply.status, await reply.json()]).toEqual([
         why,
@@ -242,7 +268,11 @@ describe("what an admitted person may do", () => {
     const peer = endpoint({ share: acceptedShare({ scopes: ["view"] }) });
     expect((await peer.call("share.state")).status).toBe(200);
     for (const name of ["asks.list", "asks.answer", "asks.dismiss"] as const)
-      expect((await peer.call(name)).status).toBe(403);
+      expect(await (await peer.call(name)).json()).toEqual({
+        ok: false,
+        error: "refused",
+        reason: "not_allowed",
+      });
     expect(peer.ran).toEqual(["share.state"]);
   });
 
@@ -301,17 +331,18 @@ describe("what an admitted person may do", () => {
     expect(peer.ran).toEqual([]);
   });
 
-  test("a plain refusal is passed on, and an unexpected error says nothing of itself", async () => {
+  test("a refusal says which of the known reasons it is, and an unexpected error says nothing of itself", async () => {
     const plain = endpoint({
       operations: {
         "asks.list": async () => {
-          throw new PeerRefusal("Not shared.");
+          throw new PeerRefusal("question_closed");
         },
       },
     });
     expect(await (await plain.call("asks.list")).json()).toEqual({
       ok: false,
-      error: "Not shared.",
+      error: "refused",
+      reason: "question_closed",
     });
     const broken = endpoint({
       operations: {
@@ -323,7 +354,7 @@ describe("what an admitted person may do", () => {
     const reply = await broken.call("asks.list");
     expect([reply.status, await reply.text()]).toEqual([
       500,
-      JSON.stringify({ ok: false, error: "World couldn't do that." }),
+      JSON.stringify({ ok: false, error: "refused", reason: "failed" }),
     ]);
     expect(broken.logs.join()).toContain("synthetic internal detail");
   });
@@ -442,6 +473,66 @@ describe("how much one computer may call", () => {
       held.map(() => 200),
     );
     expect((await from(99)).status).toBe(200);
+  });
+
+  test("computers nobody has identified can't keep the invited person out", async () => {
+    const strangers = [1, 2, 3].map((n) => `203.0.113.${n}`);
+    const peer = endpoint({ silent: strangers });
+    const held = strangers.flatMap((address) =>
+      Array.from({ length: PEER_LIMITS.inFlightPerAddress }, () =>
+        peer.call("share.state", { address }),
+      ),
+    );
+    expect((await peer.call("share.state")).status).toBe(200);
+    expect(
+      (await peer.call("share.state", { address: strangers[0] })).status,
+    ).toBe(429);
+    // Each gets a short time to be identified, then the one uniform answer.
+    expect(new Set(peer.scheduler.delays())).toEqual(
+      new Set([PEER_LIMITS.identifyMs]),
+    );
+    await peer.scheduler.fire();
+    for (const reply of await Promise.all(held))
+      expect([reply.status, await reply.json()]).toEqual([403, UNIFORM]);
+    expect(peer.ran).toEqual(["share.state"]);
+  });
+
+  test("identifying is bounded too, and frees its places when the time is up", async () => {
+    const strangers = Array.from(
+      { length: PEER_LIMITS.identifying },
+      (_, n) => `203.0.113.${n}`,
+    );
+    const peer = endpoint({ silent: strangers });
+    const held = strangers.map((address) =>
+      peer.call("share.state", { address }),
+    );
+    expect((await peer.call("share.state")).status).toBe(429);
+    expect(peer.asked).toEqual(strangers);
+    await peer.scheduler.fire();
+    await Promise.all(held);
+    expect((await peer.call("share.state")).status).toBe(200);
+    expect(peer.scheduler.delays()).toEqual([]);
+  });
+
+  test("an uninvited computer that is identified never takes an admitted call's place", async () => {
+    const release = Promise.withResolvers<void>();
+    const peer = endpoint({
+      operations: {
+        "share.state": async () => {
+          await release.promise;
+          return {};
+        },
+      },
+    });
+    const held = Array.from({ length: PEER_LIMITS.inFlight }, (_, n) =>
+      peer.call("share.state", { address: `198.51.100.${n}` }),
+    );
+    // Refused for who they are: the full house is not theirs to learn of.
+    expect(
+      (await peer.call("share.state", { uid: `s-${"z".repeat(26)}` })).status,
+    ).toBe(403);
+    release.resolve();
+    for (const reply of await Promise.all(held)) expect(reply.status).toBe(200);
   });
 
   test("addresses remembered are bounded; rested ones make room", async () => {

@@ -6,11 +6,13 @@ import { createHostDiscoverer } from "./host-discovery";
 import {
   hostForProfile,
   hostId,
+  type HostProfile,
   migrateHosts,
   validateHostProfile,
 } from "./hosts";
 import type { ContainerCoreConnectionProfile } from "./container-profile";
 import {
+  CONNECTION_PROFILE_FILE_VERSION,
   ConnectionProfileStore,
   connectionRecoveryFingerprint,
   publicConnectionProfile,
@@ -195,6 +197,30 @@ describe("a shared container's core profile", () => {
     expect(new ConnectionProfileStore({ path }).load()?.profiles[1]).toEqual(
       stored,
     );
+  });
+
+  test("only a file with a shared container needs a World that knows them", async () => {
+    const root = mkdtempSync(join(tmpdir(), "share-profile-"));
+    roots.push(root);
+    const path = join(root, "connections.json");
+    const store = new ConnectionProfileStore({ path });
+    const save = async (profiles: unknown[], hosts?: HostProfile[]) => {
+      await store.save(
+        validateConnectionRegistry({
+          version: CONNECTION_PROFILE_FILE_VERSION,
+          default_connection_id: "alpha",
+          profiles,
+          ...(hosts ? { hosts } : {}),
+        }),
+      );
+      return JSON.parse(readFileSync(path, "utf8")).version;
+    };
+    const shared = migrateHosts([stored]);
+    expect(await save([local])).toBe(3);
+    expect(await save([local, share()])).toBe(4);
+    expect(await save([local], shared)).toBe(4);
+    expect(await save([local])).toBe(3);
+    await store.close();
   });
 
   test("publishes its derived core place beside the stored fields", () => {

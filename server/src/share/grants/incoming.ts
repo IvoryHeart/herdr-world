@@ -39,18 +39,17 @@ export function createIncomingShareCalls(
   /** Who accepts, as they say; never this World, nor another than before. */
   function memberOf(share: ShareRecord, said: unknown, me: Person | null) {
     const member = parsePerson(said);
-    if (!member) throw new PeerRefusal("That World didn't say who it is.");
-    if (me && samePerson(member, me))
-      throw new PeerRefusal("That World says it is this one.");
+    if (!member) throw new PeerRefusal("no_person");
+    if (me && samePerson(member, me)) throw new PeerRefusal("same_world");
     const before = share.grant.member;
     if (before && !samePerson(before, member))
-      throw new PeerRefusal("Another World accepted this share.");
+      throw new PeerRefusal("other_world");
     return member;
   }
   function keyOf(share: ShareRecord, said: string | null) {
     if (said === null) return share.grant.loginKey;
     const key = parseLoginKey(said);
-    if (!key) throw new PeerRefusal("That isn't an SSH public key.");
+    if (!key) throw new PeerRefusal("bad_key");
     return key;
   }
 

@@ -9,6 +9,7 @@
 import { type Person, samePerson } from "../../../../shared/shareTasks";
 import { keyFingerprint } from "../../containers/public-keys";
 import type { ShareRecord, SharesPort } from "../../storage/share-store";
+import { plainError } from "../change";
 import type { IdentityAdapter } from "../identity/identity";
 import { callPeer, type PeerSend, type PeerTarget } from "../peer/client";
 import type { ShareCommand } from "./command";
@@ -62,7 +63,12 @@ export function createReceivedShares(
     to: PeerTarget,
     loginKey: string | null,
   ): Promise<ShareTerms | ShareOutcome> {
-    const me = await ports.person();
+    let me: Person | null;
+    try {
+      me = await ports.person();
+    } catch (error) {
+      return { state: "failed", detail: plainError(error) };
+    }
     if (!me) return refused("This World has no name to accept a share with.");
     const reply = await callPeer(ports, to, "share.accept", {
       member: me,
@@ -200,6 +206,8 @@ export function createReceivedShares(
     }
     ports.publish();
     await ports.hosts.leave(uid);
+    // Its host is gone too, so nothing is left here to remove.
+    ports.publish();
     const reply =
       active && node
         ? await callPeer(ports, { uid, person, node, port }, "share.leave")

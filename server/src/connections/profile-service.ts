@@ -41,7 +41,7 @@ import { ProfileInputError, validateProfileInput } from "./profile-validation";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "./types";
 import { HostConnectionService } from "./host-service";
 import type { DiscoverHost } from "./host-discovery";
-import { forgetHostRuntime, hostId } from "./hosts";
+import { forgetHostRuntime, hostId, withoutEmptyContainers } from "./hosts";
 
 export { connectionIdentityForProfile } from "./profile-creation";
 
@@ -614,6 +614,7 @@ export class ConnectionProfileService<
     let hosts = registry.hosts;
     for (const id of connectionIds) hosts = forgetHostRuntime(hosts, id);
     if (removeHostId) hosts = hosts?.filter((host) => host.id !== removeHostId);
+    hosts = withoutEmptyContainers(hosts, profiles);
     const next: PersistedConnectionRegistry | null =
       profiles.length || hosts?.length
         ? {

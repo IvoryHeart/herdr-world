@@ -165,7 +165,7 @@ A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `driv
 
 #### Scenario: Every scope but join
 
-- **WHEN** Dev B holds `view`, `ask`, `drive:prompt` and `drive:approve` but not `join`
+- **WHEN** Dev B holds `view` and `ask` but not `join`
 - **THEN** Dev A's World refuses to open pair-box for Dev B
 
 #### Scenario: Driving beyond the grant
@@ -177,6 +177,20 @@ A share grant SHALL name the person and the scopes: `view`, `ask`, `join`, `driv
 
 - **WHEN** Dev B holds `drive:prompt` but not `drive:approve`
 - **THEN** Dev B can send prompts but a permission question waits for its owner
+
+### Requirement: A scope is offered as what it does
+
+The words for a scope SHALL say only what it does today: `view` lists the share and shows nothing inside pair-box; `join` is full control of pair-box and, its network being open, may reach services on the sharer's computer and network. The drive scopes SHALL be granted only together with `join`, and SHALL go when it goes.
+
+#### Scenario: A share without join
+
+- **WHEN** Dev B accepts a share with `view` and `ask` only
+- **THEN** Dev B's World adds no host for pair-box and says that Dev A has not let them open it, not that pair-box is broken
+
+#### Scenario: Driving without join
+
+- **WHEN** Dev A shares with, or changes the share to, a drive scope without `join`
+- **THEN** Dev A's World refuses and the share stays as it was
 
 ### Requirement: The driver lock coordinates Worlds
 

@@ -253,6 +253,7 @@ test("settings RPC lists and mutates only its connection namespace", async () =>
         checkout_path: "/same",
       },
     },
+    share_world_id: "sharedevasharedeva",
     custom: {},
     ui: {},
   };
@@ -296,6 +297,18 @@ test("settings RPC lists and mutates only its connection namespace", async () =>
     enabled: false,
   });
 
+  await handler(ws, "get", "settings.get", {});
+  await handler(ws, "own-repo", "settings.update_repo", {
+    key: "connection:alpha:local:same",
+    settings: { worktree_hooks_enabled: true },
+  });
+
+  expect(
+    messages.filter(({ result }) => result?.settings?.repositories),
+  ).toHaveLength(2);
+  // Who this World is in its shares is no setting: kept, and never answered.
+  expect(JSON.stringify(messages)).not.toContain("sharedeva");
+  expect(settings.share_world_id).toBe("sharedevasharedeva");
   expect(
     messages.find((message) => message.id === "list")?.result.configs,
   ).toHaveLength(1);

@@ -53,8 +53,7 @@ export function createShareLogins(ports: {
   /** Takes one of the share's places; returns how to give it back, once. */
   const takePlace = (uid: string) => {
     const held = open.get(uid) ?? 0;
-    if (held >= LOGINS_PER_SHARE)
-      throw new PeerRefusal("Too many logins are open in this share.");
+    if (held >= LOGINS_PER_SHARE) throw new PeerRefusal("too_many_logins");
     open.set(uid, held + 1);
     let given = false;
     return () => {
@@ -99,16 +98,15 @@ export function createShareLogins(ports: {
     async prepare(call: AdmittedCall): Promise<ReadyLogin> {
       const share = call.current();
       const { loginKey } = share.grant;
-      if (!loginKey) throw new PeerRefusal("This share has no login key yet.");
+      if (!loginKey) throw new PeerRefusal("no_login_key");
       const release = takePlace(share.uid);
       let added = false;
       try {
         // Every time: a container that restarted has forgotten it.
         added = await addShareLogin(ports.run, share, share.uid, loginKey);
-        if (!added)
-          throw new PeerRefusal("The shared container isn't running.");
+        if (!added) throw new PeerRefusal("not_running");
         if (call.current().grant.loginKey !== loginKey)
-          throw new PeerRefusal("The login key changed; try again.");
+          throw new PeerRefusal("key_changed");
       } catch (error) {
         release();
         // The grant or its key ended meanwhile, so the key goes out again.

@@ -34,7 +34,7 @@ const PENDING_WORDS: Record<ShareChangeField, string> = {
   scopes: "Saving permissions…",
   revoke: "Revoking…",
   login_key: "Sending your login key…",
-  leave: "Leaving…",
+  leave: "Taking it out of your World…",
 };
 
 /** The share a command changes, at the revision the view showed. */
@@ -94,7 +94,7 @@ export function shareGrantCommandsOver(
         String(share.revision),
         loginKey,
       ),
-    /** End this World's part in a share someone else made. */
+    /** End this World's part in a share someone else made, or remove one they ended. */
     leave: (share: Shown) =>
       send(
         call,

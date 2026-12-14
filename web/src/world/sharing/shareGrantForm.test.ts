@@ -62,6 +62,21 @@ test("toggling a permission adds or removes only that one", () => {
   expect(toggled(["view", "ask"], "view")).toEqual(["ask"]);
 });
 
+test("permissions to drive need the one that opens the container, and go with it", () => {
+  const check = checkInvite({ ...good, scopes: ["view", "drive:prompt"] });
+  if (check.ok) throw new Error("expected problems");
+  expect(check.problems.scopes).toContain("needs the permission to open");
+  expect(toggled(["view"], "drive:prompt")).toEqual(["view"]);
+  expect(toggled(["view", "join"], "drive:prompt")).toEqual([
+    "view",
+    "join",
+    "drive:prompt",
+  ]);
+  expect(
+    toggled(["view", "join", "drive:prompt", "drive:approve"], "join"),
+  ).toEqual(["view"]);
+});
+
 test("a login key is one whole public line; a private key is refused in words", () => {
   const draft = { invite: "hw1.x", person: "dev-a@example.com" };
   expect(checkAccept({ ...draft, loginKey: ` ${LOGIN_KEY}\n` })).toMatchObject({

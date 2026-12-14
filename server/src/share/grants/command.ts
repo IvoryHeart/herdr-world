@@ -13,6 +13,8 @@
 import { type TProperties, Type } from "typebox";
 import { Value } from "typebox/value";
 import {
+  DRIVE_NEEDS_JOIN,
+  drivesUnopened,
   isShareUid,
   parseLogin,
   parseScopes,
@@ -139,8 +141,10 @@ const invalid = (why: string): never => {
 const person = (value: string) =>
   parseLogin(value) ??
   invalid("Name the person by their Tailscale login, like name@example.com.");
-const scopesOf = (value: unknown) =>
-  parseScopes(value) ?? invalid("Choose each permission once.");
+const scopesOf = (value: unknown): ShareScope[] => {
+  const scopes = parseScopes(value) ?? invalid("Choose each permission once.");
+  return drivesUnopened(scopes) ? invalid(DRIVE_NEEDS_JOIN) : scopes;
+};
 
 const publicKey = (value: string) =>
   parseLoginKey(value) ??

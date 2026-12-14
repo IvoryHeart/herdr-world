@@ -1,9 +1,13 @@
-import { useState } from "react";
 import type { PublishedShare } from "../../../../shared/shareGrants";
 import type { ShareGrantCommands } from "./shareGrantCommands";
 import { ShareModal } from "./ShareModal";
+import { ShareOutcome } from "./ShareOutcome";
+import { useShareChange } from "./useShareChange";
 
-/** Leave a share someone else made; the service says what it could tell them. */
+/**
+ * Leave a share someone else made, or take the host of one they ended out of
+ * this World; the service says what it could not tell them.
+ */
 export function LeaveDialog({
   share,
   commands,
@@ -13,24 +17,22 @@ export function LeaveDialog({
   commands: Pick<ShareGrantCommands, "leave">;
   onClose: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const submit = async () => {
-    if (busy) return;
-    setBusy(true);
-    setFailure(null);
-    const sent = await commands.leave(share);
-    if ("why" in sent) {
-      setBusy(false);
-      return setFailure(sent.why);
-    }
-    onClose();
-  };
+  const { busy, failure, outcome, send } = useShareChange(onClose);
+  const ended = share.state === "revoked";
+  const verb = ended ? "Remove" : "Leave";
+  if (outcome !== null)
+    return (
+      <ShareOutcome
+        title={`You left ${share.share_id}`}
+        outcome={outcome}
+        onClose={onClose}
+      />
+    );
   return (
     <ShareModal
-      title={`Leave ${share.share_id}`}
+      title={`${verb} ${share.share_id}`}
       failure={failure}
-      onSubmit={() => void submit()}
+      onSubmit={() => void send(() => commands.leave(share))}
       onClose={onClose}
       actions={
         <>
@@ -38,15 +40,15 @@ export function LeaveDialog({
             Cancel
           </button>
           <button type="submit" className="danger" disabled={busy}>
-            Leave
+            {verb}
           </button>
         </>
       }
     >
       <p className="share-note">
-        The container leaves your World and your open logins end. Programs you
-        started inside keep running, so stop them first. To come back you need a
-        new invitation from {share.person}.
+        {ended
+          ? `${share.person} no longer shares this container with you. This only takes it out of your World's hosts; files you pulled from it stay yours.`
+          : `The container leaves your World and your open logins end. Programs you started inside keep running, so stop them first. To come back you need a new invitation from ${share.person}.`}
       </p>
     </ShareModal>
   );

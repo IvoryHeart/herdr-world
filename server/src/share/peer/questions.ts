@@ -39,7 +39,7 @@ export function sharedQuestions(ports: {
     close: { answer: string } | "dismiss",
   ) => {
     if (!visible(call.current()).some((ask) => ask.id === id))
-      throw new PeerRefusal("This question is already closed or not shared.");
+      throw new PeerRefusal("question_closed");
     await ports.close(id, close, call.person.login, () => void call.current());
     return {};
   };
@@ -53,7 +53,7 @@ export function sharedQuestions(ports: {
     ) => {
       const answer = params.answer.replaceAll("\r\n", "\n").trim();
       if (!answer || CONTROL.test(answer))
-        throw new PeerRefusal("An answer needs plain text.");
+        throw new PeerRefusal("not_plain_text");
       return closing(call, params.id, { answer });
     },
     dismiss: (call: AdmittedCall, params: { id: string }) =>

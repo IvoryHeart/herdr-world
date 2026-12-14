@@ -39,10 +39,16 @@ describe("who each World says it is", () => {
       });
     // Dev B's World now claims Dev A's identity: Dev A's World refuses it.
     b.person.current = PEOPLE[DEV_A_ADDRESS] ?? null;
-    expect((await give(shareOf(b).revision)).state).toBe("refused");
+    expect(await give(shareOf(b).revision)).toMatchObject({
+      state: "refused",
+      detail: expect.stringContaining("go by one identity"),
+    });
     // Nor may it become a third World.
     b.person.current = { world: "worlddevc", name: "Dev B" };
-    expect((await give(shareOf(b).revision)).state).toBe("refused");
+    expect(await give(shareOf(b).revision)).toMatchObject({
+      state: "refused",
+      detail: expect.stringContaining("Another World already accepted"),
+    });
     expect(shareOf(a).grant.member?.world).toBe("worlddevb");
     expect(shareOf(a).grant.loginKey).toBeNull();
     b.person.current = { world: "worlddevb", name: "Dev B" };
@@ -96,10 +102,10 @@ describe("the host of a container another person shares", () => {
     expect(profile.label).toContain("🦊");
   });
 
-  test("it is added once, and connected again when the way in is ready", async () => {
+  test("without join there is no host to look broken; with it, one is added once", async () => {
     const { a, b, uid, shareOf } = await acceptedPair({ scopes: ["view"] });
-    expect(b.profiles).toHaveLength(1);
-    expect(b.connects).toHaveLength(1);
+    expect(b.profiles).toEqual([]);
+    expect(b.sharing.published()[0]).not.toHaveProperty("connection_id");
     await a.sharing.commands.submit({
       id: "c-scopes",
       field: "scopes",
@@ -110,7 +116,10 @@ describe("the host of a container another person shares", () => {
     await b.scheduler.fire();
     await b.sharing.hostsSettled();
     expect(b.profiles).toHaveLength(1);
-    expect(b.connects).toHaveLength(2);
+    expect(b.connects).toHaveLength(1);
+    await b.scheduler.fire();
+    await b.sharing.hostsSettled();
+    expect(b.connects).toHaveLength(1);
     // Only now was the host key sent: before, they could not open it.
     expect(shareOf(b).grant.hostKey).toBe(HOST_KEY);
   });
@@ -168,6 +177,7 @@ describe("leaving", () => {
       await b.sharing.commands.submit(leaving(uid, shareOf(b).revision)),
     ).toMatchObject({ state: "stored" });
     expect(b.profiles).toEqual([]);
+    expect(b.sharing.published()[0]).not.toHaveProperty("connection_id");
   });
 });
 

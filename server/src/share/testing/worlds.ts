@@ -45,7 +45,7 @@ export function shareWorld(
   const { watch, drivers } = shareSource(
     { scheduler, now: () => clock.now, watching: () => watching, publish },
     hosts,
-    me.world,
+    { world: me.world, keep: async () => {} },
   );
   const ports = {
     now: () => clock.now,

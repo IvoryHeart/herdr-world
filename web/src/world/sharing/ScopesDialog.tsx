@@ -7,6 +7,8 @@ import {
 import { ScopeFields } from "./ScopeFields";
 import type { ShareGrantCommands } from "./shareGrantCommands";
 import { ShareModal } from "./ShareModal";
+import { ShareOutcome } from "./ShareOutcome";
+import { useShareChange } from "./useShareChange";
 
 /** Change what the other person may do in a share. */
 export function ScopesDialog({
@@ -19,27 +21,26 @@ export function ScopesDialog({
   onClose: () => void;
 }) {
   const [scopes, setScopes] = useState<ShareScope[]>(share.scopes);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const { busy, failure, outcome, send } = useShareChange(onClose);
   const chosen = parseScopes(scopes);
 
-  const submit = async () => {
-    if (!chosen || busy) return;
-    setBusy(true);
-    setFailure(null);
-    const sent = await commands.scopes(share, chosen);
-    if ("why" in sent) {
-      setBusy(false);
-      return setFailure(sent.why);
-    }
-    onClose();
+  const submit = () => {
+    if (chosen) void send(() => commands.scopes(share, chosen));
   };
 
+  if (outcome !== null)
+    return (
+      <ShareOutcome
+        title="Permissions changed"
+        outcome={outcome}
+        onClose={onClose}
+      />
+    );
   return (
     <ShareModal
       title={`What ${share.person} may do`}
       failure={failure}
-      onSubmit={() => void submit()}
+      onSubmit={submit}
       onClose={onClose}
       actions={
         <>

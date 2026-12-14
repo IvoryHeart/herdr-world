@@ -22,7 +22,7 @@ import type { ShareRecord, SharesPort } from "../../storage/share-store";
 import type { IdentityAdapter } from "../identity/identity";
 import { findPeer } from "../peer/client";
 import { LOGIN_CALL, peerPath } from "../peer/protocol";
-import type { ConnectLogin } from "./connect";
+import { type ConnectLogin, LoginRefused } from "./connect";
 import { type LoginRelay, openLoginRelay } from "./relay";
 
 /** A share this World may open now. */
@@ -65,9 +65,19 @@ export function createSharedRoutes(ports: {
   scheduler: Scheduler;
   now(): number;
   log(message: string): void;
+  /** Why a share's logins are refused changed. */
+  changed(): void;
 }) {
   const open = new Map<string, Promise<OpenRoute>>();
   const folders = new Map<string, string>();
+  /** Why each share's last login was refused; `ssh` would hide it. */
+  const refusals = new Map<string, string>();
+  const noteRefusal = (uid: string, why: string | null) => {
+    if ((refusals.get(uid) ?? null) === why) return;
+    if (why === null) refusals.delete(uid);
+    else refusals.set(uid, why);
+    ports.changed();
+  };
 
   /** Where the sharer's World is now, for a share that may be opened now. */
   const locate = async (uid: string) => {
@@ -87,7 +97,15 @@ export function createSharedRoutes(ports: {
     const knownHosts = join(folder, KNOWN_HOSTS_FILE);
     writeFileSync(knownHosts, knownHostLine(shareId, hostKey), { mode: 0o600 });
     const relay = await openLoginRelay({
-      dial: async (start) => ports.connect(await locate(uid), start),
+      async dial(start) {
+        try {
+          await ports.connect(await locate(uid), start);
+          noteRefusal(uid, null);
+        } catch (error) {
+          if (error instanceof LoginRefused) noteRefusal(uid, error.message);
+          throw error;
+        }
+      },
       scheduler: ports.scheduler,
       now: ports.now,
       refused: (why) =>
@@ -105,6 +123,7 @@ export function createSharedRoutes(ports: {
 
   async function close(uid: string): Promise<void> {
     const route = open.get(uid);
+    refusals.delete(uid);
     open.delete(uid);
     await (await route?.catch(() => null))?.relay.close();
     const folder = folders.get(uid);
@@ -128,6 +147,8 @@ export function createSharedRoutes(ports: {
   };
   return {
     ...routes,
+    /** Why the last login to a share was refused; null once one works. */
+    problem: (uid: string) => refusals.get(uid) ?? null,
     /** Ends a share's logins at once and forgets its way in. */
     close,
     closeAll: async () =>

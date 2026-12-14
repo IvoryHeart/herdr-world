@@ -94,11 +94,7 @@ describe("a person with join opens the container from their own World", () => {
 describe("what never opens it", () => {
   test("every refusal is plain in Dev B's World, and starts nothing in Dev A's", async () => {
     const cases: [string, PairOptions, (pair: AcceptedPair) => unknown][] = [
-      [
-        "hasn't let you open",
-        { scopes: ["view", "ask", "drive:prompt", "drive:approve"] },
-        () => {},
-      ],
+      ["hasn't let you open", { scopes: ["view", "ask"] }, () => {}],
       ["Add your public SSH key", { loginKey: null }, () => {}],
       [
         "Tailscale isn't running",
@@ -144,15 +140,38 @@ describe("what never opens it", () => {
           scopes: ["view"],
         }),
     };
+    const said: Record<string, string> = {
+      "a container that isn't running":
+        "The shared container isn't running; ask them to start it.",
+      "a lowered scope": "What they share with you doesn't allow that.",
+    };
     for (const [why, change] of Object.entries(cases)) {
       const pair = await acceptedPair();
       await change(pair);
       const client = await pair.dial();
       await client.closed;
       expect([why, pair.started]).toEqual([why, []]);
-      expect(pair.b.logs.join()).toContain("refused the login");
+      expect(pair.b.logs.join()).toContain("didn't start");
+      // Only the invited person on their own computer is told why.
+      expect([why, pair.b.sharing.published()[0]?.problem]).toEqual([
+        why,
+        said[why],
+      ]);
     }
   });
+});
+
+test("Dev B reads why a login was refused, until one works", async () => {
+  const pair = await acceptedPair();
+  const problem = () => pair.b.sharing.published()[0]?.problem;
+  pair.a.container.running = false;
+  await (await pair.dial()).closed;
+  expect(problem()).toBe(
+    "The shared container isn't running; ask them to start it.",
+  );
+  pair.a.container.running = true;
+  await (await pair.dial()).echo("back");
+  expect(problem()).toBeUndefined();
 });
 
 describe("what ends a login at once", () => {

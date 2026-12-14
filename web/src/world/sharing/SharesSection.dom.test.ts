@@ -14,6 +14,7 @@ if (
   const { REVOKE_NOTE } = await import("../../../../shared/shareGrants");
   const {
     accepted,
+    ended,
     groupedBox,
     INVITE,
     KEY_PRINT,
@@ -28,13 +29,23 @@ if (
   const tools = pageTools(act);
   type Sent = { verb: string; args: unknown[] };
 
-  /** Commands that record what the section sent; `answers` can refuse one. */
-  function fakeCommands(answers: Partial<Record<string, string>> = {}) {
+  /** Commands that record what the section sent; `answers` refuses one, `details` adds words to one. */
+  function fakeCommands(
+    answers: Partial<Record<string, string>> = {},
+    details: Partial<Record<string, string>> = {},
+  ) {
     const sent: Sent[] = [];
     const answer = (verb: string, reply: Record<string, string> = {}) => {
       const why = answers[verb];
+      const detail = details[verb];
       return why === undefined
-        ? { reply: { state: "stored" as const, ...reply } }
+        ? {
+            reply: {
+              state: "stored" as const,
+              ...(detail ? { detail } : {}),
+              ...reply,
+            },
+          }
         : { why };
     };
     const commands: Commands = {
@@ -116,19 +127,26 @@ if (
       ),
     ].map((box) => box.checked);
     expect(ticked).toEqual([true, true, false, false, false]);
-    expect(dialogText()).toContain("See its rooms, agents and tasks.");
+    expect(dialogText()).toContain("shows nothing inside the container");
+    const drive = document.body.querySelector<HTMLInputElement>(
+      '[data-scope="drive:prompt"] input',
+    );
+    expect(drive?.disabled).toBe(true);
     await tools.click("Invite");
     expect(dialogText()).toContain("name@example.com");
     expect(sent).toEqual([]);
     await tools.type(tools.field("Their Tailscale login"), "Dev-B@example.com");
-    await tools.tick(
-      document.body.querySelector('[data-scope="drive:prompt"] input'),
-    );
+    await tools.tick(document.body.querySelector('[data-scope="join"] input'));
+    await tools.tick(drive);
     await tools.click("Invite");
     expect(sent).toEqual([
       {
         verb: "invite",
-        args: ["box", "dev-b@example.com", ["view", "ask", "drive:prompt"]],
+        args: [
+          "box",
+          "dev-b@example.com",
+          ["view", "ask", "join", "drive:prompt"],
+        ],
       },
     ]);
     expect(tools.field("Invitation")?.value).toBe(INVITE);
@@ -219,14 +237,14 @@ if (
       "Waiting for dev-b@example.com to accept",
     );
     expect(rows[0]?.textContent).toContain(
-      "They may: See the container, Answer questions",
+      "They may: See the share, Answer questions",
     );
     expect(rows[0]?.textContent).toContain("Revoke…");
     expect(rows[1]?.textContent).toContain(
       "Only dev-a@example.com can change this share.",
     );
     expect(rows[1]?.textContent).toContain(
-      "You may: See the container, Answer questions",
+      "You may: See the share, Answer questions",
     );
     expect(rows[1]?.textContent).not.toContain("Revoke…");
     expect(rows[2]?.textContent).toContain("Revoked");
@@ -278,6 +296,43 @@ if (
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
       why,
     );
+    view.close();
+  });
+
+  test("a share its sharer ended can be removed while its host is still here", async () => {
+    const { commands, sent } = fakeCommands();
+    const removed = { ...ended, connection_id: undefined };
+    const view = await show({ commands, shares: [ended] });
+    expect(tools.button("Leave…")).toBeUndefined();
+    await tools.click("Remove…");
+    expect(dialogText()).toContain("dev-a@example.com no longer shares");
+    expect(dialogText()).not.toContain("told");
+    await tools.click("Remove");
+    expect(sent).toEqual([{ verb: "leave", args: [ended] }]);
+    expect(view.dialog()).toBeNull();
+    view.close();
+
+    const after = await show({ commands, shares: [removed, revoked] });
+    expect(tools.button("Remove…")).toBeUndefined();
+    after.close();
+  });
+
+  test("what the service says after leaving or changing permissions is read before the dialog closes", async () => {
+    const told = "Their World couldn't be told, so it still lists you.";
+    const ran = "Programs they started in the container run on.";
+    const { commands } = fakeCommands({}, { leave: told, scopes: ran });
+    const view = await show({ commands, shares: [received, accepted] });
+    await tools.click("Leave…");
+    await tools.click("Leave");
+    expect(dialogText()).toContain(told);
+    expect(tools.button("Leave")).toBeUndefined();
+    await tools.click("Done");
+    expect(view.dialog()).toBeNull();
+    await tools.click("Permissions…");
+    await tools.click("Save");
+    expect(dialogText()).toContain(ran);
+    await tools.click("Done");
+    expect(view.dialog()).toBeNull();
     view.close();
   });
 

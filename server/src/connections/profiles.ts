@@ -37,11 +37,12 @@ import {
   validateLabel,
 } from "./profile-fields";
 
+export const CONNECTION_PROFILE_FILE_VERSION = 3;
 /**
- * 4 added a shared container's role and share identity; 1 to 3 are still read
- * and are written back as 4.
+ * The version that added shared containers. `writtenVersion` gives it to a
+ * file only while one is in it, so an older World still reads everyone else's.
  */
-export const CONNECTION_PROFILE_FILE_VERSION = 4;
+const SHARED_CONTAINER_FILE_VERSION = 4;
 const MAX_CONNECTION_PROFILES = 64;
 const MAX_PROFILE_FILE_BYTES = 1024 * 1024;
 const MAX_SOCKET_PATH_LENGTH = 4096;
@@ -153,7 +154,11 @@ export function connectionRecoveryFingerprint(
 }
 
 export type PersistedConnectionRegistry = {
-  version: 1 | 2 | 3 | typeof CONNECTION_PROFILE_FILE_VERSION;
+  version:
+    | 1
+    | 2
+    | typeof CONNECTION_PROFILE_FILE_VERSION
+    | typeof SHARED_CONTAINER_FILE_VERSION;
   default_connection_id: string;
   profiles: ConnectionProfile[];
   hosts?: HostProfile[];
@@ -523,8 +528,8 @@ export function validateConnectionRegistry(
   if (
     value.version !== 1 &&
     value.version !== 2 &&
-    value.version !== 3 &&
-    value.version !== CONNECTION_PROFILE_FILE_VERSION
+    value.version !== CONNECTION_PROFILE_FILE_VERSION &&
+    value.version !== SHARED_CONTAINER_FILE_VERSION
   ) {
     throw new Error("unsupported connection registry version");
   }
@@ -601,6 +606,19 @@ export function validateConnectionRegistry(
     profiles,
     ...(hosts ? { hosts } : {}),
   };
+}
+
+/** The oldest version that holds what is in the file; 1 and 2 stay as given. */
+function writtenVersion({
+  version,
+  profiles,
+  hosts = [],
+}: PersistedConnectionRegistry): PersistedConnectionRegistry["version"] {
+  if ([...profiles, ...hosts].some(({ type }) => type === "container"))
+    return SHARED_CONTAINER_FILE_VERSION;
+  return version === SHARED_CONTAINER_FILE_VERSION
+    ? CONNECTION_PROFILE_FILE_VERSION
+    : version;
 }
 
 function assertNotSymlink(path: string): void {
@@ -741,7 +759,8 @@ export class ConnectionProfileStore {
   }
 
   save(registry: PersistedConnectionRegistry): Promise<void> {
-    const validated = validateConnectionRegistry(registry);
+    const checked = validateConnectionRegistry(registry);
+    const validated = { ...checked, version: writtenVersion(checked) };
     const task = this.writeQueue.then(() => {
       if (this.#closed) throw new Error("World storage is closed");
       this.writeAtomic(validated);

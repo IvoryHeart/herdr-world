@@ -12,9 +12,9 @@ Sharing World as it is would be unsafe. An island is a machine plus your account
 - **Credentials never enter the container.** Each run in the container uses the token of the person whose World started it, passed for that run only (headless runs first: `claude -p` and the other harnesses' headless modes). Tokens stay in each person's Vault.
 - **Tasks have one owner.** Only the owner's World starts runs on a task, on the owner's token. A handover moves ownership when the recipient accepts; help on someone else's task runs on the helper's token and is recorded as help.
 - **Letters between Worlds.** Agents on the shared island ask and guide each other through the Post office, extending today's peer asks beyond loopback; only the question and the answer cross, labelled untrusted.
-- **Watching and driving, under grants.** A share grant names the person, the items and the scopes (`view`, `ask`, `drive:prompt`, `drive:approve`). Driving needs the driver lock and is allowed only on the container's own terminals.
+- **Watching and driving, under grants.** A share grant names the person, the items and the scopes (`view`, `ask`, `join`, `drive:prompt`, `drive:approve`); only `join` opens the container, and driving needs it too. Driving also needs the driver lock and is allowed only on the container's own terminals.
 - **View-only summaries of your own islands.** Optionally, a World publishes a read-only summary of chosen rooms (houses, agent states, pull requests) to a teammate: no socket, no terminals, no files.
-- **Reachable over the internet through Tailscale.** The container is a tailnet node; identity comes from Tailscale `WhoIs` plus World's own grant. Tailscale Serve only, never Funnel.
+- **Reachable over the internet through Tailscale.** The container opens no port and is no tailnet node: the other person reaches it through the sharer's World, on its own Tailscale address (design D14). Identity comes from Tailscale `WhoIs` plus World's own grant. Never Tailscale Serve or Funnel.
 - **Revoke ends it.** One action ends a grant; the recipient's island greys, and the container is archived or destroyed as the owner chose. Copied data already pulled by the recipient cannot be recalled, and the share dialog says so.
 
 ## Capabilities

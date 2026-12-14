@@ -145,7 +145,7 @@ describe("a letter in Dev B's Post office", () => {
     expect(closed).toEqual([`q-2 "dismiss" by ${DEV_B}`]);
     await expect(
       office.rpc("world.ask.answer", { id, answer: "Yes" }),
-    ).rejects.toThrow("may be closed already");
+    ).rejects.toThrow("already closed");
   });
 
   test("an answer that could act in a terminal is not sent", async () => {

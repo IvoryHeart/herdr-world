@@ -100,6 +100,7 @@ export function createSharing(ports: SharingPorts) {
     scheduler: ports.scheduler,
     now: ports.now,
     log,
+    changed: publish,
   });
   const hosts = createSharedHosts({
     shares,
@@ -145,6 +146,7 @@ export function createSharing(ports: SharingPorts) {
   const questions = sharedQuestions(ports.questions);
   const handle = createPeerHandler({
     now: ports.now,
+    scheduler: ports.scheduler,
     identity,
     self: listener.node,
     shares,
@@ -237,7 +239,7 @@ export function createSharing(ports: SharingPorts) {
       ? null
       : role === "owner"
         ? listener.problem()
-        : watch.problem(uid);
+        : (watch.problem(uid) ?? routes.problem(uid));
 
   return {
     /** Every share as `world.snapshot` carries it. */

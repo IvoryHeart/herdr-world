@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { personLabel, sharePerson } from "./person";
 
-test("this World's person is its key and its title suffix", () => {
+test("this World's person is its id and its title suffix", () => {
   expect(sharePerson("a1b2c3d4e5f60718", " Dev A ")).toEqual({
     world: "a1b2c3d4e5f60718",
     name: "Dev A",
@@ -15,6 +15,6 @@ test("this World's person is its key and its title suffix", () => {
   );
 });
 
-test("a World without a valid key has no share identity", () => {
+test("a World without a valid id has no share identity", () => {
   expect(() => sharePerson("Not A Key", "Dev A")).toThrow("no valid identity");
 });

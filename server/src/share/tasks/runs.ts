@@ -88,7 +88,9 @@ export function createShareTaskRuns(ports: RunPorts) {
       const host = ports.host(at.connection_id);
       if (!host)
         throw new SharedRunRefused("World cannot reach the shared container.");
-      const me = await ports.person();
+      const me = await ports.person().catch((error) => {
+        throw new SharedRunRefused(plainError(error));
+      });
       const startedAt = ports.now();
       const update = await shareTasksFile.update(host, (file) => {
         const task = file.tasks.find((each) => each.id === taskId);
