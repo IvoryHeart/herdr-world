@@ -20,7 +20,10 @@ const listOf = (value: unknown): unknown[] =>
 const words = (value: unknown): string[] =>
   listOf(value).filter((item) => typeof item === "string");
 
-/** Every value an argv gives one `--name=value` option. */
+/**
+ * Every value an argv gives one `--name=value` option.
+ * @internal exported for the fake engine in `testing/docker.ts`
+ */
 export const runOptions = (argv: readonly string[], name: string) =>
   argv
     .filter((arg) => arg.startsWith(`--${name}=`))

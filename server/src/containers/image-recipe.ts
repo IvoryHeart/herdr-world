@@ -3,8 +3,8 @@
  * D11): the three files `containers/pair-box/Containerfile` is built from,
  * embedded as text the way World embeds herdr-core's install script, so an
  * installed release can build the image without a source checkout. Every pin
- * (base image, herdr-core, Claude Code) is the recipe's own; nothing here
- * repeats or overrides one.
+ * (base image, herdr-core, agents) is the recipe's own; nothing here repeats
+ * or overrides one.
  */
 // Root tsc reaches this file from scripts/ and needs the text declarations.
 // oxlint-disable-next-line triple-slash-reference
@@ -67,7 +67,13 @@ function pin(name: string): string {
   return value[1];
 }
 
+/** The npm packages the recipe installs, each with its pin. */
+const npmPackages = () =>
+  [...containerfile.matchAll(/"([@\w./-]+)@\$\{(\w+)\}"/g)]
+    .map(([, name = "", version = ""]) => `${name} ${pin(version)}`)
+    .join(", ");
+
 /** What a build downloads, in one sentence a person reads before pressing Build. */
 export function describeImageBuild(): string {
-  return `Building downloads the base image ${pin("BASE_IMAGE")}, Debian packages (git, curl and an SSH server), Claude Code ${pin("CLAUDE_CODE_VERSION")} from npm and herdr-core ${pin("HERDR_CORE_VERSION")} from releases.herdr.dev, several hundred megabytes in all, and can take several minutes.`;
+  return `Building downloads the base image ${pin("BASE_IMAGE")}, Debian packages (git, curl and an SSH server), ${npmPackages()} from npm and herdr-core ${pin("HERDR_CORE_VERSION")} from releases.herdr.dev, several hundred megabytes in all, and can take several minutes.`;
 }
