@@ -60,8 +60,10 @@ export function directoryContainer(root: string, engine: string): CopyProcess {
       const taken = await lstat(to).catch(() => null);
       // GNU's `-n` leaves both where they are and, before 9.2, still exits 0.
       if (command.includes("-n") && taken) return done(0);
-      await rename(from, to);
-      return done(0);
+      return rename(from, to).then(
+        () => done(0),
+        () => done(1),
+      );
     }
     return spawnCopyProcess(command, options);
   };

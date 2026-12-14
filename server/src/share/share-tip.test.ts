@@ -12,6 +12,8 @@ import {
   readdir,
   realpath,
   rm,
+  symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -350,3 +352,88 @@ test.each(["commit", "blob"] as const)(
     );
   },
 );
+
+/** Where a copy-in keeps what is on its way into the container. */
+const staging = () =>
+  join(workspaceIn(join(root, "container")), ".herdr-copy-in");
+
+test("a copy-in cut off half way leaves nothing in the repository's place, and the next one works", async () => {
+  const { tip } = await repositoryWithDeletedKey();
+  const working = ports();
+  // World is killed during the checkout: no later command runs, tidying included.
+  let dead = false;
+  const dying: CopyInPorts = {
+    ...working,
+    process: async (argv, options) => {
+      dead ||= argv[0] === "podman" && argv.includes("reset");
+      if (dead) throw new Error("killed");
+      return working.process(argv, options);
+    },
+  };
+  expect(await copyIn([item()], target, dying)).toMatchObject([
+    { status: "failed" },
+  ]);
+  expect(await readdir(workspaceIn(join(root, "container")))).toEqual([
+    ".herdr-copy-in",
+  ]);
+  expect(await previewPush(item(), target, ports())).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("copy it in first"),
+  });
+  expect(await copyIn([item()], target, ports())).toMatchObject([
+    { status: "copied" },
+  ]);
+  expect(await ok(box, "rev-parse", "HEAD")).toBe(tip);
+});
+
+test("of two copy-ins of one repository at once, one is copied and the other refused, and the copy is whole", async () => {
+  const { tip } = await repositoryWithDeletedKey();
+  // Both look for the folder before either has made it.
+  const working = ports();
+  const looked = Promise.withResolvers<void>();
+  let looking = 0;
+  const together: CopyInPorts = {
+    ...working,
+    process: async (argv, options) => {
+      const result = await working.process(argv, options);
+      if (argv.includes("test") && looking < 2) {
+        looking += 1;
+        if (looking === 2) looked.resolve();
+        await looked.promise;
+      }
+      return result;
+    },
+  };
+  const results = (
+    await Promise.all([
+      copyIn([item()], target, together),
+      copyIn([item()], target, together),
+    ])
+  ).flat();
+  expect(results.map(({ status }) => status).sort()).toEqual([
+    "copied",
+    "refused",
+  ]);
+  expect(results.find(({ status }) => status === "refused")?.reason).toContain(
+    "already in the container",
+  );
+  expect(await ok(box, "rev-parse", "HEAD")).toBe(tip);
+  expect(await ok(box, "status", "--porcelain")).toBe("");
+  expect(await readdir(staging())).toEqual([]);
+});
+
+test("what a cut-off copy left long ago is cleared; a recent one and what a link points at are kept", async () => {
+  await repositoryWithDeletedKey();
+  const outside = join(root, "outside");
+  await mkdir(outside);
+  await writeFile(join(outside, "keep.txt"), "keep\n");
+  await mkdir(join(staging(), "old.repo"), { recursive: true });
+  await writeFile(join(staging(), "old.repo", "half.txt"), "half\n");
+  await symlink(outside, join(staging(), "old.repo", "link"));
+  await mkdir(join(staging(), "recent.repo"));
+  const longAgo = new Date("2020-01-01T00:00:00Z");
+  await utimes(join(staging(), "old.repo"), longAgo, longAgo);
+  await copyIn([item()], target, ports());
+  expect(await readdir(staging())).toEqual(["recent.repo"]);
+  expect(await readdir(outside)).toEqual(["keep.txt"]);
+});

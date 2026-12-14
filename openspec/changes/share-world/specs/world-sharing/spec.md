@@ -79,6 +79,12 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 - **WHEN** a chosen repository or file would land where something already is in pair-box
 - **THEN** World refuses that item and replaces nothing; updating it is a push by hand
 
+#### Scenario: A copy-in is cut off, or two run at once
+
+- **WHEN** a repository copy-in is cut off half way, or two copy-ins of the same repository run at once
+- **THEN** pair-box never shows a half-made repository under its name: after the first, the same copy-in can simply be repeated, and of the second, one is copied whole and the other refused as already there
+- **AND** World removes only what its own copy staged, and what a cut-off copy left behind only once it is too old to be in use
+
 #### Scenario: Items World never copies
 
 - **WHEN** Dev A chooses a path in their home folder's hidden folders (directly or through a link), a link, a folder, a file over the size limit, a path that is not the top of a git work tree, or a branch that does not exist

@@ -127,7 +127,8 @@
   the bundle, 512 MB at most), `server/src/share/file-source.ts` (a regular file, not a link, not
   in the home folder's hidden folders even through a folder link, 16 MB at
   most, read once and scanned as sent), `server/src/share/pair-box-copy.ts`
-  (golden container argv), `server/src/share/copy-step.ts`,
+  (golden container argv; a repository is made in its own staging folder and
+  renamed into place without replacing anything), `server/src/share/copy-step.ts`,
   `server/src/share/copy-process.ts` (fixed argv, timeout, output bound,
   stdin from a file or text, stdout into a new file), with their tests
 - `server/src/features/containers/share-update.ts`,
