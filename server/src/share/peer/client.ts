@@ -7,8 +7,8 @@
  */
 import { request } from "node:http";
 import { parseJsonObject } from "../../containers/engine-call";
-import type { IdentityAdapter } from "../identity/identity";
-import { type PeerCall, PEER_LIMITS, peerPath } from "./protocol";
+import type { IdentityAdapter, Verified } from "../identity/identity";
+import { type AnsweredCall, PEER_LIMITS, peerPath } from "./protocol";
 
 /** Which World to call: the share and the computer it was accepted from. */
 export type PeerTarget = {
@@ -80,20 +80,27 @@ export const sendToPeer: PeerSend = ({ address, port, path, body }) =>
 
 const UNREACHED = "Their World couldn't be reached.";
 
+/** Where the sharer's computer is now, once its owner was verified again. */
+export async function findPeer(
+  identity: Pick<IdentityAdapter, "locate">,
+  to: Pick<PeerTarget, "node" | "person">,
+): Promise<Verified<{ address: string }>> {
+  const found = await identity.locate(to.node);
+  if (!found.ok) return found;
+  return found.value.login === to.person
+    ? { ok: true, value: { address: found.value.address } }
+    : { ok: false, why: `That computer doesn't belong to ${to.person}.` };
+}
+
 /** Verify whose computer it is, then make one call. */
 export async function callPeer(
   ports: { identity: Pick<IdentityAdapter, "locate">; send: PeerSend },
   to: PeerTarget,
-  call: PeerCall,
+  call: AnsweredCall,
   params: object = {},
 ): Promise<PeerReply> {
-  const found = await ports.identity.locate(to.node);
+  const found = await findPeer(ports.identity, to);
   if (!found.ok) return { kind: "unreachable", why: found.why };
-  if (found.value.login !== to.person)
-    return {
-      kind: "unreachable",
-      why: `That computer doesn't belong to ${to.person}.`,
-    };
   let reply: { status: number; text: string };
   try {
     reply = await ports.send({

@@ -32,7 +32,7 @@ export type ForwardedCoreDependencies = {
  * The SSH options World derives for one route: the socket forward's, and a
  * remote command's (which may also clear every forward).
  */
-type RouteSshOptions = {
+export type RouteSshOptions = {
   tunnel: readonly string[];
   command: readonly string[];
 };
@@ -68,6 +68,16 @@ export function sshRouteConfig(
     remote_client_socket_path: "",
     auto_connect: autoConnect,
   });
+}
+
+/**
+ * The private folder the known-hosts file of a container another person
+ * shares is in: the one every SSH route of World's has, swept after a crash.
+ */
+export function sharedRouteFolder(uid: string): string {
+  const folder = sshRouteConfig(uid, uid, uid, false).ownedRuntimeDirectory;
+  if (!folder) throw new Error("a shared route needs its own folder");
+  return folder;
 }
 
 /**

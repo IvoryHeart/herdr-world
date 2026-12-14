@@ -23,6 +23,15 @@ Remote actors (a remote World, a remote person) SHALL be new actors, denied for 
 - **WHEN** Dev B's World calls a verb whose policy denies remote actors
 - **THEN** World refuses it, whatever scopes the grant holds
 
+### Requirement: One peer call becomes a stream
+
+Only `share.login` SHALL become a stream, after the same checks in the same order as every peer call and only with the scope `join`. It SHALL be bounded in size, rate and number, and SHALL end with the grant or the listener.
+
+#### Scenario: A login without join
+
+- **WHEN** Dev B, without `join`, asks Dev A's World to open a login
+- **THEN** World refuses it and starts no process
+
 ### Requirement: No public exposure
 
 The peer endpoint SHALL listen apart from the browser's origin, only on this computer's own Tailscale address as Tailscale reports it, and only while this World has an active share of its own or has revoked one in the last five minutes. World SHALL NOT bind it to a wildcard, LAN or configured address, and SHALL NOT change Tailscale's settings.

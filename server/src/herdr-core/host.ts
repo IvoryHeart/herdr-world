@@ -6,7 +6,7 @@ import {
   harnessSpec,
   resolveExecutable,
 } from "../agent/harness-readiness";
-import { refuseRecipientContainer } from "../connections/container-profile";
+import { recipientShare } from "../connections/container-profile";
 import type { CoreConnectionProfile } from "../connections/profiles";
 import { runProcessWithCodeTimeout, shQuote } from "../utils/process-utils";
 import { runProcessWithInputTimeout } from "../workspace/process";
@@ -16,6 +16,7 @@ import { pairBoxPlainArgv, shareExecArgv } from "../containers/share-container";
 import { type BoundedRunOptions, runBounded } from "../containers/bounded-run";
 import { type CopyProcess, spawnCopyProcess } from "../share/copy-process";
 import { containerSshDestination } from "./container-transport";
+import { type SharedRoutes, SharedRouteSlot } from "./share-route";
 
 /**
  * Where a core runs, locally, over the profile's SSH or in a share
@@ -31,11 +32,17 @@ export type CoreHost = {
    */
   destination?: string;
   /**
-   * Set only for a share container. World reaches it through its engine, so
-   * a command that would build its own `ssh` to `destination` must refuse
-   * instead (`container-refusal.ts`) and never run on this computer.
+   * Set only for a share container. World reaches it through its engine, or
+   * through the World of the person who shares it (`uid`), so a command that
+   * would build its own `ssh` to `destination` must refuse instead
+   * (`container-refusal.ts`) and never run on this computer.
    */
-  sharedContainer?: { engine: ContainerEngineId; shareId: string };
+  sharedContainer?: {
+    engine: ContainerEngineId;
+    shareId: string;
+    /** The share's identity when another person runs the container. */
+    uid?: string;
+  };
   /** A Windows host: scripts are PowerShell, executables Windows paths. */
   windows: boolean;
   run(
@@ -58,8 +65,10 @@ export type CoreHost = {
 export function coreHostScope(
   host: Pick<CoreHost, "destination" | "sharedContainer">,
 ): string {
-  if (host.sharedContainer)
-    return `container:${host.sharedContainer.engine}:${host.sharedContainer.shareId}`;
+  if (host.sharedContainer) {
+    const { engine, shareId, uid } = host.sharedContainer;
+    return uid ? `container:shared:${uid}` : `container:${engine}:${shareId}`;
+  }
   return host.destination ? `ssh:${host.destination}` : "local";
 }
 
@@ -67,36 +76,50 @@ export function coreHostScope(
  * The host a core profile names. A share container's scripts run through
  * `containerProcess`, which caps what the container may print
  * (`containers/bounded-run.ts`): it is the other person's, so its output is
- * never read unbounded.
+ * never read unbounded. A container another person shares is on their
+ * computer, so its scripts log in to it over `sharedRoutes` and never run
+ * through this computer's engine.
  */
 export function coreHostForProfile(
   profile: CoreConnectionProfile,
-  run: typeof runProcessWithCodeTimeout = runProcessWithCodeTimeout,
-  runInput: typeof runProcessWithInputTimeout = runProcessWithInputTimeout,
-  containerProcess: CopyProcess = spawnCopyProcess,
+  {
+    run = runProcessWithCodeTimeout,
+    runInput = runProcessWithInputTimeout,
+    containerProcess = spawnCopyProcess,
+    sharedRoutes = new SharedRouteSlot(),
+  }: {
+    run?: typeof runProcessWithCodeTimeout;
+    runInput?: typeof runProcessWithInputTimeout;
+    containerProcess?: CopyProcess;
+    sharedRoutes?: SharedRoutes;
+  } = {},
 ): CoreHost {
   if (profile.type === "container") {
     const { container_engine: engine, share_id: shareId } = profile;
-    const engineRun = async (
-      command: readonly string[],
-      options: BoundedRunOptions,
-      stdin = false,
-    ) => {
-      refuseRecipientContainer(profile);
-      return runBounded(
-        shareExecArgv(engine, shareId, command, stdin),
+    const destination = containerSshDestination(profile);
+    const uid = recipientShare(profile);
+    const scriptArgv = async (script: string, stdin: boolean) =>
+      uid
+        ? sshCommandArgv(
+            destination,
+            `sh -c ${shQuote(script)}`,
+            (await sharedRoutes.open(uid)).command,
+            "core-host",
+          )
+        : shareExecArgv(engine, shareId, ["sh", "-c", script], stdin);
+    const runScript = async (script: string, options: BoundedRunOptions) =>
+      runBounded(
+        await scriptArgv(script, options.input !== undefined),
         options,
         containerProcess,
       );
-    };
     return {
-      destination: containerSshDestination(profile),
-      sharedContainer: { engine, shareId },
+      destination,
+      sharedContainer: { engine, shareId, ...(uid ? { uid } : {}) },
       windows: false,
-      run: (script, timeoutMs) =>
-        engineRun(["sh", "-c", script], { timeoutMs }),
+      run: (script, timeoutMs) => runScript(script, { timeoutMs }),
       runInput: (script, input, timeoutMs) =>
-        engineRun(["sh", "-c", script], { timeoutMs, input }, true),
+        runScript(script, { timeoutMs, input }),
     };
   }
   if (profile.type === "ssh" && profile.ssh_destination) {

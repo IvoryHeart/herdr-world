@@ -1,13 +1,15 @@
 /**
  * Ending a share (openspec share-world, D15, task 7.3). The revoke is stored
  * before anything else, so every call is refused from that moment whatever
- * happens next; then open peer calls are cut and the container is stopped or
- * removed, which ends the logins already open in it.
+ * happens next; then open peer calls and logins are cut and the container is
+ * stopped or removed, which ends what they started in it and forgets their
+ * login key.
  */
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
 import { REVOKE_NOTE } from "../../../../shared/shareGrants";
 import type { ShareChange, ShareRecord } from "../../storage/share-store";
 import type { PeerListener } from "../peer/listener";
+import type { ShareLogins } from "../login/logins";
 import type { PeerSessions } from "../peer/sessions";
 import type { ShareCommand } from "./command";
 import type { OwnContainer, ShareOutcome } from "./commands";
@@ -17,6 +19,7 @@ import { boxOf, NOT_STORED, revokedChange } from "./share-record";
 export type RevokePorts = {
   listener: Pick<PeerListener, "reconcile">;
   sessions: Pick<PeerSessions, "end">;
+  logins: Pick<ShareLogins, "end" | "shutOut">;
   history: ShareHistory;
   containers: {
     /** Stops it; its workspace is kept. */
@@ -59,6 +62,8 @@ export function createRevoke(
       return "the container was stopped and its workspace kept";
     } catch (error) {
       ports.log(`A revoked share's container: ${String(error)}`);
+      // Still running, then: at least their key goes out of it.
+      await ports.logins.shutOut(share);
       return `${CONTAINER_ENGINE_LABELS[engine]} couldn't ${how === "destroy" ? "remove" : "stop"} the container, so logins already open in it may still run: end it in Integrations, Containers`;
     }
   }
@@ -84,6 +89,7 @@ export function createRevoke(
     }
     // Stored first: from here every call is refused, whatever happens next.
     ports.sessions.end(share.uid);
+    ports.logins.end(share.uid);
     ports.publish();
     await ports.listener
       .reconcile()

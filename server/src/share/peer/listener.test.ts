@@ -22,6 +22,8 @@ function setup() {
   };
   const events: string[] = [];
   const logs: string[] = [];
+  const problems: (string | null)[] = [];
+  const counts = { ended: 0 };
   const scheduler = fakeScheduler();
   const serve: PeerServe = ({ hostname, port }) => {
     if (state.taken.has(port)) throw new Error("EADDRINUSE");
@@ -38,10 +40,12 @@ function setup() {
     scheduler,
     handle: async () => new Response("ok"),
     wanted: () => state.wanted,
+    closed: () => void (counts.ended += 1),
+    changed: () => void problems.push(listener.problem()),
     log: (message) => logs.push(message),
   });
   cleanup.push(() => listener.stop());
-  return { state, events, logs, scheduler, listener };
+  return { state, events, logs, problems, counts, scheduler, listener };
 }
 
 describe("when and where World listens for another World", () => {
@@ -70,7 +74,8 @@ describe("when and where World listens for another World", () => {
   });
 
   test("signing out closes it, and it returns at the same port when Tailscale does", async () => {
-    const { listener, events, state, scheduler, logs } = setup();
+    const setUp = setup();
+    const { listener, events, state, scheduler, logs, problems } = setUp;
     state.wanted = 4200;
     await listener.start();
     state.self = { ok: false, why: "Tailscale is signed out." };
@@ -82,17 +87,22 @@ describe("when and where World listens for another World", () => {
     // Said once, not every minute.
     expect(logs).toEqual(["Shares can't be reached: Tailscale is signed out."]);
     state.self = { ok: true, value: { ...HOME, addresses: ["198.51.100.2"] } };
+    expect(setUp.counts.ended).toBe(1);
     await listener.reconcile();
     expect(events.at(-1)).toBe("open 198.51.100.2 4200");
+    // Every view hears of it, and again when it is over.
+    expect(problems).toEqual(["Tailscale is signed out.", null]);
   });
 
   test("a port another program holds is refused, never replaced by another", async () => {
-    const { listener, events, state } = setup();
+    const { listener, events, state, problems } = setup();
     state.wanted = 4300;
     state.taken.add(4300);
     const outcome = await listener.ensure();
     expect(outcome).toMatchObject({ ok: false });
     expect(events).toEqual([]);
+    expect(problems).toEqual([expect.stringContaining("couldn't listen")]);
+    expect(problems.join()).not.toMatch(/4300|198\.51/);
   });
 
   test("once stopped it never opens again", async () => {

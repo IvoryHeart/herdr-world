@@ -19,6 +19,10 @@ export function shareContainerName(shareId: string): string {
   return `herdr-world-share-${shareId}`;
 }
 
+/** What World says of another person's container when sharing isn't running. */
+export const RECIPIENT_UNREACHABLE =
+  "World can't open this container: another person shares it from their computer, and sharing isn't running here.";
+
 /**
  * The pair-box image's fixed facts (containers/pair-box): the one account
  * every person logs in as in a shared-account share, where its herdr-core
@@ -31,6 +35,8 @@ export const PAIR_BOX = {
   coreSession: "default",
   coreStateDir: "/workspace/state/herdr-core/default",
   hostPublicKey: "/workspace/ssh/ssh_host_ed25519_key.pub",
+  /** The login keys sshd reads, on the in-memory `/run` (entrypoint.sh). */
+  loginKeys: "/run/herdr-share/authorized_keys",
   sshdInetd: ["/usr/sbin/sshd", "-i", "-e", "-f", "/run/sshd_config"],
   /**
    * A search path of the image's root-owned folders only. The account's own

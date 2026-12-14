@@ -89,6 +89,7 @@ async function offered(pair = twoWorlds()) {
       field: "accept",
       invite,
       person,
+      loginKey: null,
     });
   return { ...pair, made, invite, accept };
 }
@@ -148,7 +149,7 @@ test("a share is offered, accepted and published the same in both Worlds, each c
     a.ledger.get().changes.map(({ actor, summary }) => [actor.label, summary]),
   ).toEqual([
     ["World", `Offered container demo with ${DEV_B} (view, ask)`],
-    [DEV_B, "Accepted container demo (view, ask)"],
+    [DEV_B, "Accepted container demo (view, ask) as Dev B"],
   ]);
   // Only the sharer listens.
   expect([...tailnet.listening.keys()]).toEqual([`${DEV_A_ADDRESS}:4100`]);

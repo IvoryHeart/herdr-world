@@ -4,12 +4,19 @@
  * share, the minute's check of accepted ones and what World publishes.
  */
 import { SHARE_UID } from "../../../../shared/shareGrants";
-import type { CoreConnectionProfile } from "../../connections/profiles";
+import type { Person } from "../../../../shared/shareTasks";
 import { shareContainerName } from "../../containers/share-container";
+import { parseHostKey } from "../../containers/public-keys";
+import { type KeyRun, readShareHostKey } from "../../containers/share-keys";
+import type { ShareHostCatalogue } from "../../features/containers/share-host";
 import type { Scheduler } from "../../service/ports";
-import type { SharesPort } from "../../storage/share-store";
+import type { ShareRecord, SharesPort } from "../../storage/share-store";
 import type { LedgerStore } from "../../world/world-ledger";
 import type { IdentityAdapter } from "../identity/identity";
+import type { ConnectLogin } from "../login/connect";
+import { createShareLogins } from "../login/logins";
+import type { StartLogin } from "../login/process";
+import { createSharedRoutes } from "../login/routes";
 import type { PeerSend } from "../peer/client";
 import { createPeerHandler } from "../peer/handler";
 import { createPeerListener, type PeerServe } from "../peer/listener";
@@ -20,6 +27,7 @@ import { createShareCommands, type OwnContainer } from "./commands";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
 import { publishedShare } from "./share-record";
+import { createSharedHosts } from "./shared-hosts";
 import { watchAcceptedShares } from "./watch";
 
 export type SharingPorts = {
@@ -30,8 +38,18 @@ export type SharingPorts = {
   scheduler: Scheduler;
   now(): number;
   ledger(): LedgerStore;
-  /** World's herdr-core connections, its own shared containers among them. */
-  coreList(): readonly CoreConnectionProfile[];
+  /** World's herdr-core connections, shared containers among them. */
+  profiles: ShareHostCatalogue;
+  /** This World's person, as tasks and drivers name them; null without them. */
+  person(): Promise<Person | null>;
+  /** One bounded command of a container engine on this computer. */
+  engineRun: KeyRun;
+  /** Starts one login's process in this World's own container. */
+  startLogin: StartLogin;
+  /** Dials one login at the sharer's World. */
+  connectLogin: ConnectLogin;
+  /** A new private folder for one share's known-hosts file. */
+  makeFolder(uid: string): string;
   /** The containers feature's own verbs, by name. */
   containers(
     method: "world.containers.stop" | "world.containers.destroy",
@@ -62,6 +80,29 @@ export function newShareUid(): string {
 export function createSharing(ports: SharingPorts) {
   const { shares, identity, send, publish, log } = ports;
   const sessions = createPeerSessions();
+  const logins = createShareLogins({
+    start: ports.startLogin,
+    run: ports.engineRun,
+    scheduler: ports.scheduler,
+    now: ports.now,
+    log,
+  });
+  const routes = createSharedRoutes({
+    shares,
+    identity,
+    connect: ports.connectLogin,
+    makeFolder: ports.makeFolder,
+    scheduler: ports.scheduler,
+    now: ports.now,
+    log,
+  });
+  const hosts = createSharedHosts({
+    shares,
+    profiles: ports.profiles,
+    routes,
+    log,
+  });
+  const { person } = ports;
   const history = shareHistory(ports);
   const owned = () =>
     shares
@@ -71,7 +112,12 @@ export function createSharing(ports: SharingPorts) {
     identity,
     serve: ports.serve,
     scheduler: ports.scheduler,
-    handle: (request, address) => handle(request, address),
+    handle: (request, address, upgrade) => handle(request, address, upgrade),
+    closed() {
+      sessions.endAll();
+      logins.endAll();
+    },
+    changed: publish,
     wanted: () =>
       (
         owned()[0] ??
@@ -94,8 +140,22 @@ export function createSharing(ports: SharingPorts) {
     self: listener.node,
     shares,
     sessions,
+    logins,
     operations: {
-      ...createIncomingShareCalls({ shares, history, publish }),
+      ...createIncomingShareCalls({
+        shares,
+        history,
+        logins,
+        person,
+        async hostKey(share) {
+          const printed = await readShareHostKey(
+            (argv, timeoutMs) => ports.engineRun(argv, { timeoutMs }),
+            share,
+          );
+          return printed.kind === "ok" ? parseHostKey(printed.stdout) : null;
+        },
+        publish,
+      }),
       "asks.list": questions.list,
       "asks.answer": questions.answer,
       "asks.dismiss": questions.dismiss,
@@ -116,10 +176,15 @@ export function createSharing(ports: SharingPorts) {
     send,
     listener,
     sessions,
+    logins,
+    hosts,
+    person,
     history,
     newUid: newShareUid,
     container(connectionId) {
-      const profile = ports.coreList().find(({ id }) => id === connectionId);
+      const profile = ports.profiles
+        .coreList()
+        .find(({ id }) => id === connectionId);
       // Only a shared account can be shared today; per-person access is later.
       return profile?.type === "container" &&
         profile.share_role !== "recipient" &&
@@ -144,14 +209,28 @@ export function createSharing(ports: SharingPorts) {
     send,
     history,
     scheduler: ports.scheduler,
+    hosts,
+    person,
     publish,
     log,
   });
+  /** Why a share doesn't work now, where this World knows. */
+  const problem = ({ uid, role, state }: ShareRecord) =>
+    state !== "active"
+      ? null
+      : role === "owner"
+        ? listener.problem()
+        : watch.problem(uid);
 
   return {
     /** Every share as `world.snapshot` carries it. */
-    published: () => shares.list().map(publishedShare),
+    published: () =>
+      shares.list().map((share) => publishedShare(share, problem(share))),
     commands,
+    /** The ways into containers other people share, for World's transports. */
+    routes,
+    /** Resolves once the hosts of accepted shares are in line with them. */
+    hostsSettled: hosts.settled,
     /** The invitation of an offer again; it names no secret. */
     async invite(uid: string): Promise<string> {
       const offer = owned().find((share) => share.uid === uid);
@@ -163,12 +242,16 @@ export function createSharing(ports: SharingPorts) {
     },
     /** Resolves once both have looked for the first time. */
     async start() {
+      hosts.settle();
       await Promise.all([listener.start(), watch.start()]);
     },
     async stop() {
       watch.stop();
       sessions.endAll();
-      await listener.stop();
+      logins.endAll();
+      await Promise.all([listener.stop(), routes.closeAll()]);
+      // No login's process outlives World.
+      await logins.settled();
     },
   };
 }
@@ -182,4 +265,5 @@ export type Sharing = ReturnType<typeof createSharing>;
 export type SharingSlot = {
   service: Pick<Sharing, "published" | "commands"> | null;
   containerKey: SharingPorts["questions"]["containerKey"];
+  person: SharingPorts["person"];
 };

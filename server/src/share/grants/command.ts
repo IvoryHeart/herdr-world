@@ -3,9 +3,12 @@
  * D15). Each names what it changes and what the view showed:
  *
  * - `shares` / `create`: share one of this World's containers with a person;
- * - `shares` / `accept`: take up an invitation from a person;
+ * - `shares` / `accept`: take up an invitation from a person, with or
+ *   without one's own public SSH login key;
  * - `share` / `scopes`: change what the other person may do;
- * - `share` / `revoke`: end it, and stop or remove the container.
+ * - `share` / `revoke`: end it, and stop or remove the container;
+ * - `share` / `login_key`: the recipient gives or replaces their login key;
+ * - `share` / `leave`: the recipient gives the share up.
  */
 import { type TProperties, Type } from "typebox";
 import { Value } from "typebox/value";
@@ -16,12 +19,15 @@ import {
   SHARE_SCOPES,
   type ShareScope,
 } from "../../../../shared/shareGrants";
+import { parseLoginKey } from "../../containers/public-keys";
 import { type Invite, parseInvite } from "../peer/protocol";
 
 const exactly = <Fields extends TProperties>(fields: Fields) =>
   Type.Object(fields, { additionalProperties: false });
 const id = Type.String({ minLength: 1, maxLength: 64 });
 const login = Type.String({ minLength: 3, maxLength: 256 });
+/** One OpenSSH public key line. */
+const loginKey = Type.String({ minLength: 1, maxLength: 1_024 });
 const scopes = Type.Array(
   Type.Union(SHARE_SCOPES.map((scope) => Type.Literal(scope))),
   { minItems: 1, maxItems: SHARE_SCOPES.length },
@@ -52,6 +58,7 @@ export const shareCommandInputs = [
     value: exactly({
       invite: Type.String({ minLength: 1, maxLength: 200 }),
       person: login,
+      login_key: Type.Optional(loginKey),
     }),
   }),
   exactly({
@@ -71,6 +78,20 @@ export const shareCommandInputs = [
       confirmed: Type.Optional(Type.Boolean()),
     }),
   }),
+  exactly({
+    id,
+    entity: oneShare,
+    field: Type.Literal("login_key"),
+    expected: shown,
+    value: loginKey,
+  }),
+  exactly({
+    id,
+    entity: oneShare,
+    field: Type.Literal("leave"),
+    expected: shown,
+    value: Type.Literal(""),
+  }),
 ] as const;
 
 export type ShareCommand =
@@ -81,7 +102,21 @@ export type ShareCommand =
       person: string;
       scopes: ShareScope[];
     }
-  | { id: string; field: "accept"; invite: Invite; person: string }
+  | {
+      id: string;
+      field: "accept";
+      invite: Invite;
+      person: string;
+      loginKey: string | null;
+    }
+  | {
+      id: string;
+      field: "login_key";
+      uid: string;
+      revision: number;
+      loginKey: string;
+    }
+  | { id: string; field: "leave"; uid: string; revision: number }
   | {
       id: string;
       field: "scopes";
@@ -107,6 +142,12 @@ const person = (value: string) =>
 const scopesOf = (value: unknown) =>
   parseScopes(value) ?? invalid("Choose each permission once.");
 
+const publicKey = (value: string) =>
+  parseLoginKey(value) ??
+  invalid(
+    "Paste one SSH public key line (ed25519 or ECDSA), such as the .pub file's.",
+  );
+
 /** Whether a `world.command` is about shares, whatever else it holds. */
 function namesShares(params: unknown): boolean {
   const entity: unknown =
@@ -123,7 +164,8 @@ function namesShares(params: unknown): boolean {
 /** A share command, or null when the command is about something else. */
 export function parseShareCommand(params: unknown): ShareCommand | null {
   if (!namesShares(params)) return null;
-  const [create, accept, scopeChange, revoke] = shareCommandInputs;
+  const [create, accept, scopeChange, revoke, giveKey, leave] =
+    shareCommandInputs;
   if (Value.Check(create, params))
     return {
       id: params.id,
@@ -140,6 +182,10 @@ export function parseShareCommand(params: unknown): ShareCommand | null {
         parseInvite(params.value.invite) ??
         invalid("That isn't a share invitation; copy the whole of it."),
       person: person(params.value.person),
+      loginKey:
+        params.value.login_key === undefined
+          ? null
+          : publicKey(params.value.login_key),
     };
   if (Value.Check(scopeChange, params) && isShareUid(params.entity.uid))
     return {
@@ -157,6 +203,21 @@ export function parseShareCommand(params: unknown): ShareCommand | null {
       revision: Number(params.expected),
       container: params.value.container,
       confirmed: params.value.confirmed === true,
+    };
+  if (Value.Check(giveKey, params) && isShareUid(params.entity.uid))
+    return {
+      id: params.id,
+      field: "login_key",
+      uid: params.entity.uid,
+      revision: Number(params.expected),
+      loginKey: publicKey(params.value),
+    };
+  if (Value.Check(leave, params) && isShareUid(params.entity.uid))
+    return {
+      id: params.id,
+      field: "leave",
+      uid: params.entity.uid,
+      revision: Number(params.expected),
     };
   return invalid("That share command is not valid.");
 }

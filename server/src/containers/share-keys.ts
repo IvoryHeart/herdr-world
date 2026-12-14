@@ -1,0 +1,107 @@
+/**
+ * The two public keys of a share container's login (openspec share-world,
+ * D11 and D14): the container's SSH host key, which a World pins before it
+ * logs in, and a person's login key, which the container's sshd accepts.
+ * Both are public; World never sees, stores or sends a private key.
+ *
+ * A login key is added to a running container through its engine, in the key
+ * file the image's entrypoint keeps on the container's in-memory `/run`. The
+ * key is standard input of a fixed script, never part of it, and its line
+ * ends in a word naming the share, so taking it out again never touches a
+ * key the container started with. Stopping the container forgets it.
+ */
+import type { ContainerEngineId } from "../../../shared/containerEngine";
+import { isShareUid } from "../../../shared/shareGrants";
+import type { BoundedRunOptions, BoundedRunResult } from "./bounded-run";
+import { callEngine, type EngineCallOutcome } from "./engine-call";
+import type { EngineRun } from "./engines";
+import {
+  PAIR_BOX,
+  pairBoxPlainArgv,
+  shareExecArgv,
+  shareHostKeyArgv,
+} from "./share-container";
+
+const TIMEOUT_MS = 10_000;
+
+/** The one container a key belongs to. */
+type KeyTarget = { engine: ContainerEngineId; shareId: string };
+
+/** Asks the container's engine for its host key: what it printed, unparsed. */
+export const readShareHostKey = (
+  run: EngineRun,
+  { engine, shareId }: KeyTarget,
+): Promise<EngineCallOutcome> =>
+  callEngine(run, shareHostKeyArgv(engine, shareId), TIMEOUT_MS);
+
+/** The key file changes one at a time, and only where the entrypoint made it. */
+const CHANGE_KEYS = [
+  "set -eu",
+  "umask 077",
+  `f='${PAIR_BOX.loginKeys}'`,
+  '[ -f "$f" ]',
+  '[ ! -L "$f" ]',
+  'exec 9>>"$f.lock"',
+  "flock -x -w 5 9",
+  "IFS= read -r line",
+  '[ -n "$line" ]',
+];
+/** @internal Adds the line on standard input once. */
+export const ADD_LOGIN_SCRIPT = [
+  ...CHANGE_KEYS,
+  'grep -qxF -e "$line" "$f" || printf "%s\\n" "$line" >>"$f"',
+].join("\n");
+/** @internal Takes out every line ending in the word on standard input (plain letters, digits and dashes). */
+export const REMOVE_LOGIN_SCRIPT = [
+  ...CHANGE_KEYS,
+  'grep -v -e " $line$" "$f" >"$f.next" || [ "$?" = 1 ]',
+  'mv -f "$f.next" "$f"',
+].join("\n");
+
+/** @internal The last word of the line a share's login key has in the container. */
+export function shareLoginWord(uid: string): string {
+  if (!isShareUid(uid)) throw new Error("invalid share identity");
+  return `herdr-world-${uid}`;
+}
+
+/** Runs one command with standard input, its output capped. */
+export type KeyRun = (
+  argv: readonly string[],
+  options: BoundedRunOptions,
+) => Promise<BoundedRunResult>;
+
+const changeKeys = async (
+  run: KeyRun,
+  { engine, shareId }: KeyTarget,
+  script: string,
+  line: string,
+): Promise<boolean> => {
+  const outcome = await callEngine(
+    (argv, timeoutMs) => run(argv, { timeoutMs, input: `${line}\n` }),
+    shareExecArgv(
+      engine,
+      shareId,
+      pairBoxPlainArgv(["/bin/sh", "-c", script]),
+      true,
+    ),
+    TIMEOUT_MS,
+  );
+  return outcome.kind === "ok";
+};
+
+/** Lets `key` log in to the running container; false when it couldn't. */
+export const addShareLogin = (
+  run: KeyRun,
+  at: KeyTarget,
+  uid: string,
+  key: string,
+): Promise<boolean> =>
+  changeKeys(run, at, ADD_LOGIN_SCRIPT, `${key} ${shareLoginWord(uid)}`);
+
+/** Takes every key of that share out again; false when it couldn't. */
+export const removeShareLogin = (
+  run: KeyRun,
+  at: KeyTarget,
+  uid: string,
+): Promise<boolean> =>
+  changeKeys(run, at, REMOVE_LOGIN_SCRIPT, shareLoginWord(uid));

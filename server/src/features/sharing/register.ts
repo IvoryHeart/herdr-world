@@ -1,3 +1,7 @@
+import { runBounded } from "../../containers/bounded-run";
+import { connectLogin } from "../../share/login/connect";
+import { startLoginProcess } from "../../share/login/process";
+import { PEER_LIMITS } from "../../share/peer/protocol";
 import { tailscaleIdentity } from "../../share/identity/tailscale";
 import { createSharing, type Sharing } from "../../share/grants/compose";
 import { sendToPeer } from "../../share/peer/client";
@@ -32,7 +36,7 @@ export const feature = defineFeature({
     const containers = get(containersKey);
     const world = kernel.sharing;
     const sharing =
-      shares && world
+      shares && world?.routes
         ? createSharing({
             shares,
             identity: tailscaleIdentity(),
@@ -41,7 +45,12 @@ export const feature = defineFeature({
             scheduler: kernel.scheduler,
             now: () => kernel.clock.now(),
             ledger,
-            coreList: () => kernel.profiles.coreList(),
+            profiles: kernel.profiles,
+            person: world.slot.person,
+            engineRun: runBounded,
+            startLogin: startLoginProcess,
+            connectLogin: connectLogin(kernel.scheduler, PEER_LIMITS.timeoutMs),
+            makeFolder: world.routes.makeFolder,
             containers: containers.handle,
             questions: {
               open: () => ledger().openAsks().asks,
@@ -53,6 +62,7 @@ export const feature = defineFeature({
           })
         : null;
     if (world) world.slot.service = sharing;
+    if (sharing) world?.routes?.slot.fill(sharing.routes);
     return {
       api: sharing,
       rpc: { "world.shares.invite": inviteRpc(sharing) },

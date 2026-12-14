@@ -3,6 +3,7 @@ import { admitVerb } from "../../verbs/admission";
 import { registeredVerb } from "../../verbs/registry";
 import { formatInvite } from "../peer/protocol";
 import { SHARE_UID } from "../peer/testing/shares";
+import { LOGIN_KEY } from "../testing/keys";
 import { parseShareCommand } from "./command";
 
 const shares = { kind: "shares" };
@@ -41,9 +42,32 @@ const revoke = {
   value: { container: "destroy", confirmed: true },
 };
 
+const loginKey = {
+  id: "c5",
+  entity: share,
+  field: "login_key",
+  expected: "2",
+  value: `${LOGIN_KEY} dev-b@laptop.example.test`,
+};
+const leave = {
+  id: "c6",
+  entity: share,
+  field: "leave",
+  expected: "2",
+  value: "",
+};
+
 test("each share command is admitted by world.command and read exactly", () => {
   const verb = registeredVerb("rpc", "world.command");
-  for (const params of [create, accept, scopes, revoke])
+  for (const params of [
+    create,
+    accept,
+    { ...accept, value: { ...accept.value, login_key: LOGIN_KEY } },
+    scopes,
+    revoke,
+    loginKey,
+    leave,
+  ])
     admitVerb(verb, params, {
       actor: "browser",
       authorized: () => true,
@@ -57,6 +81,19 @@ test("each share command is admitted by world.command and read exactly", () => {
   expect(parseShareCommand(accept)).toMatchObject({
     invite: { uid: SHARE_UID, node: "nDevA1", port: 4100 },
   });
+  expect(
+    parseShareCommand({
+      ...accept,
+      value: { ...accept.value, login_key: `${LOGIN_KEY} comment` },
+    }),
+  ).toMatchObject({ loginKey: LOGIN_KEY });
+  expect(parseShareCommand(accept)).toMatchObject({ loginKey: null });
+  // A key's comment often names a person's account and computer: none is kept.
+  expect(parseShareCommand(loginKey)).toMatchObject({
+    revision: 2,
+    loginKey: LOGIN_KEY,
+  });
+  expect(parseShareCommand(leave)).toMatchObject({ field: "leave" });
   expect(parseShareCommand(scopes)).toMatchObject({ revision: 3 });
   expect(parseShareCommand(revoke)).toMatchObject({ confirmed: true });
   expect(
@@ -93,6 +130,14 @@ test("a command about something else is left alone; a wrong share command is ref
     { ...scopes, entity: { kind: "share", uid: "s-short" } },
     { ...revoke, value: { container: "erase" } },
     { ...revoke, field: "extend" },
+    { ...loginKey, value: "" },
+    { ...loginKey, value: `command="sh" ${LOGIN_KEY}` },
+    { ...loginKey, value: `${LOGIN_KEY}\n${LOGIN_KEY}` },
+    { ...loginKey, value: `ssh-rsa ${LOGIN_KEY.split(" ")[1]}` },
+    { ...loginKey, entity: shares },
+    { ...accept, value: { ...accept.value, login_key: "not a key" } },
+    { ...leave, value: "now" },
+    { ...leave, expected: "" },
   ])
     expect(() => parseShareCommand(wrong)).toThrow();
 });

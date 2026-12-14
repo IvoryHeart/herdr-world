@@ -75,10 +75,22 @@
   beside the delivery of an answer already recorded.
 - `server/src/share/grants/`, `server/src/features/sharing/` (share-world D15:
   `world.command` on `shares` (`create`, `accept`) and `share` (`scopes`,
-  `revoke`), recorded in history before anything changes and published as
-  `shares`; `watch.ts` is how a recipient learns of a change, each minute;
+  `revoke`, and the recipient's `login_key` and `leave` in `received.ts`),
+  recorded in history before anything changes and published as `shares`;
+  `watch.ts` is how a recipient learns of a change, each minute;
+  `shared-hosts.ts` adds and removes the recipient's host;
   `world.shares.invite` gives the invitation again while it is only offered;
   no browser view yet, `herdr-world ls` prints each share).
+- `server/src/share/login/` (share-world D14, task 3.1: the recipient's way
+  into the container with the scope `join`. `stream.ts` carries one login's
+  bytes with a window each way; `logins.ts` and `process.ts` are the sharer's
+  side; `relay.ts`, `routes.ts`, `connect.ts` and `frames.ts` the
+  recipient's. `two-worlds.test.ts` runs both Worlds over loopback;
+  `bun run test --live server/src/share/login/two-worlds.live.test.ts` uses
+  this computer's own `ssh` and `sshd -i` with throwaway keys).
+- `server/src/containers/public-keys.ts`, `server/src/containers/share-keys.ts`
+  (a login's two public keys: parsed, fingerprinted, the host key read and a
+  login key put in or taken out through the engine)
 - `server/src/features/containers/share-host.ts`,
   `server/src/features/containers/share-host.test.ts` (`containers.start`
   adds the share's core profile through the profile service's own create;

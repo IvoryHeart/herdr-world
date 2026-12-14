@@ -25,6 +25,7 @@ import {
   createCoreConnectionRuntime,
 } from "./runtime";
 import { connectUnixStream, type CoreStreamConnector } from "./stream";
+import type { SharedRoutes } from "./share-route";
 import { coreTransportForProfile } from "./transport";
 
 export type CoreConnections = {
@@ -100,6 +101,8 @@ export function createCoreConnections(args: {
   topology?: () => CoreTopologyPort | null;
   /** Whether World may type into a shared container (share-world D9). */
   sharedInput?: SharedInputCheck;
+  /** The ways into containers other people share (share-world D14). */
+  sharedRoutes?: SharedRoutes;
   /** Sends a watched terminal's push line to its page; false if it cannot. */
   sendToPage?(page: CorePage, line: string): boolean;
 }): CoreConnections {
@@ -192,6 +195,7 @@ export function createCoreConnections(args: {
       coreTransportForProfile(profile, {
         connectionId: profile.id,
         onTunnelExit,
+        ...(args.sharedRoutes ? { routes: args.sharedRoutes } : {}),
       }));
   /** The connections that are shared containers: their input is checked. */
   const containers = new Set<string>();
