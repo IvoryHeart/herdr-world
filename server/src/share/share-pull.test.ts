@@ -62,7 +62,7 @@ const container = (calls: FakeCall[]) =>
 const localGit = (calls: FakeCall[]) =>
   calls
     .filter((call) => call.argv[0] === "git")
-    .map((call) => call.argv.slice(3).join(" "));
+    .map((call) => call.argv.slice(4).join(" "));
 
 test("a repository pull previews the branch, then fetches it into a new share ref only, with no hook and no checkout", async () => {
   const fake = updateWorld(pullState());
@@ -98,7 +98,7 @@ test("a repository pull previews the branch, then fetches it into a new share re
   });
   expect(container(fake.calls).slice(-5)).toEqual([
     "mkdir -p -- /workspace/.herdr-copy-in",
-    "git -C /workspace/checkout-api bundle create --quiet /workspace/.herdr-copy-in/n1.bundle refs/heads/main",
+    "git --no-replace-objects -C /workspace/checkout-api bundle create --quiet /workspace/.herdr-copy-in/n1.bundle refs/heads/main",
     "stat --format=%F:%s -- /workspace/.herdr-copy-in/n1.bundle",
     "cat -- /workspace/.herdr-copy-in/n1.bundle",
     "rm -f -- /workspace/.herdr-copy-in/n1.bundle",
@@ -146,10 +146,10 @@ test("a share ref that already exists moves only forward, with only the commits 
     ports(fake.process),
   );
   expect(container(fake.calls)).toContain(
-    `git -C /workspace/checkout-api bundle create --quiet /workspace/.herdr-copy-in/n1.bundle ${OLD}..refs/heads/main`,
+    `git --no-replace-objects -C /workspace/checkout-api bundle create --quiet /workspace/.herdr-copy-in/n1.bundle ${OLD}..refs/heads/main`,
   );
   expect(container(fake.calls)).toContain(
-    `git -C /workspace/checkout-api merge-base --is-ancestor --end-of-options ${OLD} ${NEW}`,
+    `git --no-replace-objects -C /workspace/checkout-api merge-base --is-ancestor --end-of-options ${OLD} ${NEW}`,
   );
 });
 

@@ -36,6 +36,7 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
     [
       ...exec,
       "git",
+      "--no-replace-objects",
       "init",
       "--quiet",
       "--template=",
@@ -45,6 +46,7 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
     [
       ...exec,
       "git",
+      "--no-replace-objects",
       "-C",
       "/workspace/checkout-api",
       "symbolic-ref",
@@ -61,6 +63,7 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
     [
       ...exec,
       "git",
+      "--no-replace-objects",
       "-C",
       "/workspace/checkout-api",
       ...QUIET_WRITE,
@@ -77,6 +80,7 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
     [
       ...exec,
       "git",
+      "--no-replace-objects",
       "-C",
       "/workspace/checkout-api",
       ...QUIET_WRITE,

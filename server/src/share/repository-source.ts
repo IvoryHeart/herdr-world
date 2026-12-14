@@ -18,6 +18,7 @@ import { CopyInError, refuse, runStep, textOf } from "./copy-step";
 import {
   bundleNames,
   commitOf,
+  GIT,
   GIT_TIMEOUT_MS,
   git,
   localGit,
@@ -284,7 +285,7 @@ export async function bundleTip(
   const tip = join(dir, "tip.git");
   await runStep(
     process,
-    ["git", "init", "--quiet", "--bare", "--template=", "--", tip],
+    [...GIT, "init", "--quiet", "--bare", "--template=", "--", tip],
     { timeoutMs: GIT_TIMEOUT_MS },
     { tool: "Git", doing: "prepare the packed branch" },
   );

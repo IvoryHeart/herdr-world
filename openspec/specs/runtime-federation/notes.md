@@ -147,7 +147,8 @@
   iflag=nofollow`, `mv -T`, `fetch` then `merge --ff-only` or a
   compare-and-swap `update-ref`, `bundle create` and `cat` out),
   `server/src/share/git-history.ts` (one set of history questions for both
-  sides), `server/src/share/share-tip.test.ts` (real git in temporary
+  sides, and `GIT`, the one start of every git call: `--no-replace-objects`,
+  so the scan reads what a bundle carries), `server/src/share/share-tip.test.ts` (real git in temporary
   folders against a local-folder container, `testing/directory-container.ts`:
   a deleted key's blob never enters; push, pull and task worktrees), `server/src/share/text-change.ts` (bounded line summary), with
   `share-push.test.ts`, `share-pull.test.ts`, `pair-box-update.test.ts`,

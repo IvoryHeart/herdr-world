@@ -50,6 +50,11 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 - **AND** only that commit enters pair-box, with the same commit id as on Dev A's computer: no older commit and no object reachable only from older commits (a key that was committed and later deleted is not there), and the copy is shallow at that commit
 - **AND** the scan read the branch's tracked files at the commit that was copied, which is everything that entered; a branch too large to scan is refused rather than copied unscanned
 
+#### Scenario: A replaced commit hides a secret
+
+- **WHEN** Dev A's repository shows a clean stand-in for a commit or file that holds a secret (`git replace`), and Dev A copies or pushes that branch
+- **THEN** World scans the objects that would really be sent, refuses the item naming the path and kind of secret, and sends nothing
+
 #### Scenario: Copy once
 
 - **WHEN** a chosen repository or file would land where something already is in pair-box

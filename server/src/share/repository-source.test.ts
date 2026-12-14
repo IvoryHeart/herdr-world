@@ -74,6 +74,7 @@ test("a repository is checked with fixed git argv: work tree, top folder, then t
   expect(fake.calls.map((call) => call.argv)).toEqual([
     [
       "git",
+      "--no-replace-objects",
       "-C",
       TOP,
       "rev-parse",
@@ -83,6 +84,7 @@ test("a repository is checked with fixed git argv: work tree, top folder, then t
     ],
     [
       "git",
+      "--no-replace-objects",
       "-C",
       TOP,
       "rev-parse",
@@ -237,8 +239,19 @@ test("the scan reads the branch's tracked files at the commit, skips binaries, s
   ]);
   expect(findings.join(" ")).not.toContain(token);
   expect(fake.calls.map((call) => call.argv)).toEqual([
-    ["git", "-C", TOP, "ls-tree", "-r", "-z", "-l", "--full-tree", COMMIT],
-    ["git", "-C", TOP, "cat-file", "--batch"],
+    [
+      "git",
+      "--no-replace-objects",
+      "-C",
+      TOP,
+      "ls-tree",
+      "-r",
+      "-z",
+      "-l",
+      "--full-tree",
+      COMMIT,
+    ],
+    ["git", "--no-replace-objects", "-C", TOP, "cat-file", "--batch"],
   ]);
 });
 
@@ -277,6 +290,7 @@ test("the bundle packs only the branch, and a branch that moved since the scan i
   expect(fake.calls.map((call) => call.argv)).toEqual([
     [
       "git",
+      "--no-replace-objects",
       "-C",
       TOP,
       "bundle",
@@ -285,7 +299,7 @@ test("the bundle packs only the branch, and a branch that moved since the scan i
       file,
       `${since}..refs/heads/main`,
     ],
-    ["git", "-C", TOP, "bundle", "list-heads", file],
+    ["git", "--no-replace-objects", "-C", TOP, "bundle", "list-heads", file],
   ]);
   const moved = pack("b".repeat(40));
   expect(
@@ -309,9 +323,19 @@ test("the copy-in bundle is made from a depth-1 fetch into a throwaway repositor
   const fake = pack(COMMIT);
   expect(await bundleTip(fake.process, source, dir)).toBe(file);
   expect(fake.calls.map((call) => call.argv)).toEqual([
-    ["git", "init", "--quiet", "--bare", "--template=", "--", tip],
     [
       "git",
+      "--no-replace-objects",
+      "init",
+      "--quiet",
+      "--bare",
+      "--template=",
+      "--",
+      tip,
+    ],
+    [
+      "git",
+      "--no-replace-objects",
       "-C",
       tip,
       ...QUIET_WRITE,
@@ -325,8 +349,18 @@ test("the copy-in bundle is made from a depth-1 fetch into a throwaway repositor
       TOP,
       "refs/heads/main:refs/heads/main",
     ],
-    ["git", "-C", tip, "bundle", "create", "--quiet", file, "refs/heads/main"],
-    ["git", "-C", TOP, "bundle", "list-heads", file],
+    [
+      "git",
+      "--no-replace-objects",
+      "-C",
+      tip,
+      "bundle",
+      "create",
+      "--quiet",
+      file,
+      "refs/heads/main",
+    ],
+    ["git", "--no-replace-objects", "-C", TOP, "bundle", "list-heads", file],
   ]);
   const moved = pack("b".repeat(40));
   expect(

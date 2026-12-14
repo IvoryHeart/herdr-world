@@ -16,7 +16,7 @@ import {
 import { shareExecArgv } from "../containers/share-container";
 import type { CopyProcess } from "./copy-process";
 import { refuse, runStep } from "./copy-step";
-import { QUIET_WRITE } from "./git-history";
+import { GIT, git, QUIET_WRITE } from "./git-history";
 
 /** Where copied items go in the pair-box image's workspace volume. */
 export const COPY_IN_PATHS = {
@@ -127,10 +127,10 @@ export function pairBoxCopy(
       const doing = "clone the repository in the container";
       try {
         await step(
-          ["git", "init", "--quiet", "--template=", "--", dest],
+          [...GIT, "init", "--quiet", "--template=", "--", dest],
           doing,
         );
-        await step(["git", "-C", dest, "symbolic-ref", "HEAD", ref], doing);
+        await step(git(dest, "symbolic-ref", "HEAD", ref), doing);
         await step(
           ["dd", `of=${dest}/.git/shallow`, "conv=excl", "status=none"],
           doing,
@@ -139,9 +139,7 @@ export function pairBoxCopy(
           },
         );
         await step(
-          [
-            "git",
-            "-C",
+          git(
             dest,
             ...QUIET_WRITE,
             "fetch",
@@ -153,12 +151,12 @@ export function pairBoxCopy(
             "--",
             bundle,
             `${ref}:${ref}`,
-          ],
+          ),
           doing,
           { timeoutMs: CLONE_TIMEOUT_MS },
         );
         await step(
-          ["git", "-C", dest, ...QUIET_WRITE, "reset", "--hard", "--quiet"],
+          git(dest, ...QUIET_WRITE, "reset", "--hard", "--quiet"),
           doing,
           { timeoutMs: CLONE_TIMEOUT_MS },
         );

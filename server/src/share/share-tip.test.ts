@@ -312,3 +312,41 @@ test("a pull into a repository that never held the copied commit is refused and 
   });
   expect(await ok(other, "for-each-ref")).toBe(before);
 });
+
+/** Stand-ins (`refs/replace`) that make the branch's secret look clean to git. */
+const standIns = {
+  async commit(tip: string) {
+    const tree = await ok(top, "rev-parse", `${tip}~1^{tree}`);
+    const clean = await ok(top, "commit-tree", "-m", "clean", tree);
+    await ok(top, "replace", tip, clean);
+  },
+  async blob(tip: string) {
+    const leaked = await ok(top, "rev-parse", `${tip}:settings.txt`);
+    const clean = await ok(top, "rev-parse", `${tip}:app.txt`);
+    await ok(top, "replace", leaked, clean);
+  },
+};
+
+test.each(["commit", "blob"] as const)(
+  "a secret hidden behind a replaced %s is found, and neither a copy-in nor a push sends it",
+  async (kind) => {
+    const { tip: shared } = await repositoryWithDeletedKey();
+    await copyIn([item()], target, ports());
+    const tip = await commit(top, "settings.txt", `${secret}\n`, "leak");
+    await standIns[kind](tip);
+    expect(await previewPush(item(), target, ports())).toMatchObject({
+      status: "refused",
+      reason: expect.stringContaining("settings.txt"),
+    });
+    expect(await ok(box, "rev-parse", "HEAD")).toBe(shared);
+    await rm(box, { recursive: true });
+    const [copied] = await copyIn([item()], target, ports());
+    expect(copied).toMatchObject({
+      status: "refused",
+      reason: expect.stringContaining("settings.txt"),
+    });
+    expect(await readdir(workspaceIn(join(root, "container")))).not.toContain(
+      "checkout-api",
+    );
+  },
+);
