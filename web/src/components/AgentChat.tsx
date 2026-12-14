@@ -869,8 +869,9 @@ function AgentChatView({
                 tooSmall={tooSmall}
                 agent={conversation?.agent ?? "The agent"}
                 answering={answering || notDriving}
+                // Why a person who isn't driving can't answer is the driving
+                // bar's to say; a second copy here read as an error.
                 notice={
-                  (notDriving ? gate.reason : "") ||
                   keys.notice ||
                   (askNotice?.scope === answerScope ? askNotice.text : "")
                 }
