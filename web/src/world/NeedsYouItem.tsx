@@ -17,6 +17,10 @@ import { MarkdownPreview } from "../components/markdown";
 import { AgentHoverCard } from "./AgentHoverCard";
 import { leafOwner, useConversationRead } from "./conversationRead";
 import { chatClient } from "../coreRecipient";
+import {
+  ShareDriveGuard,
+  type ShareDriveGate,
+} from "./sharing/ShareDriveGuard";
 import { townAgo } from "./town/TownRail";
 import { askDeliveryMessage, askHomeHref, type WorldAsk } from "./worldAsks";
 import type { WorldLeafObject } from "./worldObject";
@@ -635,15 +639,26 @@ function NeedsYouViewOnly({
  * options as quick replies; finished work is marked reviewed (✕) in the one
  * reviewed record, for the stop whose report is shown.
  */
-function NeedsYouAgent({
-  leaf,
-  name,
-  kind,
-  stop,
-  head,
-  onOpenTerminal,
-  onReviewed,
-}: {
+function NeedsYouAgent(props: NeedsYouAgentProps) {
+  const { leaf } = props;
+  return (
+    <ShareDriveGuard
+      target={
+        leaf.pane.runtime === "herdr-core"
+          ? {
+              connectionId: leaf.connectionId,
+              terminal: leaf.pane.pane_id,
+              agent: true,
+            }
+          : null
+      }
+    >
+      {(gate) => <NeedsYouAgentView {...props} gate={gate} />}
+    </ShareDriveGuard>
+  );
+}
+
+type NeedsYouAgentProps = {
   leaf: WorldLeafObject;
   name: string;
   kind: "needs" | "done";
@@ -651,7 +666,20 @@ function NeedsYouAgent({
   head: Head;
   onOpenTerminal(): void;
   onReviewed(stop: string): Promise<boolean>;
-}) {
+};
+
+function NeedsYouAgentView({
+  leaf,
+  name,
+  kind,
+  stop,
+  head,
+  onOpenTerminal,
+  onReviewed,
+  gate,
+}: NeedsYouAgentProps & { gate: ShareDriveGate | null }) {
+  // A shared container's agent takes answers only from its driver.
+  const notDriving = gate !== null && !gate.typing;
   // Read again when the stop moves on, so the report and the mark agree.
   const read = useConversationRead(leaf, true, stop);
   const conversation = read.conversation;
@@ -780,6 +808,7 @@ function NeedsYouAgent({
           </button>
         </div>
       ) : null}
+      {gate?.bar}
       <ChatAfterBlocks
         running={null}
         clock={0}
@@ -800,8 +829,8 @@ function NeedsYouAgent({
           )
         }
         agent={name}
-        answering={answering}
-        notice={notice}
+        answering={answering || notDriving}
+        notice={(notDriving ? gate.reason : "") || notice}
         onAnswer={(key, text) => void answer(key, text)}
         onOpenTerminal={onOpenTerminal}
         onTrust={(choice) => void trust(choice)}

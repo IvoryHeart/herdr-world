@@ -24,6 +24,7 @@ import {
   userInputSignal,
 } from "../coreTyping";
 import { CoreTerminalComposer } from "./CoreTerminalComposer";
+import type { ShareDriveGate } from "./sharing/ShareDriveGuard";
 import type { CoreWatchTarget } from "./coreInspectorTerminal";
 import {
   claimPageKeys,
@@ -124,6 +125,7 @@ export function CoreTerminalWatch({
   title,
   active = true,
   typedEarly,
+  gate = null,
 }: {
   target: CoreWatchTarget;
   title: string;
@@ -131,6 +133,11 @@ export function CoreTerminalWatch({
   active?: boolean;
   /** Keys typed for this terminal while it loaded, sent once it is here. */
   typedEarly?: string[];
+  /**
+   * A shared container's driving: the terminal stays readable but takes no
+   * keys unless this World's person drives it (null: any other host).
+   */
+  gate?: ShareDriveGate | null;
 }) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const viewRef = useRef<HTMLDivElement | null>(null);
@@ -146,6 +153,9 @@ export function CoreTerminalWatch({
   const [canType, setCanType] = useState(true);
   const [held, setHeld] = useState<CoreGrid | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const driving = gate === null || gate.typing;
+  const gateRef = useRef(gate);
+  gateRef.current = gate;
   const typingRef = useRef<CoreTyping | null>(null);
   /** Asks core to hold the grid that fits the view now (once the watch opened). */
   const holdRef = useRef<(() => void) | null>(null);
@@ -210,6 +220,13 @@ export function CoreTerminalWatch({
       term.dispose();
     };
   }, []);
+
+  // A shared container's terminal takes keys only from its driver; where the
+  // view can't type at all it stays watch only.
+  useLayoutEffect(() => {
+    const term = termRef.current;
+    if (term && canType) term.options.disableStdin = !driving;
+  }, [canType, driving]);
 
   // The stream: opened while the page is visible, again after World's socket
   // or the core connection comes back, closed when the view goes.
@@ -378,6 +395,12 @@ export function CoreTerminalWatch({
     if (focusMovesToTerminal()) termRef.current?.focus();
   }, [active]);
 
+  // A key the terminal won't take because someone else drives says so.
+  const notSent = () => {
+    const held = gateRef.current;
+    if (held && !held.typing) setNotice(`Not sent: ${held.reason}`);
+  };
+
   // Keys typed while the watch was still loading go now, once, in order;
   // like any early key they wait for the watch to open.
   useEffect(() => {
@@ -387,6 +410,7 @@ export function CoreTerminalWatch({
     if (activeRef.current) term.focus();
     if (!term.options.disableStdin)
       for (const key of early) term.input(key, true);
+    else notSent();
     // The keys are taken once, when the watch arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -405,6 +429,7 @@ export function CoreTerminalWatch({
       event.preventDefault();
       term.focus();
       if (!term.options.disableStdin) term.input(key, true);
+      else notSent();
     };
     document.addEventListener("keydown", onKey, true);
     const section = sectionRef.current;
@@ -479,7 +504,8 @@ export function CoreTerminalWatch({
           </div>
         ) : null}
       </div>
-      {canType && !ended ? (
+      {gate?.bar}
+      {canType && driving && !ended ? (
         <CoreTerminalComposer
           target={target}
           type={(data) =>

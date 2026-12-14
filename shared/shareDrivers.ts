@@ -270,7 +270,6 @@ function parseDriversAt(value: unknown): ShareDriversAt | null {
  * The published `share_drivers`, or null when absent or malformed. The
  * browser replica holds the value as it arrived; a view of a shared host
  * reads it through this, so World's startup does not carry the parser.
- * @internal until the browser's driver controls land (task 5.1)
  */
 export function parseWorldShareDrivers(
   value: unknown,
@@ -293,16 +292,18 @@ export const shareDriversOf = (
 ): ShareDriversAt | undefined =>
   published?.hosts.find((host) => host.connection_id === connectionId);
 
-/** One terminal's driving in one line, for this World's person. */
-export function sharedTerminalLine(
+/**
+ * Who drives a terminal and what each person agreed, in words, for this
+ * World's person; empty when nobody drives it and nothing is agreed.
+ */
+export function sharedTerminalDriving(
   entry: PublishedSharedTerminal,
   me: Person,
-): string {
+): string[] {
   const name = (person: Person) =>
     `${person.name}${samePerson(person, me) ? " (you)" : ""}`;
   const { driver, agreement } = entry;
   return [
-    entry.terminal,
     ...(driver
       ? [
           `${driver.agent ? `${driver.agent.owner.name}'s agent, ` : ""}driven by ${name(driver.by)} (${driveScopeWords(driver.scopes)})${driver.lapsed ? ", lapsed" : ""}`,
@@ -313,8 +314,14 @@ export function sharedTerminalLine(
           `${agreement.agent.owner.name} agreed to ${name(agreement.to)} driving (${driveScopeWords(agreement.scopes)})`,
         ]
       : []),
-  ].join(" · ");
+  ];
 }
+
+/** One terminal's driving in one line, for this World's person. */
+export const sharedTerminalLine = (
+  entry: PublishedSharedTerminal,
+  me: Person,
+): string => [entry.terminal, ...sharedTerminalDriving(entry, me)].join(" · ");
 
 /** Scopes in plain words: `prompts`, `approvals` or both. */
 export const driveScopeWords = (scopes: readonly DriveScope[]): string =>

@@ -1,25 +1,21 @@
 import type { ShareTaskUserAction } from "../../../../shared/shareTaskRules";
 import type { Person } from "../../../../shared/shareTasks";
-import { bridge } from "../../api";
 import { worldRuntimeStore } from "../runtimeStore";
-import { newId } from "../worldCommands";
 import {
   holdShareTaskPending,
   pendingKey,
   type PublishedShareTasks,
 } from "./shareTaskPending";
-import { parseShareTaskReply } from "./shareTaskReply";
+import {
+  bridgeShareCall,
+  type ShareCall,
+  sendShareCommand,
+} from "./shareCommand";
 import type { ShareTaskRow } from "../../../../shared/shareTaskRows";
 import type { ShareTasksTarget } from "./shareTaskRowsModel";
-import { failureText } from "./useSharedContainers";
 
 /** What a new task is made from. */
 export type NewShareTask = { title: string; body: string; repository: string };
-
-type Call = (
-  method: string,
-  params: Record<string, unknown>,
-) => Promise<unknown>;
 
 /** The words shown while a change waits for World's publication. */
 const PENDING_WORDS: Record<ShareTaskUserAction | "create", string> = {
@@ -38,8 +34,8 @@ const PENDING_WORDS: Record<ShareTaskUserAction | "create", string> = {
  * task, the revision it showed; World refuses a container that reconnected and
  * a task that changed since, in its own sentence.
  */
-async function send(
-  call: Call,
+function send(
+  call: ShareCall,
   source: PublishedShareTasks,
   target: ShareTasksTarget,
   taskId: string | null,
@@ -47,41 +43,27 @@ async function send(
   expected: string,
   value: unknown,
 ): Promise<string | null> {
-  const pending = holdShareTaskPending(
-    pendingKey(target.connection_id, taskId),
-    PENDING_WORDS[field],
-    source,
+  return sendShareCommand(
+    call,
+    holdShareTaskPending(
+      pendingKey(target.connection_id, taskId),
+      PENDING_WORDS[field],
+      source,
+    ),
+    {
+      entity: taskId
+        ? { kind: "share_task", ...target, task_id: taskId }
+        : { kind: "share_tasks", ...target },
+      field,
+      expected,
+      value,
+    },
   );
-  try {
-    const reply = parseShareTaskReply(
-      await call("world.command", {
-        id: newId(),
-        entity: taskId
-          ? { kind: "share_task", ...target, task_id: taskId }
-          : { kind: "share_tasks", ...target },
-        field,
-        expected,
-        value,
-      }),
-    );
-    if (reply.state === "stored") {
-      pending.published();
-      return null;
-    }
-    pending.release();
-    return reply.detail ?? "World did not make the change.";
-  } catch (cause) {
-    pending.release();
-    return failureText(cause, "World could not make the change.");
-  }
 }
-
-const bridgeCall: Call = (method, params) =>
-  bridge.call(method, params, 60_000);
 
 /** The share task changes, over one `call`. @internal Tests inject the call. */
 export function shareTaskCommandsOver(
-  call: Call,
+  call: ShareCall,
   source: PublishedShareTasks = worldRuntimeStore,
 ) {
   return {
@@ -100,5 +82,5 @@ export function shareTaskCommandsOver(
   };
 }
 
-export const shareTaskCommands = shareTaskCommandsOver(bridgeCall);
+export const shareTaskCommands = shareTaskCommandsOver(bridgeShareCall);
 export type ShareTaskCommands = ReturnType<typeof shareTaskCommandsOver>;

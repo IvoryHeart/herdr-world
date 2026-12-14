@@ -1,11 +1,18 @@
 import { expect, test } from "bun:test";
 import {
+  allowedShareDriverActions,
   applyShareDriverAction,
+  sharedOccupant,
   type ShareDriverAction,
   type SharedOccupant,
   scopesFor,
 } from "./shareDriverRules";
-import { SHARE_DRIVER_LIMITS, type SharedTerminal } from "./shareDrivers";
+import {
+  type PublishedSharedTerminal,
+  SHARE_DRIVER_LIMITS,
+  type SharedTerminal,
+} from "./shareDrivers";
+import type { ShareTask } from "./shareTasks";
 
 const devA = { world: "a1b2c3d4e5f60718", name: "Dev A" };
 const devB = { world: "b1b2c3d4e5f60718", name: "Dev B" };
@@ -155,4 +162,106 @@ test("each input needs the scope of what it can do", () => {
   expect(scopesFor("typed", agent)).toEqual(["drive:prompt", "drive:approve"]);
   for (const kind of ["message", "answer", "typed"] as const)
     expect(scopesFor(kind, shell)).toEqual(["drive:prompt"]);
+});
+
+const shown = (
+  entry: Partial<PublishedSharedTerminal> = {},
+): PublishedSharedTerminal => ({ terminal: "term-1", revision: 2, ...entry });
+const driver = (by: typeof devA, extra: object = {}) => ({
+  by,
+  scopes: ["drive:prompt" as const, "drive:approve" as const],
+  lapsed: false,
+  ...extra,
+});
+const kinds = (
+  entry: PublishedSharedTerminal,
+  me: typeof devA,
+  occupant: SharedOccupant,
+) => allowedShareDriverActions(entry, me, occupant).offers.map((o) => o.kind);
+
+test("a view offers what the rules accept for the entry as published", () => {
+  expect(allowedShareDriverActions(shown(), devB, shell)).toEqual({
+    offers: [{ kind: "take", scopes: ["drive:prompt", "drive:approve"] }],
+    whyNot: null,
+  });
+  expect(kinds(shown({ driver: driver(devB) }), devB, shell)).toEqual([
+    "release",
+  ]);
+  // A driver whose World stopped renewing no longer holds the terminal.
+  expect(
+    kinds(shown({ driver: driver(devB, { lapsed: true }) }), devB, shell),
+  ).toEqual(["take"]);
+});
+
+test("a terminal someone else drives says so in the rules' own sentence", () => {
+  const offers = allowedShareDriverActions(
+    shown({ driver: driver(devA) }),
+    devB,
+    shell,
+  );
+  expect(offers.offers).toEqual([]);
+  expect(offers.whyNot).toBe(
+    "Dev A is driving this terminal; one driver at a time.",
+  );
+  expect(
+    allowedShareDriverActions(
+      shown({ driver: driver(devA, { lapsed: true }) }),
+      devB,
+      shell,
+    ).whyNot,
+  ).toBeNull();
+});
+
+test("another person's agent is theirs to agree to, and to withdraw", () => {
+  const refused = allowedShareDriverActions(shown(), devB, agent);
+  expect(refused.offers).toEqual([]);
+  expect(refused.whyNot).toContain("Dev A has not agreed");
+  expect(kinds(shown(), devA, agent)).toEqual(["take", "agree"]);
+  const agreement = { agent: run, to: devB, scopes: ["drive:prompt" as const] };
+  expect(kinds(shown({ agreement }), devA, agent)).toEqual([
+    "take",
+    "agree",
+    "withdraw",
+  ]);
+  // Dev B may take only what Dev A agreed to.
+  expect(
+    allowedShareDriverActions(shown({ agreement }), devB, agent).offers,
+  ).toEqual([{ kind: "take", scopes: ["drive:prompt"] }]);
+  // No task names this agent's owner: nobody drives it.
+  expect(
+    allowedShareDriverActions(shown(), devA, { kind: "agent", run: null })
+      .whyNot,
+  ).toContain("No task of this share says whose agent this is");
+});
+
+test("a plain shell has no owner to agree", () => {
+  expect(kinds(shown(), devA, shell)).toEqual(["take"]);
+});
+
+test("the occupant is the run's agent, an unnamed agent or a shell", () => {
+  const task = (terminal?: string): ShareTask => ({
+    id: "t-abcd1234",
+    title: "A task",
+    body: "",
+    owner: devA,
+    helpers: [],
+    branch: "share/t-abcd1234",
+    worktree: "/workspace/tasks/t-abcd1234",
+    revision: 1,
+    run: {
+      by: devA,
+      help: false,
+      startedAt: 10,
+      ...(terminal ? { terminal } : {}),
+    },
+  });
+  expect(sharedOccupant([task("term-1")], "term-1", true)).toEqual({
+    kind: "agent",
+    run,
+  });
+  expect(sharedOccupant([task("term-2")], "term-1", true)).toEqual({
+    kind: "agent",
+    run: null,
+  });
+  expect(sharedOccupant([task("term-2")], "term-1", false)).toEqual(shell);
 });
