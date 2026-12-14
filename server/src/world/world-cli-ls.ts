@@ -9,6 +9,10 @@ import { isTownMaster, profileOf } from "../../../shared/worldProfiles";
 import type { WorldLeafFacts } from "../../../shared/worldFacts";
 import type { WorldSnapshotResult } from "./snapshot";
 import { worldReception } from "../../../shared/worldFinished";
+import {
+  sharedTerminalLine,
+  shareDriversOf,
+} from "../../../shared/shareDrivers";
 import { shareTasksOf } from "../../../shared/shareTasks";
 import { shareTaskRows } from "../../../shared/shareTaskRows";
 
@@ -30,7 +34,8 @@ import { shareTaskRows } from "../../../shared/shareTaskRows";
  * per-host buildings (towns-per-host D1) with their status, as Town shows
  * them, beside each runtime's state on it. A shared container's host lists
  * its tasks as World published them (`share_tasks`), each with its owner,
- * handover, helpers and run, and which are yours (shared/shareTaskRows.ts).
+ * handover, helpers and run, and which are yours (shared/shareTaskRows.ts),
+ * and who drives its terminals (`share_drivers`, shared/shareDrivers.ts).
  */
 export function worldLs(snapshot: WorldSnapshotResult) {
   // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
@@ -157,6 +162,7 @@ export function worldLs(snapshot: WorldSnapshotResult) {
     ...(group.reach ? { reach: group.reach } : {}),
     ...(group.share ? { share: group.share } : {}),
     ...shareTasksField(snapshot, group.members),
+    ...shareDriversField(snapshot, group.members),
     ...(group.colour !== undefined ? { colour: group.colour } : {}),
     sections: (snapshot.sections ?? [])
       .filter((section) => section.host === group.key)
@@ -248,6 +254,31 @@ function shareTasksField(
       revision: list.revision,
       ...(list.reason ? { reason: list.reason } : {}),
       tasks: shareTaskRows(list, published.me),
+    },
+  };
+}
+
+/** Who drives a shared container's terminals, on the group that holds it. */
+function shareDriversField(
+  snapshot: WorldSnapshotResult,
+  members: readonly { connection_id: string }[],
+) {
+  const me = snapshot.share_tasks?.me;
+  const at = members
+    .map((member) =>
+      shareDriversOf(snapshot.share_drivers, member.connection_id),
+    )
+    .find((each) => each !== undefined);
+  if (!me || !at) return {};
+  return {
+    share_drivers: {
+      state: at.state,
+      as_of: at.as_of,
+      ...(at.reason ? { reason: at.reason } : {}),
+      terminals: at.terminals.map((entry) => ({
+        ...entry,
+        line: sharedTerminalLine(entry, me),
+      })),
     },
   };
 }

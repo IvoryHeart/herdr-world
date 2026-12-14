@@ -95,6 +95,11 @@
   instead of offering Remove)
 - `server/src/containers/share-container.ts` (pair-box facts: container name,
   core session and state directory, login and host-key commands)
+- `server/src/herdr-core/shared-input.ts` (share-world 5.1: typing, messages,
+  answers, keys and float shells into a shared container are sent only while
+  this World holds the terminal's driver lock; asked right before dispatch in
+  `runtime.ts`, `typing.ts` through `watches.ts`, and `float-shell.ts`; the
+  decision is `server/src/share/drivers/gate.ts`)
 - `server/src/share/tasks/runs.ts` (share-world 2.6: `world.core.launch` with
   `share_task` claims the task's one run in the shared container's tasks file
   before starting, starts in the task's worktree and records the terminal;

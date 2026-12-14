@@ -5,9 +5,9 @@ import {
   serializeShareTasksFile,
 } from "../../../../shared/shareTasks";
 import { SharedRunRefused } from "../run-env";
-import { readShareTasks } from "./file";
+import { shareTasksFile } from "./file";
 import { claimShareTaskRun, settleShareTaskRun } from "./runs";
-import { BOX, DEV_A, DEV_B, twoWorlds } from "./testing/worlds";
+import { BOX, DEV_A, DEV_B, twoWorlds } from "../testing/worlds";
 
 /** Dev A's task t-aaaa1111, with Dev B as a helper. */
 async function sharedTask() {
@@ -34,8 +34,8 @@ async function sharedTask() {
   return worlds;
 }
 
-const runOf = async (box: Parameters<typeof readShareTasks>[0]) =>
-  (await readShareTasks(box)).file.tasks[0]?.run;
+const runOf = async (box: Parameters<typeof shareTasksFile.read>[0]) =>
+  (await shareTasksFile.read(box)).file.tasks[0]?.run;
 
 test("the owner's run starts in the task's worktree and records its terminal", async () => {
   const { a, box } = await sharedTask();

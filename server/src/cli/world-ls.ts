@@ -4,6 +4,7 @@ import {
   shareTaskLine,
   shareTasksNotice,
 } from "../../../shared/shareTaskRows";
+import type { ShareDriversAt } from "../../../shared/shareDrivers";
 import type { ShareTasksAt } from "../../../shared/shareTasks";
 
 type LsRuntime = {
@@ -38,6 +39,10 @@ export type LsResult = {
       "connection_id" | "generation" | "tasks"
     > & {
       tasks: ShareTaskRow[];
+    };
+    /** Who drives its terminals, each as one line World worded. */
+    share_drivers?: Pick<ShareDriversAt, "state" | "reason"> & {
+      terminals: { line: string }[];
     };
     runtimes: {
       connection_id: string;
@@ -115,6 +120,7 @@ export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
           ),
         ),
         ...taskLines(group.share_tasks),
+        ...driverLines(group.share_drivers),
       ].join("\n"),
     ),
     // Hosts holding no grouped runtime: nothing installed, or not yet grouped.
@@ -137,5 +143,22 @@ function taskLines(
     ...(list.tasks.length
       ? list.tasks.map((row) => `    ${shareTaskLine(row)}`)
       : ["    No tasks yet."]),
+  ];
+}
+
+/** Who drives a shared container's terminals; nothing when nobody does. */
+function driverLines(
+  at: NonNullable<LsResult["groups"]>[number]["share_drivers"],
+) {
+  if (!at || (at.state === "ready" && !at.terminals.length)) return [];
+  const notice =
+    at.state === "reading"
+      ? " (Reading who drives…)"
+      : at.state === "unavailable"
+        ? ` (${at.reason ?? "Who drives could not be read."} Shown as last read.)`
+        : "";
+  return [
+    `  Driving${notice}`,
+    ...at.terminals.map((entry) => `    ${entry.line}`),
   ];
 }

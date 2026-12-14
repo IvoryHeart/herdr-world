@@ -50,6 +50,8 @@ export class CoreTypingSession {
       open(size: CoreCellSize): void;
       /** The watch's authority (lease, core, occupant) still holds. */
       fenced(): boolean;
+      /** Why World may not type here now (a shared terminal's driver). */
+      refused?(): Error | null;
       /** What may wait for the attach before more is refused. */
       maxQueuedBytes: number;
       /** The error a batch that was not sent reports. */
@@ -89,6 +91,13 @@ export class CoreTypingSession {
   input(typed: CoreTyped): void {
     if (this.closed) {
       typed.done(false, this.deps.notSent());
+      return;
+    }
+    // Asked again for keys that waited for a seat.
+    const refused = this.deps.refused?.() ?? null;
+    if (refused) {
+      if (typed.kind === "automatic") typed.done(false);
+      else typed.done(false, refused);
       return;
     }
     if (this.seat) {

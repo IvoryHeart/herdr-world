@@ -4,7 +4,7 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 - [ ] 0.1 Owner settles the open decisions in design.md still open in design.md (hardening settings, identity, egress, Durable Objects).
 - [x] 0.2 Spec deltas (first draft): new `world-sharing`; modified `runtime-federation`, `herdr-core-runtime`, `bridge-access`, `ask-answer-delivery`, `world-harness-integration`, `world-model` sources, `world-storage`, `world-surfaces`.
-- [ ] 0.3 Quint model for task ownership, handover and the driver lock (`quint/`), with its verification cases (done for tasks: `quint/share-task-ownership.qnt` with eight named runs, a compare-and-swap control, replay through two Worlds' real commands and runs (`quint/share-task-ownership.ts`) and two production mutants, wired as the `share-task-ownership` case, contract `verification/contracts/share-task-ownership.md`; still to do: the driver lock, and the coverage area `verification/coverage/share-task-ownership.json` once the delivering PR has a number).
+- [ ] 0.3 Quint model for task ownership, handover and the driver lock (`quint/`), with its verification cases (done for tasks: `quint/share-task-ownership.qnt` with eight named runs, a compare-and-swap control, replay through two Worlds' real commands and runs (`quint/share-task-ownership.ts`) and two production mutants, wired as the `share-task-ownership` case, contract `verification/contracts/share-task-ownership.md`; done for the driver lock: `quint/share-driver-lock.qnt` with eleven named runs, compare-and-swap and lapse controls, replay through two Worlds' real commands, watches and input check (`quint/share-driver-lock.ts`) and two production mutants, contract `verification/contracts/share-driver-lock.md`; still to do: the coverage areas `verification/coverage/share-task-ownership.json` and `share-driver-lock.json` once the delivering PR has a number).
 - [ ] 0.4 Storage approval: grants and shares table(s), per-harness Vault names, the tasks file format; listed in `server/src/storage/catalog.ts`.
 
 ## 1. Solo container sessions (P0)
@@ -18,7 +18,7 @@ Planning map. Nothing here is authorized for implementation until the open decis
 - [x] 1.3 Per-run environment on `terminal.run` (`server/src/herdr-core/run-params.ts` `env`, `operations.ts`); never logged, never stored by World.
 - [x] 1.4 Per-harness tokens in the Vault (`server/src/integrations/vault.ts`), status only to views. Done: `harness.<id>.token` and its kind, `PUT /api/world/integrations/harness-token/<harness>`, server-side `harnessToken`. The Vault tab sets and clears it (`web/src/components/HarnessTokenField.tsx`).
 - [x] 1.3a A run in a shared container uses only the token of the World that starts it (D5): `world.core.launch` on a `container` host adds that World's Vault token as the run's secret environment through the harness adapter (`server/src/share/run-env.ts`, `server/src/rpc/core.ts`); without a token nothing starts and the person is told to set it in Integrations → Vault; a harness without an adapter is refused with its reason; any other host never receives a token. After review (2026-12-08): such a launch is only the adapter's headless command, started directly at the image's root-owned `pairBoxExecutable` with a fixed `HOME` and `PATH`, its prompt as core's per-launch file read on stdin by a plain `/bin/sh`, never the account's rc shell; a profile, a resume or no prompt is refused (`server/src/share/shared-run-program.ts`); the residual exposure in the shared account is recorded in D8.
-- [ ] 1.5 Headless launch for every harness in `server/src/herdr-core/harness.ts` `HEADLESS`, each marked supported, planned or not supported with the reason.
+- [x] 1.5 Headless launch for every harness in `server/src/herdr-core/harness.ts` `HEADLESS`, each marked supported, planned or not supported with the reason. (done: `server/src/share/harness/registry.ts` lists every harness of World's registry and of `HEADLESS`: supported is Claude, the only one with an adapter checked against the container; planned are codex, pi, copilot, droid, opencode, qwen, cursor and gemini, whose one-task command World recognizes but whose prompt, token, output and usage limit are not checked; not supported are those World knows no one-task command for, and amp and crush, which have no registry entry. The share dialog still shows every unsupported harness as planned.)
 
 ## 2. Share and shared island (P0.5)
 
@@ -37,7 +37,7 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 - [ ] 3.1 Container as a tailnet node with a tag; node sharing to the recipient.
 - [ ] 3.2 Tailscale identity adapter (`WhoIs`) as a listed integration; World's grant decides scopes.
-- [ ] 3.4 A run's end grace without comparing two Worlds' clocks (design, decided for tasks 2.5 and 2.6, item 5): measure it from when this World first saw the claim, or from the container's clock (`server/src/share/tasks/watch.ts`, `runs.ts`).
+- [x] 3.4 A run's end grace without comparing two Worlds' clocks (done: design, decided for tasks 2.5 and 2.6, item 5: each World counts it on its own injected clock from when it first saw the claim (`server/src/share/first-seen.ts`, `server/src/share/tasks/watch.ts`); a run terminal whose write met three conflicts or got no answer is kept by the World that started it and written on its next read (`bindLater`), and a claim that names no terminal is kept while an agent is live in the task's worktree; tested with a second World a day ahead and a day behind, and with a clock set back).
 - [ ] 3.3 View-only summaries of chosen rooms of a person's own islands, read-only, no socket.
 
 ## 4. Letters across Worlds (P2)
@@ -48,8 +48,8 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 ## 5. Driving (P3)
 
-- [ ] 5.1 Driver lock owned by pair-box; `drive:prompt` and `drive:approve` scopes; stamped inputs.
-- [ ] 5.2 Driving allowed into plain shells and into an agent whose owner is present and agrees (D9).
+- [ ] 5.1 Driver lock owned by pair-box; `drive:prompt` and `drive:approve` scopes; stamped inputs. (done: the lock in `/workspace/state/share/drivers.json`, a lease renewed and lapsed without comparing clocks, both scopes, `world.command` take, release, agree and withdraw, history, `share_drivers` in `world.snapshot` and `herdr-world ls`, the cross-view test, and World's own input refused without the lock (`server/src/share/drivers/`, `server/src/herdr-core/shared-input.ts`, rules `shared/shareDriverRules.ts`; design, decided for task 5.1); still to do: a record of each driven input; buttons to take, release, agree and withdraw in the browser, without which a page cannot type into a shared container; scopes limited by a grant (3.2); a check against a real container.)
+- [ ] 5.2 Driving allowed into plain shells and into an agent whose owner is present and agrees (D9). (done with 5.1 in the service: a plain shell by anyone, an agent by its owner or the person they agreed to, for one run; still to do: showing that the owner is present, and the browser's side.)
 
 ## 6. World view and Town (after `world-view` merges)
 

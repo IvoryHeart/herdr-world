@@ -57,6 +57,7 @@ import {
   type SharedRunPlan,
   sharedRunPlan,
 } from "../share/run-env";
+import { SharedInputGate } from "../share/drivers/gate";
 import type { SharedRunToken } from "../share/harness/types";
 import {
   claimShareTaskRun,
@@ -92,6 +93,8 @@ export type CoreRpcServices = {
   sharedHost(connectionId: string): boolean;
   /** This World's own token for a harness, for runs in a shared container. */
   sharedRunToken(harness: string): SharedRunToken | undefined;
+  /** Who may type into a shared container (share-world D9). */
+  sharedInput?: SharedInputGate;
 };
 
 /**
@@ -101,7 +104,7 @@ export type CoreRpcServices = {
  */
 type CoreConnectionsArgs = Parameters<typeof createCoreConnections>[0];
 export function composeCore(
-  args: Omit<CoreConnectionsArgs, "topology" | "profiles"> & {
+  args: Omit<CoreConnectionsArgs, "topology" | "profiles" | "sharedInput"> & {
     /** The profile service: core profiles in full, for where each runs. */
     profiles(): Omit<
       ReturnType<CoreConnectionsArgs["profiles"]>,
@@ -120,8 +123,10 @@ export function composeCore(
 ) {
   const topology = args.topology ?? memoryCoreTopologyPort();
   const { readSettings, conversations, vaultPath, ...connections } = args;
+  const sharedInput = new SharedInputGate();
   const core = createCoreConnections({
     ...connections,
+    sharedInput: sharedInput.refusal,
     topology: () => topology,
   });
   const host = (connectionId: string) => {
@@ -135,6 +140,7 @@ export function composeCore(
     manager: core.manager,
     topology,
     host,
+    sharedInput,
     sharedHost: (connectionId) =>
       args
         .profiles()

@@ -23,4 +23,5 @@ export const verificationModels = [
   "world-write-path",
   "agent-identity",
   "share-task-ownership",
+  "share-driver-lock",
 ] as const;

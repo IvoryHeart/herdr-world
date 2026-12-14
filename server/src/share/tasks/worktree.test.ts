@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fakeContainer } from "./testing/container";
+import { fakeContainer } from "../testing/container";
 import {
   addShareWorktree,
   SHARE_WORKTREE_ADD_SCRIPT,

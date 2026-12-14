@@ -5,8 +5,9 @@
  * help, and only if no run is recorded for the task (two accounts never run
  * one task at once). World claims the run in the tasks file with
  * compare-and-swap before anything starts, starts it in the task's worktree,
- * then names its terminal; a start that fails gives the claim back. The run
- * is cleared when its terminal ends (`watch.ts`). The token rule is
+ * then names its terminal; a start that fails gives the claim back. A
+ * terminal that could not be written is left to the watch, which writes it
+ * on its next read. The run is cleared when its terminal ends (`watch.ts`). The token rule is
  * unchanged: the run uses this World's own token (`../run-env.ts`).
  */
 
@@ -18,10 +19,11 @@ import {
 } from "../../../../shared/shareTasks";
 import { SharedRunRefused } from "../run-env";
 import type { ShareTaskPorts } from "./commands";
-import type { ShareTasksHost } from "./file";
-import { recordShareTask } from "./history";
-import { updateShareTasks } from "./update";
-import type { ShareTasksTarget } from "./watch";
+import { plainError } from "../change";
+import type { ShareHost } from "../state-file";
+import type { ShareTarget } from "../target";
+import { shareTasksFile } from "./file";
+import { recordShareChange } from "../history";
 
 /** A run World claimed on a task: where it starts, and how it settles. */
 export type ShareTaskRunClaim = {
@@ -35,20 +37,17 @@ export type ShareTaskRunClaim = {
 
 type RunPorts = Omit<ShareTaskPorts, "newTaskId">;
 
-const plain = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
-
 /** The task-bound runs over the same ports as the task commands. */
 export function createShareTaskRuns(ports: RunPorts) {
   /** Change the claimed run's task; false when the file kept changing. */
   async function settle(
-    host: ShareTasksHost,
-    at: ShareTasksTarget,
+    host: ShareHost,
+    at: ShareTarget,
     taskId: string,
     by: Person,
     action: Parameters<typeof applyShareTaskAction>[2],
   ) {
-    const update = await updateShareTasks(host, (file) => {
+    const update = await shareTasksFile.update(host, (file) => {
       const task = file.tasks.find((each) => each.id === taskId);
       const outcome = task ? applyShareTaskAction(task, by, action) : null;
       if (!task || !outcome || "refused" in outcome)
@@ -78,7 +77,7 @@ export function createShareTaskRuns(ports: RunPorts) {
      * container, an unknown task, someone else's task or a run going.
      */
     async claim(
-      at: ShareTasksTarget,
+      at: ShareTarget,
       taskId: unknown,
       help: boolean,
     ): Promise<ShareTaskRunClaim> {
@@ -91,7 +90,7 @@ export function createShareTaskRuns(ports: RunPorts) {
         throw new SharedRunRefused("World cannot reach the shared container.");
       const me = await ports.person();
       const startedAt = ports.now();
-      const update = await updateShareTasks(host, (file) => {
+      const update = await shareTasksFile.update(host, (file) => {
         const task = file.tasks.find((each) => each.id === taskId);
         if (!task) return { refused: "That task no longer exists." };
         const outcome = applyShareTaskAction(task, me, {
@@ -128,34 +127,38 @@ export function createShareTaskRuns(ports: RunPorts) {
         command: "share.task.run",
       };
       const what = `${asHelp ? "helped on" : "ran"} “${task.title}”`;
-      const changeId = await recordShareTask(ports.ledger(), {
+      const changeId = await recordShareChange(ports.ledger(), {
         ...entry,
         summary: `${me.name} is starting a run: ${what}`,
       }).catch((error) => {
-        ports.log(`Share run history not recorded: ${plain(error)}`);
+        ports.log(`Share run history not recorded: ${plainError(error)}`);
         return undefined;
       });
       const history = (summary: string) =>
-        recordShareTask(ports.ledger(), {
+        recordShareChange(ports.ledger(), {
           ...entry,
           ...(changeId ? { id: changeId } : {}),
           summary,
         }).catch((error) =>
-          ports.log(`Share run history not settled: ${plain(error)}`),
+          ports.log(`Share run history not settled: ${plainError(error)}`),
         );
       return {
         cwd: task.worktree,
         async started(terminal) {
           await history(`${me.name} ${what}`);
-          await settle(host, at, taskId, me, {
+          const why = await settle(host, at, taskId, me, {
             kind: "bind_run",
             startedAt,
             terminal,
-          }).catch((error) =>
-            ports.log(
-              `A share run's terminal was not recorded: ${plain(error)}`,
-            ),
+          }).then(
+            (update) =>
+              update.status === "conflict" ? "the file kept changing" : null,
+            plainError,
           );
+          if (why === null) return;
+          // The run is live: the watch names its terminal on its next read.
+          ports.watch.bindLater(at, { taskId, by: me, startedAt, terminal });
+          ports.log(`A share run's terminal is not recorded yet: ${why}`);
         },
         async failed(reason) {
           await history(
@@ -166,7 +169,7 @@ export function createShareTaskRuns(ports: RunPorts) {
             startedAt,
           }).catch((error) =>
             ports.log(
-              `A share run's claim was not given back: ${plain(error)}`,
+              `A share run's claim was not given back: ${plainError(error)}`,
             ),
           );
         },
@@ -187,7 +190,7 @@ export async function claimShareTaskRun(
   service: { runs: ShareTaskRuns } | null | undefined,
   launch: {
     sharedHost: boolean;
-    at: ShareTasksTarget;
+    at: ShareTarget;
     taskId: unknown;
     help: boolean;
   },

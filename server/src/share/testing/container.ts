@@ -1,37 +1,54 @@
 /**
  * A fake shared container for share task tests: it answers World's fixed
- * tasks-file and worktree scripts as the pair-box image would (the same
- * outputs, the same compare-and-swap rule), keeping the file, its
+ * tasks-file, drivers-file and worktree scripts as the pair-box image would (the same
+ * outputs, the same compare-and-swap rule), keeping the files, its
  * repositories and its worktrees in memory. `beforeWrite` lets a test put
- * another World's write between a read and a write.
+ * another World's write between a read and a write; `conflicts` makes the next
+ * writes meet one.
  */
 
 import { createHash } from "node:crypto";
-import { SHARE_TASK_LIMITS } from "../../../../../shared/shareTasks";
-import type { ShareTasksHost } from "../file";
-import { SHARE_TASKS_READ_SCRIPT, SHARE_TASKS_WRITE_SCRIPT } from "../file";
+import { SHARE_DRIVER_LIMITS } from "../../../../shared/shareDrivers";
+import { SHARE_TASK_LIMITS } from "../../../../shared/shareTasks";
+import type { ShareHost } from "../state-file";
+import { shareDriversFile } from "../drivers/file";
+import { shareTasksFile } from "../tasks/file";
 import {
   SHARE_WORKTREE_ADD_SCRIPT,
   SHARE_WORKTREE_REMOVE_SCRIPT,
-} from "../worktree";
+} from "../tasks/worktree";
+
+/** The share's files, where the fake keeps each. */
+const FILES = [
+  { key: "text", form: shareTasksFile, limit: SHARE_TASK_LIMITS.fileBytes },
+  {
+    key: "drivers",
+    form: shareDriversFile,
+    limit: SHARE_DRIVER_LIMITS.fileBytes,
+  },
+] as const;
 
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
-export type FakeContainer = ShareTasksHost & {
+export type FakeContainer = ShareHost & {
   /** The tasks file's text, or null when there is none. */
   text: string | null;
+  /** The drivers file's text, or null when there is none. */
+  drivers: string | null;
   repositories: Set<string>;
   /** Worktrees by task id, with the branch and repository they came from. */
   worktrees: Map<string, { branch: string; repository: string }>;
   writes: number;
   /** Runs once before the next write is compared; then cleared. */
   beforeWrite: (() => void) | null;
+  /** How many of the next writes find the file changed by another World. */
+  conflicts: number;
   /** A read or write fails with this exit code while set. */
   failWith: number | null;
-  /** Only a tasks-file write fails with this exit code while set. */
+  /** Only a file's write fails with this exit code while set. */
   failWrite: number | null;
-  /** A tasks-file write is made but its answer is lost while set. */
+  /** A write is made but its answer is lost while set. */
   loseWriteAnswer: boolean;
 };
 
@@ -40,40 +57,50 @@ export function fakeContainer(
 ): FakeContainer {
   const box: FakeContainer = {
     text: options.text ?? null,
+    drivers: null,
     repositories: new Set(options.repositories ?? []),
     worktrees: new Map(),
     writes: 0,
     beforeWrite: null,
+    conflicts: 0,
     failWith: null,
     failWrite: null,
     loseWriteAnswer: false,
     async run(script) {
-      if (script !== SHARE_TASKS_READ_SCRIPT) throw new Error("unknown script");
+      const file = FILES.find((each) => script === each.form.script.read);
+      if (!file) throw new Error("unknown script");
       if (box.failWith !== null)
         return { code: box.failWith, stdout: "busy\n" };
-      if (box.text === null) return { code: 0, stdout: "absent\n" };
-      const limit = SHARE_TASK_LIMITS.fileBytes + 1;
+      const text = box[file.key];
+      if (text === null) return { code: 0, stdout: "absent\n" };
       return {
         code: 0,
-        stdout: `${digest(box.text)}\n${box.text.slice(0, limit)}`,
+        stdout: `${digest(text)}\n${text.slice(0, file.limit + 1)}`,
       };
     },
     async runInput(script, input) {
       if (box.failWith !== null)
         return { code: box.failWith, stdout: "busy\n" };
-      if (script === SHARE_TASKS_WRITE_SCRIPT) {
+      const file = FILES.find((each) => script === each.form.script.write);
+      if (file) {
         if (box.failWrite !== null) return { code: box.failWrite, stdout: "" };
         const newline = input.indexOf("\n");
         const expected = input.slice(0, newline);
         const hook = box.beforeWrite;
         box.beforeWrite = null;
         hook?.();
-        const current = box.text === null ? "absent" : digest(box.text);
+        if (box.conflicts > 0) {
+          box.conflicts -= 1;
+          return { code: 0, stdout: "conflict\n" };
+        }
+        const before = box[file.key];
+        const current = before === null ? "absent" : digest(before);
         if (current !== expected) return { code: 0, stdout: "conflict\n" };
-        box.text = input.slice(newline + 1);
+        const text = input.slice(newline + 1);
+        box[file.key] = text;
         box.writes += 1;
         if (box.loseWriteAnswer) return { code: 0, stdout: "" };
-        return { code: 0, stdout: `written\n${digest(box.text)}\n` };
+        return { code: 0, stdout: `written\n${digest(text)}\n` };
       }
       const [repository = "", id = ""] = input.split("\n");
       if (script === SHARE_WORKTREE_ADD_SCRIPT) {

@@ -4,10 +4,9 @@ import type { PublishedHostReach } from "../../../shared/hostGrouping";
 import type { PullRequestWatch } from "../world/pull-request-watch";
 import type { HarnessWatch } from "../world/harness-watch";
 import type { MemoryWatch } from "../world/memory-watch";
-import {
-  composeShareTasks,
-  type ShareTasksSource,
-} from "../share/tasks/compose";
+import { composeShareDrivers } from "../share/drivers/compose";
+import type { ShareSource } from "../share/source";
+import { composeShareTasks } from "../share/tasks/compose";
 import {
   observatoryCountsKey,
   observatorySectionCounts,
@@ -187,7 +186,7 @@ export function composeWorldPublication(
     /** Each host's Library shelves, as World last listed them (2.7, 3.1). */
     library?: Pick<MemoryWatch, "published">;
     /** Each shared container's tasks file, as World last read it (share-world 2.5). */
-    shareTasks?: ShareTasksSource;
+    shareTasks?: ShareSource;
     /**
      * The account limits World last read, for the Observatory's sections
      * (3.2); null without usage.
@@ -261,6 +260,16 @@ export function composeWorldPublication(
         log: deps.log,
       })
     : null;
+  // Who drives a share's terminals: published as `share_drivers`.
+  const shareDrivers =
+    deps.shareTasks && shareTasks
+      ? composeShareDrivers({
+          ...shareTasks.ports,
+          watch: deps.shareTasks.drivers,
+          me: shareTasks.me,
+          gate: deps.core?.()?.sharedInput ?? null,
+        })
+      : null;
   /** The Observatory's counts as last published; a read that changes them republishes. */
   let observatoryKey = "";
   let limitsHeard = false;
@@ -438,6 +447,10 @@ export function composeWorldPublication(
         ...(shareTasks
           ? { share_tasks: shareTasks.published(connections) }
           : {}),
+        // Who drives each shared container's terminals (shared/shareDrivers.ts).
+        ...(shareDrivers
+          ? { share_drivers: shareDrivers.published(connections) }
+          : {}),
         // Each host's Apartments counts, beside the whole town's.
         ...(apartments && perHost && grouping!.hosts.length > 1
           ? { apartments: { ...apartments, hosts: perHost.counts } }
@@ -613,6 +626,8 @@ export function composeWorldPublication(
     undoSetting,
     /** A share's task commands and task-bound runs (share-world 2.6). */
     shareTasks,
+    /** Who drives a share's terminals, and its commands (share-world 5.1). */
+    shareDrivers,
     runtimeRenamed,
     tabPinned,
   };

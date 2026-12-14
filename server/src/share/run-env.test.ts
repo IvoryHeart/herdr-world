@@ -71,7 +71,7 @@ test("without this World's token the run is refused, never started with another 
 test("a harness without a shared-run adapter is refused with its reason", () => {
   const tokens = ports({ codex: OAUTH });
   expect(() => sharedRunPlan(launch({ kind: "codex" }), tokens)).toThrow(
-    /can't run in a shared container yet: No shared-run adapter yet\./,
+    /can't run in a shared container yet: World knows its one-task command/,
   );
   expect(tokens.asked).toEqual([]);
 });

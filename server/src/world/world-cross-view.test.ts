@@ -63,9 +63,16 @@ import type {
 import type { ConnectionSummary } from "../../../web/src/api";
 import { coreSessionPlace } from "../connections/container-profile";
 import { shareHostProfile } from "../features/containers/share-host";
-import type { ShareTasksSource } from "../share/tasks/compose";
-import { SHARE_TASKS_WATCH_MS, ShareTaskWatch } from "../share/tasks/watch";
-import { fakeContainer, fakeScheduler } from "../share/tasks/testing/container";
+import { type ShareSource, shareSource } from "../share/source";
+import { SHARE_FILE_WATCH_MS } from "../share/state-watch";
+import { fakeContainer, fakeScheduler } from "../share/testing/container";
+import {
+  type DriveScope,
+  parseWorldShareDrivers,
+  sharedTerminalLine,
+  shareDriversOf,
+} from "../../../shared/shareDrivers";
+import type { Person } from "../../../shared/shareTasks";
 import { shareTaskLine } from "../../../shared/shareTaskRows";
 import { shareTaskListOf } from "../../../web/src/world/sharing/shareTaskRowsModel";
 import {
@@ -451,7 +458,7 @@ function service(
     >;
   },
   /** A shared container's tasks file watch, given World's publish (share-world 2.5). */
-  share?: (publish: () => void) => ShareTasksSource,
+  share?: (publish: () => void) => ShareSource,
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -1846,14 +1853,8 @@ test("grouping: a shared container's share is published once and every view and 
   );
 });
 
-/**
- * share-world 2.5 and 2.6: one shared container's tasks file, read by Dev A's
- * and Dev B's Worlds. Each World publishes the same tasks and owners as
- * `share_tasks` with its own person; the navigator's task list and
- * `herdr-world ls` read only that, so they agree, and which task is yours
- * differs only by the World looking.
- */
-test("share tasks: both Worlds publish one owner, and every view and the CLI agree", async () => {
+/** Dev A's and Dev B's Worlds on one shared container, with a browser each. */
+async function twoSharingWorlds() {
   const box = fakeContainer({ repositories: ["checkout-api"] });
   const clock = { now: 50_000 };
   const shareWorld = (worldKey: string) => {
@@ -1865,18 +1866,17 @@ test("share tasks: both Worlds publish one owner, and every view and the CLI agr
     };
     return {
       scheduler,
-      source: (publish: () => void): ShareTasksSource => ({
-        watch: new ShareTaskWatch({
-          scheduler,
-          now: () => clock.now,
-          watching: () => true,
-          shared: hosts.shared,
-          host: hosts.host,
-          publish,
-        }),
-        hosts,
-        worldKey,
-      }),
+      source: (publish: () => void): ShareSource =>
+        shareSource(
+          {
+            scheduler,
+            now: () => clock.now,
+            watching: () => true,
+            publish,
+          },
+          hosts,
+          worldKey,
+        ),
     };
   };
   const sideA = shareWorld("a1b2c3d4e5f60718");
@@ -1906,12 +1906,24 @@ test("share tasks: both Worlds publish one owner, and every view and the CLI agr
       [sideB, replicaB],
     ] as const) {
       await replica.refresh();
-      clock.now += SHARE_TASKS_WATCH_MS;
+      clock.now += SHARE_FILE_WATCH_MS;
       await side.scheduler.fire();
       await replica.refresh();
     }
   };
   await observe();
+  return { box, a, b, replicaA, replicaB, observe };
+}
+
+/**
+ * share-world 2.5 and 2.6: one shared container's tasks file, read by Dev A's
+ * and Dev B's Worlds. Each World publishes the same tasks and owners as
+ * `share_tasks` with its own person; the navigator's task list and
+ * `herdr-world ls` read only that, so they agree, and which task is yours
+ * differs only by the World looking.
+ */
+test("share tasks: both Worlds publish one owner, and every view and the CLI agree", async () => {
+  const { box, a, b, replicaA, replicaB, observe } = await twoSharingWorlds();
   const devB = replicaB.get().shareTasks!.me;
   expect(devB).toEqual({ world: "b1b2c3d4e5f60718", name: "World b1b2c3" });
   // Dev A creates a task and offers it to Dev B, through World's commands.
@@ -2000,6 +2012,117 @@ test("share tasks: both Worlds publish one owner, and every view and the CLI agr
   // Each World's history names the person and World that acted.
   expect(b.ledger.get().changes.at(-1)).toMatchObject({
     command: "share.task.accept",
+    actor: { person: devB },
+  });
+});
+
+/**
+ * share-world 5.1: the share's drivers file, read by both Worlds. Each
+ * publishes the same driver as `share_drivers`; the browser replica holds
+ * exactly that, and `herdr-world ls` prints the line its own parser gives.
+ */
+test("share drivers: both Worlds publish one driver, and the replica and the CLI agree", async () => {
+  const { box, a, b, replicaA, replicaB, observe } = await twoSharingWorlds();
+  const paneOf = (replica: typeof replicaA) =>
+    replica
+      .get()
+      .connections.find((each) => each.connectionId === shareCore.id)!.snapshot!
+      .panes![0]!;
+  const terminal = String(paneOf(replicaA).terminal_id);
+  // The agent there is Dev A's: it runs a task of theirs.
+  const shareTasks = a.world.shareTasks!;
+  await shareTasks.commands.submit({
+    id: "share-1",
+    entity: { kind: "share_tasks", connection_id: shareCore.id, generation: 1 },
+    field: "create",
+    expected: "",
+    value: { title: "Fix it", body: "", repository: "checkout-api" },
+  });
+  const claim = await shareTasks.runs.claim(
+    { connection_id: shareCore.id, generation: 1 },
+    [...box.worktrees.keys()][0]!,
+    false,
+  );
+  await claim.started(terminal);
+  await observe();
+  const scopes: DriveScope[] = ["drive:prompt"];
+  const drive = (
+    world: typeof a,
+    expected: number,
+    change:
+      | { field: "take"; value: { scopes: DriveScope[] } }
+      | { field: "agree"; value: { to: Person; scopes: DriveScope[] } }
+      | { field: "release"; value: "" },
+  ) =>
+    world.world.shareDrivers!.commands.submit({
+      id: `drive-${change.field}-${expected}`,
+      entity: {
+        kind: "share_driver",
+        connection_id: shareCore.id,
+        generation: 1,
+        terminal,
+      },
+      expected: String(expected),
+      ...change,
+    });
+  const take = { field: "take", value: { scopes } } as const;
+  const seen = async (world: typeof a, replica: typeof replicaA) => {
+    const published = parseWorldShareDrivers(replica.get().shareDrivers)!;
+    const { terminals } = shareDriversOf(published, shareCore.id)!;
+    const me = replica.get().shareTasks!.me;
+    const listed = JSON.parse(
+      await world.cli(["ls", "--json"]),
+    ).result.groups.find(
+      (group: { key: string }) => group.key === `connection:${shareCore.id}`,
+    ).share_drivers;
+    expect(listed.terminals).toEqual(
+      terminals.map((entry) => ({
+        ...entry,
+        line: sharedTerminalLine(entry, me),
+      })),
+    );
+    const text = await world.cli(["ls"]);
+    for (const entry of terminals)
+      expect(text).toContain(sharedTerminalLine(entry, me));
+    if (!terminals.length) expect(text).not.toContain("Driving");
+    return terminals;
+  };
+  expect(await seen(a, replicaA)).toEqual([]);
+  expect(await drive(a, 0, take)).toMatchObject({ state: "stored" });
+  await observe();
+  const forA = await seen(a, replicaA);
+  expect(forA).toMatchObject([
+    { terminal, revision: 1, driver: { by: { name: "World a1b2c3" } } },
+  ]);
+  expect(await seen(b, replicaB)).toEqual(forA);
+  // Dev B is refused while Dev A drives, then until Dev A agrees.
+  expect(await drive(b, 1, take)).toMatchObject({
+    state: "refused",
+    detail: "World a1b2c3 is driving this terminal; one driver at a time.",
+  });
+  expect(await drive(a, 1, { field: "release", value: "" })).toMatchObject({
+    state: "stored",
+  });
+  await observe();
+  expect(await seen(b, replicaB)).toEqual([]);
+  expect(await drive(b, 0, take)).toMatchObject({ state: "refused" });
+  const devB = replicaB.get().shareTasks!.me;
+  expect(
+    await drive(a, 0, { field: "agree", value: { to: devB, scopes } }),
+  ).toMatchObject({ state: "stored" });
+  await observe();
+  const [agreed] = await seen(b, replicaB);
+  expect(await drive(b, agreed!.revision, take)).toMatchObject({
+    state: "stored",
+  });
+  await observe();
+  const [driven] = await seen(a, replicaA);
+  expect(await seen(b, replicaB)).toEqual([driven!]);
+  expect(await a.cli(["ls"])).toContain(
+    "World a1b2c3's agent, driven by World b1b2c3 (prompts)",
+  );
+  expect(b.ledger.get().changes.at(-1)).toMatchObject({
+    command: "share.driver.take",
     actor: { person: devB },
   });
 });

@@ -4,6 +4,7 @@ import { runTapLockVerification } from "./claude-tap-lock-verification";
 import { runRegistryVerification } from "./connection-registry-verification";
 import { runSeenVerification } from "./herdr-core-seen";
 import { runIdeLifecycleVerification } from "./ide-lifecycle-verification";
+import { runShareDriverVerification } from "./share-driver-lock-verification";
 import { runShareTaskVerification } from "./share-task-ownership-verification";
 import { runWritePathVerification } from "./world-write-path-verification";
 
@@ -20,4 +21,5 @@ export const composedRunners = {
   "world-write-path": runWritePathVerification,
   "agent-identity": runAgentIdentityVerification,
   "share-task-ownership": runShareTaskVerification,
+  "share-driver-lock": runShareDriverVerification,
 } as const;

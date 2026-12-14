@@ -8,6 +8,7 @@ import {
 } from "./client";
 import { CoreFenceError, CoreOperationFence } from "./fence";
 import type { CoreConnectionRuntime } from "./runtime";
+import type { CoreInputRefusal } from "./shared-input";
 import { CoreTypingSession } from "./typing";
 
 /**
@@ -190,6 +191,8 @@ export class CoreTerminalWatches<Socket extends object> {
       ): ReadyRuntimeLease<CoreConnectionRuntime> | null;
       send(ws: Socket, push: CoreTerminalPush): boolean;
       buffered(ws: Socket): number;
+      /** Why World may not type into a terminal now, or null. */
+      inputRefusal?: CoreInputRefusal;
       limits?: Partial<CoreWatchLimits>;
     },
   ) {
@@ -229,6 +232,15 @@ export class CoreTerminalWatches<Socket extends object> {
       typing: new CoreTypingSession({
         open: (size) => void this.openSeat(entry, size),
         fenced: () => this.fenced(entry),
+        refused: () => {
+          const why = this.deps.inputRefusal?.(
+            request.connection_id,
+            request.generation,
+            request.address,
+            "typed",
+          );
+          return why ? new CoreWatchError(`Not sent: ${why}`) : null;
+        },
         maxQueuedBytes: MAX_CORE_QUEUED_INPUT_BYTES,
         notSent: () => new CoreWatchError(NOT_SENT),
       }),

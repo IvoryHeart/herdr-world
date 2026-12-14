@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
-import { readShareTasks } from "../server/src/share/tasks/file";
-import {
-  SHARE_RUN_GRACE_MS,
-  SHARE_TASKS_WATCH_MS,
-} from "../server/src/share/tasks/watch";
+import { shareTasksFile } from "../server/src/share/tasks/file";
+import { SHARE_FILE_WATCH_MS } from "../server/src/share/state-watch";
+import { SHARE_RUN_GRACE_MS } from "../server/src/share/tasks/watch";
 import {
   BOX,
   DEV_A,
   DEV_B,
   twoWorlds,
-} from "../server/src/share/tasks/testing/worlds";
+} from "../server/src/share/testing/worlds";
 import { shareTasksOf } from "../shared/shareTasks";
 
 /**
@@ -130,7 +128,7 @@ export async function replayShareTask(scenario: ShareTaskScenario) {
   /** A World's watch reads the file and publishes the task it shows. */
   const read = async (p: Person) => {
     const world = worlds[p];
-    clock.now += SHARE_TASKS_WATCH_MS;
+    clock.now += SHARE_FILE_WATCH_MS;
     world.look([...live.values()]);
     world.watch.reconcile();
     await world.scheduler.fire();
@@ -167,10 +165,12 @@ export async function replayShareTask(scenario: ShareTaskScenario) {
     if (act === "end") {
       // The run's process is gone from the core; World ends the run once
       // the grace has passed.
-      const before = (await readShareTasks(box)).file.tasks[0]?.run;
+      const before = (await shareTasksFile.read(box)).file.tasks[0]?.run;
       clock.now += SHARE_RUN_GRACE_MS;
       await read(p);
-      return Boolean(before) && !(await readShareTasks(box)).file.tasks[0]?.run;
+      return (
+        Boolean(before) && !(await shareTasksFile.read(box)).file.tasks[0]?.run
+      );
     }
     const result = await submit(p, act);
     return result.state === "stored";
@@ -195,7 +195,7 @@ export async function replayShareTask(scenario: ShareTaskScenario) {
       const landed = await write(step.write, step.act);
       assert.equal(landed, !step.refused, `${at} ${step.act}`);
     }
-    const [task] = (await readShareTasks(box)).file.tasks;
+    const [task] = (await shareTasksFile.read(box)).file.tasks;
     assert(task, `${at}: the task is gone`);
     const run = task.run;
     assert(live.size <= 1, `${at}: two runs`);
@@ -208,14 +208,6 @@ export async function replayShareTask(scenario: ShareTaskScenario) {
       assert(ownRun || helped, `${at}: run neither own nor help`);
     }
   }
-  const [task] = (await readShareTasks(box)).file.tasks;
+  const [task] = (await shareTasksFile.read(box)).file.tasks;
   return { owner: task!.owner, run: task!.run ?? null };
-}
-
-/** Every scenario, in order. */
-export async function replayShareTaskScenarios() {
-  const results = [];
-  for (const scenario of shareTaskScenarios)
-    results.push({ scenario, ...(await replayShareTask(scenario)) });
-  return results;
 }

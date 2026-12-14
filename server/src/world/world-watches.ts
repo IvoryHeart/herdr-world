@@ -9,9 +9,8 @@ import { watchPublishedHosts } from "./host-watch";
 import { memoryKey } from "../features/memory/register";
 import { MemoryWatch, type MemoryShelves } from "./memory-watch";
 import { PullRequestWatch, roomPullRequestReader } from "./pull-request-watch";
-import { ShareTaskWatch } from "../share/tasks/watch";
-import { type ShareCoreServices, shareTaskHosts } from "../share/tasks/hosts";
-import type { ShareTasksSource } from "../share/tasks/compose";
+import { type ShareCoreServices, shareHosts } from "../share/hosts";
+import { shareSource } from "../share/source";
 
 type HostWatchDeps<Runtime extends { operations: unknown }> = Parameters<
   typeof watchPublishedHosts<Runtime>
@@ -28,7 +27,7 @@ type HarnessHosts = Parameters<typeof hostHarnessReader>[0];
  * the room's own host (server/src/world/pull-request-watch.ts, 10.2), and each
  * host's harnesses (server/src/world/harness-watch.ts) and Library shelves
  * (server/src/world/memory-watch.ts), and each shared container's tasks file
- * (server/src/share/tasks/watch.ts). They run only while
+ * and drivers file (server/src/share/tasks/watch.ts, share/drivers/watch.ts). They run only while
  * `watching()` holds and start or stop together; a new host generation's
  * harnesses are read at once.
  */
@@ -115,18 +114,18 @@ export function watchWorld<
     },
     publish: deps.publish,
   });
-  const shareHosts = shareTaskHosts(deps.core);
-  const shareWatch = new ShareTaskWatch({
-    scheduler: deps.scheduler,
-    now: deps.now,
-    watching: deps.watching,
-    shared: shareHosts.shared,
-    host: shareHosts.host,
-    publish: deps.publish,
-  });
-  const shareTasks: ShareTasksSource | undefined = deps.world
-    ? { watch: shareWatch, hosts: shareHosts, worldKey: deps.world }
-    : undefined;
+  const shareTasks = deps.world
+    ? shareSource(
+        {
+          scheduler: deps.scheduler,
+          now: deps.now,
+          watching: deps.watching,
+          publish: deps.publish,
+        },
+        shareHosts(deps.core),
+        deps.world,
+      )
+    : null;
   return {
     pullRequests,
     harnesses,
@@ -144,14 +143,16 @@ export function watchWorld<
       pullRequests.reconcile();
       harnesses.reconcile();
       library.reconcile();
-      shareWatch.reconcile();
+      shareTasks?.watch.reconcile();
+      shareTasks?.drivers.reconcile();
     },
     stop() {
       hosts.stop();
       pullRequests.stop();
       harnesses.stop();
       library.stop();
-      shareWatch.stop();
+      shareTasks?.watch.stop();
+      shareTasks?.drivers.stop();
     },
   };
 }

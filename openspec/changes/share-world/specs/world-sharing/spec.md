@@ -130,6 +130,16 @@ Every run in pair-box SHALL use the token of the person whose World started it, 
 - **WHEN** Dev B's World tries to start a run on task 2 while Dev A's run on it is recorded
 - **THEN** World refuses the second run, naming who is running the task
 
+#### Scenario: A run ends on computers whose clocks differ
+
+- **WHEN** Dev A's run is recorded and Dev B's computer's clock is a day ahead or behind
+- **THEN** Dev B's World clears the run only after it has itself seen it for the grace period on its own clock and the run's terminal has left pair-box's core, and never compares the recorded start with its own time
+
+#### Scenario: A live run whose terminal was not written down
+
+- **WHEN** Dev A's World started a run but every write naming its terminal met another World's change
+- **THEN** no World clears the run while its agent is live, and Dev A's World names the terminal on its next read
+
 #### Scenario: A stale handover
 
 - **WHEN** Dev B accepts from a view that showed task 2 before it changed
@@ -157,6 +167,30 @@ A share grant SHALL name the person and the scopes: `view`, `ask`, `drive:prompt
 
 - **WHEN** Dev B holds `drive:prompt` but not `drive:approve`
 - **THEN** Dev B can send prompts but a permission question waits for its owner
+
+### Requirement: The driver lock coordinates Worlds
+
+Pair-box SHALL keep one driver per terminal, changed only with the revision the view showed. A lock SHALL lapse when its driver's World stops renewing it, without comparing two Worlds' clocks. World SHALL send input into a shared terminal only while its own person holds that lock with the scope the input needs. The lock is not a security boundary: whoever uses the share's account directly is outside it.
+
+#### Scenario: Two people take one terminal
+
+- **WHEN** Dev A drives a terminal and Dev B takes it, or both take it at once
+- **THEN** one of them drives, the other is refused with the driver's name, and both Worlds show the same driver
+
+#### Scenario: The driver's World vanishes
+
+- **WHEN** Dev A's World stops while Dev A drives, and the two computers' clocks differ
+- **THEN** Dev A's World may send nothing 60 seconds after its last renewal, and Dev B may take the terminal only after Dev B's World has itself seen the lock unrenewed for 120 seconds
+
+#### Scenario: The owner withdraws
+
+- **WHEN** Dev A withdraws the agreement while Dev B drives Dev A's agent
+- **THEN** Dev B's World stops and releases the terminal on its next read, and Dev A cannot take it before that or before the lock lapses
+
+#### Scenario: Typing without the lock
+
+- **WHEN** Dev A types, answers a question or sends a message into a shared terminal they have not taken
+- **THEN** World sends nothing and says to take the terminal first, or names who drives it
 
 ### Requirement: Revoke
 

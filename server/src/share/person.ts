@@ -11,7 +11,7 @@ import {
   type Person,
   parsePerson,
   SHARE_TASK_LIMITS,
-} from "../../../../shared/shareTasks";
+} from "../../../shared/shareTasks";
 
 /** This World's person from its key and its title suffix (may be empty). */
 export function sharePerson(worldKey: string, titleSuffix: string): Person {

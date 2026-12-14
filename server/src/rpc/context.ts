@@ -136,6 +136,7 @@ export type RpcServices = {
   settingCommands?: import("../world/setting-commands").SettingCommands;
   /** A share's task commands and task-bound runs (share-world 2.6). */
   shareTasks?: import("../share/tasks/compose").ShareTasksService | null;
+  shareDrivers?: import("../share/drivers/compose").ShareDriversService | null;
   /** Teach a skill at another harness (agent-university D12). */
   skillTeach?: import("../world/skill-teach").SkillTeach;
   boardElements?: import("../world/board-element-service").BoardElementService;

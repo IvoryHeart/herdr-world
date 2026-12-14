@@ -8,8 +8,8 @@ Each World reads it on a bounded watch (`server/src/share/tasks/watch.ts`) and
 changes it only through World commands (`server/src/share/tasks/commands.ts`)
 and task-bound launches (`server/src/share/tasks/runs.ts`), applying the shared
 rules (`shared/shareTaskRules.ts`) to the task it has just read and writing
-with compare-and-swap on the file's digest (`server/src/share/tasks/file.ts`,
-`server/src/share/tasks/update.ts`). The requirement is the `share-world`
+with compare-and-swap on the file's digest (`server/src/share/state-file.ts`,
+`server/src/share/tasks/file.ts`). The requirement is the `share-world`
 OpenSpec change (`world-sharing`, decision D6; tasks 0.3, 2.5 and 2.6).
 
 ## Model and replay

@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
+import { ShareFileError } from "./shareFields";
 import {
   emptyShareTasksFile,
   parseShareTasksFile,
   parseWorldShareTasks,
   SHARE_TASK_LIMITS,
   type ShareTask,
-  ShareTasksFileError,
   serializeShareTasksFile,
   type WorldShareTasks,
 } from "./shareTasks";
@@ -81,7 +81,7 @@ test("a malformed tasks file is refused plainly, with the reason", () => {
     [file(task(), task()), "appears twice"],
   ];
   for (const [text, reason] of refusals) {
-    expect(() => parseShareTasksFile(text)).toThrow(ShareTasksFileError);
+    expect(() => parseShareTasksFile(text)).toThrow(ShareFileError);
     expect(() => parseShareTasksFile(text)).toThrow(reason);
   }
 });

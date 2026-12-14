@@ -4,8 +4,8 @@
  * written only on that connection's own host and generation, never another.
  */
 
-import type { CoreHost } from "../../herdr-core/host";
-import type { ShareTasksHost } from "./file";
+import type { CoreHost } from "../herdr-core/host";
+import type { ShareHost } from "./state-file";
 
 /** The part of World's herdr-core services (`CoreRpcServices`) used here. */
 export type ShareCoreServices = () =>
@@ -22,14 +22,14 @@ export type ShareCoreServices = () =>
   | undefined;
 
 /** A shared container's connections, as the share's tasks reach them. */
-export type ShareTaskHosts = {
+export type ShareHosts = {
   shared(connectionId: string): boolean;
   generation(connectionId: string): number | null;
-  host(connectionId: string): ShareTasksHost | null;
+  host(connectionId: string): ShareHost | null;
 };
 
 /** See the module note. */
-export function shareTaskHosts(core: ShareCoreServices): ShareTaskHosts {
+export function shareHosts(core: ShareCoreServices): ShareHosts {
   const shared = (id: string) => core()?.sharedHost(id) === true;
   return {
     shared,

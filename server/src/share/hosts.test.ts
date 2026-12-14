@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { CoreHost } from "../../herdr-core/host";
-import { shareTaskHosts } from "./hosts";
+import type { CoreHost } from "../herdr-core/host";
+import { shareHosts } from "./hosts";
 
 const host = (runInput: boolean): CoreHost => ({
   windows: false,
@@ -10,7 +10,7 @@ const host = (runInput: boolean): CoreHost => ({
 
 test("only a shared container's own current generation and host are used", () => {
   let current = true;
-  const hosts = shareTaskHosts(() => ({
+  const hosts = shareHosts(() => ({
     sharedHost: (id) => id === "box",
     host: (id) => (id === "box" || id === "laptop" ? host(true) : null),
     manager: {
@@ -28,11 +28,11 @@ test("only a shared container's own current generation and host are used", () =>
 
 test("a host that cannot take input, or no core at all, is unreachable", () => {
   expect(
-    shareTaskHosts(() => ({
+    shareHosts(() => ({
       sharedHost: () => true,
       host: () => host(false),
       manager: { readyRuntimeLease: () => null },
     })).host("box"),
   ).toBeNull();
-  expect(shareTaskHosts(() => null).shared("box")).toBe(false);
+  expect(shareHosts(() => null).shared("box")).toBe(false);
 });

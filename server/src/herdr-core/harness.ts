@@ -143,6 +143,9 @@ const HEADLESS: Record<string, HeadlessRule> = {
   droid: { commands: ["exec"] },
 };
 
+/** The harnesses World knows a run-one-task-and-exit command for. */
+export const HEADLESS_HARNESSES: readonly string[] = Object.keys(HEADLESS);
+
 function headless(harness: string, args: readonly string[]): boolean {
   const rule = HEADLESS[harness];
   if (!rule) return false;

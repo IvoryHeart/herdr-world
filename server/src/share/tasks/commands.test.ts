@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { readShareTasks } from "./file";
+import { shareTasksFile } from "./file";
 import { parseShareTaskCommand, type ShareTaskCommand } from "./commands";
-import { SHARE_TASKS_WATCH_MS } from "./watch";
-import { BOX, DEV_A, DEV_B, twoWorlds } from "./testing/worlds";
+import { SHARE_FILE_WATCH_MS } from "../state-watch";
+import { BOX, DEV_A, DEV_B, twoWorlds } from "../testing/worlds";
 
 let next = 0;
 const id = () => `cmd-${(next += 1)}`;
@@ -37,14 +37,14 @@ const offer = (expected: number, to = DEV_B): ShareTaskCommand => ({
 
 /** A World reads the file again, as its watch does, before its view acts. */
 async function looksAgain(world: ReturnType<typeof twoWorlds>["a"]) {
-  world.clock.now += SHARE_TASKS_WATCH_MS;
+  world.clock.now += SHARE_FILE_WATCH_MS;
   world.look();
   world.watch.reconcile();
   await world.scheduler.fire();
 }
 
-const tasksOf = async (box: Parameters<typeof readShareTasks>[0]) =>
-  (await readShareTasks(box)).file.tasks;
+const tasksOf = async (box: Parameters<typeof shareTasksFile.read>[0]) =>
+  (await shareTasksFile.read(box)).file.tasks;
 
 test("create makes the task's branch and worktree, and this World owns it", async () => {
   const { a, box } = twoWorlds(["t-aaaa1111"]);
