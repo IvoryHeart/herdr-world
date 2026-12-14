@@ -2,7 +2,8 @@
 
 - [ ] 1.1 Record owner answers and obtain release of #1386–#1388.
 - [ ] 1.2 Align #1647's CLI examples and section 14, preserving its answered
-  questions, identity, runtime and reporting contracts.
+  questions, identity, runtime and ask/result contracts. Reconcile the
+  proposed verified parent report and remove the native fallback.
 - [ ] 1.3 Identify the current identity, launcher, seat and storage owners
   before transplanting the relevant patches from the parked PRs.
 
@@ -23,6 +24,10 @@
   runtimes and two linked cores using isolated synthetic fixtures.
 - [ ] 2.5 Update core and adapter capability notes, CLI deployment reference
   and ordinary World skill text with the commands that actually ship.
+- [ ] 2.6 Add the verified parent-report operation and exercise unsigned
+  doorbells, missing executable, lost line terminal, retired relay, changed
+  child and parent occupants, duplicate collects and lost delivery replies
+  with isolated linked-core fixtures.
 
 ## 3. Deliver the Town master integration in one candidate
 

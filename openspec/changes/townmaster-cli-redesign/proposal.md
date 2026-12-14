@@ -10,7 +10,8 @@ discovery, inspection and delegation across local and linked runtimes.
 
 - Define a single `runtime ls` and `agent ls|read|send|wait|start` interface
   for local Herdr TUI, local herdr-core and capable linked herdr-core routes.
-  Use the agent URI and launch-home identity specified in #1647.
+  Use the agent URI and launch-home identity specified in #1647. Design
+  verified child reports through World's existing runtime reach.
 - Ship a second managed guide, `town-master/SKILL.md`, with the existing
   World integration for each published harness. Teach the same interface,
   seat verification, event-based waiting and owner reporting.

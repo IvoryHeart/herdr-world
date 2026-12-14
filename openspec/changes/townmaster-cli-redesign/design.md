@@ -12,7 +12,8 @@ identity, placement and parent relation.
 
 All examples use synthetic identities. Each command has `--help` and an
 explicit `--json` format using the World response envelope. Human list output
-shows names, location, state and a copyable canonical URI. Successful plain
+shows names, location, state and the copyable canonical URI as the default
+target. JSON returns the same URI in `uri` for scripting. Successful plain
 screen reads print only screen text, including through a pipe.
 
 | Command | Arguments | Outcome |
@@ -21,7 +22,7 @@ screen reads print only screen text, including through a pipe.
 | `agent ls` | `[--connection ID]` | Bounded current census. Each row includes URI, name, home, project when known, location, runtime status and actionability. Mark cached observations stale and identify missing or incomplete connections. |
 | `agent read` | `TARGET [--lines N]` | Visible screen, optionally last 1–10000 lines. Native history reads that can inject input are excluded. |
 | `agent send` | `TARGET TEXT` | One direct send with visible, escaped sender attribution. Success records runtime acceptance, never recipient comprehension or task completion. |
-| `agent wait` | `TARGET [--until settled\|idle\|done\|output TEXT] [--timeout S]` | Default settled (idle, done, blocked or error if reported), exact native idle/done, or literal newly observed output. Return matched state or condition. Default 180s, positive fractions through 86400s, timeout exit 5. |
+| `agent wait` | `TARGET [--until settled\|ready\|idle\|done\|output TEXT] [--timeout S]` | Default settled (idle, done, blocked or error if reported), positive runtime-backed readiness for the bound launch, exact native idle/done, or literal newly observed output. Return matched state or condition. Default 180s, positive fractions through 86400s, timeout exit 5. |
 | `agent start` | `--room ROOM [--cwd DIR]` or `--connection ID (--project PROJECT \| --cwd DIR)`, then `[--name NAME] [--reason REASON] (HARNESS \| --profile PROFILE) TASK` | Return the child URI after confirmed launch without waiting for its first turn. |
 
 A room from World discovery selects its exact connection, with an optional
@@ -78,7 +79,10 @@ herdr-world agent start --connection example-core --project example-project code
   blocked/self target, timeout and uncertain effect.
 - Use native event waits with a bounded deadline and release subscriptions
   on match, timeout, disconnect or retirement. Output waits require a
-  reliable post-admission output boundary or report unsupported.
+  reliable post-admission output boundary or report unsupported. Readiness
+  uses the shared launcher's positive evidence for the bound launch. A runtime
+  without reliable readiness evidence reports unsupported. Confirmed launch
+  returns the child URI immediately so the caller can wait separately.
 - Send refuses blocked and self targets. Send/start record actor, target,
   route and attempt/outcome in World history before a possible effect,
   following #1647's launch provenance and existing payload rules. No
@@ -107,11 +111,77 @@ fixed executable entry points. Agents install skills locally through the
 normal harness flow on each host. World does not install on the remote host.
 
 Proposed first-release scope keeps `line` and future `sync` internal.
-Ask/result still address their launching World. #1647 currently specifies
-native child-to-parent reporting when the line is unavailable. Q3 proposes a
-typed World path for this case, which needs explicit reach and verification
-before it could replace that fallback. General remote-originated control is
-outside this release. Full sync is the separate #1647 follow-up.
+Ask/result still address their launching World. General remote-originated control is outside this release. Full sync is
+the separate #1647 follow-up.
+
+## Verified parent reports over existing runtime reach
+
+Use a typed World operation (`herdr-world agent report-parent TEXT`) for
+an agent-started child. World derives the sole recipient from the recorded
+launch and its verified native parent binding. The caller supplies no
+recipient, runtime route or native arguments. A local child uses World's
+existing local caller verification. A linked child submits a parent-report
+entry through #1647's signed, sequence-fenced collect path. The launch key
+authorizes that entry type on that route only. An owner-started child uses
+`result` for World reporting.
+
+After verifying the child and the exact parent binding, World records the
+report once with the existing result/history owners and attempts one typed
+delivery through the parent's recorded runtime lease and occupant/foreground
+checks. Confirmed delivery means the parent runtime accepted the report.
+If the receiver refuses or the reply is lost, the receipt distinguishes
+recorded, refused and uncertain delivery. Duplicate collects return the
+existing receipt, including a pending attempt after interruption. A report
+aimed at a retired or replaced parent fails admission. The old native
+child-to-parent fallback is withdrawn from the redesign and must be
+reconciled in #1647 before implementation.
+
+### (a) Verification without the World executable on the remote host
+
+A bare `hc send` doorbell is feasible as a wake-up hint within hc's reverse
+reach. #1647 observes that input to a plain program has no sender stamp, and
+reverse reach identifies a machine's allowed destinations. World can invoke
+`machine.exec` over its bound route, but the exec process's ancestry identifies
+the collector. Child verification requires evidence from the reporting
+process itself, such as the holder's OS-authenticated socket peer ancestry
+plus a launch-signed payload. A screen read, launch label or claimed PID
+cannot supply that evidence.
+
+With hc alone, the current design therefore cannot accept a verified
+report. Verification without the World binary is feasible in principle
+if hc provides authenticated report submission bound to the sending
+process and current terminal occupant, with payload integrity and replay
+protection. Reassess if that capability exists. For the proposed release,
+use the existing World holder and fixed collector executable with no
+additional host scripts or service.
+
+### (b) What can make the line unavailable
+
+| Case | Effect and recovery |
+| --- | --- |
+| World executable absent or unusable remotely | The runtime link may be healthy, but a child cannot create a signed holder or World cannot collect it. Report unavailable. A local install on the remote host can restore capability for an otherwise valid route. |
+| Line terminal gone | The route can still exist, but the child has no valid doorbell target. An already-running holder can keep a signed report during #1647's hold window. World may collect it through an existing #1647 trigger on the same valid route, or after the line owner restores and reopens reverse reach. Until an acknowledgement, report unconfirmed. |
+| Relay generation changed, or linked machine identity changed | The captured route is retired. Refuse the in-flight operation and discard its late replies for admission purposes. Recovery requires a fresh verified binding through the route owner. An old attempt is never forwarded or replayed. |
+
+### (c) Fail closed
+
+Require the exact captured route, launch, signature, sequence and reporting
+process ancestry before accepting a remote report. Verify the intended
+parent's current binding and foreground before sending. A doorbell alone
+creates no accepted report or parent delivery. If evidence is absent,
+stale or contradictory, refuse and surface the reason. If dispatch may
+have taken effect, record uncertainty and require inspection before a
+fresh attempt.
+
+### Can this be done without the runtime?
+
+No. Under runtime-only host access, a remote report needs herdr-core both
+to reach back toward World and to let World collect evidence on the bound
+route. Removing the runtime would require a separate network path or
+another host-access mechanism, outside this design. Removing the remote
+World executable is a different question. The runtime can carry a
+doorbell by itself, but today it cannot prove which agent submitted the
+report.
 
 ## Town master guide and adjacent work
 

@@ -1,12 +1,16 @@
 # Questions for the owner
 
-1. Should we keep `--connection` and separate `--project`/`--cwd` flags,
-   with a copyable URI as the default target in human and JSON output?
-2. Should `agent start` return after confirmed launch, with `agent wait`
-   handling readiness or task progress separately?
-3. When the reporting line is unavailable, should #1647's native parent
-   fallback ship initially, or should we first design a verified
-   `herdr-world` parent-report operation within the runtime's existing reach?
+## Answered
+
+1. Keep `--connection` and separate `--project` and `--cwd` flags. Use
+   the copyable canonical URI as the default target in human and JSON output.
+2. Return from `agent start` after confirmed launch. Use `agent wait` for
+   readiness and task progress.
+3. Design a verified World parent-report operation within existing runtime
+   reach before shipping. See the [feasibility study](design.md#verified-parent-reports-over-existing-runtime-reach).
+
+## Pending owner confirmation
+
 4. Should `agent wait --children` ship with this CLI or follow once
    single-target waits are proven across linked runtimes?
 5. With World sync, should `ask --to` address an agent or a World node?

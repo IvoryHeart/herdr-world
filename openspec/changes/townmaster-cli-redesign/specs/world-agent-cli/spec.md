@@ -5,8 +5,8 @@
 World SHALL expose `runtime ls` and `agent ls` under the existing discovery
 visibility policy. It SHALL report connection identity, runtime kind, state,
 version when known and supported operations, and return a canonical #1647
-agent URI for each identified agent. A connection filter SHALL select its
-exact immutable ID.
+agent URI as the default target for each identified agent in human and JSON
+output. A `--connection` filter SHALL select its exact immutable ID.
 
 #### Scenario: Partial census across runtimes
 
@@ -34,7 +34,7 @@ applicable, plus #1647's relay fences on linked routes.
 
 #### Scenario: Screen read and event wait
 
-- **WHEN** an authorized caller reads an actionable target or waits for settled state, exact idle or done, or literal new output
+- **WHEN** an authorized caller reads an actionable target or waits for runtime-backed readiness, settled state, exact idle or done, or literal new output
 - **THEN** World SHALL return bounded visible screen text for a read, or wait on native events until match, timeout or retirement, releasing wait resources on completion
 
 #### Scenario: Blocked or self send
@@ -55,11 +55,11 @@ applicable, plus #1647's relay fences on linked routes.
 ### Requirement: One agent launch through World
 
 The CLI and World views SHALL use the same launcher and runtime admission.
-CLI launches SHALL accept a qualified room with optional cwd or a connection
-with exactly one project or cwd, and a harness or saved profile plus a task.
+CLI launches SHALL accept a qualified room with optional `--cwd` or a `--connection`
+with exactly one of `--project` and `--cwd`, and a harness or saved profile plus a task.
 World SHALL verify the selected runtime's support before creating a desk,
 record the attempt before possible effects and return the child URI on
-confirmed launch.
+confirmed launch, without waiting for readiness or task progress.
 
 #### Scenario: Verified linked delegation
 
@@ -75,3 +75,20 @@ confirmed launch.
 
 - **WHEN** World cannot confirm whether a launch took effect
 - **THEN** it SHALL report uncertainty without relaunching, and a linked launch SHALL reconcile only on a uniquely observed matching launch identity
+
+### Requirement: Verified child report to its parent
+
+World SHALL offer a typed parent-report operation for an agent-started
+child. World SHALL select the verified native parent from the recorded
+launch and use the existing bound runtime routes. A remote report SHALL
+require authenticated evidence from the currently bound reporting process.
+
+#### Scenario: Report verified on linked route
+
+- **WHEN** a linked child submits a report with verified launch, process and route evidence and the recorded parent is still an actionable recipient
+- **THEN** World SHALL record the report once, attempt one typed delivery, and distinguish runtime acceptance from uncertain or refused delivery
+
+#### Scenario: Report or parent cannot be verified
+
+- **WHEN** a remote signal lacks authenticated report evidence, the route retires, or the recorded parent binding is no longer valid before dispatch
+- **THEN** World SHALL refuse with the reason and SHALL NOT deliver the report through another route or to another occupant
