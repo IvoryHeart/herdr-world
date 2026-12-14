@@ -35,8 +35,8 @@ Planning map. Nothing here is authorized for implementation until the open decis
 
 ## 3. Reach over Tailscale (P1)
 
-- [ ] 3.1 Container as a tailnet node with a tag; node sharing to the recipient.
-- [ ] 3.2 Tailscale identity adapter (`WhoIs`) as a listed integration; World's grant decides scopes.
+- [ ] 3.1 The recipient's way into pair-box: their OpenSSH stream through the sharer's peer listener to the fixed `sshd -i` exec (design D14, which replaces the earlier "container as a tailnet node"); needs the decision on which scopes open it.
+- [ ] 3.2 Tailscale identity adapter (`WhoIs`) as a listed integration; World's grant decides scopes (done: `server/src/share/identity/`, `tailscale whois --json` and `status --json` through the bounded process port, parsed strictly against Tailscale's source, listed under Integrations → Containers once installed; still to do: check it against a real Tailscale, which was not installed where this was built).
 - [ ] 3.4 A run's end grace without comparing two Worlds' clocks (design, decided for tasks 2.5 and 2.6, item 5): measure it from when this World first saw the claim, or from the container's clock (`server/src/share/tasks/watch.ts`, `runs.ts`).
 - [ ] 3.3 View-only summaries of chosen rooms of a person's own islands, read-only, no socket.
 

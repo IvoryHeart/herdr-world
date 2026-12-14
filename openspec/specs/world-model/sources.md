@@ -62,6 +62,7 @@ They stay on the qualified terminal relay and are outside this design.
 | Integration registry | Row state per runtime, harness, source, metric and vault | Aggregated on request (`integrations/registry.ts`) | Each row acts through its owner, never the registry |
 | Jira | Assigned tickets | 60 s (`sources/jira.ts`) | Settings route; token in the Vault |
 | Vault (`source-secrets*.json`) | Secrets | On use (`integrations/vault.ts`) | Vault writes only; status is all a view sees |
+| Tailscale (the person's own `tailscale` command) | Which login and computer own a tailnet address, and this computer's own tailnet address | Asked for every call between two Worlds, never kept (`share/identity/tailscale.ts`); its row in Integrations is reused for 30 s | Read only; World never changes a Tailscale setting or handles its keys |
 | Weather | Weather | 15 min (`weather/provider.ts`) | Read only |
 
 ## 6. World's own stores

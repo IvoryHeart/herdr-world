@@ -61,6 +61,10 @@
   D15: the `shares` and `grants` tables, written together from the revision a
   change was made from; `server/src/connections/container-profile.ts` keeps a
   shared host's role and, for a recipient, the share's identity).
+- `server/src/share/identity/identity.ts`, `server/src/share/identity/tailscale.ts`
+  (share-world D14: who owns a tailnet address, from `tailscale whois --json`
+  and `status --json`; anything missing, signed out or unexpected verifies
+  nobody; listed by `server/src/integrations/registry.ts`).
 - `server/src/features/containers/share-host.ts`,
   `server/src/features/containers/share-host.test.ts` (`containers.start`
   adds the share's core profile through the profile service's own create;
