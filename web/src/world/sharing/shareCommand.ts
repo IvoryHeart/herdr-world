@@ -7,10 +7,11 @@ import { failureText } from "./useSharedContainers";
 export type ShareCall = (
   method: string,
   params: Record<string, unknown>,
+  timeoutMs?: number,
 ) => Promise<unknown>;
 
-export const bridgeShareCall: ShareCall = (method, params) =>
-  bridge.call(method, params, 60_000);
+export const bridgeShareCall: ShareCall = (method, params, timeoutMs) =>
+  bridge.call(method, params, timeoutMs ?? 60_000);
 
 /** What `sendShareCommand` clears when the command is answered. */
 type Held = { release(): void; published(): void };

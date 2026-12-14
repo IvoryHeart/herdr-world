@@ -22,6 +22,7 @@ import {
   shareTasksOf,
   type WorldShareTasks,
 } from "../../../../shared/shareTasks";
+import { type TaskRun, taskRunOf } from "./shareRunModel";
 
 /** The container and generation a command names. */
 export type ShareTasksTarget = { connection_id: string; generation: number };
@@ -34,6 +35,8 @@ export type ShareTaskList = {
   actions: ReadonlyMap<string, ShareTaskUserAction[]>;
   /** The people a handover can go to: those the tasks and the share name. */
   people: Person[];
+  /** How each task's run may be started and where a going one is, by task id. */
+  runs: ReadonlyMap<string, TaskRun>;
   target: ShareTasksTarget;
   /** Whether changes can be made: only a list that was read and is current. */
   ready: boolean;
@@ -82,6 +85,9 @@ export function shareTaskListOf(
       shareTaskPeople(list, published.me),
       members,
       published.me,
+    ),
+    runs: new Map(
+      list.tasks.map((task) => [task.id, taskRunOf(task, published.me, ready)]),
     ),
     target: { connection_id: list.connection_id, generation: list.generation },
     ready,

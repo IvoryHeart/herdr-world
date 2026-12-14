@@ -2,14 +2,34 @@ import { useState, useSyncExternalStore } from "react";
 import { ConfirmDialog } from "../../components/ModalDialogs";
 import type { Person, WorldShareTasks } from "../../../../shared/shareTasks";
 import { worldRuntimeStore } from "../runtimeStore";
+import { type RunPorts, type RunRoom, ShareRunDialog } from "./ShareRunDialog";
 import { ShareTaskItemRow } from "./ShareTaskItemRow";
 import { ShareTaskNew } from "./ShareTaskNew";
 import { type ShareTaskCommands, shareTaskCommands } from "./shareTaskCommands";
 import { pendingKey, usePendingShareTasks } from "./shareTaskPending";
 import type { ShareTaskRow } from "../../../../shared/shareTaskRows";
+import { bridgeContainersClient } from "./containersClient";
+import { fetchHarnessToken } from "../../harnessTokenClient";
+import { shareRunCommands } from "./shareRunCommands";
+import type { RunWay } from "./shareRunModel";
 import { shareMembers } from "./shareMembers";
 import { shareTaskListOf } from "./shareTaskRowsModel";
 import "./ShareTaskList.css";
+
+/** What starting a run needs beyond the list: the service's ports and this host's rooms and terminals. */
+type RunSetup = {
+  ports: RunPorts;
+  rooms: readonly RunRoom[];
+  /** Each terminal this view can open, by its id. */
+  terminals: ReadonlyMap<string, () => void>;
+};
+
+/** The ports a run uses in the browser. */
+const runPorts: RunPorts = {
+  commands: shareRunCommands,
+  client: bridgeContainersClient,
+  readToken: fetchHarnessToken,
+};
 
 const publishedTasks = () => worldRuntimeStore.get().shareTasks;
 const publishedShares = () => worldRuntimeStore.get().shares;
@@ -24,10 +44,16 @@ const publishedShares = () => worldRuntimeStore.get().shares;
 export function ShareTaskList({
   connectionId,
   shareId,
+  rooms,
+  terminals,
 }: {
   connectionId: string;
   /** The container's share id: its shares' people can be offered a task. */
   shareId: string;
+  /** The container's rooms, where a run's terminal opens. */
+  rooms: readonly RunRoom[];
+  /** Each terminal of the container the navigator can open, by its id. */
+  terminals: ReadonlyMap<string, () => void>;
 }) {
   const published = useSyncExternalStore(
     worldRuntimeStore.subscribe,
@@ -46,9 +72,16 @@ export function ShareTaskList({
       members={shareMembers(shares, shareId)}
       commands={shareTaskCommands}
       pending={usePendingShareTasks()}
+      runs={{ ports: runPorts, rooms, terminals }}
     />
   );
 }
+
+/** The way to open a run's terminal, when this view shows that terminal. */
+const openerOf = (
+  runs: RunSetup | undefined,
+  terminal: string | null | undefined,
+) => (runs && terminal ? runs.terminals.get(terminal) : undefined);
 
 /**
  * The list for what World published; the commands and pending words are given.
@@ -60,6 +93,7 @@ export function ShareTaskListView({
   members = [],
   commands,
   pending,
+  runs,
 }: {
   published: WorldShareTasks | undefined;
   connectionId: string;
@@ -67,8 +101,14 @@ export function ShareTaskListView({
   members?: readonly Person[];
   commands: ShareTaskCommands;
   pending: ReadonlyMap<string, string>;
+  /** Without it, no run can be started from this list. */
+  runs?: RunSetup;
 }) {
   const [failure, setFailure] = useState<string | null>(null);
+  const [starting, setStarting] = useState<{
+    row: ShareTaskRow;
+    way: RunWay;
+  } | null>(null);
   const [removing, setRemoving] = useState<ShareTaskRow | null>(null);
   const list = shareTaskListOf(published, connectionId, members);
   if (!list) return null;
@@ -92,6 +132,9 @@ export function ShareTaskListView({
               actions={list.actions.get(row.id) ?? []}
               people={list.people}
               pending={pending.get(pendingKey(connectionId, row.id))}
+              run={runs ? list.runs.get(row.id) : undefined}
+              onRun={(way) => setStarting({ row, way })}
+              onOpenTerminal={openerOf(runs, list.runs.get(row.id)?.terminal)}
               onChange={(field) =>
                 void run(commands.change(target, row, field))
               }
@@ -117,6 +160,20 @@ export function ShareTaskListView({
         <ShareTaskNew
           busy={newPending !== undefined}
           onCreate={(task) => run(commands.create(target, task))}
+        />
+      ) : null}
+      {starting && runs ? (
+        <ShareRunDialog
+          task={{
+            id: starting.row.id,
+            title: starting.row.title,
+            prompt: list.runs.get(starting.row.id)?.prompt ?? "",
+          }}
+          way={starting.way}
+          target={target}
+          rooms={runs.rooms}
+          ports={runs.ports}
+          onClose={() => setStarting(null)}
         />
       ) : null}
       <ConfirmDialog

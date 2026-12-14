@@ -52,12 +52,17 @@ export function pageTools(act: Act) {
       : undefined;
     setter?.call(element, value);
   };
-  const button = (label: string) =>
-    [...document.body.querySelectorAll("button")].find(
-      (candidate) =>
-        candidate.getAttribute("aria-label") === label ||
-        candidate.textContent?.trim() === label,
+  /** A button by its label or text: inside an open dialog first, as a person sees it. */
+  const button = (label: string) => {
+    const named = (candidate: HTMLButtonElement) =>
+      candidate.getAttribute("aria-label") === label ||
+      candidate.textContent?.trim() === label;
+    const dialog = document.body.querySelector('[role="dialog"]');
+    return (
+      [...(dialog?.querySelectorAll("button") ?? [])].find(named) ??
+      [...document.body.querySelectorAll("button")].find(named)
     );
+  };
   return {
     button,
     /** A field by its accessible label, in a dialog or the page. */
