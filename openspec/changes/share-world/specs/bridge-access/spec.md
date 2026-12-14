@@ -16,12 +16,17 @@ World MAY accept peer calls from another person's World beyond loopback only for
 
 ### Requirement: Remote actors denied by default
 
-Remote actors (a remote World, a remote person) SHALL be new actors, denied for every verb unless that verb allows them. Calls from another World SHALL be bounded in size, rate and number at once.
+Remote actors (a remote World, a remote person) SHALL be new actors, denied for every verb unless that verb allows them. Calls from another World SHALL be bounded in size, rate and number at once. Calls not yet identified SHALL have their own bounded number and time, and SHALL NOT use up the places of calls whose person and grant were verified.
 
 #### Scenario: A verb not allowed for remote actors
 
 - **WHEN** Dev B's World calls a verb whose policy denies remote actors
 - **THEN** World refuses it, whatever scopes the grant holds
+
+#### Scenario: Uninvited computers call and are never identified
+
+- **WHEN** three uninvited computers hold as many calls as one address may while Tailscale does not say who they are, and Dev B calls
+- **THEN** Dev A's World answers Dev B, and each uninvited call is refused once its short time is up
 
 ### Requirement: One peer call becomes a stream
 

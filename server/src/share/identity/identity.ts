@@ -28,8 +28,11 @@ export type IdentityStatus = {
 export type IdentityAdapter = {
   /** This computer's own node and addresses. */
   self(): Promise<Verified<SelfIdentity>>;
-  /** Who owns an address now; asked again for every call, never remembered. */
-  whois(address: string): Promise<Verified<PeerIdentity>>;
+  /**
+   * Who owns an address now; asked again for every call, never remembered.
+   * `withinMs` ends the asking sooner than the network's own limit.
+   */
+  whois(address: string, withinMs?: number): Promise<Verified<PeerIdentity>>;
   /** Where a known computer is now, with the identity verified there. */
   locate(node: string): Promise<Verified<PeerIdentity & { address: string }>>;
   status(): Promise<IdentityStatus>;

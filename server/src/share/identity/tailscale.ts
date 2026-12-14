@@ -144,12 +144,16 @@ function peerAddress(status: Json, id: string): Verified<string> {
 export function tailscaleIdentity(
   process: CopyProcess = spawnCopyProcess,
 ): IdentityAdapter {
-  const call = (argv: string[], maxOutputBytes: number) =>
+  const call = (
+    argv: string[],
+    maxOutputBytes: number,
+    withinMs = TIMEOUT_MS,
+  ) =>
     callEngine(
       (command, timeoutMs) =>
         runBounded(command, { timeoutMs, maxOutputBytes }, process),
       ["tailscale", ...argv],
-      TIMEOUT_MS,
+      Math.min(withinMs, TIMEOUT_MS),
     );
 
   /** A running Tailscale's status, or its state and reason. */
@@ -180,9 +184,16 @@ export function tailscaleIdentity(
       : { ok: true, status };
   }
 
-  async function whois(address: string): Promise<Verified<PeerIdentity>> {
+  async function whois(
+    address: string,
+    withinMs?: number,
+  ): Promise<Verified<PeerIdentity>> {
     if (isIP(address) === 0) return refuse("That isn't a network address.");
-    const outcome = await call(["whois", "--json", address], WHOIS_LIMIT_BYTES);
+    const outcome = await call(
+      ["whois", "--json", address],
+      WHOIS_LIMIT_BYTES,
+      withinMs,
+    );
     if (outcome.kind === "ok") return parseWhois(outcome.stdout, address);
     if (outcome.kind === "missing") return refuse(MISSING);
     if (outcome.kind === "timeout") return refuse(SLOW);

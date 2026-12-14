@@ -2,7 +2,7 @@
  * Admits one call from another person's World (openspec share-world, D14).
  * In order, each step before the next and all before the body is read: the
  * path, headers only a proxy or browser sends, the rate, who owns the TCP
- * peer address, and the stored grant. The grant is read again after the body
+ * peer address, in a short time, and the stored grant. The grant is read again after the body
  * and wherever a change is about to be made, so a revoke in between wins.
  *
  * A login to the container (`share.login`) passes the same steps and then
@@ -19,10 +19,15 @@ import {
   type ShareRecord,
   type SharesPort,
 } from "../../storage/share-store";
+import type { Scheduler } from "../../service/ports";
 import { admitVerb, checkVerbResult, VerbRefusal } from "../../verbs/admission";
 import { peerVerbs } from "../../verbs/peer";
 import type { Actor } from "../../verbs/types";
-import type { IdentityAdapter, PeerIdentity } from "../identity/identity";
+import type {
+  IdentityAdapter,
+  PeerIdentity,
+  Verified,
+} from "../identity/identity";
 import type { ReadyLogin, ShareLogins } from "../login/logins";
 import { createAdmissionLimits } from "./admission-limits";
 import {
@@ -79,6 +84,7 @@ export type PeerOperations = {
 
 export type PeerHandlerPorts = {
   now(): number;
+  scheduler: Scheduler;
   identity: Pick<IdentityAdapter, "whois">;
   /** This computer's own node id: World never admits itself. */
   self(): string | null;
@@ -215,6 +221,19 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
     return answer({ ok: true, result }, 200);
   }
 
+  /** Who owns the address, or a refusal once the time for asking is up. */
+  const identify = (address: string) =>
+    new Promise<Verified<PeerIdentity>>((resolve, reject) => {
+      const timer = ports.scheduler.schedule(
+        () => resolve({ ok: false, why: "it wasn't identified in time." }),
+        PEER_LIMITS.identifyMs,
+      );
+      ports.identity
+        .whois(address, PEER_LIMITS.identifyMs)
+        .then(resolve, reject)
+        .finally(() => timer.cancel());
+    });
+
   return async (
     request: Request,
     peerAddress: string | null | undefined,
@@ -234,12 +253,12 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
       return refused();
     // An IPv4 peer on a dual-stack socket is written as a mapped address.
     const address = peerAddress.replace(/^::ffff:(?=\d+\.)/i, "");
-    const leave = limits.enter(address);
-    if (!leave) return tooMany();
+    const place = limits.enter(address);
+    if (!place) return tooMany();
     let person: PeerIdentity | null = null;
     let admitted = false;
     try {
-      const owner = await ports.identity.whois(address);
+      const owner = await identify(address);
       if (!owner.ok) {
         ports.log(`A call from another World was refused: ${owner.why}`);
         return refused();
@@ -250,6 +269,7 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
       const share = ports.shares.get(at.uid);
       if (wasRevoked(share, person)) return revoked();
       if (!allows(share, person, at.call)) return refused();
+      if (!place.admit()) return tooMany();
       admitted = true;
       const session = ports.sessions.open(at.uid);
       try {
@@ -271,7 +291,7 @@ export function createPeerHandler(ports: PeerHandlerPorts) {
       ports.log(`A call from another World failed: ${String(error)}`);
       return admitted ? because("failed", 500) : refused();
     } finally {
-      leave();
+      place.leave();
     }
   };
 }

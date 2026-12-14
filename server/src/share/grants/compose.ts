@@ -146,6 +146,7 @@ export function createSharing(ports: SharingPorts) {
   const questions = sharedQuestions(ports.questions);
   const handle = createPeerHandler({
     now: ports.now,
+    scheduler: ports.scheduler,
     identity,
     self: listener.node,
     shares,

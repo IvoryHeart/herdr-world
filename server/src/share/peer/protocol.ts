@@ -31,9 +31,12 @@ export const PEER_LIMITS = {
   /** The longest answer list, with room for its questions. */
   replyBytes: 1024 * 1024,
   answerCharacters: 4_000,
-  /** Calls at once, in all and from one address. */
+  /** Admitted calls at once, and calls at once from one address. */
   inFlight: 8,
   inFlightPerAddress: 3,
+  /** Calls being identified at once, and how long each may take. */
+  identifying: 12,
+  identifyMs: 2_000,
   /** A burst from one address, then one more each second. */
   burst: 30,
   refillMs: 1_000,
