@@ -65,8 +65,13 @@
   service, the parts below; `testing/` holds its fakes)
 - `server/src/containers/` (share-world D11, D13: the container engines, the
   run command, the placement and the image build)
-- `containers/pair-box/` (the recipe of the shared container's image and its
-  entrypoint)
+- `containers/pair-box/` (the recipe of the shared container's image:
+  `entrypoint.sh` starts core as `box`; `login.sh` is the only thing run as
+  root, keeps the SSH host key on its own volume and the login keys on `/run`,
+  and starts `sshd_config`'s login server for one connection;
+  `model-relay.mjs` carries a run's model calls to World. Raise the
+  `pair-box.recipe` label with `PAIR_BOX_RECIPE` in
+  `server/src/containers/placement.ts` when World needs the new image)
 - `server/src/share/identity/identity.ts`, `server/src/share/identity/tailscale.ts`
   (share-world D14: who owns a tailnet address, from `tailscale whois --json`
   and `status --json`; anything missing, signed out or unexpected verifies

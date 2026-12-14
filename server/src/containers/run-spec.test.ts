@@ -8,7 +8,7 @@ import {
 } from "./run-spec";
 import {
   NO_DISK_LIMIT_NOTE,
-  OPEN_NETWORK_NOTE,
+  NO_NETWORK_NOTE,
 } from "../../../shared/containerShare";
 
 const ctx: RunSpecContext = {
@@ -33,7 +33,6 @@ function spec(over: Partial<ShareRunSpec> = {}): ShareRunSpec {
         writable: true,
       },
     ],
-    network: { mode: "egress", networkName: "herdr-world-share-0001-net" },
     users: { access: "shared-account", user: "pair" },
     limits: { memoryMb: 4096, cpus: 2, pids: 512 },
     env: { LANG: "C.UTF-8" },
@@ -50,16 +49,19 @@ const COMMON = [
   "--workdir=/workspace",
   "--user=10001:10001",
   "--cap-drop=ALL",
+  "--cap-add=SETUID",
+  "--cap-add=SETGID",
+  "--cap-add=SYS_CHROOT",
   "--security-opt=no-new-privileges",
   "--read-only",
   "--tmpfs=/tmp:rw,nosuid,nodev,size=64m,mode=1777",
-  "--tmpfs=/run:rw,nosuid,nodev,size=64m,uid=10001,gid=10001,mode=0755",
+  "--tmpfs=/run:rw,nosuid,nodev,size=64m,uid=0,gid=0,mode=0755",
   "--pids-limit=512",
   "--memory=4096m",
   "--memory-swap=4096m",
   "--cpus=2",
   "--ipc=private",
-  "--network=herdr-world-share-0001-net",
+  "--network=none",
 ];
 /** What each engine keeps of the container's log: 20 MB at most. */
 const LOGS = {
@@ -125,18 +127,14 @@ describe("buildRunCommand golden argv", () => {
     expect(argv.some((a) => a.startsWith("--userns"))).toBe(false);
   });
 
-  test("none network, per-person users, minimal caps, allowed read-only bind", () => {
+  test("per-person users, allowed read-only bind", () => {
     const { argv } = buildRunCommand(
       spec({
-        network: { mode: "none" },
         users: { access: "per-person", people: ["dev-a", "dev-b"] },
-        capAdd: ["CHOWN"],
         mounts: [{ kind: "bind", source: "/srv/shared/data", target: "/data" }],
       }),
       ctx,
     );
-    expect(argv).toContain("--network=none");
-    expect(argv).toContain("--cap-add=CHOWN");
     expect(argv).toContain("--label=herdr-world.access=per-person");
     expect(argv).toContain("--env=HERDR_SHARE_USERS=dev-a,dev-b");
     expect(argv).toContain(
@@ -189,33 +187,29 @@ describe("hardening invariants", () => {
     },
   );
 
-  test("an open network must be the share's own", () => {
-    const { argv } = buildRunCommand(
-      spec({
-        network: { mode: "open", networkName: "herdr-world-share-0001-net" },
-      }),
-      ctx,
-    );
-    expect(argv).toContain("--network=herdr-world-share-0001-net");
-    refused(
-      { network: { mode: "open", networkName: "someone-elses-net" } },
-      /starts with herdr-world-share-/,
-    );
-    refused({ network: { mode: "open", networkName: "bridge" } }, /built-in/);
-  });
+  test.each(["docker", "podman"] as const)(
+    "%s: there is no network, and no spec can ask for one or for a privilege",
+    (engine) => {
+      const asked = {
+        network: { mode: "open", networkName: "herdr-world-share-demo-net" },
+        capAdd: ["SYS_ADMIN"],
+      } as Partial<ShareRunSpec>;
+      const { argv } = buildRunCommand(spec({ engine, ...asked }), ctx);
+      const about = (name: string) =>
+        argv.filter((arg) => arg.startsWith(`--${name}`));
+      expect(about("network")).toEqual(["--network=none"]);
+      expect(about("publish")).toEqual([]);
+      // Only what the login server needs to become the ordinary user.
+      expect(about("cap-add")).toEqual([
+        "--cap-add=SETUID",
+        "--cap-add=SETGID",
+        "--cap-add=SYS_CHROOT",
+      ]);
+    },
+  );
 
-  test("root user ids and host network names are refused", () => {
+  test("a root user id is refused", () => {
     refused({ runAs: { uid: 0, gid: 0 } }, /user id/);
-    refused(
-      { network: { mode: "egress", networkName: "host" } },
-      /own, not a built-in/,
-    );
-  });
-
-  test("dangerous capabilities are refused", () => {
-    for (const cap of ["SYS_ADMIN", "ALL", "NET_ADMIN", "SYS_PTRACE"]) {
-      refused({ capAdd: [cap] }, /not one a share may have/);
-    }
   });
 
   test("describeHardening is plain sentences", () => {
@@ -224,11 +218,11 @@ describe("hardening invariants", () => {
     for (const line of lines) expect(line).toMatch(/\.$/);
   });
 
-  test("describeHardening never says the network keeps the container from this computer", () => {
+  test("describeHardening says there is no network, and what that costs", () => {
     const lines = describeHardening();
-    expect(lines).toContain(OPEN_NETWORK_NOTE);
+    expect(lines).toContain(NO_NETWORK_NOTE);
     expect(lines).toContain(NO_DISK_LIMIT_NOTE);
-    expect(lines.join(" ")).not.toMatch(/shares no network/);
+    expect(lines.join(" ")).not.toMatch(/open for now|outbound/i);
   });
 });
 

@@ -139,16 +139,6 @@ function sameLog(
   );
 }
 
-/** Podman says "bridge" for a share's own network; the list names it. */
-function sameNetwork(network: string, record: Fields, host: Fields): boolean {
-  if (network === "none") return host.NetworkMode === "none";
-  const joined = fieldsOf(fieldsOf(record.NetworkSettings).Networks);
-  return (
-    (host.NetworkMode === network || host.NetworkMode === "bridge") &&
-    sameSet(Object.keys(joined), [network])
-  );
-}
-
 /** A namespace of its own: Docker says nothing, Podman "private". */
 const ownNamespace = (mode: unknown) => mode === "" || mode === "private";
 
@@ -193,6 +183,8 @@ export function differenceFrom(
   const entrypoint = [config.Entrypoint].flat();
   const restart = fieldsOf(host.RestartPolicy).Name;
   const checks: [what: string, same: boolean][] = [
+    // First: a container from an older World still has an open network.
+    ["its network", host.NetworkMode === one("network")],
     ["its name", String(record.Name).replace(/^\//, "") === one("name")],
     ["its labels", sameSet(worldLabels, runOptions(argv, "label"))],
     ["its image", config.Image === argv.at(-1)],
@@ -223,7 +215,6 @@ export function differenceFrom(
         runOptions(argv, "mount").map(wantedMount),
       ),
     ],
-    ["its network", sameNetwork(one("network"), record, host)],
     ["its ports", isEmpty(host.PortBindings) && host.PublishAllPorts !== true],
     [
       "what it shares with this computer",

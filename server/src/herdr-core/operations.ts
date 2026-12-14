@@ -148,7 +148,7 @@ export type CoreLaunchRequest = {
   args?: string[] | ((agentName: string) => string[]);
   text: string;
   /**
-   * Environment for this run only (a harness token). Values go to core's
+   * Environment for this run only (a shared run's placeholder). Values go to core's
    * `terminal.run` `env` and nowhere else: never a file, a log, a store, a
    * snapshot or an error message (`redactSecretEnv`). Keys may be shown.
    */

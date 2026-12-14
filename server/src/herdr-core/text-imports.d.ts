@@ -7,6 +7,14 @@ declare module "*.ps1" {
   const text: string;
   export default text;
 }
+declare module "*/model-relay.mjs" {
+  const text: string;
+  export default text;
+}
+declare module "*/sshd_config" {
+  const text: string;
+  export default text;
+}
 declare module "*/Containerfile" {
   const text: string;
   export default text;

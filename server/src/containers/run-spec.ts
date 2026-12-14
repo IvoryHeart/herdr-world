@@ -16,7 +16,7 @@ import {
   LOGIN_KEY,
   MAX_SHARE_LOGINS,
   NO_DISK_LIMIT_NOTE,
-  OPEN_NETWORK_NOTE,
+  NO_NETWORK_NOTE,
 } from "../../../shared/containerShare";
 import { looksLikeSecret } from "../share/secret-scan";
 
@@ -45,20 +45,6 @@ type ShareMount =
       writable?: boolean;
     };
 
-type ShareNetwork =
-  | { mode: "none" }
-  /**
-   * The share's own World-made network: no port published, no other
-   * container on it, outbound open. Outbound is not only the internet: what
-   * runs inside can reach this computer (Docker Desktop and Podman
-   * name it `host.docker.internal`, `host.containers.internal`), and probably its local
-   * network and its tailnet. The owner chose it until the egress allow-list
-   * lands (tasks 7.x).
-   */
-  | { mode: "open"; networkName: string }
-  /** The egress allow-list itself is enforced on this network elsewhere. */
-  | { mode: "egress"; networkName: string };
-
 /** D8: who opens the core socket. */
 type ShareUsers =
   | { access: "shared-account"; user: string }
@@ -81,7 +67,6 @@ export type ShareRunSpec = {
   labels?: Record<string, string>;
   workdir: string;
   mounts: ShareMount[];
-  network: ShareNetwork;
   users: ShareUsers;
   limits: ShareLimits;
   /** Plain settings only; names that look like credentials are refused. */
@@ -95,8 +80,6 @@ export type ShareRunSpec = {
   logins?: string[];
   /** Non-root numeric user the container runs as. Default 10001:10001. */
   runAs?: { uid: number; gid: number };
-  /** Minimal capabilities added back after dropping all. Default none. */
-  capAdd?: string[];
   /** Size of the /tmp and /run in-memory folders in MB. Default 64. */
   tmpfsMb?: number;
   /** Podman only: map the caller's user into the container. */
@@ -121,20 +104,14 @@ const LABEL_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const CREDENTIAL_KEY = /TOKEN|KEY|SECRET|PASSWORD|PASSWD|CREDENTIAL/i;
 const SHARE_PREFIX = "herdr-world.";
-/** Every network World makes for a share is named with this prefix. */
-export const SHARE_NETWORK_PREFIX = "herdr-world-share-";
-
-/** Capabilities a share may ask back; anything else is refused. */
-const ALLOWED_CAPABILITIES = [
-  "CHOWN",
-  "DAC_OVERRIDE",
-  "FOWNER",
-  "FSETID",
-  "KILL",
-  "SETGID",
-  "SETUID",
-  "NET_BIND_SERVICE",
-] as const;
+/**
+ * What the login server World starts for each connection needs (D11): to lock
+ * its first step into an empty folder and then become the `box` account. The
+ * container's user is never root, so its programs hold none of them; with
+ * `no-new-privileges` they can't get one either. `entrypoint.sh` refuses to
+ * run while it holds any.
+ */
+const LOGIN_CAPABILITIES = ["SETUID", "SETGID", "SYS_CHROOT"] as const;
 
 /** Container folders a mount may never replace or reach into. */
 const PROTECTED_TARGETS = ["/proc", "/sys", "/dev", "/tmp", "/run"];
@@ -298,7 +275,7 @@ function checkEnv(env: Record<string, string>): string[] {
   return out;
 }
 
-/** The login keys as one variable the entrypoint writes to its key file. */
+/** The login keys as one variable `pair-box-login` writes to its key file. */
 function loginsEnv(logins: string[] | undefined): string[] {
   if (logins === undefined) return [];
   if (logins.length < 1 || logins.length > MAX_SHARE_LOGINS)
@@ -398,12 +375,6 @@ export function buildRunCommand(
   const tmpfsMb = spec.tmpfsMb ?? DEFAULT_TMPFS_MB;
   checkInt("The temporary folder size", tmpfsMb, 8, 4096);
 
-  const caps = spec.capAdd ?? [];
-  for (const cap of caps) {
-    if (!(ALLOWED_CAPABILITIES as readonly string[]).includes(cap)) {
-      refuse(`The capability ${String(cap)} is not one a share may have.`);
-    }
-  }
   if (spec.podmanKeepId && spec.engine !== "podman")
     refuse("keep-id belongs to Podman only.");
 
@@ -429,23 +400,6 @@ export function buildRunCommand(
   ];
   const env = checkEnv(spec.env ?? {});
 
-  let network: string;
-  if (spec.network.mode === "none") network = "--network=none";
-  else if (spec.network.mode === "egress" || spec.network.mode === "open") {
-    const { networkName } = spec.network;
-    checkText(
-      "The network name",
-      networkName,
-      NAME,
-      "must be a plain network name",
-    );
-    if (["host", "none", "bridge", "container"].includes(networkName))
-      refuse("A share's network must be World's own, not a built-in one.");
-    if (!networkName.startsWith(SHARE_NETWORK_PREFIX))
-      refuse(`A share's network name starts with ${SHARE_NETWORK_PREFIX}.`);
-    network = `--network=${networkName}`;
-  } else return refuse("The network must be none, open or egress.");
-
   const argv: string[] = [
     spec.engine,
     "run",
@@ -456,18 +410,19 @@ export function buildRunCommand(
     `--workdir=${workdir}`,
     `--user=${runAs.uid}:${runAs.gid}`,
     "--cap-drop=ALL",
-    ...caps.map((cap) => `--cap-add=${cap}`),
+    ...LOGIN_CAPABILITIES.map((cap) => `--cap-add=${cap}`),
     "--security-opt=no-new-privileges",
     "--read-only",
     `--tmpfs=/tmp:rw,nosuid,nodev,size=${tmpfsMb}m,mode=1777`,
-    // The entrypoint runs as the container user and writes its sshd files here.
-    `--tmpfs=/run:rw,nosuid,nodev,size=${tmpfsMb}m,uid=${runAs.uid},gid=${runAs.gid},mode=0755`,
+    // Root's alone: the login keys sshd reads are here (`share-keys.ts`).
+    `--tmpfs=/run:rw,nosuid,nodev,size=${tmpfsMb}m,uid=0,gid=0,mode=0755`,
     `--pids-limit=${spec.limits.pids}`,
     `--memory=${spec.limits.memoryMb}m`,
     `--memory-swap=${spec.limits.memoryMb}m`,
     `--cpus=${spec.limits.cpus}`,
     "--ipc=private",
-    network,
+    // World reaches it only through the engine; nothing else needs a network.
+    "--network=none",
     ...LOG_LIMIT[spec.engine],
   ];
   if (spec.engine === "podman" && spec.podmanKeepId)
@@ -486,17 +441,17 @@ export function buildRunCommand(
 /** The protections every share container gets, as plain sentences for the share dialog. */
 export function describeHardening(): string[] {
   return [
-    "The container runs as an ordinary user, never as root.",
-    "Every Linux privilege is dropped, and no extra privilege is added unless the share needs it.",
+    "Everything people and agents run in the container runs as an ordinary user without any Linux privilege.",
+    "Only the login server World starts for each connection runs as the container's own root, with three privileges, to become that ordinary user and to keep the container's SSH host key from everyone who logs in.",
     "Programs inside cannot gain new privileges.",
     "The container's own files are read-only; only the workspace volume and small temporary folders can be written.",
     "It is not privileged, and shares no process or inter-process memory with your computer.",
     "Memory, processor time, the number of processes and the container's log are capped.",
     NO_DISK_LIMIT_NOTE,
     "Only the volumes and folders you allow are visible; your home folder's keys and agent settings never are.",
-    "It has its own network that no other container joins. Outbound access is open for now; limiting it to allowed destinations is a later step.",
-    OPEN_NETWORK_NOTE,
+    NO_NETWORK_NOTE,
     "It opens no network port: World reaches its login through the container engine, with the keys you listed.",
+    "The token a run uses never enters it: World makes that run's model calls from the computer of the person who started it.",
     "No password, key or token is written into the container's definition.",
     "The container is archived when the share ends, never removed automatically.",
   ];

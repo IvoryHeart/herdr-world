@@ -15,7 +15,6 @@ import {
   localPlacement,
   PAIR_BOX_IMAGE,
   PlacementError,
-  shareNetworkName,
 } from "../../containers/placement";
 import {
   describeHardening,
@@ -29,6 +28,7 @@ import {
   isShareId,
   PAIR_BOX,
   shareContainerName,
+  shareHostKeyVolume,
 } from "../../containers/share-container";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -53,6 +53,8 @@ import {
 } from "./share-host";
 
 type Ports = {
+  /** The image shared containers run; only the live tests name another. */
+  image?: string;
   run?: EngineRun;
   homeDir?: string;
   /** The engine chosen in World's settings (`ui.containerEngine`), or null. */
@@ -140,6 +142,7 @@ function savedLoginMasks(): string[] {
 export function shareSpec(
   input: unknown,
   engine: ContainerEngineId,
+  image: string = PAIR_BOX_IMAGE,
 ): ShareRunSpec {
   const params = asParams(input);
   const shareId = params.share_id;
@@ -152,17 +155,20 @@ export function shareSpec(
   return {
     engine,
     name: volume,
-    image: PAIR_BOX_IMAGE,
+    image,
     hostname: "pair-box",
     shareId,
     workdir: "/workspace",
-    mounts: [{ kind: "volume", volume, target: "/workspace", writable: true }],
+    mounts: [
+      { kind: "volume", volume, target: "/workspace", writable: true },
+      {
+        kind: "volume",
+        volume: shareHostKeyVolume(shareId),
+        target: PAIR_BOX.hostKeyDir,
+        writable: true,
+      },
+    ],
     maskFiles: savedLoginMasks(),
-    // Its own network with open outbound, the owner's choice until the
-    // egress allow-list lands (task 7); that includes this computer and what
-    // it can reach (`OPEN_NETWORK_NOTE`). Nothing is published inbound: World
-    // reaches the login through the engine (`exec … sshd -i`).
-    network: { mode: "open", networkName: shareNetworkName(shareId) },
     logins: loginsOf(params.logins),
     users,
     limits: {
@@ -178,6 +184,7 @@ export function createContainers(ports: Ports = {}) {
   const run: EngineRun =
     ports.run ??
     ((argv, timeoutMs) => runProcessWithCodeTimeout(argv, timeoutMs));
+  const image = ports.image ?? PAIR_BOX_IMAGE;
   const context = { homeDir: ports.homeDir ?? homedir() };
   const placement = (engine: ContainerEngineId) =>
     localPlacement({ engine, run, context });
@@ -186,7 +193,7 @@ export function createContainers(ports: Ports = {}) {
   const build = createImageBuild({
     process: ports.buildProcess ?? spawnBuildProcess,
     tempRoot,
-    tag: PAIR_BOX_IMAGE,
+    tag: image,
   });
 
   /** The engine a call names, else the one chosen in World's settings. */
@@ -221,7 +228,7 @@ export function createContainers(ports: Ports = {}) {
         containers.push(...(await local.list()));
         images.push({
           engine: id,
-          built: await local.hasImage(PAIR_BOX_IMAGE),
+          built: await local.hasImage(image),
         });
       } catch (error) {
         unavailable.push({ engine: id, reason: plain(error) });
@@ -248,7 +255,7 @@ export function createContainers(ports: Ports = {}) {
     const local = placement(engine);
     const ready = await local.available();
     if (!ready.ok) throw new PlacementError(ready.reason);
-    const spec = shareSpec(params, engine);
+    const spec = shareSpec(params, engine, image);
     const started = await local.start(spec);
     return joined(local, started.name, engine, spec.users.access);
   }
@@ -269,6 +276,7 @@ export function createContainers(ports: Ports = {}) {
           pids: kept.pids,
         },
         engine,
+        image,
       );
     const started = await local.startAgain(name, specFor);
     // Only the shared account can run (`usersFor`), so that is its access.

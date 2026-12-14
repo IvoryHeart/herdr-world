@@ -60,7 +60,16 @@ import {
 import { sharedRouteFolder } from "../herdr-core/ssh-forward";
 import { SharedRouteSlot } from "../herdr-core/share-route";
 import { SharedInputGate } from "../share/drivers/gate";
+import type { Scheduler } from "../service/clock";
+import { type SendModelCall, sendModelCall } from "../share/broker/broker";
+import { openSharedRun, runTerminalState } from "../share/broker/launch";
+import {
+  createRunBrokers,
+  type OpenRun,
+  type RunBrokers,
+} from "../share/broker/runs";
 import type { SharedRunToken } from "../share/harness/types";
+import { startLoginProcess } from "../share/login/process";
 import {
   claimShareTaskRun,
   type ShareTaskRunClaim,
@@ -93,8 +102,10 @@ export type CoreRpcServices = {
   host(connectionId: string): CoreHost | null;
   /** Whether a connection is a shared container (share-world D5). */
   sharedHost(connectionId: string): boolean;
-  /** This World's own token for a harness, for runs in a shared container. */
+  /** This World's own token for a harness; it never leaves the service. */
   sharedRunToken(harness: string): SharedRunToken | undefined;
+  /** The model calls World makes for runs in a shared container (D5). */
+  runBrokers?: RunBrokers;
   /** Who may type into a shared container (share-world D9). */
   sharedInput?: SharedInputGate;
   /** The ways into containers other people share (share-world D14). */
@@ -130,14 +141,28 @@ export function composeCore(
     conversations?: PublishedConversations;
     /** The Vault file a shared run's token is read from; none in test doubles. */
     vaultPath?: string;
+    scheduler: Scheduler;
+    /** Makes a run's model calls; only tests send them elsewhere. */
+    sendModelCall?: SendModelCall;
   },
 ) {
   const topology = args.topology ?? memoryCoreTopologyPort();
-  const { readSettings, conversations, vaultPath, ...connections } = args;
+  const { readSettings, conversations, vaultPath, scheduler, ...connections } =
+    args;
   const sharedInput = new SharedInputGate();
   const sharedRoutes = new SharedRouteSlot();
+  const runBrokers = createRunBrokers({
+    start: startLoginProcess,
+    send: args.sendModelCall ?? sendModelCall,
+    scheduler,
+    terminal: (at, terminal) => runTerminalState(core.manager)(at, terminal),
+  });
   const core = createCoreConnections({
     ...connections,
+    observed(connectionId, generation) {
+      runBrokers.changed();
+      args.observed?.(connectionId, generation);
+    },
     sharedInput: sharedInput.refusal,
     sharedRoutes,
     topology: () => topology,
@@ -153,6 +178,7 @@ export function composeCore(
     manager: core.manager,
     topology,
     host,
+    runBrokers,
     sharedInput,
     sharedRoutes: { slot: sharedRoutes, makeFolder: sharedRouteFolder },
     sharedHost: (connectionId) =>
@@ -176,7 +202,11 @@ export function composeCore(
         ),
     }),
   };
-  return { core, rpc };
+  const stop = async () => {
+    await runBrokers.stop();
+    await core.stop();
+  };
+  return { core: { ...core, stop }, rpc };
 }
 
 function addresses(value: unknown): string[] {
@@ -266,12 +296,14 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                 text: String(p.text ?? "").slice(0, 16_000),
               });
         // In a shared container a harness runs only headless, started
-        // directly, with this World's own token as that run's secret
-        // environment (share-world D5).
+        // directly, and World makes its model calls with this World's own
+        // token, which never enters the container (share-world D5).
         let sharedRun: SharedRunPlan | undefined;
         // A run on a share task: its owner's, or a helper's who chose to
         // help, one at a time, in the task's worktree (share-world D6).
         let taskRun: ShareTaskRunClaim | null = null;
+        let access: OpenRun | null = null;
+        const host = core.host(connectionId);
         try {
           const sharedHost = core.sharedHost(connectionId);
           sharedRun = sharedRunPlan(
@@ -289,18 +321,30 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             throw new SharedRunRefused(
               "This shared container's herdr-core can't take a run's prompt; rebuild the pair-box image.",
             );
+          const at = {
+            connection_id: connectionId,
+            generation: lease.generation,
+          };
           taskRun = await claimShareTaskRun(rpc.services.shareTasks, {
             sharedHost,
-            at: { connection_id: connectionId, generation: lease.generation },
+            at,
             taskId: p.share_task,
             help: p.help === true,
           });
+          if (sharedRun)
+            access = await openSharedRun(sharedRun, {
+              brokers: core.runBrokers,
+              at,
+              host,
+              token: core.sharedRunToken,
+              published: () => rpc.services.sharing?.service?.published() ?? [],
+              claim: taskRun,
+            });
         } catch (error) {
           if (error instanceof SharedRunRefused)
             throw new CoreOperationRefused(error.message);
           throw error;
         }
-        const host = core.host(connectionId);
         // The core's own file API on its host (agent-university D5).
         const files = coreFiles(lease.runtime);
         const runner =
@@ -322,7 +366,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
               ? {
                   text: "",
                   program: sharedRun.program,
-                  secretEnv: sharedRun.secretEnv,
+                  secretEnv: access?.env ?? {},
                 }
               : {
                   ...(launch?.args ? { args: launch.args } : {}),
@@ -367,7 +411,13 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
               return resolveCoreExecutable(host, kind);
             },
           },
-        );
+        ).catch((error: unknown) => {
+          access?.end();
+          throw error;
+        });
+        // An uncertain start keeps no access: nobody knows its terminal.
+        if ("terminal_id" in launched) access?.started(launched.terminal_id);
+        else access?.end();
         await settleShareTaskRun(taskRun, launched);
         // What the start left out (the host's harness files could not be read).
         const result =

@@ -9,14 +9,14 @@ pair-box's herdr-core session SHALL admit the two Worlds of its share and no oth
 - **WHEN** a World that holds no grant for the share tries to connect to pair-box
 - **THEN** it is refused before it reaches the core socket
 
-### Requirement: Per-run environment without files
+### Requirement: A shared run's environment holds no credential
 
-World SHALL pass a run's credentials as per-run environment on `terminal.run` and SHALL NOT write them to a file, log them, store them in World's stores or include them in any published fact. In the `per-person` mode the credential proxy SHALL add them so they never enter the container.
+World SHALL give a run in a shared container only the address of its model relay and a random placeholder made for that run, as per-run environment on `terminal.run`. It SHALL NOT put a credential in the container's environment, arguments, files or core's run record, nor write a credential or a placeholder to a log, World's stores, a history entry, an error or any published fact.
 
 #### Scenario: A Claude run
 
 - **WHEN** Dev B's World starts a headless Claude run on pair-box
-- **THEN** Dev B's token reaches only that run, no file in pair-box holds it, and no snapshot, log or history entry contains it
+- **THEN** the run gets the relay's address and its placeholder, its model calls are made by Dev B's World with Dev B's token, and neither the container nor any snapshot, log or history entry holds that token
 
 ### Requirement: A started local shared container is a host
 

@@ -7,7 +7,7 @@ import {
 import {
   CONTAINER_LIMIT_BOUNDS,
   NO_DISK_LIMIT_NOTE,
-  OPEN_NETWORK_NOTE,
+  NO_NETWORK_NOTE,
 } from "../../../../shared/containerShare";
 import { harnessName } from "../../../../shared/harnessLabels";
 import type { HarnessListing } from "./containersReply";
@@ -65,8 +65,9 @@ export function AccessField() {
       </label>
       <p className="share-warning" role="note">
         <TriangleAlert size={13} aria-hidden="true" /> Trusted teammates only.
-        Everyone with a key logs in as one account, and a run's token is visible
-        to that account while it runs.
+        Everyone with a key logs in as one account: each can see and change the
+        other's work, and can spend the model access of a run while it goes on.
+        The token itself never enters the container.
       </p>
     </fieldset>
   );
@@ -115,7 +116,7 @@ export function LimitFields({
 export function ReachNote() {
   return (
     <p className="share-warning" role="note" data-field="reach">
-      <TriangleAlert size={13} aria-hidden="true" /> {OPEN_NETWORK_NOTE}{" "}
+      <TriangleAlert size={13} aria-hidden="true" /> {NO_NETWORK_NOTE}{" "}
       {NO_DISK_LIMIT_NOTE}
     </p>
   );

@@ -7,6 +7,7 @@ import {
   parseContainerList,
 } from "./placement";
 import type { ShareRunSpec } from "./run-spec";
+import { fakeDocker, inspectedImage } from "./testing/docker";
 
 const ID = "a".repeat(64);
 const spec = (engine: "docker" | "podman"): ShareRunSpec => ({
@@ -24,7 +25,6 @@ const spec = (engine: "docker" | "podman"): ShareRunSpec => ({
       writable: true,
     },
   ],
-  network: { mode: "none" },
   users: { access: "shared-account", user: "pair" },
   limits: { memoryMb: 2048, cpus: 2, pids: 512 },
 });
@@ -67,7 +67,8 @@ function fake(
     calls.push({ argv, timeoutMs });
     const answer = answers(argv);
     if (answer instanceof Error) throw answer;
-    return { code: 0, stdout: "", stderr: "", ...answer };
+    const stdout = argv[1] === "image" ? inspectedImage() : "";
+    return { code: 0, stdout, stderr: "", ...answer };
   };
   return { run, calls };
 }
@@ -117,7 +118,7 @@ test.each([
 );
 
 test.each(["docker", "podman"] as const)(
-  "%s: start checks the image then runs the built argv",
+  "%s: start checks the image, drops an earlier host key, then runs the built argv",
   async (engine) => {
     const { run, calls } = fake((argv) =>
       argv[1] === "run" ? { stdout: `${ID}\n` } : {},
@@ -132,50 +133,81 @@ test.each(["docker", "podman"] as const)(
       "inspect",
       PAIR_BOX_IMAGE,
     ]);
-    expect(calls[1]!.argv.slice(0, 3)).toEqual([engine, "run", "--detach"]);
-    expect(calls[1]!.argv).toContain("--network=none");
-    expect(calls[1]!.argv).toContain("--label=herdr-world.share=demo");
-    expect(calls[1]!.argv.at(-1)).toBe(PAIR_BOX_IMAGE);
+    expect(calls[1]!.argv).toEqual([
+      engine,
+      "volume",
+      "rm",
+      "herdr-world-share-demo.key",
+    ]);
+    const { argv } = calls[2]!;
+    expect(argv.slice(0, 3)).toEqual([engine, "run", "--detach"]);
+    expect(argv).toContain("--network=none");
+    expect(argv).toContain("--label=herdr-world.share=demo");
+    expect(argv.at(-1)).toBe(PAIR_BOX_IMAGE);
+    expect(calls).toHaveLength(3);
     for (const call of calls) expect(call.timeoutMs).toBeGreaterThan(0);
   },
 );
 
-test("an open-network share makes its own network once, labelled, before running", async () => {
-  const open: ShareRunSpec = {
-    ...spec("docker"),
-    network: { mode: "open", networkName: "herdr-world-share-demo-net" },
-  };
-  const missing = fake((argv) =>
-    argv[1] === "network" && argv[2] === "inspect"
-      ? { code: 1, stderr: "Error: No such network" }
-      : argv[1] === "run"
-        ? { stdout: `${ID}\n` }
+test("a host key lives exactly as long as its container", async () => {
+  const docker = fakeDocker();
+  const placement = localPlacement({
+    engine: "docker",
+    run: docker.run,
+    context,
+  });
+  const key = "herdr-world-share-demo.key";
+  const keyed = spec("docker");
+  keyed.mounts.push({
+    kind: "volume",
+    volume: key,
+    target: "/etc/herdr-share/login",
+    writable: true,
+  });
+  // One an interrupted removal left behind is never used again.
+  docker.world.volumes.add(key);
+  await placement.start(keyed);
+  const did = () => docker.calls.map((argv) => argv.slice(1, 3).join(" "));
+  expect(did().indexOf("volume rm")).toBeLessThan(
+    did().indexOf("run --detach"),
+  );
+  // A second start finds it in use by the container that is still there.
+  await expect(placement.start(keyed)).rejects.toThrow("already exists");
+  expect(docker.world.volumes.has(key)).toBe(true);
+  await placement.stop("herdr-world-share-demo");
+  expect(docker.world.volumes.has(key)).toBe(true);
+  await placement.destroy("herdr-world-share-demo");
+  expect([...docker.world.volumes]).toEqual(["herdr-world-share-demo"]);
+});
+
+test("a host key the engine won't remove is said, and no new container gets it", async () => {
+  const { run, calls } = fake((argv) =>
+    argv[1] === "volume"
+      ? { code: 1, stderr: "Error: odd trouble in /home/example/secret" }
+      : argv[1] === "ps"
+        ? { stdout: dockerList }
         : {},
   );
-  await localPlacement({ engine: "docker", run: missing.run, context }).start(
-    open,
+  const placement = localPlacement({ engine: "docker", run, context });
+  await expect(placement.start(spec("docker"))).rejects.toThrow(
+    "Docker couldn't make the container a new SSH host key.",
   );
-  expect(missing.calls.map((call) => call.argv.slice(1, 3))).toEqual([
-    ["image", "inspect"],
-    ["network", "inspect"],
-    ["network", "create"],
-    ["run", "--detach"],
-  ]);
-  expect(missing.calls[2]!.argv).toEqual([
-    "docker",
-    "network",
-    "create",
-    "--driver=bridge",
-    "--label=herdr-world.share=demo",
-    "herdr-world-share-demo-net",
-  ]);
-  const present = fake((argv) =>
-    argv[1] === "run" ? { stdout: `${ID}\n` } : {},
+  expect(calls.some(({ argv }) => argv[1] === "run")).toBe(false);
+  await expect(placement.destroy("herdr-world-share-demo")).rejects.toThrow(
+    "herdr-world-share-demo is removed, but Docker kept its SSH host key; remove the volume herdr-world-share-demo.key before sharing it again.",
   );
-  await localPlacement({ engine: "docker", run: present.run, context }).start(
-    open,
-  );
-  expect(present.calls.some((call) => call.argv[2] === "create")).toBe(false);
+});
+
+test("an image an older World built is not run: its login and its network are the old ones", async () => {
+  for (const stdout of [inspectedImage("1"), "[{}]", "", "not json"]) {
+    const { run, calls } = fake(() => ({ stdout }));
+    const placement = localPlacement({ engine: "docker", run, context });
+    await expect(placement.start(spec("docker"))).rejects.toThrow(
+      "was built by an older World; press Build image",
+    );
+    expect(calls).toHaveLength(1);
+    expect(await placement.hasImage(PAIR_BOX_IMAGE)).toBe(false);
+  }
 });
 
 test("start with a missing image says so plainly and never runs", async () => {
@@ -279,8 +311,8 @@ test.each(["docker", "podman"] as const)(
     ).toEqual([
       [engine, "stop", "herdr-world-share-demo"],
       [engine, "rm", "--force", "herdr-world-share-demo"],
-      // The share's own network goes with its container.
-      [engine, "network", "rm", "herdr-world-share-demo-net"],
+      // Its host key goes with its container; the workspace stays.
+      [engine, "volume", "rm", "herdr-world-share-demo.key"],
     ]);
     for (const bad of ["unrelated", "--all", "x; reboot", ID.slice(0, 12)]) {
       calls.length = 0;

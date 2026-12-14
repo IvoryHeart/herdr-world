@@ -1,10 +1,10 @@
 /**
  * Whose token a run in a shared container uses (share-world D5): always the
- * person whose World starts it, from that World's own Vault, passed as the
- * run's secret environment and nowhere else, to the harness's headless
- * command only (`shared-run-program.ts`). A shared container never falls
- * back to a login stored on any computer or in the container, and never to
- * another person's token.
+ * person whose World starts it, from that World's own Vault. The token stays
+ * there: World makes the run's model calls itself (`broker/`), and only the
+ * harness's headless command is started (`shared-run-program.ts`). A shared
+ * container never falls back to a login stored on any computer or in the
+ * container, and never to another person's token.
  */
 
 import { harnessEntry, harnessId } from "../../../shared/harnessRegistry";
@@ -41,8 +41,10 @@ export type SharedRunEnvPorts = {
 
 /** What a launch in a shared container starts with. */
 export type SharedRunPlan = {
-  /** The token, as the run's secret environment only. */
-  secretEnv: Record<string, string>;
+  /** Whose model calls World makes for the run; it holds no token. */
+  adapter: SharedRunHarness;
+  /** The harness, as a person knows it. */
+  name: string;
   /** The adapter's headless command, started directly (D5). */
   program: CoreLaunchProgram;
 };
@@ -62,8 +64,8 @@ function supportedAdapter(id: string): SharedRunHarness {
 
 /**
  * The plan for a launch, or undefined when it needs none: a host that isn't
- * a shared container, or a plain shell. A harness carries the token, so in
- * a shared container it runs only as its adapter's headless command (D5,
+ * a shared container, or a plain shell. A harness spends the person's
+ * account, so in a shared container it runs only as its adapter's headless command (D5,
  * version 1): a profile, a resume or a launch without a prompt would be an
  * interactive session, and is refused. Throws `SharedRunRefused` with one
  * plain sentence when the launch is refused, the container can't run that
@@ -89,13 +91,13 @@ export function sharedRunPlan(
     throw new SharedRunRefused(
       `A run in a shared container needs a prompt: ${name} runs there headless, with no interactive session.`,
     );
-  const token = ports.token(id);
-  if (!token)
+  if (!ports.token(id))
     throw new SharedRunRefused(
       `Set your ${name} token in Integrations → Vault first. A shared container only runs with the token of the person who starts the run.`,
     );
   return {
-    secretEnv: adapter.credentialEnv(token),
+    adapter,
+    name,
     program: sharedRunProgram(adapter, launch.prompt.trim()),
   };
 }

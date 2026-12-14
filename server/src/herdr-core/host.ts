@@ -1,5 +1,9 @@
 import type { ContainerEngineId } from "../../../shared/containerEngine";
-import { sshCommandArgv, sshReadCommandArgv } from "../terminal/ssh-command";
+import {
+  sshBridgeCommandArgv,
+  sshCommandArgv,
+  sshReadCommandArgv,
+} from "../terminal/ssh-command";
 import { powershellCommand } from "../terminal/ssh-windows";
 import {
   harnessReadiness,
@@ -43,6 +47,12 @@ export type CoreHost = {
     /** The share's identity when another person runs the container. */
     uid?: string;
   };
+  /**
+   * Set only for a share container: the argv that runs one fixed command in
+   * it as its account, with standard input and output held open for as long
+   * as the caller likes, over this World's own way in.
+   */
+  openArgv?(command: readonly string[]): Promise<string[]>;
   /** A Windows host: scripts are PowerShell, executables Windows paths. */
   windows: boolean;
   run(
@@ -117,6 +127,14 @@ export function coreHostForProfile(
       destination,
       sharedContainer: { engine, shareId, ...(uid ? { uid } : {}) },
       windows: false,
+      openArgv: async (command) =>
+        uid
+          ? sshBridgeCommandArgv(
+              destination,
+              command.map(shQuote).join(" "),
+              (await sharedRoutes.open(uid)).command,
+            )
+          : shareExecArgv(engine, shareId, command, true),
       run: (script, timeoutMs) => runScript(script, { timeoutMs }),
       runInput: (script, input, timeoutMs) =>
         runScript(script, { timeoutMs, input }),

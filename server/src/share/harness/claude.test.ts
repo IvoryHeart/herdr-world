@@ -61,12 +61,19 @@ describe("claude shared-run adapter", () => {
       );
   });
 
-  test("credential variables are safe and carry the token", () => {
-    expect(h.credentialEnv({ kind: "oauth", value: "fake-oauth" })).toEqual({
-      CLAUDE_CODE_OAUTH_TOKEN: "fake-oauth",
+  test("a run's variables name the relay and a placeholder, never a credential", () => {
+    const at = { address: "http://127.0.0.1:8080", placeholder: "world-run-1" };
+    const common = {
+      ANTHROPIC_BASE_URL: at.address,
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    };
+    expect(h.runEnv({ ...at, kind: "oauth" })).toEqual({
+      ...common,
+      CLAUDE_CODE_OAUTH_TOKEN: at.placeholder,
     });
-    expect(h.credentialEnv({ kind: "api_key", value: "fake-key" })).toEqual({
-      ANTHROPIC_API_KEY: "fake-key",
+    expect(h.runEnv({ ...at, kind: "api_key" })).toEqual({
+      ...common,
+      ANTHROPIC_API_KEY: at.placeholder,
     });
     expect(isCoreEnvName("HC_X")).toBe(false);
     expect(isCoreEnvName("1A")).toBe(false);
@@ -167,14 +174,16 @@ describe("claude shared-run adapter", () => {
     expect(event.type === "progress" && event.summary.length).toBe(200);
   });
 
-  test("events never carry the token", () => {
-    const token = "fake-secret-token";
-    const env = h.credentialEnv({ kind: "oauth", value: token });
-    expect(Object.keys(env).join()).not.toContain(token);
-    const ev = h.readOutputLine(
-      line({ type: "result", is_error: false, session_id: "s" }),
-    );
-    expect(JSON.stringify(ev)).not.toContain(token);
+  test("its model calls go to one https origin and a short fixed list", () => {
+    expect(new URL(h.model.origin).origin).toBe(h.model.origin);
+    expect(new URL(h.model.origin).protocol).toBe("https:");
+    for (const { method, target } of h.model.calls) {
+      expect(method).toBe("POST");
+      expect(target).toStartWith("/v1/messages");
+    }
+    const listed = h.model.requestHeaders;
+    for (const name of ["authorization", "x-api-key", "cookie", "host"])
+      expect(listed).not.toContain(name);
   });
 
   test("handover prompt is deterministic", () => {

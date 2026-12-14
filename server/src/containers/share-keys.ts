@@ -5,8 +5,8 @@
  * Both are public; World never sees, stores or sends a private key.
  *
  * A login key is added to a running container through its engine, in the key
- * file the image's entrypoint keeps on the container's in-memory `/run`. The
- * key is standard input of a fixed script, never part of it, and its line
+ * file on the container's in-memory `/run`, which only its root may change,
+ * so one login can't let another in. The key is standard input of a fixed script, never part of it, and its line
  * ends in a word naming the share, so taking it out again never touches a
  * key the container started with. Stopping the container forgets it.
  */
@@ -18,8 +18,8 @@ import type { EngineRun } from "./engines";
 import {
   PAIR_BOX,
   pairBoxPlainArgv,
-  shareExecArgv,
   shareHostKeyArgv,
+  shareRootArgv,
 } from "./share-container";
 
 const TIMEOUT_MS = 10_000;
@@ -34,7 +34,7 @@ export const readShareHostKey = (
 ): Promise<EngineCallOutcome> =>
   callEngine(run, shareHostKeyArgv(engine, shareId), TIMEOUT_MS);
 
-/** The key file changes one at a time, and only where the entrypoint made it. */
+/** The key file changes one at a time, and only where `pair-box-login` made it. */
 const CHANGE_KEYS = [
   "set -eu",
   "umask 077",
@@ -55,6 +55,8 @@ export const ADD_LOGIN_SCRIPT = [
 export const REMOVE_LOGIN_SCRIPT = [
   ...CHANGE_KEYS,
   'grep -v -e " $line$" "$f" >"$f.next" || [ "$?" = 1 ]',
+  // sshd reads it as `box`.
+  'chmod 0644 "$f.next"',
   'mv -f "$f.next" "$f"',
 ].join("\n");
 
@@ -78,7 +80,7 @@ const changeKeys = async (
 ): Promise<boolean> => {
   const outcome = await callEngine(
     (argv, timeoutMs) => run(argv, { timeoutMs, input: `${line}\n` }),
-    shareExecArgv(
+    shareRootArgv(
       engine,
       shareId,
       pairBoxPlainArgv(["/bin/sh", "-c", script]),

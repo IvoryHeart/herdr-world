@@ -1,12 +1,13 @@
 /**
  * A fake Docker for container tests (openspec share-world, D11): it keeps
  * the containers World runs and answers `info`, `image inspect`, `ps`, `run`,
- * `container inspect`, `start`, `stop` and `rm` the way Docker's command line
+ * `container inspect`, `start`, `stop`, `rm` and `volume rm` the way Docker's command line
  * prints them. `inspect` is worked out from the `run` argv, so a test can
  * change one thing (`change`) and see it noticed.
  */
 import { runOptions } from "../container-check";
 import type { EngineRun } from "../engines";
+import { PAIR_BOX_RECIPE } from "../placement";
 
 type Inspected = {
   Id: string;
@@ -67,7 +68,7 @@ export function inspectedFrom(argv: readonly string[], id: string): Inspected {
       NetworkMode: network,
       PortBindings: {},
       RestartPolicy: { Name: "no", MaximumRetryCount: 0 },
-      CapAdd: null,
+      CapAdd: runOptions(argv, "cap-add").map((cap) => `CAP_${cap}`),
       CapDrop: runOptions(argv, "cap-drop"),
       Devices: [],
       DeviceRequests: null,
@@ -93,6 +94,15 @@ export function inspectedFrom(argv: readonly string[], id: string): Inspected {
   };
 }
 
+const volumesOf = ({ Mounts }: Inspected) =>
+  Mounts.filter(({ Type }) => Type === "volume").map(({ Name }) =>
+    String(Name),
+  );
+
+/** What `image inspect` prints for an image built from this recipe. */
+export const inspectedImage = (recipe = PAIR_BOX_RECIPE) =>
+  JSON.stringify([{ Config: { Labels: { "pair-box.recipe": recipe } } }]);
+
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
 const no = (stderr: string, code = 1) => ({ code, stdout: "", stderr });
 
@@ -102,6 +112,10 @@ export function fakeDocker() {
   const world = {
     /** Whether the pair-box image is there. */
     image: true,
+    /** Which recipe that image says it was built from. */
+    recipe: PAIR_BOX_RECIPE,
+    /** The named volumes; `run` makes the ones it mounts. */
+    volumes: new Set<string>(),
     /** Whether the daemon answers. */
     up: true,
   };
@@ -126,7 +140,9 @@ export function fakeDocker() {
         JSON.stringify({ ServerVersion: "29.0.0", SecurityOptions: [] }),
       );
     if (verb === "image")
-      return world.image ? ok("[{}]") : no("Error: No such image");
+      return world.image
+        ? ok(inspectedImage(world.recipe))
+        : no("Error: No such image");
     if (verb === "ps")
       return ok(
         [...containers.values()]
@@ -153,11 +169,20 @@ export function fakeDocker() {
           125,
         );
       containers.set(id, made);
+      for (const name of volumesOf(made)) world.volumes.add(name);
       return ok(`${id}\n`);
     }
     if (verb === "container" && second === "inspect") {
       const found = at(argv.at(-1));
       return found ? ok(JSON.stringify([found])) : no("No such container");
+    }
+    if (verb === "volume" && second === "rm") {
+      const name = argv.at(-1) ?? "";
+      if (!world.volumes.has(name)) return no(`no such volume: ${name}`);
+      if ([...containers.values()].some((c) => volumesOf(c).includes(name)))
+        return no(`remove ${name}: volume is in use - [${"a".repeat(64)}]`);
+      world.volumes.delete(name);
+      return ok(`${name}\n`);
     }
     if (verb === "start") return state(argv.at(-1), "running");
     if (verb === "stop") return state(argv.at(-1), "exited");

@@ -30,7 +30,12 @@ liveTest(
     const shareId = `login-${crypto.randomUUID().slice(0, 8)}`;
     const name = `herdr-world-share-${shareId}`;
     const at = { engine: "docker", shareId } as const;
-    const containers = createContainers({ homeDir: join(root, "home") });
+    const containers = createContainers({
+      homeDir: join(root, "home"),
+      ...(process.env.HERDR_WORLD_LIVE_IMAGE
+        ? { image: process.env.HERDR_WORLD_LIVE_IMAGE }
+        : {}),
+    });
     const key = async (file: string) => {
       await Bun.$`ssh-keygen -q -t ed25519 -N "" -C "" -f ${join(root, file)}`.quiet();
       return (await readFile(join(root, `${file}.pub`), "utf8")).trim();
@@ -84,7 +89,8 @@ liveTest(
         return { stdout, code: await child.exited };
       };
 
-      const listener = await running("sshd");
+      // No login server runs while nobody is logged in.
+      expect(await running("sshd")).toBe(0);
 
       // The container doesn't know the key until the sharer's World adds it.
       expect((await once("id -un")).code).toBe(255);
@@ -109,8 +115,8 @@ liveTest(
       });
       expect(await open.exited).toBe(255);
       await Promise.all(pair.started.map(({ gone }) => gone));
-      // Its sshd is gone, so only the container's own listener is left.
-      expect(await running("sshd")).toBe(listener);
+      // Its sshd, root's and the account's, is gone.
+      expect(await running("sshd")).toBe(0);
       // As with any ssh, a program it started stays: design D14 says so, and
       // a revoke therefore stops the container as well.
       expect(await running("98765")).toBe(1);
@@ -134,8 +140,7 @@ liveTest(
       agent.kill();
       await agent.exited;
       await Bun.$`docker rm -f ${name}`.quiet().nothrow();
-      await Bun.$`docker volume rm ${name}`.quiet().nothrow();
-      await Bun.$`docker network rm ${name}-net`.quiet().nothrow();
+      await Bun.$`docker volume rm ${name} ${name}.key`.quiet().nothrow();
       await rm(root, { recursive: true, force: true });
     }
   },

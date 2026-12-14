@@ -15,6 +15,34 @@ export type SharedRunToken = {
   value: string;
 };
 
+/**
+ * The model calls a harness's run needs, which World makes for it (D5). The
+ * run itself gets the relay's address and a placeholder, never a credential.
+ */
+export type ModelAccess = {
+  /** The provider's one address, `https` and nothing but an origin. */
+  readonly origin: string;
+  /** The only calls passed on: method, and path with its query, as sent. */
+  readonly calls: readonly { method: string; target: string }[];
+  /** Lower case names; one ending in `*` stands for all it begins. */
+  readonly requestHeaders: readonly string[];
+  readonly responseHeaders: readonly string[];
+  /** The header each kind of credential travels in, and what is before it. */
+  readonly credentialHeader: Record<
+    HarnessTokenKind,
+    { name: string; prefix: string }
+  >;
+};
+
+/** What a run is given in place of a credential. */
+export type RunAccess = {
+  /** Where the relay listens, on the container's own loopback. */
+  address: string;
+  /** Worth something only to this run's broker, and only while it runs. */
+  placeholder: string;
+  kind: HarnessTokenKind;
+};
+
 export type SharedRunOptions = {
   model?: string;
   resumeSessionId?: string;
@@ -67,8 +95,10 @@ export interface SharedRunHarness {
    * error for an option value the harness would not accept.
    */
   headlessArgv(prompt: string, options?: SharedRunOptions): HeadlessCommand;
+  /** The model calls World makes for its runs. */
+  readonly model: ModelAccess;
   /** Environment variables for the run; names are safe for herdr-core. */
-  credentialEnv(token: SharedRunToken): Record<string, string>;
+  runEnv(access: RunAccess): Record<string, string>;
   /** Reads one output line; unknown or malformed lines are `ignored`. */
   readOutputLine(line: string): SharedRunEvent;
   isQuotaExhausted(event: SharedRunEvent): boolean;

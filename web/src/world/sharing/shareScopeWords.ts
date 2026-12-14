@@ -11,7 +11,7 @@ const SCOPE_WORDS: Record<ShareScope, ScopeWords> = {
   join: {
     label: "Open the container",
     sentence:
-      "Log in to it with full control of everything inside, and, as its network is open, probably reach services on your computer and network too.",
+      "Log in to it with full control of everything inside, the model access of a run going on there included.",
   },
   view: {
     label: "See the share",

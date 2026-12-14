@@ -31,39 +31,53 @@ the tag (`skopeo inspect --format '{{.Digest}}' docker://...`) and set
 `BASE_IMAGE=docker.io/library/node:22.12.0-bookworm-slim@sha256:<digest>`.
 The build needs network access (apt, npm, releases.herdr.dev).
 
+## Files
+
+- `Containerfile`: the image. Its label `pair-box.recipe` is how World knows an
+  image it can run (`PAIR_BOX_RECIPE` in `server/src/containers/placement.ts`);
+  raise both together.
+- `entrypoint.sh`: starts herdr-core as `box`, then only keeps the container up.
+- `login.sh` (`/usr/local/sbin/pair-box-login`): the only thing that runs as
+  root, and only when World starts it. It makes the SSH host key and the login
+  key file where they are missing, then becomes the command World gave.
+- `sshd_config`: the settings of the sshd World starts for one connection.
+- `model-relay.mjs`: carries one run's model calls from the container's
+  loopback to World, which makes them.
+
 ## Run
 
 World starts it with the hardened profile of `server/src/containers/run-spec.ts`
-(`--read-only`, `--cap-drop=ALL`, `--user=10001:10001`, tmpfs on `/tmp` and
-`/run`, a named workspace volume). It needs `HERDR_SHARE_ACCESS=shared-account`
-and the people's SSH public keys in `HERDR_SHARE_LOGINS`, one per line, which
-is how World passes them; the entrypoint writes them to a file on `/run`. For
-a hand run, a read-only file of public keys at `HERDR_SHARE_AUTHORIZED_KEYS`
-(default `/etc/herdr-share/authorized_keys`) works instead. sshd listens on
-2222 inside the container; World publishes no port and logs in through the
-engine's `exec`.
+(`--network=none`, `--read-only`, `--user=10001:10001`, every capability dropped
+but the three its login server needs, tmpfs on `/tmp` and a root-owned `/run`, a
+named workspace volume, and a second volume for the host key over
+`/etc/herdr-share/login`). It needs `HERDR_SHARE_ACCESS=shared-account` and the
+people's SSH public keys in `HERDR_SHARE_LOGINS`, one per line. There is no
+listener and no port: World starts `pair-box-login sshd -i` through the engine's
+`exec` for each login.
 
 ## Hardening
 
-- Non-root throughout; the entrypoint refuses to run as root.
-- sshd runs as `box` with keys only: no passwords, no root login, no agent or
-  X11 forwarding, `AllowUsers box`. Host keys persist on the volume.
-- No secret is baked in; none is expected in the environment at start. Run
-  tokens arrive per run (D5).
+- No network: only the container's own loopback. Package installs and git
+  remotes do not work inside.
+- The main process and everything people and agents run are uid 10001 with no
+  capability in any set and `no-new-privileges`; the entrypoint refuses to run
+  as root or with a privilege.
+- The host key, the sshd settings and the login keys belong to root: `box`
+  can't read the private key or change any of them. A new container has a new
+  host key.
+- Keys only: no passwords, no root login, no terminal, agent or X11 forwarding,
+  `AllowUsers box`.
+- No secret is baked in or passed in. A run gets a placeholder and the relay's
+  address; the model credential stays with World (design D5).
 - The engine keeps at most 20 MB of the container's log (run spec). The
   workspace volume has no size limit.
-- Read-only root: every writable path is on `/workspace` or tmpfs.
+- Read-only root: every path `box` can write is on `/workspace` or `/tmp`.
 
 ## Not done yet
 
-- `per-person` mode: the entrypoint exits non-zero with a clear message; the
-  broker and per-person users are a later task.
+- `per-person` mode: the entrypoint exits non-zero with a clear message;
+  per-person users are a later task.
 - Only Claude Code is installed; other harness adapters come with D12.
-- Network egress limits: none yet. Outbound is open, so programs in the
-  container can reach the internet and services on the computer that runs it:
-  with Docker Desktop, `host.docker.internal` reaches even a service bound to
-  `127.0.0.1`. Its local network and tailnet are probably reachable too.
-  A limit has to be enforced outside the image (design D11).
 - Not built or run in CI; the image is unverified by an automated test.
 
 ## What was checked
@@ -73,9 +87,13 @@ against Docker Desktop on macOS, never in CI:
 
 - 2026-12-08: the image was built and run, with an earlier version of World's
   code: start, stop, login and the core socket forward.
-- 2026-12-14: the recipe was built without any cached layer through World's own
-  build code. With an image built earlier from this recipe: start, stop and
-  start again, SSH logins on the read-only root, log limits, copy-in, push and
-  pull.
+- 2026-12-14: the recipe was built through World's own build code; start, stop
+  and start again, SSH logins on the read-only root, log limits, copy-in, push
+  and pull.
+- 2026-12-14, recipe 2: no network; the host key, settings and login keys out of
+  `box`'s reach and a new key for a new container; and the image's real
+  `claude -p` through the model relay to a stand-in provider on the same
+  computer, with a made-up token that no program of `box` could find
+  (`server/src/share/broker/broker.live.test.ts`). No real provider was called.
 
 Not checked: Podman, Docker on Linux, and `per-person` mode.

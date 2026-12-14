@@ -1,7 +1,6 @@
 /**
  * The pair-box image's recipe, carried inside World (openspec share-world,
- * D11): the three files `containers/pair-box/Containerfile` is built from,
- * embedded as text the way World embeds herdr-core's install script, so an
+ * D11): the files `containers/pair-box/Containerfile` is built from, embedded as text the way World embeds herdr-core's install script, so an
  * installed release can build the image without a source checkout. Every pin
  * (base image, herdr-core, agents) is the recipe's own; nothing here repeats
  * or overrides one.
@@ -20,6 +19,13 @@ import entrypoint from "../../../containers/pair-box/entrypoint.sh" with {
 import coreInstall from "../../../scripts/herdr-core-install.sh" with {
   type: "text",
 };
+import login from "../../../containers/pair-box/login.sh" with { type: "text" };
+import modelRelay from "../../../containers/pair-box/model-relay.mjs" with {
+  type: "text",
+};
+import sshdConfig from "../../../containers/pair-box/sshd_config" with {
+  type: "text",
+};
 import type { ContainerEngineId } from "../../../shared/containerEngine";
 
 const CONTAINERFILE = "containers/pair-box/Containerfile";
@@ -31,6 +37,9 @@ const CONTAINERFILE = "containers/pair-box/Containerfile";
 export const RECIPE_FILES: Readonly<Record<string, string>> = {
   [CONTAINERFILE]: containerfile,
   "containers/pair-box/entrypoint.sh": entrypoint,
+  "containers/pair-box/login.sh": login,
+  "containers/pair-box/model-relay.mjs": modelRelay,
+  "containers/pair-box/sshd_config": sshdConfig,
   "scripts/herdr-core-install.sh": coreInstall,
 };
 

@@ -278,6 +278,7 @@ async function compose(
   // World's published conversations: Chat on every runtime reads these.
   const conversations = createPublishedConversations();
   const { core, rpc: coreRpc } = composeCore({
+    scheduler,
     conversations: conversations.port,
     logger: logger.child("connections"),
     changed: publishConnectionsChanged,
@@ -289,7 +290,6 @@ async function compose(
     vaultPath: paths.sourceSecrets,
     topology: storage.coreTopology,
     remapLayout,
-    // Its pages are always this service's sockets.
     sendToPage: (ws, line) =>
       safeSend(ws as ServerWebSocket<unknown>, line, "core-terminal"),
     push: (task, isCurrent) => webPush.notify(task, isCurrent),

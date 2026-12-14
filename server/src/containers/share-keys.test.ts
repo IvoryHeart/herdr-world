@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOST_KEY, LOGIN_KEY, OTHER_LOGIN_KEY } from "../share/testing/keys";
@@ -76,8 +82,15 @@ describe("a login key in the container", () => {
       `${LOGIN_KEY} herdr-world-${UID}\n`,
       `herdr-world-${UID}\n`,
     ]);
-    for (const { argv } of asked)
+    for (const { argv } of asked) {
       expect(argv.join(" ")).not.toContain(LOGIN_KEY.split(" ")[1]);
+      // The container's root changes them: its account can't (D11).
+      expect(argv.slice(0, 9)).toEqual([
+        ...["docker", "exec", "-i", "-w", "/", "-u", "0"],
+        "herdr-world-share-demo",
+        PAIR_BOX.login,
+      ]);
+    }
     expect(
       await addShareLogin(
         async () => ({ code: 1, stdout: "", stderr: "" }),
@@ -94,7 +107,7 @@ describe("a login key in the container", () => {
     const root = mkdtempSync(join(tmpdir(), "hw-keys-"));
     roots.push(root);
     const file = join(root, "authorized_keys");
-    if (keys !== null) writeFileSync(file, keys);
+    if (keys !== null) writeFileSync(file, keys, { mode: 0o644 });
     writeFileSync(join(root, "flock"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const child = Bun.spawnSync(
       ["/bin/sh", "-c", script.replace(PAIR_BOX.loginKeys, file)],
@@ -106,6 +119,7 @@ describe("a login key in the container", () => {
     return {
       ok: child.exitCode === 0,
       keys: keys === null ? null : readFileSync(file, "utf8"),
+      mode: keys === null ? null : statSync(file).mode & 0o777,
     };
   }
   const own = `${OTHER_LOGIN_KEY} owner\n`;
@@ -121,17 +135,23 @@ describe("a login key in the container", () => {
     expect(change(REMOVE_LOGIN_SCRIPT, word, twice)).toEqual({
       ok: true,
       keys: own,
+      // Root's file, which sshd reads as the account.
+      mode: 0o644,
     });
     expect(change(REMOVE_LOGIN_SCRIPT, word, `${line}\n`)).toEqual({
       ok: true,
       keys: "",
+      mode: 0o644,
     });
     const another = `${LOGIN_KEY} ${shareLoginWord(UID.replace("p", "q"))}\n`;
     expect(change(REMOVE_LOGIN_SCRIPT, word, another).keys).toBe(another);
   });
 
-  test("without the entrypoint's key file, or without a key, nothing is written", () => {
+  test("without the container's key file, or without a key, nothing is written", () => {
     expect(change(ADD_LOGIN_SCRIPT, line, null).ok).toBe(false);
-    expect(change(ADD_LOGIN_SCRIPT, "", own)).toEqual({ ok: false, keys: own });
+    expect(change(ADD_LOGIN_SCRIPT, "", own)).toMatchObject({
+      ok: false,
+      keys: own,
+    });
   });
 });
