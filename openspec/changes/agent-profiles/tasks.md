@@ -1,10 +1,9 @@
 ## Delivery state
 
-Profiles, the shared launcher and readiness are delivered. Only tasks 3.1 (profile CLI) and 3.2 (spawned-by provenance) remain; their contract details remain to be specified with those follow-ups.
+Profiles, the shared launcher and readiness are delivered. Tasks 3.1 (profile CLI) and 3.2 (spawned-by provenance) remain open.
 
 Delivered requirements are synchronized into [the current contract](../../specs/world-surfaces/creation-profiles/spec.md#requirement-agent-profiles).
-No unsynchronized requirement delta remains in this record; unfinished tasks
-and acceptance above keep the change active.
+The Reviewer starter correction is specified in this change’s creation-profiles delta.
 
 ## 1. Service
 
@@ -13,6 +12,8 @@ and acceptance above keep the change active.
 - [x] 1.3 Shared launcher replacing Board's start; verify shell-not-ready and name-taken retries, early exit, questions, impostors and lost replies with a fake Herdr, and against a throwaway Herdr session.
 - [x] 1.4 Harness readiness and login as per-harness data; verify with fake binaries, including that account details never leave the service.
 - [x] 1.5 Skill discovery on the room's host; verify with a temporary folder and an SSH argument check.
+
+- [x] 1.6 Ship the Reviewer starter without required skills and refresh the former factory profile during upgrades.
 
 ## 2. Browser
 
