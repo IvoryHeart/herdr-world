@@ -54,6 +54,7 @@ They stay on the qualified terminal relay and are outside this design.
 | Source | Facts it owns | How World learns them | Changes go back through |
 |---|---|---|---|
 | Instance registry (`<data>/instances/*.json`) | Other local World instances, peer asks | Leases renewed every 15 s; peer asks every 5 s (`shipyard/instances.ts`, `world/ask-peers.ts`) | Each instance writes only its own entry |
+| The World of a person who shares a container with you (share-world D14) | Whether the share and its scopes still stand, who that person is, the container's host key (pinned once) and the questions open in it | Asked over Tailscale: the share every minute (`share/grants/watch.ts`), questions every 15 s with the scope `ask`, in memory only (`share/grants/letters.ts`) | Accept, login key, leave, and an answer or dismissal, each a peer call that World checks |
 | World and Herdr releases | Newer versions | On check (`http/update.ts`, `herdr/release.ts`) | Install routes (security-sensitive, unchanged) |
 
 ## 5. Integrations

@@ -27,6 +27,7 @@ import { createShareCommands, type OwnContainer } from "./commands";
 import { createDriveLimits } from "./drive-limits";
 import { shareHistory } from "./history";
 import { createIncomingShareCalls } from "./incoming";
+import { createShareLetters } from "./letters";
 import { publishedShare } from "./share-record";
 import { createSharedHosts } from "./shared-hosts";
 import { watchAcceptedShares } from "./watch";
@@ -58,6 +59,8 @@ export type SharingPorts = {
   ): Promise<unknown>;
   questions: Parameters<typeof sharedQuestions>[0];
   publish(): void;
+  /** The questions other people's Worlds list changed. */
+  lettersChanged(): void;
   log(message: string): void;
 };
 
@@ -215,6 +218,14 @@ export function createSharing(ports: SharingPorts) {
     publish,
     log,
   });
+  const letters = createShareLetters({
+    shares,
+    identity,
+    send,
+    scheduler: ports.scheduler,
+    now: ports.now,
+    changed: ports.lettersChanged,
+  });
   /** Why a share doesn't work now, where this World knows. */
   const problem = ({ uid, role, state }: ShareRecord) =>
     state !== "active"
@@ -228,6 +239,8 @@ export function createSharing(ports: SharingPorts) {
     published: () =>
       shares.list().map((share) => publishedShare(share, problem(share))),
     commands,
+    /** Questions asked in containers other people share with this World. */
+    letters: letters.asks,
     /** The ways into containers other people share, for World's transports. */
     routes,
     /** What each share lets its recipient drive. */
@@ -249,10 +262,11 @@ export function createSharing(ports: SharingPorts) {
     /** Resolves once both have looked for the first time. */
     async start() {
       hosts.settle();
-      await Promise.all([listener.start(), watch.start()]);
+      await Promise.all([listener.start(), watch.start(), letters.start()]);
     },
     async stop() {
       watch.stop();
+      letters.stop();
       sessions.endAll();
       logins.endAll();
       await Promise.all([listener.stop(), routes.closeAll()]);

@@ -19,7 +19,7 @@ export type CloseForPerson = (
 ) => Promise<void>;
 
 // A newline or tab is text; any other control character could drive a terminal.
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
+export const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
 
 export function sharedQuestions(ports: {
   open(): readonly LedgerAsk[];

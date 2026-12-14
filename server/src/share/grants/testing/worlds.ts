@@ -234,6 +234,7 @@ export function shareWorld(
   const engine: string[] = [];
   const faults = { engine: false };
   const clock = { now: 0 };
+  const letters = { changed: 0 };
   const person = { current: PEOPLE[address] ?? null };
   const keys = fakeShareKeys();
   const hosts = fakeProfiles(address === DEV_A_ADDRESS ? [SHARED] : []);
@@ -245,6 +246,7 @@ export function shareWorld(
     ...ports,
     shares,
     scheduler,
+    lettersChanged: () => void (letters.changed += 1),
     now: () => clock.now,
     profiles: hosts.catalogue,
     person: async () => person.current,
@@ -277,6 +279,7 @@ export function shareWorld(
     faults,
     clock,
     person,
+    letters,
     container: keys.box,
     profiles: hosts.profiles,
     connects: hosts.connects,

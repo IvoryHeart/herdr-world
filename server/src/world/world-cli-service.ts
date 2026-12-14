@@ -23,6 +23,7 @@ import {
   type WorldCliDeps,
 } from "./world-cli";
 import { type CliActor, type LedgerStore } from "./world-ledger";
+import type { OutsideAsks } from "./shared-ask";
 import { handleAskPeerRequest, type AskPeers } from "./ask-peers";
 import { createAttentionDispatcher } from "./attention-dispatch";
 import { ownerAlertConnection } from "./owner-alert-connection";
@@ -164,9 +165,13 @@ export function createWorldCliService(deps: {
   };
   // This query includes attention evidence as well as domain mutations.
   let queryRevision = ledger().get().revision;
+  let outside: OutsideAsks | null = null;
   const openAsks = () => {
     const local = ledger().openAsks();
-    const peers = deps.peers?.()?.list() ?? [];
+    const peers = [
+      ...(deps.peers?.()?.list() ?? []),
+      ...(outside?.list() ?? []),
+    ];
     return {
       ...local,
       asks: [...local.asks, ...peers],
@@ -531,6 +536,14 @@ export function createWorldCliService(deps: {
             ? "an answer needs a question ID and text"
             : "a dismissal needs a question ID",
         );
+      if (outside?.owns(p.id)) {
+        // Another person's World holds it, and delivers an answer itself.
+        if (method === "world.ask.answer") await outside.answer(p.id, answer);
+        else if (p.all_from_asker !== true) await outside.dismiss(p.id);
+        else
+          throw new Error("Dismiss another person's questions one at a time.");
+        return openAsks();
+      }
       const peers = deps.peers?.();
       if (peers?.owns(p.id)) {
         // Another World holds this question: it closes it, exactly once.
@@ -630,6 +643,10 @@ export function createWorldCliService(deps: {
         close === "dismiss" ? { allFromAsker: false } : close,
         recheck,
       ),
+    /** Lists another source of questions beside this World's own. */
+    showOutsideAsks(source: OutsideAsks) {
+      outside = source;
+    },
     /** Sibling questions changed: pages fetch the open questions again. */
     peersChanged: () => publishLedger(ledger().get().revision, true, false),
     /** `/api/world/ask-peers`: a sibling World reads or closes questions held here. */

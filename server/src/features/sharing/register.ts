@@ -58,11 +58,15 @@ export const feature = defineFeature({
               containerKey: world.slot.containerKey,
             },
             publish: world.publish,
+            lettersChanged: world.lettersChanged,
             log: (message) => kernel.logger.warn(message),
           })
         : null;
     if (world) world.slot.service = sharing;
-    if (sharing) world?.routes?.slot.fill(sharing.routes);
+    if (sharing) {
+      world?.routes?.slot.fill(sharing.routes);
+      world?.showLetters(sharing.letters);
+    }
     return {
       api: sharing,
       rpc: { "world.shares.invite": inviteRpc(sharing) },

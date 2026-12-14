@@ -22,3 +22,22 @@ Only questions asked in the shared container SHALL cross to the other person's W
 
 - **WHEN** an agent in the shared container asks a question kept for its owner
 - **THEN** Dev B's World neither sees it nor can close it, even with its id
+
+### Requirement: Letters in the other person's Post office
+
+With the scope `ask`, the other person's World SHALL list the shared container's open questions beside its own, marked as from outside, untrusted and from an unverified asker. It SHALL bound and clean their text so that showing one fetches nothing, SHALL keep none of them in its stores, and SHALL NOT relay or deliver them. An answer or dismissal SHALL go to the sharer's World, which alone closes the question and delivers the answer.
+
+#### Scenario: Dev B answers from their own Post office
+
+- **WHEN** Dev B answers Dev A's question in Dev B's World
+- **THEN** Dev A's World closes it once, as Dev B's answer, and it leaves Dev B's list
+
+#### Scenario: A letter that names a picture
+
+- **WHEN** a question from Dev A's World holds an image link, a tag or a terminal control character
+- **THEN** Dev B's World shows it as words, and neither the browser nor a terminal acts on it
+
+#### Scenario: The share ends
+
+- **WHEN** Dev A revokes the share or takes `ask` away
+- **THEN** Dev B's World lists none of its questions once it has learned of it and sends no answer
