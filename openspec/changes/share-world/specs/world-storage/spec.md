@@ -27,3 +27,12 @@ World SHALL store its shares and grants (share identity, role, the other person'
 
 - **WHEN** a change would make a revoked share active again, name another person or computer, or lower its generation, or a change would replace a pinned host key or the accepted World
 - **THEN** World refuses it
+
+### Requirement: A shared container's kept workspace
+
+A shared container's workspace volume (the engine's named volume `herdr-world-share-<share-id>`, mounted at `/workspace`) SHALL be listed in the storage catalog as a source of record with its owner, identity and limit, and with how a person disposes of it. Removing the container SHALL keep the volume; World SHALL never trim it and SHALL say that it is kept.
+
+#### Scenario: Removing a container
+
+- **WHEN** a person removes a shared container
+- **THEN** its volume, with the tasks and drivers files and every copied item, stays, and the catalog says the person deletes it with the container engine; World has no control that deletes it
