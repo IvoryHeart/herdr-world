@@ -83,6 +83,23 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
     view.close();
   });
 
+  test("Start is offered on a stopped container only and starts that one again", async () => {
+    const { client, calls } = fakeClient({
+      list: async () => listing([running, stopped]),
+    });
+    const view = await show(client);
+    const starts = [...view.host.querySelectorAll("li button")].filter(
+      (button) => button.textContent?.trim() === "Start",
+    );
+    expect(starts).toHaveLength(1);
+    expect(starts[0]?.closest("li")?.dataset.share).toBe(stopped.shareId);
+    await act(async () => {
+      starts[0]?.dispatchEvent(new Event("click", { bubbles: true }));
+    });
+    expect(calls).toEqual([{ verb: "startAgain", arg: stopped.name }]);
+    view.close();
+  });
+
   test("Remove asks first, says the volume is kept, and does nothing on Cancel", async () => {
     const { client, calls } = fakeClient();
     const view = await show(client);

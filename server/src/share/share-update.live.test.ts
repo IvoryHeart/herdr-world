@@ -255,12 +255,57 @@ liveTest(
         "hello again from Dev A\n",
       );
       expect(await inside(["ls", "-A", "/workspace/.herdr-copy-in"])).toBe("");
+
+      // A task has main checked out in its own worktree, with work not committed.
+      const task = "/workspace/tasks/t-1";
+      const boxGit = (folder: string, ...args: string[]) =>
+        inside(["git", "-C", folder, ...args]);
+      await boxGit(shared, "checkout", "--quiet", "-b", "elsewhere");
+      await boxGit(shared, "worktree", "add", "--quiet", task, "main");
+      await inside(["cp", "/workspace/shared/note.txt", `${task}/README.md`]);
+      expect(
+        field(
+          await call("world.containers.pull_preview", { item: pullItem }),
+          "preview",
+        ),
+      ).toMatchObject({
+        note: expect.stringContaining(`1 uncommitted change in ${task}`),
+      });
+      await writeFile(join(repo, "from-a.txt"), "newest from Dev A\n");
+      await run(
+        ["git", ...devA, "commit", "--quiet", "-a", "-m", "Newest"],
+        repo,
+      );
+      const newest = (await run(["git", "rev-parse", "HEAD"], repo)).trim();
+      const pushNewest = {
+        item: pushItem,
+        expected: { old_commit: fromA, new_commit: newest },
+      };
+      expect(
+        field(await call("world.containers.push", pushNewest), "result"),
+      ).toMatchObject({
+        status: "refused",
+        reason: expect.stringContaining(task),
+      });
+      expect((await boxGit(shared, "rev-parse", "main")).trim()).toBe(fromA);
+      await boxGit(task, "checkout", "--quiet", "--", "README.md");
+      expect(
+        field(await call("world.containers.push", pushNewest), "result"),
+      ).toMatchObject({ status: "done" });
+      expect((await boxGit(task, "rev-parse", "HEAD")).trim()).toBe(newest);
+      expect(await boxGit(task, "status", "--porcelain")).toBe("");
+      expect(await inside(["cat", `${task}/from-a.txt`])).toBe(
+        "newest from Dev A\n",
+      );
+
       expect(history.map((line) => line.split(":")[0])).toEqual([
         "share.pull",
         "share.push",
         "share.push",
         "share.push",
         "share.pull",
+        "share.push",
+        "share.push",
       ]);
     } finally {
       await containers

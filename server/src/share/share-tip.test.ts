@@ -10,8 +10,11 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
   realpath,
   rm,
+  symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -311,4 +314,266 @@ test("a pull into a repository that never held the copied commit is refused and 
     reason: expect.stringContaining("started from"),
   });
   expect(await ok(other, "for-each-ref")).toBe(before);
+});
+
+/** Stand-ins (`refs/replace`) that make the branch's secret look clean to git. */
+const standIns = {
+  async commit(tip: string) {
+    const tree = await ok(top, "rev-parse", `${tip}~1^{tree}`);
+    const clean = await ok(top, "commit-tree", "-m", "clean", tree);
+    await ok(top, "replace", tip, clean);
+  },
+  async blob(tip: string) {
+    const leaked = await ok(top, "rev-parse", `${tip}:settings.txt`);
+    const clean = await ok(top, "rev-parse", `${tip}:app.txt`);
+    await ok(top, "replace", leaked, clean);
+  },
+};
+
+test.each(["commit", "blob"] as const)(
+  "a secret hidden behind a replaced %s is found, and neither a copy-in nor a push sends it",
+  async (kind) => {
+    const { tip: shared } = await repositoryWithDeletedKey();
+    await copyIn([item()], target, ports());
+    const tip = await commit(top, "settings.txt", `${secret}\n`, "leak");
+    await standIns[kind](tip);
+    expect(await previewPush(item(), target, ports())).toMatchObject({
+      status: "refused",
+      reason: expect.stringContaining("settings.txt"),
+    });
+    expect(await ok(box, "rev-parse", "HEAD")).toBe(shared);
+    await rm(box, { recursive: true });
+    const [copied] = await copyIn([item()], target, ports());
+    expect(copied).toMatchObject({
+      status: "refused",
+      reason: expect.stringContaining("settings.txt"),
+    });
+    expect(await readdir(workspaceIn(join(root, "container")))).not.toContain(
+      "checkout-api",
+    );
+  },
+);
+
+/** Where a copy-in keeps what is on its way into the container. */
+const staging = () =>
+  join(workspaceIn(join(root, "container")), ".herdr-copy-in");
+
+test("a copy-in cut off half way leaves nothing in the repository's place, and the next one works", async () => {
+  const { tip } = await repositoryWithDeletedKey();
+  const working = ports();
+  // World is killed during the checkout: no later command runs, tidying included.
+  let dead = false;
+  const dying: CopyInPorts = {
+    ...working,
+    process: async (argv, options) => {
+      dead ||= argv[0] === "podman" && argv.includes("reset");
+      if (dead) throw new Error("killed");
+      return working.process(argv, options);
+    },
+  };
+  expect(await copyIn([item()], target, dying)).toMatchObject([
+    { status: "failed" },
+  ]);
+  expect(await readdir(workspaceIn(join(root, "container")))).toEqual([
+    ".herdr-copy-in",
+  ]);
+  expect(await previewPush(item(), target, ports())).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("copy it in first"),
+  });
+  expect(await copyIn([item()], target, ports())).toMatchObject([
+    { status: "copied" },
+  ]);
+  expect(await ok(box, "rev-parse", "HEAD")).toBe(tip);
+});
+
+test("of two copy-ins of one repository at once, one is copied and the other refused, and the copy is whole", async () => {
+  const { tip } = await repositoryWithDeletedKey();
+  // Both look for the folder before either has made it.
+  const working = ports();
+  const looked = Promise.withResolvers<void>();
+  let looking = 0;
+  const together: CopyInPorts = {
+    ...working,
+    process: async (argv, options) => {
+      const result = await working.process(argv, options);
+      if (argv.includes("test") && looking < 2) {
+        looking += 1;
+        if (looking === 2) looked.resolve();
+        await looked.promise;
+      }
+      return result;
+    },
+  };
+  const results = (
+    await Promise.all([
+      copyIn([item()], target, together),
+      copyIn([item()], target, together),
+    ])
+  ).flat();
+  expect(results.map(({ status }) => status).sort()).toEqual([
+    "copied",
+    "refused",
+  ]);
+  expect(results.find(({ status }) => status === "refused")?.reason).toContain(
+    "already in the container",
+  );
+  expect(await ok(box, "rev-parse", "HEAD")).toBe(tip);
+  expect(await ok(box, "status", "--porcelain")).toBe("");
+  expect(await readdir(staging())).toEqual([]);
+});
+
+test("what a cut-off copy left long ago is cleared; a recent one and what a link points at are kept", async () => {
+  await repositoryWithDeletedKey();
+  const outside = join(root, "outside");
+  await mkdir(outside);
+  await writeFile(join(outside, "keep.txt"), "keep\n");
+  await mkdir(join(staging(), "old.repo"), { recursive: true });
+  await writeFile(join(staging(), "old.repo", "half.txt"), "half\n");
+  await symlink(outside, join(staging(), "old.repo", "link"));
+  await mkdir(join(staging(), "recent.repo"));
+  const longAgo = new Date("2020-01-01T00:00:00Z");
+  await utimes(join(staging(), "old.repo"), longAgo, longAgo);
+  await copyIn([item()], target, ports());
+  expect(await readdir(staging())).toEqual(["recent.repo"]);
+  expect(await readdir(outside)).toEqual(["keep.txt"]);
+});
+
+/** A worktree of the shared copy with `branch` checked out, as an agent's task has. */
+async function boxWorktree(branch: string) {
+  const path = join(workspaceIn(join(root, "container")), "tasks", "t-1");
+  await ok(box, "worktree", "add", "--quiet", path, branch);
+  return path;
+}
+/** Copies `main` in, leaves the copy on another branch, and commits here. */
+async function pushReady() {
+  const { tip } = await repositoryWithDeletedKey();
+  await copyIn([item()], target, ports());
+  await ok(box, "checkout", "--quiet", "-b", "elsewhere");
+  const next = await commit(top, "app.txt", "three\n", "third");
+  const push = () =>
+    applyPush(
+      {
+        kind: "repository",
+        item: item(),
+        expected: { old_commit: tip, new_commit: next },
+      },
+      target,
+      ports(),
+    );
+  return { tip, next, push };
+}
+
+test("a push to a branch checked out in a task's worktree moves that worktree's files too", async () => {
+  const { next, push } = await pushReady();
+  const worktree = await boxWorktree("main");
+  expect(await push()).toMatchObject({ status: "done" });
+  expect(await ok(worktree, "rev-parse", "HEAD")).toBe(next);
+  expect(await ok(worktree, "status", "--porcelain")).toBe("");
+  // The agent's next commit adds to the pushed work; it doesn't undo it.
+  await commit(worktree, "task.txt", "done\n", "task work");
+  expect(await ok(worktree, "show", "HEAD:app.txt")).toBe("three");
+  expect(await ok(box, "branch", "--show-current")).toBe("elsewhere");
+});
+
+test("a push to a branch no worktree has checked out moves only the branch", async () => {
+  const { next, push } = await pushReady();
+  expect(await push()).toMatchObject({ status: "done" });
+  expect(await ok(box, "rev-parse", "main")).toBe(next);
+  expect(await ok(box, "show", "HEAD:app.txt")).toBe("two");
+});
+
+test("a push is refused, preview included, while the branch's worktree holds uncommitted work", async () => {
+  const { tip, push } = await pushReady();
+  const worktree = await boxWorktree("main");
+  await writeFile(join(worktree, "app.txt"), "agent's work\n");
+  const words = {
+    status: "refused",
+    reason: expect.stringContaining(
+      "1 uncommitted change in /workspace/tasks/t-1",
+    ),
+  };
+  expect(await previewPush(item(), target, ports())).toMatchObject(words);
+  expect(await push()).toMatchObject(words);
+  expect(await ok(box, "rev-parse", "main")).toBe(tip);
+  expect(await readFile(join(worktree, "app.txt"), "utf8")).toBe(
+    "agent's work\n",
+  );
+});
+
+test.each([
+  ["untracked", ""],
+  ["ignored", "notes.txt\n"],
+])(
+  "a push that would overwrite an %s file is refused and the file kept",
+  async (_kind, ignored) => {
+    const { tip } = await pushReady();
+    const worktree = await boxWorktree("main");
+    await writeFile(join(root, "exclude"), ignored);
+    await ok(box, "config", "core.excludesFile", join(root, "exclude"));
+    await writeFile(join(worktree, "notes.txt"), "agent's notes\n");
+    const next = await commit(top, "notes.txt", "my notes\n", "notes");
+    const pushed = await applyPush(
+      {
+        kind: "repository",
+        item: item(),
+        expected: { old_commit: tip, new_commit: next },
+      },
+      target,
+      ports(),
+    );
+    expect(pushed).toMatchObject({ status: "refused" });
+    expect(await ok(box, "rev-parse", "main")).toBe(tip);
+    expect(await readFile(join(worktree, "notes.txt"), "utf8")).toBe(
+      "agent's notes\n",
+    );
+  },
+);
+
+test("a push to a branch checked out twice is refused; one whose worktree is gone goes through", async () => {
+  const { tip, next, push } = await pushReady();
+  const worktree = await boxWorktree("main");
+  await ok(box, "checkout", "--quiet", "--ignore-other-worktrees", "main");
+  expect(await push()).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("more than one folder"),
+  });
+  expect(await ok(box, "rev-parse", "main")).toBe(tip);
+  await ok(box, "checkout", "--quiet", "elsewhere");
+  await rm(worktree, { recursive: true });
+  expect(await push()).toMatchObject({ status: "done" });
+  expect(await ok(box, "rev-parse", "main")).toBe(next);
+});
+
+test("a pull says what is not committed in the branch's own worktree, and nothing once it is", async () => {
+  await repositoryWithDeletedKey();
+  await copyIn([item()], target, ports());
+  const worktree = join(workspaceIn(join(root, "container")), "tasks", "t-1");
+  await ok(box, "worktree", "add", "--quiet", "-b", "task-1", worktree);
+  await writeFile(join(worktree, "app.txt"), "changed\n");
+  await writeFile(join(worktree, "new.txt"), "new\n");
+  const task = { ...pulling(), branch: "task-1" };
+  const note = expect.stringContaining(
+    "2 uncommitted changes in /workspace/tasks/t-1",
+  );
+  expect(await previewPull(task, target, ports())).toMatchObject({
+    status: "unchanged",
+    note,
+  });
+  // Another branch's work is not this branch's.
+  expect((await previewPull(pulling(), target, ports())).note).toBeUndefined();
+  const done = await commit(worktree, "app.txt", "changed\n", "work");
+  await writeFile(join(worktree, "a.txt"), "a\n");
+  await writeFile(join(worktree, "b.txt"), "b\n");
+  const ready = await previewPull(task, target, ports());
+  expect(ready).toMatchObject({ status: "ready", note });
+  const request = {
+    kind: "repository",
+    item: task,
+    expected: { old_commit: null, new_commit: done },
+  } as const;
+  expect(await applyPull(request, target, ports())).toMatchObject({
+    status: "done",
+    note,
+  });
 });

@@ -5,6 +5,8 @@ import { pairBoxCopy } from "./pair-box-copy";
 import { fakeCopyProcess } from "./testing/copy-process";
 
 const target = { engine: "docker", shareId: "demo" } as const;
+/** Where a repository is made before it gets its name. */
+const MADE = "/workspace/.herdr-copy-in/id1.repo";
 const exec = ["docker", "exec", "-u", "box", "herdr-world-share-demo"];
 const execIn = ["docker", "exec", "-i", "-u", "box", "herdr-world-share-demo"];
 
@@ -18,12 +20,23 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
     remote,
     { branch: "main", commit: tip },
     "/workspace/checkout-api",
+    "A folder",
   );
   await copy.place(remote, "/workspace/shared/plan.md");
   await copy.remove(remote);
   expect(remote).toBe("/workspace/.herdr-copy-in/id1.part");
   expect(fake.calls.map((call) => call.argv)).toEqual([
-    [...exec, "test", "!", "-e", "/workspace/checkout-api"],
+    [
+      ...exec,
+      "test",
+      "!",
+      "-e",
+      "/workspace/checkout-api",
+      "-a",
+      "!",
+      "-L",
+      "/workspace/checkout-api",
+    ],
     [...exec, "mkdir", "-p", "--", "/workspace/.herdr-copy-in"],
     [
       ...execIn,
@@ -36,17 +49,19 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
     [
       ...exec,
       "git",
+      "--no-replace-objects",
       "init",
       "--quiet",
       "--template=",
       "--",
-      "/workspace/checkout-api",
+      MADE,
     ],
     [
       ...exec,
       "git",
+      "--no-replace-objects",
       "-C",
-      "/workspace/checkout-api",
+      MADE,
       "symbolic-ref",
       "HEAD",
       "refs/heads/main",
@@ -54,15 +69,16 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
     [
       ...execIn,
       "dd",
-      "of=/workspace/checkout-api/.git/shallow",
+      "of=/workspace/.herdr-copy-in/id1.repo/.git/shallow",
       "conv=excl",
       "status=none",
     ],
     [
       ...exec,
       "git",
+      "--no-replace-objects",
       "-C",
-      "/workspace/checkout-api",
+      MADE,
       ...QUIET_WRITE,
       "fetch",
       "--quiet",
@@ -77,13 +93,16 @@ test("every container step is a fixed argv as box, bytes arriving on dd's stdin"
     [
       ...exec,
       "git",
+      "--no-replace-objects",
       "-C",
-      "/workspace/checkout-api",
+      MADE,
       ...QUIET_WRITE,
       "reset",
       "--hard",
       "--quiet",
     ],
+    [...exec, "mv", "-T", "-n", "--", MADE, "/workspace/checkout-api"],
+    [...exec, "test", "!", "-e", MADE],
     [...exec, "mkdir", "-p", "--", "/workspace/shared"],
     [...exec, "ln", "-T", "--", remote, "/workspace/shared/plan.md"],
     [...exec, "rm", "-f", "--", remote],
@@ -125,17 +144,12 @@ test("a failed take-in removes the half-made repository and reports the engine's
       "/workspace/.herdr-copy-in/id1.part",
       { branch: "main", commit: "a".repeat(40) },
       "/workspace/checkout-api",
+      "A folder",
     )
     .catch((error: unknown) => error);
   expect(failed).toMatchObject({
     status: "failed",
     message: "Docker couldn't clone the repository in the container.",
   });
-  expect(fake.calls.at(-1)?.argv).toEqual([
-    ...exec,
-    "rm",
-    "-rf",
-    "--",
-    "/workspace/checkout-api",
-  ]);
+  expect(fake.calls.at(-1)?.argv).toEqual([...exec, "rm", "-rf", "--", MADE]);
 });

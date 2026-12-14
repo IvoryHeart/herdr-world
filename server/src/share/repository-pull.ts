@@ -54,6 +54,8 @@ type RepositoryPullPlan = {
   /** The new ref's short name, `share/<share-id>/<branch>`. */
   branchName: string;
   change: RepositoryChange;
+  /** What the container holds of this branch that nobody committed, in words. */
+  note?: string;
   expected: RepositoryExpected;
 };
 
@@ -121,6 +123,7 @@ export async function planRepositoryPull(
   if (!to)
     refuse(`The shared copy of ${item.folder} has no branch "${item.branch}".`);
   const expected = { old_commit: from, new_commit: to };
+  const note = await update.uncommittedNote(container, item.branch);
   const start = from ? null : await copyStart(local, container, to, top);
   const base = {
     kind: "repository",
@@ -137,6 +140,7 @@ export async function planRepositoryPull(
       start: null,
       branchName,
       change: { ...base, commits: 0, files: [], files_total: 0 },
+      note,
       expected,
     };
   if (from && !(await isAncestor(container, from, to)))
@@ -153,6 +157,7 @@ export async function planRepositoryPull(
     start,
     branchName,
     change: { ...base, commits, files: paths, files_total: total },
+    note,
     expected,
   };
 }

@@ -11,6 +11,11 @@
  * caller can never aim these verbs at a container World didn't start.
  */
 import type { ContainerEngineId } from "../../../shared/containerEngine";
+import {
+  differenceFrom,
+  type KeptChoices,
+  keptChoices,
+} from "./container-check";
 import { asRecord, callEngine, type EngineCallOutcome } from "./engine-call";
 import {
   CONTAINER_ENGINES,
@@ -27,10 +32,12 @@ import {
 
 /** The image the share recipe builds (containers/pair-box). */
 export const PAIR_BOX_IMAGE = "localhost/herdr-world-pair-box:dev";
+const IMAGE_MISSING =
+  "The shared container image isn't built yet; press Build image under Integrations, Containers.";
 const SHARE_LABEL = "herdr-world.share";
 const ACCESS_LABEL = "herdr-world.access";
 
-/** The network World makes for one share: no other container joins it. */
+/** The network World makes for one share: no other container joins it; outbound is open. */
 export function shareNetworkName(shareId: string): string {
   return `${SHARE_NETWORK_PREFIX}${shareId}-net`;
 }
@@ -82,7 +89,22 @@ export interface ContainerPlacement {
   readonly id: string;
   readonly label: string;
   available(): Promise<PlacementAvailability>;
+  /** Whether this engine has the image; null when it didn't say. */
+  hasImage(image: string): Promise<boolean | null>;
+  /**
+   * Starts a new container. When the share's own container is already there
+   * and stopped, starts that one, if it is exactly what `spec` asks for.
+   */
   start(spec: ShareRunSpec): Promise<ContainerRef>;
+  /**
+   * Starts a stopped share container again, unchanged. `specFor` says what
+   * World would start now for the choices it was made with; one that differs
+   * from that in any option is refused.
+   */
+  startAgain(
+    name: string,
+    specFor: (kept: KeptChoices) => ShareRunSpec,
+  ): Promise<ContainerRef>;
   /** Stop and keep: the container and its workspace volume stay (archive). */
   stop(name: string): Promise<void>;
   /** Remove the container. Its named workspace volume is kept. */
@@ -93,6 +115,9 @@ export interface ContainerPlacement {
 
 /** How an engine call ended when it didn't succeed. */
 type Failure = Exclude<EngineCallOutcome, { kind: "ok" }>;
+
+/** An engine's words for a name that is taken. */
+const NAME_TAKEN = /already in use|name is already|already exists/i;
 
 /** One plain sentence for a failed call; the engine's raw text never leaves. */
 function refusal(
@@ -112,8 +137,8 @@ function refusal(
       text,
     )
   )
-    return new PlacementError("The shared container image isn't built yet.");
-  if (/already in use|name is already|already exists/i.test(text))
+    return new PlacementError(IMAGE_MISSING);
+  if (NAME_TAKEN.test(text))
     return new PlacementError("A container for this share already exists.");
   if (
     /Cannot connect to the Docker daemon|daemon (is )?not running|unable to connect to Podman|connection refused|Is the .* running/i.test(
@@ -147,6 +172,7 @@ function labelsOf(value: unknown): Record<string, string> {
 const NAME_OUT = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 const ID_OUT = /^[0-9a-f]{12,64}$/;
 
+/** Parses a list an engine prints as one JSON array or a line each. */
 function entriesOf(stdout: string): unknown[] | null {
   const text = stdout.trim();
   if (!text) return [];
@@ -267,6 +293,69 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
     return target;
   }
 
+  /** The `run` command for a spec; a refused spec is one plain sentence. */
+  function commandFor(spec: ShareRunSpec): string[] {
+    if (spec.engine !== engine.id)
+      throw new PlacementError(`This placement runs on ${engine.label} only.`);
+    try {
+      return buildRunCommand(spec, ports.context).argv;
+    } catch (error) {
+      if (error instanceof RunSpecError)
+        throw new PlacementError(error.message);
+      throw error;
+    }
+  }
+
+  /** The engine's whole record of one container World listed. */
+  async function recordOf(target: ContainerStatus) {
+    const found = await callEngine(
+      run,
+      [engine.id, "container", "inspect", target.id],
+      PROBE_TIMEOUT_MS,
+    );
+    if (found.kind !== "ok")
+      throw refusal(engine, found, "look at the container");
+    const record = asRecord(entriesOf(found.stdout)?.[0]);
+    const id = typeof record?.Id === "string" ? record.Id.toLowerCase() : "";
+    if (!record || !ID_OUT.test(id) || !id.startsWith(target.id))
+      throw new PlacementError(
+        `World couldn't read ${engine.label}'s record of ${target.name}.`,
+      );
+    return { id, record };
+  }
+
+  /** Starts a stopped container if its record is what `specFor` asks for. */
+  async function startKept(
+    target: ContainerStatus,
+    specFor: (kept: KeptChoices) => ShareRunSpec,
+    advice: string,
+  ): Promise<ContainerRef> {
+    const { id, record } = await recordOf(target);
+    const difference = () => {
+      try {
+        const argv = commandFor(specFor(keptChoices(record)));
+        return differenceFrom(engine.id, argv, record);
+      } catch (error) {
+        // Choices no share could have been started with.
+        if (error instanceof PlacementError) return "its setup";
+        throw error;
+      }
+    };
+    const what = difference();
+    if (what)
+      throw new PlacementError(
+        `${target.name} is stopped, and ${what} differs from what World would start now, so World doesn't start it. ${advice}`,
+      );
+    const outcome = await callEngine(
+      run,
+      [engine.id, "start", id],
+      START_TIMEOUT_MS,
+    );
+    if (outcome.kind !== "ok")
+      throw refusal(engine, outcome, "start the container");
+    return { engine: engine.id, id, name: target.name };
+  }
+
   /** The share's own network, made once and labelled like its container. */
   async function ensureNetwork(networkName: string, shareId: string) {
     const found = await callEngine(
@@ -302,19 +391,17 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         ? { ok: true }
         : { ok: false, reason: probe.detail };
     },
+    async hasImage(image) {
+      const found = await callEngine(
+        run,
+        [engine.id, "image", "inspect", image],
+        PROBE_TIMEOUT_MS,
+      );
+      if (found.kind === "ok") return true;
+      return found.kind === "failed" ? false : null;
+    },
     async start(spec) {
-      if (spec.engine !== engine.id)
-        throw new PlacementError(
-          `This placement runs on ${engine.label} only.`,
-        );
-      let argv: string[];
-      try {
-        argv = buildRunCommand(spec, ports.context).argv;
-      } catch (error) {
-        if (error instanceof RunSpecError)
-          throw new PlacementError(error.message);
-        throw error;
-      }
+      const argv = commandFor(spec);
       const image = await callEngine(
         run,
         [engine.id, "image", "inspect", spec.image],
@@ -326,7 +413,7 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         // engine or a timeout keeps its own sentence.
         throw image.kind === "failed" &&
           reason.message === `${engine.label} couldn't start the container.`
-          ? new PlacementError("The shared container image isn't built yet.")
+          ? new PlacementError(IMAGE_MISSING)
           : reason;
       }
       if (spec.network.mode !== "none")
@@ -336,6 +423,15 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
         throw new PlacementUncertain(
           `${engine.label} didn't answer in time; the container may have started. Refresh the list before trying again.`,
         );
+      if (outcome.kind === "failed" && NAME_TAKEN.test(outcome.output)) {
+        const held = (await list()).find(({ name }) => name === spec.name);
+        if (held?.state === "stopped")
+          return startKept(
+            held,
+            () => spec,
+            "Press Start on it to keep its own settings, or remove it and share again; its workspace is kept.",
+          );
+      }
       if (outcome.kind !== "ok")
         throw refusal(engine, outcome, "start the container");
       const id = outcome.stdout.trim().split(/\s+/).pop()?.toLowerCase() ?? "";
@@ -344,6 +440,16 @@ export function localPlacement(ports: LocalPlacementPorts): ContainerPlacement {
           `World couldn't read ${engine.label}'s answer.`,
         );
       return { engine: engine.id, id, name: spec.name };
+    },
+    async startAgain(name, specFor) {
+      const target = await own(name);
+      if (target.state !== "stopped")
+        throw new PlacementError(`${name} isn't stopped.`);
+      return startKept(
+        target,
+        specFor,
+        "Remove it and share again; its workspace is kept.",
+      );
     },
     async stop(name) {
       await act("stop", name, "stop the container");

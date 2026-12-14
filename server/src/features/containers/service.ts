@@ -6,8 +6,11 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
+import type { ShareAccess } from "../../../../shared/hostShare";
+import type { KeptChoices } from "../../containers/container-check";
 import type { EngineRun } from "../../containers/engines";
 import {
+  type ContainerPlacement,
   type ContainerStatus,
   localPlacement,
   PAIR_BOX_IMAGE,
@@ -30,6 +33,13 @@ import {
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { type CopyProcess, spawnCopyProcess } from "../../share/copy-process";
+import {
+  createImageBuild,
+  spawnBuildProcess,
+  type BuildProcess,
+} from "../../containers/image-build";
+import { describeImageBuild } from "../../containers/image-recipe";
+import { handleBuildImage, type ImageBuildHistory } from "./build-image";
 import { type CopyInHistory, handleCopyIn } from "./copy-in";
 import {
   handleShareUpdate,
@@ -60,6 +70,10 @@ type Ports = {
   tempRoot?: string;
   /** World's history, where each copied, refused or failed item is recorded. */
   copyHistory?: CopyInHistory;
+  /** Runs an image build; the engine's own command by default. */
+  buildProcess?: BuildProcess;
+  /** World's history, where each image build's end is recorded. */
+  buildHistory?: ImageBuildHistory;
   /** World's history, where each applied push or pull is recorded. */
   updateHistory?: ShareUpdateHistory;
 };
@@ -145,7 +159,8 @@ export function shareSpec(
     mounts: [{ kind: "volume", volume, target: "/workspace", writable: true }],
     maskFiles: savedLoginMasks(),
     // Its own network with open outbound, the owner's choice until the
-    // egress allow-list lands (task 7). Nothing is published inbound: World
+    // egress allow-list lands (task 7); that includes this computer and what
+    // it can reach (`OPEN_NETWORK_NOTE`). Nothing is published inbound: World
     // reaches the login through the engine (`exec … sshd -i`).
     network: { mode: "open", networkName: shareNetworkName(shareId) },
     logins: loginsOf(params.logins),
@@ -167,6 +182,13 @@ export function createContainers(ports: Ports = {}) {
   const placement = (engine: ContainerEngineId) =>
     localPlacement({ engine, run, context });
 
+  const tempRoot = ports.tempRoot ?? tmpdir();
+  const build = createImageBuild({
+    process: ports.buildProcess ?? spawnBuildProcess,
+    tempRoot,
+    tag: PAIR_BOX_IMAGE,
+  });
+
   /** The engine a call names, else the one chosen in World's settings. */
   async function engineFor(params: Params): Promise<ContainerEngineId> {
     const named = params.engine;
@@ -186,6 +208,7 @@ export function createContainers(ports: Ports = {}) {
 
   async function listAll(engine?: ContainerEngineId) {
     const containers: ContainerStatus[] = [];
+    const images: { engine: ContainerEngineId; built: boolean | null }[] = [];
     const unavailable: { engine: ContainerEngineId; reason: string }[] = [];
     for (const id of engine ? [engine] : CONTAINER_ENGINE_IDS) {
       const local = placement(id);
@@ -196,15 +219,23 @@ export function createContainers(ports: Ports = {}) {
       }
       try {
         containers.push(...(await local.list()));
+        images.push({
+          engine: id,
+          built: await local.hasImage(PAIR_BOX_IMAGE),
+        });
       } catch (error) {
         unavailable.push({ engine: id, reason: plain(error) });
       }
     }
     // What the share dialog shows beside the containers: the protections
-    // every shared container gets, and which harnesses can run in one.
+    // every shared container gets, which harnesses can run in one, and
+    // whether the image is there or what building it downloads.
     return {
       containers,
       unavailable,
+      images,
+      building: build.running(),
+      build_note: describeImageBuild(),
       hardening: describeHardening(),
       harnesses: listSharedRunHarnesses().map(({ id, support }) => ({
         id,
@@ -219,15 +250,47 @@ export function createContainers(ports: Ports = {}) {
     if (!ready.ok) throw new PlacementError(ready.reason);
     const spec = shareSpec(params, engine);
     const started = await local.start(spec);
+    return joined(local, started.name, engine, spec.users.access);
+  }
+
+  /** Starts a stopped share container again with the choices it was made with. */
+  async function startAgain(name: string, engine: ContainerEngineId) {
+    const local = placement(engine);
+    const ready = await local.available();
+    if (!ready.ok) throw new PlacementError(ready.reason);
+    const specFor = (kept: KeptChoices) =>
+      shareSpec(
+        {
+          share_id: kept.shareId,
+          access: kept.access,
+          logins: kept.logins,
+          memory_mb: kept.memoryMb,
+          cpus: kept.cpus,
+          pids: kept.pids,
+        },
+        engine,
+      );
+    const started = await local.startAgain(name, specFor);
+    // Only the shared account can run (`usersFor`), so that is its access.
+    return joined(local, started.name, engine, "shared-account");
+  }
+
+  /** A container just started: running by the engine's own list, and a host of World. */
+  async function joined(
+    local: ContainerPlacement,
+    startedName: string,
+    engine: ContainerEngineId,
+    access: ShareAccess,
+  ) {
     // `run --detach` answers with an id even when the container exits at
     // once; only the engine's own list says it is running.
     // Docker lists short ids, so the container is found by its name.
     const status = (await local.list()).find(
-      ({ name }) => name === started.name,
+      ({ name }) => name === startedName,
     );
     if (status?.state !== "running")
       throw new PlacementError(
-        `The container stopped right after it started; ${CONTAINER_ENGINE_LABELS[engine]}'s log for ${started.name} says why.`,
+        `The container stopped right after it started; ${CONTAINER_ENGINE_LABELS[engine]}'s log for ${startedName} says why.`,
       );
     if (!ports.hosts) return { container: status };
     try {
@@ -235,12 +298,12 @@ export function createContainers(ports: Ports = {}) {
         ports.hosts,
         engine,
         status.shareId,
-        spec.users.access,
+        access,
       );
       return { container: status, connection_id: connectionId };
     } catch {
       throw new PlacementError(
-        `${started.name} is running, but World couldn't add it as a host; remove the container and start it again (its workspace is kept).`,
+        `${startedName} is running, but World couldn't add it as a host; remove the container and start it again (its workspace is kept).`,
       );
     }
   }
@@ -251,12 +314,24 @@ export function createContainers(ports: Ports = {}) {
       return listAll(
         params.engine === undefined ? undefined : await engineFor(params),
       );
+    if (method === "world.containers.build_cancel") {
+      if (!(await build.cancel()))
+        throw new PlacementError("No image build is running.");
+      return { ok: true };
+    }
     const engine = await engineFor(params);
+    if (method === "world.containers.build_image")
+      return handleBuildImage({
+        engine,
+        placement: placement(engine),
+        build,
+        history: ports.buildHistory,
+      });
     if (method === "world.containers.start") return start(params, engine);
     const copyPorts = {
       process: ports.copyProcess ?? spawnCopyProcess,
       homeDir: context.homeDir,
-      tempRoot: ports.tempRoot ?? tmpdir(),
+      tempRoot,
       newId: randomUUID,
     };
     if (method === "world.containers.copy_in")
@@ -276,6 +351,8 @@ export function createContainers(ports: Ports = {}) {
     const name = params.name;
     if (typeof name !== "string")
       throw new PlacementError("Name the container.");
+    if (method === "world.containers.start_again")
+      return startAgain(name, engine);
     const local = placement(engine);
     if (method === "world.containers.stop") await local.stop(name);
     else if (method === "world.containers.destroy") {
@@ -292,6 +369,8 @@ export function createContainers(ports: Ports = {}) {
 
   return {
     handle,
+    /** Ends a running image build; no other call outlives its own timeout. */
+    stop: async () => void (await build.cancel()),
     rpc: (async ({ id, method, params, sendError, sendReply }) => {
       try {
         sendReply({ id, result: await handle(method, params) }, method);

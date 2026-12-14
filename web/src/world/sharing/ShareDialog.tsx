@@ -9,6 +9,7 @@ import {
   HarnessSupport,
   LimitFields,
   Protections,
+  ReachNote,
 } from "./ShareDialogParts";
 import { checkShare, EMPTY_DRAFT, type ShareDraft } from "./shareForm";
 import { useModalDialog } from "./useModalDialog";
@@ -127,6 +128,7 @@ export function ShareDialog({
           onChange={(key, value) => set({ [key]: value })}
         />
         <HarnessSupport harnesses={info.harnesses} />
+        <ReachNote />
         <Protections hardening={info.hardening} />
         {failure ? (
           <p className="modal-error" role="alert">

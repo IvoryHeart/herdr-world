@@ -8,6 +8,7 @@ import {
   type ContainerEngineId,
   parseContainerEngine,
 } from "../../../../shared/containerEngine";
+import { type ImageState, readImageState } from "./imageBuildReply";
 import { fields, list, ReplyError, text } from "./replyReading";
 
 type ContainerState = "running" | "stopped" | "other";
@@ -39,6 +40,7 @@ export type ContainersList = {
   unavailable: EngineProblem[];
   hardening: string[];
   harnesses: HarnessListing[];
+  image: ImageState;
 };
 
 function engine(value: unknown): ContainerEngineId {
@@ -95,6 +97,7 @@ export function parseContainersList(reply: unknown): ContainersList {
     }),
     hardening: list(body.hardening, text),
     harnesses: list(body.harnesses, readHarness),
+    image: readImageState(body),
   };
 }
 
@@ -117,7 +120,8 @@ export type CopyInOutcome = {
 };
 
 export type CopyInReply = {
-  container: SharedContainer;
+  /** The container's name, as the service answers it. */
+  container: string;
   /** One outcome per item sent, in the order sent. */
   results: CopyInOutcome[];
   historyRecorded: boolean;
@@ -160,7 +164,7 @@ export function parseCopyIn(reply: unknown, sent: number): CopyInReply {
   if (results.length !== sent || typeof body.history_recorded !== "boolean")
     throw new ReplyError();
   return {
-    container: readContainer(body.container),
+    container: text(body.container),
     results,
     historyRecorded: body.history_recorded,
   };

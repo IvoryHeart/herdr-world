@@ -20,9 +20,17 @@ const MAX_LISTED_PATHS = 200;
 /** Most bytes of path names a preview reads from git. */
 const MAX_PATH_LIST_BYTES = 8 * 1024 * 1024;
 
+/**
+ * Every git World starts for a share, on either side, reads the objects a
+ * commit really names. `refs/replace` can show another object in their place,
+ * but a bundle carries the real one, so without this the scan would read
+ * something else than what is sent.
+ */
+export const GIT = ["git", "--no-replace-objects"] as const;
+
 /** A git argv run in the work tree `top`. */
 export const git = (top: string, ...args: string[]) => [
-  "git",
+  ...GIT,
   "-C",
   top,
   ...args,
@@ -59,7 +67,7 @@ export function containerGit(
   dest: string,
 ): GitRunner {
   return (args, doing, options = {}) =>
-    exec.step(["git", "-C", dest, ...args], doing, options);
+    exec.step(git(dest, ...args), doing, options);
 }
 
 /**

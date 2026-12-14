@@ -1,0 +1,202 @@
+/** A stopped share container is started again as it was made, or not at all (openspec share-world, D11). */
+import { expect, test } from "bun:test";
+import { fakeDocker } from "../../containers/testing/docker";
+import { createShareLogins } from "../../share/login/logins";
+import {
+  acceptedShare,
+  DEV_B,
+  memoryShares,
+  SHARE_UID,
+} from "../../share/peer/testing/shares";
+import { fakeScheduler } from "../../share/testing/container";
+import { LOGIN_KEY, OTHER_LOGIN_KEY } from "../../share/testing/keys";
+import { createContainers } from "./service";
+
+const NAME = "herdr-world-share-demo";
+const share = {
+  share_id: "demo",
+  engine: "docker",
+  access: "shared-account",
+  logins: [LOGIN_KEY],
+  memory_mb: 1024,
+};
+
+async function stoppedShare() {
+  const docker = fakeDocker();
+  const containers = createContainers({
+    run: docker.run,
+    homeDir: "/home/example",
+  });
+  await containers.handle("world.containers.start", share);
+  await containers.handle("world.containers.stop", {
+    engine: "docker",
+    name: NAME,
+  });
+  docker.calls.length = 0;
+  const again = () =>
+    containers.handle("world.containers.start_again", {
+      engine: "docker",
+      name: NAME,
+    });
+  /** What World asked the engine to change. */
+  const changes = () =>
+    docker.calls.filter(([, verb]) =>
+      ["run", "start", "rm", "update", "create"].includes(verb ?? ""),
+    );
+  return { docker, containers, again, changes };
+}
+
+test("a stopped container starts again as the same container, with the limits and keys it has", async () => {
+  const { again, changes } = await stoppedShare();
+  expect(await again()).toMatchObject({
+    container: { name: NAME, state: "running" },
+  });
+  expect(changes()).toEqual([["docker", "start", "1".repeat(64)]]);
+});
+
+test("sharing the same name with the same choices starts the stopped container; other choices are refused", async () => {
+  const { containers, changes } = await stoppedShare();
+  for (const other of [
+    { ...share, logins: [OTHER_LOGIN_KEY] },
+    { ...share, memory_mb: 2048 },
+  ])
+    await expect(
+      containers.handle("world.containers.start", other),
+    ).rejects.toThrow("Press Start on it");
+  expect(changes().some(([, verb]) => verb === "start")).toBe(false);
+  expect(
+    await containers.handle("world.containers.start", share),
+  ).toMatchObject({ container: { name: NAME, state: "running" } });
+  expect(changes().at(-1)).toEqual(["docker", "start", "1".repeat(64)]);
+  // One that runs is neither replaced nor started again.
+  await expect(
+    containers.handle("world.containers.start", share),
+  ).rejects.toThrow("A container for this share already exists.");
+});
+
+type Edit = Parameters<ReturnType<typeof fakeDocker>["change"]>[1];
+const host =
+  (patch: Record<string, unknown>): Edit =>
+  (container) => {
+    Object.assign(container.HostConfig, patch);
+  };
+const config =
+  (patch: Record<string, unknown>): Edit =>
+  (container) => {
+    Object.assign(container.Config, patch);
+  };
+
+test.each<[string, Edit]>([
+  ["privileged", host({ Privileged: true })],
+  ["a capability added", host({ CapAdd: ["SYS_ADMIN"] })],
+  ["capabilities kept", host({ CapDrop: [] })],
+  ["new privileges allowed", host({ SecurityOpt: [] })],
+  [
+    "no seccomp",
+    host({ SecurityOpt: ["no-new-privileges", "seccomp=unconfined"] }),
+  ],
+  ["system paths unmasked", host({ MaskedPaths: [] })],
+  ["a writable root", host({ ReadonlyRootfs: false })],
+  ["another user", config({ User: "0:0" })],
+  ["another program", config({ Entrypoint: ["/bin/sh"] })],
+  ["another image", config({ Image: "alpine" })],
+  ["the host's network", host({ NetworkMode: "host" })],
+  [
+    "a second network",
+    (container) => {
+      container.NetworkSettings.Networks = {
+        "herdr-world-share-demo-net": {},
+        bridge: {},
+      };
+    },
+  ],
+  ["the host's processes", host({ PidMode: "host" })],
+  ["the host's memory", host({ IpcMode: "host" })],
+  ["a published port", host({ PortBindings: { "2222/tcp": [{}] } })],
+  ["a device", host({ Devices: [{ PathOnHost: "/dev/kvm" }] })],
+  ["a restart policy", host({ RestartPolicy: { Name: "always" } })],
+  ["no process limit", host({ PidsLimit: 0 })],
+  ["no memory limit", host({ Memory: 0 })],
+  ["swap beyond the limit", host({ MemorySwap: -1 })],
+  ["an endless log", host({ LogConfig: { Type: "json-file", Config: {} } })],
+  [
+    "a wider temporary folder",
+    host({ Tmpfs: { "/tmp": "rw,size=64m", "/run": "rw" } }),
+  ],
+  [
+    "a host folder",
+    (container) => {
+      container.Mounts.push({
+        Type: "bind",
+        Source: "/home/example",
+        Destination: "/mnt",
+        RW: true,
+      });
+    },
+  ],
+  [
+    "a saved login uncovered",
+    (container) => {
+      container.Mounts = container.Mounts.filter(({ Type }) => Type !== "bind");
+    },
+  ],
+  [
+    "labels of another share",
+    config({
+      Labels: {
+        "herdr-world.share": "other",
+        "herdr-world.access": "shared-account",
+      },
+    }),
+  ],
+  ["no login keys", config({ Env: ["HERDR_SHARE_ACCESS=shared-account"] })],
+])("a stopped container with %s is not started", async (_what, edit) => {
+  const { docker, again, changes } = await stoppedShare();
+  docker.change(NAME, edit);
+  await expect(again()).rejects.toThrow("World doesn't start it");
+  expect(changes()).toEqual([]);
+});
+
+test("a running container and one that isn't World's are refused", async () => {
+  const { containers, again, changes } = await stoppedShare();
+  await again();
+  await expect(again()).rejects.toThrow(`${NAME} isn't stopped.`);
+  await expect(
+    containers.handle("world.containers.start_again", {
+      engine: "docker",
+      name: "unrelated",
+    }),
+  ).rejects.toThrow("isn't one of World's");
+  expect(changes()).toHaveLength(1);
+});
+
+test("a person's login key, which the stopped container forgot, is put back by their next login", async () => {
+  const { again } = await stoppedShare();
+  const shares = memoryShares(acceptedShare({ loginKey: LOGIN_KEY }));
+  const share = shares.get(SHARE_UID);
+  if (!share) throw new Error("no share");
+  /** The lines World added to the key file on the container's `/run`. */
+  const keys = new Set<string>();
+  const logins = createShareLogins({
+    start: () => {
+      throw new Error("no login starts here");
+    },
+    run: async (_argv, { input = "" }) => {
+      keys.add(input.trim());
+      return { code: 0, stdout: "", stderr: "" };
+    },
+    scheduler: fakeScheduler(),
+    now: () => 0,
+    log: () => {},
+  });
+  const login = async () =>
+    (await logins.prepare({ person: DEV_B, current: () => share })).cancel();
+  const line = `${LOGIN_KEY} herdr-world-${SHARE_UID}`;
+  await login();
+  expect([...keys]).toEqual([line]);
+  // Stopping empties `/run`; the start script writes only the sharer's keys.
+  keys.clear();
+  await again();
+  await login();
+  expect([...keys]).toEqual([line]);
+});

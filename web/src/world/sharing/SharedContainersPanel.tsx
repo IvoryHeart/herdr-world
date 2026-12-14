@@ -10,6 +10,7 @@ import {
 } from "./containersClient";
 import type { SharedContainer } from "./containersReply";
 import { CopyInDialog } from "./CopyInDialog";
+import { ImageBuild } from "./ImageBuild";
 import { ShareDialog } from "./ShareDialog";
 import { SharesSection } from "./SharesSection";
 import type { UpdateDirection } from "./updateReply";
@@ -28,6 +29,7 @@ function ContainerRow({
   busy,
   onCopyIn,
   onUpdate,
+  onStart,
   onStop,
   onRemove,
 }: {
@@ -35,6 +37,7 @@ function ContainerRow({
   busy: boolean;
   onCopyIn: () => void;
   onUpdate: (direction: UpdateDirection) => void;
+  onStart: () => void;
   onStop: () => void;
   onRemove: () => void;
 }) {
@@ -90,6 +93,16 @@ function ContainerRow({
             </button>
           </>
         ) : null}
+        {container.state === "stopped" ? (
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={onStart}
+          >
+            <Play size={12} aria-hidden="true" /> Start
+          </button>
+        ) : null}
         <button
           type="button"
           className="ghost"
@@ -105,7 +118,7 @@ function ContainerRow({
 
 /**
  * Integrations → Containers: the shared containers on this computer, each
- * with Stop and Remove, and Share… to start one. The list is the service's;
+ * with Stop, or Start when stopped, and Remove, and Share… to start one. The list is the service's;
  * this panel keeps only what is open and what is pending.
  */
 export function SharedContainersPanel({
@@ -165,6 +178,14 @@ export function SharedContainersPanel({
           {CONTAINER_ENGINE_LABELS[problem.engine]}: {problem.reason}
         </p>
       ))}
+      {list ? (
+        <ImageBuild
+          engine={engine}
+          image={list.image}
+          client={client}
+          onChanged={() => void refresh()}
+        />
+      ) : null}
       {list && !list.containers.length ? (
         <p className="integrations-empty">
           Nothing is shared yet. Share… starts a container your teammates log in
@@ -183,6 +204,11 @@ export function SharedContainersPanel({
               busy={busy}
               onCopyIn={() => setCopyingInto(container)}
               onUpdate={(direction) => setUpdating({ container, direction })}
+              onStart={() =>
+                void act(async () => {
+                  await client.startAgain(container);
+                })
+              }
               onStop={() => void act(() => client.stop(container))}
               onRemove={() => setRemoving(container)}
             />

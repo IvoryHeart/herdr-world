@@ -90,7 +90,8 @@ async function copyRepository(
     homeDir: ports.homeDir,
   });
   const dest = `${COPY_IN_PATHS.workspace}/${source.name}`;
-  await copier.requireFree(dest, `A folder named ${source.name}`);
+  const what = `A folder named ${source.name}`;
+  await copier.requireFree(dest, what);
   refuseFindings(await scanBranch(ports.process, source));
   const bundle = await bundleTip(ports.process, source, dir);
   await withStaged(copier, bundle, (remote) =>
@@ -98,6 +99,7 @@ async function copyRepository(
       remote,
       { branch: source.branch, commit: source.commit },
       dest,
+      what,
     ),
   );
   return dest;
@@ -159,6 +161,8 @@ export async function copyIn(
   ports: CopyInPorts,
 ): Promise<CopyInResult[]> {
   const copier = pairBoxCopy(ports.process, target, ports.newId);
+  // Tidying is a courtesy: a failure here is no reason not to copy.
+  await copier.clearStale().catch(() => {});
   const results: CopyInResult[] = [];
   for (const item of items) results.push(await copyOne(item, ports, copier));
   return results;

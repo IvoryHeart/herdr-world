@@ -11,6 +11,7 @@ import { expect, test } from "bun:test";
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -20,6 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createContainers } from "../features/containers/service";
 import { runProcessWithCodeTimeout } from "../utils/process-utils";
+import { spawnCopyProcess } from "./copy-process";
 
 const liveTest = process.env.HERDR_WORLD_LIVE_DOCKER === "1" ? test : test.skip;
 
@@ -40,7 +42,16 @@ liveTest(
       .toLowerCase()
       .replace(/[^a-z0-9]/g, "x")}`;
     const name = `herdr-world-share-${shareId}`;
-    const containers = createContainers({ homeDir: join(scratch, "home") });
+    // While `cutOff`, World "dies" at the checkout: nothing runs after it.
+    let cutOff = false;
+    const containers = createContainers({
+      homeDir: join(scratch, "home"),
+      copyProcess: async (argv, options) => {
+        if (cutOff && (argv.includes("reset") || argv.includes("rm")))
+          throw new Error("cut off");
+        return spawnCopyProcess(argv, options);
+      },
+    });
     try {
       await run([
         "ssh-keygen",
@@ -149,6 +160,57 @@ liveTest(
       expect(again).toMatchObject({
         results: [{ status: "refused" }, { status: "refused" }],
       });
+
+      // Cut off half way, the name stays free and the same copy-in works; what
+      // was left is cleared by a later one once it is old.
+      const copyMore = async (folder: string) => {
+        const path = join(scratch, folder);
+        if (!(await readdir(scratch)).includes(folder))
+          await run(["git", "clone", "--quiet", repo, path]);
+        return containers.handle("world.containers.copy_in", {
+          engine: "docker",
+          name,
+          items: [{ kind: "repository", path, branch: "main" }],
+        });
+      };
+      const staged = () => inside(["ls", "-A", "/workspace/.herdr-copy-in"]);
+      cutOff = true;
+      expect(await copyMore("cut-repo")).toMatchObject({
+        results: [{ status: "failed" }],
+      });
+      cutOff = false;
+      const left = (await staged()).trim().split("\n");
+      expect(left.some((entry) => entry.endsWith(".repo"))).toBe(true);
+      expect(await inside(["ls", "/workspace"])).not.toContain("cut-repo");
+      expect(await copyMore("cut-repo")).toMatchObject({
+        results: [{ status: "copied", destination: "/workspace/cut-repo" }],
+      });
+      expect((await staged()).trim().split("\n")).toEqual(left);
+      await inside([
+        "touch",
+        "-d",
+        "2 hours ago",
+        ...left.map((entry) => `/workspace/.herdr-copy-in/${entry}`),
+      ]);
+
+      // Two at once: one is copied whole, the other is refused.
+      await run(["git", "clone", "--quiet", repo, join(scratch, "twice")]);
+      const both = await Promise.all([copyMore("twice"), copyMore("twice")]);
+      expect(
+        both
+          .map((each) => JSON.stringify(each).match(/"status":"(\w+)"/)?.[1])
+          .sort(),
+      ).toEqual(["copied", "refused"]);
+      expect(
+        await inside([
+          "git",
+          "-C",
+          "/workspace/twice",
+          "status",
+          "--porcelain",
+        ]),
+      ).toBe("");
+      expect(await staged()).toBe("");
     } finally {
       await containers
         .handle("world.containers.destroy", { engine: "docker", name })

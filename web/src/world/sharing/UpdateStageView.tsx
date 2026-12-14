@@ -6,6 +6,15 @@ type Flow = ReturnType<typeof useUpdateFlow>;
 
 const VERBS = { push: "Push", pull: "Pull" } as const;
 
+/** What a pull leaves in the container, when the service names any. */
+function LeftBehind({ note }: { note?: string }) {
+  return note ? (
+    <p className="share-warning" role="note">
+      {note}
+    </p>
+  ) : null;
+}
+
 function Outcome({ outcome }: { outcome: UpdateOutcome }) {
   if (outcome.status === "done")
     return (
@@ -16,7 +25,10 @@ function Outcome({ outcome }: { outcome: UpdateOutcome }) {
   if (outcome.status === "unchanged")
     return (
       <p className="copy-in-outcome" data-status="unchanged" role="status">
-        {outcome.reason ?? "Nothing changed: both sides are already the same."}
+        {outcome.reason ??
+          (outcome.note
+            ? "Nothing changed: every commit is already here."
+            : "Nothing changed: both sides are already the same.")}
       </p>
     );
   return (
@@ -48,6 +60,7 @@ export function UpdateStageView({
           {stage.preview.change ? (
             <UpdateChangeView change={stage.preview.change} />
           ) : null}
+          <LeftBehind note={stage.preview.note} />
           {stage.preview.status === "ready" ? null : (
             <p
               className={
@@ -58,9 +71,11 @@ export function UpdateStageView({
               role={stage.preview.status === "unchanged" ? "status" : "alert"}
             >
               {stage.preview.reason ??
-                (stage.preview.status === "unchanged"
-                  ? "Nothing to change: both sides are already the same."
-                  : "World could not preview this item.")}
+                (stage.preview.status !== "unchanged"
+                  ? "World could not preview this item."
+                  : stage.preview.note
+                    ? "Nothing to pull: every commit is already here."
+                    : "Nothing to change: both sides are already the same.")}
             </p>
           )}
           <div className="modal-actions">
@@ -90,6 +105,7 @@ export function UpdateStageView({
       {stage.step === "applied" ? (
         <section aria-label="Result" className="update-preview">
           <Outcome outcome={stage.applied.outcome} />
+          <LeftBehind note={stage.applied.outcome.note} />
           {stage.applied.outcome.change ? (
             <UpdateChangeView change={stage.applied.outcome.change} />
           ) : null}

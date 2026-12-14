@@ -9,6 +9,7 @@ import {
   parseStarted,
   type SharedContainer,
 } from "./containersReply";
+import { type ImageBuildOutcome, parseImageBuild } from "./imageBuildReply";
 import {
   parseUpdateApplied,
   parseUpdatePreview,
@@ -28,6 +29,11 @@ export type StartShare = {
 export type ContainersClient = {
   list(): Promise<ContainersList>;
   start(share: StartShare): Promise<SharedContainer>;
+  /** Builds the shared container's image on one engine; answers once it ended. */
+  buildImage(engine: ContainerEngineId): Promise<ImageBuildOutcome>;
+  cancelBuild(): Promise<void>;
+  /** Starts a stopped container again as it was made. */
+  startAgain(container: SharedContainer): Promise<SharedContainer>;
   stop(container: SharedContainer): Promise<void>;
   /** Removes the container; its workspace volume stays. */
   remove(container: SharedContainer): Promise<void>;
@@ -61,6 +67,9 @@ type Call = (
  */
 export const COPY_IN_TIMEOUT_MS = 30 * 60 * 1000;
 
+/** A little longer than the 30 minutes the service gives a build, so its own answer arrives. */
+const BUILD_TIMEOUT_MS = 31 * 60 * 1000;
+
 const on = (engine: ContainerEngineId) => ({ engine });
 
 /**
@@ -83,6 +92,25 @@ export function containersClientOver(call: Call): ContainersClient {
             : { memory_mb: limits.memoryMb }),
           ...(limits.cpus === undefined ? {} : { cpus: limits.cpus }),
           ...(limits.pids === undefined ? {} : { pids: limits.pids }),
+          user_action: true,
+        }),
+      ),
+    buildImage: async (engine) =>
+      parseImageBuild(
+        await call(
+          "world.containers.build_image",
+          { ...on(engine), user_action: true },
+          BUILD_TIMEOUT_MS,
+        ),
+      ),
+    cancelBuild: async () => {
+      await call("world.containers.build_cancel", { user_action: true });
+    },
+    startAgain: async (container) =>
+      parseStarted(
+        await call("world.containers.start_again", {
+          ...on(container.engine),
+          name: container.name,
           user_action: true,
         }),
       ),

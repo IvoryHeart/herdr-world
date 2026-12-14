@@ -70,6 +70,8 @@ export type UpdatePreview = {
   status: "ready" | "unchanged" | "refused" | "failed";
   /** The service's own sentence. */
   reason?: string;
+  /** What a pull leaves behind in the container, in the service's words. */
+  note?: string;
   change?: UpdateChange;
   /** Present on a `ready` preview. */
   expected?: UpdateExpected;
@@ -79,6 +81,7 @@ export type UpdateOutcome = {
   request: UpdateRequest;
   status: "done" | "unchanged" | "refused" | "failed";
   reason?: string;
+  note?: string;
   change?: UpdateChange;
   destination?: string;
 };
@@ -212,11 +215,13 @@ export function parseUpdatePreview(
   const expected = optional(row.expected, readExpected);
   if (status === "ready" && !expected) throw new ReplyError();
   const reason = optional(row.reason, text);
+  const note = optional(row.note, text);
   const change = optional(row.change, readChange);
   return {
     request: readRequest(direction, row.item),
     status,
     ...(reason === undefined ? {} : { reason }),
+    ...(note === undefined ? {} : { note }),
     ...(change ? { change } : {}),
     ...(expected ? { expected } : {}),
   };
@@ -231,6 +236,7 @@ export function parseUpdateApplied(
   const row = fields(body.result);
   if (typeof body.history_recorded !== "boolean") throw new ReplyError();
   const reason = optional(row.reason, text);
+  const note = optional(row.note, text);
   const change = optional(row.change, readChange);
   const destination = optional(row.destination, text);
   return {
@@ -238,6 +244,7 @@ export function parseUpdateApplied(
       request: readRequest(direction, row.item),
       status: readOutcomeStatus(row.status),
       ...(reason === undefined ? {} : { reason }),
+      ...(note === undefined ? {} : { note }),
       ...(change ? { change } : {}),
       ...(destination === undefined ? {} : { destination }),
     },

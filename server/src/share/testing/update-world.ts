@@ -125,12 +125,14 @@ export function updateWorld(
       return { stdout: state.sharedFile ?? "" };
     if (program === "cat") return { stdout: "bundle" };
     if (program === "git") {
+      if (command.includes("worktree"))
+        return {
+          stdout: `worktree /workspace/checkout-api\0HEAD ${state.containerMain}\0branch refs/heads/main\0\0`,
+        };
       if (command.includes("--verify"))
         return state.containerMain
           ? { stdout: `${state.containerMain}\n` }
           : { code: 1 };
-      if (command.includes("symbolic-ref"))
-        return { stdout: "refs/heads/main\n" };
       if (command.includes("-e")) return { code: state.ancestor ? 0 : 1 };
       if (command.includes("--is-ancestor"))
         return { code: state.ancestor ? 0 : 1 };

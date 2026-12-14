@@ -93,10 +93,11 @@ export function pullSummary(
     item.kind === "repository"
       ? `branch ${item.branch} of ${item.folder} from ${container} into ${item.path}`
       : `file ${item.name} from ${container} into ${item.folder}`;
+  const left = result.note ? `. ${result.note}` : "";
   if (result.status === "done")
-    return `Pulled ${what} as ${result.destination}${changeWords(result.change)}`;
+    return `Pulled ${what} as ${result.destination}${changeWords(result.change)}${left}`;
   if (result.status === "unchanged")
-    return `Pulled nothing for ${what}: it was already the same`;
+    return `Pulled nothing for ${what}: it was already the same${left}`;
   const verb = result.status === "refused" ? "Refused" : "Failed";
   return `${verb} to pull ${what}: ${result.reason}`;
 }

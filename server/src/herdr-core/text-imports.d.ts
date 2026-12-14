@@ -7,3 +7,7 @@ declare module "*.ps1" {
   const text: string;
   export default text;
 }
+declare module "*/Containerfile" {
+  const text: string;
+  export default text;
+}

@@ -1,0 +1,258 @@
+/**
+ * Whether a container that already exists is still the one World would start
+ * (openspec share-world, D11). World starts a stopped share container again
+ * only when the engine's own record of it agrees, option for option, with
+ * the `run` command World would give now: anything on this computer that can
+ * reach the engine could have made or changed it meanwhile.
+ *
+ * Pure: the engine's `container inspect` record and an argv in, the first
+ * difference in plain words out. Docker and Podman word a few fields
+ * differently; each such field says so.
+ */
+import type { ContainerEngineId } from "../../../shared/containerEngine";
+import { asRecord } from "./engine-call";
+
+type Fields = Record<string, unknown>;
+
+const fieldsOf = (value: unknown): Fields => asRecord(value) ?? {};
+const listOf = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : [];
+const words = (value: unknown): string[] =>
+  listOf(value).filter((item) => typeof item === "string");
+
+/**
+ * Every value an argv gives one `--name=value` option.
+ * @internal exported for the fake engine in `testing/docker.ts`
+ */
+export const runOptions = (argv: readonly string[], name: string) =>
+  argv
+    .filter((arg) => arg.startsWith(`--${name}=`))
+    .map((arg) => arg.slice(name.length + 3));
+
+/** What the person chose when the container was made, as the engine keeps it. */
+export type KeptChoices = {
+  shareId: string;
+  access: string;
+  logins: string[];
+  memoryMb: number;
+  cpus: number;
+  pids: number;
+};
+
+/** The image's own start script (containers/pair-box/Containerfile). */
+const PAIR_BOX_ENTRYPOINT = "/usr/local/bin/pair-box-entrypoint";
+const MB = 1024 * 1024;
+const LOGINS = "HERDR_SHARE_LOGINS=";
+
+/** The choices in an engine's record; a later comparison decides if they hold. */
+export function keptChoices(record: Fields): KeptChoices {
+  const config = fieldsOf(record.Config);
+  const host = fieldsOf(record.HostConfig);
+  const labels = fieldsOf(config.Labels);
+  const keys = words(config.Env).find((line) => line.startsWith(LOGINS));
+  return {
+    shareId: String(labels["herdr-world.share"] ?? ""),
+    access: String(labels["herdr-world.access"] ?? ""),
+    logins: keys?.slice(LOGINS.length).split("\n") ?? [],
+    memoryMb: Number(host.Memory) / MB,
+    cpus: Number(host.NanoCpus) / 1e9,
+    pids: Number(host.PidsLimit),
+  };
+}
+
+const sameSet = (left: readonly string[], right: readonly string[]) =>
+  [...new Set(left)].sort().join("\n") ===
+  [...new Set(right)].sort().join("\n");
+
+/** Options an engine adds to an in-memory folder by itself; none loosens it. */
+const TMPFS_EXTRAS = ["rprivate", "private", "noexec", "tmpcopyup"];
+
+function sameTmpfs(argv: readonly string[], value: unknown): boolean {
+  const has = fieldsOf(value);
+  const wanted = runOptions(argv, "tmpfs").map((option) => {
+    const at = option.indexOf(":");
+    return { path: option.slice(0, at), options: option.slice(at + 1) };
+  });
+  return (
+    sameSet(
+      wanted.map(({ path }) => path),
+      Object.keys(has),
+    ) &&
+    wanted.every(({ path, options }) => {
+      const set = options.split(",");
+      const found = String(has[path]).split(",");
+      return (
+        set.every((option) => found.includes(option)) &&
+        found.every(
+          (option) => set.includes(option) || TMPFS_EXTRAS.includes(option),
+        )
+      );
+    })
+  );
+}
+
+/** One mount as both sides can be compared: kind, source, place, mode. */
+function wantedMount(option: string): string {
+  const parts = option.split(",");
+  const value = (name: string) =>
+    parts.find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1);
+  const mode = parts.includes("readonly") ? "ro" : "rw";
+  return [value("type"), value("src"), value("dst"), mode].join(" ");
+}
+function foundMount(value: unknown): string {
+  const { Type, Name, Source, Destination, RW } = fieldsOf(value);
+  const source = Type === "volume" ? Name : Source;
+  return [Type, source, Destination, RW === false ? "ro" : "rw"].join(" ");
+}
+
+/**
+ * Capabilities: Docker keeps the options as given. Podman writes out every
+ * dropped one, so its bounding set, what is left, is compared instead.
+ */
+function sameCapabilities(
+  argv: readonly string[],
+  record: Fields,
+  host: Fields,
+): boolean {
+  const bare = (caps: unknown) =>
+    words(caps).map((cap) => cap.replace(/^CAP_/, ""));
+  const added = runOptions(argv, "cap-add");
+  return "BoundingCaps" in record
+    ? sameSet(bare(record.BoundingCaps), added)
+    : sameSet(bare(host.CapDrop), runOptions(argv, "cap-drop")) &&
+        sameSet(bare(host.CapAdd), added);
+}
+
+/** Docker keeps the log options; Podman only the driver and the size in words. */
+function sameLog(
+  engine: ContainerEngineId,
+  argv: readonly string[],
+  value: unknown,
+): boolean {
+  const { Type, Config, Size } = fieldsOf(value);
+  if (Type !== runOptions(argv, "log-driver")[0]) return false;
+  if (engine === "podman")
+    return typeof Size === "string" && /^[1-9]/.test(Size);
+  return sameSet(
+    runOptions(argv, "log-opt"),
+    Object.entries(fieldsOf(Config)).map(([key, set]) => `${key}=${set}`),
+  );
+}
+
+/** Podman says "bridge" for a share's own network; the list names it. */
+function sameNetwork(network: string, record: Fields, host: Fields): boolean {
+  if (network === "none") return host.NetworkMode === "none";
+  const joined = fieldsOf(fieldsOf(record.NetworkSettings).Networks);
+  return (
+    (host.NetworkMode === network || host.NetworkMode === "bridge") &&
+    sameSet(Object.keys(joined), [network])
+  );
+}
+
+/** A namespace of its own: Docker says nothing, Podman "private". */
+const ownNamespace = (mode: unknown) => mode === "" || mode === "private";
+
+/** Settings World never gives; each must be empty. */
+const NEVER = {
+  "its devices": ["Devices", "DeviceRequests", "DeviceCgroupRules"],
+  "its groups": ["GroupAdd"],
+  "its host names": ["ExtraHosts"],
+} as const;
+
+const isEmpty = (value: unknown) =>
+  value === undefined ||
+  value === null ||
+  (Array.isArray(value)
+    ? value.length === 0
+    : Object.keys(fieldsOf(value)).length === 0);
+
+/** Docker lists the system paths it hides; an empty list means it hides none. */
+const hidden = (host: Fields, field: string) =>
+  !Array.isArray(host[field]) || host[field].length > 0;
+
+/**
+ * The first thing that differs between a container and the `run` command
+ * World would give, in words that finish "… differs", or null when every
+ * option agrees.
+ */
+export function differenceFrom(
+  engine: ContainerEngineId,
+  argv: readonly string[],
+  record: Fields,
+): string | null {
+  const config = fieldsOf(record.Config);
+  const host = fieldsOf(record.HostConfig);
+  const one = (name: string) => runOptions(argv, name)[0] ?? "";
+  const worldLabels = Object.entries(fieldsOf(config.Labels))
+    .filter(([key]) => key.startsWith("herdr-world."))
+    .map(([key, value]) => `${key}=${value}`);
+  const megabytes = (name: string) => Number.parseInt(one(name), 10) * MB;
+  const env = words(config.Env);
+  const keys = (line: string) => line.startsWith(LOGINS);
+  const wantedEnv = runOptions(argv, "env");
+  const entrypoint = [config.Entrypoint].flat();
+  const restart = fieldsOf(host.RestartPolicy).Name;
+  const checks: [what: string, same: boolean][] = [
+    ["its name", String(record.Name).replace(/^\//, "") === one("name")],
+    ["its labels", sameSet(worldLabels, runOptions(argv, "label"))],
+    ["its image", config.Image === argv.at(-1)],
+    [
+      "its start program",
+      entrypoint.length === 1 && entrypoint[0] === PAIR_BOX_ENTRYPOINT,
+    ],
+    ["its user", config.User === one("user")],
+    ["its working folder", config.WorkingDir === one("workdir")],
+    ["its host name", config.Hostname === one("hostname")],
+    ["its privileges", host.Privileged === false],
+    ["its capabilities", sameCapabilities(argv, record, host)],
+    [
+      "its security options",
+      sameSet(words(host.SecurityOpt), runOptions(argv, "security-opt")) &&
+        hidden(host, "MaskedPaths") &&
+        hidden(host, "ReadonlyPaths"),
+    ],
+    [
+      "its read-only root",
+      host.ReadonlyRootfs === argv.includes("--read-only"),
+    ],
+    ["its temporary folders", sameTmpfs(argv, host.Tmpfs)],
+    [
+      "its folders",
+      sameSet(
+        listOf(record.Mounts).map(foundMount),
+        runOptions(argv, "mount").map(wantedMount),
+      ),
+    ],
+    ["its network", sameNetwork(one("network"), record, host)],
+    ["its ports", isEmpty(host.PortBindings) && host.PublishAllPorts !== true],
+    [
+      "what it shares with this computer",
+      host.IpcMode === one("ipc") &&
+        ownNamespace(host.PidMode) &&
+        ownNamespace(host.UTSMode) &&
+        (host.UsernsMode ?? "") === one("userns"),
+    ],
+    [
+      "its restart policy",
+      restart === undefined || restart === "" || restart === "no",
+    ],
+    ["its log limit", sameLog(engine, argv, host.LogConfig)],
+    ["its process limit", host.PidsLimit === Number(one("pids-limit"))],
+    [
+      "its memory limit",
+      host.Memory === megabytes("memory") &&
+        host.MemorySwap === megabytes("memory-swap"),
+    ],
+    ["its processor limit", host.NanoCpus === Number(one("cpus")) * 1e9],
+    [
+      "its login keys",
+      env.filter(keys).join() === wantedEnv.filter(keys).join(),
+    ],
+    ["its settings", wantedEnv.every((line) => env.includes(line))],
+    ...Object.entries(NEVER).map(([what, names]): [string, boolean] => [
+      what,
+      names.every((name) => isEmpty(host[name])),
+    ]),
+  ];
+  return checks.find(([, same]) => !same)?.[0] ?? null;
+}

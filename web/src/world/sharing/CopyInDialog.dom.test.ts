@@ -143,7 +143,7 @@ if (process.env.COPY_IN_DOM !== "1") {
   test("submit sends the items and shows each result as the service worded it", async () => {
     const { client, calls } = fakeClient({
       copyIn: async (_container, items) => ({
-        container: running,
+        container: running.name,
         historyRecorded: true,
         results: [
           {
@@ -197,7 +197,7 @@ if (process.env.COPY_IN_DOM !== "1") {
         sent.push(items);
         round++;
         return {
-          container: running,
+          container: running.name,
           historyRecorded: true,
           results: items.map((item, index) =>
             round === 1 && index === 1
@@ -254,7 +254,7 @@ if (process.env.COPY_IN_DOM !== "1") {
   test("an unrecorded history is said so", async () => {
     const { client } = fakeClient({
       copyIn: async (container, items) => ({
-        container,
+        container: container.name,
         historyRecorded: false,
         results: items.map((item) => ({ item, status: "copied" })),
       }),

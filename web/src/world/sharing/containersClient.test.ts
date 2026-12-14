@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { COPY_IN_TIMEOUT_MS, containersClientOver } from "./containersClient";
-import { KEY, listing, running } from "./sharing.fixture";
+import { KEY, running, wireListing } from "./sharing.fixture";
 
 function recorder(reply: unknown) {
   const calls: [string, Record<string, unknown>][] = [];
@@ -57,7 +57,7 @@ test("stop and remove address the container on its own engine; remove is confirm
 });
 
 test("list reads the reply; a service error passes through as it is", async () => {
-  expect((await recorder(listing()).client.list()).containers).toEqual([]);
+  expect((await recorder(wireListing()).client.list()).containers).toEqual([]);
   const failing = containersClientOver(async () => {
     throw new Error("Docker is not running.");
   });
@@ -70,7 +70,7 @@ test("copyIn names the container on its engine, sends the items, says the person
     { kind: "file", path: "/home/example/notes.txt" },
   ] as const;
   const { client, calls, waits } = recorder({
-    container: running,
+    container: running.name,
     results: items.map((item) => ({ item, status: "copied" })),
     history_recorded: true,
   });
@@ -100,7 +100,7 @@ test("copyIn passes a service error through and refuses a reply that counts wron
   ).rejects.toThrow("The container is not running.");
   await expect(
     recorder({
-      container: running,
+      container: running.name,
       results: [],
       history_recorded: true,
     }).client.copyIn(running, [{ kind: "file", path: "/home/example/a" }]),

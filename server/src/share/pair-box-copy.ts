@@ -6,7 +6,7 @@
  * nothing is written as root and no shell reads a person's text.
  *
  * Copy once: a destination that already exists is refused, never replaced
- * (`requireFree` before a repository, `ln -T` for a file).
+ * (`mv -T -n` of a whole repository, `ln -T` for a file).
  * Updating a copied item is a push by hand (`share-update.ts`, task 2.4a).
  */
 import {
@@ -15,8 +15,8 @@ import {
 } from "../../../shared/containerEngine";
 import { shareExecArgv } from "../containers/share-container";
 import type { CopyProcess } from "./copy-process";
-import { refuse, runStep } from "./copy-step";
-import { QUIET_WRITE } from "./git-history";
+import { CopyInError, refuse, runStep } from "./copy-step";
+import { GIT, git, QUIET_WRITE } from "./git-history";
 
 /** Where copied items go in the pair-box image's workspace volume. */
 export const COPY_IN_PATHS = {
@@ -30,6 +30,8 @@ export const COPY_IN_PATHS = {
 const EXEC_TIMEOUT_MS = 30_000;
 const SEND_TIMEOUT_MS = 300_000;
 const CLONE_TIMEOUT_MS = 120_000;
+/** Longer than every step of one item takes together. */
+const STALE_MINUTES = 60;
 
 /** One share container that is World's own and running. */
 export type CopyTarget = { engine: ContainerEngineId; shareId: string };
@@ -83,19 +85,21 @@ export function pairBoxCopy(
 ) {
   const { tool, exec, step } = pairBoxExec(process, target);
 
-  return {
-    /** Refuse when something already has this path in the container. */
-    async requireFree(path: string, what: string): Promise<void> {
-      const result = await step(
-        ["test", "!", "-e", path],
-        "look in the container",
-        { allowExit: [1] },
+  /** Refuse when something, a dangling link included, has this path in the container. */
+  async function requireFree(path: string, what: string): Promise<void> {
+    const result = await step(
+      ["test", "!", "-e", path, "-a", "!", "-L", path],
+      "look in the container",
+      { allowExit: [1] },
+    );
+    if (result.code === 1)
+      refuse(
+        `${what} is already in the container at ${path}; copy-in copies once, and updating it is a separate step.`,
       );
-      if (result.code === 1)
-        refuse(
-          `${what} is already in the container at ${path}; copy-in copies once, and updating it is a separate step.`,
-        );
-    },
+  }
+
+  return {
+    requireFree,
 
     /** Stream a local file into the container's staging folder; returns where it landed. */
     async send(localFile: string): Promise<string> {
@@ -111,38 +115,41 @@ export function pairBoxCopy(
     },
 
     /**
-     * Make a repository at `dest` holding only `commit`, the tip of `branch`,
-     * from a tip-only bundle (`bundleTip`): the commit is listed as a shallow
+     * Make a repository holding only `commit`, the tip of `branch`, from a
+     * tip-only bundle (`bundleTip`), and give it the name `dest`. It is made
+     * in a staging folder of its own: the commit is listed as a shallow
      * boundary first, so git knows its parents are deliberately absent, then
-     * the bundle is taken in with hooks off and the files are checked out. No
-     * remote is left behind. A failure removes the half-made folder (it did
-     * not exist before: the caller checked with `requireFree`).
+     * the bundle is taken in with hooks off and the files are checked out,
+     * with no remote. Only a whole repository is moved to `dest`, and never
+     * over anything: a copy-in cut off half way leaves the place free, and of
+     * two at once the second is refused. Only this call's own staging folder
+     * is ever removed.
      */
     async cloneTip(
       bundle: string,
       input: { branch: string; commit: string },
       dest: string,
+      what: string,
     ): Promise<void> {
       const ref = `refs/heads/${input.branch}`;
       const doing = "clone the repository in the container";
+      const made = `${COPY_IN_PATHS.staging}/${newId()}.repo`;
       try {
         await step(
-          ["git", "init", "--quiet", "--template=", "--", dest],
+          [...GIT, "init", "--quiet", "--template=", "--", made],
           doing,
         );
-        await step(["git", "-C", dest, "symbolic-ref", "HEAD", ref], doing);
+        await step(git(made, "symbolic-ref", "HEAD", ref), doing);
         await step(
-          ["dd", `of=${dest}/.git/shallow`, "conv=excl", "status=none"],
+          ["dd", `of=${made}/.git/shallow`, "conv=excl", "status=none"],
           doing,
           {
             stdin: { text: `${input.commit}\n` },
           },
         );
         await step(
-          [
-            "git",
-            "-C",
-            dest,
+          git(
+            made,
             ...QUIET_WRITE,
             "fetch",
             "--quiet",
@@ -153,21 +160,61 @@ export function pairBoxCopy(
             "--",
             bundle,
             `${ref}:${ref}`,
-          ],
+          ),
           doing,
           { timeoutMs: CLONE_TIMEOUT_MS },
         );
         await step(
-          ["git", "-C", dest, ...QUIET_WRITE, "reset", "--hard", "--quiet"],
+          git(made, ...QUIET_WRITE, "reset", "--hard", "--quiet"),
           doing,
           { timeoutMs: CLONE_TIMEOUT_MS },
         );
+        // `-n` leaves both where they are when the name is taken; whether it
+        // says so by its exit code depends on the coreutils version.
+        await step(["mv", "-T", "-n", "--", made, dest], doing, {
+          allowExit: [1],
+        });
+        const moved = await step(["test", "!", "-e", made], doing, {
+          allowExit: [1],
+        });
+        if (moved.code === 1) {
+          await requireFree(dest, what);
+          throw new CopyInError("failed", `${tool} couldn't ${doing}.`);
+        }
       } catch (error) {
-        await step(["rm", "-rf", "--", dest], "tidy the container").catch(
+        await step(["rm", "-rf", "--", made], "tidy the container").catch(
           () => {},
         );
         throw error;
       }
+    },
+
+    /**
+     * Remove what a copy-in or push that was cut off left in the staging
+     * folder. Nothing on its way in lives `STALE_MINUTES`, so one that is
+     * still running keeps its files; links are removed, never followed.
+     */
+    async clearStale(): Promise<void> {
+      await step(
+        [
+          "find",
+          COPY_IN_PATHS.staging,
+          "-mindepth",
+          "1",
+          "-maxdepth",
+          "1",
+          "-mmin",
+          `+${STALE_MINUTES}`,
+          "-exec",
+          "rm",
+          "-rf",
+          "--",
+          "{}",
+          "+",
+        ],
+        "tidy the container",
+        { allowExit: [1] },
+      );
     },
 
     /** Give a staged file its name in the shared folder; an existing name is refused. */

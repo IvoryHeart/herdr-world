@@ -37,6 +37,11 @@ export const stopped: SharedContainer = {
 export const listing = (
   containers: SharedContainer[] = [],
 ): ContainersList => ({
+  image: {
+    engines: [{ engine: "docker", built: true }],
+    building: null,
+    note: "Building downloads a base image.",
+  },
   containers,
   unavailable: [{ engine: "podman", reason: "Podman is not installed." }],
   hardening: ["The container runs as an ordinary user, never as root."],
@@ -53,12 +58,23 @@ export const listing = (
   ],
 });
 
+/** The same list as the service sends it. */
+export const wireListing = (containers: SharedContainer[] = []) => {
+  const { image, ...rest } = listing(containers);
+  return {
+    ...rest,
+    images: image.engines,
+    building: image.building,
+    build_note: image.note,
+  };
+};
+
 /** What the service answers when every item was copied. */
 export const copiedAll = (
   container: SharedContainer,
   items: CopyInReply["results"][number]["item"][],
 ): CopyInReply => ({
-  container,
+  container: container.name,
   results: items.map((item) => ({
     item,
     status: "copied",
@@ -112,6 +128,17 @@ export function fakeClient(overrides: Partial<ContainersClient> = {}) {
     start: async (share) => {
       calls.push({ verb: "start", arg: share });
       return running;
+    },
+    buildImage: async (engine) => {
+      calls.push({ verb: "buildImage", arg: engine });
+      return { status: "built", output: [], historyRecorded: true };
+    },
+    cancelBuild: async () => {
+      calls.push({ verb: "cancelBuild" });
+    },
+    startAgain: async (container) => {
+      calls.push({ verb: "startAgain", arg: container.name });
+      return { ...container, state: "running" };
     },
     stop: async (container) => {
       calls.push({ verb: "stop", arg: container.name });

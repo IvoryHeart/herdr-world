@@ -102,6 +102,19 @@
   `server/src/features/containers/share-host.test.ts` (`containers.start`
   adds the share's core profile through the profile service's own create;
   `containers.destroy` removes it; `containers.stop` keeps it offline)
+- `server/src/containers/container-check.ts`,
+  `server/src/features/containers/start-again.test.ts`
+  (`world.containers.start_again`, browser with `user_action`: Start on a
+  stopped container; its `container inspect` record must agree with the `run`
+  command World would give now, option for option; no restart policy)
+- `server/src/containers/image-recipe.ts`, `server/src/containers/image-build.ts`,
+  `server/src/containers/image-build.test.ts`,
+  `server/src/features/containers/build-image.ts`
+  (`world.containers.build_image` and `build_cancel`, browser with
+  `user_action`: the recipe in `containers/pair-box/` embedded as text and
+  built on the chosen engine, one at a time, its end one `share.image_build`
+  history entry; `world.containers.list` says whether each engine has the
+  image and what a build downloads)
 - `server/src/features/containers/copy-in.ts`,
   `server/src/features/containers/copy-in.test.ts` (share-world 2.4:
   `world.containers.copy_in`, browser with `user_action`; only a running
@@ -115,6 +128,10 @@
   that commit listed as a shallow boundary; a
   file at `/workspace/shared/<name>`; an existing destination is refused;
   the live test runs against Docker with `HERDR_WORLD_LIVE_DOCKER=1`)
+- `server/src/share/browser-replies.test.ts` (every container, copy-in, push
+  and pull answer of the real service, refusals included, read by the
+  browser's own parsers, over the fake `server/src/containers/testing/docker.ts`
+  and a local-folder container; `browser-commands.test.ts` does the requests)
 - `server/src/share/copy-in-items.ts` (the item schema the verb and the
   service share; plain names, branch names, full paths),
   `server/src/share/repository-source.ts` (work tree and branch checks, the
@@ -124,7 +141,8 @@
   the bundle, 512 MB at most), `server/src/share/file-source.ts` (a regular file, not a link, not
   in the home folder's hidden folders even through a folder link, 16 MB at
   most, read once and scanned as sent), `server/src/share/pair-box-copy.ts`
-  (golden container argv), `server/src/share/copy-step.ts`,
+  (golden container argv; a repository is made in its own staging folder and
+  renamed into place without replacing anything), `server/src/share/copy-step.ts`,
   `server/src/share/copy-process.ts` (fixed argv, timeout, output bound,
   stdin from a file or text, stdout into a new file), with their tests
 - `server/src/features/containers/share-update.ts`,
@@ -150,10 +168,13 @@
   hook, no checkout), `server/src/share/file-pull.ts` (a new local file only,
   never through a link on either side, 16 MB at most),
   `server/src/share/pair-box-update.ts` (container argv: `stat`, `dd
-  iflag=nofollow`, `mv -T`, `fetch` then `merge --ff-only` or a
+  iflag=nofollow`, `mv -T`, `fetch` then `merge --ff-only` in the folder that has the branch, or a
   compare-and-swap `update-ref`, `bundle create` and `cat` out),
+  `server/src/share/container-checkout.ts` (which folder of the container has
+  a branch checked out, and how much is uncommitted there),
   `server/src/share/git-history.ts` (one set of history questions for both
-  sides), `server/src/share/share-tip.test.ts` (real git in temporary
+  sides, and `GIT`, the one start of every git call: `--no-replace-objects`,
+  so the scan reads what a bundle carries), `server/src/share/share-tip.test.ts` (real git in temporary
   folders against a local-folder container, `testing/directory-container.ts`:
   a deleted key's blob never enters; push, pull and task worktrees), `server/src/share/text-change.ts` (bounded line summary), with
   `share-push.test.ts`, `share-pull.test.ts`, `pair-box-update.test.ts`,

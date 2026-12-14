@@ -1,7 +1,11 @@
 import { TriangleAlert } from "lucide-react";
 import type { ContainerEngineId } from "../../../../shared/containerEngine";
 import { CONTAINER_ENGINE_LABELS } from "../../../../shared/containerEngine";
-import { CONTAINER_LIMIT_BOUNDS } from "../../../../shared/containerShare";
+import {
+  CONTAINER_LIMIT_BOUNDS,
+  NO_DISK_LIMIT_NOTE,
+  OPEN_NETWORK_NOTE,
+} from "../../../../shared/containerShare";
 import { harnessName } from "../../../../shared/harnessLabels";
 import type { HarnessListing } from "./containersReply";
 import { LIMIT_FIELDS, type ShareDraft, type ShareProblems } from "./shareForm";
@@ -90,6 +94,16 @@ export function LimitFields({
         );
       })}
     </fieldset>
+  );
+}
+
+/** What World does not limit, said before the container starts. */
+export function ReachNote() {
+  return (
+    <p className="share-warning" role="note" data-field="reach">
+      <TriangleAlert size={13} aria-hidden="true" /> {OPEN_NETWORK_NOTE}{" "}
+      {NO_DISK_LIMIT_NOTE}
+    </p>
   );
 }
 

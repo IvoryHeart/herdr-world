@@ -8,7 +8,32 @@ A share SHALL be a new container (pair-box) with its own herdr-core session. Wor
 
 - **WHEN** Dev A shares the `checkout-api` project with Dev B
 - **THEN** World starts pair-box with its own herdr-core session and copies in only the items Dev A chose
-- **AND** neither Dev A's other hosts nor any of their rooms, terminals, files or secrets are reachable from pair-box or from Dev B's World
+- **AND** neither Dev A's other hosts nor any of their rooms, terminals, files or secrets are copied or mounted into pair-box or opened to Dev B's World by World
+
+#### Scenario: What the open network reaches
+
+- **WHEN** Dev A opens the share dialog while a shared container's outbound network is open
+- **THEN** the dialog says in one plain sentence, before the container starts, that programs in it can reach the internet and, depending on the engine, services on this computer (those that listen only on it included), its local network and its tailnet, and that World does not block them
+- **AND** no text in World claims that the container shares no network with the computer
+
+#### Scenario: Starting a stopped container again
+
+- **WHEN** Dev A presses Start on a shared container that was stopped by World, the engine or a reboot
+- **THEN** World starts that same container, with the limits and login keys it was made with and the same host key, only after the engine's record of it agrees with every option World would start it with now
+- **AND** a container that differs in any of them is refused with what differs, and stays stopped
+- **AND** nothing starts a stopped container by itself
+
+#### Scenario: The image is not built yet
+
+- **WHEN** the chosen engine answers and does not have the shared container's image, in an installed release as in a source checkout
+- **THEN** World says what building it downloads and offers Build image, and builds nothing until Dev A presses it
+- **AND** one build runs at a time, Dev A can cancel it, a failed one shows its last lines, and how it ended is in World's history
+
+#### Scenario: What a container can fill
+
+- **WHEN** World starts a shared container with Docker or Podman
+- **THEN** the engine keeps at most 20 MB of the container's log
+- **AND** the share dialog says, beside the sentence about the network, that the workspace has no size limit and can fill this computer's disk
 
 #### Scenario: Sharing an existing island is not offered
 
@@ -50,10 +75,21 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 - **AND** only that commit enters pair-box, with the same commit id as on Dev A's computer: no older commit and no object reachable only from older commits (a key that was committed and later deleted is not there), and the copy is shallow at that commit
 - **AND** the scan read the branch's tracked files at the commit that was copied, which is everything that entered; a branch too large to scan is refused rather than copied unscanned
 
+#### Scenario: A replaced commit hides a secret
+
+- **WHEN** Dev A's repository shows a clean stand-in for a commit or file that holds a secret (`git replace`), and Dev A copies or pushes that branch
+- **THEN** World scans the objects that would really be sent, refuses the item naming the path and kind of secret, and sends nothing
+
 #### Scenario: Copy once
 
 - **WHEN** a chosen repository or file would land where something already is in pair-box
 - **THEN** World refuses that item and replaces nothing; updating it is a push by hand
+
+#### Scenario: A copy-in is cut off, or two run at once
+
+- **WHEN** a repository copy-in is cut off half way, or two copy-ins of the same repository run at once
+- **THEN** pair-box never shows a half-made repository under its name: after the first, the same copy-in can simply be repeated, and of the second, one is copied whole and the other refused as already there
+- **AND** World removes only what its own copy staged, and what a cut-off copy left behind only once it is too old to be in use
 
 #### Scenario: Items World never copies
 
@@ -66,6 +102,17 @@ At the share, World SHALL copy in only the chosen items: a git clone of a chosen
 - **THEN** World shows the container's commit, the new commit, the number of commits and the changed paths without changing anything; on Dev A's confirmation with those values it scans every file the new commits add, sends only those commits, moves pair-box's `main` forward, and records the push in Dev A's World history
 - **AND** a branch on Dev A's computer that does not contain pair-box's commit is refused rather than forced
 - **AND** new commits that merge in history older than pair-box's commit are refused, so older history never travels
+
+#### Scenario: A push to a branch an agent works on
+
+- **WHEN** Dev A pushes a branch that a task's worktree in pair-box has checked out
+- **THEN** World moves the branch in that worktree, so its files and its branch stay together
+- **AND** refuses, naming the folder and changing nothing, while that worktree has uncommitted changes or a file the push would overwrite
+
+#### Scenario: A pull while work is uncommitted
+
+- **WHEN** Dev A pulls a branch whose folder in pair-box holds uncommitted changes or new files
+- **THEN** World says how many there are and in which folder, also when there are no new commits to pull
 
 #### Scenario: A push refused because the shared copy moved
 
