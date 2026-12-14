@@ -168,6 +168,7 @@ describe("leaving", () => {
       await b.sharing.commands.submit(leaving(uid, shareOf(b).revision)),
     ).toMatchObject({ state: "stored" });
     expect(b.profiles).toEqual([]);
+    expect(b.sharing.published()[0]).not.toHaveProperty("connection_id");
   });
 });
 

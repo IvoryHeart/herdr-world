@@ -206,6 +206,8 @@ export function createReceivedShares(
     }
     ports.publish();
     await ports.hosts.leave(uid);
+    // Its host is gone too, so nothing is left here to remove.
+    ports.publish();
     const reply =
       active && node
         ? await callPeer(ports, { uid, person, node, port }, "share.leave")

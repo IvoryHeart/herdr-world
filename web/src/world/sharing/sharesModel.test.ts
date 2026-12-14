@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { inviteTargets, shareRows } from "./sharesModel";
 import {
   accepted,
+  ended,
   groupedBox,
   offered,
   received,
@@ -34,6 +35,23 @@ test("a revoked share and a received one change nothing", () => {
   expect(ended?.headline).toBe("You shared pair-box with dev-b@example.com");
   expect(ended?.status).toBe("Revoked");
   expect(ended?.mayChange).toBe(false);
+});
+
+test("a share someone else ended offers only to take its host out, while it has one", () => {
+  const { connection_id: _gone, ...removed } = ended;
+  const [row, gone] = shareRows([ended, removed]);
+  expect(row).toMatchObject({
+    headline: "dev-a@example.com shared pair-box with you",
+    mayRemove: true,
+    mayAnswer: false,
+    mayChange: false,
+  });
+  expect(gone?.mayRemove).toBe(false);
+  expect(
+    shareRows([received, { ...revoked, connection_id: "box" }]).map(
+      ({ mayRemove }) => mayRemove,
+    ),
+  ).toEqual([false, false]);
 });
 
 test("shares that ended sort after the live ones", () => {

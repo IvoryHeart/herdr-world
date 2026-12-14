@@ -134,6 +134,22 @@ test("a shared container's row names its engine and share and points to Containe
   expect(markup).toContain("Podman container · share demo");
   expect(markup).toContain("Integrations,");
   expect(markup).not.toContain(">Remove</button>");
+  // One another person shares is theirs to stop: here it is only left.
+  expect(
+    render([
+      connection(
+        {
+          type: "container",
+          container_engine: "podman",
+          share_id: "demo",
+          share_role: "recipient",
+          observation: null,
+        },
+        null,
+      ),
+    ]),
+  ).toContain("leave the share, or remove it once they have ended it");
+  expect(markup).not.toContain("leave the share");
   // A container has no host to install herdr-core on: only this computer's
   // entry in the host list offers it, not the container's own card.
   expect(offers(markup)).toBe(1);

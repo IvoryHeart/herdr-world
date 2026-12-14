@@ -5,6 +5,8 @@ import {
 } from "../../../../shared/shareGrants";
 import type { ShareGrantCommands } from "./shareGrantCommands";
 import { ShareModal } from "./ShareModal";
+import { ShareOutcome } from "./ShareOutcome";
+import { useShareChange } from "./useShareChange";
 
 type Ending = "archive" | "destroy";
 
@@ -25,9 +27,10 @@ export function RevokeDialog({
 }) {
   const [ending, setEnding] = useState<Ending>("archive");
   const [sure, setSure] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<string | null>(null);
+  const { busy, failure, outcome, send } = useShareChange(
+    onClose,
+    `Revoked. ${REVOKE_NOTE}`,
+  );
   const ready = ending === "archive" || sure;
   /** Each choice of ending starts without the extra confirmation. */
   const choose = (next: Ending) => {
@@ -35,37 +38,19 @@ export function RevokeDialog({
     setSure(false);
   };
 
-  const submit = async () => {
-    if (!ready || busy) return;
-    setBusy(true);
-    setFailure(null);
-    const sent = await commands.revoke(share, { container: ending });
-    setBusy(false);
-    if ("why" in sent) return setFailure(sent.why);
-    setOutcome(sent.reply.detail ?? `Revoked. ${REVOKE_NOTE}`);
+  const submit = () => {
+    if (ready) void send(() => commands.revoke(share, { container: ending }));
   };
 
   if (outcome !== null)
     return (
-      <ShareModal
-        title="Share revoked"
-        onClose={onClose}
-        actions={
-          <button type="button" onClick={onClose}>
-            Done
-          </button>
-        }
-      >
-        <p className="share-note" role="status">
-          {outcome}
-        </p>
-      </ShareModal>
+      <ShareOutcome title="Share revoked" outcome={outcome} onClose={onClose} />
     );
   return (
     <ShareModal
       title={`Revoke ${share.share_id}`}
       failure={failure}
-      onSubmit={() => void submit()}
+      onSubmit={submit}
       onClose={onClose}
       actions={
         <>

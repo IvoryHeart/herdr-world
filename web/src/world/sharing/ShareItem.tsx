@@ -113,6 +113,18 @@ export function ShareItem({
           </button>
         </span>
       ) : null}
+      {row.mayRemove ? (
+        <span className="integration-row-actions">
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={onLeave}
+          >
+            Remove…
+          </button>
+        </span>
+      ) : null}
     </li>
   );
 }

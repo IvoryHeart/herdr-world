@@ -22,6 +22,8 @@ export type ShareRow = {
   mayChange: boolean;
   /** The person invited gives their key, or leaves, while it is active. */
   mayAnswer: boolean;
+  /** A share the sharer ended leaves its host here until it is removed. */
+  mayRemove: boolean;
   /** The invitation can be given again while it has not been accepted. */
   mayShowInvitation: boolean;
 };
@@ -49,6 +51,7 @@ function shareRowOf(share: PublishedShare): ShareRow {
     permissions: `${owner ? "They" : "You"} may: ${share.scopes.map(scopeLabel).join(", ")}`,
     mayChange: owner && active,
     mayAnswer: !owner && active && share.grant === "accepted",
+    mayRemove: !owner && !active && share.connection_id !== undefined,
     mayShowInvitation: owner && active && share.grant === "offered",
   };
 }

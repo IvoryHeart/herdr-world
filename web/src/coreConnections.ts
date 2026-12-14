@@ -63,6 +63,8 @@ export type ContainerCoreConnectionSummary = CoreConnectionCommon & {
   type: "container";
   container_engine: ContainerEngineId;
   share_id: string;
+  /** Whether this World started it, or another person shares it. */
+  share_role: "owner" | "recipient";
 };
 
 /** A herdr-core connection: kept apart from Herdr (TUI) connections. */
@@ -167,6 +169,7 @@ function parseCoreConnection(item: unknown): CoreConnectionSummary | null {
           type: "container",
           container_engine: engine,
           share_id: item.share_id,
+          share_role: item.share_role === "recipient" ? "recipient" : "owner",
         }
       : null;
   }

@@ -42,6 +42,15 @@ export const received: PublishedShare = {
   person: "dev-a@example.com",
 };
 
+/** The same share after its sharer ended it, its host still in this World. */
+export const ended: PublishedShare = {
+  ...received,
+  uid: `s-${"e".repeat(26)}`,
+  state: "revoked",
+  grant: "revoked",
+  connection_id: "shared-box",
+};
+
 /** The grouping World publishes once the running container is connected. */
 export const groupedBox: Pick<HostGrouping, "hosts"> = {
   hosts: [
