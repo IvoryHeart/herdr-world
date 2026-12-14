@@ -163,6 +163,14 @@ export function SharedContainersPanel({
     }
   };
 
+  // As World lists it now: one that stopped or went is not said to run.
+  const started = list?.containers.find(
+    ({ engine, shareId, state }) =>
+      state === "running" &&
+      engine === justStarted?.engine &&
+      shareId === justStarted.shareId,
+  );
+
   return (
     <section className="shared-containers" aria-label="Shared containers">
       <div className="shared-containers-head">
@@ -228,14 +236,14 @@ export function SharedContainersPanel({
           {failure}
         </p>
       ) : null}
-      {justStarted ? (
+      {started ? (
         <p className="integrations-help" role="status">
-          {justStarted.shareId} is running.{" "}
+          {started.shareId} is running.{" "}
           <button
             type="button"
             className="ghost"
             onClick={() => {
-              setCopyingInto(justStarted);
+              setCopyingInto(started);
               setJustStarted(null);
             }}
           >

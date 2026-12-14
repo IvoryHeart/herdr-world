@@ -267,7 +267,9 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
   });
 
   test("a started share offers Copy items in now, which opens the dialog for it", async () => {
+    let listed = [running];
     const { client } = fakeClient({
+      list: async () => listing(listed),
       start: async () => running,
     });
     provideContainerEngineControl({
@@ -297,6 +299,12 @@ if (process.env.SHARED_CONTAINERS_DOM !== "1") {
       );
     });
     expect(view.host.textContent).toContain("pair-box is running.");
+    // Never said of one that World no longer lists as running.
+    listed = [{ ...running, state: "stopped" }];
+    await view.click("Stop");
+    expect(view.host.textContent).not.toContain("is running.");
+    listed = [running];
+    await view.click("Start");
     await view.click("Copy items in now");
     expect(q('[aria-label="Copy into a container"]')).not.toBeNull();
     expect(view.host.textContent).not.toContain("Copy items in now");

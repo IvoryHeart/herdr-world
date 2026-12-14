@@ -77,7 +77,7 @@ class PlacementUncertain extends PlacementError {
 
 /** What a confirmation says when the container it names is no longer the one chosen. */
 const STALE_CONTAINER =
-  "That container was removed and made again since you looked, so World did nothing. Refresh the list and choose it again.";
+  "That container was removed and made again since you looked, so World did nothing. Look at the list and choose it again.";
 
 /**
  * Throws when `chosen` (the engine id the person saw) isn't the container
