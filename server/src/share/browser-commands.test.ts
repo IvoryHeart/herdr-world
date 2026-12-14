@@ -7,6 +7,7 @@
 import { expect, test } from "bun:test";
 import type { DriveScope } from "../../../shared/shareDrivers";
 import { shareTaskRows } from "../../../shared/shareTaskRows";
+import { shareRunCommandsOver } from "../../../web/src/world/sharing/shareRunCommands";
 import { shareDriveCommandsOver } from "../../../web/src/world/sharing/shareDriveCommands";
 import { INVITE } from "../../../web/src/world/sharing/shareGrant.fixture";
 import { shareGrantCommandsOver } from "../../../web/src/world/sharing/shareGrantCommands";
@@ -47,11 +48,13 @@ function parsed(params: Record<string, unknown>): string | null {
  */
 function frontDoor(reply: Record<string, unknown> = {}) {
   const fields: string[] = [];
+  const sent: Record<string, unknown>[] = [];
   const source = { get: () => ({}), subscribe: () => () => {} };
   const call = async (method: string, params: Record<string, unknown>) => {
     const verb = registeredVerb("rpc", method);
     if (!verb) throw new Error(`${method} is not registered`);
     admitVerb(verb, params, browser);
+    sent.push(params);
     if (method !== "world.command") {
       fields.push(method);
       return reply;
@@ -61,7 +64,7 @@ function frontDoor(reply: Record<string, unknown> = {}) {
     fields.push(line);
     return { id: params.id, state: "stored" };
   };
-  return { fields, call, source };
+  return { fields, sent, call, source };
 }
 
 const at = { connection_id: "box", generation: 4 };
@@ -153,6 +156,42 @@ test("every people button's request is admitted and parsed", async () => {
     "shares revoke",
     "world.shares.invite",
   ]);
+});
+
+test("the run button's launch is admitted with its task and help", async () => {
+  const { fields, sent, call, source } = frontDoor({
+    status: "started",
+    terminal_id: "term-3",
+  });
+  const commands = shareRunCommandsOver(call, source);
+  const request = {
+    workspaceId: "room-1",
+    kind: "claude",
+    label: "Fix it",
+    prompt: "Fix it",
+    help: false,
+  };
+  for (const help of [false, true])
+    expect(
+      await commands.start(at, { id: "t-aaaa1111" }, { ...request, help }),
+    ).toEqual({ outcome: { status: "started", terminalId: "term-3" } });
+  expect(fields).toEqual(["world.launch", "world.launch"]);
+  expect(sent).toMatchObject([
+    { share_task: "t-aaaa1111", help: false, connection_generation: 4 },
+    { share_task: "t-aaaa1111", help: true },
+  ]);
+});
+
+test("a launch without its room is refused before it reaches the service", async () => {
+  const verb = registeredVerb("rpc", "world.launch");
+  if (!verb) throw new Error("world.launch is not registered");
+  expect(() =>
+    admitVerb(
+      verb,
+      { connection_id: "box", connection_generation: 4 },
+      browser,
+    ),
+  ).toThrow("invalid parameters");
 });
 
 test("a command's unknown scope, field or revision is refused before any parser", () => {
