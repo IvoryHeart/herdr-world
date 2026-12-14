@@ -69,9 +69,9 @@ test("a copy-in reply is read into one outcome per item with the service's reaso
     { item: repo, status: "copied", destination: "/workspace/app" },
     { item: file, status: "refused", reason: "It holds a private key." },
   ];
-  const reply = { container: running, results, history_recorded: false };
+  const reply = { container: running.name, results, history_recorded: false };
   expect(parseCopyIn(reply, 2)).toEqual({
-    container: running,
+    container: running.name,
     results,
     historyRecorded: false,
   });
@@ -80,12 +80,15 @@ test("a copy-in reply is read into one outcome per item with the service's reaso
 test("a copy-in reply that is malformed or counts wrongly is refused", () => {
   const refused = /not understood/;
   const good = {
-    container: running,
+    container: running.name,
     results: [{ item: file, status: "copied" }],
     history_recorded: true,
   };
   expect(parseCopyIn(good, 1).results).toHaveLength(1);
   expect(() => parseCopyIn(good, 2)).toThrow(refused);
+  expect(() => parseCopyIn({ ...good, container: running }, 1)).toThrow(
+    refused,
+  );
   expect(() => parseCopyIn({ ...good, history_recorded: "yes" }, 1)).toThrow(
     refused,
   );

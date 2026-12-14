@@ -109,6 +109,10 @@
   that commit listed as a shallow boundary; a
   file at `/workspace/shared/<name>`; an existing destination is refused;
   the live test runs against Docker with `HERDR_WORLD_LIVE_DOCKER=1`)
+- `server/src/share/browser-replies.test.ts` (every container, copy-in, push
+  and pull answer of the real service, refusals included, read by the
+  browser's own parsers, over the fake `server/src/containers/testing/docker.ts`
+  and a local-folder container; `browser-commands.test.ts` does the requests)
 - `server/src/share/copy-in-items.ts` (the item schema the verb and the
   service share; plain names, branch names, full paths),
   `server/src/share/repository-source.ts` (work tree and branch checks, the

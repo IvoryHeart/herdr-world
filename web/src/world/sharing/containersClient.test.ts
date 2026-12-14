@@ -70,7 +70,7 @@ test("copyIn names the container on its engine, sends the items, says the person
     { kind: "file", path: "/home/example/notes.txt" },
   ] as const;
   const { client, calls, waits } = recorder({
-    container: running,
+    container: running.name,
     results: items.map((item) => ({ item, status: "copied" })),
     history_recorded: true,
   });
@@ -100,7 +100,7 @@ test("copyIn passes a service error through and refuses a reply that counts wron
   ).rejects.toThrow("The container is not running.");
   await expect(
     recorder({
-      container: running,
+      container: running.name,
       results: [],
       history_recorded: true,
     }).client.copyIn(running, [{ kind: "file", path: "/home/example/a" }]),

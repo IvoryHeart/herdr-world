@@ -58,7 +58,7 @@ export const copiedAll = (
   container: SharedContainer,
   items: CopyInReply["results"][number]["item"][],
 ): CopyInReply => ({
-  container,
+  container: container.name,
   results: items.map((item) => ({
     item,
     status: "copied",

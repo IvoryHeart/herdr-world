@@ -117,7 +117,8 @@ export type CopyInOutcome = {
 };
 
 export type CopyInReply = {
-  container: SharedContainer;
+  /** The container's name, as the service answers it. */
+  container: string;
   /** One outcome per item sent, in the order sent. */
   results: CopyInOutcome[];
   historyRecorded: boolean;
@@ -160,7 +161,7 @@ export function parseCopyIn(reply: unknown, sent: number): CopyInReply {
   if (results.length !== sent || typeof body.history_recorded !== "boolean")
     throw new ReplyError();
   return {
-    container: readContainer(body.container),
+    container: text(body.container),
     results,
     historyRecorded: body.history_recorded,
   };
