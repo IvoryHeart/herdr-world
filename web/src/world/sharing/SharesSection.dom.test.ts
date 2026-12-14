@@ -301,7 +301,7 @@ if (
 
   test("a share its sharer ended can be removed while its host is still here", async () => {
     const { commands, sent } = fakeCommands();
-    const { connection_id: _gone, ...removed } = ended;
+    const removed = { ...ended, connection_id: undefined };
     const view = await show({ commands, shares: [ended] });
     expect(tools.button("Leave…")).toBeUndefined();
     await tools.click("Remove…");

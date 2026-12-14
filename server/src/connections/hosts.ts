@@ -100,6 +100,17 @@ export function migrateHosts(
   return [...hosts.values()];
 }
 
+/** A shared container is a host only while World has its connection. */
+export const withoutEmptyContainers = (
+  hosts: HostProfile[] | undefined,
+  profiles: readonly HostTarget[],
+): HostProfile[] | undefined =>
+  hosts?.filter(
+    ({ id, type }) =>
+      type !== "container" ||
+      profiles.some((profile) => hostId(profile) === id),
+  );
+
 export function forgetHostRuntime(
   hosts: HostProfile[] | undefined,
   connectionId: string,

@@ -207,8 +207,9 @@
   releases this World's locks, `holds.ts` how long a lock lasts, `commands.ts`
   the `world.command`s, `gate.ts` whether World may send input, `compose.ts`);
   the browser replica keeps `shareDrivers` unparsed (`parseWorldShareDrivers`
-  reads it); no browser control yet, so typing into a shared container from a
-  page is refused until its terminal is taken by command
+  reads it); the browser's Drive, Release, Agree and Withdraw are
+  `web/src/world/sharing/ShareDriveBar.tsx` and `ShareDriveGuard.tsx` (world-surfaces
+  notes), and typing into a shared container's terminal is refused until it is taken
 - Share tasks (share-world 2.5 and 2.6): `shared/shareTasks.ts` (the tasks
   file's types, limits and parser, and `share_tasks` as published),
   `shared/shareTaskRules.ts` (owner, offer, accept, decline, withdraw, help,
@@ -225,7 +226,7 @@
   `world.core.launch` claim, `compose.ts`, wired
   through `server/src/world/world-watches.ts` and
   `server/src/service/world-commands.ts`); the navigator's
-  read-only list `web/src/world/sharing/ShareTaskList.tsx` (with its own
+  list and its controls `web/src/world/sharing/ShareTaskList.tsx` (with its own
   `ShareTaskList.css`, loaded only under a shared host) and
   `shareTaskRowsModel.ts`; model `quint/share-task-ownership.qnt`
 - `shared/worldAgentOrder.ts` (the `agentOrder` setting: `connection/pane`

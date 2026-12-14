@@ -47,7 +47,7 @@ test("a share that doesn't open the container says so, and not as a fault", () =
 });
 
 test("a share someone else ended offers only to take its host out, while it has one", () => {
-  const { connection_id: _gone, ...removed } = ended;
+  const removed = { ...ended, connection_id: undefined };
   const [row, gone] = shareRows([ended, removed]);
   expect(row).toMatchObject({
     headline: "dev-a@example.com shared pair-box with you",

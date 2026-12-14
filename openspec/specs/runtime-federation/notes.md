@@ -70,7 +70,10 @@
   computer's Tailscale address and only while a share is active; `handler.ts`
   admits by path, headers, rate, identity and grant before it reads a body;
   `questions.ts` shows and closes only the shared container's questions;
-  `sessions.ts` is what a revoke cuts; `client.ts` is the recipient's side).
+  `sessions.ts` is what a revoke cuts; `admission-limits.ts` counts calls, those
+  still being identified apart from those admitted; `reasons.ts` is the fixed list
+  of codes the invited person's World turns into its own sentences; `client.ts` is
+  the recipient's side).
   Its verbs are `server/src/verbs/peer.ts`, the only ones a remote actor has
   beside the delivery of an answer already recorded.
 - `server/src/share/grants/`, `server/src/features/sharing/` (share-world D15:
@@ -78,10 +81,13 @@
   `revoke`, and the recipient's `login_key` and `leave` in `received.ts`),
   recorded in history before anything changes and published as `shares`;
   `watch.ts` is how a recipient learns of a change, each minute;
-  `shared-hosts.ts` adds and removes the recipient's host;
+  `shared-hosts.ts` adds the recipient's host once the share has `join`, and
+  removes it when they leave or remove the share;
   `drive-limits.ts` keeps driving within the grant;
   `world.shares.invite` gives the invitation again while it is only offered;
-  no browser view yet, `herdr-world ls` prints each share).
+  the browser's side is **Shares with people** under Integrations → Containers
+  (`web/src/world/sharing/SharesSection.tsx`, in the world-surfaces notes), and
+  `herdr-world ls` prints each share).
 - `server/src/share/login/` (share-world D14, task 3.1: the recipient's way
   into the container with the scope `join`. `stream.ts` carries one login's
   bytes with a window each way; `logins.ts` and `process.ts` are the sharer's
